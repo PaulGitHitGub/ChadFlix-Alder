@@ -63,10 +63,20 @@ class HomeStyleTest {
         assertEquals(true, HomeStyle.isOn(org.json.JSONObject(), "A24", true))
         assertEquals(false, HomeStyle.isOn(org.json.JSONObject(), "A24", false))
         assertEquals(false, HomeStyle.isOn(org.json.JSONObject().put("A24", false), "A24", true))
-        for ((list, _) in HomeStyle.lists(true)) {
+        for ((list, _) in HomeStyle.lists(true).filter { it.first != "trending" }) {
             val expected = genreParams(true, 0, list, "2026-11-28", "2026-05-28") + ("with_companies" to "41077")
             assertEquals(expected, genreParams(true, id, list, "2026-11-28", "2026-05-28"))
         }
+    }
+
+    @Test fun a24TrendingHasNoSixMonthWindowButGenresKeepTheirs() {
+        val id = HomeStyle.rowKey(true, "A24", "Movies")!!.toInt()
+        assertEquals(mapOf("with_companies" to "41077", "sort_by" to "popularity.desc", "primary_release_date.lte" to "2026-11-28"),
+            genreParams(true, id, "trending", "2026-11-28", "2026-05-28"))
+        val genre = genreParams(true, 28, "trending", "2026-11-28", "2026-05-28")
+        assertEquals("2026-05-28", genre["primary_release_date.gte"])
+        assertEquals("2026-11-28", genre["primary_release_date.lte"])
+        assertEquals("2026-05-28", genreParams(true, 0, "trending", "2026-11-28", "2026-05-28")["primary_release_date.gte"])
     }
 
     @Test fun oldMoviesOrderGainsA24AfterItsLastDefaultGenreAndKeepsLaterMoves() {

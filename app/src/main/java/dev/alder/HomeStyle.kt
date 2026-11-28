@@ -581,7 +581,10 @@ internal fun genreParams(movie: Boolean, genre: Int, list: String, today: String
         "complete" -> { p["sort_by"] = "popularity.desc"; p["with_status"] = "3" }
         else -> { // trending: popular among the last months' releases (films) or what aired lately (shows)
             val aired = if (movie) date else "air_date"
-            p["sort_by"] = "popularity.desc"; p["$aired.gte"] = since; p["$aired.lte"] = today
+            p["sort_by"] = "popularity.desc"
+            // A24: one studio's last months are a handful of films, so its row takes every year's (released ones).
+            if ("with_companies" !in p) p["$aired.gte"] = since
+            p["$aired.lte"] = today
         }
     }
     return p
