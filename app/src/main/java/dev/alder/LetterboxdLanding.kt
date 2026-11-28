@@ -4,6 +4,33 @@ import java.util.Calendar
 import kotlin.random.Random
 
 internal object LetterboxdLanding {
+    fun onPage(c: Addon.Catalog, letterboxd: Boolean): Boolean {
+        if (c.stremboxdId == null) return !letterboxd
+        return letterboxd && !(Stremboxd.variant(c.id) && c.addon.catalogs.any { it.id == c.id.substringBeforeLast("--") })
+    }
+
+    /** The On catalogs in Customize Home's order; a profile that saved none gets [byDefault]. */
+    fun enabled(catalogs: List<Addon.Catalog>, state: org.json.JSONObject, order: List<String>): List<Addon.Catalog> =
+        orderedRows(order, byDefault(catalogs.filter { onPage(it, true) && state.optBoolean(it.id, true) }) { it.id }) { it.id }
+
+    fun friends(id: String) = id.substringBefore("--") == Stremboxd.FRIENDS
+
+    /** Friends Activity, then [groups] in order, each keeping the manifest's order. */
+    fun <T> byDefault(items: List<T>, id: (T) -> String) = items.sortedBy { id(it).let { i -> if (friends(i)) -1 else groups.indexOf(group(i)) } }
+
+    /** [order] split at Friends Activity: the lists above its row, then those below (all of them when it's Off). */
+    fun <T> aroundFriends(order: List<T>, id: (T) -> String): List<List<T>> {
+        val at = order.indexOfFirst { friends(id(it)) }
+        return listOf(order.take(maxOf(at, 0)), order.drop(at + 1))
+    }
+
+    /** Lists in [order], one rail per run of lists from the same group, under that group's name. */
+    fun <T> rails(order: List<T>, id: (T) -> String): List<Pair<Int, List<T>>> {
+        val rails = mutableListOf<Pair<Int, MutableList<T>>>()
+        for (item in order) group(id(item)).let { g -> if (rails.lastOrNull()?.first == g) rails.last().second += item else rails += g to mutableListOf(item) }
+        return rails
+    }
+
     fun group(id: String): Int = when (val base = id.substringBefore("--")) {
         "letterboxd-popular", "letterboxd-top250" -> R.string.lbx_popular_group
         "letterboxd-watchlist", "letterboxd-diary", "letterboxd-liked", "letterboxd-liked-films",
@@ -25,7 +52,7 @@ internal object LetterboxdLanding {
         else -> null
     }
 
-    // Keep the manifest's order within each group.
+    // The groups' order until Customize Home saves one.
     val groups = listOf(R.string.lbx_yours, R.string.lbx_friends_watchlists, R.string.lbx_lists, R.string.lbx_popular_group)
 
     /** Calendar arithmetic also keeps Yesterday correct across a daylight-saving change. */

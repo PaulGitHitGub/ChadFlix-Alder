@@ -6,6 +6,55 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LetterboxdLandingTest {
+    private fun catalogs(addon: String, vararg ids: String): List<Addon.Catalog> {
+        val rows = org.json.JSONArray()
+        for (id in ids) rows.put(org.json.JSONObject().put("id", id).put("type", "movie").put("name", "Same Name"))
+        return Addon(org.json.JSONObject().put("manifest", org.json.JSONObject().put("id", addon).put("catalogs", rows))).catalogs
+    }
+
+    @Test fun moviesExcludeStremboxdAndFoldedVariantsStayHidden() {
+        val lbx = catalogs("community.stremboxd", "letterboxd-watchlist", "letterboxd-watchlist--shuffle")
+        val movie = catalogs("other", "letterboxd-watchlist").single()
+        assertEquals(listOf(movie), (lbx + movie).filter { LetterboxdLanding.onPage(it, false) })
+        assertEquals(lbx.take(1), (lbx + movie).filter { LetterboxdLanding.onPage(it, true) })
+    }
+
+    @Test fun landingUsesEnabledCatalogIdsInExactlyTheSavedOrder() {
+        val ids = listOf("letterboxd-watchlist", Stremboxd.FRIENDS, "letterboxd-diary", "letterboxd-liked", "letterboxd-popular")
+        val source = catalogs("community.stremboxd", *ids.toTypedArray())
+        val settings = org.json.JSONObject().put(ids[0], false)
+        val saved = listOf(ids[4], ids[3], ids[2], ids[1])
+        assertEquals(saved, LetterboxdLanding.enabled(source, settings, saved).map { it.id })
+        assertTrue(LetterboxdLanding.enabled(source, settings.put(ids[1], false), saved).none { it.id == Stremboxd.FRIENDS })
+    }
+
+    @Test fun nothingSavedKeepsFriendsFirstThenTheGroupsInManifestOrder() {
+        val manifest = listOf("letterboxd-popular", "letterboxd-list-1", "letterboxd-watchlist", "letterboxd-watchlist-maya",
+            Stremboxd.FRIENDS, "letterboxd-diary", "letterboxd-top250")
+        val expected = listOf(Stremboxd.FRIENDS, "letterboxd-watchlist", "letterboxd-diary", "letterboxd-watchlist-maya",
+            "letterboxd-list-1", "letterboxd-popular", "letterboxd-top250")
+        assertEquals(expected, LetterboxdLanding.byDefault(manifest) { it })
+        val enabled = LetterboxdLanding.enabled(catalogs("community.stremboxd", *manifest.toTypedArray()), org.json.JSONObject(), emptyList())
+        assertEquals(expected, enabled.map { it.id })
+        // The default gives today's screen: Friends Activity's row, then one rail per group.
+        val (above, below) = LetterboxdLanding.aroundFriends(expected) { it }
+        assertEquals(emptyList<String>(), above)
+        assertEquals(listOf(R.string.lbx_yours, R.string.lbx_friends_watchlists, R.string.lbx_lists, R.string.lbx_popular_group),
+            LetterboxdLanding.rails(below) { it }.map { it.first })
+    }
+
+    @Test fun interleavedGroupsRepeatTheirRailsAndFriendsActivitySplitsThem() {
+        val order = listOf("letterboxd-watchlist", "letterboxd-top250", "letterboxd-diary", "letterboxd-liked", Stremboxd.FRIENDS, "letterboxd-popular")
+        val (above, below) = LetterboxdLanding.aroundFriends(order) { it }
+        assertEquals(listOf(R.string.lbx_yours to listOf("letterboxd-watchlist"), R.string.lbx_popular_group to listOf("letterboxd-top250"),
+            R.string.lbx_yours to listOf("letterboxd-diary", "letterboxd-liked")), LetterboxdLanding.rails(above) { it })
+        assertEquals(listOf(R.string.lbx_popular_group to listOf("letterboxd-popular")), LetterboxdLanding.rails(below) { it })
+        // Last: every list above its row. Off: none above, all below.
+        assertEquals(listOf(order - Stremboxd.FRIENDS, emptyList()),
+            LetterboxdLanding.aroundFriends(order - Stremboxd.FRIENDS + Stremboxd.FRIENDS) { it })
+        assertEquals(listOf(emptyList(), order - Stremboxd.FRIENDS), LetterboxdLanding.aroundFriends(order - Stremboxd.FRIENDS) { it })
+    }
+
     @Test fun coverSamplesKeepTheSupportedLayoutsAndSkipMissingPosters() {
         for ((total, count) in listOf(0 to 0, 1 to 1, 2 to 2, 3 to 2, 4 to 4, 100 to 4)) {
             val available = (1..total).toList()

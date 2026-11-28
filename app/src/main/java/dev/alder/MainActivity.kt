@@ -237,7 +237,7 @@ class MainActivity : Screen() {
             val LIVE = Page("Live", R.string.tab_live)
             val LIBRARY = Page("My Alder", R.string.tab_my_list)
             val SERVICES = Page(HomeStyle.SERVICES, R.string.tab_services) // ChadFlix: one row of shows per streaming service
-            val LETTERBOXD = Page("Letterboxd", R.string.tab_letterboxd)
+            val LETTERBOXD = Page(dev.alder.LETTERBOXD, R.string.tab_letterboxd)
             val fixed = listOf(HOME, DISCOVER, SHOWS, MOVIES, LIVE, SERVICES, LIBRARY, LETTERBOXD)
             private val byType = mutableMapOf<String, Page>()
             // warmPages asks for pages off the main thread: one lock, so a type never gets two pages (two tabs).
@@ -763,7 +763,7 @@ class MainActivity : Screen() {
     private fun warmPages() = background({
         val catalogs = Stremio.savedAddons(profile.authKey).orEmpty().flatMap { it.catalogs }
         for (p in listOf(Page.SHOWS, Page.MOVIES)) {
-            val shelves = catalogs.mapNotNull { c -> shelf(c, p)?.takeIf { it.page == p }?.let { c to it } }.sortedBy { it.second.rank }
+            val shelves = catalogs.mapNotNull { c -> shelf(c)?.takeIf { it.page == p }?.let { c to it } }.sortedBy { it.second.rank }
             val rowsOn = HomeStyle.rowsOn(this, p.label) // ChadFlix: add-on rows that are off aren't warmed
             sections(p, shelves).filter { HomeStyle.isOn(rowsOn, it.first, p == Page.MOVIES) }.forEachIndexed { i, (title, sources, picked) ->
                 if (p.hasGenreShortcuts && picked != null) return@forEachIndexed
@@ -2284,7 +2284,7 @@ class MainActivity : Screen() {
         if (p == Page.DISCOVER) return showDiscover(g)
 
         val catalogSlots = linkedMapOf<String, FrameLayout>()
-        var coverHost: LinearLayout? = null
+        val coverHosts = mutableListOf<LinearLayout>() // Letterboxd: the cover rails above Friends Activity's row, then below it
         var catalogBuild = 0
         var noCatalogs: View? = null
         var catalogWarning: View? = null
@@ -2331,7 +2331,7 @@ class MainActivity : Screen() {
             val build = ++catalogBuild
             loadMoreSections = null
             val oldSlots = catalogSlots.toMutableMap()
-            val focusedRow = rows.firstOrNull { it.view.hasFocus() && (it.view.parent in oldSlots.values || it.view.parent === coverHost) }
+            val focusedRow = rows.firstOrNull { it.view.hasFocus() && (it.view.parent in oldSlots.values || it.view.parent in coverHosts) }
             val focused = currentFocus as? MediaCardView
             val focusedTag = focused?.tag?.takeIf { focusedRow != null }
             val focusedCover = (focused?.payload as? Item)?.cover
@@ -2344,8 +2344,12 @@ class MainActivity : Screen() {
             failedAddons.clear()
             val featuredHome = p == Page.HOME && Settings.featuredHome(this@MainActivity)
             // Each catalog on its page under a plain name, personal rows first; the sort keeps the addons' order within a rank.
-            val shelves = (activityCatalog?.let(::listOf) ?: addons.flatMap { it.catalogs }).mapNotNull { c ->
-                shelf(c, p)?.takeIf { it.page == p || (featuredHome && (it.page == Page.MOVIES || it.page == Page.SHOWS) && it.rank <= 2) }?.let { c to it }
+            val letterboxd = p == Page.LETTERBOXD
+            val available = activityCatalog?.let(::listOf) ?: addons.flatMap { it.catalogs }
+            val shelves = if (letterboxd) LetterboxdLanding.enabled(available, HomeStyle.rowsOn(this, p.label), HomeStyle.rowOrder(this, p.label))
+                .map { c -> c to Shelf(p, LetterboxdLanding.name(c.id)?.let(::getString) ?: c.name, 0) }
+            else available.mapNotNull { c ->
+                shelf(c)?.takeIf { it.page == p || (featuredHome && (it.page == Page.MOVIES || it.page == Page.SHOWS) && it.rank <= 2) }?.let { c to it }
             }.sortedBy { it.second.rank }
             val catalogs = shelves.map { it.first }
             if (catalogs.isEmpty() && !p.hasGenreShortcuts && p != Page.SERVICES) { // ChadFlix: Movies and Shows have their genre rows
@@ -2383,19 +2387,20 @@ class MainActivity : Screen() {
                     }
             if (p.hasGenreShortcuts || services) HomeStyle.rememberRows(this@MainActivity, p.label, candidates.map { it.first })
             val rowsOn = HomeStyle.rowsOn(this@MainActivity, p.label)
-            val sections = if (p == Page.LETTERBOXD) candidates else HomeStyle.ordered(this@MainActivity, p.label, movie, candidates.filter {
+            // Letterboxd: Friends Activity's slot is built first; the cover hosts around it place it in the saved order.
+            val sections = if (p == Page.LETTERBOXD) candidates.sortedBy { !LetterboxdLanding.friends(it.second[0].first.id) } else HomeStyle.ordered(this@MainActivity, p.label, movie, candidates.filter {
                 it.first !in hiddenRows && (!(p.hasGenreShortcuts || services) || HomeStyle.isOn(rowsOn, it.first, movie, services))
             }) { it.first }
             if (activityCatalog != null && sections.isEmpty()) { openActivityFeed(null); return }
-            coverHost?.let { old ->
+            coverHosts.forEach { old ->
                 rows.filter { isInside(it.view, old) }.forEach { r -> r.cards.forEach { it.unload() }; rows.remove(r) }
                 content.removeView(old)
             }
+            coverHosts.clear()
             val coverItems = if (p == Page.LETTERBOXD && activityCatalog == null) {
                 covers.values.forEach { it.card = null }
-                val host = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                coverHost = host
-                buildCoverRows(host, catalogs, focusedCover)
+                repeat(2) { coverHosts += LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
+                buildCoverRows(coverHosts, catalogs, focusedCover)
             } else emptyMap()
             pageRows = sections.map { it.first }
             val initialSections = maxOf(nextCatalogSection(sections.size, 0), minOf(oldSlots.size, sections.size))
@@ -2407,7 +2412,6 @@ class MainActivity : Screen() {
                 genreStrip.visibility = View.VISIBLE
             }
             // Keep request and view work bounded even when an account has many catalogs.
-            val letterboxd = p == Page.LETTERBOXD
             // Per catalog: cached content counts immediately; an empty cache waits for its fresh answer.
             val lbxOutcomes = if (letterboxd) mutableMapOf<Int, Pair<Boolean, Failure?>>() else null
             var batchPending = 0
@@ -2416,7 +2420,7 @@ class MainActivity : Screen() {
                 val (title, sources, picked) = section
                 if (p.isCatalog && genres.any { it.equals(title, true) } && title !in genreNames) genreNames += title
                 val rowCatalogs = sources.map { it.first }
-                fun catalogItems(metas: List<Meta>) = (if (letterboxd) metas.filterNot { Stremboxd.expired(it.id) } else metas).map { metaItem(it, letterboxd) }
+                fun catalogItems(metas: List<Meta>) = (if (letterboxd) metas.filterNot { Stremboxd.expired(it.id) } else metas).map(::metaItem)
                 val catalog = rowCatalogs.singleOrNull()
                 val coverItem = if (letterboxd) coverItems[catalog] else null
                 val friends = letterboxd && catalog?.id?.substringBefore("--") == Stremboxd.FRIENDS
@@ -2612,7 +2616,7 @@ class MainActivity : Screen() {
                             noCatalogs?.let(content::removeView)
                             noCatalogs = null
                         }
-                        coverHost?.visibility = if (wholeTab == null) View.VISIBLE else View.GONE
+                        coverHosts.forEach { it.visibility = if (wholeTab == null) View.VISIBLE else View.GONE }
                         if (wholeTab != null) catalogSlots.values.forEach { it.visibility = View.GONE }
                         else if (slot.visibility == View.GONE) catalogSlots.values.forEach { it.visibility = View.VISIBLE }
                     }
@@ -2735,7 +2739,7 @@ class MainActivity : Screen() {
                 }
             }
             oldSlots.clear()
-            coverHost?.let { content.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+            coverHosts.forEachIndexed { i, host -> content.addView(host, if (i == 0) first else content.childCount, LinearLayout.LayoutParams(-1, -2)) }
             if (focusedTag != null && !(focused.isAttachedToWindow && focused.isFocused)) {
                 navItems[p]?.requestFocus()
                 val fallback = currentFocus
@@ -3065,13 +3069,8 @@ class MainActivity : Screen() {
      * and events go to Live, one row per catalog under its own name; any other type (anime, video channels) gets a page
      * of its own, built like Shows.
      */
-    private fun shelf(c: Addon.Catalog, p: Page): Shelf? {
-        if (c.stremboxdId != null && Stremboxd.variant(c.id) && c.addon.catalogs.any { it.id == c.id.substringBeforeLast("--") }) return null
-        if (p == Page.LETTERBOXD) {
-            if (c.stremboxdId == null) return null
-            return Shelf(p, LetterboxdLanding.name(c.id)?.let(::getString) ?: c.name,
-                if (c.id.substringBefore("--") == Stremboxd.FRIENDS) 0 else 1)
-        }
+    private fun shelf(c: Addon.Catalog): Shelf? {
+        if (!LetterboxdLanding.onPage(c, false)) return null
         val typePage = when {
             c.type == "movie" -> Page.MOVIES
             c.type == "series" -> Page.SHOWS
@@ -3116,20 +3115,21 @@ class MainActivity : Screen() {
         return if (count == 0) getString(title) else HomeStyle.rowTitle(getString(title), getString(R.string.lbx_new_count, count), HomeStyle.LIST_RED)
     }
 
-    private fun buildCoverRows(host: LinearLayout, catalogs: List<Addon.Catalog>, focused: Cover?): Map<Addon.Catalog, Item> {
+    /** The lists' rails in Customize Home's order: those before Friends Activity in [hosts]' first, the rest in its second. */
+    private fun buildCoverRows(hosts: List<LinearLayout>, catalogs: List<Addon.Catalog>, focused: Cover?): Map<Addon.Catalog, Item> {
         val entries = mutableMapOf<Addon.Catalog, Item>()
-        val groups = catalogs.filterNot { it.id.substringBefore("--") == Stremboxd.FRIENDS }.groupBy { LetterboxdLanding.group(it.id) }
-        for (group in LetterboxdLanding.groups) {
-            val lists = groups[group] ?: continue
-            val items = lists.map { c ->
-                val cover = covers.getOrPut(c.addon.transportUrl to c.id) { Cover(c) }
-                val name = LetterboxdLanding.name(c.id)?.let(::getString) ?: c.name
-                Item(c.id, "list", name, null, cover.pictures.firstOrNull()?.background, null, "", emptyList(), null, 0f, false, cover = cover)
+        for ((half, host) in LetterboxdLanding.aroundFriends(catalogs) { it.id }.zip(hosts)) {
+            for ((group, lists) in LetterboxdLanding.rails(half) { it.id }) {
+                val items = lists.map { c ->
+                    val cover = covers.getOrPut(c.addon.transportUrl to c.id) { Cover(c) }
+                    val name = LetterboxdLanding.name(c.id)?.let(::getString) ?: c.name
+                    Item(c.id, "list", name, null, cover.pictures.firstOrNull()?.background, null, "", emptyList(), null, 0f, false, cover = cover)
+                }
+                val initial = maxOf(initialRowCards(false), if (focused == null) 0 else items.indexOfFirst { it.cover === focused } + 1)
+                val rail = row(getString(group), items.take(initial), later(items))
+                host.addView(rail.view)
+                lists.forEachIndexed { index, c -> entries[c] = items[index] }
             }
-            val initial = maxOf(initialRowCards(false), if (focused == null) 0 else items.indexOfFirst { it.cover === focused } + 1)
-            val rail = row(getString(group), items.take(initial), later(items))
-            host.addView(rail.view)
-            lists.forEachIndexed { index, c -> entries[c] = items[index] }
         }
         return entries
     }
@@ -4154,16 +4154,12 @@ class MainActivity : Screen() {
     )
 
     // A channel's square or wide picture is its logo, and stands in for the title's logo above the cards.
-    private fun metaItem(m: Meta, letterboxd: Boolean = false): Item {
-        val poster = if (letterboxd) m.letterboxdPoster else null
-        val activity = if (letterboxd) m.activity else null
-        return Item(
-            m.id, m.type, m.name, poster?.picture ?: m.poster, m.background,
-            m.logo ?: Images.logoFor(m.id) ?: m.poster?.takeIf { isLiveType(m.type) && m.posterShape in listOf("square", "landscape") },
-            if (activity == null) m.description.orEmpty() else "", facts(m),
-            null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = poster, activity = activity,
-        )
-    }
+    private fun metaItem(m: Meta) = Item(
+        m.id, m.type, m.name, m.letterboxdPoster?.picture ?: m.poster, m.background,
+        m.logo ?: Images.logoFor(m.id) ?: m.poster?.takeIf { isLiveType(m.type) && m.posterShape in listOf("square", "landscape") },
+        if (m.activity == null) m.description.orEmpty() else "", facts(m),
+        null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity,
+    )
 
     private data class HomeLibrary(
         val list: List<JSONObject>,
