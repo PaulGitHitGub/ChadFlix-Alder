@@ -359,6 +359,7 @@ class PlayerActivity : Screen() {
     private var lateResume: Long? = null
     private lateinit var status: android.widget.TextView
     private lateinit var loading: FrameLayout
+    private lateinit var loadingType: LoadingType
     private lateinit var stallPanel: FrameLayout
     private lateinit var screen: FrameLayout
     private lateinit var pausedShade: View
@@ -451,7 +452,7 @@ class PlayerActivity : Screen() {
         }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON) // ffmpeg after the TV's own decoders
         // Start after 2 s of video and 4 s after a stall, not 1 s and 2 s: big files stall again at once on 2 s.
         val load = DefaultLoadControl.Builder().setBufferDurationsMs(DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
-            DefaultLoadControl.DEFAULT_MAX_BUFFER_MS, 2_000, 4_000)
+            DefaultLoadControl.DEFAULT_MAX_BUFFER_MS, START_BUFFER_MS, REBUFFER_MS)
             .apply { bufferBytesFor(Runtime.getRuntime().maxMemory())?.let(::setTargetBufferBytes) }.build()
         val selector = DefaultTrackSelector(this).apply {
             setParameters(buildUponParameters().setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true))
@@ -527,6 +528,7 @@ class PlayerActivity : Screen() {
             if (!isTrailer) fetchSegments() // anime episode ids get their IntroDB season and number from the meta
             val episode = if (isTrailer) null else m.videos.firstOrNull { it.id == videoId }
             pauseTitle.text = episode?.title?.takeIf { it.isNotBlank() } ?: m.name
+            loadingType.retitle(pauseTitle.text)
             subtitle.text = if (isTrailer) getString(R.string.action_trailer) else episode?.let { "S${it.season} E${it.episode}" } ?: m.year.orEmpty()
             if (infoOpen) showInfo()
             nextCell.visibility = if (isTrailer || nextVideo() == null) View.GONE else View.VISIBLE
@@ -805,10 +807,7 @@ class PlayerActivity : Screen() {
                 pauseFacts.text = getString(R.string.player_starting_stream)
                 begin(pendingResume ?: known ?: 0L)
             }
-            pauseFacts.text = getString(R.string.finding_sources)
-            pauseFacts.visibility = View.VISIBLE
-            bar.isIndeterminate = true
-            showControls(null)
+            showLoading(getString(R.string.finding_sources))
             resolvingStreams = StreamsResolver.resolve(
                 context = this,
                 type = type,
@@ -914,35 +913,43 @@ class PlayerActivity : Screen() {
         }
     }
 
+    // ChadFlix: the wait is carried by the title (LoadingType), not a ring or the controls.
     private fun buildLoading() = FrameLayout(this).apply {
         visibility = View.GONE
-        addView(View(context).apply { setBackgroundColor(0x800E0C0A.toInt()) }, FrameLayout.LayoutParams(-1, -1))
-        val center = column(Gravity.CENTER_HORIZONTAL).apply {
-            addView(ring(), LinearLayout.LayoutParams(dp(40), dp(40)))
-            addView(status, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
-        }
-        addView(center, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        loadingType = LoadingType(context, heavyFace, mediumFace) { bufferReady() }
+        addView(loadingType, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    /** How far the buffer is toward playing: the time buffered ahead over what the LoadControl waits for (2 s to
+     *  start or after a seek, 4 s after a stall), up to 0.99; -1 while nothing is buffered ahead (or nothing is
+     *  loaded), so no percent shows. Not bufferedPercentage: that is the share of the whole file. */
+    private fun bufferReady(): Float {
+        if (player.currentMediaItem == null) return -1f
+        val ahead = player.bufferedPosition - player.currentPosition
+        if (ahead <= 0) return -1f
+        val need = if (started && System.currentTimeMillis() - seekedAt > 2_000) REBUFFER_MS else START_BUFFER_MS
+        return (ahead.toFloat() / need).coerceIn(0f, 0.99f)
     }
 
     private fun showLoading(message: String) {
-        if (started) {
-            status.text = if (message == getString(R.string.player_loading) && player.bufferedPercentage in 1..99)
-                getString(R.string.player_loading_percent, player.bufferedPercentage) else message
-            loading.visibility = View.VISIBLE
-            main.removeCallbacks(loadingTask)
-            if (player.playbackState == Player.STATE_BUFFERING) main.postDelayed(loadingTask, 500)
-        } else {
-            pauseFacts.text = message
-            pauseFacts.visibility = View.VISIBLE
+        // Before the picture there are no buttons or scrub bar: the title, its glint and the status line carry it.
+        // An open menu (a subtitle or source picked in it reloads) keeps the controls, with the bar's own wait, as before.
+        if (!started && panelUp()) {
             bar.isIndeterminate = true
-            showControls(null)
+            return
         }
+        if (!started && shown) hideControls(force = true)
+        loadingType.show(started, pauseTitle.text, message,
+            if (started) "${pauseTitle.text}  ·  ${clock(player.currentPosition)}" else "")
+        loading.visibility = View.VISIBLE
+        main.removeCallbacks(loadingTask)
+        if (player.playbackState == Player.STATE_BUFFERING) main.postDelayed(loadingTask, 500)
     }
 
     private fun hideLoading() {
         main.removeCallbacks(loadingTask)
         loading.visibility = View.GONE
-        status.text = ""
+        loadingType.hide()
         bar.isIndeterminate = false
     }
 
@@ -1018,7 +1025,6 @@ class PlayerActivity : Screen() {
         }
         toldUnseekable = false
         startMessage = message ?: getString(R.string.player_starting, s.label)
-        bar.isIndeterminate = true
         showLoading(startMessage!!)
         subDelay = 0L
         textRenderer?.offsetUs = 0L
@@ -1026,7 +1032,6 @@ class PlayerActivity : Screen() {
         setChapterSnapMode(false)
         updateMarkers()
         refreshBadges()
-        showControls(null)
         background({
             MkvChapters.fetch(src.url, src.headers)
         }) { r ->
@@ -3143,6 +3148,10 @@ class PlayerActivity : Screen() {
         const val DWELL = 180L // ms on Audio & Subtitles or Info before its panel opens, so passing over does not flash it
         const val RETRIES = 2
         const val RETRY_WAIT = 1_500L
+        // Buffered ahead before playing: to start (and after a seek), and after a stall. The LoadControl and the
+        // loading percent (bufferReady) both use these. 2 s and 4 s, not 1 s and 2 s: big files stall again at once on 2 s.
+        const val START_BUFFER_MS = 2_000
+        const val REBUFFER_MS = 4_000
     }
 }
 
