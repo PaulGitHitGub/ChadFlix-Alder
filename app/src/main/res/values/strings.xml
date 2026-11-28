@@ -185,8 +185,8 @@
     <string name="player_exit_home">Exit to Home</string>
     <string name="player_still_watching">Still watching?</string>
     <string name="player_quiet_episodes">%1$d episodes played with no remote press.</string>
-    <string name="skip_intro">Skip intro</string>
-    <string name="skip_recap">Skip recap</string>
+    <string name="skip_intro">Skip Intro</string>
+    <string name="skip_recap">Skip Recap</string>
     <string name="player_seek">Seek</string>
     <string name="player_audio_subtitles">Audio &amp; Subtitles</string>
     <string name="player_change_stream">Change Stream</string>

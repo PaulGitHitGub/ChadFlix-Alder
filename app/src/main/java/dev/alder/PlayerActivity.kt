@@ -501,11 +501,7 @@ class PlayerActivity : Screen() {
         controls = buildControls()
         loading = buildLoading()
         stallPanel = FrameLayout(this).apply { visibility = View.GONE }
-        skip = text("", BODY, bold = true).onArt().apply {
-            setPadding(dp(22), dp(12), dp(22), dp(12))
-            background = glass(10)
-            visibility = View.GONE
-        }
+        skip = FrameLayout(this).apply { visibility = View.GONE } // holds a DrainButton (see checkSegments)
         if (!isTrailer) fetchSegments()
         val (bArt, bShade) = buildBackdrop()
         backdropArt = bArt
@@ -1454,17 +1450,16 @@ class PlayerActivity : Screen() {
         if (shown) hideControls(force = true)
         hideLoading()
         upNextPanel.removeAllViews()
-        val playNext = pill(R.string.player_next_episode, R.drawable.ic_play).apply { setOnClickListener { playNext() } }
-        val content = column(Gravity.START).apply {
-            setPadding(dp(18), dp(14), dp(18), dp(14))
-            // Video can't be frosted: a dark base under the glass keeps it readable over white end cards.
-            background = videoGlass(14)
-            addView(text(next.title.ifBlank { getString(R.string.episode_number, next.episode) }, SERIF_TITLE, serif = true).onArt())
-            addView(text("S${next.season} E${next.episode}", SMALL, color = TEXT_2).onArt(), wrap().apply { topMargin = dp(5) })
-            addView(playNext, wrap().apply { topMargin = dp(16) })
-        }
-        upNextPanel.addView(content, FrameLayout.LayoutParams(dp(360), -2, Gravity.BOTTOM or Gravity.END).apply {
-            rightMargin = dp(PAD); bottomMargin = dp(68)
+        // ChadFlix: one button, "▶ Next Episode · S1 E2", whose cream fill drains until this episode ends and the
+        // next one starts by itself.
+        val from = player.currentPosition
+        val playNext = DrainButton(this, getString(R.string.player_next_episode), "S${next.season} E${next.episode}",
+            play = true, bold = heavyFace, medium = mediumFace) {
+            val end = player.duration
+            if (end <= from) 0f else (end - player.currentPosition) / (end - from).toFloat()
+        }.apply { setOnClickListener { playNext() } }
+        upNextPanel.addView(playNext, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
+            rightMargin = dp(PAD); bottomMargin = dp(PAD + 40) // where Skip Intro sits
         })
         upNextPanel.visibility = View.VISIBLE
         playNext.requestFocus()
@@ -1675,7 +1670,7 @@ class PlayerActivity : Screen() {
     // jumps to its end. The credits start, when known, is when Up next appears, rather than the last 4% guess.
     // ponytail: shows with IMDb ids only (anime episode ids under an IMDb show count); anime with no IMDb id
     // (AniSkip by MAL id) and films' credits aren't asked for.
-    private lateinit var skip: TextView
+    private lateinit var skip: FrameLayout
     private var segments = emptyList<IntroSegment>()
     private var introDbSegments = emptyList<IntroSegment>()
     private var outroAt = 0L
@@ -1747,7 +1742,12 @@ class PlayerActivity : Screen() {
             if (skip.tag !== now) skipShownAt = System.currentTimeMillis()
             skip.tag = now
             // The label names the kind ("Skip recap"); the words come from the viewer's language.
-            skip.text = getString(if (now.label.contains("recap", ignoreCase = true)) R.string.skip_recap else R.string.skip_intro) + "   OK"
+            // ChadFlix: the button's cream fill drains over the SKIP_SHOWN window it stays for.
+            skip.removeAllViews()
+            skip.addView(DrainButton(this, getString(if (now.label.contains("recap", ignoreCase = true)) R.string.skip_recap else R.string.skip_intro),
+                null, play = false, bold = heavyFace, medium = mediumFace) {
+                1f - (System.currentTimeMillis() - skipShownAt) / SKIP_SHOWN.toFloat()
+            }.apply { isFocusable = false })
             skip.visibility = View.VISIBLE
         }
         if (now != null && skip.tag === now && System.currentTimeMillis() - skipShownAt > SKIP_SHOWN) { skipped += now; skip.visibility = View.GONE }

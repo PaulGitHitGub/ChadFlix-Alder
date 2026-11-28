@@ -248,6 +248,7 @@ abstract class Screen : Activity() {
     // Read once for the whole app, not per screen: Inter alone is 870 KB, read twice, on the main thread.
     private val fonts get() = loadedFonts ?: Fonts(applicationContext.assets).also { loadedFonts = it }
     internal val heavyFace get() = fonts.bold
+    internal val mediumFace get() = fonts.medium
 
     /** Shared House Lights typography. */
     internal fun text(value: String, sp: Float, bold: Boolean = false, color: Int = TEXT, serif: Boolean = false) =
