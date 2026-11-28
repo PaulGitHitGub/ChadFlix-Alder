@@ -141,7 +141,6 @@
     <string name="timing_earlier">%1$+.2f s  पहले</string>
     <string name="timing_later">%1$+.2f s  बाद में</string>
     <string name="player_loading">लोड हो रहा है</string>
-    <string name="player_loading_percent">लोड हो रहा है · %1$d%%</string>
     <string name="player_starting">शुरू हो रहा है · %1$s</string>
     <string name="player_starting_stream">स्ट्रीम शुरू हो रही है…</string>
     <string name="player_source_failed_next">वह स्रोत नहीं चला · अगला आज़माया जा रहा है</string>
