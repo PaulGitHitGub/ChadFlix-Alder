@@ -52,6 +52,37 @@ class HomeStyleTest {
         assertEquals("revenue.desc", genreParams(true, 28, "blockbusters", "", "")["sort_by"])
     }
 
+    @Test fun a24IsAMoviesRowWithTheUsualSortsAndItsOwnFilter() {
+        val rows = HomeStyle.genreRows(true)
+        val id = HomeStyle.rowKey(true, "A24", "Movies")!!.toInt()
+        assertEquals(-41077, id)
+        assertEquals(listOf("Documentary", "A24", "Adventure"), rows.drop(9).take(3).map { it.second })
+        assertEquals(null, HomeStyle.rowKey(false, "A24", "Shows"))
+        assertEquals(null, HomeStyle.rowKey(true, "A24", HomeStyle.SERVICES))
+        assertEquals(false, HomeStyle.genres(true).any { it.first == id })
+        assertEquals(true, HomeStyle.isOn(org.json.JSONObject(), "A24", true))
+        assertEquals(false, HomeStyle.isOn(org.json.JSONObject(), "A24", false))
+        assertEquals(false, HomeStyle.isOn(org.json.JSONObject().put("A24", false), "A24", true))
+        for ((list, _) in HomeStyle.lists(true)) {
+            val expected = genreParams(true, 0, list, "2026-11-28", "2026-05-28") + ("with_companies" to "41077")
+            assertEquals(expected, genreParams(true, id, list, "2026-11-28", "2026-05-28"))
+        }
+    }
+
+    @Test fun oldMoviesOrderGainsA24AfterItsLastDefaultGenreAndKeepsLaterMoves() {
+        val older = listOf("All Genres", "Drama", "Anime", "Comedy", "Western")
+        assertEquals(listOf("All Genres", "Drama", "Anime", "Comedy", "A24", "Western"), HomeStyle.withA24(older))
+        assertEquals(listOf("A24") + older, HomeStyle.withA24(listOf("A24") + older))
+        assertEquals(emptyList<String>(), HomeStyle.withA24(emptyList()))
+        // A default genre turned Off sits in the saved Off tail; A24 goes after the last one that is On.
+        assertEquals(listOf("All Genres", "Drama", "A24", "Anime", "Horror"),
+            HomeStyle.withA24(listOf("All Genres", "Drama", "Anime", "Horror")) { it != "Horror" })
+        // No default genre (On): right after All Genres, or first without it.
+        assertEquals(listOf("All Genres", "A24", "Western", "Drama"),
+            HomeStyle.withA24(listOf("All Genres", "Western", "Drama")) { it != "Drama" })
+        assertEquals(listOf("A24", "Western"), HomeStyle.withA24(listOf("Western")))
+    }
+
     @Test fun movingAShownRowKeepsTheOffRowsPlaces() {
         val all = listOf("Action", "Western", "Comedy", "Drama")
         val shown = listOf("Action", "Comedy", "Drama")
