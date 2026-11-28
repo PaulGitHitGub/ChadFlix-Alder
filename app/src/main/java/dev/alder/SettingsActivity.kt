@@ -728,7 +728,7 @@ class SettingsActivity : Screen() {
         val key = authKey ?: return
         background({
             val addons = runCatching { Stremio.addons(key) }.getOrElse { Stremio.savedAddons(key).orEmpty() }
-            tabsFor(addons.flatMap { a -> a.catalogs.map { it.type } })
+            addons.availableTabs()
         }) { result ->
             then(orderTabs(Settings.tabOrder(this), result.getOrElse { tabsFor(emptyList()) }))
         }
@@ -742,6 +742,7 @@ class SettingsActivity : Screen() {
         "movies" -> getString(R.string.tab_movies)
         "live" -> getString(R.string.tab_live)
         "library" -> getString(R.string.tab_my_list)
+        "letterboxd" -> getString(R.string.tab_letterboxd)
         "services" -> getString(R.string.tab_services)
         else -> typeTabName(this, id.removePrefix("type:"))
     }

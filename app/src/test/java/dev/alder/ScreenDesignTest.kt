@@ -273,6 +273,15 @@ class ScreenDesignTest {
         assertEquals(1, landingCard(from = 5, nextSelected = 0, nextSize = 2, grid = true))
     }
 
+    @Test fun focusedLetterboxdRailPinsOnlyTheLeadingNoticesThatFit() {
+        assertEquals(0, pinnedNoticeHeight(0, 64))
+        assertEquals(26, pinnedNoticeHeight(26, 64)) // an empty slot before a notice adds no height
+        assertEquals(52, pinnedNoticeHeight(52, 64))
+        assertEquals(64, pinnedNoticeHeight(64, 64))
+        assertEquals(0, pinnedNoticeHeight(78, 64)) // the top bar can reveal the full stack
+        assertEquals(0, pinnedNoticeHeight(500, 64)) // a lower rail snaps into its normal band
+    }
+
     @Test fun catalogsContinueAfterTheFirstTwentyInSmallBatches() {
         assertEquals(4, nextCatalogSection(37, 0))
         assertEquals(8, nextCatalogSection(37, 4))

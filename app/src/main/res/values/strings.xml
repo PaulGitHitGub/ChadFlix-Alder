@@ -51,6 +51,18 @@
     <string name="tab_live">Live</string>
     <string name="tab_anime">Anime</string>
     <string name="tab_my_list">My Lists</string>
+    <string name="tab_letterboxd" translatable="false">Letterboxd</string>
+    <string name="lbx_unavailable">%1$s Is Unavailable · Try Again Later</string>
+    <string name="lbx_empty">No Letterboxd Lists Enabled</string>
+    <string name="lbx_catalog_expired">%1$s Is Signed Out · Reconnect At stremboxd.com/configure</string>
+    <string name="lbx_no_films">No Films To Show</string>
+    <string name="lbx_rated">Rated</string>
+    <string name="lbx_liked">Liked</string>
+    <string name="lbx_watchlisted">Added To Watchlist</string>
+    <string name="lbx_today">Today</string>
+    <string name="lbx_yesterday">Yesterday</string>
+    <string name="lbx_you">You</string>
+    <string name="lbx_expired">Friends Are Hidden While Signed Out · Reconnect At stremboxd.com/configure</string>
     <string name="nav_profile">Profile</string>
     <string name="nav_search">Search</string>
     <string name="updates_ready">ChadFlix %1$s is ready</string>

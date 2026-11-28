@@ -101,6 +101,7 @@ internal class MediaCardView(
     private val wideW: Int = 0, // ChadFlix: focused, a home card widens to this (16:9 at the poster's height); 0 stays a poster
 ) : FrameLayout(screen) {
 
+    var posterFallback: String? = null
     var payload: Any? = null
     var onRequestMeta: (() -> Unit)? = null
 
@@ -314,15 +315,14 @@ internal class MediaCardView(
         renderBadge()
     }
 
-    private fun renderBadge() {
-        val label = cardBadgeLabel(grid, finished, shownNewEpisodes)
+    private fun renderBadge(label: CharSequence? = cardBadgeLabel(grid, finished, shownNewEpisodes), friend: Boolean = false) {
         if (label == null) {
             badgeView?.let { removeView(it); badgeView = null }
             return
         }
         val view = badgeView ?: screen.text("", Screen.SMALL, bold = true, color = if (home) HomeStyle.WHITE else Screen.TUNGSTEN).apply {
             gravity = Gravity.CENTER
-            background = screen.rounded(if (home) HomeStyle.BLACK else Screen.BASE, 12)
+            if (!friend) background = screen.rounded(if (home) HomeStyle.BLACK else Screen.BASE, 12)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }.also {
             badgeView = it
@@ -387,6 +387,26 @@ internal class MediaCardView(
         face.alpha = 1f
     }
 
+    fun showFriendBadge(label: CharSequence, isNew: Boolean) {
+        renderBadge(label, friend = true)
+        badgeView?.apply {
+            textSize = 11f
+            val pill = screen.rounded(HomeStyle.AVATAR, 12)
+            background = if (!isNew) pill else android.graphics.drawable.LayerDrawable(arrayOf(pill,
+                GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(HomeStyle.RED)
+                    setStroke(screen.dp(1), HomeStyle.BLACK)
+                })).apply {
+                    setLayerSize(1, screen.dp(9), screen.dp(9))
+                    setLayerGravity(1, Gravity.TOP or Gravity.END)
+                }
+            (layoutParams as LayoutParams).apply { gravity = Gravity.TOP or Gravity.START; marginStart = screen.dp(7) }
+            setSingleLine()
+            setPadding(screen.dp(7), 0, screen.dp(7), 0)
+        }
+    }
+
     /** Only the off-screen poster buffer during a hold. No metadata, fallback art, title or fade. */
     fun bufferPoster() {
         val url = posterUrl ?: return
@@ -394,7 +414,7 @@ internal class MediaCardView(
         wanted = true
         shownUrl = url
         shownWide = false
-        Images.load(url, image, widthPx, failed = { shownUrl = null }) {
+        Images.load(url, image, widthPx, orElse = posterFallback, failed = { shownUrl = null }) {
             if (nameMade.isInitialized()) nameView.visibility = View.INVISIBLE
             if (titleShadeMade.isInitialized()) titleShade.visibility = View.GONE
             image.alpha = 1f
@@ -440,7 +460,7 @@ internal class MediaCardView(
             face.alpha = 1f
         }
         var now = true // from memory: no fade, it's simply there
-        val fallbackArt = artUrl?.takeIf { it != url && !wide }
+        val fallbackArt = posterFallback?.takeIf { url == posterUrl } ?: artUrl?.takeIf { it != url && !wide }
         Images.load(url, image, imageWidth, orElse = fallbackArt, wide = backdrop, failed = {
             if (retryOnFailure) {
                 android.util.Log.w("Alder", "search poster failed: ${android.net.Uri.parse(url).host ?: "none"}" +
@@ -455,7 +475,7 @@ internal class MediaCardView(
             }
         }) {
             if (live) fitLogo()
-            val showTitle = cardNeedsTitle(live, wide, image.tag as? String, posterUrl)
+            val showTitle = (posterFallback == null || image.tag != posterFallback) && cardNeedsTitle(live, wide, image.tag as? String, posterUrl)
             if (showTitle) titleShade.visibility = View.VISIBLE
             else if (titleShadeMade.isInitialized()) titleShade.visibility = View.GONE
             if (showTitle || nameMade.isInitialized()) nameView.visibility = if (showTitle) View.VISIBLE else View.INVISIBLE

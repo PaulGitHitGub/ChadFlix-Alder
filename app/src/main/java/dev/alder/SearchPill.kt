@@ -31,19 +31,19 @@ internal fun animationsOn() = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAni
 private const val PILL_PREFS = "searchPill"
 
 /**
- * The add-ons' catalog types Search's top bar last had (they add Live and per-type tabs), so its first layout already has
+ * The tab ids Search's top bar last had (they add Live and per-type tabs), so its first layout already has
  * them and the names don't shift when they arrive; [save] keeps a newly fetched list, empty too. Per profile: each has
  * its own add-ons.
  */
-internal fun searchTabTypes(c: Context, save: List<String>? = null): List<String> {
+internal fun searchTabs(c: Context, save: List<String>? = null): List<String> {
     val prefs = c.getSharedPreferences(PILL_PREFS, Context.MODE_PRIVATE)
-    val key = Settings.profileKey(c, "types")
+    val key = Settings.profileKey(c, "tabs")
     if (save != null) {
         val words = save.joinToString("\n")
         if (prefs.getString(key, null) != words) prefs.edit().putString(key, words).apply()
         return save
     }
-    return prefs.getString(key, null)?.split("\n")?.filter { it.isNotEmpty() }.orEmpty()
+    return prefs.getString(key, null)?.split("\n") ?: tabsFor(prefs.getString(Settings.profileKey(c, "types"), null)?.lines().orEmpty())
 }
 
 /**

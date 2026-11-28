@@ -448,7 +448,7 @@ class SearchActivity : ExploreScreen() {
     }
 
     // The add-ons' catalog types, for Live and the per-type tabs that Home shows too.
-    private var catalogTypes: List<String> = emptyList()
+    private var availableTabs: List<String> = emptyList()
 
     private fun header(): View {
         val profile = Profiles.active(this)
@@ -508,11 +508,11 @@ class SearchActivity : ExploreScreen() {
         tabSlot = View(this)
         nav.addView(tabSlot, LinearLayout.LayoutParams(dp(44), -1))
         // Last time's types first, so the first layout has the same names (and capsule place) as Home's bar expects.
-        catalogTypes = searchTabTypes(this)
+        availableTabs = searchTabs(this)
         updateNavTabs()
         // The profile's add-ons as saved (null: none saved yet, keep last time's); an empty list is kept too.
-        background({ Stremio.savedAddons(authKey.orEmpty())?.flatMap { a -> a.catalogs.map { it.type } } }) { r ->
-            r.getOrNull()?.let { catalogTypes = searchTabTypes(this, save = it); updateNavTabs() }
+        background({ Stremio.savedAddons(authKey.orEmpty())?.availableTabs() }) { r ->
+            r.getOrNull()?.let { availableTabs = searchTabs(this, save = it); updateNavTabs() }
         }
         bar.addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         // As Home's: a gear for Settings at the right.
@@ -546,9 +546,10 @@ class SearchActivity : ExploreScreen() {
             "movies" to ("Movies" to getString(R.string.tab_movies)),
             "live" to ("Live" to getString(R.string.tab_live)),
             "library" to ("My Alder" to getString(R.string.tab_my_list)),
+            "letterboxd" to ("Letterboxd" to getString(R.string.tab_letterboxd)),
             "services" to (HomeStyle.SERVICES to getString(R.string.tab_services)),
         )
-        val visible = orderTabs(Settings.tabOrder(this), tabsFor(catalogTypes)).filter { Settings.tabShown(this, it) }
+        val visible = orderTabs(Settings.tabOrder(this), availableTabs).filter { Settings.tabShown(this, it) }
         val ids = listOfNotNull("home".takeIf { Settings.startTab(this) == "home" }) + visible // as Home: only when it is the start page
         if (ids == navTabIds) return
         val focusedId = nav.focusedChild?.let { navTabIds.getOrNull(nav.indexOfChild(it) - 1) }
