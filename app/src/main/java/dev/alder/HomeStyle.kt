@@ -425,8 +425,8 @@ internal object HomeStyle {
      * down, and a small red list mark near the foot. Under the card's shade and border, so it dims and focuses like a poster.
      */
     /**
-     * Returns how to show the tile's state: 2 focused (grey label, white list, red mark), 1 its row in use (both grey,
-     * no mark), 0 another row (blank).
+     * Returns how to show the tile's state: 2 focused (grey label, white list, red mark), 1 its row in use and 0 another
+     * row (both grey, no mark). A new tile starts as 0.
      */
     fun dressTile(screen: Screen, card: MediaCardView, label: String, list: String, compact: Boolean = false): (Int) -> Unit {
         val pad = px(screen, if (compact) 4f else 12f).toInt()
@@ -434,7 +434,7 @@ internal object HomeStyle {
         val words = LinearLayout(screen).apply {
             orientation = LinearLayout.VERTICAL
             addView(screen.text(label.uppercase(), if (compact) 9f else 10.5f, bold = true, color = LABEL_GREY).apply { letterSpacing = 0.08f })
-            addView(screen.text(list, if (compact) 11f else 15f, bold = true, color = WHITE).apply {
+            addView(screen.text(list, if (compact) 11f else 15f, bold = true, color = LABEL_GREY).apply {
                 maxLines = 2
                 if (compact) {
                     ellipsize = android.text.TextUtils.TruncateAt.END

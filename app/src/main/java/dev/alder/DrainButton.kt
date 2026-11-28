@@ -6,51 +6,63 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.text.TextDirectionHeuristics
 import android.view.View
+import dev.alder.Screen.Companion.BASE
+import dev.alder.Screen.Companion.TEXT
 
 /**
  * ChadFlix: the player's Skip Intro and Next Episode buttons. The button's own cream fill is its timer: it fills
- * from the left over the dark base as time runs out ([remaining], 1 to 0), full when the time is up. The label is drawn twice and
+ * from the left over the dark base as time runs out ([full], 0 to 1), full when the time is up. The label is drawn twice and
  * clipped, black on the cream part and cream on the dark part, so it stays readable as the edge passes under it.
- * [detail] follows the label in a lighter weight ("S1 E2"); [play] puts a play triangle first.
+ * [detail] follows the label in a lighter weight ("S1 E2"), before it in a right-to-left label.
  */
 internal class DrainButton(
     context: Context,
     private val label: String,
-    private val detail: String?,
-    private val play: Boolean,
-    private val bold: Typeface,
-    private val medium: Typeface,
-    /** The share of the timer left, read on every frame while the button shows. */
-    private val remaining: () -> Float,
+    detail: String?,
+    bold: Typeface,
+    medium: Typeface,
+    /** ms between redraws: 0 every frame (Skip's 10 s), more for a slow fill (Next Episode's credits). */
+    stepMs: Long,
+    /** The share of the timer gone, 0 to 1, read on each redraw while the button shows. */
+    private val full: LoadingType.Readiness,
 ) : View(context) {
     private val d = resources.displayMetrics.density
     private fun dp(v: Float) = v * d
 
+    @Suppress("DEPRECATION") // as LoadingType: text follows the font scale
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = bold; textSize = 15f * resources.displayMetrics.scaledDensity }
     private val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = labelPaint.textSize }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1f); color = EDGE }
     private val radius = dp(12f)
     private val padding = dp(22f)
-    private val gap = dp(9f)
-    private val triangleW = dp(10.5f)
-    private val triangleH = dp(11.5f)
-    private val detailText = detail?.let { " · $it" }
+    private val rtl = TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(label, 0, label.length)
+    private val detailText = detail?.let { if (rtl) "$it · " else " · $it" }
+    private val labelWidth = labelPaint.measureText(label)
+    private val detailWidth = detailText?.let(detailPaint::measureText) ?: 0f
     private val shape = Path()
-    private val triangle = Path()
     private val box = RectF()
+    // With animations off the fill still tells the time, in one-second steps.
+    private val step = if (animationsOn()) stepMs else 1_000L
+    private val redraw = Runnable { invalidate() }
+
+    /** False while playback is paused: the fill holds and nothing is redrawn until it runs again. */
+    var running = true
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value) invalidate()
+        }
 
     init {
         isFocusable = true
         contentDescription = listOfNotNull(label, detail).joinToString(", ")
     }
 
-    private fun contentWidth(): Float =
-        (if (play) triangleW + gap else 0f) + labelPaint.measureText(label) + (detailText?.let { detailPaint.measureText(it) } ?: 0f)
-
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-        setMeasuredDimension(Math.ceil((contentWidth() + 2 * padding).toDouble()).toInt(), dp(44f).toInt())
+        setMeasuredDimension(Math.ceil((labelWidth + detailWidth + 2 * padding).toDouble()).toInt(), dp(44f).toInt())
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val inset = edgePaint.strokeWidth / 2
@@ -60,45 +72,37 @@ internal class DrainButton(
     }
 
     override fun onDraw(canvas: Canvas) {
-        val left = remaining().coerceIn(0f, 1f)
-        val split = width * (1f - left) // the cream fills from the left as time passes
+        val gone = full.ready().coerceIn(0f, 1f)
+        val split = width * gone // the cream fills from the left as time passes
         canvas.save()
         canvas.clipPath(shape)
-        fillPaint.color = BASE
+        fillPaint.color = DARK
         canvas.drawRect(split, 0f, width.toFloat(), height.toFloat(), fillPaint)
-        fillPaint.color = CREAM
+        fillPaint.color = TEXT
         canvas.drawRect(0f, 0f, split, height.toFloat(), fillPaint)
         // The label: black where the cream is, cream where it has drained.
-        canvas.save(); canvas.clipRect(0f, 0f, split, height.toFloat()); drawContent(canvas, INK, INK_DETAIL); canvas.restore()
-        canvas.save(); canvas.clipRect(split, 0f, width.toFloat(), height.toFloat()); drawContent(canvas, CREAM, CREAM_DETAIL); canvas.restore()
+        canvas.save(); canvas.clipRect(0f, 0f, split, height.toFloat()); drawContent(canvas, BASE, INK_DETAIL); canvas.restore()
+        canvas.save(); canvas.clipRect(split, 0f, width.toFloat(), height.toFloat()); drawContent(canvas, TEXT, TEXT_DETAIL); canvas.restore()
         canvas.restore()
         canvas.drawPath(shape, edgePaint)
-        if (isShown && left > 0f) postInvalidateOnAnimation()
+        if (running && isShown && gone < 1f) {
+            if (step == 0L) postInvalidateOnAnimation()
+            else { removeCallbacks(redraw); postDelayed(redraw, step) }
+        }
     }
 
     private fun drawContent(canvas: Canvas, color: Int, detailColor: Int) {
-        var x = (width - contentWidth()) / 2
+        val x = (width - labelWidth - detailWidth) / 2
         val baseline = height / 2f - (labelPaint.descent() + labelPaint.ascent()) / 2
-        if (play) {
-            val top = (height - triangleH) / 2
-            triangle.reset()
-            triangle.moveTo(x, top); triangle.lineTo(x + triangleW, top + triangleH / 2); triangle.lineTo(x, top + triangleH); triangle.close()
-            fillPaint.color = color
-            canvas.drawPath(triangle, fillPaint)
-            x += triangleW + gap
-        }
         labelPaint.color = color
-        canvas.drawText(label, x, baseline, labelPaint)
-        x += labelPaint.measureText(label)
-        detailText?.let { detailPaint.color = detailColor; canvas.drawText(it, x, baseline, detailPaint) }
+        canvas.drawText(label, if (rtl) x + detailWidth else x, baseline, labelPaint)
+        detailText?.let { detailPaint.color = detailColor; canvas.drawText(it, if (rtl) x else x + labelWidth, baseline, detailPaint) }
     }
 
     companion object {
-        const val CREAM = 0xFFF3EEE6.toInt()
-        const val BASE = 0xEB0E0B09.toInt() // near-black at 92%, shown as the cream drains
+        const val DARK = (BASE and 0xFFFFFF) or (0xEB shl 24) // the near-black at 92%, shown as the cream drains
         const val EDGE = 0xFFE9C99A.toInt()
-        const val INK = 0xFF0E0B09.toInt()
-        const val INK_DETAIL = 0xC70E0B09.toInt() // "S1 E2" at 78%
-        const val CREAM_DETAIL = 0xC7F3EEE6.toInt()
+        const val INK_DETAIL = (BASE and 0xFFFFFF) or (0xC7 shl 24) // "S1 E2" at 78%
+        const val TEXT_DETAIL = (TEXT and 0xFFFFFF) or (0xC7 shl 24)
     }
 }

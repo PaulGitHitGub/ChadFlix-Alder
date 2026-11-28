@@ -357,7 +357,6 @@ class PlayerActivity : Screen() {
     private var startWait = START_WAIT
     // Stremio's resume point when it differs from the TV's copy; used once the picture shows and the file can seek.
     private var lateResume: Long? = null
-    private lateinit var status: android.widget.TextView
     private lateinit var loading: FrameLayout
     private lateinit var loadingType: LoadingType
     private lateinit var stallPanel: FrameLayout
@@ -405,6 +404,9 @@ class PlayerActivity : Screen() {
     private var offeringLower = false
     private val stalls = ArrayDeque<Long>()
     private var seekedAt = 0L
+    private var tracksAt = 0L // a track change buffers like a seek, not a stall
+    private var lastState = Player.STATE_IDLE
+    private var bufferNeed = START_BUFFER_MS // what this wait's percent counts toward (bufferReady)
     private val loadingTask = object : Runnable {
         override fun run() {
             if (loading.visibility != View.VISIBLE || player.playbackState != Player.STATE_BUFFERING) return
@@ -489,12 +491,6 @@ class PlayerActivity : Screen() {
             setBackgroundColor(Color.BLACK)
         }
         applyPictureFit()
-        status = text("", BODY).onArt().apply {
-            gravity = Gravity.CENTER
-            maxWidth = dp(440)
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-        }
         pausedShade = View(this).apply { setBackgroundColor(0x4D000000); visibility = View.GONE }
         upNextPanel = FrameLayout(this).apply { visibility = View.GONE }
         stillPanel = FrameLayout(this).apply { visibility = View.GONE }
@@ -588,6 +584,7 @@ class PlayerActivity : Screen() {
                 watched = true
                 retries = 0
                 hideLoading()
+                if (!player.playWhenReady) { pausedShade.visibility = View.VISIBLE; if (!panelUp()) showControls(playPause) } // paused before the picture, or a paused reload
                 dismissBackdrop()
                 main.removeCallbacks(startTimeout)
                 player.videoFormat?.frameRate?.let(::matchFrameRate)
@@ -618,6 +615,11 @@ class PlayerActivity : Screen() {
                     else if (askStillWatching(quiet + 1)) showStillWatching(upcoming)
                     else playNext(quiet + 1)
                 }
+                // The LoadControl's target, decided once as this wait begins: 4 s only for a stall in plain playback (from
+                // READY, not after a seek, a track change, a retry or a new source), 2 s otherwise.
+                if (state == Player.STATE_BUFFERING) bufferNeed = if (started && player.playWhenReady && lastState == Player.STATE_READY &&
+                    System.currentTimeMillis() - maxOf(seekedAt, tracksAt) > 2_000) REBUFFER_MS else START_BUFFER_MS
+                lastState = state
                 if (state == Player.STATE_BUFFERING) showLoading(if (started) getString(R.string.player_loading) else startMessage
                     ?: getString(R.string.player_starting, currentSource?.stream?.label.orEmpty()))
                 if (state == Player.STATE_READY) {
@@ -634,9 +636,11 @@ class PlayerActivity : Screen() {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 playPause.foreground = centred(if (playWhenReady) R.drawable.ic_pause else R.drawable.ic_play, 25, BASE)
                 buttonLabels[playPause]?.text = getString(if (playWhenReady) R.string.player_pause else R.string.action_play)
-                pausedShade.visibility = if (playWhenReady) View.GONE else View.VISIBLE
+                // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
+                pausedShade.visibility = if (playWhenReady || !started) View.GONE else View.VISIBLE
+                (upNextPanel.getChildAt(0) as? DrainButton)?.running = playWhenReady
                 if (playWhenReady) { if (shown) showControls(null) }
-                else if (!panelUp() && upNextPanel.visibility != View.VISIBLE &&
+                else if (started && !panelUp() && upNextPanel.visibility != View.VISIBLE &&
                     stallPanel.visibility != View.VISIBLE && stillPanel.visibility != View.VISIBLE) showControls(playPause)
             }
 
@@ -650,6 +654,7 @@ class PlayerActivity : Screen() {
             }
 
             override fun onTracksChanged(tracks: Tracks) {
+                tracksAt = System.currentTimeMillis()
                 trackStatus.text = trackStatus(tracks)
                 refreshBadges(tracks)
                 if (selectAddonSub) tracks.groups.firstOrNull(::isAddonSub)?.let { g ->
@@ -804,7 +809,7 @@ class PlayerActivity : Screen() {
                 sources = best
                 best.firstOrNull()?.stream?.takeIf { subtitleExtras(it.filename, it.size).isNotEmpty() }?.let(::askSubs)
                 refreshBadges()
-                pauseFacts.text = getString(R.string.player_starting_stream)
+                if (!subsAnswered) showLoading(getString(R.string.player_starting_stream)) // while the add-ons' subtitles are waited for
                 begin(pendingResume ?: known ?: 0L)
             }
             showLoading(getString(R.string.finding_sources))
@@ -924,11 +929,10 @@ class PlayerActivity : Screen() {
      *  start or after a seek, 4 s after a stall), up to 0.99; -1 while nothing is buffered ahead (or nothing is
      *  loaded), so no percent shows. Not bufferedPercentage: that is the share of the whole file. */
     private fun bufferReady(): Float {
-        if (player.currentMediaItem == null) return -1f
+        if (player.playbackState != Player.STATE_BUFFERING || player.currentMediaItem == null) return -1f
         val ahead = player.bufferedPosition - player.currentPosition
         if (ahead <= 0) return -1f
-        val need = if (started && System.currentTimeMillis() - seekedAt > 2_000) REBUFFER_MS else START_BUFFER_MS
-        return (ahead.toFloat() / need).coerceIn(0f, 0.99f)
+        return (ahead.toFloat() / bufferNeed).coerceIn(0f, 0.99f)
     }
 
     private fun showLoading(message: String) {
@@ -939,9 +943,8 @@ class PlayerActivity : Screen() {
             return
         }
         if (!started && shown) hideControls(force = true)
-        loadingType.show(started, pauseTitle.text, message,
-            if (started) "${pauseTitle.text}  ·  ${clock(player.currentPosition)}" else "")
-        loading.visibility = View.VISIBLE
+        loading.visibility = View.VISIBLE // first: the wait's animation starts only while it shows
+        loadingType.show(started, pauseTitle.text, message, if (started) clock(player.currentPosition) else "")
         main.removeCallbacks(loadingTask)
         if (player.playbackState == Player.STATE_BUFFERING) main.postDelayed(loadingTask, 500)
     }
@@ -1308,7 +1311,7 @@ class PlayerActivity : Screen() {
         paused = false
         stopped = false
         val shouldResume = checkpoint.consumeResumeOnReturn(isFinishing, isDestroyed, prepared)
-        if (!::status.isInitialized || isFinishing || isDestroyed || handedOff) return
+        if (!::loadingType.isInitialized || isFinishing || isDestroyed || handedOff) return
         checkpoint.onResume(isFinishing)
         pendingForegroundAction?.let { action ->
             pendingForegroundAction = null
@@ -1454,15 +1457,16 @@ class PlayerActivity : Screen() {
         if (offeringLower) dismissStall()
         if (shown) hideControls(force = true)
         hideLoading()
+        skip.visibility = View.GONE // the two sit in one place: Next Episode wins
         upNextPanel.removeAllViews()
         // ChadFlix: one button, "Next Episode · S1 E2", whose cream fill drains until this episode ends and the
-        // next one starts by itself.
+        // next one starts by itself. A slow fill: redrawn five times a second, and not at all while paused.
         val from = player.currentPosition
         val playNext = DrainButton(this, getString(R.string.player_next_episode), "S${next.season} E${next.episode}",
-            play = false, bold = heavyFace, medium = mediumFace) {
+            heavyFace, mediumFace, stepMs = 200) {
             val end = player.duration
-            if (end <= from) 0f else (end - player.currentPosition) / (end - from).toFloat()
-        }.apply { setOnClickListener { playNext() } }
+            if (end <= from) 1f else (player.currentPosition - from) / (end - from).toFloat()
+        }.apply { running = player.playWhenReady; setOnClickListener { playNext() } }
         upNextPanel.addView(playNext, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
             rightMargin = dp(PAD); bottomMargin = dp(PAD + 40) // where Skip Intro sits
         })
@@ -1742,7 +1746,7 @@ class PlayerActivity : Screen() {
         if (!started || player.isCurrentMediaItemLive) return run { main.postDelayed(skipTask, 500) }
         val position = player.currentPosition
         val now = segments.firstOrNull { position >= it.startMs && position < it.endMs - 1_000 && it !in skipped }
-        if (now == null || shown) skip.visibility = View.GONE
+        if (now == null || shown || upNextPanel.visibility == View.VISIBLE) skip.visibility = View.GONE
         else if (skip.tag !== now || skip.visibility != View.VISIBLE) {
             if (skip.tag !== now) skipShownAt = System.currentTimeMillis()
             skip.tag = now
@@ -1750,8 +1754,8 @@ class PlayerActivity : Screen() {
             // ChadFlix: the button's cream fill drains over the SKIP_SHOWN window it stays for.
             skip.removeAllViews()
             skip.addView(DrainButton(this, getString(if (now.label.contains("recap", ignoreCase = true)) R.string.skip_recap else R.string.skip_intro),
-                null, play = false, bold = heavyFace, medium = mediumFace) {
-                1f - (System.currentTimeMillis() - skipShownAt) / SKIP_SHOWN.toFloat()
+                null, heavyFace, mediumFace, stepMs = 0) {
+                (System.currentTimeMillis() - skipShownAt) / SKIP_SHOWN.toFloat()
             }.apply { isFocusable = false })
             skip.visibility = View.VISIBLE
         }
@@ -3076,7 +3080,7 @@ class PlayerActivity : Screen() {
 
     override fun onPause() {
         paused = true
-        if (::status.isInitialized) {
+        if (::loadingType.isInitialized) {
             main.removeCallbacks(tickTask)
             main.removeCallbacks(progressTask)
             main.removeCallbacks(skipTask)
@@ -3100,7 +3104,7 @@ class PlayerActivity : Screen() {
     override fun onStop() {
         super.onStop()
         stopped = true
-        if (!::status.isInitialized) return
+        if (!::loadingType.isInitialized) return
         main.removeCallbacks(tickTask)
         main.removeCallbacks(progressTask)
         main.removeCallbacks(skipTask)
@@ -3127,7 +3131,7 @@ class PlayerActivity : Screen() {
         opened?.close()
         opened = null
         main.removeCallbacks(loadingTask)
-        if (::status.isInitialized) player.release()
+        if (::loadingType.isInitialized) player.release()
         super.onDestroy()
     }
 

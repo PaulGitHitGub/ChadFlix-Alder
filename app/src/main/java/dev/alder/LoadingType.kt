@@ -13,6 +13,8 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.view.View
 import android.view.animation.LinearInterpolator
+import dev.alder.Screen.Companion.TEXT
+import dev.alder.Screen.Companion.TUNGSTEN
 
 /**
  * ChadFlix: the player's wait, carried by the type ("the title itself"). Before the picture: the title at the bottom
@@ -20,7 +22,7 @@ import android.view.animation.LinearInterpolator
  * status line ("That source failed. Trying the next one. · timed out"). Mid-playback: LOADING with the same glint, the
  * percent toward playing again, the hairline measuring it, and where you are. No percent while it can't be measured.
  * One ValueAnimator only invalidates; every value comes from the time since [show]. Nothing is allocated in onDraw.
- * With animations off (ANIMATOR_DURATION_SCALE 0) it is drawn still.
+ * With animations off it is drawn still.
  */
 internal class LoadingType(
     context: Context,
@@ -28,37 +30,41 @@ internal class LoadingType(
     medium: Typeface,
     private val readiness: Readiness,
 ) : View(context) {
-    /** How far the buffer is toward playing, 0 to 0.99, or below 0 while it can't be measured. Read on every frame. */
+    /** How far the buffer is toward playing, 0 to 0.99, or below 0 while it can't be measured. Read on every frame.
+     *  A primitive Float, not () -> Float, which boxes on every call. DrainButton reads its timer through it too. */
     fun interface Readiness { fun ready(): Float }
 
     private val d = resources.displayMetrics.density
     @Suppress("DEPRECATION") private val sp = resources.displayMetrics.scaledDensity // as DrainButton: text follows the font scale
     private fun dp(v: Float) = v * d
 
+    private val label = context.getString(R.string.player_loading).uppercase()
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = bold; textSize = 38f * sp }
     private val titleGlint = TextPaint(titlePaint).apply { shader = glint(dp(64f)) }
-    private val statusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 17f * sp }
-    private val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 15f * sp }
-    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = bold; textSize = 12f * sp; letterSpacing = 0.34f }
+    private val statusPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 17f * sp }
+    private val detailPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 15f * sp }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = bold; textSize = 12f * sp; letterSpacing = if (latin(label)) 0.34f else 0f
+    }
     private val labelGlint = Paint(labelPaint).apply { shader = glint(dp(18f)) }
     private val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = medium; textSize = 64f * sp; textAlign = Paint.Align.CENTER; fontFeatureSettings = "tnum"
     }
     private val signPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 24f * sp }
     private val smallPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 13f * sp; fontFeatureSettings = "tnum" }
-    private val wherePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 14f * sp; textAlign = Paint.Align.CENTER }
+    private val wherePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 14f * sp; textAlign = Paint.Align.CENTER }
     private val fillPaint = Paint()
     private val lineGlint = Paint().apply { shader = glint(dp(60f)) }
     private val shadePaint = Paint()
     private val vignettePaint = Paint()
     private val scrimPaint = Paint() // under the title: keeps it on dark when a source fails over a picture
 
-    private val label = context.getString(R.string.player_loading).uppercase()
     private val labelWidth = labelPaint.measureText(label)
     private val cell = numberPaint.measureText("0") // every digit is this wide with tnum
     private val signWidth = signPaint.measureText("%")
     private val separatorWidth = detailPaint.measureText(SEPARATOR)
     private val maxTitleWidth = resources.displayMetrics.widthPixels * 0.62f
+    private val lineWidth = resources.displayMetrics.widthPixels - 2 * dp(48f) // the status line and where you are, within the margins
 
     private var active = false
     private var midPlay = false
@@ -67,6 +73,8 @@ internal class LoadingType(
     private var rawTitle = ""
     private var title = ""
     private var titleWidth = 0f
+    private var titleTracked = true // Latin only: tracking breaks Arabic joining and the Devanagari headline
+    private var rawStatus = ""
     private var status = ""
     private var statusSplit = -1
     private var statusWidth = 0f
@@ -85,31 +93,41 @@ internal class LoadingType(
         duration = 1000
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
-        addUpdateListener { if (isShown) invalidate() else cancel() }
+        // Only invalidates: tick() starts and stops it (shown, hidden, detached, window hidden). Cancelling here when not
+        // shown cancelled it inside start(), which runs this once while the parent is still GONE.
+        addUpdateListener { invalidate() }
     }
 
-    /** Shows (or updates) the wait: [midPlay] false for a title starting, true for buffering during playback. */
-    fun show(midPlay: Boolean, title: CharSequence, status: String, where: String) {
+    /** Shows (or updates) the wait: [midPlay] false for a title starting, true for buffering during playback, with
+     *  [time] the position ("" before the picture). Long words are ellipsized here, once, not in onDraw. */
+    fun show(midPlay: Boolean, title: CharSequence, status: String, time: String) {
         val now = SystemClock.uptimeMillis()
         if (!active || midPlay != this.midPlay) {
             active = true
             this.midPlay = midPlay
             shownAt = now
+            rawStatus = ""
             this.status = ""
             statusSplit = -1
             pct = -1
         }
         retitle(title)
-        if (status != this.status) {
+        if (status != rawStatus) {
+            rawStatus = status
             prevStatus = this.status; prevSplit = statusSplit; prevWidth = statusWidth
-            this.status = status
-            statusSplit = status.indexOf(SPLIT)
-            statusWidth = statusPaint.measureText(status, 0, if (statusSplit < 0) status.length else statusSplit)
+            val split = status.indexOf(SPLIT)
+            val main = TextUtils.ellipsize(if (split < 0) status else status.substring(0, split), statusPaint, lineWidth, TextUtils.TruncateAt.END)
+            statusWidth = statusPaint.measureText(main, 0, main.length)
+            val room = lineWidth - statusWidth - separatorWidth
+            val detail = if (split < 0 || room <= 0f) "" else
+                TextUtils.ellipsize(status.substring(split + SPLIT.length), detailPaint, room, TextUtils.TruncateAt.END)
+            this.status = if (detail.isEmpty()) main.toString() else "$main$SPLIT$detail"
+            statusSplit = if (detail.isEmpty()) -1 else main.length
             statusAt = now
         }
-        this.where = where
-        still = android.provider.Settings.Global.getFloat(context.contentResolver,
-            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        where = if (time.isEmpty()) "" else TextUtils.ellipsize(rawTitle, wherePaint,
+            lineWidth - wherePaint.measureText(SEPARATOR) - wherePaint.measureText(time), TextUtils.TruncateAt.END).toString() + SEPARATOR + time
+        still = !animationsOn()
         tick()
         invalidate()
     }
@@ -119,6 +137,7 @@ internal class LoadingType(
         val s = value.toString()
         if (s == rawTitle) return
         rawTitle = s
+        titleTracked = latin(s)
         titlePaint.letterSpacing = 0f
         title = TextUtils.ellipsize(s, titlePaint, maxTitleWidth, TextUtils.TruncateAt.END).toString()
         titleWidth = titlePaint.measureText(title)
@@ -131,12 +150,17 @@ internal class LoadingType(
     }
 
     private fun tick() {
-        if (still || !active || windowVisibility != VISIBLE) ticker.cancel()
+        if (still || !active || windowVisibility != VISIBLE || !isShown) ticker.cancel()
         else if (!ticker.isStarted) ticker.start()
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
+        tick()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) { // this view's or a parent's
+        super.onVisibilityChanged(changedView, visibility)
         tick()
     }
 
@@ -147,7 +171,7 @@ internal class LoadingType(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         vignettePaint.shader = RadialGradient(w / 2f, h / 2f, dp(300f), SHADE, SHADE and 0xFFFFFF, Shader.TileMode.CLAMP)
-        scrimPaint.shader = LinearGradient(0f, h * 0.55f, 0f, h.toFloat(), SHADE and 0xFFFFFF, 0xB30E0C0A.toInt(), Shader.TileMode.CLAMP)
+        scrimPaint.shader = LinearGradient(0f, h * 0.55f, 0f, h.toFloat(), SHADE and 0xFFFFFF, (Screen.BASE and 0xFFFFFF) or (0xB3 shl 24), Shader.TileMode.CLAMP)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -180,9 +204,9 @@ internal class LoadingType(
         val g = if (still) Float.NaN else glintAt(t, titleWidth)
         canvas.drawRect(0f, height * 0.55f, width.toFloat(), height.toFloat(), scrimPaint)
         // The title arrives a touch over-tracked and closes up, then rests at 60% while the glint reads across it.
-        val spacing = (1f - intro) * 0.12f
+        val spacing = if (titleTracked) (1f - intro) * 0.12f else 0f
         titlePaint.letterSpacing = spacing
-        titlePaint.tone(CREAM, if (still) 1f else 0.6f * easeOut(t / 0.6f))
+        titlePaint.tone(TEXT, if (still) 1f else 0.6f * easeOut(t / 0.6f))
         canvas.drawText(title, x, base, titlePaint)
         if (!g.isNaN()) {
             titleGlint.letterSpacing = spacing
@@ -196,7 +220,7 @@ internal class LoadingType(
         hairline(canvas, x, lineY, lineW, if (still) 0.32f else 0.16f, fill(now), g, 1f)
         if (pct >= 0) {
             val n = digitsOf(pct, digits)
-            smallPaint.tone(CREAM, 0.46f)
+            smallPaint.tone(TEXT, 0.46f)
             val px = x + lineW + dp(12f)
             val py = lineY + dp(5f)
             canvas.drawText(digits, 0, n, px, py, smallPaint)
@@ -211,10 +235,10 @@ internal class LoadingType(
     /** "That source failed. Trying the next one." in cream, then " · timed out" dimmer. */
     private fun statusLine(canvas: Canvas, s: String, split: Int, width: Float, x: Float, y: Float, a: Float) {
         if (a <= 0f || s.isEmpty()) return
-        statusPaint.tone(CREAM, 0.84f * a)
+        statusPaint.tone(TEXT, 0.84f * a)
         canvas.drawText(s, 0, if (split < 0) s.length else split, x, y, statusPaint)
         if (split < 0) return
-        detailPaint.tone(CREAM, 0.46f * a)
+        detailPaint.tone(TEXT, 0.46f * a)
         canvas.drawText(SEPARATOR, x + width, y, detailPaint)
         canvas.drawText(s, split + SPLIT.length, s.length, x + width + separatorWidth, y, detailPaint)
     }
@@ -231,7 +255,7 @@ internal class LoadingType(
         val ly = cy - dp(if (known) 59f else 22f)
         val lx = cx - labelWidth / 2
         val g = if (still) Float.NaN else glintAt(t, labelWidth)
-        labelPaint.tone(CREAM, 0.5f * a)
+        labelPaint.tone(TEXT, 0.5f * a)
         canvas.drawText(label, lx, ly, labelPaint)
         if (!g.isNaN()) {
             labelGlint.alpha = (a * 255).toInt()
@@ -244,7 +268,7 @@ internal class LoadingType(
         val lineY = cy + dp(if (known) 49f else 6f)
         hairline(canvas, cx - lineW / 2, lineY, lineW, 0.18f, fill(now), if (known || still) Float.NaN else glintAt(t, lineW), a)
         if (where.isNotEmpty()) {
-            wherePaint.tone(CREAM, 0.46f * a)
+            wherePaint.tone(TEXT, 0.46f * a)
             canvas.drawText(where, cx, lineY + dp(34f), wherePaint)
         }
     }
@@ -260,27 +284,27 @@ internal class LoadingType(
             val c = x0 + cell * i + cell / 2
             if (k < 1f && (pn != n || prevDigits[i] != digits[i])) {
                 if (pn == n) {
-                    numberPaint.tone(CREAM, (1f - k) * 0.9f * a)
+                    numberPaint.tone(TEXT, (1f - k) * 0.9f * a)
                     canvas.drawText(prevDigits, i, 1, c, y - dp(8f) * k, numberPaint)
                 }
-                numberPaint.tone(CREAM, k * 0.96f * a)
+                numberPaint.tone(TEXT, k * 0.96f * a)
                 canvas.drawText(digits, i, 1, c, y + dp(9f) * (1f - k), numberPaint)
             } else {
-                numberPaint.tone(CREAM, 0.96f * a)
+                numberPaint.tone(TEXT, 0.96f * a)
                 canvas.drawText(digits, i, 1, c, y, numberPaint)
             }
         }
-        signPaint.tone(CREAM, 0.5f * a)
+        signPaint.tone(TEXT, 0.5f * a)
         canvas.drawText("%", x0 + n * cell + gap, y - dp(26f), signPaint)
     }
 
     /** A 1.5 dp line: a faint track, the cream-tungsten fill, and the glint passing over it. */
     private fun hairline(canvas: Canvas, x: Float, y: Float, w: Float, track: Float, fill: Float, g: Float, a: Float) {
         val h = dp(1.5f)
-        fillPaint.tone(CREAM, track * a)
+        fillPaint.tone(TEXT, track * a)
         canvas.drawRect(x, y, x + w, y + h, fillPaint)
         if (fill > 0f) {
-            fillPaint.tone(ACCENT, 0.92f * a)
+            fillPaint.tone(TUNGSTEN, 0.92f * a)
             canvas.drawRect(x, y, x + w * fill, y + h, fillPaint)
         }
         if (!g.isNaN()) {
@@ -299,7 +323,7 @@ internal class LoadingType(
     }
 
     private fun glint(half: Float) = LinearGradient(-half, 0f, half, 0f,
-        intArrayOf(ACCENT and 0xFFFFFF, 0x5AF3D9B1, ACCENT, 0x5AF3D9B1, ACCENT and 0xFFFFFF),
+        intArrayOf(TUNGSTEN and 0xFFFFFF, TUNGSTEN_35, TUNGSTEN, TUNGSTEN_35, TUNGSTEN and 0xFFFFFF),
         floatArrayOf(0f, 0.3f, 0.5f, 0.7f, 1f), Shader.TileMode.CLAMP)
 
     private fun Paint.tone(c: Int, a: Float) {
@@ -319,12 +343,16 @@ internal class LoadingType(
     }
 
     companion object {
-        const val CREAM = 0xFFF3EEE6.toInt()
-        const val ACCENT = 0xFFF3D9B1.toInt() // tungsten cream
-        const val SHADE = 0x800E0C0A.toInt() // the warm near-black at 50%, over the picture mid-playback
+        const val TUNGSTEN_35 = (Screen.TUNGSTEN and 0xFFFFFF) or 0x5A000000
+        const val SHADE = (Screen.BASE and 0xFFFFFF) or (0x80 shl 24) // the warm near-black at 50%, over the picture mid-playback
         const val SPLIT = " · " // failureMessage's and player_starting's separator: the part after it is the detail
         const val SEPARATOR = "  ·  "
         const val PERIOD = 3.6f // s for one pass of the glint and its rest
         const val STEP_MS = 350L
+
+        /** Latin (or no letters at all): letter spacing is only for these. */
+        fun latin(s: CharSequence) = s.all {
+            !Character.isLetter(it) || Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN
+        }
     }
 }
