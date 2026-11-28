@@ -451,7 +451,6 @@ internal object HomeStyle {
                 }
             },
                 LinearLayout.LayoutParams(if (compact) -1 else -2, -2).apply { topMargin = px(screen, 2f).toInt() })
-            visibility = View.INVISIBLE
         }
         val name = words.getChildAt(1) as TextView
         card.addView(words, 0, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
@@ -466,8 +465,8 @@ internal object HomeStyle {
             }
         }.apply { visibility = View.INVISIBLE }
         card.addView(mark, 1, FrameLayout.LayoutParams(size, size, Gravity.TOP).apply { leftMargin = pad; topMargin = card.heightPx * 80 / 100 - size / 2 })
+        // ChadFlix: the filter in use always shows, from any row and on every page, not only on the row in use.
         return { state ->
-            words.visibility = if (state > 0) View.VISIBLE else View.INVISIBLE
             name.setTextColor(if (state == 2) WHITE else LABEL_GREY)
             mark.visibility = if (state == 2) View.VISIBLE else View.INVISIBLE
         }
