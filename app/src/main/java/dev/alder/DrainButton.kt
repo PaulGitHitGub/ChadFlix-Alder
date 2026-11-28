@@ -9,8 +9,8 @@ import android.graphics.Typeface
 import android.view.View
 
 /**
- * ChadFlix: the player's Skip Intro and Next Episode buttons. The button's own cream fill is its timer: it drains
- * from the right as time runs out ([remaining], 1 to 0), showing a dark base under it. The label is drawn twice and
+ * ChadFlix: the player's Skip Intro and Next Episode buttons. The button's own cream fill is its timer: it fills
+ * from the left over the dark base as time runs out ([remaining], 1 to 0), full when the time is up. The label is drawn twice and
  * clipped, black on the cream part and cream on the dark part, so it stays readable as the edge passes under it.
  * [detail] follows the label in a lighter weight ("S1 E2"); [play] puts a play triangle first.
  */
@@ -61,7 +61,7 @@ internal class DrainButton(
 
     override fun onDraw(canvas: Canvas) {
         val left = remaining().coerceIn(0f, 1f)
-        val split = width * left
+        val split = width * (1f - left) // the cream fills from the left as time passes
         canvas.save()
         canvas.clipPath(shape)
         fillPaint.color = BASE

@@ -1450,11 +1450,11 @@ class PlayerActivity : Screen() {
         if (shown) hideControls(force = true)
         hideLoading()
         upNextPanel.removeAllViews()
-        // ChadFlix: one button, "▶ Next Episode · S1 E2", whose cream fill drains until this episode ends and the
+        // ChadFlix: one button, "Next Episode · S1 E2", whose cream fill drains until this episode ends and the
         // next one starts by itself.
         val from = player.currentPosition
         val playNext = DrainButton(this, getString(R.string.player_next_episode), "S${next.season} E${next.episode}",
-            play = true, bold = heavyFace, medium = mediumFace) {
+            play = false, bold = heavyFace, medium = mediumFace) {
             val end = player.duration
             if (end <= from) 0f else (end - player.currentPosition) / (end - from).toFloat()
         }.apply { setOnClickListener { playNext() } }
