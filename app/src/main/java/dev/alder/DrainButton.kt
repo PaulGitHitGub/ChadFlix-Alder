@@ -53,8 +53,13 @@ internal class DrainButton(
         set(value) {
             if (field == value) return
             field = value
-            if (value) invalidate()
+            if (value) invalidate() else removeCallbacks(redraw)
         }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(redraw)
+        super.onDetachedFromWindow()
+    }
 
     init {
         isFocusable = true
@@ -80,7 +85,7 @@ internal class DrainButton(
         canvas.drawRect(split, 0f, width.toFloat(), height.toFloat(), fillPaint)
         fillPaint.color = TEXT
         canvas.drawRect(0f, 0f, split, height.toFloat(), fillPaint)
-        // The label: black where the cream is, cream where it has drained.
+        // The label: black where the cream is, cream where it has not filled yet.
         canvas.save(); canvas.clipRect(0f, 0f, split, height.toFloat()); drawContent(canvas, BASE, INK_DETAIL); canvas.restore()
         canvas.save(); canvas.clipRect(split, 0f, width.toFloat(), height.toFloat()); drawContent(canvas, TEXT, TEXT_DETAIL); canvas.restore()
         canvas.restore()
@@ -100,7 +105,7 @@ internal class DrainButton(
     }
 
     companion object {
-        const val DARK = (BASE and 0xFFFFFF) or (0xEB shl 24) // the near-black at 92%, shown as the cream drains
+        const val DARK = (BASE and 0xFFFFFF) or (0xEB shl 24) // the near-black at 92%, shown where the cream has not filled yet
         const val EDGE = 0xFFE9C99A.toInt()
         const val INK_DETAIL = (BASE and 0xFFFFFF) or (0xC7 shl 24) // "S1 E2" at 78%
         const val TEXT_DETAIL = (TEXT and 0xFFFFFF) or (0xC7 shl 24)

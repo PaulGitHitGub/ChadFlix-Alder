@@ -352,7 +352,7 @@ internal class LoadingType(
 
         /** Latin (or no letters at all): letter spacing is only for these. */
         fun latin(s: CharSequence) = s.all {
-            !Character.isLetter(it) || Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN
+            !Character.isLetter(it) || it.code < 0x250 // Basic Latin to Latin Extended-B; no UnicodeScript, which needs API 24
         }
     }
 }

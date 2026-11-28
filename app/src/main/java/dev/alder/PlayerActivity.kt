@@ -584,7 +584,7 @@ class PlayerActivity : Screen() {
                 watched = true
                 retries = 0
                 hideLoading()
-                if (!player.playWhenReady) { pausedShade.visibility = View.VISIBLE; if (!panelUp()) showControls(playPause) } // paused before the picture, or a paused reload
+                if (!player.playWhenReady) { pausedShade.visibility = View.VISIBLE; if (!panelUp() && upNextPanel.visibility != View.VISIBLE) showControls(playPause) } // paused before the picture, or a paused reload
                 dismissBackdrop()
                 main.removeCallbacks(startTimeout)
                 player.videoFormat?.frameRate?.let(::matchFrameRate)
@@ -634,6 +634,7 @@ class PlayerActivity : Screen() {
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                bufferNeed = START_BUFFER_MS // a play or pause clears ExoPlayer's rebuffer, with no new state to decide again
                 playPause.foreground = centred(if (playWhenReady) R.drawable.ic_pause else R.drawable.ic_play, 25, BASE)
                 buttonLabels[playPause]?.text = getString(if (playWhenReady) R.string.player_pause else R.string.action_play)
                 // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
@@ -647,6 +648,7 @@ class PlayerActivity : Screen() {
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                     seekedAt = System.currentTimeMillis()
+                    bufferNeed = START_BUFFER_MS // a seek during a stall stays BUFFERING but waits only 2 s
                     lastPosition = new.positionMs // a jump is not watched time
                     skipped.clear() // back into an intro: offer it again
                     skip.tag = null // with a new 10 s window, not the old one
@@ -1459,7 +1461,7 @@ class PlayerActivity : Screen() {
         hideLoading()
         skip.visibility = View.GONE // the two sit in one place: Next Episode wins
         upNextPanel.removeAllViews()
-        // ChadFlix: one button, "Next Episode · S1 E2", whose cream fill drains until this episode ends and the
+        // ChadFlix: one button, "Next Episode · S1 E2", whose cream fills it until this episode ends and the
         // next one starts by itself. A slow fill: redrawn five times a second, and not at all while paused.
         val from = player.currentPosition
         val playNext = DrainButton(this, getString(R.string.player_next_episode), "S${next.season} E${next.episode}",
@@ -1751,7 +1753,7 @@ class PlayerActivity : Screen() {
             if (skip.tag !== now) skipShownAt = System.currentTimeMillis()
             skip.tag = now
             // The label names the kind ("Skip recap"); the words come from the viewer's language.
-            // ChadFlix: the button's cream fill drains over the SKIP_SHOWN window it stays for.
+            // ChadFlix: the button's cream fills it over the SKIP_SHOWN window it stays for.
             skip.removeAllViews()
             skip.addView(DrainButton(this, getString(if (now.label.contains("recap", ignoreCase = true)) R.string.skip_recap else R.string.skip_intro),
                 null, heavyFace, mediumFace, stepMs = 0) {
@@ -1830,7 +1832,7 @@ class PlayerActivity : Screen() {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         }
         subtitle = text(if (isTrailer) getString(R.string.action_trailer) else intent.getStringExtra("episode")?.substringBefore("  ·  ").orEmpty(), SMALL, color = TEXT_2).onArt()
-        pauseFacts = text(if (sources.isEmpty() && !isTrailer) getString(R.string.finding_sources) else "", SMALL, color = TEXT_2).onArt()
+        pauseFacts = text("", SMALL, color = TEXT_2).onArt()
         val pauseMetaRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(pauseFacts, wrap())
