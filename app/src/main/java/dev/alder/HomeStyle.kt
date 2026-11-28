@@ -428,12 +428,12 @@ internal object HomeStyle {
      * Returns how to show the tile's state: 2 focused (grey label, white list, red mark), 1 its row in use (both grey,
      * no mark), 0 another row (blank).
      */
-    fun dressTile(screen: Screen, card: MediaCardView, label: String, list: String, compact: Boolean = false): (Int) -> Unit {
+    fun dressTile(screen: Screen, card: MediaCardView, label: String, list: String, compact: Boolean = false, activityTile: Boolean = false): (Int) -> Unit {
         val pad = px(screen, if (compact) 4f else 12f).toInt()
         card.contentDescription = "$label $list"
         val words = LinearLayout(screen).apply {
             orientation = LinearLayout.VERTICAL
-            addView(screen.text(label.uppercase(), if (compact) 9f else 10.5f, bold = true, color = LABEL_GREY).apply { letterSpacing = 0.08f })
+            addView(screen.text(if (activityTile) label else label.uppercase(), if (compact) 9f else 10.5f, bold = true, color = LABEL_GREY).apply { letterSpacing = 0.08f })
             addView(screen.text(list, if (compact) 11f else 15f, bold = true, color = WHITE).apply {
                 maxLines = 2
                 if (compact) {
@@ -450,7 +450,7 @@ internal object HomeStyle {
                     } else if (words.any { paint.measureText(it) > width }) text = words.joinToString(" ") { fit(it) }
                 }
             },
-                LinearLayout.LayoutParams(if (compact) -1 else -2, -2).apply { topMargin = px(screen, 2f).toInt() })
+                LinearLayout.LayoutParams(if (compact) -1 else -2, -2).apply { topMargin = px(screen, if (activityTile) 4f else 2f).toInt() })
             visibility = View.INVISIBLE
         }
         val name = words.getChildAt(1) as TextView
@@ -468,8 +468,8 @@ internal object HomeStyle {
         card.addView(mark, 1, FrameLayout.LayoutParams(size, size, Gravity.TOP).apply { leftMargin = pad; topMargin = card.heightPx * 80 / 100 - size / 2 })
         return { state ->
             words.visibility = if (state > 0) View.VISIBLE else View.INVISIBLE
-            name.setTextColor(if (state == 2) WHITE else LABEL_GREY)
-            mark.visibility = if (state == 2) View.VISIBLE else View.INVISIBLE
+            name.setTextColor(if (state == 2) WHITE else if (activityTile) PLOT else LABEL_GREY)
+            mark.visibility = if (state == 2 && !activityTile) View.VISIBLE else View.INVISIBLE
         }
     }
 

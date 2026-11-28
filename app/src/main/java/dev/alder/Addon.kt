@@ -90,8 +90,13 @@ class Addon(val descriptor: JSONObject) {
 
     // Catalogs (one [genre] of them with Stremio's `genre` extra) and details are kept on disk as they arrive; the saved*
     // versions read last time's answer, no network.
-    fun catalog(c: Catalog, genre: String? = null, timeoutMs: Int = 20_000): List<Meta> =
-        JSONObject(Http.get(catalogUrl(c, genre), true, timeoutMs, strict = true)).getJSONArray("metas").objects().inLanguage().metas(c.stremboxdId)
+    fun catalog(c: Catalog, genre: String? = null, timeoutMs: Int = 20_000): List<Meta> {
+        val url = catalogUrl(c, genre)
+        val body = Http.get(url, keep = c.stremboxdId == null, timeoutMs = timeoutMs, strict = true)
+        val page = JSONObject(body).getJSONArray("metas")
+        val films = if (c.stremboxdId == null) page else Stremboxd.firstPage(url, body, page)
+        return films.objects().inLanguage().metas(c.stremboxdId)
+    }
 
     /** The titles after the first [skip] (Stremio's paging extra); not kept on disk. */
     fun catalog(c: Catalog, skip: Int): List<Meta> =

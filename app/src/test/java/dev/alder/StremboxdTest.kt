@@ -40,6 +40,31 @@ class StremboxdTest {
         assertNull(Stremboxd.poster(null))
     }
 
+    @Test fun emptyStremboxdRefreshPreservesTheLastNonemptyFirstPage() {
+        val oldDirectory = Http.saved
+        val directory = java.nio.file.Files.createTempDirectory("lbx-page").toFile()
+        val url = "https://fixture.invalid/catalog/movie/letterboxd-watchlist.json"
+        fun receive(body: String) = Stremboxd.firstPage(url, body, JSONObject(body).getJSONArray("metas"))
+        val empty = """{"metas":[]}"""
+        val saved = """{"metas":[{"id":"tt1","type":"movie","name":"One"}]}"""
+        val expired = """{"metas":[{"id":"letterboxd-session-expired"}]}"""
+        try {
+            Http.saved = directory
+            assertEquals(0, receive(empty).length())
+            assertNull(Http.savedAnswer(url))
+            receive(saved)
+            assertEquals("tt1", receive(empty).getJSONObject(0).getString("id"))
+            assertEquals(saved, Http.savedAnswer(url))
+            assertEquals("letterboxd-session-expired", receive(expired).getJSONObject(0).getString("id"))
+            assertEquals(expired, Http.savedAnswer(url))
+            assertEquals(0, receive(empty).length())
+            assertEquals(empty, Http.savedAnswer(url))
+        } finally {
+            Http.saved = oldDirectory
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun catalogProvenanceControlsActivityAndRatingParsing() {
         val json = JSONObject().put("id", "tt123").put("type", "movie").put("name", "Film")
             .put("poster", "https://api.stremboxd.com/poster?url=https%3A%2F%2Fimg.example%2Fa.jpg&rating=4.2")

@@ -29,6 +29,16 @@ internal object Stremboxd {
         Poster(picture, if (diary) null else fields["rating"]?.takeIf(score::matches), fields["by"]?.ifBlank { null }, url)
     }.getOrNull()
 
+    // A cold personal catalog can briefly return an empty page. Keep the last non-empty answer across launches.
+    fun firstPage(url: String, body: String, page: org.json.JSONArray): org.json.JSONArray {
+        if (page.length() == 0) {
+            val saved = Http.savedAnswer(url)?.let { runCatching { org.json.JSONObject(it).getJSONArray("metas") }.getOrNull() } ?: return page
+            if (saved.objects().any { !expired(it.optString("id")) }) return saved
+        }
+        Http.keep(url, null, body)
+        return page
+    }
+
     enum class Action { RATED, WATCHED, LIKED, WATCHLIST }
     data class Activity(val name: String?, val action: Action?, val stars: String?, val liked: Boolean,
                         val day: Long?, val review: String?) {
