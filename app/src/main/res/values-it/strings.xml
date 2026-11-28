@@ -76,6 +76,7 @@
     <string name="lbx_signed_out">Disconnesso</string>
     <string name="lbx_and_more">%1$s e altri</string>
     <string name="lbx_page_count">100+ Film</string>
+    <string name="lbx_list_order">Ordine Della Lista</string>
     <plurals name="lbx_films">
         <item quantity="one">%1$d Film</item>
         <item quantity="other">%1$d Film</item>

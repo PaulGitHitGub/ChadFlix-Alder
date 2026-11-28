@@ -60,7 +60,8 @@ internal data class ExploreQuery(
 }
 
 internal object ExploreCatalogue {
-    data class Page(val titles: List<JSONObject>, val count: Int, val last: Boolean)
+    /** [metas]: a list's own films (an add-on's catalog), in place of TMDb's [titles]. */
+    data class Page(val titles: List<JSONObject>, val count: Int, val last: Boolean, val metas: List<Meta>? = null, val nextOffset: Int? = null)
 
     fun people(query: String): List<Person> {
         val list = Tmdb.exploreRequest("search/person", mapOf("query" to query)).optJSONArray("results").objects()
@@ -190,8 +191,17 @@ internal object ExploreCatalogue {
 
     /** A title's details for the info panel and OK: IMDb id, cast, certificate. Its logo comes by IMDb id (Images.logoFor). */
     fun details(meta: Meta): JSONObject {
-        val media = if (meta.type == "movie") "movie" else "tv"
+        var media = if (meta.type == "movie") "movie" else "tv"
+        val id = if (!meta.id.startsWith("tt")) meta.id.substringAfter(':') else {
+            val url = Tmdb.findUrl(meta.id)
+            val found = JSONObject(Http.savedAnswer(url) ?: Http.get(url, keep = true, timeoutMs = 6000, strict = true))
+            fun match() = found.optJSONArray("${media}_results")?.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }
+            match() ?: run {
+                media = if (media == "movie") "tv" else "movie"
+                match() ?: throw java.io.IOException("Not on TMDb")
+            }
+        }
         val cert = if (media == "movie") "release_dates" else "content_ratings"
-        return Tmdb.exploreRequest("$media/${meta.id.substringAfter(':')}", mapOf("append_to_response" to "external_ids,credits,$cert"))
+        return Tmdb.exploreRequest("$media/$id", mapOf("append_to_response" to "external_ids,credits,$cert"))
     }
 }

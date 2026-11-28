@@ -76,6 +76,7 @@
     <string name="lbx_signed_out">Abgemeldet</string>
     <string name="lbx_and_more">%1$s und weitere</string>
     <string name="lbx_page_count">100+ Filme</string>
+    <string name="lbx_list_order">Listenreihenfolge</string>
     <plurals name="lbx_films">
         <item quantity="one">%1$d Film</item>
         <item quantity="other">%1$d Filme</item>

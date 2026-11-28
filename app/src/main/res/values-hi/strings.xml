@@ -76,6 +76,7 @@
     <string name="lbx_signed_out">साइन आउट</string>
     <string name="lbx_and_more">%1$s और अन्य</string>
     <string name="lbx_page_count">100+ फ़िल्में</string>
+    <string name="lbx_list_order">सूची का क्रम</string>
     <plurals name="lbx_films">
         <item quantity="one">%1$d फ़िल्म</item>
         <item quantity="other">%1$d फ़िल्में</item>

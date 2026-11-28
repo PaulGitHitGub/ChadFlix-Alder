@@ -94,13 +94,18 @@ class Addon(val descriptor: JSONObject) {
         val url = catalogUrl(c, genre)
         val body = Http.get(url, keep = c.stremboxdId == null, timeoutMs = timeoutMs, strict = true)
         val page = JSONObject(body).getJSONArray("metas")
-        val films = if (c.stremboxdId == null) page else Stremboxd.firstPage(url, body, page)
+        val films = if (c.stremboxdId == null) page else Stremboxd.firstPage(url, body, page, genre)
         return films.objects().inLanguage().metas(c.stremboxdId)
     }
 
     /** The titles after the first [skip] (Stremio's paging extra); not kept on disk. */
-    fun catalog(c: Catalog, skip: Int): List<Meta> =
-        JSONObject(Http.get(catalogUrl(c, null, skip), strict = true)).getJSONArray("metas").objects().inLanguage().metas(c.stremboxdId)
+    fun catalog(c: Catalog, skip: Int): List<Meta> = catalogPage(c, skip, null).first
+
+    /** Advance skip by the entries the source supplied, including duplicates and unparseable entries. */
+    internal fun catalogPage(c: Catalog, skip: Int, genre: String?): Pair<List<Meta>, Int> {
+        val page = JSONObject(Http.get(catalogUrl(c, genre, skip), strict = true)).getJSONArray("metas")
+        return page.objects().inLanguage().metas(c.stremboxdId) to (skip + page.length())
+    }
 
     fun savedCatalog(c: Catalog, genre: String? = null): List<Meta>? =
         Http.savedAnswer(catalogUrl(c, genre))?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONArray("metas")?.objects()?.inLanguage(offline = true)?.metas(c.stremboxdId)

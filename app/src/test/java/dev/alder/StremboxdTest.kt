@@ -21,6 +21,14 @@ class StremboxdTest {
         assertFalse(Stremboxd.expired("tt123"))
     }
 
+    @Test fun sortsLeaveOutFiltersGenresAndDecades() {
+        val sorts = listOf("Recently Added", "Oldest Added", "Film Name", "Release Date (Newest)", "Release Date (Oldest)",
+            "Average Rating (High)", "Average Rating (Low)", "Popularity", "Popularity (Week)", "Popularity (Month)", "Shortest",
+            "Longest", "Shuffle")
+        assertEquals(sorts, Stremboxd.sorts(sorts + listOf("Released Only", "Action", "Science Fiction", "TV Movie", "2020s", "1920s", "Something New")))
+        assertEquals(emptyList<String>(), Stremboxd.sorts(listOf("Drama", "1990s")))
+    }
+
     @Test fun conditionalTabOrderAndJsonNullCatalogName() {
         val addon = Addon(JSONObject("""{"manifest":{"id":"community.stremboxd","catalogs":[{"type":"movie","id":"letterboxd-diary","name":null}]}}"""))
         assertEquals("letterboxd-diary", addon.catalogs.single().name)
@@ -44,7 +52,7 @@ class StremboxdTest {
         val oldDirectory = Http.saved
         val directory = java.nio.file.Files.createTempDirectory("lbx-page").toFile()
         val url = "https://fixture.invalid/catalog/movie/letterboxd-watchlist.json"
-        fun receive(body: String) = Stremboxd.firstPage(url, body, JSONObject(body).getJSONArray("metas"))
+        fun receive(body: String, genre: String? = null) = Stremboxd.firstPage(url, body, JSONObject(body).getJSONArray("metas"), genre)
         val empty = """{"metas":[]}"""
         val saved = """{"metas":[{"id":"tt1","type":"movie","name":"One"}]}"""
         val expired = """{"metas":[{"id":"letterboxd-session-expired"}]}"""
@@ -56,6 +64,8 @@ class StremboxdTest {
             assertEquals("tt1", receive(empty).getJSONObject(0).getString("id"))
             assertEquals(saved, Http.savedAnswer(url))
             assertEquals("letterboxd-session-expired", receive(expired).getJSONObject(0).getString("id"))
+            assertEquals(expired, Http.savedAnswer(url))
+            assertEquals(0, receive(empty, "Film Name").length())
             assertEquals(expired, Http.savedAnswer(url))
             assertEquals(0, receive(empty).length())
             assertEquals(empty, Http.savedAnswer(url))

@@ -101,6 +101,7 @@ internal class MediaCardView(
     private val wideW: Int = 0, // ChadFlix: focused, a home card widens to this (16:9 at the poster's height); 0 stays a poster
 ) : FrameLayout(screen) {
 
+    var onImageFailed: (() -> Unit)? = null
     var posterFallback: String? = null
     var payload: Any? = null
     var onRequestMeta: (() -> Unit)? = null
@@ -492,7 +493,8 @@ internal class MediaCardView(
             }
             if (retry) {
                 postDelayed({ if (isAttachedToWindow && shownUrl == url) loadUrl(url, retry = false) }, 2_000L)
-            } else {
+            } else if (onImageFailed != null) onImageFailed?.invoke()
+            else {
                 if (live) face.background = screen.glass(Screen.CARD_RADIUS)
                 nameView.visibility = View.VISIBLE
                 face.alpha = 1f

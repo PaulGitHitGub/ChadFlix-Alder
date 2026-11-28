@@ -14,6 +14,11 @@ internal object Stremboxd {
     fun expired(id: String) = id == "letterboxd-session-expired"
     fun variant(id: String) = id.substringAfterLast("--", "") in variants
     private val variants = setOf("shuffle", "not-watched", "popular", "rating")
+    /** A list's sort orders, from its one `genre` extra's [options]; its genres and decades, and anything new, aren't sorts. */
+    fun sorts(options: List<String>) = options.filter { it in sortNames }
+    private val sortNames = setOf("Recently Added", "Oldest Added", "Film Name", "Release Date (Newest)", "Release Date (Oldest)",
+        "Average Rating (High)", "Average Rating (Low)", "Popularity", "Popularity (Week)", "Popularity (Month)", "Shortest",
+        "Longest", "Shuffle")
 
     data class Poster(val picture: String, val score: String?, val by: String?, val wrapper: String)
     private val score = Regex("""(?:0\.[5-9]|[1-4](?:\.\d)?|5(?:\.0)?)""")
@@ -30,10 +35,11 @@ internal object Stremboxd {
     }.getOrNull()
 
     // A cold personal catalog can briefly return an empty page. Keep the last non-empty answer across launches.
-    fun firstPage(url: String, body: String, page: org.json.JSONArray): org.json.JSONArray {
+    fun firstPage(url: String, body: String, page: org.json.JSONArray, genre: String? = null): org.json.JSONArray {
         if (page.length() == 0) {
             val saved = Http.savedAnswer(url)?.let { runCatching { org.json.JSONObject(it).getJSONArray("metas") }.getOrNull() } ?: return page
             if (saved.objects().any { !expired(it.optString("id")) }) return saved
+            if (genre in sortNames) return page // an empty sort must never replace its saved answer
         }
         Http.keep(url, null, body)
         return page

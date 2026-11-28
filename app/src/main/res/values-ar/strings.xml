@@ -76,6 +76,7 @@
     <string name="lbx_signed_out">تم تسجيل الخروج</string>
     <string name="lbx_and_more">%1$s والمزيد</string>
     <string name="lbx_page_count">١٠٠+ فيلم</string>
+    <string name="lbx_list_order">ترتيب القائمة</string>
     <plurals name="lbx_films">
         <item quantity="zero">لا أفلام</item>
         <item quantity="one">فيلم واحد</item>

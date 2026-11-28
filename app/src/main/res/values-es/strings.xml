@@ -76,6 +76,7 @@
     <string name="lbx_signed_out">Sesión Cerrada</string>
     <string name="lbx_and_more">%1$s y más</string>
     <string name="lbx_page_count">100+ Películas</string>
+    <string name="lbx_list_order">Orden De La Lista</string>
     <plurals name="lbx_films">
         <item quantity="one">%1$d Película</item>
         <item quantity="other">%1$d Películas</item>
