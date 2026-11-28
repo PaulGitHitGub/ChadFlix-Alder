@@ -1,7 +1,6 @@
 package dev.alder
 
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -55,8 +54,7 @@ abstract class ExploreScreen : Screen() {
     protected lateinit var sortControl: TextView
     private var downWhileLoading = false
     private var firstPageLoading = false
-    private class Row(val view: LinearLayout, val key: TextView, val value: TextView, val chevron: ImageView)
-    private val rows = linkedMapOf<Facet, Row>()
+    private val rows = linkedMapOf<Facet, Pill>()
     private lateinit var clearFilters: TextView
     private val typeButtons = mutableListOf<TextView>()
     private var genreNames = emptyMap<Int,String>()
@@ -111,18 +109,7 @@ abstract class ExploreScreen : Screen() {
      * whose OK opens the reliable sorts under it. Down goes to the posters.
      */
     protected fun buildSortControl(): View {
-        clearFilters = text(R.string.ex_clear_filters, SMALL, color = TEXT).apply {
-            id = View.generateViewId()
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            setPadding(dp(12),0,dp(12),0)
-            isFocusable = true
-            fun style(on: Boolean) {
-                background = if (on) HomeStyle.pill(HomeStyle.WHITE) else outlined(0, GLASS_EDGE)
-                setTextColor(if (on) HomeStyle.BLACK else TEXT)
-            }
-            style(false)
-            setOnFocusChangeListener { _, has -> style(has) }
+        clearFilters = clearFiltersPill().apply {
             setOnClickListener {
                 sortControl.requestFocus() // this pill goes once nothing is set
                 change(ExploreQuery(type=query.type, sort=query.sort))
@@ -164,15 +151,6 @@ abstract class ExploreScreen : Screen() {
         val middle = { view: View -> IntArray(2).also(view::getLocationOnScreen)[0] + view.width / 2 }
         catalogueCards.take(gridColumns).minByOrNull { kotlin.math.abs(middle(it) - middle(v)) }?.requestFocus()
             ?: firstPageLoading.also { downWhileLoading = it }
-    }
-
-    /** Where a list hangs under [v] (dp from the left and top): its start on [v]'s, or its end with [alignEnd]. */
-    protected fun under(v: View, widthDp: Int, alignEnd: Boolean = false): Pair<Int, Int> {
-        val at = IntArray(2).also(v::getLocationOnScreen)
-        val density = resources.displayMetrics.density
-        val start = (if (alignEnd) (at[0] + v.width) / density - widthDp else at[0] / density).toInt()
-        return start.coerceIn(EDGE, (resources.displayMetrics.widthPixels / density).toInt() - EDGE - widthDp) to
-            ((at[1] + v.height) / density).toInt() + DROP
     }
 
     /** The sorts as a list hanging under the control, its right edge on the control's; a pick restarts the catalogue. */
@@ -226,32 +204,15 @@ abstract class ExploreScreen : Screen() {
         }
         bar.addView(types, LinearLayout.LayoutParams(-2,dp(BAR_H)))
         Facet.values().forEach { f ->
-            val key = text(title(f), HomeStyle.INFO).apply {
-                isSingleLine = true
-                includeFontPadding = false
-                ellipsize = TextUtils.TruncateAt.END // only when the values alone can't make the bar fit ([fitBar])
-            }
-            val label = text("", HomeStyle.INFO, bold = true).apply {
-                isSingleLine = true
-                includeFontPadding = false
-                ellipsize = TextUtils.TruncateAt.END
-            }
-            val chevron = ImageView(this).apply { setImageResource(R.drawable.ic_chevron_down) }
-            val chip = LinearLayout(this).apply {
-                id = View.generateViewId()
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(8),0,dp(8),0)
-                isFocusable = true
-                addView(key)
-                addView(label, LinearLayout.LayoutParams(-2,-2).apply { marginStart = dp(4) })
-                addView(chevron, LinearLayout.LayoutParams(dp(9),dp(9)).apply { marginStart = dp(4) })
+            val pill = filterPill(title(f))
+            pill.view.apply {
                 setOnFocusChangeListener { _, _ -> downWhileLoading = false; styleRow(f) }
                 setOnClickListener { open(f) }
                 setOnKeyListener(downToPosters)
             }
-            bar.addView(chip, LinearLayout.LayoutParams(-2,dp(BAR_H)).apply { marginStart = dp(BAR_GAP) })
-            rows[f] = Row(chip, key, label, chevron)
-            if (f == Facet.PEOPLE) peopleButton = chip
+            bar.addView(pill.view, LinearLayout.LayoutParams(-2,dp(BAR_H)).apply { marginStart = dp(BAR_GAP) })
+            rows[f] = pill
+            if (f == Facet.PEOPLE) peopleButton = pill.view
         }
         barRow = bar
         filterBar = HorizontalScrollView(this).apply {
@@ -265,44 +226,11 @@ abstract class ExploreScreen : Screen() {
         return filterBar
     }
 
-    /**
-     * The whole bar in its width: when the values don't fit, the longest are cut to one width (ending in "…"), never
-     * shorter than [VALUE_MIN].
-     */
-    private fun fitBar() {
-        val room = filterBar.width
-        if (room == 0) return
-        val values = rows.values.map { it.value }
-        val keys = rows.values.map { it.key }
-        (values + keys).forEach { it.maxWidth = Int.MAX_VALUE }
-        val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        barRow.measure(any, any)
-        val natural = values.map { it.measuredWidth }
-        var cap = natural.maxOrNull() ?: return
-        while (barRow.measuredWidth - natural.sumOf { it - minOf(it, cap) } > room && cap > dp(VALUE_MIN)) cap -= dp(2)
-        values.forEach { it.maxWidth = cap }
-        // Still too long (a long language beside Sort): the longest filter names are cut the same way
-        // ("Directors & C…"), never shorter than [KEY_MIN].
-        barRow.measure(any, any)
-        if (barRow.measuredWidth <= room) return
-        val names = keys.map { it.measuredWidth }
-        var nameCap = names.maxOrNull() ?: return
-        while (barRow.measuredWidth - names.sumOf { it - minOf(it, nameCap) } > room && nameCap > dp(KEY_MIN)) nameCap -= dp(2)
-        keys.forEach { it.maxWidth = nameCap }
-    }
+    /** The whole bar in its width ([fitPills]). */
+    private fun fitBar() = fitPills(barRow, filterBar.width, rows.values.map { it.value }, rows.values.map { it.key })
 
-    protected fun outlined(fill: Int, edge: Int = GLASS_EDGE) = GradientDrawable().apply { setColor(fill); cornerRadius = 999f; setStroke(dp(1), edge) }
-
-    /** A filter pill: white while focused; a chosen value in tungsten on a warm tint; else a grey name and a white value. */
     private fun styleRow(f: Facet) {
-        val r = rows[f] ?: return
-        val on = r.view.isFocused
-        val lit = active(f)
-        r.view.background = when { on -> HomeStyle.pill(HomeStyle.WHITE); lit -> outlined(CHOSEN_FILL, CHOSEN_EDGE); else -> outlined(SEGMENT, GLASS_EDGE) }
-        val name = when { on -> FOCUSED_VALUE; lit -> CHOSEN_NAME; else -> HomeStyle.LABEL_GREY }
-        r.key.setTextColor(name)
-        r.value.setTextColor(when { on -> HomeStyle.BLACK; lit -> TUNGSTEN; else -> HomeStyle.WHITE })
-        r.chevron.imageTintList = ColorStateList.valueOf(name)
+        stylePill(rows[f] ?: return, active(f))
     }
 
     /** The controls row and the hero go with the catalogue; typed words, the keys and the people picker hide them. */
@@ -1265,13 +1193,6 @@ abstract class ExploreScreen : Screen() {
         const val PICK_H = 26
         const val PICK_GAP = 6
         const val RING_ROOM = 4 // above the first row, for Home's focus ring
-        const val BAR_H = 28 // the filter bar's pills (Neon A's 54 px, Voice Search's height)
-        const val BAR_GAP = 5
-        const val VALUE_MIN = 40 // the shortest a pill's value is cut to so the bar fits
-        const val KEY_MIN = 56 // the shortest a pill's name is cut to, after the values
-        const val PICKER_W = 220 // Sort's list, hanging under it
-        const val EDGE = 33 // a list never comes nearer the screen's sides
-        const val DROP = 6 // between a pill and its list
         const val RESOLVING_ALPHA = 0.6f // a poster waiting for its title page
         const val COUNT_PAGES = 5 // pages a no-results suggestion counts at most
         const val FACES = 6
@@ -1280,18 +1201,11 @@ abstract class ExploreScreen : Screen() {
         const val ALONE_ROWS = 6 // rows when only Directors or only Cast shows
         const val ARROW_W = 28
         const val BLACK_FADE = 0xFF000000.toInt() // the pop-up's own black, under its arrows
-        const val SEGMENT = 0x12FFFFFF
-        const val FOCUSED_VALUE = 0xAD000000.toInt()
-        // A chosen filter's pill (Neon A's .fpill.active): a warm tint, a tungsten edge, its name in faded tungsten.
-        const val CHOSEN_FILL = 0x24F3D9B1
-        const val CHOSEN_EDGE = 0x61F3D9B1
-        const val CHOSEN_NAME = 0xB8F3D9B1.toInt()
         const val PLACEHOLDER = 0x14FFFFFF
         const val OVERVIEW = 0xFFD4CFC7.toInt()
         // A Letterboxd list's hero (design 5A, 1080p px ÷ 2): the band at 30 px, the logo's 88 px slot at 98, the facts
         // at 194, three 41 px plot lines at 238, then 88 px faces at 380, 168 px apart, their names under them.
         const val LIST_BAND_TOP = 15
-        const val LIST_BAND_H = 26
         const val LIST_BODY_TOP = 49
         const val LIST_TITLE_H = 44
         const val LIST_NAME_MIN_SP = 22f // a name with no logo shrinks from 28 sp to fit, down to this

@@ -77,6 +77,12 @@
     <string name="lbx_and_more">%1$s والمزيد</string>
     <string name="lbx_page_count">١٠٠+ فيلم</string>
     <string name="lbx_list_order">ترتيب القائمة</string>
+    <string name="lbx_action">الإجراء</string>
+    <string name="lbx_reviewed">راجعه</string>
+    <string name="lbx_newest_first">الأحدث أولاً</string>
+    <string name="lbx_oldest_first">الأقدم أولاً</string>
+    <string name="lbx_no_matches">لا شيء يطابق هذه الاختيارات</string>
+    <string name="lbx_try_fewer">جرّب عددًا أقل منها</string>
     <plurals name="lbx_films">
         <item quantity="zero">لا أفلام</item>
         <item quantity="one">فيلم واحد</item>

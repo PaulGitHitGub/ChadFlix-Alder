@@ -431,11 +431,21 @@ internal object HomeStyle {
     fun dressTile(screen: Screen, card: MediaCardView, label: String, list: String, compact: Boolean = false, activityTile: Boolean = false): (Int) -> Unit {
         val pad = px(screen, if (compact) 4f else 12f).toInt()
         card.contentDescription = "$label $list"
+        // All Activity's tile (design 1B) is a way in, not a setting: its title and a chevron, then the grey count under it.
+        val caption = if (activityTile) screen.text(label, 12f, color = LABEL_GREY).apply { if (label.isEmpty()) visibility = View.GONE }
+            else screen.text(label.uppercase(), if (compact) 9f else 10.5f, bold = true, color = LABEL_GREY).apply { letterSpacing = 0.08f }
+        val chevron = if (!activityTile) null else screen.getDrawable(R.drawable.ic_chevron_end)?.mutate()?.apply {
+            px(screen, 11f).toInt().let { setBounds(0, 0, it, it) }
+        }
         val words = LinearLayout(screen).apply {
             orientation = LinearLayout.VERTICAL
-            addView(screen.text(if (activityTile) label else label.uppercase(), if (compact) 9f else 10.5f, bold = true, color = LABEL_GREY).apply { letterSpacing = 0.08f })
+            if (!activityTile) addView(caption)
             addView(screen.text(list, if (compact) 11f else 15f, bold = true, color = WHITE).apply {
                 maxLines = 2
+                if (chevron != null) {
+                    setCompoundDrawablesRelative(null, null, chevron, null)
+                    compoundDrawablePadding = px(screen, 8f).toInt()
+                }
                 if (compact) {
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     val width = (card.widthPx - 2 * pad).toFloat()
@@ -450,12 +460,13 @@ internal object HomeStyle {
                     } else if (words.any { paint.measureText(it) > width }) text = words.joinToString(" ") { fit(it) }
                 }
             },
-                LinearLayout.LayoutParams(if (compact) -1 else -2, -2).apply { topMargin = px(screen, if (activityTile) 4f else 2f).toInt() })
+                LinearLayout.LayoutParams(if (compact) -1 else -2, -2).apply { if (!activityTile) topMargin = px(screen, 2f).toInt() })
+            if (activityTile) addView(caption, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(screen, 4f).toInt() })
             visibility = View.INVISIBLE
         }
-        val name = words.getChildAt(1) as TextView
-        card.addView(words, 0, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
-            leftMargin = pad; rightMargin = pad; topMargin = card.heightPx * 32 / 100
+        val name = words.getChildAt(if (activityTile) 0 else 1) as TextView
+        card.addView(words, 0, FrameLayout.LayoutParams(-1, -2, if (activityTile) Gravity.CENTER_VERTICAL else Gravity.TOP).apply {
+            leftMargin = pad; rightMargin = pad; if (!activityTile) topMargin = card.heightPx * 32 / 100
         })
         val size = px(screen, 10f).toInt()
         val mark = object : View(screen) {
@@ -469,6 +480,7 @@ internal object HomeStyle {
         return { state ->
             words.visibility = if (state > 0) View.VISIBLE else View.INVISIBLE
             name.setTextColor(if (state == 2) WHITE else if (activityTile) PLOT else LABEL_GREY)
+            chevron?.setTint(name.currentTextColor)
             mark.visibility = if (state == 2 && !activityTile) View.VISIBLE else View.INVISIBLE
         }
     }

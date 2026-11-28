@@ -76,6 +76,47 @@ class LetterboxdLandingTest {
         assertEquals(listOf("last", "like"), days[R.string.lbx_yesterday])
     }
 
+    // All Activity's filters (design 1B): friends OR'd, actions OR'd, the two AND'd; empty is All.
+    private val clock = Calendar.getInstance().apply { clear(); set(2026, Calendar.NOVEMBER, 6) }
+    private fun ago(days: Int) = (clock.clone() as Calendar).apply { add(Calendar.DATE, -days) }.timeInMillis
+    private fun entry(id: String, name: String, action: Stremboxd.Action?, stars: String? = null, liked: Boolean = false,
+                      day: Long? = null, review: String? = null) = id to Stremboxd.Activity(name, action, stars, liked, day, review)
+    private val feed = listOf(
+        entry("review", "micmic64", Stremboxd.Action.RATED, "★★★★", day = ago(0), review = "Grief as a shimmer"),
+        entry("rated", "theo_k", Stremboxd.Action.RATED, "★★★½", liked = true, day = ago(0)),
+        entry("watchlist", "bennyb", Stremboxd.Action.WATCHLIST, day = ago(0)),
+        entry("watched", "theo_k", Stremboxd.Action.WATCHED, day = ago(1)),
+        entry("liked", "micmic64", Stremboxd.Action.LIKED, liked = true), // undated: under Yesterday, as the entry above it
+        entry("starless", "bennyb", Stremboxd.Action.WATCHED, day = ago(9), review = "No stars, still a review"),
+    )
+    private fun rows(friends: Set<String> = emptySet(), actions: Set<Int> = emptySet(), oldest: Boolean = false) =
+        LetterboxdLanding.activityRows(feed, clock.timeInMillis, friends, actions, oldest) { it.second }.map { (day, films) -> day to films.map { it.first } }
+
+    @Test fun allActivityFiltersAndAcrossFriendAndActionAndOrWithinEach() {
+        assertEquals(listOf(R.string.lbx_today to listOf("review", "rated")), rows(setOf("micmic64", "theo_k"), setOf(R.string.lbx_rated)))
+        assertEquals(listOf(R.string.lbx_today to listOf("rated"), R.string.lbx_yesterday to listOf("watched", "liked")),
+            rows(setOf("theo_k", "micmic64"), setOf(R.string.lbx_liked, R.string.card_watched)))
+        assertEquals(listOf(R.string.lbx_today to listOf("watchlist")), rows(actions = setOf(R.string.lbx_watchlisted)))
+    }
+
+    @Test fun ratedCountsAReviewWithStarsAndReviewedAnyReview() {
+        assertEquals(listOf(R.string.lbx_today to listOf("review", "rated")), rows(actions = setOf(R.string.lbx_rated)))
+        assertEquals(listOf(R.string.lbx_today to listOf("review"), R.string.lbx_earlier to listOf("starless")), rows(actions = setOf(R.string.lbx_reviewed)))
+    }
+
+    @Test fun allIsTheWholeFeedNewestFirstAndOldestFirstTurnsRowsAndFilmsRound() {
+        val all = LetterboxdLanding.days(feed, clock.timeInMillis) { it.second.day }.map { (day, films) -> day to films.map { it.first } }
+        assertEquals(all, rows())
+        assertEquals(listOf(R.string.lbx_earlier to listOf("starless"), R.string.lbx_yesterday to listOf("liked", "watched"),
+            R.string.lbx_today to listOf("watchlist", "rated", "review")), rows(oldest = true))
+    }
+
+    @Test fun noMatchIsAnEmptyResultAndTheTileCountsThisWeekOnlyWithDates() {
+        assertEquals(emptyList<Pair<Int, List<String>>>(), rows(setOf("bennyb"), setOf(R.string.lbx_rated)))
+        assertEquals(5, LetterboxdLanding.thisWeek(feed, clock.timeInMillis) { it.second.day })
+        assertNull(LetterboxdLanding.thisWeek(listOf("a", "b"), clock.timeInMillis) { null })
+    }
+
     @Test fun aFeedWithOnlyUndatedActivityKeepsItsWireOrder() {
         val source = listOf("Watchlist add", "Like", "Rating")
         assertEquals(mapOf(R.string.lbx_today to source), LetterboxdLanding.days(source, 0L) { null })

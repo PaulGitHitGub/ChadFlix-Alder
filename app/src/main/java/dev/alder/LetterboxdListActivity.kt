@@ -25,10 +25,7 @@ class LetterboxdListActivity : ExploreScreen() {
     private var sorts = emptyList<String>() // the list's sort orders (Stremboxd.sorts), as the add-on names them
     @Volatile private var sort: String? = null // null: the list's own order
     private lateinit var count: TextView
-    private lateinit var sortPill: LinearLayout
-    private lateinit var sortKey: TextView
-    private lateinit var sortValue: TextView
-    private lateinit var chevron: ImageView
+    private lateinit var sort5a: Pill
     private lateinit var picture: MediaCardView
     private lateinit var wash: ImageView // Home's soft wash of the focused film, crossfading over [washBack]
     private lateinit var washBack: ImageView
@@ -93,7 +90,7 @@ class LetterboxdListActivity : ExploreScreen() {
             addView(count, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
             addView(buildSort(), LinearLayout.LayoutParams(-2, -1).apply { marginStart = dp(15) })
         }
-        peopleButton = sortPill // where a failed first page's Try Again leaves the remote
+        peopleButton = sort5a.view // where a failed first page's Try Again leaves the remote
         // The film's backdrop in Home's widened card, which the trailer preview already knows how to play in.
         picture = MediaCardView(this, "", null, null, widthPx = dp(HomeStyle.WIDE_W), heightPx = dp(HomeStyle.CARD_H), dimAlpha = 0f,
             home = true, wideW = dp(HomeStyle.WIDE_W)).apply {
@@ -134,7 +131,7 @@ class LetterboxdListActivity : ExploreScreen() {
             val c = it.getOrNull() ?: return@background finish()
             catalog = c
             sorts = Stremboxd.sorts(c.genres)
-            sortPill.visibility = if (sorts.isEmpty()) View.GONE else View.VISIBLE
+            sort5a.view.visibility = if (sorts.isEmpty()) View.GONE else View.VISIBLE
             styleSort()
             refreshCatalogue()
         }
@@ -142,18 +139,9 @@ class LetterboxdListActivity : ExploreScreen() {
 
     /** "Sort List Order ⌄": the quiet pill, white while focused. Down goes back to the last poster; Left and Right stay. */
     private fun buildSort(): View {
-        sortKey = text(R.string.list_sort, SORT_SP).apply { setSingleLine(); includeFontPadding = false; textScaleX = BAND_TEXT_SCALE }
-        sortValue = text("", SORT_SP, bold = true).apply { setSingleLine(); includeFontPadding = false; textScaleX = BAND_TEXT_SCALE }
-        chevron = ImageView(this).apply { setImageResource(R.drawable.ic_chevron_down) }
-        sortPill = LinearLayout(this).apply {
-            id = View.generateViewId()
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(13), 0, dp(13), 0)
-            isFocusable = true
+        sort5a = sortPill()
+        sort5a.view.apply {
             visibility = View.GONE
-            addView(sortKey)
-            addView(sortValue, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(5) })
-            addView(chevron, LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginStart = dp(5) })
             setOnFocusChangeListener { _, _ -> styleSort() }
             setOnClickListener { pickSort() }
             setOnKeyListener { _, code, event ->
@@ -164,21 +152,17 @@ class LetterboxdListActivity : ExploreScreen() {
                 }
             }
         }
-        return sortPill
+        return sort5a.view
     }
 
     private fun styleSort() {
-        val on = sortPill.isFocused
-        sortPill.background = HomeStyle.pill(if (on) HomeStyle.WHITE else SEGMENT)
-        sortKey.setTextColor(if (on) FOCUSED_VALUE else HomeStyle.LABEL_GREY)
-        sortValue.setTextColor(if (on) HomeStyle.BLACK else HomeStyle.WHITE)
-        sortValue.text = sort?.let(HomeStyle::titleCase) ?: getString(R.string.lbx_list_order)
-        chevron.imageTintList = android.content.res.ColorStateList.valueOf(if (on) FOCUSED_VALUE else HomeStyle.LABEL_GREY)
+        stylePill(sort5a, chosen = false, edge = false)
+        sort5a.value.text = sort?.let(HomeStyle::titleCase) ?: getString(R.string.lbx_list_order)
     }
 
     /** Sort's list hanging under it: the list's own order, then the add-on's orders. A pick reloads from page one. */
     private fun pickSort() {
-        val (x, y) = under(sortPill, PICKER_W)
+        val (x, y) = under(sort5a.view, PICKER_W)
         choose(getString(R.string.list_sort), listOf(getString(R.string.lbx_list_order)) + sorts.map(HomeStyle::titleCase),
             checked = sort?.let { sorts.indexOf(it) + 1 } ?: 0, widthDp = PICKER_W,
             anchorStartDp = x, anchorTopDp = y) { i ->
@@ -266,7 +250,5 @@ class LetterboxdListActivity : ExploreScreen() {
         const val TYPE = "type"
         const val NAME = "name" // the list's name, as its cover shows it
         private const val PAGE = 100 // films in one of the add-on's pages
-        private const val SORT_SP = 13f
-        private const val BAND_TEXT_SCALE = 0.96f // Inter’s measured 1080p band against 5A
     }
 }

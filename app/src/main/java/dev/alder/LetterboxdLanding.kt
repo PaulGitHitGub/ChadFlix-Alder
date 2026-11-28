@@ -78,6 +78,38 @@ internal object LetterboxdLanding {
             .mapNotNull { id -> groups[id]?.let { id to it } }.toMap()
     }
 
+    /** All Activity's Action list (design 1B), in its order. */
+    val actions = listOf(R.string.lbx_rated, R.string.card_watched, R.string.lbx_reviewed, R.string.lbx_liked, R.string.lbx_watchlisted)
+
+    /** Rated: has stars, so a review with stars counts too. Liked: has a heart. The others: the entry's own action. */
+    fun matches(a: Stremboxd.Activity?, action: Int) = when (action) {
+        R.string.lbx_rated -> a?.stars != null
+        R.string.lbx_liked -> a?.liked == true
+        R.string.lbx_reviewed -> a?.review != null
+        R.string.card_watched -> a?.action == Stremboxd.Action.WATCHED
+        else -> a?.action == Stremboxd.Action.WATCHLIST
+    }
+
+    /**
+     * All Activity's day rows: [days] of the whole feed (an undated entry keeps the day it sits under), then only the
+     * entries by one of [friends] that match one of [actions] (an empty set is All). Oldest First turns the rows round,
+     * Earlier first, and each row's films with them.
+     */
+    fun <T> activityRows(items: List<T>, today: Long, friends: Set<String>, actions: Set<Int>, oldest: Boolean,
+                         activity: (T) -> Stremboxd.Activity?): List<Pair<Int, List<T>>> {
+        val rows = days(items, today) { activity(it)?.day }.mapNotNull { (day, films) ->
+            films.filter { film ->
+                val a = activity(film)
+                (friends.isEmpty() || a?.name?.let(friends::contains) == true) && (actions.isEmpty() || actions.any { matches(a, it) })
+            }.takeIf { it.isNotEmpty() }?.let { day to if (oldest) it.reversed() else it }
+        }
+        return if (oldest) rows.reversed() else rows
+    }
+
+    /** The entry tile's count: Today, Yesterday and This Week together; null when the add-on sends no dates. */
+    fun <T> thisWeek(items: List<T>, today: Long, day: (T) -> Long?): Int? =
+        if (items.none { day(it) != null }) null else days(items, today, day).filterKeys { it != R.string.lbx_earlier }.values.sumOf { it.size }
+
     // Uniform reservoir sampling, bounded to four entries even for a large first page.
     fun <T> pick(items: List<T>, random: Random = Random.Default, hasPoster: (T) -> Boolean): List<T> {
         val result = ArrayList<T>(4)
