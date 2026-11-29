@@ -142,7 +142,6 @@
     <string name="timing_earlier">%1$+.2f s  antes</string>
     <string name="timing_later">%1$+.2f s  depois</string>
     <string name="player_loading">Carregando</string>
-    <string name="player_loading_percent">Carregando · %1$d%%</string>
     <string name="player_starting">Iniciando · %1$s</string>
     <string name="player_starting_stream">Iniciando a transmissão…</string>
     <string name="player_source_failed_next">Essa fonte falhou · tentando a próxima</string>

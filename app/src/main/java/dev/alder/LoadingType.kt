@@ -1,0 +1,358 @@
+package dev.alder
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.os.SystemClock
+import android.text.TextPaint
+import android.text.TextUtils
+import android.view.View
+import android.view.animation.LinearInterpolator
+import dev.alder.Screen.Companion.TEXT
+import dev.alder.Screen.Companion.TUNGSTEN
+
+/**
+ * ChadFlix: the player's wait, carried by the type ("the title itself"). Before the picture: the title at the bottom
+ * left, a slow tungsten glint reading across it, a hairline under it that fills as the buffer gets ready, and the
+ * status line ("That source failed. Trying the next one. · timed out"). Mid-playback: LOADING with the same glint, the
+ * percent toward playing again, the hairline measuring it, and where you are. No percent while it can't be measured.
+ * One ValueAnimator only invalidates; every value comes from the time since [show]. Nothing is allocated in onDraw.
+ * With animations off it is drawn still.
+ */
+internal class LoadingType(
+    context: Context,
+    bold: Typeface,
+    medium: Typeface,
+    private val readiness: Readiness,
+) : View(context) {
+    /** How far the buffer is toward playing, 0 to 0.99, or below 0 while it can't be measured. Read on every frame.
+     *  A primitive Float, not () -> Float, which boxes on every call. DrainButton reads its timer through it too. */
+    fun interface Readiness { fun ready(): Float }
+
+    private val d = resources.displayMetrics.density
+    @Suppress("DEPRECATION") private val sp = resources.displayMetrics.scaledDensity // as DrainButton: text follows the font scale
+    private fun dp(v: Float) = v * d
+
+    private val label = context.getString(R.string.player_loading).uppercase()
+    private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = bold; textSize = 38f * sp }
+    private val titleGlint = TextPaint(titlePaint).apply { shader = glint(dp(64f)) }
+    private val statusPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 17f * sp }
+    private val detailPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 15f * sp }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = bold; textSize = 12f * sp; letterSpacing = if (latin(label)) 0.34f else 0f
+    }
+    private val labelGlint = Paint(labelPaint).apply { shader = glint(dp(18f)) }
+    private val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = medium; textSize = 64f * sp; textAlign = Paint.Align.CENTER; fontFeatureSettings = "tnum"
+    }
+    private val signPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 24f * sp }
+    private val smallPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 13f * sp; fontFeatureSettings = "tnum" }
+    private val wherePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 14f * sp; textAlign = Paint.Align.CENTER }
+    private val fillPaint = Paint()
+    private val lineGlint = Paint().apply { shader = glint(dp(60f)) }
+    private val shadePaint = Paint()
+    private val vignettePaint = Paint()
+    private val scrimPaint = Paint() // under the title: keeps it on dark when a source fails over a picture
+
+    private val labelWidth = labelPaint.measureText(label)
+    private val cell = numberPaint.measureText("0") // every digit is this wide with tnum
+    private val signWidth = signPaint.measureText("%")
+    private val separatorWidth = detailPaint.measureText(SEPARATOR)
+    private val maxTitleWidth = resources.displayMetrics.widthPixels * 0.62f
+    private val lineWidth = resources.displayMetrics.widthPixels - 2 * dp(48f) // the status line and where you are, within the margins
+
+    private var active = false
+    private var midPlay = false
+    private var still = false
+    private var shownAt = 0L
+    private var rawTitle = ""
+    private var title = ""
+    private var titleWidth = 0f
+    private var titleTracked = true // Latin only: tracking breaks Arabic joining and the Devanagari headline
+    private var rawStatus = ""
+    private var status = ""
+    private var statusSplit = -1
+    private var statusWidth = 0f
+    private var prevStatus = ""
+    private var prevSplit = -1
+    private var prevWidth = 0f
+    private var statusAt = 0L
+    private var where = ""
+    private var pct = -1
+    private var prevPct = -1
+    private var pctAt = 0L
+    private val digits = CharArray(2)
+    private val prevDigits = CharArray(2)
+
+    private val ticker = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 1000
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        // Only invalidates: tick() starts and stops it (shown, hidden, detached, window hidden). Cancelling here when not
+        // shown cancelled it inside start(), which runs this once while the parent is still GONE.
+        addUpdateListener { invalidate() }
+    }
+
+    /** Shows (or updates) the wait: [midPlay] false for a title starting, true for buffering during playback, with
+     *  [time] the position ("" before the picture). Long words are ellipsized here, once, not in onDraw. */
+    fun show(midPlay: Boolean, title: CharSequence, status: String, time: String) {
+        val now = SystemClock.uptimeMillis()
+        if (!active || midPlay != this.midPlay) {
+            active = true
+            this.midPlay = midPlay
+            shownAt = now
+            rawStatus = ""
+            this.status = ""
+            statusSplit = -1
+            pct = -1
+        }
+        retitle(title)
+        if (status != rawStatus) {
+            rawStatus = status
+            prevStatus = this.status; prevSplit = statusSplit; prevWidth = statusWidth
+            val split = status.indexOf(SPLIT)
+            val main = TextUtils.ellipsize(if (split < 0) status else status.substring(0, split), statusPaint, lineWidth, TextUtils.TruncateAt.END)
+            statusWidth = statusPaint.measureText(main, 0, main.length)
+            val room = lineWidth - statusWidth - separatorWidth
+            val detail = if (split < 0 || room <= 0f) "" else
+                TextUtils.ellipsize(status.substring(split + SPLIT.length), detailPaint, room, TextUtils.TruncateAt.END)
+            this.status = if (detail.isEmpty()) main.toString() else "$main$SPLIT$detail"
+            statusSplit = if (detail.isEmpty()) -1 else main.length
+            statusAt = now
+        }
+        where = if (time.isEmpty()) "" else TextUtils.ellipsize(rawTitle, wherePaint,
+            lineWidth - wherePaint.measureText(SEPARATOR) - wherePaint.measureText(time), TextUtils.TruncateAt.END).toString() + SEPARATOR + time
+        still = !animationsOn()
+        tick()
+        invalidate()
+    }
+
+    /** The title as the meta names it, once it arrives. */
+    fun retitle(value: CharSequence) {
+        val s = value.toString()
+        if (s == rawTitle) return
+        rawTitle = s
+        titleTracked = latin(s)
+        titlePaint.letterSpacing = 0f
+        title = TextUtils.ellipsize(s, titlePaint, maxTitleWidth, TextUtils.TruncateAt.END).toString()
+        titleWidth = titlePaint.measureText(title)
+        invalidate()
+    }
+
+    fun hide() {
+        active = false
+        ticker.cancel()
+    }
+
+    private fun tick() {
+        if (still || !active || windowVisibility != VISIBLE || !isShown) ticker.cancel()
+        else if (!ticker.isStarted) ticker.start()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        tick()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) { // this view's or a parent's
+        super.onVisibilityChanged(changedView, visibility)
+        tick()
+    }
+
+    override fun onDetachedFromWindow() {
+        ticker.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        vignettePaint.shader = RadialGradient(w / 2f, h / 2f, dp(300f), SHADE, SHADE and 0xFFFFFF, Shader.TileMode.CLAMP)
+        scrimPaint.shader = LinearGradient(0f, h * 0.55f, 0f, h.toFloat(), SHADE and 0xFFFFFF, (Screen.BASE and 0xFFFFFF) or (0xB3 shl 24), Shader.TileMode.CLAMP)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (!active) return
+        val now = SystemClock.uptimeMillis()
+        val t = (now - shownAt) / 1000f
+        measureReady(now)
+        if (midPlay) drawBuffering(canvas, now, t) else drawStarting(canvas, now, t)
+    }
+
+    /** The percent moves in steps (at most every [STEP_MS]) so the digits settle rather than flicker. */
+    private fun measureReady(now: Long) {
+        val r = readiness.ready()
+        if (r < 0f) { pct = -1; return }
+        val p = (r * 100f).toInt().coerceIn(0, 99)
+        if (pct < 0) { pct = p; prevPct = p; pctAt = now - STEP_MS }
+        else if (p != pct && now - pctAt >= STEP_MS) { prevPct = pct; pct = p; pctAt = now }
+    }
+
+    private fun fill(now: Long): Float {
+        if (pct < 0) return 0f
+        val k = if (still) 1f else easeOut((now - pctAt) / 450f)
+        return (prevPct + (pct - prevPct) * k) / 100f
+    }
+
+    private fun drawStarting(canvas: Canvas, now: Long, t: Float) {
+        val x = dp(48f)
+        val base = height - dp(100f)
+        val intro = if (still) 1f else easeOut(t / 0.9f)
+        val g = if (still) Float.NaN else glintAt(t, titleWidth)
+        canvas.drawRect(0f, height * 0.55f, width.toFloat(), height.toFloat(), scrimPaint)
+        // The title arrives a touch over-tracked and closes up, then rests at 60% while the glint reads across it.
+        val spacing = if (titleTracked) (1f - intro) * 0.12f else 0f
+        titlePaint.letterSpacing = spacing
+        titlePaint.tone(TEXT, if (still) 1f else 0.6f * easeOut(t / 0.6f))
+        canvas.drawText(title, x, base, titlePaint)
+        if (!g.isNaN()) {
+            titleGlint.letterSpacing = spacing
+            titleGlint.alpha = (intro * 255).toInt()
+            canvas.save(); canvas.translate(x + g, 0f)
+            canvas.drawText(title, -g, base, titleGlint)
+            canvas.restore()
+        }
+        val lineY = base + dp(17f)
+        val lineW = titleWidth * intro
+        hairline(canvas, x, lineY, lineW, if (still) 0.32f else 0.16f, fill(now), g, 1f)
+        if (pct >= 0) {
+            val n = digitsOf(pct, digits)
+            smallPaint.tone(TEXT, 0.46f)
+            val px = x + lineW + dp(12f)
+            val py = lineY + dp(5f)
+            canvas.drawText(digits, 0, n, px, py, smallPaint)
+            canvas.drawText("%", px + smallPaint.measureText(digits, 0, n), py, smallPaint)
+        }
+        val k = if (still) 1f else easeOut((now - statusAt) / 450f)
+        val y = base + dp(48f)
+        if (k < 1f && prevStatus.isNotEmpty()) statusLine(canvas, prevStatus, prevSplit, prevWidth, x, y - dp(5f) * k, 1f - k * 2.2f)
+        statusLine(canvas, status, statusSplit, statusWidth, x, y + dp(6f) * (1f - k), k)
+    }
+
+    /** "That source failed. Trying the next one." in cream, then " · timed out" dimmer. */
+    private fun statusLine(canvas: Canvas, s: String, split: Int, width: Float, x: Float, y: Float, a: Float) {
+        if (a <= 0f || s.isEmpty()) return
+        statusPaint.tone(TEXT, 0.84f * a)
+        canvas.drawText(s, 0, if (split < 0) s.length else split, x, y, statusPaint)
+        if (split < 0) return
+        detailPaint.tone(TEXT, 0.46f * a)
+        canvas.drawText(SEPARATOR, x + width, y, detailPaint)
+        canvas.drawText(s, split + SPLIT.length, s.length, x + width + separatorWidth, y, detailPaint)
+    }
+
+    private fun drawBuffering(canvas: Canvas, now: Long, t: Float) {
+        val a = if (still) 1f else easeOut(t / 0.5f)
+        shadePaint.tone(SHADE, a * 0.5f) // SHADE's own 50%
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shadePaint)
+        vignettePaint.alpha = (a * 255).toInt()
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), vignettePaint)
+        val cx = width / 2f
+        val cy = height / 2f
+        val known = pct >= 0
+        val ly = cy - dp(if (known) 59f else 22f)
+        val lx = cx - labelWidth / 2
+        val g = if (still) Float.NaN else glintAt(t, labelWidth)
+        labelPaint.tone(TEXT, 0.5f * a)
+        canvas.drawText(label, lx, ly, labelPaint)
+        if (!g.isNaN()) {
+            labelGlint.alpha = (a * 255).toInt()
+            canvas.save(); canvas.translate(lx + g, 0f)
+            canvas.drawText(label, -g, ly, labelGlint)
+            canvas.restore()
+        }
+        if (known) drawPercent(canvas, cx, cy + dp(24f), now, a)
+        val lineW = dp(210f)
+        val lineY = cy + dp(if (known) 49f else 6f)
+        hairline(canvas, cx - lineW / 2, lineY, lineW, 0.18f, fill(now), if (known || still) Float.NaN else glintAt(t, lineW), a)
+        if (where.isNotEmpty()) {
+            wherePaint.tone(TEXT, 0.46f * a)
+            canvas.drawText(where, cx, lineY + dp(34f), wherePaint)
+        }
+    }
+
+    /** Tabular digits; only the ones that changed settle in, the old one lifting away. */
+    private fun drawPercent(canvas: Canvas, cx: Float, y: Float, now: Long, a: Float) {
+        val n = digitsOf(pct, digits)
+        val pn = digitsOf(prevPct, prevDigits)
+        val k = if (still) 1f else easeOut((now - pctAt) / 500f)
+        val gap = dp(5f)
+        val x0 = cx - (n * cell + gap + signWidth) / 2
+        for (i in 0 until n) {
+            val c = x0 + cell * i + cell / 2
+            if (k < 1f && (pn != n || prevDigits[i] != digits[i])) {
+                if (pn == n) {
+                    numberPaint.tone(TEXT, (1f - k) * 0.9f * a)
+                    canvas.drawText(prevDigits, i, 1, c, y - dp(8f) * k, numberPaint)
+                }
+                numberPaint.tone(TEXT, k * 0.96f * a)
+                canvas.drawText(digits, i, 1, c, y + dp(9f) * (1f - k), numberPaint)
+            } else {
+                numberPaint.tone(TEXT, 0.96f * a)
+                canvas.drawText(digits, i, 1, c, y, numberPaint)
+            }
+        }
+        signPaint.tone(TEXT, 0.5f * a)
+        canvas.drawText("%", x0 + n * cell + gap, y - dp(26f), signPaint)
+    }
+
+    /** A 1.5 dp line: a faint track, the cream-tungsten fill, and the glint passing over it. */
+    private fun hairline(canvas: Canvas, x: Float, y: Float, w: Float, track: Float, fill: Float, g: Float, a: Float) {
+        val h = dp(1.5f)
+        fillPaint.tone(TEXT, track * a)
+        canvas.drawRect(x, y, x + w, y + h, fillPaint)
+        if (fill > 0f) {
+            fillPaint.tone(TUNGSTEN, 0.92f * a)
+            canvas.drawRect(x, y, x + w * fill, y + h, fillPaint)
+        }
+        if (!g.isNaN()) {
+            lineGlint.alpha = (a * 255).toInt()
+            canvas.save(); canvas.translate(x + g, 0f)
+            canvas.drawRect(-g, y, w - g, y + h, lineGlint)
+            canvas.restore()
+        }
+    }
+
+    /** Where the glint is along [w]: one slow pass every [PERIOD] s, then a rest (NaN). */
+    private fun glintAt(t: Float, w: Float): Float {
+        val u = (t % PERIOD) / PERIOD
+        if (u > 0.74f) return Float.NaN
+        return -0.2f * w + 1.4f * w * easeInOut(u / 0.74f)
+    }
+
+    private fun glint(half: Float) = LinearGradient(-half, 0f, half, 0f,
+        intArrayOf(TUNGSTEN and 0xFFFFFF, TUNGSTEN_35, TUNGSTEN, TUNGSTEN_35, TUNGSTEN and 0xFFFFFF),
+        floatArrayOf(0f, 0.3f, 0.5f, 0.7f, 1f), Shader.TileMode.CLAMP)
+
+    private fun Paint.tone(c: Int, a: Float) {
+        color = c
+        alpha = (a.coerceIn(0f, 1f) * 255).toInt()
+    }
+
+    private fun digitsOf(v: Int, out: CharArray): Int {
+        if (v >= 10) { out[0] = '0' + v / 10; out[1] = '0' + v % 10; return 2 }
+        out[0] = '0' + v.coerceAtLeast(0); return 1
+    }
+
+    private fun easeOut(t: Float): Float { val c = 1f - t.coerceIn(0f, 1f); return 1f - c * c * c }
+    private fun easeInOut(t: Float): Float {
+        val c = t.coerceIn(0f, 1f)
+        return if (c < 0.5f) 4f * c * c * c else 1f - (-2f * c + 2f).let { it * it * it } / 2f
+    }
+
+    companion object {
+        const val TUNGSTEN_35 = (Screen.TUNGSTEN and 0xFFFFFF) or 0x5A000000
+        const val SHADE = (Screen.BASE and 0xFFFFFF) or (0x80 shl 24) // the warm near-black at 50%, over the picture mid-playback
+        const val SPLIT = " · " // failureMessage's and player_starting's separator: the part after it is the detail
+        const val SEPARATOR = "  ·  "
+        const val PERIOD = 3.6f // s for one pass of the glint and its rest
+        const val STEP_MS = 350L
+
+        /** Latin (or no letters at all): letter spacing is only for these. */
+        fun latin(s: CharSequence) = s.all {
+            !Character.isLetter(it) || it.code < 0x250 // Basic Latin to Latin Extended-B; no UnicodeScript, which needs API 24
+        }
+    }
+}

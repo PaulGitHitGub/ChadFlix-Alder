@@ -167,7 +167,6 @@
     <string name="timing_earlier">%1$+.2f s  earlier</string>
     <string name="timing_later">%1$+.2f s  later</string>
     <string name="player_loading">Loading</string>
-    <string name="player_loading_percent">Loading · %1$d%%</string>
     <string name="player_starting">Starting · %1$s</string>
     <string name="player_starting_stream">Starting stream…</string>
     <string name="streams_tag_p2p" translatable="false">P2P</string>
@@ -185,8 +184,8 @@
     <string name="player_exit_home">Exit to Home</string>
     <string name="player_still_watching">Still watching?</string>
     <string name="player_quiet_episodes">%1$d episodes played with no remote press.</string>
-    <string name="skip_intro">Skip intro</string>
-    <string name="skip_recap">Skip recap</string>
+    <string name="skip_intro">Skip Intro</string>
+    <string name="skip_recap">Skip Recap</string>
     <string name="player_seek">Seek</string>
     <string name="player_audio_subtitles">Audio &amp; Subtitles</string>
     <string name="player_change_stream">Change Stream</string>
