@@ -240,12 +240,13 @@ abstract class Screen : Activity() {
 
     override fun onPause() {
         resumedNow = false
+        focusLeaving() // left before Android ever gave this window the focus, it sends no "lost" to undo [focusBack]
         super.onPause()
     }
 
     override fun startActivityForResult(intent: android.content.Intent, requestCode: Int, options: android.os.Bundle?) {
-        focusLeaving() // every startActivity comes through here
         super.startActivityForResult(intent, requestCode, options)
+        focusLeaving() // every startActivity comes through here; after it, so a start that throws keeps the focus
     }
 
     /** Runs [work] off the main thread and hands its result back on it, unless the screen is gone. */
@@ -1134,9 +1135,10 @@ abstract class Screen : Activity() {
                          pick: (Int) -> Unit) {
         val dialog = object : android.app.Dialog(this) {
             override fun dismiss() { // a pick, Back, or a screen closing it
-                val open = isShowing
+                // Only a list that held the focus hands it back: not one under another dialog or a system overlay.
+                val hadFocus = isShowing && window?.decorView?.hasWindowFocus() == true
                 super.dismiss()
-                if (open) focusBack()
+                if (hadFocus) focusBack()
             }
         }.apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
         val list = column(Gravity.START).apply { setPadding(dp(12), dp(14), dp(12), dp(14)) }
