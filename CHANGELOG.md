@@ -17,6 +17,25 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.5
+
+### New
+<!-- Spotlight -->
+- **A Letterboxd tab.** With Stremboxd installed, your friends' activity and Letterboxd lists move from **Movies** to their own tab. Reorder rows or turn them On or Off. **Settings → Customize Home → Letterboxd**
+<!-- Spotlight -->
+- **All your friends' activity.** On **Letterboxd**, **All Activity** shows what friends watched, by day. Filter by **Friends** and **Action**, **Sort** **Newest First** or **Oldest First**, and **Clear All Filters**.
+<!-- Spotlight -->
+- **An A24 row.** **Movies** has an **A24** row, On from the start. **Trending** shows A24's released films from every year. **Settings → Customize Home → Movies**
+<!-- Spotlight -->
+- **A cleaner loading screen.** While a title loads, you see its name and progress, not buttons. **Skip Intro** and **Next Episode** fill as they count down.
+
+### Easier to use
+- **Showing names its filter.** The **Showing** card at the start of a row always shows its filter, for example **Top Rated**, even when you're on another row.
+
+### Fixes
+- **Small fixes for Movies:** a row with no name now shows its add-on's name, for example **Public Domain Movies**.
+- **Small fixes for lists:** press **Down** right after a list closes and it now moves, instead of being lost.
+
 ## 1.4-chadflix.4
 
 ### New
