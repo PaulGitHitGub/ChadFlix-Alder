@@ -342,6 +342,9 @@ class MainActivity : Screen() {
             addView(clearPill, LinearLayout.LayoutParams(-2, dp(BAR_H)).apply { marginStart = dp(BAR_GAP) })
             addView(activitySort.view, LinearLayout.LayoutParams(-2, dp(LIST_BAND_H)).apply { marginStart = dp(13) })
             for (i in 1 until childCount) getChildAt(i).setOnKeyListener(bandKeys)
+            // The band sits on the hero, which redraws under it on every move along a row: composite it from one
+            // band-sized layer (redrawn only when a pill changes) instead of replaying its pills each frame.
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             (header.parent as FrameLayout).addView(this, FrameLayout.LayoutParams(-2, dp(BAR_H), Gravity.TOP).apply {
                 marginStart = dp(HomeStyle.INSET); topMargin = dp(15)
             })

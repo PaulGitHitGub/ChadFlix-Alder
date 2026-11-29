@@ -231,10 +231,21 @@ abstract class Screen : Activity() {
 
     override fun onResume() {
         super.onResume()
+        resumedNow = true
         if (Settings.uiScale(this) != builtScale) return recreate() // the size changed while this screen was behind
         val release = pendingInstall ?: return
         pendingInstall = null
         if (Updates.canInstall(this)) installUpdate(release)
+    }
+
+    override fun onPause() {
+        resumedNow = false
+        super.onPause()
+    }
+
+    override fun startActivityForResult(intent: android.content.Intent, requestCode: Int, options: android.os.Bundle?) {
+        focusLeaving() // every startActivity comes through here
+        super.startActivityForResult(intent, requestCode, options)
     }
 
     /** Runs [work] off the main thread and hands its result back on it, unless the screen is gone. */
@@ -803,6 +814,7 @@ abstract class Screen : Activity() {
                     LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         })
+        focusLeaving()
         dialog.show()
         dialog.window?.apply { setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0)); setLayout(dp(400), -2); setDimAmount(0.6f) }
         field.setOnEditorActionListener { _, _, _ -> finish(); true }
@@ -873,6 +885,7 @@ abstract class Screen : Activity() {
             setPadding(dp(24), dp(22), dp(24), dp(20))
             background = glassOver(this, 14)
         })
+        focusLeaving()
         dialog.show()
         dialog.window?.apply { setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0)); setLayout(dp(420), -2); setDimAmount(0.6f) }
         typeInstead.requestFocus()
@@ -1083,6 +1096,29 @@ abstract class Screen : Activity() {
     /** ChadFlix: the list [choose] opened last, so a screen can close it (and open it again). */
     protected var lastChoose: android.app.Dialog? = null
 
+    private var resumedNow = false
+    private var focusBackAt = 0L // when a closing list last gave this screen's window the focus ([focusBack])
+
+    /**
+     * ChadFlix: a [choose] list closing gives the remote back to this screen's window at once. Android tells a window
+     * it has the focus back with a message the window reads later, but a key pressed while that focus was on its way
+     * waits for it and then goes straight to the window, which drops the key for want of focus ("Dropping event due
+     * to no window focus"): a quick Down after a pick or Back did nothing. Android's own focus change follows and agrees.
+     */
+    private fun focusBack() {
+        val decor = window.decorView
+        if (isFinishing || !resumedNow || hasWindowFocus() || !decor.isAttachedToWindow || Looper.myLooper() != main.looper) return
+        window.setLocalFocus(true, decor.isInTouchMode)
+        focusBackAt = android.os.SystemClock.uptimeMillis()
+    }
+
+    /** ChadFlix: a list, dialog or screen opening straight after [focusBack] (a pick's next list) takes that focus away. */
+    private fun focusLeaving() {
+        if (focusBackAt == 0L || android.os.SystemClock.uptimeMillis() - focusBackAt > FOCUS_BACK_MS) return
+        focusBackAt = 0L
+        if (window.decorView.isAttachedToWindow) window.setLocalFocus(false, window.decorView.isInTouchMode)
+    }
+
     protected fun choose(title: String, items: List<String>, message: String? = null, checked: Int = -1,
                          focus: Int = maxOf(checked, 0), widthDp: Int = if (items.size > 8) 300 else 340,
                          // ChadFlix, for a two-level list: [right] gives what Right does on a row (null: nothing), [left]
@@ -1096,7 +1132,13 @@ abstract class Screen : Activity() {
                          // and [shown] gets the rows to re-tick in place.
                          extra: View? = null, stay: Boolean = false, shown: (List<TextView>) -> Unit = {},
                          pick: (Int) -> Unit) {
-        val dialog = android.app.Dialog(this).apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
+        val dialog = object : android.app.Dialog(this) {
+            override fun dismiss() { // a pick, Back, or a screen closing it
+                val open = isShowing
+                super.dismiss()
+                if (open) focusBack()
+            }
+        }.apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
         val list = column(Gravity.START).apply { setPadding(dp(12), dp(14), dp(12), dp(14)) }
         val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, text(title, if (header) BODY + 2f else BODY, bold = true).apply {
             if (header) { gravity = Gravity.CENTER; setTextColor(HomeStyle.WHITE) }
@@ -1144,6 +1186,7 @@ abstract class Screen : Activity() {
             }
         }
         if (back != null) dialog.setOnCancelListener { back() } // Back cancels; a pick dismisses, which isn't a cancel
+        focusLeaving()
         dialog.show()
         rows.getOrNull(focus)?.requestFocus()
         lastChoose = dialog
@@ -1443,6 +1486,7 @@ abstract class Screen : Activity() {
         }
 
         dialog.setContentView(root)
+        focusLeaving()
         dialog.show()
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
@@ -1574,6 +1618,7 @@ abstract class Screen : Activity() {
         const val SORT_SP = 13f // 5A's band
         const val BAND_TEXT_SCALE = 0.96f // Inter’s measured 1080p band against 5A
         const val PROGRESS_TRACK = 0x9938322C.toInt() // visible over both light and dark poster art without a scrim
+        const val FOCUS_BACK_MS = 1_000L // a window opening this soon after a list closed was the pick's own ([focusLeaving])
         internal val pool = Executors.newFixedThreadPool(6)
     }
 }
