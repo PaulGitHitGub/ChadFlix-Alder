@@ -51,6 +51,48 @@
     <string name="tab_live">Live</string>
     <string name="tab_anime">Anime</string>
     <string name="tab_my_list">My Lists</string>
+    <string name="tab_letterboxd" translatable="false">Letterboxd</string>
+    <string name="lbx_unavailable">%1$s Is Unavailable · Try Again Later</string>
+    <string name="lbx_empty">No Letterboxd Lists Enabled</string>
+    <string name="lbx_catalog_expired">%1$s Is Signed Out · Reconnect At stremboxd.com/configure</string>
+    <string name="lbx_no_films">No Films To Show</string>
+    <string name="lbx_rated">Rated</string>
+    <string name="lbx_liked">Liked</string>
+    <string name="lbx_watchlisted">Added To Watchlist</string>
+    <string name="lbx_friends">Friends</string>
+    <string name="lbx_all_activity">All Activity</string>
+    <string name="lbx_friends_activity">Friends Activity</string>
+    <string name="lbx_new_count">%1$d New</string>
+    <string name="lbx_this_week">This Week</string>
+    <string name="lbx_earlier">Earlier</string>
+    <string name="lbx_yours">Yours</string>
+    <string name="lbx_friends_watchlists">Friends’ Watchlists</string>
+    <string name="lbx_lists">Lists</string>
+    <string name="lbx_popular_group">Popular On Letterboxd</string>
+    <string name="lbx_watchlist">Watchlist</string>
+    <string name="lbx_diary">Recent Diary</string>
+    <string name="lbx_liked_films">Liked Films</string>
+    <string name="lbx_recommended">Recommended</string>
+    <string name="lbx_popular_week">Popular This Week</string>
+    <string name="lbx_top250">Top 250</string>
+    <string name="lbx_signed_out">Signed Out</string>
+    <string name="lbx_and_more">%1$s and more</string>
+    <string name="lbx_page_count">100+ Films</string>
+    <string name="lbx_list_order">List Order</string>
+    <string name="lbx_action">Action</string>
+    <string name="lbx_reviewed">Reviewed</string>
+    <string name="lbx_newest_first">Newest First</string>
+    <string name="lbx_oldest_first">Oldest First</string>
+    <string name="lbx_no_matches">Nothing Matches These Choices</string>
+    <string name="lbx_try_fewer">Try Fewer Of Them</string>
+    <plurals name="lbx_films">
+        <item quantity="one">%1$d Film</item>
+        <item quantity="other">%1$d Films</item>
+    </plurals>
+    <string name="lbx_today">Today</string>
+    <string name="lbx_yesterday">Yesterday</string>
+    <string name="lbx_you">You</string>
+    <string name="lbx_expired">Friends Are Hidden While Signed Out · Reconnect At stremboxd.com/configure</string>
     <string name="nav_profile">Profile</string>
     <string name="nav_search">Search</string>
     <string name="updates_ready">ChadFlix %1$s is ready</string>
@@ -121,7 +163,7 @@
     <string name="customize_home" translatable="false">Customize Home</string>
     <string name="customize_general" translatable="false">General</string>
     <string name="always_first" translatable="false">Always First</string>
-    <string name="hint_customize" translatable="false">The rows Movies, Shows and Services show, and their order, for this profile.</string>
+    <string name="hint_customize" translatable="false">Choose which rows appear on this page and set their order for this profile.</string>
     <string name="showing_default" translatable="false">(Default)</string>
     <string name="showing_exclusives" translatable="false">Exclusives</string>
     <string name="showing_exclusives_only" translatable="false">Exclusives Only</string>

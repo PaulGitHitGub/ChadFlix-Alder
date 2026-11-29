@@ -446,14 +446,26 @@ internal object HomeStyle {
      * Returns how to show the tile's state: 2 focused (grey label, white list, red mark), 1 its row in use and 0 another
      * row (both grey, no mark). A new tile starts as 0.
      */
-    fun dressTile(screen: Screen, card: MediaCardView, label: String, list: String, compact: Boolean = false): (Int) -> Unit {
+    fun dressTile(screen: Screen, card: MediaCardView, label: String, list: String, compact: Boolean = false, activityTile: Boolean = false): (Int) -> Unit {
         val pad = px(screen, if (compact) 4f else 12f).toInt()
         card.contentDescription = "$label $list"
+        // All Activity's tile (design 1B) is a way in, not a setting: its title and a chevron, then the grey count under it.
+        val caption = if (activityTile) screen.text(label, 12f, color = LABEL_GREY).apply { if (label.isEmpty()) visibility = View.GONE }
+            else screen.text(label.uppercase(), if (compact) 9f else 10.5f, bold = true, color = LABEL_GREY).apply { letterSpacing = 0.08f }
+        val chevron = if (!activityTile) null else screen.getDrawable(R.drawable.ic_chevron_end)?.mutate()?.apply {
+            px(screen, 11f).toInt().let { setBounds(0, 0, it, it) }
+            setTint(PLOT)
+        }
         val words = LinearLayout(screen).apply {
             orientation = LinearLayout.VERTICAL
-            addView(screen.text(label.uppercase(), if (compact) 9f else 10.5f, bold = true, color = LABEL_GREY).apply { letterSpacing = 0.08f })
-            addView(screen.text(list, if (compact) 11f else 15f, bold = true, color = LABEL_GREY).apply {
+            if (!activityTile) addView(caption)
+            // A new tile starts as state 0 (see the return below), so its words start in state 0's colour.
+            addView(screen.text(list, if (compact) 11f else 15f, bold = true, color = if (activityTile) PLOT else LABEL_GREY).apply {
                 maxLines = 2
+                if (chevron != null) {
+                    setCompoundDrawablesRelative(null, null, chevron, null)
+                    compoundDrawablePadding = px(screen, 5f).toInt()
+                }
                 if (compact) {
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     val width = (card.widthPx - 2 * pad).toFloat()
@@ -468,11 +480,12 @@ internal object HomeStyle {
                     } else if (words.any { paint.measureText(it) > width }) text = words.joinToString(" ") { fit(it) }
                 }
             },
-                LinearLayout.LayoutParams(if (compact) -1 else -2, -2).apply { topMargin = px(screen, 2f).toInt() })
+                LinearLayout.LayoutParams(if (compact) -1 else -2, -2).apply { if (!activityTile) topMargin = px(screen, 2f).toInt() })
+            if (activityTile) addView(caption, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(screen, 4f).toInt() })
         }
-        val name = words.getChildAt(1) as TextView
-        card.addView(words, 0, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
-            leftMargin = pad; rightMargin = pad; topMargin = card.heightPx * 32 / 100
+        val name = words.getChildAt(if (activityTile) 0 else 1) as TextView
+        card.addView(words, 0, FrameLayout.LayoutParams(-1, -2, if (activityTile) Gravity.CENTER_VERTICAL else Gravity.TOP).apply {
+            leftMargin = pad; rightMargin = pad; if (!activityTile) topMargin = card.heightPx * 32 / 100
         })
         val size = px(screen, 10f).toInt()
         val mark = object : View(screen) {
@@ -485,8 +498,9 @@ internal object HomeStyle {
         card.addView(mark, 1, FrameLayout.LayoutParams(size, size, Gravity.TOP).apply { leftMargin = pad; topMargin = card.heightPx * 80 / 100 - size / 2 })
         // ChadFlix: the filter in use always shows, from any row and on every page, not only on the row in use.
         return { state ->
-            name.setTextColor(if (state == 2) WHITE else LABEL_GREY)
-            mark.visibility = if (state == 2) View.VISIBLE else View.INVISIBLE
+            name.setTextColor(if (state == 2) WHITE else if (activityTile) PLOT else LABEL_GREY)
+            chevron?.setTint(name.currentTextColor)
+            mark.visibility = if (state == 2 && !activityTile) View.VISIBLE else View.INVISIBLE
         }
     }
 

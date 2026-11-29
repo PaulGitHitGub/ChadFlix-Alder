@@ -101,6 +101,8 @@ internal class MediaCardView(
     private val wideW: Int = 0, // ChadFlix: focused, a home card widens to this (16:9 at the poster's height); 0 stays a poster
 ) : FrameLayout(screen) {
 
+    var onImageFailed: (() -> Unit)? = null
+    var posterFallback: String? = null
     var payload: Any? = null
     var onRequestMeta: (() -> Unit)? = null
 
@@ -314,15 +316,14 @@ internal class MediaCardView(
         renderBadge()
     }
 
-    private fun renderBadge() {
-        val label = cardBadgeLabel(grid, finished, shownNewEpisodes)
+    private fun renderBadge(label: CharSequence? = cardBadgeLabel(grid, finished, shownNewEpisodes), friend: Boolean = false) {
         if (label == null) {
             badgeView?.let { removeView(it); badgeView = null }
             return
         }
         val view = badgeView ?: screen.text("", Screen.SMALL, bold = true, color = if (home) HomeStyle.WHITE else Screen.TUNGSTEN).apply {
             gravity = Gravity.CENTER
-            background = screen.rounded(if (home) HomeStyle.BLACK else Screen.BASE, 12)
+            if (!friend) background = screen.rounded(if (home) HomeStyle.BLACK else Screen.BASE, 12)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }.also {
             badgeView = it
@@ -352,22 +353,44 @@ internal class MediaCardView(
         else shade.alpha = target
     }
 
-    private var watchlistPictures: List<Pair<String, ImageView>>? = null
+    private class Picture(val url: String, val view: ImageView, val fallback: String? = null)
+    private var watchlistPictures: List<Picture>? = null
 
     /** Give a collection its own face while retaining the rail's focus ring and image lifecycle. */
-    fun showWatchlist(list: Watchlist?, count: String) {
+    fun showWatchlist(list: Watchlist?, count: String, collage: List<Meta>? = null, placeholder: String? = null) {
+        val reload = wanted
+        if (watchlistPictures != null) unload()
         face.removeAllViews()
-        face.setBackgroundColor(Screen.CARD_PLACEHOLDER)
+        face.setBackgroundColor(if (collage == null) Screen.CARD_PLACEHOLDER else HomeStyle.PLACEHOLDER)
         val pictures = LinearLayout(screen)
         val footerHeight = screen.dp(32)
         face.addView(pictures, LayoutParams(-1, -1).apply { bottomMargin = footerHeight })
-        val urls = list?.items.orEmpty().asSequence().mapNotNull { it.background ?: it.poster }.take(2).toList()
-        watchlistPictures = urls.map { url ->
-            val view = ImageView(screen).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-            pictures.addView(view, LinearLayout.LayoutParams(0, -1, 1f))
-            url to view
+        val urls = collage?.mapNotNull { film -> (film.letterboxdPoster?.picture ?: film.poster)?.let { it to film.letterboxdPoster?.wrapper } }
+            ?: list?.items.orEmpty().asSequence().mapNotNull { it.background ?: it.poster }.take(2).map { it to null }.toList()
+        val seam = if (collage != null) screen.dp(1) else 0
+        val loading = collage != null && count.isEmpty() && placeholder == null
+        val cells = if (loading) 4 else urls.size
+        val grid = cells == 4
+        if (grid) pictures.orientation = LinearLayout.VERTICAL
+        if (collage != null && cells > 0) pictures.setBackgroundColor(HomeStyle.BLACK)
+        val images = ArrayList<Picture>(cells)
+        var strip = pictures
+        for (i in 0 until cells) {
+            if (grid && i % 2 == 0) {
+                strip = LinearLayout(screen)
+                pictures.addView(strip, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = if (i == 0) 0 else seam })
+            }
+            val view = ImageView(screen).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                if (collage != null) setBackgroundColor(HomeStyle.PLACEHOLDER)
+            }
+            strip.addView(view, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = if (i % 2 == 0) 0 else seam })
+            urls.getOrNull(i)?.let { (url, fallback) -> images.add(Picture(url, view, fallback)) }
         }
-        if (list == null) {
+        watchlistPictures = images
+        if (!placeholder.isNullOrEmpty()) pictures.addView(screen.text(placeholder, 12f, bold = true, color = HomeStyle.LABEL_GREY)
+            .apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -1))
+        if (list == null && collage == null) {
             face.background = screen.rounded(Screen.CARD_PLACEHOLDER, Screen.CARD_RADIUS).apply {
                 setStroke(screen.dp(1), Screen.TEXT_3, screen.dp(5).toFloat(), screen.dp(3).toFloat())
             }
@@ -376,25 +399,47 @@ internal class MediaCardView(
             val footer = LinearLayout(screen).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(screen.dp(8), 0, screen.dp(8), 0)
-                addView(screen.text(titleName, Screen.BODY, bold = true).apply {
+                addView(screen.text(titleName, if (collage == null) Screen.BODY else 12f, bold = true, color = if (collage == null) Screen.TEXT else HomeStyle.WHITE).apply {
+                    if (collage != null && paint.measureText(titleName) > widthPx - screen.dp(16)) textSize = 10f
                     setSingleLine(); ellipsize = TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(screen.text(java.text.NumberFormat.getIntegerInstance().format(list.items.size), Screen.SMALL, color = Screen.TEXT_2))
+                if (list != null) addView(screen.text(java.text.NumberFormat.getIntegerInstance().format(list.items.size), Screen.SMALL, color = Screen.TEXT_2))
             }
             face.addView(footer, LayoutParams(-1, footerHeight, Gravity.BOTTOM))
-            contentDescription = "$titleName, $count"
+            contentDescription = listOf(titleName, placeholder ?: count).filter { it.isNotEmpty() }.joinToString(", ")
         }
         face.alpha = 1f
+        if (reload) load()
+    }
+
+    fun showFriendBadge(label: CharSequence, isNew: Boolean) {
+        renderBadge(label, friend = true)
+        badgeView?.apply {
+            textSize = 11f
+            val pill = screen.rounded(HomeStyle.AVATAR, 12)
+            background = if (!isNew) pill else android.graphics.drawable.LayerDrawable(arrayOf(pill,
+                GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(HomeStyle.RED)
+                    setStroke(screen.dp(1), HomeStyle.BLACK)
+                })).apply {
+                    setLayerSize(1, screen.dp(9), screen.dp(9))
+                    setLayerGravity(1, Gravity.TOP or Gravity.END)
+                }
+            (layoutParams as LayoutParams).apply { gravity = Gravity.TOP or Gravity.START; marginStart = screen.dp(7) }
+            setSingleLine()
+            setPadding(screen.dp(7), 0, screen.dp(7), 0)
+        }
     }
 
     /** Only the off-screen poster buffer during a hold. No metadata, fallback art, title or fade. */
     fun bufferPoster() {
-        val url = posterUrl ?: return
+        val url = posterUrl ?: run { if (home && watchlistPictures != null) load(); return }
         if (wanted || wantWide || live) return
         wanted = true
         shownUrl = url
         shownWide = false
-        Images.load(url, image, widthPx, failed = { shownUrl = null }) {
+        Images.load(url, image, widthPx, orElse = posterFallback, failed = { shownUrl = null }) {
             if (nameMade.isInitialized()) nameView.visibility = View.INVISIBLE
             if (titleShadeMade.isInitialized()) titleShade.visibility = View.GONE
             image.alpha = 1f
@@ -405,7 +450,7 @@ internal class MediaCardView(
     /** On screen (or nearly): show the title until its picture is ready. */
     fun load() {
         watchlistPictures?.let { pictures ->
-            if (!wanted) pictures.forEach { (url, view) -> Images.load(url, view, widthPx / pictures.size) }
+            if (!wanted) pictures.forEach { Images.load(it.url, it.view, if (pictures.size == 1) widthPx else widthPx / 2, orElse = it.fallback) }
             wanted = true
             return
         }
@@ -440,7 +485,7 @@ internal class MediaCardView(
             face.alpha = 1f
         }
         var now = true // from memory: no fade, it's simply there
-        val fallbackArt = artUrl?.takeIf { it != url && !wide }
+        val fallbackArt = posterFallback?.takeIf { url == posterUrl } ?: artUrl?.takeIf { it != url && !wide }
         Images.load(url, image, imageWidth, orElse = fallbackArt, wide = backdrop, failed = {
             if (retryOnFailure) {
                 android.util.Log.w("Alder", "search poster failed: ${android.net.Uri.parse(url).host ?: "none"}" +
@@ -448,14 +493,15 @@ internal class MediaCardView(
             }
             if (retry) {
                 postDelayed({ if (isAttachedToWindow && shownUrl == url) loadUrl(url, retry = false) }, 2_000L)
-            } else {
+            } else if (onImageFailed != null) onImageFailed?.invoke()
+            else {
                 if (live) face.background = screen.glass(Screen.CARD_RADIUS)
                 nameView.visibility = View.VISIBLE
                 face.alpha = 1f
             }
         }) {
             if (live) fitLogo()
-            val showTitle = cardNeedsTitle(live, wide, image.tag as? String, posterUrl)
+            val showTitle = (posterFallback == null || image.tag != posterFallback) && cardNeedsTitle(live, wide, image.tag as? String, posterUrl)
             if (showTitle) titleShade.visibility = View.VISIBLE
             else if (titleShadeMade.isInitialized()) titleShade.visibility = View.GONE
             if (showTitle || nameMade.isInitialized()) nameView.visibility = if (showTitle) View.VISIBLE else View.INVISIBLE
@@ -482,7 +528,7 @@ internal class MediaCardView(
     /** Far off screen: release decoded drawable. */
     fun unload() {
         watchlistPictures?.let { pictures ->
-            if (wanted) pictures.forEach { (_, view) -> view.tag = null; view.setImageDrawable(null) }
+            if (wanted) pictures.forEach { it.view.tag = null; it.view.setImageDrawable(null) }
             wanted = false
             return
         }

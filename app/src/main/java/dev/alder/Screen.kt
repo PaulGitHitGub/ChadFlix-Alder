@@ -231,10 +231,22 @@ abstract class Screen : Activity() {
 
     override fun onResume() {
         super.onResume()
+        resumedNow = true
         if (Settings.uiScale(this) != builtScale) return recreate() // the size changed while this screen was behind
         val release = pendingInstall ?: return
         pendingInstall = null
         if (Updates.canInstall(this)) installUpdate(release)
+    }
+
+    override fun onPause() {
+        resumedNow = false
+        focusLeaving() // left before Android ever gave this window the focus, it sends no "lost" to undo [focusBack]
+        super.onPause()
+    }
+
+    override fun startActivityForResult(intent: android.content.Intent, requestCode: Int, options: android.os.Bundle?) {
+        super.startActivityForResult(intent, requestCode, options)
+        focusLeaving() // every startActivity comes through here; after it, so a start that throws keeps the focus
     }
 
     /** Runs [work] off the main thread and hands its result back on it, unless the screen is gone. */
@@ -589,6 +601,107 @@ abstract class Screen : Activity() {
         setPadding(dp(12), 0, dp(12), 0)
     }
 
+    /** A filter pill (Search's, 5A's Sort, All Activity's): "Genre Horror ⌄", its name grey and its value bold. */
+    protected class Pill(val view: LinearLayout, val key: TextView, val value: TextView, val chevron: ImageView) {
+        val faces = arrayOfNulls<Drawable>(4) // [stylePill]'s backgrounds and chevron tints, each made once
+        val tints = arrayOfNulls<android.content.res.ColorStateList>(3)
+    }
+
+    protected fun filterPill(name: String, sp: Float = HomeStyle.INFO, padDp: Int = 8, gapDp: Int = 4, scale: Float = 1f): Pill {
+        val key = text(name, sp).apply {
+            isSingleLine = true
+            includeFontPadding = false
+            textScaleX = scale
+            ellipsize = android.text.TextUtils.TruncateAt.END // only when the values alone can't make the bar fit ([fitPills])
+        }
+        val value = text("", sp, bold = true).apply {
+            isSingleLine = true
+            includeFontPadding = false
+            textScaleX = scale
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val chevron = ImageView(this).apply { setImageResource(R.drawable.ic_chevron_down) }
+        val view = LinearLayout(this).apply {
+            id = View.generateViewId()
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(padDp), 0, dp(padDp), 0)
+            isFocusable = true
+            addView(key)
+            addView(value, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(gapDp) })
+            addView(chevron, LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginStart = dp(gapDp) })
+        }
+        return Pill(view, key, value, chevron)
+    }
+
+    protected fun outlined(fill: Int, edge: Int = GLASS_EDGE) = GradientDrawable().apply { setColor(fill); cornerRadius = 999f; setStroke(dp(1), edge) }
+
+    /**
+     * A filter pill: white while focused; a [chosen] value in tungsten on a warm tint; else a grey name and a white
+     * value, outlined ([edge], Search's filters) or a plain quiet pill (5A's Sort).
+     */
+    protected fun stylePill(p: Pill, chosen: Boolean, edge: Boolean = true) {
+        val on = p.view.isFocused
+        val face = when { on -> 0; chosen -> 1; edge -> 2; else -> 3 }
+        p.view.background = p.faces[face] ?: when (face) { 0 -> HomeStyle.pill(HomeStyle.WHITE); 1 -> outlined(CHOSEN_FILL, CHOSEN_EDGE)
+            2 -> outlined(SEGMENT, GLASS_EDGE); else -> HomeStyle.pill(SEGMENT) }.also { p.faces[face] = it }
+        val tint = minOf(face, 2)
+        val name = when (tint) { 0 -> FOCUSED_VALUE; 1 -> CHOSEN_NAME; else -> HomeStyle.LABEL_GREY }
+        p.key.setTextColor(name)
+        p.value.setTextColor(when (tint) { 0 -> HomeStyle.BLACK; 1 -> TUNGSTEN; else -> HomeStyle.WHITE })
+        p.chevron.imageTintList = p.tints[tint] ?: android.content.res.ColorStateList.valueOf(name).also { p.tints[tint] = it }
+    }
+
+    /**
+     * [row] in [room] px: when the values don't fit, the longest are cut to one width (ending in "…"), never shorter
+     * than [VALUE_MIN]; still too long (a long language beside Sort), the longest [keys] the same way ("Directors & C…"),
+     * never shorter than [KEY_MIN].
+     */
+    protected fun fitPills(row: View, room: Int, values: List<TextView>, keys: List<TextView>) {
+        if (room == 0) return
+        (values + keys).forEach { it.maxWidth = Int.MAX_VALUE }
+        val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        row.measure(any, any)
+        val natural = values.map { it.measuredWidth }
+        var cap = natural.maxOrNull() ?: return
+        while (row.measuredWidth - natural.sumOf { it - minOf(it, cap) } > room && cap > dp(VALUE_MIN)) cap -= dp(2)
+        values.forEach { it.maxWidth = cap }
+        row.measure(any, any)
+        if (row.measuredWidth <= room) return
+        val names = keys.map { it.measuredWidth }
+        var nameCap = names.maxOrNull() ?: return
+        while (row.measuredWidth - names.sumOf { it - minOf(it, nameCap) } > room && nameCap > dp(KEY_MIN)) nameCap -= dp(2)
+        keys.forEach { it.maxWidth = nameCap }
+    }
+
+    /** Where a list hangs under [v] (dp from the left and top): its start on [v]'s, or its end with [alignEnd]. */
+    protected fun under(v: View, widthDp: Int, alignEnd: Boolean = false): Pair<Int, Int> {
+        val at = IntArray(2).also(v::getLocationOnScreen)
+        val density = resources.displayMetrics.density
+        val start = (if (alignEnd) (at[0] + v.width) / density - widthDp else at[0] / density).toInt()
+        return start.coerceIn(EDGE, (resources.displayMetrics.widthPixels / density).toInt() - EDGE - widthDp) to
+            ((at[1] + v.height) / density).toInt() + DROP
+    }
+
+    /** Search's Clear All Filters: an outlined pill, white while focused. */
+    protected fun clearFiltersPill() = text(R.string.ex_clear_filters, SMALL, color = TEXT).apply {
+        id = View.generateViewId()
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        setPadding(dp(12), 0, dp(12), 0)
+        isFocusable = true
+        val lit = HomeStyle.pill(HomeStyle.WHITE)
+        val rest = outlined(0, GLASS_EDGE)
+        fun style(on: Boolean) {
+            background = if (on) lit else rest
+            setTextColor(if (on) HomeStyle.BLACK else TEXT)
+        }
+        style(false)
+        setOnFocusChangeListener { _, has -> style(has) }
+    }
+
+    /** 5A's "Sort List Order ⌄", styled by [stylePill] with no edge. */
+    protected fun sortPill() = filterPill(getString(R.string.list_sort), SORT_SP, padDp = 13, gapDp = 5, scale = BAND_TEXT_SCALE)
+
     /** Solid smoked glass over posters; focus lights the face without an outline. */
     protected fun listChipBackground(focused: Boolean) = GradientDrawable().apply {
         cornerRadius = dp(CHIP_H / 2).toFloat()
@@ -703,6 +816,7 @@ abstract class Screen : Activity() {
                     LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         })
+        focusLeaving()
         dialog.show()
         dialog.window?.apply { setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0)); setLayout(dp(400), -2); setDimAmount(0.6f) }
         field.setOnEditorActionListener { _, _, _ -> finish(); true }
@@ -773,6 +887,7 @@ abstract class Screen : Activity() {
             setPadding(dp(24), dp(22), dp(24), dp(20))
             background = glassOver(this, 14)
         })
+        focusLeaving()
         dialog.show()
         dialog.window?.apply { setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0)); setLayout(dp(420), -2); setDimAmount(0.6f) }
         typeInstead.requestFocus()
@@ -983,6 +1098,29 @@ abstract class Screen : Activity() {
     /** ChadFlix: the list [choose] opened last, so a screen can close it (and open it again). */
     protected var lastChoose: android.app.Dialog? = null
 
+    private var resumedNow = false
+    private var focusBackAt = 0L // when a closing list last gave this screen's window the focus ([focusBack])
+
+    /**
+     * ChadFlix: a [choose] list closing gives the remote back to this screen's window at once. Android tells a window
+     * it has the focus back with a message the window reads later, but a key pressed while that focus was on its way
+     * waits for it and then goes straight to the window, which drops the key for want of focus ("Dropping event due
+     * to no window focus"): a quick Down after a pick or Back did nothing. Android's own focus change follows and agrees.
+     */
+    private fun focusBack() {
+        val decor = window.decorView
+        if (isFinishing || !resumedNow || hasWindowFocus() || !decor.isAttachedToWindow || Looper.myLooper() != main.looper) return
+        window.setLocalFocus(true, decor.isInTouchMode)
+        focusBackAt = android.os.SystemClock.uptimeMillis()
+    }
+
+    /** ChadFlix: a list, dialog or screen opening straight after [focusBack] (a pick's next list) takes that focus away. */
+    private fun focusLeaving() {
+        if (focusBackAt == 0L || android.os.SystemClock.uptimeMillis() - focusBackAt > FOCUS_BACK_MS) return
+        focusBackAt = 0L
+        if (window.decorView.isAttachedToWindow) window.setLocalFocus(false, window.decorView.isInTouchMode)
+    }
+
     protected fun choose(title: String, items: List<String>, message: String? = null, checked: Int = -1,
                          focus: Int = maxOf(checked, 0), widthDp: Int = if (items.size > 8) 300 else 340,
                          // ChadFlix, for a two-level list: [right] gives what Right does on a row (null: nothing), [left]
@@ -996,7 +1134,14 @@ abstract class Screen : Activity() {
                          // and [shown] gets the rows to re-tick in place.
                          extra: View? = null, stay: Boolean = false, shown: (List<TextView>) -> Unit = {},
                          pick: (Int) -> Unit) {
-        val dialog = android.app.Dialog(this).apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
+        val dialog = object : android.app.Dialog(this) {
+            override fun dismiss() { // a pick, Back, or a screen closing it
+                // Only a list that held the focus hands it back: not one under another dialog or a system overlay.
+                val hadFocus = isShowing && window?.decorView?.hasWindowFocus() == true
+                super.dismiss()
+                if (hadFocus) focusBack()
+            }
+        }.apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
         val list = column(Gravity.START).apply { setPadding(dp(12), dp(14), dp(12), dp(14)) }
         val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, text(title, if (header) BODY + 2f else BODY, bold = true).apply {
             if (header) { gravity = Gravity.CENTER; setTextColor(HomeStyle.WHITE) }
@@ -1044,17 +1189,19 @@ abstract class Screen : Activity() {
             }
         }
         if (back != null) dialog.setOnCancelListener { back() } // Back cancels; a pick dismisses, which isn't a cancel
+        focusLeaving()
         dialog.show()
         rows.getOrNull(focus)?.requestFocus()
         lastChoose = dialog
         shown(rows)
     }
 
-    /** A [choose] row's tick: the choice in use, in tungsten with a check at its end. */
+    /** A [choose] row's tick: the choice in use, in tungsten with a check at its end (a mark at its start stays). */
     protected fun TextView.tick(on: Boolean) {
         setTextColor(if (on) TUNGSTEN else TEXT)
-        compoundDrawablePadding = dp(4)
-        setCompoundDrawablesRelative(null, null, if (!on) null else getDrawable(R.drawable.ic_check)?.mutate()?.apply {
+        val start = compoundDrawablesRelative[0] // a row's own start mark keeps its own gap (All Activity's friend initials)
+        if (start == null) compoundDrawablePadding = dp(4)
+        setCompoundDrawablesRelative(start, null, if (!on) null else getDrawable(R.drawable.ic_check)?.mutate()?.apply {
             setTint(TUNGSTEN); setBounds(0, 0, dp(16), dp(16))
         }, null)
     }
@@ -1342,6 +1489,7 @@ abstract class Screen : Activity() {
         }
 
         dialog.setContentView(root)
+        focusLeaving()
         dialog.show()
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
@@ -1456,7 +1604,24 @@ abstract class Screen : Activity() {
         const val ROW_FOCUSED = 0x29F3EEE6
         const val CHIP_REST = 0xE6191512.toInt() // list chips over posters: near-solid smoked glass
         const val CHIP_FOCUSED = 0xFF4C4136.toInt()
+        const val SEGMENT = 0x12FFFFFF
+        const val FOCUSED_VALUE = 0xAD000000.toInt()
+        // A chosen filter's pill (Neon A's .fpill.active): a warm tint, a tungsten edge, its name in faded tungsten.
+        const val CHOSEN_FILL = 0x24F3D9B1
+        const val CHOSEN_EDGE = 0x61F3D9B1
+        const val CHOSEN_NAME = 0xB8F3D9B1.toInt()
+        const val VALUE_MIN = 40 // the shortest a pill's value is cut to so the bar fits
+        const val KEY_MIN = 56 // the shortest a pill's name is cut to, after the values
+        const val PICKER_W = 220 // Sort's list, hanging under it
+        const val EDGE = 33 // a list never comes nearer the screen's sides
+        const val DROP = 6 // between a pill and its list
+        const val BAR_H = 28 // the filter bar's pills (Neon A's 54 px, Voice Search's height)
+        const val BAR_GAP = 5
+        const val LIST_BAND_H = 26 // 5A's band, and its Sort pill
+        const val SORT_SP = 13f // 5A's band
+        const val BAND_TEXT_SCALE = 0.96f // Inter’s measured 1080p band against 5A
         const val PROGRESS_TRACK = 0x9938322C.toInt() // visible over both light and dark poster art without a scrim
+        const val FOCUS_BACK_MS = 1_000L // a window opening this soon after a list closed was the pick's own ([focusLeaving])
         internal val pool = Executors.newFixedThreadPool(6)
     }
 }

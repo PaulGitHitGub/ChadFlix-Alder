@@ -724,14 +724,15 @@ class SettingsActivity : Screen() {
     }
 
     /** This profile's tabs after Home, in its order; its add-ons say whether Live and their own tabs (Trakt…) exist. */
-    private fun withTabs(then: (List<String>) -> Unit) {
+    private fun withTabs(then: (List<String>) -> Unit) = withAddons { addons ->
+        then(orderTabs(Settings.tabOrder(this), addons.availableTabs()))
+    }
+
+    private fun withAddons(then: (List<Addon>) -> Unit) {
         val key = authKey ?: return
         background({
-            val addons = runCatching { Stremio.addons(key) }.getOrElse { Stremio.savedAddons(key).orEmpty() }
-            tabsFor(addons.flatMap { a -> a.catalogs.map { it.type } })
-        }) { result ->
-            then(orderTabs(Settings.tabOrder(this), result.getOrElse { tabsFor(emptyList()) }))
-        }
+            runCatching { Stremio.addons(key) }.getOrElse { Stremio.savedAddons(key).orEmpty() }
+        }) { result -> then(result.getOrDefault(emptyList())) }
     }
 
     private fun tabsSummary(tabs: List<String>) = getString(R.string.tabs_count, tabs.count { Settings.tabShown(this, it) }, tabs.size)
@@ -742,6 +743,7 @@ class SettingsActivity : Screen() {
         "movies" -> getString(R.string.tab_movies)
         "live" -> getString(R.string.tab_live)
         "library" -> getString(R.string.tab_my_list)
+        "letterboxd" -> getString(R.string.tab_letterboxd)
         "services" -> getString(R.string.tab_services)
         else -> typeTabName(this, id.removePrefix("type:"))
     }
@@ -814,7 +816,7 @@ class SettingsActivity : Screen() {
     }
 
     /** Customize Home › General: what Home & Display held. Its rows go straight into [detailRows], under the pills. */
-    private fun generalRows() {
+    private fun generalRows(onAddons: (List<Addon>) -> Unit) {
         choiceRow(Choice("startTab", getString(R.string.default_tab), getString(R.string.default_tab_hint),
             listOf("movies" to getString(R.string.tab_movies), "home" to getString(R.string.tab_home), // ChadFlix: Movies first, the default
                 "shows" to getString(R.string.tab_shows), "library" to getString(R.string.tab_my_list)), perProfile = true))
@@ -822,7 +824,10 @@ class SettingsActivity : Screen() {
         tabsValue = actionRow(getString(R.string.tabs), "…", getString(R.string.tabs_hint), perProfile = true) {
             tabsMenu { tabs -> tabsValue.text = tabsSummary(tabs) + "  ›" }
         }
-        withTabs { tabs -> tabsValue.text = tabsSummary(tabs) + "  ›" }
+        withAddons { addons ->
+            onAddons(addons)
+            tabsValue.text = tabsSummary(orderTabs(Settings.tabOrder(this), addons.availableTabs())) + "  ›"
+        }
         choiceRow(Choice("featuredHome", getString(R.string.featured_home), getString(R.string.featured_home_hint),
             listOf(false to off, true to on), perProfile = true))
         choiceRow(Choice("ratings", getString(R.string.ratings_source), getString(R.string.ratings_source_hint),
@@ -846,7 +851,7 @@ class SettingsActivity : Screen() {
     }
 
     /**
-     * General | Movies | Shows | Services pills, focus opening each. General: [generalRows], straight under the pills.
+     * General | Movies | Shows | Services | Letterboxd (with Stremboxd) pills, focus opening each. General: [generalRows], straight under the pills.
      * The others: two columns. On: "Continue Watching · Always First", then the page's rows in their order,
      * each with a grip. Off: every other row it could show (genres, then add-on rows), A to Z. OK moves a row to the other
      * column (turned on, it goes to the bottom of On); Left / Right switch columns. Hold OK in On: edit mode, every On row
@@ -854,7 +859,8 @@ class SettingsActivity : Screen() {
      * picked-up row first). Saved at once, in the order and on/off the home rows' hold-OK menu uses too.
      */
     private fun customizeHome() {
-        var tab = 0 // 0 General, 1 Movies, 2 Shows, 3 Services
+        var tab = 0 // 0 General, 1 Movies, 2 Shows, 3 Services, 4 Letterboxd
+        var letterboxdNames = emptyMap<String, String>()
         var movie = true
         var edit = false
         var picked = -1 // the On row picked up in edit mode
@@ -866,8 +872,15 @@ class SettingsActivity : Screen() {
         val still = android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         // General, then one pill per page.
-        val tabViews = listOf(R.string.customize_general, R.string.tab_movies, R.string.tab_shows, R.string.tab_services).map { words ->
+        val tabViews = listOf(R.string.customize_general, R.string.tab_movies, R.string.tab_shows, R.string.tab_services, R.string.tab_letterboxd).map { words ->
             text(words, BODY, bold = true).apply { id = View.generateViewId(); gravity = Gravity.CENTER; isFocusable = true; setPadding(dp(18), 0, dp(18), 0) }
+        }
+        val letterboxdTab = tabViews.last().apply { visibility = View.GONE }
+        fun showLetterboxdTab(addons: List<Addon>) {
+            val installed = addons.filter { Stremboxd.installed(it.id) }
+            letterboxdNames = LetterboxdLanding.byDefault(installed.flatMap { it.catalogs }.filter { LetterboxdLanding.onPage(it, true) }) { it.id }
+                .associate { it.id to (LetterboxdLanding.name(it.id)?.let(::getString) ?: it.name) } // as the tab names them
+            letterboxdTab.visibility = if (installed.isEmpty()) View.GONE else View.VISIBLE
         }
         fun openPill() = tabViews[tab]
         fun styleTabs() = tabViews.forEach { t ->
@@ -894,8 +907,8 @@ class SettingsActivity : Screen() {
                     LinearLayout.LayoutParams(0, -2, 1f).apply { if (i == 1) marginStart = dp(8) })
             }
         }
-        fun page() = listOf("Movies", "Shows", HomeStyle.SERVICES)[tab - 1] // the page's label in MainActivity
-        fun shown(t: String) = HomeStyle.isOn(HomeStyle.rowsOn(this, page()), t, movie, services = tab == 3) && t !in Settings.hiddenRows(this)
+        fun page() = listOf("Movies", "Shows", HomeStyle.SERVICES, LETTERBOXD)[tab - 1] // the page's label in MainActivity
+        fun label(t: String) = if (tab == 4) letterboxdNames[t] ?: t else HomeStyle.rowName(this, t)
         fun save() = HomeStyle.saveRowOrder(this, page(), onRows + offRows)
         fun jiggle() = onViews.forEachIndexed { i, v -> // the visible On rows only; transforms on the render thread, no layout
             val visible = v.bottom > onScroll.scrollY && v.top < onScroll.scrollY + onScroll.height
@@ -934,7 +947,7 @@ class SettingsActivity : Screen() {
         var swallowUp = false // a held OK's release: it clicks nothing
         fun editMode(on: Boolean) { edit = on; picked = -1; restyles.forEach { it() }; jiggle() } // rows settle (150 ms) as they stop
         fun row(title: String, isOn: Boolean, index: Int): View {
-            val name = text(HomeStyle.rowName(this, title), BODY).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+            val name = text(label(title), BODY).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
             val grip = if (isOn) ImageView(this).apply { setImageResource(R.drawable.ic_grip) } else null
             val v = LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -951,11 +964,12 @@ class SettingsActivity : Screen() {
                     isOn && edit -> { picked = if (picked == index) -1 else index; restyle(); jiggle() } // pick it up / drop it
                     isOn -> { // off: out of the order, into Off
                         HomeStyle.setRowOn(this, page(), title, false)
-                        onRows.removeAt(index); offRows = (offRows + title).sortedBy { HomeStyle.rowName(this, it).lowercase() }; save()
+                        onRows.removeAt(index); offRows = (offRows + title).sortedBy { label(it).lowercase() }; save()
                         render(true, index, true)
                     }
                     else -> { // on: at the bottom of On
-                        HomeStyle.setRowOn(this, page(), title, true); Settings.unhideRow(this, title)
+                        HomeStyle.setRowOn(this, page(), title, true)
+                        if (tab != 4) Settings.unhideRow(this, title)
                         onRows.add(title); offRows = offRows - title; save()
                         render(false, index, true)
                     }
@@ -1026,9 +1040,14 @@ class SettingsActivity : Screen() {
             onScroll.post { jiggle() }
         }
         fun load() {
-            val all = HomeStyle.ordered(this, page(), movie, HomeStyle.knownRows(this, page(), movie)) { it }
-            onRows = all.filter(::shown).toMutableList()
-            offRows = all.filterNot(::shown).sortedBy { HomeStyle.rowName(this, it).lowercase() }
+            val known = if (tab == 4) letterboxdNames.keys.toList() else HomeStyle.knownRows(this, page(), movie)
+            val all = HomeStyle.ordered(this, page(), movie, known) { it }
+            val state = HomeStyle.rowsOn(this, page())
+            val hidden = Settings.hiddenRows(this)
+            val (enabled, disabled) = all.partition { t -> if (tab == 4) state.optBoolean(t, true)
+                else HomeStyle.isOn(state, t, movie, services = tab == 3) && t !in hidden }
+            onRows = enabled.toMutableList()
+            offRows = disabled.sortedBy { label(it).lowercase() }
             edit = false; picked = -1
             render(true, 0, false) // the remote stays where it is (a pill, or the menu)
         }
@@ -1040,7 +1059,7 @@ class SettingsActivity : Screen() {
             rowsScroll.scrollTo(0, 0)
             firstDetail = openPill() // Right from the menu comes back to this pill
             if (tab == 0) {
-                generalRows()
+                generalRows(::showLetterboxdTab)
                 detailRows.getChildAt(1)?.nextFocusUpId = tabViews[0].id // Up: General, not the pill nearest the row's middle
             } else {
                 detailRows.addView(columns, LinearLayout.LayoutParams(-1, -2))
@@ -1060,7 +1079,7 @@ class SettingsActivity : Screen() {
                 event.action == android.view.KeyEvent.ACTION_DOWN && when (code) {
                     android.view.KeyEvent.KEYCODE_DPAD_DOWN -> t.callOnClick()
                     android.view.KeyEvent.KEYCODE_DPAD_UP -> true // nothing above the pills (Android would pick a menu page and open it)
-                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> i == tabViews.lastIndex // Services: no diagonal jump into Off
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> t === tabViews.last { it.visibility == View.VISIBLE } // stay on the last available tab
                     else -> false
                 }
             }

@@ -1,7 +1,6 @@
 package dev.alder
 
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -21,6 +20,9 @@ internal object SearchLayout {
     const val COLUMNS = 9 // 92 dp posters
     const val HERO_H = 234 // the hero
     const val CONTROLS_TOP = 238 // the controls row, under the hero; the posters scroll under it
+    // A Letterboxd list (design 5A): no top bar; the film's picture at the top right, the posters from 276 dp.
+    const val LIST_PICTURE_TOP = 16 // Home's widened card (HomeStyle.WIDE_W x CARD_H), 32 px from the top
+    const val LIST_GRID_TOP = 276
 }
 
 /**
@@ -38,6 +40,10 @@ abstract class ExploreScreen : Screen() {
     protected abstract val resultsScroll: ScrollView
     protected abstract fun lookup(facet: String?, restoreTitle: Boolean = true)
     protected abstract fun refreshCatalogue()
+    /** The grid's [page], off the main thread: TMDb's discover here; a list's own films on a Letterboxd list. */
+    internal open fun page(q: ExploreQuery, page: Int) = ExploreCatalogue.page(q, page)
+    private var listLayout = false
+    private val titleH get() = if (listLayout) LIST_TITLE_H else HERO_TITLE_H
     private var query = ExploreQuery()
     protected lateinit var peopleButton: View
     private lateinit var filterBar: View
@@ -48,8 +54,7 @@ abstract class ExploreScreen : Screen() {
     protected lateinit var sortControl: TextView
     private var downWhileLoading = false
     private var firstPageLoading = false
-    private class Row(val view: LinearLayout, val key: TextView, val value: TextView, val chevron: ImageView)
-    private val rows = linkedMapOf<Facet, Row>()
+    private val rows = linkedMapOf<Facet, Pill>()
     private lateinit var clearFilters: TextView
     private val typeButtons = mutableListOf<TextView>()
     private var genreNames = emptyMap<Int,String>()
@@ -59,7 +64,7 @@ abstract class ExploreScreen : Screen() {
     @Volatile private var shown: Meta? = null // the info panel's title; read off the main thread by its rating lookups
     private var pending: Runnable? = null // the info panel's lookups, after a rest on the poster
     private lateinit var infoBody: View
-    private lateinit var infoArt: ImageView
+    private var infoArt: ImageView? = null
     private lateinit var infoName: TextView
     private lateinit var infoLogo: ImageView
     private lateinit var infoCert: TextView
@@ -104,18 +109,7 @@ abstract class ExploreScreen : Screen() {
      * whose OK opens the reliable sorts under it. Down goes to the posters.
      */
     protected fun buildSortControl(): View {
-        clearFilters = text(R.string.ex_clear_filters, SMALL, color = TEXT).apply {
-            id = View.generateViewId()
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            setPadding(dp(12),0,dp(12),0)
-            isFocusable = true
-            fun style(on: Boolean) {
-                background = if (on) HomeStyle.pill(HomeStyle.WHITE) else outlined(0, GLASS_EDGE)
-                setTextColor(if (on) HomeStyle.BLACK else TEXT)
-            }
-            style(false)
-            setOnFocusChangeListener { _, has -> style(has) }
+        clearFilters = clearFiltersPill().apply {
             setOnClickListener {
                 sortControl.requestFocus() // this pill goes once nothing is set
                 change(ExploreQuery(type=query.type, sort=query.sort))
@@ -157,15 +151,6 @@ abstract class ExploreScreen : Screen() {
         val middle = { view: View -> IntArray(2).also(view::getLocationOnScreen)[0] + view.width / 2 }
         catalogueCards.take(gridColumns).minByOrNull { kotlin.math.abs(middle(it) - middle(v)) }?.requestFocus()
             ?: firstPageLoading.also { downWhileLoading = it }
-    }
-
-    /** Where a list hangs under [v] (dp from the left and top): its start on [v]'s, or its end with [alignEnd]. */
-    private fun under(v: View, widthDp: Int, alignEnd: Boolean = false): Pair<Int, Int> {
-        val at = IntArray(2).also(v::getLocationOnScreen)
-        val density = resources.displayMetrics.density
-        val start = (if (alignEnd) (at[0] + v.width) / density - widthDp else at[0] / density).toInt()
-        return start.coerceIn(EDGE, (resources.displayMetrics.widthPixels / density).toInt() - EDGE - widthDp) to
-            ((at[1] + v.height) / density).toInt() + DROP
     }
 
     /** The sorts as a list hanging under the control, its right edge on the control's; a pick restarts the catalogue. */
@@ -219,32 +204,15 @@ abstract class ExploreScreen : Screen() {
         }
         bar.addView(types, LinearLayout.LayoutParams(-2,dp(BAR_H)))
         Facet.values().forEach { f ->
-            val key = text(title(f), HomeStyle.INFO).apply {
-                isSingleLine = true
-                includeFontPadding = false
-                ellipsize = TextUtils.TruncateAt.END // only when the values alone can't make the bar fit ([fitBar])
-            }
-            val label = text("", HomeStyle.INFO, bold = true).apply {
-                isSingleLine = true
-                includeFontPadding = false
-                ellipsize = TextUtils.TruncateAt.END
-            }
-            val chevron = ImageView(this).apply { setImageResource(R.drawable.ic_chevron_down) }
-            val chip = LinearLayout(this).apply {
-                id = View.generateViewId()
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(8),0,dp(8),0)
-                isFocusable = true
-                addView(key)
-                addView(label, LinearLayout.LayoutParams(-2,-2).apply { marginStart = dp(4) })
-                addView(chevron, LinearLayout.LayoutParams(dp(9),dp(9)).apply { marginStart = dp(4) })
+            val pill = filterPill(title(f))
+            pill.view.apply {
                 setOnFocusChangeListener { _, _ -> downWhileLoading = false; styleRow(f) }
                 setOnClickListener { open(f) }
                 setOnKeyListener(downToPosters)
             }
-            bar.addView(chip, LinearLayout.LayoutParams(-2,dp(BAR_H)).apply { marginStart = dp(BAR_GAP) })
-            rows[f] = Row(chip, key, label, chevron)
-            if (f == Facet.PEOPLE) peopleButton = chip
+            bar.addView(pill.view, LinearLayout.LayoutParams(-2,dp(BAR_H)).apply { marginStart = dp(BAR_GAP) })
+            rows[f] = pill
+            if (f == Facet.PEOPLE) peopleButton = pill.view
         }
         barRow = bar
         filterBar = HorizontalScrollView(this).apply {
@@ -258,44 +226,11 @@ abstract class ExploreScreen : Screen() {
         return filterBar
     }
 
-    /**
-     * The whole bar in its width: when the values don't fit, the longest are cut to one width (ending in "…"), never
-     * shorter than [VALUE_MIN].
-     */
-    private fun fitBar() {
-        val room = filterBar.width
-        if (room == 0) return
-        val values = rows.values.map { it.value }
-        val keys = rows.values.map { it.key }
-        (values + keys).forEach { it.maxWidth = Int.MAX_VALUE }
-        val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        barRow.measure(any, any)
-        val natural = values.map { it.measuredWidth }
-        var cap = natural.maxOrNull() ?: return
-        while (barRow.measuredWidth - natural.sumOf { it - minOf(it, cap) } > room && cap > dp(VALUE_MIN)) cap -= dp(2)
-        values.forEach { it.maxWidth = cap }
-        // Still too long (a long language beside Sort): the longest filter names are cut the same way
-        // ("Directors & C…"), never shorter than [KEY_MIN].
-        barRow.measure(any, any)
-        if (barRow.measuredWidth <= room) return
-        val names = keys.map { it.measuredWidth }
-        var nameCap = names.maxOrNull() ?: return
-        while (barRow.measuredWidth - names.sumOf { it - minOf(it, nameCap) } > room && nameCap > dp(KEY_MIN)) nameCap -= dp(2)
-        keys.forEach { it.maxWidth = nameCap }
-    }
+    /** The whole bar in its width ([fitPills]). */
+    private fun fitBar() = fitPills(barRow, filterBar.width, rows.values.map { it.value }, rows.values.map { it.key })
 
-    protected fun outlined(fill: Int, edge: Int = GLASS_EDGE) = GradientDrawable().apply { setColor(fill); cornerRadius = 999f; setStroke(dp(1), edge) }
-
-    /** A filter pill: white while focused; a chosen value in tungsten on a warm tint; else a grey name and a white value. */
     private fun styleRow(f: Facet) {
-        val r = rows[f] ?: return
-        val on = r.view.isFocused
-        val lit = active(f)
-        r.view.background = when { on -> HomeStyle.pill(HomeStyle.WHITE); lit -> outlined(CHOSEN_FILL, CHOSEN_EDGE); else -> outlined(SEGMENT, GLASS_EDGE) }
-        val name = when { on -> FOCUSED_VALUE; lit -> CHOSEN_NAME; else -> HomeStyle.LABEL_GREY }
-        r.key.setTextColor(name)
-        r.value.setTextColor(when { on -> HomeStyle.BLACK; lit -> TUNGSTEN; else -> HomeStyle.WHITE })
-        r.chevron.imageTintList = ColorStateList.valueOf(name)
+        stylePill(rows[f] ?: return, active(f))
     }
 
     /** The controls row and the hero go with the catalogue; typed words, the keys and the people picker hide them. */
@@ -309,6 +244,7 @@ abstract class ExploreScreen : Screen() {
     private fun styleTypes() = typeButtons.forEachIndexed { i, b -> b.pillState(b.isFocused, (i==0) == query.movie) }
 
     private fun updatePanel() {
+        if (!::filterBar.isInitialized) return // a list's screen: no filters, its own Sort
         clearFilters.visibility = if (Facet.values().any(::active)) View.VISIBLE else View.GONE
         styleTypes()
         rows.forEach { (f, r) ->
@@ -509,7 +445,7 @@ abstract class ExploreScreen : Screen() {
     /** The catalogue was built for the other arrangement (the keys opened or closed over it): build it again. */
     protected fun gridOutOfDate() = gridWide != null && gridWide != wide
 
-    protected fun catalogue() {
+    protected fun catalogue(listName: String = "", onPage: ((Int, Boolean) -> Unit)? = null) {
         firstPageLoading = true
         val g = generation
         val q = query
@@ -531,7 +467,7 @@ abstract class ExploreScreen : Screen() {
         fun more() {
             if (loading || done || generation != g) return
             loading = true
-            background({ ExploreCatalogue.page(q,next) }) { result ->
+            background({ page(q,next) }) { result ->
                 if (generation != g) return@background
                 loading = false
                 if (next == 1) results.removeAllViews()
@@ -539,13 +475,12 @@ abstract class ExploreScreen : Screen() {
                 result.fold({ page ->
                     failure?.let(results::removeView)
                     failure = null
-                    if (next == 1) ExploreCatalogue.warmPeople(q.movie) // the Directors & Cast pop-up's list, built ahead
+                    if (next == 1 && page.metas == null) ExploreCatalogue.warmPeople(q.movie) // the Directors & Cast pop-up's list, built ahead
                     done = page.last
-                    next++
+                    next = page.nextOffset ?: (next + 1)
                     val before = seen.size
-                    page.titles.forEach { json ->
-                        val meta = discoverMeta(json,"tmdb:${json.getInt("id")}",q.movie,names)
-                        if (!seen.add(meta.id)) return@forEach
+                    fun addFilm(meta: Meta) {
+                        if ((listLayout && Stremboxd.expired(meta.id)) || !seen.add(meta.id)) return
                         if (row == null || row!!.childCount == cols) {
                             // Home's ring sits just outside each card: the row lets it draw there.
                             row = LinearLayout(this).apply { clipChildren = false; clipToPadding = false }.also {
@@ -557,9 +492,14 @@ abstract class ExploreScreen : Screen() {
                         }
                         val band = row!!
                         val column = band.childCount
-                        val card = MediaCardView(this,meta.name,meta.poster,null,widthPx = width,heightPx = width*3/2,
-                            dimAlpha = 0f,fadeIn = false,home = true)
+                        val poster = meta.letterboxdPoster?.picture ?: meta.poster
+                        val card = MediaCardView(this,meta.name,poster,null,widthPx = width,heightPx = width*3/2,
+                            dimAlpha = 0f,fadeIn = false,home = true).apply { posterFallback = meta.letterboxdPoster?.wrapper }
                         val bandIndex = catalogueCards.size / cols
+                        if (listLayout) {
+                            card.tag = meta
+                            if (bandIndex == 0 && peopleButton.visibility == View.VISIBLE) card.nextFocusUpId = peopleButton.id
+                        }
                         if (catalogueCards.isEmpty()) showInfo(meta) // until a poster has the remote: the first result
                         catalogueCards += card
                         // The first column keeps RING_ROOM/2 at its left, inside the scroller's clip, for the ring.
@@ -583,7 +523,13 @@ abstract class ExploreScreen : Screen() {
                             }
                         }
                         var resolving = false
+                        fun openTitle(id: String, save: Boolean) {
+                            if (save) saveToWatchlist(WatchTitle(id,meta.type,meta.name,poster,meta.background))
+                            else startActivity(Intent(this,DetailsActivity::class.java).putExtra("id",id).putExtra("type",meta.type)
+                                .putExtra("name",meta.name).putExtra("poster",poster).putExtra("background",meta.background))
+                        }
                         fun resolve(save: Boolean) {
+                            if (meta.id.startsWith("tt")) return openTitle(meta.id, save)
                             // One lookup at a time (a second OK opened the title page twice); the poster dims while
                             // the IMDb id is found (up to 6 s on a cold cache).
                             if (resolving) return
@@ -597,36 +543,48 @@ abstract class ExploreScreen : Screen() {
                                 // title page waits for the remote to still be on this poster.
                                 if (!save && (!card.hasFocus() || !hasWindowFocus())) return@background
                                 val id = answer.getOrNull() ?: return@background toastFailure()
-                                if (save) saveToWatchlist(WatchTitle(id,meta.type,meta.name,meta.poster,meta.background))
-                                else startActivity(Intent(this,DetailsActivity::class.java).putExtra("id",id).putExtra("type",meta.type)
-                                    .putExtra("name",meta.name).putExtra("poster",meta.poster).putExtra("background",meta.background))
+                                openTitle(id, save)
                             }
                         }
                         card.setOnClickListener { resolve(false) }
                         card.setOnLongClickListener { choose(meta.name,listOf(getString(R.string.save_to_watchlist))) { resolve(true) }; true }
                         if (kotlin.math.abs(bandIndex-maxOf(loadedBand,0)) <= 2) card.load()
                     }
+                    page.metas?.forEach(::addFilm) ?: page.titles.forEach { json ->
+                        addFilm(discoverMeta(json,"tmdb:${json.getInt("id")}",q.movie,names))
+                    }
+                    // An add-on that ignores skip can repeat its full last page.
+                    if (listLayout && before == seen.size) done = true
                     if (seen.isNotEmpty() || done) {
                         firstPageLoading = false
                         if (downWhileLoading && (sortControl.hasFocus() || filterBar.hasFocus())) catalogueCards.firstOrNull()?.requestFocus()
                         downWhileLoading = false
                     }
+                    onPage?.invoke(seen.size, done)
+                    if (listLayout && before == 0) catalogueCards.firstOrNull()?.requestFocus()
                     if (before == seen.size && !done) more()
-                    else if (seen.isEmpty()) emptySuggestions(g,q)
+                    else if (seen.isEmpty() && listLayout) {
+                        clearInfo()
+                        val message = if (page.metas.orEmpty().any { Stremboxd.expired(it.id) }) getString(R.string.lbx_catalog_expired, listName)
+                            else getString(R.string.lbx_no_films)
+                        results.addView(text(message, BODY))
+                        peopleButton.requestFocus()
+                    } else if (seen.isEmpty()) emptySuggestions(g,q)
                 }, {
                     firstPageLoading = false
                     downWhileLoading = false
                     if (catalogueCards.isEmpty()) clearInfo()
                     // One card for a failed page, whichever page. Retry on a later page asks for that page again and
                     // keeps the viewer's place; on the first it rebuilds the results, so the remote waits in the bar.
-                    if (failure == null) failure = failed(getString(R.string.search_popular_unavailable)) {
+                    val message = if (listLayout) getString(R.string.lbx_unavailable, listName) else getString(R.string.search_popular_unavailable)
+                    if (failure == null) failure = failed(message) {
                         if (next == 1) { peopleButton.requestFocus(); refreshCatalogue() }
                         else { catalogueCards.lastOrNull()?.requestFocus(); more() }
                     }.also { results.addView(it) }
                 })
             }
         }
-        if (genreNames.isEmpty()) background({ Tmdb.genres(q.media).toMap() }) { answer ->
+        if (!listLayout && genreNames.isEmpty()) background({ Tmdb.genres(q.media).toMap() }) { answer ->
             if (query.media == q.media) answer.getOrNull()?.let { genreNames = it }
         }
         more()
@@ -679,19 +637,24 @@ abstract class ExploreScreen : Screen() {
         }
     }
 
-    /** Five top-billed faces with their names, slots that keep their places while the remote moves. */
-    private fun castFaces() = LinearLayout(this).apply {
+    /**
+     * Five top-billed faces with their names, slots that keep their places while the remote moves. On a [list] (5A),
+     * smaller faces in a row under the plot, their names under them from the start, on two lines.
+     */
+    private fun castFaces(list: Boolean) = LinearLayout(this).apply {
+        val face = if (list) LIST_FACE else HERO_FACE
         repeat(CAST_FACES) { i ->
-            addView(column(Gravity.CENTER_HORIZONTAL).apply {
+            addView(column(if (list) Gravity.START else Gravity.CENTER_HORIZONTAL).apply {
                 addView(FaceView(this@ExploreScreen).apply {
                     background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PLACEHOLDER) }
                     clipToOutline = true
-                }, LinearLayout.LayoutParams(dp(HERO_FACE), dp(HERO_FACE)))
-                addView(text("", HERO_CAST_SP, color = TEXT).onArt().apply {
-                    gravity = Gravity.CENTER; maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(dp(face), dp(face)))
+                addView(text("", if (list) LIST_CAST_SP else HERO_CAST_SP, color = if (list) HomeStyle.WHITE else TEXT).onArt().apply {
+                    gravity = if (list) Gravity.START else Gravity.CENTER; maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                    if (list) setPadding(0, 0, dp(4), 0)
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
                 visibility = View.INVISIBLE
-            }, LinearLayout.LayoutParams(dp(HERO_FACE + 20), -2).apply { if (i > 0) marginStart = dp(5) })
+            }, LinearLayout.LayoutParams(dp(if (list) LIST_FACE_STEP else HERO_FACE + 20), -2).apply { if (i > 0 && !list) marginStart = dp(5) })
         }
     }
 
@@ -701,46 +664,64 @@ abstract class ExploreScreen : Screen() {
      * right, under the top bar. It never moves or changes size; a filter's picker takes its place while open
      * ([heroChoose]). What TMDb's discover answer holds shows at once; the rest comes after a rest on the poster, into
      * fixed-size slots.
+     *
+     * A list's screen (design 5A) passes its [band] (the list's name and Sort, along the top) and [picture] (the film's
+     * backdrop at the top right, where its trailer plays): the left column moves up under the band, the rating ends the
+     * facts line and the cast goes under the plot; Search's faded art isn't used.
      */
-    protected fun buildHero(): View {
-        infoArt = FadedArt(this, 0.45f, 1f).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
-        infoName = text("", HERO_NAME_SP, bold = true, color = HomeStyle.WHITE).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-        infoLogo = ImageView(this).apply { adjustViewBounds = true; maxWidth = dp(HERO_LOGO_W); maxHeight = dp(HERO_TITLE_H) }
+    protected fun buildHero(band: View? = null, picture: View? = null): View {
+        val list = band != null
+        listLayout = list
+        if (!list) infoArt = FadedArt(this, 0.45f, 1f).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
+        infoName = text("", HERO_NAME_SP, bold = true, color = HomeStyle.WHITE).apply { if (list) typeface = heavyFace; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        infoLogo = ImageView(this).apply { adjustViewBounds = true; maxWidth = dp(HERO_LOGO_W); maxHeight = dp(titleH) }
         infoCert = tag("", HomeStyle.WHITE).apply { visibility = View.GONE }
-        infoFacts = text("", SMALL, color = TEXT_2).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
-        infoGenres = text("", SMALL, color = TEXT_2).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
+        infoFacts = text("", SMALL, color = if (list) HomeStyle.PLOT else TEXT_2).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
+        infoGenres = text("", SMALL, color = if (list) HomeStyle.PLOT else TEXT_2).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
         infoScores = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         infoOverview = text("", HERO_OVERVIEW_SP, color = OVERVIEW).apply {
             ellipsize = TextUtils.TruncateAt.END
             // As many whole lines as its slot holds (never more than three), the last ending in "…".
-            addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (list) maxLines = HERO_OVERVIEW_LINES
+            else addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
                 if (bottom - top != oldBottom - oldTop) maxLines = ((bottom - top) / lineHeight).coerceIn(1, HERO_OVERVIEW_LINES)
             }
         }
+        val textW = dp(if (list) LIST_TEXT_W else HERO_TEXT_W)
+        if (list) {
+            infoFacts.maxWidth = textW / 2 // leave room for the list score even with long catalog-provided facts
+            infoOverview.includeFontPadding = false
+            infoOverview.setLineSpacing(LIST_LINE * resources.displayMetrics.density - infoOverview.paint.getFontMetricsInt(null), 1f)
+        }
+        infoFaces = castFaces(list)
         infoBody = column(Gravity.START).apply {
             addView(FrameLayout(this@ExploreScreen).apply {
                 addView(infoName, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START))
                 addView(infoLogo, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
-            }, LinearLayout.LayoutParams(dp(HERO_TEXT_W), dp(HERO_TITLE_H)))
+            }, LinearLayout.LayoutParams(textW, dp(titleH)))
             addView(LinearLayout(this@ExploreScreen).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(infoCert, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
                 addView(infoFacts, LinearLayout.LayoutParams(-2, -2))
-                addView(infoGenres, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(14) })
-            }, LinearLayout.LayoutParams(dp(HERO_TEXT_W), dp(20)).apply { topMargin = dp(6) })
-            addView(infoScores, LinearLayout.LayoutParams(dp(HERO_TEXT_W), dp(18)).apply { topMargin = dp(6) })
-            addView(infoOverview, LinearLayout.LayoutParams(dp(HERO_TEXT_W), dp(HERO_OVERVIEW_H)).apply { topMargin = dp(8) })
+                addView(infoGenres, LinearLayout.LayoutParams(-2, -2, if (list) 1f else 0f).apply { marginStart = dp(14) })
+                if (list) addView(infoScores, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(9) })
+            }, LinearLayout.LayoutParams(if (list) -2 else textW, dp(if (list) 18 else 20)).apply { topMargin = dp(if (list) 4 else 6) })
+            if (!list) addView(infoScores, LinearLayout.LayoutParams(textW, dp(18)).apply { topMargin = dp(6) })
+            addView(infoOverview, LinearLayout.LayoutParams(textW, dp(if (list) LIST_OVERVIEW_H else HERO_OVERVIEW_H)).apply { topMargin = dp(if (list) 6 else 8) })
+            if (list) addView(infoFaces, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(7) })
             visibility = View.INVISIBLE
         }
-        infoFaces = castFaces()
         heroFull = FrameLayout(this).apply {
-            addView(infoArt, FrameLayout.LayoutParams(dp(HERO_ART_W), -1, Gravity.END))
+            if (picture != null) addView(picture, FrameLayout.LayoutParams(dp(HomeStyle.WIDE_W), dp(HomeStyle.CARD_H), Gravity.END).apply {
+                marginEnd = dp(SearchLayout.SIDE); topMargin = dp(SearchLayout.LIST_PICTURE_TOP)
+            }) else addView(infoArt, FrameLayout.LayoutParams(dp(HERO_ART_W), -1, Gravity.END))
             // The top bar's words stay readable over bright art.
-            addView(View(this@ExploreScreen).apply {
+            if (!list) addView(View(this@ExploreScreen).apply {
                 background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x99000000.toInt(), 0))
             }, FrameLayout.LayoutParams(-1, dp(96)))
-            addView(infoBody, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = dp(SearchLayout.SIDE); topMargin = dp(HERO_BODY_TOP) })
-            addView(infoFaces, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply {
+            band?.let { addView(it, FrameLayout.LayoutParams(-2, dp(LIST_BAND_H)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(HomeStyle.WIDE_W + SearchLayout.SIDE + 16); topMargin = dp(LIST_BAND_TOP) }) }
+            addView(infoBody, FrameLayout.LayoutParams(if (list) textW else -2, -2).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(if (list) LIST_BODY_TOP else HERO_BODY_TOP) })
+            if (!list) addView(infoFaces, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply {
                 rightMargin = dp(SearchLayout.SIDE); bottomMargin = dp(18)
             })
         }
@@ -764,33 +745,43 @@ abstract class ExploreScreen : Screen() {
         infoBody.visibility = View.VISIBLE
         // The art waits for the rest with the other lookups, so the large backdrop isn't decoded for every poster
         // passed; the last one fades out meanwhile.
-        infoArt.animate().alpha(0f).setDuration(QUICK_MS).start()
+        infoArt?.animate()?.alpha(0f)?.setDuration(QUICK_MS)?.start()
         Images.load(null, infoLogo, 0) // and a late logo for the title before is dropped
         for (i in 0 until infoFaces.childCount) infoFaces.getChildAt(i).visibility = View.INVISIBLE
         infoName.text = meta.name
+        if (listLayout) { // a list's film with no logo: its name at 28 sp, shrunk to fit, down to 22
+            infoName.textSize = HERO_NAME_SP
+            val room = dp(LIST_TEXT_W) / infoName.paint.measureText(meta.name)
+            if (room < 1f) infoName.textSize = maxOf(LIST_NAME_MIN_SP, HERO_NAME_SP * room)
+        }
         infoName.visibility = View.VISIBLE
         infoCert.visibility = View.GONE
-        infoFacts.text = meta.year.orEmpty()
+        infoFacts.text = if (listLayout) listOfNotNull(meta.year, meta.runtime).joinToString(DOT) else meta.year.orEmpty()
         infoGenres.text = meta.genres.take(2).joinToString(DOT)
         infoScores.removeAllViews()
-        repeat(2) {
+        if (listLayout) { // a list's film: only its own Letterboxd score, with the facts at once; nothing asked
+            addRatingLogos(infoScores, listOfNotNull(meta.letterboxdPoster?.score?.let { LETTERBOXD to it }), gap = 9)
+            (infoScores.getChildAt(1) as? TextView)?.run { setTextColor(HomeStyle.WHITE); textSize = HERO_OVERVIEW_SP } // 5A: the score in white
+        } else repeat(2) {
             infoScores.addView(View(this).apply { background = rounded(PLACEHOLDER, 4) },
                 LinearLayout.LayoutParams(dp(48), dp(12)).apply { marginEnd = dp(10) })
         }
-        infoOverview.text = meta.description.orEmpty()
+        infoOverview.text = if (listLayout && meta.activity != null) "" else meta.description.orEmpty()
         pending = Runnable { if (shown === meta) { heroArt(meta); infoDetails(meta) } }.also { main.postDelayed(it, HomeStyle.WASH_WAIT) }
     }
 
-    /** The hero's backdrop (TMDb's large one), fading in once it's here. */
-    private fun heroArt(meta: Meta) =
-        Images.load(meta.background, infoArt, dp(HERO_ART_W), done = { if (shown === meta) infoArt.enter().alpha(1f).start() })
+    /** The hero's backdrop (TMDb's large one), fading in once it's here; a list's screen puts it in its picture instead. */
+    protected open fun heroArt(meta: Meta) {
+        val art = infoArt ?: return
+        Images.load(meta.background, art, dp(HERO_ART_W), done = { if (shown === meta) art.enter().alpha(1f).start() })
+    }
 
     /** The logo cropped to its ink, as the title page does, sized by its shape to fill the title's slot. */
     private fun sizeLogo() {
         val bitmap = (infoLogo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return
         if (bitmap.width < 1 || bitmap.height < 1) return
         val aspect = bitmap.width.toDouble() / bitmap.height
-        var h = minOf(HERO_TITLE_H.toDouble(), Math.sqrt(HERO_LOGO_AREA / aspect))
+        var h = minOf(titleH.toDouble(), Math.sqrt(HERO_LOGO_AREA / aspect))
         var w = aspect * h
         if (w > HERO_LOGO_W) { w = HERO_LOGO_W.toDouble(); h = w / aspect }
         val density = resources.displayMetrics.density
@@ -799,41 +790,47 @@ abstract class ExploreScreen : Screen() {
     }
 
     /** Nothing for the hero: no matches, or the first page failed. */
-    private fun clearInfo() {
+    protected fun clearInfo() {
         shown = null
         unseen = null
         infoBody.visibility = View.INVISIBLE
-        Images.load(null, infoArt, 0)
+        infoArt?.let { Images.load(null, it, 0) }
     }
 
     /** The hero's logo, certificate, length, cast and ratings; each answer is dropped once another title has the hero. */
     private fun infoDetails(meta: Meta) {
-        background({ ExploreCatalogue.details(meta) }) { answer ->
-            if (shown !== meta) return@background
-            val d = answer.getOrNull() ?: return@background infoScores.removeAllViews()
-            val id = d.optJSONObject("external_ids")?.text("imdb_id")
-            // The logo as the title page shows it (metahub, by IMDb id); the name stays when there is none.
+        fun loadLogo(id: String?) {
             id?.let(Images::logoFor)?.let { logo ->
                 Images.load(logo, infoLogo, Images.TITLE_LOGO_PX, look = Images.trimmedLogo,
                     done = { if (shown === meta) { sizeLogo(); infoName.visibility = View.INVISIBLE } })
             }
+        }
+        val knownId = meta.id.takeIf { listLayout && it.startsWith("tt") }
+        loadLogo(knownId)
+        background({ ExploreCatalogue.details(meta) }) { answer ->
+            if (shown !== meta) return@background
+            val d = answer.getOrNull() ?: return@background run { if (!listLayout) infoScores.removeAllViews() }
+            if (listLayout && (meta.activity != null || meta.description.isNullOrBlank())) infoOverview.text = d.text("overview")
+            val id = d.optJSONObject("external_ids")?.text("imdb_id")
+            if (knownId == null) loadLogo(id)
             // The top-billed cast's faces (TMDb's small profile pictures), in fixed slots.
             val cast = d.optJSONObject("credits")?.optJSONArray("cast").objects().take(CAST_FACES)
             for (i in 0 until infoFaces.childCount) {
                 val slot = infoFaces.getChildAt(i) as LinearLayout
                 val person = cast.getOrNull(i)
                 slot.visibility = if (person == null) View.INVISIBLE else View.VISIBLE
-                (slot.getChildAt(1) as TextView).text = person?.text("name").orEmpty()
-                Images.load(person?.text("profile_path")?.let { "https://image.tmdb.org/t/p/w185$it" }, slot.getChildAt(0) as ImageView, dp(HERO_FACE))
+                (slot.getChildAt(1) as TextView).text = person?.text("name").orEmpty().let { if (listLayout) it.replaceFirst(' ', '\n') else it }
+                Images.load(person?.text("profile_path")?.let { "https://image.tmdb.org/t/p/w185$it" }, slot.getChildAt(0) as ImageView, dp(if (listLayout) LIST_FACE else HERO_FACE))
             }
             val certificate = if (meta.type=="movie") d.optJSONObject("release_dates")?.optJSONArray("results").objects()
                 .firstOrNull { it.text("iso_3166_1")=="US" }?.optJSONArray("release_dates").objects().firstNotNullOfOrNull { it.text("certification") }
                 else d.optJSONObject("content_ratings")?.optJSONArray("results").objects().firstOrNull { it.text("iso_3166_1")=="US" }?.text("rating")
-            val duration = if (meta.type=="movie") d.optInt("runtime").takeIf { it>0 }?.let { runtime("$it min") } // "2h 06m", as the title page
-                else d.optInt("number_of_seasons").takeIf { it>0 }?.let { resources.getQuantityString(R.plurals.seasons,it,it) }
-            certificate?.let { infoCert.text = it; infoCert.visibility = View.VISIBLE }
-            infoFacts.text = listOfNotNull(meta.year, duration).joinToString(DOT)
+            val duration = d.optInt("runtime").takeIf { it>0 }?.let { runtime("$it min") }
+                ?: d.optInt("number_of_seasons").takeIf { it>0 }?.let { resources.getQuantityString(R.plurals.seasons,it,it) }
+            if (!listLayout) certificate?.let { infoCert.text = it; infoCert.visibility = View.VISIBLE }
+            infoFacts.text = listOfNotNull(meta.year, duration ?: meta.runtime.takeIf { listLayout }).joinToString(DOT)
             infoGenres.text = d.optJSONArray("genres").objects().take(2).joinToString(DOT) { it.optString("name") }
+            if (listLayout) return@background // no IMDb or MDBList on a list
             if (id == null) return@background infoScores.removeAllViews()
             val key = Settings.mdblistKey(this)
             background({
@@ -1165,7 +1162,7 @@ abstract class ExploreScreen : Screen() {
             closePicker(focusChip = false)
     }
 
-    private companion object {
+    protected companion object {
         // dp at 1080p. While typing: five ~126 dp posters with 10 dp gutters, 9 dp between rows, the grid stopping
         // 33 dp from the right edge (the keys at the left).
         const val GRID_GAP = 10
@@ -1196,13 +1193,6 @@ abstract class ExploreScreen : Screen() {
         const val PICK_H = 26
         const val PICK_GAP = 6
         const val RING_ROOM = 4 // above the first row, for Home's focus ring
-        const val BAR_H = 28 // the filter bar's pills (Neon A's 54 px, Voice Search's height)
-        const val BAR_GAP = 5
-        const val VALUE_MIN = 40 // the shortest a pill's value is cut to so the bar fits
-        const val KEY_MIN = 56 // the shortest a pill's name is cut to, after the values
-        const val PICKER_W = 220 // Sort's list, hanging under it
-        const val EDGE = 33 // a list never comes nearer the screen's sides
-        const val DROP = 6 // between a pill and its list
         const val RESOLVING_ALPHA = 0.6f // a poster waiting for its title page
         const val COUNT_PAGES = 5 // pages a no-results suggestion counts at most
         const val FACES = 6
@@ -1211,13 +1201,19 @@ abstract class ExploreScreen : Screen() {
         const val ALONE_ROWS = 6 // rows when only Directors or only Cast shows
         const val ARROW_W = 28
         const val BLACK_FADE = 0xFF000000.toInt() // the pop-up's own black, under its arrows
-        const val SEGMENT = 0x12FFFFFF
-        const val FOCUSED_VALUE = 0xAD000000.toInt()
-        // A chosen filter's pill (Neon A's .fpill.active): a warm tint, a tungsten edge, its name in faded tungsten.
-        const val CHOSEN_FILL = 0x24F3D9B1
-        const val CHOSEN_EDGE = 0x61F3D9B1
-        const val CHOSEN_NAME = 0xB8F3D9B1.toInt()
         const val PLACEHOLDER = 0x14FFFFFF
         const val OVERVIEW = 0xFFD4CFC7.toInt()
+        // A Letterboxd list's hero (design 5A, 1080p px ÷ 2): the band at 30 px, the logo's 88 px slot at 98, the facts
+        // at 194, three 41 px plot lines at 238, then 88 px faces at 380, 168 px apart, their names under them.
+        const val LIST_BAND_TOP = 15
+        const val LIST_BODY_TOP = 49
+        const val LIST_TITLE_H = 44
+        const val LIST_NAME_MIN_SP = 22f // a name with no logo shrinks from 28 sp to fit, down to this
+        const val LIST_TEXT_W = 420
+        const val LIST_LINE = 20.5f // dp from one plot line to the next
+        const val LIST_OVERVIEW_H = 62
+        const val LIST_FACE = 44
+        const val LIST_FACE_STEP = 84
+        const val LIST_CAST_SP = 11f
     }
 }

@@ -48,7 +48,9 @@ class Addon(val descriptor: JSONObject) {
      * [required]: extras it can't be asked without, with the value Stremio would pick (`genre` → "None").
      */
     class Catalog(val addon: Addon, val type: String, val id: String, val name: String, val pages: Boolean, val genres: List<String>,
-                  val required: Map<String, String> = emptyMap())
+                  val required: Map<String, String> = emptyMap()) {
+        internal val stremboxdId = id.takeIf { Stremboxd.installed(addon.id) }
+    }
 
     /**
      * Catalogs Home can show. One with a required extra is asked with that extra's default or first option, as
@@ -70,7 +72,7 @@ class Addon(val descriptor: JSONObject) {
             val choices = own?.optJSONArray("options").strings().ifEmpty { if (name == "genre") options else emptyList() }
             own?.text("default")?.takeIf { it in choices } ?: choices.firstOrNull() ?: return@mapNotNull null
         }
-        Catalog(this, type, catalogId, c.optString("name").ifEmpty { catalogId }, "skip" in extras,
+        Catalog(this, type, catalogId, c.text("name") ?: catalogId, "skip" in extras,
             options.filterNot { it.equals("None", ignoreCase = true) }, required) // "None" is no filter, not a genre
     }
 
@@ -88,15 +90,25 @@ class Addon(val descriptor: JSONObject) {
 
     // Catalogs (one [genre] of them with Stremio's `genre` extra) and details are kept on disk as they arrive; the saved*
     // versions read last time's answer, no network.
-    fun catalog(c: Catalog, genre: String? = null, timeoutMs: Int = 20_000): List<Meta> =
-        JSONObject(Http.get(catalogUrl(c, genre), true, timeoutMs, strict = true)).getJSONArray("metas").objects().inLanguage().metas()
+    fun catalog(c: Catalog, genre: String? = null, timeoutMs: Int = 20_000): List<Meta> {
+        val url = catalogUrl(c, genre)
+        val body = Http.get(url, keep = c.stremboxdId == null, timeoutMs = timeoutMs, strict = true)
+        val page = JSONObject(body).getJSONArray("metas")
+        val films = if (c.stremboxdId == null) page else Stremboxd.firstPage(url, body, page, genre)
+        return films.objects().inLanguage().metas(c.stremboxdId)
+    }
 
     /** The titles after the first [skip] (Stremio's paging extra); not kept on disk. */
-    fun catalog(c: Catalog, skip: Int): List<Meta> =
-        JSONObject(Http.get(catalogUrl(c, null, skip), strict = true)).getJSONArray("metas").objects().inLanguage().metas()
+    fun catalog(c: Catalog, skip: Int): List<Meta> = catalogPage(c, skip, null).first
+
+    /** Advance skip by the entries the source supplied, including duplicates and unparseable entries. */
+    internal fun catalogPage(c: Catalog, skip: Int, genre: String?): Pair<List<Meta>, Int> {
+        val page = JSONObject(Http.get(catalogUrl(c, genre, skip), strict = true)).getJSONArray("metas")
+        return page.objects().inLanguage().metas(c.stremboxdId) to (skip + page.length())
+    }
 
     fun savedCatalog(c: Catalog, genre: String? = null): List<Meta>? =
-        Http.savedAnswer(catalogUrl(c, genre))?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONArray("metas")?.objects()?.inLanguage(offline = true)?.metas()
+        Http.savedAnswer(catalogUrl(c, genre))?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONArray("metas")?.objects()?.inLanguage(offline = true)?.metas(c.stremboxdId)
 
     /** /catalog/type/id/genre=Drama&skip=20.json: the catalog's required extras, the [genre] picked, and the page. */
     private fun catalogUrl(c: Catalog, genre: String?, skip: Int = 0): String {
@@ -255,7 +267,7 @@ private val metaPool = java.util.concurrent.Executors.newCachedThreadPool { r ->
     Thread(r, "alder-meta").apply { isDaemon = true }
 }
 
-class Meta(json: JSONObject) {
+class Meta(json: JSONObject, stremboxdCatalog: String? = null) {
     val id: String = json.getString("id")
     val type: String = json.optString("type")
     val name: String = json.optString("name")
@@ -266,6 +278,8 @@ class Meta(json: JSONObject) {
     /** "poster" (the default), "square" or "landscape": live channels send their logo as a square or wide picture. */
     val posterShape = json.text("posterShape")
     val description = json.text("description")
+    internal val letterboxdPoster = stremboxdCatalog?.let { Stremboxd.poster(poster, diary = it.substringBefore("--") == Stremboxd.DIARY) }
+    internal val activity = stremboxdCatalog?.let { Stremboxd.activity(it.substringBefore("--"), description) }
     val year = json.text("releaseInfo")?.trimEnd('–', '-', ' ') // "2026–" (still running) reads as 2026 everywhere
     val runtime = json.text("runtime")?.let(::runtime)
     val rating = json.text("imdbRating")
@@ -291,6 +305,15 @@ class Meta(json: JSONObject) {
     val info = listOfNotNull(year, runtime, genres.joinToString(" · ").ifEmpty { null }).joinToString("   ")
     val trailerStreams: List<Stream> = parseTrailerStreams(json)
     val trailerYtId: String? = parseTrailerYtId(json)
+
+    /** Everything metaItem() can display or play from a Stremboxd catalog, before title details arrive. */
+    internal fun sameCatalogItem(other: Meta): Boolean =
+        id == other.id && type == other.type && name == other.name && poster == other.poster &&
+        background == other.background && logo == other.logo && posterShape == other.posterShape &&
+        description == other.description && genres == other.genres && year == other.year && rating == other.rating &&
+        trailerStreams.size == other.trailerStreams.size && trailerStreams.indices.all {
+            trailerStreams[it].url == other.trailerStreams[it].url && trailerStreams[it].title == other.trailerStreams[it].title
+        }
 
     /** Episodes in play order: by season then episode, specials (season 0) last. */
     val videos: List<Video> = json.optJSONArray("videos").objects()
@@ -540,7 +563,7 @@ fun JSONArray?.items(): List<Any> = if (this == null) emptyList() else (0 until 
 fun JSONArray?.objects(): List<JSONObject> = items().filterIsInstance<JSONObject>()
 
 /** A catalog's titles: one without an id is left out, not the whole row. */
-fun List<JSONObject>.metas(): List<Meta> = mapNotNull { runCatching { Meta(it) }.getOrNull() }
+fun List<JSONObject>.metas(stremboxdCatalog: String? = null): List<Meta> = mapNotNull { runCatching { Meta(it, stremboxdCatalog) }.getOrNull() }
 
 fun JSONArray?.strings(): List<String> = items().filterIsInstance<String>()
 

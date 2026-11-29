@@ -14,7 +14,7 @@ object Tmdb {
     private val similarCache = ConcurrentHashMap<String, List<Meta>>()
 
     /** TMDb's /find answer for an IMDb id; the cast, the similar titles and the original language all read (and keep) this one. */
-    private fun findUrl(imdbId: String) = "$BASE/find/$imdbId?api_key=$KEY&external_source=imdb_id"
+    internal fun findUrl(imdbId: String) = "$BASE/find/$imdbId?api_key=$KEY&external_source=imdb_id"
 
     private val originalLanguages = ConcurrentHashMap<String, String>()
     private val originalAsked = ConcurrentHashMap.newKeySet<String>()
