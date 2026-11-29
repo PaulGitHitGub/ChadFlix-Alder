@@ -2222,11 +2222,11 @@ class MainActivity : Screen() {
                 } else if (!p.hasGenreShortcuts) sections(p, shelves, featuredHome) else
                 // ChadFlix: All Genres first (after Continue Watching), then the genres, Anime and the add-on rows
                 listOf(Triple(HomeStyle.ALL_GENRES, emptyList<Pair<Addon.Catalog, Shelf>>(), HomeStyle.allGenresSource(this@MainActivity, p.label) as String?)) +
-                HomeStyle.genres(movie).map { (id, name) ->
+                HomeStyle.genreRows(movie).map { (id, name) ->
                     Triple(name, emptyList<Pair<Addon.Catalog, Shelf>>(), HomeStyle.genreSource(this@MainActivity, p.label, id) as String?)
                 } + Triple(HomeStyle.ANIME, emptyList<Pair<Addon.Catalog, Shelf>>(), HomeStyle.animeSource(this@MainActivity, p.label, movie) as String?) +
                     sections(p, shelves, featuredHome).filterNot { s ->
-                        HomeStyle.genres(movie).any { it.second.equals(s.first, true) } || s.first.equals(HomeStyle.ANIME, true) ||
+                        HomeStyle.genreRows(movie).any { it.second.equals(s.first, true) } || s.first.equals(HomeStyle.ANIME, true) ||
                             allGenres.any { it.equals(s.first, true) }
                     }
             if (p.hasGenreShortcuts || services) HomeStyle.rememberRows(this@MainActivity, p.label, candidates.map { it.first })

@@ -474,7 +474,7 @@ abstract class ExploreScreen : Screen() {
 
     private fun options(f: Facet): List<Pick> = when(f) {
         // TMDb: 1632 is Lionsgate (The Hunger Games, John Wick), 35 the older "Lions Gate Films"; either matches.
-        Facet.STUDIO -> if (query.movie) listOf(Pick("41077","A24"),Pick("420","Marvel Studios"),Pick("3","Pixar"),
+        Facet.STUDIO -> if (query.movie) listOf(Pick(HomeStyle.A24_COMPANY.toString(),"A24"),Pick("420","Marvel Studios"),Pick("3","Pixar"),
             Pick("2","Walt Disney Pictures"),Pick("174","Warner Bros."),Pick("33","Universal Pictures"),Pick("4","Paramount Pictures"),
             Pick("521","DreamWorks Animation"),Pick("10342","Studio Ghibli"),Pick("1632|35","Lionsgate"),Pick("3172","Blumhouse"))
             else HomeStyle.platforms.map { Pick(it.networks,it.name) }

@@ -175,7 +175,9 @@ internal object HomeStyle {
 
     fun rowOrder(c: Context, page: String): List<String> =
         runCatching { org.json.JSONArray(prefs(c).getString(key(c, page), "[]")).strings() }.getOrDefault(emptyList())
-            .let { if (page == "Movies" || page == "Shows") allGenresFirst(it) else it }
+            .let { when (page) {
+                "Movies" -> { val on by lazy { rowsOn(c, page) }; withA24(allGenresFirst(it)) { t -> isOn(on, t, true) } }
+                "Shows" -> allGenresFirst(it); else -> it } }
 
     /** Moves [title] [by] places among the page's [shown] rows and keeps that order. */
     fun moveRow(c: Context, page: String, shown: List<String>, title: String, by: Int) = saveRowOrder(c, page, movedRow(shown, title, by))
@@ -199,7 +201,23 @@ internal object HomeStyle {
 
     fun genres(movie: Boolean) = if (movie) movieGenres else showGenres
 
-    private fun onByDefault(title: String, movie: Boolean) = title == ALL_GENRES || genres(movie).take(if (movie) 10 else 9).any { it.second == title }
+    const val A24_COMPANY = 41077
+    private const val A24 = "A24"
+    private val defaultMovieGenres = movieGenres.take(10).map { it.second }.toSet()
+    // Home uses the negative company id as a row key, separate from positive TMDb genre ids and 0 (All).
+    private val movieRows = movieGenres.toMutableList().apply { add(defaultMovieGenres.size, -A24_COMPANY to A24) }
+    fun genreRows(movie: Boolean) = if (movie) movieRows else showGenres
+
+    /** Include the new row in an older profile's saved order or known rows, after its last default genre that is [on]
+     *  (Customize Home saves the Off rows last), without rewriting its preferences. */
+    internal fun withA24(saved: List<String>, on: (String) -> Boolean = { true }): List<String> {
+        if (saved.isEmpty() || A24 in saved) return saved
+        val at = saved.indexOfLast { it in defaultMovieGenres && on(it) }.takeIf { it >= 0 } ?: saved.indexOf(ALL_GENRES)
+        return saved.toMutableList().apply { add(at + 1, A24) }
+    }
+
+    private fun onByDefault(title: String, movie: Boolean) = title == ALL_GENRES ||
+        if (movie) title == A24 || title in defaultMovieGenres else showGenres.take(9).any { it.second == title }
 
     /** This page's on/off choices by row title; a row never chosen is on only if it's a default genre. */
     fun rowsOn(c: Context, page: String): org.json.JSONObject =
@@ -250,12 +268,12 @@ internal object HomeStyle {
 
     fun knownRows(c: Context, page: String, movie: Boolean): List<String> {
         val known = runCatching { org.json.JSONArray(prefs(c).getString(Settings.profileKey(c, "rowsKnown:$page"), null)!!).strings() }
-            .getOrNull() ?: return if (page == SERVICES) platforms.map { it.name } else listOf(ALL_GENRES) + genres(movie).map { it.second } + ANIME
+            .getOrNull() ?: return if (page == SERVICES) platforms.map { it.name } else listOf(ALL_GENRES) + genreRows(movie).map { it.second } + ANIME
         if (page == SERVICES) return known
         // All Genres and the Anime row are listed even before the page has been built with them (first; after the genres).
-        val all = if (ALL_GENRES in known) known else listOf(ALL_GENRES) + known
+        val all = (if (ALL_GENRES in known) known else listOf(ALL_GENRES) + known).let { if (movie) withA24(it) else it }
         if (ANIME in all) return all
-        val at = all.indexOfLast { t -> genres(movie).any { it.second == t } } + 1
+        val at = all.indexOfLast { t -> genreRows(movie).any { it.second == t } } + 1
         return all.take(at) + ANIME + all.drop(at)
     }
 
@@ -347,7 +365,7 @@ internal object HomeStyle {
     /** A row's Showing key: its TMDb genre id, "p<n>" for a platform row, [ALL] for All Genres; null for any other row. */
     fun rowKey(movie: Boolean, title: String, page: String): String? =
         if (page == SERVICES) platforms.indexOfFirst { it.name == title }.takeIf { it >= 0 }?.let { "p$it" } // only there: an
-        else genres(movie).firstOrNull { it.second == title }?.first?.toString() ?: "a".takeIf { title == ANIME } // add-on "Netflix" row is its own
+        else genreRows(movie).firstOrNull { it.second == title }?.first?.toString() ?: "a".takeIf { title == ANIME } // add-on "Netflix" row is its own
             ?: ALL.takeIf { title == ALL_GENRES }
 
     // ---------- the Anime row (Movies and Shows): TMDb Animation in Japanese, a genre and a sort in one query ----------
@@ -552,7 +570,8 @@ internal fun movedRow(titles: List<String>, title: String, by: Int): List<String
 internal fun genreParams(movie: Boolean, genre: Int, list: String, today: String, since: String): Map<String, String> {
     val date = if (movie) "primary_release_date" else "first_air_date"
     val p = linkedMapOf<String, String>()
-    if (genre > 0) p["with_genres"] = "$genre" // 0: every genre (the All Genres row)
+    if (movie && genre == -HomeStyle.A24_COMPANY) p["with_companies"] = HomeStyle.A24_COMPANY.toString()
+    else if (genre > 0) p["with_genres"] = "$genre" // 0: every genre (the All Genres row)
     when (list) {
         "new" -> { p["sort_by"] = "$date.desc"; p["$date.lte"] = today; p["vote_count.gte"] = "20" }
         "blockbusters" -> p["sort_by"] = "revenue.desc"
@@ -561,7 +580,10 @@ internal fun genreParams(movie: Boolean, genre: Int, list: String, today: String
         "complete" -> { p["sort_by"] = "popularity.desc"; p["with_status"] = "3" }
         else -> { // trending: popular among the last months' releases (films) or what aired lately (shows)
             val aired = if (movie) date else "air_date"
-            p["sort_by"] = "popularity.desc"; p["$aired.gte"] = since; p["$aired.lte"] = today
+            p["sort_by"] = "popularity.desc"
+            // A24: one studio's last months are a handful of films, so its row takes every year's (released ones).
+            if ("with_companies" !in p) p["$aired.gte"] = since
+            p["$aired.lte"] = today
         }
     }
     return p
