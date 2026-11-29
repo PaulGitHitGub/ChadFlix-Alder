@@ -2323,6 +2323,9 @@ class MainActivity : Screen() {
         for (i in 1 until browseInfo.childCount) {
             browseInfo.getChildAt(i).visibility = if (!grid || i == 1) View.VISIBLE else View.GONE
         }
+        // ChadFlix: never Resume between the rows (renderFilm hides it too). Left shown here, a page that opens on a tile
+        // (no hero drawn, e.g. back from All Activity) kept an invisible Resume that Up from the first row focused.
+        heroActions.visibility = View.GONE
         heroAbout.maxWidth = if (p == Page.HOME) dp(HOME_SYNOPSIS_W) else if (p.hasGenreShortcuts) dp(HERO_W) else Int.MAX_VALUE
         wideRow = false
         librarySlot = null
