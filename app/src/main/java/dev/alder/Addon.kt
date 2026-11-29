@@ -72,7 +72,9 @@ class Addon(val descriptor: JSONObject) {
             val choices = own?.optJSONArray("options").strings().ifEmpty { if (name == "genre") options else emptyList() }
             own?.text("default")?.takeIf { it in choices } ?: choices.firstOrNull() ?: return@mapNotNull null
         }
-        Catalog(this, type, catalogId, c.text("name") ?: catalogId, "skip" in extras,
+        // No name of its own (Public Domain Movies' "publicdomainmovies"): the add-on's, as Stremio shows it. The id is one
+        // long word, which the row titles drop as a keyword tag, leaving a row with no name.
+        Catalog(this, type, catalogId, c.text("name") ?: manifest.text("name") ?: catalogId, "skip" in extras,
             options.filterNot { it.equals("None", ignoreCase = true) }, required) // "None" is no filter, not a genre
     }
 
