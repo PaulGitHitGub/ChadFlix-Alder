@@ -444,7 +444,7 @@ internal object HomeStyle {
                 maxLines = 2
                 if (chevron != null) {
                     setCompoundDrawablesRelative(null, null, chevron, null)
-                    compoundDrawablePadding = px(screen, 8f).toInt()
+                    compoundDrawablePadding = px(screen, 5f).toInt()
                 }
                 if (compact) {
                     ellipsize = android.text.TextUtils.TruncateAt.END

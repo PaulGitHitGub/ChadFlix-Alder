@@ -279,7 +279,8 @@ class MainActivity : Screen() {
     private var oldestFirst = false
     private var feedFriends = emptyList<String>() // the feed's friends, newest first: the Friends list
     private val pillAt = IntArray(2)
-    private val refilter = Runnable { rebuildRows?.invoke() }
+    private var refilterDue = false
+    private val refilter = Runnable { refilterDue = false; rebuildRows?.invoke() }
     private var landingTag: Any? = null
     private var refreshActivity: (() -> Unit)? = null
     private val covers = mutableMapOf<Pair<String, String>, Cover>()
@@ -296,6 +297,7 @@ class MainActivity : Screen() {
         if (catalog != null) landingTag = currentFocus?.tag
         activityCatalog = catalog
         main.removeCallbacks(refilter)
+        refilterDue = false
         pickedFriends.clear()
         pickedActions.clear()
         oldestFirst = false
@@ -317,7 +319,7 @@ class MainActivity : Screen() {
                 gravity = Gravity.CENTER
                 background = rounded(HomeStyle.AVATAR, 8)
                 visibility = View.GONE
-            }, 1 + it, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginStart = dp(4) })
+            }, 1 + it, LinearLayout.LayoutParams(dp(17), dp(17)).apply { marginStart = dp(if (it == 0) 4 else 2) })
         }
         actionPill = filterPill(getString(R.string.lbx_action))
         activitySort = sortPill()
@@ -362,7 +364,7 @@ class MainActivity : Screen() {
         clearPill.visibility = if (pickedFriends.isEmpty() && pickedActions.isEmpty()) View.GONE else View.VISIBLE
         stylePills()
         val band = activityBand ?: return
-        band.post { fitPills(band, resources.displayMetrics.widthPixels - 2 * dp(HomeStyle.INSET), listOf(friendsPill.value, actionPill.value), emptyList()) }
+        band.post { fitPills(band, resources.displayMetrics.widthPixels - 2 * dp(HomeStyle.INSET), listOf(actionPill.value), emptyList()) }
     }
 
     private fun stylePills() {
@@ -375,6 +377,7 @@ class MainActivity : Screen() {
     private fun filtersChanged() {
         styleBand()
         main.removeCallbacks(refilter)
+        refilterDue = true
         main.postDelayed(refilter, 300)
     }
 
@@ -387,7 +390,11 @@ class MainActivity : Screen() {
             else -> return@OnKeyListener false
         }
         if (event.action != KeyEvent.ACTION_DOWN) return@OnKeyListener true
-        if (code == KeyEvent.KEYCODE_DPAD_DOWN) firstRow()?.focusFirst()
+        if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
+            // A pick still inside its 300 ms redraws now, while the remote is on a pill: Down lands on the new rows.
+            if (refilterDue) { main.removeCallbacks(refilter); refilter.run() }
+            firstRow()?.focusFirst()
+        }
         val band = v.parent as LinearLayout
         var i = band.indexOfChild(v) + step
         while (step != 0 && i in 1 until band.childCount) {
@@ -2260,6 +2267,7 @@ class MainActivity : Screen() {
                 activityCatalog = null
                 landingTag = null
                 main.removeCallbacks(refilter)
+                refilterDue = false
                 activityBand?.visibility = View.GONE
                 header.visibility = View.VISIBLE
             }
@@ -2624,6 +2632,7 @@ class MainActivity : Screen() {
                 var completed = 0
                 var reported = false
                 var drawnFeed: List<Meta>? = null
+                var pickRedraw = false // All Activity: the next draw is a filter or sort pick's ([rebuildRows])
                 var rowVersion = 0
                 lateinit var onAnswer: (Result<List<Pair<List<Meta>, Boolean>>>) -> Unit
                 onAnswer = onAnswer@{ answer ->
@@ -2647,7 +2656,9 @@ class MainActivity : Screen() {
                     if (friends && activityCatalog != null) {
                         val feed = results.firstOrNull()?.first
                         if (results.isEmpty() && slot.childCount > 0) return@onAnswer
-                        if (slot.childCount > 0 && (touched && slot.hasFocus() || items.isNotEmpty() && feed === drawnFeed)) return@onAnswer
+                        // A redraw asked for by a pick always draws; only a refresh or a rebuild waits for the remote.
+                        if (slot.childCount > 0 && !pickRedraw && (touched && slot.hasFocus() || items.isNotEmpty() && feed === drawnFeed)) return@onAnswer
+                        pickRedraw = false
                         drawnFeed = feed
                         val focused = currentFocus?.takeIf { isInside(it, slot) }?.tag
                         val removed = rows.filter { isInside(it.view, slot) }
@@ -2663,10 +2674,11 @@ class MainActivity : Screen() {
                                     val index = if (focused == null) -1 else films.indexOfFirst { it.cardTag == focused }
                                     column.addView(row(getString(day), films.take(maxOf(initialRowCards(false), index + 1)), later(films)).view)
                                 }
-                            if (rows.none { heroItem in it.items }) clearLibraryHero() // its film was filtered out
+                            val heroTag = heroItem?.cardTag // each answer makes new Items: compare by tag
+                            if (rows.none { r -> r.items.any { it.cardTag == heroTag } }) clearLibraryHero() // its film was filtered out
                             if (dayRows.isEmpty()) { // design 1B's empty result: one quiet line, the remote on Clear All Filters
                                 column.addView(text("${getString(R.string.lbx_no_matches)} · ${getString(R.string.lbx_try_fewer)}", BODY,
-                                    color = HomeStyle.LABEL_GREY).apply { setPadding(dp(HomeStyle.INSET), dp(10), dp(HomeStyle.INSET), 0) })
+                                    color = HomeStyle.LABEL_GREY).apply { setPadding(dp(HomeStyle.INSET), dp(6), dp(HomeStyle.INSET), 0) })
                                 if (lastChoose?.isShowing != true) clearPill.requestFocus() // an open list keeps its pill ([pickMany])
                             } else if (focused != null) {
                                 focusedSomething = true
@@ -2841,7 +2853,12 @@ class MainActivity : Screen() {
                             friends && activityCatalog != null && sourceAnswers[index]?.first !== drawnFeed)
                     }
                 }
-                if (friends && activityCatalog != null) refreshActivity = { refresh(0) }
+                if (friends && activityCatalog != null) {
+                    refreshActivity = { refresh(0) }
+                    // A filter or sort pick redraws from the answer in hand: no request, no new build (design 1B).
+                    // Before the first answer there is nothing to redraw; that answer draws with the picks then set.
+                    rebuildRows = { if (sourceAnswers[0] != null) { pickRedraw = true; update() } }
+                }
                 if (picked?.startsWith(HomeStyle.TMDB) == true) { // ChadFlix: a TMDb genre row, kept for the session
                     if (kept != null) return onAnswer(Result.success(kept))
                     background({ HomeStyle.genreTitles(applicationContext, p == Page.MOVIES, picked) }, HomeStyle.rowPool) { r ->
@@ -2968,11 +2985,7 @@ class MainActivity : Screen() {
             }
         }
         if (p == Page.LETTERBOXD && lastAddons.isNotEmpty()) build(lastAddons)
-        if (g != generation || activityCatalog != null) {
-            // All Activity returns before Home's assignment below: its rows again under new filters (design 1B).
-            if (g == generation) rebuildRows = { builtFrom = null; build(lastAddons) }
-            return
-        }
+        if (g != generation || activityCatalog != null) return
         background({ Stremio.savedAddons(key) }, cacheReads) { r -> if (builtFrom == null) r.getOrNull()?.let(::build) }
         var addonRequest = 0
         fun checkAddons() {

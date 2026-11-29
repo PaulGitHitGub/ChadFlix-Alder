@@ -1153,8 +1153,9 @@ abstract class Screen : Activity() {
     /** A [choose] row's tick: the choice in use, in tungsten with a check at its end (a mark at its start stays). */
     protected fun TextView.tick(on: Boolean) {
         setTextColor(if (on) TUNGSTEN else TEXT)
-        compoundDrawablePadding = dp(4)
-        setCompoundDrawablesRelative(compoundDrawablesRelative[0], null, if (!on) null else getDrawable(R.drawable.ic_check)?.mutate()?.apply {
+        val start = compoundDrawablesRelative[0] // a row's own start mark keeps its own gap (All Activity's friend initials)
+        if (start == null) compoundDrawablePadding = dp(4)
+        setCompoundDrawablesRelative(start, null, if (!on) null else getDrawable(R.drawable.ic_check)?.mutate()?.apply {
             setTint(TUNGSTEN); setBounds(0, 0, dp(16), dp(16))
         }, null)
     }
