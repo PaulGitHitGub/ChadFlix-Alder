@@ -329,7 +329,8 @@ abstract class ExploreScreen : Screen() {
         }
         val match = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            // 4 + the 26dp segment + 4 fills the picker's 34dp title row, which clipped the segment at 8dp.
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             addView(text(R.string.ex_match, BODY), wrap().apply { marginEnd = dp(8) })
             addView(LinearLayout(this@ExploreScreen).apply {
                 background = HomeStyle.pill(SEGMENT)

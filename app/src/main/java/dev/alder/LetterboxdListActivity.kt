@@ -81,7 +81,8 @@ class LetterboxdListActivity : ExploreScreen() {
         val name = text(intent.getStringExtra(NAME).orEmpty(), HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE).apply {
             typeface = heavyFace
             textScaleX = BAND_TEXT_SCALE
-            setSingleLine(); ellipsize = TextUtils.TruncateAt.END
+            // A title too long for the band scrolls on its own (Android's marquee waits 1.2 s, and runs only when cut).
+            setSingleLine(); ellipsize = TextUtils.TruncateAt.MARQUEE; marqueeRepeatLimit = -1; isSelected = true
         }
         count = text("", SORT_SP, color = HomeStyle.LABEL_GREY).apply { setSingleLine(); textScaleX = BAND_TEXT_SCALE }
         val band = LinearLayout(this).apply {
