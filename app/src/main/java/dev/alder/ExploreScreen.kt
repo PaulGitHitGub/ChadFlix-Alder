@@ -739,8 +739,8 @@ abstract class ExploreScreen : Screen() {
                 val gap = baseline + words.ascent - pillTop - pillH
                 val room = gap + words.descent - words.ascent
                 addView(column(Gravity.CENTER_VERTICAL).apply {
-                    addView(sort, LinearLayout.LayoutParams(-2, pillH).apply { topMargin = room })
-                    addView(count, LinearLayout.LayoutParams(-1, words.descent - words.ascent).apply { topMargin = gap })
+                    addView(sort, LinearLayout.LayoutParams(-2, pillH).apply { topMargin = room; bottomMargin = gap }) // GONE: both go
+                    addView(count, LinearLayout.LayoutParams(-1, words.descent - words.ascent))
                 }, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), 2 * room + pillH).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = pillTop - room })
             }
             if (!list) addView(infoFaces, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply {

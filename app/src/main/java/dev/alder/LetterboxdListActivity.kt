@@ -34,7 +34,7 @@ class LetterboxdListActivity : ExploreScreen() {
     private var heroMeta: Meta? = null // whose picture: the film the remote rests on
     private var lastPoster: View? = null // Down from Sort comes back to it
     private lateinit var title: TextView // the list's name, scrolling only while the remote rests ([rest])
-    private val rest = Runnable { title.isSelected = true }
+    private val rest = Runnable { if (hasWindowFocus()) title.isSelected = true } // never behind a title page or a list
     // Text and Poster Size (1 at 100%): how much this screen's density is above the system's. The hero is drawn back down by it.
     private val grow get() = resources.displayMetrics.density / android.content.res.Resources.getSystem().displayMetrics.density
 
@@ -259,8 +259,6 @@ class LetterboxdListActivity : ExploreScreen() {
 
     override fun onResume() {
         super.onResume()
-        main.removeCallbacks(rest)
-        main.postDelayed(rest, TITLE_REST_MS) // back from a title page: the name scrolls again after a rest
         if (Settings.trailerPreviews(this)) {
             preview = HomeTrailerPreview(applicationContext, { false }) { false }
             if (hasWindowFocus()) watchPreview(2_000L)
@@ -276,7 +274,9 @@ class LetterboxdListActivity : ExploreScreen() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) watchPreview(2_000L) else preview?.stop()
+        main.removeCallbacks(rest)
+        // Back from a title page or a closed list: the name scrolls again after a rest.
+        if (hasFocus) { main.postDelayed(rest, TITLE_REST_MS); watchPreview(2_000L) } else preview?.stop()
     }
 
     companion object {

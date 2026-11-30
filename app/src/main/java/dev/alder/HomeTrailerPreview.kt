@@ -113,7 +113,8 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         var v = card.parent as? View
         while (v != null) { drawn *= v.scaleX; v = v.parent as? View }
         if (drawn == 1f) return visible.width() == card.width && visible.height() == card.height
-        return Math.abs(visible.width() - card.width * drawn) <= 1f && Math.abs(visible.height() - card.height * drawn) <= 1f
+        // The visible rect is rounded outward at both edges: up to 2 px over.
+        return Math.abs(visible.width() - card.width * drawn) < 2f && Math.abs(visible.height() - card.height * drawn) < 2f
     }
 
     fun watch(card: MediaCardView, id: String, isMovie: Boolean, remainingDwell: Long, motionSettled: () -> Boolean, still: () -> Boolean,
