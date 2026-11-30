@@ -700,7 +700,7 @@ abstract class Screen : Activity() {
     }
 
     /** 5A's "Sort List Order ⌄", styled by [stylePill] with no edge. */
-    protected fun sortPill() = filterPill(getString(R.string.list_sort), SORT_SP, padDp = 13, gapDp = 5, scale = BAND_TEXT_SCALE)
+    protected fun sortPill() = filterPill(getString(R.string.list_sort), SORT_SP, padDp = 13, gapDp = SORT_GAP, scale = BAND_TEXT_SCALE)
 
     /** Solid smoked glass over posters; focus lights the face without an outline. */
     protected fun listChipBackground(focused: Boolean) = GradientDrawable().apply {
@@ -1619,6 +1619,7 @@ abstract class Screen : Activity() {
         const val BAR_GAP = 5
         const val LIST_BAND_H = 26 // 5A's band, and its Sort pill
         const val SORT_SP = 13f // 5A's band
+        const val SORT_GAP = 5 // in [sortPill], between "Sort", its value and the chevron
         const val BAND_TEXT_SCALE = 0.96f // Inter’s measured 1080p band against 5A
         const val PROGRESS_TRACK = 0x9938322C.toInt() // visible over both light and dark poster art without a scrim
         const val FOCUS_BACK_MS = 1_000L // a window opening this soon after a list closed was the pick's own ([focusLeaving])

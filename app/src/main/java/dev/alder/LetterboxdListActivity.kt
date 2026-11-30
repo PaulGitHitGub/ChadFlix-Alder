@@ -14,9 +14,10 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * A Letterboxd list opened from its cover (design 5A): Search's Marquee with no top bar. The list's name, its count and
- * Sort along the top, the focused film's hero under them with its picture at the top right, where the trailer plays
- * after Home's rest, and the list's films in Search's nine-column grid, 100 at a time from the add-on. Back closes it.
+ * A Letterboxd list opened from its cover (design 5A): Search's Marquee with no top bar. The list's name along the top,
+ * the focused film's hero under it with its picture at the top right, where the trailer plays after Home's rest, its
+ * count over Sort beside the cast (design A), and the list's films in Search's nine-column grid, 100 at a time from the
+ * add-on. Back closes it.
  */
 class LetterboxdListActivity : ExploreScreen() {
     override lateinit var results: LinearLayout
@@ -83,13 +84,15 @@ class LetterboxdListActivity : ExploreScreen() {
             textScaleX = BAND_TEXT_SCALE
             // A title too long for the band scrolls on its own (Android's marquee waits 1.2 s, and runs only when cut).
             setSingleLine(); ellipsize = TextUtils.TruncateAt.MARQUEE; marqueeRepeatLimit = -1; isSelected = true
-        }
-        count = text("", SORT_SP, color = HomeStyle.LABEL_GREY).apply { setSingleLine(); textScaleX = BAND_TEXT_SCALE }
-        val band = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(name, LinearLayout.LayoutParams(-2, -2, 1f))
-            addView(count, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
-            addView(buildSort(), LinearLayout.LayoutParams(-2, -1).apply { marginStart = dp(15) })
+        }
+        count = text("", SORT_SP, color = HomeStyle.LABEL_GREY).apply {
+            setSingleLine(); textScaleX = BAND_TEXT_SCALE; includeFontPadding = false; gravity = Gravity.CENTER_VERTICAL
+        }
+        // "100+ Films" over Sort, both starting on the pill's left edge; with no Sort the count alone is centred.
+        val block = column(Gravity.CENTER_VERTICAL).apply {
+            addView(count, LinearLayout.LayoutParams(-1, dp(LIST_COUNT_H)))
+            addView(buildSort(), LinearLayout.LayoutParams(-2, dp(LIST_BAND_H)).apply { topMargin = dp(LIST_COUNT_GAP) })
         }
         peopleButton = sort5a.view // where a failed first page's Try Again leaves the remote
         // The film's backdrop in Home's widened card, which the trailer preview already knows how to play in.
@@ -98,7 +101,7 @@ class LetterboxdListActivity : ExploreScreen() {
             isFocusable = false
             onImageFailed = { clearPicture(); clearWash() }
         }
-        root.addView(buildHero(band, picture), FrameLayout.LayoutParams(-1, dp(SearchLayout.LIST_GRID_TOP)))
+        root.addView(buildHero(name, picture, block),FrameLayout.LayoutParams(-1, dp(SearchLayout.LIST_GRID_TOP)))
         picture.expand(true, animate = false)
         results = column(Gravity.START).apply {
             setPadding(0, 0, 0, dp(32))
@@ -143,7 +146,7 @@ class LetterboxdListActivity : ExploreScreen() {
         sort5a = sortPill()
         sort5a.view.apply {
             visibility = View.GONE
-            setOnFocusChangeListener { _, _ -> styleSort() }
+            setOnFocusChangeListener { _, _ -> stylePill(sort5a, chosen = false, edge = false) }
             setOnClickListener { pickSort() }
             setOnKeyListener { _, code, event ->
                 when (code) {
@@ -156,17 +159,28 @@ class LetterboxdListActivity : ExploreScreen() {
         return sort5a.view
     }
 
+    /** The sort's name whole if the pill fits the block; else without the word "Sort"; else cut, ending in "…". */
     private fun styleSort() {
         stylePill(sort5a, chosen = false, edge = false)
         sort5a.value.text = sort?.let(HomeStyle::titleCase) ?: getString(R.string.lbx_list_order)
+        val gap = sort5a.value.layoutParams as LinearLayout.LayoutParams
+        sort5a.value.maxWidth = Int.MAX_VALUE
+        sort5a.key.visibility = View.VISIBLE
+        gap.marginStart = dp(SORT_GAP)
+        val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        sort5a.view.measure(any, any)
+        if (sort5a.view.measuredWidth <= dp(LIST_BLOCK_W)) return
+        sort5a.key.visibility = View.GONE
+        gap.marginStart = 0 // the name alone: the pill's own padding each side
+        fitPills(sort5a.view, dp(LIST_BLOCK_W), listOf(sort5a.value), emptyList())
     }
 
-    /** Sort's list hanging under it: the list's own order, then the add-on's orders. A pick reloads from page one. */
+    /** Sort's list beside it, centred top to bottom: the list's own order, then the add-on's. A pick reloads from page one. */
     private fun pickSort() {
-        val (x, y) = under(sort5a.view, PICKER_W)
+        val at = IntArray(2).also(sort5a.view::getLocationOnScreen)
         choose(getString(R.string.list_sort), listOf(getString(R.string.lbx_list_order)) + sorts.map(HomeStyle::titleCase),
             checked = sort?.let { sorts.indexOf(it) + 1 } ?: 0, widthDp = PICKER_W,
-            anchorStartDp = x, anchorTopDp = y) { i ->
+            anchorStartDp = ((at[0] + sort5a.view.width) / resources.displayMetrics.density).toInt() + DROP) { i ->
             val picked = if (i == 0) null else sorts[i - 1]
             if (picked == sort) return@choose
             sort = picked

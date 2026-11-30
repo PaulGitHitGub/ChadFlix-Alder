@@ -500,6 +500,10 @@ abstract class ExploreScreen : Screen() {
                         if (listLayout) {
                             card.tag = meta
                             if (bandIndex == 0 && peopleButton.visibility == View.VISIBLE) card.nextFocusUpId = peopleButton.id
+                            // Right on the last poster stays: Sort, beside the cast, is otherwise the nearest thing to its right.
+                            card.id = View.generateViewId()
+                            card.nextFocusRightId = card.id
+                            catalogueCards.lastOrNull()?.nextFocusRightId = View.NO_ID
                         }
                         if (catalogueCards.isEmpty()) showInfo(meta) // until a poster has the remote: the first result
                         catalogueCards += card
@@ -666,11 +670,12 @@ abstract class ExploreScreen : Screen() {
      * ([heroChoose]). What TMDb's discover answer holds shows at once; the rest comes after a rest on the poster, into
      * fixed-size slots.
      *
-     * A list's screen (design 5A) passes its [band] (the list's name and Sort, along the top) and [picture] (the film's
-     * backdrop at the top right, where its trailer plays): the left column moves up under the band, the rating ends the
-     * facts line and the cast goes under the plot; Search's faded art isn't used.
+     * A list's screen (design 5A) passes its [band] (the list's name, along the top), [picture] (the film's backdrop at
+     * the top right, where its trailer plays) and [block] (its count over Sort, beside the cast, shown even while the
+     * film's words are hidden): the left column moves up under the band, the rating ends the facts line and the cast
+     * goes under the plot; Search's faded art isn't used.
      */
-    protected fun buildHero(band: View? = null, picture: View? = null): View {
+    protected fun buildHero(band: View? = null, picture: View? = null, block: View? = null): View {
         val list = band != null
         listLayout = list
         if (!list) infoArt = FadedArt(this, 0.45f, 1f).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
@@ -722,6 +727,7 @@ abstract class ExploreScreen : Screen() {
             }, FrameLayout.LayoutParams(-1, dp(96)))
             band?.let { addView(it, FrameLayout.LayoutParams(-2, dp(LIST_BAND_H)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(HomeStyle.WIDE_W + SearchLayout.SIDE + 16); topMargin = dp(LIST_BAND_TOP) }) }
             addView(infoBody, FrameLayout.LayoutParams(if (list) textW else -2, -2).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(if (list) LIST_BODY_TOP else HERO_BODY_TOP) })
+            block?.let { addView(it, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), dp(LIST_COUNT_H + LIST_COUNT_GAP + LIST_BAND_H)).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = dp(LIST_BLOCK_TOP) }) }
             if (!list) addView(infoFaces, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply {
                 rightMargin = dp(SearchLayout.SIDE); bottomMargin = dp(18)
             })
@@ -1205,7 +1211,7 @@ abstract class ExploreScreen : Screen() {
         const val PLACEHOLDER = 0x14FFFFFF
         const val OVERVIEW = 0xFFD4CFC7.toInt()
         // A Letterboxd list's hero (design 5A, 1080p px ÷ 2): the band at 30 px, the logo's 88 px slot at 98, the facts
-        // at 194, three 41 px plot lines at 238, then 88 px faces at 380, 168 px apart, their names under them.
+        // at 194, three 41 px plot lines at 238, then 88 px faces at 380, 112 px apart, their names under them.
         const val LIST_BAND_TOP = 15
         const val LIST_BODY_TOP = 49
         const val LIST_TITLE_H = 44
@@ -1214,7 +1220,14 @@ abstract class ExploreScreen : Screen() {
         const val LIST_LINE = 20.5f // dp from one plot line to the next
         const val LIST_OVERVIEW_H = 62
         const val LIST_FACE = 44
-        const val LIST_FACE_STEP = 84
+        const val LIST_FACE_STEP = 56 // design A: names 52 dp wide
         const val LIST_CAST_SP = 11f
+        // The count over Sort (design A): one block 16 dp past the fifth face, up to the picture less 8 dp. Its 16 dp
+        // count, 6 dp gap and 26 dp pill (48 dp) are centred on the faces' line, 190 + 44 / 2 = 212 dp.
+        const val LIST_BLOCK_X = SearchLayout.SIDE + (CAST_FACES - 1) * LIST_FACE_STEP + LIST_FACE + 16 // 320
+        const val LIST_BLOCK_W = 155
+        const val LIST_COUNT_H = 16
+        const val LIST_COUNT_GAP = 6
+        const val LIST_BLOCK_TOP = 212 - (LIST_COUNT_H + LIST_COUNT_GAP + LIST_BAND_H) / 2 // 188
     }
 }
