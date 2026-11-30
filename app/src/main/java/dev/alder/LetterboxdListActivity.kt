@@ -16,8 +16,8 @@ import android.widget.TextView
 /**
  * A Letterboxd list opened from its cover (design 5A): Search's Marquee with no top bar. The list's name along the top,
  * the focused film's hero under it with its picture at the top right, where the trailer plays after Home's rest, its
- * count over Sort beside the cast (design A), and the list's films in Search's nine-column grid, 100 at a time from the
- * add-on. Back closes it.
+ * Sort with its count under it beside the cast (design A), and the list's films in Search's nine-column grid, 100 at a
+ * time from the add-on. Back closes it. The hero stays at 100% whatever the Text and Poster Size; the posters grow.
  */
 class LetterboxdListActivity : ExploreScreen() {
     override lateinit var results: LinearLayout
@@ -33,6 +33,10 @@ class LetterboxdListActivity : ExploreScreen() {
     private var preview: HomeTrailerPreview? = null // only while resumed with Trailer Previews on
     private var heroMeta: Meta? = null // whose picture: the film the remote rests on
     private var lastPoster: View? = null // Down from Sort comes back to it
+    private lateinit var title: TextView // the list's name, scrolling only while the remote rests ([rest])
+    private val rest = Runnable { title.isSelected = true }
+    // Text and Poster Size (1 at 100%): how much this screen's density is above the system's. The hero is drawn back down by it.
+    private val grow get() = resources.displayMetrics.density / android.content.res.Resources.getSystem().displayMetrics.density
 
     override fun lookup(facet: String?, restoreTitle: Boolean) {}
 
@@ -79,24 +83,16 @@ class LetterboxdListActivity : ExploreScreen() {
         }
         washBack = washLayer()
         wash = washLayer()
-        val name = text(intent.getStringExtra(NAME).orEmpty(), HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE).apply {
+        title = text(intent.getStringExtra(NAME).orEmpty(), HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE).apply {
             typeface = heavyFace
             textScaleX = BAND_TEXT_SCALE
             // A title too long for the band scrolls on its own (Android's marquee waits 1.2 s, and runs only when cut),
-            // three times, then rests at its start so the page stops redrawing.
+            // three times, then rests at its start so the page stops redrawing. A key stops it ([dispatchKeyEvent]).
             setSingleLine(); ellipsize = TextUtils.TruncateAt.MARQUEE; marqueeRepeatLimit = 3; isSelected = true
             gravity = Gravity.CENTER_VERTICAL
         }
-        count = text("", SORT_SP, color = HomeStyle.LABEL_GREY).apply {
-            setSingleLine(); textScaleX = BAND_TEXT_SCALE; includeFontPadding = false; gravity = Gravity.CENTER_VERTICAL
-        }
-        // "100+ Films" over Sort, both starting on the pill's left edge; with no Sort the count alone is centred.
-        val block = column(Gravity.CENTER_VERTICAL).apply {
-            addView(count, LinearLayout.LayoutParams(-1, dp(LIST_COUNT_H)))
-            addView(buildSort(), LinearLayout.LayoutParams(-2, dp(LIST_BAND_H)).apply {
-                topMargin = dp(LIST_COUNT_GAP); bottomMargin = dp(LIST_COUNT_H + LIST_COUNT_GAP) // the pill on the block's centre
-            })
-        }
+        count = text("", SORT_SP, color = HomeStyle.LABEL_GREY).apply { setSingleLine(); textScaleX = BAND_TEXT_SCALE; includeFontPadding = false }
+        buildSort()
         peopleButton = sort5a.view // where a failed first page's Try Again leaves the remote
         // The film's backdrop in Home's widened card, which the trailer preview already knows how to play in.
         picture = MediaCardView(this, "", null, null, widthPx = dp(HomeStyle.WIDE_W), heightPx = dp(HomeStyle.CARD_H), dimAlpha = 0f,
@@ -104,7 +100,11 @@ class LetterboxdListActivity : ExploreScreen() {
             isFocusable = false
             onImageFailed = { clearPicture(); clearWash() }
         }
-        root.addView(buildHero(name, picture, block), FrameLayout.LayoutParams(-1, dp(SearchLayout.LIST_GRID_TOP)))
+        // Text and Poster Size grows the posters only: the hero is laid out at the grown size, as wide as the screen
+        // would be, then drawn back down to 100%, so its words, faces, Sort and picture keep their places.
+        root.addView(buildHero(title, picture, sort5a.view, count).apply {
+            pivotX = 0f; pivotY = 0f; scaleX = 1 / grow; scaleY = 1 / grow
+        }, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * grow).toInt(), dp(SearchLayout.LIST_GRID_TOP)))
         picture.expand(true, animate = false)
         results = column(Gravity.START).apply {
             setPadding(0, 0, 0, dp(32))
@@ -120,7 +120,7 @@ class LetterboxdListActivity : ExploreScreen() {
         // The posters' first column keeps 2 dp at its left for its ring, and the first row 4 dp above it, as in Search.
         val x = dp(SearchLayout.SIDE - 2)
         root.addView(resultsScroll, FrameLayout.LayoutParams(resources.displayMetrics.widthPixels - x, -1).apply {
-            leftMargin = x; topMargin = dp(SearchLayout.LIST_GRID_TOP - 4)
+            leftMargin = x; topMargin = (dp(SearchLayout.LIST_GRID_TOP) / grow).toInt() - dp(4) // under the 100% hero
         })
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(HomeStyle.BLACK))
         setContentView(root)
@@ -145,7 +145,7 @@ class LetterboxdListActivity : ExploreScreen() {
     }
 
     /** "Sort List Order ⌄": the quiet pill, white while focused. Down goes back to the last poster; Left and Right stay. */
-    private fun buildSort(): View {
+    private fun buildSort() {
         sort5a = sortPill()
         sort5a.view.apply {
             visibility = View.GONE
@@ -159,7 +159,6 @@ class LetterboxdListActivity : ExploreScreen() {
                 }
             }
         }
-        return sort5a.view
     }
 
     /** The sort's name whole if the pill fits the block; else without the word "Sort"; else cut, ending in "…". */
@@ -185,7 +184,7 @@ class LetterboxdListActivity : ExploreScreen() {
         val at = IntArray(2).also(sort5a.view::getLocationOnScreen)
         choose(getString(R.string.list_sort), listOf(getString(R.string.lbx_list_order)) + sorts.map(HomeStyle::titleCase),
             checked = sort?.let { sorts.indexOf(it) + 1 } ?: 0, widthDp = PICKER_W,
-            anchorStartDp = ((at[0] + sort5a.view.width) / resources.displayMetrics.density).toInt() + DROP) { i ->
+            anchorStartDp = ((at[0] + sort5a.view.width / grow) / resources.displayMetrics.density).toInt() + DROP) { i ->
             val picked = if (i == 0) null else sorts[i - 1]
             if (picked == sort) return@choose
             sort = picked
@@ -245,8 +244,23 @@ class LetterboxdListActivity : ExploreScreen() {
         }
     }
 
+    /**
+     * A D-pad key stops the title's marquee and puts it back at its start; it scrolls again after [TITLE_REST_MS]
+     * without keys. Its 60 Hz redraws otherwise share every frame with the posters moving (and a trailer).
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER) {
+            title.isSelected = false
+            main.removeCallbacks(rest)
+            main.postDelayed(rest, TITLE_REST_MS)
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onResume() {
         super.onResume()
+        main.removeCallbacks(rest)
+        main.postDelayed(rest, TITLE_REST_MS) // back from a title page: the name scrolls again after a rest
         if (Settings.trailerPreviews(this)) {
             preview = HomeTrailerPreview(applicationContext, { false }) { false }
             if (hasWindowFocus()) watchPreview(2_000L)
@@ -254,6 +268,7 @@ class LetterboxdListActivity : ExploreScreen() {
     }
 
     override fun onPause() {
+        main.removeCallbacks(rest)
         preview?.release()
         preview = null
         super.onPause()
@@ -270,5 +285,6 @@ class LetterboxdListActivity : ExploreScreen() {
         const val TYPE = "type"
         const val NAME = "name" // the list's name, as its cover shows it
         private const val PAGE = 100 // films in one of the add-on's pages
+        private const val TITLE_REST_MS = 3_000L
     }
 }

@@ -671,11 +671,11 @@ abstract class ExploreScreen : Screen() {
      * fixed-size slots.
      *
      * A list's screen (design 5A) passes its [band] (the list's name, along the top), [picture] (the film's backdrop at
-     * the top right, where its trailer plays) and [block] (its count over Sort, beside the cast, shown even while the
-     * film's words are hidden): the left column moves up under the band, the rating ends the facts line and the cast
-     * goes under the plot; Search's faded art isn't used.
+     * the top right, where its trailer plays), and its [sort] pill with its [count] under it, beside the cast, shown
+     * even while the film's words are hidden: the left column moves up under the band, the rating ends the facts line
+     * and the cast goes under the plot; Search's faded art isn't used.
      */
-    protected fun buildHero(band: View? = null, picture: View? = null, block: View? = null): View {
+    protected fun buildHero(band: View? = null, picture: View? = null, sort: View? = null, count: TextView? = null): View {
         val list = band != null
         listLayout = list
         if (!list) infoArt = FadedArt(this, 0.45f, 1f).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
@@ -727,7 +727,22 @@ abstract class ExploreScreen : Screen() {
             }, FrameLayout.LayoutParams(-1, dp(96)))
             band?.let { addView(it, FrameLayout.LayoutParams(-2, dp(LIST_BAND_H)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(HomeStyle.WIDE_W + SearchLayout.SIDE + 16); topMargin = dp(LIST_BAND_TOP) }) }
             addView(infoBody, FrameLayout.LayoutParams(if (list) textW else -2, -2).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(if (list) LIST_BODY_TOP else HERO_BODY_TOP) })
-            block?.let { addView(it, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), dp(LIST_BLOCK_H)).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = dp(LIST_BLOCK_TOP) }) }
+            if (sort != null && count != null) {
+                // Sort centred on the faces' line, the count under it with its baseline on the cast names' first line,
+                // both from the pill's left edge. As much room above the pill as the count takes below keeps the pill
+                // there, and with no Sort centres the count alone on that line.
+                val pillH = dp(LIST_BAND_H)
+                val pillTop = dp(LIST_FACES_TOP + LIST_FACE / 2) - pillH / 2
+                val castName = (infoFaces.getChildAt(0) as LinearLayout).getChildAt(1) as TextView
+                val baseline = dp(LIST_FACES_TOP + LIST_FACE + 4) - castName.paint.fontMetricsInt.top // castFaces' 4 dp
+                val words = count.paint.fontMetricsInt // the count has no font padding: its baseline is its ascent down
+                val gap = baseline + words.ascent - pillTop - pillH
+                val room = gap + words.descent - words.ascent
+                addView(column(Gravity.CENTER_VERTICAL).apply {
+                    addView(sort, LinearLayout.LayoutParams(-2, pillH).apply { topMargin = room })
+                    addView(count, LinearLayout.LayoutParams(-1, words.descent - words.ascent).apply { topMargin = gap })
+                }, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), 2 * room + pillH).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = pillTop - room })
+            }
             if (!list) addView(infoFaces, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply {
                 rightMargin = dp(SearchLayout.SIDE); bottomMargin = dp(18)
             })
@@ -1222,15 +1237,9 @@ abstract class ExploreScreen : Screen() {
         const val LIST_FACE = 44
         const val LIST_FACE_STEP = 56 // design A: names 52 dp wide
         const val LIST_CAST_SP = 11f
-        // The count over Sort (design A): one block 16 dp past the fifth face, up to the picture less 8 dp: a 16 dp
-        // count, 6 dp gap and 26 dp pill, the pill centred on the faces' line (190 + 44 / 2 = 212 dp), the count above.
-        // The pill keeps the count's height and gap below it too, so the block is centred on that line, and with no
-        // Sort the count alone is.
+        const val LIST_FACES_TOP = LIST_BODY_TOP + LIST_TITLE_H + 4 + 18 + 6 + LIST_OVERVIEW_H + 7 // 190, as buildHero stacks them
+        // Sort and the count under it (design A): one block 16 dp past the fifth face, up to the picture less 8 dp.
         const val LIST_BLOCK_X = SearchLayout.SIDE + (CAST_FACES - 1) * LIST_FACE_STEP + LIST_FACE + 16 // 320
         const val LIST_BLOCK_W = 155
-        const val LIST_COUNT_H = 16
-        const val LIST_COUNT_GAP = 6
-        const val LIST_BLOCK_H = 2 * (LIST_COUNT_H + LIST_COUNT_GAP) + LIST_BAND_H // 70
-        const val LIST_BLOCK_TOP = 212 - LIST_BLOCK_H / 2 // 177
     }
 }
