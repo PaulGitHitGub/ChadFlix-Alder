@@ -727,7 +727,7 @@ abstract class ExploreScreen : Screen() {
             }, FrameLayout.LayoutParams(-1, dp(96)))
             band?.let { addView(it, FrameLayout.LayoutParams(-2, dp(LIST_BAND_H)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(HomeStyle.WIDE_W + SearchLayout.SIDE + 16); topMargin = dp(LIST_BAND_TOP) }) }
             addView(infoBody, FrameLayout.LayoutParams(if (list) textW else -2, -2).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(if (list) LIST_BODY_TOP else HERO_BODY_TOP) })
-            block?.let { addView(it, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), dp(LIST_COUNT_H + LIST_COUNT_GAP + LIST_BAND_H)).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = dp(LIST_BLOCK_TOP) }) }
+            block?.let { addView(it, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), dp(LIST_BLOCK_H)).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = dp(LIST_BLOCK_TOP) }) }
             if (!list) addView(infoFaces, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply {
                 rightMargin = dp(SearchLayout.SIDE); bottomMargin = dp(18)
             })
@@ -1222,12 +1222,15 @@ abstract class ExploreScreen : Screen() {
         const val LIST_FACE = 44
         const val LIST_FACE_STEP = 56 // design A: names 52 dp wide
         const val LIST_CAST_SP = 11f
-        // The count over Sort (design A): one block 16 dp past the fifth face, up to the picture less 8 dp. Its 16 dp
-        // count, 6 dp gap and 26 dp pill (48 dp) are centred on the faces' line, 190 + 44 / 2 = 212 dp.
+        // The count over Sort (design A): one block 16 dp past the fifth face, up to the picture less 8 dp: a 16 dp
+        // count, 6 dp gap and 26 dp pill, the pill centred on the faces' line (190 + 44 / 2 = 212 dp), the count above.
+        // The pill keeps the count's height and gap below it too, so the block is centred on that line, and with no
+        // Sort the count alone is.
         const val LIST_BLOCK_X = SearchLayout.SIDE + (CAST_FACES - 1) * LIST_FACE_STEP + LIST_FACE + 16 // 320
         const val LIST_BLOCK_W = 155
         const val LIST_COUNT_H = 16
         const val LIST_COUNT_GAP = 6
-        const val LIST_BLOCK_TOP = 212 - (LIST_COUNT_H + LIST_COUNT_GAP + LIST_BAND_H) / 2 // 188
+        const val LIST_BLOCK_H = 2 * (LIST_COUNT_H + LIST_COUNT_GAP) + LIST_BAND_H // 70
+        const val LIST_BLOCK_TOP = 212 - LIST_BLOCK_H / 2 // 177
     }
 }

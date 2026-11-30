@@ -92,7 +92,9 @@ class LetterboxdListActivity : ExploreScreen() {
         // "100+ Films" over Sort, both starting on the pill's left edge; with no Sort the count alone is centred.
         val block = column(Gravity.CENTER_VERTICAL).apply {
             addView(count, LinearLayout.LayoutParams(-1, dp(LIST_COUNT_H)))
-            addView(buildSort(), LinearLayout.LayoutParams(-2, dp(LIST_BAND_H)).apply { topMargin = dp(LIST_COUNT_GAP) })
+            addView(buildSort(), LinearLayout.LayoutParams(-2, dp(LIST_BAND_H)).apply {
+                topMargin = dp(LIST_COUNT_GAP); bottomMargin = dp(LIST_COUNT_H + LIST_COUNT_GAP) // the pill on the block's centre
+            })
         }
         peopleButton = sort5a.view // where a failed first page's Try Again leaves the remote
         // The film's backdrop in Home's widened card, which the trailer preview already knows how to play in.
