@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "setup": "node site/build.mjs",
+  "dev": "python3 -m http.server 8080 --bind 0.0.0.0 --directory site/dist",
+  "port": 8080,
+  "test": "./gradlew test"
+}
