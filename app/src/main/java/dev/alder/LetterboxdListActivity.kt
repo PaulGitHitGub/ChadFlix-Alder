@@ -16,7 +16,7 @@ import android.widget.TextView
 /**
  * A Letterboxd list opened from its cover (design 5A): Search's Marquee with no top bar. The list's name along the top,
  * the focused film's hero under it with its picture at the top right, where the trailer plays after Home's rest, its
- * Sort with its count under it beside the cast (design A), and the list's films in Search's nine-column grid, 100 at a
+ * count over Sort beside the cast (design A), and the list's films in Search's nine-column grid, 100 at a
  * time from the add-on. Back closes it. The hero stays at 100% whatever the Text and Poster Size; the posters grow.
  */
 class LetterboxdListActivity : ExploreScreen() {
@@ -91,7 +91,7 @@ class LetterboxdListActivity : ExploreScreen() {
             setSingleLine(); ellipsize = TextUtils.TruncateAt.MARQUEE; marqueeRepeatLimit = 3; isSelected = true
             gravity = Gravity.CENTER_VERTICAL
         }
-        count = text("", SORT_SP, color = HomeStyle.LABEL_GREY).apply { setSingleLine(); textScaleX = BAND_TEXT_SCALE; includeFontPadding = false }
+        count = text("", SORT_SP, color = HomeStyle.LABEL_GREY).apply { setSingleLine(); textScaleX = BAND_TEXT_SCALE; includeFontPadding = false; gravity = Gravity.CENTER_HORIZONTAL }
         buildSort()
         peopleButton = sort5a.view // where a failed first page's Try Again leaves the remote
         // The film's backdrop in Home's widened card, which the trailer preview already knows how to play in.
