@@ -103,7 +103,7 @@ class LetterboxdListActivity : ExploreScreen() {
             isFocusable = false
             onImageFailed = { clearPicture(); clearWash() }
         }
-        root.addView(buildHero(name, picture, block),FrameLayout.LayoutParams(-1, dp(SearchLayout.LIST_GRID_TOP)))
+        root.addView(buildHero(name, picture, block), FrameLayout.LayoutParams(-1, dp(SearchLayout.LIST_GRID_TOP)))
         picture.expand(true, animate = false)
         results = column(Gravity.START).apply {
             setPadding(0, 0, 0, dp(32))
@@ -169,11 +169,13 @@ class LetterboxdListActivity : ExploreScreen() {
         sort5a.value.maxWidth = Int.MAX_VALUE
         sort5a.key.visibility = View.VISIBLE
         gap.marginStart = dp(SORT_GAP)
+        sort5a.value.layoutParams = gap // a margin changed in place isn't laid out until its params are set again
         val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         sort5a.view.measure(any, any)
         if (sort5a.view.measuredWidth <= dp(LIST_BLOCK_W)) return
         sort5a.key.visibility = View.GONE
         gap.marginStart = 0 // the name alone: the pill's own padding each side
+        sort5a.value.layoutParams = gap
         fitPills(sort5a.view, dp(LIST_BLOCK_W), listOf(sort5a.value), emptyList())
     }
 
