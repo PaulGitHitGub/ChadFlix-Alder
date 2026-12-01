@@ -71,7 +71,7 @@ class TranslationStringsTest {
                     assertTrue("values-$locale has a blank $key", text.isNotBlank())
                     // Arabic spells out the count in the zero, singular and dual forms.
                     val expected = if (locale == "ar" && key.substringAfter('#') in setOf("zero", "one", "two"))
-                        want - "%1\$d"
+                        want - "%1\$d" - "%1\$,d"
                     else want
                     assertEquals("Placeholders differ in values-$locale for $key", expected, placeholders(text))
                 }

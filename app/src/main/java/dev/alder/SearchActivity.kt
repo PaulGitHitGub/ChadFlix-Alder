@@ -117,10 +117,10 @@ class SearchActivity : ExploreScreen() {
     private val typed = Runnable { search(false) }
 
     private lateinit var keyboardButton: LinearLayout
-    // The controls row, the heading and the results, which move with [arrange].
+    private lateinit var gear: View
+    // The heading and the results, which move with [arrange].
     private lateinit var resultsColumn: LinearLayout
     private lateinit var headingRow: View
-    private lateinit var controlsRow: View // the filters and Sort, between the hero and the posters
     private var arranged = false
     private val rearranged = Runnable { if (lookupMode == null && input.text.isBlank() && gridOutOfDate()) search(false) }
     private var lookupMode: String? = null
@@ -137,6 +137,7 @@ class SearchActivity : ExploreScreen() {
 
     override fun lookup(facet: String?, restoreTitle: Boolean) {
         cancelVoice()
+        val fromPeople = lookupMode != null
         if (lookupMode == null) savedTitleQuery = input.text.toString()
         lookupMode = facet
         arranged = false // the pop-up moves the keys and the results: place them again
@@ -145,18 +146,33 @@ class SearchActivity : ExploreScreen() {
         main.removeCallbacks(typed)
         toggleKeys(facet != null)
         search(false)
+        // A person picked, or Back: the menu again, on Directors & Cast.
+        if (fromPeople && facet == null && wide) filterMenu(Facet.PEOPLE)
     }
 
     /** Opens or closes the keys, putting the remote on [to] if given. */
     private fun toggleKeys(open: Boolean, to: View? = null) {
         keyboard.visibility = if (open) View.VISIBLE else View.GONE
         recentBox.visibility = if (open) View.VISIBLE else View.GONE
-        // Down from Voice goes by sight (the controls row below) unless the keys are open under it.
-        voice?.nextFocusDownId = if (open) firstKey?.id ?: View.NO_ID else View.NO_ID
         lastKeyboardFocus = if (open) firstKey else keyboardButton
         updateHeading()
-        // Closing the keys: back to Directors & Cast after the people picker, else (typed words, no bar) Voice Search.
-        (to ?: if (open) firstKey else peopleButton.takeIf { it.isShown } ?: voice ?: keyboardButton)?.requestFocus()
+        linkBarDown()
+        // Closing the keys: back to Filters over the catalogue, else (typed words) Voice Search.
+        (to ?: if (open) firstKey else heroButton.takeIf { it.isShown } ?: voice ?: keyboardButton)?.requestFocus()
+    }
+
+    /**
+     * Down from anything in the top bar: Filters while the catalogue shows (the page slides up under it), the keys
+     * under Voice while they're open, else by sight.
+     */
+    private fun linkBarDown() {
+        if (!::resultsColumn.isInitialized) return // the names come before the page is built
+        val down = if (wide) heroButton.id else View.NO_ID
+        avatar.nextFocusDownId = down
+        gear.nextFocusDownId = down
+        keyboardButton.nextFocusDownId = down
+        for (i in 1 until nav.childCount) nav.getChildAt(i).nextFocusDownId = down
+        voice?.nextFocusDownId = if (keyboard.visibility == View.VISIBLE) firstKey?.id ?: View.NO_ID else down
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -189,8 +205,6 @@ class SearchActivity : ExploreScreen() {
                 if (!has) (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(windowToken, 0)
             }
         }
-        val sort = buildSortControl()
-
         keyboard = column(Gravity.START)
         buildKeyboard()
         keyboardButton = sideAction(R.drawable.ic_search, getString(R.string.ex_keyboard)) { toggleKeys(true) }
@@ -205,12 +219,12 @@ class SearchActivity : ExploreScreen() {
             clipToOutline = true
             addView(results)
         }
-        arrangePage(root, sort, dp((width - RESULTS_X).toInt()))
-        upFromControls((voice ?: keyboardButton).id) // Up from the controls row: Voice, straight up in the top bar
+        arrangePage(root, dp((width - RESULTS_X).toInt()))
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(HomeStyle.BLACK))
         setContentView(root)
         root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
             focusMoved(now)
+            listFocusMoved(now)
             userMovedFocus = true
             if (lookupMode != null && results.hasFocus()) currentFocus?.let { focused ->
                 val area = Rect()
@@ -275,12 +289,13 @@ class SearchActivity : ExploreScreen() {
     }
 
     /**
-     * The page: the hero across the top under the top bar (Voice and Keyboard are in it: [attachCapsule]), the controls row under it
-     * and the posters under that, which scroll while the hero and the row stay put. While typing (the keys open, words
-     * searched, the people picker) the keys go under Voice and the heading and results right of them ([arrange]); the
-     * views here start in that arrangement.
+     * The page: the list page's hero across the top (design 2: the film's title in the band, its picture at the top
+     * right, the count, Filters and Sort beside the cast) and the posters under it, which scroll while the hero stays
+     * put, under the top bar (Voice and Keyboard are in it: [attachCapsule]).
+     * While typing (the keys open, words searched, the people picker) the keys go under Voice and the heading and
+     * results right of them ([arrange]); the views here start in that arrangement.
      */
-    private fun arrangePage(root: FrameLayout, sort: View, resultsW: Int) {
+    private fun arrangePage(root: FrameLayout, resultsW: Int) {
         panel = FrameLayout(this).apply {
             visibility = View.GONE
             background = android.graphics.drawable.GradientDrawable().apply {
@@ -315,21 +330,14 @@ class SearchActivity : ExploreScreen() {
             gravity = Gravity.CENTER_VERTICAL
             addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        controlsRow = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            visibility = View.GONE
-            addView(buildFilterBar(), LinearLayout.LayoutParams(0, dp(ACTION_H), 1f))
-            addView(sort, LinearLayout.LayoutParams(-2, dp(ACTION_H)).apply { marginStart = dp(10) })
-        }
         resultsColumn = column(Gravity.START).apply {
-            addView(controlsRow, LinearLayout.LayoutParams(-1, dp(ACTION_H)).apply {
-                marginStart = dp(2); marginEnd = dp(SearchLayout.SIDE); bottomMargin = dp(10)
-            })
             addView(headingRow, LinearLayout.LayoutParams(-1, dp(QUERY_H)).apply { marginEnd = dp(KEYS_X) })
             addView(resultsScroll, LinearLayout.LayoutParams(resultsW, 0, 1f))
         }
-        val hero = buildHero()
-        root.addView(hero, 0, FrameLayout.LayoutParams(-1, dp(SearchLayout.HERO_H)))
+        buildFilters()
+        filters.view.nextFocusUpId = (voice ?: keyboardButton).id // Up from Filters: Voice, the bar coming back
+        listHero(root, heading, sortUp = filters.view) { pickQuerySort() }
+        sortButton.view.gravity = Gravity.CENTER // as wide as Filters over it
         root.addView(resultsColumn, FrameLayout.LayoutParams(resultsW, -1).apply { leftMargin = dp(RESULTS_X); topMargin = dp(SearchLayout.ROW_TOP) })
         root.addView(peopleSide, FrameLayout.LayoutParams(dp(KEYS_W), -2).apply { leftMargin = dp(PANEL_LEFT); topMargin = dp(PANEL_TOP) })
     }
@@ -402,12 +410,12 @@ class SearchActivity : ExploreScreen() {
         val x = dp(when { w -> SearchLayout.SIDE - 2; people -> PANEL_RESULTS_X; else -> RESULTS_X })
         val resultsW = if (people) dp(PANEL_RESULTS_W) else screenW - x
         (resultsColumn.layoutParams as FrameLayout.LayoutParams).apply {
-            leftMargin = x; topMargin = dp(when { w -> SearchLayout.CONTROLS_TOP; people -> PANEL_TOP; else -> SearchLayout.ROW_TOP })
+            // Under the 100% hero, the first row's ring 4 dp above it, as on a list.
+            leftMargin = x; topMargin = if (w) (dp(SearchLayout.LIST_GRID_TOP) / grow).toInt() - dp(4) else dp(if (people) PANEL_TOP else SearchLayout.ROW_TOP)
             width = resultsW; bottomMargin = if (people) dp(PANEL_TOP) else 0
         }
         (resultsScroll.layoutParams as LinearLayout.LayoutParams).width = resultsW
         headingRow.visibility = if (w || people) View.GONE else View.VISIBLE
-        controlsRow.visibility = if (w) View.VISIBLE else View.GONE
         // The pop-up's panel covers the page, the top bar hidden under it; the name and Voice go above the keys.
         panel.visibility = if (people) View.VISIBLE else View.GONE
         peopleSide.visibility = panel.visibility
@@ -421,6 +429,7 @@ class SearchActivity : ExploreScreen() {
         keyboard.requestLayout()
         recentBox.requestLayout()
         resultsColumn.requestLayout()
+        linkBarDown()
         main.removeCallbacks(rearranged)
         main.post(rearranged)
     }
@@ -516,7 +525,7 @@ class SearchActivity : ExploreScreen() {
         }
         bar.addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         // As Home's: a gear for Settings at the right.
-        bar.addView(ImageView(this).apply {
+        gear = ImageView(this).apply {
             setImageResource(R.drawable.ic_settings)
             contentDescription = getString(R.string.menu_settings)
             setPadding(dp(12), dp(7), dp(12), dp(7))
@@ -528,7 +537,8 @@ class SearchActivity : ExploreScreen() {
             style(false)
             setOnFocusChangeListener { _, has -> style(has) }
             setOnClickListener { startActivity(Intent(this@SearchActivity, SettingsActivity::class.java)) }
-        }, FrameLayout.LayoutParams(dp(44), dp(32), Gravity.END or Gravity.CENTER_VERTICAL))
+        }
+        bar.addView(gear, FrameLayout.LayoutParams(dp(44), dp(32), Gravity.END or Gravity.CENTER_VERTICAL))
         return bar
     }
 
@@ -582,6 +592,7 @@ class SearchActivity : ExploreScreen() {
         }
         if (focusedId != null) nav.getChildAt(ids.indexOf(focusedId) + 1).requestFocus()
         linkCapsule()
+        linkBarDown()
     }
 
     /** ChadFlix's keyboard: a-z then 1-0 in six columns, Space and Delete as words under them, Voice Search above. */
@@ -1043,7 +1054,8 @@ class SearchActivity : ExploreScreen() {
         }
         showLoading()
         if (query.isEmpty()) {
-            catalogue()
+            clearListHero(heading) // loading, failed or empty: the catalogue's name in the band, no count yet
+            catalogue(onPage = ::showCount)
             return
         }
         background({ Stremio.savedAddons(authKey.orEmpty()) ?: Stremio.addons(authKey.orEmpty()) }) { loaded ->
@@ -1241,14 +1253,13 @@ class SearchActivity : ExploreScreen() {
         // The Directors & Cast pop-up (option A, 1920x1080 mockup px / 2): a panel 24 dp in from the screen's edges, the
         // name, Voice and the keys in its left column, a line, then the faces.
         const val PANEL_INSET = 24
-        const val PANEL_RADIUS = 14
         const val PANEL_TOP = 48 // the name's box, and the faces' column
         const val PANEL_LEFT = 48
         const val PANEL_KEYS_TOP = 124
         const val PANEL_DIVIDER_X = 262
         const val PANEL_RESULTS_X = 286
         const val PANEL_RESULTS_W = 634
-        const val ACTION_H = 28 // the controls row's pills
+        const val ACTION_H = 28 // Voice Search's pill in the Directors & Cast pop-up
         const val ACTION_PAD = 12 // Voice's and Keyboard's sides inside their focus pill
         const val CAPSULE_H = 30 // the top bar's Keyboard | Voice capsule, as tall as a page's name focused
         const val KEY_W = 33

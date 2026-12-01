@@ -22,6 +22,7 @@ class LetterboxdListActivity : ExploreScreen() {
     private lateinit var catalog: Addon.Catalog
     private var sorts = emptyList<String>() // the list's sort orders (Stremboxd.sorts), as the add-on names them
     @Volatile private var sort: String? = null // null: the list's own order
+    override val letterboxdList = true
 
     override fun lookup(facet: String?, restoreTitle: Boolean) {}
 
@@ -31,7 +32,7 @@ class LetterboxdListActivity : ExploreScreen() {
         results.removeAllViews()
         val name = intent.getStringExtra(NAME).orEmpty()
         clearListHero(name) // loading, or an empty or failed list
-        catalogue(name) { size, last ->
+        catalogue(name) { size, last, _ ->
             count.text = if (size == 0) "" else if (last) plural(R.plurals.lbx_films, size) else getString(R.string.lbx_page_count)
         }
     }
@@ -59,7 +60,7 @@ class LetterboxdListActivity : ExploreScreen() {
         val root = FrameLayout(this).apply { setBackgroundColor(HomeStyle.BLACK) }
         listHero(root, intent.getStringExtra(NAME).orEmpty()) { pickSort() }
         sortButton.view.visibility = View.GONE
-        peopleButton = sortButton.view // where a failed first page's Try Again leaves the remote
+        heroButton = sortButton.view // where a failed first page's Try Again leaves the remote
         results = column(Gravity.START).apply {
             setPadding(0, 0, 0, dp(32))
         }

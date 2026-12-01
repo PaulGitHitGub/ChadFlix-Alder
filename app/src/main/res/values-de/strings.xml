@@ -623,6 +623,17 @@
     <string name="ex_find_person">Personen Suchen</string>
     <string name="ex_unavailable">Titel Nicht Verfügbar</string>
     <string name="ex_clear_filters">Alle Filter Löschen</string>
+    <string name="ex_filters">Filter</string>
+    <plurals name="ex_films">
+        <item quantity="one">%1$,d Film</item>
+        <item quantity="other">%1$,d Filme</item>
+    </plurals>
+    <plurals name="ex_shows">
+        <item quantity="one">%1$,d Serie</item>
+        <item quantity="other">%1$,d Serien</item>
+    </plurals>
+    <string name="ex_films_more">%1$,d+ Filme</string>
+    <string name="ex_shows_more">%1$,d+ Serien</string>
     <string name="showing_most_watched">Meistgesehen</string>
     <string name="showing_blockbusters">Blockbuster</string>
     <string name="like_add">Favorit</string>
