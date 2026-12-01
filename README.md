@@ -12,6 +12,9 @@
     <a href="#before-you-install"><b>Before You Install</b></a> ·
     <a href="#install"><b>Install</b></a>
   </p>
+
+  <p><b><a href="https://paulgithitgub.github.io/ChadFlix-Alder/">Try ChadFlix In Your Browser →</a></b><br>
+  <sub>Use the arrow keys, Enter and Backspace. Made-up titles; nothing streams.</sub></p>
 </div>
 
 An unofficial fork of Alder. This page lists only what ChadFlix changes. Playback, source picking and Stremio sync
