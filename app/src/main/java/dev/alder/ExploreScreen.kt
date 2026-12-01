@@ -768,10 +768,12 @@ abstract class ExploreScreen : Screen() {
         // The art waits for the rest with the other lookups, so the large backdrop isn't decoded for every poster
         // passed; the last one fades out meanwhile.
         infoArt?.animate()?.alpha(0f)?.setDuration(QUICK_MS)?.start()
-        Images.load(null, infoLogo, 0) // and a late logo for the title before is dropped
         for (i in 0 until infoFaces.childCount) infoFaces.getChildAt(i).visibility = View.INVISIBLE
-        infoName.text = meta.name
-        infoName.visibility = View.VISIBLE
+        if (!listLayout) { // a list's hero has no title
+            Images.load(null, infoLogo, 0) // and a late logo for the title before is dropped
+            infoName.text = meta.name
+            infoName.visibility = View.VISIBLE
+        }
         infoCert.visibility = View.GONE
         infoFacts.text = if (listLayout) listOfNotNull(meta.year, meta.runtime).joinToString(DOT) else meta.year.orEmpty()
         infoGenres.text = meta.genres.take(2).joinToString(DOT)
