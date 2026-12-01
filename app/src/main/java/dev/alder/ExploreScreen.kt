@@ -11,6 +11,9 @@ import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** An add-on's plot cut short ("…" or "..." at its end): a list's hero takes TMDb's whole overview instead. */
+internal fun cutShort(text: String?) = text?.trimEnd()?.let { it.endsWith("…") || it.endsWith("...") } == true
+
 /** Search's places at 1080p (dp, the owner's chosen Marquee mockup's CSS px ÷ 2, in ChadFlix's own sizes). */
 internal object SearchLayout {
     // Voice and Keyboard are in the top bar (placement B), so the hero starts right under it: 48 dp (96 px) higher.
@@ -829,6 +832,7 @@ abstract class ExploreScreen : Screen() {
             if (shown !== meta) return@background
             val d = answer.getOrNull() ?: return@background run { if (!listLayout) infoScores.removeAllViews() }
             if (listLayout && (meta.activity != null || meta.description.isNullOrBlank())) infoOverview.text = d.text("overview")
+            else if (listLayout && cutShort(meta.description)) d.text("overview")?.takeIf { it.isNotBlank() }?.let { infoOverview.text = it }
             val id = d.optJSONObject("external_ids")?.text("imdb_id")
             if (!listLayout) loadLogo(id) // a list's hero has no title
             // The top-billed cast's faces (TMDb's small profile pictures), in fixed slots.
