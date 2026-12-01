@@ -33,8 +33,6 @@ class LetterboxdListActivity : ExploreScreen() {
     private var preview: HomeTrailerPreview? = null // only while resumed with Trailer Previews on
     private var heroMeta: Meta? = null // whose picture: the film the remote rests on
     private var lastPoster: View? = null // Down from Sort comes back to it
-    private lateinit var title: TextView // the list's name, scrolling only while the remote rests ([rest])
-    private val rest = Runnable { if (hasWindowFocus()) title.isSelected = true } // never behind a title page or a list
     // Text and Poster Size (1 at 100%): how much this screen's density is above the system's. The hero is drawn back down by it.
     private val grow get() = resources.displayMetrics.density / android.content.res.Resources.getSystem().displayMetrics.density
 
@@ -83,12 +81,10 @@ class LetterboxdListActivity : ExploreScreen() {
         }
         washBack = washLayer()
         wash = washLayer()
-        title = text(intent.getStringExtra(NAME).orEmpty(), HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE).apply {
+        val name = text(intent.getStringExtra(NAME).orEmpty(), HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE).apply {
             typeface = heavyFace
             textScaleX = BAND_TEXT_SCALE
-            // A title too long for the band scrolls on its own (Android's marquee waits 1.2 s, and runs only when cut),
-            // three times, then rests at its start so the page stops redrawing. A key stops it ([dispatchKeyEvent]).
-            setSingleLine(); ellipsize = TextUtils.TruncateAt.MARQUEE; marqueeRepeatLimit = 3; isSelected = true
+            setSingleLine(); ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
         }
         count = text("", SORT_SP, color = HomeStyle.LABEL_GREY).apply { setSingleLine(); textScaleX = BAND_TEXT_SCALE; includeFontPadding = false; gravity = Gravity.CENTER_HORIZONTAL }
@@ -102,7 +98,7 @@ class LetterboxdListActivity : ExploreScreen() {
         }
         // Text and Poster Size grows the posters only: the hero is laid out at the grown size, as wide as the screen
         // would be, then drawn back down to 100%, so its words, faces, Sort and picture keep their places.
-        root.addView(buildHero(title, picture, sort5a.view, count).apply {
+        root.addView(buildHero(name, picture, sort5a.view, count).apply {
             pivotX = 0f; pivotY = 0f; scaleX = 1 / grow; scaleY = 1 / grow
         }, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * grow).toInt(), dp(SearchLayout.LIST_GRID_TOP)))
         picture.expand(true, animate = false)
@@ -244,19 +240,6 @@ class LetterboxdListActivity : ExploreScreen() {
         }
     }
 
-    /**
-     * A D-pad key stops the title's marquee and puts it back at its start; it scrolls again after [TITLE_REST_MS]
-     * without keys. Its 60 Hz redraws otherwise share every frame with the posters moving (and a trailer).
-     */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER) {
-            title.isSelected = false
-            main.removeCallbacks(rest)
-            main.postDelayed(rest, TITLE_REST_MS)
-        }
-        return super.dispatchKeyEvent(event)
-    }
-
     override fun onResume() {
         super.onResume()
         if (Settings.trailerPreviews(this)) {
@@ -266,7 +249,6 @@ class LetterboxdListActivity : ExploreScreen() {
     }
 
     override fun onPause() {
-        main.removeCallbacks(rest)
         preview?.release()
         preview = null
         super.onPause()
@@ -274,9 +256,7 @@ class LetterboxdListActivity : ExploreScreen() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        main.removeCallbacks(rest)
-        // Back from a title page or a closed list: the name scrolls again after a rest.
-        if (hasFocus) { main.postDelayed(rest, TITLE_REST_MS); watchPreview(2_000L) } else preview?.stop()
+        if (hasFocus) watchPreview(2_000L) else preview?.stop()
     }
 
     companion object {
@@ -285,6 +265,5 @@ class LetterboxdListActivity : ExploreScreen() {
         const val TYPE = "type"
         const val NAME = "name" // the list's name, as its cover shows it
         private const val PAGE = 100 // films in one of the add-on's pages
-        private const val TITLE_REST_MS = 3_000L
     }
 }
