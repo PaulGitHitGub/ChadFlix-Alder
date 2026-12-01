@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ChadFlix Browser Demo</title>
+<meta name="description" content="Try ChadFlix's Android TV screens in your browser with the arrow keys. Made-up titles; nothing streams.">
+<style>
+/* 1 CSS px = 1 TV px at 1920x1080 (dp x 2). Tokens from HomeStyle.kt / Screen.kt / ExploreScreen.kt. */
+@font-face { font-family: Inter; src: url(fonts/inter.ttf) format('truetype'); font-weight: 100 900; font-display: block; }
+:root {
+  --text: #F3EEE6; --text2: rgba(243,238,230,.72); --plot: #CFCFCF; --overview: #D4CFC7; --grey: #9A9A9A;
+  --tungsten: #F3D9B1; --chosen-name: rgba(243,217,177,.72); --chosen-fill: rgba(243,217,177,.14); --chosen-edge: rgba(243,217,177,.38);
+  --ring: #F2F2F2; --red: #E50914; --card: #1A1A1A; --avatar: #2A2A2A;
+  --seg: rgba(255,255,255,.07); --edge: rgba(255,240,220,.14); --open: rgba(255,255,255,.20); --focus-value: rgba(0,0,0,.68);
+  --ease: cubic-bezier(.2,.7,.2,1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: #000; overflow: hidden; }
+body { font-family: Inter, system-ui, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
+svg { display: block; flex: none; }
+#stage { position: fixed; inset: 0 0 52px 0; overflow: hidden; }
+#tv { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: #000; font-weight: 500; }
+.a { position: absolute; }
+.screen { position: absolute; inset: 0; }
+.hidden { display: none !important; }
+
+/* Backdrop wash (the focused title's colours, blurred) */
+.wash { position: absolute; inset: 0; opacity: 0; transition: opacity .45s ease; }
+.wash.on { opacity: 1; }
+#shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.15) 0%, rgba(0,0,0,.35) 50%, rgba(0,0,0,.85) 100%); }
+
+/* Picture placeholders (no real artwork) */
+.art { position: absolute; inset: 0; background-size: cover; overflow: hidden; }
+.pt { position: absolute; left: 8%; right: 8%; color: rgba(255,255,255,.9); text-align: center; text-shadow: 0 2px 12px rgba(0,0,0,.45); }
+.pt.t0 { bottom: 9%; font-size: 1.15em; font-weight: 500; letter-spacing: .32em; text-transform: uppercase; }
+.pt.t1 { top: 8%; font-size: 2.3em; line-height: .95; font-weight: 800; text-transform: uppercase; letter-spacing: -.01em; }
+.pt.t2 { bottom: 12%; font-size: 2em; line-height: 1.05; font-weight: 300; letter-spacing: .04em; }
+.st { position: absolute; left: 32px; bottom: 64px; font-size: 34px; letter-spacing: .3em; text-transform: uppercase; color: rgba(255,255,255,.8); text-shadow: 0 2px 16px rgba(0,0,0,.5); }
+
+/* ---------- Home ---------- */
+#layer { position: absolute; left: 0; top: 0; width: 1920px; transition: transform .32s var(--ease); }
+#topbar { position: absolute; left: 0; top: 0; width: 1920px; height: 130px; }
+.tb { position: absolute; top: 35px; height: 58px; border-radius: 29px; display: flex; align-items: center; justify-content: center;
+  font-size: 26px; font-weight: 500; color: #fff; white-space: nowrap; transition: background-color .15s, color .15s; }
+.tb.tab { padding: 0 32px; }
+.tb.ico { width: 58px; }
+.tb.avatar { left: 96px; top: 34px; width: 60px; height: 60px; border-radius: 50%; background: var(--avatar); font-weight: 600; }
+.tb.open { background: #fff; color: #000; }
+#topbar.away .tb.open { background: var(--open); color: #fff; }
+.tb.focus { background: #fff !important; color: #000 !important; }
+.tb.avatar.focus { box-shadow: 0 0 0 4px var(--ring); background: var(--avatar) !important; color: #fff !important; }
+
+.row { position: absolute; left: 0; width: 1920px; transition: transform .32s var(--ease); }
+.rtitle { position: absolute; left: 66px; top: 0; height: 44px; line-height: 44px; font-size: 33px; font-weight: 600; color: #fff; white-space: nowrap; }
+.row.on .rtitle .sw { color: var(--red); }
+.track { position: absolute; left: 66px; top: 64px; display: flex; gap: 16px; transition: transform .26s var(--ease); }
+.card { position: relative; flex: none; width: 304px; height: 496px; border-radius: 13px; background: var(--card); font-size: 16px;
+  transition: width .24s var(--ease); }
+.card .clip { position: absolute; inset: 0; border-radius: 13px; overflow: hidden; }
+.card .still { width: 882px; right: auto; opacity: 0; transition: opacity .24s ease; }
+.card.wide { width: 882px; }
+.card.wide .still { opacity: 1; }
+.card.focus::after, .poster.focus::after, .lcard.focus::after { content: ''; position: absolute; inset: -6px; border: 3px solid var(--ring); border-radius: 18px; pointer-events: none; }
+.badge { position: absolute; right: 22px; bottom: 20px; display: flex; align-items: center; gap: 10px; font-size: 26px; font-weight: 600; color: #fff; }
+.showing { padding: 174px 26px 0; }
+.showing .k { font-size: 21px; letter-spacing: .14em; color: var(--grey); font-weight: 600; }
+.showing .v { margin-top: 10px; font-size: 30px; color: #CFCFCF; }
+.showing .menu { position: absolute; left: 24px; bottom: 90px; opacity: 0; color: var(--red); transition: opacity .2s; }
+.card.focus .menu { opacity: 1; }
+.info { position: absolute; left: 386px; top: 582px; width: 1060px; opacity: 0; transition: opacity .2s ease .1s; pointer-events: none; }
+.row.on .info.show { opacity: 1; }
+.info .meta { font-size: 26px; font-weight: 600; color: #fff; height: 40px; }
+.info .plot { margin-top: 16px; font-size: 30px; line-height: 40px; color: var(--plot); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.lcard { position: relative; flex: none; width: 304px; height: 496px; border-radius: 13px; background: var(--card); }
+.lcard .mos { position: absolute; inset: 0 0 66px 0; display: grid; grid-template-columns: 1fr 1fr; border-radius: 13px 13px 0 0; overflow: hidden; font-size: 8px; }
+.lcard .mos > div { position: relative; }
+.lcard .name { position: absolute; left: 18px; right: 18px; bottom: 0; height: 66px; line-height: 66px; font-size: 25px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.empty { position: absolute; left: 66px; top: 220px; font-size: 30px; color: var(--grey); }
+
+/* ---------- Search and Letterboxd list (Explore) ---------- */
+.band { left: 72px; top: 30px; width: 862px; height: 52px; line-height: 52px; font-size: 33px; font-weight: 700; color: #fff;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: scaleX(.96); transform-origin: left; }
+.facts { left: 72px; top: 106px; width: 860px; height: 36px; display: flex; align-items: center; font-size: 25px; color: var(--plot); white-space: pre; }
+.facts .g { margin-left: 28px; overflow: hidden; text-overflow: ellipsis; }
+.score { display: flex; align-items: center; margin-left: 18px; }
+.score span { margin-left: 10px; color: #fff; font-size: 25px; }
+.xplot { left: 72px; top: 154px; width: 840px; font-size: 27px; line-height: 41px; color: var(--overview); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.face { top: 380px; width: 88px; height: 88px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 600; color: rgba(255,255,255,.75); }
+.who { top: 476px; width: 104px; font-size: 22px; line-height: 26px; color: #fff; white-space: nowrap; }
+.who div { overflow: hidden; text-overflow: ellipsis; }
+.btn { left: 644px; width: 280px; height: 52px; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 10px;
+  font-size: 26px; line-height: 1; white-space: nowrap; background: var(--seg); padding: 0 20px; }
+.btn .k { color: var(--grey); font-weight: 500; }
+.btn .v { color: #fff; font-weight: 600; }
+.btn .dot { color: var(--chosen-name); }
+.btn svg { color: var(--grey); }
+.btn.chosen { background: var(--chosen-fill); box-shadow: inset 0 0 0 2px var(--chosen-edge); }
+.btn.chosen .k, .btn.chosen svg { color: var(--chosen-name); }
+.btn.chosen .v { color: var(--tungsten); }
+.btn.focus { background: #fff; box-shadow: none; }
+.btn.focus .k, .btn.focus .dot, .btn.focus svg { color: var(--focus-value); }
+.btn.focus .v { color: #000; }
+.count { left: 644px; top: 412px; width: 280px; height: 32px; line-height: 32px; text-align: center; font-size: 26px; color: var(--plot); }
+.picture { left: 966px; top: 32px; width: 882px; height: 496px; border-radius: 13px; overflow: hidden; font-size: 16px; }
+#gridclip { position: absolute; left: 0; top: 536px; width: 1920px; height: 544px; overflow: hidden; }
+#grid { position: absolute; left: 0; top: 0; width: 1920px; transition: transform .28s var(--ease); }
+.poster { position: absolute; width: 183px; height: 274px; border-radius: 13px; background: var(--card); font-size: 9.6px; }
+.poster .clip { position: absolute; inset: 0; border-radius: 13px; overflow: hidden; }
+.noresults { position: absolute; left: 72px; top: 40px; font-size: 28px; color: var(--grey); }
+
+/* Filters / Sort menu in the picture's place */
+.panel { left: 966px; top: 32px; width: 882px; height: 496px; background: #000; border: 2px solid var(--edge); border-radius: 13px; overflow: hidden; }
+.phead { position: absolute; left: 22px; right: 22px; top: 18px; height: 56px; display: flex; align-items: center; }
+.seg { display: flex; padding: 6px; height: 56px; border-radius: 999px; background: var(--seg); box-shadow: inset 0 0 0 2px var(--edge); }
+.seg b { display: flex; align-items: center; height: 44px; padding: 0 22px; border-radius: 999px; font-size: 24px; font-weight: 500; color: var(--text2); }
+.seg b.on { background: var(--open); color: #fff; font-weight: 600; }
+.seg b.focus, .clear.focus, .pback.focus { background: #fff; color: #000; font-weight: 600; box-shadow: none; }
+.clear { margin-left: auto; display: flex; align-items: center; height: 56px; padding: 0 24px; border-radius: 999px; font-size: 25px; box-shadow: inset 0 0 0 2px var(--edge); color: var(--text); }
+.prow { position: absolute; left: 22px; right: 22px; height: 56px; border-radius: 999px; display: flex; align-items: center; padding: 0 28px; font-size: 24px; white-space: nowrap; }
+.prow .k { color: var(--text); }
+.prow .v { margin-left: auto; padding-left: 24px; color: var(--grey); overflow: hidden; text-overflow: ellipsis; }
+.prow .v.set { color: var(--tungsten); font-weight: 600; }
+.prow svg { margin-left: 14px; color: var(--grey); }
+.prow.focus { background: #fff; }
+.prow.focus .k { color: #000; font-weight: 600; }
+.prow.focus .v, .prow.focus svg { color: var(--focus-value); }
+.pback { position: absolute; left: 22px; top: 18px; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text); box-shadow: inset 0 0 0 2px var(--edge); }
+.ptitle { position: absolute; left: 100px; right: 100px; top: 18px; height: 56px; line-height: 56px; text-align: center; font-size: 26px; font-weight: 600; color: #fff; }
+.choices { position: absolute; left: 0; right: 0; top: 90px; bottom: 0; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 85%, transparent); mask-image: linear-gradient(180deg, #000 85%, transparent); }
+.choices .in { position: absolute; left: 0; top: 0; right: 0; transition: transform .2s var(--ease); }
+.tile { position: absolute; height: 48px; border-radius: 10px; background: var(--seg); display: flex; align-items: center; gap: 12px; padding: 0 18px; font-size: 23px; color: var(--text); white-space: nowrap; overflow: hidden; }
+.tile .tk { width: 22px; height: 22px; flex: none; color: transparent; }
+.tile.set { color: var(--tungsten); font-weight: 600; }
+.tile.set .tk { color: var(--tungsten); }
+.tile.focus { background: #fff; color: #000; }
+.tile.focus .tk { color: #000; }
+.tile.focus:not(.set) .tk { color: transparent; }
+
+/* Showing menu (Home) */
+#dim { position: absolute; inset: 0; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .2s; }
+#dim.on { opacity: 1; }
+.pop { left: 620px; top: 265px; width: 680px; border-radius: 26px; background: rgba(26,22,20,.96); border: 2px solid var(--edge); padding: 30px 24px 26px; }
+.pop h2 { font-size: 34px; font-weight: 600; color: #fff; text-align: center; margin-bottom: 26px; }
+.pop .opt { height: 83px; border-radius: 16px; display: flex; align-items: center; padding: 0 32px; font-size: 30px; color: #fff; }
+.pop .opt.set { color: var(--tungsten); }
+.pop .opt.focus { background: var(--open); }
+.pop .opt svg { margin-left: auto; }
+
+#toast { position: absolute; left: 50%; bottom: 56px; transform: translate(-50%, 20px); max-width: 1300px; padding: 18px 34px; border-radius: 999px; background: rgba(26,26,26,.96);
+  border: 2px solid var(--edge); font-size: 26px; color: var(--text); opacity: 0; transition: opacity .2s, transform .2s var(--ease); pointer-events: none; white-space: nowrap; }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* Hint bar under the TV (outside the 1920x1080 picture) */
+#bar { position: fixed; left: 0; right: 0; bottom: 0; height: 52px; display: flex; align-items: center; gap: 18px; padding: 0 16px; font-size: 14px; color: var(--grey); background: #000; border-top: 1px solid #1A1A1A; }
+#bar .hint { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bar kbd { font: inherit; color: var(--text); border: 1px solid #4A4A4A; border-radius: 5px; padding: 1px 6px; }
+#bar .pad { display: flex; gap: 6px; }
+#bar button { font: inherit; font-size: 15px; color: var(--text); background: #1A1A1A; border: 1px solid #2A2A2A; border-radius: 8px; height: 36px; min-width: 40px; padding: 0 10px; cursor: pointer; touch-action: manipulation; }
+#bar button:active { background: #4A4A4A; }
+@media (max-width: 720px) { #bar .hint { display: none; } #bar { justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { #tv * { transition: none !important; } }
+.instant #tv * { transition: none !important; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="tv">
+  <div class="wash on" id="washA"></div><div class="wash" id="washB"></div><div id="shade"></div>
+  <div id="home" class="screen"><div id="layer"></div></div>
+  <div id="explore" class="screen hidden"></div>
+  <div id="dim"></div>
+  <div id="pop"></div>
+  <div id="toast"></div>
+</div></div>
+<div id="bar">
+  <div class="hint"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> Move &nbsp; <kbd>Enter</kbd> OK &nbsp; <kbd>Backspace</kbd> / <kbd>Esc</kbd> Back &nbsp;·&nbsp; ChadFlix in your browser: made-up titles, nothing streams.</div>
+  <div class="pad">
+    <button data-k="ArrowLeft" aria-label="Left">◀</button><button data-k="ArrowUp" aria-label="Up">▲</button><button data-k="ArrowDown" aria-label="Down">▼</button><button data-k="ArrowRight" aria-label="Right">▶</button><button data-k="Enter">OK</button><button data-k="Escape">Back</button>
+  </div>
+</div>
+<script>
+'use strict';
+/* ===== Made-up catalogue: no real titles, artwork, accounts or add-on data ===== */
+const G_MOVIE = ['Action','Adventure','Animation','Comedy','Crime','Documentary','Drama','Family','Fantasy','History','Horror','Music','Mystery','Romance','Science Fiction','Thriller','War','Western','TV Movie'];
+const G_SHOW = ['Action & Adventure','Animation','Comedy','Crime','Documentary','Drama','Family','Kids','Mystery','News','Reality','Sci-Fi & Fantasy','Soap','Talk','War & Politics','Western'];
+const STUDIOS = ['A24','Marvel Studios','Pixar','Walt Disney Pictures','Warner Bros.','Universal Pictures','Paramount Pictures','DreamWorks Animation','Studio Ghibli','Lionsgate','Blumhouse'];
+const NETWORKS = ['HBO','Netflix','Apple TV+','BBC One','FX','AMC','Prime Video','Hulu'];
+const LANGS = ['English','French','Spanish','German','Italian','Japanese','Korean','Hindi','Portuguese'];
+const PLOTS = [
+  'A harbour pilot with one season left takes a stranger aboard and finds the town she grew up in was never quite what it seemed.',
+  'When an orchard keeper vanishes, the two sisters who inherit the land uncover letters that rewrite their family’s history.',
+  'A courier crossing a frozen border has twelve hours to deliver a package that three different governments want back.',
+  'A crew of salvage divers race a rival outfit to a wreck that was supposed to have sunk a hundred years ago.',
+  'A shy paper-maker and a runaway comet team up to light a city that forgot how to look up.',
+  'The staff of a crumbling seaside hotel stage the busiest weekend of the year to save it from a developer.',
+  'A lamplighter’s apprentice follows the last working lantern into a kingdom that only exists after dark.',
+  'A radio astronomer picks up a signal that answers back, and starts to wonder who else is listening.',
+  'A stand-up comic who froze on live television gets one last booking, in the town where it all went wrong.',
+  'After the sky turns grey for good, a convoy driver protects a seed vault that might restart the world.',
+  'Two old friends drive the length of the coast to scatter a letter instead of ashes, and argue the whole way.',
+  'A night-shift caretaker at an empty museum notices the exhibits are not where she left them.',
+  'A getaway mechanic who never asks questions is handed a car that someone desperately wants found.',
+  'A widowed rancher and a travelling surveyor stand between a valley and the railroad that wants it.',
+  'A summer romance gets a second chance twenty years later, at the same wedding, with the same terrible band.',
+  'The last ferry of the night leaves with eleven passengers and docks with ten.'
+];
+const FIRST = ['Mara','Theo','Iris','Jonah','Elena','Felix','Nadia','Oscar','Priya','Leon','Ada','Rafael','June','Silas','Noor','Hugo','Clara','Dev','Ines','Malik'];
+const LAST = ['Calder','Voss','Okafor','Lind','Moreau','Hale','Sato','Brandt','Quinn','Ferreira','Novak','Ashby','Reyes','Lowe','Varga','Kerr','Dahl','Mensah','Abbott','Strand'];
+// title, year, runtime, genres, hue
+const M = [
+ ['Harbor Lights',2025,'1h 58m','Drama|Romance',28],['The Glass Orchard',2024,'2h 04m','Mystery|Drama',95],['Northbound',2026,'2h 12m','Action|Thriller',205],
+ ['Saltwater Kings',2023,'2h 21m','Action|Adventure',188],['Paper Comets',2025,'1h 36m','Animation|Family|Comedy',265],['Low Tide Hotel',2024,'1h 44m','Comedy',38],
+ ['The Ninth Lantern',2026,'2h 33m','Fantasy|Adventure',45],['Static Bloom',2022,'1h 52m','Science Fiction|Drama',300],['Cold Open',2025,'1h 39m','Comedy|Drama',350],
+ ['Ashfall',2026,'2h 18m','Action|Science Fiction',15],['Under Quiet Stars',2021,'2h 07m','Drama',230],['The Lamplighter',2024,'1h 49m','Horror|Mystery',55],
+ ['Velvet Engine',2023,'1h 57m','Crime|Thriller|Action',330],['Copper Valley',2019,'2h 15m','Western|Drama',22],['Second Summer',2025,'1h 51m','Romance|Comedy',340],
+ ['The Last Ferry',2026,'1h 46m','Thriller|Mystery|Horror',200],['Moth House',2022,'1h 38m','Horror',80],['Signal Lost',2024,'2h 02m','Science Fiction|Thriller',175],
+ ['Kite Weather',2018,'1h 33m','Family|Comedy|Animation',150],['Iron Meridian',2020,'2h 41m','War|History|Action',35],['Night Market',2025,'1h 59m','Crime|Drama',310],
+ ['Hollow Pines',2023,'1h 42m','Horror|Thriller',130],['Orbit Nine',2026,'2h 26m','Science Fiction|Adventure|Action',215],['The Cartographer',2017,'2h 19m','History|Drama',40],
+ ['Brass Hearts',2024,'2h 01m','Music|Drama|Romance',20],['Red Lantern Road',2025,'2h 08m','Action|Crime',0],['Wild Harvest',2015,'1h 48m','Comedy|Drama',85],
+ ['The Ember Line',2022,'2h 29m','War|Action|History',18],['Blue Hour',2009,'1h 55m','Romance|Drama',220],['Glasswing',2024,'1h 41m','Fantasy|Animation|Family',280],
+ ['Deep Field',2023,'1h 32m','Documentary',240],['Fault Lines',2011,'2h 03m','Thriller|Mystery|Crime',190],['The Quiet Room',2026,'1h 37m','Horror|Thriller',260],
+ ['Sundown Rally',2025,'1h 54m','Action|Comedy',30],['Long Way Home',1998,'1h 58m','Adventure|Family|Drama',120],['Starling',2004,'2h 06m','Drama|Mystery|Science Fiction',290]
+];
+const SH = [
+ ['Tidewater','2023','3 Seasons','Drama|Mystery',200],['The Bureau of Small Things','2024','2 Seasons','Comedy',40],['Lighthouse Nine','2025','1 Season','Sci-Fi & Fantasy|Mystery',230],
+ ['Parallel Street','2022','4 Seasons','Drama|Crime',320],['Deadline County','2021','3 Seasons','Crime|Drama',15],['The Orchard Years','2019','6 Seasons','Drama|Family',95],
+ ['Coldwater Station','2024','2 Seasons','Crime|Mystery',205],['Hearth & Home','2018','5 Seasons','Reality|Family',30],['Neon District','2025','1 Season','Sci-Fi & Fantasy|Action & Adventure',300],
+ ['Ridgeline','2020','3 Seasons','Western|Drama',25],['The Long Table','2023','2 Seasons','Comedy|Drama',350],['Frontier Signal','2026','1 Season','Sci-Fi & Fantasy|Drama',180],
+ ['Fieldwork','2022','2 Seasons','Documentary',140],['Saint Clare','2017','4 Seasons','Drama|Soap',335],['Night Shift Diner','2024','3 Seasons','Comedy',20],['Overland','2025','1 Season','Action & Adventure|War & Politics',35]
+];
+const mk = (r, i, show) => ({
+  id: (show ? 's' : 'm') + i, show, t: r[0], y: +String(r[1]).slice(0, 4), yl: show ? r[1] + '–' : String(r[1]), rt: r[2], g: r[3].split('|'), hue: r[4], s: i % 3,
+  imdb: (6.2 + (i * 37 % 28) / 10).toFixed(1), tom: (61 + i * 17 % 38) + '%', lb: (2.8 + (i * 13 % 17) / 10).toFixed(1),
+  plot: PLOTS[(i * 5 + (show ? 3 : 0)) % PLOTS.length],
+  cast: [0,1,2,3,4].map(k => FIRST[(i * 3 + k * 7 + (show ? 5 : 0)) % 20] + ' ' + LAST[(i * 7 + k * 3) % 20]),
+  studio: show ? NETWORKS[i % NETWORKS.length] : STUDIOS[i % STUDIOS.length],
+  lang: i % 5 === 3 ? LANGS[1 + i % (LANGS.length - 1)] : 'English'
+});
+const FILMS = M.map((r, i) => mk(r, i, false));
+const SHOWS = SH.map((r, i) => mk(r, i, true));
+const pick = (arr, idx) => idx.map(i => arr[i % arr.length]);
+const LISTS = {
+  'Popular On Letterboxd': [['Popular This Week', [2,9,22,6,15,0,25,33,11,4,18,31,7,20,12,29,1,24,35,13]], ['Top 250', [10,28,1,35,23,13,31,19,7,0,24,11,32,2,27,20,3,14]]],
+  'Your Lists': [['Sunday Comfort', [14,4,26,28,18,33,0,24,5,29,34]], ['Rainy Night Thrillers', [15,12,17,31,21,32,2,11,16,9,13,25]]],
+  'Lists You Like': [['Best Of The Decade', [6,22,1,9,3,19,10,7,30,2,23,24,0,8,20]], ['Hidden Gems', [30,8,35,13,26,19,11,27,23]]]
+};
+
+/* ===== Small helpers ===== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const svg = (w, h, vb, body) => `<svg width="${w}" height="${h}" viewBox="${vb}" fill="currentColor">${body}</svg>`;
+const chevEnd = (s = 18) => svg(s, s, '0 0 24 24', '<path d="M9,5l7,7 -7,7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>');
+const chevBack = (s = 22) => svg(s, s, '0 0 24 24', '<path d="M15,5l-7,7 7,7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>');
+const chevDown = (s = 16) => svg(s, s, '0 0 24 24', '<path d="M5,9l7,7 7,-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>');
+const tick = (s = 22) => svg(s, s, '0 0 24 24', '<path d="M4.5,12.5l5,5 10,-11" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>');
+const IMDB = `<svg width="54" height="26" viewBox="0 0 27 13"><path fill="#fff" d="M2.5,0H24.5A2.5,2.5 0 0 1 27,2.5V10.5A2.5,2.5 0 0 1 24.5,13H2.5A2.5,2.5 0 0 1 0,10.5V2.5A2.5,2.5 0 0 1 2.5,0Z"/><path fill="#16130F" fill-rule="evenodd" d="M3,3H4.6V10H3ZM6,10V3H7.5L8.7,6.2L9.9,3H11.4V10H10V5.8L9.1,8.2H8.3L7.4,5.8V10ZM12.8,3H15.2C16.9,3 17.8,4.4 17.8,6.5C17.8,8.6 16.9,10 15.2,10H12.8ZM14.2,4.3V8.7H15C15.9,8.7 16.4,7.9 16.4,6.5C16.4,5.1 15.9,4.3 15,4.3ZM19.2,3H20.6V5C21,4.6 21.5,4.4 22,4.4C23.4,4.4 24.2,5.5 24.2,7.2C24.2,8.9 23.4,10 22,10C21.4,10 20.9,9.8 20.5,9.3L20.4,10H19.2ZM20.6,7.2C20.6,8.2 21,8.7 21.6,8.7C22.3,8.7 22.7,8.2 22.7,7.2C22.7,6.2 22.3,5.7 21.6,5.7C21,5.7 20.6,6.2 20.6,7.2Z"/></svg>`;
+const TOMATO = `<svg width="28" height="26" viewBox="0 0 14 13" fill="#fff"><path fill-rule="evenodd" d="M0.5,7.9a6.5,5.1 0 1 0 13,0a6.5,5.1 0 1 0 -13,0ZM7,6.2L4.2,5.6L5.4,5L4,4.2L6.2,4.4L7,3.6L7.8,4.4L10,4.2L8.6,5L9.8,5.6Z"/><path d="M6.4,0.4H7.6V5.2H6.4Z"/></svg>`;
+const LBX = `<svg width="76" height="26" viewBox="0 0 38 13" fill="#fff"><circle cx="6" cy="6.5" r="6"/><circle cx="19" cy="6.5" r="6" opacity=".72"/><circle cx="32" cy="6.5" r="6" opacity=".45"/></svg>`;
+const SEARCH_ICON = svg(32, 32, '0 0 24 24', '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5,15.5L20.5,20.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>');
+const GEAR_ICON = svg(34, 34, '0 0 24 24', '<path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/>');
+const MENU_ICON = svg(26, 26, '0 0 24 24', '<path d="M4,7H20M4,12H20M4,17H20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>');
+
+// Placeholder art: soft colour fields in the title's hue, no real artwork.
+function artBg(f) {
+  const h = f.hue;
+  if (f.s === 0) return `radial-gradient(circle at 50% 36%, hsla(${h + 20},70%,64%,.92) 0 17%, hsla(${h},60%,45%,.32) 18%, transparent 48%), linear-gradient(180deg, hsl(${h},34%,22%), hsl(${h + 30},44%,7%))`;
+  if (f.s === 1) return `linear-gradient(180deg, transparent 0 40%, hsla(${h + 180},28%,8%,.88) 78%), radial-gradient(90% 60% at 30% 56%, hsla(${h + 15},80%,70%,.55), transparent 70%), linear-gradient(160deg, hsl(${h},50%,42%), hsl(${h + 35},48%,16%))`;
+  return `linear-gradient(112deg, transparent 0 47%, hsla(${h + 40},60%,66%,.30) 47% 53%, transparent 53%), radial-gradient(120% 80% at 82% 0%, hsl(${h},48%,36%), hsl(${h + 20},40%,9%) 72%)`;
+}
+const posterArt = f => `<div class="art" style="background:${artBg(f)}"><div class="pt t${f.s}">${esc(f.t)}</div></div>`;
+const stillArt = (f, cls = '') => `<div class="art ${cls}" style="background:${artBg(f)}"><div class="st">${esc(f.t)}</div></div>`;
+let washFlip = false;
+function setWash(hue) {
+  const el = washFlip ? $('#washA') : $('#washB'), other = washFlip ? $('#washB') : $('#washA');
+  if (el.dataset.h === String(hue) && el.classList.contains('on')) return;
+  if (other.dataset.h === String(hue)) return;
+  el.dataset.h = hue;
+  el.style.background = `radial-gradient(60% 75% at 72% 26%, hsla(${hue},48%,30%,.95), transparent 72%), radial-gradient(55% 65% at 14% 78%, hsla(${hue + 28},40%,18%,.9), transparent 70%), #000`;
+  el.classList.add('on'); other.classList.remove('on'); washFlip = !washFlip;
+}
+let toastTimer = 0;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2600);
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ===== Home ===== */
+const TOP = [
+  { id: 'avatar', x: 96 }, { id: 'search', icon: SEARCH_ICON }, { id: 'movies', label: 'Movies' }, { id: 'shows', label: 'Shows' },
+  { id: 'mylists', label: 'My Lists' }, { id: 'letterboxd', label: 'Letterboxd' }, { id: 'settings', icon: GEAR_ICON }
+];
+const SHOWING = ['Trending', 'New Releases', 'Blockbusters', 'Most Watched', 'Top Rated'];
+const H = { tab: 'movies', zone: 'rows', top: 2, row: 0, rows: [], cols: {}, showing: {} };
+
+function ordered(items, o) {
+  const a = items.slice();
+  if (o === 1) a.sort((p, q) => q.y - p.y);
+  else if (o === 2) a.sort((p, q) => q.hue - p.hue);
+  else if (o === 3) a.push(...a.splice(0, 3));
+  else if (o === 4) a.sort((p, q) => q.imdb - p.imdb);
+  return a;
+}
+function tabRows(tab) {
+  if (tab === 'movies' || tab === 'shows') {
+    const src = tab === 'movies' ? FILMS : SHOWS;
+    const gs = tab === 'movies' ? ['Action', 'Comedy', 'Horror', 'Science Fiction', 'Drama', 'Thriller'] : ['Drama', 'Comedy', 'Crime', 'Sci-Fi & Fantasy'];
+    return gs.map(g => {
+      const key = tab + ':' + g, o = H.showing[key] || 0;
+      return { kind: 'media', key, genre: g, showing: o, items: ordered(src.filter(f => f.g.includes(g)), o) };
+    });
+  }
+  if (tab === 'mylists') return [
+    { kind: 'media', title: 'Watchlist · Movies', items: pick(FILMS, [3, 16, 7, 27, 34, 21, 5, 30, 14]) },
+    { kind: 'media', title: 'Watchlist · Shows', items: pick(SHOWS, [2, 8, 0, 11, 6, 14]) }
+  ];
+  return Object.entries(LISTS).map(([title, ls]) => ({ kind: 'lists', title, items: ls.map(([name, ids]) => ({ name, films: pick(FILMS, ids) })) }));
+}
+const rowHeight = (r, on) => on ? 813 : 620;
+function buildHome() {
+  H.rows = tabRows(H.tab);
+  const L = $('#layer');
+  const top = TOP.map((t, i) => {
+    let style = '', cls = 'tb';
+    if (t.id === 'avatar') cls += ' avatar';
+    else if (t.id === 'settings') { cls += ' ico'; style = 'left:1751px'; }
+    else if (t.icon) cls += ' ico';
+    else cls += ' tab';
+    return `<div class="${cls}" data-i="${i}" style="${style}">${t.id === 'avatar' ? 'D' : t.icon || t.label}</div>`;
+  }).join('');
+  const rows = H.rows.map((r, ri) => {
+    const title = r.kind === 'media' && r.genre ? `${esc(r.genre)}<span class="sw"> · ${SHOWING[r.showing]}</span>` : esc(r.title);
+    let cards = '';
+    if (r.kind === 'media') {
+      if (r.genre) cards += `<div class="card showing"><div class="k">SHOWING</div><div class="v">${SHOWING[r.showing]}</div><div class="menu">${MENU_ICON}</div></div>`;
+      cards += r.items.map(f => `<div class="card"><div class="clip">${posterArt(f)}<div class="art still" style="background:${artBg(f)}"><div class="st">${esc(f.t)}</div><div class="badge">${IMDB}${f.imdb}</div></div></div></div>`).join('');
+    } else {
+      cards += r.items.map(l => `<div class="lcard"><div class="mos">${l.films.slice(0, 4).map(f => `<div>${posterArt(f)}</div>`).join('')}</div><div class="name">${esc(l.name)}</div></div>`).join('');
+    }
+    return `<div class="row" data-r="${ri}"><div class="rtitle">${title}</div><div class="track">${cards}</div><div class="info"><div class="meta"></div><div class="plot"></div></div></div>`;
+  }).join('');
+  L.innerHTML = `<div id="topbar">${top}</div>${rows}`;
+  // Centre the middle of the top bar like the TV (search + tabs as one group).
+  const mids = [...L.querySelectorAll('#topbar .tb')].slice(1, 6);
+  let w = mids.reduce((s, el) => s + el.offsetWidth, 0) + 24 * (mids.length - 1), x = 960 - w / 2 + 20;
+  mids.forEach(el => { el.style.left = x + 'px'; x += el.offsetWidth + 24; });
+  H.row = clamp(H.row, 0, H.rows.length - 1);
+  updateHome();
+}
+const hasShowing = r => r.kind === 'media' && !!r.genre;
+function colOf(ri) {
+  const r = H.rows[ri], n = r.items.length + (hasShowing(r) ? 1 : 0);
+  const k = H.tab + ':' + ri;
+  if (H.cols[k] == null) H.cols[k] = hasShowing(r) ? 1 : 0;
+  return H.cols[k] = clamp(H.cols[k], 0, n - 1);
+}
+function updateHome() {
+  const L = $('#layer');
+  const bar = $('#topbar');
+  bar.classList.toggle('away', H.zone === 'top' && TOP[H.top].id !== H.tab);
+  bar.querySelectorAll('.tb').forEach((el, i) => {
+    el.classList.toggle('open', TOP[i].id === H.tab);
+    el.classList.toggle('focus', H.zone === 'top' && i === H.top);
+  });
+  let y = 140, rowTops = [];
+  H.rows.forEach((r, ri) => { rowTops.push(y); y += rowHeight(r, ri === H.row); });
+  const scroll = H.zone === 'top' ? 0 : rowTops[H.row] - 140;
+  L.style.transform = `translateY(${-scroll}px)`;
+  L.querySelectorAll('.row').forEach((el, ri) => {
+    const r = H.rows[ri], on = ri === H.row, col = colOf(ri), sh = hasShowing(r) ? 1 : 0;
+    el.style.transform = `translateY(${rowTops[ri]}px)`;
+    el.classList.toggle('on', on && H.zone === 'rows');
+    const lead = Math.max(0, col - 1); // the focused card stays in the second place (x 386) once it's past the first
+    el.querySelector('.track').style.transform = `translateX(${-320 * lead}px)`;
+    const cards = el.querySelectorAll('.card, .lcard');
+    cards.forEach((c, ci) => {
+      const f = on && H.zone === 'rows' && ci === col;
+      c.classList.toggle('focus', f);
+      if (c.classList.contains('card') && !c.classList.contains('showing')) c.classList.toggle('wide', on && ci === col);
+    });
+    const info = el.querySelector('.info');
+    const item = r.items[col - sh];
+    info.classList.toggle('show', !!item);
+    info.style.left = (66 + 320 * (col - lead)) + 'px';
+    if (on && item) {
+      if (r.kind === 'media') {
+        info.querySelector('.meta').textContent = [item.g[0], item.yl, item.rt].join('  •  ');
+        info.querySelector('.plot').textContent = item.plot;
+      } else {
+        info.querySelector('.meta').textContent = `${item.name}  •  ${item.films.length} Films`;
+        info.querySelector('.plot').textContent = item.films.slice(0, 4).map(f => f.t).join(', ') + ' and more';
+      }
+      setWash(r.kind === 'media' ? item.hue : item.films[0].hue);
+    }
+  });
+}
+function homeKey(k) {
+  if (H.zone === 'top') {
+    if (k === 'Left') H.top = Math.max(0, H.top - 1);
+    else if (k === 'Right') H.top = Math.min(TOP.length - 1, H.top + 1);
+    else if (k === 'Down') H.zone = 'rows';
+    else if (k === 'Back') { toast('Back from Home leaves ChadFlix on the TV.'); return; }
+    else if (k === 'OK') {
+      const id = TOP[H.top].id;
+      if (id === 'search') return openExplore({ mode: 'search' });
+      if (id === 'avatar') return toast('Profiles aren’t in this demo.');
+      if (id === 'settings') return toast('Settings aren’t in this demo.');
+      if (id !== H.tab) { H.tab = id; H.row = 0; buildHome(); }
+      H.zone = 'rows';
+    } else return;
+    return updateHome();
+  }
+  const r = H.rows[H.row], k2 = H.tab + ':' + H.row, n = r.items.length + (hasShowing(r) ? 1 : 0);
+  if (k === 'Left') H.cols[k2] = Math.max(0, colOf(H.row) - 1);
+  else if (k === 'Right') H.cols[k2] = Math.min(n - 1, colOf(H.row) + 1);
+  else if (k === 'Up') { if (H.row === 0) { H.zone = 'top'; H.top = TOP.findIndex(t => t.id === H.tab); } else H.row--; }
+  else if (k === 'Down') H.row = Math.min(H.rows.length - 1, H.row + 1);
+  else if (k === 'Back') {
+    if (colOf(H.row) > (hasShowing(r) ? 1 : 0)) H.cols[k2] = hasShowing(r) ? 1 : 0;
+    else if (H.row > 0) H.row = 0;
+    else { H.zone = 'top'; H.top = TOP.findIndex(t => t.id === H.tab); }
+  } else if (k === 'OK') {
+    const col = colOf(H.row);
+    if (hasShowing(r) && col === 0) return openShowing(r);
+    if (r.kind === 'lists') { const l = r.items[col]; return openExplore({ mode: 'list', name: l.name, films: l.films }); }
+    return toast('On the TV this opens the title’s page. It isn’t in this demo.');
+  } else return;
+  updateHome();
+}
+
+/* Showing menu */
+let POP = null;
+function openShowing(r) { POP = { r, i: r.showing }; renderPop(); }
+function renderPop() {
+  const p = $('#pop'); $('#dim').classList.toggle('on', !!POP);
+  if (!POP) { p.innerHTML = ''; return; }
+  p.innerHTML = `<div class="a pop"><h2>${esc(POP.r.genre)} · Showing</h2>${SHOWING.map((s, i) =>
+    `<div class="opt ${i === POP.r.showing ? 'set' : ''} ${i === POP.i ? 'focus' : ''}">${s}${i === 0 ? ' (Default)' : ''}${i === POP.r.showing ? tick(30) : ''}</div>`).join('')}</div>`;
+}
+function popKey(k) {
+  if (k === 'Up') POP.i = Math.max(0, POP.i - 1);
+  else if (k === 'Down') POP.i = Math.min(SHOWING.length - 1, POP.i + 1);
+  else if (k === 'Back') POP = null;
+  else if (k === 'OK') { H.showing[POP.r.key] = POP.i; POP = null; buildHome(); }
+  renderPop();
+}
+
+/* ===== Explore: Search and a Letterboxd list ===== */
+let X = null;
+const SORT_SEARCH = ['Popular', 'Top Rated', 'Newest', 'Oldest', 'Name'];
+const SORT_LIST = ['List Order', 'Rating', 'Newest', 'Oldest', 'Name'];
+function sortItems(a, s) {
+  a = a.slice();
+  if (s === 'Top Rated' || s === 'Rating') a.sort((p, q) => q.imdb - p.imdb);
+  else if (s === 'Newest') a.sort((p, q) => q.y - p.y);
+  else if (s === 'Oldest') a.sort((p, q) => p.y - q.y);
+  else if (s === 'Name') a.sort((p, q) => p.t.localeCompare(q.t));
+  return a;
+}
+const decade = y => y < 1980 ? 'Older' : Math.floor(y / 10) * 10 + 's';
+function results() {
+  if (X.mode === 'list') return sortItems(X.films, X.sort);
+  const q = X.q, src = q.movie ? FILMS : SHOWS;
+  return sortItems(src.filter(f => q.genres.every(g => f.g.includes(g)) && (!q.year || decade(f.y) === q.year)
+    && (!q.studio || f.studio === q.studio) && (!q.lang || f.lang === q.lang)), X.sort);
+}
+const filterCount = () => X.mode === 'search' ? (X.q.genres.length ? 1 : 0) + (X.q.year ? 1 : 0) + (X.q.studio ? 1 : 0) + (X.q.lang ? 1 : 0) : 0;
+function openExplore(o) {
+  X = Object.assign({ focus: 'grid', idx: 0, panel: null, sort: o.mode === 'list' ? 'List Order' : 'Popular', q: { movie: true, genres: [], year: null, studio: null, lang: null } }, o);
+  $('#home').classList.add('hidden'); $('#explore').classList.remove('hidden');
+  X.items = results();
+  renderExplore(true);
+}
+function closeExplore() {
+  X = null; $('#explore').classList.add('hidden'); $('#home').classList.remove('hidden'); updateHome();
+}
+function renderGrid() {
+  X.items = results();
+  X.idx = clamp(X.idx, 0, Math.max(0, X.items.length - 1));
+  X.heroId = null; // the hero follows the new results
+  $('#grid').innerHTML = X.items.length ? X.items.map((f, i) =>
+    `<div class="poster" style="left:${72 + (i % 9) * 199}px;top:${16 + Math.floor(i / 9) * 290}px"><div class="clip">${posterArt(f)}</div></div>`).join('')
+    : `<div class="noresults">No titles match these filters.</div>`;
+}
+function renderExplore(full) {
+  const E = $('#explore');
+  if (full) {
+    E.innerHTML = `<div id="hero"></div><div id="ctrl"></div><div id="pic"></div><div id="gridclip"><div id="grid"></div></div>`;
+    renderGrid();
+  }
+  const f = X.items[X.idx] || (X.mode === 'list' ? X.films[0] : null);
+  // Hero: the focused title (kept while the remote is on the buttons or the menu)
+  if (f && (X.focus === 'grid' || full || !X.heroId)) {
+    X.heroId = f.id;
+    const scores = (X.mode === 'list' ? [[LBX, f.lb]] : [[IMDB, f.imdb], [TOMATO, f.tom], [LBX, f.lb]]).map(([i, v]) => `<div class="score">${i}<span>${v}</span></div>`).join('');
+    $('#hero').innerHTML = `<div class="a band">${esc(f.t)}</div>
+      <div class="a facts"><span>${f.yl}  ·  ${f.rt}</span><span class="g">${f.g.slice(0, 2).join('  ·  ')}</span>${scores}</div>
+      <div class="a xplot">${esc(f.plot)}</div>` +
+      f.cast.map((c, i) => { const [a, b] = c.split(' '); return `<div class="a face" style="left:${72 + i * 112}px;background:hsl(${(f.hue + i * 47) % 360},18%,${26 + i * 3}%)">${a[0]}${b[0]}</div><div class="a who" style="left:${72 + i * 112}px"><div>${a}</div><div>${b}</div></div>`; }).join('');
+    $('#pic').innerHTML = `<div class="a picture">${stillArt(f)}</div>`;
+    setWash(f.hue);
+  }
+  if (!f) { $('#hero').innerHTML = ''; $('#pic').innerHTML = ''; }
+  // Buttons
+  const n = filterCount();
+  let ctrl = '';
+  if (X.mode === 'search') {
+    const cls = X.focus === 'filters' && !X.panel ? 'focus' : n ? 'chosen' : '';
+    ctrl += `<div class="a btn ${cls}" style="top:392px">${n ? `<span class="k">Filters</span><span class="dot">·</span><span class="v">${n}</span>` : `<span class="v">Filters</span>`}${chevEnd()}</div>`;
+  } else ctrl += `<div class="a count">${X.films.length} Films</div>`;
+  ctrl += `<div class="a btn ${X.focus === 'sort' && !X.panel ? 'focus' : ''}" style="top:468px"><span class="k">Sort</span><span class="v">${X.sort}</span>${chevDown()}</div>`;
+  $('#ctrl').innerHTML = ctrl;
+  // Grid focus + scroll (the hero stays put)
+  const r = Math.floor(X.idx / 9);
+  $('#grid').style.transform = `translateY(${-Math.max(0, r - 0) * 290}px)`;
+  $('#grid').querySelectorAll('.poster').forEach((p, i) => p.classList.toggle('focus', X.focus === 'grid' && i === X.idx));
+  renderPanel();
+}
+
+/* Filters / Sort menu, in the picture's place */
+function panelChoices() {
+  const P = X.panel, q = X.q;
+  if (P.kind === 'sort') return { title: 'Sort', cols: 2, list: X.mode === 'list' ? SORT_LIST : SORT_SEARCH, isSet: v => v === X.sort };
+  if (P.page === 'genre') return { title: 'Genre', cols: 3, list: ['All', ...(q.movie ? G_MOVIE : G_SHOW)], isSet: v => v === 'All' ? !q.genres.length : q.genres.includes(v) };
+  if (P.page === 'year') return { title: 'Year', cols: 3, list: ['All', '2020s', '2010s', '2000s', '1990s', '1980s', 'Older'], isSet: v => v === 'All' ? !q.year : q.year === v };
+  if (P.page === 'studio') return { title: q.movie ? 'Studio' : 'Network', cols: 2, list: ['All', ...(q.movie ? STUDIOS : NETWORKS)], isSet: v => v === 'All' ? !q.studio : q.studio === v };
+  return { title: 'Language', cols: 3, list: ['All', ...LANGS], isSet: v => v === 'All' ? !q.lang : q.lang === v };
+}
+const FROWS = () => [['genre', 'Genre', X.q.genres.join(' + ')], ['year', 'Year', X.q.year], ['people', 'Directors & Cast', null], ['studio', X.q.movie ? 'Studio' : 'Network', X.q.studio], ['lang', 'Language', X.q.lang]];
+function segItems() { return ['Movies', 'Shows'].concat(filterCount() ? ['Clear All Filters'] : []); }
+function renderPanel() {
+  const P = X.panel, pic = $('#pic');
+  pic.classList.toggle('hidden', !!P);
+  let el = $('#panel');
+  if (!P) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'panel'; el.className = 'a panel'; $('#explore').appendChild(el); }
+  if (P.kind === 'filters' && !P.page) {
+    const seg = segItems();
+    el.innerHTML = `<div class="phead"><div class="seg">${seg.slice(0, 2).map((s, i) =>
+      `<b class="${(i === 0) === X.q.movie ? 'on' : ''} ${P.z === 'seg' && P.i === i ? 'focus' : ''}">${s}</b>`).join('')}</div>
+      ${seg[2] ? `<div class="clear ${P.z === 'seg' && P.i === 2 ? 'focus' : ''}">Clear All Filters</div>` : ''}</div>` +
+      FROWS().map(([id, k, v], i) => `<div class="prow ${P.z === 'rows' && P.i === i ? 'focus' : ''}" style="top:${100 + i * 80}px"><span class="k">${k}</span><span class="v ${v ? 'set' : ''}">${esc(v || 'All')}</span>${chevEnd()}</div>`).join('');
+    return;
+  }
+  const C = panelChoices(), w = C.cols === 3 ? 270 : 411, gap = 12;
+  const row = P.z === 'choices' ? Math.floor(P.i / C.cols) : 0, off = Math.max(0, row - 5) * 60;
+  el.innerHTML = `<div class="pback ${P.z === 'back' ? 'focus' : ''}">${chevBack()}</div><div class="ptitle">${C.title}</div>
+    <div class="choices"><div class="in" style="transform:translateY(${-off}px)">${C.list.map((v, i) =>
+      `<div class="tile ${C.isSet(v) ? 'set' : ''} ${P.z === 'choices' && P.i === i ? 'focus' : ''}" style="left:${24 + (i % C.cols) * (w + gap)}px;top:${Math.floor(i / C.cols) * 60}px;width:${w}px"><span class="tk">${tick()}</span>${esc(v)}</div>`).join('')}</div></div>`;
+}
+function choose(v) {
+  const P = X.panel, q = X.q;
+  if (P.kind === 'sort') { X.sort = v; X.panel = null; X.focus = 'sort'; renderGrid(); X.idx = 0; return; }
+  if (P.page === 'genre') {
+    if (v === 'All') q.genres = []; else q.genres = q.genres.includes(v) ? q.genres.filter(g => g !== v) : q.genres.concat(v);
+    X.idx = 0; renderGrid(); return; // multi-select: stay on the page
+  }
+  const val = v === 'All' ? null : v;
+  if (P.page === 'year') q.year = val; else if (P.page === 'studio') q.studio = val; else q.lang = val;
+  P.z = 'rows'; P.i = { year: 1, studio: 3, lang: 4 }[P.page]; P.page = null;
+  X.idx = 0; renderGrid();
+}
+function panelKey(k) {
+  const P = X.panel;
+  if (P.kind === 'filters' && !P.page) {
+    const seg = segItems();
+    if (P.z === 'seg') {
+      if (k === 'Left') P.i = Math.max(0, P.i - 1);
+      else if (k === 'Right') P.i = Math.min(seg.length - 1, P.i + 1);
+      else if (k === 'Down') { P.z = 'rows'; P.i = 0; }
+      else if (k === 'OK') {
+        if (P.i === 2) { Object.assign(X.q, { genres: [], year: null, studio: null, lang: null }); P.i = X.q.movie ? 0 : 1; }
+        else if ((P.i === 0) !== X.q.movie) { X.q.movie = P.i === 0; X.q.genres = []; X.q.studio = null; }
+        X.idx = 0; renderGrid();
+      } else if (k === 'Back') { X.panel = null; X.focus = 'filters'; }
+    } else {
+      if (k === 'Up') { if (P.i === 0) { P.z = 'seg'; P.i = X.q.movie ? 0 : 1; } else P.i--; }
+      else if (k === 'Down') P.i = Math.min(4, P.i + 1);
+      else if (k === 'Back') { X.panel = null; X.focus = 'filters'; }
+      else if (k === 'OK') {
+        const id = FROWS()[P.i][0];
+        if (id === 'people') { toast('Directors & Cast opens Keyboard & Voice on the TV. It isn’t in this demo.'); return; }
+        P.page = id; const C = panelChoices(); const first = C.list.findIndex(v => v !== 'All' && C.isSet(v));
+        P.z = 'choices'; P.i = first < 0 ? 0 : first;
+      }
+    }
+    return renderExplore(false);
+  }
+  const C = panelChoices(), n = C.list.length;
+  if (P.z === 'back') {
+    if (k === 'Down') { P.z = 'choices'; P.i = 0; }
+    else if (k === 'OK' || k === 'Back') return panelBack();
+  } else {
+    const c = P.i % C.cols;
+    if (k === 'Left' && c > 0) P.i--;
+    else if (k === 'Right' && c < C.cols - 1 && P.i + 1 < n) P.i++;
+    else if (k === 'Up') { if (P.i < C.cols) P.z = 'back'; else P.i -= C.cols; }
+    else if (k === 'Down') { if (P.i + C.cols < n) P.i += C.cols; else if (Math.floor(P.i / C.cols) < Math.floor((n - 1) / C.cols)) P.i = n - 1; }
+    else if (k === 'OK') choose(C.list[P.i]);
+    else if (k === 'Back') return panelBack();
+  }
+  renderExplore(false);
+}
+function panelBack() {
+  const P = X.panel;
+  if (P.kind === 'sort') { X.panel = null; X.focus = 'sort'; }
+  else { P.z = 'rows'; P.i = { genre: 0, year: 1, studio: 3, lang: 4 }[P.page]; P.page = null; }
+  renderExplore(false);
+}
+function exploreKey(k) {
+  if (X.panel) return panelKey(k);
+  const n = X.items.length, search = X.mode === 'search';
+  if (X.focus === 'grid') {
+    const c = X.idx % 9;
+    if (k === 'Left' && c > 0) X.idx--;
+    else if (k === 'Right' && c < 8 && X.idx + 1 < n) X.idx++;
+    else if (k === 'Up') { if (X.idx < 9) X.focus = search ? 'filters' : 'sort'; else X.idx -= 9; }
+    else if (k === 'Down') { if (X.idx + 9 < n) X.idx += 9; else if (Math.floor(X.idx / 9) < Math.floor((n - 1) / 9)) X.idx = n - 1; }
+    else if (k === 'OK') return toast('On the TV this opens the title’s page. It isn’t in this demo.');
+    else if (k === 'Back') { if (X.idx >= 9) X.idx = X.idx % 9; else return closeExplore(); }
+    else return;
+  } else {
+    if (k === 'Up' && X.focus === 'sort' && search) X.focus = 'filters';
+    else if (k === 'Down') { if (X.focus === 'filters') X.focus = 'sort'; else if (n) X.focus = 'grid'; }
+    else if (k === 'Left' && X.focus === 'filters' || k === 'Back') return closeExplore();
+    else if (k === 'OK') {
+      if (X.focus === 'filters') X.panel = { kind: 'filters', page: null, z: 'rows', i: 0 };
+      else { X.panel = { kind: 'sort', z: 'choices', i: (X.mode === 'list' ? SORT_LIST : SORT_SEARCH).indexOf(X.sort) }; }
+    } else return;
+  }
+  renderExplore(false);
+}
+
+/* ===== Input: TV remote = arrows, Enter (OK), Backspace/Escape (Back) ===== */
+const KEYS = { ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'OK', NumpadEnter: 'OK', ' ': 'OK', Backspace: 'Back', Escape: 'Back', BrowserBack: 'Back' };
+const KEYCODES = { 461: 'Back', 4: 'Back', 23: 'OK' }; // webOS/Android TV browsers
+function press(k) {
+  if (POP) return popKey(k);
+  if (X) return exploreKey(k);
+  homeKey(k);
+}
+document.addEventListener('keydown', e => {
+  const k = KEYS[e.key] || KEYCODES[e.keyCode];
+  if (!k || e.altKey || e.ctrlKey || e.metaKey) return;
+  e.preventDefault(); press(k);
+});
+document.querySelectorAll('#bar button').forEach(b => b.addEventListener('click', () => press(KEYS[b.dataset.k])));
+
+function fit() {
+  const st = $('#stage'), w = st.clientWidth, h = st.clientHeight, s = Math.min(w / 1920, h / 1080);
+  $('#tv').style.transform = `translate(${(w - 1920 * s) / 2}px, ${(h - 1080 * s) / 2}px) scale(${s})`;
+}
+addEventListener('resize', fit); fit();
+function start() {
+  buildHome();
+  // Replay keys from the address, for screenshots: #keys=Down,Right,OK
+  const m = location.hash.match(/keys=([\w,]+)/);
+  if (m) { document.documentElement.classList.add('instant'); m[1].split(',').forEach(k => press(k)); }
+}
+(document.fonts && document.fonts.load ? document.fonts.load('500 26px Inter').catch(() => {}) : Promise.resolve()).then(start);
+</script>
+</body>
+</html>
