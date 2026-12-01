@@ -129,7 +129,7 @@ abstract class ExploreScreen : Screen() {
         filters.chevron.setImageResource(R.drawable.ic_chevron_end)
         filters.view.apply {
             gravity = Gravity.CENTER
-            setOnFocusChangeListener { _, _ -> stylePill(filters, chosen = filters.value.visibility == View.VISIBLE, edge = false) }
+            setOnFocusChangeListener { _, _ -> styleFilters() }
             setOnClickListener { filterMenu(lastOpened ?: Facet.GENRE) }
             setOnKeyListener { _, code, event ->
                 when (code) {
@@ -144,6 +144,18 @@ abstract class ExploreScreen : Screen() {
             visibility = View.GONE
         }
         heroButton = filters.view
+    }
+
+    private val wordTints by lazy { arrayOf(android.content.res.ColorStateList.valueOf(HomeStyle.WHITE), android.content.res.ColorStateList.valueOf(HomeStyle.BLACK)) }
+
+    /** [stylePill]'s states, except with no filters set: "Filters ›" in white, black while focused (not a grey name). */
+    private fun styleFilters() {
+        val chosen = filters.value.visibility == View.VISIBLE
+        stylePill(filters, chosen, edge = false)
+        if (chosen) return
+        val tint = wordTints[if (filters.view.isFocused) 1 else 0]
+        filters.key.setTextColor(tint)
+        filters.chevron.imageTintList = tint
     }
 
     /**
@@ -238,7 +250,7 @@ abstract class ExploreScreen : Screen() {
         val set = Facet.values().filter(::active)
         filters.value.text = set.size.toString() // Genre counts once however many genres; type and sort don't count
         filters.value.visibility = if (set.isEmpty()) View.GONE else View.VISIBLE
-        stylePill(filters, chosen = set.isNotEmpty(), edge = false)
+        styleFilters()
         summary.text = summaryLine(set.map(::value))
         summary.visibility = if (set.isEmpty()) View.GONE else View.VISIBLE
         fitSort(sortLabel())
@@ -246,15 +258,17 @@ abstract class ExploreScreen : Screen() {
 
     /**
      * The values set, in the menu's order, joined by " · " on one line as wide as the block; those that don't fit
-     * become "+N" (the first, if even it alone doesn't, ends in "…").
+     * become "+N" (if even the first alone doesn't fit, it ends in "…" and the "+N" stays whole).
      */
     private fun summaryLine(values: List<String>): String {
         val room = dp(LIST_BLOCK_W)
-        for (n in values.size downTo 1) {
+        for (n in values.size downTo 2) {
             val words = values.take(n).joinToString(" · ") + if (n < values.size) " · +${values.size - n}" else ""
-            if (n == 1 || summary.paint.measureText(words) <= room) return words
+            if (summary.paint.measureText(words) <= room) return words
         }
-        return ""
+        val first = values.firstOrNull() ?: return ""
+        val more = if (values.size > 1) " · +${values.size - 1}" else ""
+        return TextUtils.ellipsize(first, summary.paint, room - summary.paint.measureText(more), TextUtils.TruncateAt.END).toString() + more
     }
 
     /**
@@ -266,6 +280,7 @@ abstract class ExploreScreen : Screen() {
         count.text = when {
             total > MAX_TOTAL -> getString(if (movie) R.string.ex_films_more else R.string.ex_shows_more, MAX_TOTAL)
             total >= 0 || done -> plural(if (movie) R.plurals.ex_films else R.plurals.ex_shows, if (total >= 0) total else size)
+            size == 0 -> "" // still looking: never "0+ Films"
             else -> getString(if (movie) R.string.ex_films_more else R.string.ex_shows_more, size)
         }
     }
@@ -280,7 +295,7 @@ abstract class ExploreScreen : Screen() {
         main.postDelayed(delayed, 300)
     }
 
-    /** [f]'s list in the hero's place ([heroChoose]). */
+    /** [f]'s list as a page of the Filters menu ([heroChoose]). */
     private fun chooseNear(f: Facet, options: List<String>, checked: Int = -1, focus: Int = maxOf(checked, 0), name: String = title(f),
                            back: (() -> Unit)? = null, right: ((Int) -> (() -> Unit)?)? = null, extra: View? = null,
                            stay: Boolean = false, checkedRows: Set<Int> = emptySet(), shown: (List<TextView>) -> Unit = {},
@@ -376,7 +391,7 @@ abstract class ExploreScreen : Screen() {
         typeface = if (focused || selected) semiBold else medium
     }
 
-    /** The Year picker; [at]: the row the remote starts on, when Back comes out of one of its lists. */
+    /** The Year page; [at]: the row the remote starts on, when Back comes out of one of its lists. */
     private fun years(at: Int? = null) {
         val now = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
         val decades = (now/10*10 downTo 1970 step 10).toList()
@@ -529,7 +544,7 @@ abstract class ExploreScreen : Screen() {
                                     for (i in maxOf(0,bandIndex-2)*cols until minOf(catalogueCards.size,(bandIndex+3)*cols)) catalogueCards[i].load()
                                 }
                                 // The focused row to the top of the posters, every row the same step (rows are all one
-                                // height, so it's counted); the hero and the controls row stay where they are.
+                                // height, so it's counted); the hero stays where it is.
                                 if (!wall) band.post { if (card.hasFocus()) resultsScroll.scrollTo(0,(band.top - dp(RING_ROOM)).coerceAtLeast(0)) }
                                 else resultsScroll.scrollTo(0, bandIndex * gridStep)
                                 if (results.indexOfChild(band) >= results.childCount-2) more()
@@ -761,7 +776,7 @@ abstract class ExploreScreen : Screen() {
             }, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), -2, Gravity.BOTTOM).apply {
                 leftMargin = dp(LIST_BLOCK_X); bottomMargin = dp(SearchLayout.LIST_GRID_TOP - SORT_BOTTOM)
             })
-            addView(pickerHost, pictureRect())
+            if (::filters.isInitialized) addView(pickerHost, pictureRect()) // a list has no menu
         }
         infoPanel = heroFull
         return heroFull

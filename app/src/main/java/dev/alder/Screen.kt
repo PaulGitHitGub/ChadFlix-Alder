@@ -1556,7 +1556,7 @@ abstract class Screen : Activity() {
         const val CAPS = SMALL
         const val CODE = 36f
         val LEADING = mapOf(SERIF_HERO to 34f, SERIF_TITLE to 26f, SERIF_NAME to 20f, BODY to 20f, SMALL to 17f, CODE to 40f,
-            13.5f to 17f, 11.25f to 15.3f) // ChadFlix: Search's hero plot and cast names, the same ~1.36 leading as SMALL
+            13.5f to 17f) // ChadFlix: the hero's plot, the same ~1.36 leading as SMALL
 
         const val BASE = 0xFF0E0C0A.toInt()
         const val CARD_PLACEHOLDER = 0xFF28221E.toInt()
@@ -1589,7 +1589,7 @@ abstract class Screen : Activity() {
         const val PICKER_W = 220 // Sort's list, hanging under it
         const val EDGE = 33 // a list never comes nearer the screen's sides
         const val DROP = 6 // between a pill and its list
-        const val BAR_H = 28 // the filter bar's pills (Neon A's 54 px, Voice Search's height)
+        const val BAR_H = 28 // filter pills and Search's menu rows (Neon A's 54 px, Voice Search's height)
         const val BAR_GAP = 5
         const val LIST_BAND_H = 26 // 5A's band, and its Sort pill
         const val SORT_SP = 13f // 5A's band

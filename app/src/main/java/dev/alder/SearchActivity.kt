@@ -166,6 +166,8 @@ class SearchActivity : ExploreScreen() {
         keyboard.visibility = if (open) View.VISIBLE else View.GONE
         recentBox.visibility = if (open) View.VISIBLE else View.GONE
         lastKeyboardFocus = if (open) firstKey else keyboardButton
+        // Back to the top bar: there first, so the new arrangement settles with the bar shown (no flash out and in).
+        if (to != null && isInside(to, headerBar)) to.requestFocus()
         updateHeading()
         linkBarDown()
         // Closing the keys: back to Filters over the catalogue, else (typed words) Voice Search.
@@ -377,8 +379,8 @@ class SearchActivity : ExploreScreen() {
     /**
      * The top bar's Search tab, on this page one white capsule holding Keyboard | Voice (owner's placement B). Its
      * right edge stays where the magnifier's ended, so Movies, Shows and the rest don't move; [tabSlot] keeps the
-     * magnifier's room in the bar. Focus is a black pill inside it. Voice has the remote on arrival, Up from the
-     * controls row comes back to it, Right from Voice is the first page's name, Left from Keyboard the avatar.
+     * magnifier's room in the bar. Focus is a black pill inside it. Voice has the remote on arrival, Up from
+     * Filters comes back to it, Right from Voice is the first page's name, Left from Keyboard the avatar.
      * The capsule's views are invisible focus targets: [SearchPill], behind the names, draws the pills and Keyboard |
      * Voice, already at rest on the first frame (Home's pill has landed on the magnifier before Search opens).
      */
@@ -428,7 +430,7 @@ class SearchActivity : ExploreScreen() {
     }
 
     /**
-     * The catalogue's arrangement ([w]: the keys closed: hero, controls row, posters across the page) or the typing one
+     * The catalogue's arrangement ([w]: the keys closed: the hero, then posters across the page) or the typing one
      * (keys at the left, the heading and results right of them). A catalogue built for the other one is built again
      * for this one's width.
      */
@@ -700,7 +702,7 @@ class SearchActivity : ExploreScreen() {
     }
 
     /**
-     * The hero and the controls row show over the catalogue with the keys closed. While typing the heading names the
+     * The hero (with Filters and Sort) shows over the catalogue with the keys closed. While typing the heading names the
      * catalogue, so the remote doesn't stop on it.
      */
     private fun updateHeading() {
@@ -912,7 +914,7 @@ class SearchActivity : ExploreScreen() {
             val focus = currentFocus
             // Back while listening cancels it and keeps the page.
             if (event.keyCode == KeyEvent.KEYCODE_BACK && listening) { cancelVoice(); return true }
-            // Marquee: Back in a picker in the hero's place steps back out of it.
+            // Back in the Filters menu steps back a page, or closes it.
             if (event.keyCode == KeyEvent.KEYCODE_BACK && backFromPicker()) return true
             if (event.keyCode == KeyEvent.KEYCODE_BACK && keyboard.visibility == View.VISIBLE) {
                 when {
@@ -930,7 +932,7 @@ class SearchActivity : ExploreScreen() {
                 return true
             }
             // ChadFlix (owner's rule): Back goes to the previous page, never just up to Voice. From posters a filter narrowed,
-            // that's the menu it came from (the director pop-up, a picker); otherwise Back leaves Search for Home.
+            // that's the Filters menu, on the filter last used; otherwise Back leaves Search for Home.
             if (event.keyCode == KeyEvent.KEYCODE_BACK && resultsScroll.hasFocus() && reopenLastFilter()) return true
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focus in rightEdgeKeys && lookupMode == null && input.text.isNotBlank()) {
                 // Still loading (nothing to land on): stay put rather than let Android's search jump to the gear.
@@ -1153,6 +1155,7 @@ class SearchActivity : ExploreScreen() {
 
     override fun onDestroy() {
         if (::topPill.isInitialized) topPill.stop() // nothing animates on after the page has gone
+        arrivalAnim.cancel()
         clearGrid()
         main.removeCallbacks(typed)
         main.removeCallbacks(restoreHeader)
