@@ -657,6 +657,7 @@
     <string name="ex_find_person">Search People</string>
     <string name="ex_unavailable">This Title Is Unavailable</string>
     <string name="ex_clear_filters">Clear All Filters</string>
+    <string name="ex_filters">Filters</string>
     <string name="like_add">Favorite</string>
     <string name="like_remove">Remove From Favorites</string>
     <string name="watchlist_add">Add To Watchlist</string>

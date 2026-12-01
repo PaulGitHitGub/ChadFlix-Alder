@@ -6,15 +6,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -31,33 +27,6 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
-
-/**
- * A title's art, sharp, fading out into the glass on its left (under the text) and towards the bottom, from
- * [bottomFrom] to [bottomTo] of its height. A mask on the picture itself, not a colour painted over it, so there's no
- * box where the fade meets the blurred scene behind.
- */
-class FadedArt(context: Context, private val bottomFrom: Float = 0.45f, private val bottomTo: Float = 1f) : ImageView(context) {
-    private val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
-    private var left: Shader? = null
-    private var bottom: Shader? = null
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        // Under the text (the left 60%) only a hint of the picture stays, so bright art can't fight the words.
-        left = LinearGradient(0f, 0f, w * 0.85f, 0f, intArrayOf(0x18000000, 0x38000000, 0xB3000000.toInt(), Color.BLACK), floatArrayOf(0f, 0.45f, 0.8f, 1f), Shader.TileMode.CLAMP)
-        bottom = LinearGradient(0f, h * bottomFrom, 0f, h * bottomTo, intArrayOf(Color.BLACK, 0x59000000, 0), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val layer = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
-        super.onDraw(canvas)
-        for (s in listOf(left, bottom)) {
-            mask.shader = s
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), mask)
-        }
-        canvas.restoreToCount(layer)
-    }
-}
 
 /**
  * A person's picture in a circle (cast faces, Directors & Cast). TMDb's profile pictures are 2:3 portraits with the
@@ -673,11 +642,11 @@ abstract class Screen : Activity() {
         keys.forEach { it.maxWidth = nameCap }
     }
 
-    /** Where a list hangs under [v] (dp from the left and top): its start on [v]'s, or its end with [alignEnd]. */
-    protected fun under(v: View, widthDp: Int, alignEnd: Boolean = false): Pair<Int, Int> {
+    /** Where a list hangs under [v] (dp from the left and top): its start on [v]'s. */
+    protected fun under(v: View, widthDp: Int): Pair<Int, Int> {
         val at = IntArray(2).also(v::getLocationOnScreen)
         val density = resources.displayMetrics.density
-        val start = (if (alignEnd) (at[0] + v.width) / density - widthDp else at[0] / density).toInt()
+        val start = (at[0] / density).toInt()
         return start.coerceIn(EDGE, (resources.displayMetrics.widthPixels / density).toInt() - EDGE - widthDp) to
             ((at[1] + v.height) / density).toInt() + DROP
     }
@@ -699,8 +668,8 @@ abstract class Screen : Activity() {
         setOnFocusChangeListener { _, has -> style(has) }
     }
 
-    /** 5A's "Sort List Order ⌄", styled by [stylePill] with no edge. */
-    protected fun sortPill() = filterPill(getString(R.string.list_sort), SORT_SP, padDp = 13, gapDp = 5, scale = BAND_TEXT_SCALE)
+    /** 5A's "Sort List Order ⌄" (or Search's "Filters ›"), styled by [stylePill] with no edge. */
+    protected fun sortPill(name: String = getString(R.string.list_sort)) = filterPill(name, SORT_SP, padDp = 13, gapDp = SORT_GAP, scale = BAND_TEXT_SCALE)
 
     /** Solid smoked glass over posters; focus lights the face without an outline. */
     protected fun listChipBackground(focused: Boolean) = GradientDrawable().apply {
@@ -1089,7 +1058,12 @@ abstract class Screen : Activity() {
         }
     }
 
-    protected fun isInside(v: View, parent: View): Boolean = generateSequence(v) { it.parent as? View }.any { it === parent }
+    /** Walks up from [v] without allocating: Search asks on every move of the remote. */
+    protected fun isInside(v: View, parent: View): Boolean {
+        var at: View? = v
+        while (at != null) { if (at === parent) return true; at = at.parent as? View }
+        return false
+    }
 
     /**
      * A short list to pick from (a menu, a genre, a yes or no), on glass with tungsten focus, in
@@ -1582,7 +1556,7 @@ abstract class Screen : Activity() {
         const val CAPS = SMALL
         const val CODE = 36f
         val LEADING = mapOf(SERIF_HERO to 34f, SERIF_TITLE to 26f, SERIF_NAME to 20f, BODY to 20f, SMALL to 17f, CODE to 40f,
-            13.5f to 17f, 11.25f to 15.3f) // ChadFlix: Search's hero plot and cast names, the same ~1.36 leading as SMALL
+            13.5f to 17f) // ChadFlix: the hero's plot, the same ~1.36 leading as SMALL
 
         const val BASE = 0xFF0E0C0A.toInt()
         const val CARD_PLACEHOLDER = 0xFF28221E.toInt()
@@ -1615,10 +1589,11 @@ abstract class Screen : Activity() {
         const val PICKER_W = 220 // Sort's list, hanging under it
         const val EDGE = 33 // a list never comes nearer the screen's sides
         const val DROP = 6 // between a pill and its list
-        const val BAR_H = 28 // the filter bar's pills (Neon A's 54 px, Voice Search's height)
+        const val BAR_H = 28 // filter pills and Search's menu rows (Neon A's 54 px, Voice Search's height)
         const val BAR_GAP = 5
         const val LIST_BAND_H = 26 // 5A's band, and its Sort pill
         const val SORT_SP = 13f // 5A's band
+        const val SORT_GAP = 5 // in [sortPill], between "Sort", its value and the chevron
         const val BAND_TEXT_SCALE = 0.96f // Inter’s measured 1080p band against 5A
         const val PROGRESS_TRACK = 0x9938322C.toInt() // visible over both light and dark poster art without a scrim
         const val FOCUS_BACK_MS = 1_000L // a window opening this soon after a list closed was the pick's own ([focusLeaving])

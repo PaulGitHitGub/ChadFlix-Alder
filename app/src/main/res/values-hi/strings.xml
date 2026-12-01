@@ -623,6 +623,7 @@
     <string name="ex_find_person">लोग खोजें</string>
     <string name="ex_unavailable">यह शीर्षक उपलब्ध नहीं है</string>
     <string name="ex_clear_filters">सभी फ़िल्टर हटाएँ</string>
+    <string name="ex_filters">फ़िल्टर</string>
     <string name="showing_most_watched">सर्वाधिक देखे गए</string>
     <string name="showing_blockbusters">ब्लॉकबस्टर</string>
     <string name="like_add">पसंदीदा</string>

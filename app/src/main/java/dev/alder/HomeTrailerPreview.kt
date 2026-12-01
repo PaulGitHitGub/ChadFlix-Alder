@@ -106,8 +106,16 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     private var firstFrameShown = false
     private var triedFocus = false
 
-    private fun fullyVisible(card: View) = card.width > 0 && card.height > 0 && card.getGlobalVisibleRect(visible) &&
-        visible.width() == card.width && visible.height() == card.height
+    private fun fullyVisible(card: View): Boolean {
+        if (card.width <= 0 || card.height <= 0 || !card.getGlobalVisibleRect(visible)) return false
+        // A list page's hero is drawn smaller than it is laid out at a bigger Text and Poster Size: its card shows that much smaller.
+        var drawn = 1f
+        var v = card.parent as? View
+        while (v != null) { drawn *= v.scaleX; v = v.parent as? View }
+        if (drawn == 1f) return visible.width() == card.width && visible.height() == card.height
+        // The visible rect is rounded outward at both edges: up to 2 px over.
+        return Math.abs(visible.width() - card.width * drawn) < 2f && Math.abs(visible.height() - card.height * drawn) < 2f
+    }
 
     fun watch(card: MediaCardView, id: String, isMovie: Boolean, remainingDwell: Long, motionSettled: () -> Boolean, still: () -> Boolean,
               metadataSettled: () -> Boolean, addonUrl: () -> String?) {

@@ -626,6 +626,7 @@
     <string name="ex_find_person">Cerca Persone</string>
     <string name="ex_unavailable">Titolo Non Disponibile</string>
     <string name="ex_clear_filters">Cancella Tutti I Filtri</string>
+    <string name="ex_filters">Filtri</string>
     <string name="showing_most_watched">Più Visti</string>
     <string name="showing_blockbusters">Campioni di Incassi</string>
     <string name="like_add">Preferito</string>

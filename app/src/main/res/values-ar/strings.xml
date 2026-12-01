@@ -651,6 +651,7 @@
     <string name="ex_find_person">ابحث عن شخص</string>
     <string name="ex_unavailable">هذا العنوان غير متاح</string>
     <string name="ex_clear_filters">مسح جميع الفلاتر</string>
+    <string name="ex_filters">الفلاتر</string>
     <string name="showing_most_watched">الأكثر مشاهدة</string>
     <string name="showing_blockbusters">الأعلى إيرادًا</string>
     <string name="like_add">مفضّل</string>

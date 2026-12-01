@@ -623,6 +623,7 @@
     <string name="ex_find_person">Personen Suchen</string>
     <string name="ex_unavailable">Titel Nicht Verfügbar</string>
     <string name="ex_clear_filters">Alle Filter Löschen</string>
+    <string name="ex_filters">Filter</string>
     <string name="showing_most_watched">Meistgesehen</string>
     <string name="showing_blockbusters">Blockbuster</string>
     <string name="like_add">Favorit</string>
