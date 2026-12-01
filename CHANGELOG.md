@@ -21,16 +21,9 @@ each entry that does not follow these rules. Then rename that heading to the ver
 
 ### New
 <!-- Spotlight -->
-- **A New Letterboxd List Page.** The band names the film you're on, with up to five lines of plot, its cast and **Sort**. Cut-short plots come whole from TMDb.
+- **Letterboxd Lists Show The Film You're On.** A list page shows the focused film's title, up to five lines of plot, its cast and **Sort**. Cut-short plots come whole from TMDb.
 <!-- Spotlight -->
-- **Search Looks Like Your Lists.** **Search** uses the same page. All filters sit behind one **Filters** button, with **Sort** under the cast. Trailers now find the right film.
-
-### Easier to use
-- **Genre In Two Columns.** In **Search**, **Shows** lists **Genre** in two even columns.
-- **List Titles Stay Still.** A long list title ends in "…" instead of scrolling.
-
-### Fixes
-- **Small Fixes For Search:** the remote no longer slips off the edge of the **Filters** menu. **Up** reaches **Match**, **Down** from **Match** goes to **All**, and **Back** works from any filter.
+- **Search Looks Like Your Lists.** **Search** uses the same page, with trailers playing in the picture as on **Home**. All filters sit behind one **Filters** button, with **Sort** under it.
 
 ## 1.4-chadflix.5
 
