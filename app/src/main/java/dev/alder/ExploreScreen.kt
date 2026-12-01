@@ -675,7 +675,7 @@ abstract class ExploreScreen : Screen() {
      * A list's screen (design 5A) passes its [band] (the film's title along the top), [picture] (the film's backdrop at
      * the top right, where its trailer plays), and its [count] over its [sort] pill, beside the cast, shown
      * even while the film's words are hidden: the left column moves up under the band with no title or logo (the
-     * poster in focus names the film), the rating ends the facts line, the plot has up to five lines and the cast goes
+     * band shows the film's title), the rating ends the facts line, the plot has up to five lines and the cast goes
      * under it; Search's faded art isn't used.
      */
     protected fun buildHero(band: View? = null, picture: View? = null, sort: View? = null, count: TextView? = null): View {
@@ -704,7 +704,7 @@ abstract class ExploreScreen : Screen() {
         }
         infoFaces = castFaces(list)
         infoBody = column(Gravity.START).apply {
-            if (!list) addView(FrameLayout(this@ExploreScreen).apply { // a list's poster in focus already names the film
+            if (!list) addView(FrameLayout(this@ExploreScreen).apply { // a list's band shows the film's title
                 addView(infoName, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START))
                 addView(infoLogo, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
             }, LinearLayout.LayoutParams(textW, dp(HERO_TITLE_H)))
@@ -1225,8 +1225,8 @@ abstract class ExploreScreen : Screen() {
         const val BLACK_FADE = 0xFF000000.toInt() // the pop-up's own black, under its arrows
         const val PLACEHOLDER = 0x14FFFFFF
         const val OVERVIEW = 0xFFD4CFC7.toInt()
-        // A Letterboxd list's hero (design 5A, 1080p px ÷ 2): the band at 30 px, then (no title or logo: the poster in
-        // focus names the film) the facts at 106, up to five 41 px plot lines at 154, then 88 px faces at 380, 112 px
+        // A Letterboxd list's hero (design 5A, 1080p px ÷ 2): the band (the film's title) at 30 px, then (no title or
+        // logo under it) the facts at 106, up to five 41 px plot lines at 154, then 88 px faces at 380, 112 px
         // apart, their names under them.
         const val LIST_BAND_TOP = 15
         const val LIST_BODY_TOP = 49
