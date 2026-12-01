@@ -627,6 +627,13 @@
     <string name="ex_unavailable">Titolo Non Disponibile</string>
     <string name="ex_clear_filters">Cancella Tutti I Filtri</string>
     <string name="ex_filters">Filtri</string>
+    <string name="ex_open">Apri</string>
+    <string name="ex_close">Chiudi</string>
+    <string name="ex_toggle">Attiva O Disattiva</string>
+    <string name="ex_select">Scegli</string>
+    <string name="ex_active">Attivi: %1$d</string>
+    <string name="ex_selected">Scelti (%1$d): %2$s</string>
+    <string name="ex_keyboard_voice">Tastiera e Voce</string>
     <string name="showing_most_watched">Più Visti</string>
     <string name="showing_blockbusters">Campioni di Incassi</string>
     <string name="like_add">Preferito</string>

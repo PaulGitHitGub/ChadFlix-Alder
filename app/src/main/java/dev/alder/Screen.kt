@@ -651,7 +651,7 @@ abstract class Screen : Activity() {
             ((at[1] + v.height) / density).toInt() + DROP
     }
 
-    /** Search's Clear All Filters: an outlined pill, white while focused. */
+    /** All Activity's Clear All Filters: an outlined pill, white while focused. */
     protected fun clearFiltersPill() = text(R.string.ex_clear_filters, SMALL, color = TEXT).apply {
         id = View.generateViewId()
         gravity = Gravity.CENTER
@@ -1589,7 +1589,7 @@ abstract class Screen : Activity() {
         const val PICKER_W = 220 // Sort's list, hanging under it
         const val EDGE = 33 // a list never comes nearer the screen's sides
         const val DROP = 6 // between a pill and its list
-        const val BAR_H = 28 // filter pills and Search's menu rows (Neon A's 54 px, Voice Search's height)
+        const val BAR_H = 28 // filter pills (Neon A's 54 px, Voice Search's height)
         const val BAR_GAP = 5
         const val LIST_BAND_H = 26 // 5A's band, and its Sort pill
         const val SORT_SP = 13f // 5A's band

@@ -157,7 +157,7 @@ class SearchActivity : ExploreScreen() {
         main.removeCallbacks(typed)
         toggleKeys(facet != null)
         search(false)
-        // A person picked, or Back: the menu again, on Directors & Cast.
+        // A person picked, or Back: the Filters pop-up again, on Directors & Cast.
         if (fromPeople && facet == null && wide) filterMenu(Facet.PEOPLE)
     }
 
@@ -373,6 +373,7 @@ class SearchActivity : ExploreScreen() {
         hero = listHero(root, heading, sortUp = filters.view) { pickQuerySort() }
         root.addView(resultsColumn, FrameLayout.LayoutParams(resultsW, -1).apply { leftMargin = dp(RESULTS_X); topMargin = dp(SearchLayout.ROW_TOP) })
         root.addView(peopleSide, FrameLayout.LayoutParams(dp(KEYS_W), -2).apply { leftMargin = dp(PANEL_LEFT); topMargin = dp(PANEL_TOP) })
+        addMenu(root) // the Filters pop-up, over all of it
     }
 
     /**
@@ -913,7 +914,7 @@ class SearchActivity : ExploreScreen() {
             val focus = currentFocus
             // Back while listening cancels it and keeps the page.
             if (event.keyCode == KeyEvent.KEYCODE_BACK && listening) { cancelVoice(); return true }
-            // Back in the Filters menu steps back a page, or closes it.
+            // Back in the Filters pop-up steps back a page, or closes it.
             if (event.keyCode == KeyEvent.KEYCODE_BACK && backFromPicker()) return true
             if (event.keyCode == KeyEvent.KEYCODE_BACK && keyboard.visibility == View.VISIBLE) {
                 when {
@@ -931,7 +932,7 @@ class SearchActivity : ExploreScreen() {
                 return true
             }
             // ChadFlix (owner's rule): Back goes to the previous page, never just up to Voice. From posters a filter narrowed,
-            // that's the Filters menu, on the filter last used; otherwise Back leaves Search for Home.
+            // that's the Filters pop-up, on the filter last used; otherwise Back leaves Search for Home.
             if (event.keyCode == KeyEvent.KEYCODE_BACK && resultsScroll.hasFocus() && reopenLastFilter()) return true
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focus in rightEdgeKeys && lookupMode == null && input.text.isNotBlank()) {
                 // Still loading (nothing to land on): stay put rather than let Android's search jump to the gear.

@@ -652,6 +652,13 @@
     <string name="ex_unavailable">هذا العنوان غير متاح</string>
     <string name="ex_clear_filters">مسح جميع الفلاتر</string>
     <string name="ex_filters">الفلاتر</string>
+    <string name="ex_open">فتح</string>
+    <string name="ex_close">إغلاق</string>
+    <string name="ex_toggle">تبديل</string>
+    <string name="ex_select">اختيار</string>
+    <string name="ex_active">النشطة: %1$d</string>
+    <string name="ex_selected">المحدد (%1$d): %2$s</string>
+    <string name="ex_keyboard_voice">لوحة المفاتيح والصوت</string>
     <string name="showing_most_watched">الأكثر مشاهدة</string>
     <string name="showing_blockbusters">الأعلى إيرادًا</string>
     <string name="like_add">مفضّل</string>
