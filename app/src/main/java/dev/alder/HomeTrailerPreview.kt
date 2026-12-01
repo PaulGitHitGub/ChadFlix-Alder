@@ -105,7 +105,6 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     private var awaitingStart = false
     private var firstFrameShown = false
     private var triedFocus = false
-    private var quiet = false
 
     private fun fullyVisible(card: View): Boolean {
         if (card.width <= 0 || card.height <= 0 || !card.getGlobalVisibleRect(visible)) return false
@@ -238,20 +237,9 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         startSound()
     }
 
-    /**
-     * While [on] (Search's Filters pop-up over the picture), a trailer plays on without its sound and lets the audio
-     * focus go; off, the sound it had comes back.
-     */
-    fun quiet(on: Boolean) {
-        if (quiet == on) return
-        quiet = on
-        if (!on) startSound()
-        else if (focusRequest != null) { silence(); triedFocus = false }
-    }
-
     private fun startSound() {
         val p = player ?: return
-        if (quiet || !firstFrameShown || triedFocus || !p.currentTracks.isTypeSelected(C.TRACK_TYPE_AUDIO)) return
+        if (!firstFrameShown || triedFocus || !p.currentTracks.isTypeSelected(C.TRACK_TYPE_AUDIO)) return
         triedFocus = true
         lateinit var request: AudioFocusRequestCompat
         request = AudioFocusRequestCompat.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)

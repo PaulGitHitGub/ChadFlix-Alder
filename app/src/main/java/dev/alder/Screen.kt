@@ -521,7 +521,7 @@ abstract class Screen : Activity() {
      * rows slide over the title. Rows give their cards room to grow with their own padding.
      */
     protected fun View.grow(on: Boolean, by: Float = CARD_GROW): android.view.ViewPropertyAnimator {
-        var p = if (on) parent as? android.view.ViewGroup else null // a plain walk: nothing made per focus change
+        var p = if (on) parent as? android.view.ViewGroup else null // a plain loop over the parents, no sequence
         while (p != null && p !is android.widget.ScrollView && p !is android.widget.HorizontalScrollView && p !is android.widget.AbsListView) {
             p.clipChildren = false; p.clipToPadding = false
             p = p.parent as? android.view.ViewGroup

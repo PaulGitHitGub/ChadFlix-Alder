@@ -11,6 +11,7 @@ import android.view.FocusFinder
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.*
 import java.util.Locale
 import org.json.JSONArray
@@ -1375,7 +1376,7 @@ abstract class ExploreScreen : Screen() {
         }
         menuLayer = object : FrameLayout(this) {
             // The buttons and the posters behind it can't take focus: the search is this layer's alone. (The window's
-            // would weigh the posters behind by where this layer is laid out, not where it's drawn, and pick them.)
+            // search also weighs the posters behind, and can pick them.)
             override fun focusSearch(focused: View?, direction: Int): View? =
                 FocusFinder.getInstance().findNextFocus(this, focused, direction) ?: focused
             override fun hasOverlappingRendering() = false // it fades in without a layer as big as the screen
@@ -1402,7 +1403,6 @@ abstract class ExploreScreen : Screen() {
         pickerBack = back
         if (!menuOpen) {
             menuOpen = true
-            preview?.quiet(true) // a trailer playing behind it goes on without its sound
             menuLayer.visibility = View.VISIBLE
             menuLayer.alpha = 0f
             menuLayer.enter().alpha(1f).start()
@@ -1436,7 +1436,7 @@ abstract class ExploreScreen : Screen() {
                 background = face(HomeStyle.AVATAR, HomeStyle.TRACK, dp(10).toFloat())
                 setTextColor(tint(HomeStyle.PLOT, HomeStyle.WHITE, ticked = TUNGSTEN))
                 // A row whose Right opens a list (a decade) has a chevron at its end.
-                setCompoundDrawablesRelative(tickBox(), null, if (columnCount == 1 && right?.invoke(i) != null)
+                setCompoundDrawablesRelative(tickBox(), null, if (right?.invoke(i) != null)
                     getDrawable(R.drawable.ic_chevron_end)?.mutate()?.apply { setTintList(chevron); setBounds(0, 0, dp(14), dp(14)) } else null, null)
                 compoundDrawablePadding = dp(10)
                 isSelected = i == checked || i in checkedRows
@@ -1485,6 +1485,10 @@ abstract class ExploreScreen : Screen() {
             isVerticalScrollBarEnabled = false
             isVerticalFadingEdgeEnabled = true
             setFadingEdgeLength(dp(24))
+            // Cut to its own bounds: without padding a ScrollView doesn't clip itself, and the column it sits in
+            // doesn't either (rings around the header's pills), so rows past the seventh would run over the foot.
+            outlineProvider = ViewOutlineProvider.BOUNDS
+            clipToOutline = true
             addView(grid)
         }
         val shownRows = minOf(rows, OPTION_ROWS)
@@ -1492,9 +1496,7 @@ abstract class ExploreScreen : Screen() {
             setPadding(dp(POP_PAD), dp(20), dp(POP_PAD), dp(19))
             clipToPadding = false // the list reaches OPTION_ROOM into the sides, its edge tiles' rings further
             addView(popHeader(title, back = true, after = null, end = extra), LinearLayout.LayoutParams(-1, dp(POP_HEAD_H)))
-            // In a frame that clips it: a ScrollView without padding is cut to its height only by its parent, and this
-            // column doesn't cut (rings around the header's pills), so rows past the seventh would run over the foot.
-            addView(FrameLayout(this@ExploreScreen).apply { addView(body) }, LinearLayout.LayoutParams(-1, dp(shownRows * OPTION_H + (shownRows - 1) * OPTION_GAP + 2 * OPTION_ROOM)).apply {
+            addView(body, LinearLayout.LayoutParams(-1, dp(shownRows * OPTION_H + (shownRows - 1) * OPTION_GAP + 2 * OPTION_ROOM)).apply {
                 topMargin = dp(15 - OPTION_ROOM); bottomMargin = dp(15 - OPTION_ROOM); marginStart = -dp(OPTION_ROOM); marginEnd = -dp(OPTION_ROOM)
             })
             // Back's word says where it goes: the first page, or (a list inside Year's) Year.
@@ -1508,7 +1510,6 @@ abstract class ExploreScreen : Screen() {
     protected fun closeMenu(focusButton: Boolean) {
         if (!menuOpen) return
         menuOpen = false
-        preview?.quiet(false)
         pickerBack = null
         peopleToken++
         if (focusButton) filters.view.requestFocus()
