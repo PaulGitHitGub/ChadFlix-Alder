@@ -43,7 +43,6 @@ abstract class ExploreScreen : Screen() {
     /** The grid's [page], off the main thread: TMDb's discover here; a list's own films on a Letterboxd list. */
     internal open fun page(q: ExploreQuery, page: Int) = ExploreCatalogue.page(q, page)
     private var listLayout = false
-    private val titleH get() = if (listLayout) LIST_TITLE_H else HERO_TITLE_H
     private var query = ExploreQuery()
     protected lateinit var peopleButton: View
     private lateinit var filterBar: View
@@ -672,23 +671,24 @@ abstract class ExploreScreen : Screen() {
      *
      * A list's screen (design 5A) passes its [band] (the list's name, along the top), [picture] (the film's backdrop at
      * the top right, where its trailer plays), and its [count] over its [sort] pill, beside the cast, shown
-     * even while the film's words are hidden: the left column moves up under the band, the rating ends the facts line
-     * and the cast goes under the plot; Search's faded art isn't used.
+     * even while the film's words are hidden: the left column moves up under the band with no title or logo (the
+     * poster in focus names the film), the rating ends the facts line, the plot has up to five lines and the cast goes
+     * under it; Search's faded art isn't used.
      */
     protected fun buildHero(band: View? = null, picture: View? = null, sort: View? = null, count: TextView? = null): View {
         val list = band != null
         listLayout = list
         if (!list) infoArt = FadedArt(this, 0.45f, 1f).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
-        infoName = text("", HERO_NAME_SP, bold = true, color = HomeStyle.WHITE).apply { if (list) typeface = heavyFace; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-        infoLogo = ImageView(this).apply { adjustViewBounds = true; maxWidth = dp(HERO_LOGO_W); maxHeight = dp(titleH) }
+        infoName = text("", HERO_NAME_SP, bold = true, color = HomeStyle.WHITE).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        infoLogo = ImageView(this).apply { adjustViewBounds = true; maxWidth = dp(HERO_LOGO_W); maxHeight = dp(HERO_TITLE_H) }
         infoCert = tag("", HomeStyle.WHITE).apply { visibility = View.GONE }
         infoFacts = text("", SMALL, color = if (list) HomeStyle.PLOT else TEXT_2).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
         infoGenres = text("", SMALL, color = if (list) HomeStyle.PLOT else TEXT_2).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
         infoScores = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         infoOverview = text("", HERO_OVERVIEW_SP, color = OVERVIEW).apply {
             ellipsize = TextUtils.TruncateAt.END
-            // As many whole lines as its slot holds (never more than three), the last ending in "…".
-            if (list) maxLines = HERO_OVERVIEW_LINES
+            // As many whole lines as its slot holds (never more than three; a list's five), the last ending in "…".
+            if (list) maxLines = LIST_OVERVIEW_LINES
             else addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
                 if (bottom - top != oldBottom - oldTop) maxLines = ((bottom - top) / lineHeight).coerceIn(1, HERO_OVERVIEW_LINES)
             }
@@ -701,10 +701,10 @@ abstract class ExploreScreen : Screen() {
         }
         infoFaces = castFaces(list)
         infoBody = column(Gravity.START).apply {
-            addView(FrameLayout(this@ExploreScreen).apply {
+            if (!list) addView(FrameLayout(this@ExploreScreen).apply { // a list's poster in focus already names the film
                 addView(infoName, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START))
                 addView(infoLogo, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
-            }, LinearLayout.LayoutParams(textW, dp(titleH)))
+            }, LinearLayout.LayoutParams(textW, dp(HERO_TITLE_H)))
             addView(LinearLayout(this@ExploreScreen).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(infoCert, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
@@ -771,11 +771,6 @@ abstract class ExploreScreen : Screen() {
         Images.load(null, infoLogo, 0) // and a late logo for the title before is dropped
         for (i in 0 until infoFaces.childCount) infoFaces.getChildAt(i).visibility = View.INVISIBLE
         infoName.text = meta.name
-        if (listLayout) { // a list's film with no logo: its name at 28 sp, shrunk to fit, down to 22
-            infoName.textSize = HERO_NAME_SP
-            val room = dp(LIST_TEXT_W) / infoName.paint.measureText(meta.name)
-            if (room < 1f) infoName.textSize = maxOf(LIST_NAME_MIN_SP, HERO_NAME_SP * room)
-        }
         infoName.visibility = View.VISIBLE
         infoCert.visibility = View.GONE
         infoFacts.text = if (listLayout) listOfNotNull(meta.year, meta.runtime).joinToString(DOT) else meta.year.orEmpty()
@@ -803,7 +798,7 @@ abstract class ExploreScreen : Screen() {
         val bitmap = (infoLogo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return
         if (bitmap.width < 1 || bitmap.height < 1) return
         val aspect = bitmap.width.toDouble() / bitmap.height
-        var h = minOf(titleH.toDouble(), Math.sqrt(HERO_LOGO_AREA / aspect))
+        var h = minOf(HERO_TITLE_H.toDouble(), Math.sqrt(HERO_LOGO_AREA / aspect))
         var w = aspect * h
         if (w > HERO_LOGO_W) { w = HERO_LOGO_W.toDouble(); h = w / aspect }
         val density = resources.displayMetrics.density
@@ -827,14 +822,12 @@ abstract class ExploreScreen : Screen() {
                     done = { if (shown === meta) { sizeLogo(); infoName.visibility = View.INVISIBLE } })
             }
         }
-        val knownId = meta.id.takeIf { listLayout && it.startsWith("tt") }
-        loadLogo(knownId)
         background({ ExploreCatalogue.details(meta) }) { answer ->
             if (shown !== meta) return@background
             val d = answer.getOrNull() ?: return@background run { if (!listLayout) infoScores.removeAllViews() }
             if (listLayout && (meta.activity != null || meta.description.isNullOrBlank())) infoOverview.text = d.text("overview")
             val id = d.optJSONObject("external_ids")?.text("imdb_id")
-            if (knownId == null) loadLogo(id)
+            if (!listLayout) loadLogo(id) // a list's hero has no title
             // The top-billed cast's faces (TMDb's small profile pictures), in fixed slots.
             val cast = d.optJSONObject("credits")?.optJSONArray("cast").objects().take(CAST_FACES)
             for (i in 0 until infoFaces.childCount) {
@@ -1225,19 +1218,19 @@ abstract class ExploreScreen : Screen() {
         const val BLACK_FADE = 0xFF000000.toInt() // the pop-up's own black, under its arrows
         const val PLACEHOLDER = 0x14FFFFFF
         const val OVERVIEW = 0xFFD4CFC7.toInt()
-        // A Letterboxd list's hero (design 5A, 1080p px ÷ 2): the band at 30 px, the logo's 88 px slot at 98, the facts
-        // at 194, three 41 px plot lines at 238, then 88 px faces at 380, 112 px apart, their names under them.
+        // A Letterboxd list's hero (design 5A, 1080p px ÷ 2): the band at 30 px, then (no title or logo: the poster in
+        // focus names the film) the facts at 106, up to five 41 px plot lines at 154, then 88 px faces at 380, 112 px
+        // apart, their names under them.
         const val LIST_BAND_TOP = 15
         const val LIST_BODY_TOP = 49
-        const val LIST_TITLE_H = 44
-        const val LIST_NAME_MIN_SP = 22f // a name with no logo shrinks from 28 sp to fit, down to this
         const val LIST_TEXT_W = 420
         const val LIST_LINE = 20.5f // dp from one plot line to the next
-        const val LIST_OVERVIEW_H = 62
+        const val LIST_OVERVIEW_LINES = 5 // 5 × 20.5 = 102.5 dp of the 106
+        const val LIST_OVERVIEW_H = 106
         const val LIST_FACE = 44
         const val LIST_FACE_STEP = 56 // design A: names 52 dp wide
         const val LIST_CAST_SP = 11f
-        const val LIST_FACES_TOP = LIST_BODY_TOP + LIST_TITLE_H + 4 + 18 + 6 + LIST_OVERVIEW_H + 7 // 190, as buildHero stacks them
+        const val LIST_FACES_TOP = LIST_BODY_TOP + 4 + 18 + 6 + LIST_OVERVIEW_H + 7 // 190, as buildHero stacks them
         // The count over Sort (design A): one block 16 dp past the fifth face, up to the picture less 8 dp.
         const val LIST_BLOCK_X = SearchLayout.SIDE + (CAST_FACES - 1) * LIST_FACE_STEP + LIST_FACE + 16 // 320
         const val LIST_BLOCK_W = 155
