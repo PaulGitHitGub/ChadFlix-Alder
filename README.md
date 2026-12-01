@@ -21,18 +21,32 @@ are Alder's own: see [Alder](https://github.com/aradhyas8/Alder).
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/chadflix/services.jpg" alt="Services tab"><br><b>Streaming Exclusives.</b> A Services tab with a row each for Netflix, Apple TV+, Disney+, Prime Video, Max, Hulu, Paramount+ and Peacock.</td>
-    <td width="50%" valign="top"><img src="docs/chadflix/services-menu.jpg" alt="Services row menu"><br><b>Exclusives Only.</b> On by default: keeps shows that stream on that service alone. Each row can also pick a genre and Trending, New Series or Top Rated.</td>
+    <td width="50%" valign="top"><img src="docs/chadflix/search.jpg" alt="Search"><br><b>Search.</b> The title you rest on fills the top with its trailer, ratings, story and cast. Filters and Sort sit above the posters.</td>
+    <td width="50%" valign="top"><img src="docs/chadflix/search-filters.jpg" alt="Search filters"><br><b>Filters.</b> One menu for Genre, Year, Directors &amp; Cast, Studio and Language, for movies or shows.</td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/chadflix/directors-cast.jpg" alt="Directors and Cast picker"><br><b>Directors &amp; Cast.</b> Pick a director or actor from a pop-up, or type a name, to see their films.</td>
+    <td valign="top"><img src="docs/chadflix/trailer-preview.gif" alt="Trailer preview on Home"><br><b>Trailer Previews.</b> Rest on a movie or show on Home and its trailer plays inside the card.</td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/chadflix/letterboxd-friends.jpg" alt="Letterboxd tab with friends' ratings"><br><b>Letterboxd Tab.</b> Your Letterboxd on its own tab. Friends shows what the people you follow watched and how they rated it.</td>
+    <td valign="top"><img src="docs/chadflix/letterboxd-yours.jpg" alt="Your Letterboxd lists"><br><b>Your Letterboxd.</b> Your watchlist, liked films, diary and recommendations, each as a list.</td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/chadflix/letterboxd-lists.jpg" alt="Letterboxd lists"><br><b>Letterboxd Lists.</b> Your lists and lists you've liked, with Popular This Week and the Top 250 below.</td>
+    <td valign="top"><img src="docs/chadflix/letterboxd-list.jpg" alt="A Letterboxd list page"><br><b>List Pages.</b> A list shows the film you're on: its title, plot, cast and trailer. Sort changes the order.</td>
   </tr>
   <tr>
     <td valign="top"><img src="docs/chadflix/showing-tile.jpg" alt="Showing tile"><br><b>Showing Tile.</b> The first card of each genre row picks its list, like Trending, New Releases, Most Watched or Top Rated.</td>
-    <td valign="top"><img src="docs/chadflix/genre-rows.jpg" alt="Genre rows on the Shows tab"><br><b>Genre Rows.</b> Rows by genre on Movies and Shows. Each one keeps the list you chose.</td>
-  </tr>
-  <tr>
-    <td valign="top"><img src="docs/chadflix/customize-home.jpg" alt="Customize Home"><br><b>Customizable Home Page.</b> Turn rows on or off and reorder them, separately for Movies, Shows and Services. Hold OK to rearrange.</td>
-    <td valign="top"><img src="docs/chadflix/continue-watching.jpg" alt="Continue Watching"><br><b>Continue Watching.</b> A progress bar on each card and the time left under the row.</td>
+    <td valign="top"><img src="docs/chadflix/customize-home.jpg" alt="Customize Home"><br><b>Customizable Home Page.</b> Turn rows on or off and reorder them, separately for Movies, Shows, Services and Letterboxd.</td>
   </tr>
 </table>
+
+Letterboxd in ChadFlix comes from [Stremboxd](https://stremboxd.com), a Letterboxd add-on for Stremio by esp4ce
+([code on GitHub](https://github.com/esp4ce/stremio-letterboxd-addon)). Set it up at
+[stremboxd.com/configure](https://stremboxd.com/configure) and install it in Stremio. Friends and your diary need its
+Full access sign-in. Some features need a paid Stremboxd Supporter plan, including staying signed in and auto-sync.
+Without it, sign in again at stremboxd.com/configure when ChadFlix says you're signed out.
 
 ## Before You Install
 
