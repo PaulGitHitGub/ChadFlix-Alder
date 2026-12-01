@@ -733,15 +733,16 @@ abstract class ExploreScreen : Screen() {
                 addView(count, LinearLayout.LayoutParams(-1, countH))
                 addView(sort, LinearLayout.LayoutParams(-2, pillH).apply { topMargin = sortTop - countTop - countH })
             }, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = countTop })
-            // Search: Sort in the same place; Filters over it and the count and the summary's one line over that, the
-            // block's bottom fixed so a summary that comes or goes moves only the count.
+            // Search: Sort at the bottom, ending just over the first row's focus ring; Filters over it and the count and
+            // the summary's one line over that, clear of the plot's slot. The block's bottom is fixed, so a summary that
+            // comes or goes moves only the count.
             else addView(column(Gravity.START).apply {
                 addView(count, LinearLayout.LayoutParams(-1, countH))
                 addView(summary, LinearLayout.LayoutParams(-1, (SUMMARY_LINE * resources.displayMetrics.density).toInt()))
                 addView(filters.view, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = dp(FILTERS_GAP) })
                 addView(sort, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = dp(SORT_STACK_GAP) })
             }, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), -2, Gravity.BOTTOM).apply {
-                leftMargin = dp(LIST_BLOCK_X); bottomMargin = dp(SearchLayout.LIST_GRID_TOP) - sortTop - pillH
+                leftMargin = dp(LIST_BLOCK_X); bottomMargin = dp(SearchLayout.LIST_GRID_TOP - SORT_BOTTOM)
             })
             addView(pickerHost, pictureRect())
         }
@@ -1357,12 +1358,14 @@ abstract class ExploreScreen : Screen() {
         const val PICK_H = 24
         const val PICK_GAP = 6
         const val PICK_ROW_GAP = 4
-        // Search's block beside the cast (the owner's Sort under Filters): Sort where a list's is, Filters 4 dp over
-        // it, the count and the summary's one 13.5 dp line 3 dp over that.
+        // Search's block beside the cast (the owner's Sort under Filters), between the plot's slot (to 183 dp) and the
+        // first row's focus ring (from 272): Sort ending at 271, Filters 3 dp over it, the summary's one 13.5 dp line
+        // 2 dp over that and the count over it, from 184.5.
         const val SUMMARY_SP = 11f
         const val SUMMARY_LINE = 13.5f
-        const val FILTERS_GAP = 3
-        const val SORT_STACK_GAP = 4
+        const val SORT_BOTTOM = 271
+        const val FILTERS_GAP = 2
+        const val SORT_STACK_GAP = 3
         const val MAX_TOTAL = 10_000 // TMDb serves at most 500 pages of 20
         const val RING_ROOM = 4 // above the first row, for Home's focus ring
         const val RESOLVING_ALPHA = 0.6f // a poster waiting for its title page
