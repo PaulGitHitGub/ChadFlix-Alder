@@ -345,11 +345,13 @@ abstract class ExploreScreen : Screen() {
             rowFocus()
             setOnClickListener { change(query.copy(any = !query.any)); refresh() }
         }
-        // Opens on the first ticked genre, so flipping a pair to Any or adding one is a few presses away.
+        refresh() // Match's own state; the page ticks and styles its new tiles itself
+        // Opens on the first ticked genre, so flipping a pair to Any or adding one is a few presses away. Shows' long
+        // names ("Action & Adventure") get Studio's two wide columns, nine rows that scroll down; Movies' keep three.
         val names = listOf(getString(R.string.filter_all)) + list.map { it.second }
         chooseNear(Facet.GENRE, names, extra = match, stay = true,
             focus = names.indices.firstOrNull { it > 0 && ticked(it) } ?: 0, checkedRows = names.indices.filter(::ticked).toSet(),
-            shown = { rows = it; refresh() }) { i ->
+            shown = { rows = it }, columns = if (query.movie) 3 else 2) { i ->
             val pick = list.getOrNull(i - 1)?.let { Pick(it.first.toString(), it.second) }
             change(when {
                 pick == null -> query.without(Facet.GENRE)
@@ -1271,34 +1273,24 @@ abstract class ExploreScreen : Screen() {
     }
 
     /**
-     * [chooseNear]'s choices as a page of the menu, [columnCount] columns of up to [PICK_ROWS] (filled downwards; more
-     * scroll sideways), the poster rows below changing live. A pick goes back to the menu on [f]'s row unless [stay]
-     * or the pick opens another page; Right on a row opens [right]'s list there; Back runs [back] (the list before)
-     * or goes back to the menu. Up from a top row goes to [extra] (Genre's Match).
+     * [chooseNear]'s choices as a page of the menu, [columnCount] equal columns (filled downwards) in one list that
+     * scrolls down when its rows don't all fit, the poster rows below changing live. A pick goes back to the menu on
+     * [f]'s row unless [stay] or the pick opens another page; Right on a row opens [right]'s list there; Back runs
+     * [back] (the list before) or goes back to the menu. Up from a top row goes to [extra] (Genre's Match).
      */
     private fun heroChoose(f: Facet, title: String, items: List<String>, checked: Int, focus: Int, checkedRows: Set<Int>,
                            right: ((Int) -> (() -> Unit)?)?, back: (() -> Unit)?, extra: View?, stay: Boolean,
                            shown: (List<TextView>) -> Unit, columnCount: Int, pick: (Int) -> Unit) {
         val tiles = mutableListOf<TextView>()
         val columns = LinearLayout(this)
-        // The Year pages (decades, a decade's years, Custom Range's From and To) are one scrolling column, as wide as
+        // The Year pages (decades, a decade's years, Custom Range's From and To) are one column, as wide as
         // the menu: Right on a decade opens its years, Up and Down reach every row and Left steps back.
         val oneColumn = columnCount == 1
-        val perColumn = if (oneColumn) items.size.coerceAtLeast(1) else ((items.size + columnCount - 1) / columnCount).coerceIn(1, PICK_ROWS)
-        // Three columns of 135 dp fill the menu's 417 with two 6 dp gaps; two (Studio) are 205 wide.
-        val chunks = items.chunked(perColumn)
-        var widths = List(chunks.size) { if (oneColumn) -1 else dp((MENU_W - (columnCount - 1) * PICK_GAP) / columnCount) }
-        // A name too long for its tile even ticked ("Action & Adventure", Shows): each column as wide as its longest
-        // ticked name, the room left shared out, if they all fit without scrolling. Pages that fit keep equal columns.
-        if (!oneColumn && chunks.size == columnCount) {
-            val paint = text("", SMALL, bold = true).paint // a ticked or focused tile's words are semibold
-            val need = chunks.map { c -> c.maxOf { paint.measureText(it) }.toInt() + dp(TILE_START + TILE_END + TICK_GAP + TICK_SIZE) }
-            val room = dp(MENU_W) - (columnCount - 1) * dp(PICK_GAP)
-            if (need.indices.any { need[it] > widths[it] } && need.sum() <= room) widths = need.map { it + (room - need.sum()) / columnCount }
-        }
+        val perColumn = ((items.size + columnCount - 1) / columnCount).coerceAtLeast(1)
+        // Three columns of 135 dp fill the menu's 417 with two 6 dp gaps; two (Studio, Shows' Genre) are 205 wide.
+        val tileW = if (oneColumn) -1 else dp((MENU_W - (columnCount - 1) * PICK_GAP) / columnCount)
         if (extra != null && extra.id == View.NO_ID) extra.id = View.generateViewId()
-        chunks.forEachIndexed { c, chunk ->
-            val tileW = widths[c]
+        items.chunked(perColumn).forEachIndexed { c, chunk ->
             columns.addView(column(Gravity.START).apply {
                 chunk.forEachIndexed { r, label ->
                     val i = c * perColumn + r
@@ -1317,7 +1309,7 @@ abstract class ExploreScreen : Screen() {
                         setOnClickListener {
                             val page = pageToken
                             pick(i)
-                            if (!stay && page == pageToken) filterMenu(f) else tiles.forEach(::styleTile)
+                            if (!stay && page == pageToken) filterMenu(f) // a page that stays restyles its own tiles (Genre)
                         }
                         if (right != null) setOnKeyListener { _, code, e ->
                             if (code != KeyEvent.KEYCODE_DPAD_RIGHT || e.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
@@ -1329,20 +1321,17 @@ abstract class ExploreScreen : Screen() {
                 }
             }, LinearLayout.LayoutParams(tileW, -2).apply { if (c > 0) marginStart = dp(PICK_GAP) })
         }
-        val body = if (oneColumn) ScrollView(this).apply {
+        // Every page is the one list that scrolls down under a fading edge: the Year pages and Shows' Genre (nine rows)
+        // do, the rest fit their seven rows.
+        val body = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             isVerticalFadingEdgeEnabled = true
             setFadingEdgeLength(dp(24))
-            addView(columns)
-        } else HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            clipToPadding = false
             addView(columns)
         }
         tiles.forEach(::styleTile)
         showPicker(title, extra, body, back ?: { filterMenu(f) }, tiles.getOrNull(focus) ?: tiles[0])
         shown(tiles)
-        tiles.forEach(::styleTile)
     }
 
     /** The menu leaves the picture's place; with [focusButton] the remote goes back to Filters first. */
@@ -1383,7 +1372,8 @@ abstract class ExploreScreen : Screen() {
         const val HERO_OVERVIEW_SP = 13.5f // a step under body size (14.5)
         // Search's Filters menu (design 2, 1080p px ÷ 2), in dp from the picture's top left (483, 16): Movies | Shows
         // and Clear All Filters 12 in and 10 down, then the rows; a page's title row centred 24 down, its back chevron
-        // 17 in; its choices from 45, three columns of 135 x 24 tiles (Studio two of 205), 6 apart and 4 between rows.
+        // 17 in; its choices from 45, three columns of 135 x 24 tiles (Studio and Shows' Genre two of 205), 6 apart and
+        // 4 between rows.
         const val PANEL_RADIUS = 14 // the Directors & Cast pop-up's surface
         const val MENU_PAD = 12
         const val MENU_W = 417 // the picture's 441 less MENU_PAD each side
@@ -1398,15 +1388,13 @@ abstract class ExploreScreen : Screen() {
         const val PAGE_CHEVRON = 13 // the back chevron's box: its ink starts about 504 on screen, the title at 520
         const val PAGE_CHEVRON_GAP = 7
         const val PAGE_BODY_TOP = 45
-        const val PAGE_BOTTOM = 11 // seven rows of tiles fill the rest: 7 x 24 + 6 x 4 = 192
-        const val PICK_ROWS = 7
+        const val PAGE_BOTTOM = 11 // seven rows of tiles fill the rest (7 x 24 + 6 x 4 = 192); more scroll down
         const val PICK_H = 24
         const val PICK_GAP = 6
         const val PICK_ROW_GAP = 4
         const val TILE_START = 12 // a tile's words: 12 in, 8 before the end, 2 before a tick
         const val TILE_END = 8
         const val TICK_GAP = 2
-        const val TICK_SIZE = 16 // tick()'s check mark
         // Search (owner): a four-line plot (to 159 dp). Filters and Sort (Neon's layout): 140 wide at x 322 (18 past the
         // fifth face, 21 before the picture); Filters 196 to 222 on the faces' middle, Sort 12 under it, 234 to 260 on
         // the names' line, 12 over the first row's focus ring (272).
