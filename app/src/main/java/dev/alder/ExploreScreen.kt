@@ -84,6 +84,7 @@ abstract class ExploreScreen : Screen() {
     private lateinit var washBack: ImageView
     private var preview: HomeTrailerPreview? = null // only while resumed with Trailer Previews on
     private var heroMeta: Meta? = null // whose picture: the film the remote rests on
+    private var heroImdb: String? = null // [heroMeta]'s IMDb id once its details are here (Search's films have TMDb ids)
     private var lastPoster: View? = null // Down from Sort comes back to it
     // Text and Poster Size (1 at 100%): how much this screen's density is above the system's. The hero is drawn back down by it.
     protected val grow get() = resources.displayMetrics.density / android.content.res.Resources.getSystem().displayMetrics.density
@@ -850,6 +851,7 @@ abstract class ExploreScreen : Screen() {
     /** After the rest on a poster: its backdrop in the picture and the wash, then its trailer after Home's 2 s. */
     private fun listArt(meta: Meta) {
         heroMeta = meta
+        heroImdb = null
         val art = meta.background ?: Images.backgroundFor(meta.id)
         if (art == null) {
             clearPicture()
@@ -866,6 +868,7 @@ abstract class ExploreScreen : Screen() {
 
     private fun clearPicture() {
         heroMeta = null
+        heroImdb = null
         preview?.stop()
         picture.unload()
         picture.visibility = View.INVISIBLE
@@ -881,7 +884,9 @@ abstract class ExploreScreen : Screen() {
     private fun watchPreview(dwell: Long) {
         val meta = heroMeta ?: return
         if (currentFocus?.tag !== meta || !hasWindowFocus()) return
-        preview?.watch(picture, meta.id, meta.type == "movie", dwell, motionSettled = { true },
+        // Trailers are found by IMDb id: Search's films (TMDb ids) wait for the one their details bring ([infoDetails]).
+        val id = heroImdb ?: meta.id.takeIf { letterboxdList || it.startsWith("tt") } ?: return
+        preview?.watch(picture, id, meta.type == "movie", dwell, motionSettled = { true },
             still = { currentFocus?.tag === meta && hasWindowFocus() }, metadataSettled = { true },
             addonUrl = { addonPreviewUrl(meta.trailerStreams) })
     }
@@ -977,6 +982,7 @@ abstract class ExploreScreen : Screen() {
             infoGenres.text = d.optJSONArray("genres").objects().take(genresShown).joinToString(DOT) { it.optString("name") }
             if (letterboxdList) return@background // no IMDb or MDBList on a list
             if (id == null) return@background infoScores.removeAllViews()
+            if (heroMeta === meta) { heroImdb = id; watchPreview(2_000L - HomeStyle.WASH_WAIT) } // its trailer, by IMDb id
             val key = Settings.mdblistKey(this)
             background({
                 // Each lookup waits on the shared pool: stop as soon as the remote has moved to another poster.
