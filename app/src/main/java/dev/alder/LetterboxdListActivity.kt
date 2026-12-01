@@ -17,7 +17,8 @@ import android.widget.TextView
  * A Letterboxd list opened from its cover (design 5A): Search's Marquee with no top bar. The list's name along the top,
  * the focused film's hero under it with its picture at the top right, where the trailer plays after Home's rest, its
  * count over Sort beside the cast (design A), and the list's films in Search's nine-column grid, 100 at a
- * time from the add-on. Back closes it. The hero stays at 100% whatever the Text and Poster Size; the posters grow.
+ * time from the add-on. Back closes it. The hero stays at 100% whatever the Text and Poster Size; the grid keeps its
+ * nine columns, its sides and gaps growing (so its posters get a little narrower, as in release).
  */
 class LetterboxdListActivity : ExploreScreen() {
     override lateinit var results: LinearLayout
@@ -96,8 +97,8 @@ class LetterboxdListActivity : ExploreScreen() {
             isFocusable = false
             onImageFailed = { clearPicture(); clearWash() }
         }
-        // Text and Poster Size grows the posters only: the hero is laid out at the grown size, as wide as the screen
-        // would be, then drawn back down to 100%, so its words, faces, Sort and picture keep their places.
+        // Text and Poster Size leaves the hero at 100%: it is laid out at the grown size, as wide as the screen would
+        // be, then drawn back down, so its words, faces, Sort and picture keep their places. Only the grid follows it.
         root.addView(buildHero(name, picture, sort5a.view, count).apply {
             pivotX = 0f; pivotY = 0f; scaleX = 1 / grow; scaleY = 1 / grow
         }, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * grow).toInt(), dp(SearchLayout.LIST_GRID_TOP)))
