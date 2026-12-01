@@ -84,6 +84,19 @@ abstract class ExploreScreen : Screen() {
     /** The Directors & Cast pop-up's filter: "director" or "actor" shows only that half; null shows both. */
     private var peopleShow: String? = null
     private var delayed = Runnable { refreshCatalogue() }
+    // The list-page layout ([listHero]): the band, the count over Sort, the film's picture at the top right (where its
+    // trailer plays after Home's rest) and Home's soft wash behind the page.
+    protected lateinit var band: TextView // the focused film's title; the page's own name until a film is shown
+    protected lateinit var count: TextView
+    protected lateinit var sortButton: Pill
+    private lateinit var picture: MediaCardView
+    private lateinit var wash: ImageView // Home's soft wash of the focused film, crossfading over [washBack]
+    private lateinit var washBack: ImageView
+    private var preview: HomeTrailerPreview? = null // only while resumed with Trailer Previews on
+    private var heroMeta: Meta? = null // whose picture: the film the remote rests on
+    private var lastPoster: View? = null // Down from Sort comes back to it
+    // Text and Poster Size (1 at 100%): how much this screen's density is above the system's. The hero is drawn back down by it.
+    protected val grow get() = resources.displayMetrics.density / android.content.res.Resources.getSystem().displayMetrics.density
     private val medium by lazy { text("", SMALL).typeface }
     private val semiBold by lazy { text("", SMALL, bold = true).typeface }
     protected val heading: String get() {
@@ -760,6 +773,175 @@ abstract class ExploreScreen : Screen() {
         }.also { infoPanel = heroFull }
     }
 
+    /**
+     * The list-page layout's hero (design 5A) at the bottom of [root]: Home's soft wash behind the page, then the band
+     * ([name] until a film is shown), the film's picture, and the count over Sort, which [onSort] opens. Sort's Down goes
+     * back to the last poster, its Up to [sortUp]; Left and Right stay. Text and Poster Size leaves the hero at 100%: it is
+     * laid out at the grown size, as wide as the screen would be, then drawn back down, so its words, faces, Sort and
+     * picture keep their places. Only the grid follows it.
+     */
+    protected fun listHero(root: FrameLayout, name: String, sortUp: View? = null, onSort: () -> Unit): View {
+        fun washLayer(at: Int) = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            imageAlpha = 124 // 5A uses 34% brightness, using the same cached 70% Home wash.
+            val inset = -dp(40)
+            root.addView(this, at, FrameLayout.LayoutParams(-1, -1).apply { setMargins(inset, inset, inset, inset) })
+        }
+        washBack = washLayer(0)
+        wash = washLayer(1)
+        band = text(name, HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE).apply {
+            typeface = heavyFace
+            textScaleX = BAND_TEXT_SCALE
+            setSingleLine(); ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        count = text("", SORT_SP, color = HomeStyle.LABEL_GREY).apply { setSingleLine(); textScaleX = BAND_TEXT_SCALE; includeFontPadding = false; gravity = Gravity.CENTER_HORIZONTAL }
+        sortButton = sortPill()
+        sortButton.view.apply {
+            setOnFocusChangeListener { _, _ -> stylePill(sortButton, chosen = false, edge = false) }
+            setOnClickListener { onSort() }
+            setOnKeyListener { _, code, event ->
+                val down = event.action == KeyEvent.ACTION_DOWN
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_DOWN -> { if (down) (lastPoster?.takeIf { it.isAttachedToWindow } ?: results).requestFocus(); true }
+                    KeyEvent.KEYCODE_DPAD_UP -> { if (down) sortUp?.requestFocus(); true }
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> true
+                    else -> false
+                }
+            }
+        }
+        // The film's backdrop in Home's widened card, which the trailer preview already knows how to play in.
+        picture = MediaCardView(this, "", null, null, widthPx = dp(HomeStyle.WIDE_W), heightPx = dp(HomeStyle.CARD_H), dimAlpha = 0f,
+            home = true, wideW = dp(HomeStyle.WIDE_W)).apply {
+            isFocusable = false
+            onImageFailed = { clearPicture(); clearWash() }
+        }
+        val hero = buildHero(band, picture, sortButton.view, count).apply {
+            pivotX = 0f; pivotY = 0f; scaleX = 1 / grow; scaleY = 1 / grow
+        }
+        root.addView(hero, 2, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * grow).toInt(), dp(SearchLayout.LIST_GRID_TOP)))
+        picture.expand(true, animate = false)
+        return hero
+    }
+
+    /** The list-page hero empty for a new grid: no film, no picture or wash, no count, [name] in the band. */
+    protected fun clearListHero(name: String) {
+        clearInfo()
+        lastPoster = null
+        clearPicture()
+        clearWash()
+        count.text = ""
+        band.text = name
+    }
+
+    /** The remote moved to [now] on the list-page layout: a poster's film in the band, its trailer after the rest. */
+    protected fun listFocusMoved(now: View?) {
+        preview?.stop()
+        val meta = now?.tag as? Meta ?: return
+        lastPoster = now
+        // The film's title in the band, as the hero follows it; Sort and its list keep the last. The band's size is
+        // fixed (buildHero), so this only redraws it.
+        band.text = meta.name
+        if (meta === heroMeta) watchPreview(2_000L) else clearPicture()
+    }
+
+    /** Sort's name whole if the pill fits the block; else without the word "Sort"; else cut, ending in "…". */
+    protected fun fitSort(name: String) {
+        val p = sortButton
+        stylePill(p, chosen = false, edge = false)
+        p.value.text = name
+        val gap = p.value.layoutParams as LinearLayout.LayoutParams
+        p.value.maxWidth = Int.MAX_VALUE
+        p.key.visibility = View.VISIBLE
+        gap.marginStart = dp(SORT_GAP)
+        p.value.layoutParams = gap // a margin changed in place isn't laid out until its params are set again
+        val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        p.view.measure(any, any)
+        if (p.view.measuredWidth <= dp(LIST_BLOCK_W)) return
+        p.key.visibility = View.GONE
+        gap.marginStart = 0 // the name alone: the pill's own padding each side
+        p.value.layoutParams = gap
+        fitPills(p.view, dp(LIST_BLOCK_W), listOf(p.value), emptyList())
+    }
+
+    /** Sort's list beside it, centred top to bottom. */
+    protected fun chooseSort(names: List<String>, checked: Int, pick: (Int) -> Unit) {
+        val at = IntArray(2).also(sortButton.view::getLocationOnScreen)
+        choose(getString(R.string.list_sort), names, checked = checked, widthDp = PICKER_W,
+            anchorStartDp = ((at[0] + sortButton.view.width / grow) / resources.displayMetrics.density).toInt() + DROP, pick = pick)
+    }
+
+    /** After the rest on a poster: its backdrop in the picture and the wash, then its trailer after Home's 2 s. */
+    private fun listArt(meta: Meta) {
+        heroMeta = meta
+        val art = meta.background ?: Images.backgroundFor(meta.id)
+        if (art == null) {
+            clearPicture()
+            clearWash()
+            return
+        }
+        picture.visibility = View.VISIBLE
+        picture.refresh(art, art)
+        picture.load()
+        if (heroMeta !== meta) return // a failed backdrop has already cleared the picture
+        showWash(art, meta)
+        watchPreview(2_000L - HomeStyle.WASH_WAIT)
+    }
+
+    private fun clearPicture() {
+        heroMeta = null
+        preview?.stop()
+        picture.unload()
+        picture.visibility = View.INVISIBLE
+    }
+
+    private fun clearWash() {
+        wash.animate().cancel()
+        wash.tag = null
+        wash.setImageDrawable(null)
+        washBack.setImageDrawable(null)
+    }
+
+    private fun watchPreview(dwell: Long) {
+        val meta = heroMeta ?: return
+        if (currentFocus?.tag !== meta || !hasWindowFocus()) return
+        preview?.watch(picture, meta.id, meta.type == "movie", dwell, motionSettled = { true },
+            still = { currentFocus?.tag === meta && hasWindowFocus() }, metadataSettled = { true },
+            addonUrl = { addonPreviewUrl(meta.trailerStreams) })
+    }
+
+    /** Home's Soft Wash behind the page, crossfading as Home's does; off in Settings, the page stays black. */
+    private fun showWash(url: String?, meta: Meta) {
+        if (url == null || url == wash.tag || !Settings.wash(this)) return
+        wash.animate().cancel()
+        if (wash.drawable != null && wash.alpha > 0.5f) washBack.setImageDrawable(wash.drawable)
+        wash.alpha = 0f
+        Images.load(url, wash, HomeStyle.WASH_W, look = HomeStyle.wash, failed = ::clearWash) {
+            if (heroMeta !== meta) { wash.tag = null; return@load }
+            wash.enter(PAGE_MS).alpha(1f).withEndAction { washBack.setImageDrawable(null) }.start()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::picture.isInitialized && Settings.trailerPreviews(this)) {
+            preview = HomeTrailerPreview(applicationContext, { false }) { false }
+            if (hasWindowFocus()) watchPreview(2_000L)
+        }
+    }
+
+    override fun onPause() {
+        preview?.release()
+        preview = null
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!::picture.isInitialized) return
+        if (hasFocus) watchPreview(2_000L) else preview?.stop()
+    }
+
     /** [meta] in the hero: what the discover answer holds now, the rest after a rest on it ([HomeStyle.WASH_WAIT]). */
     private fun showInfo(meta: Meta) {
         // Hidden (typing): no art or lookups for it until it's back.
@@ -794,8 +976,8 @@ abstract class ExploreScreen : Screen() {
     }
 
     /** The hero's backdrop (TMDb's large one), fading in once it's here; a list's screen puts it in its picture instead. */
-    protected open fun heroArt(meta: Meta) {
-        val art = infoArt ?: return
+    private fun heroArt(meta: Meta) {
+        val art = infoArt ?: return listArt(meta)
         Images.load(meta.background, art, dp(HERO_ART_W), done = { if (shown === meta) art.enter().alpha(1f).start() })
     }
 
