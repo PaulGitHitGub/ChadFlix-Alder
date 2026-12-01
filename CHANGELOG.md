@@ -17,6 +17,21 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.6
+
+### New
+<!-- Spotlight -->
+- **A New Letterboxd List Page.** The band names the film you're on, with up to five lines of plot, its cast and **Sort**. Cut-short plots come whole from TMDb.
+<!-- Spotlight -->
+- **Search Looks Like Your Lists.** **Search** uses the same page. All filters sit behind one **Filters** button, with **Sort** under the cast. Trailers now find the right film.
+
+### Easier to use
+- **Genre In Two Columns.** In **Search**, **Shows** lists **Genre** in two even columns.
+- **List Titles Stay Still.** A long list title ends in "…" instead of scrolling.
+
+### Fixes
+- **Small Fixes For Search:** the remote no longer slips off the edge of the **Filters** menu. **Up** reaches **Match**, **Down** from **Match** goes to **All**, and **Back** works from any filter.
+
 ## 1.4-chadflix.5
 
 ### New
