@@ -8,7 +8,6 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.*
 import java.util.Locale
-import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -120,7 +119,7 @@ abstract class ExploreScreen : Screen() {
             if (query.sort == sorts[it].key) return@chooseSort
             query = query.copy(sort = sorts[it].key)
             refreshCatalogue()
-            sortPicked = true // after the refresh, which clears the grid
+            sortPicked = true // after the refresh: invalidating a catalogue clears it
         }
     }
 
@@ -330,6 +329,7 @@ abstract class ExploreScreen : Screen() {
             all.pillState(focused = false, selected = !query.any)
             any.pillState(focused = false, selected = query.any)
             rows.forEachIndexed { i, row -> row.tick(ticked(i)) }
+            rows.forEach(::styleTile) // tick() resets the gap; a tile keeps its own (flipping Match too)
         }
         val match = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -425,6 +425,7 @@ abstract class ExploreScreen : Screen() {
 
     protected fun invalidateCatalogue() {
         generation++
+        sortPicked = false // a sort abandoned before its first page (typing, a filter) never pulls the remote later
         main.removeCallbacks(delayed)
         pending?.let(main::removeCallbacks)
         pending = null
@@ -750,15 +751,13 @@ abstract class ExploreScreen : Screen() {
                 addView(count, LinearLayout.LayoutParams(-1, countH))
                 addView(sort, LinearLayout.LayoutParams(-2, pillH).apply { topMargin = sortTop - countTop - countH })
             }, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = countTop })
-            // Search (owner): no count; Filters and Sort between its four-line plot's slot and the first row's focus ring,
-            // the three gaps equal (the slot to Filters, Filters to Sort, Sort to the ring).
+            // Search (owner, Neon's layout): no count; Filters centred on the cast faces, Sort 12 dp under it on the
+            // names' line, both 140 wide between the fifth face and the picture.
             else {
-                val plotEnd = dp(LIST_PLOT_TOP) + (SEARCH_PLOT_LINES * LIST_LINE * resources.displayMetrics.density).toInt()
-                val gap = ((dp(SearchLayout.LIST_GRID_TOP - RING_ROOM) - plotEnd - 2 * pillH) / 3f).roundToInt()
                 addView(column(Gravity.START).apply {
                     addView(filters.view, LinearLayout.LayoutParams(-1, pillH))
-                    addView(sort, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = gap })
-                }, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), -2).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = plotEnd + gap })
+                    addView(sort, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = dp(SEARCH_PILL_GAP) })
+                }, FrameLayout.LayoutParams(dp(SEARCH_PILL_W), -2).apply { leftMargin = dp(SEARCH_BLOCK_X); topMargin = dp(SEARCH_FILTERS_TOP) })
                 // The menu: the picture's own rectangle and corners, over it (the picture also hides while it's open).
                 addView(pickerHost, pictureRect())
             }
@@ -840,9 +839,10 @@ abstract class ExploreScreen : Screen() {
         if (meta === heroMeta) watchPreview(2_000L) else clearPicture()
     }
 
-    /** Sort's name whole if the pill fits the block; else without the word "Sort"; else cut, ending in "…". */
+    /** Sort's name whole if the pill fits the block (Search's narrower pill); else without the word "Sort"; else cut, ending in "…". */
     protected fun fitSort(name: String) {
         val p = sortButton
+        val room = dp(if (::filters.isInitialized) SEARCH_PILL_W else LIST_BLOCK_W)
         stylePill(p, chosen = false, edge = false)
         p.value.text = name
         val gap = p.value.layoutParams as LinearLayout.LayoutParams
@@ -852,11 +852,11 @@ abstract class ExploreScreen : Screen() {
         p.value.layoutParams = gap // a margin changed in place isn't laid out until its params are set again
         val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         p.view.measure(any, any)
-        if (p.view.measuredWidth <= dp(LIST_BLOCK_W)) return
+        if (p.view.measuredWidth <= room) return
         p.key.visibility = View.GONE
         gap.marginStart = 0 // the name alone: the pill's own padding each side
         p.value.layoutParams = gap
-        fitPills(p.view, dp(LIST_BLOCK_W), listOf(p.value), emptyList())
+        fitPills(p.view, room, listOf(p.value), emptyList())
     }
 
     /** Sort's list beside it, centred top to bottom. */
@@ -1396,9 +1396,14 @@ abstract class ExploreScreen : Screen() {
         const val TILE_START = 12 // a tile's words: 12 in, 8 before the end, 2 before a tick
         const val TILE_END = 8
         const val TICK_GAP = 2
-        // Search (owner): a four-line plot (slot 77 to 159 dp), then Filters and Sort with three equal gaps down to the
-        // first row's focus ring (272): about 20 dp each.
+        // Search (owner): a four-line plot (to 159 dp). Filters and Sort (Neon's layout): 140 wide at x 322 (18 past the
+        // fifth face, 21 before the picture); Filters 196 to 222 on the faces' middle, Sort 12 under it, 234 to 260 on
+        // the names' line, 12 over the first row's focus ring (272).
         const val SEARCH_PLOT_LINES = 4
+        const val SEARCH_BLOCK_X = 322
+        const val SEARCH_PILL_W = 140
+        const val SEARCH_FILTERS_TOP = 196
+        const val SEARCH_PILL_GAP = 12
         const val RING_ROOM = 4 // above the first row, for Home's focus ring
         const val RESOLVING_ALPHA = 0.6f // a poster waiting for its title page
         const val COUNT_PAGES = 5 // pages a no-results suggestion counts at most
@@ -1422,8 +1427,7 @@ abstract class ExploreScreen : Screen() {
         const val LIST_FACE = 44
         const val LIST_FACE_STEP = 56 // design A: names 52 dp wide
         const val LIST_CAST_SP = 11f
-        const val LIST_PLOT_TOP = LIST_BODY_TOP + 4 + 18 + 6 // 77, as buildHero stacks them
-        const val LIST_FACES_TOP = LIST_PLOT_TOP + LIST_OVERVIEW_H + 7 // 190
+        const val LIST_FACES_TOP = LIST_BODY_TOP + 4 + 18 + 6 + LIST_OVERVIEW_H + 7 // 190, as buildHero stacks them
         // The count over Sort (design A): one block 16 dp past the fifth face, up to the picture less 8 dp.
         const val LIST_BLOCK_X = SearchLayout.SIDE + (CAST_FACES - 1) * LIST_FACE_STEP + LIST_FACE + 16 // 320
         const val LIST_BLOCK_W = 155
