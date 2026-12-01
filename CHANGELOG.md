@@ -17,6 +17,12 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.7
+
+### Easier to use
+<!-- Spotlight -->
+- **Filters Opens In The Middle Of Search.** **Filters** is now a pop-up over **Search** with **Genre**, **Year**, **Directors & Cast**, **Studio** or **Network**, **Language**, **Movies** or **Shows** and **Clear All Filters**. Every row and column is reachable with the remote.
+
 ## 1.4-chadflix.6
 
 ### New
