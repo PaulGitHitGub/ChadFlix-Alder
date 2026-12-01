@@ -521,9 +521,11 @@ abstract class Screen : Activity() {
      * rows slide over the title. Rows give their cards room to grow with their own padding.
      */
     protected fun View.grow(on: Boolean, by: Float = CARD_GROW): android.view.ViewPropertyAnimator {
-        if (on) generateSequence(parent as? android.view.ViewGroup) { it.parent as? android.view.ViewGroup }
-            .takeWhile { it !is android.widget.ScrollView && it !is android.widget.HorizontalScrollView && it !is android.widget.AbsListView }
-            .forEach { it.clipChildren = false; it.clipToPadding = false }
+        var p = if (on) parent as? android.view.ViewGroup else null // a plain loop over the parents, no sequence
+        while (p != null && p !is android.widget.ScrollView && p !is android.widget.HorizontalScrollView && p !is android.widget.AbsListView) {
+            p.clipChildren = false; p.clipToPadding = false
+            p = p.parent as? android.view.ViewGroup
+        }
         return animate().scaleX(if (on) by else 1f).scaleY(if (on) by else 1f).setDuration(FOCUS_MS)
             .setInterpolator(EASE_OUT)
     }
@@ -651,7 +653,7 @@ abstract class Screen : Activity() {
             ((at[1] + v.height) / density).toInt() + DROP
     }
 
-    /** Search's Clear All Filters: an outlined pill, white while focused. */
+    /** All Activity's Clear All Filters: an outlined pill, white while focused. */
     protected fun clearFiltersPill() = text(R.string.ex_clear_filters, SMALL, color = TEXT).apply {
         id = View.generateViewId()
         gravity = Gravity.CENTER
@@ -1589,7 +1591,7 @@ abstract class Screen : Activity() {
         const val PICKER_W = 220 // Sort's list, hanging under it
         const val EDGE = 33 // a list never comes nearer the screen's sides
         const val DROP = 6 // between a pill and its list
-        const val BAR_H = 28 // filter pills and Search's menu rows (Neon A's 54 px, Voice Search's height)
+        const val BAR_H = 28 // filter pills (Neon A's 54 px, Voice Search's height)
         const val BAR_GAP = 5
         const val LIST_BAND_H = 26 // 5A's band, and its Sort pill
         const val SORT_SP = 13f // 5A's band

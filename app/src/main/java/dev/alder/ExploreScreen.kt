@@ -1,11 +1,17 @@
 package dev.alder
 
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.StateListDrawable
 import android.text.TextUtils
+import android.view.FocusFinder
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.*
 import java.util.Locale
 import org.json.JSONArray
@@ -29,7 +35,7 @@ internal object SearchLayout {
 /**
  * Search's catalogue and a Letterboxd list in one layout (design 5A; Search's design 2): the focused film's title in the
  * band, its hero under it with its picture at the top right, the count over the hero's buttons beside the cast, then
- * the posters, which scroll while the hero stays put. Search's filters are in one menu in the picture's place, the
+ * the posters, which scroll while the hero stays put. Search's filters are in one pop-up over the page, the
  * posters below changing live.
  */
 abstract class ExploreScreen : Screen() {
@@ -49,7 +55,6 @@ abstract class ExploreScreen : Screen() {
     protected lateinit var heroButton: View // where the remote waits in the hero: Search's Filters, a list's Sort
     private lateinit var infoPanel: View
     private var unseen: Meta? = null // focused while the hero was hidden (typing): shown once it's back
-    private val typeButtons = mutableListOf<TextView>()
     private var genreNames = emptyMap<Int,String>()
     private var loadedBand = -1
     @Volatile private var generation = 0
@@ -63,12 +68,13 @@ abstract class ExploreScreen : Screen() {
     private var placeholders = emptyList<View>() // Search's two grey bars while its scores load
     private lateinit var infoOverview: TextView
     private lateinit var infoFaces: LinearLayout // the top-billed cast's faces
-    // Search's Filters button; the menu in the picture's place, and its page's Back.
+    // Search's Filters button; its pop-up ([addMenu]): the dimmed layer over the page and the shell on it, and its page's Back.
     protected lateinit var filters: Pill
+    private lateinit var menuLayer: View
     private lateinit var pickerHost: FrameLayout
     private var menuOpen = false
     private var pickerBack: (() -> Unit)? = null
-    private var pageToken = 0 // counts the menu's pages: a pick that opened none goes back to the menu
+    private var pageToken = 0 // counts the pop-up's pages: a pick that opened none goes back to its first
     private var peopleToken = 0
     /** The Directors & Cast pop-up's filter: "director" or "actor" shows only that half; null shows both. */
     private var peopleShow: String? = null
@@ -127,7 +133,7 @@ abstract class ExploreScreen : Screen() {
 
     /**
      * Search's "Filters ›" (design 2): Sort's quiet pill, as wide as the block; with filters set, "Filters 3 ›" in
-     * tungsten on the chosen tint. OK opens the menu, Down goes to Sort, Left and Right stay.
+     * tungsten on the chosen tint. OK opens the pop-up on Genre, Down goes to Sort, Left and Right stay.
      */
     protected fun buildFilters() {
         filters = sortPill(getString(R.string.ex_filters))
@@ -135,7 +141,7 @@ abstract class ExploreScreen : Screen() {
         filters.view.apply {
             gravity = Gravity.CENTER
             setOnFocusChangeListener { _, _ -> styleFilters() }
-            setOnClickListener { filterMenu(lastOpened ?: Facet.GENRE) }
+            setOnClickListener { filterMenu(Facet.GENRE) }
             setOnKeyListener { _, code, event ->
                 when (code) {
                     KeyEvent.KEYCODE_DPAD_DOWN -> { if (event.action == KeyEvent.ACTION_DOWN) sortButton.view.requestFocus(); true }
@@ -159,79 +165,241 @@ abstract class ExploreScreen : Screen() {
     }
 
     /**
-     * The Filters menu in the picture's place (design 2): Movies | Shows and, while any is set, Clear All Filters along
-     * its top, then a row per filter showing its value, the remote on [at]'s row (or on the type with [onType]). A row's
-     * OK or Right opens its page there; Left or Back closes the menu, back to the button. Every pick reloads the posters
-     * under it.
+     * The Filters pop-up's first page (design 1): its name, how many filters are set and Movies | Shows along the top;
+     * a tile per filter showing its value, two by two with Directors & Cast across under them; Clear All Filters while
+     * any is set. The remote starts on [at]'s tile (or on the type with [onType]) and every key's way is named, so it
+     * never leaves the pop-up. A tile's OK opens its page there; Back closes the pop-up, back to the button. Every
+     * pick reloads the posters behind it.
      */
     internal fun filterMenu(at: Facet?, onType: Boolean = false) {
-        val page = FrameLayout(this)
-        val types = LinearLayout(this).apply {
-            background = outlined(SEGMENT, GLASS_EDGE)
-            setPadding(dp(3),dp(3),dp(3),dp(3))
+        val set = Facet.values().count(::active)
+        val types = segment(listOf(R.string.tab_movies, R.string.tab_shows), compact = false) { i ->
+            val type = if (i == 0) "movie" else "series"
+            if (query.type != type) {
+                genreNames = emptyMap()
+                val validGenres = HomeStyle.genres(type=="movie").map { it.first.toString() }.toSet()
+                change(query.copy(type=type, genres=query.genres.filter { it.key in validGenres },
+                    choices=query.choices - Facet.STUDIO, sort=if (query.sort=="box") "popular" else query.sort))
+                filterMenu(null, onType = true) // the pop-up stays, its tiles for the new type
+            }
         }
-        typeButtons.clear()
-        listOf("movie" to R.string.tab_movies, "series" to R.string.tab_shows).forEach { (type, name) ->
-            val b = text(name, HomeStyle.INFO).apply {
+        styleSegment(types, if (query.movie) 0 else 1)
+        lateinit var people: View
+        // Up from Directors & Cast goes back to the column the remote came down.
+        val tiles = Facet.values().associateWith { f ->
+            filterTile(f) { if (f == Facet.STUDIO || f == Facet.LANGUAGE) people.nextFocusUpId = it.id }
+        }
+        people = tiles.getValue(Facet.PEOPLE)
+        val clear = if (set == 0) null else text(R.string.ex_clear_filters, SORT_SP, bold = true).apply {
+            id = View.generateViewId()
+            gravity = Gravity.CENTER_VERTICAL
+            isFocusable = true
+            includeFontPadding = false
+            setPadding(dp(19), 0, dp(19), 0)
+            background = face(HomeStyle.OPEN_TAB, HomeStyle.WHITE, PILL, gap = 3)
+            val words = tint(HomeStyle.WHITE, HomeStyle.BLACK)
+            setTextColor(words)
+            setCompoundDrawablesRelative(getDrawable(R.drawable.ic_close)?.mutate()?.apply { setBounds(0, 0, dp(13), dp(13)) }, null, null, null)
+            compoundDrawableTintList = words
+            compoundDrawablePadding = dp(7)
+            setOnFocusChangeListener { v, has -> v.grow(has, 1.03f).start() }
+            // Type and Sort stay; the remote goes to Genre (this pill goes once nothing is set).
+            setOnClickListener { change(ExploreQuery(type=query.type, sort=query.sort)); filterMenu(Facet.GENRE) }
+            layoutParams = FrameLayout.LayoutParams(-2, dp(37), Gravity.CENTER_VERTICAL)
+        }
+        val badge = if (set == 0) null else text(getString(R.string.ex_active, set), HomeStyle.INFO, color = HomeStyle.BLACK).apply {
+            typeface = heavyFace
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setPadding(dp(10), 0, dp(10), 0)
+            background = HomeStyle.pill(TUNGSTEN)
+        }
+        fun pair(a: Facet, b: Facet) = LinearLayout(this).apply {
+            clipChildren = false
+            addView(tiles.getValue(a), LinearLayout.LayoutParams(0, dp(TILE_H), 1f))
+            addView(tiles.getValue(b), LinearLayout.LayoutParams(0, dp(TILE_H), 1f).apply { marginStart = dp(TILE_GAP) })
+        }
+        val page = column(Gravity.START).apply {
+            setPadding(dp(POP_PAD), dp(24), dp(POP_PAD), dp(24))
+            addView(popHeader(getString(R.string.ex_filters), back = false, after = badge, end = types), LinearLayout.LayoutParams(-1, dp(POP_HEAD_H)))
+            addView(pair(Facet.GENRE, Facet.YEAR), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+            addView(pair(Facet.STUDIO, Facet.LANGUAGE), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(TILE_GAP) })
+            addView(people, LinearLayout.LayoutParams(-1, dp(TILE_H)).apply { topMargin = dp(TILE_GAP) })
+            addView(popFooter(clear, getString(R.string.ex_open), getString(R.string.ex_close)), LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(18) })
+        }
+        // The design's D-pad map, by name: by sight the remote could cross the pop-up or find nothing and stay.
+        fun View.keys(up: View, down: View, left: View, right: View) {
+            nextFocusUpId = up.id; nextFocusDownId = down.id; nextFocusLeftId = left.id; nextFocusRightId = right.id
+        }
+        val movies = types.getChildAt(0)
+        val shows = types.getChildAt(1)
+        val genre = tiles.getValue(Facet.GENRE)
+        val year = tiles.getValue(Facet.YEAR)
+        val language = tiles.getValue(Facet.LANGUAGE)
+        val studio = tiles.getValue(Facet.STUDIO).takeIf { it.isFocusable } // off for shows with a person chosen
+        movies.keys(movies, genre, movies, shows)
+        shows.keys(shows, year, movies, shows)
+        genre.keys(movies, studio ?: people, genre, year)
+        year.keys(shows, language, genre, year)
+        studio?.keys(genre, people, studio, language)
+        language.keys(year, people, studio ?: language, language)
+        people.keys(studio ?: language, clear ?: people, people, people)
+        clear?.keys(people, clear, clear, clear)
+        showPage(page, back = null, focus = if (onType) (if (query.movie) movies else shows)
+            else tiles.getValue(at ?: Facet.GENRE).takeIf { it.isFocusable } ?: genre)
+    }
+
+    /**
+     * One of the pop-up's filters (design 1): its name over its value and a chevron at its end (Directors & Cast says
+     * Keyboard & Voice before it). A set one has the tungsten tally at its left and its value in tungsten; with the
+     * remote on it, it lights inside the ring and grows a little ([focused] is told). Its colours follow it by state.
+     */
+    private fun filterTile(f: Facet, focused: (View) -> Unit): LinearLayout {
+        val set = active(f)
+        val icons = tint(if (set) TUNGSTEN else HomeStyle.LABEL_GREY, HomeStyle.WHITE)
+        fun <T : View> T.follow() = apply { isDuplicateParentStateEnabled = true }
+        fun icon(image: Int) = ImageView(this).follow().apply { setImageResource(image); imageTintList = icons }
+        return LinearLayout(this).apply {
+            id = View.generateViewId()
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), 0, dp(16), 0)
+            background = face(HomeStyle.AVATAR, HomeStyle.TRACK, dp(12).toFloat(), bar = set)
+            addView(column(Gravity.START).follow().apply {
+                addView(text(title(f), HomeStyle.INFO).follow().apply {
+                    includeFontPadding = false
+                    setTextColor(tint(if (set) HomeStyle.PLOT else HomeStyle.LABEL_GREY, HomeStyle.WHITE))
+                })
+                addView(text(value(f), TILE_VALUE_SP, bold = true).follow().apply {
+                    includeFontPadding = false
+                    isSingleLine = true
+                    ellipsize = TextUtils.TruncateAt.END
+                    setTextColor(tint(if (set) TUNGSTEN else HomeStyle.PLOT, if (set) TUNGSTEN else HomeStyle.WHITE))
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(10) })
+            if (f == Facet.PEOPLE) {
+                addView(text(R.string.ex_keyboard_voice, HomeStyle.INFO).follow().apply {
+                    includeFontPadding = false
+                    setTextColor(tint(HomeStyle.LABEL_GREY, HomeStyle.PLOT))
+                })
+                addView(icon(R.drawable.ic_mic), LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginStart = dp(8) })
+            }
+            addView(icon(R.drawable.ic_chevron_end), LinearLayout.LayoutParams(dp(14), dp(14)).apply { marginStart = dp(8) })
+            // People on Shows comes from the person's credits, which don't name a network.
+            val enabled = query.movie || query.person == null || f != Facet.STUDIO
+            isFocusable = enabled
+            alpha = if (enabled) 1f else .38f
+            setOnFocusChangeListener { v, has -> v.grow(has, 1.02f).start(); if (has) focused(v) }
+            setOnClickListener { open(f) }
+        }
+    }
+
+    /**
+     * A pop-up control's face (design 1), made once and switched by state: [rest] rounded by [radius] px; with the
+     * remote on it [lit], inside the 3 dp focus ring [gap] dp outside its edge (whatever holds it must not clip it).
+     * [bar]: a set filter's tungsten tally down its left side.
+     */
+    private fun face(rest: Int, lit: Int, radius: Float, gap: Int = 0, bar: Boolean = false): Drawable {
+        val out = dp(gap + RING_W)
+        fun state(fill: Int, ring: Boolean): Drawable {
+            val parts = mutableListOf<Drawable>(GradientDrawable().apply { setColor(fill); cornerRadius = radius })
+            if (bar) parts += GradientDrawable().apply {
+                setColor(TUNGSTEN)
+                val r = dp(3).toFloat()
+                cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+            }
+            if (ring) parts += GradientDrawable().apply { setStroke(dp(RING_W), HomeStyle.RING_COLOR); cornerRadius = radius + out - dp(RING_W) / 2f }
+            return LayerDrawable(parts.toTypedArray()).apply {
+                if (bar) { setLayerWidth(1, dp(4)); setLayerGravity(1, Gravity.START); setLayerInsetTop(1, dp(11)); setLayerInsetBottom(1, dp(11)) }
+                if (ring) setLayerInset(parts.lastIndex, -out, -out, -out, -out)
+            }
+        }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), state(lit, ring = true))
+            addState(intArrayOf(), state(rest, ring = false))
+        }
+    }
+
+    /** A pop-up colour by state: [ticked] on a chosen option, [lit] with the remote on it (or on its tile), else [rest]. */
+    private fun tint(rest: Int, lit: Int, ticked: Int = lit) = ColorStateList(
+        arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf(android.R.attr.state_focused), intArrayOf()), intArrayOf(ticked, lit, rest))
+
+    /**
+     * A segment (design 1: Movies | Shows, Match All | Any): pills on a dark track, [compact] ones narrower; OK on one
+     * runs [pick] with its place. [styleSegment] lights the chosen one.
+     */
+    private fun segment(names: List<Int>, compact: Boolean, pick: (Int) -> Unit) = LinearLayout(this).apply {
+        background = HomeStyle.pill(HomeStyle.AVATAR)
+        setPadding(dp(4), dp(4), dp(4), dp(4))
+        clipChildren = false
+        clipToPadding = false
+        names.forEachIndexed { i, name ->
+            addView(text(name, SORT_SP, bold = true).apply {
                 id = View.generateViewId()
                 gravity = Gravity.CENTER
                 isFocusable = true
                 includeFontPadding = false
-                setPadding(dp(10),0,dp(10),0)
-                setOnFocusChangeListener { _, _ -> styleTypes() }
-                setOnClickListener {
-                    if (query.type != type) {
-                        genreNames = emptyMap()
-                        val validGenres = HomeStyle.genres(type=="movie").map { it.first.toString() }.toSet()
-                        change(query.copy(type=type, genres=query.genres.filter { it.key in validGenres },
-                            choices=query.choices - Facet.STUDIO, sort=if (query.sort=="box") "popular" else query.sort))
-                        filterMenu(null, onType = true) // the menu stays, its rows for the new type
-                    }
-                }
-            }
-            typeButtons += b
-            types.addView(b, LinearLayout.LayoutParams(-2,dp(BAR_H - 6)))
+                minWidth = dp(if (compact) 56 else 72)
+                setPadding(dp(if (compact) 14 else 16), 0, dp(if (compact) 14 else 16), 0)
+                setOnFocusChangeListener { v, has -> v.grow(has, 1.03f).start() }
+                setOnClickListener { pick(i) }
+            }, LinearLayout.LayoutParams(-2, dp(30)).apply { if (i > 0) marginStart = dp(4) })
         }
-        page.addView(types, FrameLayout.LayoutParams(-2, dp(BAR_H)).apply { leftMargin = dp(MENU_PAD); topMargin = dp(MENU_TOP) })
-        val clear = clearFiltersPill().apply {
-            visibility = if (Facet.values().any(::active)) View.VISIBLE else View.GONE
-            // Type and Sort stay; the remote goes to Genre (this pill goes once nothing is set).
-            setOnClickListener { change(ExploreQuery(type=query.type, sort=query.sort)); filterMenu(Facet.GENRE) }
-        }
-        page.addView(clear, FrameLayout.LayoutParams(-2, dp(BAR_H), Gravity.END).apply { rightMargin = dp(MENU_PAD); topMargin = dp(MENU_TOP) })
-        val rows = Facet.values().mapIndexed { i, f ->
-            listRow(title(f), value(f), chevron = true, set = active(f)).apply {
-                id = View.generateViewId()
-                // People on Shows comes from the person's credits, which don't name a network.
-                val enabled = query.movie || query.person == null || f != Facet.STUDIO
-                isFocusable = enabled
-                alpha = if (enabled) 1f else .38f
-                setOnClickListener { open(f) }
-                setOnKeyListener { _, code, e ->
-                    if (code != KeyEvent.KEYCODE_DPAD_RIGHT) return@setOnKeyListener false
-                    if (e.action == KeyEvent.ACTION_DOWN) open(f)
-                    true
-                }
-                page.addView(this, FrameLayout.LayoutParams(-1, dp(BAR_H)).apply {
-                    leftMargin = dp(MENU_PAD); rightMargin = dp(MENU_PAD); topMargin = dp(MENU_ROW_TOP + i * MENU_ROW_STEP)
-                })
-            }
-        }
-        // Up from Genre: the type in use; Down from the top row: Genre. Right from Shows is Clear All Filters, by name:
-        // by sight the top bar's names and gear (faded, still focusable, on the same line) win, and the menu keeps the
-        // remote, so it stayed on Shows.
-        rows[0].nextFocusUpId = typeButtons[if (query.movie) 0 else 1].id
-        (typeButtons + clear).forEach { it.nextFocusDownId = rows[0].id }
-        if (clear.visibility == View.VISIBLE) {
-            typeButtons[1].nextFocusRightId = clear.id
-            clear.nextFocusLeftId = typeButtons[1].id
-        }
-        styleTypes()
-        showPage(page, back = null, focus = if (onType) typeButtons[if (query.movie) 0 else 1]
-            else rows[Facet.values().indexOf(at ?: Facet.GENRE)].takeIf { it.isFocusable } ?: rows[0])
     }
 
-    /** The hero (with its buttons and menu) and the wash go with the catalogue; typed words, the keys and the people picker hide them. */
+    /** A segment's [chosen] pill in tungsten with black words; the others grey words, lit with the remote on them. */
+    private fun styleSegment(track: LinearLayout, chosen: Int) {
+        for (i in 0 until track.childCount) (track.getChildAt(i) as TextView).let { b ->
+            val on = i == chosen
+            b.background = face(if (on) TUNGSTEN else 0, if (on) TUNGSTEN else HomeStyle.TRACK, PILL, gap = 2)
+            if (on) b.setTextColor(HomeStyle.BLACK) else b.setTextColor(tint(HomeStyle.PLOT, HomeStyle.WHITE))
+            b.typeface = if (on) heavyFace else semiBold
+        }
+    }
+
+    /**
+     * A pop-up page's top line (design 1): a [back] chevron on a filter's own page, its [title] with [after] beside
+     * it, and [end] at its right.
+     */
+    private fun popHeader(title: String, back: Boolean, after: View?, end: View?) = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        clipChildren = false
+        // The chevron that points to the end, turned to point back.
+        if (back) addView(ImageView(this@ExploreScreen).apply {
+            setImageResource(R.drawable.ic_chevron_end); scaleX = -1f; imageTintList = ColorStateList.valueOf(HomeStyle.PLOT)
+        }, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(10) })
+        addView(text(title, POP_TITLE_SP, color = HomeStyle.WHITE).apply {
+            typeface = heavyFace
+            letterSpacing = -0.02f
+            includeFontPadding = false
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(-2, -2))
+        after?.let { addView(it, LinearLayout.LayoutParams(-2, dp(22)).apply { marginStart = dp(10) }) }
+        addView(View(this@ExploreScreen), LinearLayout.LayoutParams(0, 0, 1f))
+        end?.let { addView(it, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) }) }
+    }
+
+    /**
+     * A pop-up page's foot (design 1): [start] at its left (with its own place in a frame), then at its right what OK
+     * and Back do here ([ok], [back]), each beside its key's cap.
+     */
+    private fun popFooter(start: View?, ok: String, back: String) = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        clipChildren = false
+        addView(FrameLayout(this@ExploreScreen).apply { clipChildren = false; start?.let { addView(it) } }, LinearLayout.LayoutParams(0, -1, 1f))
+        listOf(R.string.action_ok to ok, R.string.key_back to back).forEach { (key, does) ->
+            addView(text(key, HomeStyle.INFO, bold = true, color = HomeStyle.PLOT).apply {
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                setPadding(dp(8), 0, dp(8), 0)
+                background = GradientDrawable().apply { setColor(HomeStyle.AVATAR); setStroke(dp(1), HomeStyle.TRACK); cornerRadius = dp(6).toFloat() }
+            }, LinearLayout.LayoutParams(-2, dp(22)).apply { marginStart = dp(14) })
+            addView(text(does, HomeStyle.INFO, color = HomeStyle.LABEL_GREY).apply { includeFontPadding = false },
+                LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+        }
+    }
+
+    /** The hero (with its buttons) and the wash go with the catalogue; typed words, the keys and the people picker hide them and close the pop-up. */
     protected fun showCatalogueControls(on: Boolean) {
         infoPanel.visibility = if (on) View.VISIBLE else View.GONE
         wash.visibility = infoPanel.visibility
@@ -247,8 +415,6 @@ abstract class ExploreScreen : Screen() {
             shown = null
         }
     }
-
-    private fun styleTypes() = typeButtons.forEachIndexed { i, b -> b.pillState(b.isFocused, (i==0) == query.movie) }
 
     /** How many filters are set ("Filters · 2 ›") and Sort's name, after any change to the filters or the sort. */
     private fun updatePanel() {
@@ -270,17 +436,17 @@ abstract class ExploreScreen : Screen() {
         main.postDelayed(delayed, 300)
     }
 
-    /** [f]'s list as a page of the Filters menu ([heroChoose]). */
+    /** [f]'s list as a page of the Filters pop-up ([heroChoose]). */
     private fun chooseNear(f: Facet, options: List<String>, checked: Int = -1, focus: Int = maxOf(checked, 0), name: String = title(f),
-                           back: (() -> Unit)? = null, right: ((Int) -> (() -> Unit)?)? = null, extra: View? = null,
+                           back: (() -> Unit)? = null, right: ((Int) -> (() -> Unit)?)? = null, extra: View? = null, foot: View? = null,
                            stay: Boolean = false, checkedRows: Set<Int> = emptySet(), shown: (List<TextView>) -> Unit = {},
                            columns: Int = if (right != null) 1 else 3, pick: (Int)->Unit) =
-        heroChoose(f, name, options, checked, focus, checkedRows, right, back, extra, stay, shown, columns, pick)
+        heroChoose(f, name, options, checked, focus, checkedRows, right, back, extra, foot, stay, shown, columns, pick)
 
-    /** The menu's row last used: the menu opens on it, and Back from the posters it narrowed goes back to it. */
+    /** The pop-up's filter last used: Back from the posters it narrowed goes back to it. */
     private var lastOpened: Facet? = null
 
-    /** Back from the posters: the menu again, on the filter last used (or the first set), while any is set. */
+    /** Back from the posters: the pop-up again, on the filter last used (or the first set), while any is set. */
     protected fun reopenLastFilter(): Boolean {
         val f = lastOpened?.takeIf(::active) ?: Facet.values().firstOrNull(::active) ?: return false
         filterMenu(f)
@@ -294,7 +460,7 @@ abstract class ExploreScreen : Screen() {
             Facet.GENRE -> {
                 if (genreNames.isNotEmpty()) return genrePicker(genreNames.toList())
                 val media = query.media
-                val page = pageToken // the menu as it was: another page opened meanwhile keeps the remote
+                val page = pageToken // the pop-up as it was: another page opened meanwhile keeps the remote
                 background({ Tmdb.genres(media) }) { answer ->
                     if (query.media == media && hasWindowFocus() && menuOpen && page == pageToken) answer.fold({ list ->
                         genreNames = list.toMap()
@@ -305,7 +471,7 @@ abstract class ExploreScreen : Screen() {
             Facet.YEAR -> years()
             else -> {
                 val options = options(f)
-                // Studios' long names ("Walt Disney Pictures") get two wide columns; Network and Language keep three.
+                // Studios' long names ("DreamWorks Animation") get two wide columns; Network and Language keep three.
                 chooseNear(f, listOf(getString(R.string.filter_all)) + options.map { it.label },
                     options.indexOfFirst { it.key == query.choices[f]?.key }+1,
                     columns = if (f == Facet.STUDIO && query.movie) 2 else 3) { index ->
@@ -317,41 +483,54 @@ abstract class ExploreScreen : Screen() {
     }
 
     /**
-     * The menu's Genre page: Match All | Any at its top right, then the genres with ticks. It stays open while genres
-     * are ticked, changing its rows in place, and the results behind it update live.
+     * The pop-up's Genre page (design 1): Match All | Any at its top right, then the genres with tick boxes, three
+     * across, and what is ticked along its foot. It stays open while genres are ticked, changing its tiles in place,
+     * and the results behind it update live.
      */
     private fun genrePicker(list: List<Pair<Int,String>>) {
         fun ticked(i: Int) = if (i == 0) query.genres.isEmpty() else query.genres.any { it.key == list[i - 1].first.toString() }
-        val all = text(R.string.filter_all, SMALL).apply { gravity = Gravity.CENTER; setPadding(dp(11), 0, dp(11), 0) }
-        val any = text(R.string.ex_any, SMALL).apply { gravity = Gravity.CENTER; setPadding(dp(11), 0, dp(11), 0) }
         var rows = emptyList<TextView>()
+        val summary = text("", SORT_SP).apply {
+            includeFontPadding = false
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL)
+        }
+        lateinit var match: LinearLayout
         fun refresh() {
-            all.pillState(focused = false, selected = !query.any)
-            any.pillState(focused = false, selected = query.any)
-            rows.forEachIndexed { i, row -> row.tick(ticked(i)) }
-            rows.forEach(::styleTile) // tick() resets the gap; a tile keeps its own (flipping Match too)
+            styleSegment(match, if (query.any) 1 else 0)
+            rows.forEachIndexed { i, row -> row.isSelected = ticked(i); styleTile(row) }
+            val none = query.genres.isEmpty()
+            summary.text = if (none) getString(R.string.row_all_genres) else getString(R.string.ex_selected, query.genres.size, value(Facet.GENRE))
+            summary.setTextColor(if (none) HomeStyle.LABEL_GREY else TUNGSTEN)
+            summary.typeface = if (none) medium else semiBold
         }
-        val match = LinearLayout(this).apply {
+        match = segment(listOf(R.string.filter_all, R.string.ex_any), compact = true) { i ->
+            if (query.any != (i == 1)) { change(query.copy(any = i == 1)); refresh() }
+        }
+        val all = match.getChildAt(0)
+        val any = match.getChildAt(1)
+        val matching = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            // 4 + the 26dp segment + 4 fills the page's 34dp title row, which clipped the segment at 8dp.
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            addView(text(R.string.ex_match, BODY), wrap().apply { marginEnd = dp(8) })
-            addView(LinearLayout(this@ExploreScreen).apply {
-                background = HomeStyle.pill(SEGMENT)
-                setPadding(dp(2), dp(2), dp(2), dp(2))
-                addView(all, LinearLayout.LayoutParams(-2, dp(22)))
-                addView(any, LinearLayout.LayoutParams(-2, dp(22)))
-            })
-            rowFocus()
-            setOnClickListener { change(query.copy(any = !query.any)); refresh() }
+            clipChildren = false
+            addView(text(R.string.ex_match, SORT_SP, color = HomeStyle.LABEL_GREY).apply { includeFontPadding = false }, wrap().apply { marginEnd = dp(10) })
+            addView(match)
         }
-        refresh() // Match's own state; the page ticks and styles its new tiles itself
-        // Opens on the first ticked genre, so flipping a pair to Any or adding one is a few presses away. Shows' long
-        // names ("Action & Adventure") get Studio's two wide columns, nine rows that scroll down; Movies' keep three.
+        // Opens on the first ticked genre, so flipping a pair to Any or adding one is a few presses away.
         val names = listOf(getString(R.string.filter_all)) + list.map { it.second }
-        chooseNear(Facet.GENRE, names, extra = match, stay = true,
+        chooseNear(Facet.GENRE, names, extra = matching, foot = summary, stay = true,
             focus = names.indices.firstOrNull { it > 0 && ticked(it) } ?: 0, checkedRows = names.indices.filter(::ticked).toSet(),
-            shown = { rows = it }, columns = if (query.movie) 3 else 2) { i ->
+            shown = { tiles ->
+                rows = tiles
+                refresh()
+                // The design's map: Up from the first two columns is Match's All, from the third its Any; Down from
+                // All is the second column, from Any the third.
+                tiles.take(3).forEachIndexed { c, tile -> tile.nextFocusUpId = (if (c == 2) any else all).id }
+                all.nextFocusUpId = all.id; all.nextFocusLeftId = all.id; all.nextFocusRightId = any.id
+                all.nextFocusDownId = tiles[minOf(1, tiles.lastIndex)].id
+                any.nextFocusUpId = any.id; any.nextFocusRightId = any.id; any.nextFocusLeftId = all.id
+                any.nextFocusDownId = tiles[minOf(2, tiles.lastIndex)].id
+            }) { i ->
             val pick = list.getOrNull(i - 1)?.let { Pick(it.first.toString(), it.second) }
             change(when {
                 pick == null -> query.without(Facet.GENRE)
@@ -360,15 +539,6 @@ abstract class ExploreScreen : Screen() {
             })
             refresh()
         }
-    }
-
-    /** The app's pill states for chips and segments: white while focused, a faint pill when chosen, else bare words. */
-    private fun TextView.pillState(focused: Boolean, selected: Boolean) {
-        background = when { focused -> HomeStyle.pill(HomeStyle.WHITE); selected -> HomeStyle.pill(HomeStyle.OPEN_TAB); else -> null }
-        val color = when { focused -> HomeStyle.BLACK; selected -> HomeStyle.WHITE; else -> TEXT_2 }
-        setTextColor(color)
-        compoundDrawablesRelative[2]?.setTint(color)
-        typeface = if (focused || selected) semiBold else medium
     }
 
     /** The Year page; [at]: the row the remote starts on, when Back comes out of one of its lists. */
@@ -385,7 +555,7 @@ abstract class ExploreScreen : Screen() {
         // Custom Range: decades first (OK takes the decade's first or last year, Right opens its years), not ~125 rows.
         fun yearFrom(name: String, low: Int, end: Boolean, back: () -> Unit, done: (Int) -> Unit) {
             val tens = (now/10*10 downTo low/10*10 step 10).toList()
-            chooseNear(Facet.YEAR, tens.map { "${it}–${it+9}  ›" }, name = name, back = back,
+            chooseNear(Facet.YEAR, tens.map { "${it}–${it+9}" }, name = name, back = back,
                 right = { i -> { singles(name, tens[i], low, back = { yearFrom(name, low, end, back, done) }, done) } }) { i ->
                 done(if (end) minOf(now, tens[i]+9) else maxOf(low, tens[i]))
             }
@@ -403,7 +573,7 @@ abstract class ExploreScreen : Screen() {
             else -> (decades.indexOfFirst { d -> chosen == listOf("$d","${d+9}") ||
                 (chosen[0] == chosen[1] && chosen[0].toInt()/10*10 == d) } + 1).takeIf { it > 0 } ?: decades.size+2
         }
-        chooseNear(Facet.YEAR,listOf(getString(R.string.filter_all)) + decades.map { "${it}–${it+9}  ›" } +
+        chooseNear(Facet.YEAR,listOf(getString(R.string.filter_all)) + decades.map { "${it}–${it+9}" } +
             listOf(getString(R.string.ex_before),getString(R.string.ex_range)),checked,focus = at ?: checked,
             right = { i -> decades.getOrNull(i-1)?.let { d -> { singles(title(Facet.YEAR), d, back = { years(i) }) { set(it,it,it.toString()) } } } }) { i ->
             when(i) {
@@ -594,36 +764,20 @@ abstract class ExploreScreen : Screen() {
         more()
     }
 
-    /**
-     * A row in the panel's language for lists on the page: words (and a count) on the dark, a white pill focused. A menu
-     * row ([chevron]): its value fills the rest, right-aligned and cut with "…", a chevron after it; semibold tungsten
-     * while [set].
-     */
-    private fun listRow(label: String, value: String? = null, rest: Int = 0, chevron: Boolean = false, set: Boolean = false): LinearLayout {
+    /** A row in the panel's language for lists on the page: words (and a count) on the dark, a white pill focused. */
+    private fun listRow(label: String, value: String? = null, rest: Int = 0): LinearLayout {
         val key = text(label, HomeStyle.INFO, color = TEXT).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
-        val restValue = if (set) TUNGSTEN else HomeStyle.LABEL_GREY
-        val count = value?.let { text(it, HomeStyle.INFO, bold = set, color = restValue).apply {
-            isSingleLine = true
-            if (chevron) {
-                ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                setCompoundDrawablesRelative(null, null, getDrawable(R.drawable.ic_chevron_end)?.mutate()?.apply {
-                    setBounds(0, 0, dp(9), dp(9)); setTint(restValue)
-                }, null)
-                compoundDrawablePadding = dp(8)
-            }
-        } }
+        val count = value?.let { text(it, HomeStyle.INFO, color = HomeStyle.LABEL_GREY).apply { isSingleLine = true } }
         return LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14),0,dp(14),0)
-            addView(key, if (count == null || chevron) LinearLayout.LayoutParams(-2,-2) else LinearLayout.LayoutParams(0,-2,1f))
-            count?.let { addView(it, (if (chevron) LinearLayout.LayoutParams(0,-2,1f) else LinearLayout.LayoutParams(-2,-2)).apply { marginStart = dp(12) }) }
+            addView(key, if (count == null) LinearLayout.LayoutParams(-2,-2) else LinearLayout.LayoutParams(0,-2,1f))
+            count?.let { addView(it, LinearLayout.LayoutParams(-2,-2).apply { marginStart = dp(12) }) }
             rowFocus(rest = { if (rest != 0) HomeStyle.pill(rest) else null }, also = { on ->
                 if (on) background = HomeStyle.pill(HomeStyle.WHITE)
                 key.setTextColor(if (on) HomeStyle.BLACK else TEXT)
                 key.typeface = if (on) semiBold else medium
-                count?.setTextColor(if (on) FOCUSED_VALUE else restValue)
-                if (chevron) count?.compoundDrawablesRelative?.get(2)?.setTint(if (on) FOCUSED_VALUE else restValue)
+                count?.setTextColor(if (on) FOCUSED_VALUE else HomeStyle.LABEL_GREY)
             })
         }
     }
@@ -682,8 +836,7 @@ abstract class ExploreScreen : Screen() {
      * The focused film as the hero (design 5A): its [band] (the film's title along the top), then under it at the left
      * year · length · genre and its scores, the plot in up to five lines and the top-billed cast; its [picture] at the
      * top right, where its trailer plays; and its [count] over [sort] beside the cast, shown even while the film's
-     * words are hidden. Search has Filters where the count is ([buildFilters]) and its menu in the
-     * picture's place. It never moves or changes size; what the grid's answer holds shows at once, the rest after a
+     * words are hidden. Search has Filters where the count is ([buildFilters]). It never moves or changes size; what the grid's answer holds shows at once, the rest after a
      * rest on the poster, into fixed-size slots.
      */
     private fun buildHero(band: View, picture: View, sort: View, count: TextView): View {
@@ -716,39 +869,20 @@ abstract class ExploreScreen : Screen() {
             addView(infoFaces, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(7) })
             visibility = View.INVISIBLE
         }
-        // The menu has the picture's rectangle, on the Directors & Cast pop-up's surface.
-        pickerHost = object : FrameLayout(this) {
-            // While it's open the remote stays in it: the buttons and the posters beyond its edges can't take focus.
-            override fun focusSearch(focused: View?, direction: Int): View? =
-                super.focusSearch(focused, direction)?.takeIf { isInside(it, this) } ?: focused
-            // Left past its edge: one page back, or closed.
-            override fun dispatchUnhandledMove(focused: View?, direction: Int) =
-                if (direction == View.FOCUS_LEFT) backFromPicker() else super.dispatchUnhandledMove(focused, direction)
-        }.apply {
-            visibility = View.GONE
-            // The picture's corners (Home's card radius), so none of it shows past the menu's.
-            background = GradientDrawable().apply {
-                setColor(HomeStyle.BLACK); setStroke(dp(1), GLASS_EDGE); cornerRadius = HomeStyle.CARD_RADIUS * resources.displayMetrics.density
-            }
-        }
         val heroFull = FrameLayout(this).apply {
-            fun pictureRect() = FrameLayout.LayoutParams(dp(HomeStyle.WIDE_W), dp(HomeStyle.CARD_H), Gravity.END).apply {
+            addView(picture, FrameLayout.LayoutParams(dp(HomeStyle.WIDE_W), dp(HomeStyle.CARD_H), Gravity.END).apply {
                 marginEnd = dp(SearchLayout.SIDE); topMargin = dp(SearchLayout.LIST_PICTURE_TOP)
-            }
-            addView(picture, pictureRect())
+            })
             // The band's size is fixed (the width between its margins), so a new title in it never lays out the page again.
             addView(band, FrameLayout.LayoutParams(-1, dp(LIST_BAND_H)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(HomeStyle.WIDE_W + SearchLayout.SIDE + 16); topMargin = dp(LIST_BAND_TOP) })
             addView(infoBody, FrameLayout.LayoutParams(textW, -2).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(LIST_BODY_TOP) })
             // One block between the fifth face and the picture (Neon's layout): Search's Filters on the cast faces' line,
             // or a list's count, its words on that slot's foot; Sort 12 dp under it on the names' line, as wide.
             val pillH = dp(LIST_BAND_H)
-            val search = ::filters.isInitialized
             addView(column(Gravity.START).apply {
-                addView(if (search) filters.view else count, LinearLayout.LayoutParams(-1, pillH))
+                addView(if (::filters.isInitialized) filters.view else count, LinearLayout.LayoutParams(-1, pillH))
                 addView(sort, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = dp(LIST_BLOCK_GAP) })
             }, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), -2).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = dp(LIST_BLOCK_TOP) })
-            // Search's menu: the picture's own rectangle and corners, over it (the picture also hides while it's open).
-            if (search) addView(pickerHost, pictureRect())
         }
         infoPanel = heroFull
         return heroFull
@@ -825,6 +959,7 @@ abstract class ExploreScreen : Screen() {
      * with the hero, [showInfo]; Sort and its list keep the last.)
      */
     protected fun listFocusMoved(now: View?) {
+        if (menuOpen) return // inside Search's Filters pop-up: the picture behind it goes on as it was
         preview?.stop()
         val meta = now?.tag as? Meta ?: return
         lastPoster = now
@@ -868,7 +1003,7 @@ abstract class ExploreScreen : Screen() {
             clearWash()
             return
         }
-        if (!menuOpen) picture.visibility = View.VISIBLE // under the menu it stays hidden until the menu closes
+        picture.visibility = View.VISIBLE
         picture.refresh(art, art)
         picture.load()
         if (heroMeta !== meta) return // a failed backdrop has already cleared the picture
@@ -1205,146 +1340,185 @@ abstract class ExploreScreen : Screen() {
         }
     }
 
-    /** A filter page's choice: white while focused, a chosen one in tungsten on the chosen filter's tint with its tick. */
+    /** A pop-up option's words: semibold while it's ticked or has the remote. Its colours and tick box follow its state. */
     private fun styleTile(t: TextView) {
-        val on = t.isFocused
-        val ticked = t.compoundDrawablesRelative[2] != null
-        t.background = when { on -> HomeStyle.pill(HomeStyle.WHITE); ticked -> outlined(CHOSEN_FILL, CHOSEN_EDGE); else -> outlined(SEGMENT, GLASS_EDGE) }
-        val color = when { on -> HomeStyle.BLACK; ticked -> TUNGSTEN; else -> TEXT }
-        t.setTextColor(color)
-        t.compoundDrawablesRelative[2]?.setTint(color)
-        t.compoundDrawablePadding = dp(TICK_GAP) // tick() sets its own; a tile needs the room for "Science Fiction"
-        t.typeface = if (on || ticked) semiBold else medium
+        t.typeface = if (t.isFocused || t.isSelected) semiBold else medium
     }
 
     /**
-     * [page] in the menu (opening it, fading in, if it's closed; pages swap at once), the remote on [focus] before
-     * the page it replaces goes, so it never falls out of the menu. [back]: what Back and Left past its edge do (null:
-     * the menu closes).
+     * An option's tick box (design 1), 17 dp at its start: a grey outline, white with the remote on its tile; ticked,
+     * tungsten with a black tick.
+     */
+    private fun tickBox(): Drawable {
+        val density = resources.displayMetrics.density
+        fun outline(color: Int) = GradientDrawable().apply { setStroke((1.5f * density).toInt(), color); cornerRadius = 4.5f * density }
+        val ticked = LayerDrawable(arrayOf(GradientDrawable().apply { setColor(TUNGSTEN); cornerRadius = 4.5f * density },
+            getDrawable(R.drawable.ic_check)!!.mutate().apply { setTint(HomeStyle.BLACK) })).apply { setLayerInset(1, dp(3), dp(3), dp(3), dp(3)) }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_selected), ticked)
+            addState(intArrayOf(android.R.attr.state_focused), outline(HomeStyle.WHITE))
+            addState(intArrayOf(), outline(HomeStyle.LABEL_GREY))
+            setBounds(0, 0, dp(17), dp(17))
+        }
+    }
+
+    /**
+     * Search's Filters pop-up (design 1) over everything else in [root]: the page dimmed, its shell centred on it.
+     * It is drawn at 100% whatever Text and Poster Size, as the hero is. While it's open the remote stays in it.
+     */
+    protected fun addMenu(root: FrameLayout) {
+        pickerHost = FrameLayout(this).apply {
+            clipChildren = false // a focused tile's ring is just outside it
+            background = GradientDrawable().apply {
+                setColor(HomeStyle.PLACEHOLDER); cornerRadius = dp(18).toFloat()
+                setStroke((1.5f * resources.displayMetrics.density).toInt(), HomeStyle.TRACK)
+            }
+        }
+        menuLayer = object : FrameLayout(this) {
+            // The buttons and the posters behind it can't take focus: the search is this layer's alone. (The window's
+            // search also weighs the posters behind, and can pick them.)
+            override fun focusSearch(focused: View?, direction: Int): View? =
+                FocusFinder.getInstance().findNextFocus(this, focused, direction) ?: focused
+            override fun hasOverlappingRendering() = false // it fades in without a layer as big as the screen
+        }.apply {
+            visibility = View.GONE
+            setBackgroundColor(SCRIM)
+            addView(pickerHost, FrameLayout.LayoutParams(dp(POP_W), -2, Gravity.CENTER))
+            pivotX = 0f; pivotY = 0f; scaleX = 1 / grow; scaleY = 1 / grow
+        }
+        val screen = resources.displayMetrics
+        root.addView(menuLayer, FrameLayout.LayoutParams((screen.widthPixels * grow).toInt(), (screen.heightPixels * grow).toInt()))
+    }
+
+    /**
+     * [page] in the pop-up (opening it, fading in over the dimmed page, if it's closed; pages swap at once), the remote
+     * on [focus] before the page it replaces goes, so it never falls out. [back]: what Back does (null: the pop-up closes).
+     * The picture behind it stays as it is: a trailer that was playing goes on.
      */
     private fun showPage(page: View, back: (() -> Unit)?, focus: View) {
         val host = pickerHost
         pageToken++
         val old = host.getChildAt(0)
-        host.addView(page, FrameLayout.LayoutParams(-1, -1))
+        host.addView(page, FrameLayout.LayoutParams(-1, -2))
         pickerBack = back
         if (!menuOpen) {
             menuOpen = true
-            // The picture (backdrop and trailer) goes while the menu has its place: nothing can show past its edges.
-            preview?.stop()
-            picture.visibility = View.INVISIBLE
-            host.visibility = View.VISIBLE
-            host.alpha = 0f
-            host.enter().alpha(1f).start()
+            menuLayer.visibility = View.VISIBLE
+            menuLayer.alpha = 0f
+            menuLayer.enter().alpha(1f).start()
         }
         focus.requestFocus()
         old?.let(host::removeView)
     }
 
-    /** A filter's page: a back chevron, its [title] and [extra] along the top, the choices below. */
-    private fun showPicker(title: String, extra: View?, body: View, back: () -> Unit, focus: View) {
-        showPage(FrameLayout(this).apply {
-            addView(LinearLayout(this@ExploreScreen).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                // The chevron that points to the end, turned to point back (and mirrored with it right to left).
-                addView(ImageView(this@ExploreScreen).apply { setImageResource(R.drawable.ic_chevron_end); scaleX = -1f },
-                    LinearLayout.LayoutParams(dp(PAGE_CHEVRON), dp(PAGE_CHEVRON)).apply { marginEnd = dp(PAGE_CHEVRON_GAP) })
-                addView(text(title, HomeStyle.ROW_TITLE + 2f, bold = true, color = HomeStyle.WHITE).apply {
-                    isSingleLine = true; ellipsize = TextUtils.TruncateAt.END
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-                extra?.let { addView(it, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(20) }) }
-            }, FrameLayout.LayoutParams(-1, dp(PAGE_TITLE_H)).apply {
-                leftMargin = dp(PAGE_TITLE_X); rightMargin = dp(MENU_PAD); topMargin = dp(PAGE_TITLE_TOP)
-            })
-            addView(body, FrameLayout.LayoutParams(-1, -1).apply {
-                leftMargin = dp(MENU_PAD); rightMargin = dp(MENU_PAD); topMargin = dp(PAGE_BODY_TOP); bottomMargin = dp(PAGE_BOTTOM)
-            })
-        }, back, focus)
-    }
-
     /**
-     * [chooseNear]'s choices as a page of the menu, [columnCount] equal columns (filled downwards) in one list that
-     * scrolls down when its rows don't all fit, the poster rows below changing live. A pick goes back to the menu on
-     * [f]'s row unless [stay] or the pick opens another page; Right on a row opens [right]'s list there; Back runs
-     * [back] (the list before) or goes back to the menu. Up from a top row goes to [extra] (Genre's Match).
+     * [chooseNear]'s choices as a page of the pop-up (design 1): a back chevron, its [title] and [extra] along the top;
+     * the choices as tiles with tick boxes, [columnCount] across and filled row by row, in one list that scrolls down
+     * past seven rows; [foot] and what OK and Back do along its foot. The poster rows behind change live. A pick goes
+     * back to the first page on [f]'s tile unless [stay] or the pick opens another page; Back runs [back] (the list
+     * before) or goes back to the first page. The grid's edges keep the remote. One column is a Year page: Right on a
+     * row opens [right]'s list there and Left steps back.
      */
     private fun heroChoose(f: Facet, title: String, items: List<String>, checked: Int, focus: Int, checkedRows: Set<Int>,
-                           right: ((Int) -> (() -> Unit)?)?, back: (() -> Unit)?, extra: View?, stay: Boolean,
+                           right: ((Int) -> (() -> Unit)?)?, back: (() -> Unit)?, extra: View?, foot: View?, stay: Boolean,
                            shown: (List<TextView>) -> Unit, columnCount: Int, pick: (Int) -> Unit) {
-        val tiles = mutableListOf<TextView>()
-        val columns = LinearLayout(this)
-        // The Year pages (decades, a decade's years, Custom Range's From and To) are one column, as wide as
-        // the menu: Right on a decade opens its years, Up and Down reach every row and Left steps back.
-        val oneColumn = columnCount == 1
-        val perColumn = ((items.size + columnCount - 1) / columnCount).coerceAtLeast(1)
-        // Three columns of 135 dp fill the menu's 417 with two 6 dp gaps; two (Studio, Shows' Genre) are 205 wide.
-        val tileW = if (oneColumn) -1 else dp((MENU_W - (columnCount - 1) * PICK_GAP) / columnCount)
-        if (extra != null && extra.id == View.NO_ID) extra.id = View.generateViewId()
-        val chunks = items.chunked(perColumn)
-        chunks.forEachIndexed { c, chunk ->
-            columns.addView(column(Gravity.START).apply {
-                chunk.forEachIndexed { r, label ->
-                    val i = c * perColumn + r
-                    val tile = text(label, SMALL).apply {
-                        id = View.generateViewId()
-                        isFocusable = true
-                        isSingleLine = true
-                        ellipsize = TextUtils.TruncateAt.END
-                        gravity = Gravity.CENTER_VERTICAL
-                        includeFontPadding = false
-                        // A grid tile's words get the most room (12 in, 8 at the end); a Year row's line up with the menu's.
-                        if (oneColumn) setPadding(dp(14), 0, dp(12), 0) else setPadding(dp(TILE_START), 0, dp(TILE_END), 0)
-                        if (i == checked || i in checkedRows) tick(true)
-                        // Straight up from a top tile: the top bar's names lie above column 1 and would win by sight.
-                        if (r == 0 && extra != null) nextFocusUpId = extra.id
-                        // The grid's edges stay, as Right on the last poster does: by sight, Right from the last column
-                        // found Match above it, and Down from a column's last tile a longer column's.
-                        if (c == chunks.lastIndex) nextFocusRightId = id
-                        if (r == chunk.lastIndex) nextFocusDownId = id
-                        setOnFocusChangeListener { v, _ -> styleTile(v as TextView) }
-                        setOnClickListener {
-                            val page = pageToken
-                            pick(i)
-                            if (!stay && page == pageToken) filterMenu(f) // a page that stays restyles its own tiles (Genre)
-                        }
-                        if (right != null) setOnKeyListener { _, code, e ->
-                            if (code != KeyEvent.KEYCODE_DPAD_RIGHT || e.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-                            right(i)?.let { it(); true } ?: false
-                        }
-                    }
-                    tiles += tile
-                    addView(tile, LinearLayout.LayoutParams(tileW, dp(PICK_H)).apply { if (r > 0) topMargin = dp(PICK_ROW_GAP) })
+        val tileW = (dp(POP_W - 2 * POP_PAD) - (columnCount - 1) * dp(OPTION_GAP)) / columnCount
+        val chevron = tint(HomeStyle.LABEL_GREY, HomeStyle.WHITE, ticked = TUNGSTEN) // as the first page's tiles'
+        val tiles = items.mapIndexed { i, label ->
+            text(label, OPTION_SP).apply {
+                id = View.generateViewId()
+                isFocusable = true
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER_VERTICAL
+                includeFontPadding = false
+                setPadding(dp(12), 0, dp(12), 0)
+                background = face(HomeStyle.AVATAR, HomeStyle.TRACK, dp(10).toFloat())
+                setTextColor(tint(HomeStyle.PLOT, HomeStyle.WHITE, ticked = TUNGSTEN))
+                // A row whose Right opens a list (a decade) has a chevron at its end.
+                setCompoundDrawablesRelative(tickBox(), null, if (right?.invoke(i) != null)
+                    getDrawable(R.drawable.ic_chevron_end)?.mutate()?.apply { setTintList(chevron); setBounds(0, 0, dp(14), dp(14)) } else null, null)
+                compoundDrawablePadding = dp(10)
+                isSelected = i == checked || i in checkedRows
+                styleTile(this)
+                setOnFocusChangeListener { v, has -> v.grow(has, 1.025f).start(); styleTile(v as TextView) }
+                setOnClickListener {
+                    val page = pageToken
+                    pick(i)
+                    if (!stay && page == pageToken) filterMenu(f) // a page that stays restyles its own tiles (Genre)
                 }
-            }, LinearLayout.LayoutParams(tileW, -2).apply { if (c > 0) marginStart = dp(PICK_GAP) })
+                if (columnCount == 1) setOnKeyListener { _, code, e ->
+                    if (e.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                    when (code) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> backFromPicker()
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> right?.invoke(i)?.let { it(); true } ?: false
+                        else -> false
+                    }
+                }
+            }
         }
-        extra?.nextFocusDownId = tiles[0].id // Down from Match: the first choice (All), not the column under it
-        // Every page is the one list that scrolls down under a fading edge: the Year pages and Shows' Genre (nine rows)
-        // do, the rest fit their seven rows.
+        // Every key's way by name, as the design maps it: a row's ends and the top row stay, Down from over a short
+        // last row goes to its last tile.
+        val rows = (tiles.size + columnCount - 1) / columnCount
+        tiles.forEachIndexed { i, tile ->
+            val row = i / columnCount
+            val col = i % columnCount
+            tile.nextFocusLeftId = tiles[if (col > 0) i - 1 else i].id
+            tile.nextFocusRightId = tiles[if (col < columnCount - 1 && i < tiles.lastIndex) i + 1 else i].id
+            tile.nextFocusUpId = tiles[if (row > 0) i - columnCount else i].id
+            tile.nextFocusDownId = tiles[if (row < rows - 1) minOf(i + columnCount, tiles.lastIndex) else i].id
+        }
+        // The tiles keep OPTION_ROOM around them inside the list, so its clip never cuts a focused tile's ring.
+        val grid = column(Gravity.START).apply {
+            setPadding(dp(OPTION_ROOM), dp(OPTION_ROOM), dp(OPTION_ROOM), dp(OPTION_ROOM))
+            clipToPadding = false
+            tiles.chunked(columnCount).forEachIndexed { r, row ->
+                addView(LinearLayout(this@ExploreScreen).apply {
+                    clipChildren = false
+                    row.forEachIndexed { c, tile ->
+                        addView(tile, LinearLayout.LayoutParams(tileW, dp(OPTION_H)).apply { if (c > 0) marginStart = dp(OPTION_GAP) })
+                    }
+                }, LinearLayout.LayoutParams(-2, -2).apply { if (r > 0) topMargin = dp(OPTION_GAP) })
+            }
+        }
         val body = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             isVerticalFadingEdgeEnabled = true
             setFadingEdgeLength(dp(24))
-            addView(columns)
+            // Cut to its own bounds: without padding a ScrollView doesn't clip itself, and the column it sits in
+            // doesn't either (rings around the header's pills), so rows past the seventh would run over the foot.
+            outlineProvider = ViewOutlineProvider.BOUNDS
+            clipToOutline = true
+            addView(grid)
         }
-        tiles.forEach(::styleTile)
-        showPicker(title, extra, body, back ?: { filterMenu(f) }, tiles.getOrNull(focus) ?: tiles[0])
+        val shownRows = minOf(rows, OPTION_ROWS)
+        showPage(column(Gravity.START).apply {
+            setPadding(dp(POP_PAD), dp(20), dp(POP_PAD), dp(19))
+            clipToPadding = false // the list reaches OPTION_ROOM into the sides, its edge tiles' rings further
+            addView(popHeader(title, back = true, after = null, end = extra), LinearLayout.LayoutParams(-1, dp(POP_HEAD_H)))
+            addView(body, LinearLayout.LayoutParams(-1, dp(shownRows * OPTION_H + (shownRows - 1) * OPTION_GAP + 2 * OPTION_ROOM)).apply {
+                topMargin = dp(15 - OPTION_ROOM); bottomMargin = dp(15 - OPTION_ROOM); marginStart = -dp(OPTION_ROOM); marginEnd = -dp(OPTION_ROOM)
+            })
+            // Back's word says where it goes: the first page, or (a list inside Year's) Year.
+            addView(popFooter(foot, getString(if (stay) R.string.ex_toggle else R.string.ex_select),
+                if (back == null) getString(R.string.ex_filters) else title(f)), LinearLayout.LayoutParams(-1, dp(28)))
+        }, back ?: { filterMenu(f) }, tiles.getOrNull(focus) ?: tiles[0])
         shown(tiles)
     }
 
-    /** The menu leaves the picture's place; with [focusButton] the remote goes back to Filters first. */
+    /** The pop-up closes; with [focusButton] the remote goes back to Filters first. */
     protected fun closeMenu(focusButton: Boolean) {
         if (!menuOpen) return
         menuOpen = false
         pickerBack = null
         peopleToken++
         if (focusButton) filters.view.requestFocus()
-        pickerHost.animate().cancel() // a fade-in still running
-        pickerHost.visibility = View.GONE
+        menuLayer.animate().cancel() // a fade-in still running
+        menuLayer.visibility = View.GONE
         pickerHost.removeAllViews()
-        if (heroMeta != null) picture.visibility = View.VISIBLE // the film's picture back (none: it stays hidden)
     }
 
-    /** Back (or Left past the menu's edge) with the menu open: its page before, or closed. */
+    /** Back (or Left on a Year page) with the pop-up open: its page before, or closed. */
     protected fun backFromPicker(): Boolean {
         if (!menuOpen) return false
         val back = pickerBack
@@ -1352,7 +1526,7 @@ abstract class ExploreScreen : Screen() {
         return true
     }
 
-    /** The remote moved to [now]: out of the menu (the Directors & Cast pop-up), the menu closes. */
+    /** The remote moved to [now]: out of the pop-up (to the Directors & Cast picker), the pop-up closes. */
     protected fun focusMoved(now: View?) {
         if (now != null && menuOpen && !isInside(now, pickerHost)) closeMenu(focusButton = false)
     }
@@ -1367,31 +1541,25 @@ abstract class ExploreScreen : Screen() {
         const val WIDE_GAP = 8 // the catalogue's posters: 8 dp apart both ways, the mockup's 16 px
         const val CAST_FACES = 5
         const val HERO_OVERVIEW_SP = 13.5f // a step under body size (14.5)
-        // Search's Filters menu (design 2, 1080p px ÷ 2), in dp from the picture's top left (483, 16): Movies | Shows
-        // and Clear All Filters 12 in and 10 down, then the rows; a page's title row centred 24 down, its back chevron
-        // 17 in; its choices from 45, three columns of 135 x 24 tiles (Studio and Shows' Genre two of 205), 6 apart and
-        // 4 between rows.
         const val PANEL_RADIUS = 14 // the Directors & Cast pop-up's surface
-        const val MENU_PAD = 12
-        const val MENU_W = 417 // the picture's 441 less MENU_PAD each side
-        const val MENU_TOP = 10
-        // The designer's sign-off: the rows at 66, 106, 146, 186 and 226 on screen (28 high, 12 apart), 12 under the
-        // segment and 10 over the menu's foot, as at its top.
-        const val MENU_ROW_TOP = 50
-        const val MENU_ROW_STEP = 40
-        const val PAGE_TITLE_X = 17
-        const val PAGE_TITLE_TOP = 7
-        const val PAGE_TITLE_H = 34 // the Match segment's 26 and its 4s
-        const val PAGE_CHEVRON = 13 // the back chevron's box: its ink starts about 504 on screen, the title at 520
-        const val PAGE_CHEVRON_GAP = 7
-        const val PAGE_BODY_TOP = 45
-        const val PAGE_BOTTOM = 11 // seven rows of tiles fill the rest (7 x 24 + 6 x 4 = 192); more scroll down
-        const val PICK_H = 24
-        const val PICK_GAP = 6
-        const val PICK_ROW_GAP = 4
-        const val TILE_START = 12 // a tile's words: 12 in, 8 before the end, 2 before a tick
-        const val TILE_END = 8
-        const val TICK_GAP = 2
+        // Search's Filters pop-up (design 1, its mock's 1080p px ÷ 2): a shell 700 wide with 28 at its sides, its
+        // top line 40 high; the first page's tiles 315 x 70, 14 apart; a filter's own page three (or two, or one)
+        // tiles across, 38 high and 12 apart, at most seven rows before it scrolls. Focus is a 3 dp ring.
+        const val POP_W = 700
+        const val POP_PAD = 28
+        const val POP_HEAD_H = 40
+        const val POP_TITLE_SP = 22f
+        const val TILE_H = 70
+        const val TILE_GAP = 14
+        const val TILE_VALUE_SP = 16f
+        const val OPTION_H = 38
+        const val OPTION_GAP = 12
+        const val OPTION_ROWS = 7
+        const val OPTION_SP = 14f
+        const val RING_W = 3
+        const val OPTION_ROOM = 12 // around a list's tiles, for a focused one's ring and growth (a Year row grows 8 each side)
+        const val PILL = 999f
+        const val SCRIM = 0xCC000000.toInt() // the page behind the pop-up: black at 80%
         const val SEARCH_PLOT_LINES = 4 // owner: a four-line plot (to 159 dp)
         const val RING_ROOM = 4 // above the first row, for Home's focus ring
         const val RESOLVING_ALPHA = 0.6f // a poster waiting for its title page
