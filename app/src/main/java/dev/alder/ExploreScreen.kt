@@ -49,7 +49,6 @@ abstract class ExploreScreen : Screen() {
     protected lateinit var heroButton: View // where the remote waits in the hero: Search's Filters, a list's Sort
     private lateinit var infoPanel: View
     private var unseen: Meta? = null // focused while the hero was hidden (typing): shown once it's back
-    private var firstPageLoading = false
     private val typeButtons = mutableListOf<TextView>()
     private var genreNames = emptyMap<Int,String>()
     private var loadedBand = -1
@@ -61,6 +60,7 @@ abstract class ExploreScreen : Screen() {
     private lateinit var infoFacts: TextView
     private lateinit var infoGenres: TextView
     private lateinit var infoScores: LinearLayout
+    private var placeholders = emptyList<View>() // Search's two grey bars while its scores load
     private lateinit var infoOverview: TextView
     private lateinit var infoFaces: LinearLayout // the top-billed cast's faces
     // Search's Filters button and the summary over it; the menu in the picture's place, and its page's Back.
@@ -214,11 +214,20 @@ abstract class ExploreScreen : Screen() {
     }
 
     /** The hero (with its buttons and menu) and the wash go with the catalogue; typed words, the keys and the people picker hide them. */
-    protected fun showCatalogueControls(shown: Boolean) {
-        infoPanel.visibility = if (shown) View.VISIBLE else View.GONE
+    protected fun showCatalogueControls(on: Boolean) {
+        infoPanel.visibility = if (on) View.VISIBLE else View.GONE
         wash.visibility = infoPanel.visibility
         washBack.visibility = infoPanel.visibility
-        if (shown) unseen?.let(::showInfo) else closeMenu(focusButton = false)
+        if (on) return run { unseen?.let(::showInfo) }
+        closeMenu(focusButton = false)
+        preview?.stop()
+        // Lookups for a hero no one sees wait until it's back: the film comes back with it.
+        pending?.let {
+            main.removeCallbacks(it)
+            pending = null
+            unseen = shown
+            shown = null
+        }
     }
 
     private fun styleTypes() = typeButtons.forEachIndexed { i, b -> b.pillState(b.isFocused, (i==0) == query.movie) }
@@ -681,6 +690,12 @@ abstract class ExploreScreen : Screen() {
         infoFacts = text("", SMALL, color = HomeStyle.PLOT).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
         infoGenres = text("", SMALL, color = HomeStyle.PLOT).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
         infoScores = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        if (!letterboxdList) placeholders = List(2) {
+            View(this).apply {
+                background = rounded(PLACEHOLDER, 4)
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(12)).apply { marginEnd = dp(10) }
+            }
+        }
         infoOverview = text("", HERO_OVERVIEW_SP, color = OVERVIEW).apply {
             ellipsize = TextUtils.TruncateAt.END
             maxLines = LIST_OVERVIEW_LINES // the last ending in "…"
@@ -814,14 +829,14 @@ abstract class ExploreScreen : Screen() {
         band.text = name
     }
 
-    /** The remote moved to [now] on the list-page layout: a poster's film in the band, its trailer after the rest. */
+    /**
+     * The remote moved to [now] on the list-page layout: a poster's trailer after the rest. (Its title goes in the band
+     * with the hero, [showInfo]; Sort and its list keep the last.)
+     */
     protected fun listFocusMoved(now: View?) {
         preview?.stop()
         val meta = now?.tag as? Meta ?: return
         lastPoster = now
-        // The film's title in the band, as the hero follows it; Sort and its list keep the last. The band's size is
-        // fixed (buildHero), so this only redraws it.
-        band.text = meta.name
         if (meta === heroMeta) watchPreview(2_000L) else clearPicture()
     }
 
@@ -935,18 +950,20 @@ abstract class ExploreScreen : Screen() {
         pending?.let(main::removeCallbacks)
         shown = meta
         infoBody.visibility = View.VISIBLE
-        band.text = meta.name // the band shows the hero's film, before a poster has the remote too
+        // The band shows the hero's film, before a poster has the remote too. Its size is fixed (buildHero), so this
+        // only redraws it.
+        band.text = meta.name
         for (i in 0 until infoFaces.childCount) infoFaces.getChildAt(i).visibility = View.INVISIBLE
         infoFacts.text = listOfNotNull(meta.year, meta.runtime).joinToString(DOT)
         // Search: only the first genre, so IMDb, Rotten Tomatoes and Letterboxd fit beside it.
         infoGenres.text = meta.genres.take(genresShown).joinToString(DOT)
-        infoScores.removeAllViews()
         if (letterboxdList) { // a list's film: only its own Letterboxd score, with the facts at once; nothing asked
+            infoScores.removeAllViews()
             addRatingLogos(infoScores, listOfNotNull(meta.letterboxdPoster?.score?.let { LETTERBOXD to it }), gap = 9)
             (infoScores.getChildAt(1) as? TextView)?.run { setTextColor(HomeStyle.WHITE); textSize = HERO_OVERVIEW_SP } // 5A: the score in white
-        } else repeat(2) {
-            infoScores.addView(View(this).apply { background = rounded(PLACEHOLDER, 4) },
-                LinearLayout.LayoutParams(dp(48), dp(12)).apply { marginEnd = dp(10) })
+        } else if (infoScores.getChildAt(0) !== placeholders[0]) { // Search: the grey bars until its scores come, made once
+            infoScores.removeAllViews()
+            placeholders.forEach(infoScores::addView)
         }
         infoOverview.text = if (meta.activity != null) "" else meta.description.orEmpty()
         // The art waits for the rest with the other lookups, so the large backdrop isn't decoded for every poster passed.
