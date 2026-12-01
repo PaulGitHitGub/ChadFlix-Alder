@@ -1290,11 +1290,13 @@ abstract class ExploreScreen : Screen() {
         // Three columns of 135 dp fill the menu's 417 with two 6 dp gaps; two (Studio, Shows' Genre) are 205 wide.
         val tileW = if (oneColumn) -1 else dp((MENU_W - (columnCount - 1) * PICK_GAP) / columnCount)
         if (extra != null && extra.id == View.NO_ID) extra.id = View.generateViewId()
-        items.chunked(perColumn).forEachIndexed { c, chunk ->
+        val chunks = items.chunked(perColumn)
+        chunks.forEachIndexed { c, chunk ->
             columns.addView(column(Gravity.START).apply {
                 chunk.forEachIndexed { r, label ->
                     val i = c * perColumn + r
                     val tile = text(label, SMALL).apply {
+                        id = View.generateViewId()
                         isFocusable = true
                         isSingleLine = true
                         ellipsize = TextUtils.TruncateAt.END
@@ -1305,6 +1307,10 @@ abstract class ExploreScreen : Screen() {
                         if (i == checked || i in checkedRows) tick(true)
                         // Straight up from a top tile: the top bar's names lie above column 1 and would win by sight.
                         if (r == 0 && extra != null) nextFocusUpId = extra.id
+                        // The grid's edges stay, as Right on the last poster does: by sight, Right from the last column
+                        // found Match above it, and Down from a column's last tile a longer column's.
+                        if (c == chunks.lastIndex) nextFocusRightId = id
+                        if (r == chunk.lastIndex) nextFocusDownId = id
                         setOnFocusChangeListener { v, _ -> styleTile(v as TextView) }
                         setOnClickListener {
                             val page = pageToken
@@ -1321,6 +1327,7 @@ abstract class ExploreScreen : Screen() {
                 }
             }, LinearLayout.LayoutParams(tileW, -2).apply { if (c > 0) marginStart = dp(PICK_GAP) })
         }
+        extra?.nextFocusDownId = tiles[0].id // Down from Match: the first choice (All), not the column under it
         // Every page is the one list that scrolls down under a fading edge: the Year pages and Shows' Genre (nine rows)
         // do, the rest fit their seven rows.
         val body = ScrollView(this).apply {
