@@ -118,10 +118,21 @@ class SearchActivity : ExploreScreen() {
 
     private lateinit var keyboardButton: LinearLayout
     private lateinit var gear: View
-    // The heading and the results, which move with [arrange].
+    // The heading and the results, which move with [arrange]; the hero over the catalogue.
     private lateinit var resultsColumn: LinearLayout
     private lateinit var headingRow: View
+    private lateinit var hero: View
     private var arranged = false
+    // The arrival (design 2): 0 while the remote is in the top bar (the page 40 dp lower, the bar as today), 1 below it
+    // (the page at the list page's places, the bar faded out as it moves up). One float, eased, from where it is.
+    private var arrival = 0f
+    private var arrivalFrom = 0f
+    private var arrivalTo = 0f
+    private val arrivalAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = ARRIVE_MS
+        interpolator = EASE_OUT
+        addUpdateListener { setArrival(arrivalFrom + (arrivalTo - arrivalFrom) * it.animatedFraction) }
+    }
     private val rearranged = Runnable { if (lookupMode == null && input.text.isBlank() && gridOutOfDate()) search(false) }
     private var lookupMode: String? = null
     private var savedTitleQuery = ""
@@ -175,6 +186,26 @@ class SearchActivity : ExploreScreen() {
         voice?.nextFocusDownId = if (keyboard.visibility == View.VISIBLE) firstKey?.id ?: View.NO_ID else down
     }
 
+    /** The remote moved to [now]: in the top bar the page comes down under it, below it the page goes up ([arrival]). */
+    private fun arrive(now: View) {
+        val target = if (wide && !isInside(now, headerBar)) 1f else 0f
+        if (target == arrivalTo) return
+        arrivalAnim.cancel()
+        arrivalFrom = arrival
+        arrivalTo = target
+        if (animationsOn()) arrivalAnim.start() else setArrival(target)
+    }
+
+    /** Only translations and alpha: nothing is laid out again. */
+    private fun setArrival(t: Float) {
+        arrival = t
+        headerBar.alpha = 1 - t
+        headerBar.translationY = -dp(ARRIVAL_DROP) * t
+        val y = if (wide) dp(ARRIVAL_DROP) * (1 - t) else 0f
+        hero.translationY = y
+        resultsColumn.translationY = y
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val key = authKey ?: return finish()
@@ -225,6 +256,7 @@ class SearchActivity : ExploreScreen() {
         root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
             focusMoved(now)
             listFocusMoved(now)
+            now?.let(::arrive)
             userMovedFocus = true
             if (lookupMode != null && results.hasFocus()) currentFocus?.let { focused ->
                 val area = Rect()
@@ -291,7 +323,7 @@ class SearchActivity : ExploreScreen() {
     /**
      * The page: the list page's hero across the top (design 2: the film's title in the band, its picture at the top
      * right, the count, Filters and Sort beside the cast) and the posters under it, which scroll while the hero stays
-     * put, under the top bar (Voice and Keyboard are in it: [attachCapsule]).
+     * put; the top bar (Voice and Keyboard are in it: [attachCapsule]) over it while the remote is there ([arrive]).
      * While typing (the keys open, words searched, the people picker) the keys go under Voice and the heading and
      * results right of them ([arrange]); the views here start in that arrangement.
      */
@@ -336,7 +368,7 @@ class SearchActivity : ExploreScreen() {
         }
         buildFilters()
         filters.view.nextFocusUpId = (voice ?: keyboardButton).id // Up from Filters: Voice, the bar coming back
-        listHero(root, heading, sortUp = filters.view) { pickQuerySort() }
+        hero = listHero(root, heading, sortUp = filters.view) { pickQuerySort() }
         sortButton.view.gravity = Gravity.CENTER // as wide as Filters over it
         root.addView(resultsColumn, FrameLayout.LayoutParams(resultsW, -1).apply { leftMargin = dp(RESULTS_X); topMargin = dp(SearchLayout.ROW_TOP) })
         root.addView(peopleSide, FrameLayout.LayoutParams(dp(KEYS_W), -2).apply { leftMargin = dp(PANEL_LEFT); topMargin = dp(PANEL_TOP) })
@@ -429,6 +461,10 @@ class SearchActivity : ExploreScreen() {
         keyboard.requestLayout()
         recentBox.requestLayout()
         resultsColumn.requestLayout()
+        // A new arrangement starts settled: the page under the bar while the remote is in it (or while typing).
+        arrivalAnim.cancel()
+        arrivalTo = if (w && currentFocus?.let { isInside(it, headerBar) } == false) 1f else 0f
+        setArrival(arrivalTo)
         linkBarDown()
         main.removeCallbacks(rearranged)
         main.post(rearranged)
@@ -1260,6 +1296,8 @@ class SearchActivity : ExploreScreen() {
         const val PANEL_RESULTS_X = 286
         const val PANEL_RESULTS_W = 634
         const val ACTION_H = 28 // Voice Search's pill in the Directors & Cast pop-up
+        const val ARRIVAL_DROP = 40 // dp the page sits lower while the remote is in the top bar
+        const val ARRIVE_MS = 200L
         const val ACTION_PAD = 12 // Voice's and Keyboard's sides inside their focus pill
         const val CAPSULE_H = 30 // the top bar's Keyboard | Voice capsule, as tall as a page's name focused
         const val KEY_W = 33
