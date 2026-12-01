@@ -110,15 +110,21 @@ abstract class ExploreScreen : Screen() {
     private fun sorts() = query.sortOptions().map { (key, words) -> Pick(key, HomeStyle.titleCase(getString(words))) }
     private fun sortLabel() = sorts().let { all -> (all.firstOrNull { it.key == query.sort } ?: all.first()).label }
 
-    /** Search's Sort beside it ([chooseSort]); a pick restarts the catalogue. */
+    /**
+     * Search's Sort beside it ([chooseSort]); a pick restarts the catalogue and, as on a list, the remote goes to its
+     * first poster once it's in ([sortPicked]), if it's still on Sort.
+     */
     protected fun pickQuerySort() {
         val sorts = sorts()
         chooseSort(sorts.map { it.label }, checked = sorts.indexOfFirst { it.key == query.sort }) {
             if (query.sort == sorts[it].key) return@chooseSort
             query = query.copy(sort = sorts[it].key)
             refreshCatalogue()
+            sortPicked = true // after the refresh, which clears the grid
         }
     }
+
+    private var sortPicked = false
 
     /**
      * Search's "Filters ›" (design 2): Sort's quiet pill, as wide as the block; with filters set, "Filters 3 ›" in
@@ -142,16 +148,15 @@ abstract class ExploreScreen : Screen() {
         heroButton = filters.view
     }
 
-    private val wordTints by lazy { arrayOf(android.content.res.ColorStateList.valueOf(HomeStyle.WHITE), android.content.res.ColorStateList.valueOf(HomeStyle.BLACK)) }
-
-    /** [stylePill]'s states, except with no filters set: "Filters ›" in white, black while focused (not a grey name). */
+    /**
+     * [stylePill]'s states, except with no filters set: the word "Filters" semibold in white, black while focused (not a
+     * grey name), its chevron as [stylePill] tints it (grey, dark while focused), as quiet as Sort's.
+     */
     private fun styleFilters() {
         val chosen = filters.value.visibility == View.VISIBLE
         stylePill(filters, chosen, edge = false)
-        if (chosen) return
-        val tint = wordTints[if (filters.view.isFocused) 1 else 0]
-        filters.key.setTextColor(tint)
-        filters.chevron.imageTintList = tint
+        filters.key.typeface = if (chosen) medium else semiBold
+        if (!chosen) filters.key.setTextColor(if (filters.view.isFocused) HomeStyle.BLACK else HomeStyle.WHITE)
     }
 
     /**
@@ -209,13 +214,19 @@ abstract class ExploreScreen : Screen() {
                     true
                 }
                 page.addView(this, FrameLayout.LayoutParams(-1, dp(BAR_H)).apply {
-                    leftMargin = dp(MENU_PAD); rightMargin = dp(MENU_PAD); topMargin = dp(MENU_ROWS_TOP + i * MENU_ROW_STEP)
+                    leftMargin = dp(MENU_PAD); rightMargin = dp(MENU_PAD); topMargin = dp(MENU_ROW_TOP + i * MENU_ROW_STEP)
                 })
             }
         }
-        // Up from Genre: the type in use; Down from the top row: Genre.
+        // Up from Genre: the type in use; Down from the top row: Genre. Right from Shows is Clear All Filters, by name:
+        // by sight the top bar's names and gear (faded, still focusable, on the same line) win, and the menu keeps the
+        // remote, so it stayed on Shows.
         rows[0].nextFocusUpId = typeButtons[if (query.movie) 0 else 1].id
         (typeButtons + clear).forEach { it.nextFocusDownId = rows[0].id }
+        if (clear.visibility == View.VISIBLE) {
+            typeButtons[1].nextFocusRightId = clear.id
+            clear.nextFocusLeftId = typeButtons[1].id
+        }
         styleTypes()
         showPage(page, back = null, focus = if (onType) typeButtons[if (query.movie) 0 else 1]
             else rows[Facet.values().indexOf(at ?: Facet.GENRE)].takeIf { it.isFocusable } ?: rows[0])
@@ -264,8 +275,8 @@ abstract class ExploreScreen : Screen() {
     private fun chooseNear(f: Facet, options: List<String>, checked: Int = -1, focus: Int = maxOf(checked, 0), name: String = title(f),
                            back: (() -> Unit)? = null, right: ((Int) -> (() -> Unit)?)? = null, extra: View? = null,
                            stay: Boolean = false, checkedRows: Set<Int> = emptySet(), shown: (List<TextView>) -> Unit = {},
-                           oneColumn: Boolean = right != null, pick: (Int)->Unit) =
-        heroChoose(f, name, options, checked, focus, checkedRows, right, back, extra, stay, shown, oneColumn, pick)
+                           columns: Int = if (right != null) 1 else 3, pick: (Int)->Unit) =
+        heroChoose(f, name, options, checked, focus, checkedRows, right, back, extra, stay, shown, columns, pick)
 
     /** The menu's row last used: the menu opens on it, and Back from the posters it narrowed goes back to it. */
     private var lastOpened: Facet? = null
@@ -295,8 +306,10 @@ abstract class ExploreScreen : Screen() {
             Facet.YEAR -> years()
             else -> {
                 val options = options(f)
+                // Studios' long names ("Walt Disney Pictures") get two wide columns; Network and Language keep three.
                 chooseNear(f, listOf(getString(R.string.filter_all)) + options.map { it.label },
-                    options.indexOfFirst { it.key == query.choices[f]?.key }+1) { index ->
+                    options.indexOfFirst { it.key == query.choices[f]?.key }+1,
+                    columns = if (f == Facet.STUDIO && query.movie) 2 else 3) { index ->
                     val option = options.getOrNull(index - 1)
                     change(if (option == null) query.without(f) else query.copy(choices = query.choices + (f to option)))
                 }
@@ -365,7 +378,7 @@ abstract class ExploreScreen : Screen() {
         // Back steps out one list at a time: a decade's years to its decades, To to From, From to the Year list.
         fun singles(name: String, decade: Int, low: Int = decade, back: () -> Unit, done: (Int) -> Unit) {
             val list = (minOf(now,decade+9) downTo maxOf(decade,low)).toList()
-            chooseNear(Facet.YEAR,list.map(Int::toString),name = name,back = back,oneColumn = true) { done(list[it]) }
+            chooseNear(Facet.YEAR,list.map(Int::toString),name = name,back = back,columns = 1) { done(list[it]) }
         }
         // Custom Range: decades first (OK takes the decade's first or last year, Right opens its years), not ~125 rows.
         fun yearFrom(name: String, low: Int, end: Boolean, back: () -> Unit, done: (Int) -> Unit) {
@@ -548,7 +561,9 @@ abstract class ExploreScreen : Screen() {
                     // An add-on that ignores skip can repeat its full last page.
                     if (letterboxdList && before == seen.size) done = true
                     onPage?.invoke(seen.size, done)
-                    if (letterboxdList && before == 0) catalogueCards.firstOrNull()?.requestFocus()
+                    // A list's first films take the remote; Search's do after a new sort picked from Sort.
+                    if (before == 0 && (letterboxdList || (sortPicked && sortButton.view.hasFocus()))) catalogueCards.firstOrNull()?.requestFocus()
+                    if (seen.isNotEmpty() || done) sortPicked = false
                     if (before == seen.size && !done) more()
                     else if (seen.isEmpty() && letterboxdList) {
                         clearInfo()
@@ -558,6 +573,7 @@ abstract class ExploreScreen : Screen() {
                         heroButton.requestFocus()
                     } else if (seen.isEmpty()) emptySuggestions(g,q)
                 }, {
+                    sortPicked = false
                     if (catalogueCards.isEmpty()) clearInfo()
                     // One card for a failed page, whichever page. Retry on a later page asks for that page again and
                     // keeps the viewer's place; on the first it rebuilds the results, so the remote waits in the hero.
@@ -577,12 +593,13 @@ abstract class ExploreScreen : Screen() {
 
     /**
      * A row in the panel's language for lists on the page: words (and a count) on the dark, a white pill focused. A menu
-     * row ([chevron]): its value fills the rest, right-aligned and cut with "…", a chevron after it; tungsten while [set].
+     * row ([chevron]): its value fills the rest, right-aligned and cut with "…", a chevron after it; semibold tungsten
+     * while [set].
      */
     private fun listRow(label: String, value: String? = null, rest: Int = 0, chevron: Boolean = false, set: Boolean = false): LinearLayout {
         val key = text(label, HomeStyle.INFO, color = TEXT).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
         val restValue = if (set) TUNGSTEN else HomeStyle.LABEL_GREY
-        val count = value?.let { text(it, HomeStyle.INFO, color = restValue).apply {
+        val count = value?.let { text(it, HomeStyle.INFO, bold = set, color = restValue).apply {
             isSingleLine = true
             if (chevron) {
                 ellipsize = TextUtils.TruncateAt.END
@@ -611,7 +628,8 @@ abstract class ExploreScreen : Screen() {
     private fun emptySuggestions(g: Int,q: ExploreQuery) {
         clearInfo()
         results.addView(text(R.string.discover_empty,BODY,color = HomeStyle.WHITE),
-            LinearLayout.LayoutParams(-2,-2).apply { topMargin = dp(10); bottomMargin = dp(10) })
+            // 2 dp in: the grid's first column keeps 2 for its ring, so this lines up with the title and the posters (36).
+            LinearLayout.LayoutParams(-2,-2).apply { topMargin = dp(10); bottomMargin = dp(10); marginStart = dp(2) })
         val alternatives = Facet.values().filter(::active).map { getString(R.string.search_remove_query,title(it)) to q.without(it) } +
             if (!q.any && q.genres.size>1) listOf(getString(R.string.ex_match)+" · "+getString(R.string.ex_any) to q.copy(any=true)) else emptyList()
         alternatives.forEach { (name,alternative) ->
@@ -1203,6 +1221,7 @@ abstract class ExploreScreen : Screen() {
         val color = when { on -> HomeStyle.BLACK; ticked -> TUNGSTEN; else -> TEXT }
         t.setTextColor(color)
         t.compoundDrawablesRelative[2]?.setTint(color)
+        t.compoundDrawablePadding = dp(TICK_GAP) // tick() sets its own; a tile needs the room for "Science Fiction"
         t.typeface = if (on || ticked) semiBold else medium
     }
 
@@ -1237,7 +1256,7 @@ abstract class ExploreScreen : Screen() {
                 gravity = Gravity.CENTER_VERTICAL
                 // The chevron that points to the end, turned to point back (and mirrored with it right to left).
                 addView(ImageView(this@ExploreScreen).apply { setImageResource(R.drawable.ic_chevron_end); scaleX = -1f },
-                    LinearLayout.LayoutParams(dp(PAGE_CHEVRON), dp(PAGE_CHEVRON)).apply { marginEnd = dp(PAGE_CHEVRON) })
+                    LinearLayout.LayoutParams(dp(PAGE_CHEVRON), dp(PAGE_CHEVRON)).apply { marginEnd = dp(PAGE_CHEVRON_GAP) })
                 addView(text(title, HomeStyle.ROW_TITLE + 2f, bold = true, color = HomeStyle.WHITE).apply {
                     isSingleLine = true; ellipsize = TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -1246,26 +1265,28 @@ abstract class ExploreScreen : Screen() {
                 leftMargin = dp(PAGE_TITLE_X); rightMargin = dp(MENU_PAD); topMargin = dp(PAGE_TITLE_TOP)
             })
             addView(body, FrameLayout.LayoutParams(-1, -1).apply {
-                leftMargin = dp(MENU_PAD); rightMargin = dp(MENU_PAD); topMargin = dp(MENU_ROWS_TOP); bottomMargin = dp(PAGE_BOTTOM)
+                leftMargin = dp(MENU_PAD); rightMargin = dp(MENU_PAD); topMargin = dp(PAGE_BODY_TOP); bottomMargin = dp(PAGE_BOTTOM)
             })
         }, back, focus)
     }
 
     /**
-     * [chooseNear]'s choices as a page of the menu, three columns of up to [PICK_ROWS] (filled downwards; more
+     * [chooseNear]'s choices as a page of the menu, [columnCount] columns of up to [PICK_ROWS] (filled downwards; more
      * scroll sideways), the poster rows below changing live. A pick goes back to the menu on [f]'s row unless [stay]
      * or the pick opens another page; Right on a row opens [right]'s list there; Back runs [back] (the list before)
      * or goes back to the menu. Up from a top row goes to [extra] (Genre's Match).
      */
     private fun heroChoose(f: Facet, title: String, items: List<String>, checked: Int, focus: Int, checkedRows: Set<Int>,
                            right: ((Int) -> (() -> Unit)?)?, back: (() -> Unit)?, extra: View?, stay: Boolean,
-                           shown: (List<TextView>) -> Unit, oneColumn: Boolean, pick: (Int) -> Unit) {
+                           shown: (List<TextView>) -> Unit, columnCount: Int, pick: (Int) -> Unit) {
         val tiles = mutableListOf<TextView>()
         val columns = LinearLayout(this)
         // The Year pages (decades, a decade's years, Custom Range's From and To) are one scrolling column, as wide as
         // the menu: Right on a decade opens its years, Up and Down reach every row and Left steps back.
-        val perColumn = if (oneColumn) items.size.coerceAtLeast(1) else ((items.size + 2) / 3).coerceIn(1, PICK_ROWS)
-        val tileW = if (oneColumn) -1 else dp(PICK_W)
+        val oneColumn = columnCount == 1
+        val perColumn = if (oneColumn) items.size.coerceAtLeast(1) else ((items.size + columnCount - 1) / columnCount).coerceIn(1, PICK_ROWS)
+        // Three columns of 135 dp fill the menu's 417 with two 6 dp gaps; two (Studio) are 205 wide.
+        val tileW = if (oneColumn) -1 else dp((MENU_W - (columnCount - 1) * PICK_GAP) / columnCount)
         if (extra != null && extra.id == View.NO_ID) extra.id = View.generateViewId()
         items.chunked(perColumn).forEachIndexed { c, chunk ->
             columns.addView(column(Gravity.START).apply {
@@ -1277,7 +1298,8 @@ abstract class ExploreScreen : Screen() {
                         ellipsize = TextUtils.TruncateAt.END
                         gravity = Gravity.CENTER_VERTICAL
                         includeFontPadding = false
-                        setPadding(dp(14), 0, dp(12), 0)
+                        // A grid tile's words get the most room (12 in, 8 at the end); a Year row's line up with the menu's.
+                        if (oneColumn) setPadding(dp(14), 0, dp(12), 0) else setPadding(dp(TILE_START), 0, dp(TILE_END), 0)
                         if (i == checked || i in checkedRows) tick(true)
                         // Straight up from a top tile: the top bar's names lie above column 1 and would win by sight.
                         if (r == 0 && extra != null) nextFocusUpId = extra.id
@@ -1350,23 +1372,30 @@ abstract class ExploreScreen : Screen() {
         const val CAST_FACES = 5
         const val HERO_OVERVIEW_SP = 13.5f // a step under body size (14.5)
         // Search's Filters menu (design 2, 1080p px ÷ 2), in dp from the picture's top left (483, 16): Movies | Shows
-        // and Clear All Filters 12 in and 10 down, the rows from 45, 32 apart; a page's title row centred 24 down, its
-        // back chevron 18 in; its choices from 45, three columns of 135 x 24 tiles, 6 apart and 4 between rows.
+        // and Clear All Filters 12 in and 10 down, then the rows; a page's title row centred 24 down, its back chevron
+        // 17 in; its choices from 45, three columns of 135 x 24 tiles (Studio two of 205), 6 apart and 4 between rows.
         const val PANEL_RADIUS = 14 // the Directors & Cast pop-up's surface
         const val MENU_PAD = 12
+        const val MENU_W = 417 // the picture's 441 less MENU_PAD each side
         const val MENU_TOP = 10
-        const val MENU_ROWS_TOP = 45
-        const val MENU_ROW_STEP = 32
-        const val PAGE_TITLE_X = 18
+        // The designer's sign-off: the rows at 66, 106, 146, 186 and 226 on screen (28 high, 12 apart), 12 under the
+        // segment and 10 over the menu's foot, as at its top.
+        const val MENU_ROW_TOP = 50
+        const val MENU_ROW_STEP = 40
+        const val PAGE_TITLE_X = 17
         const val PAGE_TITLE_TOP = 7
         const val PAGE_TITLE_H = 34 // the Match segment's 26 and its 4s
-        const val PAGE_CHEVRON = 10
+        const val PAGE_CHEVRON = 13 // the back chevron's box: its ink starts about 504 on screen, the title at 520
+        const val PAGE_CHEVRON_GAP = 7
+        const val PAGE_BODY_TOP = 45
         const val PAGE_BOTTOM = 11 // seven rows of tiles fill the rest: 7 x 24 + 6 x 4 = 192
         const val PICK_ROWS = 7
-        const val PICK_W = 135
         const val PICK_H = 24
         const val PICK_GAP = 6
         const val PICK_ROW_GAP = 4
+        const val TILE_START = 12 // a tile's words: 12 in, 8 before the end, 2 before a tick
+        const val TILE_END = 8
+        const val TICK_GAP = 2
         // Search (owner): a four-line plot (slot 77 to 159 dp), then Filters and Sort with three equal gaps down to the
         // first row's focus ring (272): about 20 dp each.
         const val SEARCH_PLOT_LINES = 4
