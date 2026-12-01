@@ -1286,9 +1286,19 @@ abstract class ExploreScreen : Screen() {
         val oneColumn = columnCount == 1
         val perColumn = if (oneColumn) items.size.coerceAtLeast(1) else ((items.size + columnCount - 1) / columnCount).coerceIn(1, PICK_ROWS)
         // Three columns of 135 dp fill the menu's 417 with two 6 dp gaps; two (Studio) are 205 wide.
-        val tileW = if (oneColumn) -1 else dp((MENU_W - (columnCount - 1) * PICK_GAP) / columnCount)
+        val chunks = items.chunked(perColumn)
+        var widths = List(chunks.size) { if (oneColumn) -1 else dp((MENU_W - (columnCount - 1) * PICK_GAP) / columnCount) }
+        // A name too long for its tile even ticked ("Action & Adventure", Shows): each column as wide as its longest
+        // ticked name, the room left shared out, if they all fit without scrolling. Pages that fit keep equal columns.
+        if (!oneColumn && chunks.size == columnCount) {
+            val paint = text("", SMALL, bold = true).paint // a ticked or focused tile's words are semibold
+            val need = chunks.map { c -> c.maxOf { paint.measureText(it) }.toInt() + dp(TILE_START + TILE_END + TICK_GAP + TICK_SIZE) }
+            val room = dp(MENU_W) - (columnCount - 1) * dp(PICK_GAP)
+            if (need.indices.any { need[it] > widths[it] } && need.sum() <= room) widths = need.map { it + (room - need.sum()) / columnCount }
+        }
         if (extra != null && extra.id == View.NO_ID) extra.id = View.generateViewId()
-        items.chunked(perColumn).forEachIndexed { c, chunk ->
+        chunks.forEachIndexed { c, chunk ->
+            val tileW = widths[c]
             columns.addView(column(Gravity.START).apply {
                 chunk.forEachIndexed { r, label ->
                     val i = c * perColumn + r
@@ -1396,6 +1406,7 @@ abstract class ExploreScreen : Screen() {
         const val TILE_START = 12 // a tile's words: 12 in, 8 before the end, 2 before a tick
         const val TILE_END = 8
         const val TICK_GAP = 2
+        const val TICK_SIZE = 16 // tick()'s check mark
         // Search (owner): a four-line plot (to 159 dp). Filters and Sort (Neon's layout): 140 wide at x 322 (18 past the
         // fifth face, 21 before the picture); Filters 196 to 222 on the faces' middle, Sort 12 under it, 234 to 260 on
         // the names' line, 12 over the first row's focus ring (272).
