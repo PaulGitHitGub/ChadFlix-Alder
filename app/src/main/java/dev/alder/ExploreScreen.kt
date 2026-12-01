@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
 import android.text.TextUtils
+import android.view.FocusFinder
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -218,7 +219,7 @@ abstract class ExploreScreen : Screen() {
             addView(tiles.getValue(b), LinearLayout.LayoutParams(0, dp(TILE_H), 1f).apply { marginStart = dp(TILE_GAP) })
         }
         val page = column(Gravity.START).apply {
-            setPadding(dp(POP_PAD), dp(24), dp(POP_PAD), dp(22))
+            setPadding(dp(POP_PAD), dp(24), dp(POP_PAD), dp(24))
             addView(popHeader(getString(R.string.ex_filters), back = false, after = badge, end = types), LinearLayout.LayoutParams(-1, dp(POP_HEAD_H)))
             addView(pair(Facet.GENRE, Facet.YEAR), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
             addView(pair(Facet.STUDIO, Facet.LANGUAGE), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(TILE_GAP) })
@@ -553,7 +554,7 @@ abstract class ExploreScreen : Screen() {
         // Custom Range: decades first (OK takes the decade's first or last year, Right opens its years), not ~125 rows.
         fun yearFrom(name: String, low: Int, end: Boolean, back: () -> Unit, done: (Int) -> Unit) {
             val tens = (now/10*10 downTo low/10*10 step 10).toList()
-            chooseNear(Facet.YEAR, tens.map { "${it}–${it+9}  ›" }, name = name, back = back,
+            chooseNear(Facet.YEAR, tens.map { "${it}–${it+9}" }, name = name, back = back,
                 right = { i -> { singles(name, tens[i], low, back = { yearFrom(name, low, end, back, done) }, done) } }) { i ->
                 done(if (end) minOf(now, tens[i]+9) else maxOf(low, tens[i]))
             }
@@ -571,7 +572,7 @@ abstract class ExploreScreen : Screen() {
             else -> (decades.indexOfFirst { d -> chosen == listOf("$d","${d+9}") ||
                 (chosen[0] == chosen[1] && chosen[0].toInt()/10*10 == d) } + 1).takeIf { it > 0 } ?: decades.size+2
         }
-        chooseNear(Facet.YEAR,listOf(getString(R.string.filter_all)) + decades.map { "${it}–${it+9}  ›" } +
+        chooseNear(Facet.YEAR,listOf(getString(R.string.filter_all)) + decades.map { "${it}–${it+9}" } +
             listOf(getString(R.string.ex_before),getString(R.string.ex_range)),checked,focus = at ?: checked,
             right = { i -> decades.getOrNull(i-1)?.let { d -> { singles(title(Facet.YEAR), d, back = { years(i) }) { set(it,it,it.toString()) } } } }) { i ->
             when(i) {
@@ -1373,9 +1374,10 @@ abstract class ExploreScreen : Screen() {
             }
         }
         menuLayer = object : FrameLayout(this) {
-            // The buttons and the posters behind it can't take focus.
+            // The buttons and the posters behind it can't take focus: the search is this layer's alone. (The window's
+            // would weigh the posters behind by where this layer is laid out, not where it's drawn, and pick them.)
             override fun focusSearch(focused: View?, direction: Int): View? =
-                super.focusSearch(focused, direction)?.takeIf { isInside(it, this) } ?: focused
+                FocusFinder.getInstance().findNextFocus(this, focused, direction) ?: focused
             override fun hasOverlappingRendering() = false // it fades in without a layer as big as the screen
         }.apply {
             visibility = View.GONE
@@ -1400,6 +1402,7 @@ abstract class ExploreScreen : Screen() {
         pickerBack = back
         if (!menuOpen) {
             menuOpen = true
+            preview?.quiet(true) // a trailer playing behind it goes on without its sound
             menuLayer.visibility = View.VISIBLE
             menuLayer.alpha = 0f
             menuLayer.enter().alpha(1f).start()
@@ -1420,6 +1423,7 @@ abstract class ExploreScreen : Screen() {
                            right: ((Int) -> (() -> Unit)?)?, back: (() -> Unit)?, extra: View?, foot: View?, stay: Boolean,
                            shown: (List<TextView>) -> Unit, columnCount: Int, pick: (Int) -> Unit) {
         val tileW = (dp(POP_W - 2 * POP_PAD) - (columnCount - 1) * dp(OPTION_GAP)) / columnCount
+        val chevron = tint(HomeStyle.LABEL_GREY, HomeStyle.WHITE, ticked = TUNGSTEN) // as the first page's tiles'
         val tiles = items.mapIndexed { i, label ->
             text(label, OPTION_SP).apply {
                 id = View.generateViewId()
@@ -1431,7 +1435,9 @@ abstract class ExploreScreen : Screen() {
                 setPadding(dp(12), 0, dp(12), 0)
                 background = face(HomeStyle.AVATAR, HomeStyle.TRACK, dp(10).toFloat())
                 setTextColor(tint(HomeStyle.PLOT, HomeStyle.WHITE, ticked = TUNGSTEN))
-                setCompoundDrawablesRelative(tickBox(), null, null, null)
+                // A row whose Right opens a list (a decade) has a chevron at its end.
+                setCompoundDrawablesRelative(tickBox(), null, if (columnCount == 1 && right?.invoke(i) != null)
+                    getDrawable(R.drawable.ic_chevron_end)?.mutate()?.apply { setTintList(chevron); setBounds(0, 0, dp(14), dp(14)) } else null, null)
                 compoundDrawablePadding = dp(10)
                 isSelected = i == checked || i in checkedRows
                 styleTile(this)
@@ -1457,8 +1463,8 @@ abstract class ExploreScreen : Screen() {
         tiles.forEachIndexed { i, tile ->
             val row = i / columnCount
             val col = i % columnCount
-            if (col == 0) tile.nextFocusLeftId = tile.id
-            if (col == columnCount - 1 || i == tiles.lastIndex) tile.nextFocusRightId = tile.id
+            tile.nextFocusLeftId = tiles[if (col > 0) i - 1 else i].id
+            tile.nextFocusRightId = tiles[if (col < columnCount - 1 && i < tiles.lastIndex) i + 1 else i].id
             tile.nextFocusUpId = tiles[if (row > 0) i - columnCount else i].id
             tile.nextFocusDownId = tiles[if (row < rows - 1) minOf(i + columnCount, tiles.lastIndex) else i].id
         }
@@ -1484,8 +1490,11 @@ abstract class ExploreScreen : Screen() {
         val shownRows = minOf(rows, OPTION_ROWS)
         showPage(column(Gravity.START).apply {
             setPadding(dp(POP_PAD), dp(20), dp(POP_PAD), dp(19))
+            clipToPadding = false // the list reaches OPTION_ROOM into the sides, its edge tiles' rings further
             addView(popHeader(title, back = true, after = null, end = extra), LinearLayout.LayoutParams(-1, dp(POP_HEAD_H)))
-            addView(body, LinearLayout.LayoutParams(-1, dp(shownRows * OPTION_H + (shownRows - 1) * OPTION_GAP + 2 * OPTION_ROOM)).apply {
+            // In a frame that clips it: a ScrollView without padding is cut to its height only by its parent, and this
+            // column doesn't cut (rings around the header's pills), so rows past the seventh would run over the foot.
+            addView(FrameLayout(this@ExploreScreen).apply { addView(body) }, LinearLayout.LayoutParams(-1, dp(shownRows * OPTION_H + (shownRows - 1) * OPTION_GAP + 2 * OPTION_ROOM)).apply {
                 topMargin = dp(15 - OPTION_ROOM); bottomMargin = dp(15 - OPTION_ROOM); marginStart = -dp(OPTION_ROOM); marginEnd = -dp(OPTION_ROOM)
             })
             // Back's word says where it goes: the first page, or (a list inside Year's) Year.
@@ -1499,6 +1508,7 @@ abstract class ExploreScreen : Screen() {
     protected fun closeMenu(focusButton: Boolean) {
         if (!menuOpen) return
         menuOpen = false
+        preview?.quiet(false)
         pickerBack = null
         peopleToken++
         if (focusButton) filters.view.requestFocus()
