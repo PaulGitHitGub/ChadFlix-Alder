@@ -627,16 +627,6 @@
     <string name="ex_unavailable">Título No Disponible</string>
     <string name="ex_clear_filters">Borrar Todos Los Filtros</string>
     <string name="ex_filters">Filtros</string>
-    <plurals name="ex_films">
-        <item quantity="one">%1$,d Película</item>
-        <item quantity="other">%1$,d Películas</item>
-    </plurals>
-    <plurals name="ex_shows">
-        <item quantity="one">%1$,d Serie</item>
-        <item quantity="other">%1$,d Series</item>
-    </plurals>
-    <string name="ex_films_more">%1$,d+ Películas</string>
-    <string name="ex_shows_more">%1$,d+ Series</string>
     <string name="showing_most_watched">Más Vistos</string>
     <string name="showing_blockbusters">Éxitos de Taquilla</string>
     <string name="like_add">Favorito</string>

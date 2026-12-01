@@ -32,7 +32,7 @@ class LetterboxdListActivity : ExploreScreen() {
         results.removeAllViews()
         val name = intent.getStringExtra(NAME).orEmpty()
         clearListHero(name) // loading, or an empty or failed list
-        catalogue(name) { size, last, _ ->
+        catalogue(name) { size, last ->
             count.text = if (size == 0) "" else if (last) plural(R.plurals.lbx_films, size) else getString(R.string.lbx_page_count)
         }
     }

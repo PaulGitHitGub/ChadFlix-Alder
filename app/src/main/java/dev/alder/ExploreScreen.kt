@@ -8,6 +8,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.*
 import java.util.Locale
+import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -63,9 +64,8 @@ abstract class ExploreScreen : Screen() {
     private var placeholders = emptyList<View>() // Search's two grey bars while its scores load
     private lateinit var infoOverview: TextView
     private lateinit var infoFaces: LinearLayout // the top-billed cast's faces
-    // Search's Filters button and the summary over it; the menu in the picture's place, and its page's Back.
+    // Search's Filters button; the menu in the picture's place, and its page's Back.
     protected lateinit var filters: Pill
-    private lateinit var summary: TextView
     private lateinit var pickerHost: FrameLayout
     private var menuOpen = false
     private var pickerBack: (() -> Unit)? = null
@@ -138,10 +138,6 @@ abstract class ExploreScreen : Screen() {
                     else -> false
                 }
             }
-        }
-        summary = text("", SUMMARY_SP, bold = true, color = TUNGSTEN).apply {
-            setSingleLine(); ellipsize = TextUtils.TruncateAt.END; includeFontPadding = false; gravity = Gravity.CENTER
-            visibility = View.GONE
         }
         heroButton = filters.view
     }
@@ -244,45 +240,14 @@ abstract class ExploreScreen : Screen() {
 
     private fun styleTypes() = typeButtons.forEachIndexed { i, b -> b.pillState(b.isFocused, (i==0) == query.movie) }
 
-    /** Filters' count, the summary over it and Sort's name, after any change to the filters or the sort. */
+    /** How many filters are set ("Filters · 2 ›") and Sort's name, after any change to the filters or the sort. */
     private fun updatePanel() {
         if (!::filters.isInitialized) return // a list's screen: no filters, its own Sort
-        val set = Facet.values().filter(::active)
-        filters.value.text = set.size.toString() // Genre counts once however many genres; type and sort don't count
-        filters.value.visibility = if (set.isEmpty()) View.GONE else View.VISIBLE
+        val set = Facet.values().count(::active) // Genre counts once however many genres; type and sort don't count
+        filters.value.text = "· $set"
+        filters.value.visibility = if (set == 0) View.GONE else View.VISIBLE
         styleFilters()
-        summary.text = summaryLine(set.map(::value))
-        summary.visibility = if (set.isEmpty()) View.GONE else View.VISIBLE
         fitSort(sortLabel())
-    }
-
-    /**
-     * The values set, in the menu's order, joined by " · " on one line as wide as the block; those that don't fit
-     * become "+N" (if even the first alone doesn't fit, it ends in "…" and the "+N" stays whole).
-     */
-    private fun summaryLine(values: List<String>): String {
-        val room = dp(LIST_BLOCK_W)
-        for (n in values.size downTo 2) {
-            val words = values.take(n).joinToString(" · ") + if (n < values.size) " · +${values.size - n}" else ""
-            if (summary.paint.measureText(words) <= room) return words
-        }
-        val first = values.firstOrNull() ?: return ""
-        val more = if (values.size > 1) " · +${values.size - 1}" else ""
-        return TextUtils.ellipsize(first, summary.paint, room - summary.paint.measureText(more), TextUtils.TruncateAt.END).toString() + more
-    }
-
-    /**
-     * Search's count: blank while loading, then TMDb's total, grouped ("1,284 Films"), "10,000+" past what TMDb serves;
-     * with no total (a director's or writer's films) "N+" until the last page, then "N".
-     */
-    protected fun showCount(size: Int, done: Boolean, total: Int) {
-        val movie = query.movie
-        count.text = when {
-            total > MAX_TOTAL -> getString(if (movie) R.string.ex_films_more else R.string.ex_shows_more, MAX_TOTAL)
-            total >= 0 || done -> plural(if (movie) R.plurals.ex_films else R.plurals.ex_shows, if (total >= 0) total else size)
-            size == 0 -> "" // still looking: never "0+ Films"
-            else -> getString(if (movie) R.string.ex_films_more else R.string.ex_shows_more, size)
-        }
     }
 
     private fun active(f: Facet) = query.without(f) != query &&
@@ -470,8 +435,7 @@ abstract class ExploreScreen : Screen() {
     /** The catalogue was built for the other arrangement (the keys opened or closed over it): build it again. */
     protected fun gridOutOfDate() = gridWide != null && gridWide != wide
 
-    /** The grid of [query]'s films; [onPage] gets how many are shown, whether that's all, and TMDb's total (or -1). */
-    protected fun catalogue(listName: String = "", onPage: ((Int, Boolean, Int) -> Unit)? = null) {
+    protected fun catalogue(listName: String = "", onPage: ((Int, Boolean) -> Unit)? = null) {
         val g = generation
         val q = query
         updatePanel()
@@ -583,7 +547,7 @@ abstract class ExploreScreen : Screen() {
                     }
                     // An add-on that ignores skip can repeat its full last page.
                     if (letterboxdList && before == seen.size) done = true
-                    onPage?.invoke(seen.size, done, page.count)
+                    onPage?.invoke(seen.size, done)
                     if (letterboxdList && before == 0) catalogueCards.firstOrNull()?.requestFocus()
                     if (before == seen.size && !done) more()
                     else if (seen.isEmpty() && letterboxdList) {
@@ -697,7 +661,7 @@ abstract class ExploreScreen : Screen() {
      * The focused film as the hero (design 5A): its [band] (the film's title along the top), then under it at the left
      * year · length · genre and its scores, the plot in up to five lines and the top-billed cast; its [picture] at the
      * top right, where its trailer plays; and its [count] over [sort] beside the cast, shown even while the film's
-     * words are hidden. Search puts the summary and Filters between them ([buildFilters]) and its menu in the
+     * words are hidden. Search puts Filters between them ([buildFilters]) and its menu in the
      * picture's place. It never moves or changes size; what the grid's answer holds shows at once, the rest after a
      * rest on the poster, into fixed-size slots.
      */
@@ -713,7 +677,7 @@ abstract class ExploreScreen : Screen() {
         }
         infoOverview = text("", HERO_OVERVIEW_SP, color = OVERVIEW).apply {
             ellipsize = TextUtils.TruncateAt.END
-            maxLines = LIST_OVERVIEW_LINES // the last ending in "…"
+            maxLines = if (letterboxdList) LIST_OVERVIEW_LINES else SEARCH_PLOT_LINES // the last ending in "…"
         }
         val textW = dp(LIST_TEXT_W)
         infoFacts.maxWidth = textW / 2 // leave room for the scores even with long catalog-provided facts
@@ -741,7 +705,10 @@ abstract class ExploreScreen : Screen() {
                 if (direction == View.FOCUS_LEFT) backFromPicker() else super.dispatchUnhandledMove(focused, direction)
         }.apply {
             visibility = View.GONE
-            background = GradientDrawable().apply { setColor(HomeStyle.BLACK); setStroke(dp(1), GLASS_EDGE); cornerRadius = dp(PANEL_RADIUS).toFloat() }
+            // The picture's corners (Home's card radius), so none of it shows past the menu's.
+            background = GradientDrawable().apply {
+                setColor(HomeStyle.BLACK); setStroke(dp(1), GLASS_EDGE); cornerRadius = HomeStyle.CARD_RADIUS * resources.displayMetrics.density
+            }
         }
         val heroFull = FrameLayout(this).apply {
             fun pictureRect() = FrameLayout.LayoutParams(dp(HomeStyle.WIDE_W), dp(HomeStyle.CARD_H), Gravity.END).apply {
@@ -765,18 +732,18 @@ abstract class ExploreScreen : Screen() {
                 addView(count, LinearLayout.LayoutParams(-1, countH))
                 addView(sort, LinearLayout.LayoutParams(-2, pillH).apply { topMargin = sortTop - countTop - countH })
             }, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = countTop })
-            // Search: Sort at the bottom, ending just over the first row's focus ring; Filters over it and the count and
-            // the summary's one line over that, clear of the plot's slot. The block's bottom is fixed, so a summary that
-            // comes or goes moves only the count.
-            else addView(column(Gravity.START).apply {
-                addView(count, LinearLayout.LayoutParams(-1, countH))
-                addView(summary, LinearLayout.LayoutParams(-1, (SUMMARY_LINE * resources.displayMetrics.density).toInt()))
-                addView(filters.view, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = dp(FILTERS_GAP) })
-                addView(sort, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = dp(SORT_STACK_GAP) })
-            }, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), -2, Gravity.BOTTOM).apply {
-                leftMargin = dp(LIST_BLOCK_X); bottomMargin = dp(SearchLayout.LIST_GRID_TOP - SORT_BOTTOM)
-            })
-            if (::filters.isInitialized) addView(pickerHost, pictureRect()) // a list has no menu
+            // Search (owner): no count; Filters and Sort between its four-line plot's slot and the first row's focus ring,
+            // the three gaps equal (the slot to Filters, Filters to Sort, Sort to the ring).
+            else {
+                val plotEnd = dp(LIST_PLOT_TOP) + (SEARCH_PLOT_LINES * LIST_LINE * resources.displayMetrics.density).toInt()
+                val gap = ((dp(SearchLayout.LIST_GRID_TOP - RING_ROOM) - plotEnd - 2 * pillH) / 3f).roundToInt()
+                addView(column(Gravity.START).apply {
+                    addView(filters.view, LinearLayout.LayoutParams(-1, pillH))
+                    addView(sort, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = gap })
+                }, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), -2).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = plotEnd + gap })
+                // The menu: the picture's own rectangle and corners, over it (the picture also hides while it's open).
+                addView(pickerHost, pictureRect())
+            }
         }
         infoPanel = heroFull
         return heroFull
@@ -830,7 +797,7 @@ abstract class ExploreScreen : Screen() {
         }
         root.addView(hero, 2, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * grow).toInt(), dp(SearchLayout.LIST_GRID_TOP)))
         picture.expand(true, animate = false)
-        updatePanel() // Search's Filters, summary and Sort, styled from the first frame
+        updatePanel() // Search's Filters and Sort, styled from the first frame
         return hero
     }
 
@@ -891,7 +858,7 @@ abstract class ExploreScreen : Screen() {
             clearWash()
             return
         }
-        picture.visibility = View.VISIBLE
+        if (!menuOpen) picture.visibility = View.VISIBLE // under the menu it stays hidden until the menu closes
         picture.refresh(art, art)
         picture.load()
         if (heroMeta !== meta) return // a failed backdrop has already cleared the picture
@@ -1252,6 +1219,9 @@ abstract class ExploreScreen : Screen() {
         pickerBack = back
         if (!menuOpen) {
             menuOpen = true
+            // The picture (backdrop and trailer) goes while the menu has its place: nothing can show past its edges.
+            preview?.stop()
+            picture.visibility = View.INVISIBLE
             host.visibility = View.VISIBLE
             host.alpha = 0f
             host.enter().alpha(1f).start()
@@ -1353,6 +1323,7 @@ abstract class ExploreScreen : Screen() {
         pickerHost.animate().cancel() // a fade-in still running
         pickerHost.visibility = View.GONE
         pickerHost.removeAllViews()
+        if (heroMeta != null) picture.visibility = View.VISIBLE // the film's picture back (none: it stays hidden)
     }
 
     /** Back (or Left past the menu's edge) with the menu open: its page before, or closed. */
@@ -1396,15 +1367,9 @@ abstract class ExploreScreen : Screen() {
         const val PICK_H = 24
         const val PICK_GAP = 6
         const val PICK_ROW_GAP = 4
-        // Search's block beside the cast (the owner's Sort under Filters), between the plot's slot (to 183 dp) and the
-        // first row's focus ring (from 272): Sort ending at 271, Filters 3 dp over it, the summary's one 13.5 dp line
-        // 2 dp over that and the count over it, from 184.5.
-        const val SUMMARY_SP = 11f
-        const val SUMMARY_LINE = 13.5f
-        const val SORT_BOTTOM = 271
-        const val FILTERS_GAP = 2
-        const val SORT_STACK_GAP = 3
-        const val MAX_TOTAL = 10_000 // TMDb serves at most 500 pages of 20
+        // Search (owner): a four-line plot (slot 77 to 159 dp), then Filters and Sort with three equal gaps down to the
+        // first row's focus ring (272): about 20 dp each.
+        const val SEARCH_PLOT_LINES = 4
         const val RING_ROOM = 4 // above the first row, for Home's focus ring
         const val RESOLVING_ALPHA = 0.6f // a poster waiting for its title page
         const val COUNT_PAGES = 5 // pages a no-results suggestion counts at most
@@ -1428,7 +1393,8 @@ abstract class ExploreScreen : Screen() {
         const val LIST_FACE = 44
         const val LIST_FACE_STEP = 56 // design A: names 52 dp wide
         const val LIST_CAST_SP = 11f
-        const val LIST_FACES_TOP = LIST_BODY_TOP + 4 + 18 + 6 + LIST_OVERVIEW_H + 7 // 190, as buildHero stacks them
+        const val LIST_PLOT_TOP = LIST_BODY_TOP + 4 + 18 + 6 // 77, as buildHero stacks them
+        const val LIST_FACES_TOP = LIST_PLOT_TOP + LIST_OVERVIEW_H + 7 // 190
         // The count over Sort (design A): one block 16 dp past the fifth face, up to the picture less 8 dp.
         const val LIST_BLOCK_X = SearchLayout.SIDE + (CAST_FACES - 1) * LIST_FACE_STEP + LIST_FACE + 16 // 320
         const val LIST_BLOCK_W = 155

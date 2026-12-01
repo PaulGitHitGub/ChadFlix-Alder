@@ -652,24 +652,6 @@
     <string name="ex_unavailable">هذا العنوان غير متاح</string>
     <string name="ex_clear_filters">مسح جميع الفلاتر</string>
     <string name="ex_filters">الفلاتر</string>
-    <plurals name="ex_films">
-        <item quantity="zero">لا أفلام</item>
-        <item quantity="one">فيلم واحد</item>
-        <item quantity="two">فيلمان</item>
-        <item quantity="few">%1$,d أفلام</item>
-        <item quantity="many">%1$,d فيلمًا</item>
-        <item quantity="other">%1$,d فيلم</item>
-    </plurals>
-    <plurals name="ex_shows">
-        <item quantity="zero">لا مسلسلات</item>
-        <item quantity="one">مسلسل واحد</item>
-        <item quantity="two">مسلسلان</item>
-        <item quantity="few">%1$,d مسلسلات</item>
-        <item quantity="many">%1$,d مسلسلًا</item>
-        <item quantity="other">%1$,d مسلسل</item>
-    </plurals>
-    <string name="ex_films_more">%1$,d+ فيلم</string>
-    <string name="ex_shows_more">%1$,d+ مسلسل</string>
     <string name="showing_most_watched">الأكثر مشاهدة</string>
     <string name="showing_blockbusters">الأعلى إيرادًا</string>
     <string name="like_add">مفضّل</string>

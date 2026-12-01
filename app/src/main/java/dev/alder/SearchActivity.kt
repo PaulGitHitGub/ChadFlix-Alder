@@ -1092,8 +1092,8 @@ class SearchActivity : ExploreScreen() {
         }
         showLoading()
         if (query.isEmpty()) {
-            clearListHero(heading) // loading, failed or empty: the catalogue's name in the band, no count yet
-            catalogue(onPage = ::showCount)
+            clearListHero(heading) // loading, failed or empty: the catalogue's name in the band
+            catalogue()
             return
         }
         background({ Stremio.savedAddons(authKey.orEmpty()) ?: Stremio.addons(authKey.orEmpty()) }) { loaded ->

@@ -658,16 +658,6 @@
     <string name="ex_unavailable">This Title Is Unavailable</string>
     <string name="ex_clear_filters">Clear All Filters</string>
     <string name="ex_filters">Filters</string>
-    <plurals name="ex_films">
-        <item quantity="one">%1$,d Film</item>
-        <item quantity="other">%1$,d Films</item>
-    </plurals>
-    <plurals name="ex_shows">
-        <item quantity="one">%1$,d Show</item>
-        <item quantity="other">%1$,d Shows</item>
-    </plurals>
-    <string name="ex_films_more">%1$,d+ Films</string>
-    <string name="ex_shows_more">%1$,d+ Shows</string>
     <string name="like_add">Favorite</string>
     <string name="like_remove">Remove From Favorites</string>
     <string name="watchlist_add">Add To Watchlist</string>

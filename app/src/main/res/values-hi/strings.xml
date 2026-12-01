@@ -624,16 +624,6 @@
     <string name="ex_unavailable">यह शीर्षक उपलब्ध नहीं है</string>
     <string name="ex_clear_filters">सभी फ़िल्टर हटाएँ</string>
     <string name="ex_filters">फ़िल्टर</string>
-    <plurals name="ex_films">
-        <item quantity="one">%1$,d फ़िल्म</item>
-        <item quantity="other">%1$,d फ़िल्में</item>
-    </plurals>
-    <plurals name="ex_shows">
-        <item quantity="one">%1$,d शो</item>
-        <item quantity="other">%1$,d शो</item>
-    </plurals>
-    <string name="ex_films_more">%1$,d+ फ़िल्में</string>
-    <string name="ex_shows_more">%1$,d+ शो</string>
     <string name="showing_most_watched">सर्वाधिक देखे गए</string>
     <string name="showing_blockbusters">ब्लॉकबस्टर</string>
     <string name="like_add">पसंदीदा</string>
