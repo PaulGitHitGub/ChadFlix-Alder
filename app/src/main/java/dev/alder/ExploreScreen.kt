@@ -669,7 +669,7 @@ abstract class ExploreScreen : Screen() {
      * ([heroChoose]). What TMDb's discover answer holds shows at once; the rest comes after a rest on the poster, into
      * fixed-size slots.
      *
-     * A list's screen (design 5A) passes its [band] (the list's name, along the top), [picture] (the film's backdrop at
+     * A list's screen (design 5A) passes its [band] (the film's title along the top), [picture] (the film's backdrop at
      * the top right, where its trailer plays), and its [count] over its [sort] pill, beside the cast, shown
      * even while the film's words are hidden: the left column moves up under the band with no title or logo (the
      * poster in focus names the film), the rating ends the facts line, the plot has up to five lines and the cast goes
@@ -725,7 +725,8 @@ abstract class ExploreScreen : Screen() {
             if (!list) addView(View(this@ExploreScreen).apply {
                 background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x99000000.toInt(), 0))
             }, FrameLayout.LayoutParams(-1, dp(96)))
-            band?.let { addView(it, FrameLayout.LayoutParams(-2, dp(LIST_BAND_H)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(HomeStyle.WIDE_W + SearchLayout.SIDE + 16); topMargin = dp(LIST_BAND_TOP) }) }
+            // The band's size is fixed (the width between its margins), so a new title in it never lays out the page again.
+            band?.let { addView(it, FrameLayout.LayoutParams(-1, dp(LIST_BAND_H)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(HomeStyle.WIDE_W + SearchLayout.SIDE + 16); topMargin = dp(LIST_BAND_TOP) }) }
             addView(infoBody, FrameLayout.LayoutParams(if (list) textW else -2, -2).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(if (list) LIST_BODY_TOP else HERO_BODY_TOP) })
             if (sort != null && count != null) {
                 // The count centred on the faces' line and over Sort (its words centred across the block, as wide as the

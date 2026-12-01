@@ -14,8 +14,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * A Letterboxd list opened from its cover (design 5A): Search's Marquee with no top bar. The list's name along the top,
- * the focused film's hero under it with its picture at the top right, where the trailer plays after Home's rest, its
+ * A Letterboxd list opened from its cover (design 5A): Search's Marquee with no top bar. The focused film's title along
+ * the top (the list's name until a film is shown), its hero under it with its picture at the top right, where the trailer plays after Home's rest, its
  * count over Sort beside the cast (design A), and the list's films in Search's nine-column grid, 100 at a
  * time from the add-on. Back closes it. The hero stays at 100% whatever the Text and Poster Size; the grid keeps its
  * nine columns, its sides and gaps growing (so its posters get a little narrower, as in release).
@@ -26,6 +26,7 @@ class LetterboxdListActivity : ExploreScreen() {
     private lateinit var catalog: Addon.Catalog
     private var sorts = emptyList<String>() // the list's sort orders (Stremboxd.sorts), as the add-on names them
     @Volatile private var sort: String? = null // null: the list's own order
+    private lateinit var band: TextView // the focused film's title; the list's name until a film is shown
     private lateinit var count: TextView
     private lateinit var sort5a: Pill
     private lateinit var picture: MediaCardView
@@ -48,7 +49,9 @@ class LetterboxdListActivity : ExploreScreen() {
         clearPicture()
         clearWash()
         count.text = ""
-        catalogue(intent.getStringExtra(NAME).orEmpty()) { size, last ->
+        val name = intent.getStringExtra(NAME).orEmpty()
+        band.text = name // loading, or an empty or failed list
+        catalogue(name) { size, last ->
             count.text = if (size == 0) "" else if (last) plural(R.plurals.lbx_films, size) else getString(R.string.lbx_page_count)
         }
     }
@@ -82,7 +85,7 @@ class LetterboxdListActivity : ExploreScreen() {
         }
         washBack = washLayer()
         wash = washLayer()
-        val name = text(intent.getStringExtra(NAME).orEmpty(), HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE).apply {
+        band = text(intent.getStringExtra(NAME).orEmpty(), HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE).apply {
             typeface = heavyFace
             textScaleX = BAND_TEXT_SCALE
             setSingleLine(); ellipsize = TextUtils.TruncateAt.END
@@ -99,7 +102,7 @@ class LetterboxdListActivity : ExploreScreen() {
         }
         // Text and Poster Size leaves the hero at 100%: it is laid out at the grown size, as wide as the screen would
         // be, then drawn back down, so its words, faces, Sort and picture keep their places. Only the grid follows it.
-        root.addView(buildHero(name, picture, sort5a.view, count).apply {
+        root.addView(buildHero(band, picture, sort5a.view, count).apply {
             pivotX = 0f; pivotY = 0f; scaleX = 1 / grow; scaleY = 1 / grow
         }, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * grow).toInt(), dp(SearchLayout.LIST_GRID_TOP)))
         picture.expand(true, animate = false)
@@ -123,9 +126,13 @@ class LetterboxdListActivity : ExploreScreen() {
         setContentView(root)
         root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
             preview?.stop()
-            if (now?.tag is Meta) {
+            val meta = now?.tag as? Meta
+            if (meta != null) {
                 lastPoster = now
-                if (now.tag === heroMeta) watchPreview(2_000L) else clearPicture()
+                // The film's title in the band, as the hero follows it; Sort and its list keep the last. The band's size is
+                // fixed (buildHero), so this only redraws it.
+                band.text = meta.name
+                if (meta === heroMeta) watchPreview(2_000L) else clearPicture()
             }
         }
         val addon = intent.getStringExtra(ADDON)
