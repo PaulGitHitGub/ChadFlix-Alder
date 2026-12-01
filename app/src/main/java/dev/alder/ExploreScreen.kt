@@ -682,7 +682,7 @@ abstract class ExploreScreen : Screen() {
      * The focused film as the hero (design 5A): its [band] (the film's title along the top), then under it at the left
      * year · length · genre and its scores, the plot in up to five lines and the top-billed cast; its [picture] at the
      * top right, where its trailer plays; and its [count] over [sort] beside the cast, shown even while the film's
-     * words are hidden. Search puts Filters between them ([buildFilters]) and its menu in the
+     * words are hidden. Search has Filters where the count is ([buildFilters]) and its menu in the
      * picture's place. It never moves or changes size; what the grid's answer holds shows at once, the rest after a
      * rest on the poster, into fixed-size slots.
      */
@@ -739,30 +739,16 @@ abstract class ExploreScreen : Screen() {
             // The band's size is fixed (the width between its margins), so a new title in it never lays out the page again.
             addView(band, FrameLayout.LayoutParams(-1, dp(LIST_BAND_H)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(HomeStyle.WIDE_W + SearchLayout.SIDE + 16); topMargin = dp(LIST_BAND_TOP) })
             addView(infoBody, FrameLayout.LayoutParams(textW, -2).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(LIST_BODY_TOP) })
-            // The count centred on the faces' line and over Sort (its words centred across the block, as wide as the
-            // pill); Sort under it from the block's left edge, centred on the cast names' two lines.
-            val words = count.paint.fontMetricsInt // the count has no font padding: as tall as its ascent and descent
-            val countH = words.descent - words.ascent
-            val countTop = dp(LIST_FACES_TOP + LIST_FACE / 2) - countH / 2
-            val names = ((infoFaces.getChildAt(0) as LinearLayout).getChildAt(1) as TextView).paint.fontMetricsInt
-            // Two lines with font padding, from castFaces' 4 dp under the faces.
-            val namesMiddle = dp(LIST_FACES_TOP + LIST_FACE + 4) + (names.descent - names.top + names.bottom - names.ascent) / 2
+            // One block between the fifth face and the picture (Neon's layout): Search's Filters on the cast faces' line,
+            // or a list's count, its words on that slot's foot; Sort 12 dp under it on the names' line, as wide.
             val pillH = dp(LIST_BAND_H)
-            val sortTop = namesMiddle - pillH / 2
-            if (!::filters.isInitialized) addView(column(Gravity.START).apply {
-                addView(count, LinearLayout.LayoutParams(-1, countH))
-                addView(sort, LinearLayout.LayoutParams(-2, pillH).apply { topMargin = sortTop - countTop - countH })
-            }, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = countTop })
-            // Search (owner, Neon's layout): no count; Filters centred on the cast faces, Sort 12 dp under it on the
-            // names' line, both 140 wide between the fifth face and the picture.
-            else {
-                addView(column(Gravity.START).apply {
-                    addView(filters.view, LinearLayout.LayoutParams(-1, pillH))
-                    addView(sort, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = dp(SEARCH_PILL_GAP) })
-                }, FrameLayout.LayoutParams(dp(SEARCH_PILL_W), -2).apply { leftMargin = dp(SEARCH_BLOCK_X); topMargin = dp(SEARCH_FILTERS_TOP) })
-                // The menu: the picture's own rectangle and corners, over it (the picture also hides while it's open).
-                addView(pickerHost, pictureRect())
-            }
+            val search = ::filters.isInitialized
+            addView(column(Gravity.START).apply {
+                addView(if (search) filters.view else count, LinearLayout.LayoutParams(-1, pillH))
+                addView(sort, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = dp(LIST_BLOCK_GAP) })
+            }, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), -2).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = dp(LIST_BLOCK_TOP) })
+            // Search's menu: the picture's own rectangle and corners, over it (the picture also hides while it's open).
+            if (search) addView(pickerHost, pictureRect())
         }
         infoPanel = heroFull
         return heroFull
@@ -790,9 +776,13 @@ abstract class ExploreScreen : Screen() {
             setSingleLine(); ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
         }
-        count = text("", SORT_SP, color = HomeStyle.LABEL_GREY).apply { setSingleLine(); textScaleX = BAND_TEXT_SCALE; includeFontPadding = false; gravity = Gravity.CENTER_HORIZONTAL }
+        count = text("", SORT_SP, color = HomeStyle.LABEL_GREY).apply {
+            setSingleLine(); textScaleX = BAND_TEXT_SCALE; includeFontPadding = false
+            gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM // on its slot's foot, 12 dp over Sort
+        }
         sortButton = sortPill()
         sortButton.view.apply {
+            gravity = Gravity.CENTER // as wide as the block, whatever its name
             setOnFocusChangeListener { _, _ -> stylePill(sortButton, chosen = false, edge = false) }
             setOnClickListener { onSort() }
             setOnKeyListener { _, code, event ->
@@ -841,10 +831,10 @@ abstract class ExploreScreen : Screen() {
         if (meta === heroMeta) watchPreview(2_000L) else clearPicture()
     }
 
-    /** Sort's name whole if the pill fits the block (Search's narrower pill); else without the word "Sort"; else cut, ending in "…". */
+    /** Sort's name whole if the pill fits the block; else without the word "Sort"; else cut, ending in "…". */
     protected fun fitSort(name: String) {
         val p = sortButton
-        val room = dp(if (::filters.isInitialized) SEARCH_PILL_W else LIST_BLOCK_W)
+        val room = dp(LIST_BLOCK_W)
         stylePill(p, chosen = false, edge = false)
         p.value.text = name
         val gap = p.value.layoutParams as LinearLayout.LayoutParams
@@ -1402,14 +1392,7 @@ abstract class ExploreScreen : Screen() {
         const val TILE_START = 12 // a tile's words: 12 in, 8 before the end, 2 before a tick
         const val TILE_END = 8
         const val TICK_GAP = 2
-        // Search (owner): a four-line plot (to 159 dp). Filters and Sort (Neon's layout): 140 wide at x 322 (18 past the
-        // fifth face, 21 before the picture); Filters 196 to 222 on the faces' middle, Sort 12 under it, 234 to 260 on
-        // the names' line, 12 over the first row's focus ring (272).
-        const val SEARCH_PLOT_LINES = 4
-        const val SEARCH_BLOCK_X = 322
-        const val SEARCH_PILL_W = 140
-        const val SEARCH_FILTERS_TOP = 196
-        const val SEARCH_PILL_GAP = 12
+        const val SEARCH_PLOT_LINES = 4 // owner: a four-line plot (to 159 dp)
         const val RING_ROOM = 4 // above the first row, for Home's focus ring
         const val RESOLVING_ALPHA = 0.6f // a poster waiting for its title page
         const val COUNT_PAGES = 5 // pages a no-results suggestion counts at most
@@ -1433,9 +1416,12 @@ abstract class ExploreScreen : Screen() {
         const val LIST_FACE = 44
         const val LIST_FACE_STEP = 56 // design A: names 52 dp wide
         const val LIST_CAST_SP = 11f
-        const val LIST_FACES_TOP = LIST_BODY_TOP + 4 + 18 + 6 + LIST_OVERVIEW_H + 7 // 190, as buildHero stacks them
-        // The count over Sort (design A): one block 16 dp past the fifth face, up to the picture less 8 dp.
-        const val LIST_BLOCK_X = SearchLayout.SIDE + (CAST_FACES - 1) * LIST_FACE_STEP + LIST_FACE + 16 // 320
-        const val LIST_BLOCK_W = 155
+        // Beside the cast (Neon's layout), a list's count or Search's Filters over Sort: one block 140 wide, 18 dp past
+        // the fifth face and 21 before the picture. Its top slot 196 to 222 on the faces' line (190 to 234; the count's
+        // words 206 to 222), Sort 12 under it, 234 to 260 on the names' line, 12 over the first row's focus ring (272).
+        const val LIST_BLOCK_X = SearchLayout.SIDE + (CAST_FACES - 1) * LIST_FACE_STEP + LIST_FACE + 18 // 322
+        const val LIST_BLOCK_W = 140
+        const val LIST_BLOCK_TOP = 196
+        const val LIST_BLOCK_GAP = 12
     }
 }

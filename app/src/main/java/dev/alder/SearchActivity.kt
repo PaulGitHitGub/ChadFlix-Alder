@@ -371,7 +371,6 @@ class SearchActivity : ExploreScreen() {
         buildFilters()
         filters.view.nextFocusUpId = (voice ?: keyboardButton).id // Up from Filters: Voice, the bar coming back
         hero = listHero(root, heading, sortUp = filters.view) { pickQuerySort() }
-        sortButton.view.gravity = Gravity.CENTER // as wide as Filters over it
         root.addView(resultsColumn, FrameLayout.LayoutParams(resultsW, -1).apply { leftMargin = dp(RESULTS_X); topMargin = dp(SearchLayout.ROW_TOP) })
         root.addView(peopleSide, FrameLayout.LayoutParams(dp(KEYS_W), -2).apply { leftMargin = dp(PANEL_LEFT); topMargin = dp(PANEL_TOP) })
     }
