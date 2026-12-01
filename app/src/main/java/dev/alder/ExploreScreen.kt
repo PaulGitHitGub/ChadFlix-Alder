@@ -274,15 +274,16 @@ abstract class ExploreScreen : Screen() {
     /** [f]'s list in the hero's place ([heroChoose]). */
     private fun chooseNear(f: Facet, options: List<String>, checked: Int = -1, focus: Int = maxOf(checked, 0), name: String = title(f),
                            back: (() -> Unit)? = null, right: ((Int) -> (() -> Unit)?)? = null, extra: View? = null,
-                           stay: Boolean = false, checkedRows: Set<Int> = emptySet(), shown: (List<TextView>) -> Unit = {}, pick: (Int)->Unit) =
-        heroChoose(f, name, options, checked, focus, checkedRows, right, back, extra, stay, shown, pick)
+                           stay: Boolean = false, checkedRows: Set<Int> = emptySet(), shown: (List<TextView>) -> Unit = {},
+                           oneColumn: Boolean = right != null, pick: (Int)->Unit) =
+        heroChoose(f, name, options, checked, focus, checkedRows, right, back, extra, stay, shown, oneColumn, pick)
 
     /** The menu's row last used: the menu opens on it, and Back from the posters it narrowed goes back to it. */
     private var lastOpened: Facet? = null
 
-    /** Back from the posters: the menu again, on the filter last used, if it's still set. */
+    /** Back from the posters: the menu again, on the filter last used (or the first set), while any is set. */
     protected fun reopenLastFilter(): Boolean {
-        val f = lastOpened?.takeIf(::active) ?: return false
+        val f = lastOpened?.takeIf(::active) ?: Facet.values().firstOrNull(::active) ?: return false
         filterMenu(f)
         return true
     }
@@ -294,8 +295,9 @@ abstract class ExploreScreen : Screen() {
             Facet.GENRE -> {
                 if (genreNames.isNotEmpty()) return genrePicker(genreNames.toList())
                 val media = query.media
+                val page = pageToken // the menu as it was: another page opened meanwhile keeps the remote
                 background({ Tmdb.genres(media) }) { answer ->
-                    if (query.media == media && hasWindowFocus() && menuOpen) answer.fold({ list ->
+                    if (query.media == media && hasWindowFocus() && menuOpen && page == pageToken) answer.fold({ list ->
                         genreNames = list.toMap()
                         genrePicker(list)
                     }, { toastFailure(R.string.search_unavailable) })
@@ -374,7 +376,7 @@ abstract class ExploreScreen : Screen() {
         // Back steps out one list at a time: a decade's years to its decades, To to From, From to the Year list.
         fun singles(name: String, decade: Int, low: Int = decade, back: () -> Unit, done: (Int) -> Unit) {
             val list = (minOf(now,decade+9) downTo maxOf(decade,low)).toList()
-            chooseNear(Facet.YEAR,list.map(Int::toString),name = name,back = back) { done(list[it]) }
+            chooseNear(Facet.YEAR,list.map(Int::toString),name = name,back = back,oneColumn = true) { done(list[it]) }
         }
         // Custom Range: decades first (OK takes the decade's first or last year, Right opens its years), not ~125 rows.
         fun yearFrom(name: String, low: Int, end: Boolean, back: () -> Unit, done: (Int) -> Unit) {
@@ -1251,17 +1253,18 @@ abstract class ExploreScreen : Screen() {
      * [chooseNear]'s choices as a page of the menu, three columns of up to [PICK_ROWS] (filled downwards; more
      * scroll sideways), the poster rows below changing live. A pick goes back to the menu on [f]'s row unless [stay]
      * or the pick opens another page; Right on a row opens [right]'s list there; Back runs [back] (the list before)
-     * or goes back to the menu.
+     * or goes back to the menu. Up from a top row goes to [extra] (Genre's Match).
      */
     private fun heroChoose(f: Facet, title: String, items: List<String>, checked: Int, focus: Int, checkedRows: Set<Int>,
                            right: ((Int) -> (() -> Unit)?)?, back: (() -> Unit)?, extra: View?, stay: Boolean,
-                           shown: (List<TextView>) -> Unit, pick: (Int) -> Unit) {
+                           shown: (List<TextView>) -> Unit, oneColumn: Boolean, pick: (Int) -> Unit) {
         val tiles = mutableListOf<TextView>()
         val columns = LinearLayout(this)
-        // A list whose rows open lists of their own (Year's decades, Custom Range's From and To) is one scrolling
-        // column, as wide as the menu: Right on a row opens its list, and Up and Down reach every row.
-        val perColumn = if (right != null) items.size.coerceAtLeast(1) else ((items.size + 2) / 3).coerceIn(1, PICK_ROWS)
-        val tileW = if (right != null) -1 else dp(PICK_W)
+        // The Year pages (decades, a decade's years, Custom Range's From and To) are one scrolling column, as wide as
+        // the menu: Right on a decade opens its years, Up and Down reach every row and Left steps back.
+        val perColumn = if (oneColumn) items.size.coerceAtLeast(1) else ((items.size + 2) / 3).coerceIn(1, PICK_ROWS)
+        val tileW = if (oneColumn) -1 else dp(PICK_W)
+        if (extra != null && extra.id == View.NO_ID) extra.id = View.generateViewId()
         items.chunked(perColumn).forEachIndexed { c, chunk ->
             columns.addView(column(Gravity.START).apply {
                 chunk.forEachIndexed { r, label ->
@@ -1274,6 +1277,8 @@ abstract class ExploreScreen : Screen() {
                         includeFontPadding = false
                         setPadding(dp(14), 0, dp(12), 0)
                         if (i == checked || i in checkedRows) tick(true)
+                        // Straight up from a top tile: the top bar's names lie above column 1 and would win by sight.
+                        if (r == 0 && extra != null) nextFocusUpId = extra.id
                         setOnFocusChangeListener { v, _ -> styleTile(v as TextView) }
                         setOnClickListener {
                             val page = pageToken
@@ -1290,7 +1295,7 @@ abstract class ExploreScreen : Screen() {
                 }
             }, LinearLayout.LayoutParams(tileW, -2).apply { if (c > 0) marginStart = dp(PICK_GAP) })
         }
-        val body = if (right != null) ScrollView(this).apply {
+        val body = if (oneColumn) ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             isVerticalFadingEdgeEnabled = true
             setFadingEdgeLength(dp(24))
@@ -1313,6 +1318,7 @@ abstract class ExploreScreen : Screen() {
         pickerBack = null
         peopleToken++
         if (focusButton) filters.view.requestFocus()
+        pickerHost.animate().cancel() // a fade-in still running
         pickerHost.visibility = View.GONE
         pickerHost.removeAllViews()
     }
