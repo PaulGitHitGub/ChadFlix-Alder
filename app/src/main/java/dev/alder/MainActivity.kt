@@ -3674,26 +3674,33 @@ class MainActivity : Screen() {
         }
     }
 
-    /** Hold OK on a Continue Watching title: choose a source yourself, or take the title off the row. */
+    /**
+     * Hold OK on a Continue Watching title: choose a source yourself, or take the title off the row. ChadFlix: a movie
+     * also lists Info, its title page, since OK on it resumes straight away.
+     */
     private fun continueMenu(item: Item) {
-        val options = listOfNotNull(getString(R.string.action_choose_source), getString(R.string.action_remove_from_continue),
-            getString(R.string.save_to_watchlist).takeIf { item.canSave })
-        choose(item.name, options) { selected ->
-            if (selected == 2) return@choose saveWatchTitle(item)
-            if (selected == 0) return@choose play(item, pick = true)
-            val original = library.firstOrNull { it.optString("_id") == item.id } ?: return@choose
-            val updated = JSONObject(original.toString())
-            val offset = Library.hideFromContinueWatching(updated)
-            background({ Stremio.saveLibrary(profile.authKey, listOf(updated)) }) { result ->
-                result.fold({
-                    Settings.setHidden(this, Settings.hidden(this)
-                        .put(item.id, JSONObject().put("name", item.name).put("timeOffset", offset)))
-                    library = library.map { if (it.optString("_id") == item.id) updated else it }
-                    refreshLibrary?.invoke() // the row (and Google TV's) is drawn again without it
-                }) { error ->
-                    forgetIfSessionGone(error)
-                    if (!isFinishing) choose(getString(R.string.remove_failed), listOf(getString(R.string.action_ok)), getString(R.string.check_connection)) { }
-                }
+        val actions = listOfNotNull<Pair<String, () -> Unit>>(
+            (getString(R.string.player_info) to { openDetails(item) }).takeIf { item.type == "movie" },
+            getString(R.string.action_choose_source) to { play(item, pick = true) },
+            getString(R.string.action_remove_from_continue) to { removeFromContinue(item) },
+            (getString(R.string.save_to_watchlist) to { saveWatchTitle(item) }).takeIf { item.canSave },
+        )
+        choose(item.name, actions.map { it.first }) { actions[it].second() }
+    }
+
+    private fun removeFromContinue(item: Item) {
+        val original = library.firstOrNull { it.optString("_id") == item.id } ?: return
+        val updated = JSONObject(original.toString())
+        val offset = Library.hideFromContinueWatching(updated)
+        background({ Stremio.saveLibrary(profile.authKey, listOf(updated)) }) { result ->
+            result.fold({
+                Settings.setHidden(this, Settings.hidden(this)
+                    .put(item.id, JSONObject().put("name", item.name).put("timeOffset", offset)))
+                library = library.map { if (it.optString("_id") == item.id) updated else it }
+                refreshLibrary?.invoke() // the row (and Google TV's) is drawn again without it
+            }) { error ->
+                forgetIfSessionGone(error)
+                if (!isFinishing) choose(getString(R.string.remove_failed), listOf(getString(R.string.action_ok)), getString(R.string.check_connection)) { }
             }
         }
     }
@@ -4122,7 +4129,7 @@ class MainActivity : Screen() {
                 styleTile()
             }
             // A channel has no title page to show: OK plays it, and holding OK lists its sources. ChadFlix: a movie in
-            // Continue Watching resumes straight away too (the player's Info opens its title page); a show opens its title page.
+            // Continue Watching resumes straight away too (holding OK lists Info, its title page); a show opens its title page.
             setOnClickListener {
                 if (item.feedCatalog != null) openActivityFeed(item.feedCatalog)
                 else if (HomeStyle.isTile(item.id)) showingMenu(this@Row)
