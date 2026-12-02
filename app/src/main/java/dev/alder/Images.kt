@@ -102,17 +102,29 @@ object Images {
     val blurred = Look("blurred") { src -> frost(src).also { if (it !== src) src.recycle() } }
     /** ChadFlix: the width the title page decodes its logo at ([trimmedLogo]); Home fetches it ahead at the same size. */
     const val TITLE_LOGO_PX = 1000
-    /** ChadFlix: a title logo cropped to its ink (MetaHub logos are 800 x 310 canvases with wide transparent margins). Title page and Home's widened card. */
-    val trimmedLogo = Look("trimmed") { src ->
+    /**
+     * ChadFlix: a title logo cropped to its ink (MetaHub logos are 800 x 310 canvases with wide transparent margins), left
+     * in software as decoded. Title page and player; Home fetches it ahead after a 400 ms rest on a card, so it must not
+     * touch the GPU there: the page that shows it uploads it on its first frame.
+     */
+    val trimmedLogo = Look("trimmed") { src -> trimToInk(src) }
+    /**
+     * ChadFlix: Home's widened card logo: the same crop, then moved to GPU memory here on the pool thread (API 26+), as an
+     * untrimmed card logo was decoded straight there: one decode and one upload per logo, and the frame that first draws
+     * it on a moving row uploads nothing.
+     */
+    val cardLogo = Look("card-trimmed") { src ->
+        val cut = trimToInk(src)
+        if (cut.config == GPU_BITMAP) cut else cut.copy(GPU_BITMAP, false)?.also { cut.recycle() } ?: cut
+    }
+    private fun trimToInk(src: Bitmap): Bitmap {
         val w = src.width; val h = src.height
         // Read a row at a time: one small buffer instead of the whole picture's pixels per logo.
         val box = inkBounds(w, h) { y, row -> src.getPixels(row, 0, w, 0, y, w, 1) }
         // A logo with no visible ink fails (not cached), so the page falls back to the text title.
         if (box == null) { src.recycle(); error("logo has no ink") }
-        val cut = if (box[0] == 0 && box[1] == 0 && box[2] == w && box[3] == h) src
+        return if (box[0] == 0 && box[1] == 0 && box[2] == w && box[3] == h) src
             else Bitmap.createBitmap(src, box[0], box[1], box[2] - box[0], box[3] - box[1]).also { if (it !== src) src.recycle() }
-        // Moved to GPU memory here on the pool thread (API 26+), so the frame that first draws the logo uploads nothing.
-        if (cut.config == GPU_BITMAP) cut else cut.copy(GPU_BITMAP, false)?.also { cut.recycle() } ?: cut
     }
 
     private val inFlight = ConcurrentHashMap<String, FutureTask<Bitmap?>>()
