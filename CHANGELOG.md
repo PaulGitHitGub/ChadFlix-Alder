@@ -17,6 +17,15 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.10
+
+### Easier to use
+<!-- Spotlight -->
+- **Continue a movie with one press.** In **Continue Watching**, OK on a movie picks up where you left off. Hold OK and choose **Info** for its title page.
+<!-- Spotlight -->
+- **Titles line up on the title page.** A title's logo or name always starts at the same height, so pages look the same from one title to the next.
+- **Tidier logos on Home.** The logo on the focused card sits neatly in its bottom-left corner.
+
 ## 1.4-chadflix.9
 
 ### Easier to use
