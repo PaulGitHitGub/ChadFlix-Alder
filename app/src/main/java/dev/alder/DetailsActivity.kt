@@ -508,7 +508,8 @@ class DetailsActivity : Screen() {
             leftMargin = dp(PAD); topMargin = dp(36) // the logo box starts at 61 dp
         })
         val title = text(m?.name ?: name, SERIF_HERO, serif = true).onArt().apply {
-            maxLines = 2; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.BOTTOM or Gravity.START
+            // ChadFlix: top-pinned, so the text starts at 61 dp whether the box wrapped it or is still 68 dp.
+            maxLines = 2; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.TOP or Gravity.START
             // In a fixed-height box, at large font sizes a two-line name shrinks to fit instead of clipping; a box that
             // wraps the name has nothing to clip. Android 8+ only; older TVs ellipsize the second line instead.
             if (android.os.Build.VERSION.SDK_INT >= 26 && titleBoxPx != -2)
@@ -551,7 +552,8 @@ class DetailsActivity : Screen() {
                 }) {
                     if (heroKey !== key) return@load
                     val bitmap = (logo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
-                    if (bitmap == null || bitmap.width < 1 || bitmap.height < 1) {
+                    // A page shown with its text title keeps it, even for this column's logo arriving after the reveal.
+                    if (bitmap == null || bitmap.width < 1 || bitmap.height < 1 || (revealed && titleBoxPx == -2)) {
                         showText()
                     } else {
                         val (w, h) = logoSizePx(bitmap.width, bitmap.height, resources.displayMetrics.density)
@@ -644,21 +646,23 @@ class DetailsActivity : Screen() {
     // Measured before the first frame is drawn, so the full plot never shows for a frame and pushes the buttons down.
     // Run again, from the full plot, when the title box settles to a new height before the reveal.
     private fun fitPlot() {
+        // The page's own observer: a replaced (detached) column's would hand back a private one and leave this listener on.
+        plotFit?.let { hero.viewTreeObserver.removeOnPreDrawListener(it) }
+        plotFit = null
         val story = plot ?: return
         val scroller = heroColumn ?: return
         val stack = (scroller as ViewGroup).getChildAt(0)
-        plotFit?.let { scroller.viewTreeObserver.removeOnPreDrawListener(it) }
         story.maxLines = plotLines()
         plotFit = object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
-                scroller.viewTreeObserver.removeOnPreDrawListener(this)
+                hero.viewTreeObserver.removeOnPreDrawListener(this)
                 plotFit = null
                 val over = stack.height - scroller.height
                 if (over <= 0) return true
                 story.maxLines = maxOf(2, minOf(story.lineCount, story.maxLines) - (over + story.lineHeight - 1) / story.lineHeight)
                 return false // drawn next frame, at its fitted height
             }
-        }.also { scroller.viewTreeObserver.addOnPreDrawListener(it) }
+        }.also { hero.viewTreeObserver.addOnPreDrawListener(it) }
     }
 
     /** Where you are, then the main action and three small glass controls. */
