@@ -17,6 +17,15 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.11
+
+### Easier to use
+<!-- Spotlight -->
+- **Time left on Continue Watching.** Each card in **Continue Watching** shows how much is left. The focused card also shows when it ends.
+<!-- Spotlight -->
+- **Fresh rows every day.** Rows on **Movies** and **Shows** bring new titles each day, from the list each row is set to in **Showing**.
+- **Smoother scrolling on Home.** While you rest on a card, the next rows get ready, so the first trip down Home is smooth.
+
 ## 1.4-chadflix.10
 
 ### Easier to use
