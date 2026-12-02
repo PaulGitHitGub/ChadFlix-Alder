@@ -46,11 +46,34 @@ class LetterboxdListActivity : ExploreScreen() {
             return ExploreCatalogue.Page(emptyList(), -1, films.isEmpty(), films, next)
         }
         val films = if (genre == null) c.addon.savedCatalog(c)?.takeIf { list -> list.any { !Stremboxd.expired(it.id) } } ?: c.addon.catalog(c)
-            else c.addon.catalog(c, genre).ifEmpty {
-                // Stremboxd can answer a failed sort with an empty page. Try once before showing an empty list.
-                if (sort == genre && !isFinishing && !isDestroyed) c.addon.catalog(c, genre) else emptyList()
-            }
+            else try {
+                c.addon.catalog(c, genre).ifEmpty {
+                    // Stremboxd can answer a failed sort with an empty page. Try once before showing an empty list.
+                    if (sort == genre && !isFinishing && !isDestroyed) c.addon.catalog(c, genre) else emptyList()
+                }
+            } catch (e: HttpError) {
+                if (e.code < 500) throw e
+                emptyList()
+            }.ifEmpty { listOrderInstead(c, genre) }
         return ExploreCatalogue.Page(emptyList(), -1, films.size < PAGE || !c.pages, films, films.size)
+    }
+
+    /**
+     * Stremboxd offers every sort on every list, but some lists can't be sorted by some of them: Recently Added and Oldest
+     * Added on Top 250, Popular This Week and "Official Lists" lists answer an empty page or an HTTP 500. When the list
+     * itself answers with films, that sort isn't this list's: it leaves the Sort list and the list shows in its own order.
+     */
+    private fun listOrderInstead(c: Addon.Catalog, genre: String): List<Meta> {
+        if (sort != genre || isFinishing || isDestroyed) return emptyList()
+        val films = c.addon.catalog(c)
+        if (films.none { !Stremboxd.expired(it.id) }) return films
+        synchronized(unsupported) { unsupported += "${c.addon.transportUrl} ${c.id} $genre" }
+        runOnUiThread { // before this page reaches the grid, so the next page asks in the list's order
+            sorts = sorts - genre
+            if (sort == genre) sort = null
+            styleSort()
+        }
+        return films
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,7 +109,7 @@ class LetterboxdListActivity : ExploreScreen() {
         background({ Stremio.savedAddons(key)?.firstOrNull { it.transportUrl == addon }?.catalogs?.firstOrNull { it.id == id && it.type == type } }) {
             val c = it.getOrNull() ?: return@background finish()
             catalog = c
-            sorts = Stremboxd.sorts(c.genres)
+            sorts = Stremboxd.sorts(c.genres).filter { synchronized(unsupported) { "${c.addon.transportUrl} ${c.id} $it" !in unsupported } }
             sortButton.view.visibility = if (sorts.isEmpty()) View.GONE else View.VISIBLE
             styleSort()
             refreshCatalogue()
@@ -113,5 +136,6 @@ class LetterboxdListActivity : ExploreScreen() {
         const val TYPE = "type"
         const val NAME = "name" // the list's name, as its cover shows it
         private const val PAGE = 100 // films in one of the add-on's pages
+        private val unsupported = mutableSetOf<String>() // "add-on list sort" the add-on can't sort by, while the app runs
     }
 }
