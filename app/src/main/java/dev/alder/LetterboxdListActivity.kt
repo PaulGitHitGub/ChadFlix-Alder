@@ -46,15 +46,15 @@ class LetterboxdListActivity : ExploreScreen() {
             return ExploreCatalogue.Page(emptyList(), -1, films.isEmpty(), films, next)
         }
         val films = if (genre == null) c.addon.savedCatalog(c)?.takeIf { list -> list.any { !Stremboxd.expired(it.id) } } ?: c.addon.catalog(c)
-            else try {
+            else (try {
                 c.addon.catalog(c, genre).ifEmpty {
                     // Stremboxd can answer a failed sort with an empty page. Try once before showing an empty list.
                     if (sort == genre && !isFinishing && !isDestroyed) c.addon.catalog(c, genre) else emptyList()
                 }
             } catch (e: HttpError) {
-                if (e.code < 500) throw e
+                if (e.code != 500) throw e
                 emptyList()
-            }.ifEmpty { listOrderInstead(c, genre) }
+            }).ifEmpty { listOrderInstead(c, genre) }
         return ExploreCatalogue.Page(emptyList(), -1, films.size < PAGE || !c.pages, films, films.size)
     }
 
@@ -66,9 +66,9 @@ class LetterboxdListActivity : ExploreScreen() {
     private fun listOrderInstead(c: Addon.Catalog, genre: String): List<Meta> {
         if (sort != genre || isFinishing || isDestroyed) return emptyList()
         val films = c.addon.catalog(c)
-        if (films.none { !Stremboxd.expired(it.id) }) return films
-        synchronized(unsupported) { unsupported += "${c.addon.transportUrl} ${c.id} $genre" }
+        if (films.all { Stremboxd.expired(it.id) }) return films
         runOnUiThread { // before this page reaches the grid, so the next page asks in the list's order
+            unsupported += "${c.addon.transportUrl} ${c.id} $genre"
             sorts = sorts - genre
             if (sort == genre) sort = null
             styleSort()
@@ -109,7 +109,7 @@ class LetterboxdListActivity : ExploreScreen() {
         background({ Stremio.savedAddons(key)?.firstOrNull { it.transportUrl == addon }?.catalogs?.firstOrNull { it.id == id && it.type == type } }) {
             val c = it.getOrNull() ?: return@background finish()
             catalog = c
-            sorts = Stremboxd.sorts(c.genres).filter { synchronized(unsupported) { "${c.addon.transportUrl} ${c.id} $it" !in unsupported } }
+            sorts = Stremboxd.sorts(c.genres).filter { "${c.addon.transportUrl} ${c.id} $it" !in unsupported }
             sortButton.view.visibility = if (sorts.isEmpty()) View.GONE else View.VISIBLE
             styleSort()
             refreshCatalogue()
@@ -121,8 +121,9 @@ class LetterboxdListActivity : ExploreScreen() {
 
     /** Sort's list beside it: the list's own order, then the add-on's. A pick reloads from page one. */
     private fun pickSort() {
-        chooseSort(listOf(getString(R.string.lbx_list_order)) + sorts.map(HomeStyle::titleCase), checked = sort?.let { sorts.indexOf(it) + 1 } ?: 0) { i ->
-            val picked = if (i == 0) null else sorts[i - 1]
+        val offered = sorts // a sort can leave [sorts] while this list is open ([listOrderInstead])
+        chooseSort(listOf(getString(R.string.lbx_list_order)) + offered.map(HomeStyle::titleCase), checked = sort?.let { offered.indexOf(it) + 1 } ?: 0) { i ->
+            val picked = if (i == 0) null else offered[i - 1]
             if (picked == sort) return@chooseSort
             sort = picked
             styleSort()

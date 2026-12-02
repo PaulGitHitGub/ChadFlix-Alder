@@ -834,13 +834,14 @@ abstract class ExploreScreen : Screen() {
     }
 
     /**
-     * A face's name, its first word over the rest. A word wider than the name's room ends in "…" instead of wrapping
-     * its tail onto the next line ("Shinpach / i…"), as the filter tiles do ([HomeStyle]'s compact list tile).
+     * A face's name, its first word over the rest. A first word wider than the name's room ends in "…" instead of
+     * wrapping its tail onto the next line ("Shinpach / i…"), as the filter tiles do ([HomeStyle]'s compact list tile).
+     * The rest is the last line, which the view already ends in one "…".
      */
     private fun faceName(view: TextView, name: String): String {
         val room = ((view.width.takeIf { it > 0 } ?: dp(LIST_FACE_STEP)) - view.totalPaddingLeft - view.totalPaddingRight).toFloat()
-        return name.split(' ').filter { it.isNotEmpty() }
-            .joinToString(" ") { TextUtils.ellipsize(it, view.paint, room, TextUtils.TruncateAt.END) }.replaceFirst(' ', '\n')
+        val first = name.substringBefore(' ')
+        return "${TextUtils.ellipsize(first, view.paint, room, TextUtils.TruncateAt.END)}${name.substring(first.length).replaceFirst(' ', '\n')}"
     }
 
     /**
