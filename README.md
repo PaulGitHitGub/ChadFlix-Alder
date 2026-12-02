@@ -24,12 +24,12 @@ are Alder's own: see [Alder](https://github.com/aradhyas8/Alder).
 
 <table>
   <tr>
+    <td width="50%" valign="top"><img src="docs/chadflix/trailer-preview.gif" alt="Trailer preview on Home"><br><b>Trailer Previews.</b> Rest on a movie or show on Home and its trailer plays inside the card.</td>
     <td width="50%" valign="top"><img src="docs/chadflix/search.jpg" alt="Search"><br><b>Search.</b> The title you rest on fills the top with its trailer, ratings, story and cast. Filters and Sort sit above the posters.</td>
-    <td width="50%" valign="top"><img src="docs/chadflix/search-filters.jpg" alt="Search filters"><br><b>Filters.</b> A pop-up in the middle of Search for Genre, Year, Directors &amp; Cast, Studio and Language, for movies or shows.</td>
   </tr>
   <tr>
+    <td valign="top"><img src="docs/chadflix/search-filters.jpg" alt="Search filters"><br><b>Filters.</b> A pop-up in the middle of Search for Genre, Year, Directors &amp; Cast, Studio and Language, for movies or shows.</td>
     <td valign="top"><img src="docs/chadflix/directors-cast.jpg" alt="Directors and Cast picker"><br><b>Directors &amp; Cast.</b> Pick a director or actor from a pop-up, or type a name, to see their films.</td>
-    <td valign="top"><img src="docs/chadflix/trailer-preview.gif" alt="Trailer preview on Home"><br><b>Trailer Previews.</b> Rest on a movie or show on Home and its trailer plays inside the card.</td>
   </tr>
   <tr>
     <td valign="top"><img src="docs/chadflix/letterboxd-friends.jpg" alt="Letterboxd tab with friends' ratings"><br><b>Letterboxd Tab.</b> Your Letterboxd on its own tab. Friends shows what the people you follow watched and how they rated it.</td>
