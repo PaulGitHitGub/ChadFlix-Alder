@@ -1981,9 +1981,7 @@ class DetailsActivity : Screen() {
         val left = endsLeftMs
         endsAt.visibility = if (left > 0) View.VISIBLE else View.GONE
         if (left <= 0) return
-        val pattern = if (android.text.format.DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm a"
-        endsAt.text = getString(R.string.details_ends_at,
-            android.text.format.DateFormat.format(pattern, System.currentTimeMillis() + left).toString())
+        endsAt.text = HomeStyle.endsAt(this, System.currentTimeMillis() + left)
     }
 
     override fun onResume() {

@@ -683,6 +683,7 @@ class MainActivity : Screen() {
         val videoId: String?, val progress: Float,
         val resume: Boolean, // has watch progress (Continue Watching, Library): its facts come from the meta addon
         val timeLeft: String? = null,
+        val leftMs: Long = 0, // ChadFlix: what timeLeft says, in ms, for the widened card's "Ends at"
         val resumeAt: Long = 0,
         val nextEpisodePending: Boolean = false,
         val finished: Boolean = false,
@@ -1169,9 +1170,10 @@ class MainActivity : Screen() {
         updateDot?.visibility = if (Updates.hasUpdate(this)) View.VISIBLE else View.GONE
         // Back from Settings: the hero shows the ratings picked there (Letterboxd needs a redraw to ask for its score).
         if (mode == Mode.BROWSE) heroItem?.let(::showHero)
-        // Back from Settings: badges follow the rule picked there.
+        // Back from Settings: badges follow the rule picked there. ChadFlix: a widened card's "Ends at" is stamped anew.
         rows.forEach { row -> row.cards.forEach { card ->
             val item = (card.payload as? Item)?.takeIf { it.resume } ?: return@forEach
+            card.stampEnds()
             val count = newEpisodeCount(item.id, metas[item.id])
             if (count != item.newEpisodeCount) { item.newEpisodeCount = count; card.setNewEpisodes(count) }
         } }
@@ -2108,8 +2110,10 @@ class MainActivity : Screen() {
         val continuing = item.resumeAt > 0 || (item.nextEpisodePending && isEpisodeAired(episode?.released))
         val code = if (page == Page.LIBRARY && (!continuing || item.type == "other")) null else episodeLabel(item)
         val factsList = mutableListOf<String>()
-        // ChadFlix: "Drama • 2014 • 1h 41m • PG-13", with Continue Watching's time left (its card only has the bar).
-        val left = item.timeLeft ?: HomeStyle.runtimeMs(meta?.runtime).takeIf { item.resumeAt in 1L until it }?.let { timeLeft(it, item.resumeAt) }
+        // ChadFlix: "Drama • 2014 • 1h 41m • PG-13". Continue Watching's cards say their time left on their foot, so the
+        // line doesn't; only the Library's cards, which never widen, keep it here.
+        val left = if (page != Page.LIBRARY) null
+            else item.timeLeft ?: HomeStyle.runtimeMs(meta?.runtime).takeIf { item.resumeAt in 1L until it }?.let { timeLeft(it, item.resumeAt) }
         if (code != null) factsList += listOfNotNull(code, episode?.title?.takeIf { it.isNotEmpty() }, left)
         // No "Movie"/"Series" (the tab says it). A film's time left goes in brackets after its runtime, "1h 59m (1h 56m
         // left)"; otherwise (a show's seasons, no runtime) it's its own item, "3 Seasons • 40m left".
@@ -4106,11 +4110,16 @@ class MainActivity : Screen() {
             // Saved shows need episode metadata for their badges even when their poster is already available.
             // Bind one page of cards at a time, including later pages, on the same cache and executor as Home.
             if (page == Page.LIBRARY && item.type != "movie") fill(item)
-            // ChadFlix: no length saved and the details weren't in yet: the runtime from them gives the bar.
+            // ChadFlix: the time left on the card's foot ("1h 56m Left"), and widened, when it ends.
+            if (continueRow) setTimeLeft(item.timeLeft, item.leftMs)
+            // ChadFlix: no length saved and the details weren't in yet: the runtime from them gives the bar and time left.
             if (continueRow && item.progress == 0f && item.resumeAt > 0) {
                 item.onFill += {
                     val ms = HomeStyle.runtimeMs(metas[item.id]?.runtime)
-                    if (ms > item.resumeAt) setProgress(item.resumeAt.toFloat() / ms)
+                    if (ms > item.resumeAt) {
+                        setProgress(item.resumeAt.toFloat() / ms)
+                        setTimeLeft(timeLeft(ms, item.resumeAt), ms - item.resumeAt)
+                    }
                 }
                 fill(item)
             }
@@ -4453,7 +4462,8 @@ class MainActivity : Screen() {
             id, type, item.text("name")?.takeIf { it.isNotBlank() } ?: getString(R.string.addons_unavailable), item.text("poster"),
             null, Images.logoFor(id), "", emptyList(), videoId, progress,
             resume = offset > 0 || library.any { it.optString("_id") == id },
-            timeLeft = timeLeft(duration, offset), resumeAt = offset, nextEpisodePending = pending,
+            timeLeft = timeLeft(duration, offset), leftMs = if (offset > 0) (duration - offset).coerceAtLeast(0) else 0,
+            resumeAt = offset, nextEpisodePending = pending,
             finished = libraryFinished(item),
             newEpisodeCount = newEpisodeCount(id, metas[id], item),
             showRowRating = false, // Saved titles and Continue Watching use libraryItem; catalog copies keep their badge.

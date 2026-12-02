@@ -139,12 +139,41 @@ object Images {
         val mine = FutureTask {
             runCatching {
                 val bytes = Http.bytes(sized(url, look?.fetchPx?.takeIf { it > 0 } ?: widthPx))
+                if (url in footWanted) foot(url, bytes)
                 if (look == null) decode(bytes, widthPx) else decode(bytes, widthPx, Bitmap.Config.ARGB_8888)?.let(look.paint)
             }.getOrNull()?.also { cache(widthPx, wide).put(key, it) }
         }
         val task = inFlight.putIfAbsent(key, mine) ?: mine
         if (task === mine) try { mine.run() } finally { inFlight.remove(key) }
         return runCatching { task.get() }.getOrNull()
+    }
+
+    // ChadFlix: whether the art under Continue Watching's time left is too light for its white words ([footBits]), measured
+    // once a picture from its bytes as it decodes (off the main thread, a 48 px software decode) and kept by url; only
+    // for the pictures cards ask about ([wantFoot]).
+    private val footWanted: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val feet = ConcurrentHashMap<String, Int>()
+
+    /** ChadFlix: [url]'s foot is to be measured as it decodes. */
+    fun wantFoot(url: String?) { if (url != null && !feet.containsKey(url)) footWanted.add(url) }
+
+    /** ChadFlix: whether [url]'s foot is light under the poster's time left ([wide] false) or the widened card's; null until measured. */
+    fun footLight(url: String, wide: Boolean): Boolean? = feet[url]?.let { (it and if (wide) 2 else 1) != 0 }
+
+    /** ChadFlix: measures a picture that came from memory before its foot was asked about, from the disk cache's copy
+     *  ([widthPx] as it was fetched); [done] runs on the main thread. */
+    fun measureFoot(url: String, widthPx: Int, done: () -> Unit) = pool.execute {
+        if (!feet.containsKey(url)) foot(url, runCatching { Http.bytes(sized(url, widthPx)) }.getOrNull())
+        main.post(done)
+    }
+
+    private fun foot(url: String, bytes: ByteArray?) {
+        feet[url] = runCatching {
+            val b = decode(bytes!!, 48, Bitmap.Config.ARGB_8888)!!
+            val px = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+            footBits(b.width, b.height, px).also { b.recycle() }
+        }.getOrDefault(0) // unreadable: no dark foot, and not tried again
+        footWanted.remove(url)
     }
 
     fun cached(url: String, widthPx: Int, look: Look? = null, wide: Boolean = false) = cache(widthPx, wide).get(key(url, widthPx, look)) != null
@@ -226,6 +255,39 @@ object Images {
         }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
+}
+
+/**
+ * ChadFlix: the mean relative luminance (WCAG, linear, 0 to 1) of the art under Continue Watching's time left above which
+ * the card darkens its foot: about sRGB grey 170, where white Inter with only its soft shadow drops under 2:1.
+ */
+internal const val FOOT_LIGHT = 0.40f
+
+private val linear = FloatArray(256) { val c = it / 255f; if (c <= 0.04045f) c / 12.92f else Math.pow((c + 0.055) / 1.055, 2.4).toFloat() }
+
+/**
+ * ChadFlix: whether a [width] x [height] picture is light ([FOOT_LIGHT]) where Continue Watching's time left sits, as
+ * CENTER_CROP shows it: bit 1 on a poster (152 x 248 dp: the bottom 40 dp, the left 70%), bit 2 on the widened card
+ * (441 x 248 dp: the bottom 48 dp, the right 40%).
+ */
+internal fun footBits(width: Int, height: Int, pixels: IntArray): Int {
+    fun light(cardW: Int, footDp: Int, from: Float, to: Float): Boolean {
+        val cardH = HomeStyle.CARD_H.toFloat()
+        val shownW = minOf(width.toFloat(), height * cardW / cardH)
+        val shownH = minOf(height.toFloat(), width * cardH / cardW)
+        val x0 = ((width - shownW) / 2 + shownW * from).toInt().coerceIn(0, width)
+        val x1 = ((width - shownW) / 2 + shownW * to).toInt().coerceIn(x0, width)
+        val y1 = ((height + shownH) / 2).toInt().coerceIn(0, height)
+        val y0 = (y1 - shownH * footDp / cardH).toInt().coerceIn(0, y1)
+        var sum = 0f
+        for (y in y0 until y1) for (x in x0 until x1) {
+            val p = pixels[y * width + x]
+            sum += 0.2126f * linear[p shr 16 and 255] + 0.7152f * linear[p shr 8 and 255] + 0.0722f * linear[p and 255]
+        }
+        val n = (y1 - y0) * (x1 - x0)
+        return n > 0 && sum / n > FOOT_LIGHT
+    }
+    return (if (light(HomeStyle.CARD_W, 40, 0f, 0.7f)) 1 else 0) or (if (light(HomeStyle.WIDE_W, 48, 0.6f, 1f)) 2 else 0)
 }
 
 /** ChadFlix: the pixels of a [width] x [height] ARGB picture whose alpha is above [threshold], as [left, top, right, bottom] (right and bottom exclusive); null when none. */

@@ -135,6 +135,10 @@ internal object HomeStyle {
         }
     }
 
+    /** "Ends at 10:36 PM" (or "22:36", as the TV keeps time) for a title ending at [at]. */
+    fun endsAt(c: Context, at: Long): String = c.getString(R.string.details_ends_at, android.text.format.DateFormat.format(
+        if (android.text.format.DateFormat.is24HourFormat(c)) "HH:mm" else "h:mm a", at).toString())
+
     /** The IMDb and Letterboxd tags in white and grey instead of Alder's warm tungsten. */
     fun plainRatings(row: LinearLayout) {
         for (i in 0 until row.childCount) (row.getChildAt(i) as? TextView)?.let { t ->
