@@ -518,14 +518,23 @@ class DetailsActivity : Screen() {
         // ChadFlix: the text title's ink lines up with a logo's: the box's top is the caps' top (the ascent above the caps
         // is pulled above it) and its bottom is the last baseline (the descent hangs into the 8 dp gap), from the font's metrics.
         title.includeFontPadding = false
-        val inkTop = android.graphics.Rect().also { title.paint.getTextBounds("H", 0, 1, it) }.top // minus the cap height
-        val fm = title.paint.fontMetrics
+        fun trim(lp: FrameLayout.LayoutParams) {
+            val inkTop = android.graphics.Rect().also { title.paint.getTextBounds("H", 0, 1, it) }.top // minus the cap height
+            val fm = title.paint.fontMetrics
+            lp.topMargin = -Math.round(-fm.ascent + inkTop).coerceAtLeast(0)
+            lp.bottomMargin = -Math.round(fm.descent).coerceAtLeast(0)
+        }
+        // Auto-size can shrink the text after this: the trim follows the size it settles on.
+        var trimmedAt = title.textSize
+        title.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (title.textSize != trimmedAt) {
+                trimmedAt = title.textSize
+                title.post { (title.layoutParams as? FrameLayout.LayoutParams)?.let { trim(it); title.requestLayout() } }
+            }
+        }
         val titleArea = FrameLayout(this).apply {
             clipChildren = false // descenders and the shadow draw below the box
-            addView(title, FrameLayout.LayoutParams(-1, -1, Gravity.TOP or Gravity.START).apply {
-                topMargin = -Math.round(-fm.ascent + inkTop).coerceAtLeast(0)
-                bottomMargin = -Math.round(fm.descent).coerceAtLeast(0)
-            })
+            addView(title, FrameLayout.LayoutParams(-1, -1, Gravity.TOP or Gravity.START).also(::trim))
             // ChadFlix: a page that settled on its text title keeps it: a logo found once the page shows would resize the box.
             if (m != null && !(revealed && titleBoxPx == -2)) {
                 val logo = ImageView(this@DetailsActivity).apply {
@@ -618,6 +627,9 @@ class DetailsActivity : Screen() {
         val scroller = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             isFocusable = false
+            // ChadFlix: the text title's ascent (accents on capitals, the shadow's top) sits above the stack; it isn't cut off.
+            // No viewport clip is lost: with no padding a ScrollView doesn't clip its scrolled content, and hero doesn't clip it.
+            clipChildren = false
             addView(stack)
         }
         hero.addView(scroller, FrameLayout.LayoutParams(dp(HERO_W), -1, Gravity.TOP or Gravity.START).apply {
