@@ -1917,7 +1917,7 @@ class MainActivity : Screen() {
             setOnClickListener { heroItem?.let(::play) }
             setOnLongClickListener { heroItem?.let { play(it, pick = true) }; true }
         }
-        // Only Resume: OK on a card already opens its title page (or resumes a Continue Watching movie). It shows only for a title in progress, which lives in
+        // Only Resume: OK on any card already opens its title page. It shows only for a title in progress, which lives in
         // the first row, so Up from any other row goes straight to the row above.
         heroActions = LinearLayout(this).apply { clipChildren = false; visibility = View.GONE; addView(heroResume) }
         // No progress line here: the focused card already shows it, right below.
@@ -3680,10 +3680,10 @@ class MainActivity : Screen() {
      */
     private fun continueMenu(item: Item) {
         val actions = listOfNotNull<Pair<String, () -> Unit>>(
-            (getString(R.string.player_info) to { openDetails(item) }).takeIf { item.type == "movie" },
             getString(R.string.action_choose_source) to { play(item, pick = true) },
             getString(R.string.action_remove_from_continue) to { removeFromContinue(item) },
             (getString(R.string.save_to_watchlist) to { saveWatchTitle(item) }).takeIf { item.canSave },
+            (getString(R.string.player_info) to { openDetails(item) }).takeIf { item.type == "movie" },
         )
         choose(item.name, actions.map { it.first }) { actions[it].second() }
     }
@@ -4487,7 +4487,8 @@ class MainActivity : Screen() {
             .putExtra("runtime", metas[item.id]?.runtime)
             .putExtra("episode", listOfNotNull(episode, episode(item)?.title?.takeIf { it.isNotBlank() }).joinToString(DOT).ifEmpty { null })
             .putExtra("label", listOfNotNull(item.name, episode).joinToString("  ·  "))
-            .apply { if (item.resumeAt > 0L) putExtra("resumeAt", item.resumeAt) }
+            // ChadFlix: no resumeAt from the card. It's drawn before the player's last save (back from the player, the row
+            // waits on Stremio), so the player reads the place itself: the TV's saved library, its own last save included.
 
         if (pick || Settings.alwaysList(this)) {
             startActivity(intent)
