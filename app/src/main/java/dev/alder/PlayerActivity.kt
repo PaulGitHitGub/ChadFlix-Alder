@@ -1939,8 +1939,17 @@ class PlayerActivity : Screen() {
             if (player.playWhenReady) player.pause() else player.play()
         }
         val nextButton = button(getString(R.string.player_next_episode), R.drawable.ic_next_episode) { playNext() }
-        // ChadFlix: OK does nothing here (it used to open the title page): the Info pop-up shows while this button has focus.
-        infoButton = button(getString(R.string.player_info), R.drawable.ic_info) {}
+        // ChadFlix: the Info pop-up shows while this button has focus, and OK opens the title page (the way to it from a
+        // Continue Watching movie, which OK on Home plays straight away).
+        infoButton = button(getString(R.string.player_info), R.drawable.ic_info) {
+            startActivity(Intent(this, DetailsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("type", type).putExtra("id", metaId)
+                .putExtra("name", intent.getStringExtra("name"))
+                .putExtra("poster", intent.getStringExtra("poster"))
+                .putExtra("background", intent.getStringExtra("background")))
+            finish()
+        }
         // Landing on Audio & Subtitles opens its menu and landing on Info shows the pop-up, after a short dwell.
         audioButton.apply {
             val face = onFocusChangeListener

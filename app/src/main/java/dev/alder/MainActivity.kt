@@ -1917,7 +1917,7 @@ class MainActivity : Screen() {
             setOnClickListener { heroItem?.let(::play) }
             setOnLongClickListener { heroItem?.let { play(it, pick = true) }; true }
         }
-        // Only Resume: OK on any card already opens its title page. It shows only for a title in progress, which lives in
+        // Only Resume: OK on a card already opens its title page (or resumes a Continue Watching movie). It shows only for a title in progress, which lives in
         // the first row, so Up from any other row goes straight to the row above.
         heroActions = LinearLayout(this).apply { clipChildren = false; visibility = View.GONE; addView(heroResume) }
         // No progress line here: the focused card already shows it, right below.
@@ -4121,10 +4121,12 @@ class MainActivity : Screen() {
                 if (!has && pendingUpdate != null) main.post { if (!view.hasFocus()) pendingUpdate?.let { pendingUpdate = null; it() } }
                 styleTile()
             }
-            // A channel has no title page to show: OK plays it, and holding OK lists its sources.
+            // A channel has no title page to show: OK plays it, and holding OK lists its sources. ChadFlix: a movie in
+            // Continue Watching resumes straight away too (the player's Info opens its title page); a show opens its title page.
             setOnClickListener {
                 if (item.feedCatalog != null) openActivityFeed(item.feedCatalog)
-                else if (HomeStyle.isTile(item.id)) showingMenu(this@Row) else if (item.live) play(item) else openDetails(item)
+                else if (HomeStyle.isTile(item.id)) showingMenu(this@Row)
+                else if (item.live || (continueRow && item.type == "movie")) play(item) else openDetails(item)
             }
             if (item.feedCatalog != null) {
                 contentDescription = getString(R.string.lbx_all_activity)
