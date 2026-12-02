@@ -582,6 +582,9 @@ class MainActivity : Screen() {
     private var browseEndPad = 0 // ChadFlix: room under the last row, so it can rise to the top like the others
     private var browseRowBlock = 0 // ChadFlix: one row's height, title to the next row's title
     private var rowBottom = 0 // ChadFlix: px under a row's cards: the info line and the gaps around it
+    private var rowHeadH = 0 // ChadFlix: px of a row above its info line: its title and cards
+    private var plotH = 0 // ChadFlix: the story box's px with PLOT_LINES, measured once (the TV's font size changes it)
+    private var catalogPlotH = 0 // ChadFlix: and with CATALOG_PLOT_LINES (Movies and Shows)
     private var factsH = 0 // ChadFlix: the facts line's fixed height (as tall as a rating beside it), so it never shifts
 
     private var artTask = Runnable {}
@@ -737,17 +740,15 @@ class MainActivity : Screen() {
         val screenH = resources.displayMetrics.heightPixels
         // A row heading's real height: the TV's font size setting can make it taller than any fixed guess.
         val headingH = text("", HomeStyle.ROW_TITLE, bold = true).lineHeight
-        // ChadFlix: the info line under the row, measured (the TV's font size changes it): facts, then a fixed 4-line plot.
+        // ChadFlix: the info line under the row, measured (the TV's font size changes it): facts, then a fixed-line plot.
         factsH = maxOf(HomeStyle.height(text("", HomeStyle.INFO, bold = true)), HomeStyle.height(text("", SMALL)))
-        rowBottom = dp(HomeStyle.INFO_ABOVE) + factsH + dp(8) +
-            HomeStyle.height(text("", BODY).apply { setLines(HomeStyle.PLOT_LINES) }) + dp(HomeStyle.INFO_GAP)
-        val rowH = headingH + dp(ROW_TOP_ROOM + CARD_H) + rowBottom
-        browseRowBlock = rowH
+        plotH = HomeStyle.height(text("", BODY).apply { setLines(HomeStyle.PLOT_LINES) })
+        catalogPlotH = HomeStyle.height(text("", BODY).apply { setLines(HomeStyle.CATALOG_PLOT_LINES) })
+        rowHeadH = headingH + dp(ROW_TOP_ROOM + CARD_H)
         // ChadFlix: the row the remote is in sits under the top bar with its info line below it; the next row peeks in.
         val rowTop = dp(HomeStyle.ROWS_TOP)
         browseRowTop = rowTop
         browseRowH = screenH - rowTop
-        browseEndPad = browseRowH - rowH
         content = column(Gravity.START)
         scroller = object : ScrollView(this) {
             override fun requestChildFocus(child: View, focused: View) {
@@ -846,7 +847,7 @@ class MainActivity : Screen() {
             })
             // Sits on the row band, so a larger font size grows it upwards into the art, never down into the rows.
             addView(browseInfo(), FrameLayout.LayoutParams(dp(HERO_W + 2 * FOCUS_ROOM), -2, Gravity.BOTTOM).apply {
-                heroBottom = screenH - rowTop - rowH + dp(HomeStyle.INFO_GAP) // ChadFlix: under the row
+                sizeRows(page) // ChadFlix: after browseInfo(), which makes the story box it sizes
                 // Room inside the block for the focused Resume to grow into (it was cut flat on the left).
                 leftMargin = dp(HomeStyle.INSET - FOCUS_ROOM); bottomMargin = heroBottom
             })
@@ -2091,7 +2092,7 @@ class MainActivity : Screen() {
         scheduleRatings(item, meta)
         val showResume = false // ChadFlix: OK on the card opens the title page; no Resume between the rows
         heroActions.visibility = if (showResume) View.VISIBLE else View.GONE
-        // ChadFlix: only the words change; the plot's box is a fixed 4 lines, ending in "…".
+        // ChadFlix: only the words change; the plot's box is a fixed 3 lines (4 on Movies and Shows: sizeRows), ending in "…".
         heroAbout.text = item.activity?.review?.let { letterboxdText.review(it, item.about, heroAbout, dp(HERO_W)) }
             ?: overview ?: item.about
         if (mode == Mode.BROWSE && !page.isBrowse) browseInfo.enter(if (page.polishedRail) HOME_ART_MS else FOCUS_MS) // ChadFlix: showHero fades home's
@@ -2254,6 +2255,17 @@ class MainActivity : Screen() {
 
     // ---------- pages ----------
 
+    /** ChadFlix: the focused card's story on [p] (four lines on Movies and Shows, three elsewhere) and the row heights that
+     *  follow from it, so the two never disagree. Ints only: called on a page switch, never while scrolling. */
+    private fun sizeRows(p: Page) {
+        val long = p == Page.MOVIES || p == Page.SHOWS
+        heroAbout.setLines(if (long) HomeStyle.CATALOG_PLOT_LINES else HomeStyle.PLOT_LINES)
+        rowBottom = dp(HomeStyle.INFO_ABOVE) + factsH + dp(8) + (if (long) catalogPlotH else plotH) + dp(HomeStyle.INFO_GAP)
+        browseRowBlock = rowHeadH + rowBottom
+        browseEndPad = browseRowH - browseRowBlock
+        heroBottom = browseEndPad + dp(HomeStyle.INFO_GAP) // ChadFlix: the info block ends under the row
+    }
+
     /** Opens [p] with saved answers and refreshes them in the background. */
     private fun showPage(p: Page) {
         clearHolds()
@@ -2293,6 +2305,7 @@ class MainActivity : Screen() {
             }
             height = resources.displayMetrics.heightPixels - topMargin
         }
+        sizeRows(p)
         content.setPadding(0, 0, 0, if (grid || p == Page.LIBRARY) 0 else browseEndPad)
         browseInfo.visibility = if (p == Page.LIBRARY) View.GONE else View.VISIBLE
         // ChadFlix: the last page's info line goes at once. Fading out (~240 ms) it was already moved to the new page's
