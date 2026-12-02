@@ -113,10 +113,9 @@ function started() {
   if (first) p.playing = true; // after a mid-play wait it stays as it was (paused stays paused)
   renderLoading();
   $('#player').classList.add('started');
-  if (first && !plHinted) { plHinted = true; toast('The still is the video. OK or an arrow shows the controls.'); }
-  if (p.shown) showControls(null);
+  if (first) showControls('play'); // a play, a resume, the next episode or a new source: the controls come up on Play/Pause, then hide as after a key
+  else if (p.shown) showControls(null);
 }
-let plHinted = false;
 function ended() {
   const p = PL;
   if (p.f.show && nextEp(p.f, p.ep)) return playNext(); // the next episode starts by itself

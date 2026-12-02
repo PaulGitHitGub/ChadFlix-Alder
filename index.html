@@ -55,6 +55,10 @@ img.broken { visibility: hidden; }
 #topbar.away .tb.open { background: var(--open); color: #fff; }
 .tb.focus { background: #fff !important; color: #000 !important; }
 .tb.avatar.focus { box-shadow: 0 0 0 4px var(--ring); background: var(--avatar) !important; color: #fff !important; }
+/* The one moving white pill (pill.js styleHomeBar) in place of the names' and the magnifier's own */
+#hpill { position: absolute; border-radius: 29px; background: #fff; }
+#hpill ~ .tb.tab, #hpill ~ .tb[data-i="1"] { background: transparent !important; color: #fff !important; transition: color .08s; }
+#hpill ~ .tb.tab.on, #hpill ~ .tb[data-i="1"].on { color: #000 !important; }
 
 .row { position: absolute; left: 0; width: 1920px; transition: transform .32s var(--ease); }
 .rtitle { position: absolute; left: 66px; top: 0; height: 44px; line-height: 44px; font-size: 33px; font-weight: 600; color: #fff; white-space: nowrap; }
@@ -383,7 +387,7 @@ function buildHome() {
     }
     return `<div class="row" data-r="${ri}"><div class="rtitle">${title}</div><div class="track">${cards}</div><div class="info"><div class="meta"></div><div class="plot"></div></div></div>`;
   }).join('');
-  L.innerHTML = `<div id="topbar"${H.feed ? ' class="band"' : ''}>${top}</div>${rows}${H.feed && !H.rows.length ? feedEmpty() : ''}`;
+  L.innerHTML = `<div id="topbar"${H.feed ? ' class="band"' : ''}>${H.feed ? '' : '<div id="hpill"></div>'}${top}</div>${rows}${H.feed && !H.rows.length ? feedEmpty() : ''}`;
   // Centre the middle of the top bar like the TV (search + tabs as one group).
   if (!H.feed) {
     const mids = [...L.querySelectorAll('#topbar .tb')].slice(1, 6);
@@ -410,6 +414,7 @@ function updateHome() {
       el.classList.toggle('open', TOP[i].id === H.tab);
       el.classList.toggle('focus', H.zone === 'top' && i === H.top);
     });
+    styleHomeBar(); // pill.js: the pill moves to the remote; resting on a page's name opens it
   }
   let y = 140, rowTops = [];
   H.rows.forEach((r, ri) => { rowTops.push(y); y += rowHeight(r, ri === H.row); });
@@ -815,6 +820,11 @@ $('#tv').addEventListener('click', e => {
   else if (g === 'c') { H.zone = 'rows'; H.row = +a; H.cols[H.tab + ':' + a] = +b; }
   else return;
   updateHome(); press('OK');
+});
+// The mouse over a page's name moves the remote there, as Left or Right would; the page opens once it rests (pill.js)
+$('#tv').addEventListener('mouseover', e => {
+  const el = e.target.closest('#topbar .tb.tab'); if (!el || H.feed || !Trailer.home()) return;
+  if (H.zone !== 'top' || H.top !== +el.dataset.i) { H.zone = 'top'; H.top = +el.dataset.i; updateHome(); }
 });
 
 function fit() {

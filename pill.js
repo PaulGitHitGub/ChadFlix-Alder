@@ -24,7 +24,7 @@ function anim(prop, ...segs) { PA[prop] = segs.map(([to, delay, dur, ease, from]
 function startPill() {
   const t0 = performance.now();
   Object.values(PA).forEach(segs => segs.forEach(s => { if (s.t0 == null) s.t0 = t0; }));
-  if (!animationsOn()) { Object.entries(PA).forEach(([k, segs]) => { PV[k] = segs[segs.length - 1].to; }); PA = {}; return drawPill(); }
+  if (!animationsOn()) { Object.entries(PA).forEach(([k, segs]) => { PV[k] = segs[segs.length - 1].to; }); PA = {}; drawPill(); return drawHomePill(); }
   if (!pillRaf) pillRaf = requestAnimationFrame(stepPill);
 }
 function stepPill(now) {
@@ -41,8 +41,8 @@ function stepPill(now) {
     }
     if (done) delete PA[k];
   }
-  drawPill();
-  if (Object.keys(PA).length && $('#xbar')) pillRaf = requestAnimationFrame(stepPill);
+  drawPill(); drawHomePill();
+  if (Object.keys(PA).length && ($('#xbar') || $('#hpill'))) pillRaf = requestAnimationFrame(stepPill);
 }
 
 function searchBarHtml() {
@@ -176,7 +176,43 @@ function searchBarKey(k) {
     if (id === 'avatar') return openProfiles();
     if (id === 'settings') return openSettings();
     if (inCap(id)) return toast(id === 'voice' ? 'Voice Search isn’t in this demo.' : 'The Search keyboard isn’t in this demo.');
-    const tab = id; closeExplore(); H.tab = tab; H.row = 0; H.zone = 'rows'; return buildHome(); // a page's name: that page on Home
+    const tab = id; closeExplore(); H.tab = tab; H.row = 0; H.zone = 'rows'; homeOn = null; return buildHome(); // a page's name: that page on Home (Search's pill already went there: Home's rests on it)
   } else return;
   renderExplore(false);
+}
+
+/* ===== Home's bar (MainActivity.styleNav, SearchPill.moveTo): the same one white pill, on the focused name or the magnifier, else
+   the open page's name, its words black. It moves with the Taffy (tab-anim-20261124 variant 1): the leading edge leaps, the
+   trailing one sets off 25 ms later and catches up, the pill thinning a little; no pill while the avatar or the gear has the
+   remote (a 120 ms fade). Resting on a page's name opens it (SWITCH_WAIT), so passing over names opens nothing. */
+Object.assign(PV, { hL: 0, hR: 0, hS: 1, hA: 1 });
+EZ.snap = bez(.2, .9, .3, 1); // no overshoot: the last name, nothing past the bar's end
+const SWITCH_WAIT = 300;
+let homeOn = null, homeLit = true, homeMids = [], homeSwitch = 0; // homeOn null: the pill rests on its place at the next style
+const homeRect = el => ({ l: el.offsetLeft, r: el.offsetLeft + el.offsetWidth });
+function styleHomeBar() {
+  const tbs = [...$('#topbar').querySelectorAll('.tb')].slice(1, 6), rects = tbs.map(homeRect); // the magnifier and the names
+  homeMids = rects.map(r => (r.l + r.r) / 2);
+  const id = H.zone === 'top' ? TOP[H.top].id : H.tab, lit = id !== 'avatar' && id !== 'settings';
+  const to = lit ? id : homeOn || H.tab, T = rects[TOP.findIndex(t => t.id === to) - 1];
+  if (lit !== homeLit) { homeLit = lit; anim('hA', [lit ? 1 : 0, 0, 120, EZ.lin]); }
+  if (homeOn == null) { delete PA.hL; delete PA.hR; Object.assign(PV, { hL: T.l, hR: T.r, hS: 1, hA: lit ? 1 : 0 }); }
+  else if (to !== homeOn) {
+    const from = (PV.hL + PV.hR) / 2, c = (T.l + T.r) / 2, right = c > from;
+    const names = 1 + homeMids.filter(m => m > Math.min(from, c) + 1 && m < Math.max(from, c) - 1).length, leadMs = 170 + 30 * (names - 1);
+    const last = right && rects.every(r => r.r <= T.r + 1);
+    anim(right ? 'hR' : 'hL', [right ? T.r : T.l, 0, leadMs, last ? EZ.snap : names > 1 ? EZ.o1 : EZ.o2]);
+    anim(right ? 'hL' : 'hR', [right ? T.l : T.r, 25, leadMs - 10, EZ.fos]);
+    anim('hS', [names > 1 ? .93 : .95, 0, 70, EZ.out], [1, 70, 140, EZ.pop]);
+  }
+  homeOn = to;
+  clearTimeout(homeSwitch);
+  if (H.zone === 'top' && isName(id) && id !== H.tab) homeSwitch = setTimeout(() => { if (H.zone === 'top' && TOP[H.top].id === id && Trailer.home()) { H.tab = id; H.row = 0; buildHome(); } }, SWITCH_WAIT);
+  drawHomePill(); startPill();
+}
+function drawHomePill() {
+  const pill = $('#hpill'); if (!pill) return;
+  const inset = (1 - PV.hS) * 29;
+  pill.style.cssText = `left:${PV.hL}px;width:${Math.max(0, PV.hR - PV.hL)}px;top:${35 + inset}px;height:${58 - 2 * inset}px;opacity:${PV.hA}`;
+  $('#topbar').querySelectorAll('.tb').forEach((el, i) => { if (i >= 1 && i <= 5) el.classList.toggle('on', homeLit && PV.hL < homeMids[i - 1] && PV.hR > homeMids[i - 1]); });
 }
