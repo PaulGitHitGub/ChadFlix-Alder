@@ -132,13 +132,12 @@ internal class MediaCardView(
     val widensBy: Int get() = if (expanded) wideW - widthPx else 0
     private var widthAnim: ValueAnimator? = null
     private val logoMade = lazy {
+        // Sized to each trimmed logo as it arrives, before it shows (see load), so the ink sits flush in the corner and
+        // a reused card never shows the last title's box.
         ImageView(screen).apply {
-            adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_START
-            maxHeight = screen.dp(56)
-            maxWidth = wideW * 55 / 100
             visibility = View.GONE
-        }.also { face.addView(it, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(screen.dp(14), 0, 0, screen.dp(14)) }) }
+        }.also { face.addView(it, LayoutParams(0, 0, Gravity.BOTTOM or Gravity.START).apply { setMargins(screen.dp(14), 0, 0, screen.dp(14)) }) }
     }
     private val logoView by logoMade
 
@@ -506,8 +505,13 @@ internal class MediaCardView(
             else if (titleShadeMade.isInitialized()) titleShade.visibility = View.GONE
             if (showTitle || nameMade.isInitialized()) nameView.visibility = if (showTitle) View.VISIBLE else View.INVISIBLE
             if (expanded) logoUrl?.let { logo ->
-                Images.load(logo, logoView, wideW / 2) {
-                    if (expanded) {
+                Images.load(logo, logoView, wideW / 2, look = Images.trimmedLogo) {
+                    val b = (logoView.drawable as? BitmapDrawable)?.bitmap
+                    if (expanded && b != null) {
+                        // The title page's constant-area rule scaled to the card: at most 56 dp tall, never upscaled.
+                        val (w, h) = logoSizePx(b.width, b.height, screen.resources.displayMetrics.density * 56f / 68f)
+                        val lp = logoView.layoutParams
+                        if (lp.width != w || lp.height != h) { lp.width = w; lp.height = h; logoView.layoutParams = lp }
                         logoView.visibility = View.VISIBLE
                         nameView.visibility = View.INVISIBLE
                         if (previewArtAlpha != 1f) updatePreviewTitleAlpha()

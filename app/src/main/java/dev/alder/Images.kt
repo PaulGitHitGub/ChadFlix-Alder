@@ -102,7 +102,7 @@ object Images {
     val blurred = Look("blurred") { src -> frost(src).also { if (it !== src) src.recycle() } }
     /** ChadFlix: the width the title page decodes its logo at ([trimmedLogo]); Home fetches it ahead at the same size. */
     const val TITLE_LOGO_PX = 1000
-    /** ChadFlix: a title logo cropped to its ink (MetaHub logos are 800 x 310 canvases with wide transparent margins). Title page only. */
+    /** ChadFlix: a title logo cropped to its ink (MetaHub logos are 800 x 310 canvases with wide transparent margins). Title page and Home's widened card. */
     val trimmedLogo = Look("trimmed") { src ->
         val w = src.width; val h = src.height
         val pixels = IntArray(w * h).also { src.getPixels(it, 0, w, 0, 0, w, h) }
