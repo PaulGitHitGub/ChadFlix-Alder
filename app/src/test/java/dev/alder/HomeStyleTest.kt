@@ -1,6 +1,7 @@
 package dev.alder
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 /** ChadFlix fork: the home page's Title Case row names and row order. */
@@ -229,5 +230,31 @@ class HomeStyleTest {
         assertEquals(emptyList<String>(), allGenresFirst(emptyList())) // nothing saved: the page's own order (All Genres first)
         assertEquals(listOf(HomeStyle.ALL_GENRES, "Drama", "Action", "Anime"),
             orderedRows(allGenresFirst(listOf("Drama", "Action")), listOf(HomeStyle.ALL_GENRES, "Action", "Drama", "Anime")) { it })
+    }
+
+    @Test fun rowPagesTurnDailyWithinEachListsPages() {
+        val days = 20_000L..20_029L
+        fun pagesOf(list: String, key: String = "28") = days.map { rowPage(list, key, it) }.toSet()
+        assertEquals(setOf(1), pagesOf("new"))
+        assertEquals(setOf(1), pagesOf("airing~16"))
+        assertEquals(setOf(1, 2), pagesOf("trending")) // the default list
+        assertEquals(setOf(1, 2), pagesOf("complete"))
+        for (list in listOf("top_rated", "most_watched", "blockbusters")) assertEquals(setOf(1, 2, 3), pagesOf(list))
+        assertEquals(setOf(1, 2, 3), pagesOf("top_rated~10759", "a"))
+        assertEquals(setOf(1), pagesOf("unknown"))
+        for (d in days) assertEquals(rowPage("top_rated", "28", d), rowPage("top_rated", "28", d)) // stable within a day
+        for (d in days) assertNotEquals(rowPage("trending", "28", d), rowPage("trending", "28", d + 1)) // the next day turns
+        assertNotEquals(rowPage("top_rated", "28", 20_000), rowPage("top_rated", "12", 20_000)) // neighbours differ
+    }
+
+    @Test fun localDayTurnsAtLocalMidnight() {
+        val zone = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("GMT-5"))
+            val midnight = 20_000L * 86_400_000L + 5 * 3_600_000L // 00:00 in GMT-5
+            assertEquals(19_999L, localEpochDay(midnight - 1))
+            assertEquals(20_000L, localEpochDay(midnight))
+            assertEquals(20_000L, localEpochDay(midnight + 86_400_000L - 1))
+        } finally { java.util.TimeZone.setDefault(zone) }
     }
 }
