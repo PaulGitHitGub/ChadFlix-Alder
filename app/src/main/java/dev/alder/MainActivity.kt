@@ -737,7 +737,7 @@ class MainActivity : Screen() {
         val screenH = resources.displayMetrics.heightPixels
         // A row heading's real height: the TV's font size setting can make it taller than any fixed guess.
         val headingH = text("", HomeStyle.ROW_TITLE, bold = true).lineHeight
-        // ChadFlix: the info line under the row, measured (the TV's font size changes it): facts, then a fixed 3-line plot.
+        // ChadFlix: the info line under the row, measured (the TV's font size changes it): facts, then a fixed 4-line plot.
         factsH = maxOf(HomeStyle.height(text("", HomeStyle.INFO, bold = true)), HomeStyle.height(text("", SMALL)))
         rowBottom = dp(HomeStyle.INFO_ABOVE) + factsH + dp(8) +
             HomeStyle.height(text("", BODY).apply { setLines(HomeStyle.PLOT_LINES) }) + dp(HomeStyle.INFO_GAP)
@@ -2091,7 +2091,7 @@ class MainActivity : Screen() {
         scheduleRatings(item, meta)
         val showResume = false // ChadFlix: OK on the card opens the title page; no Resume between the rows
         heroActions.visibility = if (showResume) View.VISIBLE else View.GONE
-        // ChadFlix: only the words change; the plot's box is a fixed 3 lines, ending in "…".
+        // ChadFlix: only the words change; the plot's box is a fixed 4 lines, ending in "…".
         heroAbout.text = item.activity?.review?.let { letterboxdText.review(it, item.about, heroAbout, dp(HERO_W)) }
             ?: overview ?: item.about
         if (mode == Mode.BROWSE && !page.isBrowse) browseInfo.enter(if (page.polishedRail) HOME_ART_MS else FOCUS_MS) // ChadFlix: showHero fades home's

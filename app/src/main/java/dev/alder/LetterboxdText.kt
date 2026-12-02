@@ -63,7 +63,7 @@ internal class LetterboxdText(private val screen: Screen) {
         return listOfNotNull(activity.name ?: screen.getString(R.string.lbx_you), detail, date).joinToString(HomeStyle.SEP)
     }
 
-    /** Both paragraphs share Home's three fixed lines. Clip the quote to two at the current type size. */
+    /** Both paragraphs share Home's fixed lines ([HomeStyle.PLOT_LINES]). Clip the quote to two at the current type size. */
     fun review(text: String, plot: String, view: TextView, width: Int): CharSequence {
         val quote = "“$text”"
         val lines = StaticLayout.Builder.obtain(quote, 0, quote.length, view.paint, width)
