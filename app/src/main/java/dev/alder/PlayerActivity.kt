@@ -2237,8 +2237,7 @@ class PlayerActivity : Screen() {
         val end = endsAtTime(System.currentTimeMillis(), duration, position, player.playbackParameters.speed, isTrailer, live)
         if (started) {
             endsAt.visibility = if (end == null) View.GONE else View.VISIBLE
-            if (end != null) endsAt.text = getString(R.string.details_ends_at, android.text.format.DateFormat.format(
-                if (android.text.format.DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm a", end).toString())
+            if (end != null) endsAt.text = HomeStyle.endsAt(this, end)
             pauseFacts.text = subtitle.text.toString()
             pauseFacts.visibility = if (pauseFacts.text.isEmpty()) View.GONE else View.VISIBLE
         }
