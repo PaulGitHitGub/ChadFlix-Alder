@@ -1078,11 +1078,16 @@ class MainActivity : Screen() {
         val still = { round == preloadRound }
         val ordered = rows.filter { it.view.isAttachedToWindow && !it.grid }.sortedBy { offsetIn(it.view) }
         val below = ordered.drop((ordered.indexOfFirst { it.active }.takeIf { it >= 0 } ?: return) + 1)
-        // Newest first: queued farthest first, so the nearest row's pictures decode first.
-        for (r in below.filter { !it.loaded }.take(PRELOAD_ROWS).asReversed()) {
+        // Newest first: queued farthest first, so the nearest row's pictures decode first. Each row's cards are the ones
+        // its bind will ask for ([loadRest]), in the same order.
+        val targets = below.filter { !it.loaded }.take(PRELOAD_ROWS)
+        var posters = 0
+        for (r in targets.asReversed()) {
             val window = cardLoadWindow(r.scroller.scrollX, r.scroller.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels, r.cardStep, r.cards.size)
-            for (i in window.visibleLast - 1 downTo window.visibleFirst) r.cards[i].prefetch(still)
+            for (i in cardLoadOrder(window)) if (r.cards[i].prefetch(still)) posters++
         }
+        android.os.Trace.beginSection("preload below=${below.size} unbound=${targets.size} posters=$posters")
+        android.os.Trace.endSection()
         val wideW = dp(HomeStyle.WIDE_W)
         for (r in below.take(PRELOAD_ROWS).asReversed()) {
             r.landing?.takeIf { r.homeRow && it.cover == null }?.logo?.let { Images.prefetch(it, wideW / 2, look = Images.cardLogo, still = still) }
@@ -3035,7 +3040,9 @@ class MainActivity : Screen() {
             main.post { updateNextRow(); updateImages() }
             loadMoreSections = {
                 val focusedSlot = rows.firstOrNull { it.view.hasFocus() }?.view?.parent as? View
-                val nearFocus = focusedSlot != null && content.indexOfChild(focusedSlot) >= content.childCount - 3
+                // ChadFlix: the next sections come once fewer than 5 rows are left below, so the rest preload ([preloadBelow])
+                // finds rows +3..+5 there, unbound, to fetch ahead, and a run of taps Down doesn't build rows as it goes.
+                val nearFocus = focusedSlot != null && content.indexOfChild(focusedSlot) >= content.childCount - (PRELOAD_ROWS + 2)
                 val nearEnd = batchPending == 0 && ((letterboxd && (rows.isEmpty() || coverItems.isNotEmpty())) || scroller.scrollY + scroller.height >= content.height - dp(350))
                 if (g == generation && build == catalogBuild && nextSection < sections.size && (nearFocus || nearEnd)) {
                     val end = nextCatalogSection(sections.size, nextSection)

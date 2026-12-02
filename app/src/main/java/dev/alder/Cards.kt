@@ -473,10 +473,12 @@ internal class MediaCardView(
     }
 
     /** ChadFlix: the poster [load] would show, decoded ahead into memory under the same key (Home's rest preload). */
-    fun prefetch(still: () -> Boolean) {
-        if (wanted || expanded || watchlistPictures != null) return
-        val url = pickCardImageUrl(live, wide, settled, posterUrl, artUrl) ?: return
+    fun prefetch(still: () -> Boolean): Boolean {
+        if (wanted || expanded || watchlistPictures != null) return false
+        val url = pickCardImageUrl(live, wide, settled, posterUrl, artUrl) ?: return false
+        if (Images.cached(url, posterWidth)) return false
         Images.prefetch(url, posterWidth, still = still)
+        return true // asked for (Home's rest preload counts them)
     }
 
     private val posterWidth get() = if (home) widthPx else (widthPx * Screen.CARD_GROW).toInt()
