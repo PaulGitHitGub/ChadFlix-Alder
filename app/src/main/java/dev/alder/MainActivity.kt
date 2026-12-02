@@ -1052,6 +1052,7 @@ class MainActivity : Screen() {
         preview?.stop()
         main.removeCallbacks(titleTask)
         main.removeCallbacks(preloadTask)
+        preloadRound++
         titleWanted = item?.takeIf { !it.live && it.cover == null && !HomeStyle.isTile(it.id) }
         if (titleWanted != null) {
             main.postDelayed(titleTask, TITLE_AHEAD_MS)
@@ -1060,18 +1061,21 @@ class MainActivity : Screen() {
     }
 
     private val preloadTask = Runnable { preloadBelow() }
+    @Volatile private var preloadRound = 0 // any key, and leaving Home, drops the preload queued before it
 
     /**
      * ChadFlix: after a second's rest on a home card, the pictures the next taps Down will show are decoded ahead on the
      * ahead pool, under the keys and at the sizes their cards use (cards decode straight to the GPU, so the upload happens
      * here too): the landing backdrop and logo of the next 3 rows, and the on-screen posters of the next 3 rows below
      * the ones already bound ([updateImages] binds 2 rows ahead). A fast run of taps then finds them in memory instead
-     * of queueing decodes and uploads during the scroll. Any key drops what hasn't started ([titleWanted] moves on).
+     * of queueing decodes and uploads during the scroll. Any key, and leaving Home, drops what hasn't started
+     * ([preloadRound] moves on). Skipped where bitmaps sit in the Java heap, as the upload isn't saved there.
      */
     private fun preloadBelow() {
-        val item = titleWanted ?: return
+        if (titleWanted == null || Images.softwareBitmaps) return
         if (isFinishing || !hasWindowFocus() || !page.isBrowse) return
-        val still = { titleWanted === item }
+        val round = preloadRound
+        val still = { round == preloadRound }
         val ordered = rows.filter { it.view.isAttachedToWindow && !it.grid }.sortedBy { offsetIn(it.view) }
         val below = ordered.drop((ordered.indexOfFirst { it.active }.takeIf { it >= 0 } ?: return) + 1)
         // Newest first: queued farthest first, so the nearest row's pictures decode first.
@@ -1263,10 +1267,12 @@ class MainActivity : Screen() {
         } else if (interruptedHold) {
             interruptedHold = false
             settleRows()
-        } else if (preview != null) titleWanted?.let(::fetchTitleSoon)
+        } else titleWanted?.let(::fetchTitleSoon) // re-arms the title fetch, the preview and the rest preload
     }
 
     override fun onPause() {
+        main.removeCallbacks(preloadTask)
+        preloadRound++
         clearHolds()
         releasePreview()
         main.removeCallbacks(openSearch) // ChadFlix: resting on Search, then gone (Back, a dialog): it doesn't open behind

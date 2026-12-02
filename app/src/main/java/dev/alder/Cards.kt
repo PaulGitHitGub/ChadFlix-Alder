@@ -476,14 +476,16 @@ internal class MediaCardView(
     fun prefetch(still: () -> Boolean) {
         if (wanted || expanded || watchlistPictures != null) return
         val url = pickCardImageUrl(live, wide, settled, posterUrl, artUrl) ?: return
-        Images.prefetch(url, if (home) widthPx else (widthPx * Screen.CARD_GROW).toInt(), still = still)
+        Images.prefetch(url, posterWidth, still = still)
     }
+
+    private val posterWidth get() = if (home) widthPx else (widthPx * Screen.CARD_GROW).toInt()
 
     private fun loadUrl(url: String, retry: Boolean) {
         // ChadFlix home cards don't grow: decoded at their own width (as Home prefetches them); a widened card's backdrop
         // at its own, kept with the full-screen art rather than pushing posters out.
         val backdrop = expanded && url == artUrl
-        val imageWidth = if (backdrop) wideW else if (home) widthPx else (widthPx * Screen.CARD_GROW).toInt()
+        val imageWidth = if (backdrop) wideW else posterWidth
         image.animate().cancel()
         image.alpha = 1f
         if (!Images.cached(url, imageWidth, wide = backdrop) && (grid || live)) {

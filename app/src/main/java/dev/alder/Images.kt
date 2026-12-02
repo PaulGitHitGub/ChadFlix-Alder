@@ -23,7 +23,7 @@ object Images {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
     // On API 23-25 bitmaps live in the Java heap instead of GPU memory, so halve the cache share there.
-    private val softwareBitmaps = android.os.Build.VERSION.SDK_INT < 26
+    val softwareBitmaps = android.os.Build.VERSION.SDK_INT < 26
     private val cards = store(Runtime.getRuntime().maxMemory() / if (softwareBitmaps) 8 else 4)
     private val screens = store(Runtime.getRuntime().maxMemory() / if (softwareBitmaps) 12 else 6)
     private fun cache(widthPx: Int, wide: Boolean = false) = if (wide || widthPx > 1000) screens else cards // wide: ChadFlix's widened cards
