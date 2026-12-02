@@ -2669,7 +2669,8 @@ class MainActivity : Screen() {
                 val coverItem = if (letterboxd) coverItems[catalog] else null
                 val friends = letterboxd && catalog?.id?.substringBefore("--") == Stremboxd.FRIENDS
                 val genreFallback = p.hasGenreShortcuts && picked != null
-                val key = catalogAnswerKey(p.label, title, picked, rowCatalogs.map { c ->
+                // ChadFlix: a TMDb genre row's answers are kept for the day only, so its page turns at midnight ([rowPage]).
+                val key = catalogAnswerKey(p.label, title, if (picked?.startsWith(HomeStyle.TMDB) == true) "$picked@${localEpochDay()}" else picked, rowCatalogs.map { c ->
                     "${c.addon.transportUrl}/${c.type}/${c.id}"
                 })
                 // ChadFlix: a genre row keeps its slot when its Showing list changes; only its answers are per list.
