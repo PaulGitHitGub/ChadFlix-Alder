@@ -137,6 +137,17 @@ class ScreenDesignTest {
             "Select **Settings → Profile** to change it."), changes.map { it.summary })
     }
 
+    @Test fun whatsNewSmallFixesReadAsATitleAndASentence() {
+        val changes = changesFor("""## 1.0
+            |### Fixes
+            |- **Small fixes for Search:** the remote no longer slips off **Filters**.
+            |- **Small fixes for lists:** **Down** right after a list closes now moves.
+        """.trimMargin(), "1.0")
+        assertEquals(listOf("Small fixes for Search", "Small fixes for lists"), changes.map { it.title })
+        assertEquals(listOf("The remote no longer slips off **Filters**.", "**Down** right after a list closes now moves."),
+            changes.map { it.summary })
+    }
+
     @Test fun debridServiceFromTagsAndLinks() {
         fun of(name: String, url: String = "https://example.com/v.mkv") = debridOf(name, url)?.let { "${it.short} ${it.cached}" }
         assertEquals("RD true", of("[RD+] Torrentio\n4k"))

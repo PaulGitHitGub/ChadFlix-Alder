@@ -1612,12 +1612,16 @@ internal class Change(
     val detailImage: String? = null,
     val player: PlayerExample? = null,
 ) {
-    /** The bold lead-in title from **Title.**, without markdown marks or trailing period. */
-    val title: String get() = Regex("""\*\*(.+?)\*\*""").find(text)?.groupValues?.get(1)?.trimEnd('.').orEmpty()
+    /** The bold lead-in title from **Title.** or **Small fixes for Search:**, without markdown marks or its stop. */
+    val title: String get() = Regex("""\*\*(.+?)\*\*""").find(text)?.groupValues?.get(1)?.trimEnd('.', ':').orEmpty()
 
-    /** The description after the bold lead-in title, keeping markdown marks for changeLine(). */
+    /**
+     * The description after the bold lead-in title, keeping markdown marks for changeLine(). It reads as its own
+     * sentence: a "Small fixes for Search: the remote…" entry's text starts with a capital.
+     */
     val description: String get() = text.replaceFirst(Regex("""^\s*-\s*"""), "")
-        .replaceFirst(Regex("""^\s*\*\*(.+?)\*\*\.?\s*"""), "").trim()
+        .replaceFirst(Regex("""^\s*\*\*(.+?)\*\*[.:]?\s*"""), "").trim()
+        .let { d -> Regex("""^\**(\p{Ll})""").find(d)?.groups?.get(1)?.let { d.replaceRange(it.range, it.value.uppercase()) } ?: d }
 
     private val path get() = changeSettingsPath.find(description)
     val settingsPath: String? get() = path?.groupValues?.get(1)
