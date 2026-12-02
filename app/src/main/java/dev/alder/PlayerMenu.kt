@@ -120,16 +120,26 @@ internal fun trackRole(audio: Boolean, selectionFlags: Int, roleFlags: Int, labe
     else -> null
 }
 
-/**
- * The width of the Audio or Subtitles column in dp: its widest row ([widestRowDp]: a name and, after it, a role word or an audio format,
- * measured with the row's own paint) plus [LANGUAGE_GAP_DP], so the white space from a column's widest row to the next column's text is the
- * same for Audio and for Subtitles, whatever the rows are ("English SDH" no longer pushes Appearance away). Never narrower than
- * [LANGUAGE_MIN_DP] and never wider than [LANGUAGE_MAX_DP] (a longer row is cut with an ellipsis).
- */
-internal fun languageColumnDp(widestRowDp: Int): Int = (widestRowDp + LANGUAGE_GAP_DP).coerceIn(LANGUAGE_MIN_DP, LANGUAGE_MAX_DP)
-internal const val LANGUAGE_GAP_DP = 118 // dp from a column's widest row to the next column's text; "English" (52) makes the 170 the menu was approved at
-internal const val LANGUAGE_MIN_DP = 140
-internal const val LANGUAGE_MAX_DP = 250
+// The menu's geometry, in dp. Every column has a fixed width, whatever its rows, so opening More never moves a column sideways, and the
+// panel has a fixed height (a title block and [MENU_MAX_ROWS] rows) standing [MENU_BOTTOM] above the screen's bottom, so it never moves up
+// either: a longer list scrolls inside it. The panel is centred, on the axis of the sample subtitle and the buttons.
+internal const val MENU_AUDIO_W = 268 // the Audio column: under More, "English  Dolby Digital Plus Atmos 5.1" (50 + 8 + 164 dp) fits whole
+internal const val MENU_SUBS_W = 214 // German "Portugiesisch (Brasilien)" (168.5 dp of the 170 for text) fits whole
+internal const val MENU_COL_GAP = 32 // between two columns' rows
+internal const val MENU_RAIL_ROOM = 6 // after a language column's rows: 4 clear, then its 2 dp scroll rail, so the rail reads as that column's
+internal const val MENU_ROW_H = 32
+internal const val MENU_ROW_PITCH = 34 // a row and the 2 dp between two rows
+internal const val MENU_MAX_ROWS = 5 // rows a column shows at most; past that it scrolls
+internal const val MENU_HEAD_H = 30 // a column's title (17 at SMALL), 5, its 1 dp rule, and 7 (plus the first row's 1 dp margin: 8) to the first row
+internal const val MENU_BOTTOM = 143 // from the screen's bottom to the panel's: 8 above the seek bar's top (SEEK_BAR_BOTTOM + SEEK_BAR_H)
+internal const val MENU_TOP_ROOM = 120 // dp at least above the panel, for the sample subtitle
+
+/** How many rows a column shows on a screen [screenDp] high before it scrolls: [MENU_MAX_ROWS], fewer only when the screen is short. */
+internal fun menuRowCount(screenDp: Int): Int =
+    ((screenDp - MENU_BOTTOM - MENU_HEAD_H - MENU_TOP_ROOM) / MENU_ROW_PITCH).coerceIn(3, MENU_MAX_ROWS)
+
+/** The panel's fixed height for [rows] rows: the title block and the rows. */
+internal fun menuHeightDp(rows: Int): Int = MENU_HEAD_H + rows * MENU_ROW_PITCH
 
 /** Alder's own choices for the subtitle look, in the order the Appearance column steps through them. */
 internal val SUBTITLE_SIZES = listOf(80, 100, 130, 160) // percent of Media3's default size: Small, Medium, Large, Extra Large
@@ -164,29 +174,30 @@ internal fun appearanceKeyAction(code: Int, rtl: Boolean, index: Int, lastIndex:
     }
 }
 
-// One Appearance row, from its left edge in dp: [APPEARANCE_INDENT] (the other columns' text starts here), the label cell (as wide as the widest of the
-// three labels), a fixed gap, then the value and one "›" right after it. Every row has the same label cell, so the values start at one x; the Color
-// row's dot hangs in the gap before its value. Nothing floats at the far end: the column ends [APPEARANCE_END] after the widest value and its arrow.
-internal const val MENU_ROW_MARGIN = 10 // dp, a row's margin at both sides, in every column
-internal const val MENU_CHECK_START = 8 // dp before a row's check
-internal const val MENU_CHECK_SIZE = 18 // dp, the check
-internal const val MENU_CHECK_END = 6 // dp between the check and the name
-/** Where a name (and a column's title) starts, from the column's edge: the row margin, then the check and its two gaps. The same in every column. */
-internal const val MENU_TEXT_INDENT = MENU_ROW_MARGIN + MENU_CHECK_START + MENU_CHECK_SIZE + MENU_CHECK_END // 42
-internal const val APPEARANCE_INDENT = MENU_TEXT_INDENT
-internal const val APPEARANCE_LABEL_GAP = 24 // dp from the widest label to where the values start
-internal const val APPEARANCE_CHEVRON_GAP = 2 // dp between a value and its arrow
-internal const val APPEARANCE_END = 22 // dp after the arrow: 12 row padding + 10 row margin
+// Inside a row (the white pill when focused), in dp from the column's edge: [MENU_ROW_PAD] at both ends in every column. A column's title, a
+// check's glyph and an Appearance label start there; a track's name starts at 32, past the check and 8 dp. Appearance has no check: its
+// label starts at the pad and its "dot value ›" ends at the pad on the other side, so the values and arrows of the three rows line up.
+internal const val MENU_ROW_PAD = 12
+internal const val MENU_CHECK_START = MENU_ROW_PAD - 2 // the check's box: its glyph has 2 dp of air at each side, so the glyph starts at the pad
+internal const val MENU_CHECK_SIZE = 16
+internal const val MENU_CHECK_END = 6 // to the name: 8 from the glyph
+internal const val MENU_DETAIL_GAP = 8 // between a name and its role word or format
+internal const val APPEARANCE_W = 236 // the Appearance column's width, unless a translation needs more
+internal const val APPEARANCE_LABEL_GAP = 24 // dp at least from a label to its row's value
+internal const val APPEARANCE_CHEVRON_GAP = 6 // dp from a value to its arrow's glyph
+internal const val APPEARANCE_CHEVRON_GLYPH = 7 // dp, the arrow's glyph in its box (ic_chevron_end at 16 dp)
+internal const val APPEARANCE_CHEVRON_AIR_START = 5 // dp of empty box before the glyph
+internal const val APPEARANCE_CHEVRON_AIR_END = 4 // dp of empty box after the glyph's tip
+internal const val APPEARANCE_CHEVRON = APPEARANCE_CHEVRON_AIR_START + APPEARANCE_CHEVRON_GLYPH + APPEARANCE_CHEVRON_AIR_END // 16, the box
 internal const val APPEARANCE_MAX = 340 // the three columns must fit one screen
 
-/** The width of the Appearance column in dp: indent, widest label, gap, the widest value of all rows, its arrow and the end. At most [APPEARANCE_MAX]. */
-internal fun appearanceColumnDp(widestLabelDp: Int, widestValueDp: Int, chevronDp: Int = 16): Int =
-    (APPEARANCE_INDENT + widestLabelDp + APPEARANCE_LABEL_GAP + widestValueDp + APPEARANCE_CHEVRON_GAP + chevronDp + APPEARANCE_END)
-        .coerceAtMost(APPEARANCE_MAX)
-
-/** What the label cell gets of a column [columnDp] wide, so a long translation shortens the label and not the values. */
-internal fun appearanceLabelDp(columnDp: Int, widestValueDp: Int, chevronDp: Int = 16): Int =
-    columnDp - APPEARANCE_INDENT - APPEARANCE_LABEL_GAP - widestValueDp - APPEARANCE_CHEVRON_GAP - chevronDp - APPEARANCE_END
+/**
+ * The width of the Appearance column in dp: [APPEARANCE_W], or wider when this language needs it, at most [APPEARANCE_MAX]. [widestRowDp]: the
+ * widest of the three rows' label, [APPEARANCE_LABEL_GAP], (the Color row's dot and its gap) and the row's widest value. Every English and
+ * translated row fits 236 (Italian's "Dimensione" + "Molto grande" is the widest); past [APPEARANCE_MAX] a label is cut, never a value.
+ */
+internal fun appearanceColumnDp(widestRowDp: Int): Int =
+    (MENU_ROW_PAD + widestRowDp + APPEARANCE_CHEVRON_GAP + APPEARANCE_CHEVRON_GLYPH + MENU_ROW_PAD).coerceIn(APPEARANCE_W, APPEARANCE_MAX)
 
 /**
  * The menu's dim over the picture: black at 0.6 (0x99); over HDR video 0.9 (0xE6). The menu is drawn at SDR white, which on an HDR

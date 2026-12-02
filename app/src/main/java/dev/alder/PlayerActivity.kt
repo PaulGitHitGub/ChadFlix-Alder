@@ -2324,7 +2324,7 @@ class PlayerActivity : Screen() {
     private var infoLogoUrl: String? = null
     private var originalLanguage: String? = null
     private var askedOriginal = false
-    private var menuRows = 7
+    private var menuRows = MENU_MAX_ROWS
     private var menuPanel: View? = null
     private var menuDim: View? = null // the dim under the menu: stronger over HDR video
     private var sample: SubtitleView? = null // the sample line above the menu, while an Appearance row has focus
@@ -2442,7 +2442,7 @@ class PlayerActivity : Screen() {
         row.view.background = if (focused) rounded(0xFFFFFFFF.toInt(), 4) else null
         val ink = if (focused) 0xFF141414.toInt() else 0xFFC4C4C8.toInt()
         row.name.setTextColor(ink)
-        row.detail.setTextColor(if (focused) ink else 0xB8C4C4C8.toInt())
+        row.detail.setTextColor(if (focused) FOCUSED_VALUE else 0xB8C4C4C8.toInt()) // a role word or format is quieter than the name
         row.check.setColorFilter(if (focused) ink else 0xFFFFFFFF.toInt())
         row.name.menuShadow(!focused); row.detail.menuShadow(!focused)
     }
@@ -2455,15 +2455,17 @@ class PlayerActivity : Screen() {
 
     private fun makeRow(col: MenuColumn, key: String, item: MenuItem?, shownDetail: String = ""): MenuRow {
         val check = ImageView(this).apply { setImageResource(R.drawable.ic_check); visibility = View.INVISIBLE }
-        val name = text(item?.name ?: getString(R.string.menu_more), BODY).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        val name = text(item?.name ?: getString(R.string.menu_more), BODY).apply {
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END; textAlignment = View.TEXT_ALIGNMENT_VIEW_START // an Arabic name sits at the start too
+        }
         val detail = text(shownDetail, SMALL).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; textAlignment = View.TEXT_ALIGNMENT_VIEW_START }
         val view = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             isFocusable = true
-            setPaddingRelative(0, 0, dp(12), 0)
+            setPaddingRelative(0, 0, dp(MENU_ROW_PAD), 0)
             addView(check, LinearLayout.LayoutParams(dp(MENU_CHECK_SIZE), dp(MENU_CHECK_SIZE)).apply { marginStart = dp(MENU_CHECK_START); marginEnd = dp(MENU_CHECK_END) })
             addView(name, wrap())
-            addView(detail, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(7) })
+            addView(detail, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(MENU_DETAIL_GAP) })
         }
         val row = MenuRow(key, item, view, check, name, detail)
         if (shownDetail.isEmpty()) detail.visibility = View.GONE
@@ -2503,11 +2505,11 @@ class PlayerActivity : Screen() {
         if (index < at) at = index else if (index > at + visible - 1) at = index - visible + 1
         at = at.coerceIn(0, (col.rows.size - visible).coerceAtLeast(0))
         col.scroll = at
-        col.inner.translationY = -(at * dp(36)).toFloat()
+        col.inner.translationY = -(at * dp(MENU_ROW_PITCH)).toFloat()
         val total = col.rows.size
         col.rail.visibility = if (total > menuRows) View.VISIBLE else View.GONE
-        col.rail.layoutParams = (col.rail.layoutParams as FrameLayout.LayoutParams).apply { height = dp(36) * visible * visible / maxOf(total, 1) }
-        col.rail.translationY = (dp(36) * at * visible / maxOf(total, 1)).toFloat()
+        col.rail.layoutParams = (col.rail.layoutParams as FrameLayout.LayoutParams).apply { height = dp(MENU_ROW_PITCH) * visible * visible / maxOf(total, 1) }
+        col.rail.translationY = (dp(MENU_ROW_PITCH) * at * visible / maxOf(total, 1)).toFloat()
     }
 
     /** The column's rows: the defaults and More, or every track once More is open. */
@@ -2518,36 +2520,39 @@ class PlayerActivity : Screen() {
         // ChadFlix: a row shows its language (and a role word like "Commentary"); an audio track's codec and channels only under More
         val rows = shown.map { item -> makeRow(col, item.track.id, item, rowDetail(col.expanded, item.role, item.format)) }.toMutableList()
         if (!col.expanded && shown.size < col.items.size) rows += makeRow(col, if (col.audio) "more:audio" else "more:subs", null)
-        rows.forEach { col.inner.addView(it.view, LinearLayout.LayoutParams(-1, dp(32)).apply { setMargins(dp(MENU_ROW_MARGIN), dp(2), dp(MENU_ROW_MARGIN), dp(2)) }) }
+        rows.forEach { col.inner.addView(it.view, menuRowParams()) }
         col.rows = rows
-        col.inner.layoutParams = (col.inner.layoutParams as FrameLayout.LayoutParams).apply { height = rows.size * dp(36) }
-        col.list.layoutParams = (col.list.layoutParams as LinearLayout.LayoutParams).apply { height = minOf(rows.size, menuRows) * dp(36) }
+        col.inner.layoutParams = (col.inner.layoutParams as FrameLayout.LayoutParams).apply { height = rows.size * dp(MENU_ROW_PITCH) }
+        col.list.layoutParams = (col.list.layoutParams as LinearLayout.LayoutParams).apply { height = minOf(rows.size, menuRows) * dp(MENU_ROW_PITCH) }
         col.view.visibility = if (col.items.isEmpty()) View.GONE else View.VISIBLE
-        // the column is as wide as its widest row (name, then a role word or format), measured with the row's own paints
-        val widest = rows.maxOfOrNull { r ->
-            r.name.paint.measureText(r.name.text.toString()) +
-                if (r.detail.visibility == View.VISIBLE) dp(7) + r.detail.paint.measureText(r.detail.text.toString()) else 0f
-        } ?: 0f
-        col.view.layoutParams = col.view.layoutParams?.apply { width = dp(languageColumnDp(Math.ceil((widest / resources.displayMetrics.density).toDouble()).toInt())) }
+        // no Audio column (no tracks yet): Subtitles loses the gap before it, so the panel stays centred
+        if (col.audio) (subsColumn.view.layoutParams as LinearLayout.LayoutParams).let {
+            it.marginStart = if (col.view.visibility == View.GONE) 0 else dp(MENU_COL_GAP - MENU_RAIL_ROOM)
+            subsColumn.view.layoutParams = it
+        }
         paintChecks(col)
         scrollTo(col, col.scroll)
     }
 
-    /** A column's title, at the text's own indent (past the check). */
+    /** A row's place in its column: as wide as the column, [MENU_ROW_H] high, [MENU_ROW_PITCH] apart. */
+    private fun menuRowParams() = LinearLayout.LayoutParams(-1, dp(MENU_ROW_H)).apply { setMargins(0, dp(1), 0, dp(1)) }
+
+    /** A column's title, smaller and quieter than its rows, at the rows' pad, over a hairline as wide as the rows; [MENU_HEAD_H] high. */
     private fun columnHeader(title: Int) = FrameLayout(this).apply {
-        addView(text(title, BODY, bold = true, color = 0xFFFFFFFF.toInt()).onArt(),
-            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = dp(MENU_TEXT_INDENT); topMargin = dp(4) })
+        addView(text(title, SMALL, bold = true, color = TEXT_2).onArt(),
+            FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { marginStart = dp(MENU_ROW_PAD); marginEnd = dp(MENU_ROW_PAD) })
+        addView(View(context).apply { setBackgroundColor(GLASS_EDGE) }, FrameLayout.LayoutParams(-1, dp(1), Gravity.TOP).apply { topMargin = dp(22) })
     }
 
     private fun columnView(col: MenuColumn): LinearLayout {
         col.view = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val header = columnHeader(if (col.audio) R.string.tab_audio else R.string.tab_subtitles)
-        col.view.addView(header, LinearLayout.LayoutParams(-1, dp(50)))
+        col.view.addView(header, LinearLayout.LayoutParams(-1, dp(MENU_HEAD_H)).apply { marginEnd = dp(MENU_RAIL_ROOM) })
         col.list = FrameLayout(this)
         col.inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.rail = View(this).apply { background = rounded(0x59FFFFFF, 1); visibility = View.GONE }
-        col.list.addView(col.inner, FrameLayout.LayoutParams(-1, 0))
-        col.list.addView(col.rail, FrameLayout.LayoutParams(dp(2), 0, Gravity.TOP or Gravity.END).apply { marginEnd = dp(3) })
+        col.list.addView(col.inner, FrameLayout.LayoutParams(-1, 0).apply { marginEnd = dp(MENU_RAIL_ROOM) })
+        col.list.addView(col.rail, FrameLayout.LayoutParams(dp(2), 0, Gravity.TOP or Gravity.END))
         col.view.addView(col.list, LinearLayout.LayoutParams(-1, 0))
         return col.view
     }
@@ -2566,18 +2571,16 @@ class PlayerActivity : Screen() {
         val dim = View(this).apply { setBackgroundColor(menuDimColor(videoIsHdr())) }
         menuDim = dim // refreshMenu sets it again when the tracks change: the video's colour is known only once it plays
         menuLayer.addView(dim, FrameLayout.LayoutParams(-1, -1))
-        menuRows = ((resources.displayMetrics.heightPixels - dp(150) - dp(120)) / dp(36)).coerceIn(3, 7)
-        val panel = LinearLayout(this).apply { setPaddingRelative(dp(8), dp(2), dp(8), dp(8)) }
-        panel.addView(columnView(audioColumn), LinearLayout.LayoutParams(dp(LANGUAGE_MIN_DP), -2)) // fillColumn sets the real width
-        panel.addView(columnView(subsColumn), LinearLayout.LayoutParams(dp(LANGUAGE_MIN_DP), -2))
-        val look = appearanceMetrics()
-        panel.addView(appearanceColumn(look), LinearLayout.LayoutParams(dp(look.columnDp), -2))
+        menuRows = menuRowCount((resources.displayMetrics.heightPixels / resources.displayMetrics.density).toInt())
+        // Fixed widths and a fixed height: opening More, or new tracks, never moves a column or the panel's top (see MENU_AUDIO_W).
+        val panel = LinearLayout(this)
+        panel.addView(columnView(audioColumn), LinearLayout.LayoutParams(dp(MENU_AUDIO_W + MENU_RAIL_ROOM), -2))
+        panel.addView(columnView(subsColumn), LinearLayout.LayoutParams(dp(MENU_SUBS_W + MENU_RAIL_ROOM), -2).apply { marginStart = dp(MENU_COL_GAP - MENU_RAIL_ROOM) })
+        panel.addView(appearanceColumn(), LinearLayout.LayoutParams(dp(appearanceWidthDp()), -2).apply { marginStart = dp(MENU_COL_GAP - MENU_RAIL_ROOM) })
         menuPanel = panel
-        // a taller or shorter menu (More, a refresh) moves the sample so it never overlaps it
-        panel.addOnLayoutChangeListener { _, _, top, _, _, _, oldTop, _, _ -> if (top != oldTop) placeSample() }
         sample = null
-        menuLayer.addView(panel, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
-            marginStart = dp(PAD); bottomMargin = dp(150)
+        menuLayer.addView(panel, FrameLayout.LayoutParams(-2, dp(menuHeightDp(menuRows)), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = dp(MENU_BOTTOM)
         })
         audioColumn.expanded = false; subsColumn.expanded = false
         audioColumn.scroll = 0; subsColumn.scroll = 0
@@ -2712,6 +2715,7 @@ class PlayerActivity : Screen() {
     private class AppearanceRow(val look: Look, val view: LinearLayout, val label: TextView, val value: TextView,
                                 val chevron: ImageView, val dot: View?, val names: List<String>)
     private val appearanceRows = mutableListOf<AppearanceRow>()
+    private val appearanceLooks = listOf(Look.SIZE to R.string.subtitle_size, Look.COLOR to R.string.color, Look.BACKGROUND to R.string.appearance_background)
 
     private fun subtitleStyle() = CaptionStyleCompat(Settings.subtitleColor(this),
         if (Settings.subtitleBackground(this)) 0xB3000000.toInt() else Color.TRANSPARENT, Color.TRANSPARENT,
@@ -2764,10 +2768,10 @@ class PlayerActivity : Screen() {
         paintDotRing(row, row.view.isFocused)
     }
 
-    /** The dot's ring: light on the dark menu, dark on the white focused row, where a White, Cream or Warm White dot would vanish. */
+    /** The dot's ring: a hairline on the dark menu, dark on the white focused row, where a White, Cream or Warm White dot would vanish. */
     private fun paintDotRing(row: AppearanceRow, focused: Boolean) {
         val dot = row.dot?.background as? GradientDrawable ?: return
-        if (focused) dot.setStroke(maxOf(1, (1.5f * resources.displayMetrics.density).toInt()), 0x73141414) else dot.setStroke(dp(1), 0x59FFFFFF)
+        dot.setStroke(dp(1), if (focused) 0x73141414 else GLASS_EDGE)
     }
 
     /** Unfocused: label, value and arrows are the colour and weight of the language rows' names, at full strength; focused: all dark ink on white. */
@@ -2781,36 +2785,38 @@ class PlayerActivity : Screen() {
         listOf(row.label, row.value).forEach { it.menuShadow(!focused) }
     }
 
-    /** The Appearance column's measures in dp, from the real strings of this language: the widest label and value, and the column. */
-    private class AppearanceMetrics(val labelDp: Int, val valueDp: Int, val columnDp: Int)
-
-    private fun appearanceMetrics(): AppearanceMetrics {
+    /** The Appearance column's width in dp, from the real strings of this language (see [appearanceColumnDp]). */
+    private fun appearanceWidthDp(): Int {
         val d = resources.displayMetrics.density
         fun toDp(px: Float) = Math.ceil((px / d).toDouble()).toInt()
-        val body = text("", BODY)
-        val labels = listOf(R.string.subtitle_size, R.string.color, R.string.appearance_background)
-        val widestLabel = toDp(labels.maxOf { body.paint.measureText(getString(it)) })
-        val widestValue = toDp(Look.values().maxOf { look -> lookNames(look).maxOf { body.paint.measureText(it) } })
-        val column = appearanceColumnDp(widestLabel, widestValue, APPEARANCE_CHEVRON)
-        return AppearanceMetrics(minOf(widestLabel, appearanceLabelDp(column, widestValue, APPEARANCE_CHEVRON)), widestValue, column)
+        val paint = text("", BODY).paint
+        val widestRow = appearanceLooks.maxOf { (look, label) ->
+            toDp(paint.measureText(getString(label))) + APPEARANCE_LABEL_GAP + (if (look == Look.COLOR) APPEARANCE_DOT + APPEARANCE_DOT_GAP else 0) +
+                toDp(lookNames(look).maxOf { paint.measureText(it) })
+        }
+        return appearanceColumnDp(widestRow)
     }
 
-    private fun appearanceRow(look: Look, label: Int, m: AppearanceMetrics): AppearanceRow {
+    private fun appearanceRow(look: Look, label: Int): AppearanceRow {
         val names = lookNames(look)
         val chevron = ImageView(this).apply { setImageResource(R.drawable.ic_chevron_end) } // the "press to change" cue; mirrors in a right-to-left layout
         val value = text("", BODY).apply { maxLines = 1 } // the size and weight of the language rows' names
         val dot = if (look == Look.COLOR) View(this) else null
-        val name = text(label, BODY).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-        // Every row has the same label cell, so the values start at one x. The Color row's dot hangs in the gap before its value.
-        val dotSlot = dp(APPEARANCE_DOT + APPEARANCE_DOT_GAP)
+        val name = text(label, BODY).apply {
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END; textAlignment = View.TEXT_ALIGNMENT_VIEW_START // an Arabic label sits at the pad, not by its value
+        }
+        // The label takes what the value leaves, from the pad; "dot value ›" ends at the pad on the other side, so the arrows line up.
+        // The arrow's glyph has air in its box (5 dp before it, 4 after): the margins take that back.
         val view = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             isFocusable = true
-            setPaddingRelative(dp(APPEARANCE_INDENT - MENU_ROW_MARGIN), 0, dp(APPEARANCE_END - MENU_ROW_MARGIN), 0) // the label starts where the other columns' names do
-            addView(name, LinearLayout.LayoutParams(dp(m.labelDp + APPEARANCE_LABEL_GAP) - (if (dot != null) dotSlot else 0), -2))
+            setPaddingRelative(dp(MENU_ROW_PAD), 0, dp(MENU_ROW_PAD), 0)
+            addView(name, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(APPEARANCE_LABEL_GAP) })
             dot?.let { addView(it, LinearLayout.LayoutParams(dp(APPEARANCE_DOT), dp(APPEARANCE_DOT)).apply { marginEnd = dp(APPEARANCE_DOT_GAP) }) }
             addView(value, wrap())
-            addView(chevron, LinearLayout.LayoutParams(dp(APPEARANCE_CHEVRON), dp(APPEARANCE_CHEVRON)).apply { marginStart = dp(APPEARANCE_CHEVRON_GAP) })
+            addView(chevron, LinearLayout.LayoutParams(dp(APPEARANCE_CHEVRON), dp(APPEARANCE_CHEVRON)).apply {
+                marginStart = dp(APPEARANCE_CHEVRON_GAP - APPEARANCE_CHEVRON_AIR_START); marginEnd = -dp(APPEARANCE_CHEVRON_AIR_END)
+            })
         }
         val row = AppearanceRow(look, view, name, value, chevron, dot, names)
         appearanceStyle(row, false)
@@ -2824,24 +2830,21 @@ class PlayerActivity : Screen() {
         return row
     }
 
-    private fun appearanceColumn(m: AppearanceMetrics): LinearLayout {
+    private fun appearanceColumn(): LinearLayout {
         appearanceRows.clear()
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(columnHeader(R.string.menu_appearance), LinearLayout.LayoutParams(-1, dp(50)))
+        column.addView(columnHeader(R.string.menu_appearance), LinearLayout.LayoutParams(-1, dp(MENU_HEAD_H)))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        listOf(Look.SIZE to R.string.subtitle_size, Look.COLOR to R.string.color, Look.BACKGROUND to R.string.appearance_background).forEach { (look, label) ->
-            val row = appearanceRow(look, label, m)
+        appearanceLooks.forEach { (look, label) ->
+            val row = appearanceRow(look, label)
             appearanceRows += row
-            list.addView(row.view, LinearLayout.LayoutParams(-1, dp(32)).apply { setMargins(dp(MENU_ROW_MARGIN), dp(2), dp(MENU_ROW_MARGIN), dp(2)) })
+            list.addView(row.view, menuRowParams())
         }
-        column.addView(list, LinearLayout.LayoutParams(-1, appearanceRows.size * dp(36)))
+        column.addView(list, LinearLayout.LayoutParams(-1, appearanceRows.size * dp(MENU_ROW_PITCH)))
         return column
     }
 
-    /**
-     * More folds when focus goes to Appearance: a long list makes the menu tall, and the sample must fit above it. Folded, the menu has at
-     * most five rows (Off, the track in use, English, the original language, More), so the sample always fits and never leaves the screen.
-     */
+    /** More folds when focus goes to Appearance, so the Subtitles column beside the sample shows only its usual rows. */
     private fun foldMore() {
         for (col in listOf(audioColumn, subsColumn)) {
             if (!col.expanded) continue
@@ -3148,8 +3151,7 @@ class PlayerActivity : Screen() {
         const val START_WAIT = 12_000L // ms for a source to show a picture before the next is tried (4K DV from debrid took 6 s)
         const val ADDON_SUB = "addon-subtitle" // the id an addon subtitle file is attached under
         const val SUB_WAIT = 2_000L // ms the start waits for the addon's subtitles
-        const val APPEARANCE_CHEVRON = 16 // dp, the arrow after an Appearance value
-        const val APPEARANCE_DOT = 11 // dp, the colour dot before the Color value
+        const val APPEARANCE_DOT = 8 // dp, the colour dot before the Color value
         const val APPEARANCE_DOT_GAP = 6 // dp between the dot and the Color value
         const val DWELL = 180L // ms on Audio & Subtitles or Info before its panel opens, so passing over does not flash it
         const val RETRIES = 2
