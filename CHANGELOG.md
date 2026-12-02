@@ -17,6 +17,12 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.8
+
+### Fixes
+- **Small fixes for Letterboxd lists:** a **Sort** a list can't use, like **Recently Added** on the **Top 250**, now shows the list in its own order instead of an empty page. Cast names break between words, not in the middle of one.
+- **Small fixes for What's New:** fix entries read as a title and a sentence, and the button says **Got It**.
+
 ## 1.4-chadflix.7
 
 ### Easier to use
