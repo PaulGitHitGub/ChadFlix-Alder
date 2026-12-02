@@ -533,29 +533,10 @@ internal object HomeStyle {
         // Exclusives Only: TMDb's network/company filter matches any network a show was ever on (Netflix for The Loud
         // House, Good Mythical Morning, Sesame Street), so each title must also stream on this service alone here.
         val only = parts[0].takeIf { it.startsWith("p") && list.substringBefore('~').endsWith("!") }?.let { platforms[it.drop(1).toInt()] }
-        // ChadFlix: genre and Anime rows turn to another page each day; platform rows stay (Exclusives asks for page 2 itself).
-        val paged = if (parts[0].startsWith("p")) params else params + ("page" to "${rowPage(list, parts[0], localEpochDay())}")
-        val (titles, complete) = Tmdb.discoverRow(movie, paged, genres(movie).toMap(),
+        val (titles, complete) = Tmdb.discoverRow(movie, params, genres(movie).toMap(),
             only?.let { p -> { flatrate: List<Pair<Int, String>> -> onlyOn(flatrate, p) } })
         return listOf(tile) + titles to complete
     }
-}
-
-/** Today in days since 1970, local time: genre rows turn their page, and drop their session answers, at local midnight. */
-internal fun localEpochDay(now: Long = System.currentTimeMillis()) = (now + java.util.TimeZone.getDefault().getOffset(now)).floorDiv(86_400_000L)
-
-/**
- * A genre row's TMDb discover page on [epochDay]: New and Airing stay on page 1 (newest first), Trending and Complete
- * take turns on 1-2, Top Rated, Most Watched and Blockbusters cycle 1-3. The row's [key] offsets it from its neighbours.
- * Trending is the default list ([HomeStyle.showing]); a list not named here stays on page 1, as before.
- */
-internal fun rowPage(list: String, key: String, epochDay: Long): Int {
-    val pages = when (list.substringBefore('~')) {
-        "trending", "complete" -> 2
-        "top_rated", "most_watched", "blockbusters" -> 3
-        else -> 1 // new, airing
-    }
-    return 1 + (epochDay + key.hashCode()).mod(pages.toLong()).toInt()
 }
 
 /**
