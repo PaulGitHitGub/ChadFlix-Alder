@@ -25,7 +25,7 @@ are Alder's own: see [Alder](https://github.com/aradhyas8/Alder).
 <table>
   <tr>
     <td width="50%" valign="top"><img src="docs/chadflix/search.jpg" alt="Search"><br><b>Search.</b> The title you rest on fills the top with its trailer, ratings, story and cast. Filters and Sort sit above the posters.</td>
-    <td width="50%" valign="top"><img src="docs/chadflix/search-filters.jpg" alt="Search filters"><br><b>Filters.</b> One menu for Genre, Year, Directors &amp; Cast, Studio and Language, for movies or shows.</td>
+    <td width="50%" valign="top"><img src="docs/chadflix/search-filters.jpg" alt="Search filters"><br><b>Filters.</b> A pop-up in the middle of Search for Genre, Year, Directors &amp; Cast, Studio and Language, for movies or shows.</td>
   </tr>
   <tr>
     <td valign="top"><img src="docs/chadflix/directors-cast.jpg" alt="Directors and Cast picker"><br><b>Directors &amp; Cast.</b> Pick a director or actor from a pop-up, or type a name, to see their films.</td>
