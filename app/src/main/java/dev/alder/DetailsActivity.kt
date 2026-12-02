@@ -515,8 +515,17 @@ class DetailsActivity : Screen() {
             if (android.os.Build.VERSION.SDK_INT >= 26 && titleBoxPx != -2)
                 setAutoSizeTextTypeUniformWithConfiguration(15, SERIF_HERO.toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
+        // ChadFlix: the text title's ink lines up with a logo's: the box's top is the caps' top (the ascent above the caps
+        // is pulled above it) and its bottom is the last baseline (the descent hangs into the 8 dp gap), from the font's metrics.
+        title.includeFontPadding = false
+        val inkTop = android.graphics.Rect().also { title.paint.getTextBounds("H", 0, 1, it) }.top // minus the cap height
+        val fm = title.paint.fontMetrics
         val titleArea = FrameLayout(this).apply {
-            addView(title, FrameLayout.LayoutParams(-1, -1, Gravity.TOP or Gravity.START))
+            clipChildren = false // descenders and the shadow draw below the box
+            addView(title, FrameLayout.LayoutParams(-1, -1, Gravity.TOP or Gravity.START).apply {
+                topMargin = -Math.round(-fm.ascent + inkTop).coerceAtLeast(0)
+                bottomMargin = -Math.round(fm.descent).coerceAtLeast(0)
+            })
             // ChadFlix: a page that settled on its text title keeps it: a logo found once the page shows would resize the box.
             if (m != null && !(revealed && titleBoxPx == -2)) {
                 val logo = ImageView(this@DetailsActivity).apply {
