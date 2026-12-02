@@ -1021,10 +1021,10 @@ class MainActivity : Screen() {
      * ChadFlix: the backdrop of the card [row] would widen when the remote comes into it, fetched at the wide size. A
      * fetch still queued when the remote has moved on to other rows is dropped ([landingTargets]).
      */
-    private fun prefetchLanding(row: Row?, round: Int) {
+    private fun prefetchLanding(row: Row?, round: Int, wanted: () -> Boolean = { true }) {
         val item = row?.takeIf { page.isBrowse && it.homeRow }?.landing ?: return
         if (item.cover != null) return
-        val still = { round == landingTargets }
+        val still = { round == landingTargets && wanted() }
         val url = item.art
         if (url != null) return Images.prefetch(url, dp(HomeStyle.WIDE_W), wide = true, still = still)
         if (item.filled || HomeStyle.isTile(item.id)) return
@@ -1051,8 +1051,39 @@ class MainActivity : Screen() {
     private fun fetchTitleSoon(item: Item?) {
         preview?.stop()
         main.removeCallbacks(titleTask)
+        main.removeCallbacks(preloadTask)
         titleWanted = item?.takeIf { !it.live && it.cover == null && !HomeStyle.isTile(it.id) }
-        if (titleWanted != null) main.postDelayed(titleTask, TITLE_AHEAD_MS)
+        if (titleWanted != null) {
+            main.postDelayed(titleTask, TITLE_AHEAD_MS)
+            main.postDelayed(preloadTask, PRELOAD_AFTER_MS)
+        }
+    }
+
+    private val preloadTask = Runnable { preloadBelow() }
+
+    /**
+     * ChadFlix: after a second's rest on a home card, the pictures the next taps Down will show are decoded ahead on the
+     * ahead pool, under the keys and at the sizes their cards use (cards decode straight to the GPU, so the upload happens
+     * here too): the landing backdrop and logo of the next 3 rows, and the on-screen posters of the next 3 rows below
+     * the ones already bound ([updateImages] binds 2 rows ahead). A fast run of taps then finds them in memory instead
+     * of queueing decodes and uploads during the scroll. Any key drops what hasn't started ([titleWanted] moves on).
+     */
+    private fun preloadBelow() {
+        val item = titleWanted ?: return
+        if (isFinishing || !hasWindowFocus() || !page.isBrowse) return
+        val still = { titleWanted === item }
+        val ordered = rows.filter { it.view.isAttachedToWindow && !it.grid }.sortedBy { offsetIn(it.view) }
+        val below = ordered.drop((ordered.indexOfFirst { it.active }.takeIf { it >= 0 } ?: return) + 1)
+        // Newest first: queued farthest first, so the nearest row's pictures decode first.
+        for (r in below.filter { !it.loaded }.take(PRELOAD_ROWS).asReversed()) {
+            val window = cardLoadWindow(r.scroller.scrollX, r.scroller.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels, r.cardStep, r.cards.size)
+            for (i in window.visibleLast - 1 downTo window.visibleFirst) r.cards[i].prefetch(still)
+        }
+        val wideW = dp(HomeStyle.WIDE_W)
+        for (r in below.take(PRELOAD_ROWS).asReversed()) {
+            r.landing?.takeIf { r.homeRow && it.cover == null }?.logo?.let { Images.prefetch(it, wideW / 2, look = Images.cardLogo, still = still) }
+            prefetchLanding(r, landingTargets, still)
+        }
     }
 
     private fun watchPreview(item: Item) {
@@ -4708,6 +4739,8 @@ class MainActivity : Screen() {
         const val HOME_ART_EXIT_MS = 100L
         const val HOME_ART_MS = 220L
         const val TITLE_AHEAD_MS = 400L // ChadFlix: resting on a home card this long fetches its title page's pictures
+        const val PRELOAD_AFTER_MS = 1000L // ChadFlix: and this long decodes the next rows' pictures ahead ([preloadBelow])
+        const val PRELOAD_ROWS = 3
         const val QUIET = 0.75f // the next row remains visible without competing with the active one
         const val HERO_GAP = SECTION_GAP // dp between the focused title's block and the row heading below it
         const val RISE = 200 // dp the rows travel when they come up from the cinema
