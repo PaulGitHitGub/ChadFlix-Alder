@@ -516,7 +516,8 @@ class DetailsActivity : Screen() {
         }
         val titleArea = FrameLayout(this).apply {
             addView(title, FrameLayout.LayoutParams(-1, -1, Gravity.TOP or Gravity.START))
-            if (m != null) {
+            // ChadFlix: a page that settled on its text title keeps it: a logo found once the page shows would resize the box.
+            if (m != null && !(revealed && titleBoxPx == -2)) {
                 val logo = ImageView(this@DetailsActivity).apply {
                     scaleType = ImageView.ScaleType.FIT_START
                     visibility = View.GONE
@@ -526,7 +527,11 @@ class DetailsActivity : Screen() {
                 // A slow logo host only fails after the network timeouts: show the text title after 1.5 s instead of a blank space.
                 title.postDelayed({ if (logo.visibility != View.VISIBLE) title.visibility = View.VISIBLE }, 1500)
                 // ChadFlix: known while the column is still hidden, the box takes the title's own height; after the reveal it stays.
-                fun settleBox(px: Int) { if (revealed) return; titleBoxPx = px; layoutParams?.let { it.height = px; requestLayout() } }
+                // Only this build's column settles it (a replaced column's load still answers), and the plot is fitted again.
+                fun settleBox(px: Int) {
+                    if (revealed || heroKey !== key) return
+                    titleBoxPx = px; layoutParams?.let { it.height = px; requestLayout(); fitPlot() }
+                }
                 fun showText() {
                     title.visibility = View.VISIBLE; logo.visibility = View.GONE
                     if (revealed) return
@@ -540,17 +545,20 @@ class DetailsActivity : Screen() {
                 val first = if (cardLogoFailed) detailsLogo else cardLogo ?: detailsLogo
                 fun loadLogo(url: String?): Unit = Images.load(url, logo, Images.TITLE_LOGO_PX, urgent = true, look = Images.trimmedLogo, failed = {
                     if (url != null && url == cardLogo) cardLogoFailed = true
+                    if (heroKey !== key) return@load // a replaced column: neither its box nor the reveal
                     val next = detailsLogo?.takeIf { url == cardLogo && it != cardLogo }
                     if (next != null) loadLogo(next) else { showText(); main.post { logoSettled = true; revealHero() } }
                 }) {
+                    if (heroKey !== key) return@load
                     val bitmap = (logo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
                     if (bitmap == null || bitmap.width < 1 || bitmap.height < 1) {
                         showText()
                     } else {
                         val (w, h) = logoSizePx(bitmap.width, bitmap.height, resources.displayMetrics.density)
                         settleBox(h)
-                        // A different, taller logo after the reveal fits the settled box (FIT_START) rather than losing its top.
-                        logo.layoutParams = FrameLayout.LayoutParams(w, if (titleBoxPx > 0) minOf(h, titleBoxPx) else h, Gravity.BOTTOM or Gravity.START)
+                        // A different logo after the reveal fits the settled box (FIT_START), its top at the box's top.
+                        logo.layoutParams = if (titleBoxPx > 0) FrameLayout.LayoutParams(w, minOf(h, titleBoxPx), Gravity.TOP or Gravity.START)
+                            else FrameLayout.LayoutParams(w, h, Gravity.BOTTOM or Gravity.START)
                         title.visibility = View.GONE; logo.visibility = View.VISIBLE
                         // A logo arriving after the column is up eases in rather than popping.
                         if (revealed && logo.isAttachedToWindow) { logo.alpha = 0f; logo.enter(FOCUS_MS).alpha(1f).start() }
@@ -574,7 +582,7 @@ class DetailsActivity : Screen() {
             stack.addView(buildMetadataRow(m, detailed = false), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             m.description?.takeIf { it.isNotBlank() }?.let {
                 plot = text(it, BODY, color = TEXT).onArt().apply {
-                    maxLines = if (resources.configuration.fontScale > 1.15f) 4 else 5; ellipsize = TextUtils.TruncateAt.END
+                    maxLines = plotLines(); ellipsize = TextUtils.TruncateAt.END
                 }
                 stack.addView(plot, LinearLayout.LayoutParams(dp(PLOT_W), -2).apply { topMargin = dp(4) })
             }
@@ -611,18 +619,7 @@ class DetailsActivity : Screen() {
             main.removeCallbacks(revealAnyway)
             main.postDelayed(revealAnyway, REVEAL_WAIT_MS)
         }
-        // ChadFlix: a show with four actions under Play runs past the screen; the plot gives up lines (to two) so the page
-        // fits without scrolling. More Info has the whole story.
-        // Measured before the first frame is drawn, so the full plot never shows for a frame and pushes the buttons down.
-        plot?.let { story -> scroller.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
-            override fun onPreDraw(): Boolean {
-                scroller.viewTreeObserver.removeOnPreDrawListener(this)
-                val over = stack.height - scroller.height
-                if (over <= 0) return true
-                story.maxLines = maxOf(2, minOf(story.lineCount, story.maxLines) - (over + story.lineHeight - 1) / story.lineHeight)
-                return false // drawn next frame, at its fitted height
-            }
-        }) }
+        fitPlot()
         if (m != null) {
             val resolved = resolveHeroFocusTarget(
                 saved = savedFocus,
@@ -637,6 +634,31 @@ class DetailsActivity : Screen() {
             heroTarget = target
             restoreHeroFocus(target)
         }
+    }
+
+    private fun plotLines() = if (resources.configuration.fontScale > 1.15f) 4 else 5
+    private var plotFit: android.view.ViewTreeObserver.OnPreDrawListener? = null
+
+    // ChadFlix: a show with four actions under Play runs past the screen; the plot gives up lines (to two) so the page
+    // fits without scrolling. More Info has the whole story.
+    // Measured before the first frame is drawn, so the full plot never shows for a frame and pushes the buttons down.
+    // Run again, from the full plot, when the title box settles to a new height before the reveal.
+    private fun fitPlot() {
+        val story = plot ?: return
+        val scroller = heroColumn ?: return
+        val stack = (scroller as ViewGroup).getChildAt(0)
+        plotFit?.let { scroller.viewTreeObserver.removeOnPreDrawListener(it) }
+        story.maxLines = plotLines()
+        plotFit = object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                scroller.viewTreeObserver.removeOnPreDrawListener(this)
+                plotFit = null
+                val over = stack.height - scroller.height
+                if (over <= 0) return true
+                story.maxLines = maxOf(2, minOf(story.lineCount, story.maxLines) - (over + story.lineHeight - 1) / story.lineHeight)
+                return false // drawn next frame, at its fitted height
+            }
+        }.also { scroller.viewTreeObserver.addOnPreDrawListener(it) }
     }
 
     /** Where you are, then the main action and three small glass controls. */
