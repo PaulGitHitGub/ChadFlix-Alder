@@ -825,11 +825,22 @@ abstract class ExploreScreen : Screen() {
                 }, LinearLayout.LayoutParams(dp(LIST_FACE), dp(LIST_FACE)))
                 addView(text("", LIST_CAST_SP, color = HomeStyle.WHITE).onArt().apply {
                     gravity = Gravity.START; maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                    hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
                     setPadding(0, 0, dp(4), 0)
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
                 visibility = View.INVISIBLE
             }, LinearLayout.LayoutParams(dp(LIST_FACE_STEP), -2))
         }
+    }
+
+    /**
+     * A face's name, its first word over the rest. A word wider than the name's room ends in "…" instead of wrapping
+     * its tail onto the next line ("Shinpach / i…"), as the filter tiles do ([HomeStyle]'s compact list tile).
+     */
+    private fun faceName(view: TextView, name: String): String {
+        val room = ((view.width.takeIf { it > 0 } ?: dp(LIST_FACE_STEP)) - view.totalPaddingLeft - view.totalPaddingRight).toFloat()
+        return name.split(' ').filter { it.isNotEmpty() }
+            .joinToString(" ") { TextUtils.ellipsize(it, view.paint, room, TextUtils.TruncateAt.END) }.replaceFirst(' ', '\n')
     }
 
     /**
@@ -1120,7 +1131,7 @@ abstract class ExploreScreen : Screen() {
                 val slot = infoFaces.getChildAt(i) as LinearLayout
                 val person = cast.getOrNull(i)
                 slot.visibility = if (person == null) View.INVISIBLE else View.VISIBLE
-                (slot.getChildAt(1) as TextView).text = person?.text("name").orEmpty().replaceFirst(' ', '\n')
+                (slot.getChildAt(1) as TextView).let { it.text = faceName(it, person?.text("name").orEmpty()) }
                 Images.load(person?.text("profile_path")?.let { "https://image.tmdb.org/t/p/w185$it" }, slot.getChildAt(0) as ImageView, dp(LIST_FACE))
             }
             val duration = d.optInt("runtime").takeIf { it>0 }?.let { runtime("$it min") }
