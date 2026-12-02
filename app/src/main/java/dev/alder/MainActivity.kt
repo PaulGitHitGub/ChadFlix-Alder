@@ -1100,7 +1100,7 @@ class MainActivity : Screen() {
         val home = preview ?: return
         val card = currentFocus as? MediaCardView ?: return
         if (card.payload !== item || card.artUrl == null) return // late backdrop arrival re-arms the dwell
-        val row = rows.firstOrNull { it.active } ?: return
+        val row = rows.firstOrNull { it.active }?.takeIf { !it.continueRow } ?: return // no trailers on Continue Watching
         home.watch(card, item.id, item.type == "movie", 2_000L - TITLE_AHEAD_MS,
             motionSettled = { card.fullyWidened && !row.rail.gliding && slideAnim == null &&
                 scroller.scrollY == browseRowTarget(row.view) },
