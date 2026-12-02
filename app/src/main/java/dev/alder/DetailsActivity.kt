@@ -185,6 +185,9 @@ class DetailsActivity : Screen() {
     private val fromHome by lazy { intent.getBooleanExtra("fromHome", false) }
     private val cardLogo by lazy { intent.getStringExtra("logo")?.takeIf { fromHome } }
     private var cardLogoFailed = false // ChadFlix: once the card's logo won't load, the page uses the details' logo from then on
+    // ChadFlix: the title box's height, settled before the reveal (the logo's height, or -2 to wrap the text title) and
+    // kept on rebuilds, so the title starts at 61 dp and nothing moves once the page shows. 0 = unsettled: 68 dp.
+    private var titleBoxPx = 0
 
     private lateinit var key: String
     override val backdrop get() = heroArt
@@ -506,9 +509,9 @@ class DetailsActivity : Screen() {
         })
         val title = text(m?.name ?: name, SERIF_HERO, serif = true).onArt().apply {
             maxLines = 2; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.BOTTOM or Gravity.START
-            // The box is a fixed height: at large font sizes a two-line name shrinks to fit instead of clipping.
-            // Android 8+ only; older TVs ellipsize the second line instead.
-            if (android.os.Build.VERSION.SDK_INT >= 26)
+            // In a fixed-height box, at large font sizes a two-line name shrinks to fit instead of clipping; a box that
+            // wraps the name has nothing to clip. Android 8+ only; older TVs ellipsize the second line instead.
+            if (android.os.Build.VERSION.SDK_INT >= 26 && titleBoxPx != -2)
                 setAutoSizeTextTypeUniformWithConfiguration(15, SERIF_HERO.toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
         val titleArea = FrameLayout(this).apply {
@@ -522,6 +525,14 @@ class DetailsActivity : Screen() {
                 title.visibility = View.INVISIBLE // ChadFlix: no flash of the text title while the logo loads; the failed path below shows it
                 // A slow logo host only fails after the network timeouts: show the text title after 1.5 s instead of a blank space.
                 title.postDelayed({ if (logo.visibility != View.VISIBLE) title.visibility = View.VISIBLE }, 1500)
+                // ChadFlix: known while the column is still hidden, the box takes the title's own height; after the reveal it stays.
+                fun settleBox(px: Int) { if (revealed) return; titleBoxPx = px; layoutParams?.let { it.height = px; requestLayout() } }
+                fun showText() {
+                    title.visibility = View.VISIBLE; logo.visibility = View.GONE
+                    if (revealed) return
+                    settleBox(-2)
+                    if (android.os.Build.VERSION.SDK_INT >= 26) { title.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE); title.textSize = SERIF_HERO }
+                }
                 // ChadFlix: cropped to its ink, decoded at full source width (1000 px > the 800 px logos: no scale-down first),
                 // then sized by constant area and never above its own pixels.
                 // ChadFlix: the card's logo first; once it has failed, never asked for again on this page.
@@ -530,14 +541,16 @@ class DetailsActivity : Screen() {
                 fun loadLogo(url: String?): Unit = Images.load(url, logo, Images.TITLE_LOGO_PX, urgent = true, look = Images.trimmedLogo, failed = {
                     if (url != null && url == cardLogo) cardLogoFailed = true
                     val next = detailsLogo?.takeIf { url == cardLogo && it != cardLogo }
-                    if (next != null) loadLogo(next) else { title.visibility = View.VISIBLE; logo.visibility = View.GONE; main.post { logoSettled = true; revealHero() } }
+                    if (next != null) loadLogo(next) else { showText(); main.post { logoSettled = true; revealHero() } }
                 }) {
                     val bitmap = (logo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
                     if (bitmap == null || bitmap.width < 1 || bitmap.height < 1) {
-                        title.visibility = View.VISIBLE; logo.visibility = View.GONE
+                        showText()
                     } else {
                         val (w, h) = logoSizePx(bitmap.width, bitmap.height, resources.displayMetrics.density)
-                        logo.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.BOTTOM or Gravity.START)
+                        settleBox(h)
+                        // A different, taller logo after the reveal fits the settled box (FIT_START) rather than losing its top.
+                        logo.layoutParams = FrameLayout.LayoutParams(w, if (titleBoxPx > 0) minOf(h, titleBoxPx) else h, Gravity.BOTTOM or Gravity.START)
                         title.visibility = View.GONE; logo.visibility = View.VISIBLE
                         // A logo arriving after the column is up eases in rather than popping.
                         if (revealed && logo.isAttachedToWindow) { logo.alpha = 0f; logo.enter(FOCUS_MS).alpha(1f).start() }
@@ -549,7 +562,8 @@ class DetailsActivity : Screen() {
         }
         // The first column with details waits (hidden) for its logo, at most REVEAL_WAIT_MS, then fades in once.
         val hidden = m != null && !revealed
-        val stack = column(Gravity.START).apply { addView(titleArea, LinearLayout.LayoutParams(-1, dp(68))) } // ChadFlix: fixed, so the logo arriving never moves what is below
+        // ChadFlix: top-pinned at 61 dp; 68 dp until settled, so a logo arriving after the reveal never moves what is below.
+        val stack = column(Gravity.START).apply { addView(titleArea, LinearLayout.LayoutParams(-1, if (titleBoxPx != 0) titleBoxPx else dp(68))) }
         if (m == null) {
             val error = failed(failure?.let { failureMessage(R.string.details_load_failed, it) }
                 ?: getString(R.string.details_load_failed)) { recreate() }
