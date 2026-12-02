@@ -1,0 +1,522 @@
+'use strict';
+/* ===== The player (PlayerActivity, PlayerMenu, LoadingType, DrainButton): a still in place of the video, a clock in place of the stream.
+   Nothing streams: the sources, tracks and timings are made up; the layout and the keys are the app's. */
+const RESUME = {}; // title id -> { at (ms), s, e }: where Back left it (Resume on the title page)
+const NEXT_EP = {}; // show id -> { s, e }: the episode after one watched to the end
+const EPISODES = 8; // made up: every season has eight
+const SKIP = 10000, SEEK_SETTLE = 600, HIDE = 5000, SKIP_SHOWN = 10000, DWELL = 180;
+const SOURCES = [ // made-up sources; Settings → Streams → Highest Resolution skips the larger ones
+  { add: 'Example Add-on', q: '4K', hdr: 'HDR10', audio: 'Dolby Digital Plus 5.1', size: '18.4 GB', h: 2160 },
+  { add: 'Example Add-on', q: '4K', hdr: 'Dolby Vision', audio: 'Dolby Atmos', size: '24.9 GB', h: 2160 },
+  { add: 'Another Add-on', q: '1080p', hdr: '', audio: '5.1', size: '6.2 GB', h: 1080 },
+  { add: 'Another Add-on', q: '720p', hdr: '', audio: 'Stereo', size: '2.1 GB', h: 720 },
+];
+const srcLabel = s => `${s.add} ${s.q}${s.hdr ? ' ' + s.hdr : ''}`;
+const srcLine = s => [s.add, s.q, s.hdr, s.audio, s.size].filter(Boolean).join('  ·  ');
+const LOOK = { size: ['Small', 'Medium', 'Large', 'Extra Large'], sizeV: [80, 100, 130, 160],
+  color: ['White', 'Gray', 'Yellow', 'Cyan', 'Cream', 'Warm White'], colorV: ['white', 'gray', 'yellow', 'cyan', 'cream', 'warm_white'],
+  ink: { white: '#FFFFFF', gray: '#BDBDBD', yellow: '#FFEB3B', cyan: '#4DE3EE', cream: '#F3E6C8', warm_white: '#FFF4E0' }, bg: ['On', 'Off'] };
+const sv = (k, d) => typeof settingValue === 'function' ? settingValue(k) : d; // Settings' value (settings.js), shared with the player's Appearance
+const setSv = (k, v) => { if (typeof setSetting === 'function') setSetting(k, v); };
+
+/* ===== Continue Watching: the first row on Movies (and Shows' own): most recently played first, the red bar at each card's foot =====
+   Seeded with a made-up mix of popular titles; the player keeps it live (Back adds or moves a title, the end of a film takes it off). */
+const CW_ORDER = [];
+[[FILMS[1], .42], [SHOWS[0], .63, 2, 5], [FILMS[5], .18], [SHOWS[3], .3, 1, 4], [FILMS[9], .71], [SHOWS[6], .55, 3, 2], [FILMS[14], .27], [SHOWS[9], .12, 1, 7]]
+  .forEach(([f, frac, s, e]) => { if (!f) return; RESUME[f.id] = { at: Math.round(frac * durOf(f)), ...(f.show ? { s, e } : {}) }; CW_ORDER.push(f.id); });
+function durOf(f) { return (f.show ? (f.mins && f.mins < 90 ? f.mins : 45) : f.mins || 110) * 60000; }
+const ALL_TITLES = [...FILMS, ...SHOWS];
+function cwRow(tab) { // Movies (the start page) mixes films and shows; Shows has its own
+  const items = CW_ORDER.map(id => ALL_TITLES.find(f => f.id === id)).filter(f => f && (RESUME[f.id] || NEXT_EP[f.id]) && (tab === 'movies' || f.show));
+  return items.length ? { kind: 'media', title: 'Continue Watching', cw: true, items } : null;
+}
+const cwBar = f => `<div class="cwbar"><i style="width:${Math.max(2, resumeOf(f) / durOf(f) * 100)}%"></i></div>`;
+function timeLeft(ms) { const m = Math.round(ms / 60000); return m < 1 ? 'Under 1 min left' : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m left` : `${m} min left`; }
+/* "S2 E5  •  40 min left" for a show; "Drama  •  2014  •  2h 22m (1h 56m left)  •  R" for a film (MainActivity.renderFilmFacts) */
+function cwInfo(info, f) {
+  const ep = epOf(f), left = timeLeft(durOf(f) - resumeOf(f));
+  info.querySelector('.meta').textContent = (f.show ? [`S${ep.s} E${ep.e}`, left] : [f.g[0], yearLabel(f), f.rt ? `${f.rt} (${left})` : left, f.cert]).filter(Boolean).join('  •  ');
+  info.querySelector('.plot').textContent = f.plot;
+}
+
+function resumeOf(f) { const r = RESUME[f.id]; return r ? r.at : 0; }
+function epOf(f) { return RESUME[f.id] || NEXT_EP[f.id] || { s: 1, e: 1, at: 0 }; }
+function playLabel(f) { // DetailsActivity: "Resume" once part-watched; a show adds its episode ("Play S1: E4")
+  const base = resumeOf(f) ? 'Resume' : 'Play';
+  if (!f.show) return base;
+  const ep = epOf(f); return `${base} S${ep.s}: E${ep.e}`;
+}
+const seasonsOf = f => parseInt(f.rt, 10) || 1;
+function nextEp(f, ep) { return ep.e < EPISODES ? { s: ep.s, e: ep.e + 1 } : ep.s < seasonsOf(f) ? { s: ep.s + 1, e: 1 } : null; }
+function firstSource() { const max = sv('maxHeight', 0) || 99999; const i = SOURCES.findIndex(s => s.h <= max); return i < 0 ? SOURCES.length - 1 : i; }
+/* Play / Resume / Start Over. "When I Press Play: Show Sources" lists the sources first (Settings → Streams). */
+function playTitle(f, over) {
+  const ep = f.show ? epOf(f) : null, at = over ? 0 : resumeOf(f);
+  if (sv('alwaysList', false)) return choose({ title: 'Sources', items: SOURCES.map(srcLine), checked: firstSource(), w: 1100, pick: i => openPlayer(f, ep, at, i) });
+  openPlayer(f, ep, at, firstSource());
+}
+
+/* ===== Open, tick, close ===== */
+let PL = null, plTimer = 0;
+function openPlayer(f, ep, at, src) {
+  const dur = durOf(f), show = !!f.show;
+  CW_ORDER.splice(0, CW_ORDER.length, f.id, ...CW_ORDER.filter(id => id !== f.id)); // played: first in Continue Watching
+  const chapters = show ? [0.2, 0.45, 0.7, 0.88].map((p, i) => ({ t: Math.round(dur * p), title: `Chapter ${i + 2}` }))
+    : [0.11, 0.24, 0.36, 0.5, 0.63, 0.77, 0.9].map((p, i) => ({ t: Math.round(dur * p), title: `Chapter ${i + 2}` }));
+  chapters.unshift({ t: 0, title: 'Chapter 1' });
+  PL = { f, ep: ep ? { s: ep.s, e: ep.e } : null, src, dur, pos: Math.min(at || 0, dur - 60000), playing: false, phase: 'start', phaseAt: performance.now(), pct: -1,
+    shown: false, focus: 'btn', bi: 0, menu: null, info: false, scrubTo: -1, snap: false, rep: 0, last: performance.now(),
+    btns: show && ep && nextEp(f, ep) ? ['stream', 'audio', 'play', 'next', 'info'] : ['stream', 'audio', 'play', 'info'],
+    chapters, intro: show ? { start: 8000, end: 72000 } : null, skipped: false, skipAt: 0, upNext: false, upFrom: 0, upDismissed: false,
+    audio: 'a0', sub: show ? 's1' : 'off', exp: { audio: false, subs: false } };
+  PL.bi = PL.btns.indexOf('play');
+  buildPlayer();
+  clearInterval(plTimer); plTimer = setInterval(plTick, 100);
+}
+function closePlayer() {
+  const p = PL; if (!p) return;
+  clearInterval(plTimer); clearTimeout(p.hideT); clearTimeout(p.seekT); clearTimeout(p.dwellT);
+  const done = p.pos >= p.dur * 0.95, f = p.f;
+  if (p.phase !== 'start' || p.pos > 0) {
+    if (done) { delete RESUME[f.id]; const n = f.show && nextEp(f, p.ep); if (n) NEXT_EP[f.id] = n; else delete NEXT_EP[f.id]; }
+    else if (p.pos > 60000) RESUME[f.id] = Object.assign({ at: p.pos }, p.ep || {});
+    else if (p.ep && !RESUME[f.id]) NEXT_EP[f.id] = { s: p.ep.s, e: p.ep.e }; // left in its first minute: Play names this episode
+  }
+  PL = null;
+  const el = $('#player'); el.classList.add('hidden'); el.innerHTML = '';
+  if (DT && DT.f === f) openDetails(f); // the title page again, its Play now Resume (or the next episode)
+  else if (!X && !SET) { // from Continue Watching: Home again, on the title just played (now first)
+    buildHome();
+    if (H.rows[H.row] && H.rows[H.row].cw) { H.cols[H.tab + ':' + H.row] = Math.max(0, H.rows[H.row].items.indexOf(f)); updateHome(); }
+  }
+}
+function plTick() {
+  const p = PL; if (!p) return;
+  const now = performance.now(), dt = now - p.last; p.last = now;
+  if (p.phase === 'start' || p.phase === 'buf') {
+    const t = now - p.phaseAt, need = p.phase === 'start' ? 2600 : 900;
+    const want = Math.min(99, Math.floor(t / (need - 300) * 100));
+    if (want > p.pct && now - (p.pctAt || 0) >= 350) { p.prevPct = p.pct; p.pct = want; p.pctAt = now; renderLoading(); } // steps, as LoadingType's
+    if (t >= need) started();
+    return;
+  }
+  if (p.playing) {
+    p.pos = Math.min(p.dur, p.pos + dt);
+    if (p.pos >= p.dur) return ended();
+  }
+  checkSegments();
+  if (p.shown && now - (p.drawnAt || 0) > 240) renderProgress();
+}
+function started() {
+  const p = PL, first = p.phase === 'start';
+  p.phase = 'play'; p.pct = -1;
+  if (first) p.playing = true; // after a mid-play wait it stays as it was (paused stays paused)
+  renderLoading();
+  $('#player').classList.add('started');
+  if (first && !plHinted) { plHinted = true; toast('The still is the video. OK or an arrow shows the controls.'); }
+  if (p.shown) showControls(null);
+}
+let plHinted = false;
+function ended() {
+  const p = PL;
+  if (p.f.show && nextEp(p.f, p.ep)) return playNext(); // the next episode starts by itself
+  p.pos = p.dur; closePlayer();
+}
+function playNext() {
+  const p = PL, n = nextEp(p.f, p.ep); if (!n) return;
+  delete RESUME[p.f.id];
+  const f = p.f, src = p.src;
+  clearInterval(plTimer);
+  openPlayer(f, n, 0, src);
+}
+/* A new source, or a long jump: the wait again (from the same second) */
+function reload(src) { const p = PL; p.src = src; p.phase = 'start'; p.phaseAt = performance.now(); p.pct = -1; p.playing = false; hideControls(true); $('#player').classList.remove('started'); renderLoading(); }
+
+/* ===== Layout ===== */
+const clock = ms => { const s = Math.floor(ms / 1000); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const BTN = { stream: ['Change Stream', 'layers'], audio: ['Audio & Subtitles', 'subtitles'], play: ['Pause', 'pause'], next: ['Next Episode', 'next'], info: ['Info', 'info'] };
+const BAR_W = 1728;
+function buildPlayer() {
+  const p = PL, f = p.f, el = $('#player');
+  const btn = (id, i) => `<div class="pcell${id === 'play' ? ' prim' : ''}" data-b="${id}"><div class="pbtn" data-go="pl:btn:${i}">${ico(BTN[id][1], id === 'play' ? 50 : 40)}</div><div class="plab">${BTN[id][0]}</div></div>`;
+  const left = p.btns.slice(0, p.btns.indexOf('play')), right = p.btns.slice(p.btns.indexOf('play') + 1);
+  el.innerHTML = `<img class="pv" src="${IMG('w1280', f.back)}" alt="" data-go="pl:wake">
+    <div class="pshade" data-go="pl:wake"></div><div class="psample"><span>Your subtitles will look like this.</span></div><div class="pinfoshade"></div>
+    <div class="pctl">
+      <div class="ptop"></div><div class="pbot"></div>
+      <div class="a pends"></div>
+      <div class="a ppause"><div class="ptn">${esc(f.t)}</div><div class="pf">${p.ep ? `S${p.ep.s} E${p.ep.e}` : ''}</div></div>
+      <div class="a pchap"></div>
+      <div class="a pbar" data-go="pl:bar"><div class="trk"></div>${p.intro ? '<div class="seg"></div>' : ''}<div class="buf"></div><div class="pld"></div>${p.chapters.slice(1).map(() => '<i class="tk"></i>').join('')}<div class="knob"></div></div>
+      <div class="a pel"></div><div class="a prem"></div>
+      <div class="pmenu"></div><div class="pinfo"></div>
+      <div class="a pbtns"><div class="pside l">${left.map(id => btn(id, p.btns.indexOf(id))).join('')}<i class="pdiv"></i></div>${btn('play', p.btns.indexOf('play'))}<div class="pside r"><i class="pdiv"></i>${right.map(id => btn(id, p.btns.indexOf(id))).join('')}</div></div>
+    </div>
+    <div class="pskip"></div><div class="pload"></div>`;
+  el.classList.remove('hidden', 'started', 'shown');
+  el.querySelector('.pbar').addEventListener('click', e => { // a click on the bar seeks there
+    if (!PL || PL.phase === 'start') return;
+    e.stopPropagation();
+    const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
+    PL.focus = 'bar'; showControls(null); commitSeek(clamp(x, 0, 1) * PL.dur);
+  });
+  renderLoading(); renderControls(); renderProgress(); renderSample();
+}
+
+/* LoadingType: while a title starts, its name with a slow cream glint, a hairline that fills and "Starting · source";
+   after a long jump, LOADING, the percent and where you are, in the middle */
+function renderLoading() {
+  const p = PL, el = $('#player .pload'); if (!el) return;
+  if (p.phase === 'play') { el.className = 'pload'; el.innerHTML = ''; return; }
+  const pct = p.pct >= 0 ? p.pct : 0, src = SOURCES[p.src];
+  if (p.phase === 'start') {
+    if (!el.classList.contains('start')) {
+      const name = p.ep ? p.f.t : p.f.t;
+      el.className = 'pload start';
+      el.innerHTML = `<div class="ltscrim"></div><div class="lt"><div class="ltn">${esc(name)}<span class="glint" aria-hidden="true">${esc(name)}</span></div>
+        <div class="ltl"><div class="trk"></div><div class="fill"></div><div class="glint"></div><span class="pc"></span></div>
+        <div class="lts"><span class="m">Starting</span><span class="d">  ·  ${esc(srcLabel(src))}</span></div></div>`;
+      const n = el.querySelector('.ltn'); el.querySelector('.lt').style.setProperty('--w', n.offsetWidth + 'px');
+    }
+    el.querySelector('.fill').style.transform = `scaleX(${pct / 100})`;
+    el.querySelector('.pc').textContent = p.pct >= 0 ? p.pct + '%' : '';
+  } else {
+    if (!el.classList.contains('buf')) {
+      el.className = 'pload buf';
+      el.innerHTML = `<div class="lbv"></div><div class="lb"><div class="lbl">LOADING<span class="glint" aria-hidden="true">LOADING</span></div><div class="lbp"><b></b><span>%</span></div>
+        <div class="ltl"><div class="trk"></div><div class="fill"></div></div><div class="lbw">${esc(p.f.t)}  ·  ${clock(p.pos)}</div></div>`;
+    }
+    el.querySelector('.lbp b').textContent = pct;
+    el.querySelector('.fill').style.transform = `scaleX(${pct / 100})`;
+  }
+}
+
+function renderControls() {
+  const p = PL, el = $('#player'); if (!el || !p) return;
+  el.classList.toggle('shown', p.shown);
+  el.classList.toggle('menuon', !!p.menu);
+  el.classList.toggle('infoon', p.info);
+  el.querySelectorAll('.pcell').forEach(c => {
+    const i = p.btns.indexOf(c.dataset.b), on = p.shown && p.focus === 'btn' && p.bi === i && !(p.menu && p.menu.col);
+    c.classList.toggle('focus', on);
+    c.classList.toggle('dim', !!p.menu && c.dataset.b !== 'audio');
+  });
+  const play = el.querySelector('.pcell[data-b="play"]');
+  play.querySelector('.pbtn').innerHTML = ico(p.playing ? 'pause' : 'play', 50);
+  play.querySelector('.plab').textContent = p.playing ? 'Pause' : 'Play';
+  el.querySelector('.pbar').classList.toggle('focus', p.shown && p.focus === 'bar');
+  el.querySelector('.ppause').style.visibility = p.menu || p.info ? 'hidden' : '';
+  renderProgress(); renderMenu(); renderInfo();
+}
+function renderProgress() {
+  const p = PL, el = $('#player'); if (!el || !p || !el.querySelector('.pbar')) return;
+  p.drawnAt = performance.now();
+  const pos = p.scrubTo >= 0 ? p.scrubTo : p.pos, focused = p.shown && p.focus === 'bar';
+  const r = focused ? 18 : 12, x = t => r + (BAR_W - 2 * r) * clamp(t / p.dur, 0, 1);
+  const bar = el.querySelector('.pbar');
+  bar.querySelector('.buf').style.width = x(Math.min(p.dur, p.pos + (p.phase === 'play' ? 150000 : 0))) - r + 'px';
+  bar.querySelector('.pld').style.width = x(pos) - r + 'px';
+  bar.querySelector('.knob').style.left = x(pos) + 'px';
+  if (p.intro) { const s = bar.querySelector('.seg'); s.style.left = x(p.intro.start) + 'px'; s.style.width = x(p.intro.end) - x(p.intro.start) + 'px'; }
+  bar.querySelectorAll('.tk').forEach((t, i) => { t.style.left = x(p.chapters[i + 1].t) + 'px'; });
+  el.querySelector('.pel').textContent = clock(pos);
+  el.querySelector('.prem').textContent = '−' + clock(Math.max(0, p.dur - pos));
+  // "Ends at 2:40 PM" at the top left, from now and what is left
+  el.querySelector('.pends').textContent = 'Ends at ' + new Date(Date.now() + p.dur - pos).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  // The chapter pill over the knob while the bar has the remote or a skip is waiting ("Chapter 3  ·  ▲ Chapters", "‹  Chapter 3  ›")
+  const chap = el.querySelector('.pchap'), active = [...p.chapters].reverse().find(c => c.t <= pos);
+  if ((focused || p.scrubTo >= 0 || p.snap) && active) {
+    chap.textContent = p.snap ? `‹  ${active.title}  ›` : focused && p.scrubTo < 0 ? `${active.title}  ·  ▲ Chapters` : active.title;
+    chap.style.visibility = 'visible';
+    chap.style.transform = `translateX(${clamp(x(pos) - chap.offsetWidth / 2, 0, BAR_W - chap.offsetWidth)}px)`;
+    chap.classList.toggle('snap', p.snap);
+  } else chap.style.visibility = 'hidden';
+}
+
+/* ===== Controls up and down (showControls / hideControls) ===== */
+function showControls(focus) {
+  const p = PL; clearTimeout(p.hideT);
+  if (!p.shown) { p.shown = true; if (focus == null) focus = 'play'; }
+  if (focus === 'bar') p.focus = 'bar';
+  else if (focus) { p.focus = 'btn'; p.bi = p.btns.indexOf(focus); landed(); }
+  if (p.playing && !p.menu && !p.info) p.hideT = setTimeout(() => hideControls(false), HIDE);
+  renderControls();
+}
+function hideControls(force) {
+  const p = PL; if (!p) return;
+  if (!force && (!p.playing || p.menu || p.info)) return; // an open menu or pop-up keeps the controls up
+  clearTimeout(p.hideT); clearTimeout(p.dwellT);
+  p.menu = null; p.info = false; p.snap = false; p.shown = false;
+  if (p.scrubTo >= 0) commitSeek(p.scrubTo);
+  renderControls(); renderSample();
+}
+function togglePlay() { const p = PL; p.playing = !p.playing; showControls(null); }
+/* Moves the playing point; the seek itself waits until the presses stop (SEEK_SETTLE) */
+function scrub(by) {
+  const p = PL;
+  p.scrubTo = clamp((p.scrubTo >= 0 ? p.scrubTo : p.pos) + by, 0, p.dur - 1000);
+  clearTimeout(p.seekT); p.seekT = setTimeout(() => commitSeek(p.scrubTo), SEEK_SETTLE);
+  renderProgress();
+}
+function commitSeek(to) {
+  const p = PL; if (!p || to < 0) return;
+  clearTimeout(p.seekT);
+  const far = Math.abs(to - p.pos) > 180000;
+  p.pos = to; p.scrubTo = -1;
+  if (p.intro && to < p.intro.start) p.skipped = false;
+  if (to < p.dur - 60000) p.upDismissed = false;
+  if (far) { p.phase = 'buf'; p.phaseAt = performance.now(); p.pct = -1; renderLoading(); } // a long jump buffers a moment
+  renderProgress();
+}
+
+/* ===== Skip Intro and Next Episode: one button each, its cream fill the timer (DrainButton) ===== */
+function drain(label, detail, frac) {
+  const words = `${esc(label)}${detail ? `<span class="dd">  ·  ${esc(detail)}</span>` : ''}`;
+  return `<div class="drain" data-go="pl:drain"><div class="dw">${words}</div><div class="dfill" style="clip-path:inset(0 ${100 - frac * 100}% 0 0)"><div class="dw">${words}</div></div></div>`;
+}
+function checkSegments() {
+  const p = PL, el = $('#player .pskip'); if (!el) return;
+  const now = Date.now();
+  // Up next: in the credits (the last 45 s here), until it's dismissed; the controls go down
+  if (p.f.show && nextEp(p.f, p.ep) && !p.upDismissed && p.pos >= p.dur - 45000 && p.phase === 'play') {
+    if (!p.upNext) { p.upNext = true; p.upFrom = p.pos; if (p.shown) hideControls(true); }
+    const n = nextEp(p.f, p.ep);
+    el.innerHTML = drain('Next Episode', `S${n.s} E${n.e}`, (p.pos - p.upFrom) / Math.max(1, p.dur - p.upFrom));
+    el.className = 'pskip on up';
+    return;
+  }
+  if (p.upNext) { p.upNext = false; }
+  // Skip Intro: inside the intro, while the controls are down, for 10 s
+  const inIntro = p.intro && p.pos >= p.intro.start && p.pos < p.intro.end - 1000 && !p.skipped;
+  if (inIntro && !p.shown) {
+    if (!p.skipAt) p.skipAt = now;
+    const t = (now - p.skipAt) / SKIP_SHOWN;
+    if (t >= 1) { p.skipped = true; p.skipAt = 0; el.className = 'pskip'; el.innerHTML = ''; return; }
+    el.innerHTML = drain('Skip Intro', '', t); el.className = 'pskip on';
+    return;
+  }
+  if (!inIntro) p.skipAt = 0;
+  el.className = 'pskip'; el.innerHTML = '';
+}
+
+/* ===== Audio & Subtitles: Audio | Subtitles | Appearance over the picture dimmed black at 0.6 ===== */
+const LANG_NAME = Object.fromEntries(LANGS);
+function audioItems() {
+  const orig = PL.f.lang && PL.f.lang !== 'en' ? LANG_NAME[PL.f.lang] || 'Original' : null;
+  const list = [];
+  if (orig) list.push({ id: 'a0', name: orig, fmt: 'Dolby Digital 5.1', def: true });
+  list.push({ id: orig ? 'a1' : 'a0', name: 'English', fmt: 'Dolby Digital Plus 5.1', def: true });
+  list.push({ id: 'a2', name: 'English', role: 'Commentary', fmt: 'AAC 2.0' }, { id: 'a3', name: orig === 'Spanish' ? 'French' : 'Spanish', fmt: 'Dolby Digital 5.1' }, { id: 'a4', name: 'German', fmt: 'Dolby Digital 5.1' });
+  return list;
+}
+function subItems() {
+  return [{ id: 'off', name: 'Off', def: true }, { id: 's1', name: 'English', def: true }, { id: 's2', name: 'English', role: 'Forced', def: true },
+    { id: 's3', name: 'Spanish' }, { id: 's4', name: 'French' }, { id: 's5', name: 'German' }, { id: 's6', name: 'Portuguese' }, { id: 's7', name: 'Japanese' }];
+}
+const MENU_ROWS = 7;
+function colRows(col) { // the defaults and More, or every track once More is open; a track in use always shows
+  const items = col === 'audio' ? audioItems() : subItems(), chosen = col === 'audio' ? PL.audio : PL.sub;
+  if (PL.exp[col]) return items;
+  const shown = items.filter(t => t.def || t.id === chosen);
+  return shown.length < items.length ? [...shown, { id: 'more', name: 'More' }] : shown;
+}
+const lookRows = () => [['Size', 'size'], ['Color', 'color'], ['Background', 'bg']];
+function lookIndex(k) {
+  if (k === 'size') return Math.max(0, LOOK.sizeV.indexOf(sv('subSize', 100)));
+  if (k === 'color') return Math.max(0, LOOK.colorV.indexOf(sv('subColor', 'white')));
+  return sv('subBackground', false) ? 0 : 1;
+}
+function stepLook(k) {
+  const i = lookIndex(k);
+  if (k === 'size') setSv('subSize', LOOK.sizeV[(i + 1) % 4]);
+  else if (k === 'color') setSv('subColor', LOOK.colorV[(i + 1) % 6]);
+  else setSv('subBackground', i !== 0);
+}
+function renderMenu() {
+  const p = PL, el = $('#player .pmenu'); if (!el) return;
+  if (!p.menu) { el.innerHTML = ''; el.classList.remove('on'); renderSample(); return; }
+  const m = p.menu, col = (name, title) => {
+    const rows = colRows(name), chosen = name === 'audio' ? p.audio : p.sub;
+    const widest = Math.max(...rows.map(r => (r.name.length + (r.role ? r.role.length + 3 : 0) + (p.exp[name] && r.fmt ? r.fmt.length + 3 : 0)))) * 15;
+    const w = clamp(widest + 236, 280, 500), off = m.off[name] || 0;
+    return `<div class="mcol" style="width:${w}px"><div class="mh">${title}</div><div class="mlist" style="height:${Math.min(rows.length, MENU_ROWS) * 72}px"><div class="min" style="transform:translateY(${-off * 72}px)">${rows.map((r, i) =>
+      `<div class="mrow${m.col === name && m.i === i ? ' focus' : ''}" data-go="pm:${name}:${i}"><span class="mc">${r.id === chosen ? ico('check', 36) : ''}</span><span class="mn">${esc(r.name)}</span>${r.role || (p.exp[name] && r.fmt) ? `<span class="md">${esc([r.role, p.exp[name] ? r.fmt : ''].filter(Boolean).join('  ·  '))}</span>` : ''}</div>`).join('')}</div>${rows.length > MENU_ROWS ? `<i class="rail" style="height:${72 * MENU_ROWS * MENU_ROWS / rows.length}px;transform:translateY(${72 * off * MENU_ROWS / rows.length}px)"></i>` : ''}</div></div>`;
+  };
+  const look = `<div class="mcol look"><div class="mh">Appearance</div>${lookRows().map(([label, k], i) => {
+    const v = k === 'size' ? LOOK.size[lookIndex(k)] : k === 'color' ? LOOK.color[lookIndex(k)] : LOOK.bg[lookIndex(k)];
+    const dot = k === 'color' ? `<i class="dot" style="background:${LOOK.ink[LOOK.colorV[lookIndex(k)]]}"></i>` : '';
+    return `<div class="mrow lk${m.col === 'look' && m.i === i ? ' focus' : ''}" data-go="pm:look:${i}"><span class="mn">${label}</span><span class="lv">${dot}${v}${chevEnd(28)}</span></div>`; }).join('')}</div>`;
+  el.innerHTML = `<div class="mdim"></div><div class="a mpanel">${col('audio', 'Audio')}${col('subs', 'Subtitles')}${look}</div>`;
+  el.classList.add('on');
+  renderSample();
+}
+/* The sample line above the menu while an Appearance row has the remote, in the chosen size, colour and background */
+function renderSample() {
+  const el = $('#player .psample'); if (!el) return;
+  const on = PL && PL.menu && PL.menu.col === 'look';
+  el.classList.toggle('on', !!on);
+  if (!on) return;
+  const s = el.querySelector('span'), size = sv('subSize', 100), panel = $('#player .mpanel');
+  s.style.fontSize = Math.round(54 * size / 100) + 'px';
+  s.style.color = LOOK.ink[sv('subColor', 'white')];
+  s.style.background = sv('subBackground', false) ? 'rgba(0,0,0,.7)' : 'transparent';
+  el.style.bottom = (panel ? 1080 - panel.offsetTop + 48 : 600) + 'px';
+}
+function menuScroll(name) { const m = PL.menu, n = colRows(name).length, vis = Math.min(n, MENU_ROWS); let at = m.off[name] || 0; if (m.i < at) at = m.i; else if (m.i > at + vis - 1) at = m.i - vis + 1; m.off[name] = clamp(at, 0, Math.max(0, n - vis)); }
+function openMenu() {
+  const p = PL; if (p.menu) return;
+  clearTimeout(p.hideT); p.info = false;
+  p.exp = { audio: false, subs: false };
+  p.menu = { col: null, i: 0, off: {} };
+  renderControls();
+}
+const checkedIndex = name => Math.max(0, colRows(name).findIndex(r => r.id === (name === 'audio' ? PL.audio : PL.sub)));
+function focusCol(name, i) { const m = PL.menu; m.col = name; m.i = i == null ? checkedIndex(name) : i; if (name !== 'look') menuScroll(name); }
+/* OK or Up on the button: the menu opens if it's shut, and the remote goes in, to the subtitle in use */
+function enterMenu() { openMenu(); focusCol('subs'); renderControls(); }
+function closeMenu(focusButton) {
+  const p = PL; if (!p.menu) return;
+  p.menu = null;
+  if (focusButton) { p.focus = 'btn'; p.bi = p.btns.indexOf('audio'); p.suppress = true; }
+  showControls(null);
+}
+function backInMenu() {
+  const m = PL.menu;
+  if (m.col === 'look') { focusCol('subs'); return renderControls(); } // Back from Appearance: on to the subtitle in use
+  if (m.col && PL.exp[m.col]) { PL.exp[m.col] = false; m.off[m.col] = 0; focusCol(m.col); return renderControls(); } // More folds first
+  closeMenu(true);
+}
+function menuKey(k) {
+  const p = PL, m = p.menu;
+  if (m.col === 'look') {
+    if (k === 'Up') m.i = Math.max(0, m.i - 1);
+    else if (k === 'Down') { if (m.i < 2) m.i++; else m.col = null; }
+    else if (k === 'Left') focusCol('subs');
+    else if (k === 'OK' || k === 'Right') stepLook(lookRows()[m.i][1]); // steps the value, wrapping; it applies at once
+    return renderControls();
+  }
+  const rows = colRows(m.col);
+  if (k === 'Up') { if (m.i > 0) m.i--; }
+  else if (k === 'Down') { if (m.i < rows.length - 1) m.i++; else m.col = null; } // off the last row: back to the button, the menu stays
+  else if (k === 'Right') { if (m.col === 'audio') focusCol('subs'); else { p.exp.subs = false; focusCol('look', 0); } }
+  else if (k === 'Left') { if (m.col === 'subs') focusCol('audio'); }
+  else if (k === 'OK') {
+    const r = rows[m.i];
+    if (r.id === 'more') { // More: every track of this column, from the first that was hidden
+      const before = rows.length - 1; p.exp[m.col] = true;
+      m.i = before; menuScroll(m.col); return renderControls();
+    }
+    if (m.col === 'audio') p.audio = r.id; else p.sub = r.id;
+    toast(m.col === 'audio' ? `Audio: ${r.name}${r.role ? ' ' + r.role : ''}. Nothing plays in this demo.` : r.id === 'off' ? 'Subtitles off.' : `Subtitles: ${r.name}${r.role ? ' (' + r.role + ')' : ''}.`);
+  }
+  if (m.col && m.col !== 'look') menuScroll(m.col);
+  renderControls();
+}
+
+/* ===== Info: the pop-up while the button has the remote, the picture dimmed 0.72 ===== */
+function renderInfo() {
+  const p = PL, el = $('#player .pinfo'); if (!el) return;
+  $('#player .pinfoshade').classList.toggle('on', p.info);
+  if (!p.info) { el.innerHTML = ''; el.classList.remove('on'); return; }
+  const f = p.f, s = SOURCES[p.src], len = p.dur / 60000, rt = len >= 60 ? `${Math.floor(len / 60)}h ${Math.round(len % 60)}m` : `${Math.round(len)}m`;
+  const facts = [String(f.y), f.cert, rt].filter(Boolean).join('  ·  ');
+  const badges = [s.q, s.hdr, s.audio].filter(Boolean);
+  el.innerHTML = `<div class="a istack"><div class="ilogo${f.logo ? '' : ' text'}"><div class="ttl">${esc(f.t)}</div>${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}" onerror="this.parentNode.classList.add('text')">` : ''}</div>
+    <div class="ifacts">${esc(facts)}</div><div class="iplot">${esc(f.plot)}</div>
+    ${ratingHtml('iscore', f)}
+    <div class="ibadges">${badges.map(b => `<span>${esc(b)}</span>`).join('')}</div></div>`;
+  el.classList.add('on');
+}
+
+/* Landing on Audio & Subtitles opens its menu, landing on Info shows the pop-up, after a short dwell; leaving either closes it */
+function landed() {
+  const p = PL, id = p.btns[p.bi];
+  clearTimeout(p.dwellT);
+  if (id !== 'audio' && p.menu) p.menu = null;
+  if (id !== 'info' && p.info) p.info = false;
+  if (id === 'audio' && !p.menu && !p.suppress) p.dwellT = setTimeout(() => { if (PL && PL.shown && PL.focus === 'btn' && PL.btns[PL.bi] === 'audio') { openMenu(); } }, DWELL);
+  if (id === 'info' && !p.info) p.dwellT = setTimeout(() => { if (PL && PL.shown && PL.focus === 'btn' && PL.btns[PL.bi] === 'info') { PL.info = true; clearTimeout(PL.hideT); renderControls(); } }, DWELL);
+  p.suppress = false;
+}
+
+/* ===== Keys (PlayerActivity.dispatchKeyEvent) ===== */
+function playerKey(k, o) {
+  const p = PL;
+  if (p.phase === 'start') { if (k === 'Back') closePlayer(); return; } // only Back works before the picture
+  if (k === 'PlayPause') return togglePlay();
+  if (k === 'FF' || k === 'RW') { showControls('bar'); return scrub(k === 'FF' ? SKIP : -SKIP); }
+  const skip = $('#player .pskip');
+  if (p.upNext) { // Next Episode has the remote
+    if (k === 'OK') return playNext();
+    if (k === 'Back') { p.upDismissed = true; p.upNext = false; checkSegments(); }
+    return;
+  }
+  if (skip.classList.contains('on') && !p.shown && k === 'OK') { p.pos = p.intro.end; p.skipped = true; p.skipAt = 0; checkSegments(); return; } // Skip Intro
+  if (k === 'Back') { // with the controls up: closes the menu, then chapters, then the controls; the next Back leaves
+    if (!p.shown) return closePlayer();
+    if (p.menu && p.menu.col) return backInMenu();
+    if (p.menu) return closeMenu(true);
+    if (p.snap) { p.snap = false; return renderProgress(); }
+    return hideControls(true);
+  }
+  if (!p.shown) {
+    if (k === 'Left' || k === 'Right') return showControls('bar');
+    if (k === 'OK') { p.playing = !p.playing; return showControls('play'); }
+    if (k === 'Up' || k === 'Down') return showControls('play');
+    return;
+  }
+  showControls(null); // any key keeps them up a while longer
+  if (p.menu && p.menu.col) return menuKey(k);
+  if (p.focus === 'bar') return barKey(k, o);
+  const id = p.btns[p.bi];
+  if (k === 'Left' || k === 'Right') {
+    const to = clamp(p.bi + (k === 'Left' ? -1 : 1), 0, p.btns.length - 1);
+    if (to !== p.bi) { p.bi = to; landed(); }
+  } else if (k === 'Up') { if (id === 'audio') return enterMenu(); if (p.menu) p.menu = null; p.info = false; p.focus = 'bar'; }
+  else if (k === 'OK') {
+    if (id === 'play') return togglePlay();
+    if (id === 'audio') return enterMenu();
+    if (id === 'next') return playNext();
+    if (id === 'stream') return changeStream();
+    return; // Info: OK does nothing, the pop-up shows while it has the remote
+  }
+  renderControls();
+}
+function barKey(k, o) {
+  const p = PL, cur = p.scrubTo >= 0 ? p.scrubTo : p.pos;
+  if (p.snap) { // chapters: Left / Right jump between them, OK or Down leaves
+    if (k === 'Right' || k === 'Left') {
+      const c = k === 'Right' ? p.chapters.find(c => c.t > cur + 500) : [...p.chapters].reverse().find(c => c.t < cur - 3000);
+      if (c) { p.scrubTo = c.t; clearTimeout(p.seekT); p.seekT = setTimeout(() => commitSeek(p.scrubTo), SEEK_SETTLE); }
+    } else if (k === 'OK') { if (p.scrubTo >= 0) commitSeek(p.scrubTo); p.snap = false; }
+    else if (k === 'Down') p.snap = false;
+    return renderProgress();
+  }
+  if (k === 'Left' || k === 'Right') { // a held key speeds up: 10 s, then 30 s after ten repeats, then a minute after thirty
+    p.rep = o.rep ? p.rep + 1 : 0;
+    return scrub((k === 'Left' ? -1 : 1) * (p.rep < 10 ? SKIP : p.rep < 30 ? 30000 : 60000));
+  }
+  if (k === 'Up') { if (p.chapters.length > 1) { p.snap = true; renderProgress(); } return; }
+  if (k === 'Down') { if (p.scrubTo >= 0) { clearTimeout(p.seekT); p.scrubTo = -1; } p.focus = 'btn'; p.bi = p.btns.indexOf('play'); landed(); return renderControls(); }
+  if (k === 'OK') return togglePlay();
+}
+/* Change Stream: the source list over the paused picture; Back comes back to it at once, a pick plays from the same second */
+function changeStream() {
+  const p = PL, was = p.playing;
+  p.playing = false; renderControls();
+  choose({ title: 'Sources', message: `${p.f.t}${p.ep ? `  ·  S${p.ep.s} E${p.ep.e}` : ''}`, items: SOURCES.map(srcLine), checked: p.src, w: 1100,
+    back: () => { if (PL) { PL.playing = was; showControls(null); } },
+    pick: i => { if (!PL) return; if (i === PL.src) { PL.playing = was; return showControls(null); } reload(i); } });
+}
+function playerClick(g, a, b) {
+  const p = PL;
+  if (g === 'pl' && a === 'wake') { if (p.phase !== 'start') { if (p.shown) hideControls(true); else showControls('play'); } return; }
+  if (p.phase === 'start') return;
+  if (g === 'pl' && a === 'drain') return press('OK');
+  if (g === 'pl' && a === 'btn') { if (!p.shown) showControls(null); p.focus = 'btn'; p.menu = p.btns[+b] === 'audio' ? p.menu : null; p.bi = +b; landed(); renderControls(); return press('OK'); }
+  if (g === 'pm') {
+    if (!p.menu) return;
+    if (a === 'look') { focusCol('look', +b); stepLook(lookRows()[+b][1]); return renderControls(); }
+    p.menu.col = a; p.menu.i = +b; return menuKey('OK');
+  }
+}

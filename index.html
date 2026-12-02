@@ -114,19 +114,6 @@ img.broken { visibility: hidden; }
 .poster .pt { font-size: 20px; }
 .noresults { position: absolute; left: 72px; top: 40px; font-size: 28px; color: var(--grey); }
 
-/* Sort menu, in the picture's place (unchanged in 1.4-chadflix.7) */
-.panel { left: 966px; top: 32px; width: 882px; height: 496px; background: #000; border: 2px solid var(--edge); border-radius: 13px; overflow: hidden; }
-.pback { position: absolute; left: 22px; top: 18px; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text); box-shadow: inset 0 0 0 2px var(--edge); }
-.pback.focus { background: #fff; color: #000; box-shadow: none; }
-.ptitle { position: absolute; left: 100px; right: 100px; top: 18px; height: 56px; line-height: 56px; text-align: center; font-size: 26px; font-weight: 600; color: #fff; }
-.choices { position: absolute; left: 0; right: 0; top: 90px; bottom: 0; overflow: hidden; }
-.tile { position: absolute; height: 48px; border-radius: 10px; background: var(--seg); display: flex; align-items: center; gap: 12px; padding: 0 18px; font-size: 23px; color: var(--text); white-space: nowrap; overflow: hidden; }
-.tile .tk { width: 22px; height: 22px; flex: none; color: transparent; }
-.tile.set { color: var(--tungsten); font-weight: 600; }
-.tile.set .tk { color: var(--tungsten); }
-.tile.focus { background: #fff; color: #000; }
-.tile.focus .tk { color: #000; }
-.tile.focus:not(.set) .tk { color: transparent; }
 
 /* Filters pop-up (1.4-chadflix.7): centred 700 dp slate over an 80% black Search page */
 .fp { position: absolute; left: 260px; top: 50%; width: 1400px; transform: translateY(-50%); background: #1A1A1A; border: 3px solid var(--raised); border-radius: 36px; padding: 48px 56px 44px; }
@@ -235,6 +222,7 @@ img.broken { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { #tv *, .wash { transition: none !important; } }
 .instant #tv *, .instant .wash { transition: none !important; }
 </style>
+<link rel="stylesheet" href="v3.css">
 </head>
 <body>
 <div id="stage"><div id="tv">
@@ -244,6 +232,9 @@ img.broken { visibility: hidden; }
   <div id="dim" data-go="dim"></div>
   <div id="pop"></div>
   <div id="details" class="screen hidden"></div>
+  <div id="player" class="screen hidden"></div>
+  <div id="settings" class="screen hidden"></div>
+  <div id="menu"></div>
   <div id="toast"></div>
 </div></div>
 <div id="bar">
@@ -254,6 +245,8 @@ img.broken { visibility: hidden; }
 </div>
 <div id="credit"><span>Titles, art and cast from <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.</span></div>
 <script src="data.js"></script>
+<script src="trailers.js"></script>
+<script src="trailer.js"></script>
 <script>
 'use strict';
 /* ===== Catalogue: a fixed set of real titles from TMDb (data.js: text and image paths only) ===== */
@@ -270,10 +263,21 @@ const byPop = (a, b) => b.pop - a.pop;
 const FILMS = DATA.films.slice().sort(byPop), SHOWS = DATA.shows.slice().sort(byPop);
 const pick = (arr, idx) => idx.map(i => arr[i % arr.length]);
 // List names and owners are made up; the films in them are real.
-const LISTS = {
-  'Popular On Letterboxd': [['Popular This Week', [2,9,22,6,15,0,25,33,11,4,18,31,7,20,12,29,1,24,35,13]], ['Top 250', [10,28,1,35,23,13,31,19,7,0,24,11,32,2,27,20,3,14]]],
-  'Your Lists': [['Sunday Comfort', [14,4,26,28,18,33,0,24,5,29,34]], ['Rainy Night Thrillers', [15,12,17,31,21,32,2,11,16,9,13,25]]],
-  'Lists You Like': [['Best Of The Decade', [6,22,1,9,3,19,10,7,30,2,23,24,0,8,20]], ['Hidden Gems', [30,8,35,13,26,19,11,27,23]]]
+// Five made-up lists: made-up names and authors (the profile's own, then other people's); the titles are data.js's.
+const byGenre = (src, gs) => src.filter(f => gs.some(g => f.g.includes(g)));
+const uniq = a => a.filter((f, i) => a.indexOf(f) === i);
+const USER_LISTS = [
+  { name: 'Weekend Watchlist', by: null, films: uniq([FILMS[3], SHOWS[1], FILMS[8], SHOWS[4], FILMS[12], FILMS[17], SHOWS[7], FILMS[21], FILMS[26], SHOWS[10], FILMS[30], FILMS[34]]) },
+  { name: 'Rainy Night Thrillers', by: null, films: uniq([...byGenre(FILMS, ['Thriller']).slice(0, 7), ...byGenre(SHOWS, ['Crime', 'Mystery']).slice(0, 3)]) },
+  { name: 'Feel-Good Favorites', by: 'Rosa V.', films: uniq([...byGenre(FILMS, ['Comedy', 'Romance']).filter(f => !f.g.includes('Animation')).slice(0, 8), ...byGenre(SHOWS, ['Comedy']).slice(0, 4)]) },
+  { name: 'Mind-Benders', by: 'Marcus T.', films: uniq([...byGenre(FILMS, ['Science Fiction', 'Mystery']).slice(0, 9), ...byGenre(SHOWS, ['Sci-Fi & Fantasy']).slice(0, 3)]) },
+  { name: 'Animated Afternoons', by: 'Ines K.', films: uniq([...byGenre(FILMS, ['Animation', 'Family']), ...byGenre(SHOWS, ['Animation', 'Kids'])]).slice(0, 13) },
+];
+const LISTS = { // in the app's group order: Yours, Lists, Popular On Letterboxd (Friends comes first: friends.js)
+  'Your Lists': USER_LISTS.filter(l => !l.by),
+  'Lists You Like': USER_LISTS.filter(l => l.by),
+  'Popular On Letterboxd': [['Popular This Week', [2,9,22,6,15,0,25,33,11,4,18,31,7,20,12,29,1,24,35,13]], ['Top 250', [10,28,1,35,23,13,31,19,7,0,24,11,32,2,27,20,3,14]]]
+    .map(([name, ids]) => ({ name, by: null, films: pick(FILMS, ids) }))
 };
 
 /* ===== Small helpers ===== */
@@ -287,8 +291,10 @@ const chevDown = (s = 16) => stroke(s, 'M5,9l7,7 7,-7', 2.6);
 const tick = (s = 22) => stroke(s, 'M4.5,12.5l5,5 10,-11');
 const CROSS = stroke(24, 'M6,6L18,18M18,6L6,18', 2.6);
 const MIC = svg(30, 30, '0 0 24 24', '<rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5,11a6.5,6.5 0 0 0 13,0M12,17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>');
-// TMDb's user score, labelled as TMDB (not IMDb: IMDb, Rotten Tomatoes and Letterboxd numbers aren't in TMDb, so they're left out)
-const TMDB = `<svg width="66" height="26" viewBox="0 0 66 26"><rect width="66" height="26" rx="5" fill="#fff"/><text x="33" y="19" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="15.5" font-weight="800" letter-spacing=".4" fill="#16130F">TMDB</text></svg>`;
+// The IMDb badge and IMDb's own rating (data.js imdb, from IMDb's datasets); f.tomatoes and f.lbx are hooks, null for now
+const IMDB = `<svg width="66" height="26" viewBox="0 0 66 26"><rect width="66" height="26" rx="5" fill="#fff"/><text x="33" y="19" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="800" fill="#16130F">IMDb</text></svg>`;
+const rating = f => f.imdb != null ? f.imdb : 0;
+const ratingHtml = (cls, f) => f.imdb != null ? `<div class="${cls}">${IMDB}<span>${f.imdb.toFixed(1)}</span></div>` : '';
 const SEARCH_ICON = svg(32, 32, '0 0 24 24', '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5,15.5L20.5,20.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>');
 const GEAR_ICON = svg(34, 34, '0 0 24 24', '<path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/>');
 const MENU_ICON = svg(26, 26, '0 0 24 24', '<path d="M4,7H20M4,12H20M4,17H20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>');
@@ -314,6 +320,7 @@ function toast(msg) {
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const yearLabel = f => String(f.y);
+const listCount = films => `${films.length} ${films.every(f => !f.show) ? 'Films' : 'Titles'}`;
 
 /* ===== Home ===== */
 const TOP = [
@@ -328,57 +335,66 @@ function ordered(items, o) {
   if (o === 1) a.sort((p, q) => q.y - p.y);
   else if (o === 2) a.sort((p, q) => big(q) - big(p) || q.pop - p.pop);
   else if (o === 3) a.push(...a.splice(0, 3));
-  else if (o === 4) a.sort((p, q) => q.vote - p.vote);
+  else if (o === 4) a.sort((p, q) => rating(q) - rating(p));
   return a;
 }
 function tabRows(tab) {
+  if (H.feed) return feedRows();
   if (tab === 'movies' || tab === 'shows') {
     const src = tab === 'movies' ? FILMS : SHOWS;
-    const gs = tab === 'movies' ? ['Action', 'Comedy', 'Horror', 'Science Fiction', 'Drama', 'Thriller'] : ['Drama', 'Comedy', 'Crime', 'Sci-Fi & Fantasy'];
-    return gs.map(g => {
+    const gs = homeGenres(tab); // Settings → Customize Home's On column, in its order
+    const cw = cwRow(tab); // Continue Watching: always first (player.js)
+    return [...(cw ? [cw] : []), ...gs.map(g => {
       const key = tab + ':' + g, o = H.showing[key] || 0;
       return { kind: 'media', key, genre: g, showing: o, items: ordered(src.filter(f => f.g.includes(g)), o) };
-    });
+    }).filter(r => r.items.length)];
   }
   if (tab === 'mylists') return [
     { kind: 'media', title: 'Watchlist · Movies', items: pick(FILMS, [3, 16, 7, 27, 34, 21, 5, 30, 14]) },
-    { kind: 'media', title: 'Watchlist · Shows', items: pick(SHOWS, [2, 8, 0, 11, 6, 14]) }
+    { kind: 'media', title: 'Watchlist · Shows', items: pick(SHOWS, [2, 8, 0, 11, 6, 14]) },
+    { kind: 'lists', title: 'Your Lists', items: LISTS['Your Lists'] },
+    { kind: 'lists', title: 'Lists You Like', items: LISTS['Lists You Like'] }
   ];
-  return Object.entries(LISTS).map(([title, ls]) => ({ kind: 'lists', title, items: ls.map(([name, ids]) => ({ name, films: pick(FILMS, ids) })) }));
+  const lists = Object.entries(LISTS).map(([title, ls]) => ({ kind: 'lists', title, items: ls.filter(l => lbxRowOn(l.name)) })).filter(r => r.items.length);
+  return friendsOn() ? [friendsRow(), ...lists] : lists;
 }
 const rowHeight = (r, on) => on ? 813 : 620;
 function buildHome() {
   H.rows = tabRows(H.tab);
   const L = $('#layer');
-  const top = TOP.map((t, i) => {
+  const top = H.feed ? feedBand() : TOP.map((t, i) => {
     let style = '', cls = 'tb';
     if (t.id === 'avatar') cls += ' avatar';
     else if (t.id === 'settings') { cls += ' ico'; style = 'left:1751px'; }
     else if (t.icon) cls += ' ico';
     else cls += ' tab';
-    return `<div class="${cls}" data-i="${i}" data-go="t:${i}" style="${style}">${t.id === 'avatar' ? 'D' : t.icon || t.label}</div>`;
+    return `<div class="${cls}" data-i="${i}" data-go="t:${i}" style="${style}">${t.id === 'avatar' ? esc(initialOf(profileName())) : t.icon || t.label}</div>`;
   }).join('');
   const rows = H.rows.map((r, ri) => {
-    const title = r.kind === 'media' && r.genre ? `${esc(r.genre)}<span class="sw"> · ${SHOWING[r.showing]}</span>` : esc(r.title);
-    const sh = r.kind === 'media' && r.genre ? 1 : 0;
+    const title = r.kind === 'media' && r.genre ? `${esc(r.genre)}<span class="sw"> · ${SHOWING[r.showing]}</span>` : r.heading || esc(r.title);
+    const sh = hasShowing(r) ? 1 : 0;
     let cards = '';
-    if (r.kind === 'media') {
-      if (sh) cards += `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v">${SHOWING[r.showing]}</div><div class="menu">${MENU_ICON}</div></div>`;
-      cards += r.items.map((f, i) => `<div class="card" data-go="c:${ri}:${i + sh}"><div class="clip">${posterArt(f)}<div class="art still">${lazyImg('', IMG('w1280', f.back))}${f.logo ? lazyImg('logo', IMG('w500', f.logo)) : ''}<div class="badge">${TMDB}${f.vote.toFixed(1)}</div></div></div></div>`).join('');
+    if (r.kind !== 'lists') {
+      if (r.tile) cards += r.tile(ri);
+      else if (sh) cards += `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v">${SHOWING[r.showing]}</div><div class="menu">${MENU_ICON}</div></div>`;
+      cards += r.items.map((f, i) => `<div class="card" data-go="c:${ri}:${i + sh}"><div class="clip">${posterArt(f)}<div class="art still">${lazyImg('', IMG('w1280', f.back))}${f.logo ? lazyImg('logo', IMG('w500', f.logo)) : ''}${f.imdb != null ? `<div class="badge">${IMDB}${f.imdb.toFixed(1)}</div>` : ''}</div>${f.act ? friendBadge(f.act) : ''}${r.cw ? cwBar(f) : ''}</div></div>`).join('');
     } else {
       cards += r.items.map((l, i) => `<div class="lcard" data-go="c:${ri}:${i}"><div class="mos">${l.films.slice(0, 4).map(f => `<div>${posterArt(f)}</div>`).join('')}</div><div class="name">${esc(l.name)}</div></div>`).join('');
     }
     return `<div class="row" data-r="${ri}"><div class="rtitle">${title}</div><div class="track">${cards}</div><div class="info"><div class="meta"></div><div class="plot"></div></div></div>`;
   }).join('');
-  L.innerHTML = `<div id="topbar">${top}</div>${rows}`;
+  L.innerHTML = `<div id="topbar"${H.feed ? ' class="band"' : ''}>${top}</div>${rows}${H.feed && !H.rows.length ? feedEmpty() : ''}`;
   // Centre the middle of the top bar like the TV (search + tabs as one group).
-  const mids = [...L.querySelectorAll('#topbar .tb')].slice(1, 6);
-  let w = mids.reduce((s, el) => s + el.offsetWidth, 0) + 24 * (mids.length - 1), x = 960 - w / 2 + 20;
-  mids.forEach(el => { el.style.left = x + 'px'; x += el.offsetWidth + 24; });
-  H.row = clamp(H.row, 0, H.rows.length - 1);
+  if (!H.feed) {
+    const mids = [...L.querySelectorAll('#topbar .tb')].slice(1, 6);
+    let w = mids.reduce((s, el) => s + el.offsetWidth, 0) + 24 * (mids.length - 1), x = 960 - w / 2 + 20;
+    mids.forEach(el => { el.style.left = x + 'px'; x += el.offsetWidth + 24; });
+  }
+  H.row = clamp(H.row, 0, Math.max(0, H.rows.length - 1));
+  if (!H.rows.length) H.zone = 'top';
   updateHome();
 }
-const hasShowing = r => r.kind === 'media' && !!r.genre;
+const hasShowing = r => (r.kind === 'media' && !!r.genre) || !!r.tile; // a lead card: Showing, or Friends' All Activity
 function colOf(ri) {
   const r = H.rows[ri], n = r.items.length + (hasShowing(r) ? 1 : 0);
   const k = H.tab + ':' + ri;
@@ -388,11 +404,13 @@ function colOf(ri) {
 function updateHome() {
   const L = $('#layer');
   const bar = $('#topbar');
-  bar.classList.toggle('away', H.zone === 'top' && TOP[H.top].id !== H.tab);
-  bar.querySelectorAll('.tb').forEach((el, i) => {
-    el.classList.toggle('open', TOP[i].id === H.tab);
-    el.classList.toggle('focus', H.zone === 'top' && i === H.top);
-  });
+  if (H.feed) styleBand(); else {
+    bar.classList.toggle('away', H.zone === 'top' && TOP[H.top].id !== H.tab);
+    bar.querySelectorAll('.tb').forEach((el, i) => {
+      el.classList.toggle('open', TOP[i].id === H.tab);
+      el.classList.toggle('focus', H.zone === 'top' && i === H.top);
+    });
+  }
   let y = 140, rowTops = [];
   H.rows.forEach((r, ri) => { rowTops.push(y); y += rowHeight(r, ri === H.row); });
   const scroll = H.zone === 'top' ? 0 : rowTops[H.row] - 140;
@@ -417,18 +435,24 @@ function updateHome() {
     info.classList.toggle('show', !!item);
     info.style.left = (66 + 320 * (col - lead)) + 'px';
     if (on && item) {
-      if (r.kind === 'media') {
+      if (item.act) friendInfo(info, item);
+      else if (r.cw) cwInfo(info, item);
+      else if (r.kind !== 'lists') {
         info.querySelector('.meta').textContent = [item.g[0], yearLabel(item), item.rt].filter(Boolean).join('  •  ');
         info.querySelector('.plot').textContent = item.plot;
       } else {
-        info.querySelector('.meta').textContent = `${item.name}  •  ${item.films.length} Films`;
+        info.querySelector('.meta').textContent = [item.name, listCount(item.films), item.by && `by ${item.by}`].filter(Boolean).join('  •  ');
         info.querySelector('.plot').textContent = item.films.slice(0, 4).map(f => f.t).join(', ') + ' and more';
       }
-      setWash(r.kind === 'media' ? item : item.films[0]);
+      setWash(r.kind !== 'lists' ? item : item.films[0]);
     }
   });
+  // Trailer previews: the focused wide card plays after a rest (trailer.js)
+  const fr = H.zone === 'rows' && H.rows[H.row], fi = fr && fr.kind !== 'lists' && fr.items[colOf(H.row) - (hasShowing(fr) ? 1 : 0)];
+  Trailer.onFocus(fi ? L.querySelector('.row.on .card.wide.focus') : null, fi && fi.id);
 }
 function homeKey(k) {
+  if (H.feed && H.zone === 'top') return feedBandKey(k);
   if (H.zone === 'top') {
     if (k === 'Left') H.top = Math.max(0, H.top - 1);
     else if (k === 'Right') H.top = Math.min(TOP.length - 1, H.top + 1);
@@ -437,8 +461,8 @@ function homeKey(k) {
     else if (k === 'OK') {
       const id = TOP[H.top].id;
       if (id === 'search') return openExplore({ mode: 'search' });
-      if (id === 'avatar') return toast('Profiles aren’t in this demo.');
-      if (id === 'settings') return toast('Settings aren’t in this demo.');
+      if (id === 'avatar') return openProfiles();
+      if (id === 'settings') return openSettings();
       if (id !== H.tab) { H.tab = id; H.row = 0; buildHome(); }
       H.zone = 'rows';
     } else return;
@@ -447,16 +471,19 @@ function homeKey(k) {
   const r = H.rows[H.row], k2 = H.tab + ':' + H.row, n = r.items.length + (hasShowing(r) ? 1 : 0);
   if (k === 'Left') H.cols[k2] = Math.max(0, colOf(H.row) - 1);
   else if (k === 'Right') H.cols[k2] = Math.min(n - 1, colOf(H.row) + 1);
-  else if (k === 'Up') { if (H.row === 0) { H.zone = 'top'; H.top = TOP.findIndex(t => t.id === H.tab); } else H.row--; }
+  else if (k === 'Up') { if (H.row === 0) { if (H.feed) return pillAbove(); H.zone = 'top'; H.top = TOP.findIndex(t => t.id === H.tab); } else H.row--; }
   else if (k === 'Down') H.row = Math.min(H.rows.length - 1, H.row + 1);
   else if (k === 'Back') {
     if (colOf(H.row) > (hasShowing(r) ? 1 : 0)) H.cols[k2] = hasShowing(r) ? 1 : 0;
     else if (H.row > 0) H.row = 0;
+    else if (H.feed) return closeFeed();
     else { H.zone = 'top'; H.top = TOP.findIndex(t => t.id === H.tab); }
   } else if (k === 'OK') {
     const col = colOf(H.row);
+    if (r.tile && col === 0) return openFeed();
     if (hasShowing(r) && col === 0) return openShowing(r);
     if (r.kind === 'lists') { const l = r.items[col]; return openExplore({ mode: 'list', name: l.name, films: l.films }); }
+    if (r.cw) return playTitle(r.items[col], false); // Continue Watching: straight back into the player, where it was left
     return openDetails(r.items[col - (hasShowing(r) ? 1 : 0)]);
   } else return;
   updateHome();
@@ -485,14 +512,22 @@ function popKey(k) {
 
 /* ===== Explore: Search and a Letterboxd list ===== */
 let X = null;
-const SORT_SEARCH = ['Popular', 'Top Rated', 'Newest', 'Oldest', 'Name'];
-const SORT_LIST = ['List Order', 'Rating', 'Newest', 'Oldest', 'Name'];
+// Search's sorts (ExploreCatalogue.sortOptions: Blockbusters for films only); a list's are List Order, then the add-on's own
+// (Stremboxd.sorts), title-cased. The orders are simulated from data.js's fields.
+const sortsFor = () => X.mode === 'list' ? SORT_LIST : X.q.movie ? SORT_SEARCH : SORT_SEARCH.filter(s => s !== 'Blockbusters');
+const SORT_SEARCH = ['Popular', 'Top Rated', 'Newest', 'Oldest', 'Most Watched', 'Blockbusters'];
+const SORT_LIST = ['List Order', 'Recently Added', 'Oldest Added', 'Film Name', 'Release Date (Newest)', 'Release Date (Oldest)', 'Average Rating (High)',
+  'Average Rating (Low)', 'Popularity', 'Popularity (Week)', 'Popularity (Month)', 'Shortest', 'Longest', 'Shuffle'];
 function sortItems(a, s) {
   a = a.slice();
-  if (s === 'Top Rated' || s === 'Rating') a.sort((p, q) => q.vote - p.vote);
-  else if (s === 'Newest') a.sort((p, q) => q.y - p.y);
-  else if (s === 'Oldest') a.sort((p, q) => p.y - q.y);
-  else if (s === 'Name') a.sort((p, q) => p.t.localeCompare(q.t));
+  const by = { 'Top Rated': (p, q) => rating(q) - rating(p), 'Average Rating (High)': (p, q) => rating(q) - rating(p), 'Average Rating (Low)': (p, q) => rating(p) - rating(q),
+    'Newest': (p, q) => q.y - p.y, 'Release Date (Newest)': (p, q) => q.y - p.y, 'Oldest': (p, q) => p.y - q.y, 'Release Date (Oldest)': (p, q) => p.y - q.y,
+    'Film Name': (p, q) => p.t.localeCompare(q.t), 'Popularity': byPop, 'Shortest': (p, q) => (p.mins || 999) - (q.mins || 999), 'Longest': (p, q) => q.mins - p.mins,
+    'Most Watched': (p, q) => q.pop * rating(q) - p.pop * rating(p), 'Blockbusters': (p, q) => big(q) - big(p) || q.pop - p.pop,
+    'Popularity (Week)': (p, q) => q.pop * (1 + q.y / 4000) - p.pop * (1 + p.y / 4000), 'Popularity (Month)': (p, q) => q.pop * (1 + rating(q) / 40) - p.pop * (1 + rating(p) / 40),
+    'Shuffle': (p, q) => (p.tmdb * 7919 % 101) - (q.tmdb * 7919 % 101) }[s];
+  if (by) a.sort(by);
+  else if (s === 'Recently Added') a.reverse();
   return a;
 }
 const inDecade = (y, d) => y >= +d.slice(0, 4) && y <= +d.slice(5, 9);
@@ -507,7 +542,7 @@ function results() {
 }
 const filterCount = () => X.mode === 'search' ? (X.q.genres.length ? 1 : 0) + (X.q.year ? 1 : 0) + (X.q.studio ? 1 : 0) + (X.q.lang ? 1 : 0) : 0;
 function openExplore(o) {
-  X = Object.assign({ focus: 'grid', idx: 0, panel: null, sort: o.mode === 'list' ? 'List Order' : 'Popular', q: { movie: true, genres: [], any: false, year: null, studio: null, lang: null } }, o);
+  X = Object.assign({ focus: o.mode === 'search' ? 'bar' : 'grid', bi: BAR_VOICE, idx: 0, panel: null, sort: o.mode === 'list' ? 'List Order' : 'Popular', q: { movie: true, genres: [], any: false, year: null, studio: null, lang: null } }, o);
   $('#home').classList.add('hidden'); $('#explore').classList.remove('hidden');
   X.items = results();
   renderExplore(true);
@@ -526,15 +561,16 @@ function renderGrid() {
 function renderExplore(full) {
   const E = $('#explore');
   if (full) {
-    E.innerHTML = `<div id="hero"></div><div id="ctrl"></div><div id="pic"></div><div id="gridclip"><div id="grid"></div></div>`;
+    E.innerHTML = `<div id="xpage"><div id="hero"></div><div id="ctrl"></div><div id="pic"></div><div id="gridclip"><div id="grid"></div></div></div>${X.mode === 'search' ? searchBarHtml() : ''}`;
     renderGrid();
   }
+  if (X.mode === 'search') styleSearchBar(full); // pill.js: the capsule, the pill and the page under the bar
   const f = X.items[X.idx] || (X.mode === 'list' ? X.films[0] : null);
   // Hero: the focused title (kept while the remote is on the buttons or the menu)
   if (f && (X.focus === 'grid' || full || !X.heroId)) {
     X.heroId = f.id;
     $('#hero').innerHTML = `<div class="a band">${esc(f.t)}</div>
-      <div class="a facts"><span>${[yearLabel(f), f.rt].filter(Boolean).join('  ·  ')}</span><span class="g">${esc(f.g.slice(0, 2).join('  ·  '))}</span><div class="score">${TMDB}<span>${f.vote.toFixed(1)}</span></div></div>
+      <div class="a facts"><span>${[yearLabel(f), f.rt].filter(Boolean).join('  ·  ')}</span><span class="g">${esc(f.g.slice(0, 2).join('  ·  '))}</span>${ratingHtml('score', f)}</div>
       <div class="a xplot">${esc(f.plot)}</div>` +
       f.cast.map((c, i) => { const [a, ...b] = c.n.split(' '); return `<div class="a face" style="left:${72 + i * 112}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + i * 112}px"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div>`; }).join('');
     $('#pic').innerHTML = `<div class="a picture"><div class="art"><img src="${IMG('w1280', f.back)}" alt=""></div></div>`;
@@ -547,45 +583,21 @@ function renderExplore(full) {
   if (X.mode === 'search') {
     const cls = X.focus === 'filters' && !X.panel ? 'focus' : n ? 'chosen' : '';
     ctrl += `<div class="a btn ${cls}" data-go="b:filters" style="top:392px">${n ? `<span class="k">Filters</span><span class="dot">·</span><span class="v">${n}</span>` : `<span class="v">Filters</span>`}${chevEnd()}</div>`;
-  } else ctrl += `<div class="a count">${X.films.length} Films</div>`;
+  } else ctrl += `<div class="a count">${listCount(X.films)}</div>`;
   ctrl += `<div class="a btn ${X.focus === 'sort' && !X.panel ? 'focus' : ''}" data-go="b:sort" style="top:468px"><span class="k">Sort</span><span class="v">${X.sort}</span>${chevDown()}</div>`;
   $('#ctrl').innerHTML = ctrl;
   // Grid focus + scroll (the hero stays put)
   const r = Math.floor(X.idx / 9);
   $('#grid').style.transform = `translateY(${-r * 290}px)`;
   $('#grid').querySelectorAll('.poster').forEach((p, i) => p.classList.toggle('focus', X.focus === 'grid' && !fp && i === X.idx));
-  renderSort();
   renderPop();
 }
 
-/* Sort menu, in the picture's place */
-function renderSort() {
-  const P = X.panel && X.panel.kind === 'sort' ? X.panel : null;
-  $('#pic').classList.toggle('hidden', !!P);
-  let el = $('#panel');
-  if (!P) { if (el) el.remove(); return; }
-  if (!el) { el = document.createElement('div'); el.id = 'panel'; el.className = 'a panel'; $('#explore').appendChild(el); }
-  const list = X.mode === 'list' ? SORT_LIST : SORT_SEARCH;
-  el.innerHTML = `<div class="pback ${P.z === 'back' ? 'focus' : ''}" data-go="sb">${chevBack()}</div><div class="ptitle">Sort</div>
-    <div class="choices">${list.map((v, i) =>
-      `<div class="tile ${v === X.sort ? 'set' : ''} ${P.z === 'choices' && P.i === i ? 'focus' : ''}" data-go="o:${i}" style="left:${24 + (i % 2) * 423}px;top:${Math.floor(i / 2) * 60}px;width:411px"><span class="tk">${tick()}</span>${esc(v)}</div>`).join('')}</div>`;
-}
-function sortKey(k) {
-  const P = X.panel, list = X.mode === 'list' ? SORT_LIST : SORT_SEARCH, n = list.length;
-  const close = () => { X.panel = null; X.focus = 'sort'; };
-  if (P.z === 'back') {
-    if (k === 'Down') { P.z = 'choices'; P.i = 0; }
-    else if (k === 'OK' || k === 'Back') close();
-  } else {
-    const c = P.i % 2;
-    if (k === 'Left' && c > 0) P.i--;
-    else if (k === 'Right' && c < 1 && P.i + 1 < n) P.i++;
-    else if (k === 'Up') { if (P.i < 2) P.z = 'back'; else P.i -= 2; }
-    else if (k === 'Down') { if (P.i + 2 < n) P.i += 2; }
-    else if (k === 'OK') { X.sort = list[P.i]; close(); X.idx = 0; renderGrid(); }
-    else if (k === 'Back') close();
-  }
-  renderExplore(false);
+/* Sort: the app's pick list beside the pill (ExploreScreen.chooseSort), centred top to bottom; a pick reloads, the remote on poster 1 */
+function openSort() {
+  const list = sortsFor();
+  choose({ title: 'Sort', items: list, checked: Math.max(0, list.indexOf(X.sort)), w: 440, x: 644 + 280 + 12, y: null,
+    pick: i => { if (list[i] !== X.sort) { X.sort = list[i]; X.idx = 0; renderGrid(); X.focus = 'grid'; } renderExplore(false); } });
 }
 
 /* Filters pop-up (fd/README.md D-pad map) */
@@ -668,8 +680,9 @@ function filtersKey(k) {
   renderExplore(false);
 }
 function exploreKey(k) {
-  if (X.panel) return X.panel.kind === 'sort' ? sortKey(k) : filtersKey(k);
+  if (X.panel) return filtersKey(k);
   const n = X.items.length, search = X.mode === 'search';
+  if (X.focus === 'bar') return searchBarKey(k);
   if (X.focus === 'grid') {
     const c = X.idx % 9;
     if (k === 'Left' && c > 0) X.idx--;
@@ -681,11 +694,12 @@ function exploreKey(k) {
     else return;
   } else {
     if (k === 'Up' && X.focus === 'sort' && search) X.focus = 'filters';
+    else if (k === 'Up' && X.focus === 'filters') X.focus = 'bar', X.bi = BAR_VOICE; // Up from Filters: Voice, the bar coming back
     else if (k === 'Down') { if (X.focus === 'filters') X.focus = 'sort'; else if (n) X.focus = 'grid'; }
     else if (k === 'Back') return closeExplore();
     else if (k === 'OK') {
       if (X.focus === 'filters') X.panel = { kind: 'filters', page: null, f: 'genre' };
-      else X.panel = { kind: 'sort', z: 'choices', i: (X.mode === 'list' ? SORT_LIST : SORT_SEARCH).indexOf(X.sort) };
+      else return openSort();
     } else return;
   }
   renderExplore(false);
@@ -699,18 +713,20 @@ function endsAt(mins) {
 }
 function openDetails(f) {
   if (!f) return;
-  DT = { f, zone: 'acts', i: 0, acts: f.show ? ['Play', 'More Episodes', 'Trailer'] : ['Play', 'Trailer', 'More Like This'] };
+  const resumeAt = resumeOf(f); // player.js: where this title was left, 0 for none
+  DT = { f, zone: 'acts', i: 0, acts: [playLabel(f), ...(f.show ? ['More Episodes', 'Trailer'] : ['Trailer', 'More Like This'])],
+    icons: [...(resumeAt ? ['over'] : []), 'rate', 'list'] }; // Start Over only for a title part-watched (DetailsActivity)
   const el = $('#details');
   const facts = [String(f.y), f.g[0], f.rt].filter(Boolean).join('  ·  ');
   el.innerHTML = `<img class="bg" src="${IMG('w1280', f.back)}" alt=""><div class="scrim"></div>
-    <div class="a dcol"><div class="dends">${f.mins ? `Ends at ${endsAt(f.mins)}` : ''}</div>
+    <div class="a dcol"><div class="dends">${f.mins && !f.show ? `Ends at ${endsAt(f.mins - resumeAt / 60000)}` : ''}</div>
     <div class="dtitle${f.logo ? '' : ' text'}"><div class="ttl">${esc(f.t)}</div>${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}" onerror="this.parentNode.classList.add('text')">` : ''}</div>
     <div class="dmeta">${f.cert ? `<span class="cert">${esc(f.cert)}</span>` : ''}<span>${esc(facts)}</span></div>
-    ${f.vote ? `<div class="dscore">${TMDB}<span>${f.vote.toFixed(1)}</span></div>` : ''}
+    ${ratingHtml('dscore', f)}
     <div class="dplot">${esc(f.plot)}</div>
     <div class="dcast">${f.cast.map((c, i) => { const [a, ...b] = c.n.split(' ');
       return `<div class="dperson" data-go="d:cast:${i}"><div class="ph"><div>${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div></div><div class="nm"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div></div>`; }).join('')}</div>
-    <div class="dicons"><div class="dicon" data-go="d:icons:0" title="Rate">${THUMB}</div><div class="dicon" data-go="d:icons:1" title="Watchlist">${BOOKMARK}</div></div>
+    <div class="dicons">${DT.icons.map((n, i) => `<div class="dicon${n === 'over' ? ' over' : ''}" data-go="d:icons:${i}" title="${{ over: 'Start Over', rate: 'Rate', list: 'Watchlist' }[n]}">${{ over: '↺', rate: THUMB, list: BOOKMARK }[n]}</div>`).join('')}</div>
     <div class="dacts">${DT.acts.map((t, i) => `<div class="dact" data-go="d:acts:${i}">${t}</div>`).join('')}</div></div>`;
   // No flash of the text title while the logo loads; a slow logo shows the text after 1.5 s (as the app does).
   const box = el.querySelector('.dtitle'), logo = box.querySelector('img');
@@ -733,15 +749,16 @@ function detailsKey(k) {
   if (k === 'Back') return closeDetails();
   if (k === 'OK') {
     if (z === 'cast') return toast(`${f.cast[DT.i].n}’s films aren’t in this demo.`);
-    if (z === 'icons') return toast(DT.i ? 'Watchlists aren’t in this demo.' : 'Rating isn’t in this demo.');
+    if (z === 'icons') { const n = DT.icons[DT.i]; return n === 'over' ? playTitle(f, true) : toast(n === 'list' ? 'Watchlists aren’t in this demo.' : 'Rating isn’t in this demo.'); }
     const a = DT.acts[DT.i];
-    return toast(a === 'Play' ? 'Nothing streams in this demo: on the TV, Play finds a source and plays.' : a === 'Trailer' ? 'Trailers aren’t in this demo.' : `${a} isn’t in this demo.`);
+    if (DT.i === 0) return playTitle(f, false); // Play or Resume (player.js)
+    return toast(a === 'Trailer' ? 'Trailers aren’t in this demo.' : `${a} isn’t in this demo.`);
   }
   if (z === 'acts') {
     if (k === 'Down') DT.i = Math.min(DT.acts.length - 1, DT.i + 1);
     else if (k === 'Up') { if (DT.i > 0) DT.i--; else { DT.zone = 'icons'; DT.i = 0; } }
   } else if (z === 'icons') {
-    if (k === 'Left') DT.i = 0; else if (k === 'Right') DT.i = 1;
+    if (k === 'Left') DT.i = Math.max(0, DT.i - 1); else if (k === 'Right') DT.i = Math.min(DT.icons.length - 1, DT.i + 1);
     else if (k === 'Down') { DT.zone = 'acts'; DT.i = 0; }
     else if (k === 'Up' && f.cast.length) { DT.zone = 'cast'; DT.i = 0; }
   } else {
@@ -753,9 +770,14 @@ function detailsKey(k) {
 }
 
 /* ===== Input: TV remote = arrows, Enter (OK), Backspace/Escape (Back); clicks and taps too ===== */
-const KEYS = { ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'OK', NumpadEnter: 'OK', ' ': 'OK', Backspace: 'Back', Escape: 'Back', BrowserBack: 'Back' };
-const KEYCODES = { 461: 'Back', 4: 'Back', 23: 'OK' }; // webOS/Android TV browsers
-function press(k) {
+const KEYS = { ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'OK', NumpadEnter: 'OK', ' ': 'OK', Backspace: 'Back', Escape: 'Back', BrowserBack: 'Back',
+  MediaPlayPause: 'PlayPause', MediaFastForward: 'FF', MediaRewind: 'RW' };
+const KEYCODES = { 461: 'Back', 4: 'Back', 23: 'OK', 85: 'PlayPause', 90: 'FF', 89: 'RW' }; // webOS/Android TV browsers
+// o.rep: a held key's repeat (the player's held seek, Customize Home's hold OK); o.kb: from the keyboard (its release follows)
+function press(k, o = {}) {
+  if (CH) return chooseKey(k, o);
+  if (SET) return settingsKey(k, o);
+  if (PL) return playerKey(k, o);
   if (DT) return detailsKey(k);
   if (POP) return popKey(k);
   if (X) return exploreKey(k);
@@ -764,14 +786,18 @@ function press(k) {
 document.addEventListener('keydown', e => {
   const k = KEYS[e.key] || KEYCODES[e.keyCode];
   if (!k || e.altKey || e.ctrlKey || e.metaKey) return;
-  e.preventDefault(); press(k);
+  e.preventDefault(); press(k, { rep: e.repeat, kb: true });
 });
+document.addEventListener('keyup', e => { if ((KEYS[e.key] || KEYCODES[e.keyCode]) === 'OK' && SET && !CH) settingsKey('OKup', { kb: true }); });
 document.querySelectorAll('#bar button').forEach(b => b.addEventListener('click', () => press(KEYS[b.dataset.k])));
 // A click moves the focus to what was clicked, then presses OK (the TV's own order).
 $('#tv').addEventListener('click', e => {
   const el = e.target.closest('[data-go]'); if (!el) return;
   const [g, a, b] = el.dataset.go.split(':'), P = X && X.panel;
-  if (g === 'dim' || g === 'fb' || g === 'sb') return press('Back');
+  if (CH) return chooseClick(g, a);
+  if (SET) return settingsClick(g, a, b);
+  if (PL) return playerClick(g, a, b);
+  if (g === 'dim' || g === 'fb') return press('Back');
   if (DT) { if (g === 'd') { DT.zone = a; DT.i = +b; updateDetails(); press('OK'); } return; }
   if (POP) { if (g === 's') { POP.i = +a; press('OK'); } return; }
   if (X) {
@@ -779,13 +805,13 @@ $('#tv').addEventListener('click', e => {
       if (g === 'f' && !P.page) P.f = a;
       else if ((g === 'o' || g === 'm') && P.page) { P.z = g === 'o' ? 'choices' : 'match'; P.i = +a; }
       else return;
-    } else if (P) { if (g !== 'o') return; P.z = 'choices'; P.i = +a; }
-    else if (g === 'g') { X.focus = 'grid'; X.idx = +a; }
+    } else if (g === 'g') { X.focus = 'grid'; X.idx = +a; }
     else if (g === 'b') X.focus = a;
+    else if (g === 'xb') { X.focus = 'bar'; X.bi = +a; }
     else return;
     renderExplore(false); return press('OK');
   }
-  if (g === 't') { H.zone = 'top'; H.top = +a; }
+  if (g === 't') { H.zone = 'top'; H.top = +a; } // the top bar, or All Activity's band
   else if (g === 'c') { H.zone = 'rows'; H.row = +a; H.cols[H.tab + ':' + a] = +b; }
   else return;
   updateHome(); press('OK');
@@ -796,6 +822,7 @@ function fit() {
   $('#tv').style.transform = `translate(${(w - 1920 * s) / 2}px, ${(h - 1080 * s) / 2}px) scale(${s})`;
 }
 addEventListener('resize', fit); fit();
+Trailer.home = () => !(CH || SET || PL || DT || POP || X); // Home is the screen on top
 function start() {
   if (!FILMS.length) { toast('data.js didn’t load.'); return; }
   buildHome();
@@ -803,7 +830,14 @@ function start() {
   const m = location.hash.match(/keys=([\w,]+)/);
   if (m) { document.documentElement.classList.add('instant'); m[1].split(',').forEach(k => press(k)); }
 }
-(document.fonts && document.fonts.load ? document.fonts.load('500 26px Inter').catch(() => {}) : Promise.resolve()).then(start);
+// The v3 screens (ui.js and the rest) load after this script: start once the page has them all.
+const domReady = new Promise(r => document.readyState === 'loading' ? addEventListener('DOMContentLoaded', r, { once: true }) : r());
+Promise.all([document.fonts && document.fonts.load ? document.fonts.load('500 26px Inter').catch(() => {}) : null, domReady]).then(start);
 </script>
+<script src="ui.js"></script>
+<script src="friends.js"></script>
+<script src="player.js"></script>
+<script src="pill.js"></script>
+<script src="settings.js"></script>
 </body>
 </html>
