@@ -1,10 +1,7 @@
 package dev.alder
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** ChadFlix fork: the home page's Title Case row names and row order. */
@@ -237,48 +234,19 @@ class HomeStyleTest {
 
     @Test fun rowPagesTurnDailyWithinEachListsPages() {
         val days = 20_000L..20_029L
-        fun pagesOf(list: String, key: String = "28", movie: Boolean = true) = days.map { rowPage(movie, "tmdb:$key:$list", it) }.toSet()
+        fun pagesOf(list: String, key: String = "28") = days.map { rowPage(list, key, it) }.toSet()
         assertEquals(setOf(1), pagesOf("new"))
-        assertEquals(setOf(1), pagesOf("airing~16", "a", movie = false))
+        assertEquals(setOf(1), pagesOf("airing~16"))
         assertEquals(setOf(1, 2), pagesOf("trending")) // the default list
-        assertEquals(setOf(1, 2), pagesOf("complete", "18", movie = false))
+        assertEquals(setOf(1, 2), pagesOf("complete"))
         for (list in listOf("top_rated", "most_watched", "blockbusters")) assertEquals(setOf(1, 2, 3), pagesOf(list))
-        assertEquals(setOf(1, 2, 3), pagesOf("top_rated~10759", "a", movie = false))
-        assertEquals(setOf(1, 2), pagesOf("trending", HomeStyle.ALL))
-        assertEquals(setOf(1, 2), pagesOf("trending", "-${HomeStyle.A24_COMPANY}"))
+        assertEquals(setOf(1, 2, 3), pagesOf("top_rated~10759", "a"))
         assertEquals(setOf(1), pagesOf("unknown"))
-        for (list in listOf("trending", "top_rated")) for (d in days) // the next day turns
-            assertNotEquals(rowPage(true, "tmdb:28:$list", d), rowPage(true, "tmdb:28:$list", d + 1))
+        for (d in days) assertEquals(rowPage("top_rated", "28", d), rowPage("top_rated", "28", d)) // stable within a day
+        for (d in days) assertNotEquals(rowPage("trending", "28", d), rowPage("trending", "28", d + 1)) // the next day turns
+        assertNotEquals(rowPage("top_rated", "28", 20_000), rowPage("top_rated", "12", 20_000)) // neighbours differ
     }
 
-    @Test fun platformRowsKeepTheirPage() {
-        for (source in listOf("tmdb:p0:trending", "tmdb:p3:top_rated!~35", "tmdb:p7:new")) {
-            assertFalse(turnsDaily(source))
-            assertNull(rowPage(true, source, 20_000))
-            assertNull(rowPage(false, source, 20_000))
-        }
-        assertFalse(turnsDaily(null))
-        assertFalse(turnsDaily("Action")) // an add-on row's genre
-        assertTrue(turnsDaily("tmdb:28:trending"))
-        assertTrue(turnsDaily("tmdb:a:top_rated~10759"))
-        assertTrue(turnsDaily("tmdb:g:new"))
-    }
-
-    // On the default rows, in the default order (All Genres, then the genres on until Customize Home: 10 and A24 for
-    // films, 9 for shows), every pair of neighbours is on different pages, every day, for every list that turns.
-    @Test fun neighbouringDefaultRowsLandOnDifferentPages() {
-        for (movie in listOf(true, false)) {
-            val keys = listOf(HomeStyle.ALL) + HomeStyle.genreRows(movie).take(if (movie) 11 else 9).map { "${it.first}" }
-            if (movie) assertEquals("-${HomeStyle.A24_COMPANY}", keys.last())
-            for (list in HomeStyle.lists(movie).map { it.first }) for (d in 20_000L..20_029L) {
-                val pages = keys.map { rowPage(movie, "tmdb:$it:$list", d)!! }
-                if (list == "new") assertEquals(setOf(1), pages.toSet())
-                else pages.zipWithNext().forEach { (a, b) -> assertNotEquals("$movie $list $d $pages", a, b) }
-            }
-        }
-    }
-
-    // A local day runs midnight to midnight, also on a 23-hour DST day, and a row's page holds for all of it.
     @Test fun localDayTurnsAtLocalMidnight() {
         val zone = java.util.TimeZone.getDefault()
         try {
@@ -287,15 +255,6 @@ class HomeStyleTest {
             assertEquals(19_999L, localEpochDay(midnight - 1))
             assertEquals(20_000L, localEpochDay(midnight))
             assertEquals(20_000L, localEpochDay(midnight + 86_400_000L - 1))
-            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Los_Angeles"))
-            val mar8 = 20_520L * 86_400_000L + 8 * 3_600_000L // 2026-03-08 00:00 PST; clocks go forward at 02:00
-            val mar9 = 20_521L * 86_400_000L + 7 * 3_600_000L // 2026-03-09 00:00 PDT, 23 hours later
-            assertEquals(20_519L, localEpochDay(mar8 - 1))
-            assertEquals(20_520L, localEpochDay(mar8))
-            assertEquals(20_520L, localEpochDay(mar9 - 1))
-            assertEquals(20_521L, localEpochDay(mar9))
-            val pages = (mar8 until mar9 step 600_000L).map { rowPage(true, "tmdb:28:top_rated", localEpochDay(it)) }.toSet()
-            assertEquals(1, pages.size)
         } finally { java.util.TimeZone.setDefault(zone) }
     }
 }

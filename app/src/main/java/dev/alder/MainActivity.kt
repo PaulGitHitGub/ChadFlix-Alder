@@ -2499,10 +2499,6 @@ class MainActivity : Screen() {
         val catalogSlots = linkedMapOf<String, FrameLayout>()
         val coverHosts = mutableListOf<LinearLayout>() // Letterboxd: the cover rails above Friends Activity's row, then below it
         var catalogBuild = 0
-        // ChadFlix: one day per tab visit for genre rows' pages and answers, so a rebuild after midnight keeps the rows in
-        // place; other days' answers go.
-        val today = localEpochDay()
-        answers.keys.removeAll { k -> k.split('\u0000').getOrNull(2)?.let { turnsDaily(it) && it.substringAfterLast('@', "$today") != "$today" } == true }
         var noCatalogs: View? = null
         var catalogWarning: View? = null
         val catalogFailures = linkedMapOf<String, Failure>()
@@ -2643,7 +2639,7 @@ class MainActivity : Screen() {
                 val friends = letterboxd && catalog?.id?.substringBefore("--") == Stremboxd.FRIENDS
                 val genreFallback = p.hasGenreShortcuts && picked != null
                 // ChadFlix: a TMDb genre row's answers are kept for the day only, so its page turns at midnight ([rowPage]).
-                val key = catalogAnswerKey(p.label, title, if (turnsDaily(picked)) "$picked@$today" else picked, rowCatalogs.map { c ->
+                val key = catalogAnswerKey(p.label, title, if (picked?.startsWith(HomeStyle.TMDB) == true) "$picked@${localEpochDay()}" else picked, rowCatalogs.map { c ->
                     "${c.addon.transportUrl}/${c.type}/${c.id}"
                 })
                 // ChadFlix: a genre row keeps its slot when its Showing list changes; only its answers are per list.
@@ -2883,9 +2879,9 @@ class MainActivity : Screen() {
                     // Before the first answer there is nothing to redraw; that answer draws with the picks then set.
                     rebuildRows = { if (sourceAnswers[0] != null) { pickRedraw = true; update() } }
                 }
-                if (picked?.startsWith(HomeStyle.TMDB) == true) { // ChadFlix: a TMDb row, kept for the day (genre) or session (platform)
+                if (picked?.startsWith(HomeStyle.TMDB) == true) { // ChadFlix: a TMDb genre row, kept for the session
                     if (kept != null) return onAnswer(Result.success(kept))
-                    background({ HomeStyle.genreTitles(applicationContext, p == Page.MOVIES, picked, today) }, HomeStyle.rowPool) { r ->
+                    background({ HomeStyle.genreTitles(applicationContext, p == Page.MOVIES, picked) }, HomeStyle.rowPool) { r ->
                         // Kept even if the page moved on; a row whose titles mostly lacked IMDb ids is asked again next time.
                         r.getOrNull()?.takeIf { it.second }?.let { answers[key] = listOf(it.first to false) }
                         if (g != generation || build != catalogBuild) return@background
