@@ -105,12 +105,14 @@ object Images {
     /** ChadFlix: a title logo cropped to its ink (MetaHub logos are 800 x 310 canvases with wide transparent margins). Title page and Home's widened card. */
     val trimmedLogo = Look("trimmed") { src ->
         val w = src.width; val h = src.height
-        val pixels = IntArray(w * h).also { src.getPixels(it, 0, w, 0, 0, w, h) }
-        val box = inkBounds(w, h, pixels)
+        // Read a row at a time: one small buffer instead of the whole picture's pixels per logo.
+        val box = inkBounds(w, h) { y, row -> src.getPixels(row, 0, w, 0, y, w, 1) }
         // A logo with no visible ink fails (not cached), so the page falls back to the text title.
         if (box == null) { src.recycle(); error("logo has no ink") }
-        if (box[0] == 0 && box[1] == 0 && box[2] == w && box[3] == h) src
-        else Bitmap.createBitmap(src, box[0], box[1], box[2] - box[0], box[3] - box[1]).also { if (it !== src) src.recycle() }
+        val cut = if (box[0] == 0 && box[1] == 0 && box[2] == w && box[3] == h) src
+            else Bitmap.createBitmap(src, box[0], box[1], box[2] - box[0], box[3] - box[1]).also { if (it !== src) src.recycle() }
+        // Moved to GPU memory here on the pool thread (API 26+), so the frame that first draws the logo uploads nothing.
+        if (cut.config == GPU_BITMAP) cut else cut.copy(GPU_BITMAP, false)?.also { cut.recycle() } ?: cut
     }
 
     private val inFlight = ConcurrentHashMap<String, FutureTask<Bitmap?>>()
@@ -215,10 +217,16 @@ object Images {
 }
 
 /** ChadFlix: the pixels of a [width] x [height] ARGB picture whose alpha is above [threshold], as [left, top, right, bottom] (right and bottom exclusive); null when none. */
-internal fun inkBounds(width: Int, height: Int, pixels: IntArray, threshold: Int = 16): IntArray? {
+internal fun inkBounds(width: Int, height: Int, pixels: IntArray, threshold: Int = 16): IntArray? =
+    inkBounds(width, height, threshold) { y, row -> System.arraycopy(pixels, y * width, row, 0, width) }
+
+/** ChadFlix: [inkBounds] reading one row at a time: [row] fills the given buffer with row y. */
+internal fun inkBounds(width: Int, height: Int, threshold: Int = 16, row: (y: Int, into: IntArray) -> Unit): IntArray? {
     var left = width; var top = height; var right = -1; var bottom = -1
-    for (y in 0 until height) for (x in 0 until width) {
-        if ((pixels[y * width + x] ushr 24) > threshold) {
+    val line = IntArray(width)
+    for (y in 0 until height) {
+        row(y, line)
+        for (x in 0 until width) if ((line[x] ushr 24) > threshold) {
             if (x < left) left = x
             if (x > right) right = x
             if (y < top) top = y

@@ -39,6 +39,19 @@ class TitleLogoTest {
         assertTrue(w3 in 218..222); assertTrue(h3 in 40..42)
     }
 
+    @Test fun homeCardLogoIsTheTitleRuleAt56Over68() {
+        // Cards.kt sizes the widened card's logo with logoSizePx at density * 56 / 68: at most 56 dp tall, 197.6 dp wide.
+        val d = 2f
+        val (w, h) = logoSizePx(773, 204, d * 56f / 68f)
+        assertTrue(h <= 112); assertTrue(w <= 396)
+        // A stacked logo hits the 68 dp height cap, which on the card is 56 dp.
+        val (_, sh) = logoSizePx(500, 370, d * 56f / 68f)
+        assertTrue("$sh", sh in 111..112)
+        // The row-by-row scan the card uses finds the same ink as the whole-picture one.
+        val px = canvas(800, 310, intArrayOf(10, 100, 790, 210))
+        assertArrayEquals(inkBounds(800, 310, px), inkBounds(800, 310) { y, row -> System.arraycopy(px, y * 800, row, 0, 800) })
+    }
+
     @Test fun neverLargerThanSourcePixels() {
         // 4K Shield, density 4: a 780 x 145 wordmark would want 221 x 41 dp = 884 x 164 px; capped at its own 780 px
         val (w, h) = logoSizePx(780, 145, 4f)
