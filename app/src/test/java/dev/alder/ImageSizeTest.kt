@@ -20,11 +20,11 @@ class ImageSizeTest {
     @Test
     fun continueWatchingFootIsLightOnlyWhereTheTimeLeftSits() {
         fun picture(w: Int, h: Int, white: (x: Int, y: Int) -> Boolean) = IntArray(w * h) { if (white(it % w, it / w)) -1 else 0xFF0E0C0A.toInt() }
-        assertEquals(3, footBits(40, 60, picture(40, 60) { _, _ -> true }))
-        assertEquals(0, footBits(40, 60, picture(40, 60) { _, _ -> false }))
-        assertEquals(0, footBits(40, 60, picture(40, 60) { _, y -> y < 30 })) // a poster light at the top only
-        assertEquals(1, footBits(40, 60, picture(40, 60) { x, y -> y > 45 && x < 20 })) // a poster light under its label
-        assertEquals(2, footBits(64, 36, picture(64, 36) { x, y -> y > 27 && x > 40 })) // a backdrop light in its bottom right
+        assertEquals(true, footLight(40, 60, picture(40, 60) { _, _ -> true }))
+        assertEquals(false, footLight(40, 60, picture(40, 60) { _, _ -> false }))
+        assertEquals(false, footLight(40, 60, picture(40, 60) { _, y -> y < 30 })) // light at the top only
+        assertEquals(true, footLight(40, 60, picture(40, 60) { x, y -> y > 45 && x < 20 })) // light under its label
+        assertEquals(false, footLight(40, 60, picture(40, 60) { x, y -> y > 45 && x > 30 })) // light only right of the label
     }
 
     @Test
