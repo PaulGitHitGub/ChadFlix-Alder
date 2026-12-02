@@ -30,13 +30,30 @@ function cwRow(tab) { // Movies (the start page) mixes films and shows; Shows ha
   const items = CW_ORDER.map(id => ALL_TITLES.find(f => f.id === id)).filter(f => f && (RESUME[f.id] || NEXT_EP[f.id]) && (tab === 'movies' || f.show));
   return items.length ? { kind: 'media', title: 'Continue Watching', cw: true, items } : null;
 }
-const cwBar = f => `<div class="cwbar"><i style="width:${Math.max(2, resumeOf(f) / durOf(f) * 100)}%"></i></div>`;
+/* The card's foot (Cards.setTimeLeft): the time left over the bar, Title Case; widened, it moves to the right over "Ends at".
+   A dark foot only under a light poster (Images.footLight measures it; here a fixed list of the seeded titles' TMDb ids). */
+const LIGHT_FOOT = new Set([13]); // Forrest Gump's white foot; the other seeded posters are dark there
+const cwLeft = f => timeLeft(durOf(f) - resumeOf(f)).replace(/\b[a-z]/g, c => c.toUpperCase());
+const cwBar = f => `${LIGHT_FOOT.has(f.tmdb) ? '<div class="cwfoot"></div>' : ''}<div class="cwleft">${cwLeft(f)}</div><div class="cwtime"><b>${cwLeft(f)}</b><span></span></div>` +
+  `<div class="cwbar"><i style="width:${Math.max(2, resumeOf(f) / durOf(f) * 100)}%"></i></div>`;
+function stampEnds(card) { // the widened card's "Ends at", from the clock as it widens
+  const f = H.rows[H.row].items[colOf(H.row)], s = card.querySelector('.cwtime span');
+  if (f && s) s.textContent = `Ends at ${endsAt((durOf(f) - resumeOf(f)) / 60000)}`;
+}
 function timeLeft(ms) { const m = Math.round(ms / 60000); return m < 1 ? 'Under 1 min left' : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m left` : `${m} min left`; }
-/* "S2 E5  •  40 min left" for a show; "Drama  •  2014  •  2h 22m (1h 56m left)  •  R" for a film (MainActivity.renderFilmFacts) */
+/* "S2 E5" for a show; "Drama  •  2014  •  2h 22m  •  R" for a film (MainActivity.renderFilmFacts): the card says the time left */
 function cwInfo(info, f) {
-  const ep = epOf(f), left = timeLeft(durOf(f) - resumeOf(f));
-  info.querySelector('.meta').textContent = (f.show ? [`S${ep.s} E${ep.e}`, left] : [f.g[0], yearLabel(f), f.rt ? `${f.rt} (${left})` : left, f.cert]).filter(Boolean).join('  •  ');
+  const ep = epOf(f);
+  info.querySelector('.meta').textContent = (f.show ? [`S${ep.s} E${ep.e}`] : [f.g[0], yearLabel(f), f.rt, f.cert]).filter(Boolean).join('  •  ');
   info.querySelector('.plot').textContent = f.plot;
+}
+const cwOpen = f => f.show ? openDetails(f) : playTitle(f, false); // OK: a movie resumes at once, a show opens its title page
+/* Hold OK on a Continue Watching title (MainActivity.continueMenu): a source yourself, off the row, the watchlist; a movie's Info last */
+function continueMenu(f) {
+  const acts = [['Choose a Source', () => playTitle(f, false, true)], ['Remove From Continue Watching', () => {
+    delete RESUME[f.id]; delete NEXT_EP[f.id]; CW_ORDER.splice(CW_ORDER.indexOf(f.id), 1); buildHome();
+  }], ['Save To Watchlist', () => toast('Watchlists aren’t in this demo.')], ...(f.show ? [] : [['Info', () => openDetails(f)]])];
+  choose({ title: f.t, items: acts.map(a => a[0]), pick: i => acts[i][1]() });
 }
 
 function resumeOf(f) { const r = RESUME[f.id]; return r ? r.at : 0; }
@@ -50,9 +67,9 @@ const seasonsOf = f => parseInt(f.rt, 10) || 1;
 function nextEp(f, ep) { return ep.e < EPISODES ? { s: ep.s, e: ep.e + 1 } : ep.s < seasonsOf(f) ? { s: ep.s + 1, e: 1 } : null; }
 function firstSource() { const max = sv('maxHeight', 0) || 99999; const i = SOURCES.findIndex(s => s.h <= max); return i < 0 ? SOURCES.length - 1 : i; }
 /* Play / Resume / Start Over. "When I Press Play: Show Sources" lists the sources first (Settings → Streams). */
-function playTitle(f, over) {
+function playTitle(f, over, pick) { // pick: holding OK's Choose a Source
   const ep = f.show ? epOf(f) : null, at = over ? 0 : resumeOf(f);
-  if (sv('alwaysList', false)) return choose({ title: 'Sources', items: SOURCES.map(srcLine), checked: firstSource(), w: 1100, pick: i => openPlayer(f, ep, at, i) });
+  if (pick || sv('alwaysList', false)) return choose({ title: 'Sources', items: SOURCES.map(srcLine), checked: firstSource(), w: 1100, pick: i => openPlayer(f, ep, at, i) });
   openPlayer(f, ep, at, firstSource());
 }
 
@@ -312,7 +329,7 @@ function subItems() {
   return [{ id: 'off', name: 'Off', def: true }, { id: 's1', name: 'English', def: true }, { id: 's2', name: 'English', role: 'Forced', def: true },
     { id: 's3', name: 'Spanish' }, { id: 's4', name: 'French' }, { id: 's5', name: 'German' }, { id: 's6', name: 'Portuguese' }, { id: 's7', name: 'Japanese' }];
 }
-const MENU_ROWS = 7;
+const MENU_ROWS = 5, MENU_W = { audio: 536, subs: 428 }; // PlayerMenu: 5 rows, then they scroll; fixed widths (2 px a dp), so More moves nothing
 function colRows(col) { // the defaults and More, or every track once More is open; a track in use always shows
   const items = col === 'audio' ? audioItems() : subItems(), chosen = col === 'audio' ? PL.audio : PL.sub;
   if (PL.exp[col]) return items;
@@ -336,10 +353,9 @@ function renderMenu() {
   if (!p.menu) { el.innerHTML = ''; el.classList.remove('on'); renderSample(); return; }
   const m = p.menu, col = (name, title) => {
     const rows = colRows(name), chosen = name === 'audio' ? p.audio : p.sub;
-    const widest = Math.max(...rows.map(r => (r.name.length + (r.role ? r.role.length + 3 : 0) + (p.exp[name] && r.fmt ? r.fmt.length + 3 : 0)))) * 15;
-    const w = clamp(widest + 236, 280, 500), off = m.off[name] || 0;
-    return `<div class="mcol" style="width:${w}px"><div class="mh">${title}</div><div class="mlist" style="height:${Math.min(rows.length, MENU_ROWS) * 72}px"><div class="min" style="transform:translateY(${-off * 72}px)">${rows.map((r, i) =>
-      `<div class="mrow${m.col === name && m.i === i ? ' focus' : ''}" data-go="pm:${name}:${i}"><span class="mc">${r.id === chosen ? ico('check', 36) : ''}</span><span class="mn">${esc(r.name)}</span>${r.role || (p.exp[name] && r.fmt) ? `<span class="md">${esc([r.role, p.exp[name] ? r.fmt : ''].filter(Boolean).join('  ·  '))}</span>` : ''}</div>`).join('')}</div>${rows.length > MENU_ROWS ? `<i class="rail" style="height:${72 * MENU_ROWS * MENU_ROWS / rows.length}px;transform:translateY(${72 * off * MENU_ROWS / rows.length}px)"></i>` : ''}</div></div>`;
+    const off = m.off[name] || 0;
+    return `<div class="mcol" style="width:${MENU_W[name] + 12}px"><div class="mh">${title}</div><div class="mlist" style="height:${Math.min(rows.length, MENU_ROWS) * 68}px"><div class="min" style="transform:translateY(${-off * 68}px)">${rows.map((r, i) =>
+      `<div class="mrow${m.col === name && m.i === i ? ' focus' : ''}" data-go="pm:${name}:${i}"><span class="mc">${r.id === chosen ? ico('check', 36) : ''}</span><span class="mn">${esc(r.name)}</span>${r.role || (p.exp[name] && r.fmt) ? `<span class="md">${esc([r.role, p.exp[name] ? r.fmt : ''].filter(Boolean).join('  ·  '))}</span>` : ''}</div>`).join('')}</div></div>${rows.length > MENU_ROWS ? `<i class="rail" style="height:${68 * MENU_ROWS * MENU_ROWS / rows.length}px;transform:translateY(${68 * off * MENU_ROWS / rows.length}px)"></i>` : ''}</div>`;
   };
   const look = `<div class="mcol look"><div class="mh">Appearance</div>${lookRows().map(([label, k], i) => {
     const v = k === 'size' ? LOOK.size[lookIndex(k)] : k === 'color' ? LOOK.color[lookIndex(k)] : LOOK.bg[lookIndex(k)];

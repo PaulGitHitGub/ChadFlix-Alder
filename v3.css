@@ -58,6 +58,16 @@
 /* ---------- Continue Watching: the watched-so-far bar, red on a grey track, inside the card's foot (HomeStyle.bar) ---------- */
 .cwbar { position: absolute; left: 16px; right: 16px; bottom: 12px; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,.3); }
 .cwbar i { display: block; height: 100%; background: var(--red); }
+/* Its time left (Cards.setTimeLeft): baselines 14 dp up, on the widened card's logo line. Poster: SemiBold 12, left on the bar.
+   Widened: SemiBold 14 over "Ends at" (Medium 12, TEXT_2) at the right. A dark foot only under a light poster: BASE 65%, 50% halfway, clear at 40 dp. */
+.cwleft, .cwtime { position: absolute; bottom: 22px; line-height: 1.21; color: var(--text); white-space: nowrap; text-shadow: 0 1px 6px rgba(0,0,0,.6); transition: opacity .24s ease; }
+.cwleft { left: 16px; right: 16px; font-size: 24px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.cwtime { right: 16px; text-align: right; opacity: 0; }
+.cwtime b { display: block; font-size: 28px; font-weight: 600; }
+.cwtime span { display: block; font-size: 24px; font-weight: 500; color: var(--text2); }
+.cwfoot { position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: linear-gradient(0deg, rgba(14,12,10,.65), rgba(14,12,10,.5) 50%, rgba(14,12,10,0)); transition: opacity .24s ease; }
+.card.wide .cwleft, .card.wide .cwfoot { opacity: 0; }
+.card.wide .cwtime { opacity: 1; }
 
 /* ---------- Title page: Start Over ---------- */
 .dicon.over { font-size: 34px; font-weight: 600; }
@@ -113,20 +123,26 @@
 .pmenu { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .24s var(--ease); }
 .pmenu.on { opacity: 1; pointer-events: auto; }
 .pmenu .mdim { position: absolute; inset: 0; background: rgba(0,0,0,.6); }
-.mpanel { left: 96px; bottom: 300px; display: flex; padding: 4px 16px 16px; }
-.mcol { flex: none; }
-.mh { height: 100px; display: flex; align-items: center; padding-left: 84px; padding-top: 8px; font-size: 29px; font-weight: 700; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+/* 1.4-chadflix.9 (PlayerMenu): centred, fixed columns (268/214/236 dp, 32 apart) and a fixed top, so More moves nothing; 5 rows, then they scroll */
+.mpanel { left: 50%; bottom: 286px; height: 400px; transform: translateX(-50%); display: flex; align-items: flex-start; }
+.mcol { position: relative; flex: none; }
+.mcol + .mcol { margin-left: 52px; }
+.mh { position: relative; height: 60px; margin-right: 12px; padding: 0 24px; line-height: 34px; font-size: 25px; font-weight: 700; color: var(--text2); white-space: nowrap; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+.mh::after { content: ''; position: absolute; left: 0; right: 0; top: 44px; height: 2px; background: var(--edge); }
+.mcol.look .mh { margin-right: 0; }
 .mlist { position: relative; overflow: hidden; }
 .min { transition: transform .15s var(--ease); }
-.mrow { height: 64px; margin: 4px 20px; border-radius: 8px; display: flex; align-items: center; padding-right: 24px; font-size: 29px; color: #C4C4C8; white-space: nowrap; text-shadow: 0 1px 6px rgba(0,0,0,.6); cursor: pointer; }
-.mrow .mc { width: 36px; height: 36px; margin: 0 12px 0 16px; flex: none; color: #fff; }
-.mrow .mn { overflow: hidden; text-overflow: ellipsis; }
-.mrow .md { margin-left: 14px; font-size: 25px; color: rgba(196,196,200,.72); overflow: hidden; text-overflow: ellipsis; }
+.mrow { height: 64px; margin: 2px 12px 2px 0; border-radius: 8px; display: flex; align-items: center; padding-right: 24px; font-size: 29px; color: #C4C4C8; white-space: nowrap; text-shadow: 0 1px 6px rgba(0,0,0,.6); cursor: pointer; }
+.mrow .mc { width: 32px; height: 32px; margin: 0 12px 0 20px; flex: none; color: #fff; }
+.mrow .mc svg { width: 32px; height: 32px; }
+.mrow .mn { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.mrow .md { flex: 1; min-width: 0; margin-left: 16px; font-size: 25px; color: rgba(196,196,200,.72); overflow: hidden; text-overflow: ellipsis; }
 .mrow.focus { background: #fff; color: #141414; text-shadow: none; }
 .mrow.focus .mc, .mrow.focus .md { color: #141414; }
-.mcol .rail { position: absolute; right: 6px; top: 0; width: 4px; border-radius: 2px; background: rgba(255,255,255,.35); }
-.mcol.look .mrow { padding-left: 64px; gap: 48px; }
-.mcol.look .mn { width: 170px; }
+.mcol .rail { position: absolute; right: 0; top: 60px; width: 4px; border-radius: 2px; background: rgba(255,255,255,.35); }
+.mcol.look { width: 472px; }
+.mcol.look .mrow { margin-right: 0; padding-left: 24px; gap: 48px; }
+.mcol.look .mn { flex: 1; min-width: 0; }
 .mrow .lv { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .mrow .lv .dot { width: 22px; height: 22px; border-radius: 50%; margin-right: 12px; box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
 .mrow .lv svg { width: 32px; height: 32px; }

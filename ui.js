@@ -58,8 +58,9 @@ function renderChoose() {
       `<div class="chrow${o.ticked(i) ? ' set' : ''}${i === o.i ? ' focus' : ''}" data-go="ch:${i}">${o.mark ? o.mark(i) : ''}<span>${esc(t)}</span>${o.ticked(i) ? ico('check', 32) : ''}</div>`).join('')}</div>
     ${o.items.length > shown ? `<div class="chfade"></div>` : ''}</div></div>`;
 }
-function chooseKey(k) {
+function chooseKey(k, ko = {}) {
   const o = CH;
+  if (k === 'OK' && ko.rep) return; // the OK held to open a menu doesn't pick in it
   if (k === 'Up') o.i = Math.max(0, o.i - 1);
   else if (k === 'Down') o.i = Math.min(o.items.length - 1, o.i + 1);
   else if (k === 'Right' && o.right) { const act = o.right(o.i); if (act) { closeChoose(); act(); } return; }

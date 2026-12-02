@@ -41,7 +41,8 @@ img.broken { visibility: hidden; }
 .pt { position: absolute; left: 8%; right: 8%; top: 50%; transform: translateY(-50%); color: rgba(255,255,255,.75); text-align: center; font-weight: 600; }
 .poster .pt, .card .pt { font-size: 26px; }
 .lcard .pt { font-size: 18px; }
-.still img.logo { position: absolute; left: 34px; bottom: 30px; top: auto; width: auto; height: auto; max-width: 360px; max-height: 120px; object-fit: contain; inset: auto auto 30px 34px; filter: drop-shadow(0 2px 14px rgba(0,0,0,.5)); }
+/* The widened card's logo flush in its bottom-left corner, 14 dp in, sized by the title page's rule at 56/68 (sizeLogo) */
+.still img.logo { position: absolute; width: auto; height: auto; max-width: 395px; max-height: 112px; object-fit: contain; object-position: left bottom; inset: auto auto 28px 28px; filter: drop-shadow(0 2px 14px rgba(0,0,0,.5)); }
 
 /* ---------- Home ---------- */
 #layer { position: absolute; left: 0; top: 0; width: 1920px; transition: transform .32s var(--ease); }
@@ -69,6 +70,9 @@ img.broken { visibility: hidden; }
 .card .still { width: 882px; right: auto; opacity: 0; transition: opacity .24s ease; }
 .card.wide { width: 882px; }
 .card.wide .still { opacity: 1; }
+/* The widened card's title shade (Cards.titleShade): black 90% at the foot, 40% halfway, clear at 60% up; the logo and rating above it */
+.card .still::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 60%; background: linear-gradient(0deg, rgba(0,0,0,.9), rgba(0,0,0,.4) 50%, transparent); }
+.card .still img.logo, .card .still .badge { z-index: 1; }
 .card.focus::after, .poster.focus::after, .lcard.focus::after { content: ''; position: absolute; inset: -6px; border: 3px solid var(--ring); border-radius: 18px; pointer-events: none; }
 .badge { position: absolute; right: 22px; bottom: 20px; display: flex; align-items: center; gap: 10px; font-size: 26px; font-weight: 600; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.6); }
 .showing { padding: 174px 26px 0; }
@@ -79,7 +83,8 @@ img.broken { visibility: hidden; }
 .info { position: absolute; left: 386px; top: 582px; width: 1060px; opacity: 0; transition: opacity .2s ease .1s; pointer-events: none; }
 .row.on .info.show { opacity: 1; }
 .info .meta { font-size: 26px; font-weight: 600; color: #fff; height: 40px; }
-.info .plot { margin-top: 16px; font-size: 30px; line-height: 40px; color: var(--plot); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.info .plot { margin-top: 4px; font-size: 30px; line-height: 40px; color: var(--plot); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+#layer.four .info .plot { -webkit-line-clamp: 4; } /* Movies and Shows: four lines of the story */
 .lcard { position: relative; flex: none; width: 304px; height: 496px; border-radius: 13px; background: var(--card); }
 .lcard .mos { position: absolute; inset: 0 0 66px 0; display: grid; grid-template-columns: 1fr 1fr; border-radius: 13px 13px 0 0; overflow: hidden; }
 .lcard .mos > div { position: relative; }
@@ -184,10 +189,13 @@ img.broken { visibility: hidden; }
 /* One left column, stacked like the app's (a short plot moves what's below it up) */
 .dcol { left: 96px; top: 74px; width: 1040px; display: flex; flex-direction: column; align-items: flex-start; }
 .dends { height: 36px; line-height: 36px; font-size: 25px; color: var(--text2); }
-.dtitle { position: relative; margin-top: 12px; width: 1040px; height: 136px; flex: none; }
-.dtitle .ttl { position: absolute; left: 0; bottom: 0; width: 1000px; font-size: 64px; line-height: 1.05; font-weight: 700; color: #fff; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; visibility: hidden; }
-.dtitle.text .ttl { visibility: visible; }
-.dtitle img { position: absolute; left: 0; bottom: 0; max-width: 560px; max-height: 136px; object-fit: contain; object-position: left bottom; }
+/* The title starts at one height (61 dp) on every page: the box is top-pinned and wraps the logo, or the text title's caps to its
+   baseline (Inter's ascent above the caps and the descent trimmed by margins), and the facts sit 8 dp under it. */
+.dcol.wait { visibility: hidden; } /* until the logo answers (or 1.5 s), as the app reveals the page */
+.dtitle { margin-top: 12px; width: 1040px; flex: none; }
+.dtitle .ttl { width: 1000px; padding: .1em 0; margin: -.262em 0 -.261em; font-size: 64px; line-height: 1.05; font-weight: 700; color: #fff; display: none; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.dtitle.text .ttl { display: -webkit-box; }
+.dtitle img { max-width: 480px; max-height: 136px; object-fit: contain; object-position: left top; }
 .dtitle.text img { display: none; }
 .dmeta { margin-top: 16px; height: 36px; display: flex; align-items: center; font-size: 25px; color: #E6E1D9; white-space: pre; }
 .cert { font-size: 19px; font-weight: 700; color: var(--text2); padding: 3px 10px; border: 2px solid rgba(243,238,230,.3); border-radius: 6px; margin-right: 12px; }
@@ -242,7 +250,7 @@ img.broken { visibility: hidden; }
   <div id="toast"></div>
 </div></div>
 <div id="bar">
-  <div class="hint"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> Move &nbsp; <kbd>Enter</kbd> OK &nbsp; <kbd>Backspace</kbd> / <kbd>Esc</kbd> Back &nbsp;·&nbsp; Click works too &nbsp;·&nbsp; ChadFlix in your browser: TV functions are simulated, nothing streams.</div>
+  <div class="hint"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> Move &nbsp; <kbd>Enter</kbd> OK (hold for a menu) &nbsp; <kbd>Backspace</kbd> / <kbd>Esc</kbd> Back &nbsp;·&nbsp; Click works too &nbsp;·&nbsp; ChadFlix in your browser: TV functions are simulated, nothing streams.</div>
   <div class="pad">
     <button data-k="ArrowLeft" aria-label="Left">◀</button><button data-k="ArrowUp" aria-label="Up">▲</button><button data-k="ArrowDown" aria-label="Down">▼</button><button data-k="ArrowRight" aria-label="Right">▶</button><button data-k="Enter">OK</button><button data-k="Escape">Back</button>
   </div>
@@ -310,6 +318,17 @@ const posterArt = f => `<div class="art"><div class="pt">${esc(f.t)}</div><img s
 const lazyImg = (cls, src) => `<img class="${cls}" data-src="${src}" alt="">`;
 function loadLazy(el) { el.querySelectorAll('img[data-src]').forEach(i => { i.src = i.dataset.src; i.removeAttribute('data-src'); }); }
 document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.classList.add('broken'); }, true);
+// Images.logoSizePx: a logo gets the same area whatever its shape (at most 68 dp tall and 240 wide), never upscaled; k scales
+// it (the widened Home card's is 56/68 of the title page's). 1 dp = 2 px here.
+function sizeLogo(img, k) {
+  const W = img.naturalWidth, Hn = img.naturalHeight; if (!W || !Hn) return;
+  const a = W / Hn; let h = Math.min(68, Math.sqrt(8976 / a)), w = a * h;
+  if (w > 240) { w = 240; h = w / a; }
+  const s = Math.min(1, W / (w * 2 * k), Hn / (h * 2 * k));
+  img.style.width = Math.floor(w * 2 * k * s) + 'px'; img.style.height = Math.floor(h * 2 * k * s) + 'px';
+}
+document.addEventListener('load', e => { const t = e.target; if (t.tagName !== 'IMG') return;
+  if (t.classList.contains('logo')) sizeLogo(t, 56 / 68); else if (t.parentNode.classList.contains('dtitle')) sizeLogo(t, 1); }, true);
 let washFlip = false;
 function setWash(f) {
   const url = IMG('w300', f && f.back), el = washFlip ? $('#washA') : $('#washB'), other = washFlip ? $('#washB') : $('#washA');
@@ -342,15 +361,32 @@ function ordered(items, o) {
   else if (o === 4) a.sort((p, q) => rating(q) - rating(p));
   return a;
 }
+/* Fresh rows every day (HomeStyle.rowPage): each local day a genre row turns to another page of its list (Trending 1-2;
+   Blockbusters, Most Watched and Top Rated 1-3; New Releases stays on 1), its place offsetting it from its neighbours. Here a
+   page starts the row that far into its titles, and a row never starts on a title the row above starts with.
+   #date=2026-12-03 in the address simulates a day. */
+function localDay() {
+  const m = location.hash.match(/date=(\d{4}-\d\d-\d\d)/), d = m ? new Date(m[1] + 'T12:00') : new Date();
+  return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 864e5);
+}
+function turned(items, o, place, day, prev) {
+  const pages = o === 1 ? 1 : o === 0 ? 2 : 3, a = items.slice();
+  if (pages === 1) return a;
+  a.push(...a.splice(0, Math.ceil(a.length / pages) * ((day + place) % pages)));
+  for (let n = 0; prev && n < a.length && prev.slice(0, 3).includes(a[0]); n++) a.push(a.shift());
+  return a;
+}
 function tabRows(tab) {
   if (H.feed) return feedRows();
   if (tab === 'movies' || tab === 'shows') {
     const src = tab === 'movies' ? FILMS : SHOWS;
     const gs = homeGenres(tab); // Settings → Customize Home's On column, in its order
     const cw = cwRow(tab); // Continue Watching: always first (player.js)
-    return [...(cw ? [cw] : []), ...gs.map(g => {
-      const key = tab + ':' + g, o = H.showing[key] || 0;
-      return { kind: 'media', key, genre: g, showing: o, items: ordered(src.filter(f => f.g.includes(g)), o) };
+    const day = localDay(); let prev = null;
+    return [...(cw ? [cw] : []), ...gs.map((g, place) => {
+      const key = tab + ':' + g, o = H.showing[key] || 0, items = turned(ordered(src.filter(f => f.g.includes(g)), o), o, place, day, prev);
+      if (items.length) prev = items;
+      return { kind: 'media', key, genre: g, showing: o, items };
     }).filter(r => r.items.length)];
   }
   if (tab === 'mylists') return [
@@ -381,12 +417,13 @@ function buildHome() {
     if (r.kind !== 'lists') {
       if (r.tile) cards += r.tile(ri);
       else if (sh) cards += `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v">${SHOWING[r.showing]}</div><div class="menu">${MENU_ICON}</div></div>`;
-      cards += r.items.map((f, i) => `<div class="card" data-go="c:${ri}:${i + sh}"><div class="clip">${posterArt(f)}<div class="art still">${lazyImg('', IMG('w1280', f.back))}${f.logo ? lazyImg('logo', IMG('w500', f.logo)) : ''}${f.imdb != null ? `<div class="badge">${IMDB}${f.imdb.toFixed(1)}</div>` : ''}</div>${f.act ? friendBadge(f.act) : ''}${r.cw ? cwBar(f) : ''}</div></div>`).join('');
+      cards += r.items.map((f, i) => `<div class="card" data-go="c:${ri}:${i + sh}"><div class="clip">${posterArt(f)}<div class="art still">${lazyImg('', IMG('w1280', f.back))}${f.logo ? lazyImg('logo', IMG('w500', f.logo)) : ''}${f.imdb != null && !r.cw ? `<div class="badge">${IMDB}${f.imdb.toFixed(1)}</div>` : ''}</div>${f.act ? friendBadge(f.act) : ''}${r.cw ? cwBar(f) : ''}</div></div>`).join('');
     } else {
       cards += r.items.map((l, i) => `<div class="lcard" data-go="c:${ri}:${i}"><div class="mos">${l.films.slice(0, 4).map(f => `<div>${posterArt(f)}</div>`).join('')}</div><div class="name">${esc(l.name)}</div></div>`).join('');
     }
     return `<div class="row" data-r="${ri}"><div class="rtitle">${title}</div><div class="track">${cards}</div><div class="info"><div class="meta"></div><div class="plot"></div></div></div>`;
   }).join('');
+  L.classList.toggle('four', !H.feed && (H.tab === 'movies' || H.tab === 'shows'));
   L.innerHTML = `<div id="topbar"${H.feed ? ' class="band"' : ''}>${H.feed ? '' : '<div id="hpill"></div>'}${top}</div>${rows}${H.feed && !H.rows.length ? feedEmpty() : ''}`;
   // Centre the middle of the top bar like the TV (search + tabs as one group).
   if (!H.feed) {
@@ -432,7 +469,7 @@ function updateHome() {
       c.classList.toggle('focus', f);
       if (c.classList.contains('card') && !c.classList.contains('showing')) {
         c.classList.toggle('wide', on && ci === col);
-        if (on && ci === col) loadLazy(c);
+        if (on && ci === col) { loadLazy(c); if (r.cw) stampEnds(c); }
       }
     });
     const info = el.querySelector('.info');
@@ -456,7 +493,7 @@ function updateHome() {
   const fr = H.zone === 'rows' && H.rows[H.row], fi = fr && fr.kind !== 'lists' && fr.items[colOf(H.row) - (hasShowing(fr) ? 1 : 0)];
   Trailer.onFocus(fi ? L.querySelector('.row.on .card.wide.focus') : null, fi && fi.id);
 }
-function homeKey(k) {
+function homeKey(k, o = {}) {
   if (H.feed && H.zone === 'top') return feedBandKey(k);
   if (H.zone === 'top') {
     if (k === 'Left') H.top = Math.max(0, H.top - 1);
@@ -488,7 +525,12 @@ function homeKey(k) {
     if (r.tile && col === 0) return openFeed();
     if (hasShowing(r) && col === 0) return openShowing(r);
     if (r.kind === 'lists') { const l = r.items[col]; return openExplore({ mode: 'list', name: l.name, films: l.films }); }
-    if (r.cw) return playTitle(r.items[col], false); // Continue Watching: straight back into the player, where it was left
+    if (r.cw) { // Continue Watching: a movie resumes at once, a show opens its title page; held, the hold-OK menu (player.js)
+      const f = r.items[col];
+      if (o.kb && !o.rep) { H.okDown = f; H.held = false; return; } // the keyboard's OK acts on release
+      if (o.rep) { if (H.okDown === f && !H.held) { H.held = true; continueMenu(f); } return; }
+      return cwOpen(f);
+    }
     return openDetails(r.items[col - (hasShowing(r) ? 1 : 0)]);
   } else return;
   updateHome();
@@ -733,9 +775,14 @@ function openDetails(f) {
       return `<div class="dperson" data-go="d:cast:${i}"><div class="ph"><div>${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div></div><div class="nm"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div></div>`; }).join('')}</div>
     <div class="dicons">${DT.icons.map((n, i) => `<div class="dicon${n === 'over' ? ' over' : ''}" data-go="d:icons:${i}" title="${{ over: 'Start Over', rate: 'Rate', list: 'Watchlist' }[n]}">${{ over: '↺', rate: THUMB, list: BOOKMARK }[n]}</div>`).join('')}</div>
     <div class="dacts">${DT.acts.map((t, i) => `<div class="dact" data-go="d:acts:${i}">${t}</div>`).join('')}</div></div>`;
-  // No flash of the text title while the logo loads; a slow logo shows the text after 1.5 s (as the app does).
-  const box = el.querySelector('.dtitle'), logo = box.querySelector('img');
-  if (logo && !logo.complete) setTimeout(() => { if (DT && DT.f === f && !logo.naturalWidth) box.classList.add('text'); }, 1500);
+  // The page shows once its logo is in (or the text title, for none), so nothing moves after; a slow logo shows the text after 1.5 s (as the app does).
+  const box = el.querySelector('.dtitle'), logo = box.querySelector('img'), col = el.querySelector('.dcol');
+  if (logo && !logo.complete) {
+    col.classList.add('wait');
+    const show = () => col.classList.remove('wait');
+    logo.addEventListener('load', show); logo.addEventListener('error', show);
+    setTimeout(() => { if (DT && DT.f === f && !logo.naturalWidth) box.classList.add('text'); show(); }, 1500);
+  }
   el.classList.remove('hidden');
   updateDetails();
 }
@@ -786,14 +833,19 @@ function press(k, o = {}) {
   if (DT) return detailsKey(k);
   if (POP) return popKey(k);
   if (X) return exploreKey(k);
-  homeKey(k);
+  homeKey(k, o);
 }
 document.addEventListener('keydown', e => {
   const k = KEYS[e.key] || KEYCODES[e.keyCode];
   if (!k || e.altKey || e.ctrlKey || e.metaKey) return;
   e.preventDefault(); press(k, { rep: e.repeat, kb: true });
 });
-document.addEventListener('keyup', e => { if ((KEYS[e.key] || KEYCODES[e.keyCode]) === 'OK' && SET && !CH) settingsKey('OKup', { kb: true }); });
+document.addEventListener('keyup', e => {
+  if ((KEYS[e.key] || KEYCODES[e.keyCode]) !== 'OK') return;
+  if (SET && !CH) return settingsKey('OKup', { kb: true });
+  const f = H.okDown; H.okDown = null; // Continue Watching's OK, released before it was held
+  if (f && !H.held && !CH && Trailer.home()) cwOpen(f);
+});
 document.querySelectorAll('#bar button').forEach(b => b.addEventListener('click', () => press(KEYS[b.dataset.k])));
 // A click moves the focus to what was clicked, then presses OK (the TV's own order).
 $('#tv').addEventListener('click', e => {
@@ -821,6 +873,12 @@ $('#tv').addEventListener('click', e => {
   else return;
   updateHome(); press('OK');
 });
+// Right-click (a long press on a phone) on a Continue Watching card is holding OK on it
+$('#tv').addEventListener('contextmenu', e => {
+  const el = e.target.closest('[data-go^="c:"]'); if (!el || !Trailer.home()) return;
+  const [, a, b] = el.dataset.go.split(':'), r = H.rows[+a]; if (!r || !r.cw) return;
+  e.preventDefault(); H.zone = 'rows'; H.row = +a; H.cols[H.tab + ':' + a] = +b; updateHome(); continueMenu(r.items[+b]);
+});
 // The mouse over a page's name moves the remote there, as Left or Right would; the page opens once it rests (pill.js)
 $('#tv').addEventListener('mouseover', e => {
   const el = e.target.closest('#topbar .tb.tab'); if (!el || H.feed || !Trailer.home()) return;
@@ -838,7 +896,7 @@ function start() {
   buildHome();
   // Replay keys from the address, for screenshots: #keys=Down,Right,OK
   const m = location.hash.match(/keys=([\w,]+)/);
-  if (m) { document.documentElement.classList.add('instant'); m[1].split(',').forEach(k => press(k)); }
+  if (m) { document.documentElement.classList.add('instant'); m[1].split(',').forEach(k => k === 'Hold' ? (press('OK', { kb: true }), press('OK', { kb: true, rep: true })) : press(k)); }
 }
 // The v3 screens (ui.js and the rest) load after this script: start once the page has them all.
 const domReady = new Promise(r => document.readyState === 'loading' ? addEventListener('DOMContentLoaded', r, { once: true }) : r());
