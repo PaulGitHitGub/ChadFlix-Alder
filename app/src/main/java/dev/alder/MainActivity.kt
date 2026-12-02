@@ -1935,7 +1935,7 @@ class MainActivity : Screen() {
                 addView(heroFacts)
                 addView(heroRatings)
             }.marginTop(8),
-            heroAbout.marginTop(8),
+            heroAbout.marginTop(2),
             heroActions.marginTop(16),
         ).apply {
             alpha = 0f
@@ -2260,7 +2260,7 @@ class MainActivity : Screen() {
     private fun sizeRows(p: Page) {
         val long = p == Page.MOVIES || p == Page.SHOWS
         heroAbout.setLines(if (long) HomeStyle.CATALOG_PLOT_LINES else HomeStyle.PLOT_LINES)
-        rowBottom = dp(HomeStyle.INFO_ABOVE) + factsH + dp(8) + (if (long) catalogPlotH else plotH) + dp(HomeStyle.INFO_GAP)
+        rowBottom = dp(HomeStyle.INFO_ABOVE) + factsH + dp(2) + (if (long) catalogPlotH else plotH) + dp(HomeStyle.INFO_GAP)
         browseRowBlock = rowHeadH + rowBottom
         browseEndPad = browseRowH - browseRowBlock
         heroBottom = browseEndPad + dp(HomeStyle.INFO_GAP) // ChadFlix: the info block ends under the row

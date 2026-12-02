@@ -40,7 +40,7 @@ internal object HomeStyle {
     const val NAV_WAIT = 300L // ms resting on a top bar item before it opens (Home's SWITCH_WAIT)
     const val ROWS_TOP = 68 // the first row's title, under the top bar (76 before the title gap grew by 8 dp; the cards stay where they were)
     const val INFO_ABOVE = 14 // between the cards and the info line
-    const val INFO_GAP = 12 // between the info line and the next row's title (20 before the title gap grew by 8 dp; the peeking row's cards stay where they were)
+    const val INFO_GAP = 18 // between the info line and the next row's title (20 before the title gap grew by 8 dp, then 12; 18 since the story's margin went 8 -> 2 dp, so the rows and the peek stay where they were)
     const val PLOT_LINES = 3 // a fixed-height box: moving along a row never moves the rows
     const val CATALOG_PLOT_LINES = 4 // Movies and Shows (owner, 2026-12-01): the extra line comes out of the next row's peek
     const val ROW_TITLE = 16.5f // sp
