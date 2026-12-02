@@ -513,7 +513,7 @@ internal object HomeStyle {
      * A genre row's titles, one TMDb page, after its Showing tile (a card with no picture: "Showing" over the list's
      * name), and whether it's worth keeping (most titles found their IMDb id). Blocks: run it off the main thread.
      */
-    fun genreTitles(c: Context, movie: Boolean, source: String): Pair<List<Meta>, Boolean> {
+    fun genreTitles(c: Context, movie: Boolean, source: String, epochDay: Long): Pair<List<Meta>, Boolean> {
         val parts = source.removePrefix(TMDB).split(":")
         // No name: the card's own title would draw over the tile's words ([dressTile]).
         val tile = Meta(org.json.JSONObject().put("id", tileId(parts[0])).put("type", if (movie) "movie" else "series").put("name", ""))
@@ -533,10 +533,13 @@ internal object HomeStyle {
         // Exclusives Only: TMDb's network/company filter matches any network a show was ever on (Netflix for The Loud
         // House, Good Mythical Morning, Sesame Street), so each title must also stream on this service alone here.
         val only = parts[0].takeIf { it.startsWith("p") && list.substringBefore('~').endsWith("!") }?.let { platforms[it.drop(1).toInt()] }
-        // ChadFlix: genre and Anime rows turn to another page each day; platform rows stay (Exclusives asks for page 2 itself).
-        val paged = if (parts[0].startsWith("p")) params else params + ("page" to "${rowPage(list, parts[0], localEpochDay())}")
-        val (titles, complete) = Tmdb.discoverRow(movie, paged, genres(movie).toMap(),
+        fun ask(query: Map<String, String>) = Tmdb.discoverRow(movie, query, genres(movie).toMap(),
             only?.let { p -> { flatrate: List<Pair<Int, String>> -> onlyOn(flatrate, p) } })
+        // ChadFlix: genre and Anime rows turn to another page each day ([rowPage]). A turned page that fails or comes back
+        // with fewer than 10 titles (a small genre's last page; Exclusives' bar) gives way to page 1, so the row, and a
+        // Showing pick just made, still fill.
+        val (titles, complete) = rowPage(movie, source, epochDay)?.takeIf { it > 1 }
+            ?.let { n -> runCatching { ask(params + ("page" to "$n")) }.getOrNull()?.takeIf { it.first.size >= 10 } } ?: ask(params)
         return listOf(tile) + titles to complete
     }
 }
@@ -544,18 +547,30 @@ internal object HomeStyle {
 /** Today in days since 1970, local time: genre rows turn their page, and drop their session answers, at local midnight. */
 internal fun localEpochDay(now: Long = System.currentTimeMillis()) = (now + java.util.TimeZone.getDefault().getOffset(now)).floorDiv(86_400_000L)
 
+/** Whether a row [source] turns its page daily: a TMDb genre, All Genres or Anime row, never a Services platform row. */
+internal fun turnsDaily(source: String?) = source != null && source.startsWith(HomeStyle.TMDB) && !source.removePrefix(HomeStyle.TMDB).startsWith("p")
+
 /**
- * A genre row's TMDb discover page on [epochDay]: New and Airing stay on page 1 (newest first), Trending and Complete
- * take turns on 1-2, Top Rated, Most Watched and Blockbusters cycle 1-3. The row's [key] offsets it from its neighbours.
- * Trending is the default list ([HomeStyle.showing]); a list not named here stays on page 1, as before.
+ * A genre row's TMDb discover page on [epochDay], or null for a platform row (Exclusives asks for page 2 itself): New and
+ * Airing stay on page 1 (newest first), Trending and Complete take turns on 1-2, Top Rated, Most Watched and Blockbusters
+ * cycle 1-3. The row's place in the default order (All Genres, [HomeStyle.genreRows], Anime) offsets it, so neighbouring
+ * rows there are on different pages. Trending is the default list ([HomeStyle.showing]); a list not named here stays on page 1.
  */
-internal fun rowPage(list: String, key: String, epochDay: Long): Int {
-    val pages = when (list.substringBefore('~')) {
+internal fun rowPage(movie: Boolean, source: String, epochDay: Long): Int? {
+    if (!turnsDaily(source)) return null
+    val parts = source.removePrefix(HomeStyle.TMDB).split(":")
+    val pages = when (parts.getOrElse(1) { "trending" }.substringBefore('~')) {
         "trending", "complete" -> 2
         "top_rated", "most_watched", "blockbusters" -> 3
         else -> 1 // new, airing
     }
-    return 1 + (epochDay + key.hashCode()).mod(pages.toLong()).toInt()
+    val rows = HomeStyle.genreRows(movie)
+    val place = when (parts[0]) {
+        HomeStyle.ALL -> 0
+        "a" -> rows.size + 1
+        else -> 1 + rows.indexOfFirst { "${it.first}" == parts[0] }
+    }
+    return 1 + (epochDay + place).mod(pages.toLong()).toInt()
 }
 
 /**
