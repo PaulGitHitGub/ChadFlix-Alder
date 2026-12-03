@@ -180,6 +180,7 @@ internal class MediaCardView(
 
     private var leftLabel: String? = null // ChadFlix: Continue Watching's time left ("1h 56m Left")
     private var fullTimeLabel: String? = null // full count and time for the widened card
+    private var timeBound = false
     private var leftMs = 0L // and in ms, for the widened card's "Ends at"
 
     /** ChadFlix: shared single-line typography for the poster tab and widened stack. */
@@ -374,7 +375,8 @@ internal class MediaCardView(
     fun setTimeLeft(label: String?, ms: Long) {
         // English in Title Case ("1h 56m Left", "40 Min Left"); other languages keep their own case.
         val next = label?.let { if (java.util.Locale.getDefault().language == "en") HomeStyle.titleCase(it) else it }
-        if (next == leftLabel && ms == leftMs) return
+        if (timeBound && next == leftLabel && ms == leftMs) return
+        timeBound = true
         leftLabel = next
         leftMs = ms
         if (leftLabel != null) {

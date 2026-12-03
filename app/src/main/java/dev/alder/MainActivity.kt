@@ -1952,6 +1952,11 @@ class MainActivity : Screen() {
         maxLines = 1; ellipsize = TextUtils.TruncateAt.END; minHeight = factsH; gravity = Gravity.CENTER_VERTICAL
     }
 
+    private fun factsRowParams(p: Page) = LinearLayout.LayoutParams(
+        if (p.isBrowse) LinearLayout.LayoutParams.MATCH_PARENT else LinearLayout.LayoutParams.WRAP_CONTENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT,
+    ).apply { topMargin = dp(if (p.isGrid) 12 else 8) }
+
     private fun browseInfo(): View {
         heroName = text("", SERIF_HERO, serif = true).onArt().apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
         // adjustViewBounds resets the scale type to FIT_CENTER, so FIT_START comes after it (logo on the margin).
@@ -1982,7 +1987,8 @@ class MainActivity : Screen() {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(heroFacts, LinearLayout.LayoutParams(dp(HERO_W), factsH))
                 addView(heroRatings)
-            }.marginTop(8),
+                layoutParams = factsRowParams(page)
+            },
             heroAbout.marginTop(2),
             heroActions.marginTop(16),
         ).apply {
@@ -2448,7 +2454,7 @@ class MainActivity : Screen() {
         browseInfo.translationX = 0f
         browseInfo.translationY = 0f
         friendInitial?.visibility = View.GONE
-        browseInfo.getChildAt(1).marginTop(if (grid) 12 else 8)
+        browseInfo.getChildAt(1).layoutParams = factsRowParams(p)
         for (i in 1 until browseInfo.childCount) {
             browseInfo.getChildAt(i).visibility = if (!grid || i == 1) View.VISIBLE else View.GONE
         }
