@@ -57,25 +57,14 @@ internal class FactsPrefix(screen: Screen) : TextView(screen) {
     private var fields: List<String>? = null
     private var advances = FloatArray(0)
     private var trailing = false
-    private var newTailFrom = Int.MAX_VALUE
-    private var tailAlpha = 1f
-
-    fun setTailAlpha(alpha: Float) {
-        if (newTailFrom == Int.MAX_VALUE || tailAlpha == alpha) return
-        tailAlpha = alpha
-        invalidate()
-    }
 
     fun plain(value: String) {
         if (fields != null) { fields = null; contentDescription = null; invalidate() }
         if (!TextUtils.equals(text, value)) text = value
     }
 
-    fun bind(values: List<String>, trailingDivider: Boolean, measure: (String) -> Float, timedFrom: Int = values.size) {
+    fun bind(values: List<String>, trailingDivider: Boolean, measure: (String) -> Float) {
         if (fields == values && trailing == trailingDivider) return
-        // An already visible movie runtime stays solid. Only newly revealed timed fields join the clock fade.
-        newTailFrom = (timedFrom until values.size).firstOrNull { fields?.contains(values[it]) != true } ?: Int.MAX_VALUE
-        tailAlpha = 1f
         fields = values
         trailing = trailingDivider
         advances = FloatArray(values.size) { measure(values[it]) }
@@ -105,22 +94,14 @@ internal class FactsPrefix(screen: Screen) : TextView(screen) {
         val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
         var x = if (rtl) width.toFloat() else 0f
         val y = baseline.toFloat()
-        val fading = tailAlpha < 1f && newTailFrom < parts.size
-        val dividerAlpha = dividerPaint.alpha
         for (i in parts.indices) {
             val advance = advances[i]
-            if (fading && i == newTailFrom) fieldPaint.alpha = (255 * tailAlpha).toInt()
             canvas.drawText(parts[i], if (rtl) x - advance else x, y, fieldPaint)
             x += if (rtl) -advance else advance
             if (i < parts.lastIndex || trailing) {
-                if (fading && i == (newTailFrom - 1).coerceAtLeast(0)) dividerPaint.alpha = (dividerAlpha * tailAlpha).toInt()
                 canvas.drawText(HomeStyle.SEP, if (rtl) x - dividerWidth else x, y, dividerPaint)
                 x += if (rtl) -dividerWidth else dividerWidth
             }
-        }
-        if (fading) {
-            fieldPaint.alpha = 255
-            dividerPaint.alpha = dividerAlpha
         }
     }
 }
@@ -371,7 +352,7 @@ internal object HomeStyle {
                     val fitted = if (friend && used > available) prefix.fitEnd(parts, available - separator) else parts
                     val fields = fitted + listOfNotNull(length, left)
                     if (!TextUtils.equals(words.text, wording)) words.text = wording
-                    prefix.bind(fields, true, ::measure, fitted.size)
+                    prefix.bind(fields, true, ::measure)
                     var headWidth = 0f
                     for (field in fields) headWidth += advance(field)
                     val start = headWidth.coerceAtMost((width - tailWidth).coerceAtLeast(0f))

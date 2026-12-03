@@ -1033,19 +1033,13 @@ class MainActivity : Screen() {
     // what was fetched for the last one.
     @Volatile private var titleWanted: Item? = null
     private var titleFetched: Item? = null
-    private var titleFetchPending = false
+    private val titleTask = Runnable { fetchTitle() }
     private var restAt = 0L
-    private val titleTask = Runnable {
-        revealRestedFacts()
-        if (titleFetchPending) {
-            titleFetchPending = false
-            fetchTitle()
-        }
-    }
+    private val factsTask = Runnable { revealRestedFacts() }
 
     private fun armRest() {
-        main.removeCallbacks(titleTask)
-        if (pendingHeroFacts != null || titleFetchPending) main.postAtTime(titleTask, restAt)
+        main.removeCallbacks(factsTask)
+        main.postAtTime(factsTask, restAt)
     }
 
     private var preview: HomeTrailerPreview? = null // exists only while resumed with Trailer Previews enabled
@@ -1057,15 +1051,14 @@ class MainActivity : Screen() {
 
     private fun fetchTitleSoon(item: Item?) {
         preview?.stop()
+        main.removeCallbacks(titleTask)
         main.removeCallbacks(preloadTask)
         preloadRound++
         titleWanted = item?.takeIf { !it.live && it.cover == null && !HomeStyle.isTile(it.id) }
-        titleFetchPending = titleWanted != null
-        if (titleFetchPending) {
-            restAt = android.os.SystemClock.uptimeMillis() + TITLE_AHEAD_MS
+        if (titleWanted != null) {
+            main.postDelayed(titleTask, TITLE_AHEAD_MS)
             main.postDelayed(preloadTask, PRELOAD_AFTER_MS)
         }
-        armRest()
     }
 
     private val preloadTask = Runnable { preloadBelow() }
@@ -1286,8 +1279,8 @@ class MainActivity : Screen() {
         } else if (interruptedHold) {
             interruptedHold = false
             settleRows()
-        } else if (titleWanted != null) fetchTitleSoon(titleWanted)
-        else if (pendingHeroFacts != null) armRest()
+        } else titleWanted?.let(::fetchTitleSoon)
+        if (hasFocus && pendingHeroFacts != null) armRest()
     }
 
     override fun onPause() {
@@ -1324,8 +1317,7 @@ class MainActivity : Screen() {
             !(cardConfirm(event.keyCode) && currentFocus?.isLongClickable == true) &&
             event.keyCode != KeyEvent.KEYCODE_VOLUME_UP && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN &&
             event.keyCode != KeyEvent.KEYCODE_VOLUME_MUTE) {
-            titleFetchPending = false
-            armRest()
+            main.removeCallbacks(titleTask)
             preview?.stop() // keep the title for a long-OK menu that closes back onto the same card
         }
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
@@ -1992,14 +1984,6 @@ class MainActivity : Screen() {
 
         fun clearClock() {
             prefix.clearClip()
-            if (clock.text.isNotEmpty()) {
-                clock.animate().cancel()
-                clock.animate().setUpdateListener(null)
-                prefix.setTailAlpha(1f)
-                words.animate().cancel()
-                clock.alpha = 1f
-                words.alpha = 1f
-            }
             if (words.text.isNotEmpty()) words.text = ""
             if (clock.text.isNotEmpty()) clock.text = ""
         }
@@ -2313,25 +2297,18 @@ class MainActivity : Screen() {
                           dropFirst: List<String>) {
         val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item }
         val duration = timing.total - timing.offset
-        val defer = target === heroFacts && page.isBrowse && card != null && duration > 0 &&
-            (android.os.SystemClock.uptimeMillis() < restAt || held || slideAnim != null || railMoving())
+        val hidden = target === heroFacts && page.isBrowse && slideAnim != null
+        val defer = hidden || (target === heroFacts && page.isBrowse && card != null && duration > 0 &&
+            (android.os.SystemClock.uptimeMillis() < restAt || held || railMoving()))
         if (target === heroFacts) {
             if (defer) {
-                val first = pendingHeroFacts == null
                 pendingHeroFacts = {
-                    if (heroItem === item && currentFocus === card) {
+                    if (heroItem === item && (hidden || currentFocus === card)) {
                         bindFacts(item, facts, target, timing, dropFirst)
-                        if (target.clock.text.isNotEmpty() && animationsOn()) {
-                            target.prefix.setTailAlpha(0f)
-                            target.clock.animate().setUpdateListener { target.prefix.setTailAlpha(it.animatedFraction) }
-                            for (view in arrayOf(target.words, target.clock)) {
-                                view.alpha = 0f
-                                view.animate().alpha(1f).setDuration(INFO_STEP_MS).setInterpolator(EASE_OUT).start()
-                            }
-                        }
                     }
                 }
-                if (first) armRest()
+                if (hidden) return // showInfo binds the latest line just before the panel becomes visible.
+                armRest()
             } else pendingHeroFacts = null
         }
         val timed = !defer && card != null && resumedNow && duration > 0
@@ -4838,7 +4815,7 @@ class MainActivity : Screen() {
 
     private fun openDetails(item: Item) {
         releasePreview()
-        titleFetchPending = false
+        main.removeCallbacks(factsTask)
         main.removeCallbacks(titleTask) // ChadFlix: the title page asks for its pictures itself now
         startActivity(Intent(this, DetailsActivity::class.java)
             .putExtra("type", item.type).putExtra("id", item.id).putExtra("name", item.name)
@@ -4891,7 +4868,7 @@ class MainActivity : Screen() {
     /** ChadFlix: the info line fades back in once the rows have stopped. */
     private fun showInfo() {
         if (heroItem != null && mode == Mode.BROWSE && slideAnim == null && !held) {
-            revealRestedFacts()
+            pendingHeroFacts?.also { pendingHeroFacts = null }?.invoke()
             browseInfo.animate().alpha(1f).setDuration(INFO_IN_MS).setInterpolator(EASE_OUT).start()
         }
     }
