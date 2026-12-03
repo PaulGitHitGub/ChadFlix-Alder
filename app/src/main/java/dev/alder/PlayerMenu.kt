@@ -120,17 +120,17 @@ internal fun trackRole(audio: Boolean, selectionFlags: Int, roleFlags: Int, labe
     else -> null
 }
 
-// The panel stays centred at a fixed height. More widens its track column.
+// Collapsed columns grow to fit visible names. More reserves room for audio formats and long subtitle names.
 internal const val MENU_AUDIO_W = 140
 internal const val MENU_AUDIO_MORE_W = 268
 internal const val MENU_SUBS_W = 164
 internal const val MENU_SUBS_MORE_W = 214
 
-internal fun menuColumnWidthDp(audio: Boolean, expanded: Boolean): Int = when {
-    audio && expanded -> MENU_AUDIO_MORE_W
-    audio -> MENU_AUDIO_W
-    expanded -> MENU_SUBS_MORE_W
-    else -> MENU_SUBS_W
+internal fun menuColumnWidthDp(audio: Boolean, expanded: Boolean, nameWidthDp: Int = 0): Int {
+    val maximum = if (audio) MENU_AUDIO_MORE_W else MENU_SUBS_MORE_W
+    if (expanded) return maximum
+    val minimum = if (audio) MENU_AUDIO_W else MENU_SUBS_W
+    return (MENU_CHECK_START + MENU_CHECK_SIZE + MENU_CHECK_END + nameWidthDp + MENU_ROW_PAD).coerceIn(minimum, maximum)
 }
 
 internal const val MENU_COL_GAP = 24 // between two columns' rows

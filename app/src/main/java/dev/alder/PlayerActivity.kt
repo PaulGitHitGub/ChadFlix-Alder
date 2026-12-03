@@ -2523,8 +2523,10 @@ class PlayerActivity : Screen() {
         col.rows = rows
         col.inner.layoutParams = (col.inner.layoutParams as FrameLayout.LayoutParams).apply { height = rows.size * dp(MENU_ROW_PITCH) }
         col.list.layoutParams = (col.list.layoutParams as LinearLayout.LayoutParams).apply { height = minOf(rows.size, menuRows) * dp(MENU_ROW_PITCH) }
+        val longestName = if (col.expanded) 0f else rows.maxOfOrNull { it.name.paint.measureText(it.name.text.toString()) } ?: 0f
+        val nameWidthDp = kotlin.math.ceil(longestName / resources.displayMetrics.density).toInt()
         col.view.layoutParams = (col.view.layoutParams as LinearLayout.LayoutParams).apply {
-            width = dp(menuColumnWidthDp(col.audio, col.expanded) + MENU_RAIL_ROOM)
+            width = dp(menuColumnWidthDp(col.audio, col.expanded, nameWidthDp) + MENU_RAIL_ROOM)
         }
         col.view.visibility = if (col.items.isEmpty()) View.GONE else View.VISIBLE
         // no Audio column (no tracks yet): Subtitles loses the gap before it, so the panel stays centred
@@ -2584,9 +2586,6 @@ class PlayerActivity : Screen() {
         panel.addView(appearanceColumn(), LinearLayout.LayoutParams(dp(appearanceWidthDp()), -2).apply { marginStart = dp(MENU_COL_GAP - MENU_RAIL_ROOM) })
         menuPanel = panel
         sample = null
-        menuLayer.addView(panel, FrameLayout.LayoutParams(-2, dp(menuHeightDp(menuRows)), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = dp(MENU_BOTTOM)
-        })
         audioColumn.expanded = false; subsColumn.expanded = false
         audioColumn.scroll = 0; subsColumn.scroll = 0
         menuBusy = true
@@ -2594,6 +2593,18 @@ class PlayerActivity : Screen() {
         audioColumn.checkedKey = audioColumn.items.firstOrNull { it.track.selected }?.track?.id
         subsColumn.checkedKey = subsColumn.items.firstOrNull { it.track.selected }?.track?.id
         fillColumn(audioColumn); fillColumn(subsColumn)
+        // Anchor the opening layout once. Reserve enough space on the right for both More lists.
+        val screenWidth = (menuLayer.parent as View).width
+        val openingWidth = (0 until panel.childCount).sumOf { i ->
+            val child = panel.getChildAt(i)
+            val params = child.layoutParams as LinearLayout.LayoutParams
+            if (child.visibility == View.GONE) 0 else params.width + params.marginStart
+        }
+        val widest = dp(MENU_AUDIO_MORE_W + MENU_SUBS_MORE_W + 2 * MENU_COL_GAP) + panel.getChildAt(2).layoutParams.width
+        menuLayer.addView(panel, FrameLayout.LayoutParams(-2, dp(menuHeightDp(menuRows)), Gravity.BOTTOM or Gravity.LEFT).apply {
+            leftMargin = minOf((screenWidth - openingWidth) / 2, screenWidth - widest).coerceAtLeast(0)
+            bottomMargin = dp(MENU_BOTTOM)
+        })
         menuBusy = false
         menuLayer.enter().alpha(1f)
         dimmed.forEach { it.animate().alpha(0.45f).setDuration(FOCUS_MS) }
@@ -2622,9 +2633,11 @@ class PlayerActivity : Screen() {
                 col.items = if (col.audio) audioItems() else subtitleItems()
                 col.checkedKey = col.items.firstOrNull { it.track.selected }?.track?.id
                 val shownIds = defaultTrackIds(col.items.map { it.track }, originalLanguage)
-                val keys = (if (col.expanded) col.items else col.items.filter { it.track.id in shownIds }).map { it.track.id } +
+                val visibleItems = if (col.expanded) col.items else col.items.filter { it.track.id in shownIds }
+                val keys = visibleItems.map { it.track.id } +
                     (if (!col.expanded && col.items.any { it.track.id !in shownIds }) listOf(if (col.audio) "more:audio" else "more:subs") else emptyList())
-                if (keys == col.rows.map { it.key }) paintChecks(col) else fillColumn(col)
+                if (keys == col.rows.map { it.key } && visibleItems.indices.all { visibleItems[it].name == col.rows[it].item?.name })
+                    paintChecks(col) else fillColumn(col)
             }
             if (focusedKey != null) {
                 val col = if (focusedKey.second) audioColumn else subsColumn
@@ -2720,7 +2733,7 @@ class PlayerActivity : Screen() {
     private class AppearanceRow(val look: Look, val view: LinearLayout, val label: TextView, val value: TextView,
                                 val chevron: ImageView, val dot: View?, val names: List<String>)
     private val appearanceRows = mutableListOf<AppearanceRow>()
-    private val appearanceLooks = listOf(Look.SIZE to R.string.streams_size, Look.COLOR to R.string.color, Look.BACKGROUND to R.string.appearance_background)
+    private val appearanceLooks = listOf(Look.SIZE to R.string.subtitle_size, Look.COLOR to R.string.color, Look.BACKGROUND to R.string.appearance_background)
 
     private fun subtitleStyle() = CaptionStyleCompat(Settings.subtitleColor(this),
         if (Settings.subtitleBackground(this)) 0xB3000000.toInt() else Color.TRANSPARENT, Color.TRANSPARENT,

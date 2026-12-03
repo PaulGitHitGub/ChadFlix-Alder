@@ -303,11 +303,19 @@ class PlayerMenuTest {
         assertNull(trackRole(true, 0, 0, "No Commentary"))
     }
 
-    @Test fun theCollapsedEnglishMenuIs540DpWide() {
+    @Test fun theCollapsedEnglishMenuFitsTheReleaseLabel() {
         assertEquals(140, menuColumnWidthDp(audio = true, expanded = false))
         assertEquals(164, menuColumnWidthDp(audio = false, expanded = false))
         assertEquals(24, MENU_COL_GAP)
-        assertEquals(540, MENU_AUDIO_W + MENU_SUBS_W + 2 * MENU_COL_GAP + appearanceColumnDp(151))
+        val sizeRow = 87 + APPEARANCE_LABEL_GAP + 76 // Subtitle Size and Extra Large
+        assertEquals(568, MENU_AUDIO_W + MENU_SUBS_W + 2 * MENU_COL_GAP + appearanceColumnDp(sizeRow))
+    }
+
+    @Test fun collapsedColumnsFitVisibleNamesUpToTheirExpandedWidths() {
+        assertEquals(176, menuColumnWidthDp(audio = true, expanded = false, nameWidthDp = 132)) // Portuguese (Brazil)
+        assertEquals(213, menuColumnWidthDp(audio = false, expanded = false, nameWidthDp = 169)) // Portugiesisch (Brasilien)
+        assertEquals(268, menuColumnWidthDp(audio = true, expanded = false, nameWidthDp = 300))
+        assertEquals(214, menuColumnWidthDp(audio = false, expanded = false, nameWidthDp = 300))
     }
 
     @Test fun theMenuHasAFixedTopAboveTheSeekBarWhateverMoreShows() {
