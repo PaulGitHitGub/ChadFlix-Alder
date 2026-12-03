@@ -1974,6 +1974,8 @@ class MainActivity : Screen() {
             prefix.clearClip()
             if (clock.text.isNotEmpty()) {
                 clock.animate().cancel()
+                clock.animate().setUpdateListener(null)
+                prefix.setTailAlpha(1f)
                 words.animate().cancel()
                 clock.alpha = 1f
                 words.alpha = 1f
@@ -2270,6 +2272,8 @@ class MainActivity : Screen() {
             if (slideAnim == null && mode == Mode.BROWSE && !held && pendingHeroFacts != null) {
                 pendingHeroFacts?.invoke()
                 if (heroFacts.clock.text.isNotEmpty() && animationsOn()) {
+                    heroFacts.prefix.setTailAlpha(0f)
+                    heroFacts.clock.animate().setUpdateListener { heroFacts.prefix.setTailAlpha(it.animatedFraction) }
                     for (view in arrayOf(heroFacts.words, heroFacts.clock)) {
                         view.alpha = 0f
                         view.animate().alpha(1f).setDuration(INFO_STEP_MS).setInterpolator(EASE_OUT).start()

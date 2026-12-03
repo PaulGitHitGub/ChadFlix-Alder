@@ -930,6 +930,11 @@ internal class HorizontalCardRail(
         anim = ValueAnimator.ofInt(startScroll, targetScroll).setDuration(glideTime).apply {
             interpolator = if (held) LinearInterpolator() else DecelerateInterpolator()
             addUpdateListener { scroller.scrollTo(it.animatedValue as Int, 0) }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    scroller.invalidate() // A rounded final scroll position may produce no draw for the settle bind.
+                }
+            })
             start()
         }
         return targetScroll
