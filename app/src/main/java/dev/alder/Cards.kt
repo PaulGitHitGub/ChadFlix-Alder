@@ -220,17 +220,31 @@ internal class MediaCardView(
             updatePreviewTitleAlpha()
         }
 
-    var ratingNeedsShade = false
+    var ratingBadge: View? = null
         set(value) {
             field = value
             if (previewArtAlpha != 1f) updatePreviewTitleAlpha()
         }
 
+    private var hasFriendBadge = false
+    var previewRatingAlpha = 1f
+        set(value) {
+            field = value
+            ratingBadge?.alpha = value
+            if (hasFriendBadge) badgeView?.alpha = value
+            updatePreviewShade()
+        }
+
+    private fun updatePreviewShade() {
+        if (titleShadeMade.isInitialized()) titleShade.alpha =
+            if (ratingBadge != null) maxOf(previewRatingAlpha, previewArtAlpha) else previewArtAlpha
+    }
+
     private fun updatePreviewTitleAlpha() {
         if (logoMade.isInitialized()) logoView.alpha = previewArtAlpha
         if (wideMade.isInitialized()) wideTime.alpha = previewArtAlpha * timeWideFraction // the time left goes and comes with the logo
         if (nameMade.isInitialized()) nameView.alpha = previewArtAlpha
-        if (titleShadeMade.isInitialized()) titleShade.alpha = if (ratingNeedsShade) 1f else previewArtAlpha
+        updatePreviewShade()
     }
 
     var onPreviewData: (() -> Unit)? = null // only while the focused preview awaits its backdrop or metadata
@@ -245,7 +259,7 @@ internal class MediaCardView(
     private val hasProgress = !grid && progress > 0f
 
     private val titleShadeMade = lazy {
-        View(screen).apply {
+        object : View(screen) { override fun hasOverlappingRendering() = false }.apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.BOTTOM_TOP,
                 intArrayOf(0xE6000000.toInt(), 0x66000000, 0x00000000),
@@ -481,6 +495,7 @@ internal class MediaCardView(
     }
 
     private fun renderBadge(label: CharSequence? = cardBadgeLabel(grid, finished, shownNewEpisodes), friend: Boolean = false) {
+        hasFriendBadge = friend
         if (label == null) {
             badgeView?.let { removeView(it); badgeView = null }
             return
@@ -496,6 +511,7 @@ internal class MediaCardView(
                 setMargins(0, screen.dp(if (wide) 10 else 6), screen.dp(if (wide) 10 else 6), 0)
             })
         }
+        view.alpha = 1f
         view.text = label
         view.minWidth = screen.dp(24)
         val hPad = if (shownNewEpisodes > 0) screen.dp(7) else 0

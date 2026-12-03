@@ -4247,7 +4247,7 @@ class MainActivity : Screen() {
             if (b.parent !== card) {
                 hideBadge()
                 card.addView(b, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(8) })
-                card.ratingNeedsShade = true
+                card.ratingBadge = b
             }
             // Above Continue Watching's bar (6-10 dp up) whenever it's there, even if it came after the badge.
             (b.layoutParams as FrameLayout.LayoutParams).let { lp ->
@@ -4257,14 +4257,17 @@ class MainActivity : Screen() {
             (b.getChildAt(0) as ImageView).setImageResource(mark)
             (b.getChildAt(1) as TextView).text = score
             b.animate().cancel()
-            if (fade) { b.alpha = 0f; b.animate().alpha(1f).setDuration(FOCUS_MS).start() } else b.alpha = 1f
+            if (fade && card.previewArtAlpha == 1f && card.previewRatingAlpha == 1f) {
+                b.alpha = 0f
+                b.animate().alpha(1f).setDuration(FOCUS_MS).start()
+            } else b.alpha = card.previewRatingAlpha
         }
 
         fun hideBadge() {
             val b = badge ?: return
             val card = b.parent as? MediaCardView ?: return
             card.removeView(b)
-            card.ratingNeedsShade = false
+            card.ratingBadge = null
         }
 
         /** ChadFlix: scrolls to card [index], and the info line starts under it (after the Showing tile, further right). */
