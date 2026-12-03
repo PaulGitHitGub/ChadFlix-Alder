@@ -51,4 +51,18 @@ class ExploreQueryTest {
         assertNull(q.without(Facet.LANGUAGE).discover().filters["with_original_language"])
         assertEquals("ko",q.without(Facet.GENRE).discover().filters["with_original_language"])
     }
+
+    @Test fun aRowsMoreTileSetsItsGenreTypeAndNearestSort() {
+        assertEquals(ExploreQuery("movie", genres = listOf(Pick("28", "Action"))), ExploreQuery.forRow("movie", "28:trending"))
+        assertEquals(ExploreQuery("series", sort = "new"), ExploreQuery.forRow("series", "g:new"))
+        assertEquals("top", ExploreQuery.forRow("movie", "35:top_rated").sort)
+        assertEquals("votes", ExploreQuery.forRow("series", "18:most_watched").sort)
+        assertEquals("box", ExploreQuery.forRow("movie", "g:blockbusters").sort)
+        assertEquals("popular", ExploreQuery.forRow("series", "18:complete").sort)
+        assertEquals("41077", ExploreQuery.forRow("movie", "-41077:trending").discover().filters["with_companies"])
+        val anime = ExploreQuery.forRow("series", "a:airing~35").discover().filters
+        assertEquals("16,35", anime["with_genres"])
+        assertEquals("ja", anime["with_original_language"])
+        assertEquals("popular", ExploreQuery.forRow("series", "a:airing~35").sort)
+    }
 }

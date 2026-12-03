@@ -51,7 +51,7 @@ abstract class ExploreScreen : Screen() {
     internal open fun page(q: ExploreQuery, page: Int) = ExploreCatalogue.page(q, page)
     /** A Letterboxd list's own films (its add-on's data: its own score, no lookups), not TMDb's catalogue. */
     protected open val letterboxdList = false
-    private var query = ExploreQuery()
+    internal var query = ExploreQuery()
     protected lateinit var heroButton: View // where the remote waits in the hero: Search's Filters, a list's Sort
     private lateinit var infoPanel: View
     private var unseen: Meta? = null // focused while the hero was hidden (typing): shown once it's back
@@ -534,7 +534,8 @@ abstract class ExploreScreen : Screen() {
             val pick = list.getOrNull(i - 1)?.let { Pick(it.first.toString(), it.second) }
             change(when {
                 pick == null -> query.without(Facet.GENRE)
-                pick in query.genres -> query.copy(genres = query.genres - pick)
+                // By id: a More tile's genre has its English name ([ExploreQuery.forRow]), this list TMDb's in the app's language.
+                query.genres.any { it.key == pick.key } -> query.copy(genres = query.genres.filter { it.key != pick.key })
                 else -> query.copy(genres = query.genres + pick)
             })
             refresh()

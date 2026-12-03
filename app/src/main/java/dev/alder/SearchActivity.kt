@@ -211,6 +211,8 @@ class SearchActivity : ExploreScreen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val key = authKey ?: return finish()
+        // ChadFlix: from a Movies or Shows row's More tile, the catalogue starts on that row's filters and sort.
+        intent.getStringExtra("row")?.let { query = ExploreQuery.forRow(intent.getStringExtra("type") ?: "movie", it) }
         val width = resources.displayMetrics.widthPixels / resources.displayMetrics.density
         val root = FrameLayout(this).apply { setBackgroundColor(HomeStyle.BLACK); clipChildren = false }
         headerBar = header()

@@ -1651,12 +1651,14 @@ class MainActivity : Screen() {
     private fun navLit(target: View) = header.findFocus() == null || target.isFocused
     private var searching = false // Search is opening: OK or another landing before it shows starts nothing more
 
-    /** Search, with no screen change: its capsule is at rest in the same top bar. */
-    private fun startSearch() {
+    /** Search, with no screen change: its capsule is at rest in the same top bar. ChadFlix: from a row's [more] tile, on its filters. */
+    private fun startSearch(more: Item? = null) {
         if (searching) return
         releasePreview()
         searching = true
-        startActivity(Intent(this, SearchActivity::class.java))
+        startActivity(Intent(this, SearchActivity::class.java).apply {
+            if (more != null) putExtra("row", HomeStyle.moreRow(more.id)).putExtra("type", more.type)
+        })
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
     private val switchPage = Runnable { if (pending != page && navItems[pending]?.isFocused == true) { jump = false; showPage(pending) } }
@@ -4114,7 +4116,9 @@ class MainActivity : Screen() {
                 }
             }
             logoUrl = item.logo
-            if (!collections && HomeStyle.isTile(item.id)) tileLook = HomeStyle.dressTile(this@MainActivity, this,
+            // ChadFlix: a genre row's More tile looks like All Activity's ("More ›"), white while focused.
+            val moreLook = if (HomeStyle.isMore(item.id)) HomeStyle.dressTile(this@MainActivity, this, "", getString(R.string.menu_more), activityTile = true) else null
+            if (moreLook == null && !collections && HomeStyle.isTile(item.id)) tileLook = HomeStyle.dressTile(this@MainActivity, this,
                 if (item.feedCatalog != null) item.about else getString(R.string.showing), tileLabel ?: list.orEmpty(), compact, activityTile = item.feedCatalog != null)
             dim(grid || !active, animate = false)
             payload = item
@@ -4180,11 +4184,13 @@ class MainActivity : Screen() {
                 } else if (titleWanted === item) fetchTitleSoon(null)
                 if (!has && pendingUpdate != null) main.post { if (!view.hasFocus()) pendingUpdate?.let { pendingUpdate = null; it() } }
                 styleTile()
+                moreLook?.invoke(if (has) 2 else 0)
             }
             // A channel has no title page to show: OK plays it, and holding OK lists its sources. ChadFlix: a movie in
             // Continue Watching resumes straight away too (holding OK lists Info, its title page); a show opens its title page.
             setOnClickListener {
                 if (item.feedCatalog != null) openActivityFeed(item.feedCatalog)
+                else if (moreLook != null) startSearch(item)
                 else if (HomeStyle.isTile(item.id)) showingMenu(this@Row)
                 else if (item.live || (continueRow && item.type == "movie")) play(item) else openDetails(item)
             }

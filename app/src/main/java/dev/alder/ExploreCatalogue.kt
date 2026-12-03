@@ -57,6 +57,34 @@ internal data class ExploreQuery(
         }
         return DiscoverQuery(type, sort = sort, filters = params)
     }
+
+    companion object {
+        /**
+         * ChadFlix: Search's filters for a Movies or Shows row's More tile, from its source ("28:top_rated", "g:new",
+         * "a:trending~35"): the row's genre (A24 as the studio; Anime as Animation, its genre, in Japanese; All Genres
+         * none), and the sort nearest its list: Trending (and the lists Search can't mirror) popular, Top Rated top,
+         * New Releases new, Most Watched votes, Blockbusters box.
+         */
+        fun forRow(type: String, row: String): ExploreQuery {
+            val movie = type == "movie"
+            val key = row.substringBefore(':')
+            val list = row.substringAfter(':', "trending")
+            val sort = when (list.substringBefore('~')) {
+                "top_rated" -> "top"; "new" -> "new"; "most_watched" -> "votes"
+                "blockbusters" -> if (movie) "box" else "popular"
+                else -> "popular"
+            }
+            fun genre(id: Int?) = HomeStyle.genres(movie).firstOrNull { it.first == id }?.let { Pick("${it.first}", it.second) }
+            val q = ExploreQuery(type, sort = sort)
+            return when (key) {
+                HomeStyle.ALL -> q
+                "a" -> q.copy(genres = listOfNotNull(genre(16), genre(list.substringAfter('~', "").toIntOrNull())),
+                    choices = mapOf(Facet.LANGUAGE to Pick("ja", java.util.Locale.forLanguageTag("ja").displayLanguage)))
+                "-${HomeStyle.A24_COMPANY}" -> q.copy(choices = mapOf(Facet.STUDIO to Pick("${HomeStyle.A24_COMPANY}", "A24")))
+                else -> q.copy(genres = listOfNotNull(genre(key.toIntOrNull())))
+            }
+        }
+    }
 }
 
 internal object ExploreCatalogue {

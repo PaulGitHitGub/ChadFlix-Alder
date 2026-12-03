@@ -513,6 +513,11 @@ internal object HomeStyle {
     fun isTile(id: String) = id.startsWith(TILE)
     fun tileId(key: String) = TILE + key
 
+    /** A Movies or Shows genre row's last card, More (a tile too): OK opens Search on the row's [moreRow] ([ExploreQuery.forRow]). */
+    private const val MORE = TILE + "more:"
+    fun isMore(id: String) = id.startsWith(MORE)
+    fun moreRow(id: String) = id.removePrefix(MORE)
+
     /**
      * A genre row's titles, one TMDb page, after its Showing tile (a card with no picture: "Showing" over the list's
      * name), and whether it's worth keeping (most titles found their IMDb id). Blocks: run it off the main thread.
@@ -544,7 +549,11 @@ internal object HomeStyle {
         // Showing pick just made, still fill.
         val (titles, complete) = rowPage(movie, source, epochDay)?.takeIf { it > 1 }
             ?.let { n -> runCatching { ask(params + ("page" to "$n")) }.getOrNull()?.takeIf { it.first.size >= 10 } } ?: ask(params)
-        return listOf(tile) + titles to complete
+        // ChadFlix: a genre, All Genres, A24 or Anime row with titles ends in its More tile (not a service's row). After the
+        // page turn and its 10-title bar, so it never counts as a title.
+        val more = if (titles.isEmpty() || parts[0].startsWith("p")) emptyList()
+            else listOf(Meta(org.json.JSONObject().put("id", MORE + source.removePrefix(TMDB)).put("type", if (movie) "movie" else "series").put("name", "")))
+        return listOf(tile) + titles + more to complete
     }
 }
 
