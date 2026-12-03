@@ -99,6 +99,18 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     private var activeCard: MediaCardView? = null
     private var mayPlay: (() -> Boolean)? = null
     private var fade: ValueAnimator? = null
+    private var ratingFade: ValueAnimator? = null
+    private val hideRating = Runnable {
+        val card = activeCard ?: return@Runnable
+        card.ratingBadge?.animate()?.cancel()
+        if (animationsOn()) {
+            ratingFade = ValueAnimator.ofFloat(1f, 0f).apply {
+                duration = 300
+                addUpdateListener { card.previewRatingAlpha = 1f - it.animatedFraction }
+                start()
+            }
+        } else card.previewRatingAlpha = 0f
+    }
     private var volumeFade: ValueAnimator? = null
     private var focusRequest: AudioFocusRequestCompat? = null
     private var movie = false
@@ -227,6 +239,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         }
         awaitingStart = false
         firstFrameShown = true
+        main.postDelayed(hideRating, 2_000L)
         if (animationsOn()) {
             fade = ValueAnimator.ofFloat(1f, 0f).apply {
                 duration = 400
@@ -328,6 +341,10 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         fade?.cancel()
         fade = null
         activeCard?.let { card ->
+            main.removeCallbacks(hideRating)
+            ratingFade?.cancel()
+            ratingFade = null
+            card.previewRatingAlpha = 1f
             card.previewArtAlpha = 1f
             awaitingStart = false
             firstFrameShown = false

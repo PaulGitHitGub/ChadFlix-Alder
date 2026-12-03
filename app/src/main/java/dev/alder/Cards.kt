@@ -190,17 +190,31 @@ internal class MediaCardView(
             updatePreviewTitleAlpha()
         }
 
-    var ratingNeedsShade = false
+    var ratingBadge: View? = null
         set(value) {
             field = value
             if (previewArtAlpha != 1f) updatePreviewTitleAlpha()
         }
 
+    private var friendRating = false
+    var previewRatingAlpha = 1f
+        set(value) {
+            field = value
+            ratingBadge?.alpha = value
+            if (friendRating) badgeView?.alpha = value
+            updatePreviewShade()
+        }
+
+    private fun updatePreviewShade() {
+        if (titleShadeMade.isInitialized()) titleShade.alpha =
+            if (ratingBadge != null) maxOf(previewRatingAlpha, previewArtAlpha) else previewArtAlpha
+    }
+
     private fun updatePreviewTitleAlpha() {
         if (logoMade.isInitialized()) logoView.alpha = previewArtAlpha
         if (wideMade.isInitialized()) wideTime.alpha = previewArtAlpha // the time left goes and comes with the logo
         if (nameMade.isInitialized()) nameView.alpha = previewArtAlpha
-        if (titleShadeMade.isInitialized()) titleShade.alpha = if (ratingNeedsShade) 1f else previewArtAlpha
+        updatePreviewShade()
     }
 
     var onPreviewData: (() -> Unit)? = null // only while the focused preview awaits its backdrop or metadata
@@ -427,6 +441,7 @@ internal class MediaCardView(
     }
 
     private fun renderBadge(label: CharSequence? = cardBadgeLabel(grid, finished, shownNewEpisodes), friend: Boolean = false) {
+        friendRating = false
         if (label == null) {
             badgeView?.let { removeView(it); badgeView = null }
             return
@@ -442,6 +457,7 @@ internal class MediaCardView(
                 setMargins(0, screen.dp(if (wide) 10 else 6), screen.dp(if (wide) 10 else 6), 0)
             })
         }
+        view.alpha = 1f
         view.text = label
         view.minWidth = screen.dp(24)
         val hPad = if (shownNewEpisodes > 0) screen.dp(7) else 0
@@ -522,9 +538,11 @@ internal class MediaCardView(
         if (reload) load()
     }
 
-    fun showFriendBadge(label: CharSequence, isNew: Boolean) {
+    fun showFriendBadge(label: CharSequence, isNew: Boolean, rated: Boolean) {
         renderBadge(label, friend = true)
+        friendRating = rated
         badgeView?.apply {
+            if (rated) alpha = previewRatingAlpha
             textSize = 11f
             val pill = screen.rounded(HomeStyle.AVATAR, 12)
             background = if (!isNew) pill else android.graphics.drawable.LayerDrawable(arrayOf(pill,
