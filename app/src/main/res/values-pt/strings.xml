@@ -641,8 +641,8 @@
     <string name="ex_keyboard_voice">Teclado e Voz</string>
     <string name="showing_most_watched">Mais Assistidos</string>
     <string name="showing_blockbusters">Sucessos de Bilheteria</string>
-    <string name="like_add">Favorito</string>
-    <string name="like_remove">Remover dos favoritos</string>
+    <string name="like_add">Curtir</string>
+    <string name="like_added">Curtido</string>
     <string name="watchlist_add">Adicionar a uma lista</string>
     <string name="watchlist_in">Lista · Em %1$s</string>
     <string name="trailer_previews">Prévia de trailers</string>

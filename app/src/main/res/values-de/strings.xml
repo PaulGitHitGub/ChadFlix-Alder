@@ -638,8 +638,8 @@
     <string name="ex_keyboard_voice">Tastatur &amp; Sprache</string>
     <string name="showing_most_watched">Meistgesehen</string>
     <string name="showing_blockbusters">Blockbuster</string>
-    <string name="like_add">Favorit</string>
-    <string name="like_remove">Aus Favoriten entfernen</string>
+    <string name="like_add">Gefällt mir</string>
+    <string name="like_added">Mit „Gefällt mir“ markiert</string>
     <string name="watchlist_add">Zur Merkliste hinzufügen</string>
     <string name="watchlist_in">Merkliste · In %1$s</string>
     <string name="trailer_previews">Trailer-Vorschau</string>

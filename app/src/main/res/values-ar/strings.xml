@@ -666,8 +666,8 @@
     <string name="ex_keyboard_voice">لوحة المفاتيح والصوت</string>
     <string name="showing_most_watched">الأكثر مشاهدة</string>
     <string name="showing_blockbusters">الأعلى إيرادًا</string>
-    <string name="like_add">مفضّل</string>
-    <string name="like_remove">إزالة من المفضلة</string>
+    <string name="like_add">إعجاب</string>
+    <string name="like_added">أعجبني</string>
     <string name="watchlist_add">إضافة إلى قائمة مشاهدة</string>
     <string name="watchlist_in">قائمة المشاهدة · في %1$s</string>
     <string name="trailer_previews">معاينة الإعلانات التشويقية</string>

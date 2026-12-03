@@ -2476,6 +2476,7 @@ class MainActivity : Screen() {
                     val state = it.state
                     "${it.optString("_id")}:${it.optString("_mtime")}:${it.optBoolean("removed")}:${state.optLong("timeOffset")}:${state.optLong("duration")}:${state.text("video_id")}"
                 }
+                library = list
                 // Saved copies wait once the remote is in use; Stremio's own answer always goes in (focus stays on
                 // its title below), or a stale disk copy could hide a show for the whole visit.
                 if (what == shown || (shown != null && touched && !force)) return
@@ -2484,7 +2485,6 @@ class MainActivity : Screen() {
                 // The remote was on one of these titles: it stays on that title wherever it moved (watched: to the front).
                 val inSlot = currentFocus?.let { isInside(it, slot) } == true
                 val was = if (inSlot) currentFocus?.tag else null
-                library = list
                 if (!savedLists) Profiles.active(this)?.let { me ->
                     val syncGeneration = WatchNext.currentGeneration()
                     background({ WatchNext.sync(applicationContext, me.authKey, cw, me.pin != null, syncGeneration) }) {}
@@ -2633,7 +2633,7 @@ class MainActivity : Screen() {
             val genres = catalogGenres(catalogs.flatMap { it.genres }.map { if (p.hasGenreShortcuts) genreLabel(it) else it })
             val hiddenRows = Settings.hiddenRows(this@MainActivity)
             // ChadFlix: Movies and Shows are TMDb genre rows, then the add-on rows, which stay off until Customize Home
-            // turns them on; rows that are off are never built or fetched. Move Up / Move Down set the order.
+            // turns them on; rows that are off are never built or fetched. Customize Home sets the order.
             val movie = p == Page.MOVIES
             val services = p == Page.SERVICES // ChadFlix: the Services tab: one row of shows per streaming service
             val allGenres = listOf(HomeStyle.ALL_GENRES, HomeStyle.rowName(this@MainActivity, HomeStyle.ALL_GENRES)) // an add-on row of that name gives way
@@ -3767,12 +3767,14 @@ class MainActivity : Screen() {
                 forgetIfSessionGone(error)
                 val reason = failureOf(error)
                 FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, reason)
-                if (!isFinishing) choose(getString(R.string.list_update_failed), listOf(getString(R.string.action_ok)),
-                    getString(reason.message)) { }
+                if (!isFinishing) choose(getString(R.string.list_update_failed),
+                    listOf(getString(R.string.action_try_again), getString(R.string.action_cancel)),
+                    getString(reason.message)) { if (it == 0) setCardLiked(item, liked) }
             }
         }
     }
 
+    /** Catalog posters offer list actions. Channels still need a source picker because they have no title page. */
     private fun rowMenu(row: Row, item: Item) {
         val liked = Library.inList(library.firstOrNull { it.optString("_id") == item.id })
         val likeLabel = when (item.type) {

@@ -877,7 +877,7 @@ class DetailsActivity : Screen() {
 
     private fun buildListButton(): TextView {
         val inList = Library.inList(item)
-        return iconButton(if (inList) "liked" else "like", getString(if (inList) R.string.like_remove else R.string.like_add),
+        return iconButton(if (inList) "liked" else "like", getString(if (inList) R.string.like_added else R.string.like_add),
             onFocus = ::showRowWords, action = ::toggleList)
     }
 
@@ -924,7 +924,7 @@ class DetailsActivity : Screen() {
         val add = !Library.inList(item)
         editLibrary({ Library.setInList(it, add) }, R.string.list_update_failed, listDates = dates) {
             listButton.text = if (add) "liked" else "like"
-            listButton.contentDescription = getString(if (add) R.string.like_remove else R.string.like_add)
+            listButton.contentDescription = getString(if (add) R.string.like_added else R.string.like_add)
             listButton.invalidate()
             if (listButton.isFocused) showRowWords(true)
         }

@@ -668,8 +668,8 @@
     <string name="ex_active">%1$d Active</string>
     <string name="ex_selected">%1$d Selected: %2$s</string>
     <string name="ex_keyboard_voice">Keyboard &amp; Voice</string>
-    <string name="like_add">Favorite</string>
-    <string name="like_remove">Remove From Favorites</string>
+    <string name="like_add">Like</string>
+    <string name="like_added">Liked</string>
     <string name="watchlist_add">Add To Watchlist</string>
     <string name="watchlist_in">Watchlist · In %1$s</string>
     <string name="trailer_previews">Trailer Previews</string>
