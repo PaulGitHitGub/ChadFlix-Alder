@@ -52,9 +52,18 @@ class ExploreQueryTest {
         assertEquals("ko",q.without(Facet.GENRE).discover().filters["with_original_language"])
     }
 
+    @Test fun allShowsMoreKeepsRowExclusionsUntilAFilterChanges() {
+        val row = ExploreQuery.forRow("series", "g:new")
+        assertEquals("new", row.sort)
+        assertEquals("10763|10766|10767", row.discover().filters["without_genres"])
+        assertEquals(row, row.afterFilterEdit(row.without(Facet.GENRE)))
+        assertEquals(ExploreQuery("series", genres = genres, sort = "new"), row.afterFilterEdit(row.copy(genres = genres)))
+        assertNull(ExploreQuery.forRow("movie", "g:new").discover().filters["without_genres"])
+        assertNull(ExploreQuery.forRow("series", "18:new").discover().filters["without_genres"])
+    }
+
     @Test fun aRowsMoreTileSetsItsGenreTypeAndNearestSort() {
         assertEquals(ExploreQuery("movie", genres = listOf(Pick("28", "Action"))), ExploreQuery.forRow("movie", "28:trending"))
-        assertEquals(ExploreQuery("series", sort = "new"), ExploreQuery.forRow("series", "g:new"))
         assertEquals("top", ExploreQuery.forRow("movie", "35:top_rated").sort)
         assertEquals("votes", ExploreQuery.forRow("series", "18:most_watched").sort)
         assertEquals("box", ExploreQuery.forRow("movie", "g:blockbusters").sort)

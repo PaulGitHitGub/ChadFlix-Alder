@@ -431,7 +431,7 @@ abstract class ExploreScreen : Screen() {
         !(query.person != null && !query.movie && f == Facet.STUDIO)
 
     private fun change(q: ExploreQuery) {
-        query = q
+        query = query.afterFilterEdit(q)
         invalidateCatalogue()
         updatePanel()
         main.postDelayed(delayed, 300)
@@ -1184,7 +1184,7 @@ abstract class ExploreScreen : Screen() {
 
     internal fun selectPerson(p: Person) {
         rememberPerson(p)
-        query = query.copy(person=p)
+        query = query.afterFilterEdit(query.copy(person=p))
         lookup(null,restoreTitle=false)
     }
 
@@ -1208,7 +1208,7 @@ abstract class ExploreScreen : Screen() {
         into.addView(top, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(RING_ROOM) })
         val all = listRow(getString(R.string.ex_all_people), rest = PLACEHOLDER).apply {
             if (query.person == null) (getChildAt(0) as TextView).apply { tick(true); setTextColor(TEXT) }
-            setOnClickListener { query = query.without(Facet.PEOPLE); lookup(null,restoreTitle=false) }
+            setOnClickListener { query = query.afterFilterEdit(query.without(Facet.PEOPLE)); lookup(null,restoreTitle=false) }
         }
         top.addView(all, LinearLayout.LayoutParams(-2, dp(28)))
         val box = column(Gravity.START)

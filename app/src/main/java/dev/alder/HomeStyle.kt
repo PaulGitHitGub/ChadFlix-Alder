@@ -586,6 +586,8 @@ internal fun rowPage(movie: Boolean, source: String, epochDay: Long): Int? {
     return 1 + (epochDay + place).mod(pages.toLong()).toInt()
 }
 
+internal const val ALL_SHOWS_EXCLUDED_GENRES = "10763|10766|10767"
+
 /**
  * TMDb discover filters for the All Genres row: a genre row's [list] with no genre; shows leave out News, Soap and Talk.
  * Trending, New Releases and Most Watched need 100 votes (New Releases' 20 let in titles few have seen); checked against
@@ -593,7 +595,7 @@ internal fun rowPage(movie: Boolean, source: String, epochDay: Long): Int? {
  */
 internal fun allParams(movie: Boolean, list: String, today: String, since: String): Map<String, String> {
     val p = genreParams(movie, 0, list, today, since).toMutableMap()
-    if (!movie) p["without_genres"] = "10763|10766|10767"
+    if (!movie) p["without_genres"] = ALL_SHOWS_EXCLUDED_GENRES
     if (list in listOf("trending", "new", "most_watched")) p["vote_count.gte"] = "100"
     return p
 }
