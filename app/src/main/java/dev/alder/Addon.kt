@@ -715,7 +715,8 @@ internal fun runtime(text: String): String {
     // "147 min", or "2h35min" / "2h 35m" as some addons write it.
     val hm = Regex("""^(\d+)\s*h\s*(\d+)\s*m(in)?$""").find(text.trim())?.groupValues
     val minutes = hm?.let { it[1].toInt() * 60 + it[2].toInt() }
-        ?: Regex("""^(\d+)\s*min""").find(text.trim())?.groupValues?.get(1)?.toIntOrNull() ?: return text
+        ?: Regex("""^(\d+)\s*min""").find(text.trim())?.groupValues?.get(1)?.toIntOrNull()
+        ?: text.trim().toIntOrNull()?.takeIf { it > 0 } ?: return text
     return if (minutes < 60) "$minutes min" else "${minutes / 60}h %02dm".format(minutes % 60)
 }
 

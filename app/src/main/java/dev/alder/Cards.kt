@@ -209,6 +209,12 @@ internal class MediaCardView(
     private val wideTime by wideMade
     private val endsTick = Runnable { stampEnds() }
 
+    var factsClock: ((Long) -> Long)? = null
+        set(value) {
+            field = value
+            stampEnds()
+        }
+
     val resizing get() = widthAnim?.isRunning == true
     val fullyWidened get() = expanded && width == wideW && !resizing
     val hasBackdrop get() = face.alpha == 1f && shownWide && image.tag == artUrl && image.drawable != null
@@ -411,15 +417,17 @@ internal class MediaCardView(
     /** ChadFlix: the widened card's "Ends at", stamped now and again as its minute turns while it shows (Home resumed and
      *  the TV woken stamp it anew: [onWindowVisibilityChanged]). */
     fun stampEnds() {
-        if (!wideMade.isInitialized() && !(expanded && leftLabel != null)) return
         removeCallbacks(endsTick)
-        if (!expanded || leftLabel == null) return
-        val ends = wideTime.getChildAt(1) as TextView
-        ends.visibility = if (leftMs > 0) View.VISIBLE else View.GONE
-        if (leftMs <= 0) return
-        val at = System.currentTimeMillis() + leftMs
-        ends.text = HomeStyle.endsAt(screen, at)
-        if (windowVisibility == View.VISIBLE) postDelayed(endsTick, 60_000 - at % 60_000)
+        if (windowVisibility != View.VISIBLE || !isFocused || !screen.resumedNow) return
+        val now = System.currentTimeMillis()
+        val at = factsClock?.invoke(now) ?: run {
+            if (!expanded || leftLabel == null) return
+            val ends = wideTime.getChildAt(1) as TextView
+            ends.visibility = if (leftMs > 0) View.VISIBLE else View.GONE
+            if (leftMs <= 0) return
+            (now + leftMs).also { ends.text = HomeStyle.endsAt(screen, it) }
+        }
+        postDelayed(endsTick, 60_000 - at % 60_000)
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {

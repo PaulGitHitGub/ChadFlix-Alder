@@ -9,6 +9,61 @@ import org.junit.Test
 
 /** ChadFlix fork: the home page's Title Case row names and row order. */
 class HomeStyleTest {
+    @Test fun overflowDropsTheRatingThenYearAndKeepsFriendIdentity() {
+        val film = listOf("Drama", "2024", "90 min", "PG")
+        val order = listOf("PG", "2024")
+        assertEquals(film.dropLast(1), HomeStyle.fitStaticFacts(film, order, false) { it.size <= 3 })
+        assertEquals(listOf("Drama", "90 min"), HomeStyle.fitStaticFacts(film, order, false) { it.size <= 2 })
+        val friend = listOf("May", "Watched", "May")
+        assertEquals(listOf("May", "Watched"), HomeStyle.fitStaticFacts(friend, listOf("May"), true) { false })
+        assertEquals(friend, HomeStyle.fitStaticFacts(friend, listOf("May"), true) { true })
+    }
+
+    @Test fun clockUsesOneEpisodeAndFallsBackWhenItsLengthIsMissing() {
+        val json = org.json.JSONObject("""{"id":"show","type":"series","name":"Test","runtime":"47 min","videos":[
+            {"id":"pilot","season":1,"episode":1,"runtime":"58"},
+            {"id":"next","season":1,"episode":2,"runtime":"45 min"}]}""")
+        val entry = org.json.JSONObject("""{"type":"series","state":{"video_id":"next","timeOffset":1}}""")
+        assertEquals(45 * 60_000L, HomeStyle.episodeRuntime(entry, Meta(json)))
+        assertEquals(58 * 60_000L, HomeStyle.episodeRuntime(null, Meta(json)))
+        json.getJSONArray("videos").getJSONObject(1).remove("runtime")
+        assertEquals(47 * 60_000L, HomeStyle.episodeRuntime(entry, Meta(json)))
+        json.remove("videos")
+        assertEquals(47 * 60_000L, HomeStyle.episodeRuntime(entry, Meta(json)))
+        json.remove("runtime")
+        assertEquals(0L, HomeStyle.episodeRuntime(entry, Meta(json)))
+    }
+
+    @Test fun nextUpContinuesAfterTheSavedSeasonAndAnimeUsesEpisodeRuntime() {
+        val meta = Meta(org.json.JSONObject("""{"id":"anime","runtime":"24 min","videos":[
+            {"id":"pilot","season":1,"episode":1,"runtime":"60"},
+            {"id":"s3e1","season":3,"episode":1,"runtime":"50"},
+            {"id":"s3e2","season":3,"episode":2,"runtime":"40"}]}"""))
+        val entry = org.json.JSONObject("""{"type":"anime","state":{"video_id":"s3e1","timeOffset":0}}""")
+        assertEquals(FactsTiming(40 * 60_000L, 0), HomeStyle.factsTiming("anime", meta, entry))
+        entry.state.put("timeOffset", 600000)
+        assertEquals(FactsTiming(50 * 60_000L, 600000), HomeStyle.factsTiming("anime", meta, entry))
+        assertEquals(FactsTiming(60 * 60_000L, 0), HomeStyle.factsTiming("anime", meta, null))
+        val film = Meta(org.json.JSONObject("""{"id":"feature","type":"anime","runtime":90}"""))
+        assertEquals(FactsTiming(90 * 60_000L, 0), HomeStyle.factsTiming("anime", film, null))
+        assertEquals(FactsTiming(0, 0), HomeStyle.factsTiming("anime", null, null))
+    }
+
+    @Test fun factsUseTheSameRemainingTimeForSavedAndCatalogTitles() {
+        val entry = org.json.JSONObject("""{"type":"series","state":{"video_id":"ep","timeOffset":600000,"duration":3000000}}""")
+        val show = Meta(org.json.JSONObject("""{"id":"show","runtime":"58 min","videos":[
+            {"id":"ep","season":1,"episode":1,"runtime":"45 min"}]}"""))
+        assertEquals(FactsTiming(3_000_000, 600_000), HomeStyle.factsTiming("series", show, entry))
+        entry.state.remove("duration")
+        assertEquals(FactsTiming(2_700_000, 600_000), HomeStyle.factsTiming("series", show, entry))
+        entry.state.put("timeOffset", 1)
+        assertEquals(FactsTiming(2_700_000, 0), HomeStyle.factsTiming("series", show, entry))
+        entry.put("type", "movie").put("removed", true).put("temp", true)
+        entry.state.put("timeOffset", 600000)
+        assertEquals(FactsTiming(3_480_000, 600_000), HomeStyle.factsTiming("movie", show, entry))
+        assertEquals(FactsTiming(3_480_000, 0), HomeStyle.factsTiming("movie", show, null))
+    }
+
     @Test fun rowNamesReadInTitleCase() {
         assertEquals("Continue Watching", HomeStyle.titleCase("Continue watching"))
         assertEquals("Movies for You", HomeStyle.titleCase("Movies for you"))

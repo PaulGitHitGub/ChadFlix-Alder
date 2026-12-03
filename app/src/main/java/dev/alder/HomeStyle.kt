@@ -3,12 +3,21 @@ package dev.alder
 import android.content.Context
 import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
+import android.text.Layout
+import android.text.TextPaint
+import android.text.TextUtils
+import android.text.style.MetricAffectingSpan
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.json.JSONObject
+
+internal data class FactsTiming(val total: Long, val offset: Long)
 
 /**
  * ChadFlix fork: the home page's look (MainActivity's top bar, rows, cards and info line), in one file so merging
@@ -136,8 +145,120 @@ internal object HomeStyle {
     }
 
     /** "Ends at 10:36 PM" (or "22:36", as the TV keeps time) for a title ending at [at]. */
-    fun endsAt(c: Context, at: Long): String = c.getString(R.string.details_ends_at, android.text.format.DateFormat.format(
-        if (android.text.format.DateFormat.is24HourFormat(c)) "HH:mm" else "h:mm a", at).toString())
+    fun endsAt(c: Context, at: Long): String = c.getString(R.string.details_ends_at, clockTime(c, at))
+
+    private fun clockTime(c: Context, at: Long): String = android.text.format.DateFormat.format(
+        if (android.text.format.DateFormat.is24HourFormat(c)) "HH:mm" else "h:mm a", at).toString()
+
+    /** Add-ons may send plain minutes as well as formatted runtime text. */
+    private fun catalogRuntimeMs(value: String?) = value?.trim()?.toIntOrNull()?.takeIf { it > 0 }?.times(60_000L) ?: runtimeMs(value)
+
+    /** Follow saved progress or the next episode in play order, using the pilot only for a new show. */
+    internal fun episodeRuntime(entry: JSONObject?, meta: Meta?): Long {
+        val videos = meta?.videos.orEmpty()
+        val saved = entry?.optJSONObject("state")?.text("video_id")
+        val next = if (entry != null && saved != null && (Library.nextEpisodePending(entry) || Library.resumeAt(entry, saved) > 0)) {
+            videos.firstOrNull { it.id == saved }
+        } else {
+            val seen = Library.watched(entry, videos)
+            val last = videos.indexOfLast { it.id == saved || it.id in seen }
+            when {
+                last >= 0 -> videos.asSequence().drop(last + 1).firstOrNull { it.season > 0 && isEpisodeAired(it.released) }
+                saved == null && seen.isEmpty() -> videos.firstOrNull { it.season == 1 && it.episode == 1 }
+                else -> null
+            }
+        }
+        return catalogRuntimeMs(next?.runtime).takeIf { it > 0 } ?: catalogRuntimeMs(meta?.runtime)
+    }
+
+    /** Total playable duration and the saved offset used for both the label and clock. */
+    fun factsTiming(type: String, meta: Meta?, entry: JSONObject?): FactsTiming {
+        val offset = entry?.let { Library.resumeAt(it, Library.savedVideoId(it)) } ?: 0L
+        val saved = entry?.optJSONObject("state")?.optLong("duration") ?: 0L
+        val total = if (offset > 0 && saved > 0) saved
+            else if (hasEpisodes(type, meta?.videos)) episodeRuntime(entry, meta) else catalogRuntimeMs(meta?.runtime)
+        return FactsTiming(total, offset)
+    }
+
+    private fun SpannableStringBuilder.mark(span: Any, start: Int, end: Int) =
+        setSpan(span, start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
+    /** Separators on title facts have the same weight and colour before and after runtime arrives. */
+    fun styledFacts(screen: Screen, parts: List<CharSequence>) = SpannableStringBuilder().apply {
+        for (part in parts) {
+            if (part.isBlank()) continue
+            if (isNotEmpty()) {
+                append(SEP)
+                if (android.os.Build.VERSION.SDK_INT >= 28)
+                    mark(android.text.style.TypefaceSpan(screen.mediumFace), length - SEP.length, length)
+                mark(ForegroundColorSpan(Screen.TEXT_3), length - SEP.length, length)
+            }
+            append(part)
+        }
+    }
+
+    // Covers and Discover share the hero TextView but retain their original proportional digits.
+    private object DefaultDigits : MetricAffectingSpan() {
+        override fun updateMeasureState(paint: TextPaint) { paint.fontFeatureSettings = null }
+        override fun updateDrawState(paint: TextPaint) { paint.fontFeatureSettings = null }
+    }
+
+    fun defaultDigits(text: String) = SpannableStringBuilder(text).apply {
+        if (isNotEmpty()) mark(DefaultDigits, 0, length)
+    }
+
+    /** Remove optional facts in display-priority order, preserving the remaining friend fields. */
+    internal fun fitStaticFacts(facts: List<String>, dropFirst: List<String>, friend: Boolean,
+                                fits: (List<String>) -> Boolean): MutableList<String> {
+        val parts = facts.filter { it.isNotBlank() }.toMutableList()
+        for (value in dropFirst) {
+            if (fits(parts)) break
+            val index = parts.lastIndexOf(value)
+            if (index >= 0) parts.removeAt(index)
+        }
+        if (!friend) while (parts.isNotEmpty() && !fits(parts)) parts.removeAt(0)
+        return parts
+    }
+
+    fun timedFacts(screen: Screen, target: TextView, facts: List<String>, dropFirst: List<String>, friend: Boolean,
+                   runtime: String?, left: String?, end: Long, width: Int): CharSequence {
+        val time = clockTime(screen, end)
+        val label = screen.getString(R.string.details_ends_at, time)
+        val clock = SpannableStringBuilder(label)
+        val start = label.indexOf(time)
+        clock.mark(ForegroundColorSpan(Screen.TUNGSTEN and 0xCCFFFFFF.toInt()), 0, clock.length)
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            if (start > 0) clock.mark(android.text.style.TypefaceSpan(screen.mediumFace), 0, start)
+            if (start + time.length < label.length) clock.mark(android.text.style.TypefaceSpan(screen.mediumFace), start + time.length, label.length)
+        }
+        clock.mark(ForegroundColorSpan(Screen.TUNGSTEN), start, start + time.length)
+        clock.mark(android.text.style.RelativeSizeSpan(12.5f / 12f), start, start + time.length)
+        val tail = listOfNotNull(left, clock)
+        var length = runtime
+        fun line(parts: List<String>) = styledFacts(screen, parts + listOfNotNull(length) + tail)
+        fun measured(text: CharSequence) = Layout.getDesiredWidth(text, target.paint)
+        fun fits(parts: List<String>) = measured(line(parts)) <= width
+
+        val parts = fitStaticFacts(facts, dropFirst, friend, ::fits)
+        if (!fits(parts)) length = null
+        if (friend && parts.isNotEmpty() && !fits(parts)) {
+            // Share the space left by the protected suffix. Short names or actions leave more room for the other.
+            var room = width - measured(styledFacts(screen, tail)) - parts.size * measured(SEP)
+            val shortestFirst = parts.indices.sortedBy { measured(parts[it]) }
+            shortestFirst.forEachIndexed { at, index ->
+                val part = parts[index]
+                val prefix = part.substring(0, part.offsetByCodePoints(0, 1))
+                val share = (room / (parts.size - at)).coerceAtLeast(measured(prefix + "…"))
+                parts[index] = TextUtils.ellipsize(part, target.paint, share, TextUtils.TruncateAt.END).toString()
+                room -= measured(parts[index])
+            }
+        }
+        return line(parts).apply {
+            // At unusually large system font sizes even the two protected fields can exceed the rail.
+            val pixels = measured(this)
+            if (pixels > width) mark(android.text.style.ScaleXSpan((width - 1f) / pixels), 0, this.length)
+        }
+    }
 
     /** The IMDb and Letterboxd tags in white and grey instead of Alder's warm tungsten. */
     fun plainRatings(row: LinearLayout) {

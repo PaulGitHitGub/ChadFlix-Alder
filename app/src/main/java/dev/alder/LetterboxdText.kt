@@ -39,7 +39,7 @@ internal class LetterboxdText(private val screen: Screen) {
         if (friend.liked) append(if (friend.stars == null) '\u2002' else ' ').append("♥", heart, SPAN_EXCLUSIVE_EXCLUSIVE)
     }
 
-    fun facts(activity: Stremboxd.Activity): String {
+    fun facts(activity: Stremboxd.Activity): List<String> {
         val action = activity.action?.let { screen.getString(when (it) {
             Stremboxd.Action.RATED -> R.string.lbx_rated
             Stremboxd.Action.WATCHED -> R.string.card_watched
@@ -60,7 +60,7 @@ internal class LetterboxdText(private val screen: Screen) {
             activity.stars?.let { stars -> append('\u2002').append(stars) }
             if (activity.liked) append(" ♥")
         } }
-        return listOfNotNull(activity.name ?: screen.getString(R.string.lbx_you), detail, date).joinToString(HomeStyle.SEP)
+        return listOfNotNull(activity.name ?: screen.getString(R.string.lbx_you), detail, date)
     }
 
     /** Both paragraphs share Home's three fixed lines. Clip the quote to two at the current type size. */
