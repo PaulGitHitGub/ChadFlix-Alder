@@ -2265,7 +2265,7 @@ class MainActivity : Screen() {
             val parts = facts + listOfNotNull(plainRuntime)
             target.clearClock()
             val fields = parts.filter { it.isNotBlank() }
-            target.prefix.bind(target.prefix.fitEnd(fields, width.toFloat()), false) { target.prefix.paint.measureText(it) }
+            target.prefix.bind(target.prefix.fitEnd(fields, width.toFloat()), false) { target.prefix.fieldPaint.measureText(it) }
             return
         }
         val left = timeLeft(timing.total, timing.offset)?.let {

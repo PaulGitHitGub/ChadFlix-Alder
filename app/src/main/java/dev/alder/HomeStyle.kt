@@ -19,7 +19,6 @@ internal class FactsPrefix(screen: Screen) : TextView(screen) {
     init {
         textSize = HomeStyle.INFO
         typeface = screen.semiBoldFace
-        fontFeatureSettings = "tnum"
         setTextColor(HomeStyle.WHITE)
         onArt()
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
@@ -27,8 +26,8 @@ internal class FactsPrefix(screen: Screen) : TextView(screen) {
         ellipsize = TextUtils.TruncateAt.END
     }
 
-    private val fieldPaint = android.text.TextPaint(paint).apply { color = HomeStyle.WHITE }
-    private val dividerPaint = android.text.TextPaint(fieldPaint).apply { color = Screen.TEXT_3; typeface = screen.mediumFace }
+    val fieldPaint = android.text.TextPaint(paint).apply { color = HomeStyle.WHITE; fontFeatureSettings = "tnum" }
+    private val dividerPaint = android.text.TextPaint(paint).apply { color = Screen.TEXT_3; typeface = screen.mediumFace }
     val dividerWidth = dividerPaint.measureText(HomeStyle.SEP)
     private var fields: List<String>? = null
     private var advances = FloatArray(0)
@@ -265,7 +264,7 @@ internal object HomeStyle {
 
     fun factsClock(screen: Screen, prefix: FactsPrefix, words: TextView, clock: TextView, facts: List<String>, dropFirst: List<String>,
                    friend: Boolean, runtime: String?, left: String?, duration: Long, width: Int, pattern: String): (Long) -> Long {
-        val paint = prefix.paint
+        val paint = prefix.fieldPaint
         val separator = prefix.dividerWidth
         val widths = HashMap<String, Float>()
         fun measure(s: String) = widths.getOrPut(s) { paint.measureText(s) }
