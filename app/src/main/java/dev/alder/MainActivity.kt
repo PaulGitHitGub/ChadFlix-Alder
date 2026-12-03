@@ -1982,6 +1982,7 @@ class MainActivity : Screen() {
     }
 
     private fun setDefaultFacts(text: String) {
+        pendingHeroFacts = null
         heroFacts.tag = null
         heroFacts.plain(text)
     }
@@ -2245,8 +2246,18 @@ class MainActivity : Screen() {
         var clock: ((Long) -> Long)? = null
     }
 
+    private var pendingHeroFacts: (() -> Unit)? = null
+
     private fun bindFacts(item: Item, facts: List<String>, target: FactsLine, timing: FactsTiming,
                           dropFirst: List<String>) {
+        if (target === heroFacts) {
+            if (page.isBrowse && slideAnim != null) {
+                // Only the latest hidden line is needed when showInfo starts the reveal.
+                pendingHeroFacts = { bindFacts(item, facts, target, timing, dropFirst) }
+                return
+            }
+            pendingHeroFacts = null
+        }
         val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item }
         val duration = timing.total - timing.offset
         val timed = card != null && resumedNow && duration > 0
@@ -2540,6 +2551,7 @@ class MainActivity : Screen() {
         focusedSomething = false
         // The last page's title goes with it; an empty page (no library yet, no catalogs) shows none.
         heroItem = null
+        pendingHeroFacts = null
         slideAnim.also { slideAnim = null }?.cancel()
         scroller.scrollTo(0, 0)
         mode = Mode.BROWSE
@@ -4794,8 +4806,10 @@ class MainActivity : Screen() {
 
     /** ChadFlix: the info line fades back in once the rows have stopped. */
     private fun showInfo() {
-        if (heroItem != null && mode == Mode.BROWSE && slideAnim == null && !held)
+        if (heroItem != null && mode == Mode.BROWSE && slideAnim == null && !held) {
+            pendingHeroFacts?.invoke() // bindFacts clears the pending bind before stamping the focused card.
             browseInfo.animate().alpha(1f).setDuration(INFO_IN_MS).setInterpolator(EASE_OUT).start()
+        }
     }
 
     /**
