@@ -99,6 +99,7 @@ internal class MediaCardView(
     val liftShadow: Boolean = true,
     private val home: Boolean = false, // ChadFlix home rows: HomeStyle's poster and white focus border, no growth
     private val wideW: Int = 0, // ChadFlix: focused, a home card widens to this (16:9 at the poster's height); 0 stays a poster
+    private val continueRow: Boolean = false,
 ) : FrameLayout(screen) {
 
     var onImageFailed: (() -> Unit)? = null
@@ -144,7 +145,7 @@ internal class MediaCardView(
     private var leftLabel: String? = null // ChadFlix: Continue Watching's time left ("1h 56m Left")
     private var leftMs = 0L // and in ms, for the widened card's "Ends at"
 
-    /** ChadFlix: a line of the time left on art (its soft shadow), its baseline 14 dp up: on the logo's line, 4 dp over the bar. */
+    /** ChadFlix: shared single-line typography for the poster tab and widened stack. */
     private fun footText(sp: Float, bold: Boolean, color: Int) = screen.text("", sp, bold, color).onArt().apply {
         setSingleLine(); ellipsize = TextUtils.TruncateAt.END; includeFontPadding = false; setLineSpacing(0f, 1f)
     }
@@ -152,25 +153,21 @@ internal class MediaCardView(
         setMargins(screen.dp(8), 0, 0, screen.dp(14) - last.paint.fontMetricsInt.descent)
     }
     private val leftMade = lazy {
-        // This card's tab follows the locale even though the surrounding row uses LTR layout.
-        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        // ChadFlix: the poster tab uses the card’s layout direction for its end anchor.
         val edge = screen.dp(1)
         val radius = screen.dp(8).toFloat()
         val tab = GradientDrawable().apply {
             setColor(0xC70E0C0A.toInt()) // BASE at 78%
             setStroke(edge, Screen.GLASS_EDGE)
-            cornerRadii = if (rtl) floatArrayOf(0f, 0f, 0f, 0f, radius, radius, 0f, 0f)
-                else floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, radius, radius)
+            cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, radius, radius)
         }
         footText(12f, true, Screen.TEXT).apply {
             setShadowLayer(0f, 0f, 0f, 0)
             gravity = Gravity.CENTER
             // Extend the two outer strokes beyond the card's clip.
-            background = android.graphics.drawable.InsetDrawable(tab, if (rtl) -edge else 0,
-                -edge, if (rtl) 0 else -edge, 0)
-            setPadding(screen.dp(if (rtl) 8 else 10), 0, screen.dp(if (rtl) 10 else 8), 0)
-            maxWidth = screen.dp(120)
-        }.also { face.addView(it, LayoutParams(-2, screen.dp(24), Gravity.TOP or (if (rtl) Gravity.LEFT else Gravity.RIGHT))) }
+            background = android.graphics.drawable.InsetDrawable(tab, 0, -edge, -edge, 0)
+            setPaddingRelative(screen.dp(10), 0, screen.dp(8), 0)
+        }.also { face.addView(it, LayoutParams(-2, screen.dp(24), Gravity.TOP or Gravity.END)) }
     }
     private val leftView by leftMade
     // ChadFlix: the widened card's "1h 56m Left" (SemiBold 14) over "Ends at 10:36 PM" (Medium 12, TEXT_2), right on the
@@ -180,7 +177,7 @@ internal class MediaCardView(
         val ends = footText(12f, false, Screen.TEXT_2).apply { gravity = Gravity.END }
         object : LinearLayout(screen) { override fun hasOverlappingRendering() = false }.apply { // fades with a trailer: no layer
             orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
+            visibility = View.INVISIBLE
             clipChildren = false
             addView(footText(14f, true, Screen.TEXT).apply { gravity = Gravity.END; text = leftLabel })
             addView(ends)
@@ -192,6 +189,7 @@ internal class MediaCardView(
     val resizing get() = widthAnim?.isRunning == true
     val fullyWidened get() = expanded && width == wideW && !resizing
     val hasBackdrop get() = face.alpha == 1f && shownWide && image.tag == artUrl && image.drawable != null
+    private var timeWideFraction = 0f
     var previewArtAlpha = 1f
         set(value) {
             field = value
@@ -207,7 +205,7 @@ internal class MediaCardView(
 
     private fun updatePreviewTitleAlpha() {
         if (logoMade.isInitialized()) logoView.alpha = previewArtAlpha
-        if (wideMade.isInitialized()) wideTime.alpha = previewArtAlpha // the time left goes and comes with the logo
+        if (wideMade.isInitialized()) wideTime.alpha = previewArtAlpha * timeWideFraction // the time left goes and comes with the logo
         if (nameMade.isInitialized()) nameView.alpha = previewArtAlpha
         if (titleShadeMade.isInitialized()) titleShade.alpha = if (ratingNeedsShade) 1f else previewArtAlpha
     }
@@ -279,7 +277,7 @@ internal class MediaCardView(
             })
         }
         setProgress(progress)
-        renderBadge()
+        if (!continueRow) renderBadge()
         addView(shade, LayoutParams(-1, -1))
         ring?.let { // ChadFlix: the border sits just outside the card, so the card lets it draw there
             clipChildren = false
@@ -319,22 +317,44 @@ internal class MediaCardView(
         leftLabel = label?.let { if (java.util.Locale.getDefault().language == "en") HomeStyle.titleCase(it) else it }
         leftMs = ms
         if (leftLabel != null) {
-            face.clipChildren = false // the words' shadow spreads past their tight box (the face's rounded outline still clips)
-            // A name standing in for the poster clears the label (cap tops about 23 dp up).
+            face.clipChildren = false // allow the stack shadow and tab edge to reach the rounded card clip
+            // Keep the existing stand-in name baseline on the widened card.
             if (nameMade.isInitialized()) (nameView.layoutParams as MarginLayoutParams).let { if (it.bottomMargin < screen.dp(30)) { it.bottomMargin = screen.dp(30); nameView.layoutParams = it } }
         }
-        if (leftLabel != null || leftMade.isInitialized()) leftView.text = leftLabel
+        bindTab()
         if (wideMade.isInitialized()) (wideTime.getChildAt(0) as TextView).text = leftLabel
         placeTime()
     }
 
-    /** ChadFlix: the time left in the poster tab, or widened, over "Ends at" at the right. Set as the card widens or
-     *  narrows, never during the widening. */
+    private fun bindTab() {
+        val count = if (shownNewEpisodes > 0) screen.getString(R.string.lbx_new_count, shownNewEpisodes) else null
+        val label = if (count != null && leftLabel != null) "$count · $leftLabel" else count ?: leftLabel
+        if (label == null && !leftMade.isInitialized()) return
+        leftView.text = label
+        // Size once on bind so the width animator does not remeasure WRAP_CONTENT text.
+        val textWidth = kotlin.math.ceil(leftView.paint.measureText(label.orEmpty())).toInt()
+        val w = (textWidth + leftView.paddingLeft + leftView.paddingRight).coerceAtMost(widthPx)
+        val lp = leftView.layoutParams
+        if (lp.width != w) { lp.width = w; leftView.layoutParams = lp }
+    }
+
     private fun placeTime() {
-        val wideNow = expanded && leftLabel != null
-        if (leftMade.isInitialized()) leftView.visibility = if (leftLabel != null && !wideNow) View.VISIBLE else View.GONE
-        if (wideNow) wideTime.visibility = View.VISIBLE else if (wideMade.isInitialized()) wideTime.visibility = View.GONE
+        if (expanded && leftLabel != null) wideTime // create the stack before starting the animator
+        setTimeFraction(timeWideFraction)
         stampEnds()
+    }
+
+    private fun setTimeFraction(fraction: Float) {
+        timeWideFraction = fraction
+        if (leftMade.isInitialized()) {
+            // A count-only tab has no time stack to replace it on focus.
+            leftView.alpha = if (leftLabel == null) 1f else 1f - fraction
+            leftView.visibility = if (leftView.alpha > 0f && leftView.text.isNotEmpty()) View.VISIBLE else View.INVISIBLE
+        }
+        if (wideMade.isInitialized()) {
+            wideTime.alpha = fraction * previewArtAlpha
+            wideTime.visibility = if (fraction > 0f && leftLabel != null) View.VISIBLE else View.INVISIBLE
+        }
     }
 
     /** ChadFlix: the widened card's "Ends at", stamped now and again as its minute turns while it shows (Home resumed and
@@ -342,7 +362,7 @@ internal class MediaCardView(
     fun stampEnds() {
         if (!wideMade.isInitialized()) return // never widened with a time left: no tick to remove
         removeCallbacks(endsTick)
-        if (wideTime.visibility != View.VISIBLE) return
+        if (!expanded || leftLabel == null) return
         val ends = wideTime.getChildAt(1) as TextView
         ends.visibility = if (leftMs > 0) View.VISIBLE else View.GONE
         if (leftMs <= 0) return
@@ -386,11 +406,18 @@ internal class MediaCardView(
         val lp = layoutParams ?: return
         val to = if (expanded) wideW else widthPx
         widthAnim?.cancel()
-        if (lp.width == to) return
-        if (!animate) { lp.width = to; requestLayout(); return }
+        if (!animate || lp.width == to || (continueRow && !animationsOn())) {
+            if (continueRow) setTimeFraction(if (expanded) 1f else 0f)
+            if (lp.width != to) { lp.width = to; requestLayout() }
+            return
+        }
         widthAnim = ValueAnimator.ofInt(lp.width, to).setDuration(Screen.QUICK_MS).apply {
             interpolator = DecelerateInterpolator()
-            addUpdateListener { lp.width = it.animatedValue as Int; requestLayout() }
+            addUpdateListener {
+                lp.width = it.animatedValue as Int
+                if (continueRow) setTimeFraction((lp.width - widthPx).toFloat() / (wideW - widthPx))
+                requestLayout()
+            }
             start()
         }
     }
@@ -410,7 +437,10 @@ internal class MediaCardView(
     fun setNewEpisodes(count: Int) {
         if (shownNewEpisodes == count) return
         shownNewEpisodes = count
-        renderBadge()
+        if (continueRow) {
+            bindTab()
+            setTimeFraction(timeWideFraction)
+        } else renderBadge()
     }
 
     private fun renderBadge(label: CharSequence? = cardBadgeLabel(grid, finished, shownNewEpisodes), friend: Boolean = false) {

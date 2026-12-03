@@ -4103,6 +4103,7 @@ class MainActivity : Screen() {
             progress = item.progress,
             finished = item.finished,
             newEpisodes = item.newEpisodeCount,
+            continueRow = continueRow,
             live = item.live,
             settled = item.settled,
             liftShadow = !page.hasGenreShortcuts,
@@ -4163,7 +4164,7 @@ class MainActivity : Screen() {
             // Saved shows need episode metadata for their badges even when their poster is already available.
             // Bind one page of cards at a time, including later pages, on the same cache and executor as Home.
             if (page == Page.LIBRARY && item.type != "movie") fill(item)
-            // ChadFlix: the time left on the card's foot ("1h 56m Left"), and widened, when it ends.
+            // ChadFlix: the time left in the poster tab ("1h 56m Left"), and widened, when it ends.
             if (continueRow) setTimeLeft(item.timeLeft, item.leftMs)
             // ChadFlix: no length saved and the details weren't in yet: the runtime from them gives the bar and time left.
             if (continueRow && item.progress == 0f && item.resumeAt > 0) {
