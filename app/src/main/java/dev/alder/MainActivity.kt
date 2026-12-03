@@ -696,6 +696,7 @@ class MainActivity : Screen() {
         val showRowRating: Boolean = true,
         val letterboxdPoster: Stremboxd.Poster? = null,
         val activity: Stremboxd.Activity? = null,
+        val rowGenre: String? = null,
     ) {
         val watchTitle get() = WatchTitle(id, type, name, poster, art)
         val canSave get() = (type == "movie" || type == "series") && !HomeStyle.isTile(id)
@@ -2060,7 +2061,7 @@ class MainActivity : Screen() {
         val year = meta?.year ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = meta?.genres?.firstOrNull()
             ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
-        heroFacts.text = listOfNotNull(year, genre, seasonCount(item, meta)).joinToString(DOT)
+        heroFacts.text = listOfNotNull(year, item.visibleGenre(genre), seasonCount(item, meta)).joinToString(DOT)
         renderHeroRatings(item, meta?.rating ?: item.facts.firstOrNull { it.startsWith("IMDb") }?.removePrefix("IMDb "), requestLetterboxd)
     }
 
@@ -2145,6 +2146,10 @@ class MainActivity : Screen() {
             .alpha(if (homeDimmed && (page.isBrowse || page.isGrid)) 0.3f else 1f).start()
     }
 
+    private fun Item.visibleGenre(genre: String?) = genre?.takeUnless {
+        rowGenre != null && genreLabel(it).equals(genreLabel(rowGenre), ignoreCase = true)
+    }
+
     private fun renderFilmFacts(item: Item, meta: Meta?): String? {
         val year = meta?.year ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = meta?.genres?.firstOrNull() ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
@@ -2163,7 +2168,7 @@ class MainActivity : Screen() {
         // left)"; otherwise (a show's seasons, no runtime) it's its own item, "3 Seasons • 40m left".
         else {
             val bracket = item.type == "movie" && length != null && left != null
-            factsList += listOfNotNull(genre, year, if (bracket) "$length ($left)" else length, meta?.certification, left.takeIf { !bracket })
+            factsList += listOfNotNull(item.visibleGenre(genre), year, if (bracket) "$length ($left)" else length, meta?.certification, left.takeIf { !bracket })
         }
         heroFacts.text = factsList.joinToString(HomeStyle.SEP)
         return episode?.overview?.takeIf { code != null && it.isNotBlank() }
@@ -2685,7 +2690,16 @@ class MainActivity : Screen() {
                 val (title, sources, picked) = section
                 if (p.isCatalog && genres.any { it.equals(title, true) } && title !in genreNames) genreNames += title
                 val rowCatalogs = sources.map { it.first }
-                fun catalogItems(metas: List<Meta>) = (if (letterboxd) metas.filterNot { Stremboxd.expired(it.id) } else metas).map(::metaItem)
+                val rowGenre = when {
+                    letterboxd || services -> null
+                    picked?.startsWith(HomeStyle.TMDB) == true -> {
+                        val id = HomeStyle.slotSource(picked).removePrefix(HomeStyle.TMDB).toIntOrNull()
+                        HomeStyle.genres(movie).firstOrNull { it.first == id }?.second
+                    }
+                    else -> title
+                }
+                fun rowItem(meta: Meta) = metaItem(meta, rowGenre)
+                fun catalogItems(metas: List<Meta>) = (if (letterboxd) metas.filterNot { Stremboxd.expired(it.id) } else metas).map(::rowItem)
                 val catalog = rowCatalogs.singleOrNull()
                 val coverItem = if (letterboxd) coverItems[catalog] else null
                 val friends = letterboxd && catalog?.id?.substringBefore("--") == Stremboxd.FRIENDS
@@ -2801,7 +2815,7 @@ class MainActivity : Screen() {
                                 counts[j] += next.size
                                 exhausted[j] = next.isEmpty()
                                 val known = all.map { it.id }.toSet()
-                                all += next.filter { it.id !in known && !isAddonMessage(it.name) }.distinctBy { it.id }.map(::metaItem)
+                                all += next.filter { it.id !in known && !isAddonMessage(it.name) }.distinctBy { it.id }.map(::rowItem)
                                 if (all.size > from) break
                             }
                             all.drop(from).take(PAGE)
@@ -4461,11 +4475,11 @@ class MainActivity : Screen() {
     )
 
     // A channel's square or wide picture is its logo, and stands in for the title's logo above the cards.
-    private fun metaItem(m: Meta) = Item(
+    private fun metaItem(m: Meta, rowGenre: String? = null) = Item(
         m.id, m.type, m.name, m.letterboxdPoster?.picture ?: m.poster, m.background,
         m.logo ?: Images.logoFor(m.id) ?: m.poster?.takeIf { isLiveType(m.type) && m.posterShape in listOf("square", "landscape") },
         if (m.activity == null) m.description.orEmpty() else "", facts(m),
-        null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity,
+        null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity, rowGenre = rowGenre,
     )
 
     private data class HomeLibrary(
