@@ -2523,6 +2523,9 @@ class PlayerActivity : Screen() {
         col.rows = rows
         col.inner.layoutParams = (col.inner.layoutParams as FrameLayout.LayoutParams).apply { height = rows.size * dp(MENU_ROW_PITCH) }
         col.list.layoutParams = (col.list.layoutParams as LinearLayout.LayoutParams).apply { height = minOf(rows.size, menuRows) * dp(MENU_ROW_PITCH) }
+        col.view.layoutParams = (col.view.layoutParams as LinearLayout.LayoutParams).apply {
+            width = dp(menuColumnWidthDp(col.audio, col.expanded) + MENU_RAIL_ROOM)
+        }
         col.view.visibility = if (col.items.isEmpty()) View.GONE else View.VISIBLE
         // no Audio column (no tracks yet): Subtitles loses the gap before it, so the panel stays centred
         if (col.audio) (subsColumn.view.layoutParams as LinearLayout.LayoutParams).let {
@@ -2536,11 +2539,15 @@ class PlayerActivity : Screen() {
     /** A row's place in its column: as wide as the column, [MENU_ROW_H] high, [MENU_ROW_PITCH] apart. */
     private fun menuRowParams() = LinearLayout.LayoutParams(-1, dp(MENU_ROW_H)).apply { setMargins(0, dp(1), 0, dp(1)) }
 
-    /** A column's title, smaller and quieter than its rows, at the rows' pad, over a hairline as wide as the rows; [MENU_HEAD_H] high. */
+    /** A column's title, smaller and quieter than its rows, at the rows' pad, over an inset hairline; [MENU_HEAD_H] high. */
     private fun columnHeader(title: Int) = FrameLayout(this).apply {
         addView(text(title, SMALL, bold = true, color = TEXT_2).onArt(),
             FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { marginStart = dp(MENU_ROW_PAD); marginEnd = dp(MENU_ROW_PAD) })
-        addView(View(context).apply { setBackgroundColor(GLASS_EDGE) }, FrameLayout.LayoutParams(-1, dp(1), Gravity.TOP).apply { topMargin = dp(22) })
+        addView(View(context).apply { setBackgroundColor(GLASS_EDGE) }, FrameLayout.LayoutParams(-1, dp(1), Gravity.TOP).apply {
+            topMargin = dp(22)
+            marginStart = dp(MENU_ROW_PAD)
+            marginEnd = dp(MENU_ROW_PAD)
+        })
     }
 
     private fun columnView(col: MenuColumn): LinearLayout {
@@ -2571,7 +2578,6 @@ class PlayerActivity : Screen() {
         menuDim = dim // refreshMenu sets it again when the tracks change: the video's colour is known only once it plays
         menuLayer.addView(dim, FrameLayout.LayoutParams(-1, -1))
         menuRows = menuRowCount((resources.displayMetrics.heightPixels / resources.displayMetrics.density).toInt())
-        // Fixed widths and a fixed height: opening More, or new tracks, never moves a column or the panel's top (see MENU_AUDIO_W).
         val panel = LinearLayout(this)
         panel.addView(columnView(audioColumn), LinearLayout.LayoutParams(dp(MENU_AUDIO_W + MENU_RAIL_ROOM), -2))
         panel.addView(columnView(subsColumn), LinearLayout.LayoutParams(dp(MENU_SUBS_W + MENU_RAIL_ROOM), -2).apply { marginStart = dp(MENU_COL_GAP - MENU_RAIL_ROOM) })
@@ -2714,7 +2720,7 @@ class PlayerActivity : Screen() {
     private class AppearanceRow(val look: Look, val view: LinearLayout, val label: TextView, val value: TextView,
                                 val chevron: ImageView, val dot: View?, val names: List<String>)
     private val appearanceRows = mutableListOf<AppearanceRow>()
-    private val appearanceLooks = listOf(Look.SIZE to R.string.subtitle_size, Look.COLOR to R.string.color, Look.BACKGROUND to R.string.appearance_background)
+    private val appearanceLooks = listOf(Look.SIZE to R.string.streams_size, Look.COLOR to R.string.color, Look.BACKGROUND to R.string.appearance_background)
 
     private fun subtitleStyle() = CaptionStyleCompat(Settings.subtitleColor(this),
         if (Settings.subtitleBackground(this)) 0xB3000000.toInt() else Color.TRANSPARENT, Color.TRANSPARENT,
