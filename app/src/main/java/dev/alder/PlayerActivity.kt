@@ -2529,7 +2529,7 @@ class PlayerActivity : Screen() {
             width = dp(menuColumnWidthDp(col.audio, col.expanded, nameWidthDp) + MENU_RAIL_ROOM)
         }
         col.view.visibility = if (col.items.isEmpty()) View.GONE else View.VISIBLE
-        // no Audio column (no tracks yet): Subtitles loses the gap before it, so the panel stays centred
+        // Without Audio, Subtitles starts at the panel's left edge.
         if (col.audio) (subsColumn.view.layoutParams as LinearLayout.LayoutParams).let {
             it.marginStart = if (col.view.visibility == View.GONE) 0 else dp(MENU_COL_GAP - MENU_RAIL_ROOM)
             subsColumn.view.layoutParams = it
@@ -2602,7 +2602,7 @@ class PlayerActivity : Screen() {
         }
         val widest = dp(MENU_AUDIO_MORE_W + MENU_SUBS_MORE_W + 2 * MENU_COL_GAP) + panel.getChildAt(2).layoutParams.width
         menuLayer.addView(panel, FrameLayout.LayoutParams(-2, dp(menuHeightDp(menuRows)), Gravity.BOTTOM or Gravity.LEFT).apply {
-            leftMargin = minOf((screenWidth - openingWidth) / 2, screenWidth - widest).coerceAtLeast(0)
+            leftMargin = menuLeftMarginPx(screenWidth, openingWidth, widest, dp(PAD))
             bottomMargin = dp(MENU_BOTTOM)
         })
         menuBusy = false

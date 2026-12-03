@@ -309,6 +309,16 @@ class PlayerMenuTest {
         assertEquals(24, MENU_COL_GAP)
         val sizeRow = 87 + APPEARANCE_LABEL_GAP + 76 // Subtitle Size and Extra Large
         assertEquals(568, MENU_AUDIO_W + MENU_SUBS_W + 2 * MENU_COL_GAP + appearanceColumnDp(sizeRow))
+        assertEquals(696, MENU_AUDIO_MORE_W + MENU_SUBS_W + 2 * MENU_COL_GAP + appearanceColumnDp(sizeRow))
+        assertEquals(618, MENU_AUDIO_W + MENU_SUBS_MORE_W + 2 * MENU_COL_GAP + appearanceColumnDp(sizeRow))
+    }
+
+    @Test fun bothMoreListsFitInsideTheRightPadWithoutMovingTheAnchor() {
+        val widest = MENU_AUDIO_MORE_W + MENU_SUBS_MORE_W + 2 * MENU_COL_GAP + 216
+        assertEquals(166, menuLeftMarginPx(960, 568, widest, 48))
+        assertEquals(960 - 48, menuLeftMarginPx(960, 568, widest, 48) + widest)
+        assertEquals(356, menuLeftMarginPx(1280, 568, widest, 48)) // room to open centred
+        assertEquals(0, menuLeftMarginPx(720, 568, widest, 48))
     }
 
     @Test fun collapsedColumnsFitVisibleNamesUpToTheirExpandedWidths() {
@@ -398,7 +408,7 @@ class PlayerMenuTest {
 
     @Test fun theAppearanceColumnFitsItsWidestRow() {
         assertEquals(176, appearanceColumnDp(100))
-        assertEquals(188, appearanceColumnDp(151))
+        assertEquals(188, appearanceColumnDp(37 + APPEARANCE_LABEL_GAP + 14 + 84)) // Color, dot and Warm White
         assertEquals(12 + 210 + 6 + 7 + 12, appearanceColumnDp(210)) // a wider row widens the column: nothing is cut
         assertEquals(300, appearanceColumnDp(400)) // a very long translation stays on the screen
     }

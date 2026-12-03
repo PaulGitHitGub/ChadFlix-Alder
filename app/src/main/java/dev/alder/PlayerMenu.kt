@@ -122,9 +122,9 @@ internal fun trackRole(audio: Boolean, selectionFlags: Int, roleFlags: Int, labe
 
 // Collapsed columns grow to fit visible names. More reserves room for audio formats and long subtitle names.
 internal const val MENU_AUDIO_W = 140
-internal const val MENU_AUDIO_MORE_W = 268
+internal const val MENU_AUDIO_MORE_W = 268 // English + Dolby Digital Plus Atmos 5.1
 internal const val MENU_SUBS_W = 164
-internal const val MENU_SUBS_MORE_W = 214
+internal const val MENU_SUBS_MORE_W = 214 // Portugiesisch (Brasilien)
 
 internal fun menuColumnWidthDp(audio: Boolean, expanded: Boolean, nameWidthDp: Int = 0): Int {
     val maximum = if (audio) MENU_AUDIO_MORE_W else MENU_SUBS_MORE_W
@@ -134,6 +134,10 @@ internal fun menuColumnWidthDp(audio: Boolean, expanded: Boolean, nameWidthDp: I
 }
 
 internal const val MENU_COL_GAP = 24 // between two columns' rows
+
+internal fun menuLeftMarginPx(screen: Int, opening: Int, widest: Int, sidePad: Int): Int =
+    minOf((screen - opening) / 2, screen - widest - sidePad).coerceAtLeast(0)
+
 internal const val MENU_RAIL_ROOM = 6 // after a language column's rows: 4 clear, then its 2 dp scroll rail, so the rail reads as that column's
 internal const val MENU_ROW_H = 32
 internal const val MENU_ROW_PITCH = 34 // a row and the 2 dp between two rows
@@ -201,7 +205,7 @@ internal const val APPEARANCE_MAX = 300 // the three columns must fit one screen
 
 /**
  * The width of the Appearance column in dp: [APPEARANCE_W], or wider when this language needs it, at most [APPEARANCE_MAX]. [widestRowDp]: the
- * widest of the three rows' label, [APPEARANCE_LABEL_GAP], (the Color row's dot and its gap) and the row's widest value.
+ * widest of the three rows' label, [APPEARANCE_LABEL_GAP], (the Color row's dot and its gap) and the row's widest value. At the cap the label ellipsizes first.
  */
 internal fun appearanceColumnDp(widestRowDp: Int): Int =
     (MENU_ROW_PAD + widestRowDp + APPEARANCE_CHEVRON_GAP + APPEARANCE_CHEVRON_GLYPH + MENU_ROW_PAD).coerceIn(APPEARANCE_W, APPEARANCE_MAX)
