@@ -696,7 +696,7 @@ class MainActivity : Screen() {
         val showRowRating: Boolean = true,
         val letterboxdPoster: Stremboxd.Poster? = null,
         val activity: Stremboxd.Activity? = null,
-        val rowGenre: String? = null,
+        val rowGenres: List<String> = emptyList(),
     ) {
         val watchTitle get() = WatchTitle(id, type, name, poster, art)
         val canSave get() = (type == "movie" || type == "series") && !HomeStyle.isTile(id)
@@ -2164,7 +2164,7 @@ class MainActivity : Screen() {
         // left)"; otherwise (a show's seasons, no runtime) it's its own item, "3 Seasons • 40m left".
         else {
             val bracket = item.type == "movie" && length != null && left != null
-            factsList += listOfNotNull(HomeStyle.visibleGenre(item.rowGenre, genre), year, if (bracket) "$length ($left)" else length, meta?.certification, left.takeIf { !bracket })
+            factsList += listOfNotNull(HomeStyle.visibleGenre(item.rowGenres, genre), year, if (bracket) "$length ($left)" else length, meta?.certification, left.takeIf { !bracket })
         }
         heroFacts.text = factsList.joinToString(HomeStyle.SEP)
         return episode?.overview?.takeIf { code != null && it.isNotBlank() }
@@ -2686,15 +2686,13 @@ class MainActivity : Screen() {
                 val (title, sources, picked) = section
                 if (p.isCatalog && genres.any { it.equals(title, true) } && title !in genreNames) genreNames += title
                 val rowCatalogs = sources.map { it.first }
-                val rowGenre = when {
-                    letterboxd || services -> null
-                    picked?.startsWith(HomeStyle.TMDB) == true -> {
-                        val id = HomeStyle.slotSource(picked).removePrefix(HomeStyle.TMDB).toIntOrNull()
-                        HomeStyle.genres(movie).firstOrNull { it.first == id }?.second
-                    }
-                    else -> title
+                val rowGenres = when {
+                    letterboxd -> emptyList()
+                    picked?.startsWith(HomeStyle.TMDB) == true -> HomeStyle.rowGenres(movie, picked)
+                    services -> emptyList()
+                    else -> listOf(title)
                 }
-                fun rowItem(meta: Meta) = metaItem(meta, rowGenre)
+                fun rowItem(meta: Meta) = metaItem(meta, rowGenres)
                 fun catalogItems(metas: List<Meta>) = (if (letterboxd) metas.filterNot { Stremboxd.expired(it.id) } else metas).map(::rowItem)
                 val catalog = rowCatalogs.singleOrNull()
                 val coverItem = if (letterboxd) coverItems[catalog] else null
@@ -4471,11 +4469,11 @@ class MainActivity : Screen() {
     )
 
     // A channel's square or wide picture is its logo, and stands in for the title's logo above the cards.
-    private fun metaItem(m: Meta, rowGenre: String? = null) = Item(
+    private fun metaItem(m: Meta, rowGenres: List<String> = emptyList()) = Item(
         m.id, m.type, m.name, m.letterboxdPoster?.picture ?: m.poster, m.background,
         m.logo ?: Images.logoFor(m.id) ?: m.poster?.takeIf { isLiveType(m.type) && m.posterShape in listOf("square", "landscape") },
         if (m.activity == null) m.description.orEmpty() else "", facts(m),
-        null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity, rowGenre = rowGenre,
+        null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity, rowGenres = rowGenres,
     )
 
     private data class HomeLibrary(

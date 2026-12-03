@@ -200,13 +200,26 @@ class ScreenDesignTest {
             "Sci-Fi & Fantasy" to listOf("Sci-Fi", "Science Fiction", "Fantasy"),
             "War & Politics" to listOf("War", "POLITICS"))
         pairs.forEach { (pair, halves) -> halves.forEach { half ->
-            assertEquals(null, HomeStyle.visibleGenre(pair, half))
-            assertEquals(null, HomeStyle.visibleGenre(half, pair))
+            assertEquals(null, HomeStyle.visibleGenre(listOf(pair), half))
+            assertEquals(null, HomeStyle.visibleGenre(listOf(half), pair))
         } }
-        assertEquals(null, HomeStyle.visibleGenre("drama", "Drama"))
-        assertEquals("Adventure", HomeStyle.visibleGenre("Action", "Adventure"))
-        assertEquals("War", HomeStyle.visibleGenre("Action & Adventure", "War"))
-        assertEquals("Drama", HomeStyle.visibleGenre(null, "Drama"))
+        assertEquals(null, HomeStyle.visibleGenre(listOf("drama"), "Drama"))
+        assertEquals("Adventure", HomeStyle.visibleGenre(listOf("Action"), "Adventure"))
+        assertEquals("War", HomeStyle.visibleGenre(listOf("Action & Adventure"), "War"))
+        assertEquals("Drama", HomeStyle.visibleGenre(emptyList(), "Drama"))
+    }
+
+    @Test fun cardFactsUseTheGenresNamedByTheRowAndItsFilter() {
+        fun visible(movie: Boolean, source: String, genre: String) =
+            HomeStyle.visibleGenre(HomeStyle.rowGenres(movie, source), genre)
+        assertEquals(null, visible(false, "tmdb:10764:trending", "Reality-TV"))
+        assertEquals(null, visible(false, "tmdb:10767:trending", "Talk-Show"))
+        assertEquals(null, visible(true, "tmdb:a:trending", "Animation"))
+        assertEquals(null, visible(true, "tmdb:a:trending~28", "Animation"))
+        assertEquals(null, visible(true, "tmdb:a:trending~28", "Action"))
+        assertEquals("Adventure", visible(true, "tmdb:a:trending~28", "Adventure"))
+        assertEquals(null, visible(false, "tmdb:p0:trending!~35", "Comedy"))
+        assertEquals("Comedy", visible(false, "tmdb:p0:trending", "Comedy"))
     }
 
     @Test fun catalogRowsHaveShortNames() {
