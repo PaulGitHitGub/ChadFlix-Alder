@@ -3,6 +3,10 @@ package dev.alder
 import android.content.Context
 import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
+import android.text.Layout
+import android.text.TextPaint
+import android.text.TextUtils
+import android.text.style.MetricAffectingSpan
 import android.text.SpannableStringBuilder
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
@@ -193,11 +197,33 @@ internal object HomeStyle {
         }
     }
 
-    fun timedFacts(screen: Screen, target: TextView, facts: List<String>, certification: String?, playback: List<String>,
-                   end: Long, width: Int): CharSequence {
+    // Covers and Discover share the hero TextView but retain their original proportional digits.
+    private object DefaultDigits : MetricAffectingSpan() {
+        override fun updateMeasureState(paint: TextPaint) { paint.fontFeatureSettings = null }
+        override fun updateDrawState(paint: TextPaint) { paint.fontFeatureSettings = null }
+    }
+
+    fun defaultDigits(text: String) = SpannableStringBuilder(text).apply {
+        if (isNotEmpty()) mark(DefaultDigits, 0, length)
+    }
+
+    /** Remove optional facts in display-priority order, preserving the remaining friend fields. */
+    internal fun fitStaticFacts(facts: List<String>, dropFirst: List<String>, friend: Boolean,
+                                fits: (List<String>) -> Boolean): MutableList<String> {
+        val parts = facts.filter { it.isNotBlank() }.toMutableList()
+        for (value in dropFirst) {
+            if (fits(parts)) break
+            val index = parts.lastIndexOf(value)
+            if (index >= 0) parts.removeAt(index)
+        }
+        if (!friend) while (parts.isNotEmpty() && !fits(parts)) parts.removeAt(0)
+        return parts
+    }
+
+    fun timedFacts(screen: Screen, target: TextView, facts: List<String>, dropFirst: List<String>, friend: Boolean,
+                   runtime: String?, left: String?, end: Long, width: Int): CharSequence {
         val time = clockTime(screen, end)
         val label = screen.getString(R.string.details_ends_at, time)
-        val parts = facts.filter { it.isNotBlank() }.toMutableList()
         val clock = SpannableStringBuilder(label)
         val start = label.indexOf(time)
         clock.mark(ForegroundColorSpan(Screen.TUNGSTEN and 0xCCFFFFFF.toInt()), 0, clock.length)
@@ -207,12 +233,31 @@ internal object HomeStyle {
         }
         clock.mark(ForegroundColorSpan(Screen.TUNGSTEN), start, start + time.length)
         clock.mark(android.text.style.RelativeSizeSpan(12.5f / 12f), start, start + time.length)
-        val tail = (playback + label).joinToString(SEP)
-        val extra = android.text.Layout.getDesiredWidth(clock, target.paint) - target.paint.measureText(label)
-        while (parts.isNotEmpty() && target.paint.measureText((parts + tail).joinToString(SEP)) + extra > width) {
-            if (!parts.remove(certification)) parts.removeAt(0)
+        val tail = listOfNotNull(left, clock)
+        var length = runtime
+        fun line(parts: List<String>) = styledFacts(screen, parts + listOfNotNull(length) + tail)
+        fun measured(text: CharSequence) = Layout.getDesiredWidth(text, target.paint)
+        fun fits(parts: List<String>) = measured(line(parts)) <= width
+
+        val parts = fitStaticFacts(facts, dropFirst, friend, ::fits)
+        if (!fits(parts)) length = null
+        if (friend && parts.isNotEmpty() && !fits(parts)) {
+            // Share the space left by the protected suffix. Short names or actions leave more room for the other.
+            var room = width - measured(styledFacts(screen, tail)) - parts.size * measured(SEP)
+            val shortestFirst = parts.indices.sortedBy { measured(parts[it]) }
+            shortestFirst.forEachIndexed { at, index ->
+                val part = parts[index]
+                val prefix = part.substring(0, part.offsetByCodePoints(0, 1))
+                val share = (room / (parts.size - at)).coerceAtLeast(measured(prefix + "…"))
+                parts[index] = TextUtils.ellipsize(part, target.paint, share, TextUtils.TruncateAt.END).toString()
+                room -= measured(parts[index])
+            }
         }
-        return styledFacts(screen, parts + playback + listOf(clock))
+        return line(parts).apply {
+            // At unusually large system font sizes even the two protected fields can exceed the rail.
+            val pixels = measured(this)
+            if (pixels > width) mark(android.text.style.ScaleXSpan((width - 1f) / pixels), 0, this.length)
+        }
     }
 
     /** The IMDb and Letterboxd tags in white and grey instead of Alder's warm tungsten. */

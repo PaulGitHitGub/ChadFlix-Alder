@@ -9,6 +9,16 @@ import org.junit.Test
 
 /** ChadFlix fork: the home page's Title Case row names and row order. */
 class HomeStyleTest {
+    @Test fun overflowDropsTheRatingThenYearAndKeepsFriendIdentity() {
+        val film = listOf("Drama", "2024", "90 min", "PG")
+        val order = listOf("PG", "2024")
+        assertEquals(film.dropLast(1), HomeStyle.fitStaticFacts(film, order, false) { it.size <= 3 })
+        assertEquals(listOf("Drama", "90 min"), HomeStyle.fitStaticFacts(film, order, false) { it.size <= 2 })
+        val friend = listOf("May", "Watched", "May")
+        assertEquals(listOf("May", "Watched"), HomeStyle.fitStaticFacts(friend, listOf("May"), true) { false })
+        assertEquals(friend, HomeStyle.fitStaticFacts(friend, listOf("May"), true) { true })
+    }
+
     @Test fun clockUsesOneEpisodeAndFallsBackWhenItsLengthIsMissing() {
         val json = org.json.JSONObject("""{"id":"show","type":"series","name":"Test","runtime":"47 min","videos":[
             {"id":"pilot","season":1,"episode":1,"runtime":"58"},

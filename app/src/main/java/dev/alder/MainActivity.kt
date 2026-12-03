@@ -517,8 +517,7 @@ class MainActivity : Screen() {
         friendInitial?.visibility = View.GONE
         heroRatings.removeAllViews()
         heroActions.visibility = View.GONE
-        heroFacts.fontFeatureSettings = null
-        heroFacts.text = cover.status ?: listOf(item.name, coverCount(cover)).filter { it.isNotEmpty() }.joinToString(HomeStyle.SEP)
+        heroFacts.text = HomeStyle.defaultDigits(cover.status ?: listOf(item.name, coverCount(cover)).filter { it.isNotEmpty() }.joinToString(HomeStyle.SEP))
         val films = cover.pictures.joinToString(", ") { it.name }
         val names = if (films.isNotEmpty() && (cover.count ?: 0) > cover.pictures.size) getString(R.string.lbx_and_more, films) else films
         heroAbout.text = TextUtils.ellipsize(names, heroAbout.paint, dp(HERO_W).toFloat(), TextUtils.TruncateAt.END)
@@ -543,10 +542,7 @@ class MainActivity : Screen() {
     private var pageWarning: View? = null
     private lateinit var warningHost: FrameLayout
     private var mode = Mode.BROWSE
-    private var cachedLibrary: List<JSONObject>? = null
-    private var library: List<JSONObject>
-        get() = cachedLibrary.orEmpty()
-        set(value) { cachedLibrary = value }
+    private var library: List<JSONObject> = emptyList()
     // ponytail: row answers this session, including their catalogs; unbounded, but a few hundred titles per page.
     private val answers = java.util.concurrent.ConcurrentHashMap<String, List<Pair<List<Meta>, Boolean>>>()
     private var genre: String? = null
@@ -1957,6 +1953,7 @@ class MainActivity : Screen() {
 
     /** One fixed-height line below a title rail. */
     private fun factsView() = text("", HomeStyle.INFO, bold = true, color = HomeStyle.WHITE).onArt().apply {
+        fontFeatureSettings = "tnum"
         maxLines = 1; ellipsize = TextUtils.TruncateAt.END; minHeight = factsH; gravity = Gravity.CENTER_VERTICAL
     }
 
@@ -2077,8 +2074,7 @@ class MainActivity : Screen() {
         val year = meta?.year ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = meta?.genres?.firstOrNull()
             ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
-        heroFacts.fontFeatureSettings = null
-        heroFacts.text = listOfNotNull(year, item.visibleGenre(genre), seasonCount(item, meta)).joinToString(DOT)
+        heroFacts.text = HomeStyle.defaultDigits(listOfNotNull(year, item.visibleGenre(genre), seasonCount(item, meta)).joinToString(DOT))
         renderHeroRatings(item, meta?.rating ?: item.facts.firstOrNull { it.startsWith("IMDb") }?.removePrefix("IMDb "), requestLetterboxd)
     }
 
@@ -2150,7 +2146,9 @@ class MainActivity : Screen() {
             initial.visibility = View.VISIBLE
         }
         val overview = if (item.activity == null) renderFilmFacts(item, meta) else {
-            bindFacts(item, meta, letterboxdText.facts(item.activity).split(HomeStyle.SEP), heroFacts, factsTiming(item, meta))
+            val facts = letterboxdText.facts(item.activity)
+            val date = facts.lastOrNull().takeIf { item.activity.day != null }
+            bindFacts(item, facts, heroFacts, factsTiming(item, meta), listOfNotNull(date))
             null
         }
         scheduleRatings(item, meta)
@@ -2189,25 +2187,26 @@ class MainActivity : Screen() {
             val staticLength = length.takeUnless { timing.offset in 1L until timing.total && !hasEpisodes(item.type, meta?.videos) }
             factsList += listOfNotNull(item.visibleGenre(genre), year, staticLength, meta?.certification)
         }
-        bindFacts(item, meta, factsList, target, timing)
+        bindFacts(item, factsList, target, timing, if (code == null) listOfNotNull(meta?.certification, year) else emptyList())
         return episode?.overview?.takeIf { code != null && it.isNotBlank() }
     }
 
-    private fun bindFacts(item: Item, meta: Meta?, facts: List<String>, target: TextView, timing: FactsTiming) {
-        target.fontFeatureSettings = "tnum"
-        target.text = HomeStyle.styledFacts(this, facts)
+    private fun bindFacts(item: Item, facts: List<String>, target: TextView, timing: FactsTiming,
+                          dropFirst: List<String>) {
+        val episodic = hasEpisodes(item.type, metas[item.id]?.videos)
+        val plainRuntime = if (!episodic && timing.offset in 1L until timing.total) runtime("${timing.total / 60_000} min") else null
+        target.text = HomeStyle.styledFacts(this, facts + listOfNotNull(plainRuntime))
         val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item } ?: return
         val duration = timing.total - timing.offset
         if (!resumedNow || duration <= 0) { card.factsClock = null; return }
         val left = timeLeft(timing.total, timing.offset)?.let {
             if (java.util.Locale.getDefault().language == "en") HomeStyle.titleCase(it) else it
         }
-        val length = if (left != null || hasEpisodes(item.type, meta?.videos)) runtime("${timing.total / 60_000} min") else null
-        val playback = listOfNotNull(length, left)
+        val length = if (left != null || episodic) runtime("${timing.total / 60_000} min") else null
         val width = dp(HERO_W - if (item.activity?.name != null) 24 else 0)
         card.factsClock = { now ->
             val end = now + duration
-            target.text = HomeStyle.timedFacts(this, target, facts, meta?.certification, playback, end, width)
+            target.text = HomeStyle.timedFacts(this, target, facts, dropFirst, item.activity != null, length, left, end, width)
             end
         }
     }
@@ -2587,8 +2586,7 @@ class MainActivity : Screen() {
         } else if (p == Page.SERVICES || p == Page.LETTERBOXD) {
             // These tabs have no library rail to load the latest saved progress on entry or return from playback.
             refreshLibrary = {
-                val cached = cachedLibrary
-                background({ if (cached == null) Stremio.savedLibrary(key) else Stremio.newest(key, emptyList(), cached) }, cacheReads) { result ->
+                background({ Stremio.savedLibrary(key) }, cacheReads) { result ->
                     if (g == generation) result.getOrNull()?.let { saved ->
                         library = saved
                         heroItem?.let(::showHero)
