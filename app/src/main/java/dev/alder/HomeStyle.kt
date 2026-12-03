@@ -14,6 +14,74 @@ import org.json.JSONObject
 
 internal data class FactsTiming(val total: Long, val offset: Long)
 
+/** Plain fields and their grey dividers share one display list. Coordinates are bound outside onDraw. */
+internal class FactsPrefix(screen: Screen) : TextView(screen) {
+    init {
+        textSize = HomeStyle.INFO
+        typeface = screen.semiBoldFace
+        fontFeatureSettings = "tnum"
+        setTextColor(HomeStyle.WHITE)
+        onArt()
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
+    private val fieldPaint = android.text.TextPaint(paint).apply { color = HomeStyle.WHITE }
+    private val dividerPaint = android.text.TextPaint(fieldPaint).apply { color = Screen.TEXT_3; typeface = screen.mediumFace }
+    val dividerWidth = dividerPaint.measureText(HomeStyle.SEP)
+    private var fields: List<String>? = null
+    private var advances = FloatArray(0)
+    private var trailing = false
+
+    fun plain(value: String) {
+        if (fields != null) { fields = null; contentDescription = null; invalidate() }
+        if (!TextUtils.equals(text, value)) text = value
+    }
+
+    fun bind(values: List<String>, trailingDivider: Boolean, measure: (String) -> Float) {
+        if (fields == values && trailing == trailingDivider) return
+        fields = values
+        trailing = trailingDivider
+        advances = FloatArray(values.size) { measure(values[it]) }
+        if (text.isNotEmpty()) text = ""
+        val description = values.joinToString(HomeStyle.SEP)
+        if (!TextUtils.equals(contentDescription, description)) contentDescription = description
+        invalidate()
+    }
+
+    /** A plain one-line fallback when even shortened fields exceed the available space. */
+    fun fitEnd(values: List<String>, room: Float): List<String> {
+        var available = room
+        for ((i, field) in values.withIndex()) {
+            if (i > 0) available -= dividerWidth
+            val size = fieldPaint.measureText(field)
+            if (size > available) {
+                val last = TextUtils.ellipsize(field, fieldPaint, available.coerceAtLeast(0f), TextUtils.TruncateAt.END)
+                return values.take(i) + listOfNotNull(last.toString().takeIf { it.isNotEmpty() })
+            }
+            available -= size
+        }
+        return values
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val parts = fields ?: return super.onDraw(canvas)
+        val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
+        var x = if (rtl) width.toFloat() else 0f
+        val y = baseline.toFloat()
+        for (i in parts.indices) {
+            val advance = advances[i]
+            canvas.drawText(parts[i], if (rtl) x - advance else x, y, fieldPaint)
+            x += if (rtl) -advance else advance
+            if (i < parts.lastIndex || trailing) {
+                canvas.drawText(HomeStyle.SEP, if (rtl) x - dividerWidth else x, y, dividerPaint)
+                x += if (rtl) -dividerWidth else dividerWidth
+            }
+        }
+    }
+}
+
 /**
  * ChadFlix fork: the home page's look (MainActivity's top bar, rows, cards and info line), in one file so merging
  * upstream Alder stays easy. Only the home page uses these; Screen.kt's shared tokens are left alone. Sizes are dp,
@@ -195,27 +263,31 @@ internal object HomeStyle {
         return parts
     }
 
-    fun factsClock(screen: Screen, prefix: TextView, clock: TextView, facts: List<String>, dropFirst: List<String>,
+    fun factsClock(screen: Screen, prefix: FactsPrefix, words: TextView, clock: TextView, facts: List<String>, dropFirst: List<String>,
                    friend: Boolean, runtime: String?, left: String?, duration: Long, width: Int, pattern: String): (Long) -> Long {
         val paint = prefix.paint
-        val separator = paint.measureText(SEP)
+        val separator = prefix.dividerWidth
         val widths = HashMap<String, Float>()
         fun measure(s: String) = widths.getOrPut(s) { paint.measureText(s) }
         var minute = Long.MIN_VALUE
         var lastWidth = -1f
-        var divider = ""
+        // All supported translations put the time either before or after the words.
+        val template = screen.getString(R.string.details_ends_at, "\u0001")
+        val timeFirst = template.startsWith('\u0001')
+        val wording = template.replace("\u0001", "")
+        val wordsWidth = words.paint.measureText(wording)
+        val leftWidth = left?.let { measure(it) + separator } ?: 0f
         return { now ->
             val end = now + duration
             if (end / 60_000 != minute) {
                 minute = end / 60_000
                 val time = android.text.format.DateFormat.format(pattern, end).toString()
-                val label = screen.getString(R.string.details_ends_at, time)
-                val tail = if (left == null) label else left + SEP + label
-                val tailWidth = clock.paint.measureText(tail)
+                val timeWidth = clock.paint.measureText(time)
+                val tailWidth = wordsWidth + timeWidth
                 if (tailWidth != lastWidth) {
                     lastWidth = tailWidth
                     fun advance(part: String) = measure(part) + separator
-                    val available = width - tailWidth - (clock.paint.measureText(SEP) - separator)
+                    val available = width - tailWidth - leftWidth
                     var length = runtime
                     val lengthWidth = length?.let(::advance) ?: 0f
                     val parts = fitStaticFacts(facts, dropFirst, friend, available - lengthWidth, ::advance)
@@ -233,19 +305,24 @@ internal object HomeStyle {
                             room -= measure(parts[index])
                         }
                     }
-                    val head = (parts + listOfNotNull(length)).joinToString(SEP)
-                    divider = if (head.isEmpty()) "" else SEP
-                    if (!TextUtils.equals(prefix.text, head)) prefix.text = head
-                    // Only the minimum ellipsized friend fields can exceed the fitted width.
-                    if (friend && used > available) {
-                        val space = (width - tailWidth - clock.paint.measureText(divider)).toInt().coerceIn(0, width)
+                    val fitted = if (friend && used > available) prefix.fitEnd(parts, available - separator) else parts
+                    val fields = fitted + listOfNotNull(length, left)
+                    if (!TextUtils.equals(words.text, wording)) words.text = wording
+                    prefix.bind(fields, true, ::measure)
+                    var headWidth = 0f
+                    for (field in fields) headWidth += advance(field)
+                    val start = headWidth.coerceAtMost((width - tailWidth).coerceAtLeast(0f))
+                    if (start < headWidth) {
+                        val space = start.toInt()
                         val rtl = prefix.layoutDirection == View.LAYOUT_DIRECTION_RTL
                         prefix.clipBounds = android.graphics.Rect(if (rtl) width - space else 0, 0,
                             if (rtl) width else space, prefix.layoutParams.height)
                     } else if (prefix.clipBounds != null) prefix.clipBounds = null
+                    val direction = if (prefix.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1f else 1f
+                    words.translationX = direction * (start + if (timeFirst) timeWidth else 0f)
+                    clock.translationX = direction * (start + if (timeFirst) 0f else wordsWidth)
                 }
-                val text = divider + tail
-                if (!TextUtils.equals(clock.text, text)) clock.text = text
+                if (!TextUtils.equals(clock.text, time)) clock.text = time
             }
             end
         }

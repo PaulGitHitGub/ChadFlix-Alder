@@ -1948,23 +1948,36 @@ class MainActivity : Screen() {
 
     // ---------- browse: the focused title, top left ----------
 
-    /** The two views keep the same bounds as focus moves. The fitted prefix and end-aligned clock share the row. */
+    /** Fixed boxes; the fitted advances position the clock pieces without changing layout parameters. */
     private inner class FactsLine : FrameLayout(this@MainActivity) {
-        val prefix = part(HomeStyle.INFO, HomeStyle.WHITE, Gravity.START)
-        val clock = part(12.5f, TUNGSTEN, Gravity.END).apply { fontFeatureSettings = "tnum" }
+        val prefix = FactsPrefix(this@MainActivity).also { addView(it, LayoutParams(-1, factsH)) }
+        val words = part(HomeStyle.INFO, false, TUNGSTEN and 0xCCFFFFFF.toInt())
+        val clock = part(12.5f, true, TUNGSTEN)
 
-        private fun part(size: Float, color: Int, side: Int) =
-            text("", size, bold = true, color = color).onArt().apply {
+        private fun part(size: Float, bold: Boolean, color: Int) =
+            text("", size, bold = bold, color = color).onArt().apply {
+                fontFeatureSettings = "tnum"
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER_VERTICAL or side
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 this@FactsLine.addView(this, FrameLayout.LayoutParams(-1, factsH))
             }
 
-        fun plain(value: String) {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            clock.translationY = (prefix.baseline - clock.baseline).toFloat()
+            words.translationY = (prefix.baseline - words.baseline).toFloat()
+        }
+
+        fun clearClock() {
             if (prefix.clipBounds != null) prefix.clipBounds = null
-            if (!TextUtils.equals(prefix.text, value)) prefix.text = value
+            if (words.text.isNotEmpty()) words.text = ""
             if (clock.text.isNotEmpty()) clock.text = ""
+        }
+
+        fun plain(value: String) {
+            clearClock()
+            prefix.plain(value)
         }
     }
 
@@ -2250,14 +2263,16 @@ class MainActivity : Screen() {
             card?.factsClock = null
             val plainRuntime = if (!episodic && timing.offset in 1L until timing.total) runtime("${timing.total / 60_000} min") else null
             val parts = facts + listOfNotNull(plainRuntime)
-            target.plain(parts.filter { it.isNotBlank() }.joinToString(HomeStyle.SEP))
+            target.clearClock()
+            val fields = parts.filter { it.isNotBlank() }
+            target.prefix.bind(target.prefix.fitEnd(fields, width.toFloat()), false) { target.prefix.paint.measureText(it) }
             return
         }
         val left = timeLeft(timing.total, timing.offset)?.let {
             if (java.util.Locale.getDefault().language == "en") HomeStyle.titleCase(it) else it
         }
         val length = if (left != null || episodic) runtime("${timing.total / 60_000} min") else null
-        binding.clock = HomeStyle.factsClock(this, target.prefix, target.clock, facts, dropFirst, binding.friend, length, left, duration, width, clockPattern)
+        binding.clock = HomeStyle.factsClock(this, target.prefix, target.words, target.clock, facts, dropFirst, binding.friend, length, left, duration, width, clockPattern)
         card?.factsClock = binding.clock
     }
 

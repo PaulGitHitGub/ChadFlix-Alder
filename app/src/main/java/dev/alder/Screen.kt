@@ -230,6 +230,7 @@ abstract class Screen : Activity() {
     private val fonts get() = loadedFonts ?: Fonts(applicationContext.assets).also { loadedFonts = it }
     internal val heavyFace get() = fonts.bold
     internal val mediumFace get() = fonts.medium
+    internal val semiBoldFace get() = fonts.semiBold
 
     /** Shared House Lights typography. */
     internal fun text(value: String, sp: Float, bold: Boolean = false, color: Int = TEXT, serif: Boolean = false) =
