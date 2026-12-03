@@ -369,7 +369,7 @@ class MainActivity : Screen() {
         var rows = emptyList<TextView>()
         var clearEdge: View? = null
         fun showClear() {
-            val shown = if (activityDefaults()) View.INVISIBLE else View.VISIBLE
+            val shown = if (activityDefaults()) View.GONE else View.VISIBLE
             rows[clear].visibility = shown
             clearEdge?.visibility = shown
         }
@@ -1962,7 +1962,7 @@ class MainActivity : Screen() {
     /** The focused title: its art across the screen, and logo, facts (and time left) and description top left. */
     private fun showHero(item: Item) {
         if (page.isBrowse && (interruptedHold || held)) return
-        if (item.collectionCard || item.feedCatalog != null || ((page == Page.LIBRARY || activityCatalog != null) && HomeStyle.isTile(item.id))) return clearLibraryHero()
+        if (item.collectionCard || item.feedCatalog != null || (page == Page.LIBRARY && HomeStyle.isTile(item.id))) return clearLibraryHero()
         val changed = heroItem !== item
         heroItem = item
         if (page == Page.LIBRARY) return
@@ -2704,18 +2704,17 @@ class MainActivity : Screen() {
                             val dayRows = LetterboxdLanding.activityRows(items, Stremboxd.visitDay(System.currentTimeMillis()),
                                 pickedFriends, pickedActions) { it.activity }
                             // The top day row starts with Home's Showing tile (design B): the actions, and the friends if any.
-                            val tile = Item(HomeStyle.tileId("activity"), "list", "", null, null, null, friendsShown().orEmpty(),
+                            val tileSub = friendsShown()
+                            val tile = Item(HomeStyle.tileId("activity"), "list", "", null, null, null, "",
                                 emptyList(), null, 0f, false)
                             dayRows.forEachIndexed { at, (day, films) ->
                                     val index = if (focused == null) -1 else films.indexOfFirst { it.cardTag == focused }
                                     val shown = if (at == 0) listOf(tile) + films else films
                                     column.addView(row(getString(day), shown.take(maxOf(initialRowCards(false), index + 1 + shown.size - films.size)),
-                                        later(shown), tileLabel = actionsShown().takeIf { at == 0 }).view)
+                                        later(shown), tileLabel = actionsShown().takeIf { at == 0 }, tileSub = tileSub).view)
                                 }
-                            val heroTag = heroItem?.cardTag // each answer makes new Items: compare by tag
-                            if (rows.none { r -> r.items.any { it.cardTag == heroTag } }) clearLibraryHero() // its film was filtered out
                             if (dayRows.isEmpty()) { // design B's empty result: the tile alone, a quiet line beside it
-                                val alone = row("", listOf(tile), tileLabel = actionsShown())
+                                val alone = row("", listOf(tile), tileLabel = actionsShown(), tileSub = tileSub)
                                 column.addView(FrameLayout(this).apply {
                                     addView(alone.view)
                                     addView(text("${getString(R.string.lbx_no_matches)} · ${getString(R.string.lbx_try_fewer)}", BODY,
@@ -2724,6 +2723,8 @@ class MainActivity : Screen() {
                                     })
                                 })
                             }
+                            val heroTag = heroItem?.cardTag // each answer makes new Items: compare by tag
+                            if (rows.none { r -> r.items.any { it.cardTag == heroTag } }) clearLibraryHero() // its film was filtered out
                             if (focused != null) {
                                 focusedSomething = true
                                 main.removeCallbacks(focusTop)
@@ -3866,8 +3867,8 @@ class MainActivity : Screen() {
         if (all.size <= START) null else { from -> all.drop(from).take(PAGE) }
 
     private fun row(title: String, items: List<Item>, more: ((Int) -> List<Item>)? = null, wide: Boolean = false, grid: Boolean = false,
-                    continueRow: Boolean = false, subtitle: String? = null, tileLabel: String? = null): Row =
-        Row(title, items, more, wide, grid, continueRow, subtitle, tileLabel).also {
+                    continueRow: Boolean = false, subtitle: String? = null, tileLabel: String? = null, tileSub: String? = null): Row =
+        Row(title, items, more, wide, grid, continueRow, subtitle, tileLabel, tileSub).also {
         rows += it
         main.post(::updateImages)
         if (!focusedSomething && mode == Mode.BROWSE) {
@@ -3962,7 +3963,7 @@ class MainActivity : Screen() {
      */
     private inner class Row(val title: String, first: List<Item>, private var more: ((Int) -> List<Item>)?, val wide: Boolean = false,
                             val grid: Boolean = false, val continueRow: Boolean = false, subtitle: String? = null,
-                            private val tileLabel: String? = null) {
+                            private val tileLabel: String? = null, private val tileSub: String? = null) {
         private val collections = first.firstOrNull()?.collectionCard == true
         private val compact = page == Page.LIBRARY
         private val cardWidth = when {
@@ -4093,7 +4094,7 @@ class MainActivity : Screen() {
             val moreLook = if (HomeStyle.isMore(item.id)) HomeStyle.dressTile(this@MainActivity, this, "", getString(R.string.menu_more), activityTile = true) else null
             if (moreLook == null && !collections && HomeStyle.isTile(item.id)) tileLook = HomeStyle.dressTile(this@MainActivity, this,
                 if (item.feedCatalog != null) item.about else getString(R.string.showing), tileLabel ?: list.orEmpty(), compact, activityTile = item.feedCatalog != null,
-                sub = item.about.takeIf { feed && it.isNotEmpty() }) // All Activity's: the friends picked
+                sub = tileSub)
             dim(grid || !active, animate = false)
             payload = item
             tag = item.cardTag
