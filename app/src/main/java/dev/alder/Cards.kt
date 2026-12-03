@@ -143,6 +143,7 @@ internal class MediaCardView(
     private val logoView by logoMade
 
     private var leftLabel: String? = null // ChadFlix: Continue Watching's time left ("1h 56m Left")
+    private var fullTimeLabel: String? = null // full count and time for the widened card
     private var leftMs = 0L // and in ms, for the widened card's "Ends at"
 
     /** ChadFlix: shared single-line typography for the poster tab and widened stack. */
@@ -179,7 +180,7 @@ internal class MediaCardView(
             orientation = LinearLayout.VERTICAL
             visibility = View.INVISIBLE
             clipChildren = false
-            addView(footText(14f, true, Screen.TEXT).apply { gravity = Gravity.END; text = leftLabel })
+            addView(footText(14f, true, Screen.TEXT).apply { gravity = Gravity.END; text = fullTimeLabel })
             addView(ends)
         }.also { face.addView(it, footSpot(wideW - screen.dp(16), ends)) }
     }
@@ -322,28 +323,42 @@ internal class MediaCardView(
             if (nameMade.isInitialized()) (nameView.layoutParams as MarginLayoutParams).let { if (it.bottomMargin < screen.dp(30)) { it.bottomMargin = screen.dp(30); nameView.layoutParams = it } }
         }
         bindTab()
-        if (wideMade.isInitialized()) (wideTime.getChildAt(0) as TextView).text = leftLabel
         placeTime()
     }
 
+    /** ChadFlix: keep the full line for focus and fit the poster tab once when either value changes. */
     private fun bindTab() {
+        val time = leftLabel
         val count = if (shownNewEpisodes > 0) screen.getString(R.string.lbx_new_count, shownNewEpisodes) else null
-        val label = if (count != null && leftLabel != null) "$count · $leftLabel" else count ?: leftLabel
+        fullTimeLabel = if (count != null && time != null) "$count · $time" else time
+        if (wideMade.isInitialized()) (wideTime.getChildAt(0) as TextView).text = fullTimeLabel
+
+        var label = fullTimeLabel ?: count
         if (label == null && !leftMade.isInitialized()) return
+        val padding = leftView.paddingLeft + leftView.paddingRight
+        fun widthOf(text: String?) = padding + kotlin.math.ceil(leftView.paint.measureText(text.orEmpty())).toInt()
+        var width = widthOf(label)
+        if (width > widthPx && count != null && time != null) {
+            label = "${cardBadgeLabel(grid, finished, shownNewEpisodes)} · $time"
+            width = widthOf(label)
+            if (width > widthPx) {
+                label = time
+                width = widthOf(time)
+            }
+        }
         leftView.text = label
-        // Size once on bind so the width animator does not remeasure WRAP_CONTENT text.
-        val textWidth = kotlin.math.ceil(leftView.paint.measureText(label.orEmpty())).toInt()
-        val w = (textWidth + leftView.paddingLeft + leftView.paddingRight).coerceAtMost(widthPx)
+        val w = width.coerceAtMost(widthPx)
         val lp = leftView.layoutParams
         if (lp.width != w) { lp.width = w; leftView.layoutParams = lp }
     }
 
+    /** ChadFlix: prepare the focused stack before the width animator starts. */
     private fun placeTime() {
-        if (expanded && leftLabel != null) wideTime // create the stack before starting the animator
-        setTimeFraction(timeWideFraction)
         stampEnds()
+        setTimeFraction(timeWideFraction)
     }
 
+    /** ChadFlix: crossfade the bound labels as the card widens. */
     private fun setTimeFraction(fraction: Float) {
         timeWideFraction = fraction
         if (leftMade.isInitialized()) {
@@ -360,7 +375,7 @@ internal class MediaCardView(
     /** ChadFlix: the widened card's "Ends at", stamped now and again as its minute turns while it shows (Home resumed and
      *  the TV woken stamp it anew: [onWindowVisibilityChanged]). */
     fun stampEnds() {
-        if (!wideMade.isInitialized()) return // never widened with a time left: no tick to remove
+        if (!wideMade.isInitialized() && !(expanded && leftLabel != null)) return
         removeCallbacks(endsTick)
         if (!expanded || leftLabel == null) return
         val ends = wideTime.getChildAt(1) as TextView
