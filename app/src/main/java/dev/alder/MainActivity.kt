@@ -15,6 +15,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.text.TextUtils
+import android.widget.Toast
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -945,6 +946,13 @@ class MainActivity : Screen() {
     // the library's rows are redrawn, so the remote stays where it was on the rest of the page.
     override fun onRestart() {
         super.onRestart()
+        if (refreshLibrary == null) {
+            val g = generation
+            val key = profile.authKey
+            background({ Stremio.library(key) }) { result ->
+                if (g == generation) result.onSuccess { library = it }
+            }
+        }
         if (activityCatalog != null) {
             touched = false
             refreshActivity?.invoke()
@@ -970,8 +978,7 @@ class MainActivity : Screen() {
     }
 
     private var refreshAddons: (() -> Unit)? = null // the open page's add-on check, run again on coming back to Alder
-    private var rebuildRows: (() -> Unit)? = null // ChadFlix: the open page's rows again, after Move Up / Move Down
-    private var pageRows: List<String> = emptyList() // ChadFlix: the open page's row titles, in order
+    private var rebuildRows: (() -> Unit)? = null // ChadFlix: the open page's rows again, after a Showing selection
     private var showingFor = "" // ChadFlix: "page:row" whose Showing menu was opened last
     private var showingDialog: android.app.Dialog? = null // and that menu
     private val showingChanged = mutableMapOf<String, Pair<String, String>>() // ChadFlix: "page:row" to (row key, the choice last shown; "!" = Exclusives)
@@ -1922,7 +1929,7 @@ class MainActivity : Screen() {
         heroAbout = text("", BODY, color = HomeStyle.PLOT).onArt().apply { setLines(HomeStyle.PLOT_LINES); ellipsize = TextUtils.TruncateAt.END }
         heroResume = pill(R.string.action_resume).apply {
             setOnClickListener { heroItem?.let(::play) }
-            setOnLongClickListener { heroItem?.let { play(it, pick = true) }; true }
+            onCardHold { heroItem?.let { play(it, pick = true) } }
         }
         // Only Resume: OK on any card already opens its title page. It shows only for a title in progress, which lives in
         // the first row, so Up from any other row goes straight to the row above.
@@ -2438,6 +2445,7 @@ class MainActivity : Screen() {
                     val state = it.state
                     "${it.optString("_id")}:${it.optString("_mtime")}:${it.optBoolean("removed")}:${state.optLong("timeOffset")}:${state.optLong("duration")}:${state.text("video_id")}"
                 }
+                library = list
                 // Saved copies wait once the remote is in use; Stremio's own answer always goes in (focus stays on
                 // its title below), or a stale disk copy could hide a show for the whole visit.
                 if (what == shown || (shown != null && touched && !force)) return
@@ -2446,7 +2454,6 @@ class MainActivity : Screen() {
                 // The remote was on one of these titles: it stays on that title wherever it moved (watched: to the front).
                 val inSlot = currentFocus?.let { isInside(it, slot) } == true
                 val was = if (inSlot) currentFocus?.tag else null
-                library = list
                 if (!savedLists) Profiles.active(this)?.let { me ->
                     val syncGeneration = WatchNext.currentGeneration()
                     background({ WatchNext.sync(applicationContext, me.authKey, cw, me.pin != null, syncGeneration) }) {}
@@ -2595,7 +2602,7 @@ class MainActivity : Screen() {
             val genres = catalogGenres(catalogs.flatMap { it.genres }.map { if (p.hasGenreShortcuts) genreLabel(it) else it })
             val hiddenRows = Settings.hiddenRows(this@MainActivity)
             // ChadFlix: Movies and Shows are TMDb genre rows, then the add-on rows, which stay off until Customize Home
-            // turns them on; rows that are off are never built or fetched. Move Up / Move Down set the order.
+            // turns them on; rows that are off are never built or fetched. Customize Home sets the order.
             val movie = p == Page.MOVIES
             val services = p == Page.SERVICES // ChadFlix: the Services tab: one row of shows per streaming service
             val allGenres = listOf(HomeStyle.ALL_GENRES, HomeStyle.rowName(this@MainActivity, HomeStyle.ALL_GENRES)) // an add-on row of that name gives way
@@ -2628,7 +2635,6 @@ class MainActivity : Screen() {
                 repeat(2) { coverHosts += LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
                 buildCoverRows(coverHosts, catalogs, focusedCover)
             } else emptyMap()
-            pageRows = sections.map { it.first }
             val initialSections = maxOf(nextCatalogSection(sections.size, 0), minOf(oldSlots.size, sections.size))
             val genreNames = (if (p.isCatalog) sections.take(initialSections).map { it.first }.filter { name -> genres.any { it.equals(name, true) } }
                 else emptyList()).toMutableList()
@@ -3651,7 +3657,7 @@ class MainActivity : Screen() {
             return
         }
         val original = library.firstOrNull { it.optString("_id") == item.id } ?: return
-        val removeLabel = getString(R.string.action_remove_from_list)
+        val removeLabel = getString(if (item.type == "movie") R.string.remove_liked_movies else R.string.remove_liked_shows)
         val options = (if (item.finished) emptyList() else listOf(getString(R.string.action_mark_watched))) + removeLabel
         fun save(remove: Boolean, previous: Failure? = null) {
             val key = profile.authKey
@@ -3667,6 +3673,7 @@ class MainActivity : Screen() {
                 }
             }) { result ->
                 result.fold({ updated ->
+                    if (remove) confirmCardLike(item, false)
                     previous?.let { FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, it, recovered = true) }
                     library = library.map { if (it.optString("_id") == item.id) updated else it }
                     if (page == Page.LIBRARY) {
@@ -3697,20 +3704,6 @@ class MainActivity : Screen() {
         }
     }
 
-    /**
-     * Hold OK on a Continue Watching title: choose a source yourself, or take the title off the row. ChadFlix: a movie
-     * also lists Info, its title page, since OK on it resumes straight away.
-     */
-    private fun continueMenu(item: Item) {
-        val actions = listOfNotNull<Pair<String, () -> Unit>>(
-            getString(R.string.action_choose_source) to { play(item, pick = true) },
-            getString(R.string.action_remove_from_continue) to { removeFromContinue(item) },
-            (getString(R.string.save_to_watchlist) to { saveWatchTitle(item) }).takeIf { item.canSave },
-            (getString(R.string.player_info) to { openDetails(item) }).takeIf { item.type == "movie" },
-        )
-        choose(item.name, actions.map { it.first }) { actions[it].second() }
-    }
-
     private fun removeFromContinue(item: Item) {
         val original = library.firstOrNull { it.optString("_id") == item.id } ?: return
         val updated = JSONObject(original.toString())
@@ -3728,21 +3721,59 @@ class MainActivity : Screen() {
         }
     }
 
-    /** Hold OK on a catalog card: choose a source yourself, move the row (ChadFlix), or take the whole row off the page. */
-    private fun rowMenu(row: Row, item: Item) {
-        val at = if (page == Page.LETTERBOXD) -1 else pageRows.indexOf(row.title)
-        val actions = listOfNotNull<Pair<String, () -> Unit>>(
-            (getString(R.string.action_choose_source) to { play(item, pick = true) }).takeIf { !HomeStyle.isTile(item.id) },
-            (getString(R.string.save_to_watchlist) to { saveWatchTitle(item) }).takeIf { item.canSave },
-            (getString(R.string.row_move_up) to { moveRow(row.title, -1) }).takeIf { at > 0 },
-            (getString(R.string.row_move_down) to { moveRow(row.title, 1) }).takeIf { at >= 0 && at < pageRows.lastIndex },
-            (getString(R.string.action_hide_row, HomeStyle.rowName(this, row.title)) to {
-                // ChadFlix: on Movies and Shows a row is turned off for that page only (Drama on Movies, not on Shows)
-                if (page.hasGenreShortcuts || page == Page.SERVICES) HomeStyle.setRowOn(this, page.label, row.title, false) else Settings.hideRow(this, row.title)
-                showPage(page)
-            })
-                .takeIf { row.title.isNotEmpty() && page != Page.LETTERBOXD },
-        )
+    private fun setCardLiked(item: Item, liked: Boolean) {
+        val key = profile.authKey
+        val dates = Library.listDates(this, profile.id)
+        background({
+            val entry = Library.newItem(item.id, item.type, item.name, item.poster)
+            Stremio.editLibrary(key, item.id, entry, dates) { Library.setInList(it, liked) }
+        }) { result ->
+            result.fold({ updated ->
+                confirmCardLike(item, liked)
+                library = library.filterNot { it.optString("_id") == item.id } + updated
+                if (page == Page.LIBRARY) redrawLibrary()
+            }) { error ->
+                forgetIfSessionGone(error)
+                val reason = failureOf(error)
+                FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, reason)
+                if (!isFinishing) choose(getString(R.string.list_update_failed),
+                    listOf(getString(R.string.action_try_again), getString(R.string.action_cancel)),
+                    getString(reason.message)) { if (it == 0) setCardLiked(item, liked) }
+            }
+        }
+    }
+
+    private fun confirmCardLike(item: Item, liked: Boolean) {
+        val list = getString(if (item.type == "movie") R.string.saved_movies else R.string.saved_shows)
+        val message = getString(if (liked) R.string.added_to_liked_list else R.string.removed_from_liked_list, list)
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    /** Catalog and Continue Watching cards share list actions. Channels still need a source picker. */
+    private fun rowMenu(row: Row, item: Item, continueRow: Boolean) {
+        val actions = buildList<Pair<String, () -> Unit>> {
+            if (continueRow) {
+                if (item.type == "movie") add(getString(R.string.player_info) to { openDetails(item) })
+                add(getString(R.string.action_remove_from_continue) to { removeFromContinue(item) })
+            } else if (!item.canSave && !HomeStyle.isTile(item.id)) {
+                add(getString(R.string.action_choose_source) to { play(item, pick = true) })
+            }
+            if (item.canSave) {
+                val liked = Library.inList(library.firstOrNull { it.optString("_id") == item.id })
+                val label = if (item.type == "movie") {
+                    if (liked) R.string.remove_liked_movies else R.string.add_liked_movies
+                } else if (liked) R.string.remove_liked_shows else R.string.add_liked_shows
+                add(getString(R.string.add_to_a_watchlist) to { saveWatchTitle(item) })
+                add(getString(label) to { setCardLiked(item, !liked) })
+            }
+            if (!continueRow && row.title.isNotEmpty() && page != Page.LETTERBOXD) {
+                add(getString(R.string.action_hide_row, HomeStyle.rowName(this@MainActivity, row.title)) to {
+                    if (page.hasGenreShortcuts || page == Page.SERVICES) HomeStyle.setRowOn(this@MainActivity, page.label, row.title, false)
+                    else Settings.hideRow(this@MainActivity, row.title)
+                    showPage(page)
+                })
+            }
+        }
         choose(item.name.ifEmpty { HomeStyle.rowName(this, row.title) }, actions.map { it.first }) { actions[it].second() }
     }
 
@@ -3847,17 +3878,6 @@ class MainActivity : Screen() {
             rebuildRows?.invoke() ?: showPage(page)
         }
         showingDialog = lastChoose // the menu just opened, so a choice put back can show in it
-    }
-
-    /** ChadFlix: moves a row a place on this page, for this profile; the remote stays on the same card. */
-    private fun moveRow(title: String, by: Int) {
-        // Among every row the page could show, so rows that are off keep their places.
-        val all = if (page.hasGenreShortcuts || page == Page.SERVICES) HomeStyle.ordered(this, page.label, page == Page.MOVIES,
-            HomeStyle.knownRows(this, page.label, page == Page.MOVIES)) { it } else pageRows
-        HomeStyle.saveRowOrder(this, page.label, movedAmong(all, pageRows, title, by))
-        lastHomeRows = HomeStyle.signature(this, page.label)
-        rebuildRows?.invoke() ?: showPage(page)
-        main.post { currentFocus?.let(::snapTo) }
     }
 
     // ---------- rows ----------
@@ -4117,7 +4137,7 @@ class MainActivity : Screen() {
                         redrawLibrary(list.items.firstOrNull()?.let { "card:${it.type}:${it.id}" } ?: "empty")
                     }
                 }
-                if (list != null) setOnLongClickListener { watchlistMenu(list); true }
+                if (list != null) onCardHold { watchlistMenu(list) }
                 return@apply
             }
             onRequestMeta = { if (!homeRow || !held) fill(item) }
@@ -4173,10 +4193,13 @@ class MainActivity : Screen() {
                 contentDescription = getString(R.string.lbx_all_activity)
                 return@apply
             }
-            if ((compact || feed) && HomeStyle.isTile(item.id)) setOnLongClickListener { showingMenu(this@Row); true }
-            else if (page == Page.LIBRARY) setOnLongClickListener { listMenu(item); true }
-            else if (continueRow) setOnLongClickListener { continueMenu(item); true }
-            else setOnLongClickListener { rowMenu(this@Row, item); true }
+            onCardHold {
+                when {
+                    (compact || feed) && HomeStyle.isTile(item.id) -> showingMenu(this@Row)
+                    page == Page.LIBRARY -> listMenu(item)
+                    else -> rowMenu(this@Row, item, continueRow)
+                }
+            }
         }
 
         fun setHeading(value: CharSequence) { heading.text = value }

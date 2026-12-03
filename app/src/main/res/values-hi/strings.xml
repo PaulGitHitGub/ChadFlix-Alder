@@ -123,8 +123,8 @@
     <string name="list_sort_recent">हाल में जोड़े गए</string>
     <string name="list_sort_name">A–Z</string>
     <string name="list_sort_unwatched">पहले बिना देखे</string>
-    <string name="saved_movies">सेव की गई फ़िल्में</string>
-    <string name="saved_shows">सेव किए गए शो</string>
+    <string name="saved_movies">पसंद की गई फ़िल्में</string>
+    <string name="saved_shows">पसंद किए गए शो</string>
     <string name="watchlists">वॉचलिस्ट</string>
     <string name="new_watchlist">नई वॉचलिस्ट</string>
     <string name="save_to_watchlist">वॉचलिस्ट में सहेजें</string>
@@ -139,13 +139,19 @@
         <item quantity="one">%1$d शीर्षक</item>
         <item quantity="other">%1$d शीर्षक</item>
     </plurals>
-    <string name="action_remove_from_list">My Alder से हटाएँ</string>
     <string name="action_mark_watched">देखा गया मार्क करें</string>
     <string name="list_update_failed">My Alder अपडेट नहीं हो सकी</string>
     <string name="check_connection">कनेक्शन जाँचें और फिर से कोशिश करें।</string>
     <string name="action_choose_source">स्रोत चुनें</string>
     <string name="action_remove_from_continue">देखना जारी रखें से हटाएँ</string>
     <string name="remove_failed">हटाया नहीं जा सका</string>
+    <string name="add_to_a_watchlist">किसी वॉचलिस्ट में जोड़ें</string>
+    <string name="added_to_liked_list">«%1$s» में जोड़ा गया</string>
+    <string name="removed_from_liked_list">«%1$s» से हटाया गया</string>
+    <string name="add_liked_movies">पसंद की गई फ़िल्मों में जोड़ें</string>
+    <string name="add_liked_shows">पसंद किए गए शो में जोड़ें</string>
+    <string name="remove_liked_movies">पसंद की गई फ़िल्मों से हटाएँ</string>
+    <string name="remove_liked_shows">पसंद किए गए शो से हटाएँ</string>
     <string name="action_hide_row">पंक्ति \"%1$s\" छिपाएँ</string>
 
     <!-- Title page -->
@@ -630,8 +636,8 @@
     <string name="ex_keyboard_voice">कीबोर्ड और वॉइस</string>
     <string name="showing_most_watched">सर्वाधिक देखे गए</string>
     <string name="showing_blockbusters">ब्लॉकबस्टर</string>
-    <string name="like_add">पसंदीदा</string>
-    <string name="like_remove">पसंदीदा से हटाएँ</string>
+    <string name="like_add">पसंद करें</string>
+    <string name="like_added">पसंद किया</string>
     <string name="watchlist_add">वॉचलिस्ट में जोड़ें</string>
     <string name="watchlist_in">वॉचलिस्ट · %1$s में</string>
     <string name="trailer_previews">ट्रेलर प्रीव्यू</string>

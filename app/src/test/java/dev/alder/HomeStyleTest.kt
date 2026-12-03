@@ -23,13 +23,6 @@ class HomeStyleTest {
     @Test fun nothingSavedKeepsTheAddonsOrder() =
         assertEquals(listOf("Popular", "Top"), orderedRows(emptyList(), listOf("Popular", "Top")) { it })
 
-    @Test fun rowsMoveOnePlaceAndStopAtTheEnds() {
-        assertEquals(listOf("B", "A", "C"), movedRow(listOf("A", "B", "C"), "B", -1))
-        assertEquals(listOf("A", "C", "B"), movedRow(listOf("A", "B", "C"), "B", 1))
-        assertEquals(listOf("A", "B", "C"), movedRow(listOf("A", "B", "C"), "A", -1))
-        assertEquals(listOf("A", "B", "C"), movedRow(listOf("A", "B", "C"), "X", 1))
-    }
-
     @Test fun runtimesBecomeMilliseconds() {
         assertEquals(127 * 60_000L, HomeStyle.runtimeMs("2h 07m"))
         assertEquals(47 * 60_000L, HomeStyle.runtimeMs("47 min"))
@@ -95,13 +88,6 @@ class HomeStyleTest {
         assertEquals(listOf("All Genres", "A24", "Western", "Drama"),
             HomeStyle.withA24(listOf("All Genres", "Western", "Drama")) { it != "Drama" })
         assertEquals(listOf("A24", "Western"), HomeStyle.withA24(listOf("Western")))
-    }
-
-    @Test fun movingAShownRowKeepsTheOffRowsPlaces() {
-        val all = listOf("Action", "Western", "Comedy", "Drama")
-        val shown = listOf("Action", "Comedy", "Drama")
-        assertEquals(listOf("Comedy", "Western", "Action", "Drama"), movedAmong(all, shown, "Comedy", -1))
-        assertEquals(all, movedAmong(all, shown, "Action", -1))
     }
 
     @Test fun washDimsTowardsTheBottomAndLiftsColour() {

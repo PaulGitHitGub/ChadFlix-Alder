@@ -856,7 +856,7 @@ class SettingsActivity : Screen() {
      * each with a grip. Off: every other row it could show (genres, then add-on rows), A to Z. OK moves a row to the other
      * column (turned on, it goes to the bottom of On); Left / Right switch columns. Hold OK in On: edit mode, every On row
      * wobbles; OK picks one up (red outline) and drops it, Up / Down move it; hold OK again or Back leaves (Back drops a
-     * picked-up row first). Saved at once, in the order and on/off the home rows' hold-OK menu uses too.
+     * picked-up row first). The new row order is saved immediately.
      */
     private fun customizeHome() {
         var tab = 0 // 0 General, 1 Movies, 2 Shows, 3 Services, 4 Letterboxd

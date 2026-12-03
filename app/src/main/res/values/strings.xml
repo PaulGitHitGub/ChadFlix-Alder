@@ -126,8 +126,8 @@
     <string name="list_sort_recent">Recently Added</string>
     <string name="list_sort_name">A–Z</string>
     <string name="list_sort_unwatched">Unwatched First</string>
-    <string name="saved_movies">Saved Movies</string>
-    <string name="saved_shows">Saved Shows</string>
+    <string name="saved_movies">Liked Movies</string>
+    <string name="saved_shows">Liked Shows</string>
     <string name="watchlists">Watchlists</string>
     <string name="new_watchlist">New Watchlist</string>
     <string name="save_to_watchlist">Save To Watchlist</string>
@@ -142,14 +142,12 @@
         <item quantity="one">%1$d title</item>
         <item quantity="other">%1$d titles</item>
     </plurals>
-    <string name="action_remove_from_list">Remove from My Lists</string>
     <string name="action_mark_watched">Mark as watched</string>
     <string name="list_update_failed">Couldn\'t update My Lists</string>
     <string name="check_connection">Check the connection and try again.</string>
     <string name="action_choose_source">Choose a source</string>
-    <string name="action_remove_from_continue">Remove from Continue Watching</string>
+    <string name="action_remove_from_continue">Remove From Continue Watching</string>
     <string name="remove_failed">Couldn\'t remove it</string>
-    <string name="row_move_up" translatable="false">Move Up</string>
     <string name="showing" translatable="false">Showing</string>
     <string name="tab_services" translatable="false">Services</string>
     <string name="fps" translatable="false">%1$d fps</string>
@@ -172,8 +170,14 @@
     <string name="showing_top_rated" translatable="false">Top Rated</string>
     <string name="showing_complete" translatable="false">Complete Series</string>
     <string name="showing_airing" translatable="false">Currently Airing</string>
-    <string name="row_move_down" translatable="false">Move Down</string>
-    <string name="action_hide_row">Hide row \"%1$s\"</string>
+    <string name="add_to_a_watchlist">Add To A Watchlist</string>
+    <string name="added_to_liked_list">Added To %1$s</string>
+    <string name="removed_from_liked_list">Removed From %1$s</string>
+    <string name="add_liked_movies">Add To Liked Movies</string>
+    <string name="add_liked_shows">Add To Liked Shows</string>
+    <string name="remove_liked_movies">Remove From Liked Movies</string>
+    <string name="remove_liked_shows">Remove From Liked Shows</string>
+    <string name="action_hide_row">Hide Row \"%1$s\"</string>
 
     <!-- Title page -->
     <string name="details_load_failed">Couldn\'t load this title\'s details.</string>
@@ -662,8 +666,8 @@
     <string name="ex_active">%1$d Active</string>
     <string name="ex_selected">%1$d Selected: %2$s</string>
     <string name="ex_keyboard_voice">Keyboard &amp; Voice</string>
-    <string name="like_add">Favorite</string>
-    <string name="like_remove">Remove From Favorites</string>
+    <string name="like_add">Like</string>
+    <string name="like_added">Liked</string>
     <string name="watchlist_add">Add To Watchlist</string>
     <string name="watchlist_in">Watchlist · In %1$s</string>
     <string name="trailer_previews">Trailer Previews</string>

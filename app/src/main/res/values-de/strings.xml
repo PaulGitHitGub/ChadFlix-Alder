@@ -123,8 +123,8 @@
     <string name="list_sort_recent">Zuletzt hinzugefügt</string>
     <string name="list_sort_name">A–Z</string>
     <string name="list_sort_unwatched">Ungesehene zuerst</string>
-    <string name="saved_movies">Gespeicherte Filme</string>
-    <string name="saved_shows">Gespeicherte Serien</string>
+    <string name="saved_movies">Filme, die mir gefallen</string>
+    <string name="saved_shows">Serien, die mir gefallen</string>
     <string name="watchlists">Merklisten</string>
     <string name="new_watchlist">Neue Merkliste</string>
     <string name="save_to_watchlist">In Merkliste speichern</string>
@@ -139,13 +139,19 @@
         <item quantity="one">%1$d Titel</item>
         <item quantity="other">%1$d Titel</item>
     </plurals>
-    <string name="action_remove_from_list">Aus My Alder entfernen</string>
     <string name="action_mark_watched">Als gesehen markieren</string>
     <string name="list_update_failed">My Alder konnte nicht aktualisiert werden</string>
     <string name="check_connection">Prüfe die Verbindung und versuche es erneut.</string>
     <string name="action_choose_source">Quelle auswählen</string>
     <string name="action_remove_from_continue">Aus Weiterschauen entfernen</string>
     <string name="remove_failed">Konnte nicht entfernt werden</string>
+    <string name="add_to_a_watchlist">Zu einer Merkliste hinzufügen</string>
+    <string name="added_to_liked_list">Zu „%1$s“ hinzugefügt</string>
+    <string name="removed_from_liked_list">Aus „%1$s“ entfernt</string>
+    <string name="add_liked_movies">Zu Filmen hinzufügen, die mir gefallen</string>
+    <string name="add_liked_shows">Zu Serien hinzufügen, die mir gefallen</string>
+    <string name="remove_liked_movies">Aus Filmen entfernen, die mir gefallen</string>
+    <string name="remove_liked_shows">Aus Serien entfernen, die mir gefallen</string>
     <string name="action_hide_row">Reihe „%1$s“ ausblenden</string>
 
     <!-- Title page -->
@@ -630,8 +636,8 @@
     <string name="ex_keyboard_voice">Tastatur &amp; Sprache</string>
     <string name="showing_most_watched">Meistgesehen</string>
     <string name="showing_blockbusters">Blockbuster</string>
-    <string name="like_add">Favorit</string>
-    <string name="like_remove">Aus Favoriten entfernen</string>
+    <string name="like_add">Gefällt mir</string>
+    <string name="like_added">Mit „Gefällt mir“ markiert</string>
     <string name="watchlist_add">Zur Merkliste hinzufügen</string>
     <string name="watchlist_in">Merkliste · In %1$s</string>
     <string name="trailer_previews">Trailer-Vorschau</string>

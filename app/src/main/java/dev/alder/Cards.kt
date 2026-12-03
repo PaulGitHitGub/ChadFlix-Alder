@@ -21,6 +21,28 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
 
+internal fun heldCardConfirm(code: Int, action: Int, heldMs: Long, timeoutMs: Int): Boolean {
+    val confirm = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER ||
+        code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == KeyEvent.KEYCODE_SPACE
+    return confirm && action == KeyEvent.ACTION_UP && heldMs >= timeoutMs
+}
+
+/** A busy UI thread can deliver key-up before View's queued long-click callback. */
+internal fun View.onCardHold(action: () -> Unit) {
+    setOnLongClickListener {
+        isPressed = false
+        action()
+        true
+    }
+    setOnKeyListener { _, code, event ->
+        if (isPressed && !event.isCanceled && heldCardConfirm(code, event.action,
+                event.eventTime - event.downTime, ViewConfiguration.getLongPressTimeout())) {
+            cancelLongPress()
+            performLongClick()
+        } else false
+    }
+}
+
 internal fun pickCardImageUrl(
     live: Boolean,
     wide: Boolean,

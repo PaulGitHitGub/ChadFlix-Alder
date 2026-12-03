@@ -124,8 +124,8 @@
     <string name="list_sort_recent">Adicionados recentemente</string>
     <string name="list_sort_name">A–Z</string>
     <string name="list_sort_unwatched">Não assistidos primeiro</string>
-    <string name="saved_movies">Filmes salvos</string>
-    <string name="saved_shows">Séries salvas</string>
+    <string name="saved_movies">Filmes curtidos</string>
+    <string name="saved_shows">Séries curtidas</string>
     <string name="watchlists">Listas para assistir</string>
     <string name="new_watchlist">Nova lista</string>
     <string name="save_to_watchlist">Salvar em uma lista</string>
@@ -140,13 +140,19 @@
         <item quantity="one">%1$d título</item>
         <item quantity="other">%1$d títulos</item>
     </plurals>
-    <string name="action_remove_from_list">Remover da My Alder</string>
     <string name="action_mark_watched">Marcar como assistido</string>
     <string name="list_update_failed">Não foi possível atualizar a My Alder</string>
     <string name="check_connection">Verifique a conexão e tente de novo.</string>
     <string name="action_choose_source">Escolher uma fonte</string>
     <string name="action_remove_from_continue">Remover de Continuar assistindo</string>
     <string name="remove_failed">Não foi possível remover</string>
+    <string name="add_to_a_watchlist">Adicionar a uma lista para assistir</string>
+    <string name="added_to_liked_list">Adicionado a «%1$s»</string>
+    <string name="removed_from_liked_list">Removido de «%1$s»</string>
+    <string name="add_liked_movies">Adicionar aos filmes curtidos</string>
+    <string name="add_liked_shows">Adicionar às séries curtidas</string>
+    <string name="remove_liked_movies">Remover dos filmes curtidos</string>
+    <string name="remove_liked_shows">Remover das séries curtidas</string>
     <string name="action_hide_row">Ocultar a fileira \"%1$s\"</string>
 
     <!-- Title page -->
@@ -633,8 +639,8 @@
     <string name="ex_keyboard_voice">Teclado e Voz</string>
     <string name="showing_most_watched">Mais Assistidos</string>
     <string name="showing_blockbusters">Sucessos de Bilheteria</string>
-    <string name="like_add">Favorito</string>
-    <string name="like_remove">Remover dos favoritos</string>
+    <string name="like_add">Curtir</string>
+    <string name="like_added">Curtido</string>
     <string name="watchlist_add">Adicionar a uma lista</string>
     <string name="watchlist_in">Lista · Em %1$s</string>
     <string name="trailer_previews">Prévia de trailers</string>

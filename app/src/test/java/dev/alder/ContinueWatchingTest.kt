@@ -1,10 +1,29 @@
 package dev.alder
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ContinueWatchingTest {
+    @Test
+    fun unlikingKeepsMovieAndEpisodeProgressIncludingTheNextEpisodeMarker() {
+        val movie = entry("movie", "movie", 29_000, 100_000)
+        val episode = entry("show", "series", 12_000, 100_000)
+        val pending = entry("next", "series", 1, 100_000)
+        val unplayed = entry("unplayed", "movie", 0, 100_000)
+        val titles = listOf(movie, episode, pending, unplayed)
+        for (title in titles) {
+            Library.setInList(title, true)
+            val progress = title.state.toString()
+            Library.setInList(title, false)
+            assertFalse(Library.inList(title))
+            assertEquals(progress, title.state.toString())
+        }
+        assertEquals(listOf(movie, episode, pending), Library.continueWatching(titles))
+        assertFalse(unplayed.getBoolean("temp"))
+    }
+
     @Test
     fun shelfAndPlaybackAgreeOnSavedProgress() {
         val movie = entry("movie", "movie", 29_000, 7_560_000)

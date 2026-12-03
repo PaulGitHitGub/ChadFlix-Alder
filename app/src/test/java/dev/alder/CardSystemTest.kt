@@ -1,5 +1,6 @@
 package dev.alder
 
+import android.view.KeyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,6 +8,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CardSystemTest {
+    @Test
+    fun cardReleaseUsesTheRemoteHoldDuration() {
+        val ok = KeyEvent.KEYCODE_DPAD_CENTER
+        assertFalse(heldCardConfirm(ok, KeyEvent.ACTION_UP, 399, 400))
+        assertTrue(heldCardConfirm(ok, KeyEvent.ACTION_UP, 400, 400))
+        assertTrue(heldCardConfirm(KeyEvent.KEYCODE_ENTER, KeyEvent.ACTION_UP, 1000, 400))
+        assertTrue(heldCardConfirm(KeyEvent.KEYCODE_SPACE, KeyEvent.ACTION_UP, 400, 400))
+        assertTrue(heldCardConfirm(KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.ACTION_UP, 400, 400))
+        assertFalse(heldCardConfirm(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_UP, 400, 400))
+        assertFalse(heldCardConfirm(ok, KeyEvent.ACTION_DOWN, 1000, 400))
+        assertFalse(heldCardConfirm(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_UP, 1000, 400))
+    }
+
     @Test
     fun backdropSubstitutesKeepTheirTitleWhilePostersAndChannelLogosStayClean() {
         assertTrue(cardNeedsTitle(live = false, wide = false, loadedUrl = null, posterUrl = "poster"))

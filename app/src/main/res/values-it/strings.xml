@@ -124,8 +124,8 @@
     <string name="list_sort_recent">Aggiunti di recente</string>
     <string name="list_sort_name">A–Z</string>
     <string name="list_sort_unwatched">Prima i non visti</string>
-    <string name="saved_movies">Film salvati</string>
-    <string name="saved_shows">Serie salvate</string>
+    <string name="saved_movies">Film che mi piacciono</string>
+    <string name="saved_shows">Serie che mi piacciono</string>
     <string name="watchlists">Liste da guardare</string>
     <string name="new_watchlist">Nuova lista</string>
     <string name="save_to_watchlist">Salva in una lista</string>
@@ -140,13 +140,19 @@
         <item quantity="one">%1$d titolo</item>
         <item quantity="other">%1$d titoli</item>
     </plurals>
-    <string name="action_remove_from_list">Rimuovi da My Alder</string>
     <string name="action_mark_watched">Segna come visto</string>
     <string name="list_update_failed">Impossibile aggiornare My Alder</string>
     <string name="check_connection">Controlla la connessione e riprova.</string>
     <string name="action_choose_source">Scegli una fonte</string>
     <string name="action_remove_from_continue">Rimuovi da Continua a guardare</string>
     <string name="remove_failed">Impossibile rimuoverlo</string>
+    <string name="add_to_a_watchlist">Aggiungi a una lista da guardare</string>
+    <string name="added_to_liked_list">Aggiunto a «%1$s»</string>
+    <string name="removed_from_liked_list">Rimosso da «%1$s»</string>
+    <string name="add_liked_movies">Aggiungi ai film che mi piacciono</string>
+    <string name="add_liked_shows">Aggiungi alle serie che mi piacciono</string>
+    <string name="remove_liked_movies">Rimuovi dai film che mi piacciono</string>
+    <string name="remove_liked_shows">Rimuovi dalle serie che mi piacciono</string>
     <string name="action_hide_row">Nascondi la riga «%1$s»</string>
 
     <!-- Title page -->
@@ -633,8 +639,8 @@
     <string name="ex_keyboard_voice">Tastiera e Voce</string>
     <string name="showing_most_watched">Più Visti</string>
     <string name="showing_blockbusters">Campioni di Incassi</string>
-    <string name="like_add">Preferito</string>
-    <string name="like_remove">Rimuovi dai preferiti</string>
+    <string name="like_add">Mi piace</string>
+    <string name="like_added">Ti piace</string>
     <string name="watchlist_add">Aggiungi a una lista</string>
     <string name="watchlist_in">Lista · In %1$s</string>
     <string name="trailer_previews">Anteprime dei trailer</string>

@@ -173,7 +173,7 @@ internal object HomeStyle {
         out.toGpu()
     }
 
-    // ---------- row order (Move Up / Move Down in a row's hold-OK menu), per profile and page ----------
+    // ---------- row order (Customize Home), per profile and page ----------
 
     private fun key(c: Context, page: String) = Settings.profileKey(c, "rowOrder:$page")
     private fun prefs(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -183,9 +183,6 @@ internal object HomeStyle {
             .let { when (page) {
                 "Movies" -> { val on by lazy { rowsOn(c, page) }; withA24(allGenresFirst(it)) { t -> isOn(on, t, true) } }
                 "Shows" -> allGenresFirst(it); else -> it } }
-
-    /** Moves [title] [by] places among the page's [shown] rows and keeps that order. */
-    fun moveRow(c: Context, page: String, shown: List<String>, title: String, by: Int) = saveRowOrder(c, page, movedRow(shown, title, by))
 
     fun saveRowOrder(c: Context, page: String, titles: List<String>) =
         prefs(c).edit().putString(key(c, page), org.json.JSONArray(titles).toString()).apply()
@@ -614,23 +611,6 @@ internal fun rowName(title: String, allGenres: String) = if (title == HomeStyle.
 /** [items] in the [saved] order of their titles; rows it doesn't name (a new add-on's) follow in their own order. */
 internal fun <T> orderedRows(saved: List<String>, items: List<T>, title: (T) -> String): List<T> =
     if (saved.isEmpty()) items else items.sortedBy { saved.indexOf(title(it)).let { i -> if (i < 0) Int.MAX_VALUE else i } }
-
-/**
- * [title] moved [by] places among the rows on screen ([shown]), in the order of every row the page could show ([all]):
- * it trades places with its nearest shown neighbour, so rows that are off keep theirs.
- */
-internal fun movedAmong(all: List<String>, shown: List<String>, title: String, by: Int): List<String> {
-    val other = shown.getOrNull(shown.indexOf(title).takeIf { it >= 0 }?.plus(by) ?: return all) ?: return all
-    if (title !in all || other !in all) return movedRow(shown, title, by)
-    return all.map { when (it) { title -> other; other -> title; else -> it } }
-}
-
-internal fun movedRow(titles: List<String>, title: String, by: Int): List<String> {
-    val from = titles.indexOf(title)
-    val to = from + by
-    if (from < 0 || to !in titles.indices) return titles
-    return titles.toMutableList().apply { add(to, removeAt(from)) }
-}
 
 /**
  * TMDb discover filters for a genre row's list: Trending (popular and recent), New Releases / New Series, Blockbusters,

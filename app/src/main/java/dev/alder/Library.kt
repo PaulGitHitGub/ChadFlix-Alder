@@ -49,7 +49,8 @@ object Library {
 
     /** Adds the title to the library or takes it out; its watch history stays either way. */
     fun setInList(item: JSONObject, on: Boolean) {
-        item.put("removed", !on).put("temp", false).put("_mtime", now())
+        val keepProgress = !on && (item.optJSONObject("state")?.optLong("timeOffset") ?: 0L) > 0
+        item.put("removed", !on).put("temp", keepProgress).put("_mtime", now())
     }
 
     internal fun listDates(context: Context, profileId: String): SharedPreferences =
