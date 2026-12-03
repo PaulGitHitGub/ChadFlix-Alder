@@ -3,7 +3,7 @@ package dev.alder
 import android.content.Context
 import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
-import android.text.Layout
+import android.text.Spannable
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.style.MetricAffectingSpan
@@ -123,12 +123,16 @@ internal object HomeStyle {
     /** A view's natural height, measured before it's on screen (the TV's font size changes it). */
     fun height(v: View): Int = v.run { measure(0, 0); measuredHeight }
 
+    private val hoursMinutes = Regex("""^(\d+)\s*h\s*(\d+)\s*m""")
+    private val minutesOnly = Regex("""^(\d+)\s*min""")
+    private val hoursOnly = Regex("""^(\d+)\s*h""")
+
     /** A title's runtime as Alder writes it ("2h 07m", "47 min") in milliseconds; 0 when it has none. */
     fun runtimeMs(text: String?): Long {
         val t = text?.trim() ?: return 0
-        val minutes = Regex("""^(\d+)\s*h\s*(\d+)\s*m""").find(t)?.let { it.groupValues[1].toLong() * 60 + it.groupValues[2].toLong() }
-            ?: Regex("""^(\d+)\s*min""").find(t)?.let { it.groupValues[1].toLong() }
-            ?: Regex("""^(\d+)\s*h""").find(t)?.let { it.groupValues[1].toLong() * 60 }
+        val minutes = hoursMinutes.find(t)?.let { it.groupValues[1].toLong() * 60 + it.groupValues[2].toLong() }
+            ?: minutesOnly.find(t)?.let { it.groupValues[1].toLong() }
+            ?: hoursOnly.find(t)?.let { it.groupValues[1].toLong() * 60 }
             ?: return 0
         return minutes * 60_000
     }
@@ -207,53 +211,109 @@ internal object HomeStyle {
         if (isNotEmpty()) mark(DefaultDigits, 0, length)
     }
 
-    /** Remove optional facts in display-priority order, preserving the remaining friend fields. */
+    /** Fit each measured field once. Certification/year (or the activity date) give way first. */
     internal fun fitStaticFacts(facts: List<String>, dropFirst: List<String>, friend: Boolean,
-                                fits: (List<String>) -> Boolean): MutableList<String> {
-        val parts = facts.filter { it.isNotBlank() }.toMutableList()
+                                available: Float, advance: (String) -> Float): MutableList<String> {
+        val parts = facts.filterTo(mutableListOf()) { it.isNotBlank() }
+        var used = 0f
+        for (part in parts) used += advance(part)
         for (value in dropFirst) {
-            if (fits(parts)) break
+            if (used <= available) break
             val index = parts.lastIndexOf(value)
-            if (index >= 0) parts.removeAt(index)
+            if (index >= 0) used -= advance(parts.removeAt(index))
         }
-        if (!friend) while (parts.isNotEmpty() && !fits(parts)) parts.removeAt(0)
+        if (!friend) while (parts.isNotEmpty() && used > available) used -= advance(parts.removeAt(0))
         return parts
     }
 
-    fun timedFacts(screen: Screen, target: TextView, facts: List<String>, dropFirst: List<String>, friend: Boolean,
-                   runtime: String?, left: String?, end: Long, width: Int): CharSequence {
-        val time = clockTime(screen, end)
-        val label = screen.getString(R.string.details_ends_at, time)
-        val clock = SpannableStringBuilder(label)
-        val start = label.indexOf(time)
-        clock.mark(ForegroundColorSpan(Screen.TUNGSTEN and 0xCCFFFFFF.toInt()), 0, clock.length)
+    private fun clockLine(screen: Screen, fields: List<String>, label: String, start: Int, timeLength: Int): SpannableStringBuilder {
+        val line = styledFacts(screen, fields + label)
+        val base = line.length - label.length
+        val from = base + start
+        val to = from + timeLength
+        line.mark(ForegroundColorSpan(Screen.TUNGSTEN and 0xCCFFFFFF.toInt()), base, line.length)
         if (android.os.Build.VERSION.SDK_INT >= 28) {
-            if (start > 0) clock.mark(android.text.style.TypefaceSpan(screen.mediumFace), 0, start)
-            if (start + time.length < label.length) clock.mark(android.text.style.TypefaceSpan(screen.mediumFace), start + time.length, label.length)
+            if (from > base) line.mark(android.text.style.TypefaceSpan(screen.mediumFace), base, from)
+            if (to < line.length) line.mark(android.text.style.TypefaceSpan(screen.mediumFace), to, line.length)
         }
-        clock.mark(ForegroundColorSpan(Screen.TUNGSTEN), start, start + time.length)
-        clock.mark(android.text.style.RelativeSizeSpan(12.5f / 12f), start, start + time.length)
-        val tail = listOfNotNull(left, clock)
-        var length = runtime
-        fun line(parts: List<String>) = styledFacts(screen, parts + listOfNotNull(length) + tail)
-        fun measured(text: CharSequence) = Layout.getDesiredWidth(text, target.paint)
-        fun fits(parts: List<String>) = measured(line(parts)) <= width
+        line.mark(ForegroundColorSpan(Screen.TUNGSTEN), from, to)
+        line.mark(android.text.style.RelativeSizeSpan(12.5f / 12f), from, to)
+        return line
+    }
 
-        val parts = fitStaticFacts(facts, dropFirst, friend, ::fits)
-        if (!fits(parts)) length = null
-        if (friend && parts.isNotEmpty() && !fits(parts)) {
-            // Share the space left by the protected suffix. Short names or actions leave more room for the other.
-            var room = width - measured(styledFacts(screen, tail)) - parts.size * measured(SEP)
-            val shortestFirst = parts.indices.sortedBy { measured(parts[it]) }
-            shortestFirst.forEachIndexed { at, index ->
-                val part = parts[index]
-                val prefix = part.substring(0, part.offsetByCodePoints(0, 1))
-                val share = (room / (parts.size - at)).coerceAtLeast(measured(prefix + "…"))
-                parts[index] = TextUtils.ellipsize(part, target.paint, share, TextUtils.TruncateAt.END).toString()
-                room -= measured(parts[index])
+    // TextView observes this mutable buffer so a minute tick can replace just the clock digits.
+    object FactsTextFactory : Spannable.Factory() {
+        override fun newSpannable(source: CharSequence): Spannable = SpannableStringBuilder(source)
+    }
+
+    class FactsPaint(screen: Screen, val base: TextPaint) {
+        val medium = TextPaint(base).apply { if (android.os.Build.VERSION.SDK_INT >= 28) typeface = screen.mediumFace }
+        val digits = TextPaint(base).apply { textSize *= 12.5f / 12f }
+        val separator = medium.measureText(SEP)
+    }
+
+    fun factsClock(screen: Screen, target: TextView, metrics: FactsPaint, facts: List<String>, dropFirst: List<String>,
+                   friend: Boolean, runtime: String?, left: String?, duration: Long, width: Int, pattern: String): (Long) -> Long {
+        val paint = metrics.base
+        val separator = metrics.separator
+        val widths = HashMap<String, Float>()
+        fun measure(s: String) = widths.getOrPut(s) { paint.measureText(s) }
+
+        var minute = Long.MIN_VALUE
+        var previousTime = ""
+        var previousWidth = -1f
+        var timeStart = 0
+        var previousFields: List<String>? = null
+        return { now ->
+            val end = now + duration
+            if (end / 60_000 != minute) {
+                minute = end / 60_000
+                val time = android.text.format.DateFormat.format(pattern, end).toString()
+                val timeWidth = metrics.digits.measureText(time)
+                if (timeWidth != previousWidth) {
+                    // First bind, or a width-changing hour/AM-PM boundary. Fit using cached field advances.
+                    val label = screen.getString(R.string.details_ends_at, time)
+                    val start = label.indexOf(time)
+                    val after = start + time.length
+                    val tailWidth = metrics.medium.measureText(label, 0, start) + timeWidth + metrics.medium.measureText(label, after, label.length) +
+                        (left?.let { measure(it) + separator } ?: 0f)
+                    var length = runtime
+                    fun advance(part: String) = measure(part) + separator
+                    val available = width - tailWidth
+                    val lengthWidth = length?.let(::advance) ?: 0f
+                    val parts = fitStaticFacts(facts, dropFirst, friend, available - lengthWidth, ::advance)
+                    var used = 0f
+                    for (part in parts) used += advance(part)
+                    if (used + lengthWidth > available) length = null
+                    if (friend && parts.isNotEmpty() && used > available) {
+                        var room = width - tailWidth - parts.size * separator
+                        val shortestFirst = parts.indices.sortedBy { measure(parts[it]) }
+                        shortestFirst.forEachIndexed { at, index ->
+                            val part = parts[index]
+                            val prefix = part.substring(0, part.offsetByCodePoints(0, 1))
+                            val share = (room / (parts.size - at)).coerceAtLeast(measure(prefix + "…"))
+                            parts[index] = TextUtils.ellipsize(part, paint, share, TextUtils.TruncateAt.END).toString()
+                            room -= measure(parts[index])
+                        }
+                    }
+                    val fields = parts + listOfNotNull(length, left)
+                    if (fields != previousFields) {
+                        val line = clockLine(screen, fields, label, start, time.length)
+                        timeStart = line.length - label.length + start
+                        if (target.text !is SpannableStringBuilder || !TextUtils.equals(target.text, line))
+                            target.setText(line, TextView.BufferType.SPANNABLE)
+                        previousFields = fields
+                        previousTime = time
+                    }
+                    previousWidth = timeWidth
+                }
+                if (time != previousTime) {
+                    (target.text as SpannableStringBuilder).replace(timeStart, timeStart + previousTime.length, time)
+                }
+                previousTime = time
             }
+            end
         }
-        return line(parts)
     }
 
     /** The IMDb and Letterboxd tags in white and grey instead of Alder's warm tungsten. */

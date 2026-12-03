@@ -135,7 +135,7 @@ internal class MediaCardView(
     val liftShadow: Boolean = true,
     private val home: Boolean = false, // ChadFlix home rows: HomeStyle's poster and white focus border, no growth
     private val wideW: Int = 0, // ChadFlix: focused, a home card widens to this (16:9 at the poster's height); 0 stays a poster
-    private val continueRow: Boolean = false,
+    val continueRow: Boolean = false,
 ) : FrameLayout(screen) {
 
     var onImageFailed: (() -> Unit)? = null
@@ -199,6 +199,7 @@ internal class MediaCardView(
             cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, radius, radius)
         }
         footText(12f, true, Screen.TEXT).apply {
+            if (android.os.Build.VERSION.SDK_INT >= 24) forceHasOverlappingRendering(false)
             setShadowLayer(0f, 0f, 0f, 0)
             gravity = Gravity.CENTER
             // Extend the two outer strokes beyond the card's clip.
@@ -225,6 +226,7 @@ internal class MediaCardView(
 
     var factsClock: ((Long) -> Long)? = null
         set(value) {
+            if (field === value) return
             field = value
             stampEnds()
         }
@@ -371,7 +373,9 @@ internal class MediaCardView(
     /** ChadFlix: Continue Watching's time left ([label], from the strings) and its length in ms. */
     fun setTimeLeft(label: String?, ms: Long) {
         // English in Title Case ("1h 56m Left", "40 Min Left"); other languages keep their own case.
-        leftLabel = label?.let { if (java.util.Locale.getDefault().language == "en") HomeStyle.titleCase(it) else it }
+        val next = label?.let { if (java.util.Locale.getDefault().language == "en") HomeStyle.titleCase(it) else it }
+        if (next == leftLabel && ms == leftMs) return
+        leftLabel = next
         leftMs = ms
         if (leftLabel != null) {
             face.clipChildren = false // allow the stack shadow and tab edge to reach the rounded card clip
@@ -387,7 +391,9 @@ internal class MediaCardView(
         val time = leftLabel
         val count = if (shownNewEpisodes > 0) screen.getString(R.string.lbx_new_count, shownNewEpisodes) else null
         fullTimeLabel = if (count != null && time != null) "$count · $time" else time
-        if (wideMade.isInitialized()) (wideTime.getChildAt(0) as TextView).text = fullTimeLabel
+        if (wideMade.isInitialized()) (wideTime.getChildAt(0) as TextView).let {
+            if (!TextUtils.equals(it.text, fullTimeLabel.orEmpty())) it.text = fullTimeLabel
+        }
 
         var label = fullTimeLabel ?: count
         if (label == null && !leftMade.isInitialized()) return
@@ -402,7 +408,7 @@ internal class MediaCardView(
                 width = widthOf(time)
             }
         }
-        leftView.text = label
+        if (!TextUtils.equals(leftView.text, label.orEmpty())) leftView.text = label
         val w = width.coerceAtMost(widthPx)
         val lp = leftView.layoutParams
         if (lp.width != w) { lp.width = w; leftView.layoutParams = lp }
@@ -411,7 +417,7 @@ internal class MediaCardView(
     /** ChadFlix: prepare the focused stack before the width animator starts. */
     private fun placeTime() {
         if (expanded && leftLabel != null) wideTime // Bind the stack even when its minute clock is paused.
-        stampEnds()
+        if (continueRow) stampEnds()
         setTimeFraction(timeWideFraction)
     }
 

@@ -479,7 +479,7 @@ class MainActivity : Screen() {
         friendInitial?.visibility = View.GONE
         heroRatings.removeAllViews()
         heroActions.visibility = View.GONE
-        heroFacts.text = HomeStyle.defaultDigits(cover.status ?: listOf(item.name, coverCount(cover)).filter { it.isNotEmpty() }.joinToString(HomeStyle.SEP))
+        setDefaultFacts(cover.status ?: listOf(item.name, coverCount(cover)).filter { it.isNotEmpty() }.joinToString(HomeStyle.SEP))
         val films = cover.pictures.joinToString(", ") { it.name }
         val names = if (films.isNotEmpty() && (cover.count ?: 0) > cover.pictures.size) getString(R.string.lbx_and_more, films) else films
         heroAbout.text = TextUtils.ellipsize(names, heroAbout.paint, dp(HERO_W).toFloat(), TextUtils.TruncateAt.END)
@@ -504,7 +504,12 @@ class MainActivity : Screen() {
     private var pageWarning: View? = null
     private lateinit var warningHost: FrameLayout
     private var mode = Mode.BROWSE
+    private var libraryById: Map<String, JSONObject> = emptyMap()
     private var library: List<JSONObject> = emptyList()
+        set(value) {
+            field = value
+            libraryById = value.associateBy { it.optString("_id") }
+        }
     // ponytail: row answers this session, including their catalogs; unbounded, but a few hundred titles per page.
     private val answers = java.util.concurrent.ConcurrentHashMap<String, List<Pair<List<Meta>, Boolean>>>()
     private var genre: String? = null
@@ -660,6 +665,13 @@ class MainActivity : Screen() {
         val activity: Stremboxd.Activity? = null,
         val rowGenres: List<String> = emptyList(),
     ) {
+        var timingMeta: Meta? = null
+        var timingEntry: JSONObject? = null
+        var timingModified: String? = null
+        var timingDay = 0L
+        var timing: FactsTiming? = null
+        var seasonsMeta: Meta? = null
+        var seasonsLabel: String? = null
         val watchTitle get() = WatchTitle(id, type, name, poster, art)
         val canSave get() = (type == "movie" || type == "series") && !HomeStyle.isTile(id)
         val cardTag get() = when {
@@ -1159,8 +1171,14 @@ class MainActivity : Screen() {
         return row.cards.getOrNull(row.selected) ?: card
     }
 
+    private val factsPaint by lazy { HomeStyle.FactsPaint(this, heroFacts.paint) }
+    private var factsZone = java.util.TimeZone.getDefault()
+    private var clockPattern = "h:mm a"
+
     override fun onResume() {
         super.onResume()
+        factsZone = java.util.TimeZone.getDefault()
+        clockPattern = if (android.text.format.DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm a"
         searching = false
         if (!::profile.isInitialized) return
         if (Settings.trailerPreviews(this)) preview = HomeTrailerPreview(applicationContext, { held }) {
@@ -1921,8 +1939,16 @@ class MainActivity : Screen() {
     // ---------- browse: the focused title, top left ----------
 
     /** One fixed-height line below a title rail. */
+    private fun setDefaultFacts(text: String) {
+        if (heroFacts.tag != null || !TextUtils.equals(heroFacts.text, text)) {
+            heroFacts.tag = null
+            heroFacts.text = HomeStyle.defaultDigits(text)
+        }
+    }
+
     private fun factsView() = text("", HomeStyle.INFO, bold = true, color = HomeStyle.WHITE).onArt().apply {
         fontFeatureSettings = "tnum"
+        setSpannableFactory(HomeStyle.FactsTextFactory)
         maxLines = 1; ellipsize = TextUtils.TruncateAt.END; minHeight = factsH; gravity = Gravity.CENTER_VERTICAL
     }
 
@@ -1954,7 +1980,7 @@ class MainActivity : Screen() {
             },
             LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(heroFacts)
+                addView(heroFacts, LinearLayout.LayoutParams(dp(HERO_W), factsH))
                 addView(heroRatings)
             }.marginTop(8),
             heroAbout.marginTop(2),
@@ -2043,13 +2069,18 @@ class MainActivity : Screen() {
         val year = meta?.year ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = meta?.genres?.firstOrNull()
             ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
-        heroFacts.text = HomeStyle.defaultDigits(listOfNotNull(year, genre, seasonCount(item, meta)).joinToString(DOT))
+        setDefaultFacts(listOfNotNull(year, genre, seasonCount(item, meta)).joinToString(DOT))
         renderHeroRatings(item, meta?.rating ?: item.facts.firstOrNull { it.startsWith("IMDb") }?.removePrefix("IMDb "), requestLetterboxd)
     }
 
-    private fun seasonCount(item: Item, meta: Meta?): String? =
-        meta?.videos?.takeIf { hasEpisodes(item.type, it) }?.map { it.season }
-            ?.filter { it > 0 }?.distinct()?.size?.takeIf { it > 0 }?.let { HomeStyle.titleCase(plural(R.plurals.seasons, it)) }
+    private fun seasonCount(item: Item, meta: Meta?): String? {
+        if (item.seasonsMeta !== meta) {
+            item.seasonsMeta = meta
+            item.seasonsLabel = meta?.videos?.takeIf { hasEpisodes(item.type, it) }?.map { it.season }
+                ?.filter { it > 0 }?.distinct()?.size?.takeIf { it > 0 }?.let { HomeStyle.titleCase(plural(R.plurals.seasons, it)) }
+        }
+        return item.seasonsLabel
+    }
 
     private fun cancelBrowseHero() {
         heroTask?.let(main::removeCallbacks)
@@ -2131,9 +2162,22 @@ class MainActivity : Screen() {
     }
 
     private fun factsTiming(item: Item, meta: Meta?): FactsTiming {
-        if (HomeStyle.isTile(item.id) || item.live || !page.polishedRail || rows.any { it.active && it.continueRow }) return FactsTiming(0, 0)
-        val entry = library.firstOrNull { it.optString("_id") == item.id }
-        return HomeStyle.factsTiming(item.type, meta, entry)
+        if (HomeStyle.isTile(item.id) || item.live || !page.polishedRail || (currentFocus as? MediaCardView)?.continueRow == true)
+            return FactsTiming(0, 0)
+        val entry = libraryById[item.id]
+        val modified = entry?.text("_mtime")
+        // The next aired episode can change at midnight even with identical metadata and history.
+        val day = if (entry != null && hasEpisodes(item.type, meta?.videos)) {
+            val now = System.currentTimeMillis()
+            (now + factsZone.getOffset(now).coerceAtLeast(0)) / 86_400_000L
+        } else 0L
+        if (item.timingMeta === meta && item.timingEntry === entry && item.timingModified == modified && item.timingDay == day)
+            item.timing?.let { return it }
+        item.timingDay = day
+        item.timingMeta = meta
+        item.timingEntry = entry
+        item.timingModified = modified
+        return HomeStyle.factsTiming(item.type, meta, entry).also { item.timing = it }
     }
 
     private fun renderFilmFacts(item: Item, meta: Meta?, target: TextView = heroFacts): String? {
@@ -2156,24 +2200,39 @@ class MainActivity : Screen() {
         return episode?.overview?.takeIf { code != null && it.isNotBlank() }
     }
 
+    private data class FactsBinding(val facts: List<String>, val timing: FactsTiming, val dropFirst: List<String>,
+                                    val episodic: Boolean, val friend: Boolean, val width: Int, val pattern: String?) {
+        var clock: ((Long) -> Long)? = null
+    }
+
     private fun bindFacts(item: Item, facts: List<String>, target: TextView, timing: FactsTiming,
                           dropFirst: List<String>) {
-        val episodic = hasEpisodes(item.type, metas[item.id]?.videos)
-        val plainRuntime = if (!episodic && timing.offset in 1L until timing.total) runtime("${timing.total / 60_000} min") else null
-        target.text = HomeStyle.styledFacts(this, facts + listOfNotNull(plainRuntime))
-        val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item } ?: return
+        val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item }
         val duration = timing.total - timing.offset
-        if (!resumedNow || duration <= 0) { card.factsClock = null; return }
+        val timed = card != null && resumedNow && duration > 0
+        val episodic = hasEpisodes(item.type, metas[item.id]?.videos)
+        val width = dp(HERO_W - if (item.activity?.name != null) 24 else 0)
+        val binding = FactsBinding(facts, timing, dropFirst, episodic, item.activity != null, width, clockPattern.takeIf { timed })
+        val previous = target.tag as? FactsBinding
+        if (binding == previous) {
+            card?.factsClock = previous.clock
+            return
+        }
+        target.tag = binding
+        if (!timed) {
+            card?.factsClock = null
+            val plainRuntime = if (!episodic && timing.offset in 1L until timing.total) runtime("${timing.total / 60_000} min") else null
+            val parts = facts + listOfNotNull(plainRuntime)
+            if (previous?.pattern != null || previous == null || !TextUtils.equals(target.text, parts.joinToString(HomeStyle.SEP)))
+                target.text = HomeStyle.styledFacts(this, parts)
+            return
+        }
         val left = timeLeft(timing.total, timing.offset)?.let {
             if (java.util.Locale.getDefault().language == "en") HomeStyle.titleCase(it) else it
         }
         val length = if (left != null || episodic) runtime("${timing.total / 60_000} min") else null
-        val width = dp(HERO_W - if (item.activity?.name != null) 24 else 0)
-        card.factsClock = { now ->
-            val end = now + duration
-            target.text = HomeStyle.timedFacts(this, target, facts, dropFirst, item.activity != null, length, left, end, width)
-            end
-        }
+        binding.clock = HomeStyle.factsClock(this, target, factsPaint, facts, dropFirst, binding.friend, length, left, duration, width, clockPattern)
+        card?.factsClock = binding.clock
     }
 
     private fun scheduleRatings(item: Item, meta: Meta?) {
@@ -2314,6 +2373,8 @@ class MainActivity : Screen() {
      *  follow from it, so the two never disagree. Ints only: called on a page switch, never while scrolling. */
     private fun sizeRows(p: Page) {
         val long = p == Page.MOVIES || p == Page.SHOWS
+        val factsWidth = if (p.isBrowse) LinearLayout.LayoutParams.MATCH_PARENT else LinearLayout.LayoutParams.WRAP_CONTENT
+        heroFacts.layoutParams.let { if (it.width != factsWidth) { it.width = factsWidth; heroFacts.layoutParams = it } }
         heroAbout.setLines(if (long) HomeStyle.CATALOG_PLOT_LINES else HomeStyle.PLOT_LINES)
         rowBottom = dp(HomeStyle.INFO_ABOVE) + factsH + dp(2) + (if (long) catalogPlotH else plotH) + dp(HomeStyle.INFO_GAP)
         browseRowBlock = rowHeadH + rowBottom
@@ -4252,7 +4313,7 @@ class MainActivity : Screen() {
                     if (homeRow && !held) fetchTitleSoon(item)
                 } else {
                     factsClock = null
-                    listFacts?.text = ""
+                    listFacts?.let { if (it.text.isNotEmpty()) { it.tag = null; it.text = "" } }
                     if (titleWanted === item) fetchTitleSoon(null)
                 }
                 if (!has && pendingUpdate != null) main.post { if (!view.hasFocus()) pendingUpdate?.let { pendingUpdate = null; it() } }
@@ -4604,7 +4665,7 @@ class MainActivity : Screen() {
         )
     }
 
-    private fun newEpisodeCount(id: String, meta: Meta?, entry: JSONObject? = library.firstOrNull { it.optString("_id") == id }): Int {
+    private fun newEpisodeCount(id: String, meta: Meta?, entry: JSONObject? = libraryById[id]): Int {
         if (meta == null || entry == null) return 0
         return Library.newEpisodeCount(entry, meta.videos, Settings.episodeBadges(this), ::isEpisodeAired)
     }

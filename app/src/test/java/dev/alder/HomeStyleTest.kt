@@ -12,11 +12,11 @@ class HomeStyleTest {
     @Test fun overflowDropsTheRatingThenYearAndKeepsFriendIdentity() {
         val film = listOf("Drama", "2024", "90 min", "PG")
         val order = listOf("PG", "2024")
-        assertEquals(film.dropLast(1), HomeStyle.fitStaticFacts(film, order, false) { it.size <= 3 })
-        assertEquals(listOf("Drama", "90 min"), HomeStyle.fitStaticFacts(film, order, false) { it.size <= 2 })
+        assertEquals(film.dropLast(1), HomeStyle.fitStaticFacts(film, order, false, 3f) { 1f })
+        assertEquals(listOf("Drama", "90 min"), HomeStyle.fitStaticFacts(film, order, false, 2f) { 1f })
         val friend = listOf("May", "Watched", "May")
-        assertEquals(listOf("May", "Watched"), HomeStyle.fitStaticFacts(friend, listOf("May"), true) { false })
-        assertEquals(friend, HomeStyle.fitStaticFacts(friend, listOf("May"), true) { true })
+        assertEquals(listOf("May", "Watched"), HomeStyle.fitStaticFacts(friend, listOf("May"), true, 0f) { 1f })
+        assertEquals(friend, HomeStyle.fitStaticFacts(friend, listOf("May"), true, 3f) { 1f })
     }
 
     @Test fun clockUsesOneEpisodeAndFallsBackWhenItsLengthIsMissing() {
