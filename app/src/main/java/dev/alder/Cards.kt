@@ -645,6 +645,7 @@ internal class MediaCardView(
 
     /** Only the off-screen poster buffer during a hold. No metadata, fallback art, title or fade. */
     fun bufferPoster() {
+        bindTileIfNeeded()
         val url = posterUrl ?: run { if (home && watchlistPictures != null) load(); return }
         if (wanted || wantWide || live) return
         wanted = true
@@ -658,8 +659,14 @@ internal class MediaCardView(
         }
     }
 
+    var bindTile: (() -> Unit)? = null
+    fun bindTileIfNeeded() {
+        bindTile?.let { bindTile = null; it() }
+    }
+
     /** On screen (or nearly): show the title until its picture is ready. */
     fun load() {
+        bindTileIfNeeded()
         watchlistPictures?.let { pictures ->
             if (!wanted) pictures.forEach { Images.load(it.url, it.view, if (pictures.size == 1) widthPx else widthPx / 2, orElse = it.fallback) }
             wanted = true

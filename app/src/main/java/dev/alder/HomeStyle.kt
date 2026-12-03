@@ -29,6 +29,9 @@ internal class FactsPrefix(screen: Screen) : TextView(screen) {
     val fieldPaint = android.text.TextPaint(paint).apply { color = HomeStyle.WHITE; fontFeatureSettings = "tnum" }
     private val dividerPaint = android.text.TextPaint(paint).apply { color = Screen.TEXT_3; typeface = screen.mediumFace }
     val dividerWidth = dividerPaint.measureText(HomeStyle.SEP)
+    private val fieldWidths = android.util.LruCache<String, Float>(128)
+    fun measureField(value: String): Float =
+        fieldWidths.get(value) ?: fieldPaint.measureText(value).also { fieldWidths.put(value, it) }
     private var fields: List<String>? = null
     private var advances = FloatArray(0)
     private var trailing = false
@@ -54,7 +57,7 @@ internal class FactsPrefix(screen: Screen) : TextView(screen) {
         var available = room
         for ((i, field) in values.withIndex()) {
             if (i > 0) available -= dividerWidth
-            val size = fieldPaint.measureText(field)
+            val size = measureField(field)
             if (size > available) {
                 val last = TextUtils.ellipsize(field, fieldPaint, available.coerceAtLeast(0f), TextUtils.TruncateAt.END)
                 return values.take(i) + listOfNotNull(last.toString().takeIf { it.isNotEmpty() })
@@ -262,26 +265,34 @@ internal object HomeStyle {
         return parts
     }
 
-    fun factsClock(screen: Screen, prefix: FactsPrefix, words: TextView, clock: TextView, facts: List<String>, dropFirst: List<String>,
-                   friend: Boolean, runtime: String?, left: String?, duration: Long, width: Int, pattern: String): (Long) -> Long {
-        val paint = prefix.fieldPaint
-        val separator = prefix.dividerWidth
-        val widths = HashMap<String, Float>()
-        fun measure(s: String) = widths.getOrPut(s) { paint.measureText(s) }
-        var minute = Long.MIN_VALUE
-        var lastWidth = -1f
-        // All supported translations put the time either before or after the words.
-        val template = screen.getString(R.string.details_ends_at, "\u0001")
+    class ClockMetrics(screen: Screen, words: TextView, private val clock: TextView) {
+        private val template = screen.getString(R.string.details_ends_at, "\u0001")
         val timeFirst = template.startsWith('\u0001')
         val wording = template.replace("\u0001", "")
         val wordsWidth = words.paint.measureText(wording)
+        private val timeWidths = android.util.LruCache<String, Float>(64)
+        fun timeWidth(time: String): Float =
+            timeWidths.get(time) ?: clock.paint.measureText(time).also { timeWidths.put(time, it) }
+    }
+
+    fun factsClock(metrics: ClockMetrics, prefix: FactsPrefix, words: TextView, clock: TextView, facts: List<String>, dropFirst: List<String>,
+                   friend: Boolean, runtime: String?, left: String?, duration: Long, width: Int, pattern: String): (Long) -> Long {
+        val paint = prefix.fieldPaint
+        val separator = prefix.dividerWidth
+        fun measure(s: String) = prefix.measureField(s)
+        var minute = Long.MIN_VALUE
+        var lastWidth = -1f
+        // All supported translations put the time either before or after the words.
+        val timeFirst = metrics.timeFirst
+        val wording = metrics.wording
+        val wordsWidth = metrics.wordsWidth
         val leftWidth = left?.let { measure(it) + separator } ?: 0f
         return { now ->
             val end = now + duration
             if (end / 60_000 != minute) {
                 minute = end / 60_000
                 val time = android.text.format.DateFormat.format(pattern, end).toString()
-                val timeWidth = clock.paint.measureText(time)
+                val timeWidth = metrics.timeWidth(time)
                 val tailWidth = wordsWidth + timeWidth
                 if (tailWidth != lastWidth) {
                     lastWidth = tailWidth
