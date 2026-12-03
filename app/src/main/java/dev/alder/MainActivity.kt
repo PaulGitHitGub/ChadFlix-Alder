@@ -369,11 +369,11 @@ class MainActivity : Screen() {
         var rows = emptyList<TextView>()
         var clearEdge: View? = null
         fun showClear() {
-            val shown = if (activityDefaults()) View.GONE else View.VISIBLE
+            val shown = if (activityDefaults()) View.INVISIBLE else View.VISIBLE
             rows[clear].visibility = shown
             clearEdge?.visibility = shown
         }
-        choose("${getString(R.string.lbx_friends_activity)} · ${getString(R.string.showing)}", names, header = true, stay = true,
+        choose("${getString(R.string.lbx_friends_activity)} · ${getString(R.string.showing)}", names, header = true, stay = true, maxHeightFraction = 0.85f,
             checkedRows = names.indices.filter(::picked).toSet(), focus = if (focus >= 0) focus else names.indices.firstOrNull(::picked) ?: 1,
             right = { i -> if (i == 0) ({ activityFriendsMenu() }) else null },
             shown = { r ->

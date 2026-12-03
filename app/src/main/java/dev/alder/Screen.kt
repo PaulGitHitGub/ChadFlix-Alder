@@ -1082,7 +1082,7 @@ abstract class Screen : Activity() {
                          checkedRows: Set<Int> = emptySet(), anchorStartDp: Int? = null, anchorTopDp: Int? = null,
                          // ChadFlix: [extra] sits under the title; [stay] keeps the list open on a pick (ticking several),
                          // and [shown] gets the rows to re-tick in place.
-                         extra: View? = null, stay: Boolean = false, shown: (List<TextView>) -> Unit = {},
+                         extra: View? = null, stay: Boolean = false, maxHeightFraction: Float = 0.72f, shown: (List<TextView>) -> Unit = {},
                          pick: (Int) -> Unit) {
         val dialog = object : android.app.Dialog(this) {
             override fun dismiss() { // a pick, Back, or a screen closing it
@@ -1118,7 +1118,7 @@ abstract class Screen : Activity() {
         }
         // A long list (services, genres) stops short of the screen's edges and scrolls; the fading edge is also the
         // space ScrollView keeps past the focused row, so the next row always shows.
-        val maxHeight = (resources.displayMetrics.heightPixels * 0.72f).toInt()
+        val maxHeight = (resources.displayMetrics.heightPixels * maxHeightFraction).toInt()
         dialog.setContentView(object : android.widget.ScrollView(this) {
             override fun onMeasure(w: Int, h: Int) =
                 super.onMeasure(w, MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST))
@@ -1126,7 +1126,7 @@ abstract class Screen : Activity() {
             isVerticalScrollBarEnabled = false
             isVerticalFadingEdgeEnabled = true
             setFadingEdgeLength(dp(44))
-            background = glassOver(this, 16, shade = FROST_READING)
+            background = LayerDrawable(arrayOf(rounded(BASE, 16), glassOver(this, 16, shade = FROST_READING)))
             addView(list)
         })
         dialog.window?.apply {
