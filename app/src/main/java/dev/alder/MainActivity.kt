@@ -15,10 +15,10 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.text.TextUtils
+import android.widget.Toast
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -985,7 +985,7 @@ class MainActivity : Screen() {
     // the library's rows are redrawn, so the remote stays where it was on the rest of the page.
     override fun onRestart() {
         super.onRestart()
-        if (refreshLibrary == null && (page == Page.SERVICES || page == Page.LETTERBOXD)) {
+        if (refreshLibrary == null) {
             val g = generation
             val key = profile.authKey
             background({ Stremio.library(key) }) { result ->
@@ -1968,7 +1968,7 @@ class MainActivity : Screen() {
         heroAbout = text("", BODY, color = HomeStyle.PLOT).onArt().apply { setLines(HomeStyle.PLOT_LINES); ellipsize = TextUtils.TruncateAt.END }
         heroResume = pill(R.string.action_resume).apply {
             setOnClickListener { heroItem?.let(::play) }
-            setOnLongClickListener { heroItem?.let { play(it, pick = true) }; true }
+            onCardHold { heroItem?.let { play(it, pick = true) } }
         }
         // Only Resume: OK on any card already opens its title page. It shows only for a title in progress, which lives in
         // the first row, so Up from any other row goes straight to the row above.
@@ -3700,6 +3700,7 @@ class MainActivity : Screen() {
                 }
             }) { result ->
                 result.fold({ updated ->
+                    if (remove) confirmCardLike(item, false)
                     previous?.let { FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, it, recovered = true) }
                     library = library.map { if (it.optString("_id") == item.id) updated else it }
                     if (page == Page.LIBRARY) {
@@ -3730,20 +3731,6 @@ class MainActivity : Screen() {
         }
     }
 
-    /**
-     * Hold OK on a Continue Watching title: choose a source yourself, or take the title off the row. ChadFlix: a movie
-     * also lists Info, its title page, since OK on it resumes straight away.
-     */
-    private fun continueMenu(item: Item) {
-        val actions = listOfNotNull<Pair<String, () -> Unit>>(
-            getString(R.string.action_choose_source) to { play(item, pick = true) },
-            getString(R.string.action_remove_from_continue) to { removeFromContinue(item) },
-            (getString(R.string.save_to_watchlist) to { saveWatchTitle(item) }).takeIf { item.canSave },
-            (getString(R.string.player_info) to { openDetails(item) }).takeIf { item.type == "movie" },
-        )
-        choose(item.name, actions.map { it.first }) { actions[it].second() }
-    }
-
     private fun removeFromContinue(item: Item) {
         val original = library.firstOrNull { it.optString("_id") == item.id } ?: return
         val updated = JSONObject(original.toString())
@@ -3769,6 +3756,7 @@ class MainActivity : Screen() {
             Stremio.editLibrary(key, item.id, entry, dates) { Library.setInList(it, liked) }
         }) { result ->
             result.fold({ updated ->
+                confirmCardLike(item, liked)
                 library = library.filterNot { it.optString("_id") == item.id } + updated
                 if (page == Page.LIBRARY) redrawLibrary()
             }) { error ->
@@ -3782,24 +3770,37 @@ class MainActivity : Screen() {
         }
     }
 
-    /** Catalog posters offer list actions. Channels still need a source picker because they have no title page. */
-    private fun rowMenu(row: Row, item: Item) {
-        val liked = Library.inList(library.firstOrNull { it.optString("_id") == item.id })
-        val likeLabel = when (item.type) {
-            "movie" -> if (liked) R.string.remove_liked_movies else R.string.add_liked_movies
-            else -> if (liked) R.string.remove_liked_shows else R.string.add_liked_shows
+    private fun confirmCardLike(item: Item, liked: Boolean) {
+        val list = getString(if (item.type == "movie") R.string.saved_movies else R.string.saved_shows)
+        val message = getString(if (liked) R.string.added_to_liked_list else R.string.removed_from_liked_list, list)
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    /** Catalog and Continue Watching cards share list actions. Channels still need a source picker. */
+    private fun rowMenu(row: Row, item: Item, continueRow: Boolean) {
+        val actions = buildList<Pair<String, () -> Unit>> {
+            if (continueRow) {
+                if (item.type == "movie") add(getString(R.string.player_info) to { openDetails(item) })
+                add(getString(R.string.action_remove_from_continue) to { removeFromContinue(item) })
+            } else if (!item.canSave && !HomeStyle.isTile(item.id)) {
+                add(getString(R.string.action_choose_source) to { play(item, pick = true) })
+            }
+            if (item.canSave) {
+                val liked = Library.inList(library.firstOrNull { it.optString("_id") == item.id })
+                val label = if (item.type == "movie") {
+                    if (liked) R.string.remove_liked_movies else R.string.add_liked_movies
+                } else if (liked) R.string.remove_liked_shows else R.string.add_liked_shows
+                add(getString(R.string.add_to_a_watchlist) to { saveWatchTitle(item) })
+                add(getString(label) to { setCardLiked(item, !liked) })
+            }
+            if (!continueRow && row.title.isNotEmpty() && page != Page.LETTERBOXD) {
+                add(getString(R.string.action_hide_row, HomeStyle.rowName(this@MainActivity, row.title)) to {
+                    if (page.hasGenreShortcuts || page == Page.SERVICES) HomeStyle.setRowOn(this@MainActivity, page.label, row.title, false)
+                    else Settings.hideRow(this@MainActivity, row.title)
+                    showPage(page)
+                })
+            }
         }
-        val actions = listOfNotNull<Pair<String, () -> Unit>>(
-            (getString(R.string.action_choose_source) to { play(item, pick = true) }).takeIf { !item.canSave && !HomeStyle.isTile(item.id) },
-            (getString(R.string.add_to_a_watchlist) to { saveWatchTitle(item) }).takeIf { item.canSave },
-            (getString(likeLabel) to { setCardLiked(item, !liked) }).takeIf { item.canSave },
-            (getString(R.string.action_hide_row, HomeStyle.rowName(this, row.title)) to {
-                // ChadFlix: on Movies and Shows a row is turned off for that page only (Drama on Movies, not on Shows)
-                if (page.hasGenreShortcuts || page == Page.SERVICES) HomeStyle.setRowOn(this, page.label, row.title, false) else Settings.hideRow(this, row.title)
-                showPage(page)
-            })
-                .takeIf { row.title.isNotEmpty() && page != Page.LETTERBOXD },
-        )
         choose(item.name.ifEmpty { HomeStyle.rowName(this, row.title) }, actions.map { it.first }) { actions[it].second() }
     }
 
@@ -4161,7 +4162,7 @@ class MainActivity : Screen() {
                         redrawLibrary(list.items.firstOrNull()?.let { "card:${it.type}:${it.id}" } ?: "empty")
                     }
                 }
-                if (list != null) setOnLongClickListener { watchlistMenu(list); true }
+                if (list != null) onCardHold { watchlistMenu(list) }
                 return@apply
             }
             onRequestMeta = { if (!homeRow || !held) fill(item) }
@@ -4217,24 +4218,13 @@ class MainActivity : Screen() {
                 contentDescription = getString(R.string.lbx_all_activity)
                 return@apply
             }
-            if (compact && HomeStyle.isTile(item.id)) setOnLongClickListener { showingMenu(this@Row); true }
-            else if (page == Page.LIBRARY) setOnLongClickListener { listMenu(item); true }
-            else if (continueRow) {
-                setOnLongClickListener {
-                    isPressed = false
-                    continueMenu(item)
-                    true
+            onCardHold {
+                when {
+                    compact && HomeStyle.isTile(item.id) -> showingMenu(this@Row)
+                    page == Page.LIBRARY -> listMenu(item)
+                    else -> rowMenu(this@Row, item, continueRow)
                 }
-                // Android may deliver key-up before the queued long-click callback on a busy UI thread.
-                // Use the remote's event times before letting View turn that release into a playback click.
-                setOnKeyListener { _, code, event ->
-                    if (isPressed && !event.isCanceled && heldCardConfirm(code, event.action,
-                            event.eventTime - event.downTime, ViewConfiguration.getLongPressTimeout())) {
-                        cancelLongPress()
-                        performLongClick()
-                    } else false
-                }
-            } else setOnLongClickListener { rowMenu(this@Row, item); true }
+            }
         }
 
         fun setHeading(value: CharSequence) { heading.text = value }

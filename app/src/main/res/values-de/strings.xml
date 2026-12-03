@@ -149,6 +149,8 @@
     <string name="action_remove_from_continue">Aus Weiterschauen entfernen</string>
     <string name="remove_failed">Konnte nicht entfernt werden</string>
     <string name="add_to_a_watchlist">Zu einer Merkliste hinzufügen</string>
+    <string name="added_to_liked_list">Zu „%1$s“ hinzugefügt</string>
+    <string name="removed_from_liked_list">Aus „%1$s“ entfernt</string>
     <string name="add_liked_movies">Zu Filmen hinzufügen, die mir gefallen</string>
     <string name="add_liked_shows">Zu Serien hinzufügen, die mir gefallen</string>
     <string name="remove_liked_movies">Aus Filmen entfernen, die mir gefallen</string>

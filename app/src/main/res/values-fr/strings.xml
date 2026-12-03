@@ -150,6 +150,8 @@
     <string name="action_remove_from_continue">Retirer de Reprendre</string>
     <string name="remove_failed">Impossible de le retirer</string>
     <string name="add_to_a_watchlist">Ajouter à une liste à regarder</string>
+    <string name="added_to_liked_list">Ajouté à « %1$s »</string>
+    <string name="removed_from_liked_list">Retiré de « %1$s »</string>
     <string name="add_liked_movies">Ajouter aux films que j’aime</string>
     <string name="add_liked_shows">Ajouter aux séries que j’aime</string>
     <string name="remove_liked_movies">Retirer des films que j’aime</string>

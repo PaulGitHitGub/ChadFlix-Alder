@@ -150,6 +150,8 @@
     <string name="action_remove_from_continue">Remover de Continuar assistindo</string>
     <string name="remove_failed">Não foi possível remover</string>
     <string name="add_to_a_watchlist">Adicionar a uma lista para assistir</string>
+    <string name="added_to_liked_list">Adicionado a «%1$s»</string>
+    <string name="removed_from_liked_list">Removido de «%1$s»</string>
     <string name="add_liked_movies">Adicionar aos filmes curtidos</string>
     <string name="add_liked_shows">Adicionar às séries curtidas</string>
     <string name="remove_liked_movies">Remover dos filmes curtidos</string>

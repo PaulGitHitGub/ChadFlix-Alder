@@ -149,6 +149,8 @@
     <string name="action_remove_from_continue">देखना जारी रखें से हटाएँ</string>
     <string name="remove_failed">हटाया नहीं जा सका</string>
     <string name="add_to_a_watchlist">किसी वॉचलिस्ट में जोड़ें</string>
+    <string name="added_to_liked_list">«%1$s» में जोड़ा गया</string>
+    <string name="removed_from_liked_list">«%1$s» से हटाया गया</string>
     <string name="add_liked_movies">पसंद की गई फ़िल्मों में जोड़ें</string>
     <string name="add_liked_shows">पसंद किए गए शो में जोड़ें</string>
     <string name="remove_liked_movies">पसंद की गई फ़िल्मों से हटाएँ</string>

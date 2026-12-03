@@ -150,6 +150,8 @@
     <string name="action_remove_from_continue">Rimuovi da Continua a guardare</string>
     <string name="remove_failed">Impossibile rimuoverlo</string>
     <string name="add_to_a_watchlist">Aggiungi a una lista da guardare</string>
+    <string name="added_to_liked_list">Aggiunto a «%1$s»</string>
+    <string name="removed_from_liked_list">Rimosso da «%1$s»</string>
     <string name="add_liked_movies">Aggiungi ai film che mi piacciono</string>
     <string name="add_liked_shows">Aggiungi alle serie che mi piacciono</string>
     <string name="remove_liked_movies">Rimuovi dai film che mi piacciono</string>
