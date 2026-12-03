@@ -572,7 +572,7 @@ abstract class Screen : Activity() {
         setPadding(dp(12), 0, dp(12), 0)
     }
 
-    /** A filter pill (Search's, 5A's Sort, All Activity's): "Genre Horror ⌄", its name grey and its value bold. */
+    /** A filter pill (Search's, 5A's Sort): "Genre Horror ⌄", its name grey and its value bold. */
     protected class Pill(val view: LinearLayout, val key: TextView, val value: TextView, val chevron: ImageView) {
         val faces = arrayOfNulls<Drawable>(4) // [stylePill]'s backgrounds and chevron tints, each made once
         val tints = arrayOfNulls<android.content.res.ColorStateList>(3)
@@ -642,32 +642,6 @@ abstract class Screen : Activity() {
         var nameCap = names.maxOrNull() ?: return
         while (row.measuredWidth - names.sumOf { it - minOf(it, nameCap) } > room && nameCap > dp(KEY_MIN)) nameCap -= dp(2)
         keys.forEach { it.maxWidth = nameCap }
-    }
-
-    /** Where a list hangs under [v] (dp from the left and top): its start on [v]'s. */
-    protected fun under(v: View, widthDp: Int): Pair<Int, Int> {
-        val at = IntArray(2).also(v::getLocationOnScreen)
-        val density = resources.displayMetrics.density
-        val start = (at[0] / density).toInt()
-        return start.coerceIn(EDGE, (resources.displayMetrics.widthPixels / density).toInt() - EDGE - widthDp) to
-            ((at[1] + v.height) / density).toInt() + DROP
-    }
-
-    /** All Activity's Clear All Filters: an outlined pill, white while focused. */
-    protected fun clearFiltersPill() = text(R.string.ex_clear_filters, SMALL, color = TEXT).apply {
-        id = View.generateViewId()
-        gravity = Gravity.CENTER
-        includeFontPadding = false
-        setPadding(dp(12), 0, dp(12), 0)
-        isFocusable = true
-        val lit = HomeStyle.pill(HomeStyle.WHITE)
-        val rest = outlined(0, GLASS_EDGE)
-        fun style(on: Boolean) {
-            background = if (on) lit else rest
-            setTextColor(if (on) HomeStyle.BLACK else TEXT)
-        }
-        style(false)
-        setOnFocusChangeListener { _, has -> style(has) }
     }
 
     /** 5A's "Sort List Order ⌄" (or Search's "Filters ›"), styled by [stylePill] with no edge. */
@@ -1589,10 +1563,8 @@ abstract class Screen : Activity() {
         const val VALUE_MIN = 40 // the shortest a pill's value is cut to so the bar fits
         const val KEY_MIN = 56 // the shortest a pill's name is cut to, after the values
         const val PICKER_W = 220 // Sort's list, hanging under it
-        const val EDGE = 33 // a list never comes nearer the screen's sides
         const val DROP = 6 // between a pill and its list
-        const val BAR_H = 28 // filter pills (Neon A's 54 px, Voice Search's height)
-        const val BAR_GAP = 5
+        const val BAR_H = 28 // filter pills (Neon A's 54 px, Voice Search's height); All Activity's title
         const val LIST_BAND_H = 26 // 5A's band, and its Sort pill
         const val SORT_SP = 13f // 5A's band
         const val SORT_GAP = 5 // in [sortPill], between "Sort", its value and the chevron

@@ -77,10 +77,7 @@
     <string name="lbx_and_more">%1$s e mais</string>
     <string name="lbx_page_count">100+ Filmes</string>
     <string name="lbx_list_order">Ordem Da Lista</string>
-    <string name="lbx_action">Ação</string>
     <string name="lbx_reviewed">Resenhado</string>
-    <string name="lbx_newest_first">Mais Recentes Primeiro</string>
-    <string name="lbx_oldest_first">Mais Antigos Primeiro</string>
     <string name="lbx_no_matches">Nada Corresponde A Essas Escolhas</string>
     <string name="lbx_try_fewer">Tente Menos Delas</string>
     <plurals name="lbx_films">

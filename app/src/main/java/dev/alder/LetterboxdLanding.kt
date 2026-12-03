@@ -92,19 +92,16 @@ internal object LetterboxdLanding {
 
     /**
      * All Activity's day rows: [days] of the whole feed (an undated entry keeps the day it sits under), then only the
-     * entries by one of [friends] that match one of [actions] (an empty set is All). Oldest First turns the rows round,
-     * Earlier first, and each row's films with them.
+     * entries by one of [friends] that match one of [actions] (an empty set is All), newest first.
      */
-    fun <T> activityRows(items: List<T>, today: Long, friends: Set<String>, actions: Set<Int>, oldest: Boolean,
-                         activity: (T) -> Stremboxd.Activity?): List<Pair<Int, List<T>>> {
-        val rows = days(items, today) { activity(it)?.day }.mapNotNull { (day, films) ->
+    fun <T> activityRows(items: List<T>, today: Long, friends: Set<String>, actions: Set<Int>,
+                         activity: (T) -> Stremboxd.Activity?): List<Pair<Int, List<T>>> =
+        days(items, today) { activity(it)?.day }.mapNotNull { (day, films) ->
             films.filter { film ->
                 val a = activity(film)
                 (friends.isEmpty() || a?.name?.let(friends::contains) == true) && (actions.isEmpty() || actions.any { matches(a, it) })
-            }.takeIf { it.isNotEmpty() }?.let { day to if (oldest) it.reversed() else it }
+            }.takeIf { it.isNotEmpty() }?.let { day to it }
         }
-        return if (oldest) rows.reversed() else rows
-    }
 
     /** The entry tile's count: Today, Yesterday and This Week together; null when the add-on sends no dates. */
     fun <T> thisWeek(items: List<T>, today: Long, day: (T) -> Long?): Int? =

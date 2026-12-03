@@ -267,18 +267,12 @@ class MainActivity : Screen() {
     private var lastLetterboxdVisit = 0L
     private var activityCatalog: Addon.Catalog? = null
     private var consumeCatalogBack = false
-    // All Activity's controls band (design 1B): its title, Search's Friends and Action pills, Clear All Filters while a
-    // filter is set, and 5A's Sort. The day rows under it are Home's, unchanged.
-    private var activityBand: LinearLayout? = null
-    private lateinit var friendsPill: Pill
-    private lateinit var actionPill: Pill
-    private lateinit var clearPill: TextView
-    private lateinit var activitySort: Pill
+    // All Activity (design B): its title names the filters in red, as a Home row names its list; the top day row starts
+    // with Home's Showing tile, whose menu picks the actions and friends. Rated and All friends by default, newest first.
+    private var activityTitle: TextView? = null
     private val pickedFriends = mutableSetOf<String>()
     private val pickedActions = mutableSetOf<Int>()
-    private var oldestFirst = false
     private var feedFriends = emptyList<String>() // the feed's friends, newest first: the Friends list
-    private val pillAt = IntArray(2)
     private var refilterDue = false
     private val refilter = Runnable { refilterDue = false; rebuildRows?.invoke() }
     private var landingTag: Any? = null
@@ -298,175 +292,140 @@ class MainActivity : Screen() {
         activityCatalog = catalog
         main.removeCallbacks(refilter)
         refilterDue = false
-        pickedFriends.clear()
-        pickedActions.clear()
-        oldestFirst = false
-        if (catalog != null) { // filters start clear on every visit
-            if (activityBand == null) buildActivityBand()
-            styleBand()
+        resetActivityFilters()
+        if (catalog != null) { // filters start at their defaults on every visit
+            if (activityTitle == null) buildActivityTitle()
+            styleActivityTitle()
         }
         header.visibility = if (catalog == null) View.VISIBLE else View.GONE
-        activityBand?.visibility = if (catalog == null) View.GONE else View.VISIBLE
+        activityTitle?.visibility = if (catalog == null) View.GONE else View.VISIBLE
         if (catalog != null) covers.values.forEach { it.card = null }
         showPage(Page.LETTERBOXD)
         if (activityCatalog != null && firstRow() != null) focusTop.run()
     }
 
-    private fun buildActivityBand() {
-        friendsPill = filterPill(getString(R.string.lbx_friends))
-        repeat(3) { // up to three friends' initials in the pill, then "+N"
-            friendsPill.view.addView(text("", 9f, bold = true, color = HomeStyle.WHITE).apply {
-                gravity = Gravity.CENTER
-                background = rounded(HomeStyle.AVATAR, 8)
-                visibility = View.GONE
-            }, 1 + it, LinearLayout.LayoutParams(dp(17), dp(17)).apply { marginStart = dp(if (it == 0) 4 else 2) })
-        }
-        actionPill = filterPill(getString(R.string.lbx_action))
-        activitySort = sortPill()
-        clearPill = clearFiltersPill()
-        friendsPill.view.setOnClickListener { pickFriends() }
-        actionPill.view.setOnClickListener { pickActions() }
-        clearPill.setOnClickListener {
-            activitySort.view.requestFocus() // this pill goes once nothing is set
-            pickedFriends.clear()
-            pickedActions.clear()
-            filtersChanged()
-        }
-        activitySort.view.setOnClickListener { pickActivitySort() }
-        for (p in listOf(friendsPill, actionPill, activitySort)) p.view.setOnFocusChangeListener { _, _ -> stylePills() }
-        activityBand = LinearLayout(this).apply {
+    private fun resetActivityFilters() {
+        pickedFriends.clear()
+        pickedActions.clear()
+        pickedActions += R.string.lbx_rated
+    }
+
+    private fun activityDefaults() = pickedFriends.isEmpty() && pickedActions.size == 1 && R.string.lbx_rated in pickedActions
+
+    private fun buildActivityTitle() {
+        activityTitle = text("", HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE).onArt().apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(text(R.string.lbx_friends_activity, HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE).onArt().apply { setSingleLine() })
-            addView(friendsPill.view, LinearLayout.LayoutParams(-2, dp(BAR_H)).apply { marginStart = dp(12) })
-            addView(actionPill.view, LinearLayout.LayoutParams(-2, dp(BAR_H)).apply { marginStart = dp(BAR_GAP) })
-            addView(clearPill, LinearLayout.LayoutParams(-2, dp(BAR_H)).apply { marginStart = dp(BAR_GAP) })
-            addView(activitySort.view, LinearLayout.LayoutParams(-2, dp(LIST_BAND_H)).apply { marginStart = dp(13) })
-            for (i in 1 until childCount) getChildAt(i).setOnKeyListener(bandKeys)
-            // The band sits on the hero, which redraws under it on every move along a row: composite it from one
-            // band-sized layer (redrawn only when a pill changes) instead of replaying its pills each frame.
+            setSingleLine()
+            ellipsize = TextUtils.TruncateAt.END
+            // The title sits on the hero, which redraws under it on every move along a row: composite it from one layer
+            // (redrawn only when a pick changes it) instead of drawing its words each frame.
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            (header.parent as FrameLayout).addView(this, FrameLayout.LayoutParams(-2, dp(BAR_H), Gravity.TOP).apply {
-                marginStart = dp(HomeStyle.INSET); topMargin = dp(15)
+            (header.parent as FrameLayout).addView(this, FrameLayout.LayoutParams(-1, dp(BAR_H), Gravity.TOP).apply {
+                marginStart = dp(HomeStyle.INSET); marginEnd = dp(HomeStyle.INSET); topMargin = dp(15)
             })
         }
     }
 
-    /** The band's words and looks for the filters set: friends' initials (three, then "+N"), the actions picked. */
-    private fun styleBand() {
-        val all = getString(R.string.filter_all)
+    /** The actions picked, "Rated, Liked" (All for none), in the Action list's order. */
+    private fun actionsShown() = if (pickedActions.isEmpty()) getString(R.string.filter_all)
+        else LetterboxdLanding.actions.filter { it in pickedActions }.joinToString(", ") { getString(it) }
+
+    /** The friends picked, newest first: "micmic64", or "micmic64 +1" for more; null for All. */
+    private fun friendsShown(): String? {
         val shown = feedFriends.filter { it in pickedFriends }.ifEmpty { pickedFriends.toList() }
-        for (i in 0 until 3) (friendsPill.view.getChildAt(1 + i) as TextView).apply {
-            visibility = if (i < shown.size) View.VISIBLE else View.GONE
-            if (i < shown.size) text = letterboxdText.initial(shown[i])
-        }
-        friendsPill.value.text = when { shown.isEmpty() -> all; shown.size > 3 -> "+${shown.size - 3}"; else -> "" }
-        friendsPill.value.visibility = if (friendsPill.value.text.isEmpty()) View.GONE else View.VISIBLE
-        actionPill.value.text = if (pickedActions.isEmpty()) all
-            else LetterboxdLanding.actions.filter { it in pickedActions }.joinToString(", ") { getString(it) }
-        activitySort.value.text = getString(if (oldestFirst) R.string.lbx_oldest_first else R.string.lbx_newest_first)
-        clearPill.visibility = if (pickedFriends.isEmpty() && pickedActions.isEmpty()) View.GONE else View.VISIBLE
-        stylePills()
-        val band = activityBand ?: return
-        band.post { fitPills(band, resources.displayMetrics.widthPixels - 2 * dp(HomeStyle.INSET), listOf(actionPill.value), emptyList()) }
+        return shown.firstOrNull()?.let { if (shown.size > 1) "$it +${shown.size - 1}" else it }
     }
 
-    private fun stylePills() {
-        stylePill(friendsPill, pickedFriends.isNotEmpty())
-        stylePill(actionPill, pickedActions.isNotEmpty())
-        stylePill(activitySort, chosen = false, edge = false)
+    /** "Friends Activity · Rated, Liked · micmic64", the filters in red as a Home row's list. */
+    private fun styleActivityTitle() {
+        activityTitle?.text = HomeStyle.rowTitle(getString(R.string.lbx_friends_activity),
+            listOfNotNull(actionsShown(), friendsShown()).joinToString(" · "), HomeStyle.LIST_RED)
     }
 
-    /** A pick shows in the band at once; the rows follow 300 ms after the last one, as Search's do. */
+    /** A pick shows in the title (and its menu) at once; the rows follow 300 ms after the last one, as Search's do. */
     private fun filtersChanged() {
-        styleBand()
+        styleActivityTitle()
         main.removeCallbacks(refilter)
         refilterDue = true
         main.postDelayed(refilter, 300)
     }
 
-    /** Left and Right along the band (Right stops at Sort), Down back to the top day row's card, Up nowhere. */
-    private val bandKeys = View.OnKeyListener { v, code, event ->
-        val step = when (code) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> -1
-            KeyEvent.KEYCODE_DPAD_RIGHT -> 1
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> 0
-            else -> return@OnKeyListener false
-        }
-        if (event.action != KeyEvent.ACTION_DOWN) return@OnKeyListener true
-        if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
-            // A pick still inside its 300 ms redraws now, while the remote is on a pill: Down lands on the new rows.
-            if (refilterDue) { main.removeCallbacks(refilter); refilter.run() }
-            firstRow()?.focusFirst()
-        }
-        val band = v.parent as LinearLayout
-        var i = band.indexOfChild(v) + step
-        while (step != 0 && i in 1 until band.childCount) {
-            val next = band.getChildAt(i)
-            if (next.visibility == View.VISIBLE && next.requestFocus()) break
-            i += step
-        }
-        true
-    }
-
-    /** Up from the top day row: the band's pill nearest above the card (Search's Down rule, turned round). */
-    private fun pillAbove(from: View): Boolean {
-        val band = activityBand?.takeIf { it.isShown } ?: return false
-        from.getLocationOnScreen(pillAt)
-        val middle = pillAt[0] + from.width / 2
-        var best: View? = null
-        var gap = Int.MAX_VALUE
-        for (i in 1 until band.childCount) {
-            val pill = band.getChildAt(i).takeIf { it.visibility == View.VISIBLE } ?: continue
-            pill.getLocationOnScreen(pillAt)
-            val d = kotlin.math.abs(pillAt[0] + pill.width / 2 - middle)
-            if (d < gap) { gap = d; best = pill }
-        }
-        return best?.requestFocus() == true
-    }
-
-    /** A multi-tick list hanging under [pill]: OK ticks or unticks, "All" (row 0) clears; the rows update behind it. */
-    private fun pickMany(pill: Pill, title: Int, names: List<String>, widthDp: Int, picked: (Int) -> Boolean,
-                         marks: ((List<TextView>) -> Unit)? = null, toggle: (Int) -> Unit) {
-        val (x, y) = under(pill.view, widthDp)
-        val items = listOf(getString(R.string.filter_all)) + names
+    /**
+     * OK on All Activity's Showing tile (design B): Home's Showing menu, "Friends Activity · Showing". A "Friends  All  ›"
+     * line (OK or Right opens the friends; Left or Back there comes back here on it), then the actions, Rated (Default)
+     * first. OK ticks or unticks in place and the rows follow; All clears the picks, and unticking the last one goes back
+     * to Rated. Clear All Filters shows while a filter isn't its default. Back closes the menu onto the tile.
+     */
+    private fun activityMenu(focus: Int = -1) {
+        val all = getString(R.string.filter_all)
+        val actions = LetterboxdLanding.actions.let { listOf(it[0], 0) + it.drop(1) } // Rated, All (0), then the rest
+        val clear = 1 + actions.size
+        fun picked(r: Int) = actions.getOrNull(r - 1)?.let { if (it == 0) pickedActions.isEmpty() else it in pickedActions } == true
+        val friends = friendsShown()
+        val friendsLine = "${getString(R.string.lbx_friends)}   ${friends ?: all}  ›"
+        val names = listOf(friendsLine) +
+            actions.map { if (it == 0) all else getString(it) + if (it == R.string.lbx_rated) " " + getString(R.string.showing_default) else "" } +
+            getString(R.string.ex_clear_filters)
         var rows = emptyList<TextView>()
-        choose(getString(title), items, focus = items.indices.firstOrNull { it > 0 && picked(it) } ?: 0,
-            widthDp = widthDp, checkedRows = items.indices.filter(picked).toSet(), anchorStartDp = x, anchorTopDp = y, stay = true,
-            shown = { rows = it; marks?.invoke(it) }) { i ->
-            toggle(i)
-            rows.forEachIndexed { r, row -> row.tick(picked(r)) }
-            filtersChanged()
+        var clearEdge: View? = null
+        fun showClear() {
+            val shown = if (activityDefaults()) View.GONE else View.VISIBLE
+            rows[clear].visibility = shown
+            clearEdge?.visibility = shown
         }
-        // Back closes the list onto its pill, or onto Clear All Filters when nothing matches (design 1B's empty result).
-        // choose() sets no dismiss listener of its own; a list closed before the rows update leaves it to the update.
-        lastChoose?.setOnDismissListener { if (activityCatalog != null && firstRow() == null && clearPill.isShown) clearPill.requestFocus() }
+        choose("${getString(R.string.lbx_friends_activity)} · ${getString(R.string.showing)}", names, header = true, stay = true,
+            checkedRows = names.indices.filter(::picked).toSet(), focus = if (focus >= 0) focus else names.indices.firstOrNull(::picked) ?: 1,
+            right = { i -> if (i == 0) ({ activityFriendsMenu() }) else null },
+            shown = { r ->
+                rows = r
+                // The friends picked in tungsten, All in grey; a rule under the Friends line and over Clear All Filters.
+                r[0].text = android.text.SpannableString(friendsLine).apply {
+                    setSpan(android.text.style.ForegroundColorSpan(if (friends == null) TEXT_2 else TUNGSTEN), friendsLine.indexOf("   ") + 3, length, 0)
+                }
+                val list = r[0].parent as LinearLayout
+                fun edge(before: View) = View(this).apply { setBackgroundColor(GLASS_EDGE) }.also {
+                    list.addView(it, list.indexOfChild(before), LinearLayout.LayoutParams(-1, dp(1)).apply { setMargins(dp(16), dp(6), dp(16), dp(6)) })
+                }
+                edge(r[1])
+                clearEdge = edge(r[clear])
+                showClear()
+            }) { i ->
+            when (i) {
+                0 -> { lastChoose?.dismiss(); activityFriendsMenu() }
+                clear -> { resetActivityFilters(); filtersChanged(); lastChoose?.dismiss() }
+                else -> {
+                    val a = actions[i - 1]
+                    if (a == 0) pickedActions.clear() else if (!pickedActions.remove(a)) pickedActions += a
+                    if (a != 0 && pickedActions.isEmpty()) pickedActions += R.string.lbx_rated
+                    rows.forEachIndexed { r, row -> row.tick(picked(r)) }
+                    showClear()
+                    filtersChanged()
+                }
+            }
+        }
+        // Closing the menu redraws a pick still inside its 300 ms at once, so the remote lands on the new rows.
+        lastChoose?.setOnDismissListener { if (refilterDue) { main.removeCallbacks(refilter); refilter.run() } }
     }
 
-    private fun pickFriends() {
+    /** The Showing menu's Friends list: All (Default), then the feed's friends with their initials, ticked in place. */
+    private fun activityFriendsMenu() {
         val names = feedFriends
-        pickMany(friendsPill, R.string.lbx_friends, names, FRIENDS_W, { if (it == 0) pickedFriends.isEmpty() else names[it - 1] in pickedFriends },
-            marks = { rows -> rows.drop(1).forEachIndexed { i, row ->
-                row.setCompoundDrawablesRelative(initialMark(names[i], friendsPill.view.getChildAt(1) as TextView), null, row.compoundDrawablesRelative[2], null)
-                row.compoundDrawablePadding = dp(10)
-            } }) { i ->
+        val items = listOf("${getString(R.string.filter_all)} ${getString(R.string.showing_default)}") + names
+        fun picked(r: Int) = if (r == 0) pickedFriends.isEmpty() else names[r - 1] in pickedFriends
+        var rows = emptyList<TextView>()
+        choose("${getString(R.string.lbx_friends_activity)} · ${getString(R.string.lbx_friends)}", items, header = true, stay = true,
+            checkedRows = items.indices.filter(::picked).toSet(), focus = items.indices.firstOrNull { it > 0 && picked(it) } ?: 0,
+            left = { activityMenu(0) }, back = { activityMenu(0) },
+            shown = { r ->
+                rows = r
+                val like = text("", 10f, bold = true)
+                r.drop(1).forEachIndexed { i, row ->
+                    row.setCompoundDrawablesRelative(initialMark(names[i], like), null, row.compoundDrawablesRelative[2], null)
+                    row.compoundDrawablePadding = dp(10)
+                }
+            }) { i ->
             if (i == 0) pickedFriends.clear() else if (!pickedFriends.remove(names[i - 1])) pickedFriends += names[i - 1]
-        }
-    }
-
-    private fun pickActions() {
-        val actions = LetterboxdLanding.actions
-        pickMany(actionPill, R.string.lbx_action, actions.map(::getString), ACTIONS_W,
-            { if (it == 0) pickedActions.isEmpty() else actions[it - 1] in pickedActions }) { i ->
-            if (i == 0) pickedActions.clear() else if (!pickedActions.remove(actions[i - 1])) pickedActions += actions[i - 1]
-        }
-    }
-
-    private fun pickActivitySort() {
-        val (x, y) = under(activitySort.view, PICKER_W)
-        choose(getString(R.string.list_sort), listOf(getString(R.string.lbx_newest_first), getString(R.string.lbx_oldest_first)),
-            checked = if (oldestFirst) 1 else 0, widthDp = PICKER_W, anchorStartDp = x, anchorTopDp = y) { i ->
-            if ((i == 1) == oldestFirst) return@choose
-            oldestFirst = i == 1
+            rows.forEachIndexed { r, row -> row.tick(picked(r)) }
             filtersChanged()
         }
     }
@@ -1389,7 +1348,7 @@ class MainActivity : Screen() {
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && currentFocus?.let { focused ->
                     firstRow()?.view?.let { isInside(focused, it) }
                 } == true) {
-                if (activityCatalog != null && currentFocus?.let(::pillAbove) == true) return true
+                if (activityCatalog != null) return true // All Activity: nothing above its top day row
                 if (heroActions.visibility == View.VISIBLE && heroResume.requestFocus()) return true
                 pageChip()?.requestFocus()?.let { if (it) return true }
                 if ((page.isCatalog || page == Page.LIBRARY || page == Page.LETTERBOXD) && genreStrip.visibility != View.VISIBLE && navItems[page]?.requestFocus() == true) {
@@ -2331,7 +2290,7 @@ class MainActivity : Screen() {
                 landingTag = null
                 main.removeCallbacks(refilter)
                 refilterDue = false
-                activityBand?.visibility = View.GONE
+                activityTitle?.visibility = View.GONE
                 header.visibility = View.VISIBLE
             }
             if (p == Page.LETTERBOXD) lastLetterboxdVisit = Stremboxd.visitDay(visitPrefs.getLong("letterboxdVisit:${profile.id}", 0L))
@@ -2704,7 +2663,7 @@ class MainActivity : Screen() {
                 var completed = 0
                 var reported = false
                 var drawnFeed: List<Meta>? = null
-                var pickRedraw = false // All Activity: the next draw is a filter or sort pick's ([rebuildRows])
+                var pickRedraw = false // All Activity: the next draw is a filter pick's ([rebuildRows])
                 var rowVersion = 0
                 lateinit var onAnswer: (Result<List<Pair<List<Meta>, Boolean>>>) -> Unit
                 onAnswer = onAnswer@{ answer ->
@@ -2741,18 +2700,29 @@ class MainActivity : Screen() {
                             val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                             slot.addView(column)
                             val dayRows = LetterboxdLanding.activityRows(items, Stremboxd.visitDay(System.currentTimeMillis()),
-                                pickedFriends, pickedActions, oldestFirst) { it.activity }
-                            dayRows.forEach { (day, films) ->
+                                pickedFriends, pickedActions) { it.activity }
+                            // The top day row starts with Home's Showing tile (design B): the actions, and the friends if any.
+                            val tile = Item(HomeStyle.tileId("activity"), "list", "", null, null, null, friendsShown().orEmpty(),
+                                emptyList(), null, 0f, false)
+                            dayRows.forEachIndexed { at, (day, films) ->
                                     val index = if (focused == null) -1 else films.indexOfFirst { it.cardTag == focused }
-                                    column.addView(row(getString(day), films.take(maxOf(initialRowCards(false), index + 1)), later(films)).view)
+                                    val shown = if (at == 0) listOf(tile) + films else films
+                                    column.addView(row(getString(day), shown.take(maxOf(initialRowCards(false), index + 1 + shown.size - films.size)),
+                                        later(shown), tileLabel = actionsShown().takeIf { at == 0 }).view)
                                 }
                             val heroTag = heroItem?.cardTag // each answer makes new Items: compare by tag
                             if (rows.none { r -> r.items.any { it.cardTag == heroTag } }) clearLibraryHero() // its film was filtered out
-                            if (dayRows.isEmpty()) { // design 1B's empty result: one quiet line, the remote on Clear All Filters
-                                column.addView(text("${getString(R.string.lbx_no_matches)} · ${getString(R.string.lbx_try_fewer)}", BODY,
-                                    color = HomeStyle.LABEL_GREY).apply { setPadding(dp(HomeStyle.INSET), dp(6), dp(HomeStyle.INSET), 0) })
-                                if (lastChoose?.isShowing != true) clearPill.requestFocus() // an open list keeps its pill ([pickMany])
-                            } else if (focused != null) {
+                            if (dayRows.isEmpty()) { // design B's empty result: the tile alone, a quiet line beside it
+                                val alone = row("", listOf(tile), tileLabel = actionsShown())
+                                column.addView(FrameLayout(this).apply {
+                                    addView(alone.view)
+                                    addView(text("${getString(R.string.lbx_no_matches)} · ${getString(R.string.lbx_try_fewer)}", BODY,
+                                        color = HomeStyle.LABEL_GREY), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL).apply {
+                                        leftMargin = dp(HomeStyle.INSET + CARD_W + 2 * HomeStyle.CARD_GAP)
+                                    })
+                                })
+                            }
+                            if (focused != null) {
                                 focusedSomething = true
                                 main.removeCallbacks(focusTop)
                                 if (column.findViewWithTag<View>(focused)?.requestFocus() != true) firstRow()?.focusFirst()
@@ -2927,7 +2897,7 @@ class MainActivity : Screen() {
                 }
                 if (friends && activityCatalog != null) {
                     refreshActivity = { refresh(0) }
-                    // A filter or sort pick redraws from the answer in hand: no request, no new build (design 1B).
+                    // A filter pick redraws from the answer in hand: no request, no new build (design 1B).
                     // Before the first answer there is nothing to redraw; that answer draws with the picks then set.
                     rebuildRows = { if (sourceAnswers[0] != null) { pickRedraw = true; update() } }
                 }
@@ -3817,6 +3787,7 @@ class MainActivity : Screen() {
 
     /** ChadFlix: OK on a genre row's Showing tile picks the list the row shows; only that row loads again. */
     private fun showingMenu(row: Row, focus: Int = -1) {
+        if (activityCatalog != null) return activityMenu(focus)
         if (page == Page.LIBRARY) {
             val type = row.items.first().type
             fillListDetails(type)
@@ -4119,7 +4090,8 @@ class MainActivity : Screen() {
             // ChadFlix: a genre row's More tile looks like All Activity's ("More ›"), white while focused.
             val moreLook = if (HomeStyle.isMore(item.id)) HomeStyle.dressTile(this@MainActivity, this, "", getString(R.string.menu_more), activityTile = true) else null
             if (moreLook == null && !collections && HomeStyle.isTile(item.id)) tileLook = HomeStyle.dressTile(this@MainActivity, this,
-                if (item.feedCatalog != null) item.about else getString(R.string.showing), tileLabel ?: list.orEmpty(), compact, activityTile = item.feedCatalog != null)
+                if (item.feedCatalog != null) item.about else getString(R.string.showing), tileLabel ?: list.orEmpty(), compact, activityTile = item.feedCatalog != null,
+                sub = item.about.takeIf { feed && it.isNotEmpty() }) // All Activity's: the friends picked
             dim(grid || !active, animate = false)
             payload = item
             tag = item.cardTag
@@ -4198,7 +4170,7 @@ class MainActivity : Screen() {
                 contentDescription = getString(R.string.lbx_all_activity)
                 return@apply
             }
-            if (compact && HomeStyle.isTile(item.id)) setOnLongClickListener { showingMenu(this@Row); true }
+            if ((compact || feed) && HomeStyle.isTile(item.id)) setOnLongClickListener { showingMenu(this@Row); true }
             else if (page == Page.LIBRARY) setOnLongClickListener { listMenu(item); true }
             else if (continueRow) setOnLongClickListener { continueMenu(item); true }
             else setOnLongClickListener { rowMenu(this@Row, item); true }
@@ -4738,8 +4710,6 @@ class MainActivity : Screen() {
         val metaPool = Images.newestFirst(6)
         const val META_REFRESH_MS = 6 * 60 * 60 * 1000L // 6h: pick up new seasons/episodes for library series
         const val HEADER_H = 76 // dp
-        const val FRIENDS_W = 240 // All Activity's Friends list under its pill (design 1B); Action's fits "Added To Watchlist"
-        const val ACTIONS_W = 280
         const val WHATS_NEW_WAIT = 1_500L // ms after Home opens: its first row draws before the pop-up covers it
         // 2:3 posters, six and a bit across (56 + 7 × 120 + 6 × 16 = 992 of 960 dp): the seventh runs off the edge to
         // say there's more, like the TV apps the layout follows.

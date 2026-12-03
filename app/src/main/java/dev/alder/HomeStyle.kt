@@ -451,7 +451,8 @@ internal object HomeStyle {
      * Returns how to show the tile's state: 2 focused (grey label, white list, red mark), 1 its row in use and 0 another
      * row (both grey, no mark). A new tile starts as 0.
      */
-    fun dressTile(screen: Screen, card: MediaCardView, label: String, list: String, compact: Boolean = false, activityTile: Boolean = false): (Int) -> Unit {
+    fun dressTile(screen: Screen, card: MediaCardView, label: String, list: String, compact: Boolean = false, activityTile: Boolean = false,
+                  sub: String? = null): (Int) -> Unit {
         val pad = px(screen, if (compact) 4f else 12f).toInt()
         card.contentDescription = "$label $list".trim()
         // All Activity's tile (design 1B) is a way in, not a setting: its title and a chevron, then the grey count under it.
@@ -486,6 +487,10 @@ internal object HomeStyle {
                 }
             },
                 LinearLayout.LayoutParams(if (compact) -1 else -2, -2).apply { if (!activityTile) topMargin = px(screen, 2f).toInt() })
+            // All Activity's tile (design B): the friends picked, in tungsten, under the actions.
+            if (sub != null) addView(screen.text(sub, 13f, bold = true, color = Screen.TUNGSTEN).apply {
+                setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(screen, 2f).toInt() })
             if (activityTile) addView(caption, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(screen, 4f).toInt() })
         }
         val name = words.getChildAt(if (activityTile) 0 else 1) as TextView
