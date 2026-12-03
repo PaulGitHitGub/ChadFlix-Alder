@@ -627,6 +627,7 @@ abstract class ExploreScreen : Screen() {
         val g = generation
         val q = query
         val land = postersFirst.also { postersFirst = false }
+        val from = currentFocus // the landing waits for the remote to still be here, as Sort's does
         updatePanel()
         val seen = mutableSetOf<String>()
         var next = 1
@@ -738,7 +739,7 @@ abstract class ExploreScreen : Screen() {
                     if (letterboxdList && before == seen.size) done = true
                     onPage?.invoke(seen.size, done)
                     // A list's first films take the remote; Search's do after a new sort picked from Sort.
-                    if (before == 0 && (letterboxdList || (land && !menuOpen) || (sortPicked && sortButton.view.hasFocus()))) catalogueCards.firstOrNull()?.requestFocus()
+                    if (before == 0 && (letterboxdList || (land && currentFocus === from) || (sortPicked && sortButton.view.hasFocus()))) catalogueCards.firstOrNull()?.requestFocus()
                     if (seen.isNotEmpty() || done) sortPicked = false
                     if (before == seen.size && !done) more()
                     else if (seen.isEmpty() && letterboxdList) {
