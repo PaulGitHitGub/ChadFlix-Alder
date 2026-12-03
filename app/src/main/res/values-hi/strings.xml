@@ -77,10 +77,7 @@
     <string name="lbx_and_more">%1$s और अन्य</string>
     <string name="lbx_page_count">100+ फ़िल्में</string>
     <string name="lbx_list_order">सूची का क्रम</string>
-    <string name="lbx_action">क्रिया</string>
     <string name="lbx_reviewed">समीक्षा की</string>
-    <string name="lbx_newest_first">नए पहले</string>
-    <string name="lbx_oldest_first">पुराने पहले</string>
     <string name="lbx_no_matches">इन विकल्पों से कुछ मेल नहीं खाता</string>
     <string name="lbx_try_fewer">कम विकल्प चुनें</string>
     <plurals name="lbx_films">

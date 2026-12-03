@@ -79,10 +79,7 @@
     <string name="lbx_and_more">%1$s and more</string>
     <string name="lbx_page_count">100+ Films</string>
     <string name="lbx_list_order">List Order</string>
-    <string name="lbx_action">Action</string>
     <string name="lbx_reviewed">Reviewed</string>
-    <string name="lbx_newest_first">Newest First</string>
-    <string name="lbx_oldest_first">Oldest First</string>
     <string name="lbx_no_matches">Nothing Matches These Choices</string>
     <string name="lbx_try_fewer">Try Fewer Of Them</string>
     <plurals name="lbx_films">
