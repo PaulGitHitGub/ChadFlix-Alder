@@ -9,6 +9,21 @@ import org.junit.Test
 
 /** ChadFlix fork: the home page's Title Case row names and row order. */
 class HomeStyleTest {
+    @Test fun clockUsesOneEpisodeAndFallsBackWhenItsLengthIsMissing() {
+        val json = org.json.JSONObject("""{"id":"show","type":"series","name":"Test","runtime":"47 min","videos":[
+            {"id":"pilot","season":1,"episode":1,"runtime":"58"},
+            {"id":"next","season":1,"episode":2,"runtime":"45 min"}]}""")
+        val entry = org.json.JSONObject("""{"type":"series","state":{"video_id":"next","timeOffset":1}}""")
+        assertEquals(45 * 60_000L, HomeStyle.episodeRuntime(entry, Meta(json)))
+        assertEquals(58 * 60_000L, HomeStyle.episodeRuntime(null, Meta(json)))
+        json.getJSONArray("videos").getJSONObject(1).remove("runtime")
+        assertEquals(58 * 60_000L, HomeStyle.episodeRuntime(entry, Meta(json)))
+        json.remove("videos")
+        assertEquals(47 * 60_000L, HomeStyle.episodeRuntime(entry, Meta(json)))
+        json.remove("runtime")
+        assertEquals(0L, HomeStyle.episodeRuntime(entry, Meta(json)))
+    }
+
     @Test fun rowNamesReadInTitleCase() {
         assertEquals("Continue Watching", HomeStyle.titleCase("Continue watching"))
         assertEquals("Movies for You", HomeStyle.titleCase("Movies for you"))

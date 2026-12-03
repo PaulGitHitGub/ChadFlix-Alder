@@ -656,6 +656,8 @@ class MainActivity : Screen() {
     private lateinit var heroLogo: ImageView
     private lateinit var heroYear: TextView
     private var friendInitial: TextView? = null
+    internal var clocksResumed = false
+        private set
     private lateinit var heroFacts: TextView
     private lateinit var heroRatings: LinearLayout
     private var heroBottom = 0 // px from the screen's foot to the hero block, for a poster row
@@ -1192,6 +1194,7 @@ class MainActivity : Screen() {
 
     override fun onResume() {
         super.onResume()
+        clocksResumed = true
         searching = false
         if (!::profile.isInitialized) return
         if (Settings.trailerPreviews(this)) preview = HomeTrailerPreview(applicationContext, { held }) {
@@ -1279,6 +1282,8 @@ class MainActivity : Screen() {
     }
 
     override fun onPause() {
+        clocksResumed = false
+        (currentFocus as? MediaCardView)?.factsClock = null
         main.removeCallbacks(preloadTask)
         preloadRound++
         clearHolds()
@@ -2005,7 +2010,18 @@ class MainActivity : Screen() {
         if (item.collectionCard || item.feedCatalog != null || (page == Page.LIBRARY && HomeStyle.isTile(item.id))) return clearLibraryHero()
         val changed = heroItem !== item
         heroItem = item
-        if (page == Page.LIBRARY) return
+        if (page == Page.LIBRARY) {
+            val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item } ?: return
+            val row = rows.firstOrNull { it.cards.getOrNull(it.selected) === card } ?: return
+            val parent = row.view as LinearLayout
+            if (heroFacts.parent !== parent) {
+                (heroFacts.parent as? LinearLayout)?.removeView(heroFacts)
+                parent.addView(heroFacts, LinearLayout.LayoutParams(dp(HERO_W), -2).apply { marginStart = dp(HomeStyle.INSET) })
+            }
+            heroFacts.translationX = browseInfo.translationX
+            renderFilmFacts(item, metas[item.id])
+            return
+        }
         if (page.isGrid) {
             // The year sits in the facts line below the title, with the genre, seasons and ratings.
             showHeroTitle(item, item.name, null)
@@ -2133,7 +2149,7 @@ class MainActivity : Screen() {
             initial.visibility = View.VISIBLE
         }
         val overview = if (item.activity == null) renderFilmFacts(item, meta) else {
-            heroFacts.text = letterboxdText.facts(item.activity)
+            bindFacts(item, meta, listOf(letterboxdText.facts(item.activity)))
             null
         }
         scheduleRatings(item, meta)
@@ -2170,8 +2186,26 @@ class MainActivity : Screen() {
             val bracket = item.type == "movie" && length != null && left != null
             factsList += listOfNotNull(item.visibleGenre(genre), year, if (bracket) "$length ($left)" else length, meta?.certification, left.takeIf { !bracket })
         }
-        heroFacts.text = factsList.joinToString(HomeStyle.SEP)
+        bindFacts(item, meta, factsList)
         return episode?.overview?.takeIf { code != null && it.isNotBlank() }
+    }
+
+    private fun bindFacts(item: Item, meta: Meta?, facts: List<String>) {
+        val target = heroFacts
+        target.text = facts.joinToString(HomeStyle.SEP)
+        val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item } ?: return
+        if (!clocksResumed || !page.polishedRail || !item.canSave || rows.any { it.active && it.continueRow }) return
+        val series = item.type == "series"
+        val duration = if (series) HomeStyle.episodeRuntime(library.firstOrNull { it.optString("_id") == item.id }, meta) else HomeStyle.runtimeMs(meta?.runtime)
+        if (duration <= 0) { card.factsClock = null; return }
+        val episodeLength = if (series) runtime("${duration / 60_000} min") else null
+        target.fontFeatureSettings = "tnum"
+        val width = dp(HERO_W - if (item.activity?.name != null) 24 else 0)
+        card.factsClock = { now ->
+            val end = now + duration
+            target.text = HomeStyle.timedFacts(this, target, facts, meta?.certification, episodeLength, end, width)
+            end
+        }
     }
 
     private fun scheduleRatings(item: Item, meta: Meta?) {
@@ -4195,7 +4229,16 @@ class MainActivity : Screen() {
                     focus(index)
                     showHero(item)
                     if (homeRow && !held) fetchTitleSoon(item)
-                } else if (titleWanted === item) fetchTitleSoon(null)
+                } else {
+                    factsClock = null
+                    if (compact && heroFacts.parent === view) {
+                        (view as LinearLayout).removeView(heroFacts)
+                        heroFacts.translationX = 0f
+                        val band = heroRatings.parent as LinearLayout
+                        band.addView(heroFacts, band.indexOfChild(heroRatings), LinearLayout.LayoutParams(-2, -2))
+                    }
+                    if (titleWanted === item) fetchTitleSoon(null)
+                }
                 if (!has && pendingUpdate != null) main.post { if (!view.hasFocus()) pendingUpdate?.let { pendingUpdate = null; it() } }
                 styleTile()
                 moreLook?.invoke(if (has) 2 else 0)
@@ -4290,7 +4333,7 @@ class MainActivity : Screen() {
             // The set width, not the measured one: right after a page switch the box may still measure at the old page's width.
             val info = browseInfo.layoutParams as FrameLayout.LayoutParams
             val room = artW - (info.width.takeIf { it > 0 } ?: browseInfo.width) - info.leftMargin - dp(HomeStyle.INSET)
-            browseInfo.translationX = if (homeRow) (index * cardStep - target).coerceAtMost(room.coerceAtLeast(0)).toFloat() else 0f
+            browseInfo.translationX = if (homeRow || compact) (index * cardStep - target).coerceAtMost(room.coerceAtLeast(0)).toFloat() else 0f
             return target
         }
 

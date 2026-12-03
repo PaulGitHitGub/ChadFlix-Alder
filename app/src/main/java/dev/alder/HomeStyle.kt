@@ -1,8 +1,11 @@
 package dev.alder
 
+import org.json.JSONObject
 import android.content.Context
 import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
@@ -136,8 +139,55 @@ internal object HomeStyle {
     }
 
     /** "Ends at 10:36 PM" (or "22:36", as the TV keeps time) for a title ending at [at]. */
-    fun endsAt(c: Context, at: Long): String = c.getString(R.string.details_ends_at, android.text.format.DateFormat.format(
-        if (android.text.format.DateFormat.is24HourFormat(c)) "HH:mm" else "h:mm a", at).toString())
+    fun endsAt(c: Context, at: Long): String = c.getString(R.string.details_ends_at, clockTime(c, at))
+
+    private fun clockTime(c: Context, at: Long): String = android.text.format.DateFormat.format(
+        if (android.text.format.DateFormat.is24HourFormat(c)) "HH:mm" else "h:mm a", at).toString()
+
+    internal fun episodeRuntime(entry: JSONObject?, meta: Meta?): Long {
+        val videos = meta?.videos.orEmpty()
+        val seen = Library.watched(entry, videos)
+        val saved = entry?.let(Library::savedVideoId)
+        val next = videos.firstOrNull { it.id == saved && it.id !in seen && entry != null &&
+            (Library.nextEpisodePending(entry) || Library.resumeAt(entry, it.id) > 0) }
+            ?: videos.firstOrNull { seen.isNotEmpty() && it.season > 0 && it.id !in seen && isEpisodeAired(it.released) }
+        return listOf(next?.runtime, videos.firstOrNull { it.season == 1 && it.episode == 1 }?.runtime, meta?.runtime)
+            .firstNotNullOfOrNull { value ->
+                (value?.toLongOrNull()?.times(60_000) ?: HomeStyle.runtimeMs(value)).takeIf { it > 0 }
+            } ?: 0
+    }
+
+    fun timedFacts(screen: Screen, target: TextView, facts: List<String>, certification: String?, episodeLength: String?,
+                   end: Long, width: Int): CharSequence {
+        val time = clockTime(screen, end)
+        val label = screen.getString(R.string.details_ends_at, time)
+        val parts = facts.filter { it.isNotBlank() }.toMutableList()
+        val sep = SEP
+        val clock = SpannableStringBuilder(label)
+        fun SpannableStringBuilder.mark(span: Any, start: Int, end: Int) =
+            setSpan(span, start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val start = label.indexOf(time)
+        clock.mark(ForegroundColorSpan(Screen.TUNGSTEN and 0xCCFFFFFF.toInt()), 0, clock.length)
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            if (start > 0) clock.mark(android.text.style.TypefaceSpan(screen.mediumFace), 0, start)
+            if (start + time.length < label.length) clock.mark(android.text.style.TypefaceSpan(screen.mediumFace), start + time.length, label.length)
+        }
+        clock.mark(ForegroundColorSpan(Screen.TUNGSTEN), start, start + time.length)
+        clock.mark(android.text.style.RelativeSizeSpan(12.5f / 12f), start, start + time.length)
+        val tail = listOfNotNull(episodeLength, label).joinToString(sep)
+        val extra = android.text.Layout.getDesiredWidth(clock, target.paint) - target.paint.measureText(label)
+        while (parts.isNotEmpty() && target.paint.measureText((parts + tail).joinToString(sep)) + extra > width) {
+            if (!parts.remove(certification)) parts.removeAt(0)
+        }
+        val line = SpannableStringBuilder()
+        for (part in parts + listOfNotNull(episodeLength)) {
+            line.append(part).append(sep)
+            if (android.os.Build.VERSION.SDK_INT >= 28)
+                line.mark(android.text.style.TypefaceSpan(screen.mediumFace), line.length - sep.length, line.length)
+            line.mark(ForegroundColorSpan(Screen.TEXT and 0x73FFFFFF), line.length - sep.length, line.length)
+        }
+        return line.append(clock)
+    }
 
     /** The IMDb and Letterboxd tags in white and grey instead of Alder's warm tungsten. */
     fun plainRatings(row: LinearLayout) {
