@@ -29,9 +29,31 @@ internal class FactsPrefix(screen: Screen) : TextView(screen) {
     val fieldPaint = android.text.TextPaint(paint).apply { color = HomeStyle.WHITE; fontFeatureSettings = "tnum" }
     private val dividerPaint = android.text.TextPaint(paint).apply { color = Screen.TEXT_3; typeface = screen.mediumFace }
     val dividerWidth = dividerPaint.measureText(HomeStyle.SEP)
-    private val fieldWidths = android.util.LruCache<String, Float>(128)
+    // Fixed paints for this line's lifetime. Activity recreation replaces the line on configuration changes.
+    private val widths = android.util.LruCache<String, Float>(192)
     fun measureField(value: String): Float =
-        fieldWidths.get(value) ?: fieldPaint.measureText(value).also { fieldWidths.put(value, it) }
+        widths.get(value) ?: fieldPaint.measureText(value).also { widths.put(value, it) }
+
+    fun measureClock(value: String, clock: TextView): Float {
+        val key = "\u0000$value" // Clock digits use a different paint.
+        return widths.get(key) ?: clock.paint.measureText(value).also { widths.put(key, it) }
+    }
+
+    private val clip = android.graphics.Rect()
+    private var clipped = false
+    fun clipTo(space: Int, width: Int) {
+        val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
+        clip.set(if (rtl) width - space else 0, 0, if (rtl) width else space, layoutParams.height)
+        clipBounds = clip
+        clipped = true
+    }
+
+    fun clearClip() {
+        if (clipped) {
+            clipped = false
+            clipBounds = null
+        }
+    }
     private var fields: List<String>? = null
     private var advances = FloatArray(0)
     private var trailing = false
@@ -265,14 +287,26 @@ internal object HomeStyle {
         return parts
     }
 
-    class ClockMetrics(screen: Screen, words: TextView, private val clock: TextView) {
+    class ClockMetrics(screen: Screen, words: TextView) {
         private val template = screen.getString(R.string.details_ends_at, "\u0001")
         val timeFirst = template.startsWith('\u0001')
         val wording = template.replace("\u0001", "")
         val wordsWidth = words.paint.measureText(wording)
-        private val timeWidths = android.util.LruCache<String, Float>(64)
-        fun timeWidth(time: String): Float =
-            timeWidths.get(time) ?: clock.paint.measureText(time).also { timeWidths.put(time, it) }
+        private val locale = screen.resources.configuration.locale
+        private var formatter: java.text.SimpleDateFormat? = null
+        private var cachedPattern: String? = null
+        private val date = java.util.Date()
+
+        fun format(pattern: String, end: Long): String {
+            val format = formatter?.takeIf { cachedPattern == pattern } ?: java.text.SimpleDateFormat(pattern, locale).also {
+                cachedPattern = pattern
+                formatter = it
+            }
+            val zone = java.util.TimeZone.getDefault()
+            if (format.timeZone != zone) format.timeZone = zone
+            date.time = end
+            return format.format(date)
+        }
     }
 
     fun factsClock(metrics: ClockMetrics, prefix: FactsPrefix, words: TextView, clock: TextView, facts: List<String>, dropFirst: List<String>,
@@ -291,8 +325,8 @@ internal object HomeStyle {
             val end = now + duration
             if (end / 60_000 != minute) {
                 minute = end / 60_000
-                val time = android.text.format.DateFormat.format(pattern, end).toString()
-                val timeWidth = metrics.timeWidth(time)
+                val time = metrics.format(pattern, end)
+                val timeWidth = prefix.measureClock(time, clock)
                 val tailWidth = wordsWidth + timeWidth
                 if (tailWidth != lastWidth) {
                     lastWidth = tailWidth
@@ -323,11 +357,8 @@ internal object HomeStyle {
                     for (field in fields) headWidth += advance(field)
                     val start = headWidth.coerceAtMost((width - tailWidth).coerceAtLeast(0f))
                     if (start < headWidth) {
-                        val space = start.toInt()
-                        val rtl = prefix.layoutDirection == View.LAYOUT_DIRECTION_RTL
-                        prefix.clipBounds = android.graphics.Rect(if (rtl) width - space else 0, 0,
-                            if (rtl) width else space, prefix.layoutParams.height)
-                    } else if (prefix.clipBounds != null) prefix.clipBounds = null
+                        prefix.clipTo(start.toInt(), width)
+                    } else prefix.clearClip()
                     val direction = if (prefix.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1f else 1f
                     words.translationX = direction * (start + if (timeFirst) timeWidth else 0f)
                     clock.translationX = direction * (start + if (timeFirst) 0f else wordsWidth)

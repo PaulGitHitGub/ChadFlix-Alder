@@ -1433,7 +1433,7 @@ class MainActivity : Screen() {
         val alpha = if (on) 0.3f else 1f
         header.animate().alpha(alpha).setDuration(IDLE_MS).start()
         scroller.animate().alpha(alpha).setDuration(IDLE_MS).start()
-        browseInfo.animate().alpha(if (heroItem == null || waitingForRail) 0f else alpha).setDuration(IDLE_MS).start()
+        browseInfo.animate().alpha(if (heroItem == null) 0f else alpha).setDuration(IDLE_MS).start()
         cardCaption.animate().alpha(alpha).setDuration(IDLE_MS).start()
         nextRowHint.animate().alpha(alpha).setDuration(IDLE_MS).start()
         genreStrip.animate().alpha(alpha).setDuration(IDLE_MS).start()
@@ -1831,7 +1831,7 @@ class MainActivity : Screen() {
         header.animate().alpha(if (headerOn) 1f else 0f).setDuration(ENTER_MS).start()
         topShade.animate().alpha(if (headerOn) 1f else 0f).setDuration(ENTER_MS).start()
         // Lighter in the cinema (only its few words sit low on the left), full while browsing under the cards.
-        browseInfo.animate().alpha(if (cinemaOn || heroItem == null || waitingForRail) 0f else 1f).setDuration(ENTER_MS).start()
+        browseInfo.animate().alpha(if (cinemaOn || heroItem == null) 0f else 1f).setDuration(ENTER_MS).start()
         cardCaption.alpha = if (cinemaOn || page.isGrid) 0f else 1f
         nextRowHint.alpha = if (cinemaOn || page.isGrid) 0f else 1f
         genreStrip.alpha = if (cinemaOn) 0f else 1f
@@ -1953,7 +1953,7 @@ class MainActivity : Screen() {
         val prefix = FactsPrefix(this@MainActivity).also { addView(it, LayoutParams(-1, factsH)) }
         val words = part(HomeStyle.INFO, false, TUNGSTEN and 0xCCFFFFFF.toInt())
         val clock = part(12.5f, true, TUNGSTEN)
-        val clockMetrics by lazy { HomeStyle.ClockMetrics(this@MainActivity, words, clock) }
+        val clockMetrics by lazy { HomeStyle.ClockMetrics(this@MainActivity, words) }
 
         private fun part(size: Float, bold: Boolean, color: Int) =
             text("", size, bold = bold, color = color).onArt().apply {
@@ -1971,7 +1971,13 @@ class MainActivity : Screen() {
         }
 
         fun clearClock() {
-            if (prefix.clipBounds != null) prefix.clipBounds = null
+            prefix.clearClip()
+            if (clock.text.isNotEmpty()) {
+                clock.animate().cancel()
+                words.animate().cancel()
+                clock.alpha = 1f
+                words.alpha = 1f
+            }
             if (words.text.isNotEmpty()) words.text = ""
             if (clock.text.isNotEmpty()) clock.text = ""
         }
@@ -2083,7 +2089,7 @@ class MainActivity : Screen() {
             heroTask?.let(main::removeCallbacks)
             heroTask = null
             renderHero(item)
-            if (slideAnim != null || waitingForRail) { browseInfo.animate().cancel(); browseInfo.alpha = 0f }
+            if (slideAnim != null) { browseInfo.animate().cancel(); browseInfo.alpha = 0f }
             else if (changed && mode == Mode.BROWSE) {
                 browseInfo.animate().cancel()
                 browseInfo.alpha = minOf(browseInfo.alpha, 0.4f)
@@ -2261,30 +2267,35 @@ class MainActivity : Screen() {
             if (railMoving()) return true
             browseInfo.viewTreeObserver.removeOnPreDrawListener(this)
             waitingForRail = false
-            showInfo(INFO_STEP_MS)
+            if (slideAnim == null && mode == Mode.BROWSE && !held && pendingHeroFacts != null) {
+                pendingHeroFacts?.invoke()
+                if (heroFacts.clock.text.isNotEmpty() && animationsOn()) {
+                    for (view in arrayOf(heroFacts.words, heroFacts.clock)) {
+                        view.alpha = 0f
+                        view.animate().alpha(1f).setDuration(INFO_STEP_MS).setInterpolator(EASE_OUT).start()
+                    }
+                }
+            }
             return true
         }
     }
 
     private fun bindFacts(item: Item, facts: List<String>, target: FactsLine, timing: FactsTiming,
                           dropFirst: List<String>) {
+        val horizontal = target === heroFacts && page.isBrowse && slideAnim == null && (waitingForRail || railMoving())
         if (target === heroFacts) {
-            if (page.isBrowse && (slideAnim != null || waitingForRail || railMoving())) {
-                if (slideAnim == null && !waitingForRail) {
+            if (page.isBrowse && (slideAnim != null || horizontal)) {
+                if (horizontal && !waitingForRail) {
                     waitingForRail = true
-                    browseInfo.animate().cancel()
-                    browseInfo.alpha = 0f
                     browseInfo.viewTreeObserver.addOnPreDrawListener(railReveal)
                 }
-                // Only the latest hidden line is needed when showInfo starts the reveal.
                 pendingHeroFacts = { bindFacts(item, facts, target, timing, dropFirst) }
-                return
-            }
-            pendingHeroFacts = null
+                if (!horizontal) return // Vertical slides hide the entire panel.
+            } else pendingHeroFacts = null
         }
         val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item }
         val duration = timing.total - timing.offset
-        val timed = card != null && resumedNow && duration > 0
+        val timed = !horizontal && card != null && resumedNow && duration > 0
         val episodic = hasEpisodes(item.type, metas[item.id]?.videos)
         val width = dp(HERO_W - if (item.activity?.name != null) 24 else 0)
         val binding = FactsBinding(facts, timing, dropFirst, episodic, item.activity != null, width, clockPattern.takeIf { timed })
@@ -4838,10 +4849,10 @@ class MainActivity : Screen() {
     private var slideTarget = -1
 
     /** ChadFlix: the info line fades back in once the rows have stopped. */
-    private fun showInfo(duration: Long = INFO_IN_MS) {
-        if (heroItem != null && mode == Mode.BROWSE && slideAnim == null && !held && !waitingForRail) {
-            pendingHeroFacts?.invoke() // bindFacts clears the pending bind before stamping the focused card.
-            if (!waitingForRail) browseInfo.animate().alpha(1f).setDuration(duration).setInterpolator(EASE_OUT).start()
+    private fun showInfo() {
+        if (heroItem != null && mode == Mode.BROWSE && slideAnim == null && !held) {
+            if (!waitingForRail) pendingHeroFacts?.invoke()
+            browseInfo.animate().alpha(1f).setDuration(INFO_IN_MS).setInterpolator(EASE_OUT).start()
         }
     }
 
