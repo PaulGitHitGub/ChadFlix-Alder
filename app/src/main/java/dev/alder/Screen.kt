@@ -1074,17 +1074,17 @@ abstract class Screen : Activity() {
     }
 
     protected fun choose(title: String, items: List<String>, message: String? = null, checked: Int = -1,
-                         focus: Int = maxOf(checked, 0), widthDp: Int = if (items.size > 8) 300 else 340,
+                         focus: Int = maxOf(checked, 0), widthDp: Int = if (items.size > 8) 256 else 276,
                          // ChadFlix, for a two-level list: [right] gives what Right does on a row (null: nothing), [left]
                          // what Left does, [back] what Back does instead of only closing.
                          right: ((Int) -> (() -> Unit)?)? = null, left: (() -> Unit)? = null, back: (() -> Unit)? = null,
-                         header: Boolean = false, // ChadFlix: the title as a heading (centred, larger), not like a line
                          // ChadFlix: [anchorStartDp] puts the list that far from the left, centred top to bottom unless
                          // [anchorTopDp] hangs it from that height (a drop-down).
                          checkedRows: Set<Int> = emptySet(), anchorStartDp: Int? = null, anchorTopDp: Int? = null,
+                         header: Boolean = anchorStartDp == null && message == null,
                          // ChadFlix: [extra] sits under the title; [stay] keeps the list open on a pick (ticking several),
                          // and [shown] gets the rows to re-tick in place.
-                         extra: View? = null, stay: Boolean = false, maxHeightFraction: Float = 0.72f, shown: (List<TextView>) -> Unit = {},
+                         extra: View? = null, stay: Boolean = false, maxHeightFraction: Float = 0.64f, shown: (List<TextView>) -> Unit = {},
                          pick: (Int) -> Unit) {
         val dialog = object : android.app.Dialog(this) {
             override fun dismiss() { // a pick, Back, or a screen closing it
@@ -1094,19 +1094,22 @@ abstract class Screen : Activity() {
                 if (hadFocus) focusBack()
             }
         }.apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
-        val list = column(Gravity.START).apply { setPadding(dp(12), dp(14), dp(12), dp(14)) }
-        val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, text(title, if (header) BODY + 2f else BODY, bold = true).apply {
+        val list = column(Gravity.START).apply { setPadding(dp(8), dp(10), dp(8), dp(10)) }
+        val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, text(title, if (header) 15f else 14f, bold = true).apply {
+            includeFontPadding = false
             if (header) { gravity = Gravity.CENTER; setTextColor(HomeStyle.WHITE) }
-        }).apply { setPadding(dp(16), 0, dp(16), dp(if (header) 16 else 10)) }
-        message?.let { words.addView(text(it, SMALL, color = TEXT_2).marginTop(6)) }
+        }).apply { setPadding(dp(12), dp(if (header) 2 else 0), dp(12), dp(if (header) 8 else 6)) }
+        message?.let { words.addView(text(it, SMALL, color = TEXT_2).apply { includeFontPadding = false }.marginTop(4)) }
         list.addView(words, LinearLayout.LayoutParams(-1, -2))
         extra?.let { list.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         val rows = items.mapIndexed { i, label ->
-            text(label, BODY).apply {
+            text(label, 13.5f).apply {
+                includeFontPadding = false
+                minHeight = dp(32)
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(16), dp(10), dp(16), dp(10))
+                setPadding(dp(12), dp(6), dp(12), dp(6))
                 if (i == checked || i in checkedRows) tick(true)
-                rowFocus()
+                rowFocus(radiusDp = 6)
                 setOnClickListener { if (!stay) dialog.dismiss(); pick(i) }
                 if (right != null || left != null) setOnKeyListener { _, code, e ->
                     val act = if (e.action != android.view.KeyEvent.ACTION_DOWN) null
@@ -1127,8 +1130,8 @@ abstract class Screen : Activity() {
         }.apply {
             isVerticalScrollBarEnabled = false
             isVerticalFadingEdgeEnabled = true
-            setFadingEdgeLength(dp(44))
-            background = LayerDrawable(arrayOf(rounded(BASE, 16), glassOver(this, 16, shade = FROST_READING)))
+            setFadingEdgeLength(dp(32))
+            background = LayerDrawable(arrayOf(rounded(BASE, 14), glassOver(this, 14, shade = FROST_READING)))
             addView(list)
         })
         dialog.window?.apply {
@@ -1154,7 +1157,7 @@ abstract class Screen : Activity() {
         val start = compoundDrawablesRelative[0] // a row's own start mark keeps its own gap (All Activity's friend initials)
         if (start == null) compoundDrawablePadding = dp(4)
         setCompoundDrawablesRelative(start, null, if (!on) null else getDrawable(R.drawable.ic_check)?.mutate()?.apply {
-            setTint(TUNGSTEN); setBounds(0, 0, dp(16), dp(16))
+            setTint(TUNGSTEN); setBounds(0, 0, dp(14), dp(14))
         }, null)
     }
 
@@ -1564,7 +1567,7 @@ abstract class Screen : Activity() {
         const val CHOSEN_NAME = 0xB8F3D9B1.toInt()
         const val VALUE_MIN = 40 // the shortest a pill's value is cut to so the bar fits
         const val KEY_MIN = 56 // the shortest a pill's name is cut to, after the values
-        const val PICKER_W = 220 // Sort's list, hanging under it
+        const val PICKER_W = 196 // Sort's list, hanging under it
         const val DROP = 6 // between a pill and its list
         const val BAR_H = 28 // filter pills (Neon A's 54 px, Voice Search's height); All Activity's title
         const val LIST_BAND_H = 26 // 5A's band, and its Sort pill

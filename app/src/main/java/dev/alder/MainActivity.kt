@@ -374,7 +374,7 @@ class MainActivity : Screen() {
             rows[clear].visibility = shown
             clearEdge?.visibility = shown
         }
-        choose("${getString(R.string.lbx_friends_activity)} · ${getString(R.string.showing)}", names, header = true, stay = true, maxHeightFraction = 0.85f,
+        choose("${getString(R.string.lbx_friends_activity)} · ${getString(R.string.showing)}", names, stay = true, maxHeightFraction = 0.85f,
             checkedRows = names.indices.filter(::picked).toSet(), focus = if (focus >= 0) focus else names.indices.firstOrNull(::picked) ?: 1,
             right = { i -> if (i == 0) ({ activityFriendsMenu() }) else null },
             shown = { r ->
@@ -416,7 +416,7 @@ class MainActivity : Screen() {
         val items = listOf("${getString(R.string.filter_all)} ${getString(R.string.showing_default)}") + names
         fun picked(r: Int) = if (r == 0) pickedFriends.isEmpty() else names[r - 1] in pickedFriends
         var rows = emptyList<TextView>()
-        choose("${getString(R.string.lbx_friends_activity)} · ${getString(R.string.lbx_friends)}", items, header = true, stay = true,
+        choose("${getString(R.string.lbx_friends_activity)} · ${getString(R.string.lbx_friends)}", items, stay = true,
             checkedRows = items.indices.filter(::picked).toSet(), focus = items.indices.firstOrNull { it > 0 && picked(it) } ?: 0,
             left = { activityMenu(0) }, back = { activityMenu(0) },
             shown = { r ->
@@ -3751,7 +3751,7 @@ class MainActivity : Screen() {
             val choices = if (line == 0) listOf(getString(R.string.filter_all)) + genres else years.map { it.first }
             val checked = if (line == 0) genres.indexOf(filter.genre) + 1 else yearIndex
             val name = getString(if (line == 0) R.string.discover_genre else R.string.discover_year)
-            choose("$title · $name", choices, header = true, checked = checked,
+            choose("$title · $name", choices, checked = checked,
                 focus = choices.indexOf(focusedLabel).takeIf { it >= 0 } ?: checked,
                 left = { savedShowingMenu(type, line) }, back = { savedShowingMenu(type, line) }) { i ->
                 val value = if (line == 0) filter.copy(genre = genres.getOrNull(i - 1))
@@ -3776,7 +3776,7 @@ class MainActivity : Screen() {
             ListSort.entries.map { getString(it.label) + if (it == ListSort.RECENT) " " + getString(R.string.showing_default) else "" }
         val checked = 2 + filter.sort.ordinal
         choose("$title · ${getString(R.string.showing)}", names, checked = checked, focus = if (focus < 0) checked else focus,
-            header = true, right = { i -> if (i < 2) ({ subMenu(i) }) else null }) { i ->
+            right = { i -> if (i < 2) ({ subMenu(i) }) else null }) { i ->
             if (i < 2) subMenu(i) else apply(filter.copy(sort = ListSort.entries[i - 2]), i)
         }
     }
@@ -3960,7 +3960,7 @@ class MainActivity : Screen() {
         val genreName = genres.firstOrNull { it.first == genre }?.second ?: genres[0].second
         val lists = HomeStyle.listsFor(movie, "a")
         val current = HomeStyle.showing(this, page.label, "a")
-        fun genreMenu() = choose("${HomeStyle.ANIME} · ${getString(R.string.discover_genre)}", genres.map { it.second }, header = true,
+        fun genreMenu() = choose("${HomeStyle.ANIME} · ${getString(R.string.discover_genre)}", genres.map { it.second },
             checked = genres.indexOfFirst { it.first == genre }.coerceAtLeast(0),
             left = { animeMenu(row, 0) }, back = { animeMenu(row, 0) }) { g ->
             // A genre applies at once with the row's sort (an empty answer puts the old one back); the menu stays, on its line.
@@ -3976,7 +3976,7 @@ class MainActivity : Screen() {
         val checked = 1 + lists.indexOfFirst { it.first == current }.coerceAtLeast(0)
         val at = if (focus >= 0) focus else if (focus == GENRE_LINE) 0 else checked
         showingFor = changing
-        choose("${HomeStyle.ANIME} · ${getString(R.string.showing)}", names, checked = checked, focus = at, header = true,
+        choose("${HomeStyle.ANIME} · ${getString(R.string.showing)}", names, checked = checked, focus = at,
             right = { i -> if (i == 0) ({ genreMenu() }) else null }) { i ->
             if (i == 0) return@choose genreMenu() // the Genre line: its own list, then back here on it
             val list = lists[i - 1].first
@@ -4015,7 +4015,7 @@ class MainActivity : Screen() {
         val genreName = genres.firstOrNull { it.first == genre }?.second ?: genres[0].second
         val genreLine = service?.let { listOf("${getString(R.string.discover_genre)}   $genreName  ›") }.orEmpty()
         val head = switch + genreLine
-        fun genreMenu() = choose("${row.title} · ${getString(R.string.discover_genre)}", genres.map { it.second }, header = true,
+        fun genreMenu() = choose("${row.title} · ${getString(R.string.discover_genre)}", genres.map { it.second },
             checked = genres.indexOfFirst { it.first == genre }.coerceAtLeast(0),
             left = { showingMenu(row, switch.size) }, back = { showingMenu(row, switch.size) }) { g ->
             if (service != null && genres[g].first != genreNow) { // applies at once; an empty answer puts the old one back
@@ -4029,7 +4029,7 @@ class MainActivity : Screen() {
         val checked = head.size + lists.indexOfFirst { it.first == current }.coerceAtLeast(0)
         val at = if (focus >= 0) focus else if (focus == GENRE_LINE) switch.size else checked
         showingFor = changing
-        choose("${HomeStyle.rowName(this, row.title)} · ${getString(R.string.showing)}", names, checked = checked, focus = at, header = true,
+        choose("${HomeStyle.rowName(this, row.title)} · ${getString(R.string.showing)}", names, checked = checked, focus = at,
             right = { i -> if (service != null && i == switch.size) ({ genreMenu() }) else null }) { picked ->
             val shown = showingChanged[changing]?.second ?: HomeStyle.choiceOf(this, page.label, key, movie)
             if (platform != null && picked == 0) {
