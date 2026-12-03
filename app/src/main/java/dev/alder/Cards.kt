@@ -141,7 +141,7 @@ internal class MediaCardView(
     }
     private val logoView by logoMade
 
-    private var leftLabel: String? = null // ChadFlix: Continue Watching's time left ("1h 56m Left"), on the card's foot
+    private var leftLabel: String? = null // ChadFlix: Continue Watching's time left ("1h 56m Left")
     private var leftMs = 0L // and in ms, for the widened card's "Ends at"
 
     /** ChadFlix: a line of the time left on art (its soft shadow), its baseline 14 dp up: on the logo's line, 4 dp over the bar. */
@@ -151,8 +151,27 @@ internal class MediaCardView(
     private fun footSpot(w: Int, last: TextView) = LayoutParams(w, -2, Gravity.BOTTOM or Gravity.START).apply {
         setMargins(screen.dp(8), 0, 0, screen.dp(14) - last.paint.fontMetricsInt.descent)
     }
-    // ChadFlix: the poster's "1h 56m Left", Inter SemiBold 12, left on the bar.
-    private val leftMade = lazy { footText(12f, true, Screen.TEXT).also { face.addView(it, footSpot(widthPx - screen.dp(16), it)) } }
+    private val leftMade = lazy {
+        // This card's tab follows the locale even though the surrounding row uses LTR layout.
+        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val edge = screen.dp(1)
+        val radius = screen.dp(8).toFloat()
+        val tab = GradientDrawable().apply {
+            setColor(0xC70E0C0A.toInt()) // BASE at 78%
+            setStroke(edge, Screen.GLASS_EDGE)
+            cornerRadii = if (rtl) floatArrayOf(0f, 0f, 0f, 0f, radius, radius, 0f, 0f)
+                else floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, radius, radius)
+        }
+        footText(12f, true, Screen.TEXT).apply {
+            setShadowLayer(0f, 0f, 0f, 0)
+            gravity = Gravity.CENTER
+            // Extend the two outer strokes beyond the card's clip.
+            background = android.graphics.drawable.InsetDrawable(tab, if (rtl) -edge else 0,
+                -edge, if (rtl) 0 else -edge, 0)
+            setPadding(screen.dp(if (rtl) 8 else 10), 0, screen.dp(if (rtl) 10 else 8), 0)
+            maxWidth = screen.dp(120)
+        }.also { face.addView(it, LayoutParams(-2, screen.dp(24), Gravity.TOP or (if (rtl) Gravity.LEFT else Gravity.RIGHT))) }
+    }
     private val leftView by leftMade
     // ChadFlix: the widened card's "1h 56m Left" (SemiBold 14) over "Ends at 10:36 PM" (Medium 12, TEXT_2), right on the
     // bar and clear of the logo. As wide as the widened card, so the widening never re-measures it.
@@ -168,16 +187,6 @@ internal class MediaCardView(
         }.also { face.addView(it, footSpot(wideW - screen.dp(16), ends)) }
     }
     private val wideTime by wideMade
-    // ChadFlix: a dark foot under the poster's time left, only where the art is light (Images.footLight): BASE from 65% at
-    // the edge through 50% halfway up to clear, 40 dp tall. (The widened card has its title shade there already.) One static
-    // drawable, as wide as the widened card: a GradientDrawable makes a new shader each time its size changes.
-    private val footMade = lazy {
-        object : View(screen) { override fun hasOverlappingRendering() = false }.apply {
-            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xA60E0C0A.toInt(), 0x800E0C0A.toInt(), 0x000E0C0A))
-            visibility = View.GONE
-        }.also { face.addView(it, face.indexOfChild(image) + 1, LayoutParams(if (wideW > 0) wideW else -1, screen.dp(40), Gravity.BOTTOM or Gravity.START)) }
-    }
-    private val footShade by footMade
     private val endsTick = Runnable { stampEnds() }
 
     val resizing get() = widthAnim?.isRunning == true
@@ -304,13 +313,12 @@ internal class MediaCardView(
         }
     }
 
-    /** ChadFlix: Continue Watching's time left ([label], from the strings) and its length in ms, on the card's foot. */
+    /** ChadFlix: Continue Watching's time left ([label], from the strings) and its length in ms. */
     fun setTimeLeft(label: String?, ms: Long) {
         // English in Title Case ("1h 56m Left", "40 Min Left"); other languages keep their own case.
         leftLabel = label?.let { if (java.util.Locale.getDefault().language == "en") HomeStyle.titleCase(it) else it }
         leftMs = ms
         if (leftLabel != null) {
-            Images.wantFoot(posterUrl)
             face.clipChildren = false // the words' shadow spreads past their tight box (the face's rounded outline still clips)
             // A name standing in for the poster clears the label (cap tops about 23 dp up).
             if (nameMade.isInitialized()) (nameView.layoutParams as MarginLayoutParams).let { if (it.bottomMargin < screen.dp(30)) { it.bottomMargin = screen.dp(30); nameView.layoutParams = it } }
@@ -318,10 +326,9 @@ internal class MediaCardView(
         if (leftLabel != null || leftMade.isInitialized()) leftView.text = leftLabel
         if (wideMade.isInitialized()) (wideTime.getChildAt(0) as TextView).text = leftLabel
         placeTime()
-        if (image.drawable != null) showFoot()
     }
 
-    /** ChadFlix: the time left on the poster's foot, or widened, over "Ends at" at the right. Set as the card widens or
+    /** ChadFlix: the time left in the poster tab, or widened, over "Ends at" at the right. Set as the card widens or
      *  narrows, never during the widening. */
     private fun placeTime() {
         val wideNow = expanded && leftLabel != null
@@ -352,26 +359,6 @@ internal class MediaCardView(
     override fun onDetachedFromWindow() {
         removeCallbacks(endsTick)
         super.onDetachedFromWindow()
-    }
-
-    /**
-     * ChadFlix: the dark foot under the poster's time left when the poster is light there, measured once per picture as
-     * it decoded. A poster that came from memory before it was asked about is measured now, and its foot fades in once.
-     * Never on the widened card or under a name: their title shade already darkens the foot.
-     */
-    private fun showFoot(fade: Boolean = false) {
-        val url = image.tag as? String
-        val light = leftLabel != null && url != null && !shownWide && !(titleShadeMade.isInitialized() && titleShade.visibility == View.VISIBLE) &&
-            (Images.footLight(url) ?: run {
-                if (!fade) Images.measureFoot(url, posterWidth) { if (image.tag == url) showFoot(fade = true) }
-                false
-            })
-        if (!light) { if (footMade.isInitialized()) footShade.visibility = View.GONE; return }
-        footShade.animate().cancel()
-        val was = footShade.visibility == View.VISIBLE
-        footShade.visibility = View.VISIBLE
-        if (fade && !was) { footShade.alpha = 0f; footShade.animate().alpha(1f).setDuration(Screen.QUICK_MS).start() }
-        else footShade.alpha = 1f
     }
 
     /**
@@ -552,7 +539,6 @@ internal class MediaCardView(
         Images.load(url, image, widthPx, orElse = posterFallback, failed = { shownUrl = null }) {
             if (nameMade.isInitialized()) nameView.visibility = View.INVISIBLE
             if (titleShadeMade.isInitialized()) titleShade.visibility = View.GONE
-            showFoot()
             image.alpha = 1f
             face.alpha = 1f
         }
@@ -627,7 +613,6 @@ internal class MediaCardView(
             if (showTitle) titleShade.visibility = View.VISIBLE
             else if (titleShadeMade.isInitialized()) titleShade.visibility = View.GONE
             if (showTitle || nameMade.isInitialized()) nameView.visibility = if (showTitle) View.VISIBLE else View.INVISIBLE
-            showFoot()
             if (expanded) logoUrl?.let { logo ->
                 Images.load(logo, logoView, wideW / 2, look = Images.cardLogo) {
                     val b = (logoView.drawable as? BitmapDrawable)?.bitmap
