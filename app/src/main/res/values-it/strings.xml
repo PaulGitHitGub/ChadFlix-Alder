@@ -127,8 +127,8 @@
     <string name="list_sort_recent">Aggiunti di recente</string>
     <string name="list_sort_name">A–Z</string>
     <string name="list_sort_unwatched">Prima i non visti</string>
-    <string name="saved_movies">Film preferiti</string>
-    <string name="saved_shows">Serie preferite</string>
+    <string name="saved_movies">Film che mi piacciono</string>
+    <string name="saved_shows">Serie che mi piacciono</string>
     <string name="watchlists">Liste da guardare</string>
     <string name="new_watchlist">Nuova lista</string>
     <string name="save_to_watchlist">Salva in una lista</string>
@@ -143,7 +143,6 @@
         <item quantity="one">%1$d titolo</item>
         <item quantity="other">%1$d titoli</item>
     </plurals>
-    <string name="action_remove_from_list">Rimuovi da My Alder</string>
     <string name="action_mark_watched">Segna come visto</string>
     <string name="list_update_failed">Impossibile aggiornare My Alder</string>
     <string name="check_connection">Controlla la connessione e riprova.</string>
@@ -151,10 +150,10 @@
     <string name="action_remove_from_continue">Rimuovi da Continua a guardare</string>
     <string name="remove_failed">Impossibile rimuoverlo</string>
     <string name="add_to_a_watchlist">Aggiungi a una lista da guardare</string>
-    <string name="add_liked_movies">Aggiungi ai film preferiti</string>
-    <string name="add_liked_shows">Aggiungi alle serie preferite</string>
-    <string name="remove_liked_movies">Rimuovi dai film preferiti</string>
-    <string name="remove_liked_shows">Rimuovi dalle serie preferite</string>
+    <string name="add_liked_movies">Aggiungi ai film che mi piacciono</string>
+    <string name="add_liked_shows">Aggiungi alle serie che mi piacciono</string>
+    <string name="remove_liked_movies">Rimuovi dai film che mi piacciono</string>
+    <string name="remove_liked_shows">Rimuovi dalle serie che mi piacciono</string>
     <string name="action_hide_row">Nascondi la riga «%1$s»</string>
 
     <!-- Title page -->

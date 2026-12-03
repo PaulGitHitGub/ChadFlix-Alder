@@ -139,8 +139,8 @@
     <string name="list_sort_recent">المضافة مؤخرًا</string>
     <string name="list_sort_name">أبجديًا</string>
     <string name="list_sort_unwatched">غير المشاهَد أولًا</string>
-    <string name="saved_movies">الأفلام المفضلة</string>
-    <string name="saved_shows">المسلسلات المفضلة</string>
+    <string name="saved_movies">أفلام أعجبتني</string>
+    <string name="saved_shows">مسلسلات أعجبتني</string>
     <string name="watchlists">قوائم المشاهدة</string>
     <string name="new_watchlist">قائمة مشاهدة جديدة</string>
     <string name="save_to_watchlist">حفظ في قائمة مشاهدة</string>
@@ -163,7 +163,6 @@
         <item quantity="many">%1$d عنوانًا</item>
         <item quantity="other">%1$d عنوان</item>
     </plurals>
-    <string name="action_remove_from_list">إزالة من My Alder</string>
     <string name="action_mark_watched">وضع علامة تمت المشاهدة</string>
     <string name="list_update_failed">تعذّر تحديث My Alder</string>
     <string name="check_connection">تحقّق من الاتصال وحاول مرة أخرى.</string>
@@ -171,10 +170,10 @@
     <string name="action_remove_from_continue">إزالة من متابعة المشاهدة</string>
     <string name="remove_failed">تعذّرت الإزالة</string>
     <string name="add_to_a_watchlist">إضافة إلى قائمة مشاهدة</string>
-    <string name="add_liked_movies">إضافة إلى الأفلام المفضلة</string>
-    <string name="add_liked_shows">إضافة إلى المسلسلات المفضلة</string>
-    <string name="remove_liked_movies">إزالة من الأفلام المفضلة</string>
-    <string name="remove_liked_shows">إزالة من المسلسلات المفضلة</string>
+    <string name="add_liked_movies">إضافة إلى «أفلام أعجبتني»</string>
+    <string name="add_liked_shows">إضافة إلى «مسلسلات أعجبتني»</string>
+    <string name="remove_liked_movies">إزالة من «أفلام أعجبتني»</string>
+    <string name="remove_liked_shows">إزالة من «مسلسلات أعجبتني»</string>
     <string name="action_hide_row">إخفاء صف «%1$s»</string>
 
     <!-- Title page -->

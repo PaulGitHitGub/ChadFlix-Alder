@@ -127,8 +127,8 @@
     <string name="list_sort_recent">Ajoutés récemment</string>
     <string name="list_sort_name">A–Z</string>
     <string name="list_sort_unwatched">Non vus d’abord</string>
-    <string name="saved_movies">Films favoris</string>
-    <string name="saved_shows">Séries favorites</string>
+    <string name="saved_movies">Films que j’aime</string>
+    <string name="saved_shows">Séries que j’aime</string>
     <string name="watchlists">Listes à regarder</string>
     <string name="new_watchlist">Nouvelle liste</string>
     <string name="save_to_watchlist">Enregistrer dans une liste</string>
@@ -143,7 +143,6 @@
         <item quantity="one">%1$d titre</item>
         <item quantity="other">%1$d titres</item>
     </plurals>
-    <string name="action_remove_from_list">Retirer de My Alder</string>
     <string name="action_mark_watched">Marquer comme vu</string>
     <string name="list_update_failed">Impossible de mettre à jour My Alder</string>
     <string name="check_connection">Vérifiez la connexion et réessayez.</string>
@@ -151,10 +150,10 @@
     <string name="action_remove_from_continue">Retirer de Reprendre</string>
     <string name="remove_failed">Impossible de le retirer</string>
     <string name="add_to_a_watchlist">Ajouter à une liste à regarder</string>
-    <string name="add_liked_movies">Ajouter aux films favoris</string>
-    <string name="add_liked_shows">Ajouter aux séries favorites</string>
-    <string name="remove_liked_movies">Retirer des films favoris</string>
-    <string name="remove_liked_shows">Retirer des séries favorites</string>
+    <string name="add_liked_movies">Ajouter aux films que j’aime</string>
+    <string name="add_liked_shows">Ajouter aux séries que j’aime</string>
+    <string name="remove_liked_movies">Retirer des films que j’aime</string>
+    <string name="remove_liked_shows">Retirer des séries que j’aime</string>
     <string name="action_hide_row">Masquer la rangée « %1$s »</string>
 
     <!-- Title page -->

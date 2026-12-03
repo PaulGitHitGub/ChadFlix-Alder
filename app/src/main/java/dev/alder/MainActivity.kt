@@ -18,6 +18,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -984,6 +985,13 @@ class MainActivity : Screen() {
     // the library's rows are redrawn, so the remote stays where it was on the rest of the page.
     override fun onRestart() {
         super.onRestart()
+        if (refreshLibrary == null && (page == Page.SERVICES || page == Page.LETTERBOXD)) {
+            val g = generation
+            val key = profile.authKey
+            background({ Stremio.library(key) }) { result ->
+                if (g == generation) result.onSuccess { library = it }
+            }
+        }
         if (activityCatalog != null) {
             touched = false
             refreshActivity?.invoke()
@@ -3676,7 +3684,7 @@ class MainActivity : Screen() {
             return
         }
         val original = library.firstOrNull { it.optString("_id") == item.id } ?: return
-        val removeLabel = getString(R.string.action_remove_from_list)
+        val removeLabel = getString(if (item.type == "movie") R.string.remove_liked_movies else R.string.remove_liked_shows)
         val options = (if (item.finished) emptyList() else listOf(getString(R.string.action_mark_watched))) + removeLabel
         fun save(remove: Boolean, previous: Failure? = null) {
             val key = profile.authKey
@@ -4211,8 +4219,22 @@ class MainActivity : Screen() {
             }
             if (compact && HomeStyle.isTile(item.id)) setOnLongClickListener { showingMenu(this@Row); true }
             else if (page == Page.LIBRARY) setOnLongClickListener { listMenu(item); true }
-            else if (continueRow) setOnLongClickListener { continueMenu(item); true }
-            else setOnLongClickListener { rowMenu(this@Row, item); true }
+            else if (continueRow) {
+                setOnLongClickListener {
+                    isPressed = false
+                    continueMenu(item)
+                    true
+                }
+                // Android may deliver key-up before the queued long-click callback on a busy UI thread.
+                // Use the remote's event times before letting View turn that release into a playback click.
+                setOnKeyListener { _, code, event ->
+                    if (isPressed && !event.isCanceled && heldCardConfirm(code, event.action,
+                            event.eventTime - event.downTime, ViewConfiguration.getLongPressTimeout())) {
+                        cancelLongPress()
+                        performLongClick()
+                    } else false
+                }
+            } else setOnLongClickListener { rowMenu(this@Row, item); true }
         }
 
         fun setHeading(value: CharSequence) { heading.text = value }

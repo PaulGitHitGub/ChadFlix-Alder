@@ -21,6 +21,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
 
+internal fun heldCardConfirm(code: Int, action: Int, heldMs: Long, timeoutMs: Int): Boolean {
+    val confirm = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER ||
+        code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == KeyEvent.KEYCODE_BUTTON_A
+    return confirm && action == KeyEvent.ACTION_UP && heldMs >= timeoutMs
+}
+
 internal fun pickCardImageUrl(
     live: Boolean,
     wide: Boolean,

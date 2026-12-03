@@ -126,8 +126,8 @@
     <string name="list_sort_recent">Zuletzt hinzugefügt</string>
     <string name="list_sort_name">A–Z</string>
     <string name="list_sort_unwatched">Ungesehene zuerst</string>
-    <string name="saved_movies">Lieblingsfilme</string>
-    <string name="saved_shows">Lieblingsserien</string>
+    <string name="saved_movies">Filme, die mir gefallen</string>
+    <string name="saved_shows">Serien, die mir gefallen</string>
     <string name="watchlists">Merklisten</string>
     <string name="new_watchlist">Neue Merkliste</string>
     <string name="save_to_watchlist">In Merkliste speichern</string>
@@ -142,7 +142,6 @@
         <item quantity="one">%1$d Titel</item>
         <item quantity="other">%1$d Titel</item>
     </plurals>
-    <string name="action_remove_from_list">Aus My Alder entfernen</string>
     <string name="action_mark_watched">Als gesehen markieren</string>
     <string name="list_update_failed">My Alder konnte nicht aktualisiert werden</string>
     <string name="check_connection">Prüfe die Verbindung und versuche es erneut.</string>
@@ -150,10 +149,10 @@
     <string name="action_remove_from_continue">Aus Weiterschauen entfernen</string>
     <string name="remove_failed">Konnte nicht entfernt werden</string>
     <string name="add_to_a_watchlist">Zu einer Merkliste hinzufügen</string>
-    <string name="add_liked_movies">Zu Lieblingsfilmen hinzufügen</string>
-    <string name="add_liked_shows">Zu Lieblingsserien hinzufügen</string>
-    <string name="remove_liked_movies">Aus Lieblingsfilmen entfernen</string>
-    <string name="remove_liked_shows">Aus Lieblingsserien entfernen</string>
+    <string name="add_liked_movies">Zu Filmen hinzufügen, die mir gefallen</string>
+    <string name="add_liked_shows">Zu Serien hinzufügen, die mir gefallen</string>
+    <string name="remove_liked_movies">Aus Filmen entfernen, die mir gefallen</string>
+    <string name="remove_liked_shows">Aus Serien entfernen, die mir gefallen</string>
     <string name="action_hide_row">Reihe „%1$s“ ausblenden</string>
 
     <!-- Title page -->

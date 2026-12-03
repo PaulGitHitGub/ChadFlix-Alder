@@ -145,7 +145,6 @@
         <item quantity="one">%1$d title</item>
         <item quantity="other">%1$d titles</item>
     </plurals>
-    <string name="action_remove_from_list">Remove from My Lists</string>
     <string name="action_mark_watched">Mark as watched</string>
     <string name="list_update_failed">Couldn\'t update My Lists</string>
     <string name="check_connection">Check the connection and try again.</string>
