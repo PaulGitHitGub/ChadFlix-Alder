@@ -3,12 +3,7 @@ package dev.alder
 import android.content.Context
 import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
-import android.text.Spannable
-import android.text.TextPaint
 import android.text.TextUtils
-import android.text.style.MetricAffectingSpan
-import android.text.SpannableStringBuilder
-import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
@@ -184,32 +179,6 @@ internal object HomeStyle {
         return FactsTiming(total, offset)
     }
 
-    private fun SpannableStringBuilder.mark(span: Any, start: Int, end: Int) =
-        setSpan(span, start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-
-    /** Separators on title facts have the same weight and colour before and after runtime arrives. */
-    fun styledFacts(screen: Screen, parts: List<CharSequence>) = SpannableStringBuilder().apply {
-        for (part in parts) {
-            if (part.isBlank()) continue
-            if (isNotEmpty()) {
-                append(SEP)
-                if (android.os.Build.VERSION.SDK_INT >= 28)
-                    mark(android.text.style.TypefaceSpan(screen.mediumFace), length - SEP.length, length)
-                mark(ForegroundColorSpan(Screen.TEXT_3), length - SEP.length, length)
-            }
-            append(part)
-        }
-    }
-
-    // Covers and Discover share the hero TextView but retain their original proportional digits.
-    private object DefaultDigits : MetricAffectingSpan() {
-        override fun updateMeasureState(paint: TextPaint) { paint.fontFeatureSettings = null }
-        override fun updateDrawState(paint: TextPaint) { paint.fontFeatureSettings = null }
-    }
-
-    fun defaultDigits(text: String) = SpannableStringBuilder(text).apply {
-        if (isNotEmpty()) mark(DefaultDigits, 0, length)
-    }
 
     /** Fit each measured field once. Certification/year (or the activity date) give way first. */
     internal fun fitStaticFacts(facts: List<String>, dropFirst: List<String>, friend: Boolean,
@@ -226,91 +195,57 @@ internal object HomeStyle {
         return parts
     }
 
-    private fun clockLine(screen: Screen, fields: List<String>, label: String, start: Int, timeLength: Int): SpannableStringBuilder {
-        val line = styledFacts(screen, fields + label)
-        val base = line.length - label.length
-        val from = base + start
-        val to = from + timeLength
-        line.mark(ForegroundColorSpan(Screen.TUNGSTEN and 0xCCFFFFFF.toInt()), base, line.length)
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
-            if (from > base) line.mark(android.text.style.TypefaceSpan(screen.mediumFace), base, from)
-            if (to < line.length) line.mark(android.text.style.TypefaceSpan(screen.mediumFace), to, line.length)
-        }
-        line.mark(ForegroundColorSpan(Screen.TUNGSTEN), from, to)
-        line.mark(android.text.style.RelativeSizeSpan(12.5f / 12f), from, to)
-        return line
-    }
-
-    // TextView observes this mutable buffer so a minute tick can replace just the clock digits.
-    object FactsTextFactory : Spannable.Factory() {
-        override fun newSpannable(source: CharSequence): Spannable = SpannableStringBuilder(source)
-    }
-
-    class FactsPaint(screen: Screen, val base: TextPaint) {
-        val medium = TextPaint(base).apply { if (android.os.Build.VERSION.SDK_INT >= 28) typeface = screen.mediumFace }
-        val digits = TextPaint(base).apply { textSize *= 12.5f / 12f }
-        val separator = medium.measureText(SEP)
-    }
-
-    fun factsClock(screen: Screen, target: TextView, metrics: FactsPaint, facts: List<String>, dropFirst: List<String>,
+    fun factsClock(screen: Screen, prefix: TextView, clock: TextView, facts: List<String>, dropFirst: List<String>,
                    friend: Boolean, runtime: String?, left: String?, duration: Long, width: Int, pattern: String): (Long) -> Long {
-        val paint = metrics.base
-        val separator = metrics.separator
+        val paint = prefix.paint
+        val separator = paint.measureText(SEP)
         val widths = HashMap<String, Float>()
         fun measure(s: String) = widths.getOrPut(s) { paint.measureText(s) }
-
         var minute = Long.MIN_VALUE
-        var previousTime = ""
-        var previousWidth = -1f
-        var timeStart = 0
-        var previousFields: List<String>? = null
+        var lastWidth = -1f
+        var divider = ""
         return { now ->
             val end = now + duration
             if (end / 60_000 != minute) {
                 minute = end / 60_000
                 val time = android.text.format.DateFormat.format(pattern, end).toString()
-                val timeWidth = metrics.digits.measureText(time)
-                if (timeWidth != previousWidth) {
-                    // First bind, or a width-changing hour/AM-PM boundary. Fit using cached field advances.
-                    val label = screen.getString(R.string.details_ends_at, time)
-                    val start = label.indexOf(time)
-                    val after = start + time.length
-                    val tailWidth = metrics.medium.measureText(label, 0, start) + timeWidth + metrics.medium.measureText(label, after, label.length) +
-                        (left?.let { measure(it) + separator } ?: 0f)
-                    var length = runtime
+                val label = screen.getString(R.string.details_ends_at, time)
+                val tail = if (left == null) label else left + SEP + label
+                val tailWidth = clock.paint.measureText(tail)
+                if (tailWidth != lastWidth) {
+                    lastWidth = tailWidth
                     fun advance(part: String) = measure(part) + separator
-                    val available = width - tailWidth
+                    val available = width - tailWidth - (clock.paint.measureText(SEP) - separator)
+                    var length = runtime
                     val lengthWidth = length?.let(::advance) ?: 0f
                     val parts = fitStaticFacts(facts, dropFirst, friend, available - lengthWidth, ::advance)
                     var used = 0f
                     for (part in parts) used += advance(part)
                     if (used + lengthWidth > available) length = null
                     if (friend && parts.isNotEmpty() && used > available) {
-                        var room = width - tailWidth - parts.size * separator
+                        var room = available - parts.size * separator
                         val shortestFirst = parts.indices.sortedBy { measure(parts[it]) }
                         shortestFirst.forEachIndexed { at, index ->
                             val part = parts[index]
-                            val prefix = part.substring(0, part.offsetByCodePoints(0, 1))
-                            val share = (room / (parts.size - at)).coerceAtLeast(measure(prefix + "…"))
+                            val first = part.substring(0, part.offsetByCodePoints(0, 1))
+                            val share = (room / (parts.size - at)).coerceAtLeast(measure(first + "…"))
                             parts[index] = TextUtils.ellipsize(part, paint, share, TextUtils.TruncateAt.END).toString()
                             room -= measure(parts[index])
                         }
                     }
-                    val fields = parts + listOfNotNull(length, left)
-                    if (fields != previousFields) {
-                        val line = clockLine(screen, fields, label, start, time.length)
-                        timeStart = line.length - label.length + start
-                        if (target.text !is SpannableStringBuilder || !TextUtils.equals(target.text, line))
-                            target.setText(line, TextView.BufferType.SPANNABLE)
-                        previousFields = fields
-                        previousTime = time
-                    }
-                    previousWidth = timeWidth
+                    val head = (parts + listOfNotNull(length)).joinToString(SEP)
+                    divider = if (head.isEmpty()) "" else SEP
+                    if (!TextUtils.equals(prefix.text, head)) prefix.text = head
+                    // Only the minimum ellipsized friend fields can exceed the fitted width.
+                    if (friend && used > available) {
+                        val space = (width - tailWidth - clock.paint.measureText(divider)).toInt().coerceIn(0, width)
+                        val rtl = prefix.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                        prefix.clipBounds = android.graphics.Rect(if (rtl) width - space else 0, 0,
+                            if (rtl) width else space, prefix.layoutParams.height)
+                    } else if (prefix.clipBounds != null) prefix.clipBounds = null
                 }
-                if (time != previousTime) {
-                    (target.text as SpannableStringBuilder).replace(timeStart, timeStart + previousTime.length, time)
-                }
-                previousTime = time
+                val text = divider + tail
+                if (!TextUtils.equals(clock.text, text)) clock.text = text
             }
             end
         }
@@ -380,14 +315,17 @@ internal object HomeStyle {
 
     fun genres(movie: Boolean) = if (movie) movieGenres else showGenres
 
-    private val genreIds = (movieGenres + showGenres).associate { (id, name) -> genreLabel(name).lowercase() to id }
-    private val movieHalves = mapOf(10759 to setOf(28, 12), 10765 to setOf(878, 14), 10768 to setOf(10752))
+    private val pairedGenres = mapOf(
+        "action & adventure" to setOf("action", "adventure"),
+        "sci-fi & fantasy" to setOf("sci-fi", "fantasy"),
+        "war & politics" to setOf("war", "politics"),
+    )
 
-    fun rowGenres(movie: Boolean, source: String): List<String> {
+    fun rowGenres(movie: Boolean, source: String): Set<String> {
         val key = slotSource(source).removePrefix(TMDB)
         val baseId = if (key == "a") 16 else key.toIntOrNull()
         val filterId = source.substringAfterLast('~', "").toIntOrNull()
-        return genres(movie).filter { it.first == baseId || it.first == filterId }.map { it.second }
+        return rowGenreNames(genres(movie).filter { it.first == baseId || it.first == filterId }.map { it.second })
     }
 
     private fun factsGenreName(name: String) = when (val label = genreLabel(name).lowercase()) {
@@ -396,17 +334,18 @@ internal object HomeStyle {
         else -> label
     }
 
-    fun visibleGenre(rows: List<String>, genre: String?): String? {
-        if (rows.isEmpty() || genre == null) return genre
-        val cardName = factsGenreName(genre)
-        fun matchesHalf(pairId: Int?, halfName: String): Boolean =
-            movieHalves[pairId]?.contains(genreIds[halfName]) == true ||
-                (pairId == 10768 && halfName == "politics") // Politics has no standalone TMDb movie id.
-        return genre.takeUnless { rows.any { row ->
-            val rowName = factsGenreName(row)
-            rowName == cardName || matchesHalf(genreIds[rowName], cardName) || matchesHalf(genreIds[cardName], rowName)
-        } }
+    /** Expand only direct equivalents: Action matches its TV pair, but never its sibling Adventure. */
+    fun rowGenreNames(rows: List<String>): Set<String> = buildSet {
+        for (row in rows) {
+            val name = factsGenreName(row)
+            add(name)
+            pairedGenres[name]?.let(::addAll)
+            for ((pair, halves) in pairedGenres) if (name in halves) add(pair)
+        }
     }
+
+    fun visibleGenre(row: Set<String>, genre: String?): String? =
+        genre?.takeUnless { row.isNotEmpty() && factsGenreName(it) in row }
 
     const val A24_COMPANY = 41077
     private const val A24 = "A24"

@@ -200,13 +200,13 @@ class ScreenDesignTest {
             "Sci-Fi & Fantasy" to listOf("Sci-Fi", "Science Fiction", "Fantasy"),
             "War & Politics" to listOf("War", "POLITICS"))
         pairs.forEach { (pair, halves) -> halves.forEach { half ->
-            assertEquals(null, HomeStyle.visibleGenre(listOf(pair), half))
-            assertEquals(null, HomeStyle.visibleGenre(listOf(half), pair))
+            assertEquals(null, HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf(pair)), half))
+            assertEquals(null, HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf(half)), pair))
         } }
-        assertEquals(null, HomeStyle.visibleGenre(listOf("drama"), "Drama"))
-        assertEquals("Adventure", HomeStyle.visibleGenre(listOf("Action"), "Adventure"))
-        assertEquals("War", HomeStyle.visibleGenre(listOf("Action & Adventure"), "War"))
-        assertEquals("Drama", HomeStyle.visibleGenre(emptyList(), "Drama"))
+        assertEquals(null, HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf("drama")), "Drama"))
+        assertEquals("Adventure", HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf("Action")), "Adventure"))
+        assertEquals("War", HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf("Action & Adventure")), "War"))
+        assertEquals("Drama", HomeStyle.visibleGenre(emptySet(), "Drama"))
     }
 
     @Test fun cardFactsUseTheGenresNamedByTheRowAndItsFilter() {

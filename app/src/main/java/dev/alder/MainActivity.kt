@@ -623,7 +623,7 @@ class MainActivity : Screen() {
     private lateinit var heroLogo: ImageView
     private lateinit var heroYear: TextView
     private var friendInitial: TextView? = null
-    private lateinit var heroFacts: TextView
+    private lateinit var heroFacts: FactsLine
     private lateinit var heroRatings: LinearLayout
     private var heroBottom = 0 // px from the screen's foot to the hero block, for a poster row
     private var wideRow = false // the row the remote is in has wide cards (Continue Watching): the hero sits lower
@@ -663,8 +663,19 @@ class MainActivity : Screen() {
         val showRowRating: Boolean = true,
         val letterboxdPoster: Stremboxd.Poster? = null,
         val activity: Stremboxd.Activity? = null,
-        val rowGenres: List<String> = emptyList(),
+        val rowGenres: Set<String> = emptySet(),
     ) {
+        private var firstGenre: String? = null
+        private var visibleGenre: String? = null
+
+        fun updateGenre(genre: String?): String? {
+            if (genre != firstGenre) {
+                firstGenre = genre
+                visibleGenre = HomeStyle.visibleGenre(rowGenres, genre)
+            }
+            return visibleGenre
+        }
+
         var timingMeta: Meta? = null
         var timingEntry: JSONObject? = null
         var timingModified: String? = null
@@ -1171,7 +1182,6 @@ class MainActivity : Screen() {
         return row.cards.getOrNull(row.selected) ?: card
     }
 
-    private val factsPaint by lazy { HomeStyle.FactsPaint(this, heroFacts.paint) }
     private var factsZone = java.util.TimeZone.getDefault()
     private var clockPattern = "h:mm a"
 
@@ -1938,23 +1948,34 @@ class MainActivity : Screen() {
 
     // ---------- browse: the focused title, top left ----------
 
-    /** One fixed-height line below a title rail. */
-    private fun setDefaultFacts(text: String) {
-        if (heroFacts.tag != null || !TextUtils.equals(heroFacts.text, text)) {
-            heroFacts.tag = null
-            heroFacts.text = HomeStyle.defaultDigits(text)
+    /** The two views keep the same bounds as focus moves. The fitted prefix and end-aligned clock share the row. */
+    private inner class FactsLine : FrameLayout(this@MainActivity) {
+        val prefix = part(HomeStyle.INFO, HomeStyle.WHITE, Gravity.START)
+        val clock = part(12.5f, TUNGSTEN, Gravity.END).apply { fontFeatureSettings = "tnum" }
+
+        private fun part(size: Float, color: Int, side: Int) =
+            text("", size, bold = true, color = color).onArt().apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER_VERTICAL or side
+                this@FactsLine.addView(this, FrameLayout.LayoutParams(-1, factsH))
+            }
+
+        fun plain(value: String) {
+            if (prefix.clipBounds != null) prefix.clipBounds = null
+            if (!TextUtils.equals(prefix.text, value)) prefix.text = value
+            if (clock.text.isNotEmpty()) clock.text = ""
         }
     }
 
-    private fun factsView() = text("", HomeStyle.INFO, bold = true, color = HomeStyle.WHITE).onArt().apply {
-        fontFeatureSettings = "tnum"
-        setSpannableFactory(HomeStyle.FactsTextFactory)
-        maxLines = 1; ellipsize = TextUtils.TruncateAt.END; minHeight = factsH; gravity = Gravity.CENTER_VERTICAL
+    private fun setDefaultFacts(text: String) {
+        heroFacts.tag = null
+        heroFacts.plain(text)
     }
 
     private fun factsRowParams(p: Page) = LinearLayout.LayoutParams(
         if (p.isBrowse) LinearLayout.LayoutParams.MATCH_PARENT else LinearLayout.LayoutParams.WRAP_CONTENT,
-        LinearLayout.LayoutParams.WRAP_CONTENT,
+        if (p == Page.LETTERBOXD) maxOf(factsH, dp(18)) else factsH,
     ).apply { topMargin = dp(if (p.isGrid) 12 else 8) }
 
     private fun browseInfo(): View {
@@ -1962,7 +1983,7 @@ class MainActivity : Screen() {
         // adjustViewBounds resets the scale type to FIT_CENTER, so FIT_START comes after it (logo on the margin).
         heroLogo = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_START; maxHeight = dp(55) }
         heroYear = text("", SERIF_TITLE * 0.65f, serif = true, color = TEXT_2).onArt().apply { visibility = View.GONE }
-        heroFacts = factsView()
+        heroFacts = FactsLine()
         // Small tags, as tall as the letters: SMALL's leading and font padding made them blocks twice the mock's.
         heroRatings = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         heroAbout = text("", BODY, color = HomeStyle.PLOT).onArt().apply { setLines(HomeStyle.PLOT_LINES); ellipsize = TextUtils.TruncateAt.END }
@@ -2186,7 +2207,7 @@ class MainActivity : Screen() {
         return HomeStyle.factsTiming(item.type, meta, entry).also { item.timing = it }
     }
 
-    private fun renderFilmFacts(item: Item, meta: Meta?, target: TextView = heroFacts): String? {
+    private fun renderFilmFacts(item: Item, meta: Meta?, target: FactsLine = heroFacts): String? {
         val timing = factsTiming(item, meta)
         val year = meta?.year ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = meta?.genres?.firstOrNull() ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
@@ -2200,7 +2221,7 @@ class MainActivity : Screen() {
         else {
             // For a resumed film, its runtime belongs beside the remaining time at the end of the line.
             val staticLength = length.takeUnless { timing.offset in 1L until timing.total && !hasEpisodes(item.type, meta?.videos) }
-            factsList += listOfNotNull(HomeStyle.visibleGenre(item.rowGenres, genre), year, staticLength, meta?.certification)
+            factsList += listOfNotNull(item.updateGenre(genre), year, staticLength, meta?.certification)
         }
         bindFacts(item, factsList, target, timing, if (code == null) listOfNotNull(meta?.certification, year) else emptyList())
         return episode?.overview?.takeIf { code != null && it.isNotBlank() }
@@ -2211,7 +2232,7 @@ class MainActivity : Screen() {
         var clock: ((Long) -> Long)? = null
     }
 
-    private fun bindFacts(item: Item, facts: List<String>, target: TextView, timing: FactsTiming,
+    private fun bindFacts(item: Item, facts: List<String>, target: FactsLine, timing: FactsTiming,
                           dropFirst: List<String>) {
         val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item }
         val duration = timing.total - timing.offset
@@ -2229,15 +2250,14 @@ class MainActivity : Screen() {
             card?.factsClock = null
             val plainRuntime = if (!episodic && timing.offset in 1L until timing.total) runtime("${timing.total / 60_000} min") else null
             val parts = facts + listOfNotNull(plainRuntime)
-            if (previous?.pattern != null || previous == null || !TextUtils.equals(target.text, parts.joinToString(HomeStyle.SEP)))
-                target.text = HomeStyle.styledFacts(this, parts)
+            target.plain(parts.filter { it.isNotBlank() }.joinToString(HomeStyle.SEP))
             return
         }
         val left = timeLeft(timing.total, timing.offset)?.let {
             if (java.util.Locale.getDefault().language == "en") HomeStyle.titleCase(it) else it
         }
         val length = if (left != null || episodic) runtime("${timing.total / 60_000} min") else null
-        binding.clock = HomeStyle.factsClock(this, target, factsPaint, facts, dropFirst, binding.friend, length, left, duration, width, clockPattern)
+        binding.clock = HomeStyle.factsClock(this, target.prefix, target.clock, facts, dropFirst, binding.friend, length, left, duration, width, clockPattern)
         card?.factsClock = binding.clock
     }
 
@@ -2292,7 +2312,7 @@ class MainActivity : Screen() {
         addRatings(
             heroRatings, ratings,
             tagSp = if (gridPage) 9.5f else SMALL,
-            firstGap = if (gridPage && heroFacts.text.isEmpty()) 0 else 10,
+            firstGap = if (gridPage && heroFacts.prefix.text.isEmpty()) 0 else 10,
         )
     }
 
@@ -2381,6 +2401,7 @@ class MainActivity : Screen() {
         val long = p == Page.MOVIES || p == Page.SHOWS
         val factsWidth = if (p.isBrowse) LinearLayout.LayoutParams.MATCH_PARENT else LinearLayout.LayoutParams.WRAP_CONTENT
         heroFacts.layoutParams.let { if (it.width != factsWidth) { it.width = factsWidth; heroFacts.layoutParams = it } }
+        heroFacts.prefix.layoutParams.let { if (it.width != factsWidth) { it.width = factsWidth; heroFacts.prefix.layoutParams = it } }
         heroAbout.setLines(if (long) HomeStyle.CATALOG_PLOT_LINES else HomeStyle.PLOT_LINES)
         rowBottom = dp(HomeStyle.INFO_ABOVE) + factsH + dp(2) + (if (long) catalogPlotH else plotH) + dp(HomeStyle.INFO_GAP)
         browseRowBlock = rowHeadH + rowBottom
@@ -2779,10 +2800,10 @@ class MainActivity : Screen() {
                 if (p.isCatalog && genres.any { it.equals(title, true) } && title !in genreNames) genreNames += title
                 val rowCatalogs = sources.map { it.first }
                 val rowGenres = when {
-                    letterboxd -> emptyList()
+                    letterboxd -> emptySet()
                     picked?.startsWith(HomeStyle.TMDB) == true -> HomeStyle.rowGenres(movie, picked)
-                    services -> emptyList()
-                    else -> listOf(title)
+                    services -> emptySet()
+                    else -> HomeStyle.rowGenreNames(listOf(title))
                 }
                 fun rowItem(meta: Meta) = metaItem(meta, rowGenres)
                 fun catalogItems(metas: List<Meta>) = (if (letterboxd) metas.filterNot { Stremboxd.expired(it.id) } else metas).map(::rowItem)
@@ -4203,7 +4224,7 @@ class MainActivity : Screen() {
             alpha = quiet
             if (grid) visibility = View.GONE
         }
-        val listFacts = if (compact && !collections) factsView() else null
+        val listFacts = if (compact && !collections) FactsLine() else null
         val view: View = column(Gravity.START, heading, scroller).apply {
             if (wide && !collections) setPadding(0, dp(CARD_H - WIDE_H), 0, 0)
             listFacts?.let { addView(it, LinearLayout.LayoutParams(dp(HERO_W), factsH).apply {
@@ -4319,7 +4340,7 @@ class MainActivity : Screen() {
                     if (homeRow && !held) fetchTitleSoon(item)
                 } else {
                     factsClock = null
-                    listFacts?.let { if (it.text.isNotEmpty()) { it.tag = null; it.text = "" } }
+                    listFacts?.let { it.tag = null; it.plain("") }
                     if (titleWanted === item) fetchTitleSoon(null)
                 }
                 if (!has && pendingUpdate != null) main.post { if (!view.hasFocus()) pendingUpdate?.let { pendingUpdate = null; it() } }
@@ -4578,6 +4599,7 @@ class MainActivity : Screen() {
     }
 
     private fun applyMeta(item: Item, m: Meta) {
+        m.genres.firstOrNull()?.let(item::updateGenre)
         if (item.art == null) item.art = m.background
         if (item.logo == null) item.logo = m.logo
         if (item.about.isEmpty()) item.about = m.description ?: ""
@@ -4607,12 +4629,12 @@ class MainActivity : Screen() {
     )
 
     // A channel's square or wide picture is its logo, and stands in for the title's logo above the cards.
-    private fun metaItem(m: Meta, rowGenres: List<String> = emptyList()) = Item(
+    private fun metaItem(m: Meta, rowGenres: Set<String> = emptySet()) = Item(
         m.id, m.type, m.name, m.letterboxdPoster?.picture ?: m.poster, m.background,
         m.logo ?: Images.logoFor(m.id) ?: m.poster?.takeIf { isLiveType(m.type) && m.posterShape in listOf("square", "landscape") },
         if (m.activity == null) m.description.orEmpty() else "", facts(m),
         null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity, rowGenres = rowGenres,
-    )
+    ).apply { updateGenre(m.genres.firstOrNull()) }
 
     private data class HomeLibrary(
         val list: List<JSONObject>,
