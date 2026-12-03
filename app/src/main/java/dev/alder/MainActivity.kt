@@ -4112,7 +4112,7 @@ class MainActivity : Screen() {
             if (page == Page.LETTERBOXD) {
                 posterFallback = item.letterboxdPoster?.wrapper
                 item.activity?.takeIf { it.name != null }?.let { friend ->
-                    showFriendBadge(letterboxdText.pill(friend), friend.isNew(lastLetterboxdVisit), friend.stars != null)
+                    showFriendBadge(letterboxdText.pill(friend), friend.isNew(lastLetterboxdVisit))
                 }
             }
             logoUrl = item.logo

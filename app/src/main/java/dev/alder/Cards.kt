@@ -196,12 +196,12 @@ internal class MediaCardView(
             if (previewArtAlpha != 1f) updatePreviewTitleAlpha()
         }
 
-    private var friendRating = false
+    private var hasFriendBadge = false
     var previewRatingAlpha = 1f
         set(value) {
             field = value
             ratingBadge?.alpha = value
-            if (friendRating) badgeView?.alpha = value
+            if (hasFriendBadge) badgeView?.alpha = value
             updatePreviewShade()
         }
 
@@ -229,7 +229,7 @@ internal class MediaCardView(
     private val hasProgress = !grid && progress > 0f
 
     private val titleShadeMade = lazy {
-        View(screen).apply {
+        object : View(screen) { override fun hasOverlappingRendering() = false }.apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.BOTTOM_TOP,
                 intArrayOf(0xE6000000.toInt(), 0x66000000, 0x00000000),
@@ -441,7 +441,7 @@ internal class MediaCardView(
     }
 
     private fun renderBadge(label: CharSequence? = cardBadgeLabel(grid, finished, shownNewEpisodes), friend: Boolean = false) {
-        friendRating = false
+        hasFriendBadge = friend
         if (label == null) {
             badgeView?.let { removeView(it); badgeView = null }
             return
@@ -538,11 +538,9 @@ internal class MediaCardView(
         if (reload) load()
     }
 
-    fun showFriendBadge(label: CharSequence, isNew: Boolean, rated: Boolean) {
+    fun showFriendBadge(label: CharSequence, isNew: Boolean) {
         renderBadge(label, friend = true)
-        friendRating = rated
         badgeView?.apply {
-            if (rated) alpha = previewRatingAlpha
             textSize = 11f
             val pill = screen.rounded(HomeStyle.AVATAR, 12)
             background = if (!isNew) pill else android.graphics.drawable.LayerDrawable(arrayOf(pill,
