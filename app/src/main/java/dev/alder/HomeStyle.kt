@@ -453,7 +453,7 @@ internal object HomeStyle {
      */
     fun dressTile(screen: Screen, card: MediaCardView, label: String, list: String, compact: Boolean = false, activityTile: Boolean = false): (Int) -> Unit {
         val pad = px(screen, if (compact) 4f else 12f).toInt()
-        card.contentDescription = "$label $list"
+        card.contentDescription = "$label $list".trim()
         // All Activity's tile (design 1B) is a way in, not a setting: its title and a chevron, then the grey count under it.
         val caption = if (activityTile) screen.text(label, 12f, color = LABEL_GREY).apply { if (label.isEmpty()) visibility = View.GONE }
             else screen.text(label.uppercase(), if (compact) 9f else 10.5f, bold = true, color = LABEL_GREY).apply { letterSpacing = 0.08f }
@@ -525,7 +525,8 @@ internal object HomeStyle {
     fun genreTitles(c: Context, movie: Boolean, source: String, epochDay: Long): Pair<List<Meta>, Boolean> {
         val parts = source.removePrefix(TMDB).split(":")
         // No name: the card's own title would draw over the tile's words ([dressTile]).
-        val tile = Meta(org.json.JSONObject().put("id", tileId(parts[0])).put("type", if (movie) "movie" else "series").put("name", ""))
+        fun card(id: String) = Meta(org.json.JSONObject().put("id", id).put("type", if (movie) "movie" else "series").put("name", ""))
+        val tile = card(tileId(parts[0]))
         val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
         val since = java.util.Calendar.getInstance().apply { add(java.util.Calendar.MONTH, if (movie) -6 else -12) }.time
         val list = parts.getOrElse(1) { "trending" }
@@ -551,8 +552,7 @@ internal object HomeStyle {
             ?.let { n -> runCatching { ask(params + ("page" to "$n")) }.getOrNull()?.takeIf { it.first.size >= 10 } } ?: ask(params)
         // ChadFlix: a genre, All Genres, A24 or Anime row with titles ends in its More tile (not a service's row). After the
         // page turn and its 10-title bar, so it never counts as a title.
-        val more = if (titles.isEmpty() || parts[0].startsWith("p")) emptyList()
-            else listOf(Meta(org.json.JSONObject().put("id", MORE + source.removePrefix(TMDB)).put("type", if (movie) "movie" else "series").put("name", "")))
+        val more = if (titles.isEmpty() || parts[0].startsWith("p")) emptyList() else listOf(card(MORE + source.removePrefix(TMDB)))
         return listOf(tile) + titles + more to complete
     }
 }

@@ -70,8 +70,7 @@ internal data class ExploreQuery(
             val key = row.substringBefore(':')
             val list = row.substringAfter(':', "trending")
             val sort = when (list.substringBefore('~')) {
-                "top_rated" -> "top"; "new" -> "new"; "most_watched" -> "votes"
-                "blockbusters" -> if (movie) "box" else "popular"
+                "top_rated" -> "top"; "new" -> "new"; "most_watched" -> "votes"; "blockbusters" -> "box" // films only
                 else -> "popular"
             }
             fun genre(id: Int?) = HomeStyle.genres(movie).firstOrNull { it.first == id }?.let { Pick("${it.first}", it.second) }

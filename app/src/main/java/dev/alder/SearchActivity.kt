@@ -136,6 +136,7 @@ class SearchActivity : ExploreScreen() {
     private val rearranged = Runnable { if (lookupMode == null && input.text.isBlank() && gridOutOfDate()) search(false) }
     private var lookupMode: String? = null
     private var savedTitleQuery = ""
+    private var rowQuery: ExploreQuery? = null // ChadFlix: the filters a row's More tile opened Search on
 
     override fun refreshCatalogue() {
         if (lookupMode == null) {
@@ -211,8 +212,9 @@ class SearchActivity : ExploreScreen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val key = authKey ?: return finish()
-        // ChadFlix: from a Movies or Shows row's More tile, the catalogue starts on that row's filters and sort.
-        intent.getStringExtra("row")?.let { query = ExploreQuery.forRow(intent.getStringExtra("type") ?: "movie", it) }
+        // ChadFlix: from a Movies or Shows row's More tile, the catalogue starts on that row's filters and sort, with the
+        // remote on its first poster once it's in.
+        intent.getStringExtra("row")?.let { query = ExploreQuery.forRow(intent.getStringExtra("type") ?: "movie", it); rowQuery = query; postersFirst = true }
         val width = resources.displayMetrics.widthPixels / resources.displayMetrics.density
         val root = FrameLayout(this).apply { setBackgroundColor(HomeStyle.BLACK); clipChildren = false }
         headerBar = header()
@@ -934,8 +936,9 @@ class SearchActivity : ExploreScreen() {
                 return true
             }
             // ChadFlix (owner's rule): Back goes to the previous page, never just up to Voice. From posters a filter narrowed,
-            // that's the Filters pop-up, on the filter last used; otherwise Back leaves Search for Home.
-            if (event.keyCode == KeyEvent.KEYCODE_BACK && resultsScroll.hasFocus() && reopenLastFilter()) return true
+            // that's the Filters pop-up, on the filter last used; otherwise Back leaves Search for Home. A More tile's own
+            // filters, unchanged, go straight back to the row.
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && resultsScroll.hasFocus() && query != rowQuery && reopenLastFilter()) return true
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focus in rightEdgeKeys && lookupMode == null && input.text.isNotBlank()) {
                 // Still loading (nothing to land on): stay put rather than let Android's search jump to the gear.
                 (firstResult ?: resultsAction)?.requestFocus()

@@ -64,5 +64,7 @@ class ExploreQueryTest {
         assertEquals("16,35", anime["with_genres"])
         assertEquals("ja", anime["with_original_language"])
         assertEquals("popular", ExploreQuery.forRow("series", "a:airing~35").sort)
+        assertEquals("16", ExploreQuery.forRow("movie", "a:trending").discover().filters["with_genres"])
+        assertEquals(ExploreQuery("series"), ExploreQuery.forRow("series", "999:trending"))
     }
 }

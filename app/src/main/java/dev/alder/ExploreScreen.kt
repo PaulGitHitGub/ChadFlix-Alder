@@ -130,6 +130,7 @@ abstract class ExploreScreen : Screen() {
     }
 
     private var sortPicked = false
+    protected var postersFirst = false // ChadFlix: the first catalogue's first poster takes the remote (Search from a More tile)
 
     /**
      * Search's "Filters ›" (design 2): Sort's quiet pill, as wide as the block; with filters set, "Filters 3 ›" in
@@ -625,6 +626,7 @@ abstract class ExploreScreen : Screen() {
     protected fun catalogue(listName: String = "", onPage: ((Int, Boolean) -> Unit)? = null) {
         val g = generation
         val q = query
+        val land = postersFirst.also { postersFirst = false }
         updatePanel()
         val seen = mutableSetOf<String>()
         var next = 1
@@ -736,7 +738,7 @@ abstract class ExploreScreen : Screen() {
                     if (letterboxdList && before == seen.size) done = true
                     onPage?.invoke(seen.size, done)
                     // A list's first films take the remote; Search's do after a new sort picked from Sort.
-                    if (before == 0 && (letterboxdList || (sortPicked && sortButton.view.hasFocus()))) catalogueCards.firstOrNull()?.requestFocus()
+                    if (before == 0 && (letterboxdList || (land && !menuOpen) || (sortPicked && sortButton.view.hasFocus()))) catalogueCards.firstOrNull()?.requestFocus()
                     if (seen.isNotEmpty() || done) sortPicked = false
                     if (before == seen.size && !done) more()
                     else if (seen.isEmpty() && letterboxdList) {
