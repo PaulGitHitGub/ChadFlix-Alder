@@ -610,16 +610,6 @@ internal fun rowName(title: String, allGenres: String) = if (title == HomeStyle.
 internal fun <T> orderedRows(saved: List<String>, items: List<T>, title: (T) -> String): List<T> =
     if (saved.isEmpty()) items else items.sortedBy { saved.indexOf(title(it)).let { i -> if (i < 0) Int.MAX_VALUE else i } }
 
-/**
- * [title] moved [by] places among the rows on screen ([shown]), in the order of every row the page could show ([all]):
- * it trades places with its nearest shown neighbour, so rows that are off keep theirs.
- */
-internal fun movedAmong(all: List<String>, shown: List<String>, title: String, by: Int): List<String> {
-    val other = shown.getOrNull(shown.indexOf(title).takeIf { it >= 0 }?.plus(by) ?: return all) ?: return all
-    if (title !in all || other !in all) return movedRow(shown, title, by)
-    return all.map { when (it) { title -> other; other -> title; else -> it } }
-}
-
 internal fun movedRow(titles: List<String>, title: String, by: Int): List<String> {
     val from = titles.indexOf(title)
     val to = from + by

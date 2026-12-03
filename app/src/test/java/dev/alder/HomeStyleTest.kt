@@ -97,13 +97,6 @@ class HomeStyleTest {
         assertEquals(listOf("A24", "Western"), HomeStyle.withA24(listOf("Western")))
     }
 
-    @Test fun movingAShownRowKeepsTheOffRowsPlaces() {
-        val all = listOf("Action", "Western", "Comedy", "Drama")
-        val shown = listOf("Action", "Comedy", "Drama")
-        assertEquals(listOf("Comedy", "Western", "Action", "Drama"), movedAmong(all, shown, "Comedy", -1))
-        assertEquals(all, movedAmong(all, shown, "Action", -1))
-    }
-
     @Test fun washDimsTowardsTheBottomAndLiftsColour() {
         assertEquals(1f, washShade(0.2f), 0.001f)
         assertEquals(0.15f, washShade(1f), 0.001f)

@@ -170,6 +170,11 @@
     <string name="action_choose_source">اختر مصدرًا</string>
     <string name="action_remove_from_continue">إزالة من متابعة المشاهدة</string>
     <string name="remove_failed">تعذّرت الإزالة</string>
+    <string name="add_to_a_watchlist">إضافة إلى قائمة مشاهدة</string>
+    <string name="add_liked_movies">إضافة إلى الأفلام المفضلة</string>
+    <string name="add_liked_shows">إضافة إلى المسلسلات المفضلة</string>
+    <string name="remove_liked_movies">إزالة من الأفلام المفضلة</string>
+    <string name="remove_liked_shows">إزالة من المسلسلات المفضلة</string>
     <string name="action_hide_row">إخفاء صف «%1$s»</string>
 
     <!-- Title page -->

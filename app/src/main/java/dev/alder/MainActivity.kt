@@ -1009,8 +1009,7 @@ class MainActivity : Screen() {
     }
 
     private var refreshAddons: (() -> Unit)? = null // the open page's add-on check, run again on coming back to Alder
-    private var rebuildRows: (() -> Unit)? = null // ChadFlix: the open page's rows again, after Move Up / Move Down
-    private var pageRows: List<String> = emptyList() // ChadFlix: the open page's row titles, in order
+    private var rebuildRows: (() -> Unit)? = null // ChadFlix: the open page's rows again, after a Showing selection
     private var showingFor = "" // ChadFlix: "page:row" whose Showing menu was opened last
     private var showingDialog: android.app.Dialog? = null // and that menu
     private val showingChanged = mutableMapOf<String, Pair<String, String>>() // ChadFlix: "page:row" to (row key, the choice last shown; "!" = Exclusives)
@@ -2667,7 +2666,6 @@ class MainActivity : Screen() {
                 repeat(2) { coverHosts += LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
                 buildCoverRows(coverHosts, catalogs, focusedCover)
             } else emptyMap()
-            pageRows = sections.map { it.first }
             val initialSections = maxOf(nextCatalogSection(sections.size, 0), minOf(oldSlots.size, sections.size))
             val genreNames = (if (p.isCatalog) sections.take(initialSections).map { it.first }.filter { name -> genres.any { it.equals(name, true) } }
                 else emptyList()).toMutableList()
@@ -3755,14 +3753,36 @@ class MainActivity : Screen() {
         }
     }
 
-    /** Hold OK on a catalog card: choose a source yourself, move the row (ChadFlix), or take the whole row off the page. */
+    private fun setCardLiked(item: Item, liked: Boolean) {
+        val key = profile.authKey
+        val dates = Library.listDates(this, profile.id)
+        background({
+            val entry = Library.newItem(item.id, item.type, item.name, item.poster)
+            Stremio.editLibrary(key, item.id, entry, dates) { Library.setInList(it, liked) }
+        }) { result ->
+            result.fold({ updated ->
+                library = library.filterNot { it.optString("_id") == item.id } + updated
+                if (page == Page.LIBRARY) redrawLibrary()
+            }) { error ->
+                forgetIfSessionGone(error)
+                val reason = failureOf(error)
+                FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, reason)
+                if (!isFinishing) choose(getString(R.string.list_update_failed), listOf(getString(R.string.action_ok)),
+                    getString(reason.message)) { }
+            }
+        }
+    }
+
     private fun rowMenu(row: Row, item: Item) {
-        val at = if (page == Page.LETTERBOXD) -1 else pageRows.indexOf(row.title)
+        val liked = Library.inList(library.firstOrNull { it.optString("_id") == item.id })
+        val likeLabel = when (item.type) {
+            "movie" -> if (liked) R.string.remove_liked_movies else R.string.add_liked_movies
+            else -> if (liked) R.string.remove_liked_shows else R.string.add_liked_shows
+        }
         val actions = listOfNotNull<Pair<String, () -> Unit>>(
-            (getString(R.string.action_choose_source) to { play(item, pick = true) }).takeIf { !HomeStyle.isTile(item.id) },
-            (getString(R.string.save_to_watchlist) to { saveWatchTitle(item) }).takeIf { item.canSave },
-            (getString(R.string.row_move_up) to { moveRow(row.title, -1) }).takeIf { at > 0 },
-            (getString(R.string.row_move_down) to { moveRow(row.title, 1) }).takeIf { at >= 0 && at < pageRows.lastIndex },
+            (getString(R.string.action_choose_source) to { play(item, pick = true) }).takeIf { !item.canSave && !HomeStyle.isTile(item.id) },
+            (getString(R.string.add_to_a_watchlist) to { saveWatchTitle(item) }).takeIf { item.canSave },
+            (getString(likeLabel) to { setCardLiked(item, !liked) }).takeIf { item.canSave },
             (getString(R.string.action_hide_row, HomeStyle.rowName(this, row.title)) to {
                 // ChadFlix: on Movies and Shows a row is turned off for that page only (Drama on Movies, not on Shows)
                 if (page.hasGenreShortcuts || page == Page.SERVICES) HomeStyle.setRowOn(this, page.label, row.title, false) else Settings.hideRow(this, row.title)
@@ -3873,17 +3893,6 @@ class MainActivity : Screen() {
             rebuildRows?.invoke() ?: showPage(page)
         }
         showingDialog = lastChoose // the menu just opened, so a choice put back can show in it
-    }
-
-    /** ChadFlix: moves a row a place on this page, for this profile; the remote stays on the same card. */
-    private fun moveRow(title: String, by: Int) {
-        // Among every row the page could show, so rows that are off keep their places.
-        val all = if (page.hasGenreShortcuts || page == Page.SERVICES) HomeStyle.ordered(this, page.label, page == Page.MOVIES,
-            HomeStyle.knownRows(this, page.label, page == Page.MOVIES)) { it } else pageRows
-        HomeStyle.saveRowOrder(this, page.label, movedAmong(all, pageRows, title, by))
-        lastHomeRows = HomeStyle.signature(this, page.label)
-        rebuildRows?.invoke() ?: showPage(page)
-        main.post { currentFocus?.let(::snapTo) }
     }
 
     // ---------- rows ----------

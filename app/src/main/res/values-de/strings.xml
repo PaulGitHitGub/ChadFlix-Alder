@@ -149,6 +149,11 @@
     <string name="action_choose_source">Quelle auswählen</string>
     <string name="action_remove_from_continue">Aus Weiterschauen entfernen</string>
     <string name="remove_failed">Konnte nicht entfernt werden</string>
+    <string name="add_to_a_watchlist">Zu einer Merkliste hinzufügen</string>
+    <string name="add_liked_movies">Zu Lieblingsfilmen hinzufügen</string>
+    <string name="add_liked_shows">Zu Lieblingsserien hinzufügen</string>
+    <string name="remove_liked_movies">Aus Lieblingsfilmen entfernen</string>
+    <string name="remove_liked_shows">Aus Lieblingsserien entfernen</string>
     <string name="action_hide_row">Reihe „%1$s“ ausblenden</string>
 
     <!-- Title page -->

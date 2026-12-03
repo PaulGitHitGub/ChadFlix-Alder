@@ -149,6 +149,11 @@
     <string name="action_choose_source">स्रोत चुनें</string>
     <string name="action_remove_from_continue">देखना जारी रखें से हटाएँ</string>
     <string name="remove_failed">हटाया नहीं जा सका</string>
+    <string name="add_to_a_watchlist">किसी वॉचलिस्ट में जोड़ें</string>
+    <string name="add_liked_movies">पसंदीदा फ़िल्मों में जोड़ें</string>
+    <string name="add_liked_shows">पसंदीदा शो में जोड़ें</string>
+    <string name="remove_liked_movies">पसंदीदा फ़िल्मों से हटाएँ</string>
+    <string name="remove_liked_shows">पसंदीदा शो से हटाएँ</string>
     <string name="action_hide_row">पंक्ति \"%1$s\" छिपाएँ</string>
 
     <!-- Title page -->

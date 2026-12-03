@@ -150,6 +150,11 @@
     <string name="action_choose_source">Escolher uma fonte</string>
     <string name="action_remove_from_continue">Remover de Continuar assistindo</string>
     <string name="remove_failed">Não foi possível remover</string>
+    <string name="add_to_a_watchlist">Adicionar a uma lista para assistir</string>
+    <string name="add_liked_movies">Adicionar aos filmes favoritos</string>
+    <string name="add_liked_shows">Adicionar às séries favoritas</string>
+    <string name="remove_liked_movies">Remover dos filmes favoritos</string>
+    <string name="remove_liked_shows">Remover das séries favoritas</string>
     <string name="action_hide_row">Ocultar a fileira \"%1$s\"</string>
 
     <!-- Title page -->
