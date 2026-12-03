@@ -517,7 +517,8 @@ class MainActivity : Screen() {
         friendInitial?.visibility = View.GONE
         heroRatings.removeAllViews()
         heroActions.visibility = View.GONE
-        heroFacts.text = cover.status ?: HomeStyle.styledFacts(this, listOf(item.name, coverCount(cover)).filter { it.isNotEmpty() })
+        heroFacts.fontFeatureSettings = null
+        heroFacts.text = cover.status ?: listOf(item.name, coverCount(cover)).filter { it.isNotEmpty() }.joinToString(HomeStyle.SEP)
         val films = cover.pictures.joinToString(", ") { it.name }
         val names = if (films.isNotEmpty() && (cover.count ?: 0) > cover.pictures.size) getString(R.string.lbx_and_more, films) else films
         heroAbout.text = TextUtils.ellipsize(names, heroAbout.paint, dp(HERO_W).toFloat(), TextUtils.TruncateAt.END)
@@ -542,7 +543,10 @@ class MainActivity : Screen() {
     private var pageWarning: View? = null
     private lateinit var warningHost: FrameLayout
     private var mode = Mode.BROWSE
-    private var library: List<JSONObject> = emptyList()
+    private var cachedLibrary: List<JSONObject>? = null
+    private var library: List<JSONObject>
+        get() = cachedLibrary.orEmpty()
+        set(value) { cachedLibrary = value }
     // ponytail: row answers this session, including their catalogs; unbounded, but a few hundred titles per page.
     private val answers = java.util.concurrent.ConcurrentHashMap<String, List<Pair<List<Meta>, Boolean>>>()
     private var genre: String? = null
@@ -1017,7 +1021,7 @@ class MainActivity : Screen() {
     private var showingDialog: android.app.Dialog? = null // and that menu
     private val showingChanged = mutableMapOf<String, Pair<String, String>>() // ChadFlix: "page:row" to (row key, the choice last shown; "!" = Exclusives)
 
-    private var refreshLibrary: (() -> Unit)? = null // the open page's library rows (Home, Library), asked again
+    private var refreshLibrary: (() -> Unit)? = null // the open page's library rows or cached playback progress, refreshed
     private var last: View? = null // where the remote last was in the rows
 
     /**
@@ -1951,8 +1955,8 @@ class MainActivity : Screen() {
 
     // ---------- browse: the focused title, top left ----------
 
+    /** One fixed-height line below a title rail. */
     private fun factsView() = text("", HomeStyle.INFO, bold = true, color = HomeStyle.WHITE).onArt().apply {
-        fontFeatureSettings = "tnum"
         maxLines = 1; ellipsize = TextUtils.TruncateAt.END; minHeight = factsH; gravity = Gravity.CENTER_VERTICAL
     }
 
@@ -2073,7 +2077,8 @@ class MainActivity : Screen() {
         val year = meta?.year ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = meta?.genres?.firstOrNull()
             ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
-        heroFacts.text = HomeStyle.styledFacts(this, listOfNotNull(year, item.visibleGenre(genre), seasonCount(item, meta)), DOT)
+        heroFacts.fontFeatureSettings = null
+        heroFacts.text = listOfNotNull(year, item.visibleGenre(genre), seasonCount(item, meta)).joinToString(DOT)
         renderHeroRatings(item, meta?.rating ?: item.facts.firstOrNull { it.startsWith("IMDb") }?.removePrefix("IMDb "), requestLetterboxd)
     }
 
@@ -2163,7 +2168,7 @@ class MainActivity : Screen() {
     }
 
     private fun factsTiming(item: Item, meta: Meta?): FactsTiming {
-        if (!item.canSave || !page.polishedRail || rows.any { it.active && it.continueRow }) return FactsTiming(0, 0)
+        if (HomeStyle.isTile(item.id) || item.live || !page.polishedRail || rows.any { it.active && it.continueRow }) return FactsTiming(0, 0)
         val entry = library.firstOrNull { it.optString("_id") == item.id }
         return HomeStyle.factsTiming(item.type, meta, entry)
     }
@@ -2178,30 +2183,31 @@ class MainActivity : Screen() {
         val continuing = item.resumeAt > 0 || (item.nextEpisodePending && isEpisodeAired(episode?.released))
         val code = if (page == Page.LIBRARY && (!continuing || item.type == "other")) null else episodeLabel(item)
         val factsList = mutableListOf<String>()
-        // ChadFlix: "Drama • 2014 • 1h 41m • PG-13". Continue Watching's cards say their time left on their foot, so the
-        // line doesn't; only the Library's cards, which never widen, keep it here.
-        val left = if (page == Page.LIBRARY) timeLeft(timing.total, timing.offset) else null
-        if (code != null) factsList += listOfNotNull(code, episode?.title?.takeIf { it.isNotEmpty() }, left)
-        // No "Movie"/"Series" (the tab says it). A film's time left goes in brackets after its runtime, "1h 59m (1h 56m
-        // left)"; otherwise (a show's seasons, no runtime) it's its own item, "3 Seasons • 40m left".
+        if (code != null) factsList += listOfNotNull(code, episode?.title?.takeIf { it.isNotEmpty() })
         else {
-            val bracket = item.type == "movie" && length != null && left != null
-            factsList += listOfNotNull(item.visibleGenre(genre), year, if (bracket) "$length ($left)" else length, meta?.certification, left.takeIf { !bracket })
+            // For a resumed film, its runtime belongs beside the remaining time at the end of the line.
+            val staticLength = length.takeUnless { timing.offset in 1L until timing.total && !hasEpisodes(item.type, meta?.videos) }
+            factsList += listOfNotNull(item.visibleGenre(genre), year, staticLength, meta?.certification)
         }
         bindFacts(item, meta, factsList, target, timing)
         return episode?.overview?.takeIf { code != null && it.isNotBlank() }
     }
 
     private fun bindFacts(item: Item, meta: Meta?, facts: List<String>, target: TextView, timing: FactsTiming) {
+        target.fontFeatureSettings = "tnum"
         target.text = HomeStyle.styledFacts(this, facts)
         val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item } ?: return
         val duration = timing.total - timing.offset
         if (!resumedNow || duration <= 0) { card.factsClock = null; return }
-        val episodeLength = if (item.type == "series" && timing.offset == 0L) runtime("${duration / 60_000} min") else null
+        val left = timeLeft(timing.total, timing.offset)?.let {
+            if (java.util.Locale.getDefault().language == "en") HomeStyle.titleCase(it) else it
+        }
+        val length = if (left != null || hasEpisodes(item.type, meta?.videos)) runtime("${timing.total / 60_000} min") else null
+        val playback = listOfNotNull(length, left)
         val width = dp(HERO_W - if (item.activity?.name != null) 24 else 0)
         card.factsClock = { now ->
             val end = now + duration
-            target.text = HomeStyle.timedFacts(this, target, facts, meta?.certification, episodeLength, end, width)
+            target.text = HomeStyle.timedFacts(this, target, facts, meta?.certification, playback, end, width)
             end
         }
     }
@@ -2523,7 +2529,7 @@ class MainActivity : Screen() {
                 val inSlot = currentFocus?.let { isInside(it, slot) } == true
                 val was = if (inSlot) currentFocus?.tag else null
                 library = list
-                if (!inSlot) ((currentFocus as? MediaCardView)?.payload as? Item)?.let(::showHero)
+                if (!inSlot) heroItem?.let(::showHero)
                 if (!savedLists) Profiles.active(this)?.let { me ->
                     val syncGeneration = WatchNext.currentGeneration()
                     background({ WatchNext.sync(applicationContext, me.authKey, cw, me.pin != null, syncGeneration) }) {}
@@ -2581,10 +2587,11 @@ class MainActivity : Screen() {
         } else if (p == Page.SERVICES || p == Page.LETTERBOXD) {
             // These tabs have no library rail to load the latest saved progress on entry or return from playback.
             refreshLibrary = {
-                background({ Stremio.savedLibrary(key) }, cacheReads) { result ->
+                val cached = cachedLibrary
+                background({ if (cached == null) Stremio.savedLibrary(key) else Stremio.newest(key, emptyList(), cached) }, cacheReads) { result ->
                     if (g == generation) result.getOrNull()?.let { saved ->
                         library = saved
-                        ((currentFocus as? MediaCardView)?.payload as? Item)?.let(::showHero)
+                        heroItem?.let(::showHero)
                     }
                 }
             }
@@ -4140,7 +4147,6 @@ class MainActivity : Screen() {
             listFacts?.let { addView(it, LinearLayout.LayoutParams(dp(HERO_W), factsH).apply {
                 marginStart = inset
                 topMargin = dp(HomeStyle.INFO_ABOVE - 10) // compact rail already has 10 dp below the cards
-                bottomMargin = dp(HomeStyle.INFO_GAP)
             }) }
         }
 

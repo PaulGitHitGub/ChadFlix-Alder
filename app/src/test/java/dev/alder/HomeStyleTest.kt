@@ -17,11 +17,26 @@ class HomeStyleTest {
         assertEquals(45 * 60_000L, HomeStyle.episodeRuntime(entry, Meta(json)))
         assertEquals(58 * 60_000L, HomeStyle.episodeRuntime(null, Meta(json)))
         json.getJSONArray("videos").getJSONObject(1).remove("runtime")
-        assertEquals(58 * 60_000L, HomeStyle.episodeRuntime(entry, Meta(json)))
+        assertEquals(47 * 60_000L, HomeStyle.episodeRuntime(entry, Meta(json)))
         json.remove("videos")
         assertEquals(47 * 60_000L, HomeStyle.episodeRuntime(entry, Meta(json)))
         json.remove("runtime")
         assertEquals(0L, HomeStyle.episodeRuntime(entry, Meta(json)))
+    }
+
+    @Test fun nextUpContinuesAfterTheSavedSeasonAndAnimeUsesEpisodeRuntime() {
+        val meta = Meta(org.json.JSONObject("""{"id":"anime","runtime":"24 min","videos":[
+            {"id":"pilot","season":1,"episode":1,"runtime":"60"},
+            {"id":"s3e1","season":3,"episode":1,"runtime":"50"},
+            {"id":"s3e2","season":3,"episode":2,"runtime":"40"}]}"""))
+        val entry = org.json.JSONObject("""{"type":"anime","state":{"video_id":"s3e1","timeOffset":0}}""")
+        assertEquals(FactsTiming(40 * 60_000L, 0), HomeStyle.factsTiming("anime", meta, entry))
+        entry.state.put("timeOffset", 600000)
+        assertEquals(FactsTiming(50 * 60_000L, 600000), HomeStyle.factsTiming("anime", meta, entry))
+        assertEquals(FactsTiming(60 * 60_000L, 0), HomeStyle.factsTiming("anime", meta, null))
+        val film = Meta(org.json.JSONObject("""{"id":"feature","type":"anime","runtime":90}"""))
+        assertEquals(FactsTiming(90 * 60_000L, 0), HomeStyle.factsTiming("anime", film, null))
+        assertEquals(FactsTiming(0, 0), HomeStyle.factsTiming("anime", null, null))
     }
 
     @Test fun factsUseTheSameRemainingTimeForSavedAndCatalogTitles() {

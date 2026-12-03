@@ -1,6 +1,5 @@
 package dev.alder
 
-import org.json.JSONObject
 import android.content.Context
 import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
@@ -12,6 +11,9 @@ import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.json.JSONObject
+
+internal data class FactsTiming(val total: Long, val offset: Long)
 
 /**
  * ChadFlix fork: the home page's look (MainActivity's top bar, rows, cards and info line), in one file so merging
@@ -144,49 +146,58 @@ internal object HomeStyle {
     private fun clockTime(c: Context, at: Long): String = android.text.format.DateFormat.format(
         if (android.text.format.DateFormat.is24HourFormat(c)) "HH:mm" else "h:mm a", at).toString()
 
+    /** Add-ons may send plain minutes as well as formatted runtime text. */
+    private fun catalogRuntimeMs(value: String?) = value?.trim()?.toIntOrNull()?.takeIf { it > 0 }?.times(60_000L) ?: runtimeMs(value)
+
+    /** Follow saved progress or the next episode in play order, using the pilot only for a new show. */
     internal fun episodeRuntime(entry: JSONObject?, meta: Meta?): Long {
         val videos = meta?.videos.orEmpty()
-        val seen = Library.watched(entry, videos)
-        val saved = entry?.let(Library::savedVideoId)
-        val next = videos.firstOrNull { it.id == saved && it.id !in seen && entry != null &&
-            (Library.nextEpisodePending(entry) || Library.resumeAt(entry, it.id) > 0) }
-            ?: videos.firstOrNull { seen.isNotEmpty() && it.season > 0 && it.id !in seen && isEpisodeAired(it.released) }
-        return listOf(next?.runtime, videos.firstOrNull { it.season == 1 && it.episode == 1 }?.runtime, meta?.runtime)
-            .firstNotNullOfOrNull { value ->
-                (value?.toLongOrNull()?.times(60_000) ?: HomeStyle.runtimeMs(value)).takeIf { it > 0 }
-            } ?: 0
+        val saved = entry?.optJSONObject("state")?.text("video_id")
+        val next = if (entry != null && saved != null && (Library.nextEpisodePending(entry) || Library.resumeAt(entry, saved) > 0)) {
+            videos.firstOrNull { it.id == saved }
+        } else {
+            val seen = Library.watched(entry, videos)
+            val last = videos.indexOfLast { it.id == saved || it.id in seen }
+            when {
+                last >= 0 -> videos.asSequence().drop(last + 1).firstOrNull { it.season > 0 && isEpisodeAired(it.released) }
+                saved == null && seen.isEmpty() -> videos.firstOrNull { it.season == 1 && it.episode == 1 }
+                else -> null
+            }
+        }
+        return catalogRuntimeMs(next?.runtime).takeIf { it > 0 } ?: catalogRuntimeMs(meta?.runtime)
     }
 
+    /** Total playable duration and the saved offset used for both the label and clock. */
     fun factsTiming(type: String, meta: Meta?, entry: JSONObject?): FactsTiming {
         val offset = entry?.let { Library.resumeAt(it, Library.savedVideoId(it)) } ?: 0L
         val saved = entry?.optJSONObject("state")?.optLong("duration") ?: 0L
         val total = if (offset > 0 && saved > 0) saved
-            else if (type == "series") episodeRuntime(entry, meta) else runtimeMs(meta?.runtime)
+            else if (hasEpisodes(type, meta?.videos)) episodeRuntime(entry, meta) else catalogRuntimeMs(meta?.runtime)
         return FactsTiming(total, offset)
     }
 
     private fun SpannableStringBuilder.mark(span: Any, start: Int, end: Int) =
         setSpan(span, start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
 
-    fun styledFacts(screen: Screen, parts: List<CharSequence>, separator: String = SEP) = SpannableStringBuilder().apply {
+    /** Separators on title facts have the same weight and colour before and after runtime arrives. */
+    fun styledFacts(screen: Screen, parts: List<CharSequence>) = SpannableStringBuilder().apply {
         for (part in parts) {
             if (part.isBlank()) continue
             if (isNotEmpty()) {
-                append(separator)
+                append(SEP)
                 if (android.os.Build.VERSION.SDK_INT >= 28)
-                    mark(android.text.style.TypefaceSpan(screen.mediumFace), length - separator.length, length)
-                mark(ForegroundColorSpan(Screen.TEXT_3), length - separator.length, length)
+                    mark(android.text.style.TypefaceSpan(screen.mediumFace), length - SEP.length, length)
+                mark(ForegroundColorSpan(Screen.TEXT_3), length - SEP.length, length)
             }
             append(part)
         }
     }
 
-    fun timedFacts(screen: Screen, target: TextView, facts: List<String>, certification: String?, episodeLength: String?,
+    fun timedFacts(screen: Screen, target: TextView, facts: List<String>, certification: String?, playback: List<String>,
                    end: Long, width: Int): CharSequence {
         val time = clockTime(screen, end)
         val label = screen.getString(R.string.details_ends_at, time)
         val parts = facts.filter { it.isNotBlank() }.toMutableList()
-        val sep = SEP
         val clock = SpannableStringBuilder(label)
         val start = label.indexOf(time)
         clock.mark(ForegroundColorSpan(Screen.TUNGSTEN and 0xCCFFFFFF.toInt()), 0, clock.length)
@@ -196,12 +207,12 @@ internal object HomeStyle {
         }
         clock.mark(ForegroundColorSpan(Screen.TUNGSTEN), start, start + time.length)
         clock.mark(android.text.style.RelativeSizeSpan(12.5f / 12f), start, start + time.length)
-        val tail = listOfNotNull(episodeLength, label).joinToString(sep)
+        val tail = (playback + label).joinToString(SEP)
         val extra = android.text.Layout.getDesiredWidth(clock, target.paint) - target.paint.measureText(label)
-        while (parts.isNotEmpty() && target.paint.measureText((parts + tail).joinToString(sep)) + extra > width) {
+        while (parts.isNotEmpty() && target.paint.measureText((parts + tail).joinToString(SEP)) + extra > width) {
             if (!parts.remove(certification)) parts.removeAt(0)
         }
-        return styledFacts(screen, parts + listOfNotNull(episodeLength, clock))
+        return styledFacts(screen, parts + playback + listOf(clock))
     }
 
     /** The IMDb and Letterboxd tags in white and grey instead of Alder's warm tungsten. */
@@ -774,5 +785,3 @@ internal fun animeParams(movie: Boolean, list: String, genre: Int, today: String
     if (list == "airing") { p.remove("air_date.gte"); p["air_date.gte"] = monthAgo; p["air_date.lte"] = today; p["sort_by"] = "popularity.desc" }
     return p
 }
-
-internal data class FactsTiming(val total: Long, val offset: Long)
