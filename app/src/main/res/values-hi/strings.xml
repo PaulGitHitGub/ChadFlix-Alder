@@ -126,8 +126,8 @@
     <string name="list_sort_recent">हाल में जोड़े गए</string>
     <string name="list_sort_name">A–Z</string>
     <string name="list_sort_unwatched">पहले बिना देखे</string>
-    <string name="saved_movies">सेव की गई फ़िल्में</string>
-    <string name="saved_shows">सेव किए गए शो</string>
+    <string name="saved_movies">पसंदीदा फ़िल्में</string>
+    <string name="saved_shows">पसंदीदा शो</string>
     <string name="watchlists">वॉचलिस्ट</string>
     <string name="new_watchlist">नई वॉचलिस्ट</string>
     <string name="save_to_watchlist">वॉचलिस्ट में सहेजें</string>

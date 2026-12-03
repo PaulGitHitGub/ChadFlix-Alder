@@ -129,8 +129,8 @@
     <string name="list_sort_recent">Recently Added</string>
     <string name="list_sort_name">A–Z</string>
     <string name="list_sort_unwatched">Unwatched First</string>
-    <string name="saved_movies">Saved Movies</string>
-    <string name="saved_shows">Saved Shows</string>
+    <string name="saved_movies">Liked Movies</string>
+    <string name="saved_shows">Liked Shows</string>
     <string name="watchlists">Watchlists</string>
     <string name="new_watchlist">New Watchlist</string>
     <string name="save_to_watchlist">Save To Watchlist</string>

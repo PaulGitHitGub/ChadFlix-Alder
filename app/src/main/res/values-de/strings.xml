@@ -126,8 +126,8 @@
     <string name="list_sort_recent">Zuletzt hinzugefügt</string>
     <string name="list_sort_name">A–Z</string>
     <string name="list_sort_unwatched">Ungesehene zuerst</string>
-    <string name="saved_movies">Gespeicherte Filme</string>
-    <string name="saved_shows">Gespeicherte Serien</string>
+    <string name="saved_movies">Lieblingsfilme</string>
+    <string name="saved_shows">Lieblingsserien</string>
     <string name="watchlists">Merklisten</string>
     <string name="new_watchlist">Neue Merkliste</string>
     <string name="save_to_watchlist">In Merkliste speichern</string>
