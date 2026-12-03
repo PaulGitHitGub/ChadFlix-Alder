@@ -157,6 +157,30 @@ internal object HomeStyle {
             } ?: 0
     }
 
+    fun factsTiming(type: String, meta: Meta?, entry: JSONObject?): FactsTiming {
+        val offset = entry?.let { Library.resumeAt(it, Library.savedVideoId(it)) } ?: 0L
+        val saved = entry?.optJSONObject("state")?.optLong("duration") ?: 0L
+        val total = if (offset > 0 && saved > 0) saved
+            else if (type == "series") episodeRuntime(entry, meta) else runtimeMs(meta?.runtime)
+        return FactsTiming(total, offset)
+    }
+
+    private fun SpannableStringBuilder.mark(span: Any, start: Int, end: Int) =
+        setSpan(span, start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
+    fun styledFacts(screen: Screen, parts: List<CharSequence>, separator: String = SEP) = SpannableStringBuilder().apply {
+        for (part in parts) {
+            if (part.isBlank()) continue
+            if (isNotEmpty()) {
+                append(separator)
+                if (android.os.Build.VERSION.SDK_INT >= 28)
+                    mark(android.text.style.TypefaceSpan(screen.mediumFace), length - separator.length, length)
+                mark(ForegroundColorSpan(Screen.TEXT_3), length - separator.length, length)
+            }
+            append(part)
+        }
+    }
+
     fun timedFacts(screen: Screen, target: TextView, facts: List<String>, certification: String?, episodeLength: String?,
                    end: Long, width: Int): CharSequence {
         val time = clockTime(screen, end)
@@ -164,8 +188,6 @@ internal object HomeStyle {
         val parts = facts.filter { it.isNotBlank() }.toMutableList()
         val sep = SEP
         val clock = SpannableStringBuilder(label)
-        fun SpannableStringBuilder.mark(span: Any, start: Int, end: Int) =
-            setSpan(span, start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         val start = label.indexOf(time)
         clock.mark(ForegroundColorSpan(Screen.TUNGSTEN and 0xCCFFFFFF.toInt()), 0, clock.length)
         if (android.os.Build.VERSION.SDK_INT >= 28) {
@@ -179,14 +201,7 @@ internal object HomeStyle {
         while (parts.isNotEmpty() && target.paint.measureText((parts + tail).joinToString(sep)) + extra > width) {
             if (!parts.remove(certification)) parts.removeAt(0)
         }
-        val line = SpannableStringBuilder()
-        for (part in parts + listOfNotNull(episodeLength)) {
-            line.append(part).append(sep)
-            if (android.os.Build.VERSION.SDK_INT >= 28)
-                line.mark(android.text.style.TypefaceSpan(screen.mediumFace), line.length - sep.length, line.length)
-            line.mark(ForegroundColorSpan(Screen.TEXT and 0x73FFFFFF), line.length - sep.length, line.length)
-        }
-        return line.append(clock)
+        return styledFacts(screen, parts + listOfNotNull(episodeLength, clock))
     }
 
     /** The IMDb and Letterboxd tags in white and grey instead of Alder's warm tungsten. */
@@ -759,3 +774,5 @@ internal fun animeParams(movie: Boolean, list: String, genre: Int, today: String
     if (list == "airing") { p.remove("air_date.gte"); p["air_date.gte"] = monthAgo; p["air_date.lte"] = today; p["sort_by"] = "popularity.desc" }
     return p
 }
+
+internal data class FactsTiming(val total: Long, val offset: Long)

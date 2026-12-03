@@ -24,6 +24,21 @@ class HomeStyleTest {
         assertEquals(0L, HomeStyle.episodeRuntime(entry, Meta(json)))
     }
 
+    @Test fun factsUseTheSameRemainingTimeForSavedAndCatalogTitles() {
+        val entry = org.json.JSONObject("""{"type":"series","state":{"video_id":"ep","timeOffset":600000,"duration":3000000}}""")
+        val show = Meta(org.json.JSONObject("""{"id":"show","runtime":"58 min","videos":[
+            {"id":"ep","season":1,"episode":1,"runtime":"45 min"}]}"""))
+        assertEquals(FactsTiming(3_000_000, 600_000), HomeStyle.factsTiming("series", show, entry))
+        entry.state.remove("duration")
+        assertEquals(FactsTiming(2_700_000, 600_000), HomeStyle.factsTiming("series", show, entry))
+        entry.state.put("timeOffset", 1)
+        assertEquals(FactsTiming(2_700_000, 0), HomeStyle.factsTiming("series", show, entry))
+        entry.put("type", "movie").put("removed", true).put("temp", true)
+        entry.state.put("timeOffset", 600000)
+        assertEquals(FactsTiming(3_480_000, 600_000), HomeStyle.factsTiming("movie", show, entry))
+        assertEquals(FactsTiming(3_480_000, 0), HomeStyle.factsTiming("movie", show, null))
+    }
+
     @Test fun rowNamesReadInTitleCase() {
         assertEquals("Continue Watching", HomeStyle.titleCase("Continue watching"))
         assertEquals("Movies for You", HomeStyle.titleCase("Movies for you"))

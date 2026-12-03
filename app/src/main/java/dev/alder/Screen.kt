@@ -1074,7 +1074,8 @@ abstract class Screen : Activity() {
     /** ChadFlix: the list [choose] opened last, so a screen can close it (and open it again). */
     protected var lastChoose: android.app.Dialog? = null
 
-    private var resumedNow = false
+    internal var resumedNow = false
+        private set
     private var focusBackAt = 0L // when a closing list last gave this screen's window the focus ([focusBack])
 
     /**

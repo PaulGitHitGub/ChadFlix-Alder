@@ -340,7 +340,7 @@ internal class MediaCardView(
      *  the TV woken stamp it anew: [onWindowVisibilityChanged]). */
     fun stampEnds() {
         removeCallbacks(endsTick)
-        if (windowVisibility != View.VISIBLE || !isFocused || (screen as? MainActivity)?.clocksResumed == false) return
+        if (windowVisibility != View.VISIBLE || !isFocused || !screen.resumedNow) return
         val now = System.currentTimeMillis()
         val at = factsClock?.invoke(now) ?: run {
             if (!wideMade.isInitialized() || wideTime.visibility != View.VISIBLE) return
