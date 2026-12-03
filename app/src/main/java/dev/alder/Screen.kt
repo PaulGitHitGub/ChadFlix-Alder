@@ -1081,6 +1081,7 @@ abstract class Screen : Activity() {
                          // ChadFlix: [anchorStartDp] puts the list that far from the left, centred top to bottom unless
                          // [anchorTopDp] hangs it from that height (a drop-down).
                          checkedRows: Set<Int> = emptySet(), anchorStartDp: Int? = null, anchorTopDp: Int? = null,
+                         // Centre pure-list headings by default. Callers can override this for subtitles or confirmations.
                          header: Boolean = anchorStartDp == null && message == null,
                          // ChadFlix: [extra] sits under the title; [stay] keeps the list open on a pick (ticking several),
                          // and [shown] gets the rows to re-tick in place.
@@ -1099,7 +1100,10 @@ abstract class Screen : Activity() {
             includeFontPadding = false
             if (header) { gravity = Gravity.CENTER; setTextColor(HomeStyle.WHITE) }
         }).apply { setPadding(dp(12), dp(if (header) 2 else 0), dp(12), dp(if (header) 8 else 6)) }
-        message?.let { words.addView(text(it, SMALL, color = TEXT_2).apply { includeFontPadding = false }.marginTop(4)) }
+        message?.let { words.addView(text(it, SMALL, color = TEXT_2).apply {
+            includeFontPadding = false
+            if (header) gravity = Gravity.CENTER
+        }.marginTop(4)) }
         list.addView(words, LinearLayout.LayoutParams(-1, -2))
         extra?.let { list.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         val rows = items.mapIndexed { i, label ->

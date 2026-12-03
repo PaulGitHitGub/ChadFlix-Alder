@@ -1362,7 +1362,7 @@ abstract class ExploreScreen : Screen() {
     }
 
     /**
-     * An option's tick box (design 1), 17 dp at its start: a grey outline, white with the remote on its tile; ticked,
+     * An option's tick box (design 1), 15 dp at its start: a grey outline, white with the remote on its tile; ticked,
      * tungsten with a black tick.
      */
     private fun tickBox(): Drawable {
@@ -1558,9 +1558,7 @@ abstract class ExploreScreen : Screen() {
         const val CAST_FACES = 5
         const val HERO_OVERVIEW_SP = 13.5f // a step under body size (14.5)
         const val PANEL_RADIUS = 14 // the Directors & Cast pop-up's surface
-        // Search's Filters pop-up (design 1, its mock's 1080p px ÷ 2): a shell 700 wide with 28 at its sides, its
-        // top line 40 high; the first page's tiles 315 x 70, 14 apart; a filter's own page three (or two, or one)
-        // tiles across, 38 high and 12 apart, at most seven rows before it scrolls. Focus is a 3 dp ring.
+        // Search Filters uses paired tiles on its main page and one to three columns on each filter page.
         const val POP_W = 600
         const val POP_PAD = 22
         const val POP_HEAD_H = 34
@@ -1573,7 +1571,7 @@ abstract class ExploreScreen : Screen() {
         const val OPTION_ROWS = 7
         const val OPTION_SP = 13f
         const val RING_W = 3
-        const val OPTION_ROOM = 8 // around a list's tiles, for a focused one's ring and growth (a Year row grows 8 each side)
+        const val OPTION_ROOM = 12 // clears the focus ring even when a full-width Year row scales up
         const val PILL = 999f
         const val SCRIM = 0xCC000000.toInt() // the page behind the pop-up: black at 80%
         const val SEARCH_PLOT_LINES = 4 // owner: a four-line plot (to 159 dp)

@@ -385,12 +385,12 @@ class MainActivity : Screen() {
                 }
                 val list = r[0].parent as LinearLayout
                 fun edge(before: View) = View(this).apply { setBackgroundColor(GLASS_EDGE) }.also {
-                    list.addView(it, list.indexOfChild(before), LinearLayout.LayoutParams(-1, dp(1)).apply { setMargins(dp(16), dp(6), dp(16), dp(6)) })
+                    list.addView(it, list.indexOfChild(before), LinearLayout.LayoutParams(-1, dp(1)).apply { setMargins(dp(12), dp(6), dp(12), dp(6)) })
                 }
                 edge(r[1])
                 clearEdge = edge(r[clear])
                 r[clear].setTextColor(TEXT_2)
-                r[clear].rowFocus { focused -> r[clear].setTextColor(if (focused) HomeStyle.WHITE else TEXT_2) }
+                r[clear].rowFocus(6) { focused -> r[clear].setTextColor(if (focused) HomeStyle.WHITE else TEXT_2) }
                 showClear()
             }) { i ->
             when (i) {
@@ -3794,7 +3794,7 @@ class MainActivity : Screen() {
         val delete = getString(R.string.search_delete)
         choose(list.name, listOf(rename, delete)) { action ->
             if (action == 0) editWatchlistName(list.name) { redrawLibrary("watchlist:$it") }
-            else choose(list.name, listOf(getString(R.string.action_cancel), delete)) {
+            else choose(list.name, listOf(getString(R.string.action_cancel), delete), header = false) {
                 if (it == 1) {
                     Settings.watchlists(this).delete(list.name)
                     redrawLibrary("watchlist:")
