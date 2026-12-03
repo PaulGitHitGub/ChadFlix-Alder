@@ -206,6 +206,20 @@ internal object HomeStyle {
 
     fun genres(movie: Boolean) = if (movie) movieGenres else showGenres
 
+    private val genreIds = (movieGenres + showGenres).associate { (id, name) -> genreLabel(name).lowercase() to id }
+    private val movieHalves = mapOf(10759 to setOf(28, 12), 10765 to setOf(878, 14), 10768 to setOf(10752))
+
+    fun visibleGenre(row: String?, genre: String?): String? {
+        if (row == null || genre == null) return genre
+        val rowName = genreLabel(row).lowercase()
+        val cardName = genreLabel(genre).lowercase()
+        if (rowName == cardName) return null
+        fun matchesHalf(pairId: Int?, halfName: String): Boolean =
+            movieHalves[pairId]?.contains(genreIds[halfName]) == true ||
+                (pairId == 10768 && halfName == "politics") // Politics has no standalone TMDb movie id.
+        return genre.takeUnless { matchesHalf(genreIds[rowName], cardName) || matchesHalf(genreIds[cardName], rowName) }
+    }
+
     const val A24_COMPANY = 41077
     private const val A24 = "A24"
     private val defaultMovieGenres = movieGenres.take(10).map { it.second }.toSet()

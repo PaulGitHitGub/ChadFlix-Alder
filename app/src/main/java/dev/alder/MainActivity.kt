@@ -2061,7 +2061,7 @@ class MainActivity : Screen() {
         val year = meta?.year ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = meta?.genres?.firstOrNull()
             ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
-        heroFacts.text = listOfNotNull(year, item.visibleGenre(genre), seasonCount(item, meta)).joinToString(DOT)
+        heroFacts.text = listOfNotNull(year, genre, seasonCount(item, meta)).joinToString(DOT)
         renderHeroRatings(item, meta?.rating ?: item.facts.firstOrNull { it.startsWith("IMDb") }?.removePrefix("IMDb "), requestLetterboxd)
     }
 
@@ -2146,10 +2146,6 @@ class MainActivity : Screen() {
             .alpha(if (homeDimmed && (page.isBrowse || page.isGrid)) 0.3f else 1f).start()
     }
 
-    private fun Item.visibleGenre(genre: String?) = genre?.takeUnless {
-        rowGenre != null && genreLabel(it).equals(genreLabel(rowGenre), ignoreCase = true)
-    }
-
     private fun renderFilmFacts(item: Item, meta: Meta?): String? {
         val year = meta?.year ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = meta?.genres?.firstOrNull() ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
@@ -2168,7 +2164,7 @@ class MainActivity : Screen() {
         // left)"; otherwise (a show's seasons, no runtime) it's its own item, "3 Seasons • 40m left".
         else {
             val bracket = item.type == "movie" && length != null && left != null
-            factsList += listOfNotNull(item.visibleGenre(genre), year, if (bracket) "$length ($left)" else length, meta?.certification, left.takeIf { !bracket })
+            factsList += listOfNotNull(HomeStyle.visibleGenre(item.rowGenre, genre), year, if (bracket) "$length ($left)" else length, meta?.certification, left.takeIf { !bracket })
         }
         heroFacts.text = factsList.joinToString(HomeStyle.SEP)
         return episode?.overview?.takeIf { code != null && it.isNotBlank() }

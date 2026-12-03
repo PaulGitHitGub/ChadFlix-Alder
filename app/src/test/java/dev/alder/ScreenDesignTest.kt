@@ -195,6 +195,20 @@ class ScreenDesignTest {
         assertEquals(null, genreOption(listOf("Fantasy"), "Sci-Fi"))
     }
 
+    @Test fun genreFactsOmitEitherDirectionOfAPairedGenre() {
+        val pairs = mapOf("Action & Adventure" to listOf("Action", "Adventure"),
+            "Sci-Fi & Fantasy" to listOf("Sci-Fi", "Science Fiction", "Fantasy"),
+            "War & Politics" to listOf("War", "POLITICS"))
+        pairs.forEach { (pair, halves) -> halves.forEach { half ->
+            assertEquals(null, HomeStyle.visibleGenre(pair, half))
+            assertEquals(null, HomeStyle.visibleGenre(half, pair))
+        } }
+        assertEquals(null, HomeStyle.visibleGenre("drama", "Drama"))
+        assertEquals("Adventure", HomeStyle.visibleGenre("Action", "Adventure"))
+        assertEquals("War", HomeStyle.visibleGenre("Action & Adventure", "War"))
+        assertEquals("Drama", HomeStyle.visibleGenre(null, "Drama"))
+    }
+
     @Test fun catalogRowsHaveShortNames() {
         assertEquals("For you", shortRowName("Top Picks for You"))
         assertEquals("Popular", shortRowName("Trending Now"))
