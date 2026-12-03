@@ -725,7 +725,7 @@ class DetailsActivity : Screen() {
         val playLabel = getString(if (resumeAt > 0) R.string.action_resume else R.string.action_play)
         playButton = titleAction(if (episode == null) playLabel else "$playLabel ${episodeLabel(episode)}").apply {
             setOnClickListener { openSources(target?.first ?: metaId, startOver = false) }
-            setOnLongClickListener { openSources(target?.first ?: metaId, startOver = false, pick = true); true }
+            onCardHold { openSources(target?.first ?: metaId, startOver = false, pick = true) }
         }
         // ChadFlix: Trailer is words under Play, as Kodi ChadFlix's; the icons above keep to Start Over, like, watchlist, info.
         val trailer = if (hasTrailer) titleAction(getString(R.string.action_trailer)).apply { setOnClickListener { playTrailer(m) } } else null
