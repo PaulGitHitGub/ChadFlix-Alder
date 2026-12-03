@@ -1274,6 +1274,7 @@ class MainActivity : Screen() {
         }
         if (preview != null && titleWanted != null && event.action == KeyEvent.ACTION_DOWN &&
             (event.repeatCount == 1 || event.keyCode == KeyEvent.KEYCODE_BACK) &&
+            !(cardConfirm(event.keyCode) && currentFocus?.isLongClickable == true) &&
             event.keyCode != KeyEvent.KEYCODE_VOLUME_UP && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN &&
             event.keyCode != KeyEvent.KEYCODE_VOLUME_MUTE) {
             main.removeCallbacks(titleTask)
@@ -2048,7 +2049,7 @@ class MainActivity : Screen() {
 
     private fun seasonCount(item: Item, meta: Meta?): String? =
         meta?.videos?.takeIf { hasEpisodes(item.type, it) }?.map { it.season }
-            ?.filter { it > 0 }?.distinct()?.size?.takeIf { it > 0 }?.let { plural(R.plurals.seasons, it) }
+            ?.filter { it > 0 }?.distinct()?.size?.takeIf { it > 0 }?.let { HomeStyle.titleCase(plural(R.plurals.seasons, it)) }
 
     private fun cancelBrowseHero() {
         heroTask?.let(main::removeCallbacks)
@@ -2548,12 +2549,20 @@ class MainActivity : Screen() {
             ask()
             refreshLibrary = ::ask
         } else if (p == Page.SERVICES || p == Page.LETTERBOXD) {
-            // These tabs have no library rail to load the latest saved progress on entry or return from playback.
+            var refreshNumber = 0
             refreshLibrary = {
-                background({ Stremio.savedLibrary(key) }, cacheReads) { result ->
-                    if (g == generation) result.getOrNull()?.let { saved ->
-                        library = saved
-                        heroItem?.let(::showHero)
+                val request = ++refreshNumber
+                fun current() = g == generation && request == refreshNumber
+                fun showLibrary(items: List<JSONObject>) {
+                    library = items
+                    heroItem?.let(::showHero)
+                }
+                background({ Stremio.savedLibrary(key) }, cacheReads) { cached ->
+                    if (current()) {
+                        cached.getOrNull()?.let(::showLibrary)
+                        background({ Stremio.library(key) }) { fresh ->
+                            if (current()) fresh.onSuccess(::showLibrary)
+                        }
                     }
                 }
             }

@@ -18,6 +18,9 @@ class CardSystemTest {
         assertTrue(heldCardConfirm(KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.ACTION_UP, 400, 400))
         assertFalse(heldCardConfirm(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_UP, 400, 400))
         assertFalse(heldCardConfirm(ok, KeyEvent.ACTION_DOWN, 1000, 400))
+        assertFalse(heldCardConfirm(ok, KeyEvent.ACTION_DOWN, 399, 400, repeatCount = 1))
+        assertTrue(heldCardConfirm(KeyEvent.KEYCODE_ENTER, KeyEvent.ACTION_DOWN, 400, 400, repeatCount = 1))
+        assertTrue(heldCardConfirm(ok, KeyEvent.ACTION_DOWN, 1900, 400, repeatCount = 2))
         assertFalse(heldCardConfirm(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_UP, 1000, 400))
     }
 

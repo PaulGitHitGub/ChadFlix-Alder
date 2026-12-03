@@ -253,11 +253,7 @@ internal object HomeStyle {
                 room -= measured(parts[index])
             }
         }
-        return line(parts).apply {
-            // At unusually large system font sizes even the two protected fields can exceed the rail.
-            val pixels = measured(this)
-            if (pixels > width) mark(android.text.style.ScaleXSpan((width - 1f) / pixels), 0, this.length)
-        }
+        return line(parts)
     }
 
     /** The IMDb and Letterboxd tags in white and grey instead of Alder's warm tungsten. */

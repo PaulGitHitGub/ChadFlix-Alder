@@ -21,25 +21,39 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
 
-internal fun heldCardConfirm(code: Int, action: Int, heldMs: Long, timeoutMs: Int): Boolean {
-    val confirm = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER ||
-        code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == KeyEvent.KEYCODE_SPACE
-    return confirm && action == KeyEvent.ACTION_UP && heldMs >= timeoutMs
-}
+internal fun cardConfirm(code: Int) = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER ||
+    code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == KeyEvent.KEYCODE_SPACE
+
+internal fun heldCardConfirm(code: Int, action: Int, heldMs: Long, timeoutMs: Int, repeatCount: Int = 0): Boolean =
+    cardConfirm(code) && (action == KeyEvent.ACTION_UP || action == KeyEvent.ACTION_DOWN && repeatCount > 0) &&
+        heldMs >= timeoutMs
 
 /** A busy UI thread can deliver key-up before View's queued long-click callback. */
 internal fun View.onCardHold(action: () -> Unit) {
+    var downCode = KeyEvent.KEYCODE_UNKNOWN
+    var downAt = 0L
+    var handled = false
     setOnLongClickListener {
+        handled = true
         isPressed = false
         action()
         true
     }
     setOnKeyListener { _, code, event ->
-        if (isPressed && !event.isCanceled && heldCardConfirm(code, event.action,
-                event.eventTime - event.downTime, ViewConfiguration.getLongPressTimeout())) {
+        if (!cardConfirm(code)) return@setOnKeyListener false
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            downCode = code
+            downAt = event.eventTime
+            handled = false
+            return@setOnKeyListener false
+        }
+        if (downCode != code) return@setOnKeyListener false
+        if (event.action == KeyEvent.ACTION_UP) downCode = KeyEvent.KEYCODE_UNKNOWN
+        if (!handled && !event.isCanceled && heldCardConfirm(code, event.action,
+                event.eventTime - downAt, ViewConfiguration.getLongPressTimeout(), event.repeatCount)) {
             cancelLongPress()
             performLongClick()
-        } else false
+        } else handled
     }
 }
 
@@ -396,6 +410,7 @@ internal class MediaCardView(
 
     /** ChadFlix: prepare the focused stack before the width animator starts. */
     private fun placeTime() {
+        if (expanded && leftLabel != null) wideTime // Bind the stack even when its minute clock is paused.
         stampEnds()
         setTimeFraction(timeWideFraction)
     }
