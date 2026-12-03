@@ -454,7 +454,7 @@ internal object HomeStyle {
     fun dressTile(screen: Screen, card: MediaCardView, label: String, list: String, compact: Boolean = false, activityTile: Boolean = false,
                   sub: String? = null): (Int) -> Unit {
         val pad = px(screen, if (compact) 4f else 12f).toInt()
-        card.contentDescription = "$label $list".trim()
+        card.contentDescription = listOfNotNull(label, list, sub).joinToString(" ").trim()
         // All Activity's tile (design 1B) is a way in, not a setting: its title and a chevron, then the grey count under it.
         val caption = if (activityTile) screen.text(label, 12f, color = LABEL_GREY).apply { if (label.isEmpty()) visibility = View.GONE }
             else screen.text(label.uppercase(), if (compact) 9f else 10.5f, bold = true, color = LABEL_GREY).apply { letterSpacing = 0.08f }
@@ -468,12 +468,12 @@ internal object HomeStyle {
             // A new tile starts as state 0 (see the return below), so its words start in state 0's colour.
             addView(screen.text(list, if (compact) 11f else 15f, bold = true, color = if (activityTile) PLOT else LABEL_GREY).apply {
                 maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 if (chevron != null) {
                     setCompoundDrawablesRelative(null, null, chevron, null)
                     compoundDrawablePadding = px(screen, 5f).toInt()
                 }
                 if (compact) {
-                    ellipsize = android.text.TextUtils.TruncateAt.END
                     val width = (card.widthPx - 2 * pad).toFloat()
                     breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
                     hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE

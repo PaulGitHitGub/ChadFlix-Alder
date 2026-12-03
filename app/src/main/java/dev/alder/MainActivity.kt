@@ -388,6 +388,8 @@ class MainActivity : Screen() {
                 }
                 edge(r[1])
                 clearEdge = edge(r[clear])
+                r[clear].setTextColor(TEXT_2)
+                r[clear].rowFocus { focused -> r[clear].setTextColor(if (focused) HomeStyle.WHITE else TEXT_2) }
                 showClear()
             }) { i ->
             when (i) {
@@ -397,7 +399,7 @@ class MainActivity : Screen() {
                     val a = actions[i - 1]
                     if (a == 0) pickedActions.clear() else if (!pickedActions.remove(a)) pickedActions += a
                     if (a != 0 && pickedActions.isEmpty()) pickedActions += R.string.lbx_rated
-                    rows.forEachIndexed { r, row -> row.tick(picked(r)) }
+                    for (r in 1 until clear) rows[r].tick(picked(r))
                     showClear()
                     filtersChanged()
                 }
@@ -1960,7 +1962,7 @@ class MainActivity : Screen() {
     /** The focused title: its art across the screen, and logo, facts (and time left) and description top left. */
     private fun showHero(item: Item) {
         if (page.isBrowse && (interruptedHold || held)) return
-        if (item.collectionCard || item.feedCatalog != null || (page == Page.LIBRARY && HomeStyle.isTile(item.id))) return clearLibraryHero()
+        if (item.collectionCard || item.feedCatalog != null || ((page == Page.LIBRARY || activityCatalog != null) && HomeStyle.isTile(item.id))) return clearLibraryHero()
         val changed = heroItem !== item
         heroItem = item
         if (page == Page.LIBRARY) return
