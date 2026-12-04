@@ -28,19 +28,18 @@ are Alder's own: see [Alder](https://github.com/aradhyas8/Alder).
     <td width="50%" valign="top"><img src="docs/chadflix/search.jpg" alt="Search"><br><b>Search.</b> The title you rest on fills the top with its trailer, ratings, story and cast. Filters and Sort sit above the posters.</td>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/chadflix/search-filters.jpg" alt="Search filters"><br><b>Filters.</b> A pop-up in the middle of Search for Genre, Year, Directors &amp; Cast, Studio and Language, for movies or shows.</td>
+    <td valign="top"><img src="docs/chadflix/continue-watching.jpg" alt="Continue Watching row"><br><b>Continue Watching.</b> Pick up where you left off. Each poster shows the time left and new episodes, and the one you're on shows when it ends.</td>
     <td valign="top"><img src="docs/chadflix/directors-cast.jpg" alt="Directors and Cast picker"><br><b>Directors &amp; Cast.</b> Pick a director or actor from a pop-up, or type a name, to see their films.</td>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/chadflix/letterboxd-friends.jpg" alt="Letterboxd tab with friends' ratings"><br><b>Letterboxd Tab.</b> Your Letterboxd on its own tab. Friends shows what the people you follow watched and how they rated it.</td>
+    <td valign="top"><img src="docs/chadflix/letterboxd-friends.jpg" alt="Letterboxd Following"><br><b>Letterboxd Following.</b> See your friends' activity: what they watched, liked and saved.</td>
     <td valign="top"><img src="docs/chadflix/letterboxd-yours.jpg" alt="Your Letterboxd lists"><br><b>Your Letterboxd.</b> Your watchlist, liked films, diary and recommendations, each as a list.</td>
   </tr>
   <tr>
     <td valign="top"><img src="docs/chadflix/letterboxd-lists.jpg" alt="Letterboxd lists"><br><b>Letterboxd Lists.</b> Your lists and lists you've liked, with Popular This Week and the Top 250 below.</td>
-    <td valign="top"><img src="docs/chadflix/letterboxd-list.jpg" alt="A Letterboxd list page"><br><b>List Pages.</b> A list shows the film you're on: its title, plot, cast and trailer. Sort changes the order.</td>
+    <td valign="top"><img src="docs/chadflix/showing-tile.jpg" alt="Showing tile"><br><b>Showing Tile.</b> The first card of each genre row picks its list, like Trending, New Releases, Most Watched or Top Rated.</td>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/chadflix/showing-tile.jpg" alt="Showing tile"><br><b>Showing Tile.</b> The first card of each genre row picks its list, like Trending, New Releases, Most Watched or Top Rated.</td>
     <td valign="top"><img src="docs/chadflix/customize-home.jpg" alt="Customize Home"><br><b>Customizable Home Page.</b> Turn rows on or off and reorder them, separately for Movies, Shows, Services and Letterboxd.</td>
   </tr>
 </table>
