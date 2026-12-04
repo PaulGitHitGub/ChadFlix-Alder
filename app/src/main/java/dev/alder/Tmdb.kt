@@ -200,17 +200,19 @@ object Tmdb {
     private const val SERVICES = 14
 
     /**
-     * ChadFlix: one page of a home genre row, TMDb's discover with [params], as playable metas (IMDb ids only), and
-     * whether at least half its titles found theirs. The page is kept on disk for 12 hours and IMDb ids for good (they
-     * never change); an error answer (429 too many requests) throws.
+     * ChadFlix: discover playable Home titles, sampling daily genre rows before resolving IMDb IDs.
+     * [only] keeps service exclusives. Incomplete page loads can display titles but retry on the next visit.
      */
-    /** [only]: a title stays only if its subscription services in the region pass (Exclusives Only); null keeps all. */
-    fun discoverRow(movie: Boolean, params: Map<String, String>, genreNames: Map<Int, String>,
-                    only: ((List<Pair<Int, String>>) -> Boolean)? = null): Pair<List<Meta>, Boolean> {
+    internal fun discoverRow(movie: Boolean, params: Map<String, String>, genreNames: Map<Int, String>,
+                    only: ((List<Pair<Int, String>>) -> Boolean)? = null, rotation: DailyRow? = null,
+                    dateFloor: String? = null, source: String): Pair<List<Meta>, Boolean> {
         val media = if (movie) "movie" else "tv"
         // Fresh within [maxAgeMs], else asked again; a failed or slow refresh falls back to the last answer of any age.
+        var staleDiscovery = false
         fun kept(url: String, maxAgeMs: Long?) = Http.savedAnswer(url, maxAgeMs = maxAgeMs)
-            ?: runCatching { Http.get(url, keep = true, timeoutMs = ROW_WAIT, strict = true) }.getOrElse { Http.savedAnswer(url) ?: throw it }
+            ?: runCatching { Http.get(url, keep = true, timeoutMs = ROW_WAIT, strict = true) }.getOrElse { failure ->
+                Http.savedAnswer(url)?.also { if (maxAgeMs != null) staleDiscovery = true } ?: throw failure
+            }
         val region = params["watch_region"] ?: this.region
         // Exclusives: a title's IMDb id and its subscription services here, kept cut down to just those (the full details
         // run to tens of kB); a day old, asked again, with the same fallback.
@@ -228,13 +230,33 @@ object Tmdb {
         val elsewhere = "elsewhere" // a title that streams on another service too: dropped, not missing its IMDb id
         val titles = mutableListOf<Meta>()
         var counted = 0
-        // An Exclusives row that kept fewer than 10 asks for a second page; the first page's failure is the row's.
-        for (page in 1..(if (only == null) 1 else 2)) {
-            val query = (mapOf("api_key" to KEY, "language" to language, "include_adult" to "false", "page" to "$page") + params)
+        fun pageAnswer(page: Int, widen: Boolean = false): JSONObject {
+            val filters = if (widen && dateFloor != null) params - dateFloor else params
+            val query = (mapOf("api_key" to KEY, "language" to language, "include_adult" to "false", "page" to "$page") + filters)
                 .entries.joinToString("&") { (k, v) -> "$k=${java.net.URLEncoder.encode(v, "UTF-8")}" }
-            val answer = if (page == 1) JSONObject(kept("$BASE/discover/$media?$query", 12 * 3600_000L))
-                else runCatching { JSONObject(kept("$BASE/discover/$media?$query", 12 * 3600_000L)) }.getOrNull() ?: break
-            val found = answer.optJSONArray("results").objects()
+            return JSONObject(kept("$BASE/discover/$media?$query", 12 * 3600_000L))
+        }
+        // One bounded snapshot per language and row/list, replaced on its next successful day.
+        val daily = rotation?.let { plan ->
+            val key = "home-selection/$media/$language/$source"
+            val saved = Http.savedAnswer(key)?.let { runCatching { JSONObject(it) }.getOrNull() }
+            val cached = saved?.takeIf { it.optLong("day", Long.MIN_VALUE) == plan.day }
+                ?.optJSONArray("items")?.objects()
+            if (cached != null) RowPick(cached, saved.optInt("total"), true)
+            else plan.select(saved?.optInt("total"), dateFloor != null, { n, widen ->
+                val answer = pageAnswer(n, widen)
+                RowPage(answer.getJSONArray("results").objects(), answer.getInt("total_results"))
+            }, { it.getInt("id") }).also { pick ->
+                if (pick.items.isEmpty() && staleDiscovery) throw java.io.IOException("Empty stale discovery page")
+                if (pick.complete && !staleDiscovery) Http.keep(key, null, JSONObject().put("day", plan.day).put("total", pick.total)
+                    .put("items", org.json.JSONArray(pick.items)).toString())
+            }
+        }
+        // An Exclusives row that kept fewer than 10 asks for a second page.
+        for (page in 1..(if (only == null) 1 else 2)) {
+            val answer = if (daily != null) null else if (page == 1) pageAnswer(page)
+                else runCatching { pageAnswer(page) }.getOrNull() ?: break
+            val found = daily?.items ?: answer?.optJSONArray("results").objects()
             val ids = pool.invokeAll(found.map { t ->
                 java.util.concurrent.Callable {
                     runCatching {
@@ -249,9 +271,10 @@ object Tmdb {
             titles += found.zip(ids).mapNotNull { (t, imdb) -> imdb?.takeIf { it != elsewhere }?.let { discoverMeta(t, it, movie, genreNames) } }
                 .filter { m -> titles.none { it.id == m.id } }
             counted += ids.count { it != elsewhere }
-            if (only == null || titles.size >= 10 || answer.optInt("total_pages") < 2) break
+            if (only == null || titles.size >= 10 || (answer?.optInt("total_pages") ?: 0) < 2) break
         }
-        return titles to (titles.size * 2 >= counted && counted > 0)
+        val selected = rotation?.sample(titles.distinctBy { it.id }, 20) ?: titles
+        return selected to (daily?.complete != false && (rotation == null || !staleDiscovery) && titles.size * 2 >= counted && counted > 0)
     }
 
     private const val ROW_WAIT = 8_000

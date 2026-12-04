@@ -276,20 +276,121 @@ class HomeStyleTest {
             orderedRows(allGenresFirst(listOf("Drama", "Action")), listOf(HomeStyle.ALL_GENRES, "Action", "Drama", "Anime")) { it })
     }
 
-    @Test fun rowPagesTurnDailyWithinEachListsPages() {
-        val days = 20_000L..20_029L
-        fun pagesOf(list: String, key: String = "28", movie: Boolean = true) = days.map { rowPage(movie, "tmdb:$key:$list", it) }.toSet()
-        assertEquals(setOf(1), pagesOf("new"))
-        assertEquals(setOf(1), pagesOf("airing~16", "a", movie = false))
-        assertEquals(setOf(1, 2), pagesOf("trending")) // the default list
-        assertEquals(setOf(1, 2), pagesOf("complete", "18", movie = false))
-        for (list in listOf("top_rated", "most_watched", "blockbusters")) assertEquals(setOf(1, 2, 3), pagesOf(list))
-        assertEquals(setOf(1, 2, 3), pagesOf("top_rated~10759", "a", movie = false))
-        assertEquals(setOf(1, 2), pagesOf("trending", HomeStyle.ALL))
-        assertEquals(setOf(1, 2), pagesOf("trending", "-${HomeStyle.A24_COMPANY}"))
-        assertEquals(setOf(1), pagesOf("unknown"))
-        for (list in listOf("trending", "top_rated")) for (d in days) // the next day turns
-            assertNotEquals(rowPage(true, "tmdb:28:$list", d), rowPage(true, "tmdb:28:$list", d + 1))
+    private fun rankedPage(page: Int, total: Int) =
+        RowPage(((page - 1) * 20 + 1..minOf(page * 20, total)).toList(), total)
+
+    @Test fun rankedSampleStaysOrderedAndChangesTomorrow() {
+        fun picks(day: Long): List<Int> {
+            val plan = rowPage(true, "tmdb:g:top_rated", day)!!
+            val pick = plan.select(null, false, { page, _ -> rankedPage(page, 100) }, { it })
+            assertEquals(24, pick.items.size)
+            return plan.sample(pick.items.drop(4), 20)
+        }
+        val today = picks(20_000)
+        val tomorrow = picks(20_001)
+        assertEquals(today, picks(20_000))
+        for (sample in listOf(today, tomorrow)) {
+            assertEquals(20, sample.size)
+            assertEquals(sample.distinct().sorted(), sample)
+        }
+        assertTrue(today.intersect(tomorrow.toSet()).isEmpty())
+    }
+
+    @Test fun shortThirdPageUsesFullPageWithinBudget() {
+        val calls = mutableListOf<Int>()
+        val plan = DailyRow(20_001, 0)
+        val pick = plan.select(null, false, { page, _ ->
+            calls += page
+            rankedPage(page, 55)
+        }, { it })
+        assertEquals(listOf(3, 1), calls)
+        assertEquals(20, plan.sample(pick.items, 20).size)
+        calls.clear()
+        val small = DailyRow(20_000, 0).select(null, false, { page, _ ->
+            calls += page
+            rankedPage(page, 12)
+        }, { it })
+        assertEquals(listOf(1), calls)
+        assertEquals((1..12).toList(), small.items)
+    }
+
+    @Test fun twoPageListsStayFullAndChangeEachDay() {
+        for (total in listOf(21, 30, 40)) {
+            var prior = emptyList<Int>()
+            for (day in 20_000L..20_008L) {
+                val plan = DailyRow(day, 0)
+                val pick = plan.select(total, false, { p, _ ->
+                    assertTrue(p in 1..2)
+                    rankedPage(p, total)
+                }, { it })
+                val visible = plan.sample(pick.items, 20)
+                assertEquals(20, visible.size)
+                assertNotEquals(prior, visible)
+                prior = visible
+            }
+        }
+    }
+
+    @Test fun partialPageFailuresDisplayAvailableTitlesAndRetry() {
+        val plan = DailyRow(20_001, 0)
+        for (fail in listOf(3, 4)) {
+            val pick = plan.select(null, false, { p, _ ->
+                if (p == fail) error("offline") else rankedPage(p, 100)
+            }, { it })
+            assertFalse(pick.complete)
+            assertEquals(20, pick.items.size)
+        }
+    }
+
+    @Test fun emptyFailedSelectionPropagatesButGenuineEmptySucceeds() {
+        val plan = DailyRow(20_001, 0)
+        for (fail in listOf(setOf(3, 1), setOf(3), setOf(1))) {
+            val result = runCatching {
+                plan.select(null, false, { page, _ ->
+                    if (page in fail) error("offline") else rankedPage(page, 0)
+                }, { it })
+            }
+            assertEquals("offline", result.exceptionOrNull()?.message)
+        }
+        val empty = plan.select(null, false, { p, _ -> rankedPage(p, 0) }, { it })
+        assertTrue(empty.complete && empty.items.isEmpty())
+    }
+
+    @Test fun fiveDayLapsResampleTheSamePoolAndFourPagesAlternate() {
+        fun picks(day: Long, total: Int): Pair<List<Int>, List<Int>> {
+            val plan = DailyRow(day, 0)
+            val pages = mutableListOf<Int>()
+            val pick = plan.select(total, false, { page, _ ->
+                pages += page
+                rankedPage(page, total)
+            }, { it })
+            return pages to plan.sample(pick.items, 20)
+        }
+        for (day in 20_000L..20_019L) {
+            val pool = (1..40).toList()
+            assertNotEquals(DailyRow(day, 0).sample(pool, 24), DailyRow(day + 5, 0).sample(pool, 24))
+            val current = picks(day, 100)
+            val nextLap = picks(day + 5, 100)
+            assertEquals(current, picks(day, 100))
+            assertEquals(current.first, nextLap.first)
+            assertNotEquals(current.second, nextLap.second)
+            assertTrue(picks(day, 80).first.intersect(picks(day + 1, 80).first.toSet()).isEmpty())
+        }
+    }
+
+    @Test fun thinNewWindowUsesNewestUnrestrictedPage() {
+        for (total in listOf(0, 12, 19, 20, 70)) {
+            val calls = mutableListOf<Pair<Int, Boolean>>()
+            val plan = DailyRow(20_001, 0)
+            val pick = plan.select(null, true, { p, wide ->
+                calls += p to wide
+                rankedPage(p, if (wide) 100 else total)
+            }, { it })
+            assertTrue(calls.size <= 2)
+            assertEquals(total < 20, calls.any { it.second })
+            if (total < 20) assertEquals((1..20).toList(), pick.items)
+            assertEquals(pick.items.distinct().sorted(), pick.items)
+        }
     }
 
     @Test fun platformRowsKeepTheirPage() {
@@ -312,9 +413,8 @@ class HomeStyleTest {
             val keys = listOf(HomeStyle.ALL) + HomeStyle.genreRows(movie).take(if (movie) 11 else 9).map { "${it.first}" }
             if (movie) assertEquals("-${HomeStyle.A24_COMPANY}", keys.last())
             for (list in HomeStyle.lists(movie).map { it.first }) for (d in 20_000L..20_029L) {
-                val pages = keys.map { rowPage(movie, "tmdb:$it:$list", d)!! }
-                if (list == "new") assertEquals(setOf(1), pages.toSet())
-                else pages.zipWithNext().forEach { (a, b) -> assertNotEquals("$movie $list $d $pages", a, b) }
+                val pages = keys.map { rowPage(movie, "tmdb:$it:$list", d)!!.first(5) }
+                pages.zipWithNext().forEach { (a, b) -> assertNotEquals("$movie $list $d $pages", a, b) }
             }
         }
     }
@@ -338,5 +438,22 @@ class HomeStyleTest {
             val pages = (mar8 until mar9 step 600_000L).map { rowPage(true, "tmdb:28:top_rated", localEpochDay(it)) }.toSet()
             assertEquals(1, pages.size)
         } finally { java.util.TimeZone.setDefault(zone) }
+    }
+
+    @Test fun rowDatesFollowTheCapturedDayAndCalendarMonths() {
+        assertEquals("2024-10-04", rowDate(20_000))
+        assertEquals("2024-08-05", rowDate(20_000 - 60))
+        assertEquals("2024-09-04", rowDate(20_000 - 30))
+        assertEquals("2024-04-04", rowDate(20_000, -6))
+    }
+
+    @Test fun duplicatesAndMissingIdsStillAllowTwentyCards() {
+        val plan = DailyRow(20_000, 0)
+        val pick = plan.select(null, false, { p, _ ->
+            val start = if (p == 1) 1 else 18
+            RowPage((start until start + 20).toList(), 80)
+        }, { it })
+        assertEquals(24, pick.items.distinct().size)
+        assertEquals(20, plan.sample(pick.items.dropLast(3), 20).size)
     }
 }
