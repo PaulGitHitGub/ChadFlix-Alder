@@ -841,9 +841,15 @@ internal data class DailyRow(val day: Long, val place: Int) {
     private val second = first % 5 + 1
 
     fun <T, K> select(fetch: (Int) -> List<T>, id: (T) -> K): List<T> {
-        val a = runCatching { fetch(first) }.getOrDefault(emptyList())
+        val firstPage = runCatching { fetch(first) }
+        val a = firstPage.getOrDefault(emptyList())
         val next = if (a.size < 10 && first != 1) 1 else second
-        val b = runCatching { fetch(next) }.getOrDefault(emptyList())
+        val secondPage = runCatching { fetch(next) }
+        val b = secondPage.getOrDefault(emptyList())
+        if (a.isEmpty() && b.isEmpty()) {
+            firstPage.getOrThrow()
+            secondPage.getOrThrow()
+        }
         val ordered = (if (first < next) a + b else b + a).distinctBy(id)
         return ordered.indices.shuffled(kotlin.random.Random(phase)).take(20).sorted().map(ordered::get)
     }

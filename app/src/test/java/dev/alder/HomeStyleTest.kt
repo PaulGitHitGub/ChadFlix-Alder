@@ -303,6 +303,21 @@ class HomeStyleTest {
         }
     }
 
+    @Test fun emptyFailedLoadCanRetryAndSuccessfulEmptyPagesCanBeKept() {
+        val plan = DailyRow(20_001, 0)
+        for (failed in listOf(setOf(plan.first), setOf(1), setOf(plan.first, 1))) {
+            val calls = mutableListOf<Int>()
+            val attempt = runCatching { plan.select({ page ->
+                calls += page
+                if (page in failed) error("offline") else emptyList<Int>()
+            }, { it }) }
+            assertTrue(attempt.isFailure)
+            assertEquals(listOf(plan.first, 1), calls)
+        }
+        assertEquals(listOf(7), plan.select({ listOf(7) }, { it }))
+        assertTrue(plan.select({ emptyList<Int>() }, { it }).isEmpty())
+    }
+
     @Test fun recentRowsQueryOnlyTheWindowAndKeepNewestFirst() {
         for (movie in listOf(true, false)) {
             val field = if (movie) "primary_release_date" else "first_air_date"

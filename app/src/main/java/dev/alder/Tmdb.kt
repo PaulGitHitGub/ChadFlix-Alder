@@ -235,7 +235,7 @@ object Tmdb {
         }
         // Freeze the selected TMDb records before IMDb resolution, including across process restarts.
         val daily = rotation?.let { plan ->
-            val key = "home-selection/$media/$language/${plan.day}/${params.toSortedMap()}"
+            val key = "home-selection-v2/$media/$language/${plan.day}/${params.toSortedMap()}"
             Http.savedAnswer(key)?.let { org.json.JSONArray(it).objects() } ?: plan.select(
                 { n -> pageAnswer(n).optJSONArray("results").objects() }, { it.getInt("id") }
             ).also { Http.keep(key, null, org.json.JSONArray(it).toString()) }
