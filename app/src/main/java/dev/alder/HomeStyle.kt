@@ -791,26 +791,28 @@ internal object HomeStyle {
         // No name: the card's own title would draw over the tile's words ([dressTile]).
         fun card(id: String) = Meta(org.json.JSONObject().put("id", id).put("type", if (movie) "movie" else "series").put("name", ""))
         val tile = card(tileId(parts[0]))
-        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-        val since = java.util.Calendar.getInstance().apply { add(java.util.Calendar.MONTH, if (movie) -6 else -12) }.time
+        val today = rowDate(epochDay)
+        val since = rowDate(epochDay, months = if (movie) -6 else -12)
         val list = parts.getOrElse(1) { "trending" }
         val params = if (parts[0].startsWith("p")) platforms[parts[0].drop(1).toInt()].let { p -> // a platform row
             val head = list.substringBefore('~')
             platformParams(movie, p.providers, p.networks, p.companies, head.removeSuffix("!"), head.endsWith("!"), Tmdb.region,
-                day.format(java.util.Date()), list.substringAfter('~', "").toIntOrNull())
+                today, list.substringAfter('~', "").toIntOrNull())
         } else if (parts[0] == "a") { // the Anime row
-            val month = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_MONTH, -30) }.time
             animeParams(movie, list.substringBefore('~'), list.substringAfter('~', "").toIntOrNull() ?: 0,
-                day.format(java.util.Date()), day.format(since), day.format(month))
-        } else if (parts[0] == ALL) allParams(movie, list, day.format(java.util.Date()), day.format(since)) // All Genres
-        else genreParams(movie, parts[0].toInt(), list, day.format(java.util.Date()), day.format(since))
+                today, since, rowDate(epochDay - 30))
+        } else if (parts[0] == ALL) allParams(movie, list, today, since) // All Genres
+        else genreParams(movie, parts[0].toInt(), list, today, since)
         // Exclusives Only: TMDb's network/company filter matches any network a show was ever on (Netflix for The Loud
         // House, Good Mythical Morning, Sesame Street), so each title must also stream on this service alone here.
         val only = parts[0].takeIf { it.startsWith("p") && list.substringBefore('~').endsWith("!") }?.let { platforms[it.drop(1).toInt()] }
         val rotation = rowPage(movie, source, epochDay)
-        val query = if (rotation == null) params else dailyFilters(params, movie, list.substringBefore('~'), epochDay)
+        val recent = rotation != null && list.substringBefore('~') == "new"
+        val dateFloor = if (movie) "primary_release_date.gte" else "first_air_date.gte"
+        val query = if (recent) params + (dateFloor to rowDate(epochDay - 60)) else params
         val (titles, complete) = Tmdb.discoverRow(movie, query, genres(movie).toMap(),
-            only?.let { p -> { flatrate: List<Pair<Int, String>> -> onlyOn(flatrate, p) } }, rotation)
+            only?.let { p -> { flatrate: List<Pair<Int, String>> -> onlyOn(flatrate, p) } }, rotation, if (recent) dateFloor else null, source)
+        // ChadFlix: a populated genre row ends with More. Services rows omit that tile.
         val more = if (titles.isEmpty() || parts[0].startsWith("p")) emptyList() else listOf(card(MORE + source.removePrefix(TMDB)))
         return listOf(tile) + titles + more to complete
     }
@@ -819,10 +821,20 @@ internal object HomeStyle {
 /** Today in days since 1970, local time: genre rows turn their page, and drop their session answers, at local midnight. */
 internal fun localEpochDay(now: Long = System.currentTimeMillis()) = (now + java.util.TimeZone.getDefault().getOffset(now)).floorDiv(86_400_000L)
 
+/** TMDb calendar date from the same local-day key used to store the Home answer. */
+internal fun rowDate(day: Long, months: Int = 0): String {
+    val utc = java.util.TimeZone.getTimeZone("UTC")
+    val calendar = java.util.Calendar.getInstance(utc).apply {
+        timeInMillis = day * 86_400_000L
+        add(java.util.Calendar.MONTH, months)
+    }
+    return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = utc }.format(calendar.time)
+}
+
 /** Whether a row [source] turns its page daily: a TMDb genre, All Genres or Anime row, never a Services platform row. */
 internal fun turnsDaily(source: String?) = source != null && source.startsWith(HomeStyle.TMDB) && !source.removePrefix(HomeStyle.TMDB).startsWith("p")
 
-/** Choose disjoint page pairs on consecutive local days, offset by the row's position. */
+/** Plan the daily page pair with a row offset. Sparse lists rotate within the pages TMDb reports. */
 internal fun rowPage(movie: Boolean, source: String, epochDay: Long): DailyRow? {
     if (!turnsDaily(source)) return null
     val parts = source.removePrefix(HomeStyle.TMDB).split(":")
@@ -835,36 +847,45 @@ internal fun rowPage(movie: Boolean, source: String, epochDay: Long): DailyRow? 
     return DailyRow(epochDay, place)
 }
 
+internal data class RowPage<T>(val items: List<T>, val total: Int)
+internal data class RowPick<T>(val items: List<T>, val total: Int, val complete: Boolean)
+
+/** Pick up to 24 ranked candidates, allowing four missing IMDb IDs before a row loses cards. */
 internal data class DailyRow(val day: Long, val place: Int) {
     private val phase = day + place
-    val first = 1 + (2 * phase).mod(5L).toInt()
-    private val second = first % 5 + 1
+    fun first(pages: Int) = 1 + (phase * (if (pages == 5) 2 else 1)).mod(pages.toLong()).toInt()
+    private fun pages(total: Int) = ((total.coerceIn(1, 100) + 19) / 20)
 
-    fun <T, K> select(fetch: (Int) -> List<T>, id: (T) -> K): List<T> {
-        val firstPage = runCatching { fetch(first) }
-        val a = firstPage.getOrDefault(emptyList())
-        val next = if (a.size < 10 && first != 1) 1 else second
-        val secondPage = runCatching { fetch(next) }
-        val b = secondPage.getOrDefault(emptyList())
-        if (a.isEmpty() && b.isEmpty()) {
-            firstPage.getOrThrow()
-            secondPage.getOrThrow()
+    fun <T> sample(items: List<T>, limit: Int): List<T> {
+        if (items.size <= limit) return items
+        val order = items.indices.shuffled(kotlin.random.Random(place))
+        val start = (phase * limit).mod(items.size.toLong()).toInt()
+        return (0 until limit).map { order[(start + it) % order.size] }.sorted().map(items::get)
+    }
+
+    fun <T, K> select(knownTotal: Int?, recent: Boolean, fetch: (Int, Boolean) -> RowPage<T>, id: (T) -> K): RowPick<T> {
+        val first = first(pages(knownTotal ?: 100))
+        val a = runCatching { fetch(first, false) }.getOrNull()
+        val total = a?.total ?: knownTotal ?: 100
+        val pages = pages(total)
+        val widen = recent && (a == null || total < 20)
+        val next = when {
+            widen || a == null -> 1
+            first > pages -> first((total / 20).coerceIn(1, 5))
+            a.items.size < 20 && first != 1 -> 1
+            else -> first % pages + 1
         }
-        val ordered = (if (first < next) a + b else b + a).distinctBy(id)
-        return ordered.indices.shuffled(kotlin.random.Random(phase)).take(20).sorted().map(ordered::get)
+        val needsSecond = widen || a == null || next != first
+        val b = if (needsSecond) runCatching { fetch(next, widen) }.getOrNull() else null
+        val left = a?.items.orEmpty()
+        val right = b?.items.orEmpty()
+        val ranked = when {
+            widen && right.isNotEmpty() -> right
+            first <= next -> left + right
+            else -> right + left
+        }.distinctBy(id)
+        return RowPick(sample(ranked, 24), a?.total ?: b?.total ?: total, a != null && (!needsSecond || b != null))
     }
-}
-
-internal fun dailyFilters(params: Map<String, String>, movie: Boolean, list: String, day: Long): Map<String, String> {
-    if (list == "airing") return params - "air_date.gte" - "air_date.lte" + ("with_status" to "0")
-    if (list == "most_watched") return params + ("sort_by" to "popularity.desc")
-    if (list != "new") return params
-    val format = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply {
-        timeZone = java.util.TimeZone.getTimeZone("UTC")
-    }
-    val date = if (movie) "primary_release_date" else "first_air_date"
-    fun iso(d: Long) = format.format(java.util.Date(d * 86_400_000L))
-    return params + mapOf("$date.gte" to iso(day - 60), "$date.lte" to iso(day))
 }
 
 internal const val ALL_SHOWS_EXCLUDED_GENRES = "10763|10766|10767"
