@@ -783,7 +783,7 @@ internal object HomeStyle {
     fun moreRow(id: String) = id.removePrefix(MORE)
 
     /**
-     * A genre row's titles, one TMDb page, after its Showing tile (a card with no picture: "Showing" over the list's
+     * A genre row's titles, after its Showing tile (a card with no picture: "Showing" over the list's
      * name), and whether it's worth keeping (most titles found their IMDb id). Blocks: run it off the main thread.
      */
     fun genreTitles(c: Context, movie: Boolean, source: String, epochDay: Long): Pair<List<Meta>, Boolean> {
@@ -807,15 +807,10 @@ internal object HomeStyle {
         // Exclusives Only: TMDb's network/company filter matches any network a show was ever on (Netflix for The Loud
         // House, Good Mythical Morning, Sesame Street), so each title must also stream on this service alone here.
         val only = parts[0].takeIf { it.startsWith("p") && list.substringBefore('~').endsWith("!") }?.let { platforms[it.drop(1).toInt()] }
-        fun ask(query: Map<String, String>) = Tmdb.discoverRow(movie, query, genres(movie).toMap(),
-            only?.let { p -> { flatrate: List<Pair<Int, String>> -> onlyOn(flatrate, p) } })
-        // ChadFlix: genre and Anime rows turn to another page each day ([rowPage]). A turned page that fails or comes back
-        // with fewer than 10 titles (a small genre's last page; Exclusives' bar) gives way to page 1, so the row, and a
-        // Showing pick just made, still fill.
-        val (titles, complete) = rowPage(movie, source, epochDay)?.takeIf { it > 1 }
-            ?.let { n -> runCatching { ask(params + ("page" to "$n")) }.getOrNull()?.takeIf { it.first.size >= 10 } } ?: ask(params)
-        // ChadFlix: a genre, All Genres, A24 or Anime row with titles ends in its More tile (not a service's row). After the
-        // page turn and its 10-title bar, so it never counts as a title.
+        val rotation = rowPage(movie, source, epochDay)
+        val query = if (rotation == null) params else dailyFilters(params, movie, list.substringBefore('~'), epochDay)
+        val (titles, complete) = Tmdb.discoverRow(movie, query, genres(movie).toMap(),
+            only?.let { p -> { flatrate: List<Pair<Int, String>> -> onlyOn(flatrate, p) } }, rotation)
         val more = if (titles.isEmpty() || parts[0].startsWith("p")) emptyList() else listOf(card(MORE + source.removePrefix(TMDB)))
         return listOf(tile) + titles + more to complete
     }
@@ -827,27 +822,43 @@ internal fun localEpochDay(now: Long = System.currentTimeMillis()) = (now + java
 /** Whether a row [source] turns its page daily: a TMDb genre, All Genres or Anime row, never a Services platform row. */
 internal fun turnsDaily(source: String?) = source != null && source.startsWith(HomeStyle.TMDB) && !source.removePrefix(HomeStyle.TMDB).startsWith("p")
 
-/**
- * A genre row's TMDb discover page on [epochDay], or null for a platform row (Exclusives asks for page 2 itself): New and
- * Airing stay on page 1 (newest first), Trending and Complete take turns on 1-2, Top Rated, Most Watched and Blockbusters
- * cycle 1-3. The row's place in the default order (All Genres, [HomeStyle.genreRows], Anime) offsets it, so neighbouring
- * rows there are on different pages. Trending is the default list ([HomeStyle.showing]); a list not named here stays on page 1.
- */
-internal fun rowPage(movie: Boolean, source: String, epochDay: Long): Int? {
+/** Choose disjoint page pairs on consecutive local days, offset by the row's position. */
+internal fun rowPage(movie: Boolean, source: String, epochDay: Long): DailyRow? {
     if (!turnsDaily(source)) return null
     val parts = source.removePrefix(HomeStyle.TMDB).split(":")
-    val pages = when (parts.getOrElse(1) { "trending" }.substringBefore('~')) {
-        "trending", "complete" -> 2
-        "top_rated", "most_watched", "blockbusters" -> 3
-        else -> 1 // new, airing
-    }
     val rows = HomeStyle.genreRows(movie)
     val place = when (parts[0]) {
         HomeStyle.ALL -> 0
         "a" -> rows.size + 1
         else -> 1 + rows.indexOfFirst { "${it.first}" == parts[0] }
     }
-    return 1 + (epochDay + place).mod(pages.toLong()).toInt()
+    return DailyRow(epochDay, place)
+}
+
+internal data class DailyRow(val day: Long, val place: Int) {
+    private val phase = day + place
+    val first = 1 + (2 * phase).mod(5L).toInt()
+    private val second = first % 5 + 1
+
+    fun <T, K> select(fetch: (Int) -> List<T>, id: (T) -> K): List<T> {
+        val a = runCatching { fetch(first) }.getOrDefault(emptyList())
+        val next = if (a.size < 10 && first != 1) 1 else second
+        val b = runCatching { fetch(next) }.getOrDefault(emptyList())
+        val ordered = (if (first < next) a + b else b + a).distinctBy(id)
+        return ordered.indices.shuffled(kotlin.random.Random(phase)).take(20).sorted().map(ordered::get)
+    }
+}
+
+internal fun dailyFilters(params: Map<String, String>, movie: Boolean, list: String, day: Long): Map<String, String> {
+    if (list == "airing") return params - "air_date.gte" - "air_date.lte" + ("with_status" to "0")
+    if (list == "most_watched") return params + ("sort_by" to "popularity.desc")
+    if (list != "new") return params
+    val format = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply {
+        timeZone = java.util.TimeZone.getTimeZone("UTC")
+    }
+    val date = if (movie) "primary_release_date" else "first_air_date"
+    fun iso(d: Long) = format.format(java.util.Date(d * 86_400_000L))
+    return params + mapOf("$date.gte" to iso(day - 60), "$date.lte" to iso(day))
 }
 
 internal const val ALL_SHOWS_EXCLUDED_GENRES = "10763|10766|10767"

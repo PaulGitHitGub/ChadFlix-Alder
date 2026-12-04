@@ -276,20 +276,55 @@ class HomeStyleTest {
             orderedRows(allGenresFirst(listOf("Drama", "Action")), listOf(HomeStyle.ALL_GENRES, "Action", "Drama", "Anime")) { it })
     }
 
-    @Test fun rowPagesTurnDailyWithinEachListsPages() {
-        val days = 20_000L..20_029L
-        fun pagesOf(list: String, key: String = "28", movie: Boolean = true) = days.map { rowPage(movie, "tmdb:$key:$list", it) }.toSet()
-        assertEquals(setOf(1), pagesOf("new"))
-        assertEquals(setOf(1), pagesOf("airing~16", "a", movie = false))
-        assertEquals(setOf(1, 2), pagesOf("trending")) // the default list
-        assertEquals(setOf(1, 2), pagesOf("complete", "18", movie = false))
-        for (list in listOf("top_rated", "most_watched", "blockbusters")) assertEquals(setOf(1, 2, 3), pagesOf(list))
-        assertEquals(setOf(1, 2, 3), pagesOf("top_rated~10759", "a", movie = false))
-        assertEquals(setOf(1, 2), pagesOf("trending", HomeStyle.ALL))
-        assertEquals(setOf(1, 2), pagesOf("trending", "-${HomeStyle.A24_COMPANY}"))
-        assertEquals(setOf(1), pagesOf("unknown"))
-        for (list in listOf("trending", "top_rated")) for (d in days) // the next day turns
-            assertNotEquals(rowPage(true, "tmdb:28:$list", d), rowPage(true, "tmdb:28:$list", d + 1))
+    @Test fun rankedSampleStaysOrderedAndChangesTomorrow() {
+        fun picks(day: Long) = rowPage(true, "tmdb:g:top_rated", day)!!.select(
+            { page -> ((page - 1) * 20 + 1..page * 20).toList() }, { it })
+        val today = picks(20_000)
+        val tomorrow = picks(20_001)
+        assertEquals(today, picks(20_000))
+        for (sample in listOf(today, tomorrow)) {
+            assertEquals(20, sample.size)
+            assertEquals(sample.distinct().sorted(), sample)
+        }
+        assertTrue(today.intersect(tomorrow.toSet()).isEmpty())
+        println("All Genres Top Rated 20000=$today 20001=$tomorrow")
+    }
+
+    @Test fun sparseOrFailedPageFallsBackWithinTwoPages() {
+        val plan = rowPage(true, "tmdb:g:trending", 20_001)!!
+        for (fails in listOf(false, true)) {
+            val calls = mutableListOf<Int>()
+            val result = plan.select({ page ->
+                calls += page
+                if (page == 1) (1..18).toList() else if (fails) error("offline") else listOf(18, 19)
+            }, { it })
+            assertEquals(listOf(plan.first, 1), calls)
+            assertEquals((1..(if (fails) 18 else 19)).toList(), result)
+        }
+    }
+
+    @Test fun recentRowsQueryOnlyTheWindowAndKeepNewestFirst() {
+        for (movie in listOf(true, false)) {
+            val field = if (movie) "primary_release_date" else "first_air_date"
+            val query = dailyFilters(genreParams(movie, 28, "new", "", ""), movie, "new", 20_000)
+            assertEquals("2024-10-04", query["$field.lte"])
+            assertEquals("2024-08-05", query["$field.gte"])
+            assertEquals("$field.desc", query["sort_by"])
+            val dates = DailyRow(20_000, 0).select({ n -> (0..19).map { 20_000 - (n - 1) * 20 - it } }, { it })
+            assertEquals(dates.sortedDescending(), dates)
+            assertTrue(dates.all { it in 19_940..20_000 })
+        }
+    }
+
+    @Test fun airingAndMostWatchedUseHomeOrderingOnly() {
+        val airing = animeParams(false, "airing", 0, "today", "since", "last month")
+        val query = dailyFilters(airing, false, "airing", 20_000)
+        assertEquals("0", query["with_status"])
+        assertEquals("popularity.desc", query["sort_by"])
+        assertFalse(query.keys.any { it.startsWith("air_date.") })
+        val original = genreParams(true, 28, "most_watched", "", "")
+        assertEquals("popularity.desc", dailyFilters(original, true, "most_watched", 20_000)["sort_by"])
+        assertEquals("vote_count.desc", original["sort_by"])
     }
 
     @Test fun platformRowsKeepTheirPage() {
@@ -312,9 +347,8 @@ class HomeStyleTest {
             val keys = listOf(HomeStyle.ALL) + HomeStyle.genreRows(movie).take(if (movie) 11 else 9).map { "${it.first}" }
             if (movie) assertEquals("-${HomeStyle.A24_COMPANY}", keys.last())
             for (list in HomeStyle.lists(movie).map { it.first }) for (d in 20_000L..20_029L) {
-                val pages = keys.map { rowPage(movie, "tmdb:$it:$list", d)!! }
-                if (list == "new") assertEquals(setOf(1), pages.toSet())
-                else pages.zipWithNext().forEach { (a, b) -> assertNotEquals("$movie $list $d $pages", a, b) }
+                val pages = keys.map { rowPage(movie, "tmdb:$it:$list", d)!!.first }
+                pages.zipWithNext().forEach { (a, b) -> assertNotEquals("$movie $list $d $pages", a, b) }
             }
         }
     }
