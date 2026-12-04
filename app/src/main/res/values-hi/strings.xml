@@ -152,7 +152,7 @@
     <string name="add_liked_shows">पसंद किए गए शो में जोड़ें</string>
     <string name="remove_liked_movies">पसंद की गई फ़िल्मों से हटाएँ</string>
     <string name="remove_liked_shows">पसंद किए गए शो से हटाएँ</string>
-    <string name="action_hide_row">पंक्ति \"%1$s\" छिपाएँ</string>
+    <string name="action_hide_row">पंक्ति छिपाएँ</string>
 
     <!-- Title page -->
     <string name="details_load_failed">इस टाइटल की जानकारी लोड नहीं हो सकी।</string>

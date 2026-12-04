@@ -153,7 +153,7 @@
     <string name="add_liked_shows">Adicionar às séries curtidas</string>
     <string name="remove_liked_movies">Remover dos filmes curtidos</string>
     <string name="remove_liked_shows">Remover das séries curtidas</string>
-    <string name="action_hide_row">Ocultar a fileira \"%1$s\"</string>
+    <string name="action_hide_row">Ocultar a fileira</string>
 
     <!-- Title page -->
     <string name="details_load_failed">Não foi possível carregar os detalhes deste título.</string>

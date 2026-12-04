@@ -152,7 +152,7 @@
     <string name="add_liked_shows">Zu Serien hinzufügen, die mir gefallen</string>
     <string name="remove_liked_movies">Aus Filmen entfernen, die mir gefallen</string>
     <string name="remove_liked_shows">Aus Serien entfernen, die mir gefallen</string>
-    <string name="action_hide_row">Reihe „%1$s“ ausblenden</string>
+    <string name="action_hide_row">Reihe ausblenden</string>
 
     <!-- Title page -->
     <string name="details_load_failed">Die Details zu diesem Titel konnten nicht geladen werden.</string>

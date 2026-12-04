@@ -173,7 +173,7 @@
     <string name="add_liked_shows">إضافة إلى «مسلسلات أعجبتني»</string>
     <string name="remove_liked_movies">إزالة من «أفلام أعجبتني»</string>
     <string name="remove_liked_shows">إزالة من «مسلسلات أعجبتني»</string>
-    <string name="action_hide_row">إخفاء صف «%1$s»</string>
+    <string name="action_hide_row">إخفاء صف</string>
 
     <!-- Title page -->
     <string name="details_load_failed">تعذّر تحميل تفاصيل هذا العنوان.</string>

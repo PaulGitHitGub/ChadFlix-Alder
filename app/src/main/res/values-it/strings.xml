@@ -153,7 +153,7 @@
     <string name="add_liked_shows">Aggiungi alle serie che mi piacciono</string>
     <string name="remove_liked_movies">Rimuovi dai film che mi piacciono</string>
     <string name="remove_liked_shows">Rimuovi dalle serie che mi piacciono</string>
-    <string name="action_hide_row">Nascondi la riga «%1$s»</string>
+    <string name="action_hide_row">Nascondi la riga</string>
 
     <!-- Title page -->
     <string name="details_load_failed">Impossibile caricare i dettagli di questo titolo.</string>

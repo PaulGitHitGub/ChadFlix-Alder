@@ -3884,7 +3884,7 @@ class MainActivity : Screen() {
             (r.cards.getOrNull(r.selected + 1) ?: r.cards.getOrNull(r.selected - 1))?.tag
         }
         openedWatchlist?.let { name ->
-            choose(item.name, listOf(getString(R.string.remove_from_watchlist), getString(R.string.save_to_watchlist))) {
+            choose(item.name, listOf(getString(R.string.remove_from_watchlist), getString(R.string.add_to_a_watchlist))) {
                 if (it == 0) {
                     Settings.watchlists(this).toggle(name, item.watchTitle)
                     redrawLibrary(neighbor ?: item.cardTag)
@@ -3930,7 +3930,7 @@ class MainActivity : Screen() {
                 }
             }
         }
-        val choices = if (item.canSave) options + getString(R.string.save_to_watchlist) else options
+        val choices = if (item.canSave) options + getString(R.string.add_to_a_watchlist) else options
         choose(item.name, choices) { selected ->
             if (selected == options.size) return@choose saveWatchTitle(item)
             if (selected != options.lastIndex) save(false)
@@ -4003,7 +4003,7 @@ class MainActivity : Screen() {
                 add(getString(label) to { setCardLiked(item, !liked) })
             }
             if (!continueRow && row.title.isNotEmpty() && page != Page.LETTERBOXD) {
-                add(getString(R.string.action_hide_row, HomeStyle.rowName(this@MainActivity, row.title)) to {
+                add(getString(R.string.action_hide_row) to {
                     if (page.hasGenreShortcuts || page == Page.SERVICES) HomeStyle.setRowOn(this@MainActivity, page.label, row.title, false)
                     else Settings.hideRow(this@MainActivity, row.title)
                     showPage(page)

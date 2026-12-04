@@ -142,7 +142,7 @@
         <item quantity="one">%1$d title</item>
         <item quantity="other">%1$d titles</item>
     </plurals>
-    <string name="action_mark_watched">Mark as watched</string>
+    <string name="action_mark_watched">Mark As Watched</string>
     <string name="list_update_failed">Couldn\'t update My Lists</string>
     <string name="check_connection">Check the connection and try again.</string>
     <string name="action_choose_source">Choose a source</string>
@@ -177,7 +177,7 @@
     <string name="add_liked_shows">Add To Liked Shows</string>
     <string name="remove_liked_movies">Remove From Liked Movies</string>
     <string name="remove_liked_shows">Remove From Liked Shows</string>
-    <string name="action_hide_row">Hide Row \"%1$s\"</string>
+    <string name="action_hide_row">Hide Row</string>
 
     <!-- Title page -->
     <string name="details_load_failed">Couldn\'t load this title\'s details.</string>

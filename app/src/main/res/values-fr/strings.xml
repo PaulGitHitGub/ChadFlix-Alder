@@ -153,7 +153,7 @@
     <string name="add_liked_shows">Ajouter aux séries que j’aime</string>
     <string name="remove_liked_movies">Retirer des films que j’aime</string>
     <string name="remove_liked_shows">Retirer des séries que j’aime</string>
-    <string name="action_hide_row">Masquer la rangée « %1$s »</string>
+    <string name="action_hide_row">Masquer la rangée</string>
 
     <!-- Title page -->
     <string name="details_load_failed">Impossible de charger les détails de ce titre.</string>
