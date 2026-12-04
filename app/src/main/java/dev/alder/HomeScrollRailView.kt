@@ -15,6 +15,8 @@ internal class HomeScrollRailView(context: Context) : View(context) {
     private var count = 0
     private var index = 0
     private var inHeader = false
+    private var overPoster = false
+    private var awake = false
 
     // Animate a fixed 0..1 fraction so retargeting needs no new keyframes or boxed floats.
     private inner class Channel {
@@ -46,17 +48,37 @@ internal class HomeScrollRailView(context: Context) : View(context) {
     private val position = Channel()
     private val wake = Channel()
     private val dim = Channel()
-    private val rest = Runnable { wake.move(0f, 420) }
+    private val rest = Runnable {
+        awake = false
+        wake.move(0f, 420)
+        updateDim(420)
+    }
+
+    private fun updateDim(ms: Long) {
+        dim.move(when {
+            inHeader -> 1f
+            overPoster && !awake -> 2f
+            else -> 0f
+        }, ms)
+    }
+
+    fun posterInGutter(present: Boolean) {
+        if (overPoster == present) return
+        overPoster = present
+        updateDim(if (count > 3) 160 else 0)
+    }
 
     init {
         isFocusable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    fun showRow(total: Int, at: Int, header: Boolean, focusMove: Boolean) {
+    fun showRow(total: Int, row: Int, header: Boolean, focusMove: Boolean) {
+        val at = (if (header) index else row).coerceIn(0, (total - 1).coerceAtLeast(0))
         val moving = focusMove && total > 3 && total == count && at != index && !header
-        if (moving || total != count || header != inHeader) {
+        if (moving || total == 0 || header != inHeader) {
             removeCallbacks(rest)
+            awake = moving
             wake.move(if (moving) 1f else 0f, when {
                 moving -> 160
                 total == count && header -> 260
@@ -64,14 +86,15 @@ internal class HomeScrollRailView(context: Context) : View(context) {
             })
             if (moving) postDelayed(rest, 1200)
         }
-        dim.move(if (header) 1f else 0f, if (total == count && total > 3) 260 else 0)
-        val progress = if (header || total < 2) 0f else at.toFloat() / (total - 1)
+        if (total == 0) overPoster = false
+        val progress = if (total < 2) 0f else at.toFloat() / (total - 1)
         if (moving || total != count || at != index || header != inHeader)
             position.move(progress, if (moving || (total == count && header != inHeader)) 140 else 0)
         if (count != total) invalidate()
         count = total
         index = at
         inHeader = header
+        updateDim(if (total > 3) 260 else 0)
     }
 
     override fun onDetachedFromWindow() {
@@ -80,23 +103,24 @@ internal class HomeScrollRailView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (count <= 3) return
+        if (count <= 3 || dim.value >= 2f) return
         val ticks = minOf(count, 20)
         val w = wake.value
-        val d = dim.value
+        val d = dim.value.coerceAtMost(1f)
+        val alpha = 255 * (2 - dim.value).coerceAtMost(1f)
         paint.color = Screen.TEXT
         for (i in 0 until ticks) {
             val p = i.toFloat() / (ticks - 1)
             if (p == position.value) continue
             val opacity = .36f + w * (if (p < position.value) -.08f else .26f)
-            paint.alpha = (255 * (opacity + (.24f - opacity) * d)).toInt()
+            paint.alpha = (alpha * (opacity + (.24f - opacity) * d)).toInt()
             dash(canvas, p, 5f, 2f)
         }
         paint.color = Color.rgb(Color.red(Screen.TUNGSTEN),
             (Color.green(Screen.TUNGSTEN) + (Color.green(Screen.TEXT) - Color.green(Screen.TUNGSTEN)) * d).toInt(),
             (Color.blue(Screen.TUNGSTEN) + (Color.blue(Screen.TEXT) - Color.blue(Screen.TUNGSTEN)) * d).toInt())
-        paint.alpha = (255 * ((.82f + .18f * w) * (1 - d) + .36f * d)).toInt()
-        dash(canvas, position.value, (11 + 3 * w) * (1 - d) + 6 * d, (3.5f + .5f * w) * (1 - d) + 2.5f * d)
+        paint.alpha = (alpha * ((.82f + .18f * w) * (1 - d) + .36f * d)).toInt()
+        dash(canvas, position.value, 11 * (1 - d) + 6 * d, (3.5f + .5f * w) * (1 - d) + 2.5f * d)
     }
 
     private fun dash(canvas: Canvas, progress: Float, widthDp: Float, heightDp: Float) {

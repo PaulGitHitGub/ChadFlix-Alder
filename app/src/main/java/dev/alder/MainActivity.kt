@@ -526,6 +526,15 @@ class MainActivity : Screen() {
     private var railRows = emptyList<Row>()
     private var railRowsChanged = true
     private var registeredRailRows = 0
+    private var plannedRailSections: Int? = null
+    private var extraRailRows = 0
+    private val railTotal get() = plannedRailSections?.plus(extraRailRows) ?: railRows.size
+
+    private fun updateRailPosition() {
+        val at = railRows.indexOfFirst { it.view.hasFocus() }
+        if (at >= 0 || currentFocus != null || railTotal == 0)
+            scrollRail.showRow(railTotal, at.coerceAtLeast(0), at < 0, false)
+    }
 
     private fun refreshRailRows() {
         // Off-screen rows are INVISIBLE for recycling but still reachable. GONE hosts aren't.
@@ -533,7 +542,8 @@ class MainActivity : Screen() {
             (it.view.parent as? View)?.isShown == true }.sortedBy { offsetIn(it.view) }
         railRowsChanged = false
         registeredRailRows = rows.size
-        scrollRail.showRow(railRows.size, railRows.indexOfFirst { it.view.hasFocus() }.coerceAtLeast(0), header.hasFocus(), false)
+        extraRailRows = railRows.count { it.continueRow || it.items.firstOrNull()?.cover != null }
+        updateRailPosition()
     }
     private var focusedSomething = false
     private val metas = mutableMapOf<String, Meta>() // full details, cached with fetch time for series TTL refresh
@@ -819,7 +829,7 @@ class MainActivity : Screen() {
             addView(listShade, FrameLayout.LayoutParams(-1, -1))
             addView(scroller, FrameLayout.LayoutParams(-1, browseRowH).apply { topMargin = rowTop })
             scrollRail = HomeScrollRailView(context)
-            addView(scrollRail, FrameLayout.LayoutParams(dp(14), dp(248), Gravity.LEFT or Gravity.TOP).apply {
+            addView(scrollRail, FrameLayout.LayoutParams(dp(11), dp(248), Gravity.LEFT or Gravity.TOP).apply {
                 leftMargin = dp(10); topMargin = dp(102)
             })
             content.addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB ->
@@ -877,7 +887,7 @@ class MainActivity : Screen() {
         })
 
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
-            if (header.hasFocus()) scrollRail.showRow(railRows.size, 0, true, false)
+            if (now != null && now !is MediaCardView) scrollRail.showRow(railTotal, 0, true, false)
             rows.filter { it.active && (now == null || !isInside(now, it.view)) }.forEach { it.light(false) }
             if (mode == Mode.CINEMA) chrome() // the top bar shows only while the remote is on it
             // The caption names the focused card: none while the remote is up in the top bar.
@@ -2606,6 +2616,10 @@ class MainActivity : Screen() {
         pageWarning = null
         rows.forEach { r -> r.cards.forEach { it.unload() } }
         rows.clear()
+        plannedRailSections = null
+        extraRailRows = 0
+        railRows = emptyList()
+        scrollRail.showRow(0, 0, false, false)
         browseAnchor = null
         returnedToNotices = false
         genreStrip.animate().cancel()
@@ -2886,6 +2900,11 @@ class MainActivity : Screen() {
                 repeat(2) { coverHosts += LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
                 buildCoverRows(coverHosts, catalogs, focusedCover)
             } else emptyMap()
+            val planRail = p.hasGenreShortcuts || services || (letterboxd && activityCatalog == null)
+            plannedRailSections = if (planRail) sections.count { section ->
+                section.second.singleOrNull()?.first !in coverItems
+            } else null
+            railRowsChanged = true
             val initialSections = maxOf(nextCatalogSection(sections.size, 0), minOf(oldSlots.size, sections.size))
             val genreNames = (if (p.isCatalog) sections.take(initialSections).map { it.first }.filter { name -> genres.any { it.equals(name, true) } }
                 else emptyList()).toMutableList()
@@ -2931,6 +2950,7 @@ class MainActivity : Screen() {
                 var drawnFeed: List<Meta>? = null
                 var pickRedraw = false // All Activity: the next draw is a filter pick's ([rebuildRows])
                 var rowVersion = 0
+                var countedInPlan = true
                 lateinit var onAnswer: (Result<List<Pair<List<Meta>, Boolean>>>) -> Unit
                 onAnswer = onAnswer@{ answer ->
                     if (g != generation || build != catalogBuild) return@onAnswer
@@ -3069,6 +3089,14 @@ class MainActivity : Screen() {
                                 })
                             }
                         } else if (letterboxd && slot.getChildAt(0) is TextView) slot.removeAllViews()
+                        if (planRail && (items.isNotEmpty() || completed == rowCatalogs.size || picked?.startsWith(HomeStyle.TMDB) == true)) {
+                            val reachable = items.isNotEmpty() || rows.any { it.view.parent === slot }
+                            if (reachable != countedInPlan) {
+                                countedInPlan = reachable
+                                plannedRailSections = requireNotNull(plannedRailSections) + if (reachable) 1 else -1
+                                updateRailPosition()
+                            }
+                        }
                         if (items.isEmpty()) { if (completed == rowCatalogs.size) main.post { loadMoreSections?.invoke() }; return }
                         val old = rows.firstOrNull { it.view.parent === slot }
                         if (old != null && showingChanged.remove("${p.label}:$title") != null) { // ChadFlix: the new list replaces the row, focus and all
@@ -4548,6 +4576,7 @@ class MainActivity : Screen() {
         /** ChadFlix: scrolls to card [index], and the info line starts under it (after the Showing tile, further right). */
         fun pin(index: Int, snap: Boolean = false): Int {
             val target = rail.scrollToCard(index, if (homeRow) cards[index].widensBy else 0, pinOf(index), snap)
+            if (active) scrollRail.posterInGutter(homeRow && target > 0)
             if (homeRow && (rail.held || verticalHeld)) return target
             // Kept on screen: near a row's end the card sits far right, and the info box is wider than what's left.
             // The set width, not the measured one: right after a page switch the box may still measure at the old page's width.
@@ -4595,7 +4624,8 @@ class MainActivity : Screen() {
             val entering = !active // ChadFlix: from another row or the top bar: the card is wide at once, no slide
             if (entering) {
                 val at = railRows.indexOf(this)
-                if (at >= 0) scrollRail.showRow(railRows.size, at, false, true)
+                if (at >= 0) scrollRail.showRow(railTotal, at, false, true)
+                if (!homeRow) scrollRail.posterInGutter(false)
             }
             rail.selectIndex(index)
             if (!rail.held && !verticalHeld) main.post { if (!verticalHeld) loadMoreSections?.invoke() }
