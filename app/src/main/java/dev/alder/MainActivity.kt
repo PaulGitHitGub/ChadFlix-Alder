@@ -2234,9 +2234,9 @@ class MainActivity : Screen() {
         return HomeStyle.factsTiming(item.type, meta, entry).also { item.timing = it }
     }
 
-    private inner class ListFacts : LinearLayout(this@MainActivity) {
+    private inner class ListFacts : FrameLayout(this@MainActivity) {
         init {
-            orientation = VERTICAL
+            val lineHeight = dp(15)
             repeat(3) { index ->
                 addView(text("", 12f, bold = index == 0, color = when (index) {
                     0 -> HomeStyle.WHITE
@@ -2247,7 +2247,9 @@ class MainActivity : Screen() {
                     includeFontPadding = false
                     gravity = Gravity.CENTER_VERTICAL
                     ellipsize = TextUtils.TruncateAt.END
-                }, LayoutParams(-1, 0, 1f))
+                }, LayoutParams(-1, lineHeight).apply {
+                    topMargin = index * (dp(40) - lineHeight) / 2
+                })
             }
         }
         fun line(index: Int, value: String) { (getChildAt(index) as TextView).text = value }
