@@ -21,6 +21,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
 
+private const val TAB_INSET = 6
+
 internal fun cardConfirm(code: Int) = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER ||
     code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == KeyEvent.KEYCODE_SPACE
 
@@ -191,22 +193,16 @@ internal class MediaCardView(
         setMargins(screen.dp(8), 0, 0, screen.dp(14) - last.paint.fontMetricsInt.descent)
     }
     private val leftMade = lazy {
-        // ChadFlix: the poster tab uses the card’s layout direction for its end anchor.
-        val edge = screen.dp(1)
-        val radius = screen.dp(8).toFloat()
-        val tab = GradientDrawable().apply {
-            setColor(0xC70E0C0A.toInt()) // BASE at 78%
-            setStroke(edge, Screen.GLASS_EDGE)
-            cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, radius, radius)
-        }
+        val inset = screen.dp(TAB_INSET)
         footText(12f, true, Screen.TEXT).apply {
             if (android.os.Build.VERSION.SDK_INT >= 24) forceHasOverlappingRendering(false)
             setShadowLayer(0f, 0f, 0f, 0)
             gravity = Gravity.CENTER
-            // Extend the two outer strokes beyond the card's clip.
-            background = android.graphics.drawable.InsetDrawable(tab, 0, -edge, -edge, 0)
-            setPaddingRelative(screen.dp(10), 0, screen.dp(8), 0)
-        }.also { face.addView(it, LayoutParams(-2, screen.dp(24), Gravity.TOP or Gravity.END)) }
+            background = HomeStyle.pill(0xC70E0C0A.toInt()).apply { setStroke(screen.dp(1), Screen.GLASS_EDGE) }
+            setPaddingRelative(screen.dp(9), 0, screen.dp(9), 0)
+        }.also { face.addView(it, LayoutParams(-2, screen.dp(22), Gravity.TOP or Gravity.END).apply {
+            topMargin = inset; marginEnd = inset
+        }) }
     }
     private val leftView by leftMade
     // ChadFlix: the widened card's "1h 56m Left" (SemiBold 14) over "Ends at 10:36 PM" (Medium 12, TEXT_2), right on the
@@ -380,7 +376,7 @@ internal class MediaCardView(
         leftLabel = next
         leftMs = ms
         if (leftLabel != null) {
-            face.clipChildren = false // allow the stack shadow and tab edge to reach the rounded card clip
+            face.clipChildren = false // allow the widened stack's shadow to reach the rounded card clip
             // Keep the existing stand-in name baseline on the widened card.
             if (nameMade.isInitialized()) (nameView.layoutParams as MarginLayoutParams).let { if (it.bottomMargin < screen.dp(30)) { it.bottomMargin = screen.dp(30); nameView.layoutParams = it } }
         }
@@ -402,16 +398,17 @@ internal class MediaCardView(
         val padding = leftView.paddingLeft + leftView.paddingRight
         fun widthOf(text: String?) = padding + kotlin.math.ceil(leftView.paint.measureText(text.orEmpty())).toInt()
         var width = widthOf(label)
-        if (width > widthPx && count != null && time != null) {
+        val room = widthPx - 2 * screen.dp(TAB_INSET)
+        if (width > room && count != null && time != null) {
             label = "${cardBadgeLabel(grid, finished, shownNewEpisodes)} · $time"
             width = widthOf(label)
-            if (width > widthPx) {
+            if (width > room) {
                 label = time
                 width = widthOf(time)
             }
         }
         if (!TextUtils.equals(leftView.text, label.orEmpty())) leftView.text = label
-        val w = width.coerceAtMost(widthPx)
+        val w = width.coerceAtMost(room)
         val lp = leftView.layoutParams
         if (lp.width != w) { lp.width = w; leftView.layoutParams = lp }
     }
