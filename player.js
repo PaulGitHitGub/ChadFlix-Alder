@@ -50,12 +50,11 @@ function cwInfo(info, f) {
   info.querySelector('.plot').textContent = f.plot;
 }
 const cwOpen = f => f.show ? openDetails(f) : playTitle(f, false); // OK: a movie resumes at once, a show opens its title page
-/* Hold OK (or right-click) on a title (MainActivity.rowMenu): Continue Watching's Info (movies) and Remove first; then Add to a
+/* Hold OK (or right-click) on a title (MainActivity.rowMenu): Remove from Continue Watching first; then Add to a
    Watchlist and Add to (or Remove from) Liked Movies/Shows; a Home row's Hide Row last (not Continue Watching or Letterboxd). */
 function cardMenu(r, f) {
   const kind = f.show ? 'Shows' : 'Movies', liked = LIKED.includes(f.id), acts = [];
   if (r.cw) {
-    if (!f.show) acts.push(['Info', () => openDetails(f)]);
     acts.push(['Remove from Continue Watching', () => { delete RESUME[f.id]; delete NEXT_EP[f.id]; CW_ORDER.splice(CW_ORDER.indexOf(f.id), 1); buildHome(); }]);
   }
   if (H.tab === 'mylists' && !H.feed) acts.push(['Mark as Watched', () => toast('Watch history isn’t in this demo.')]);
