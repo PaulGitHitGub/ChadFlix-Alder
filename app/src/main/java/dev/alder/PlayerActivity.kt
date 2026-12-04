@@ -2601,7 +2601,6 @@ class PlayerActivity : Screen() {
         subsColumn.checkedKey = subsColumn.items.firstOrNull { it.track.selected }?.track?.id
         fillColumn(audioColumn); fillColumn(subsColumn)
         menuLayer.addView(panel, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
-            marginEnd = dp(PAD)
             bottomMargin = dp(MENU_BOTTOM)
         })
         positionMenuPanel()
@@ -2621,8 +2620,9 @@ class PlayerActivity : Screen() {
             val params = child.layoutParams as LinearLayout.LayoutParams
             if (child.visibility == View.GONE) 0 else params.width + params.marginStart
         }
-        val start = if (audioChanged || !audioColumn.expanded && !subsColumn.expanded) menuStartMarginPx(screen, natural) else layout.marginStart
-        val width = menuPanelWidthPx(screen, natural, start, layout.marginEnd)
+        val start = if (audioChanged || !audioColumn.expanded && !subsColumn.expanded) menuStartMarginPx(screen, natural)
+            else menuExpandedStartPx(screen, natural, layout.marginStart, dp(PAD))
+        val width = minOf(screen, natural)
         val rows = maxOf(audioColumn.rows.size, subsColumn.rows.size, appearanceRows.size).coerceAtMost(menuRows)
         val height = dp(menuHeightDp(rows))
         if (layout.marginStart == start && layout.width == width && layout.height == height) return

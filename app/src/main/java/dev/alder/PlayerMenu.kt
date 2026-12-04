@@ -132,12 +132,16 @@ internal fun menuColumnWidthDp(audio: Boolean, expanded: Boolean, textWidthDp: I
     return maxOf(rowWidth, headerWidthDp, MENU_COMPACT_MIN).coerceAtMost(maximum)
 }
 
-internal const val MENU_COL_GAP = 30 // between two columns' rows
+internal const val MENU_COL_GAP = 48 // between two columns' rows
 
 internal fun menuStartMarginPx(screen: Int, natural: Int): Int = ((screen - natural) / 2).coerceAtLeast(0)
 
-internal fun menuPanelWidthPx(screen: Int, natural: Int, start: Int, endPad: Int): Int =
-    natural.coerceAtMost((screen - start - endPad).coerceAtLeast(0))
+/** Keep the opening anchor while More fits. When both pads cannot fit, split the remaining space equally. */
+internal fun menuExpandedStartPx(screen: Int, natural: Int, start: Int, pad: Int): Int {
+    val centred = menuStartMarginPx(screen, natural)
+    if (centred < pad) return centred
+    return start.coerceIn(0, screen - natural - pad)
+}
 
 internal const val MENU_RAIL_ROOM = 6 // after a language column's rows: 4 clear, then its 2 dp scroll rail, so the rail reads as that column's
 internal const val MENU_ROW_H = 32

@@ -322,13 +322,14 @@ class PlayerMenuTest {
 
     @Test fun openingAndExpandingRespectTheCentreAndRightPad() {
         val english = menuColumnWidthDp(true, false, 50) + menuColumnWidthDp(false, false, 50) + 2 * MENU_COL_GAP + 190
-        assertEquals(261, menuStartMarginPx(960, english))
+        assertEquals(243, menuStartMarginPx(960, english))
         fun rightEdge(appearance: Int, subs: Int): Int {
             val fixed = subs + 2 * MENU_COL_GAP + appearance
             val start = menuStartMarginPx(960, menuColumnWidthDp(true, false) + fixed)
-            return start + menuPanelWidthPx(960, MENU_AUDIO_MORE_W + fixed, start, Screen.PAD)
+            val width = MENU_AUDIO_MORE_W + fixed
+            return menuExpandedStartPx(960, width, start, Screen.PAD) + width
         }
-        assertEquals(892, rightEdge(228, 80)) // Italian Appearance, short subtitle names
+        assertEquals(910, rightEdge(228, 80)) // Italian Appearance, short subtitle names
         assertEquals(960 - Screen.PAD, rightEdge(181, menuColumnWidthDp(false, false, 169))) // German
         assertEquals(960 - Screen.PAD, rightEdge(228, MENU_SUBS_MORE_W)) // Italian, longest subtitle
         assertEquals(0, menuStartMarginPx(500, 568))
@@ -441,8 +442,11 @@ class PlayerMenuTest {
     @Test fun theThreeColumnsFitA960DpScreenInTheWidestCase() {
         // Both collapsed lists may already contain names as wide as their More widths.
         val widest = MENU_AUDIO_MORE_W + MENU_SUBS_MORE_W + appearanceColumnDp(400) + 2 * MENU_COL_GAP
-        assertEquals(842, widest)
-        assertTrue(widest <= 960 - 2 * Screen.PAD)
+        assertEquals(878, widest)
+        val start = menuExpandedStartPx(960, widest, 243, Screen.PAD)
+        assertEquals(41, start)
+        assertEquals(41, 960 - start - widest)
+        assertEquals(0, menuExpandedStartPx(800, widest, 100, Screen.PAD))
     }
 
     @Test fun theSampleTracksTheMenuHeader() {
