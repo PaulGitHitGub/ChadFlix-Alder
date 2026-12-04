@@ -672,7 +672,7 @@ internal class MediaCardView(
         bindTileIfNeeded()
         watchlistPictures?.let { pictures ->
             if (!wanted) pictures.forEach {
-                Images.load(it.url, it.view, if (pictures.size == 1) widthPx else widthPx / 2, orElse = it.fallback)
+                Images.load(it.url, it.view, if (pictures.size <= 2) widthPx else widthPx / 2, orElse = it.fallback)
             }
             wanted = true
             return

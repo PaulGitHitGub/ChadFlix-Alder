@@ -2247,7 +2247,7 @@ class MainActivity : Screen() {
                     gravity = Gravity.CENTER_VERTICAL
                     ellipsize = TextUtils.TruncateAt.END
                 }, LayoutParams(-1, lineHeight).apply {
-                    topMargin = index * (dp(40) - lineHeight) / 2
+                    topMargin = index * (dp(LIST_FACTS_HEIGHT) - lineHeight) / 2
                 })
             }
         }
@@ -2567,7 +2567,7 @@ class MainActivity : Screen() {
         val endPad = when {
             grid -> 0
             // Leave room for the final poster row to align under the library header.
-            p == Page.LIBRARY -> (scroller.layoutParams.height - rowHeadH - dp(10 + 40 + HomeStyle.INFO_GAP)).coerceAtLeast(0)
+            p == Page.LIBRARY -> (scroller.layoutParams.height - rowHeadH - dp(LIST_FACTS_GAP + LIST_FACTS_HEIGHT + HomeStyle.INFO_GAP)).coerceAtLeast(0)
             else -> browseEndPad
         }
         content.setPadding(0, 0, 0, endPad)
@@ -3716,10 +3716,10 @@ class MainActivity : Screen() {
         slot.addView(column)
         shownWatchlists = Settings.watchlists(this).all()
         val opened = shownWatchlists.find { it.name == openedWatchlist }
-        fun appendRow(title: String, items: List<Item>, count: String, wide: Boolean = false) {
+        fun appendRow(title: String, items: List<Item>, count: String) {
             val restore = items.indexOfFirst { it.cardTag == focusTag }
             val first = items.take(maxOf(START, restore + 1))
-            column.addView(row(title, first, later(items), wide = wide, subtitle = count).view)
+            column.addView(row(title, first, later(items), subtitle = count).view)
         }
         if (opened == null) {
             openedWatchlist = null
@@ -4290,7 +4290,7 @@ class MainActivity : Screen() {
             paddingStartPx = inset,
             paddingTopPx = dp(if (grid) LIST_TOP_ROOM else ROW_TOP_ROOM),
             paddingEndPx = inset,
-            paddingBottomPx = when { compact -> dp(if (collections) 24 else 10); grid -> dp(GRID_ROW_BOTTOM); else -> rowBottom },
+            paddingBottomPx = when { compact -> dp(if (collections) 24 else LIST_FACTS_GAP); grid -> dp(GRID_ROW_BOTTOM); else -> rowBottom },
             wideMotion = wide,
             rightFadePx = if (polishedRail) dp(30) else 0,
             cullLeft = !homeRow, // the card before the focused one peeks in at the left edge
@@ -4350,7 +4350,7 @@ class MainActivity : Screen() {
         val listFacts: ListFacts? = if (compact && !collections) ListFacts().apply { visibility = View.INVISIBLE } else null
         val view: View = column(Gravity.START, heading, scroller).apply {
             if (wide) setPadding(0, dp(CARD_H - WIDE_H), 0, 0)
-            listFacts?.let { addView(it, LinearLayout.LayoutParams(cardWidth, dp(40)).apply {
+            listFacts?.let { addView(it, LinearLayout.LayoutParams(cardWidth, dp(LIST_FACTS_HEIGHT)).apply {
                 marginStart = inset
                 bottomMargin = dp(HomeStyle.INFO_GAP)
             }) }
@@ -5051,6 +5051,8 @@ class MainActivity : Screen() {
         const val SWITCH_WAIT = 300L // ms the remote rests on a page's name before it opens: passing over names opens nothing
         const val LOGO_W = 360 // the cinema's title logo
         const val LOGO_H = 100
+        private const val LIST_FACTS_GAP = 10
+        private const val LIST_FACTS_HEIGHT = 40
         const val ROW_TOP_ROOM = 10 // dp between the row title box and its cards (was 2: the title nearly touched the focus border); ROWS_TOP and INFO_GAP give the 8 back, so the cards, info line and peek stay put
         const val SAFE_BOTTOM = 28
         const val CAPTION_BOTTOM = 16 // dp: low enough to leave the focused card a clear gap
