@@ -2600,7 +2600,7 @@ class PlayerActivity : Screen() {
         audioColumn.checkedKey = audioColumn.items.firstOrNull { it.track.selected }?.track?.id
         subsColumn.checkedKey = subsColumn.items.firstOrNull { it.track.selected }?.track?.id
         fillColumn(audioColumn); fillColumn(subsColumn)
-        menuLayer.addView(panel, FrameLayout.LayoutParams(-2, dp(menuHeightDp(menuRows)), Gravity.BOTTOM or Gravity.START).apply {
+        menuLayer.addView(panel, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
             marginEnd = dp(PAD)
             bottomMargin = dp(MENU_BOTTOM)
         })
@@ -2623,10 +2623,14 @@ class PlayerActivity : Screen() {
         }
         val start = if (audioChanged || !audioColumn.expanded && !subsColumn.expanded) menuStartMarginPx(screen, natural) else layout.marginStart
         val width = menuPanelWidthPx(screen, natural, start, layout.marginEnd)
-        if (layout.marginStart == start && layout.width == width) return
+        val rows = maxOf(audioColumn.rows.size, subsColumn.rows.size, appearanceRows.size).coerceAtMost(menuRows)
+        val height = dp(menuHeightDp(rows))
+        if (layout.marginStart == start && layout.width == width && layout.height == height) return
+        layout.height = height
         layout.marginStart = start
         layout.width = width
         panel.layoutParams = layout
+        placeMenuCaptions()
     }
 
     /** The language the title was made in, asked once for this title and never waited for: until it is known the menu shows English and the track in use. */
@@ -2731,6 +2735,7 @@ class PlayerActivity : Screen() {
         menuOpen = false
         main.removeCallbacks(dwellMenu)
         hideSample()
+        view.subtitleView?.setBottomPaddingFraction(0.28f)
         if (focusButton) focusAudioButton()
         dimmed.forEach { it.animate().alpha(1f).setDuration(FOCUS_MS) }
         if (!infoOpen) pauseInfo.visibility = View.VISIBLE
@@ -2789,7 +2794,7 @@ class PlayerActivity : Screen() {
     private fun stepLook(row: AppearanceRow, delta: Int) {
         applyLook(row.look, steppedIndex(lookIndex(row.look), delta, row.names.size))
         paintAppearance(row)
-        placeSample()
+        placeMenuCaptions()
     }
 
     private fun paintAppearance(row: AppearanceRow) {
@@ -2922,15 +2927,20 @@ class PlayerActivity : Screen() {
         applySubtitleStyle(); applySubtitleSize()
         line.visibility = View.VISIBLE
         view.subtitleView?.visibility = View.INVISIBLE
-        placeSample()
+        placeMenuCaptions()
     }
 
-    private fun placeSample() {
-        val line = sample ?: return
-        val screen = menuLayer.height
+    private fun placeMenuCaptions() {
+        val screen = (menuLayer.parent as View).height
         if (screen <= 0) return
-        val bottom = sampleBottomPx(screen, menuPanel?.top ?: screen, dp(24))
-        line.setBottomPaddingFraction((screen - bottom).toFloat() / screen)
+        val panel = menuPanel?.layoutParams as? FrameLayout.LayoutParams ?: return
+        val bottom = sampleBottomPx(screen - panel.bottomMargin - panel.height, dp(12))
+        sample?.setBottomPaddingFraction((screen - bottom).toFloat() / screen)
+        // Live captions are inside the centred video frame, which can be letterboxed.
+        view.subtitleView?.let { captions ->
+            val height = captions.height
+            if (height > 0) captions.setBottomPaddingFraction(((screen + height) / 2f - bottom).div(height).coerceIn(0f, 1f))
+        }
     }
 
     /** Focus left Appearance or the menu closed: the sample goes and the real subtitles come back. */

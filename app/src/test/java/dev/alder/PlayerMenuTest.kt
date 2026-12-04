@@ -322,27 +322,27 @@ class PlayerMenuTest {
 
     @Test fun openingAndExpandingRespectTheCentreAndRightPad() {
         val english = menuColumnWidthDp(true, false, 50) + menuColumnWidthDp(false, false, 50) + 2 * MENU_COL_GAP + 190
-        assertEquals(267, menuStartMarginPx(960, english))
+        assertEquals(261, menuStartMarginPx(960, english))
         fun rightEdge(appearance: Int, subs: Int): Int {
             val fixed = subs + 2 * MENU_COL_GAP + appearance
             val start = menuStartMarginPx(960, menuColumnWidthDp(true, false) + fixed)
             return start + menuPanelWidthPx(960, MENU_AUDIO_MORE_W + fixed, start, Screen.PAD)
         }
-        assertEquals(886, rightEdge(228, 80)) // Italian Appearance, short subtitle names
+        assertEquals(892, rightEdge(228, 80)) // Italian Appearance, short subtitle names
         assertEquals(960 - Screen.PAD, rightEdge(181, menuColumnWidthDp(false, false, 169))) // German
         assertEquals(960 - Screen.PAD, rightEdge(228, MENU_SUBS_MORE_W)) // Italian, longest subtitle
         assertEquals(0, menuStartMarginPx(500, 568))
     }
 
-    @Test fun theMenuHasAFixedTopAboveTheSeekBarWhateverMoreShows() {
-        assertEquals(SEEK_BAR_BOTTOM + SEEK_BAR_H + 8, MENU_BOTTOM) // 8 dp above the seek bar's top
-        // a 540 dp TV screen: five rows, and the panel's top at 197 dp, the same with More open or shut
+    @Test fun theMenuGrowsUpFromTheSeekLine() {
+        assertEquals(SEEK_BAR_BOTTOM + SEEK_BAR_H / 2 + 20, MENU_BOTTOM)
+        assertEquals(265, 540 - MENU_BOTTOM - menuHeightDp(3))
+        assertEquals(231, 540 - MENU_BOTTOM - menuHeightDp(4))
         val rows = menuRowCount(540)
         assertEquals(5, rows)
         val top = 540 - MENU_BOTTOM - menuHeightDp(rows)
         assertEquals(197, top)
-        // the sample subtitle (its bottom at 140 of 540) stays clear of it, at the 24 dp gap the player uses
-        assertEquals(140, sampleBottomPx(540, top, 24))
+        assertEquals(185, sampleBottomPx(top, 12))
         // a short screen shows fewer rows, never fewer than 3
         assertEquals(3, menuRowCount(300))
     }
@@ -441,16 +441,16 @@ class PlayerMenuTest {
     @Test fun theThreeColumnsFitA960DpScreenInTheWidestCase() {
         // Both collapsed lists may already contain names as wide as their More widths.
         val widest = MENU_AUDIO_MORE_W + MENU_SUBS_MORE_W + appearanceColumnDp(400) + 2 * MENU_COL_GAP
-        assertEquals(830, widest)
+        assertEquals(842, widest)
         assertTrue(widest <= 960 - 2 * Screen.PAD)
     }
 
-    @Test fun theSampleSitsAt280OfAHeightOf1080ClearOfTheMenu() {
-        assertEquals(280, sampleBottomPx(1080, 452, 24)) // a short menu: the fixed place
-        assertEquals(140, sampleBottomPx(540, 226, 12)) // other heights keep the share
-        assertEquals(276, sampleBottomPx(1080, 300, 24)) // a taller menu pushes it up
-        assertEquals(76, sampleBottomPx(1080, 100, 24))
-        assertEquals(0, sampleBottomPx(1080, 10, 24)) // never below the top
+    @Test fun theSampleTracksTheMenuHeader() {
+        assertEquals(428, sampleBottomPx(452, 24))
+        assertEquals(214, sampleBottomPx(226, 12))
+        assertEquals(276, sampleBottomPx(300, 24)) // a taller menu pushes it up
+        assertEquals(76, sampleBottomPx(100, 24))
+        assertEquals(0, sampleBottomPx(10, 24)) // never below the top
     }
 
     @Test fun trackNumberIsThePlaceNotTheFileId() {

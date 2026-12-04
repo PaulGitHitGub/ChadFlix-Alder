@@ -132,7 +132,7 @@ internal fun menuColumnWidthDp(audio: Boolean, expanded: Boolean, textWidthDp: I
     return maxOf(rowWidth, headerWidthDp, MENU_COMPACT_MIN).coerceAtMost(maximum)
 }
 
-internal const val MENU_COL_GAP = 24 // between two columns' rows
+internal const val MENU_COL_GAP = 30 // between two columns' rows
 
 internal fun menuStartMarginPx(screen: Int, natural: Int): Int = ((screen - natural) / 2).coerceAtLeast(0)
 
@@ -144,7 +144,6 @@ internal const val MENU_ROW_H = 32
 internal const val MENU_ROW_PITCH = 34 // a row and the 2 dp between two rows
 internal const val MENU_MAX_ROWS = 5 // rows a column shows at most; past that it scrolls
 internal const val MENU_HEAD_H = 30 // a column's title (17 at SMALL), 5, its 1 dp rule, and 7 (plus the first row's 1 dp margin: 8) to the first row
-internal const val MENU_BOTTOM = 143 // from the screen's bottom to the panel's: 8 above the seek bar's top (SEEK_BAR_BOTTOM + SEEK_BAR_H)
 internal const val MENU_TOP_ROOM = 120 // dp at least above the panel, for the sample subtitle
 
 /** How many rows a column shows on a screen [screenDp] high before it scrolls: [MENU_MAX_ROWS], fewer only when the screen is short. */
@@ -231,12 +230,8 @@ internal fun isHdrVideo(colorTransfer: Int?, nameSaysHdr: Boolean): Boolean = wh
     else -> false
 }
 
-/**
- * Where the sample subtitle's bottom edge sits, in px from the top: 280 of a 1080 px screen, but never lower than [gapPx] above the
- * menu's top ([menuTopPx]), so a tall menu (many tracks) pushes it up and it never touches the menu.
- */
-internal fun sampleBottomPx(screenPx: Int, menuTopPx: Int, gapPx: Int): Int =
-    minOf(screenPx * 280 / 1080, menuTopPx - gapPx).coerceAtLeast(0)
+/** The preview follows the menu header as the number of visible rows changes. */
+internal fun sampleBottomPx(menuTopPx: Int, gapPx: Int): Int = (menuTopPx - gapPx).coerceAtLeast(0)
 
 /**
  * An audio track's codec and channels for under More: "Dolby TrueHD Atmos 7.1". Matroska reports Atmos as plain TrueHD or E-AC-3
@@ -266,3 +261,4 @@ internal fun rowDetail(expanded: Boolean, role: String, format: String): String 
 
 internal const val SEEK_BAR_BOTTOM = 111 // dp from the screen's bottom to the seek bar
 internal const val SEEK_BAR_H = 24 // dp, the seek bar's height
+internal const val MENU_BOTTOM = SEEK_BAR_BOTTOM + SEEK_BAR_H / 2 + 20 // 20 dp above the seek line
