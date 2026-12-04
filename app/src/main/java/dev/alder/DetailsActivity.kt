@@ -804,8 +804,9 @@ class DetailsActivity : Screen() {
             m.genres.firstOrNull()
         }
         val timing = HomeStyle.factsTiming(type, m, item)
-        val left = timeLeft(timing.total, timing.offset)
-        val length = left ?: m.runtime
+        val duration = factsDuration(timing, m.runtime)
+        val left = duration.left
+        val length = left ?: duration.runtime
         val lengthParts = if (detailed || left != null) listOfNotNull(seasonCount, length) else listOfNotNull(seasonCount ?: length)
         val facts = (listOfNotNull(m.year, genreText) + lengthParts).joinToString(DOT)
         return LinearLayout(this).apply {

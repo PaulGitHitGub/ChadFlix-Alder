@@ -1025,6 +1025,15 @@ abstract class Screen : Activity() {
         addView(View(context), LinearLayout.LayoutParams(0, -1, 1f - p))
     }
 
+    internal data class FactsDuration(val runtime: String?, val left: String?)
+
+    internal fun factsDuration(timing: FactsTiming, fallback: String?, savedLeft: String? = null): FactsDuration {
+        val left = timeLeft(timing.total, timing.offset) ?: savedLeft
+        if (left != null) return FactsDuration(null, left)
+        val full = if (timing.total > 0) "${timing.total / 60_000} min" else fallback
+        return FactsDuration(full?.let(::runtime), null)
+    }
+
     protected fun timeLeft(duration: Long, position: Long): String? {
         if (position <= 0 || position >= duration) return null
         @Suppress("DEPRECATION")

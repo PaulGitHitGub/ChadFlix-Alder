@@ -567,18 +567,30 @@ internal class MediaCardView(
         val reload = wanted
         if (watchlistPictures != null) unload()
         face.removeAllViews()
-        face.setBackgroundColor(if (collage == null) Screen.CARD_PLACEHOLDER else HomeStyle.PLACEHOLDER)
+        if (list == null && collage == null) {
+            face.background = GradientDrawable().apply {
+                setColor(HomeStyle.PLACEHOLDER)
+                cornerRadius = HomeStyle.CARD_RADIUS * resources.displayMetrics.density
+                setStroke(screen.dp(1), Screen.TEXT_3, screen.dp(5).toFloat(), screen.dp(3).toFloat())
+            }
+            face.addView(screen.text("+\n$titleName", Screen.BODY, bold = true).apply { gravity = Gravity.CENTER }, LayoutParams(-1, -1))
+            watchlistPictures = emptyList()
+            face.alpha = 1f
+            if (reload) load()
+            return
+        }
+        face.setBackgroundColor(HomeStyle.PLACEHOLDER)
         val pictures = LinearLayout(screen)
         val footerHeight = screen.dp(32)
         face.addView(pictures, LayoutParams(-1, -1).apply { bottomMargin = footerHeight })
         val urls = collage?.mapNotNull { film -> (film.letterboxdPoster?.picture ?: film.poster)?.let { it to film.letterboxdPoster?.wrapper } }
-            ?: list?.items.orEmpty().asSequence().mapNotNull { it.background ?: it.poster }.take(2).map { it to null }.toList()
-        val seam = if (collage != null) screen.dp(1) else 0
+            ?: list?.items.orEmpty().asSequence().mapNotNull { it.poster?.takeIf(String::isNotBlank) }.take(4).map { it to null }.toList()
+        val seam = screen.dp(1)
         val loading = collage != null && count.isEmpty() && placeholder == null
-        val cells = if (loading) 4 else urls.size
+        val cells = if (loading) 4 else if (urls.size == 3) 2 else urls.size
         val grid = cells == 4
         if (grid) pictures.orientation = LinearLayout.VERTICAL
-        if (collage != null && cells > 0) pictures.setBackgroundColor(HomeStyle.BLACK)
+        if (cells > 0) pictures.setBackgroundColor(HomeStyle.BLACK)
         val images = ArrayList<Picture>(cells)
         var strip = pictures
         for (i in 0 until cells) {
@@ -588,7 +600,7 @@ internal class MediaCardView(
             }
             val view = ImageView(screen).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                if (collage != null) setBackgroundColor(HomeStyle.PLACEHOLDER)
+                setBackgroundColor(HomeStyle.PLACEHOLDER)
             }
             strip.addView(view, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = if (i % 2 == 0) 0 else seam })
             urls.getOrNull(i)?.let { (url, fallback) -> images.add(Picture(url, view, fallback)) }
@@ -596,24 +608,18 @@ internal class MediaCardView(
         watchlistPictures = images
         if (!placeholder.isNullOrEmpty()) pictures.addView(screen.text(placeholder, 12f, bold = true, color = HomeStyle.LABEL_GREY)
             .apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -1))
-        if (list == null && collage == null) {
-            face.background = screen.rounded(Screen.CARD_PLACEHOLDER, Screen.CARD_RADIUS).apply {
-                setStroke(screen.dp(1), Screen.TEXT_3, screen.dp(5).toFloat(), screen.dp(3).toFloat())
-            }
-            face.addView(screen.text("+\n$titleName", Screen.BODY, bold = true).apply { gravity = Gravity.CENTER }, LayoutParams(-1, -1))
-        } else {
-            val footer = LinearLayout(screen).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(screen.dp(8), 0, screen.dp(8), 0)
-                addView(screen.text(titleName, if (collage == null) Screen.BODY else 12f, bold = true, color = if (collage == null) Screen.TEXT else HomeStyle.WHITE).apply {
-                    if (collage != null && paint.measureText(titleName) > widthPx - screen.dp(16)) textSize = 10f
-                    setSingleLine(); ellipsize = TextUtils.TruncateAt.END
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-                if (list != null) addView(screen.text(java.text.NumberFormat.getIntegerInstance().format(list.items.size), Screen.SMALL, color = Screen.TEXT_2))
-            }
-            face.addView(footer, LayoutParams(-1, footerHeight, Gravity.BOTTOM))
-            contentDescription = listOf(titleName, placeholder ?: count).filter { it.isNotEmpty() }.joinToString(", ")
+        val footer = LinearLayout(screen).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            val inset = screen.dp(8)
+            setPadding(inset, 0, inset, 0)
+            addView(screen.text(titleName, 12f, bold = true, color = HomeStyle.WHITE).apply {
+                setSingleLine(); ellipsize = TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            if (list != null) addView(screen.text(java.text.NumberFormat.getIntegerInstance().format(list.items.size), 12f, color = Screen.TEXT_2),
+                LinearLayout.LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
         }
+        face.addView(footer, LayoutParams(-1, footerHeight, Gravity.BOTTOM))
+        contentDescription = listOf(titleName, placeholder ?: count).filter { it.isNotEmpty() }.joinToString(", ")
         face.alpha = 1f
         if (reload) load()
     }
@@ -663,7 +669,9 @@ internal class MediaCardView(
     fun load() {
         bindTileIfNeeded()
         watchlistPictures?.let { pictures ->
-            if (!wanted) pictures.forEach { Images.load(it.url, it.view, if (pictures.size == 1) widthPx else widthPx / 2, orElse = it.fallback) }
+            if (!wanted) pictures.forEach {
+                Images.load(it.url, it.view, if (pictures.size <= 2) widthPx else widthPx / 2, orElse = it.fallback)
+            }
             wanted = true
             return
         }

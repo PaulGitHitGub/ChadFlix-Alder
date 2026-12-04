@@ -783,8 +783,7 @@ class MainActivity : Screen() {
             }
 
             // Rows snap into place (below) instead of scrolling just far enough, which left them cut off.
-            override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect) =
-                if (page == Page.LIBRARY) super.computeScrollDeltaToGetChildRectOnScreen(rect) else 0
+            override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect) = 0
 
             override fun requestChildRectangleOnScreen(child: View, rectangle: Rect, immediate: Boolean): Boolean =
                 if (page.isGrid) false else super.requestChildRectangleOnScreen(child, rectangle, immediate)
@@ -2080,8 +2079,8 @@ class MainActivity : Screen() {
             val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item } ?: return
             val row = rows.firstOrNull { it.cards.getOrNull(it.selected) === card } ?: return
             val target = row.listFacts ?: return
-            target.translationX = browseInfo.translationX
-            renderFilmFacts(item, metas[item.id], target)
+            target.translationX = (row.selected * row.cardStep - row.scroller.scrollX).toFloat()
+            renderFilmFacts(item, metas[item.id], listStack = target)
             return
         }
         if (page.isGrid) {
@@ -2218,7 +2217,7 @@ class MainActivity : Screen() {
         val overview = if (item.activity == null) renderFilmFacts(item, meta) else {
             val facts = letterboxdText.facts(item.activity)
             val date = facts.lastOrNull().takeIf { item.activity.day != null }
-            bindFacts(item, facts, heroFacts, factsTiming(item, meta), listOfNotNull(date))
+            bindFacts(item, facts, factsTiming(item, meta), listOfNotNull(date))
             null
         }
         scheduleRatings(item, meta)
@@ -2250,30 +2249,72 @@ class MainActivity : Screen() {
         return HomeStyle.factsTiming(item.type, meta, entry).also { item.timing = it }
     }
 
-    private fun renderFilmFacts(item: Item, meta: Meta?, target: FactsLine = heroFacts): String? {
+    private inner class ListFacts : FrameLayout(this@MainActivity) {
+        init {
+            val lineHeight = dp(15)
+            repeat(3) { index ->
+                addView(text("", 12f, bold = index == 0, color = when (index) {
+                    0 -> HomeStyle.WHITE
+                    1 -> TEXT_2
+                    else -> TUNGSTEN
+                }).apply {
+                    setSingleLine()
+                    includeFontPadding = false
+                    gravity = Gravity.CENTER_VERTICAL
+                    ellipsize = TextUtils.TruncateAt.END
+                }, LayoutParams(-1, lineHeight).apply {
+                    topMargin = index * (dp(LIST_FACTS_HEIGHT) - lineHeight) / 2
+                })
+            }
+        }
+        fun line(index: Int, value: String) { (getChildAt(index) as TextView).text = value }
+    }
+
+    private fun renderFilmFacts(item: Item, meta: Meta?, listStack: ListFacts? = null): String? {
         val timing = factsTiming(item, meta)
         val year = meta?.year ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = meta?.genres?.firstOrNull() ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
-        val hideRuntime = timing.partlyWatched || item.timeLeft != null
-        val length = if (hasEpisodes(item.type, meta?.videos)) seasonCount(item, meta) else meta?.runtime.takeUnless { hideRuntime }
-        // A show in progress describes its next episode, so the line names that episode rather than the show.
+        val episodic = hasEpisodes(item.type, meta?.videos)
         val episode = episode(item)
+        val durationFacts = factsDuration(timing, episode?.runtime ?: meta?.runtime, item.timeLeft)
+        val length = if (episodic) seasonCount(item, meta) else durationFacts.runtime
+        // A show in progress describes its next episode, so the line names that episode rather than the show.
         val continuing = item.resumeAt > 0 || (item.nextEpisodePending && isEpisodeAired(episode?.released))
         val code = if (page == Page.LIBRARY && (!continuing || item.type == "other")) null else episodeLabel(item)
+        if (listStack != null) {
+            val duration = timing.total - timing.offset
+            val durationText = durationFacts.left ?: durationFacts.runtime
+            val first = if (code != null) listOfNotNull(code, episode?.title?.takeIf { it.isNotBlank() && !it.equals("Episode ${episode.episode}", ignoreCase = true) }) else listOfNotNull(item.updateGenre(genre), year)
+            val second = when {
+                !episodic -> durationText.orEmpty()
+                code != null -> durationText.orEmpty()
+                else -> listOfNotNull(length, durationText).joinToString(DOT)
+            }
+            listStack.line(0, first.joinToString(DOT))
+            listStack.line(1, second)
+            listStack.line(2, "")
+            listStack.visibility = View.VISIBLE
+            (currentFocus as? MediaCardView)?.apply {
+                factsClock = if (duration <= 0) null else { now ->
+                    (now + duration).also { listStack.line(2, HomeStyle.endsAt(this@MainActivity, it)) }
+                }
+            }
+            return null
+        }
         val factsList = mutableListOf<String>()
         if (code != null) {
-            val untimedLength = if (timing.total == 0L && !hideRuntime) (episode?.runtime ?: meta?.runtime)?.let(::runtime) else null
+            val untimedLength = durationFacts.runtime.takeIf { timing.total == 0L }
             factsList += listOfNotNull(code, episode?.title?.takeIf { it.isNotEmpty() }, untimedLength)
         }
         else {
             factsList += listOfNotNull(item.updateGenre(genre), year, length, meta?.certification)
         }
-        bindFacts(item, factsList, target, timing, if (code == null) listOfNotNull(meta?.certification, year) else emptyList())
+        bindFacts(item, factsList, timing, if (code == null) listOfNotNull(meta?.certification, year) else emptyList(), durationFacts)
         return episode?.overview?.takeIf { code != null && it.isNotBlank() }
     }
 
     private data class FactsBinding(val facts: List<String>, val timing: FactsTiming, val dropFirst: List<String>,
-                                    val episodic: Boolean, val friend: Boolean, val width: Int, val pattern: String?) {
+                                    val durationFacts: FactsDuration, val episodic: Boolean, val friend: Boolean, val width: Int, val pattern: String?) {
         var clock: ((Long) -> Long)? = null
     }
 
@@ -2311,44 +2352,42 @@ class MainActivity : Screen() {
         bind()
     }
 
-    private fun bindFacts(item: Item, facts: List<String>, target: FactsLine, timing: FactsTiming,
-                          dropFirst: List<String>) {
+    private fun bindFacts(item: Item, facts: List<String>, timing: FactsTiming,
+                          dropFirst: List<String>, durationFacts: FactsDuration = factsDuration(timing, null, item.timeLeft)) {
         val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item }
         val duration = timing.total - timing.offset
-        val hidden = target === heroFacts && page.isBrowse && slideAnim != null
-        val defer = hidden || (target === heroFacts && page.isBrowse && card != null && duration > 0 &&
+        val hidden = page.isBrowse && slideAnim != null
+        val defer = hidden || (page.isBrowse && card != null && duration > 0 &&
             (android.os.SystemClock.uptimeMillis() < restAt || held || railMoving()))
-        if (target === heroFacts) {
-            if (defer) {
-                pendingHeroFacts = {
-                    if (heroItem === item && (hidden || currentFocus === card)) {
-                        bindFacts(item, facts, target, timing, dropFirst)
-                    }
+        if (defer) {
+            pendingHeroFacts = {
+                if (heroItem === item && (hidden || currentFocus === card)) {
+                    bindFacts(item, facts, timing, dropFirst, durationFacts)
                 }
-                if (hidden) return // showInfo binds the latest line just before the panel becomes visible.
-                armRest()
-            } else pendingHeroFacts = null
-        }
+            }
+            if (hidden) return // showInfo binds the latest line just before the panel becomes visible.
+            armRest()
+        } else pendingHeroFacts = null
         val timed = !defer && card != null && resumedNow && duration > 0
         val episodic = hasEpisodes(item.type, metas[item.id]?.videos)
         val width = dp(HERO_W - if (item.activity?.name != null) 24 else 0)
-        val binding = FactsBinding(facts, timing, dropFirst, episodic, item.activity != null, width, clockPattern.takeIf { timed })
-        val previous = target.tag as? FactsBinding
+        val binding = FactsBinding(facts, timing, dropFirst, durationFacts, episodic, item.activity != null, width, clockPattern.takeIf { timed })
+        val previous = heroFacts.tag as? FactsBinding
         if (binding == previous) {
             card?.factsClock = previous.clock
             return
         }
-        target.tag = binding
-        val left = timeLeft(timing.total, timing.offset)
+        heroFacts.tag = binding
+        val left = durationFacts.left
         if (!timed) {
             card?.factsClock = null
-            target.clearClock()
-            val fields = (facts + listOfNotNull(left)).filter { it.isNotBlank() }
-            target.prefix.bind(target.prefix.fitEnd(fields, width.toFloat()), false, target.prefix::measureField)
+            heroFacts.clearClock()
+            val fields = (facts + listOfNotNull(left ?: durationFacts.runtime.takeIf { episodic && timing.total > 0 })).filter { it.isNotBlank() }
+            heroFacts.prefix.bind(heroFacts.prefix.fitEnd(fields, width.toFloat()), false, heroFacts.prefix::measureField)
             return
         }
-        val length = if (left == null && episodic) runtime("${timing.total / 60_000} min") else null
-        binding.clock = HomeStyle.factsClock(target.clockMetrics, target.prefix, target.words, target.clock, facts, dropFirst, binding.friend, length, left, duration, width, clockPattern)
+        val length = durationFacts.runtime.takeIf { episodic }
+        binding.clock = HomeStyle.factsClock(heroFacts.clockMetrics, heroFacts.prefix, heroFacts.words, heroFacts.clock, facts, dropFirst, binding.friend, length, left, duration, width, clockPattern)
         card?.factsClock = binding.clock
     }
 
@@ -2532,15 +2571,17 @@ class MainActivity : Screen() {
         val gridTop = GRID_TOP + 40
         if (grid) listPosterWidth = libraryPosterWidth()
         scroller.layoutParams = (scroller.layoutParams as FrameLayout.LayoutParams).apply {
-            topMargin = when {
-                grid -> dp(gridTop)
-                p == Page.LIBRARY -> dp(55)
-                else -> browseRowTop
-            }
+            topMargin = if (grid) dp(gridTop) else browseRowTop
             height = resources.displayMetrics.heightPixels - topMargin
         }
         sizeRows(p)
-        content.setPadding(0, 0, 0, if (grid || p == Page.LIBRARY) 0 else browseEndPad)
+        val endPad = when {
+            grid -> 0
+            // Leave room for the final poster row to align under the library header.
+            p == Page.LIBRARY -> (scroller.layoutParams.height - rowHeadH - dp(LIST_FACTS_GAP + LIST_FACTS_HEIGHT + HomeStyle.INFO_GAP)).coerceAtLeast(0)
+            else -> browseEndPad
+        }
+        content.setPadding(0, 0, 0, endPad)
         browseInfo.visibility = if (p == Page.LIBRARY) View.GONE else View.VISIBLE
         // ChadFlix: the last page's info line goes at once. Fading out (~240 ms) it was already moved to the new page's
         // spot below (translationX 0, or Discover's top), so the old words jumped left and lingered there.
@@ -3718,10 +3759,10 @@ class MainActivity : Screen() {
         slot.addView(column)
         shownWatchlists = Settings.watchlists(this).all()
         val opened = shownWatchlists.find { it.name == openedWatchlist }
-        fun appendRow(title: String, items: List<Item>, count: String, wide: Boolean = false) {
+        fun appendRow(title: String, items: List<Item>, count: String) {
             val restore = items.indexOfFirst { it.cardTag == focusTag }
             val first = items.take(maxOf(START, restore + 1))
-            column.addView(row(title, first, later(items), wide = wide, subtitle = count).view)
+            column.addView(row(title, first, later(items), subtitle = count).view)
         }
         if (opened == null) {
             openedWatchlist = null
@@ -3729,7 +3770,7 @@ class MainActivity : Screen() {
                 Item(list?.name.orEmpty(), "", list?.name ?: getString(R.string.new_watchlist), null, null, null,
                     "", emptyList(), null, 0f, false, collectionCard = true, watchlist = list)
             }
-            appendRow(getString(R.string.watchlists), cards, plural(R.plurals.watchlist_count, shownWatchlists.size), wide = true)
+            appendRow(getString(R.string.watchlists), cards, plural(R.plurals.watchlist_count, shownWatchlists.size))
             for (type in listOf("movie", "series")) {
                 val titles = savedTitles(type)
                 if (titles.isEmpty()) continue
@@ -3745,7 +3786,7 @@ class MainActivity : Screen() {
             appendRow(opened.name, items, plural(R.plurals.saved_titles, items.size))
         } else {
             clearLibraryHero()
-            column.setPadding(dp(HomeStyle.INSET), 0, dp(PAD), 0)
+            column.setPadding(dp(HomeStyle.INSET), 0, dp(HomeStyle.INSET), 0)
             column.addView(text(opened.name, HomeStyle.ROW_TITLE, bold = true))
             column.addView(text(R.string.watchlist_empty, BODY, color = TEXT_2))
         }
@@ -4267,18 +4308,8 @@ class MainActivity : Screen() {
                             private val tileLabel: String? = null, private val tileSub: String? = null) {
         private val collections = first.firstOrNull()?.collectionCard == true
         private val compact = page == Page.LIBRARY
-        private val cardWidth = when {
-            collections -> dp(170)
-            compact -> dp(80)
-            grid -> listPosterWidth
-            else -> dp(if (wide) WIDE_W else CARD_W)
-        }
-        private val cardHeight = when {
-            collections -> dp(116)
-            compact -> dp(120)
-            grid -> listPosterWidth * 3 / 2
-            else -> dp(if (wide) WIDE_H else CARD_H)
-        }
+        private val cardWidth = if (grid) listPosterWidth else dp(if (wide) WIDE_W else CARD_W)
+        private val cardHeight = if (grid) listPosterWidth * 3 / 2 else dp(if (wide) WIDE_H else CARD_H)
         val homeRow = !wide && !grid && !compact // browse posters widen when focused
         private val polishedRail = page.polishedRail
         private val gap = if (grid) LIST_GAP else HomeStyle.CARD_GAP
@@ -4290,14 +4321,18 @@ class MainActivity : Screen() {
         var loaded = false
         private var posterBuffer = -1
 
-        private val inset = if (grid) (artW - cardWidth * LIST_COLUMNS - dp(gap) * (LIST_COLUMNS - 1)) / 2 else dp(if (homeRow || compact) HomeStyle.INSET else PAD)
+        private val inset = when {
+            grid -> (artW - cardWidth * LIST_COLUMNS - dp(gap) * (LIST_COLUMNS - 1)) / 2
+            homeRow || compact -> dp(HomeStyle.INSET)
+            else -> dp(PAD)
+        }
         val rail = HorizontalCardRail(
             screen = this@MainActivity,
             cardGapPx = dp(gap),
             paddingStartPx = inset,
-            paddingTopPx = dp(when { compact -> 4; grid -> LIST_TOP_ROOM; else -> ROW_TOP_ROOM }),
+            paddingTopPx = dp(if (grid) LIST_TOP_ROOM else ROW_TOP_ROOM),
             paddingEndPx = inset,
-            paddingBottomPx = when { compact -> dp(10); grid -> dp(GRID_ROW_BOTTOM); else -> rowBottom },
+            paddingBottomPx = when { compact -> dp(if (collections) 24 else LIST_FACTS_GAP); grid -> dp(GRID_ROW_BOTTOM); else -> rowBottom },
             wideMotion = wide,
             rightFadePx = if (polishedRail) dp(30) else 0,
             cullLeft = !homeRow, // the card before the focused one peeks in at the left edge
@@ -4311,7 +4346,10 @@ class MainActivity : Screen() {
                         loadRest(this@Row, postersAhead = true)
                     }
                 } else if (!verticalHeld) {
-                    if (scroller.hasFocus()) placeCaption()
+                    if (scroller.hasFocus()) {
+                        listFacts?.translationX = (selected * cardStep - scroller.scrollX).toFloat()
+                        placeCaption()
+                    }
                     loadRest(this@Row)
                 }
             }
@@ -4351,12 +4389,12 @@ class MainActivity : Screen() {
             alpha = quiet
             if (grid) visibility = View.GONE
         }
-        val listFacts = if (compact && !collections) FactsLine() else null
+        val listFacts: ListFacts? = if (compact && !collections) ListFacts().apply { visibility = View.INVISIBLE } else null
         val view: View = column(Gravity.START, heading, scroller).apply {
-            if (wide && !collections) setPadding(0, dp(CARD_H - WIDE_H), 0, 0)
-            listFacts?.let { addView(it, LinearLayout.LayoutParams(dp(HERO_W), factsH).apply {
+            if (wide) setPadding(0, dp(CARD_H - WIDE_H), 0, 0)
+            listFacts?.let { addView(it, LinearLayout.LayoutParams(cardWidth, dp(LIST_FACTS_HEIGHT)).apply {
                 marginStart = inset
-                topMargin = dp(HomeStyle.INFO_ABOVE - 10) // compact rail already has 10 dp below the cards
+                bottomMargin = dp(HomeStyle.INFO_GAP)
             }) }
         }
 
@@ -4406,7 +4444,7 @@ class MainActivity : Screen() {
                 moreLook = HomeStyle.dressTile(this@MainActivity, this, "", getString(R.string.menu_more), activityTile = true)
             }
             if (!more && !collections && HomeStyle.isTile(item.id)) tileLook = HomeStyle.dressTile(this@MainActivity, this,
-                if (item.feedCatalog != null) item.about else getString(R.string.showing), tileLabel ?: list.orEmpty(), compact, activityTile = item.feedCatalog != null,
+                if (item.feedCatalog != null) item.about else getString(R.string.showing), tileLabel ?: list.orEmpty(), library = compact, activityTile = item.feedCatalog != null,
                 sub = tileSub)
             dim(grid || !active, animate = false)
             payload = item
@@ -4471,7 +4509,7 @@ class MainActivity : Screen() {
                     if (homeRow && !held) fetchTitleSoon(item)
                 } else {
                     factsClock = null
-                    listFacts?.let { it.tag = null; it.plain("") }
+                    listFacts?.visibility = View.INVISIBLE
                     if (titleWanted === item) fetchTitleSoon(null)
                 }
                 if (!has && pendingUpdate != null) main.post { if (!view.hasFocus()) pendingUpdate?.let { pendingUpdate = null; it() } }
@@ -4880,16 +4918,9 @@ class MainActivity : Screen() {
     private fun snapTo(focused: View) {
         val rowView = rows.firstOrNull { isInside(focused, it.view) }?.view ?: return
         if (page == Page.LETTERBOXD) returnedToNotices = false
-        browseAnchor = rowView.takeIf { page.isBrowse && page != Page.LIBRARY }
+        browseAnchor = rowView.takeIf { page.isBrowse }
         if (browseAnchor != null) return slideRows(browseRowTarget(rowView))
         val top = offsetIn(rowView)
-        if (page == Page.LIBRARY) {
-            val bottom = top + rowView.height
-            val y = scroller.scrollY
-            if (top < y) scroller.scrollTo(0, top)
-            else if (bottom > y + scroller.height) scroller.scrollTo(0, minOf(top, bottom - scroller.height))
-            return
-        }
         val viewportHeight = scroller.height - if (page.isGrid) dp(SAFE_BOTTOM) else 0
         val target = if (page.isGrid) gridScrollTarget(scroller.scrollY, viewportHeight, top, rowView.height) else top.coerceAtLeast(0)
         if (page.isGrid) scroller.smoothScrollTo(0, target) else slideRows(target)
@@ -5073,6 +5104,8 @@ class MainActivity : Screen() {
         const val SWITCH_WAIT = 300L // ms the remote rests on a page's name before it opens: passing over names opens nothing
         const val LOGO_W = 360 // the cinema's title logo
         const val LOGO_H = 100
+        private const val LIST_FACTS_GAP = 10
+        private const val LIST_FACTS_HEIGHT = 40
         const val ROW_TOP_ROOM = 10 // dp between the row title box and its cards (was 2: the title nearly touched the focus border); ROWS_TOP and INFO_GAP give the 8 back, so the cards, info line and peek stay put
         const val SAFE_BOTTOM = 28
         const val CAPTION_BOTTOM = 16 // dp: low enough to leave the focused card a clear gap
