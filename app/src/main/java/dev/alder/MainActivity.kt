@@ -522,6 +522,19 @@ class MainActivity : Screen() {
     private var listPosterWidth = 0
     private var search: ImageView? = null
     private val rows = mutableListOf<Row>()
+    private lateinit var scrollRail: HomeScrollRailView
+    private var railRows = emptyList<Row>()
+    private var railRowsChanged = true
+    private var registeredRailRows = 0
+
+    private fun refreshRailRows() {
+        // Off-screen rows are INVISIBLE for recycling but still reachable. GONE hosts aren't.
+        railRows = rows.filter { it.cards.isNotEmpty() && it.view.visibility != View.GONE &&
+            (it.view.parent as? View)?.isShown == true }.sortedBy { offsetIn(it.view) }
+        railRowsChanged = false
+        registeredRailRows = rows.size
+        scrollRail.showRow(railRows.size, railRows.indexOfFirst { it.view.hasFocus() }.coerceAtLeast(0), header.hasFocus(), false)
+    }
     private var focusedSomething = false
     private val metas = mutableMapOf<String, Meta>() // full details, cached with fetch time for series TTL refresh
     private val metaFetchedAt = mutableMapOf<String, Long>()
@@ -805,6 +818,13 @@ class MainActivity : Screen() {
             }
             addView(listShade, FrameLayout.LayoutParams(-1, -1))
             addView(scroller, FrameLayout.LayoutParams(-1, browseRowH).apply { topMargin = rowTop })
+            scrollRail = HomeScrollRailView(context)
+            addView(scrollRail, FrameLayout.LayoutParams(dp(14), dp(248), Gravity.LEFT or Gravity.TOP).apply {
+                leftMargin = dp(10); topMargin = dp(102)
+            })
+            content.addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB ->
+                if (railRowsChanged || rows.size != registeredRailRows || b - t != oldB - oldT) refreshRailRows()
+            }
             moreHint = ImageView(context).apply { setImageResource(R.drawable.ic_back); scaleX = -1f; alpha = 0f }
             addView(moreHint, FrameLayout.LayoutParams(dp(32), dp(32), Gravity.END).apply {
                 rightMargin = (dp(PAD) - dp(32)) / 2; topMargin = rowTop + headingH + dp(ROW_TOP_ROOM + CARD_H / 2 - 16)
@@ -857,6 +877,7 @@ class MainActivity : Screen() {
         })
 
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
+            if (header.hasFocus()) scrollRail.showRow(railRows.size, 0, true, false)
             rows.filter { it.active && (now == null || !isInside(now, it.view)) }.forEach { it.light(false) }
             if (mode == Mode.CINEMA) chrome() // the top bar shows only while the remote is on it
             // The caption names the focused card: none while the remote is up in the top bar.
@@ -1838,6 +1859,7 @@ class MainActivity : Screen() {
 
     /** What's on screen for the mode. */
     private fun chrome() {
+        scrollRail.visibility = if (mode == Mode.CINEMA) View.INVISIBLE else View.VISIBLE
         val cinemaOn = mode == Mode.CINEMA
         val headerOn = !cinemaOn || header.hasFocus()
         header.animate().alpha(if (headerOn) 1f else 0f).setDuration(ENTER_MS).start()
@@ -3111,6 +3133,7 @@ class MainActivity : Screen() {
                             noCatalogs = null
                         }
                         coverHosts.forEach { it.visibility = if (wholeTab == null) View.VISIBLE else View.GONE }
+                        railRowsChanged = true
                         if (wholeTab != null) catalogSlots.values.forEach { it.visibility = View.GONE }
                         else if (slot.visibility == View.GONE) catalogSlots.values.forEach { it.visibility = View.VISIBLE }
                     }
@@ -4125,6 +4148,7 @@ class MainActivity : Screen() {
                     continueRow: Boolean = false, subtitle: String? = null, tileLabel: String? = null, tileSub: String? = null): Row =
         Row(title, items, more, wide, grid, continueRow, subtitle, tileLabel, tileSub).also {
         rows += it
+        railRowsChanged = true
         main.post(::updateImages)
         if (!focusedSomething && mode == Mode.BROWSE) {
             // Rows answer in any order: give slower ones above a moment, then start at the top row, not the quickest.
@@ -4569,6 +4593,10 @@ class MainActivity : Screen() {
             }
             val previous = selected
             val entering = !active // ChadFlix: from another row or the top bar: the card is wide at once, no slide
+            if (entering) {
+                val at = railRows.indexOf(this)
+                if (at >= 0) scrollRail.showRow(railRows.size, at, false, true)
+            }
             rail.selectIndex(index)
             if (!rail.held && !verticalHeld) main.post { if (!verticalHeld) loadMoreSections?.invoke() }
             if (active) {
