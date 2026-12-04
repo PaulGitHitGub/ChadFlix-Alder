@@ -716,7 +716,7 @@ internal object HomeStyle {
         card.contentDescription = listOfNotNull(label, list, sub).joinToString(" ").trim()
         // All Activity's tile (design 1B) is a way in, not a setting: its title and a chevron, then the grey count under it.
         val caption = if (activityTile) screen.text(label, 12f, color = LABEL_GREY).apply { if (label.isEmpty()) visibility = View.GONE }
-            else screen.text(label.uppercase(), if (compact) 9f else 10.5f, bold = true, color = LABEL_GREY).apply { letterSpacing = 0.08f }
+            else screen.text(label.uppercase(), if (compact) 12f else 10.5f, bold = true, color = LABEL_GREY).apply { letterSpacing = 0.08f }
         val chevron = if (!activityTile) null else screen.getDrawable(R.drawable.ic_chevron_end)?.mutate()?.apply {
             px(screen, 11f).toInt().let { setBounds(0, 0, it, it) }
             setTint(PLOT)
@@ -725,7 +725,7 @@ internal object HomeStyle {
             orientation = LinearLayout.VERTICAL
             if (!activityTile) addView(caption)
             // A new tile starts as state 0 (see the return below), so its words start in state 0's colour.
-            addView(screen.text(list, if (compact) 11f else 15f, bold = true, color = if (activityTile) PLOT else LABEL_GREY).apply {
+            addView(screen.text(list, if (compact) 14f else 15f, bold = true, color = if (activityTile) PLOT else LABEL_GREY).apply {
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 if (chevron != null) {
@@ -737,7 +737,7 @@ internal object HomeStyle {
                     breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
                     hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
                     val words = list.split(' ')
-                    if (words.any { paint.measureText(it) > width }) textSize = 10f
+                    if (words.any { paint.measureText(it) > width }) textSize = 12f
                     fun fit(line: String) = android.text.TextUtils.ellipsize(line, paint, width, ellipsize)
                     // Keep each active filter on screen, and never wrap the tail of an oversized word onto line two.
                     if (" · " in list && paint.measureText(list) > width) {
