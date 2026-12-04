@@ -184,7 +184,7 @@
     <string name="details_load_failed">Couldn\'t load this title\'s details.</string>
     <string name="details_premiere">Premiere  ·  S%1$d E%2$d Airs %3$s</string>
     <string name="details_up_to_date">Up to Date  ·  S%1$d E%2$d Airs %3$s</string>
-    <string name="details_airs_soon">soon</string>
+    <string name="details_airs_soon">Soon</string>
     <string name="airs_on">Airs %1$s</string>
     <string name="details_more_episodes">More Episodes</string>
     <string name="action_start_over">Start Over</string>
