@@ -123,6 +123,7 @@ internal object HomeStyle {
 
     // Netflix's TV home, measured from the owner's photo at 1080p and halved: 152 x 248 dp posters, the focused one
     // 441 dp wide (16:9), pinned 33 dp from the left with the card before it peeking in.
+    const val LIST_CARD_W = 124
     const val CARD_W = 152
     const val CARD_H = 248
     const val WIDE_W = 441

@@ -21,6 +21,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
 
+private const val FAN_SIDE_ALPHA = 71
+private const val FAN_PAIR_ALPHA = 56
 private const val TAB_INSET = 6
 
 internal fun cardConfirm(code: Int) = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER ||
@@ -575,7 +577,7 @@ internal class MediaCardView(
         val fan = if (collage == null) FrameLayout(screen) else null
         face.addView(fan ?: pictures, LayoutParams(-1, -1).apply { bottomMargin = footerHeight })
         val urls = collage?.mapNotNull { film -> (film.letterboxdPoster?.picture ?: film.poster)?.let { it to film.letterboxdPoster?.wrapper } }
-            ?: list?.items.orEmpty().take(3).mapNotNull { it.poster?.let { url -> url to null } }
+            ?: list?.items.orEmpty().asSequence().mapNotNull { it.poster?.takeIf(String::isNotBlank) }.take(3).map { it to null }.toList()
         val seam = if (collage != null) screen.dp(1) else 0
         val loading = collage != null && count.isEmpty() && placeholder == null
         val cells = if (loading) 4 else urls.size
@@ -597,22 +599,28 @@ internal class MediaCardView(
                 strip.addView(view, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = if (i % 2 == 0) 0 else seam })
             } else {
                 val side = when (i) { 1 -> -1; 2 -> 1; else -> 0 }
-                if (side != 0) {
-                    view.rotation = side * 8f
-                    view.translationX = (side * screen.dp(29)).toFloat()
-                    view.setColorFilter(android.graphics.Color.argb(71, 0, 0, 0), android.graphics.PorterDuff.Mode.SRC_ATOP)
-                }
-                fan.addView(view, 0, LayoutParams(screen.dp(if (side == 0) 50 else 44),
-                    screen.dp(if (side == 0) 75 else 66), Gravity.CENTER))
+                val pair = cells == 2
+                val width = screen.dp(when { pair && i == 0 -> 48; pair -> 46; side == 0 -> 50; else -> 44 })
+                val height = screen.dp(when { pair && i == 0 -> 72; pair -> 69; side == 0 -> 75; else -> 66 })
+                view.background = screen.rounded(HomeStyle.PLACEHOLDER, 4)
+                view.clipToOutline = true
+                view.pivotX = width / 2f
+                view.pivotY = height.toFloat()
+                view.rotation = when { pair && i == 0 -> 4f; pair -> -6f; else -> side * 8f }
+                view.translationX = (if (pair && i == 1) -screen.dp(20) else if (pair) screen.dp(19) else side * screen.dp(33)).toFloat()
+                if (side != 0) view.setColorFilter(Color.argb(if (pair) FAN_PAIR_ALPHA else FAN_SIDE_ALPHA, 0, 0, 0), android.graphics.PorterDuff.Mode.SRC_ATOP)
+                fan.addView(view, 0, LayoutParams(width, height, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                    bottomMargin = -screen.dp(3)
+                })
             }
             urls.getOrNull(i)?.let { (url, fallback) -> images.add(Picture(url, view, fallback)) }
         }
         if (fan != null && list != null && images.isEmpty()) {
             fan.addView(View(screen).apply {
                 background = screen.rounded(Screen.CARD_PLACEHOLDER, Screen.CARD_RADIUS).apply {
-                    setStroke(screen.dp(1), Screen.TEXT_3, screen.dp(4).toFloat(), screen.dp(3).toFloat())
+                    setStroke(screen.dp(1), Screen.TEXT_3, screen.dp(5).toFloat(), screen.dp(3).toFloat())
                 }
-            }, LayoutParams(screen.dp(50), screen.dp(75), Gravity.CENTER))
+            }, LayoutParams(screen.dp(50), screen.dp(68), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = screen.dp(4) })
         }
         watchlistPictures = images
         if (!placeholder.isNullOrEmpty()) pictures.addView(screen.text(placeholder, 12f, bold = true, color = HomeStyle.LABEL_GREY)
@@ -625,13 +633,15 @@ internal class MediaCardView(
         } else {
             val footer = LinearLayout(screen).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(screen.dp(8), 0, screen.dp(8), 0)
+                val inset = screen.dp(if (fan != null) 10 else 8)
+                setPadding(inset, 0, inset, 0)
                 if (fan != null) setBackgroundColor(HomeStyle.PLACEHOLDER)
-                addView(screen.text(titleName, if (fan != null) 12.5f else 12f, bold = true, color = if (fan != null) Screen.TEXT else HomeStyle.WHITE).apply {
+                addView(screen.text(titleName, if (fan != null) Screen.SMALL else 12f, bold = true, color = if (fan != null) Screen.TEXT else HomeStyle.WHITE).apply {
                     if (collage != null && paint.measureText(titleName) > widthPx - screen.dp(16)) textSize = 10f
                     setSingleLine(); ellipsize = TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                if (list != null) addView(screen.text(java.text.NumberFormat.getIntegerInstance().format(list.items.size), Screen.SMALL, color = Screen.TEXT_2))
+                if (list != null) addView(screen.text(java.text.NumberFormat.getIntegerInstance().format(list.items.size), Screen.SMALL, color = Screen.TEXT_2),
+                    LinearLayout.LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
             }
             face.addView(footer, LayoutParams(-1, footerHeight, Gravity.BOTTOM))
             contentDescription = listOf(titleName, placeholder ?: count).filter { it.isNotEmpty() }.joinToString(", ")
@@ -686,10 +696,10 @@ internal class MediaCardView(
         bindTileIfNeeded()
         watchlistPictures?.let { pictures ->
             if (!wanted) pictures.forEach {
-                if (it.view.layoutParams.width > 0) {
+                if (it.view.parent is FrameLayout) {
                     val cached = Images.cachedBitmap(it.url, screen.dp(HomeStyle.CARD_W))
                     if (cached != null) it.view.setImageBitmap(cached)
-                    else Images.load(it.url, it.view, screen.dp(124))
+                    else Images.load(it.url, it.view, screen.dp(HomeStyle.LIST_CARD_W))
                 } else Images.load(it.url, it.view, if (pictures.size == 1) widthPx else widthPx / 2, orElse = it.fallback)
             }
             wanted = true
