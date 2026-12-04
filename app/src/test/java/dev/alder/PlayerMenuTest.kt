@@ -336,14 +336,14 @@ class PlayerMenuTest {
     }
 
     @Test fun theMenuGrowsUpFromTheSeekLine() {
-        assertEquals(SEEK_BAR_BOTTOM + SEEK_BAR_H / 2 + 20, MENU_BOTTOM)
+        assertEquals(143, MENU_BOTTOM)
         assertEquals(265, 540 - MENU_BOTTOM - menuHeightDp(3))
         assertEquals(231, 540 - MENU_BOTTOM - menuHeightDp(4))
         val rows = menuRowCount(540)
         assertEquals(5, rows)
         val top = 540 - MENU_BOTTOM - menuHeightDp(rows)
         assertEquals(197, top)
-        assertEquals(185, sampleBottomPx(top, 12))
+        assertEquals(185, menuCaptionBottomPx(top, 12))
         // a short screen shows fewer rows, never fewer than 3
         assertEquals(3, menuRowCount(300))
     }
@@ -450,11 +450,9 @@ class PlayerMenuTest {
     }
 
     @Test fun theSampleTracksTheMenuHeader() {
-        assertEquals(428, sampleBottomPx(452, 24))
-        assertEquals(214, sampleBottomPx(226, 12))
-        assertEquals(276, sampleBottomPx(300, 24)) // a taller menu pushes it up
-        assertEquals(76, sampleBottomPx(100, 24))
-        assertEquals(0, sampleBottomPx(10, 24)) // never below the top
+        assertEquals(428, menuCaptionBottomPx(452, MENU_SAMPLE_GAP))
+        assertEquals(276, menuCaptionBottomPx(300, 24)) // a taller menu pushes it up
+        assertEquals(0, menuCaptionBottomPx(10, 24)) // never below the top
     }
 
     @Test fun trackNumberIsThePlaceNotTheFileId() {

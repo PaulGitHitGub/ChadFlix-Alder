@@ -148,6 +148,8 @@ internal const val MENU_ROW_H = 32
 internal const val MENU_ROW_PITCH = 34 // a row and the 2 dp between two rows
 internal const val MENU_MAX_ROWS = 5 // rows a column shows at most; past that it scrolls
 internal const val MENU_HEAD_H = 30 // a column's title (17 at SMALL), 5, its 1 dp rule, and 7 (plus the first row's 1 dp margin: 8) to the first row
+internal const val MENU_BOTTOM = 143 // 20 dp above the seek line
+internal const val MENU_SAMPLE_GAP = 24
 internal const val MENU_TOP_ROOM = 120 // dp at least above the panel, for the sample subtitle
 
 /** How many rows a column shows on a screen [screenDp] high before it scrolls: [MENU_MAX_ROWS], fewer only when the screen is short. */
@@ -234,8 +236,8 @@ internal fun isHdrVideo(colorTransfer: Int?, nameSaysHdr: Boolean): Boolean = wh
     else -> false
 }
 
-/** The preview follows the menu header as the number of visible rows changes. */
-internal fun sampleBottomPx(menuTopPx: Int, gapPx: Int): Int = (menuTopPx - gapPx).coerceAtLeast(0)
+/** Captions follow the menu header as the number of visible rows changes. */
+internal fun menuCaptionBottomPx(menuTopPx: Int, gapPx: Int): Int = (menuTopPx - gapPx).coerceAtLeast(0)
 
 /**
  * An audio track's codec and channels for under More: "Dolby TrueHD Atmos 7.1". Matroska reports Atmos as plain TrueHD or E-AC-3
@@ -265,4 +267,3 @@ internal fun rowDetail(expanded: Boolean, role: String, format: String): String 
 
 internal const val SEEK_BAR_BOTTOM = 111 // dp from the screen's bottom to the seek bar
 internal const val SEEK_BAR_H = 24 // dp, the seek bar's height
-internal const val MENU_BOTTOM = SEEK_BAR_BOTTOM + SEEK_BAR_H / 2 + 20 // 20 dp above the seek line

@@ -2175,7 +2175,7 @@ class PlayerActivity : Screen() {
         main.removeCallbacks(hideTask)
         if (!shown) {
             shown = true
-            view.subtitleView?.setBottomPaddingFraction(0.28f) // keep captions above the seek bar and buttons
+            view.subtitleView?.setBottomPaddingFraction(CONTROLS_CAPTION_PADDING) // keep captions above the seek bar and buttons
             controls.visibility = View.VISIBLE
             controls.enter(FOCUS_MS).alpha(1f).start()
             updateProgress()
@@ -2735,7 +2735,7 @@ class PlayerActivity : Screen() {
         menuOpen = false
         main.removeCallbacks(dwellMenu)
         hideSample()
-        view.subtitleView?.setBottomPaddingFraction(0.28f)
+        view.subtitleView?.setBottomPaddingFraction(CONTROLS_CAPTION_PADDING)
         if (focusButton) focusAudioButton()
         dimmed.forEach { it.animate().alpha(1f).setDuration(FOCUS_MS) }
         if (!infoOpen) pauseInfo.visibility = View.VISIBLE
@@ -2794,7 +2794,6 @@ class PlayerActivity : Screen() {
     private fun stepLook(row: AppearanceRow, delta: Int) {
         applyLook(row.look, steppedIndex(lookIndex(row.look), delta, row.names.size))
         paintAppearance(row)
-        placeMenuCaptions()
     }
 
     private fun paintAppearance(row: AppearanceRow) {
@@ -2934,10 +2933,14 @@ class PlayerActivity : Screen() {
         val screen = (menuLayer.parent as View).height
         if (screen <= 0) return
         val panel = menuPanel?.layoutParams as? FrameLayout.LayoutParams ?: return
-        val bottom = sampleBottomPx(screen - panel.bottomMargin - panel.height, dp(12))
-        sample?.setBottomPaddingFraction((screen - bottom).toFloat() / screen)
+        val top = screen - panel.bottomMargin - panel.height
+        sample?.let { line ->
+            val bottom = menuCaptionBottomPx(top, dp(MENU_SAMPLE_GAP))
+            line.setBottomPaddingFraction((screen - bottom).toFloat() / screen)
+        }
         // Live captions are inside the centred video frame, which can be letterboxed.
         view.subtitleView?.let { captions ->
+            val bottom = menuCaptionBottomPx(top, dp(12))
             val height = captions.height
             if (height > 0) captions.setBottomPaddingFraction(((screen + height) / 2f - bottom).div(height).coerceIn(0f, 1f))
         }
@@ -3184,6 +3187,7 @@ class PlayerActivity : Screen() {
     }
 
     private companion object {
+        const val CONTROLS_CAPTION_PADDING = 0.28f
         const val SOURCES_REQUEST = 42
         const val TICK = 10_000L
         const val RESUME_SLACK = 10_000L // how far apart the saved and fresh resume points may be before it jumps
