@@ -2324,7 +2324,7 @@ class PlayerActivity : Screen() {
     private var originalLanguage: String? = null
     private var askedOriginal = false
     private var menuRows = MENU_MAX_ROWS
-    private var menuPanel: View? = null
+    private var menuPanel: LinearLayout? = null
     private var menuDim: View? = null // the dim under the menu: stronger over HDR video
     private var sample: SubtitleView? = null // the sample line above the menu, while an Appearance row has focus
     private val dwellMenu = Runnable { if (audioButton.isFocused && !menuOpen && shown && !paused) openMenu() }
@@ -2528,7 +2528,9 @@ class PlayerActivity : Screen() {
         col.view.layoutParams = (col.view.layoutParams as LinearLayout.LayoutParams).apply {
             width = dp(menuColumnWidthDp(col.audio, col.expanded, nameWidthDp) + MENU_RAIL_ROOM)
         }
+        val wasVisible = col.view.visibility == View.VISIBLE
         col.view.visibility = if (col.items.isEmpty()) View.GONE else View.VISIBLE
+        if (col.items.isEmpty()) col.expanded = false
         // Without Audio, Subtitles starts at the panel's left edge.
         if (col.audio) (subsColumn.view.layoutParams as LinearLayout.LayoutParams).let {
             it.marginStart = if (col.view.visibility == View.GONE) 0 else dp(MENU_COL_GAP - MENU_RAIL_ROOM)
@@ -2536,6 +2538,7 @@ class PlayerActivity : Screen() {
         }
         paintChecks(col)
         scrollTo(col, col.scroll)
+        positionMenuPanel(audioChanged = col.audio && wasVisible != (col.view.visibility == View.VISIBLE))
     }
 
     /** A row's place in its column: as wide as the column, [MENU_ROW_H] high, [MENU_ROW_PITCH] apart. */
@@ -2582,8 +2585,8 @@ class PlayerActivity : Screen() {
         menuRows = menuRowCount((resources.displayMetrics.heightPixels / resources.displayMetrics.density).toInt())
         val panel = LinearLayout(this)
         // Share any overflow from long track names between the language columns, keeping Appearance visible.
-        panel.addView(columnView(audioColumn), LinearLayout.LayoutParams(dp(MENU_AUDIO_W + MENU_RAIL_ROOM), -2, 1f))
-        panel.addView(columnView(subsColumn), LinearLayout.LayoutParams(dp(MENU_SUBS_W + MENU_RAIL_ROOM), -2, 1f).apply { marginStart = dp(MENU_COL_GAP - MENU_RAIL_ROOM) })
+        panel.addView(columnView(audioColumn), LinearLayout.LayoutParams(0, -2, 1f))
+        panel.addView(columnView(subsColumn), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(MENU_COL_GAP - MENU_RAIL_ROOM) })
         panel.addView(appearanceColumn(), LinearLayout.LayoutParams(dp(appearanceWidthDp()), -2).apply { marginStart = dp(MENU_COL_GAP - MENU_RAIL_ROOM) })
         menuPanel = panel
         sample = null
@@ -2594,23 +2597,33 @@ class PlayerActivity : Screen() {
         audioColumn.checkedKey = audioColumn.items.firstOrNull { it.track.selected }?.track?.id
         subsColumn.checkedKey = subsColumn.items.firstOrNull { it.track.selected }?.track?.id
         fillColumn(audioColumn); fillColumn(subsColumn)
-        // Centre the visible columns once. More and late track updates keep this left edge.
-        val screenWidth = (menuLayer.parent as View).width
-        val openingWidth = (0 until panel.childCount).sumOf { i ->
-            val child = panel.getChildAt(i)
-            val params = child.layoutParams as LinearLayout.LayoutParams
-            if (child.visibility == View.GONE) 0 else params.width + params.marginStart
-        }
-        menuLayer.addView(panel, FrameLayout.LayoutParams(-2, dp(menuHeightDp(menuRows)), Gravity.BOTTOM or Gravity.LEFT).apply {
-            leftMargin = menuLeftMarginPx(screenWidth, openingWidth)
-            rightMargin = dp(PAD)
+        menuLayer.addView(panel, FrameLayout.LayoutParams(-2, dp(menuHeightDp(menuRows)), Gravity.BOTTOM or Gravity.START).apply {
+            marginEnd = dp(PAD)
             bottomMargin = dp(MENU_BOTTOM)
         })
+        positionMenuPanel()
         menuBusy = false
         menuLayer.enter().alpha(1f)
         dimmed.forEach { it.animate().alpha(0.45f).setDuration(FOCUS_MS) }
         pauseInfo.visibility = View.INVISIBLE
         askOriginalLanguage()
+    }
+
+    private fun positionMenuPanel(audioChanged: Boolean = false) {
+        val panel = menuPanel ?: return
+        val layout = panel.layoutParams as? FrameLayout.LayoutParams ?: return // both columns fill before the panel is attached
+        val screen = (menuLayer.parent as View).width
+        val natural = (0 until panel.childCount).sumOf { i ->
+            val child = panel.getChildAt(i)
+            val params = child.layoutParams as LinearLayout.LayoutParams
+            if (child.visibility == View.GONE) 0 else params.width + params.marginStart
+        }
+        val start = if (audioChanged || !audioColumn.expanded && !subsColumn.expanded) menuStartMarginPx(screen, natural) else layout.marginStart
+        val width = menuPanelWidthPx(screen, natural, start, layout.marginEnd)
+        if (layout.marginStart == start && layout.width == width) return
+        layout.marginStart = start
+        layout.width = width
+        panel.layoutParams = layout
     }
 
     /** The language the title was made in, asked once for this title and never waited for: until it is known the menu shows English and the track in use. */
@@ -2660,9 +2673,10 @@ class PlayerActivity : Screen() {
         when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> if (index > 0) focusRow(col, index - 1)
             KeyEvent.KEYCODE_DPAD_DOWN -> if (index < col.rows.lastIndex) focusRow(col, index + 1) else focusAudioButton()
-            towardsSubs -> if (col.audio) { if (subsColumn.rows.isNotEmpty()) focusRow(subsColumn, checkedIndex(subsColumn)) } else { focusAppearance(0); foldMore() }
+            towardsSubs -> if (col.audio) { if (subsColumn.rows.isNotEmpty()) focusRow(subsColumn, checkedIndex(subsColumn)) } else focusAppearance(0)
             else -> if (!col.audio && audioColumn.rows.isNotEmpty()) focusRow(audioColumn, checkedIndex(audioColumn))
         }
+        if (col.expanded && !col.view.hasFocus()) foldMore()
         return true
     }
 

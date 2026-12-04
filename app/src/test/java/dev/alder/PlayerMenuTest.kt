@@ -316,8 +316,8 @@ class PlayerMenuTest {
     @Test fun audioMoreKeepsTheRightPadInTheWidestShippedAppearanceLanguage() {
         fun rightEdge(appearance: Int, subs: Int): Int {
             val fixed = subs + 2 * MENU_COL_GAP + appearance
-            val left = menuLeftMarginPx(960, MENU_AUDIO_W + fixed)
-            return left + MENU_AUDIO_MORE_W + fixed
+            val start = menuStartMarginPx(960, MENU_AUDIO_W + fixed)
+            return start + menuPanelWidthPx(960, MENU_AUDIO_MORE_W + fixed, start, Screen.PAD)
         }
         assertEquals(892, rightEdge(216, MENU_SUBS_W)) // owner preview
         assertEquals(898, rightEdge(228, MENU_SUBS_W)) // Italian, widest measured Appearance
@@ -325,7 +325,8 @@ class PlayerMenuTest {
         // Italian with a maximum-width subtitle name needs the panel's right margin:
         // the two weighted language columns absorb 11 dp while Appearance keeps its width.
         val longest = rightEdge(228, MENU_SUBS_MORE_W)
-        assertEquals(11, longest - (960 - Screen.PAD))
+        assertEquals(960 - Screen.PAD, longest)
+        assertEquals(0, menuStartMarginPx(500, 568))
     }
 
     @Test fun collapsedColumnsFitVisibleNamesUpToTheirExpandedWidths() {
@@ -415,7 +416,7 @@ class PlayerMenuTest {
 
     @Test fun theAppearanceColumnFitsItsWidestRow() {
         assertEquals(176, appearanceColumnDp(100))
-        assertEquals(188, appearanceColumnDp(37 + APPEARANCE_LABEL_GAP + 14 + 84)) // Color, dot and Warm White
+        assertEquals(190, appearanceColumnDp(37 + APPEARANCE_LABEL_GAP + 14 + 86)) // Color, dot and Warm White
         assertEquals(12 + 210 + 6 + 7 + 12, appearanceColumnDp(210)) // a wider row widens the column: nothing is cut
         assertEquals(300, appearanceColumnDp(400)) // a very long translation stays on the screen
     }
@@ -443,7 +444,7 @@ class PlayerMenuTest {
         // Both collapsed lists may already contain names as wide as their More widths.
         val widest = MENU_AUDIO_MORE_W + MENU_SUBS_MORE_W + appearanceColumnDp(400) + 2 * MENU_COL_GAP
         assertEquals(830, widest)
-        assertTrue(widest <= 960)
+        assertTrue(widest <= 960 - 2 * Screen.PAD)
     }
 
     @Test fun theSampleSitsAt280OfAHeightOf1080ClearOfTheMenu() {

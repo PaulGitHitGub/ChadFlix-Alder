@@ -21,8 +21,8 @@ each entry that does not follow these rules. Then rename that heading to the ver
 
 ### Easier to use
 <!-- Spotlight -->
-- **Compact Menus With Centred Headers.** List menus take up less of the screen. A centred title sits above the choices.
-- **Tighter Audio & Subtitles Menu.** The menu opens in the centre. Choose **More** under **Audio** or **Subtitles** to expand that list and fold the other.
+- **Menus that take up less room.** Lists are smaller, with the title centred above the choices.
+- **See more of the picture while you pick a language.** **Audio & Subtitles** is narrower. **More** opens one full list at a time.
 
 ## 1.4-chadflix.11
 

@@ -1096,7 +1096,7 @@ abstract class Screen : Activity() {
             }
         }.apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
         val list = column(Gravity.START).apply { setPadding(dp(8), dp(10), dp(8), dp(10)) }
-        val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, text(title, if (header) 15f else 14f, bold = true).apply {
+        val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, text(title, if (header) PICKER_HEADING_SP else PICKER_TITLE_SP, bold = true).apply {
             includeFontPadding = false
             if (header) { gravity = Gravity.CENTER; setTextColor(HomeStyle.WHITE) }
         }).apply { setPadding(dp(12), dp(if (header) 2 else 0), dp(12), dp(if (header) 8 else 6)) }
@@ -1107,7 +1107,7 @@ abstract class Screen : Activity() {
         list.addView(words, LinearLayout.LayoutParams(-1, -2))
         extra?.let { list.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         val rows = items.mapIndexed { i, label ->
-            text(label, 13.5f).apply {
+            text(label, PICKER_ROW_SP).apply {
                 includeFontPadding = false
                 minHeight = dp(32)
                 gravity = Gravity.CENTER_VERTICAL
@@ -1537,6 +1537,9 @@ abstract class Screen : Activity() {
         const val SERIF_TITLE = 21f
         const val SERIF_NAME = 15.5f
         const val BODY = 14.5f
+        private const val PICKER_HEADING_SP = 15f
+        private const val PICKER_TITLE_SP = 14f
+        private const val PICKER_ROW_SP = 13.5f
         const val SMALL = 12.5f
         const val CAPS = SMALL
         const val CODE = 36f
