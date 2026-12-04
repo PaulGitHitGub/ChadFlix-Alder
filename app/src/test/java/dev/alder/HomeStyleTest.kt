@@ -340,9 +340,42 @@ class HomeStyleTest {
             assertFalse(pick.complete)
             assertEquals(20, pick.items.size)
         }
-        val failed = plan.select<Int, Int>(null, false, { _, _ -> error("offline") }, { it })
-        assertFalse(failed.complete)
-        assertTrue(failed.items.isEmpty())
+    }
+
+    @Test fun emptyFailedSelectionPropagatesButGenuineEmptySucceeds() {
+        val plan = DailyRow(20_001, 0)
+        for (fail in listOf(setOf(3, 1), setOf(3), setOf(1))) {
+            val result = runCatching {
+                plan.select(null, false, { page, _ ->
+                    if (page in fail) error("offline") else rankedPage(page, 0)
+                }, { it })
+            }
+            assertEquals("offline", result.exceptionOrNull()?.message)
+        }
+        val empty = plan.select(null, false, { p, _ -> rankedPage(p, 0) }, { it })
+        assertTrue(empty.complete && empty.items.isEmpty())
+    }
+
+    @Test fun fiveDayLapsResampleTheSamePoolAndFourPagesAlternate() {
+        fun picks(day: Long, total: Int): Pair<List<Int>, List<Int>> {
+            val plan = DailyRow(day, 0)
+            val pages = mutableListOf<Int>()
+            val pick = plan.select(total, false, { page, _ ->
+                pages += page
+                rankedPage(page, total)
+            }, { it })
+            return pages to plan.sample(pick.items, 20)
+        }
+        for (day in 20_000L..20_019L) {
+            val pool = (1..40).toList()
+            assertNotEquals(DailyRow(day, 0).sample(pool, 24), DailyRow(day + 5, 0).sample(pool, 24))
+            val current = picks(day, 100)
+            val nextLap = picks(day + 5, 100)
+            assertEquals(current, picks(day, 100))
+            assertEquals(current.first, nextLap.first)
+            assertNotEquals(current.second, nextLap.second)
+            assertTrue(picks(day, 80).first.intersect(picks(day + 1, 80).first.toSet()).isEmpty())
+        }
     }
 
     @Test fun thinNewWindowUsesNewestUnrestrictedPage() {

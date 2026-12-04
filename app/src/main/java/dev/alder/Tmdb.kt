@@ -247,6 +247,7 @@ object Tmdb {
                 val answer = pageAnswer(n, widen)
                 RowPage(answer.getJSONArray("results").objects(), answer.getInt("total_results"))
             }, { it.getInt("id") }).also { pick ->
+                if (pick.items.isEmpty() && staleDiscovery) throw java.io.IOException("Empty stale discovery page")
                 if (pick.complete && !staleDiscovery) Http.keep(key, null, JSONObject().put("day", plan.day).put("total", pick.total)
                     .put("items", org.json.JSONArray(pick.items)).toString())
             }

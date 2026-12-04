@@ -853,19 +853,22 @@ internal data class RowPick<T>(val items: List<T>, val total: Int, val complete:
 /** Pick up to 24 ranked candidates, allowing four missing IMDb IDs before a row loses cards. */
 internal data class DailyRow(val day: Long, val place: Int) {
     private val phase = day + place
-    fun first(pages: Int) = 1 + (phase * (if (pages == 5) 2 else 1)).mod(pages.toLong()).toInt()
+    fun first(pages: Int) = 1 + (phase * (if (pages >= 4) 2 else 1)).mod(pages.toLong()).toInt()
     private fun pages(total: Int) = ((total.coerceIn(1, 100) + 19) / 20)
 
     fun <T> sample(items: List<T>, limit: Int): List<T> {
         if (items.size <= limit) return items
-        val order = items.indices.shuffled(kotlin.random.Random(place))
+        // Reshuffle larger pools each five-day lap. Small pools keep their sliding window.
+        val lap = if (items.size > 24) phase.floorDiv(5L) else 0L
+        val order = items.indices.shuffled(kotlin.random.Random(place.toLong() + lap))
         val start = (phase * limit).mod(items.size.toLong()).toInt()
         return (0 until limit).map { order[(start + it) % order.size] }.sorted().map(items::get)
     }
 
     fun <T, K> select(knownTotal: Int?, recent: Boolean, fetch: (Int, Boolean) -> RowPage<T>, id: (T) -> K): RowPick<T> {
         val first = first(pages(knownTotal ?: 100))
-        val a = runCatching { fetch(first, false) }.getOrNull()
+        val firstAnswer = runCatching { fetch(first, false) }
+        val a = firstAnswer.getOrNull()
         val total = a?.total ?: knownTotal ?: 100
         val pages = pages(total)
         val widen = recent && (a == null || total < 20)
@@ -876,7 +879,8 @@ internal data class DailyRow(val day: Long, val place: Int) {
             else -> first % pages + 1
         }
         val needsSecond = widen || a == null || next != first
-        val b = if (needsSecond) runCatching { fetch(next, widen) }.getOrNull() else null
+        val secondAnswer = if (needsSecond) runCatching { fetch(next, widen) } else null
+        val b = secondAnswer?.getOrNull()
         val left = a?.items.orEmpty()
         val right = b?.items.orEmpty()
         val ranked = when {
@@ -884,6 +888,10 @@ internal data class DailyRow(val day: Long, val place: Int) {
             first <= next -> left + right
             else -> right + left
         }.distinctBy(id)
+        if (ranked.isEmpty()) {
+            firstAnswer.getOrThrow()
+            secondAnswer?.getOrThrow()
+        }
         return RowPick(sample(ranked, 24), a?.total ?: b?.total ?: total, a != null && (!needsSecond || b != null))
     }
 }
