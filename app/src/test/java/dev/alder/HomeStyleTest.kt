@@ -9,6 +9,21 @@ import org.junit.Test
 
 /** ChadFlix fork: the home page's Title Case row names and row order. */
 class HomeStyleTest {
+    @Test fun hideRowUsesTheTabStoreOnlyOnTabsWithToggles() {
+        for (page in listOf("Movies", "Shows", "Services")) assertTrue(HomeStyle.hasRowToggles(page))
+        for (page in listOf("Home", "Live", "My Alder", "anime")) assertFalse(HomeStyle.hasRowToggles(page))
+    }
+
+    @Test fun migrateSharedTitlesOnEveryTabKeepingUntoggledMatchesHidden() {
+        val turnedOff = mutableMapOf<String, Set<String>>()
+        val known = mapOf("Movies" to listOf("Drama", "Comedy"), "Shows" to listOf("Drama"), "Services" to listOf("Netflix"))
+        val remaining = HomeStyle.migrateRows(setOf("Drama", "Netflix", "Personal"), known, setOf("Drama")) { page, rows ->
+            turnedOff[page] = rows
+        }
+        assertEquals(mapOf("Movies" to setOf("Drama"), "Shows" to setOf("Drama"), "Services" to setOf("Netflix")), turnedOff)
+        assertEquals(setOf("Personal", "Drama"), remaining)
+    }
+
     @Test fun overflowDropsTheRatingThenYearAndKeepsFriendIdentity() {
         val film = listOf("Drama", "2024", "90 min", "PG")
         val order = listOf("PG", "2024")

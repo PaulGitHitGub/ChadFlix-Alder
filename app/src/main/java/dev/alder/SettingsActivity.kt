@@ -56,16 +56,20 @@ object Settings {
         .getOrDefault(org.json.JSONObject())
     fun setHidden(c: Context, all: org.json.JSONObject) = prefs(c).edit().putString(profileKey(c, "hidden"), all.toString()).apply()
     fun blurThumbnails(c: Context) = prefs(c).getBoolean(profileKey(c, "blurThumbnails"), prefs(c).getBoolean("blurThumbnails", false))
-    fun hiddenRows(c: Context): Set<String> = prefs(c).getStringSet(profileKey(c, "hiddenRows"), emptySet()) ?: emptySet()
+    private fun hiddenRowsKey(c: Context): String {
+        val migrated = profileKey(c, "hiddenRows2")
+        return if (prefs(c).contains(migrated)) migrated else profileKey(c, "hiddenRows")
+    }
+    fun hiddenRows(c: Context): Set<String> = prefs(c).getStringSet(hiddenRowsKey(c), emptySet()) ?: emptySet()
     fun hideRow(c: Context, rowTitle: String) {
         val current = hiddenRows(c).toMutableSet()
         current.add(rowTitle)
-        prefs(c).edit().putStringSet(profileKey(c, "hiddenRows"), current).apply()
+        prefs(c).edit().putStringSet(hiddenRowsKey(c), current).apply()
     }
     fun unhideRow(c: Context, rowTitle: String) {
         val current = hiddenRows(c).toMutableSet()
         current.remove(rowTitle)
-        prefs(c).edit().putStringSet(profileKey(c, "hiddenRows"), current).apply()
+        prefs(c).edit().putStringSet(hiddenRowsKey(c), current).apply()
     }
     fun startTab(c: Context) = prefs(c).getString(profileKey(c, "startTab"), "movies").orEmpty() // ChadFlix: opens on Movies
     /** Whether a tab after Home shows in the top bar, by its id in [tabsFor]; hiding an add-on's tab keeps the add-on. */
@@ -99,7 +103,7 @@ object Settings {
     internal fun forgetPrefs(prefs: SharedPreferences, profileId: String) = prefs.edit().apply {
         listOf(
             "release", "dub", "audioLang", "audioFallback", "subLang", "subPref", "hidden", "blurThumbnails",
-            "hiddenRows", "startTab", "showMovies", "showShows", "showLive", "showLibrary",
+            "hiddenRows", "hiddenRows2", "startTab", "showMovies", "showShows", "showLive", "showLibrary",
             "watchlists", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs",
         ).forEach { remove("$it@$profileId") }
         prefs.all.keys.filter { (it.startsWith("title:") || it.startsWith("showTab:") || it.startsWith("rowOrder:") ||
@@ -836,12 +840,16 @@ class SettingsActivity : Screen() {
             listOf("aired" to getString(R.string.episode_badges_aired), "season" to getString(R.string.episode_badges_season), "off" to off)))
         choiceRow(Choice("blurThumbnails", getString(R.string.blur_thumbnails), getString(R.string.blur_thumbnails_hint),
             listOf(false to off, true to on), perProfile = true))
-        var hiddenRowsValue: TextView? = null
-        fun countRows() { hiddenRowsValue?.text = "${Settings.hiddenRows(this).size}  ›" }
-        hiddenRowsValue = actionRow(getString(R.string.hidden_rows), "", getString(R.string.hidden_rows_hint)) {
-            unhideRowsMenu(::countRows)
+        val hiddenCount = Settings.hiddenRows(this).size
+        if (hiddenCount > 0) {
+            lateinit var value: TextView
+            value = actionRow(getString(R.string.hidden_rows), hiddenCount.toString(), getString(R.string.hidden_rows_hint)) {
+                unhideRowsMenu {
+                    val count = Settings.hiddenRows(this).size
+                    if (count == 0) showGroup(Group.CUSTOMIZE) else value.text = "$count  ›"
+                }
+            }
         }
-        countRows()
         var hiddenValue: TextView? = null
         fun count() { hiddenValue?.text = "${Settings.hidden(this).length()}  ›" }
         hiddenValue = actionRow(getString(R.string.hidden_continue), "", getString(R.string.hidden_continue_hint)) {
@@ -969,7 +977,6 @@ class SettingsActivity : Screen() {
                     }
                     else -> { // on: at the bottom of On
                         HomeStyle.setRowOn(this, page(), title, true)
-                        if (tab != 4) Settings.unhideRow(this, title)
                         onRows.add(title); offRows = offRows - title; save()
                         render(false, index, true)
                     }
@@ -1043,9 +1050,8 @@ class SettingsActivity : Screen() {
             val known = if (tab == 4) letterboxdNames.keys.toList() else HomeStyle.knownRows(this, page(), movie)
             val all = HomeStyle.ordered(this, page(), movie, known) { it }
             val state = HomeStyle.rowsOn(this, page())
-            val hidden = Settings.hiddenRows(this)
             val (enabled, disabled) = all.partition { t -> if (tab == 4) state.optBoolean(t, true)
-                else HomeStyle.isOn(state, t, movie, services = tab == 3) && t !in hidden }
+                else HomeStyle.isOn(state, t, movie, services = tab == 3) }
             onRows = enabled.toMutableList()
             offRows = disabled.sortedBy { label(it).lowercase() }
             edit = false; picked = -1

@@ -484,8 +484,13 @@ internal object HomeStyle {
         if (movie) title == A24 || title in defaultMovieGenres else showGenres.take(9).any { it.second == title }
 
     /** This page's on/off choices by row title; a row never chosen is on only if it's a default genre. */
+    private fun rowsKey(c: Context, page: String): String {
+        val migrated = Settings.profileKey(c, "rowsOn:migrated:$page")
+        return if (prefs(c).contains(migrated)) migrated else Settings.profileKey(c, "rowsOn:$page")
+    }
+
     fun rowsOn(c: Context, page: String): org.json.JSONObject =
-        runCatching { org.json.JSONObject(prefs(c).getString(Settings.profileKey(c, "rowsOn:$page"), null)!!) }.getOrDefault(org.json.JSONObject())
+        runCatching { org.json.JSONObject(prefs(c).getString(rowsKey(c, page), null)!!) }.getOrDefault(org.json.JSONObject())
 
     fun isOn(state: org.json.JSONObject, title: String, movie: Boolean, services: Boolean = false) =
         if (state.has(title)) state.optBoolean(title) else services || onByDefault(title, movie) // every service row starts on
@@ -523,8 +528,47 @@ internal object HomeStyle {
         prefs(c).edit().putBoolean(done, true).apply()
     }
 
+    private val hideTogglePages = listOf("Movies", "Shows", SERVICES)
+
+    internal fun hasRowToggles(page: String) = page in hideTogglePages
+
+    fun hideRow(c: Context, page: String, title: String) {
+        if (hasRowToggles(page)) setRowOn(c, page, title, false) else Settings.hideRow(c, title)
+    }
+
+    internal fun migrateRows(hidden: Set<String>, known: Map<String, List<String>>, untoggled: Set<String>,
+                             turnOff: (String, Set<String>) -> Unit): Set<String> {
+        val moved = mutableSetOf<String>()
+        for ((page, titles) in known) {
+            val matches = hidden.intersect(titles.toSet())
+            if (matches.isNotEmpty()) turnOff(page, matches)
+            moved += matches
+        }
+        return hidden - (moved - untoggled)
+    }
+
+    fun migrateHiddenRows(c: Context, catalogs: () -> Pair<Map<String, List<String>>, Set<String>>) {
+        val key = Settings.profileKey(c, "hiddenRows2")
+        if (prefs(c).contains(key)) return
+        val hidden = Settings.hiddenRows(c)
+        val edit = prefs(c).edit()
+        val remaining = if (hidden.isEmpty()) hidden else {
+            val (addonRows, untoggled) = catalogs()
+            val known = hideTogglePages.associateWith { page ->
+                knownRows(c, page, page == "Movies") + addonRows[page].orEmpty()
+            }
+            migrateRows(hidden, known, untoggled) { page, titles ->
+                val state = rowsOn(c, page)
+                titles.forEach { state.put(it, false) }
+                edit.putString(Settings.profileKey(c, "rowsOn:migrated:$page"), state.toString())
+            }
+        }
+        // Publish together. The previous APK still reads its original choices after rollback.
+        edit.putStringSet(key, remaining).apply()
+    }
+
     fun setRowOn(c: Context, page: String, title: String, on: Boolean) =
-        prefs(c).edit().putString(Settings.profileKey(c, "rowsOn:$page"), rowsOn(c, page).put(title, on).toString()).apply()
+        prefs(c).edit().putString(rowsKey(c, page), rowsOn(c, page).put(title, on).toString()).apply()
 
     /** Every row the page could show, on or off, for Customize Home; kept when the page is built. */
     fun rememberRows(c: Context, page: String, titles: List<String>) =

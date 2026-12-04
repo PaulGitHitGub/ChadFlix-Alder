@@ -2802,6 +2802,12 @@ class MainActivity : Screen() {
         }
         fun build(addons: List<Addon>) {
             if (g != generation) return
+            HomeStyle.migrateHiddenRows(this) {
+                val shelves = addons.flatMap { it.catalogs }.mapNotNull { c -> shelf(c)?.let { c to it } }.sortedBy { it.second.rank }
+                val pages = shelves.groupBy { it.second.page }.mapValues { (page, rows) -> sections(page, rows).map { it.first } }
+                val featured = sections(Page.HOME, shelves.filter { it.second.rank <= 2 }, true).map { it.first }
+                pages.mapKeys { it.key.label } to (pages.filterKeys { !it.hasGenreShortcuts }.values.flatten() + featured).toSet()
+            }
             showLiveTab(addons)
             if (p == Page.LETTERBOXD && addons.none { Stremboxd.installed(it.id) }) {
                 showPage(Page.MOVIES.takeIf { Settings.tabShown(this@MainActivity, "movies") } ?: Page.HOME)
@@ -2871,7 +2877,7 @@ class MainActivity : Screen() {
             val rowsOn = HomeStyle.rowsOn(this@MainActivity, p.label)
             // Letterboxd: Friends Activity's slot is built first; the cover hosts around it place it in the saved order.
             val sections = if (p == Page.LETTERBOXD) candidates.sortedBy { !LetterboxdLanding.friends(it.second[0].first.id) } else HomeStyle.ordered(this@MainActivity, p.label, movie, candidates.filter {
-                it.first !in hiddenRows && (!(p.hasGenreShortcuts || services) || HomeStyle.isOn(rowsOn, it.first, movie, services))
+                if (p.hasGenreShortcuts || services) HomeStyle.isOn(rowsOn, it.first, movie, services) else it.first !in hiddenRows
             }) { it.first }
             if (activityCatalog != null && sections.isEmpty()) { openActivityFeed(null); return }
             coverHosts.forEach { old ->
@@ -4038,8 +4044,7 @@ class MainActivity : Screen() {
             }
             if (!continueRow && row.title.isNotEmpty() && page != Page.LETTERBOXD) {
                 add(getString(R.string.action_hide_row) to {
-                    if (page.hasGenreShortcuts || page == Page.SERVICES) HomeStyle.setRowOn(this@MainActivity, page.label, row.title, false)
-                    else Settings.hideRow(this@MainActivity, row.title)
+                    HomeStyle.hideRow(this@MainActivity, page.label, row.title)
                     showPage(page)
                 })
             }
