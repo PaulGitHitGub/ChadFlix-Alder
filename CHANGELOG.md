@@ -17,6 +17,13 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.12
+
+### Easier to use
+<!-- Spotlight -->
+- **Compact Menus With Centred Headers.** List menus take up less of the screen. A centred title sits above the choices.
+- **Tighter Audio & Subtitles Menu.** During playback, choose a language from narrower columns. Select **More** to see the full track list.
+
 ## 1.4-chadflix.11
 
 ### New
