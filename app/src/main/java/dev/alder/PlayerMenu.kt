@@ -135,8 +135,7 @@ internal fun menuColumnWidthDp(audio: Boolean, expanded: Boolean, nameWidthDp: I
 
 internal const val MENU_COL_GAP = 24 // between two columns' rows
 
-internal fun menuLeftMarginPx(screen: Int, opening: Int, widest: Int, sidePad: Int): Int =
-    minOf((screen - opening) / 2, screen - widest - sidePad).coerceAtLeast(0)
+internal fun menuLeftMarginPx(screen: Int, opening: Int): Int = ((screen - opening) / 2).coerceAtLeast(0)
 
 internal const val MENU_RAIL_ROOM = 6 // after a language column's rows: 4 clear, then its 2 dp scroll rail, so the rail reads as that column's
 internal const val MENU_ROW_H = 32

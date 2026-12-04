@@ -22,7 +22,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
 ### Easier to use
 <!-- Spotlight -->
 - **Compact Menus With Centred Headers.** List menus take up less of the screen. A centred title sits above the choices.
-- **Tighter Audio & Subtitles Menu.** During playback, choose a language from narrower columns. Select **More** to see the full track list.
+- **Tighter Audio & Subtitles Menu.** The menu opens in the centre. Choose **More** under **Audio** or **Subtitles** to expand that list and fold the other.
 
 ## 1.4-chadflix.11
 

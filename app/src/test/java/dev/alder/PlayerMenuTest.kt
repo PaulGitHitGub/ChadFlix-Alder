@@ -307,18 +307,25 @@ class PlayerMenuTest {
         assertEquals(140, menuColumnWidthDp(audio = true, expanded = false))
         assertEquals(164, menuColumnWidthDp(audio = false, expanded = false))
         assertEquals(24, MENU_COL_GAP)
-        val sizeRow = 87 + APPEARANCE_LABEL_GAP + 76 // Subtitle Size and Extra Large
-        assertEquals(568, MENU_AUDIO_W + MENU_SUBS_W + 2 * MENU_COL_GAP + appearanceColumnDp(sizeRow))
-        assertEquals(696, MENU_AUDIO_MORE_W + MENU_SUBS_W + 2 * MENU_COL_GAP + appearanceColumnDp(sizeRow))
-        assertEquals(618, MENU_AUDIO_W + MENU_SUBS_MORE_W + 2 * MENU_COL_GAP + appearanceColumnDp(sizeRow))
+        val appearance = 190 // English, with the short Size label
+        assertEquals(542, MENU_AUDIO_W + MENU_SUBS_W + 2 * MENU_COL_GAP + appearance)
+        assertEquals(670, MENU_AUDIO_MORE_W + MENU_SUBS_W + 2 * MENU_COL_GAP + appearance)
+        assertEquals(592, MENU_AUDIO_W + MENU_SUBS_MORE_W + 2 * MENU_COL_GAP + appearance)
     }
 
-    @Test fun bothMoreListsFitInsideTheRightPadWithoutMovingTheAnchor() {
-        val widest = MENU_AUDIO_MORE_W + MENU_SUBS_MORE_W + 2 * MENU_COL_GAP + 216
-        assertEquals(166, menuLeftMarginPx(960, 568, widest, 48))
-        assertEquals(960 - 48, menuLeftMarginPx(960, 568, widest, 48) + widest)
-        assertEquals(356, menuLeftMarginPx(1280, 568, widest, 48)) // room to open centred
-        assertEquals(0, menuLeftMarginPx(720, 568, widest, 48))
+    @Test fun audioMoreKeepsTheRightPadInTheWidestShippedAppearanceLanguage() {
+        fun rightEdge(appearance: Int, subs: Int): Int {
+            val fixed = subs + 2 * MENU_COL_GAP + appearance
+            val left = menuLeftMarginPx(960, MENU_AUDIO_W + fixed)
+            return left + MENU_AUDIO_MORE_W + fixed
+        }
+        assertEquals(892, rightEdge(216, MENU_SUBS_W)) // owner preview
+        assertEquals(898, rightEdge(228, MENU_SUBS_W)) // Italian, widest measured Appearance
+        assertEquals(899, rightEdge(181, menuColumnWidthDp(false, false, 169))) // German, Portugiesisch (Brasilien)
+        // Italian with a maximum-width subtitle name needs the panel's right margin:
+        // the two weighted language columns absorb 11 dp while Appearance keeps its width.
+        val longest = rightEdge(228, MENU_SUBS_MORE_W)
+        assertEquals(11, longest - (960 - Screen.PAD))
     }
 
     @Test fun collapsedColumnsFitVisibleNamesUpToTheirExpandedWidths() {
@@ -433,7 +440,7 @@ class PlayerMenuTest {
     }
 
     @Test fun theThreeColumnsFitA960DpScreenInTheWidestCase() {
-        // Appearance at its widest: the centred panel still leaves 65 dp at each side
+        // Both collapsed lists may already contain names as wide as their More widths.
         val widest = MENU_AUDIO_MORE_W + MENU_SUBS_MORE_W + appearanceColumnDp(400) + 2 * MENU_COL_GAP
         assertEquals(830, widest)
         assertTrue(widest <= 960)
