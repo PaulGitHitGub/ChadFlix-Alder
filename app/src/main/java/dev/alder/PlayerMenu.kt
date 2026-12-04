@@ -120,12 +120,24 @@ internal fun trackRole(audio: Boolean, selectionFlags: Int, roleFlags: Int, labe
     else -> null
 }
 
-// The menu's geometry, in dp. Every column has a fixed width, whatever its rows, so opening More never moves a column sideways, and the
-// panel has a fixed height (a title block and [MENU_MAX_ROWS] rows) standing [MENU_BOTTOM] above the screen's bottom, so it never moves up
-// either: a longer list scrolls inside it. The panel is centred, on the axis of the sample subtitle and the buttons.
-internal const val MENU_AUDIO_W = 268 // the Audio column: under More, "English  Dolby Digital Plus Atmos 5.1" (50 + 8 + 164 dp) fits whole
-internal const val MENU_SUBS_W = 214 // German "Portugiesisch (Brasilien)" (168.5 dp of the 170 for text) fits whole
-internal const val MENU_COL_GAP = 32 // between two columns' rows
+// Collapsed columns grow to fit visible names. More reserves room for audio formats and long subtitle names.
+internal const val MENU_AUDIO_W = 140
+internal const val MENU_AUDIO_MORE_W = 268 // English + Dolby Digital Plus Atmos 5.1
+internal const val MENU_SUBS_W = 164
+internal const val MENU_SUBS_MORE_W = 214 // Portugiesisch (Brasilien)
+
+internal fun menuColumnWidthDp(audio: Boolean, expanded: Boolean, nameWidthDp: Int = 0): Int {
+    val maximum = if (audio) MENU_AUDIO_MORE_W else MENU_SUBS_MORE_W
+    if (expanded) return maximum
+    val minimum = if (audio) MENU_AUDIO_W else MENU_SUBS_W
+    return (MENU_CHECK_START + MENU_CHECK_SIZE + MENU_CHECK_END + nameWidthDp + MENU_ROW_PAD).coerceIn(minimum, maximum)
+}
+
+internal const val MENU_COL_GAP = 24 // between two columns' rows
+
+internal fun menuLeftMarginPx(screen: Int, opening: Int, widest: Int, sidePad: Int): Int =
+    minOf((screen - opening) / 2, screen - widest - sidePad).coerceAtLeast(0)
+
 internal const val MENU_RAIL_ROOM = 6 // after a language column's rows: 4 clear, then its 2 dp scroll rail, so the rail reads as that column's
 internal const val MENU_ROW_H = 32
 internal const val MENU_ROW_PITCH = 34 // a row and the 2 dp between two rows
@@ -182,19 +194,18 @@ internal const val MENU_CHECK_START = MENU_ROW_PAD - 2 // the check's box: its g
 internal const val MENU_CHECK_SIZE = 16
 internal const val MENU_CHECK_END = 6 // to the name: 8 from the glyph
 internal const val MENU_DETAIL_GAP = 8 // between a name and its role word or format
-internal const val APPEARANCE_W = 236 // the Appearance column's width, unless a translation needs more
-internal const val APPEARANCE_LABEL_GAP = 24 // dp at least from a label to its row's value
+internal const val APPEARANCE_W = 176 // the Appearance column's width, unless a translation needs more
+internal const val APPEARANCE_LABEL_GAP = 16 // dp at least from a label to its row's value
 internal const val APPEARANCE_CHEVRON_GAP = 6 // dp from a value to its arrow's glyph
 internal const val APPEARANCE_CHEVRON_GLYPH = 7 // dp, the arrow's glyph in its box (ic_chevron_end at 16 dp)
 internal const val APPEARANCE_CHEVRON_AIR_START = 5 // dp of empty box before the glyph
 internal const val APPEARANCE_CHEVRON_AIR_END = 4 // dp of empty box after the glyph's tip
 internal const val APPEARANCE_CHEVRON = APPEARANCE_CHEVRON_AIR_START + APPEARANCE_CHEVRON_GLYPH + APPEARANCE_CHEVRON_AIR_END // 16, the box
-internal const val APPEARANCE_MAX = 340 // the three columns must fit one screen
+internal const val APPEARANCE_MAX = 300 // the three columns must fit one screen
 
 /**
  * The width of the Appearance column in dp: [APPEARANCE_W], or wider when this language needs it, at most [APPEARANCE_MAX]. [widestRowDp]: the
- * widest of the three rows' label, [APPEARANCE_LABEL_GAP], (the Color row's dot and its gap) and the row's widest value. Every English and
- * translated row fits 236 (Italian's "Dimensione" + "Molto grande" is the widest); past [APPEARANCE_MAX] a label is cut, never a value.
+ * widest of the three rows' label, [APPEARANCE_LABEL_GAP], (the Color row's dot and its gap) and the row's widest value. At the cap the label ellipsizes first.
  */
 internal fun appearanceColumnDp(widestRowDp: Int): Int =
     (MENU_ROW_PAD + widestRowDp + APPEARANCE_CHEVRON_GAP + APPEARANCE_CHEVRON_GLYPH + MENU_ROW_PAD).coerceIn(APPEARANCE_W, APPEARANCE_MAX)

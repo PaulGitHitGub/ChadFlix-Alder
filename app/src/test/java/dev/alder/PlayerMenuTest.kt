@@ -303,9 +303,29 @@ class PlayerMenuTest {
         assertNull(trackRole(true, 0, 0, "No Commentary"))
     }
 
-    @Test fun theMenuIsCentredWithFixedColumns() {
-        // Audio 268, Subtitles 214, Appearance 236, 32 apart: 782 dp, so 89 dp each side of a 960 dp screen
-        assertEquals(782, MENU_AUDIO_W + MENU_COL_GAP + MENU_SUBS_W + MENU_COL_GAP + APPEARANCE_W)
+    @Test fun theCollapsedEnglishMenuFitsTheReleaseLabel() {
+        assertEquals(140, menuColumnWidthDp(audio = true, expanded = false))
+        assertEquals(164, menuColumnWidthDp(audio = false, expanded = false))
+        assertEquals(24, MENU_COL_GAP)
+        val sizeRow = 87 + APPEARANCE_LABEL_GAP + 76 // Subtitle Size and Extra Large
+        assertEquals(568, MENU_AUDIO_W + MENU_SUBS_W + 2 * MENU_COL_GAP + appearanceColumnDp(sizeRow))
+        assertEquals(696, MENU_AUDIO_MORE_W + MENU_SUBS_W + 2 * MENU_COL_GAP + appearanceColumnDp(sizeRow))
+        assertEquals(618, MENU_AUDIO_W + MENU_SUBS_MORE_W + 2 * MENU_COL_GAP + appearanceColumnDp(sizeRow))
+    }
+
+    @Test fun bothMoreListsFitInsideTheRightPadWithoutMovingTheAnchor() {
+        val widest = MENU_AUDIO_MORE_W + MENU_SUBS_MORE_W + 2 * MENU_COL_GAP + 216
+        assertEquals(166, menuLeftMarginPx(960, 568, widest, 48))
+        assertEquals(960 - 48, menuLeftMarginPx(960, 568, widest, 48) + widest)
+        assertEquals(356, menuLeftMarginPx(1280, 568, widest, 48)) // room to open centred
+        assertEquals(0, menuLeftMarginPx(720, 568, widest, 48))
+    }
+
+    @Test fun collapsedColumnsFitVisibleNamesUpToTheirExpandedWidths() {
+        assertEquals(176, menuColumnWidthDp(audio = true, expanded = false, nameWidthDp = 132)) // Portuguese (Brazil)
+        assertEquals(213, menuColumnWidthDp(audio = false, expanded = false, nameWidthDp = 169)) // Portugiesisch (Brasilien)
+        assertEquals(268, menuColumnWidthDp(audio = true, expanded = false, nameWidthDp = 300))
+        assertEquals(214, menuColumnWidthDp(audio = false, expanded = false, nameWidthDp = 300))
     }
 
     @Test fun theMenuHasAFixedTopAboveTheSeekBarWhateverMoreShows() {
@@ -324,10 +344,10 @@ class PlayerMenuTest {
     @Test fun theAudioColumnHasRoomForACodecUnderMore() {
         // after the check (its box at the pad less 2, 16 wide, 6 to the name) and the end pad, a 50 dp name ("English") and the gap
         // leave the detail its room: "Dolby Digital Plus Atmos 5.1" is 164 dp, "Dolby TrueHD Atmos 7.1" 142
-        val textRoom = MENU_AUDIO_W - (MENU_CHECK_START + MENU_CHECK_SIZE + MENU_CHECK_END) - MENU_ROW_PAD
+        val textRoom = menuColumnWidthDp(audio = true, expanded = true) - (MENU_CHECK_START + MENU_CHECK_SIZE + MENU_CHECK_END) - MENU_ROW_PAD
         assertTrue(textRoom - 50 - MENU_DETAIL_GAP >= 165)
         // German "Portugiesisch (Brasilien)" (168.5 dp) fits Subtitles
-        assertTrue(MENU_SUBS_W - (MENU_CHECK_START + MENU_CHECK_SIZE + MENU_CHECK_END) - MENU_ROW_PAD >= 169)
+        assertTrue(menuColumnWidthDp(audio = false, expanded = true) - (MENU_CHECK_START + MENU_CHECK_SIZE + MENU_CHECK_END) - MENU_ROW_PAD >= 169)
     }
 
     @Test fun appearanceStepsWrapAtBothEnds() {
@@ -386,12 +406,11 @@ class PlayerMenuTest {
         assertNull(appearanceKeyAction(KeyEvent.KEYCODE_BACK, false, 0, 2, 0)) // Back is the menu's own
     }
 
-    @Test fun theAppearanceColumnIs236UnlessARowNeedsMore() {
-        // English "Subtitle Size" (86) + 24 + "Extra Large" (76): 12 + 186 + 6 + 7 + 12 = 223, so the fixed 236
-        assertEquals(236, appearanceColumnDp(186))
-        assertEquals(236, appearanceColumnDp(199)) // Italian "Dimensione" + "Molto grande", the widest of the eight languages
+    @Test fun theAppearanceColumnFitsItsWidestRow() {
+        assertEquals(176, appearanceColumnDp(100))
+        assertEquals(188, appearanceColumnDp(37 + APPEARANCE_LABEL_GAP + 14 + 84)) // Color, dot and Warm White
         assertEquals(12 + 210 + 6 + 7 + 12, appearanceColumnDp(210)) // a wider row widens the column: nothing is cut
-        assertEquals(340, appearanceColumnDp(400)) // a very long translation stays on the screen
+        assertEquals(300, appearanceColumnDp(400)) // a very long translation stays on the screen
     }
 
     @Test fun theVideosOwnColourTransferDecidesHdr() {
@@ -414,9 +433,9 @@ class PlayerMenuTest {
     }
 
     @Test fun theThreeColumnsFitA960DpScreenInTheWidestCase() {
-        // Appearance at its widest: the centred panel still leaves 37 dp at each side
-        val widest = MENU_AUDIO_W + MENU_SUBS_W + appearanceColumnDp(400) + 2 * MENU_COL_GAP
-        assertEquals(886, widest)
+        // Appearance at its widest: the centred panel still leaves 65 dp at each side
+        val widest = MENU_AUDIO_MORE_W + MENU_SUBS_MORE_W + appearanceColumnDp(400) + 2 * MENU_COL_GAP
+        assertEquals(830, widest)
         assertTrue(widest <= 960)
     }
 
