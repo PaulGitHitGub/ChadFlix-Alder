@@ -1026,7 +1026,7 @@ abstract class Screen : Activity() {
     }
 
     protected fun timeLeft(duration: Long, position: Long): String? {
-        if (position <= 0 || duration <= position) return null
+        if (!FactsTiming(duration, position).partlyWatched) return null
         @Suppress("DEPRECATION")
         return runtimeWords(duration - position, getString(R.string.time_left_hours),
             getString(R.string.time_left_whole_hours), getString(R.string.time_left_minutes), resources.configuration.locale)

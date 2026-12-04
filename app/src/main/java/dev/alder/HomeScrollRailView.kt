@@ -16,7 +16,6 @@ internal class HomeScrollRailView(context: Context) : View(context) {
     private var index = 0
     private var inHeader = false
     private var overPoster = false
-    private var awake = false
 
     // Animate a fixed 0..1 fraction so retargeting needs no new keyframes or boxed floats.
     private inner class Channel {
@@ -49,17 +48,16 @@ internal class HomeScrollRailView(context: Context) : View(context) {
     private val wake = Channel()
     private val dim = Channel()
     private val rest = Runnable {
-        awake = false
         wake.move(0f, 420)
         updateDim(420)
     }
 
     private fun updateDim(ms: Long) {
         dim.move(when {
+            overPoster -> 2f
             inHeader -> 1f
-            overPoster && !awake -> 2f
             else -> 0f
-        }, ms)
+        }, if (overPoster) 0 else ms)
     }
 
     fun posterInGutter(present: Boolean) {
@@ -75,10 +73,9 @@ internal class HomeScrollRailView(context: Context) : View(context) {
 
     fun showRow(total: Int, row: Int, header: Boolean, focusMove: Boolean) {
         val at = (if (header) index else row).coerceIn(0, (total - 1).coerceAtLeast(0))
-        val moving = focusMove && total > 3 && total == count && at != index && !header
+        val moving = focusMove && total > 3 && total == count && (at != index || inHeader) && !header && !overPoster
         if (moving || total == 0 || header != inHeader) {
             removeCallbacks(rest)
-            awake = moving
             wake.move(if (moving) 1f else 0f, when {
                 moving -> 160
                 total == count && header -> 260
@@ -91,10 +88,11 @@ internal class HomeScrollRailView(context: Context) : View(context) {
         if (moving || total != count || at != index || header != inHeader)
             position.move(progress, if (moving || (total == count && header != inHeader)) 140 else 0)
         if (count != total) invalidate()
+        val dimMs = if (count > 3 && total > 3) 260L else 0L
         count = total
         index = at
         inHeader = header
-        updateDim(if (total > 3) 260 else 0)
+        updateDim(dimMs)
     }
 
     override fun onDetachedFromWindow() {

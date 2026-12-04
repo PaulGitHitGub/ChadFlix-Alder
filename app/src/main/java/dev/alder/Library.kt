@@ -26,20 +26,12 @@ object Library {
         items: List<JSONObject>,
         unreleased: (JSONObject, String) -> Boolean = { _, _ -> false },
     ): List<JSONObject> = items
-        .filter { inContinueWatching(it, unreleased) }
+        .filter { it.optString("type") != "other" && (!it.optBoolean("removed") || it.optBoolean("temp")) }
+        .filter {
+            val videoId = savedVideoId(it)
+            if (nextEpisodePending(it)) !unreleased(it, videoId) else resumeAt(it, videoId) > 0
+        }
         .sortedByDescending { it.state.text("lastWatched") }
-
-    private inline fun inContinueWatching(item: JSONObject?, unreleased: (JSONObject, String) -> Boolean): Boolean {
-        if (item == null || item.optString("type") == "other" || item.optBoolean("removed") && !item.optBoolean("temp")) return false
-        val videoId = savedVideoId(item)
-        return if (nextEpisodePending(item)) !unreleased(item, videoId) else resumeAt(item, videoId) > 0
-    }
-
-    internal fun hideFactsRuntime(item: JSONObject?, meta: Meta?): Boolean {
-        val type = item?.optString("type") ?: return false
-        return (type == "movie" || hasEpisodes(type, meta?.videos)) &&
-            inContinueWatching(item) { _, id -> !isEpisodeAired(meta?.videos?.firstOrNull { it.id == id }?.released) }
-    }
 
     /** A title that isn't in the library yet: Stremio keeps those as temporary, hidden items. */
     fun newItem(id: String, type: String, name: String, poster: String?): JSONObject {

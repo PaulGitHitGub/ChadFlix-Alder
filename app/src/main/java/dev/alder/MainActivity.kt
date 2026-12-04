@@ -2254,24 +2254,26 @@ class MainActivity : Screen() {
         val timing = factsTiming(item, meta)
         val year = meta?.year ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = meta?.genres?.firstOrNull() ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
-        val hideRuntime = Library.hideFactsRuntime(libraryById[item.id], meta)
+        val hideRuntime = timing.partlyWatched || item.timeLeft != null
         val length = if (hasEpisodes(item.type, meta?.videos)) seasonCount(item, meta) else meta?.runtime.takeUnless { hideRuntime }
         // A show in progress describes its next episode, so the line names that episode rather than the show.
         val episode = episode(item)
         val continuing = item.resumeAt > 0 || (item.nextEpisodePending && isEpisodeAired(episode?.released))
         val code = if (page == Page.LIBRARY && (!continuing || item.type == "other")) null else episodeLabel(item)
         val factsList = mutableListOf<String>()
-        if (code != null) factsList += listOfNotNull(code, episode?.title?.takeIf { it.isNotEmpty() })
-        else {
-            val staticLength = length.takeUnless { timing.offset in 1L until timing.total && !hasEpisodes(item.type, meta?.videos) }
-            factsList += listOfNotNull(item.updateGenre(genre), year, staticLength, meta?.certification)
+        if (code != null) {
+            val untimedLength = if (timing.total == 0L && !hideRuntime) episode?.runtime ?: meta?.runtime else null
+            factsList += listOfNotNull(code, episode?.title?.takeIf { it.isNotEmpty() }, untimedLength)
         }
-        bindFacts(item, factsList, target, timing, if (code == null) listOfNotNull(meta?.certification, year) else emptyList(), hideRuntime)
+        else {
+            factsList += listOfNotNull(item.updateGenre(genre), year, length, meta?.certification)
+        }
+        bindFacts(item, factsList, target, timing, if (code == null) listOfNotNull(meta?.certification, year) else emptyList())
         return episode?.overview?.takeIf { code != null && it.isNotBlank() }
     }
 
     private data class FactsBinding(val facts: List<String>, val timing: FactsTiming, val dropFirst: List<String>,
-                                    val episodic: Boolean, val friend: Boolean, val width: Int, val pattern: String?, val hideRuntime: Boolean) {
+                                    val episodic: Boolean, val friend: Boolean, val width: Int, val pattern: String?) {
         var clock: ((Long) -> Long)? = null
     }
 
@@ -2310,7 +2312,7 @@ class MainActivity : Screen() {
     }
 
     private fun bindFacts(item: Item, facts: List<String>, target: FactsLine, timing: FactsTiming,
-                          dropFirst: List<String>, hideRuntime: Boolean = Library.hideFactsRuntime(libraryById[item.id], metas[item.id])) {
+                          dropFirst: List<String>) {
         val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item }
         val duration = timing.total - timing.offset
         val hidden = target === heroFacts && page.isBrowse && slideAnim != null
@@ -2330,7 +2332,7 @@ class MainActivity : Screen() {
         val timed = !defer && card != null && resumedNow && duration > 0
         val episodic = hasEpisodes(item.type, metas[item.id]?.videos)
         val width = dp(HERO_W - if (item.activity?.name != null) 24 else 0)
-        val binding = FactsBinding(facts, timing, dropFirst, episodic, item.activity != null, width, clockPattern.takeIf { timed }, hideRuntime)
+        val binding = FactsBinding(facts, timing, dropFirst, episodic, item.activity != null, width, clockPattern.takeIf { timed })
         val previous = target.tag as? FactsBinding
         if (binding == previous) {
             card?.factsClock = previous.clock
@@ -2339,17 +2341,15 @@ class MainActivity : Screen() {
         target.tag = binding
         if (!timed) {
             card?.factsClock = null
-            val plainRuntime = if (!hideRuntime && !episodic && timing.offset in 1L until timing.total) runtime("${timing.total / 60_000} min") else null
-            val parts = facts + listOfNotNull(plainRuntime)
             target.clearClock()
-            val fields = parts.filter { it.isNotBlank() }
+            val fields = (facts + listOfNotNull(timeLeft(timing.total, timing.offset))).filter { it.isNotBlank() }
             target.prefix.bind(target.prefix.fitEnd(fields, width.toFloat()), false, target.prefix::measureField)
             return
         }
         val left = timeLeft(timing.total, timing.offset)?.let {
             if (java.util.Locale.getDefault().language == "en") HomeStyle.titleCase(it) else it
         }
-        val length = if (!hideRuntime && (left != null || episodic)) runtime("${timing.total / 60_000} min") else null
+        val length = if (left == null && episodic) runtime("${timing.total / 60_000} min") else null
         binding.clock = HomeStyle.factsClock(target.clockMetrics, target.prefix, target.words, target.clock, facts, dropFirst, binding.friend, length, left, duration, width, clockPattern)
         card?.factsClock = binding.clock
     }
@@ -3079,7 +3079,7 @@ class MainActivity : Screen() {
                                 })
                             }
                         } else if (letterboxd && slot.getChildAt(0) is TextView) slot.removeAllViews()
-                        if (planRail && (items.isNotEmpty() || completed == rowCatalogs.size || picked?.startsWith(HomeStyle.TMDB) == true)) {
+                        if (planRail && (items.isNotEmpty() || completed == rowCatalogs.size)) {
                             val reachable = items.isNotEmpty() || rows.any { it.view.parent === slot }
                             if (reachable != countedInPlan) {
                                 countedInPlan = reachable
@@ -4612,9 +4612,9 @@ class MainActivity : Screen() {
             val previous = selected
             val entering = !active // ChadFlix: from another row or the top bar: the card is wide at once, no slide
             if (entering) {
+                scrollRail.posterInGutter(homeRow && scroller.scrollX > 0)
                 val at = railRows.indexOf(this)
                 if (at >= 0) scrollRail.showRow(railTotal, at, false, true)
-                if (!homeRow) scrollRail.posterInGutter(false)
             }
             rail.selectIndex(index)
             if (!rail.held && !verticalHeld) main.post { if (!verticalHeld) loadMoreSections?.invoke() }

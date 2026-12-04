@@ -1064,12 +1064,14 @@ abstract class ExploreScreen : Screen() {
         }
     }
 
-    private var continueIds = emptySet<String>()
+    private var progressEntries = emptyMap<String, JSONObject>()
     private var refreshFacts: (() -> Unit)? = null
 
     private fun bindInfoFacts(meta: Meta, id: String?, length: String?, seasons: String? = null) {
         refreshFacts = {
-            val runtime = length.takeUnless { meta.id in continueIds || id in continueIds }
+            val entry = progressEntries[meta.id] ?: progressEntries[id]
+            val timing = entry?.let { HomeStyle.factsTiming(meta.type, meta, it) }
+            val runtime = timing?.let { timeLeft(it.total, it.offset) } ?: length
             infoFacts.text = listOfNotNull(meta.year, runtime ?: seasons).joinToString(DOT)
         }
         refreshFacts?.invoke()
@@ -1079,12 +1081,9 @@ abstract class ExploreScreen : Screen() {
         super.onResume()
         authKey?.let { key ->
             background({
-                val addons by lazy { Stremio.savedAddons(key).orEmpty() }
-                Library.continueWatching(Stremio.savedLibrary(key).orEmpty()) { entry, video ->
-                    val meta = addons.savedMeta(entry.optString("type"), entry.optString("_id"), episodes = true)
-                    !isEpisodeAired(meta?.videos?.firstOrNull { it.id == video }?.released)
-                }.mapTo(mutableSetOf()) { it.optString("_id") }
-            }) { result -> result.onSuccess { continueIds = it; refreshFacts?.invoke() } }
+                Stremio.savedLibrary(key).orEmpty().filter { Library.resumeAt(it, Library.savedVideoId(it)) > 0 }
+                    .associateBy { it.optString("_id") }
+            }) { result -> result.onSuccess { progressEntries = it; refreshFacts?.invoke() } }
         }
         if (::picture.isInitialized && Settings.trailerPreviews(this)) {
             preview = HomeTrailerPreview(applicationContext, { false }) { false }

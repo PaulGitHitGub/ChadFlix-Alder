@@ -7,18 +7,17 @@ import org.junit.Test
 
 class ContinueWatchingTest {
     @Test
-    fun factsRuntimeReturnsWhenTitleLeavesContinueWatching() {
-        val movie = entry("film", "movie", 30_000, 100_000)
-        assertEquals(true, Library.hideFactsRuntime(movie, null))
-        Library.hideFromContinueWatching(movie)
-        assertFalse(Library.hideFactsRuntime(movie, null))
-        assertFalse(Library.hideFactsRuntime(entry("credits", "movie", 95_000, 100_000), null))
+    fun runtimeUsesPartialPlaybackAndExcludesTheAiredNextEpisodeMarker() {
         val series = entry("show", "series", 1, 100_000)
-        val meta = Meta(org.json.JSONObject("""{"id":"show","type":"series","videos":[
-            {"id":"show:1:2","season":1,"episode":2,"released":"2099-12-01"}]}"""))
-        assertFalse(Library.hideFactsRuntime(series, meta))
+        val meta = Meta(org.json.JSONObject("""{"id":"show","type":"series","runtime":"45 min","videos":[
+            {"id":"show:1:2","season":1,"episode":2,"released":"2020-12-01"}]}"""))
+        assertEquals(listOf(series), Library.continueWatching(listOf(series)))
+        assertEquals(FactsTiming(2_700_000, 0), HomeStyle.factsTiming("series", meta, series))
         series.state.put("timeOffset", 30_000)
-        assertEquals(true, Library.hideFactsRuntime(series, meta))
+        assertEquals(true, HomeStyle.factsTiming("series", meta, series).partlyWatched)
+        assertFalse(FactsTiming(100_000, 0).partlyWatched)
+        assertEquals(true, FactsTiming(100_000, 95_000).partlyWatched)
+        assertFalse(FactsTiming(100_000, 100_000).partlyWatched)
     }
 
     @Test

@@ -492,7 +492,7 @@ class DetailsActivity : Screen() {
         val key = listOf(m?.id, m?.name, m?.description, m?.logo, m?.runtime, m?.genres, m?.rating, m?.directors, m?.castMembers?.size,
             m?.videos?.size, m?.trailerStreams?.size, m?.trailerYtId, failure,
             certificate, mdbScores, imdbTrailers.isNotEmpty(), richCast.size, target?.first, Library.inList(item),
-            item?.let { Library.resumeAt(it, target?.first ?: metaId) }, item?.optJSONObject("state")?.text("video_id"), Library.hideFactsRuntime(item, m))
+            item?.let { Library.resumeAt(it, target?.first ?: metaId) }, item?.optJSONObject("state")?.text("video_id"), item?.optJSONObject("state")?.optLong("duration"))
         if (preferredFocus == null && key == heroKey && hero.childCount > 0) return
         heroKey = key
         val savedFocus = preferredFocus ?: captureHeroFocus() ?: HeroFocusState(HeroControlFocus.PLAY)
@@ -803,11 +803,13 @@ class DetailsActivity : Screen() {
         } else {
             m.genres.firstOrNull()
         }
-        val runtime = m.runtime.takeUnless { Library.hideFactsRuntime(item, m) }
+        val timing = HomeStyle.factsTiming(type, m, item)
+        val left = timeLeft(timing.total, timing.offset)
+        val runtime = left ?: m.runtime
         val lengthParts = if (detailed) {
             listOfNotNull(seasonCount, runtime)
         } else {
-            listOfNotNull(seasonCount ?: runtime)
+            listOfNotNull(seasonCount, left ?: runtime.takeIf { seasonCount == null })
         }
         val facts = (listOfNotNull(m.year, genreText) + lengthParts).joinToString(DOT)
         return LinearLayout(this).apply {

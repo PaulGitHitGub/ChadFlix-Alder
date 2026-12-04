@@ -12,7 +12,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
 
-internal data class FactsTiming(val total: Long, val offset: Long)
+internal data class FactsTiming(val total: Long, val offset: Long) {
+    val partlyWatched get() = offset > 0 && offset < total
+}
 
 /** Plain fields and their grey dividers share one display list. Coordinates are bound outside onDraw. */
 internal class FactsPrefix(screen: Screen) : TextView(screen) {
