@@ -1198,7 +1198,7 @@ class DetailsActivity : Screen() {
         val title = video.title.ifBlank { epNumber }
         val message = if (video.title.isNotBlank()) epNumber else null
 
-        choose(title, options.map(::getString), message = message) { selected ->
+        choose(title, options.map(::getString), message = message, header = true) { selected ->
             when (options[selected]) {
                 R.string.action_choose_source -> {
                     val next = videos.getOrNull(videos.indexOf(video) + 1)?.id

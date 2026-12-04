@@ -1005,7 +1005,7 @@ class SearchActivity : ExploreScreen() {
                     }
                     if (people == null) setOnLongClickListener {
                         choose(getString(R.string.search_remove_recent),
-                            listOf(getString(R.string.search_remove_query, query), getString(R.string.action_cancel))) { picked ->
+                            listOf(getString(R.string.search_remove_query, query), getString(R.string.action_cancel)), header = false) { picked ->
                             if (picked == 0) {
                                 getSharedPreferences("search", MODE_PRIVATE).edit()
                                     .putString(recentKey(), recent().filterNot { it == query }.joinToString("\n")).apply()

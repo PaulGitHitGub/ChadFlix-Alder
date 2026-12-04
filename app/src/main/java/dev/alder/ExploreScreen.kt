@@ -206,7 +206,7 @@ abstract class ExploreScreen : Screen() {
             setOnFocusChangeListener { v, has -> v.grow(has, 1.03f).start() }
             // Type and Sort stay; the remote goes to Genre (this pill goes once nothing is set).
             setOnClickListener { change(ExploreQuery(type=query.type, sort=query.sort)); filterMenu(Facet.GENRE) }
-            layoutParams = FrameLayout.LayoutParams(-2, dp(37), Gravity.CENTER_VERTICAL)
+            layoutParams = FrameLayout.LayoutParams(-2, dp(30), Gravity.CENTER_VERTICAL)
         }
         val badge = if (set == 0) null else text(getString(R.string.ex_active, set), HomeStyle.INFO, color = HomeStyle.BLACK).apply {
             typeface = heavyFace
@@ -221,12 +221,12 @@ abstract class ExploreScreen : Screen() {
             addView(tiles.getValue(b), LinearLayout.LayoutParams(0, dp(TILE_H), 1f).apply { marginStart = dp(TILE_GAP) })
         }
         val page = column(Gravity.START).apply {
-            setPadding(dp(POP_PAD), dp(24), dp(POP_PAD), dp(24))
+            setPadding(dp(POP_PAD), dp(18), dp(POP_PAD), dp(18))
             addView(popHeader(getString(R.string.ex_filters), back = false, after = badge, end = types), LinearLayout.LayoutParams(-1, dp(POP_HEAD_H)))
-            addView(pair(Facet.GENRE, Facet.YEAR), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+            addView(pair(Facet.GENRE, Facet.YEAR), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
             addView(pair(Facet.STUDIO, Facet.LANGUAGE), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(TILE_GAP) })
             addView(people, LinearLayout.LayoutParams(-1, dp(TILE_H)).apply { topMargin = dp(TILE_GAP) })
-            addView(popFooter(clear, getString(R.string.ex_open), getString(R.string.ex_close)), LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(18) })
+            addView(popFooter(clear, getString(R.string.ex_open), getString(R.string.ex_close)), LinearLayout.LayoutParams(-1, dp(32)).apply { topMargin = dp(14) })
         }
         // The design's D-pad map, by name: by sight the remote could cross the pop-up or find nothing and stay.
         fun View.keys(up: View, down: View, left: View, right: View) {
@@ -263,8 +263,8 @@ abstract class ExploreScreen : Screen() {
         return LinearLayout(this).apply {
             id = View.generateViewId()
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), 0, dp(16), 0)
-            background = face(HomeStyle.AVATAR, HomeStyle.TRACK, dp(12).toFloat(), bar = set)
+            setPadding(dp(14), 0, dp(14), 0)
+            background = face(HomeStyle.AVATAR, HomeStyle.TRACK, dp(10).toFloat(), bar = set)
             addView(column(Gravity.START).follow().apply {
                 addView(text(title(f), HomeStyle.INFO).follow().apply {
                     includeFontPadding = false
@@ -275,7 +275,7 @@ abstract class ExploreScreen : Screen() {
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
                     setTextColor(tint(if (set) TUNGSTEN else HomeStyle.PLOT, if (set) TUNGSTEN else HomeStyle.WHITE))
-                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(10) })
             if (f == Facet.PEOPLE) {
                 addView(text(R.string.ex_keyboard_voice, HomeStyle.INFO).follow().apply {
@@ -310,7 +310,7 @@ abstract class ExploreScreen : Screen() {
             }
             if (ring) parts += GradientDrawable().apply { setStroke(dp(RING_W), HomeStyle.RING_COLOR); cornerRadius = radius + out - dp(RING_W) / 2f }
             return LayerDrawable(parts.toTypedArray()).apply {
-                if (bar) { setLayerWidth(1, dp(4)); setLayerGravity(1, Gravity.START); setLayerInsetTop(1, dp(11)); setLayerInsetBottom(1, dp(11)) }
+                if (bar) { setLayerWidth(1, dp(4)); setLayerGravity(1, Gravity.START); setLayerInsetTop(1, dp(9)); setLayerInsetBottom(1, dp(9)) }
                 if (ring) setLayerInset(parts.lastIndex, -out, -out, -out, -out)
             }
         }
@@ -330,7 +330,7 @@ abstract class ExploreScreen : Screen() {
      */
     private fun segment(names: List<Int>, compact: Boolean, pick: (Int) -> Unit) = LinearLayout(this).apply {
         background = HomeStyle.pill(HomeStyle.AVATAR)
-        setPadding(dp(4), dp(4), dp(4), dp(4))
+        setPadding(dp(3), dp(3), dp(3), dp(3))
         clipChildren = false
         clipToPadding = false
         names.forEachIndexed { i, name ->
@@ -343,7 +343,7 @@ abstract class ExploreScreen : Screen() {
                 setPadding(dp(if (compact) 14 else 16), 0, dp(if (compact) 14 else 16), 0)
                 setOnFocusChangeListener { v, has -> v.grow(has, 1.03f).start() }
                 setOnClickListener { pick(i) }
-            }, LinearLayout.LayoutParams(-2, dp(30)).apply { if (i > 0) marginStart = dp(4) })
+            }, LinearLayout.LayoutParams(-2, dp(26)).apply { if (i > 0) marginStart = dp(4) })
         }
     }
 
@@ -1362,7 +1362,7 @@ abstract class ExploreScreen : Screen() {
     }
 
     /**
-     * An option's tick box (design 1), 17 dp at its start: a grey outline, white with the remote on its tile; ticked,
+     * An option's tick box (design 1), 15 dp at its start: a grey outline, white with the remote on its tile; ticked,
      * tungsten with a black tick.
      */
     private fun tickBox(): Drawable {
@@ -1374,7 +1374,7 @@ abstract class ExploreScreen : Screen() {
             addState(intArrayOf(android.R.attr.state_selected), ticked)
             addState(intArrayOf(android.R.attr.state_focused), outline(HomeStyle.WHITE))
             addState(intArrayOf(), outline(HomeStyle.LABEL_GREY))
-            setBounds(0, 0, dp(17), dp(17))
+            setBounds(0, 0, dp(15), dp(15))
         }
     }
 
@@ -1386,7 +1386,7 @@ abstract class ExploreScreen : Screen() {
         pickerHost = FrameLayout(this).apply {
             clipChildren = false // a focused tile's ring is just outside it
             background = GradientDrawable().apply {
-                setColor(HomeStyle.PLACEHOLDER); cornerRadius = dp(18).toFloat()
+                setColor(HomeStyle.PLACEHOLDER); cornerRadius = dp(16).toFloat()
                 setStroke((1.5f * resources.displayMetrics.density).toInt(), HomeStyle.TRACK)
             }
         }
@@ -1449,7 +1449,7 @@ abstract class ExploreScreen : Screen() {
                 gravity = Gravity.CENTER_VERTICAL
                 includeFontPadding = false
                 setPadding(dp(12), 0, dp(12), 0)
-                background = face(HomeStyle.AVATAR, HomeStyle.TRACK, dp(10).toFloat())
+                background = face(HomeStyle.AVATAR, HomeStyle.TRACK, dp(8).toFloat())
                 setTextColor(tint(HomeStyle.PLOT, HomeStyle.WHITE, ticked = TUNGSTEN))
                 // A row whose Right opens a list (a decade) has a chevron at its end.
                 setCompoundDrawablesRelative(tickBox(), null, if (right?.invoke(i) != null)
@@ -1509,15 +1509,15 @@ abstract class ExploreScreen : Screen() {
         }
         val shownRows = minOf(rows, OPTION_ROWS)
         showPage(column(Gravity.START).apply {
-            setPadding(dp(POP_PAD), dp(20), dp(POP_PAD), dp(19))
+            setPadding(dp(POP_PAD), dp(16), dp(POP_PAD), dp(16))
             clipToPadding = false // the list reaches OPTION_ROOM into the sides, its edge tiles' rings further
             addView(popHeader(title, back = true, after = null, end = extra), LinearLayout.LayoutParams(-1, dp(POP_HEAD_H)))
             addView(body, LinearLayout.LayoutParams(-1, dp(shownRows * OPTION_H + (shownRows - 1) * OPTION_GAP + 2 * OPTION_ROOM)).apply {
-                topMargin = dp(15 - OPTION_ROOM); bottomMargin = dp(15 - OPTION_ROOM); marginStart = -dp(OPTION_ROOM); marginEnd = -dp(OPTION_ROOM)
+                topMargin = dp(12 - OPTION_ROOM); bottomMargin = dp(12 - OPTION_ROOM); marginStart = -dp(OPTION_ROOM); marginEnd = -dp(OPTION_ROOM)
             })
             // Back's word says where it goes: the first page, or (a list inside Year's) Year.
             addView(popFooter(foot, getString(if (stay) R.string.ex_toggle else R.string.ex_select),
-                if (back == null) getString(R.string.ex_filters) else title(f)), LinearLayout.LayoutParams(-1, dp(28)))
+                if (back == null) getString(R.string.ex_filters) else title(f)), LinearLayout.LayoutParams(-1, dp(24)))
         }, back ?: { filterMenu(f) }, tiles.getOrNull(focus) ?: tiles[0])
         shown(tiles)
     }
@@ -1558,22 +1558,20 @@ abstract class ExploreScreen : Screen() {
         const val CAST_FACES = 5
         const val HERO_OVERVIEW_SP = 13.5f // a step under body size (14.5)
         const val PANEL_RADIUS = 14 // the Directors & Cast pop-up's surface
-        // Search's Filters pop-up (design 1, its mock's 1080p px ÷ 2): a shell 700 wide with 28 at its sides, its
-        // top line 40 high; the first page's tiles 315 x 70, 14 apart; a filter's own page three (or two, or one)
-        // tiles across, 38 high and 12 apart, at most seven rows before it scrolls. Focus is a 3 dp ring.
-        const val POP_W = 700
-        const val POP_PAD = 28
-        const val POP_HEAD_H = 40
-        const val POP_TITLE_SP = 22f
-        const val TILE_H = 70
-        const val TILE_GAP = 14
-        const val TILE_VALUE_SP = 16f
-        const val OPTION_H = 38
-        const val OPTION_GAP = 12
+        // Search Filters uses paired tiles on its main page and one to three columns on each filter page.
+        const val POP_W = 600
+        const val POP_PAD = 22
+        const val POP_HEAD_H = 34
+        const val POP_TITLE_SP = 19f
+        const val TILE_H = 54
+        const val TILE_GAP = 10
+        const val TILE_VALUE_SP = 14.5f
+        const val OPTION_H = 32
+        const val OPTION_GAP = 8
         const val OPTION_ROWS = 7
-        const val OPTION_SP = 14f
+        const val OPTION_SP = 13f
         const val RING_W = 3
-        const val OPTION_ROOM = 12 // around a list's tiles, for a focused one's ring and growth (a Year row grows 8 each side)
+        const val OPTION_ROOM = 12 // clears the focus ring even when a full-width Year row scales up
         const val PILL = 999f
         const val SCRIM = 0xCC000000.toInt() // the page behind the pop-up: black at 80%
         const val SEARCH_PLOT_LINES = 4 // owner: a four-line plot (to 159 dp)
