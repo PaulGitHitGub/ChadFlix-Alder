@@ -194,15 +194,13 @@ internal class MediaCardView(
     }
     private val leftMade = lazy {
         val inset = screen.dp(TAB_INSET)
-        // The app uses Android's LTR compatibility layout. Resolve end from the active language.
-        val end = Gravity.getAbsoluteGravity(Gravity.END, resources.configuration.layoutDirection)
         footText(12f, true, Screen.TEXT).apply {
             if (android.os.Build.VERSION.SDK_INT >= 24) forceHasOverlappingRendering(false)
             setShadowLayer(0f, 0f, 0f, 0)
             gravity = Gravity.CENTER
             background = HomeStyle.pill(0xC70E0C0A.toInt()).apply { setStroke(screen.dp(1), Screen.GLASS_EDGE) }
             setPaddingRelative(screen.dp(9), 0, screen.dp(9), 0)
-        }.also { face.addView(it, LayoutParams(-2, screen.dp(22), Gravity.TOP or end).apply {
+        }.also { face.addView(it, LayoutParams(-2, screen.dp(22), Gravity.TOP or Gravity.END).apply {
             setMargins(inset, inset, inset, 0)
         }) }
     }

@@ -145,7 +145,7 @@ internal object HomeStyle {
     const val ROW_DIM = 0.25f // rows the remote isn't in are dimmed only lightly
     const val SEP = "  •  "
 
-    private val small = setOf("a", "an", "and", "as", "at", "by", "for", "in", "of", "on", "or", "the", "to", "with")
+    private val small = setOf("a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with")
 
     /** "Continue watching" → "Continue Watching", "Movies for you" → "Movies for You"; words already capitalised stay. */
     fun titleCase(s: String): String = s.split(" ").mapIndexed { i, w ->

@@ -313,7 +313,6 @@ class PlayerMenuTest {
     @Test fun collapsedColumnsFitVisibleRowsAndTranslatedHeaders() {
         assertEquals(80, menuColumnWidthDp(true, false, 23)) // Off
         assertEquals(94, menuColumnWidthDp(true, false, 50)) // English
-        assertEquals(145, menuColumnWidthDp(false, false, 50 + MENU_DETAIL_GAP + 43)) // English + Forced
         assertEquals(101, menuColumnWidthDp(false, false, 23, headerWidthDp = 101))
         assertEquals(176, menuColumnWidthDp(true, false, 132)) // Portuguese (Brazil)
         assertEquals(213, menuColumnWidthDp(false, false, 169)) // Portugiesisch (Brasilien)

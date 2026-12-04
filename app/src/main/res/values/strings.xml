@@ -182,8 +182,8 @@
 
     <!-- Title page -->
     <string name="details_load_failed">Couldn\'t load this title\'s details.</string>
-    <string name="details_premiere">Premiere  ·  S%1$d E%2$d airs %3$s</string>
-    <string name="details_up_to_date">Up to date  ·  S%1$d E%2$d airs %3$s</string>
+    <string name="details_premiere">Premiere  ·  S%1$d E%2$d Airs %3$s</string>
+    <string name="details_up_to_date">Up to Date  ·  S%1$d E%2$d Airs %3$s</string>
     <string name="details_airs_soon">soon</string>
     <string name="airs_on">Airs %1$s</string>
     <string name="details_more_episodes">More Episodes</string>
@@ -215,7 +215,7 @@
     <string name="player_starting_stream">Starting Stream…</string>
     <string name="streams_tag_p2p" translatable="false">P2P</string>
     <string name="player_source_failed_next">That source failed. Trying the next one.</string>
-    <string name="player_source_failed_choose">That source failed · choose another source</string>
+    <string name="player_source_failed_choose">That Source Failed · Choose Another Source</string>
     <string name="player_switch_prompt">Switch to %1$dp?</string>
     <string name="player_switch_desc">This %1$dp source stopped 3 times in a minute. A smaller file may play more smoothly from %2$s.</string>
     <string name="player_switch_to">Switch to %1$dp</string>
@@ -262,7 +262,7 @@
     <string name="size_extra_large">Extra Large</string>
     <string name="color">Color</string>
     <string name="subtitles_off">Subtitles Off</string>
-    <string name="subtitles_on">Subtitles on</string>
+    <string name="subtitles_on">Subtitles On</string>
     <string name="subtitles_in">%1$s Subtitles</string>
     <string name="audio_mono">Mono</string>
     <string name="audio_stereo">Stereo</string>
@@ -332,7 +332,7 @@
     <string name="dubbed_mine">My Language First</string>
     <string name="subs_default">Subtitles by Default</string>
     <string name="subs_default_hint">Subtitles in your subtitle language start with the video when available.</string>
-    <string name="subs_always">Always on</string>
+    <string name="subs_always">Always On</string>
     <string name="subs_foreign">Foreign Audio Only</string>
     <string name="subtitle_size_hint">How big subtitles are on screen.</string>
     <string name="subtitle_color_hint">The color of subtitle text.</string>
@@ -473,7 +473,7 @@
     <string name="streams_none_playable">No playable sources found.</string>
     <string name="streams_no_preferred_audio">No sources match your automatic audio languages. Choose a source to continue.</string>
     <string name="streams_all_languages">All Languages</string>
-    <string name="streams_scan">Scan with your phone to set up %1$s</string>
+    <string name="streams_scan">Scan with Your Phone to Set Up %1$s</string>
     <string name="streams_scan_debrid">Add a debrid account there, such as Real-Debrid, and install it again. Then select Try again.</string>
     <string name="streams_scan_key">Enter a new key or sign in again there, and install it again. Then select Try again.</string>
     <string name="streams_auto">Auto</string>
@@ -518,7 +518,7 @@
     <string name="addons_remove_desc">This changes Stremio on all your devices.</string>
     <string name="addons_add_title">Add an Add-on</string>
     <string name="action_add">Add</string>
-    <string name="addons_already">Already Installed.</string>
+    <string name="addons_already">Already installed.</string>
     <string name="addons_add_failed">Couldn\'t add the add-on. Check its address and try again.</string>
     <string name="addons_save_failed">Couldn\'t save the change to Stremio.</string>
     <string name="addon_role_local">Files on This Network</string>
@@ -547,7 +547,7 @@
     </string-array>
 
     <!-- Profiles -->
-    <string name="profiles_sign_in_again">Sign in Again</string>
+    <string name="profiles_sign_in_again">Sign In Again</string>
     <string name="profiles_whos_here">Who\'s Here Tonight?</string>
     <string name="profiles_hold_ok">Hold OK</string>
     <string name="profiles_hold_ok_does">Rename · PIN · Colour · Remove</string>
@@ -555,7 +555,7 @@
     <string name="profiles_set_pin">Set a PIN</string>
     <string name="profiles_change_pin">Change PIN</string>
     <string name="profiles_colour">Colour</string>
-    <string name="profiles_portrait">%1$s\'s portrait</string>
+    <string name="profiles_portrait">%1$s\'s Portrait</string>
     <string name="colour_tungsten">Tungsten</string>
     <string name="colour_clay">Clay</string>
     <string name="colour_sage">Sage</string>
@@ -572,7 +572,7 @@
     <string name="profiles_rename_title">Rename %1$s</string>
     <string name="profiles_rename_desc">History and add-ons stay as they are.</string>
     <string name="profiles_pin_wrong">Incorrect PIN. Try again.</string>
-    <string name="profiles_pin_keys">▲ ▼ change a digit    ◀ ▶ move    OK to confirm</string>
+    <string name="profiles_pin_keys">▲ ▼ Change a Digit    ◀ ▶ Move    OK to Confirm</string>
     <string name="profiles_remove_title">Remove %1$s?</string>
     <string name="profiles_remove_desc">This signs %1$s out on this TV. Their Stremio account, history and addons stay as they are.</string>
     <string name="profiles_continue">Continue    →</string>
@@ -591,7 +591,7 @@
     <string name="profiles_sharing_phone">Sharing a phone? Approve each person\'s code on their own phone or in a private browser window. Signing out of Stremio there can sign this TV out too.</string>
     <string name="profiles_new_to_stremio">New to Stremio? Make an account and add your add-ons in the Stremio app or at web.stremio.com. ChadFlix brings them to the TV.</string>
     <string name="profiles_step">Step %1$d of %2$d</string>
-    <string name="profiles_step_sign_in">Sign in Again</string>
+    <string name="profiles_step_sign_in">Sign In Again</string>
     <string name="profiles_step_new">New Profile · %1$s</string>
     <string name="profiles_step_welcome">Welcome · %1$s</string>
     <string name="profiles_waiting">Waiting for Your Phone · New Code in %1$s</string>
@@ -670,7 +670,7 @@
     <string name="like_add">Like</string>
     <string name="like_added">Liked</string>
     <string name="watchlist_add">Add to Watchlist</string>
-    <string name="watchlist_in">Watchlist · in %1$s</string>
+    <string name="watchlist_in">Watchlist · In %1$s</string>
     <string name="trailer_previews">Trailer Previews</string>
     <string name="trailer_previews_hint">Play a trailer with sound when you pause on a title.</string>
 </resources>
