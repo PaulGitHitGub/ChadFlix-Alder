@@ -7,26 +7,26 @@
     <!-- Shared -->
     <string name="action_ok">OK</string>
     <string name="action_cancel">Cancel</string>
-    <string name="action_try_again">Try again</string>
+    <string name="action_try_again">Try Again</string>
     <string name="action_got_it">Got It</string>
-    <string name="finding_sources">Finding sources…</string>
+    <string name="finding_sources">Finding Sources…</string>
     <string name="key_browse">Browse</string>
     <string name="key_back">Back</string>
     <string name="key_exit">Exit</string>
 
     <!-- Updates -->
-    <string name="updates_allow_title">Allow ChadFlix to install updates</string>
+    <string name="updates_allow_title">Allow ChadFlix to Install Updates</string>
     <string name="updates_allow_steps">On Fire TV: Settings › My Fire TV › Developer options › Install unknown apps, then turn on ChadFlix. On Google TV: Settings › Apps › Security &amp; restrictions › Unknown sources, then turn on ChadFlix. Then select Install again.</string>
     <string name="updates_downloading">Downloading ChadFlix %1$s… ChadFlix closes to update. Open it again after.</string>
-    <string name="updates_download_failed">Couldn\'t download the update</string>
+    <string name="updates_download_failed">Couldn\'t Download the Update</string>
     <string name="updates_download_failed_desc">Check the TV\'s connection and try again from Settings › About.</string>
 
     <!-- What's new -->
     <string name="whats_new">What\'s New</string>
     <string name="whats_new_no_notes">There are no notes for version %1$s.</string>
     <string name="whats_new_version">Version %1$s</string>
-    <string name="whats_new_preview">Release preview</string>
-    <string name="whats_new_example_player">Example external player</string>
+    <string name="whats_new_preview">Release Preview</string>
+    <string name="whats_new_example_player">Example External Player</string>
     <string name="whats_new_group">New</string>
     <string name="whats_new_highlights_short">Highlights</string>
 
@@ -36,13 +36,13 @@
     <string name="discover_genre">Genre</string>
     <string name="discover_decade">Decade</string>
     <string name="discover_year">Year</string>
-    <string name="discover_all_genres">All genres</string>
-    <string name="discover_all_decades">All decades</string>
-    <string name="discover_all_services">All services</string>
+    <string name="discover_all_genres">All Genres</string>
+    <string name="discover_all_decades">All Decades</string>
+    <string name="discover_all_services">All Services</string>
     <string name="discover_before_1980">Before 1980</string>
     <string name="discover_on">Service</string>
     <string name="discover_sort_popular">Popular</string>
-    <string name="discover_sort_top">Top rated</string>
+    <string name="discover_sort_top">Top Rated</string>
     <string name="discover_sort_new">Newest</string>
     <string name="discover_empty">Nothing matches these choices. Try fewer of them.</string>
     <string name="tmdb_notice">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
@@ -54,11 +54,11 @@
     <string name="tab_letterboxd" translatable="false">Letterboxd</string>
     <string name="lbx_unavailable">%1$s Is Unavailable · Try Again Later</string>
     <string name="lbx_empty">No Letterboxd Lists Enabled</string>
-    <string name="lbx_catalog_expired">%1$s Is Signed Out · Reconnect At stremboxd.com/configure</string>
-    <string name="lbx_no_films">No Films To Show</string>
+    <string name="lbx_catalog_expired">%1$s Is Signed Out · Reconnect at stremboxd.com/configure</string>
+    <string name="lbx_no_films">No Films to Show</string>
     <string name="lbx_rated">Rated</string>
     <string name="lbx_liked">Liked</string>
-    <string name="lbx_watchlisted">Added To Watchlist</string>
+    <string name="lbx_watchlisted">Added to Watchlist</string>
     <string name="lbx_friends">Friends</string>
     <string name="lbx_all_activity">All Activity</string>
     <string name="lbx_friends_activity">Friends Activity</string>
@@ -68,7 +68,7 @@
     <string name="lbx_yours">Yours</string>
     <string name="lbx_friends_watchlists">Friends’ Watchlists</string>
     <string name="lbx_lists">Lists</string>
-    <string name="lbx_popular_group">Popular On Letterboxd</string>
+    <string name="lbx_popular_group">Popular on Letterboxd</string>
     <string name="lbx_watchlist">Watchlist</string>
     <string name="lbx_diary">Recent Diary</string>
     <string name="lbx_liked_films">Liked Films</string>
@@ -81,7 +81,7 @@
     <string name="lbx_list_order">List Order</string>
     <string name="lbx_reviewed">Reviewed</string>
     <string name="lbx_no_matches">Nothing Matches These Choices</string>
-    <string name="lbx_try_fewer">Try Fewer Of Them</string>
+    <string name="lbx_try_fewer">Try Fewer of Them</string>
     <plurals name="lbx_films">
         <item quantity="one">%1$d Film</item>
         <item quantity="other">%1$d Films</item>
@@ -89,14 +89,14 @@
     <string name="lbx_today">Today</string>
     <string name="lbx_yesterday">Yesterday</string>
     <string name="lbx_you">You</string>
-    <string name="lbx_expired">Friends Are Hidden While Signed Out · Reconnect At stremboxd.com/configure</string>
+    <string name="lbx_expired">Friends Are Hidden While Signed Out · Reconnect at stremboxd.com/configure</string>
     <string name="nav_profile">Profile</string>
     <string name="nav_search">Search</string>
-    <string name="updates_ready">ChadFlix %1$s is ready</string>
+    <string name="updates_ready">ChadFlix %1$s Is Ready</string>
     <string name="updates_ready_desc">Install it now? It takes a minute, and your profiles and settings stay.</string>
     <string name="action_later">Later</string>
     <string name="action_install">Install</string>
-    <string name="menu_install_update">Install update (%1$s)</string>
+    <string name="menu_install_update">Install Update (%1$s)</string>
     <string name="menu_switch_profile">Switch Profile</string>
     <string name="menu_settings">Settings</string>
     <string name="action_play">Play</string>
@@ -111,8 +111,8 @@
         <item quantity="other">%1$d Episodes</item>
     </plurals>
     <plurals name="seasons">
-        <item quantity="one">%1$d season</item>
-        <item quantity="other">%1$d seasons</item>
+        <item quantity="one">%1$d Season</item>
+        <item quantity="other">%1$d Seasons</item>
     </plurals>
     <string name="home_unreachable">Couldn\'t reach Stremio. Check the TV\'s connection.</string>
     <string name="row_continue">Continue Watching</string>
@@ -130,24 +130,24 @@
     <string name="saved_shows">Liked Shows</string>
     <string name="watchlists">Watchlists</string>
     <string name="new_watchlist">New Watchlist</string>
-    <string name="save_to_watchlist">Save To Watchlist</string>
-    <string name="remove_from_watchlist">Remove From Watchlist</string>
+    <string name="save_to_watchlist">Save to Watchlist</string>
+    <string name="remove_from_watchlist">Remove from Watchlist</string>
     <string name="watchlist_invalid_name">Enter a unique, non-empty name.</string>
     <string name="watchlist_empty">Hold OK on a movie or show to add it to this watchlist.</string>
     <plurals name="watchlist_count">
-        <item quantity="one">%1$d list</item>
-        <item quantity="other">%1$d lists</item>
+        <item quantity="one">%1$d List</item>
+        <item quantity="other">%1$d Lists</item>
     </plurals>
     <plurals name="saved_titles">
-        <item quantity="one">%1$d title</item>
-        <item quantity="other">%1$d titles</item>
+        <item quantity="one">%1$d Title</item>
+        <item quantity="other">%1$d Titles</item>
     </plurals>
-    <string name="action_mark_watched">Mark As Watched</string>
-    <string name="list_update_failed">Couldn\'t update My Lists</string>
+    <string name="action_mark_watched">Mark as Watched</string>
+    <string name="list_update_failed">Couldn\'t Update My Lists</string>
     <string name="check_connection">Check the connection and try again.</string>
-    <string name="action_choose_source">Choose a source</string>
-    <string name="action_remove_from_continue">Remove From Continue Watching</string>
-    <string name="remove_failed">Couldn\'t remove it</string>
+    <string name="action_choose_source">Choose a Source</string>
+    <string name="action_remove_from_continue">Remove from Continue Watching</string>
+    <string name="remove_failed">Couldn\'t Remove It</string>
     <string name="showing" translatable="false">Showing</string>
     <string name="tab_services" translatable="false">Services</string>
     <string name="fps" translatable="false">%1$d fps</string>
@@ -170,13 +170,13 @@
     <string name="showing_top_rated" translatable="false">Top Rated</string>
     <string name="showing_complete" translatable="false">Complete Series</string>
     <string name="showing_airing" translatable="false">Currently Airing</string>
-    <string name="add_to_a_watchlist">Add To A Watchlist</string>
-    <string name="added_to_liked_list">Added To %1$s</string>
-    <string name="removed_from_liked_list">Removed From %1$s</string>
-    <string name="add_liked_movies">Add To Liked Movies</string>
-    <string name="add_liked_shows">Add To Liked Shows</string>
-    <string name="remove_liked_movies">Remove From Liked Movies</string>
-    <string name="remove_liked_shows">Remove From Liked Shows</string>
+    <string name="add_to_a_watchlist">Add to a Watchlist</string>
+    <string name="added_to_liked_list">Added to %1$s</string>
+    <string name="removed_from_liked_list">Removed from %1$s</string>
+    <string name="add_liked_movies">Add to Liked Movies</string>
+    <string name="add_liked_shows">Add to Liked Shows</string>
+    <string name="remove_liked_movies">Remove from Liked Movies</string>
+    <string name="remove_liked_shows">Remove from Liked Shows</string>
     <string name="action_hide_row">Hide Row</string>
 
     <!-- Title page -->
@@ -186,32 +186,32 @@
     <string name="details_airs_soon">soon</string>
     <string name="airs_on">Airs %1$s</string>
     <string name="details_more_episodes">More Episodes</string>
-    <string name="action_start_over">Start over</string>
+    <string name="action_start_over">Start Over</string>
     <string name="action_trailer">Trailer</string>
     <string name="season_specials">Specials</string>
     <string name="season_number">Season %1$d</string>
     <string name="episode_number">Episode %1$d</string>
-    <string name="action_mark_unwatched">Mark as unwatched</string>
-    <string name="action_mark_previous_watched">Mark previous episodes watched</string>
-    <string name="mark_season_watched">Mark %1$s as watched</string>
-    <string name="mark_season_unwatched">Mark %1$s as unwatched</string>
-    <string name="details_the_story">The story</string>
+    <string name="action_mark_unwatched">Mark as Unwatched</string>
+    <string name="action_mark_previous_watched">Mark Previous Episodes Watched</string>
+    <string name="mark_season_watched">Mark %1$s as Watched</string>
+    <string name="mark_season_unwatched">Mark %1$s as Unwatched</string>
+    <string name="details_the_story">The Story</string>
     <string name="details_cast">Cast</string>
     <string name="details_more_like_this">More Like This</string>
-    <string name="cast_more">+%1$d more</string>
+    <string name="cast_more">+%1$d More</string>
     <string name="cast_director">Director</string>
     <string name="directed_by">Directed by %1$s</string>
-    <string name="loading_trailer">Loading trailer…</string>
+    <string name="loading_trailer">Loading Trailer…</string>
 
     <!-- Player -->
     <string name="state_off">Off</string>
     <string name="state_on">On</string>
-    <string name="timing_on_time">On time</string>
+    <string name="timing_on_time">On Time</string>
     <string name="timing_earlier">%1$+.2f s  earlier</string>
     <string name="timing_later">%1$+.2f s  later</string>
     <string name="player_loading">Loading</string>
     <string name="player_starting">Starting · %1$s</string>
-    <string name="player_starting_stream">Starting stream…</string>
+    <string name="player_starting_stream">Starting Stream…</string>
     <string name="streams_tag_p2p" translatable="false">P2P</string>
     <string name="player_source_failed_next">That source failed. Trying the next one.</string>
     <string name="player_source_failed_choose">That source failed · choose another source</string>
@@ -219,13 +219,13 @@
     <string name="player_switch_desc">This %1$dp source stopped 3 times in a minute. A smaller file may play more smoothly from %2$s.</string>
     <string name="player_switch_to">Switch to %1$dp</string>
     <string name="player_keep">Keep %1$dp</string>
-    <string name="player_other_sources">Other sources</string>
-    <string name="player_source_failed">Source failed</string>
-    <string name="player_try_another">Try another source</string>
+    <string name="player_other_sources">Other Sources</string>
+    <string name="player_source_failed">Source Failed</string>
+    <string name="player_try_another">Try Another Source</string>
     <string name="player_next_episode">Next Episode</string>
     <string name="player_play_episode">Play S%1$d E%2$d</string>
     <string name="player_exit_home">Exit to Home</string>
-    <string name="player_still_watching">Still watching?</string>
+    <string name="player_still_watching">Still Watching?</string>
     <string name="player_quiet_episodes">%1$d episodes played with no remote press.</string>
     <string name="skip_intro">Skip Intro</string>
     <string name="skip_recap">Skip Recap</string>
@@ -260,9 +260,9 @@
     <string name="size_large">Large</string>
     <string name="size_extra_large">Extra Large</string>
     <string name="color">Color</string>
-    <string name="subtitles_off">Subtitles off</string>
+    <string name="subtitles_off">Subtitles Off</string>
     <string name="subtitles_on">Subtitles on</string>
-    <string name="subtitles_in">%1$s subtitles</string>
+    <string name="subtitles_in">%1$s Subtitles</string>
     <string name="audio_mono">Mono</string>
     <string name="audio_stereo">Stereo</string>
     <string name="audio_channels">%1$d ch</string>
@@ -331,7 +331,7 @@
     <string name="dubbed_mine">My Language First</string>
     <string name="subs_default">Subtitles by Default</string>
     <string name="subs_default_hint">Subtitles in your subtitle language start with the video when available.</string>
-    <string name="subs_always">Always On</string>
+    <string name="subs_always">Always on</string>
     <string name="subs_foreign">Foreign Audio Only</string>
     <string name="subtitle_size_hint">How big subtitles are on screen.</string>
     <string name="subtitle_color_hint">The color of subtitle text.</string>
@@ -359,7 +359,7 @@
     <string name="reloading">Reloading…</string>
     <string name="reload_failed">Reload Failed</string>
     <string name="switch_profile_hint">Choose who is watching.</string>
-    <string name="manage_profiles">Manage profiles</string>
+    <string name="manage_profiles">Manage Profiles</string>
     <string name="hidden_continue">Hidden from Continue Watching</string>
     <string name="hidden_continue_hint">Put back a title you removed from Continue Watching.</string>
     <string name="hidden_rows">Hidden Rows</string>
@@ -372,8 +372,8 @@
     <string name="tabs_count">%1$d of %2$d Shown</string>
     <string name="tab_show">Show</string>
     <string name="tab_hide">Hide</string>
-    <string name="tab_move_left">Move left</string>
-    <string name="tab_move_right">Move right</string>
+    <string name="tab_move_left">Move Left</string>
+    <string name="tab_move_right">Move Right</string>
     <string name="featured_home">Featured on Home</string>
     <string name="featured_home_hint">Show top recommendations and trending rows below Continue Watching.</string>
     <string name="blur_thumbnails">Blur Episode Thumbnails</string>
@@ -390,8 +390,8 @@
     <string name="key_not_set">Not Set</string>
     <string name="key_set">Set</string>
     <string name="phone_entry_scan">Scan with a phone on the same Wi-Fi as this TV, then paste the key there.</string>
-    <string name="phone_entry_type">Type it instead</string>
-    <string name="phone_page_label">Paste the key</string>
+    <string name="phone_entry_type">Type It Instead</string>
+    <string name="phone_page_label">Paste the Key</string>
     <string name="phone_page_send">Send to TV</string>
     <string name="phone_page_saved">Saved on the TV. You can close this page.</string>
     <string name="app_language">App Language</string>
@@ -400,7 +400,7 @@
     <string name="tv_language_named">TV Language (%1$s)</string>
     <string name="clear_storage">Clear Local Storage</string>
     <string name="clear_storage_hint">Removes profiles, settings and saved data from this TV. Stremio accounts stay as they are.</string>
-    <string name="clear_storage_title">Clear local storage?</string>
+    <string name="clear_storage_title">Clear Local Storage?</string>
     <string name="clear_storage_desc">This removes saved profiles, settings and cached data from this TV. It does not cancel your Stremio account.</string>
     <string name="action_clear">Clear</string>
     <string name="version">Version %1$s</string>
@@ -419,18 +419,18 @@
     <string name="report_send">Send Report</string>
     <string name="report_no">No</string>
     <string name="report_send_hint">Sends the last crash, recent error types and retry results, the ChadFlix version, and the TV model. It has no account details.</string>
-    <string name="report_crashed_title">ChadFlix stopped last time</string>
+    <string name="report_crashed_title">ChadFlix Stopped Last Time</string>
     <string name="report_crashed_desc">Send a report to help fix it? It includes the crash, recent error types and retry results, and the TV model.</string>
-    <string name="report_sent_title">Report sent</string>
+    <string name="report_sent_title">Report Sent</string>
     <string name="report_sent_desc">Thank you. It helps fix the problem.</string>
-    <string name="report_failed_title">Couldn\'t send the report</string>
+    <string name="report_failed_title">Couldn\'t Send the Report</string>
     <string name="report_failed_desc">Check the internet connection. To try again, select Settings › About › Send report.</string>
-    <string name="this_profile">This profile</string>
-    <string name="nothing_hidden">Nothing is hidden</string>
+    <string name="this_profile">This Profile</string>
+    <string name="nothing_hidden">Nothing Is Hidden</string>
     <string name="nothing_hidden_desc">Titles you remove from Continue Watching show here.</string>
     <string name="unhide_title_hint">Select a title to put it back.</string>
-    <string name="unhide_failed">Couldn\'t put it back</string>
-    <string name="no_hidden_rows">No hidden rows</string>
+    <string name="unhide_failed">Couldn\'t Put It Back</string>
+    <string name="no_hidden_rows">No Hidden Rows</string>
     <string name="no_hidden_rows_desc">Catalog rows you hide appear here.</string>
     <string name="unhide_row_hint">Select a row to put it back.</string>
     <string name="custom">Custom</string>
@@ -442,20 +442,20 @@
     <string name="preset_fast_start">Fast Start</string>
 
     <!-- Search -->
-    <string name="search_clear">Clear search</string>
+    <string name="search_clear">Clear Search</string>
     <string name="search_space">Space</string>
     <string name="search_recent">Recent</string>
     <string name="search_recent_hint">%1$s. Hold OK to remove from recent searches</string>
-    <string name="search_remove_recent">Remove recent search?</string>
+    <string name="search_remove_recent">Remove Recent Search?</string>
     <string name="search_remove_query">Remove %1$s</string>
     <string name="search_popular_unavailable">Popular titles are unavailable.</string>
     <string name="search_voice">Voice</string>
     <string name="search_voice_long">Voice Search</string>
     <string name="search_listening">Listening…</string>
-    <string name="search_voice_missed">Didn\'t catch that</string>
+    <string name="search_voice_missed">Didn\'t Catch That</string>
     <string name="search_delete">Delete</string>
     <string name="search_unavailable">Search is unavailable right now.</string>
-    <string name="search_no_matches">No matches · Try a shorter title</string>
+    <string name="search_no_matches">No Matches · Try a Shorter Title</string>
 
     <!-- Sources -->
     <string name="streams_quality">Quality</string>
@@ -466,20 +466,20 @@
     <string name="streams_none_for_kind">None of your add-ons have sources for this kind of title. Add one that does in Stremio.</string>
     <string name="streams_no_addons">No stream add-ons are connected. Add one in Stremio to find sources.</string>
     <plurals name="streams_count">
-        <item quantity="one">%1$d source</item>
-        <item quantity="other">%1$d sources</item>
+        <item quantity="one">%1$d Source</item>
+        <item quantity="other">%1$d Sources</item>
     </plurals>
     <string name="streams_none_playable">No playable sources found.</string>
     <string name="streams_no_preferred_audio">No sources match your automatic audio languages. Choose a source to continue.</string>
-    <string name="streams_all_languages">All languages</string>
+    <string name="streams_all_languages">All Languages</string>
     <string name="streams_scan">Scan with your phone to set up %1$s</string>
     <string name="streams_scan_debrid">Add a debrid account there, such as Real-Debrid, and install it again. Then select Try again.</string>
     <string name="streams_scan_key">Enter a new key or sign in again there, and install it again. Then select Try again.</string>
     <string name="streams_auto">Auto</string>
-    <string name="streams_best_match">Best match</string>
-    <string name="streams_tag_multi_audio">Multi audio</string>
+    <string name="streams_best_match">Best Match</string>
+    <string name="streams_tag_multi_audio">Multi Audio</string>
     <string name="streams_tag_dub">Dub</string>
-    <string name="streams_tag_hard_subs">Hard subs</string>
+    <string name="streams_tag_hard_subs">Hard Subs</string>
     <string name="no_sources_failed">Couldn\'t get sources from %1$s. Try again, or check the add-on in Stremio.</string>
     <string name="no_sources_torrents">%1$s found only torrents. A TV plays torrents through a debrid service, such as Real-Debrid, connected in the add-on\'s settings.</string>
     <string name="no_sources_links">%1$s only has links that open in a browser or on YouTube, which ChadFlix can\'t play.</string>
@@ -501,30 +501,30 @@
     <string name="failure_advice_preferred_audio">Choose a source with your audio language.</string>
 
     <!-- Add-ons -->
-    <string name="addons_move_or_remove">Move or remove</string>
+    <string name="addons_move_or_remove">Move or Remove</string>
     <string name="addons_unreachable">Couldn\'t reach Stremio. Check the TV\'s internet.</string>
     <string name="addons_guidance">The first add-on that has something answers first.</string>
     <string name="addons_guidance_sync">Changes apply to Stremio on all your devices.</string>
     <string name="addons_none">No add-ons yet. Add them in the Stremio app, then reload here.</string>
     <string name="addons_add_by_url">Add by URL</string>
-    <string name="addons_add_by_url_hint">Install from a manifest address</string>
+    <string name="addons_add_by_url_hint">Install from a Manifest Address</string>
     <string name="addons_move">Move</string>
     <string name="addons_row_description">%1$d. %2$s. %3$s. %4$s. Move or remove</string>
-    <string name="addons_move_up">Move up</string>
-    <string name="addons_move_down">Move down</string>
+    <string name="addons_move_up">Move Up</string>
+    <string name="addons_move_down">Move Down</string>
     <string name="action_remove">Remove</string>
     <string name="addons_remove">Remove %1$s?</string>
     <string name="addons_remove_desc">This changes Stremio on all your devices.</string>
-    <string name="addons_add_title">Add an add-on</string>
+    <string name="addons_add_title">Add an Add-on</string>
     <string name="action_add">Add</string>
-    <string name="addons_already">Already installed.</string>
+    <string name="addons_already">Already Installed.</string>
     <string name="addons_add_failed">Couldn\'t add the add-on. Check its address and try again.</string>
     <string name="addons_save_failed">Couldn\'t save the change to Stremio.</string>
-    <string name="addon_role_local">Files on this network</string>
+    <string name="addon_role_local">Files on This Network</string>
     <string name="addon_role_recommendations">Recommendations</string>
     <string name="addon_role_top_picks">Top Picks on Home</string>
-    <string name="addon_role_trakt">Watch history to Trakt</string>
-    <string name="addon_role_details">Titles and details</string>
+    <string name="addon_role_trakt">Watch History to Trakt</string>
+    <string name="addon_role_details">Titles and Details</string>
     <string name="addon_role_streams">Streams</string>
     <string name="addon_role_subtitles">Subtitles</string>
     <string name="addon_role_catalogs">Catalogs</string>
@@ -546,8 +546,8 @@
     </string-array>
 
     <!-- Profiles -->
-    <string name="profiles_sign_in_again">Sign in again</string>
-    <string name="profiles_whos_here">Who\'s here tonight?</string>
+    <string name="profiles_sign_in_again">Sign in Again</string>
+    <string name="profiles_whos_here">Who\'s Here Tonight?</string>
     <string name="profiles_hold_ok">Hold OK</string>
     <string name="profiles_hold_ok_does">Rename · PIN · Colour · Remove</string>
     <string name="profiles_rename">Rename</string>
@@ -561,10 +561,10 @@
     <string name="colour_lavender">Lavender</string>
     <string name="colour_honey">Honey</string>
     <string name="profiles_remove_pin">Remove PIN</string>
-    <string name="profiles_remove">Remove profile</string>
+    <string name="profiles_remove">Remove Profile</string>
     <string name="profiles_enter_pin">Enter %1$s\'s PIN</string>
     <string name="profiles_choose_pin">Choose a PIN for %1$s</string>
-    <string name="profiles_pin_again">Enter it again</string>
+    <string name="profiles_pin_again">Enter It Again</string>
     <string name="profiles_pin_mismatch">PINs don\'t match. Try again.</string>
     <string name="profiles_save">Save</string>
     <string name="profiles_name_to_save">Enter a name to save.</string>
@@ -577,11 +577,11 @@
     <string name="profiles_continue">Continue    →</string>
     <string name="profiles_name_to_continue">Enter a name to continue.</string>
     <string name="profiles_welcome">Welcome to ChadFlix</string>
-    <string name="profiles_new">New profile</string>
+    <string name="profiles_new">New Profile</string>
     <string name="profiles_name_colour">Give this profile a name and colour.</string>
-    <string name="profiles_portrait_colour">Portrait colour</string>
-    <string name="profiles_your_name">Your name</string>
-    <string name="profiles_getting_code">Getting a sign-in code…</string>
+    <string name="profiles_portrait_colour">Portrait Colour</string>
+    <string name="profiles_your_name">Your Name</string>
+    <string name="profiles_getting_code">Getting a Sign-in Code…</string>
     <string name="profiles_back">← Back</string>
     <string name="profiles_connect">Connect Stremio</string>
     <string name="profiles_signed_out">Stremio signed %1$s out of this TV. Scan with %1$s\'s phone to connect again. %1$s\'s settings and PIN stay.</string>
@@ -589,20 +589,20 @@
     <string name="profiles_or_go_to">Or go to %1$s and enter</string>
     <string name="profiles_sharing_phone">Sharing a phone? Approve each person\'s code on their own phone or in a private browser window. Signing out of Stremio there can sign this TV out too.</string>
     <string name="profiles_new_to_stremio">New to Stremio? Make an account and add your add-ons in the Stremio app or at web.stremio.com. ChadFlix brings them to the TV.</string>
-    <string name="profiles_step">step %1$d of %2$d</string>
-    <string name="profiles_step_sign_in">sign in again</string>
-    <string name="profiles_step_new">New profile · %1$s</string>
+    <string name="profiles_step">Step %1$d of %2$d</string>
+    <string name="profiles_step_sign_in">Sign in Again</string>
+    <string name="profiles_step_new">New Profile · %1$s</string>
     <string name="profiles_step_welcome">Welcome · %1$s</string>
-    <string name="profiles_waiting">Waiting for your phone · new code in %1$s</string>
+    <string name="profiles_waiting">Waiting for Your Phone · New Code in %1$s</string>
     <string name="profiles_unreachable">Can\'t reach Stremio. Trying again…</string>
-    <string name="profiles_same_account">This is %1$s\'s Stremio account</string>
-    <string name="profiles_other_account">Use another account</string>
-    <string name="profiles_continue_anyway">Continue anyway</string>
+    <string name="profiles_same_account">This Is %1$s\'s Stremio Account</string>
+    <string name="profiles_other_account">Use Another Account</string>
+    <string name="profiles_continue_anyway">Continue Anyway</string>
     <string name="profiles_same_account_desc">Approve the code with %1$s\'s own account: on %1$s\'s phone, or in a private browser window. Signing out of Stremio on the phone can sign %2$s out of this TV.</string>
     <string name="profiles_continue_to_alder">Continue to ChadFlix</string>
     <string name="profiles_recommendations">Recommendations for %1$s</string>
     <string name="profiles_watchly_steps">"1.  Scan with %1$s's phone to open Watchly\n2.  Connect %1$s's Stremio account there\n3.  Install it to %1$s's Stremio account\n\n%1$s's own \"Top Picks\" then show up on Home. You can finish this later."</string>
-    <string name="profiles_all_set">You\'re all set</string>
+    <string name="profiles_all_set">You\'re All Set</string>
     <string name="profiles_ready">%1$s\'s profile is ready. You can add more add-ons later in Settings.</string>
     <string name="display_resolution">Display Resolution</string>
     <string name="display_resolution_hint">Choose the TV resolution ChadFlix uses to pick a source. Use 4K if your box reports 1080p but outputs 4K.</string>
@@ -611,9 +611,9 @@
     <string name="error_missing">no longer available</string>
     <string name="error_format">unsupported or unreadable format</string>
     <string name="error_network">network error</string>
-    <string name="library_edit_failed">Couldn\'t save the watched status</string>
-    <string name="search_incomplete">Search results are incomplete</string>
-    <string name="catalog_addon_failed">%1$s couldn\'t load</string>
+    <string name="library_edit_failed">Couldn\'t Save the Watched Status</string>
+    <string name="search_incomplete">Search Results Are Incomplete</string>
+    <string name="catalog_addon_failed">%1$s Couldn\'t Load</string>
     <string name="failure_web_page">it sends a web page, not titles</string>
     <string name="failure_advice_sign_in">Sign in to Stremio again.</string>
     <string name="failure_advice_access">Check the key or account in this add-on\'s settings in Stremio.</string>
@@ -629,13 +629,13 @@
     <string name="failure_advice_network">Check your internet connection, then try again.</string>
     <string name="failure_advice_web_page">The add-on may have moved or closed: update or remove it in Stremio.</string>
     <string name="failure_advice_other">Try again. If this goes on, send a report from Settings › About.</string>
-    <string name="filmography_failed">Couldn\'t get this person\'s titles</string>
-    <string name="filmography_loading">Finding titles…</string>
+    <string name="filmography_failed">Couldn\'t Get This Person\'s Titles</string>
+    <string name="filmography_loading">Finding Titles…</string>
     <string name="filmography_empty">No other titles found in your catalogs.</string>
     <string name="trailer_no_app">No app on this TV can play the trailer. Install YouTube to watch it.</string>
-    <string name="catalog_incomplete">Some catalogs couldn\'t load</string>
+    <string name="catalog_incomplete">Some Catalogs Couldn\'t Load</string>
     <string name="progress_saved_on_tv">Progress saved on this TV. ChadFlix will try to sync it again.</string>
-    <string name="library_load_failed">Couldn\'t load your Stremio library</string>
+    <string name="library_load_failed">Couldn\'t Load Your Stremio Library</string>
     <string name="ex_people">Directors &amp; Cast</string>
     <string name="ex_studio">Studio</string>
     <string name="ex_network">Network</string>
@@ -668,8 +668,8 @@
     <string name="ex_keyboard_voice">Keyboard &amp; Voice</string>
     <string name="like_add">Like</string>
     <string name="like_added">Liked</string>
-    <string name="watchlist_add">Add To Watchlist</string>
-    <string name="watchlist_in">Watchlist · In %1$s</string>
+    <string name="watchlist_add">Add to Watchlist</string>
+    <string name="watchlist_in">Watchlist · in %1$s</string>
     <string name="trailer_previews">Trailer Previews</string>
     <string name="trailer_previews_hint">Play a trailer with sound when you pause on a title.</string>
 </resources>
