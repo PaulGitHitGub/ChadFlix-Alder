@@ -23,6 +23,8 @@ each entry that does not follow these rules. Then rename that heading to the ver
 <!-- Spotlight -->
 - **Menus that take up less room.** Lists are smaller, with the title centred above the choices.
 - **See more of the picture while you pick a language.** **Audio & Subtitles** is narrower. **More** opens one full list at a time.
+- **A neater time-left tag.** On **Continue Watching** posters, the time left now sits in a small rounded tag.
+- **Consistent wording.** Menus and buttons use the same capital-letter style everywhere, and **Hide Row** is shorter.
 
 ## 1.4-chadflix.11
 
