@@ -90,7 +90,13 @@ class ProfilesActivity : Screen() {
     }
 
     /** Opens a profile, asking for its PIN first when it has one; a signed-out one signs in again first. */
-    private fun enter(p: Profile, returnPage: String? = null) = withPin(p) { if (Profiles.signedOut(this, p.id)) showSignIn(p.name, p) else openHome(p, returnPage) }
+    private fun enter(p: Profile, returning: Boolean = false) = withPin(p) {
+        if (Profiles.signedOut(this, p.id)) showSignIn(p.name, p)
+        else if (returning && callingActivity?.className == SearchActivity::class.java.name && Profiles.active(this)?.id == p.id) {
+            setResult(RESULT_OK)
+            finish()
+        } else openHome(p, if (returning) intent.getStringExtra("returnPage") else null)
+    }
 
     private fun openHome(profile: Profile, returnPage: String? = null) {
         val previousActiveId = getSharedPreferences("account", MODE_PRIVATE).getString("active", null)
@@ -119,7 +125,7 @@ class ProfilesActivity : Screen() {
         val profiles = Profiles.all(this)
         // Opened from inside an unlocked profile (Switch profile, Manage profiles): Back returns to it instead of leaving Alder.
         val current = pickerReturnProfile(profiles, originProfileId)
-        backTo = current?.let { { enter(it, intent.getStringExtra("returnPage")) } }
+        backTo = current?.let { { enter(it, returning = true) } }
         nameInput = null
         // Left a sign-in: stop its polling, or approving the abandoned code would still change the profile.
         signingIn = false

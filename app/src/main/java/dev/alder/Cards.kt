@@ -369,11 +369,9 @@ internal class MediaCardView(
 
     /** ChadFlix: Continue Watching's time left ([label], from the strings) and its length in ms. */
     fun setTimeLeft(label: String?, ms: Long) {
-        // English in Title Case ("1h 56m Left", "40 Min Left"); other languages keep their own case.
-        val next = label?.let { if (java.util.Locale.getDefault().language == "en") HomeStyle.titleCase(it) else it }
-        if (timeBound && next == leftLabel && ms == leftMs) return
+        if (timeBound && label == leftLabel && ms == leftMs) return
         timeBound = true
-        leftLabel = next
+        leftLabel = label
         leftMs = ms
         if (leftLabel != null) {
             face.clipChildren = false // allow the widened stack's shadow to reach the rounded card clip

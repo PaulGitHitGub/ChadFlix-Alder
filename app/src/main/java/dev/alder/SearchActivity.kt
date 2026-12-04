@@ -486,6 +486,13 @@ class SearchActivity : ExploreScreen() {
         if (::nav.isInitialized) updateNavTabs()
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PICK_PROFILE && !isFinishing) {
+            if (resultCode == RESULT_OK) avatar.requestFocus() else finishAffinity()
+        }
+    }
+
     override fun onPause() {
         cancelVoice()
         pendingTab?.let(main::removeCallbacks) // ChadFlix: a tab rested on, then the page left: nothing opens behind
@@ -518,9 +525,7 @@ class SearchActivity : ExploreScreen() {
             isFocusable = true
             setOnFocusChangeListener { _, has -> style(has) }
             setOnClickListener {
-                startActivity(Intent(this@SearchActivity, ProfilesActivity::class.java).putExtra("pick", true)
-                    .putExtra("returnPage", intent.getStringExtra("returnPage"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                startActivityForResult(Intent(this@SearchActivity, ProfilesActivity::class.java).putExtra("pick", true), PICK_PROFILE)
             }
         }
         val avatarBox = FrameLayout(this).apply {
@@ -1291,6 +1296,7 @@ class SearchActivity : ExploreScreen() {
         const val PANEL_RESULTS_X = 286
         const val PANEL_RESULTS_W = 634
         const val ACTION_H = 28 // Voice Search's pill in the Directors & Cast pop-up
+        private const val PICK_PROFILE = 391
         const val ARRIVAL_DROP = 40 // dp the page sits lower while the remote is in the top bar
         const val ARRIVE_MS = 200L
         const val ACTION_PAD = 12 // Voice's and Keyboard's sides inside their focus pill

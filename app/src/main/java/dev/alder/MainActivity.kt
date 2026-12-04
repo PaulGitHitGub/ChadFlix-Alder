@@ -828,7 +828,7 @@ class MainActivity : Screen() {
             }
             addView(listShade, FrameLayout.LayoutParams(-1, -1))
             addView(scroller, FrameLayout.LayoutParams(-1, browseRowH).apply { topMargin = rowTop })
-            scrollRail = HomeScrollRailView(context)
+            scrollRail = HomeScrollRailView(context) { slideAnim != null }
             addView(scrollRail, FrameLayout.LayoutParams(dp(11), dp(248), Gravity.LEFT or Gravity.TOP).apply {
                 leftMargin = dp(10); topMargin = dp(102)
             })
@@ -1701,7 +1701,6 @@ class MainActivity : Screen() {
         releasePreview()
         searching = true
         startActivity(Intent(this, SearchActivity::class.java).apply {
-            putExtra("returnPage", page.label)
             if (more != null) putExtra("row", HomeStyle.moreRow(more.id)).putExtra("type", more.type)
         })
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
@@ -2263,7 +2262,7 @@ class MainActivity : Screen() {
         val code = if (page == Page.LIBRARY && (!continuing || item.type == "other")) null else episodeLabel(item)
         val factsList = mutableListOf<String>()
         if (code != null) {
-            val untimedLength = if (timing.total == 0L && !hideRuntime) episode?.runtime ?: meta?.runtime else null
+            val untimedLength = if (timing.total == 0L && !hideRuntime) (episode?.runtime ?: meta?.runtime)?.let(::runtime) else null
             factsList += listOfNotNull(code, episode?.title?.takeIf { it.isNotEmpty() }, untimedLength)
         }
         else {
@@ -2340,15 +2339,13 @@ class MainActivity : Screen() {
             return
         }
         target.tag = binding
+        val left = timeLeft(timing.total, timing.offset)
         if (!timed) {
             card?.factsClock = null
             target.clearClock()
-            val fields = (facts + listOfNotNull(timeLeft(timing.total, timing.offset))).filter { it.isNotBlank() }
+            val fields = (facts + listOfNotNull(left)).filter { it.isNotBlank() }
             target.prefix.bind(target.prefix.fitEnd(fields, width.toFloat()), false, target.prefix::measureField)
             return
-        }
-        val left = timeLeft(timing.total, timing.offset)?.let {
-            if (java.util.Locale.getDefault().language == "en") HomeStyle.titleCase(it) else it
         }
         val length = if (left == null && episodic) runtime("${timing.total / 60_000} min") else null
         binding.clock = HomeStyle.factsClock(target.clockMetrics, target.prefix, target.words, target.clock, facts, dropFirst, binding.friend, length, left, duration, width, clockPattern)
@@ -4620,7 +4617,7 @@ class MainActivity : Screen() {
             val previous = selected
             val entering = !active // ChadFlix: from another row or the top bar: the card is wide at once, no slide
             if (entering) {
-                scrollRail.posterInGutter(homeRow && scroller.scrollX > 0)
+                scrollRail.enteringRow(homeRow && scroller.scrollX > 0)
                 val at = railRows.indexOf(this)
                 if (at >= 0) scrollRail.showRow(railTotal, at, false, true)
             }
@@ -4938,7 +4935,11 @@ class MainActivity : Screen() {
         browseInfo.animate().cancel()
         browseInfo.alpha = 0f
         // Up/Down held: the rows keep up with the remote, no eased slide per repeat; the words come back on key-up.
-        if (verticalHeld) return scroller.scrollTo(0, target)
+        if (verticalHeld) {
+            scroller.scrollTo(0, target)
+            scrollRail.rowsSettled()
+            return
+        }
         slideTarget = target
         slideAnim = android.animation.ValueAnimator.ofInt(scroller.scrollY, target).setDuration(ROW_SLIDE_MS).apply {
             interpolator = EASE_OUT
@@ -4947,6 +4948,7 @@ class MainActivity : Screen() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     if (slideAnim !== animation) return
                     slideAnim = null
+                    scrollRail.rowsSettled()
                     showInfo()
                 }
             })

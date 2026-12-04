@@ -8,7 +8,7 @@ import android.graphics.Paint
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 
-internal class HomeScrollRailView(context: Context) : View(context) {
+internal class HomeScrollRailView(context: Context, private val rowsSliding: () -> Boolean) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
     private val ease = DecelerateInterpolator()
@@ -16,6 +16,7 @@ internal class HomeScrollRailView(context: Context) : View(context) {
     private var index = 0
     private var inHeader = false
     private var overPoster = false
+    private var leavingPoster = false
 
     // Animate a fixed 0..1 fraction so retargeting needs no new keyframes or boxed floats.
     private inner class Channel {
@@ -47,10 +48,7 @@ internal class HomeScrollRailView(context: Context) : View(context) {
     private val position = Channel()
     private val wake = Channel()
     private val dim = Channel()
-    private val rest = Runnable {
-        wake.move(0f, 420)
-        updateDim(420)
-    }
+    private val rest = Runnable { wake.move(0f, 420) }
 
     private fun updateDim(ms: Long) {
         dim.move(when {
@@ -58,6 +56,18 @@ internal class HomeScrollRailView(context: Context) : View(context) {
             inHeader -> 1f
             else -> 0f
         }, if (overPoster) 0 else ms)
+    }
+
+    fun enteringRow(poster: Boolean) {
+        if (overPoster) leavingPoster = true
+        posterInGutter(poster)
+    }
+
+    fun rowsSettled() {
+        if (leavingPoster) {
+            leavingPoster = false
+            invalidate()
+        }
     }
 
     fun posterInGutter(present: Boolean) {
@@ -83,7 +93,7 @@ internal class HomeScrollRailView(context: Context) : View(context) {
             })
             if (moving) postDelayed(rest, 1200)
         }
-        if (total == 0) overPoster = false
+        if (total == 0) { overPoster = false; leavingPoster = false }
         val progress = if (total < 2) 0f else at.toFloat() / (total - 1)
         if (moving || total != count || at != index || header != inHeader)
             position.move(progress, if (moving || (total == count && header != inHeader)) 140 else 0)
@@ -101,6 +111,10 @@ internal class HomeScrollRailView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (leavingPoster) {
+            if (rowsSliding()) return
+            leavingPoster = false
+        }
         if (count <= 3 || dim.value >= 2f) return
         val ticks = minOf(count, 20)
         val w = wake.value

@@ -1026,11 +1026,13 @@ abstract class Screen : Activity() {
     }
 
     protected fun timeLeft(duration: Long, position: Long): String? {
-        if (!FactsTiming(duration, position).partlyWatched) return null
+        if (position <= 0 || position >= duration) return null
         @Suppress("DEPRECATION")
-        return runtimeWords(duration - position, getString(R.string.time_left_hours),
-            getString(R.string.time_left_whole_hours), getString(R.string.time_left_minutes), resources.configuration.locale)
+        val locale = resources.configuration.locale
+        val label = runtimeWords(duration - position, getString(R.string.time_left_hours),
+            getString(R.string.time_left_whole_hours), getString(R.string.time_left_minutes), locale)
             ?: getString(R.string.time_left_under_minute)
+        return if (locale.language == "en") HomeStyle.titleCase(label) else label
     }
 
     /** Walks up from [v] without allocating: Search asks on every move of the remote. */

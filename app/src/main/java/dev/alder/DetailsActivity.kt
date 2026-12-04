@@ -805,12 +805,8 @@ class DetailsActivity : Screen() {
         }
         val timing = HomeStyle.factsTiming(type, m, item)
         val left = timeLeft(timing.total, timing.offset)
-        val runtime = left ?: m.runtime
-        val lengthParts = if (detailed) {
-            listOfNotNull(seasonCount, runtime)
-        } else {
-            listOfNotNull(seasonCount, left ?: runtime.takeIf { seasonCount == null })
-        }
+        val length = left ?: m.runtime
+        val lengthParts = if (detailed || left != null) listOfNotNull(seasonCount, length) else listOfNotNull(seasonCount ?: length)
         val facts = (listOfNotNull(m.year, genreText) + lengthParts).joinToString(DOT)
         return LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL

@@ -1071,8 +1071,8 @@ abstract class ExploreScreen : Screen() {
         refreshFacts = {
             val entry = progressEntries[meta.id] ?: progressEntries[id]
             val timing = entry?.let { HomeStyle.factsTiming(meta.type, meta, it) }
-            val runtime = timing?.let { timeLeft(it.total, it.offset) } ?: length
-            infoFacts.text = listOfNotNull(meta.year, runtime ?: seasons).joinToString(DOT)
+            val left = timing?.let { timeLeft(it.total, it.offset) }
+            infoFacts.text = listOfNotNull(meta.year, if (left == null) length ?: seasons else seasons, left).joinToString(DOT)
         }
         refreshFacts?.invoke()
     }
