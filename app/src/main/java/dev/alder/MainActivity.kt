@@ -2131,7 +2131,7 @@ class MainActivity : Screen() {
         if (item.seasonsMeta !== meta) {
             item.seasonsMeta = meta
             item.seasonsLabel = meta?.videos?.takeIf { hasEpisodes(item.type, it) }?.map { it.season }
-                ?.filter { it > 0 }?.distinct()?.size?.takeIf { it > 0 }?.let { HomeStyle.titleCase(plural(R.plurals.seasons, it)) }
+                ?.filter { it > 0 }?.distinct()?.size?.takeIf { it > 0 }?.let { plural(R.plurals.seasons, it) }
         }
         return item.seasonsLabel
     }

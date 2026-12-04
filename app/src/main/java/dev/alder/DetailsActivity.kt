@@ -792,7 +792,7 @@ class DetailsActivity : Screen() {
     }
 
     private fun seasonCountLabel(count: Int): String? = if (count > 0)
-        HomeStyle.titleCase(resources.getQuantityString(R.plurals.seasons, count, count)) else null
+        resources.getQuantityString(R.plurals.seasons, count, count) else null
 
     private fun buildMetadataRow(m: Meta, detailed: Boolean): LinearLayout {
         val seasonCount = if (hasEpisodes(type, m.videos)) {

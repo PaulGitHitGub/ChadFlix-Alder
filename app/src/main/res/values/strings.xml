@@ -77,14 +77,14 @@
     <string name="lbx_top250">Top 250</string>
     <string name="lbx_signed_out">Signed Out</string>
     <string name="lbx_and_more">%1$s and more</string>
-    <string name="lbx_page_count">100+ Films</string>
+    <string name="lbx_page_count">100+ films</string>
     <string name="lbx_list_order">List Order</string>
     <string name="lbx_reviewed">Reviewed</string>
     <string name="lbx_no_matches">Nothing Matches These Choices</string>
     <string name="lbx_try_fewer">Try Fewer of Them</string>
     <plurals name="lbx_films">
-        <item quantity="one">%1$d Film</item>
-        <item quantity="other">%1$d Films</item>
+        <item quantity="one">%1$d film</item>
+        <item quantity="other">%1$d films</item>
     </plurals>
     <string name="lbx_today">Today</string>
     <string name="lbx_yesterday">Yesterday</string>
@@ -107,12 +107,12 @@
     <string name="guide_episode_label">S%1$d: E%2$d</string>
     <string name="guide_minutes">%1$dm</string>
     <plurals name="guide_episodes">
-        <item quantity="one">%1$d Episode</item>
-        <item quantity="other">%1$d Episodes</item>
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
     </plurals>
     <plurals name="seasons">
-        <item quantity="one">%1$d Season</item>
-        <item quantity="other">%1$d Seasons</item>
+        <item quantity="one">%1$d season</item>
+        <item quantity="other">%1$d seasons</item>
     </plurals>
     <string name="home_unreachable">Couldn\'t reach Stremio. Check the TV\'s connection.</string>
     <string name="row_continue">Continue Watching</string>
@@ -135,12 +135,12 @@
     <string name="watchlist_invalid_name">Enter a unique, non-empty name.</string>
     <string name="watchlist_empty">Hold OK on a movie or show to add it to this watchlist.</string>
     <plurals name="watchlist_count">
-        <item quantity="one">%1$d List</item>
-        <item quantity="other">%1$d Lists</item>
+        <item quantity="one">%1$d list</item>
+        <item quantity="other">%1$d lists</item>
     </plurals>
     <plurals name="saved_titles">
-        <item quantity="one">%1$d Title</item>
-        <item quantity="other">%1$d Titles</item>
+        <item quantity="one">%1$d title</item>
+        <item quantity="other">%1$d titles</item>
     </plurals>
     <string name="action_mark_watched">Mark as Watched</string>
     <string name="list_update_failed">Couldn\'t Update My Lists</string>
@@ -466,8 +466,8 @@
     <string name="streams_none_for_kind">None of your add-ons have sources for this kind of title. Add one that does in Stremio.</string>
     <string name="streams_no_addons">No stream add-ons are connected. Add one in Stremio to find sources.</string>
     <plurals name="streams_count">
-        <item quantity="one">%1$d Source</item>
-        <item quantity="other">%1$d Sources</item>
+        <item quantity="one">%1$d source</item>
+        <item quantity="other">%1$d sources</item>
     </plurals>
     <string name="streams_none_playable">No playable sources found.</string>
     <string name="streams_no_preferred_audio">No sources match your automatic audio languages. Choose a source to continue.</string>
