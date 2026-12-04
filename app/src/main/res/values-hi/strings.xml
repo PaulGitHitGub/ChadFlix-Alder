@@ -94,7 +94,6 @@
     <string name="updates_ready_desc">अभी इंस्टॉल करें? इसमें एक मिनट लगता है, और आपकी प्रोफ़ाइलें और सेटिंग बनी रहती हैं।</string>
     <string name="action_later">बाद में</string>
     <string name="action_install">इंस्टॉल करें</string>
-    <string name="menu_install_update">अपडेट इंस्टॉल करें (%1$s)</string>
     <string name="menu_switch_profile">प्रोफ़ाइल बदलें</string>
     <string name="menu_settings">सेटिंग</string>
     <string name="action_play">चलाएँ</string>
@@ -395,8 +394,6 @@
     <string name="nothing_hidden_desc">देखना जारी रखें से हटाए गए टाइटल यहाँ दिखते हैं।</string>
     <string name="unhide_title_hint">वापस लाने के लिए टाइटल चुनें।</string>
     <string name="unhide_failed">वापस नहीं लाया जा सका</string>
-    <string name="no_hidden_rows">कोई छिपी पंक्ति नहीं</string>
-    <string name="no_hidden_rows_desc">आपकी छिपाई कैटलॉग पंक्तियाँ यहाँ दिखती हैं।</string>
     <string name="unhide_row_hint">वापस लाने के लिए पंक्ति चुनें।</string>
     <string name="custom">कस्टम</string>
     <string name="source_choice">स्रोत का चुनाव</string>

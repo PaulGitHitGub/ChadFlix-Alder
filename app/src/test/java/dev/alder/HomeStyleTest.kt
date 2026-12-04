@@ -9,19 +9,40 @@ import org.junit.Test
 
 /** ChadFlix fork: the home page's Title Case row names and row order. */
 class HomeStyleTest {
-    @Test fun hideRowUsesTheTabStoreOnlyOnTabsWithToggles() {
-        for (page in listOf("Movies", "Shows", "Services")) assertTrue(HomeStyle.hasRowToggles(page))
-        for (page in listOf("Home", "Live", "My Alder", "anime")) assertFalse(HomeStyle.hasRowToggles(page))
+    @Test fun hideRowWritesOnlyToTheMatchingStore() {
+        val prefs = ProfilesSyncTest.InMemoryPrefs()
+        for (page in listOf("Movies", "Shows", "Services")) {
+            HomeStyle.hideRow(prefs, "a", page, "Shared")
+            assertFalse(org.json.JSONObject(prefs.getString("rowsOn:$page@a", null)!!).getBoolean("Shared"))
+            assertFalse(prefs.contains("hiddenRows@a"))
+        }
+        HomeStyle.hideRow(prefs, "a", "Home", "Shared")
+        assertEquals(setOf("Shared"), prefs.getStringSet("hiddenRows@a", null))
+        assertFalse(prefs.contains("rowsOn:Home@a"))
     }
 
-    @Test fun migrateSharedTitlesOnEveryTabKeepingUntoggledMatchesHidden() {
-        val turnedOff = mutableMapOf<String, Set<String>>()
-        val known = mapOf("Movies" to listOf("Drama", "Comedy"), "Shows" to listOf("Drama"), "Services" to listOf("Netflix"))
-        val remaining = HomeStyle.migrateRows(setOf("Drama", "Netflix", "Personal"), known, setOf("Drama")) { page, rows ->
-            turnedOff[page] = rows
-        }
-        assertEquals(mapOf("Movies" to setOf("Drama"), "Shows" to setOf("Drama"), "Services" to setOf("Netflix")), turnedOff)
-        assertEquals(setOf("Personal", "Drama"), remaining)
+    @Test fun migrationWaitsForCatalogsAndRunsOncePerProfile() {
+        val prefs = ProfilesSyncTest.InMemoryPrefs()
+        val hidden = setOf("Drama", "Netflix", "Personal")
+        prefs.edit().putStringSet("hiddenRows@a", hidden).putStringSet("hiddenRows@b", hidden)
+            .putString("rowsOn:Movies@a", """{"Comedy":true}""").apply()
+        val known = mapOf("Movies" to listOf("Drama"), "Shows" to listOf("Drama"), "Services" to listOf("Netflix"))
+        assertFalse(HomeStyle.migrateHiddenRows(prefs, "a", false) { error("No catalogs yet") })
+        assertEquals(hidden, prefs.getStringSet("hiddenRows@a", null))
+        assertTrue(HomeStyle.migrateHiddenRows(prefs, "a", true) { known to setOf("Drama") })
+        assertEquals(setOf("Drama", "Personal"), prefs.getStringSet("hiddenRows@a", null))
+        val movies = org.json.JSONObject(prefs.getString("rowsOn:Movies@a", null)!!)
+        assertTrue(movies.getBoolean("Comedy"))
+        assertFalse(movies.getBoolean("Drama"))
+        assertFalse(org.json.JSONObject(prefs.getString("rowsOn:Shows@a", null)!!).getBoolean("Drama"))
+        assertFalse(org.json.JSONObject(prefs.getString("rowsOn:Services@a", null)!!).getBoolean("Netflix"))
+        assertEquals(hidden, prefs.getStringSet("hiddenRows@b", null))
+        assertFalse(prefs.contains("hiddenRowsMoved@b"))
+        // The older APK can edit these same keys after rollback. Preserve its changes on upgrade.
+        prefs.edit().putStringSet("hiddenRows@a", setOf("New Home row")).putString("rowsOn:Shows@a", """{"Drama":true}""").apply()
+        val before = prefs.all
+        assertFalse(HomeStyle.migrateHiddenRows(prefs, "a", true) { error("Already migrated") })
+        assertEquals(before, prefs.all)
     }
 
     @Test fun overflowDropsTheRatingThenYearAndKeepsFriendIdentity() {

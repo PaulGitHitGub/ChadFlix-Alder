@@ -901,7 +901,7 @@ class MainActivity : Screen() {
                 main.removeCallbacks(nextRowCheck); main.postDelayed(nextRowCheck, 300)
             }
         }
-        val initialPage = Page.find(intent.getStringExtra("page"))
+        val initialPage = Page.find(intent.getStringExtra("returnPage") ?: intent.getStringExtra("page"))
             ?: when (Settings.startTab(this)) {
                 "movies" -> if (Settings.tabShown(this, "movies")) Page.MOVIES else Page.HOME
                 "shows" -> if (Settings.tabShown(this, "shows")) Page.SHOWS else Page.HOME
@@ -910,7 +910,7 @@ class MainActivity : Screen() {
                 else -> Page.HOME
             }
         showPage(initialPage)
-        if (intent.getBooleanExtra("focusAvatar", false)) avatarSlot.requestFocus()
+        if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
         main.postDelayed(::warmPages, WARM_AFTER)
     }
 
@@ -1483,9 +1483,9 @@ class MainActivity : Screen() {
         genreStrip.animate().alpha(alpha).setDuration(IDLE_MS).start()
     }
 
-    private fun switchProfile(fromAvatar: Boolean = false) {
+    private fun switchProfile(returnPage: String? = null) {
         WatchNext.invalidate()
-        startActivity(Intent(this, ProfilesActivity::class.java).putExtra("pick", true).putExtra("fromAvatar", fromAvatar)
+        startActivity(Intent(this, ProfilesActivity::class.java).putExtra("pick", true).putExtra("returnPage", returnPage)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         finish()
     }
@@ -1517,23 +1517,13 @@ class MainActivity : Screen() {
             // Losing focus, the bar is restyled once the new focus is known (as the names do): Right onto the magnifier
             // must not first send the pill towards the open page's name, only then turning back to the magnifier.
             setOnFocusChangeListener { _, has -> style(has); if (has) styleNav() else main.post { styleNav() } }
-            setOnClickListener { switchProfile(fromAvatar = true) }
+            setOnClickListener { switchProfile(page.label) }
         }
-        val dot = View(this).apply {
-            background = rounded(TUNGSTEN, 4)
-            elevation = dp(4).toFloat()
-            visibility = if (Updates.hasUpdate(this@MainActivity)) View.VISIBLE else View.GONE
-        }
-        updateDot = dot
         val avatarBox = FrameLayout(this).apply {
             avatarSlot = this
             clipChildren = false
             clipToPadding = false
             addView(avatar, FrameLayout.LayoutParams(dp(30), dp(30)))
-            addView(dot, FrameLayout.LayoutParams(dp(8), dp(8), Gravity.TOP or Gravity.END).apply {
-                topMargin = dp(1)
-                marginEnd = dp(1)
-            })
         }
         // Every destination in one dark capsule, Search first as an icon (Left from Home), like Google TV's top bar.
         val nav = LinearLayout(this).apply {
@@ -1584,6 +1574,16 @@ class MainActivity : Screen() {
             setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }
         header.addView(settingsGear, FrameLayout.LayoutParams(dp(44), dp(32), Gravity.END or Gravity.CENTER_VERTICAL))
+        val dot = View(this).apply {
+            background = rounded(TUNGSTEN, 4)
+            elevation = dp(4).toFloat()
+            visibility = if (Updates.hasUpdate(this@MainActivity)) View.VISIBLE else View.GONE
+        }
+        updateDot = dot
+        header.addView(dot, FrameLayout.LayoutParams(dp(8), dp(8), Gravity.END or Gravity.CENTER_VERTICAL).apply {
+            marginEnd = dp(1)
+        })
+        dot.translationY = -dp(11).toFloat()
         // The bar's moving pill, laid out with the bar (so its places are right), on its name from the first layout.
         launchPill = SearchPill(this, header, null, null, null, search!!, avatarSlot) { navItems.values.filter { it.isShown } }
             .also { header.addView(it, 0, FrameLayout.LayoutParams(-1, -1)) }
@@ -1701,6 +1701,7 @@ class MainActivity : Screen() {
         releasePreview()
         searching = true
         startActivity(Intent(this, SearchActivity::class.java).apply {
+            putExtra("returnPage", page.label)
             if (more != null) putExtra("row", HomeStyle.moreRow(more.id)).putExtra("type", more.type)
         })
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
@@ -2802,11 +2803,18 @@ class MainActivity : Screen() {
         }
         fun build(addons: List<Addon>) {
             if (g != generation) return
-            HomeStyle.migrateHiddenRows(this) {
+            val migrated = HomeStyle.migrateHiddenRows(getSharedPreferences("settings", MODE_PRIVATE), profile.id, addons.isNotEmpty()) {
                 val shelves = addons.flatMap { it.catalogs }.mapNotNull { c -> shelf(c)?.let { c to it } }.sortedBy { it.second.rank }
                 val pages = shelves.groupBy { it.second.page }.mapValues { (page, rows) -> sections(page, rows).map { it.first } }
-                val featured = sections(Page.HOME, shelves.filter { it.second.rank <= 2 }, true).map { it.first }
-                pages.mapKeys { it.key.label } to (pages.filterKeys { !it.hasGenreShortcuts }.values.flatten() + featured).toSet()
+                val featured = if (Settings.featuredHome(this)) sections(Page.HOME, shelves.filter { it.second.rank <= 2 }, true).map { it.first } else emptyList()
+                val known = listOf(Page.MOVIES, Page.SHOWS, Page.SERVICES).associate { tab ->
+                    tab.label to HomeStyle.knownRows(this, tab.label, tab == Page.MOVIES) + pages[tab].orEmpty()
+                }
+                known to (pages.filterKeys { !it.hasGenreShortcuts }.values.flatten() + featured).toSet()
+            }
+            if (migrated) {
+                lastHiddenRows = Settings.hiddenRows(this)
+                lastHomeRows = HomeStyle.signature(this, p.label)
             }
             showLiveTab(addons)
             if (p == Page.LETTERBOXD && addons.none { Stremboxd.installed(it.id) }) {
@@ -4044,7 +4052,7 @@ class MainActivity : Screen() {
             }
             if (!continueRow && row.title.isNotEmpty() && page != Page.LETTERBOXD) {
                 add(getString(R.string.action_hide_row) to {
-                    HomeStyle.hideRow(this@MainActivity, page.label, row.title)
+                    HomeStyle.hideRow(getSharedPreferences("settings", MODE_PRIVATE), profile.id, page.label, row.title)
                     showPage(page)
                 })
             }

@@ -29,7 +29,7 @@ class ProfilesActivity : Screen() {
     private var pickerGeneration = 0
     private var signInGeneration = 0
     private var nameInput: EditText? = null
-    // The unlocked profile the picker was opened from (via "pick"); null otherwise so Back cannot bypass a PIN.
+    // The originating profile, if any. Back goes through enter(), including its PIN check.
     private var originProfileId: String? = null
     // Where Back goes from the profile menu's screens (PIN, rename); null elsewhere.
     private var backTo: (() -> Unit)? = null
@@ -90,14 +90,14 @@ class ProfilesActivity : Screen() {
     }
 
     /** Opens a profile, asking for its PIN first when it has one; a signed-out one signs in again first. */
-    private fun enter(p: Profile, focusAvatar: Boolean = false) = withPin(p) { if (Profiles.signedOut(this, p.id)) showSignIn(p.name, p) else openHome(p, focusAvatar) }
+    private fun enter(p: Profile, returnPage: String? = null) = withPin(p) { if (Profiles.signedOut(this, p.id)) showSignIn(p.name, p) else openHome(p, returnPage) }
 
-    private fun openHome(profile: Profile, focusAvatar: Boolean = false) {
+    private fun openHome(profile: Profile, returnPage: String? = null) {
         val previousActiveId = getSharedPreferences("account", MODE_PRIVATE).getString("active", null)
         WatchNext.invalidate()
         Profiles.setActive(this, profile.id)
         if (profile.pin != null || previousActiveId != profile.id) clearWatchNextAfterInvalidation()
-        val home = Intent(this, MainActivity::class.java).putExtra("focusAvatar", focusAvatar).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        val home = Intent(this, MainActivity::class.java).putExtra("returnPage", returnPage).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         // Opened from the Google TV home's Continue Watching: Home, with that title's page on top of it.
         // A fresh task, so an app already open in the background doesn't end up with two Homes.
         if (hasValidTitleId(intent)) startActivities(arrayOf(home,
@@ -119,7 +119,7 @@ class ProfilesActivity : Screen() {
         val profiles = Profiles.all(this)
         // Opened from inside an unlocked profile (Switch profile, Manage profiles): Back returns to it instead of leaving Alder.
         val current = pickerReturnProfile(profiles, originProfileId)
-        backTo = current?.let { { enter(it, intent.getBooleanExtra("fromAvatar", false)) } }
+        backTo = current?.let { { enter(it, intent.getStringExtra("returnPage")) } }
         nameInput = null
         // Left a sign-in: stop its polling, or approving the abandoned code would still change the profile.
         signingIn = false
@@ -794,13 +794,9 @@ class ProfilesActivity : Screen() {
 
 }
 
-/**
- * The unlocked profile the picker may return to on Back, or null when no explicit unlocked origin exists.
- * Never falls back to a lone remaining profile or returns a PIN-locked one, so removing or locking the origin
- * (or launching the exported picker externally) cannot bypass a PIN.
- */
+/** Back can re-enter only the explicit origin. enter() asks for its current PIN. */
 internal fun pickerReturnProfile(profiles: List<Profile>, originId: String?): Profile? =
-    originId?.let { id -> profiles.firstOrNull { it.id == id && it.pin == null } }
+    profiles.firstOrNull { it.id == originId }
 
 /** True only when the launch intent carries a non-blank String title id for [DetailsActivity]. */
 internal fun hasValidTitleId(intent: Intent?): Boolean =

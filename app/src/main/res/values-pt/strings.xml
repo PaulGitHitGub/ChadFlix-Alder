@@ -94,7 +94,6 @@
     <string name="updates_ready_desc">Instalar agora? Leva um minuto, e seus perfis e configurações continuam.</string>
     <string name="action_later">Mais tarde</string>
     <string name="action_install">Instalar</string>
-    <string name="menu_install_update">Instalar atualização (%1$s)</string>
     <string name="menu_switch_profile">Trocar de perfil</string>
     <string name="menu_settings">Configurações</string>
     <string name="action_play">Assistir</string>
@@ -396,8 +395,6 @@
     <string name="nothing_hidden_desc">Os títulos que você remover de Continuar assistindo aparecem aqui.</string>
     <string name="unhide_title_hint">Selecione um título para trazê-lo de volta.</string>
     <string name="unhide_failed">Não foi possível trazer de volta</string>
-    <string name="no_hidden_rows">Nenhuma fileira oculta</string>
-    <string name="no_hidden_rows_desc">As fileiras de catálogo que você ocultar aparecem aqui.</string>
     <string name="unhide_row_hint">Selecione uma fileira para trazê-la de volta.</string>
     <string name="custom">Personalizado</string>
     <string name="source_choice">Escolha de fonte</string>

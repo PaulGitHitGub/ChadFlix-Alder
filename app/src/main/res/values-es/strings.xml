@@ -94,7 +94,6 @@
     <string name="updates_ready_desc">¿Instalar ahora? Tarda un minuto y tus perfiles y ajustes se conservan.</string>
     <string name="action_later">Más tarde</string>
     <string name="action_install">Instalar</string>
-    <string name="menu_install_update">Instalar actualización (%1$s)</string>
     <string name="menu_switch_profile">Cambiar de perfil</string>
     <string name="menu_settings">Configuración</string>
     <string name="action_play">Reproducir</string>
@@ -396,8 +395,6 @@
     <string name="nothing_hidden_desc">Los títulos que quites de Seguir viendo aparecen aquí.</string>
     <string name="unhide_title_hint">Selecciona un título para recuperarlo.</string>
     <string name="unhide_failed">No se pudo recuperar</string>
-    <string name="no_hidden_rows">No hay filas ocultas</string>
-    <string name="no_hidden_rows_desc">Las filas de catálogo que ocultes aparecen aquí.</string>
     <string name="unhide_row_hint">Selecciona una fila para recuperarla.</string>
     <string name="custom">Personalizado</string>
     <string name="source_choice">Elección de fuente</string>

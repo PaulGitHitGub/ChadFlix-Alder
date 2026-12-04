@@ -98,7 +98,6 @@
     <string name="updates_ready_desc">هل تريد تثبيته الآن؟ يستغرق ذلك دقيقة وتبقى ملفاتك الشخصية وإعداداتك محفوظة.</string>
     <string name="action_later">لاحقًا</string>
     <string name="action_install">تثبيت</string>
-    <string name="menu_install_update">تثبيت التحديث (%1$s)</string>
     <string name="menu_switch_profile">تبديل الملف الشخصي</string>
     <string name="menu_settings">الإعدادات</string>
     <string name="action_play">تشغيل</string>
@@ -416,8 +415,6 @@
     <string name="nothing_hidden_desc">تظهر هنا العناوين التي تزيلها من متابعة المشاهدة.</string>
     <string name="unhide_title_hint">اختر عنوانًا لإعادته.</string>
     <string name="unhide_failed">تعذّرت الإعادة</string>
-    <string name="no_hidden_rows">لا توجد صفوف مخفية</string>
-    <string name="no_hidden_rows_desc">تظهر هنا صفوف قوائم العرض التي تخفيها.</string>
     <string name="unhide_row_hint">اختر صفًا لإعادته.</string>
     <string name="custom">مخصّص</string>
     <string name="source_choice">اختيار المصدر</string>

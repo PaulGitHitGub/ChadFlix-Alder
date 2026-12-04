@@ -16,14 +16,14 @@ class ProfilesPinTest {
         assertNull(pickerReturnProfile(listOf(lockedA), unlockedB.id))
     }
 
-    @Test fun addingPinToOriginProfileReturnsNull() {
+    @Test fun addingPinToOriginReturnsTheUpdatedProfileForAuthentication() {
         val nowLockedB = Profile(id = unlockedB.id, name = unlockedB.name, color = unlockedB.color, authKey = unlockedB.authKey, pin = "1234")
-        assertNull(pickerReturnProfile(listOf(lockedA, nowLockedB), unlockedB.id))
+        assertEquals(nowLockedB, pickerReturnProfile(listOf(lockedA, nowLockedB), unlockedB.id))
     }
 
-    @Test fun lockedOriginProfileReturnsNull() {
-        assertNull(pickerReturnProfile(listOf(lockedA, unlockedB), lockedA.id))
-        assertNull(pickerReturnProfile(listOf(lockedA), lockedA.id))
+    @Test fun lockedOriginReturnsTheProfileForAuthentication() {
+        assertEquals(lockedA, pickerReturnProfile(listOf(lockedA, unlockedB), lockedA.id))
+        assertEquals(lockedA, pickerReturnProfile(listOf(lockedA), lockedA.id))
     }
 
     @Test fun validUnlockedOriginProfileReturnsThatProfile() {

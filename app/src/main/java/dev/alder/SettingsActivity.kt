@@ -56,20 +56,11 @@ object Settings {
         .getOrDefault(org.json.JSONObject())
     fun setHidden(c: Context, all: org.json.JSONObject) = prefs(c).edit().putString(profileKey(c, "hidden"), all.toString()).apply()
     fun blurThumbnails(c: Context) = prefs(c).getBoolean(profileKey(c, "blurThumbnails"), prefs(c).getBoolean("blurThumbnails", false))
-    private fun hiddenRowsKey(c: Context): String {
-        val migrated = profileKey(c, "hiddenRows2")
-        return if (prefs(c).contains(migrated)) migrated else profileKey(c, "hiddenRows")
-    }
-    fun hiddenRows(c: Context): Set<String> = prefs(c).getStringSet(hiddenRowsKey(c), emptySet()) ?: emptySet()
-    fun hideRow(c: Context, rowTitle: String) {
-        val current = hiddenRows(c).toMutableSet()
-        current.add(rowTitle)
-        prefs(c).edit().putStringSet(hiddenRowsKey(c), current).apply()
-    }
+    fun hiddenRows(c: Context): Set<String> = prefs(c).getStringSet(profileKey(c, "hiddenRows"), emptySet()) ?: emptySet()
     fun unhideRow(c: Context, rowTitle: String) {
         val current = hiddenRows(c).toMutableSet()
         current.remove(rowTitle)
-        prefs(c).edit().putStringSet(hiddenRowsKey(c), current).apply()
+        prefs(c).edit().putStringSet(profileKey(c, "hiddenRows"), current).apply()
     }
     fun startTab(c: Context) = prefs(c).getString(profileKey(c, "startTab"), "movies").orEmpty() // ChadFlix: opens on Movies
     /** Whether a tab after Home shows in the top bar, by its id in [tabsFor]; hiding an add-on's tab keeps the add-on. */
@@ -103,7 +94,7 @@ object Settings {
     internal fun forgetPrefs(prefs: SharedPreferences, profileId: String) = prefs.edit().apply {
         listOf(
             "release", "dub", "audioLang", "audioFallback", "subLang", "subPref", "hidden", "blurThumbnails",
-            "hiddenRows", "hiddenRows2", "startTab", "showMovies", "showShows", "showLive", "showLibrary",
+            "hiddenRows", "hiddenRowsMoved", "startTab", "showMovies", "showShows", "showLive", "showLibrary",
             "watchlists", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs",
         ).forEach { remove("$it@$profileId") }
         prefs.all.keys.filter { (it.startsWith("title:") || it.startsWith("showTab:") || it.startsWith("rowOrder:") ||
@@ -846,7 +837,11 @@ class SettingsActivity : Screen() {
             value = actionRow(getString(R.string.hidden_rows), hiddenCount.toString(), getString(R.string.hidden_rows_hint)) {
                 unhideRowsMenu {
                     val count = Settings.hiddenRows(this).size
-                    if (count == 0) showGroup(Group.CUSTOMIZE) else value.text = "$count  ›"
+                    if (count == 0) {
+                        detailRows.removeAllViews()
+                        showGroup(Group.CUSTOMIZE)
+                        firstDetail?.requestFocus()
+                    } else value.text = "$count  ›"
                 }
             }
         }
@@ -1105,10 +1100,9 @@ class SettingsActivity : Screen() {
         styleTabs()
     }
 
-    /** The catalog rows hidden from home, movies or shows; OK on one puts it back. */
+    /** The hidden catalog rows on pages without row toggles; OK on one puts it back. */
     private fun unhideRowsMenu(done: () -> Unit) {
         val all = Settings.hiddenRows(this).toList().sortedBy { HomeStyle.rowName(this, it) } // by the name shown; unhidden by its key
-        if (all.isEmpty()) return choose(getString(R.string.no_hidden_rows), listOf(getString(R.string.action_ok)), getString(R.string.no_hidden_rows_desc)) {}
         choose(getString(R.string.hidden_rows), all.map { HomeStyle.rowName(this, it) }, getString(R.string.unhide_row_hint)) { i ->
             Settings.unhideRow(this, all[i])
             done()
