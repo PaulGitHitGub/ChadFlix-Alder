@@ -90,14 +90,14 @@ class ProfilesActivity : Screen() {
     }
 
     /** Opens a profile, asking for its PIN first when it has one; a signed-out one signs in again first. */
-    private fun enter(p: Profile) = withPin(p) { if (Profiles.signedOut(this, p.id)) showSignIn(p.name, p) else openHome(p) }
+    private fun enter(p: Profile, focusAvatar: Boolean = false) = withPin(p) { if (Profiles.signedOut(this, p.id)) showSignIn(p.name, p) else openHome(p, focusAvatar) }
 
-    private fun openHome(profile: Profile) {
+    private fun openHome(profile: Profile, focusAvatar: Boolean = false) {
         val previousActiveId = getSharedPreferences("account", MODE_PRIVATE).getString("active", null)
         WatchNext.invalidate()
         Profiles.setActive(this, profile.id)
         if (profile.pin != null || previousActiveId != profile.id) clearWatchNextAfterInvalidation()
-        val home = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        val home = Intent(this, MainActivity::class.java).putExtra("focusAvatar", focusAvatar).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         // Opened from the Google TV home's Continue Watching: Home, with that title's page on top of it.
         // A fresh task, so an app already open in the background doesn't end up with two Homes.
         if (hasValidTitleId(intent)) startActivities(arrayOf(home,
@@ -119,7 +119,7 @@ class ProfilesActivity : Screen() {
         val profiles = Profiles.all(this)
         // Opened from inside an unlocked profile (Switch profile, Manage profiles): Back returns to it instead of leaving Alder.
         val current = pickerReturnProfile(profiles, originProfileId)
-        backTo = current?.let { { enter(it) } }
+        backTo = current?.let { { enter(it, intent.getBooleanExtra("fromAvatar", false)) } }
         nameInput = null
         // Left a sign-in: stop its polling, or approving the abandoned code would still change the profile.
         signingIn = false

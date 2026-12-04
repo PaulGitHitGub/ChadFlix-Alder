@@ -910,6 +910,7 @@ class MainActivity : Screen() {
                 else -> Page.HOME
             }
         showPage(initialPage)
+        if (intent.getBooleanExtra("focusAvatar", false)) avatarSlot.requestFocus()
         main.postDelayed(::warmPages, WARM_AFTER)
     }
 
@@ -1482,9 +1483,9 @@ class MainActivity : Screen() {
         genreStrip.animate().alpha(alpha).setDuration(IDLE_MS).start()
     }
 
-    private fun switchProfile() {
+    private fun switchProfile(fromAvatar: Boolean = false) {
         WatchNext.invalidate()
-        startActivity(Intent(this, ProfilesActivity::class.java).putExtra("pick", true)
+        startActivity(Intent(this, ProfilesActivity::class.java).putExtra("pick", true).putExtra("fromAvatar", fromAvatar)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         finish()
     }
@@ -1501,7 +1502,7 @@ class MainActivity : Screen() {
             }
         }.apply { setPadding(dp(PAD), 0, dp(PAD), dp(12)) } // ChadFlix: the bar's centre 32 dp down, as on Netflix
 
-        // The profile: a small round avatar on the margin. OK opens a small menu (switch profile, settings).
+        // The profile: a small round avatar on the margin. OK opens the profile picker.
         val avatar = text(profile.name.take(1).uppercase(), SMALL, bold = true, color = TUNGSTEN).apply {
             gravity = Gravity.CENTER
             contentDescription = getString(R.string.nav_profile)
@@ -1516,7 +1517,7 @@ class MainActivity : Screen() {
             // Losing focus, the bar is restyled once the new focus is known (as the names do): Right onto the magnifier
             // must not first send the pill towards the open page's name, only then turning back to the magnifier.
             setOnFocusChangeListener { _, has -> style(has); if (has) styleNav() else main.post { styleNav() } }
-            setOnClickListener { profileMenu() }
+            setOnClickListener { switchProfile(fromAvatar = true) }
         }
         val dot = View(this).apply {
             background = rounded(TUNGSTEN, 4)
@@ -1705,23 +1706,6 @@ class MainActivity : Screen() {
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
     private val switchPage = Runnable { if (pending != page && navItems[pending]?.isFocused == true) { jump = false; showPage(pending) } }
-
-    private fun profileMenu() {
-        val update = Updates.available(this)
-        val usual = listOf(getString(R.string.menu_switch_profile), getString(R.string.menu_settings))
-        val options = if (update != null) listOf(getString(R.string.menu_install_update, update.version)) + usual else usual
-        choose(profile.name, options) { i ->
-            if (update != null) {
-                when (i) {
-                    0 -> installUpdate(update)
-                    1 -> switchProfile()
-                    2 -> startActivity(Intent(this, SettingsActivity::class.java))
-                }
-            } else {
-                if (i == 0) switchProfile() else startActivity(Intent(this, SettingsActivity::class.java))
-            }
-        }
-    }
 
     /**
      * ChadFlix: a white pill with black words follows the remote; the open page's pill is white while the remote is down
