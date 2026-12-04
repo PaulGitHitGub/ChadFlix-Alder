@@ -34,7 +34,8 @@ const animationsOn = () => !document.documentElement.classList.contains('instant
 
 /* ===== The pick list (Screen.choose): a title, rows, a tick on the chosen ones; centred, or hanging under a pill ===== */
 // o: { title, items, message, checked (index), ticks (i => bool), focus, w (px), x, y (px: hangs from there), stay (stays open on a pick),
-//      mark (i => html before the words), pick (i), back (), right (i => fn|null), header (centred title) }
+//      mark (i => html before the words), pick (i), back (), left (), right (i => fn|null), header (centred title),
+//      html (i => the words as html, or null), rule (i => a rule above row i), dim (i => a quiet row, TEXT_2 until focused) }
 let CH = null;
 function choose(o) {
   const ticked = i => o.ticks ? o.ticks(i) : i === o.checked;
@@ -54,8 +55,8 @@ function renderChoose() {
   const pos = o.x == null ? `left:${960 - w / 2}px;top:50%;transform:translateY(-50%)` : o.y == null ? `left:${o.x}px;top:50%;transform:translateY(-50%)` : `left:${o.x}px;top:${o.y}px`;
   m.innerHTML = `<div class="chdim${o.x == null ? ' deep' : ''}" data-go="chd"></div><div class="a choose" style="${pos};width:${w}px">
     <div class="chtitle${o.header ? ' header' : ''}">${esc(o.title)}${o.message ? `<div class="chmsg">${esc(o.message)}</div>` : ''}</div>
-    <div class="chlist" style="height:${shown * CH_ROW}px"><div class="chin" style="transform:translateY(${-o.off * CH_ROW}px)">${o.items.map((t, i) =>
-      `<div class="chrow${o.ticked(i) ? ' set' : ''}${i === o.i ? ' focus' : ''}" data-go="ch:${i}">${o.mark ? o.mark(i) : ''}<span>${esc(t)}</span>${o.ticked(i) ? ico('check', 32) : ''}</div>`).join('')}</div>
+    <div class="chlist" style="height:${o.items.length > shown ? shown * CH_ROW + 'px' : 'auto'}"><div class="chin" style="transform:translateY(${-o.off * CH_ROW}px)">${o.items.map((t, i) =>
+      `${o.rule && o.rule(i) ? '<div class="chrule"></div>' : ''}<div class="chrow${o.ticked(i) ? ' set' : ''}${o.dim && o.dim(i) ? ' dim' : ''}${i === o.i ? ' focus' : ''}" data-go="ch:${i}">${o.mark ? o.mark(i) : ''}<span>${(o.html && o.html(i)) || esc(t)}</span>${o.ticked(i) ? ico('check', 32) : ''}</div>`).join('')}</div>
     ${o.items.length > shown ? `<div class="chfade"></div>` : ''}</div></div>`;
 }
 function chooseKey(k, ko = {}) {
@@ -63,6 +64,7 @@ function chooseKey(k, ko = {}) {
   if (k === 'OK' && ko.rep) return; // the OK held to open a menu doesn't pick in it
   if (k === 'Up') o.i = Math.max(0, o.i - 1);
   else if (k === 'Down') o.i = Math.min(o.items.length - 1, o.i + 1);
+  else if (k === 'Left' && o.left) { closeChoose(); o.left(); return; }
   else if (k === 'Right' && o.right) { const act = o.right(o.i); if (act) { closeChoose(); act(); } return; }
   else if (k === 'Back') { closeChoose(); if (o.back) o.back(); return; }
   else if (k === 'OK') {

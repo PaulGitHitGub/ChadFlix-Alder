@@ -43,16 +43,16 @@ function friendBadge(a) {
   if (a.liked) s += `${a.stars ? '<i class="s"></i>' : '<i></i>'}${HEART}`;
   return `<div class="fbadge${a.day >= LAST_VISIT ? ' new' : ''}">${s}</div>`;
 }
-/* "Maya  •  Rated ★★★★ ♥  •  Nov 25" (LetterboxdText.facts) */
+/* "Maya  •  Rated ★★★★ ♥  •  Nov 25" (LetterboxdText.facts), then the title’s "Ends at" (titleFacts) */
 function activityFacts(a) {
   const date = a.day >= TODAY ? 'Today' : a.day >= TODAY - DAY ? 'Yesterday' : new Date(a.day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const detail = a.action && (a.action + (a.stars ? ' ' + a.stars : '') + (a.liked ? ' ♥' : ''));
-  return [a.name, detail, date].filter(Boolean).join('  •  ');
+  return [a.name, detail, date].filter(Boolean);
 }
 /* Under the focused card: the initial in Home's grey circle, the facts, then a review's quote in white over the plot */
-function friendInfo(info, item) {
+function friendInfo(info, item, r) {
   const a = item.act;
-  info.querySelector('.meta').innerHTML = `<span class="fini">${esc(initialOf(a.name))}</span>${esc(activityFacts(a))}`;
+  info.querySelector('.meta').innerHTML = `<span class="fini">${esc(initialOf(a.name))}</span>${titleFacts(r, item, activityFacts(a))}`;
   info.querySelector('.plot').innerHTML = a.review ? `<span class="rv">“${esc(a.review)}”</span><br>${esc(item.plot)}` : esc(item.plot);
 }
 
@@ -66,11 +66,13 @@ function friendsRow() {
     tile: ri => `<div class="card showing lbtile" data-go="c:${ri}:0"><div class="lt">All Activity${chevEnd(22)}</div>${week ? `<div class="lc">${week} This Week</div>` : ''}</div>` };
 }
 
-/* ===== All Activity (design 1B): the band (Friends Activity, Friends ⌄, Action ⌄, Clear All Filters, Sort ⌄) over Home's day rows ===== */
+/* ===== All Activity (design B): "Friends Activity · Rated" over Home's day rows, newest first; the first row starts with a SHOWING tile
+   whose menu ("Friends Activity · Showing") picks the friends and the actions. No Sort. ===== */
 let FEED = null;
 const feedFriends = () => [...new Set(ENTRIES.map(e => e.act.name))]; // newest first: the Friends list
+const feedDefault = () => !FEED.friends.size && FEED.actions.size === 1 && FEED.actions.has('Rated');
 function openFeed() {
-  FEED = { friends: new Set(), actions: new Set(), oldest: false, timer: 0, from: H.row }; // filters start clear on every visit
+  FEED = { friends: new Set(), actions: new Set(['Rated']), timer: 0, from: H.row }; // Rated and every friend on each visit
   H.feed = true; H.tab = 'feed'; H.row = 0; H.zone = 'rows';
   Object.keys(H.cols).forEach(k => { if (k.startsWith('feed:')) delete H.cols[k]; });
   buildHome();
@@ -80,85 +82,57 @@ function closeFeed() {
   H.feed = false; H.tab = 'letterboxd'; H.row = FEED.from; H.zone = 'rows'; FEED = null; // back on the All Activity tile
   buildHome();
 }
-// LetterboxdLanding.activityRows: the day rows of the whole feed, then only the picked friends and actions; Oldest First turns them round
+/* "Rated, Liked" (All for none) in the actions' order; "Mike", or "Mike +1" for more (null for All) */
+const actionsShown = () => FEED.actions.size ? LBX_ACTIONS.filter(a => FEED.actions.has(a)).join(', ') : 'All';
+function friendsShown() { const s = feedFriends().filter(n => FEED.friends.has(n)); return s.length ? s[0] + (s.length > 1 ? ` +${s.length - 1}` : '') : null; }
+// LetterboxdLanding.activityRows: the day rows of the picked friends and actions. The first row leads with the SHOWING tile; when
+// nothing matches, it stays alone beside "Nothing Matches These Choices", so the remote is never stuck.
 function feedRows() {
-  const rows = ['Today', 'Yesterday', 'This Week', 'Earlier'].map(day => {
-    let items = ENTRIES.filter(e => dayOf(e.act) === day && (!FEED.friends.size || FEED.friends.has(e.act.name)) &&
-      (!FEED.actions.size || [...FEED.actions].some(a => lbxMatches(e.act, a))));
-    if (FEED.oldest) items = items.reverse();
-    return { kind: 'acts', title: day, items };
-  }).filter(r => r.items.length);
-  return FEED.oldest ? rows.reverse() : rows;
+  const rows = ['Today', 'Yesterday', 'This Week', 'Earlier'].map(day => ({ kind: 'acts', title: day, items: ENTRIES.filter(e => dayOf(e.act) === day &&
+    (!FEED.friends.size || FEED.friends.has(e.act.name)) && (!FEED.actions.size || [...FEED.actions].some(a => lbxMatches(e.act, a)))) })).filter(r => r.items.length);
+  if (!rows.length) rows.push({ kind: 'acts', title: '', items: [], empty: true });
+  Object.assign(rows[0], { tile: feedTile, open: () => activityMenu() });
+  return rows;
 }
-const bandIds = () => ['friends', 'action', ...(FEED.friends.size || FEED.actions.size ? ['clear'] : []), 'sort'];
-function feedBand() {
-  const shown = feedFriends().filter(n => FEED.friends.has(n));
-  const fv = !shown.length ? '<span class="v">All</span>' : shown.slice(0, 3).map(n => `<span class="ini">${esc(initialOf(n))}</span>`).join('') + (shown.length > 3 ? `<span class="v">+${shown.length - 3}</span>` : '');
-  const av = FEED.actions.size ? LBX_ACTIONS.filter(a => FEED.actions.has(a)).join(', ') : 'All';
-  const html = { friends: `<span class="k">Friends</span>${fv}${chevDown(18)}`, action: `<span class="k">Action</span><span class="v">${esc(av)}</span>${chevDown(18)}`,
-    clear: 'Clear All Filters', sort: `<span class="k">Sort</span><span class="v">${FEED.oldest ? 'Oldest First' : 'Newest First'}</span>${chevDown(18)}` };
-  return `<div class="bt">Friends Activity</div>` + bandIds().map((id, i) => `<div class="bp ${id}" data-go="t:${i}" data-id="${id}">${html[id]}</div>`).join('');
-}
-function styleBand() {
-  const ids = bandIds();
-  $('#topbar').querySelectorAll('.bp').forEach(el => {
-    const i = ids.indexOf(el.dataset.id);
-    el.classList.toggle('focus', H.zone === 'top' && i === H.top && !CH);
-    el.classList.toggle('chosen', (el.dataset.id === 'friends' && FEED.friends.size > 0) || (el.dataset.id === 'action' && FEED.actions.size > 0));
-  });
-}
-const feedEmpty = () => `<div class="a feedempty">Nothing Matches These Choices · Try Fewer Of Them</div>`;
-function renderBand() {
-  const id = H.zone === 'top' ? bandIds()[H.top] : null;
-  $('#topbar').innerHTML = feedBand();
-  if (id) H.top = Math.max(0, bandIds().indexOf(id));
-  styleBand();
-}
-/* A pick shows in the band at once; the rows follow 300 ms after the last one, as Search's do */
+const feedTile = ri => { const fr = friendsShown();
+  return `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v ftv">${esc(actionsShown())}</div>${fr ? `<div class="sub">${esc(fr)}</div>` : ''}<div class="menu">${MENU_ICON}</div></div>`; };
+const feedTitle = () => `<div class="atitle">Friends Activity<span class="nw"> · ${esc([actionsShown(), friendsShown()].filter(Boolean).join(' · '))}</span></div>`;
+const feedEmpty = () => `<div class="feedempty">Nothing Matches These Choices · Try Fewer Of Them</div>`;
+/* A pick shows in the title and the tile at once; the rows follow 300 ms after the last one, as Search's do */
 function filtersChanged() {
-  renderBand();
+  $('#topbar').innerHTML = feedTitle();
+  const tile = $('#layer .row .card.showing'); if (tile) tile.outerHTML = feedTile(0).replace('class="card showing"', `class="${tile.className}"`);
   clearTimeout(FEED.timer);
-  FEED.timer = setTimeout(() => { if (!FEED) return; FEED.timer = 0; const id = bandIds()[H.top]; buildHome(); if (H.zone === 'top') { H.top = Math.max(0, bandIds().indexOf(id)); updateHome(); } }, 300);
+  FEED.timer = setTimeout(flushFeed, 300);
 }
-function focusBand(id) { H.zone = 'top'; H.top = bandIds().indexOf(id); updateHome(); }
-/* Under the pill: [title] list; Back closes onto the pill, or onto Clear All Filters when nothing matches */
-function under(id) {
-  const el = $(`#topbar .bp.${id}`);
-  return { x: clamp(el.offsetLeft, 66, 1920 - 66 - 560), y: el.offsetTop + el.offsetHeight + 12 };
+function flushFeed() { if (!FEED || !FEED.timer) return; clearTimeout(FEED.timer); FEED.timer = 0; H.row = 0; H.cols['feed:0'] = 0; buildHome(); } // the remote on the tile
+/* OK on the tile (MainActivity.activityMenu): "Friends   All  ›" (OK or Right opens the friends), a rule, then Rated (Default), All and
+   the actions, ticked in place; All clears them and unticking the last goes back to Rated. Clear All Filters while a filter isn't its
+   default. Back closes it onto the tile. */
+const ACT_ROWS = ['Rated', null, 'Watched', 'Reviewed', 'Liked', 'Added To Watchlist']; // null: All
+function activityMenu(focus) {
+  const fr = friendsShown(), clear = !feedDefault();
+  const picked = i => i > 0 && i <= ACT_ROWS.length && (ACT_ROWS[i - 1] ? FEED.actions.has(ACT_ROWS[i - 1]) : !FEED.actions.size);
+  const items = ['Friends', ...ACT_ROWS.map(a => a ? a + (a === 'Rated' ? ' (Default)' : '') : 'All'), ...(clear ? ['Clear All Filters'] : [])];
+  choose({ title: 'Friends Activity · Showing', header: true, items, stay: true, ticks: picked,
+    focus: focus != null ? Math.min(focus, items.length - 1) : Math.max(1, items.findIndex((_, i) => picked(i))),
+    html: i => i === 0 ? `Friends   <em class="${fr ? 'set' : ''}">${esc(fr || 'All')}</em>  ›` : null,
+    rule: i => i === 1 || i === ACT_ROWS.length + 1, dim: i => i === ACT_ROWS.length + 1,
+    right: i => i === 0 ? friendsMenu : null, back: flushFeed,
+    pick: i => {
+      if (i === 0) return friendsMenu();
+      if (i > ACT_ROWS.length) { FEED.friends.clear(); FEED.actions = new Set(['Rated']); closeChoose(); filtersChanged(); return flushFeed(); }
+      const a = ACT_ROWS[i - 1];
+      if (!a) FEED.actions.clear(); else if (!FEED.actions.delete(a)) FEED.actions.add(a);
+      if (a && !FEED.actions.size) FEED.actions.add('Rated');
+      filtersChanged(); activityMenu(i); // the ✓ and Clear All Filters follow at once
+    } });
 }
-function afterList() { if (FEED && !feedRows().length && bandIds().includes('clear')) focusBand('clear'); else styleBand(); }
-function pickMany(id, title, names, set, w, mark) {
-  const p = under(id);
-  choose({ title, items: ['All', ...names], ticks: i => i === 0 ? !set.size : set.has(names[i - 1]), focus: Math.max(0, names.findIndex(n => set.has(n)) + 1),
-    w, x: p.x, y: p.y, stay: true, mark, back: afterList,
-    pick: i => { if (i === 0) set.clear(); else if (!set.delete(names[i - 1])) set.add(names[i - 1]); filtersChanged(); } });
-  styleBand();
-}
-function feedBandKey(k) {
-  const ids = bandIds();
-  if (k === 'Left') H.top = Math.max(0, H.top - 1);
-  else if (k === 'Right') H.top = Math.min(ids.length - 1, H.top + 1); // Right stops at Sort
-  else if (k === 'Down') {
-    if (FEED.timer) { clearTimeout(FEED.timer); FEED.timer = 0; buildHome(); } // a pick inside its 300 ms: Down lands on the new rows
-    if (!H.rows.length) return;
-    H.zone = 'rows'; H.row = 0; H.cols['feed:0'] = 0;
-  } else if (k === 'Back') return closeFeed();
-  else if (k === 'OK') {
-    const id = ids[H.top], names = feedFriends();
-    if (id === 'friends') return pickMany('friends', 'Friends', names, FEED.friends, 480, i => i ? `<span class="imark">${esc(initialOf(names[i - 1]))}</span>` : '');
-    if (id === 'action') return pickMany('action', 'Action', LBX_ACTIONS, FEED.actions, 560);
-    if (id === 'clear') { FEED.friends.clear(); FEED.actions.clear(); H.top = ids.indexOf('sort') - 1; return filtersChanged(); } // the remote goes to Sort
-    const p = under('sort');
-    choose({ title: 'Sort', items: ['Newest First', 'Oldest First'], checked: FEED.oldest ? 1 : 0, w: 440, x: p.x, y: p.y, back: styleBand,
-      pick: i => { if ((i === 1) !== FEED.oldest) { FEED.oldest = i === 1; filtersChanged(); } else styleBand(); } });
-    return styleBand();
-  } else return;
-  updateHome();
-}
-/* Up from the top day row: the band's pill nearest above the card (Search's Down rule, turned round) */
-function pillAbove() {
-  const col = colOf(0), lead = Math.max(0, col - 1), mid = 66 + 320 * (col - lead) + 441;
-  let best = 0, gap = 1e9;
-  $('#topbar').querySelectorAll('.bp').forEach((el, i) => { const d = Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid); if (d < gap) { gap = d; best = i; } });
-  H.zone = 'top'; H.top = best; updateHome();
+/* Friends ›: All (Default), then the feed's friends with their initials, ticked in place; Left or Back come back on the Friends line */
+function friendsMenu() {
+  const names = feedFriends(), back = () => activityMenu(0);
+  choose({ title: 'Friends Activity · Friends', header: true, items: ['All (Default)', ...names], stay: true,
+    ticks: i => i === 0 ? !FEED.friends.size : FEED.friends.has(names[i - 1]), focus: Math.max(0, names.findIndex(n => FEED.friends.has(n)) + 1),
+    mark: i => i ? `<span class="imark">${esc(initialOf(names[i - 1]))}</span>` : '', left: back, back,
+    pick: i => { if (i === 0) FEED.friends.clear(); else if (!FEED.friends.delete(names[i - 1])) FEED.friends.add(names[i - 1]); filtersChanged(); } });
 }

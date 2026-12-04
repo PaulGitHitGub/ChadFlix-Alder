@@ -30,11 +30,13 @@ function cwRow(tab) { // Movies (the start page) mixes films and shows; Shows ha
   const items = CW_ORDER.map(id => ALL_TITLES.find(f => f.id === id)).filter(f => f && (RESUME[f.id] || NEXT_EP[f.id]) && (tab === 'movies' || f.show));
   return items.length ? { kind: 'media', title: 'Continue Watching', cw: true, items } : null;
 }
-/* The card's foot (Cards.setTimeLeft): the time left over the bar, Title Case; widened, it moves to the right over "Ends at".
-   A dark foot only under a light poster (Images.footLight measures it; here a fixed list of the seeded titles' TMDb ids). */
-const LIGHT_FOOT = new Set([13]); // Forrest Gump's white foot; the other seeded posters are dark there
+/* The card's time left (Cards.setTimeLeft/bindTab), Title Case: on a poster, a tab in the top-end corner ("2 New · 27 Min Left" for
+   a show with new episodes); widened, it moves to the right over "Ends at". No foot under the poster. */
+const NEW_EPS = {}; // show id -> new episodes (made up: one seeded show has 2)
+if (SHOWS[3]) NEW_EPS[SHOWS[3].id] = 2;
 const cwLeft = f => timeLeft(durOf(f) - resumeOf(f)).replace(/\b[a-z]/g, c => c.toUpperCase());
-const cwBar = f => `${LIGHT_FOOT.has(f.tmdb) ? '<div class="cwfoot"></div>' : ''}<div class="cwleft">${cwLeft(f)}</div><div class="cwtime"><b>${cwLeft(f)}</b><span></span></div>` +
+const cwTab = f => [NEW_EPS[f.id] && `${NEW_EPS[f.id]} New`, cwLeft(f)].filter(Boolean).join(' · ');
+const cwBar = f => `<div class="cwtab">${cwTab(f)}</div><div class="cwtime"><b>${cwTab(f)}</b><span></span></div>` +
   `<div class="cwbar"><i style="width:${Math.max(2, resumeOf(f) / durOf(f) * 100)}%"></i></div>`;
 function stampEnds(card) { // the widened card's "Ends at", from the clock as it widens
   const f = H.rows[H.row].items[colOf(H.row)], s = card.querySelector('.cwtime span');
@@ -48,11 +50,22 @@ function cwInfo(info, f) {
   info.querySelector('.plot').textContent = f.plot;
 }
 const cwOpen = f => f.show ? openDetails(f) : playTitle(f, false); // OK: a movie resumes at once, a show opens its title page
-/* Hold OK on a Continue Watching title (MainActivity.continueMenu): a source yourself, off the row, the watchlist; a movie's Info last */
-function continueMenu(f) {
-  const acts = [['Choose a Source', () => playTitle(f, false, true)], ['Remove From Continue Watching', () => {
-    delete RESUME[f.id]; delete NEXT_EP[f.id]; CW_ORDER.splice(CW_ORDER.indexOf(f.id), 1); buildHome();
-  }], ['Save To Watchlist', () => toast('Watchlists aren’t in this demo.')], ...(f.show ? [] : [['Info', () => openDetails(f)]])];
+/* Hold OK (or right-click) on a title (MainActivity.rowMenu): Continue Watching's Info (movies) and Remove first; then Add To A
+   Watchlist and Add To (or Remove From) Liked Movies/Shows; a Home row's Hide Row "…" last (not Continue Watching or Letterboxd). */
+function cardMenu(r, f) {
+  const kind = f.show ? 'Shows' : 'Movies', liked = LIKED.includes(f.id), acts = [];
+  if (r.cw) {
+    if (!f.show) acts.push(['Info', () => openDetails(f)]);
+    acts.push(['Remove From Continue Watching', () => { delete RESUME[f.id]; delete NEXT_EP[f.id]; CW_ORDER.splice(CW_ORDER.indexOf(f.id), 1); buildHome(); }]);
+  }
+  acts.push(['Add To A Watchlist', () => toast('Watchlists aren’t in this demo.')]);
+  acts.push([`${liked ? 'Remove From' : 'Add To'} Liked ${kind}`, () => {
+    if (liked) LIKED.splice(LIKED.indexOf(f.id), 1); else LIKED.unshift(f.id); // Liked rows show the newest first
+    toast(`${liked ? 'Removed From' : 'Added To'} Liked ${kind}`);
+    if (H.tab === 'mylists') buildHome();
+  }]);
+  const name = r.genre || r.title;
+  if (!r.cw && name && !H.feed && H.tab !== 'letterboxd') acts.push([`Hide Row "${name}"`, () => hideRow(r)]);
   choose({ title: f.t, items: acts.map(a => a[0]), pick: i => acts[i][1]() });
 }
 
@@ -67,9 +80,9 @@ const seasonsOf = f => parseInt(f.rt, 10) || 1;
 function nextEp(f, ep) { return ep.e < EPISODES ? { s: ep.s, e: ep.e + 1 } : ep.s < seasonsOf(f) ? { s: ep.s + 1, e: 1 } : null; }
 function firstSource() { const max = sv('maxHeight', 0) || 99999; const i = SOURCES.findIndex(s => s.h <= max); return i < 0 ? SOURCES.length - 1 : i; }
 /* Play / Resume / Start Over. "When I Press Play: Show Sources" lists the sources first (Settings → Streams). */
-function playTitle(f, over, pick) { // pick: holding OK's Choose a Source
+function playTitle(f, over) {
   const ep = f.show ? epOf(f) : null, at = over ? 0 : resumeOf(f);
-  if (pick || sv('alwaysList', false)) return choose({ title: 'Sources', items: SOURCES.map(srcLine), checked: firstSource(), w: 1100, pick: i => openPlayer(f, ep, at, i) });
+  if (sv('alwaysList', false)) return choose({ title: 'Sources', items: SOURCES.map(srcLine), checked: firstSource(), w: 1100, pick: i => openPlayer(f, ep, at, i) });
   openPlayer(f, ep, at, firstSource());
 }
 

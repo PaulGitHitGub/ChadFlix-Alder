@@ -386,23 +386,42 @@ function tabRows(tab) {
     return [...(cw ? [cw] : []), ...gs.map((g, place) => {
       const key = tab + ':' + g, o = H.showing[key] || 0, items = turned(ordered(src.filter(f => f.g.includes(g)), o), o, place, day, prev);
       if (items.length) prev = items;
-      return { kind: 'media', key, genre: g, showing: o, items };
+      return { kind: 'media', key, genre: g, showing: o, items, more: true }; // a genre row ends in its More tile
     }).filter(r => r.items.length)];
   }
   if (tab === 'mylists') return [
-    { kind: 'media', title: 'Watchlist · Movies', items: pick(FILMS, [3, 16, 7, 27, 34, 21, 5, 30, 14]) },
-    { kind: 'media', title: 'Watchlist · Shows', items: pick(SHOWS, [2, 8, 0, 11, 6, 14]) },
+    { kind: 'media', title: 'Liked Movies', items: likedOf(false) },
+    { kind: 'media', title: 'Liked Shows', items: likedOf(true) },
     { kind: 'lists', title: 'Your Lists', items: LISTS['Your Lists'] },
     { kind: 'lists', title: 'Lists You Like', items: LISTS['Lists You Like'] }
-  ];
+  ].filter(r => r.items.length && !HIDDEN_ROWS.has(r.title));
   const lists = Object.entries(LISTS).map(([title, ls]) => ({ kind: 'lists', title, items: ls.filter(l => lbxRowOn(l.name)) })).filter(r => r.items.length);
   return friendsOn() ? [friendsRow(), ...lists] : lists;
 }
+// My Lists' Liked Movies and Liked Shows (the library), newest first; the hold-OK menu adds and removes titles
+const LIKED = [...pick(FILMS, [3, 16, 7, 27, 34, 21, 5, 30, 14]), ...pick(SHOWS, [2, 8, 0, 11, 6, 14])].map(f => f.id);
+const likedOf = show => LIKED.map(id => (show ? SHOWS : FILMS).find(f => f.id === id)).filter(Boolean);
+const HIDDEN_ROWS = new Set(); // My Lists rows hidden from the hold-OK menu (Settings.hideRow)
+/* Hide Row "…": a Movies or Shows genre row goes Off in Customize Home (the rest stay A to Z); a My Lists row is hidden */
+function hideRow(r) {
+  if (r.genre) { const L = CUSTOM[H.tab]; L.on.splice(L.on.indexOf(r.genre), 1); L.off.push(r.genre); L.off.sort(); }
+  else HIDDEN_ROWS.add(r.title);
+  buildHome();
+}
+/* A genre row's More tile (ExploreQuery.forRow): Search on the row's genre, Movies or Shows, and the sort nearest its list, with the
+   remote on the first poster. Back from there comes straight back to the tile. */
+const MORE_SORT = ['Popular', 'Newest', 'Blockbusters', 'Most Watched', 'Top Rated']; // by SHOWING; Blockbusters is for films only
+function openMore(r) {
+  const movie = H.tab === 'movies', sort = MORE_SORT[r.showing];
+  openExplore({ mode: 'search', focus: 'grid', sort: movie || sort !== 'Blockbusters' ? sort : 'Popular',
+    q: { movie, genres: [r.genre], any: false, year: null, studio: null, lang: null } });
+}
+const nCards = r => r.items.length + (hasShowing(r) ? 1 : 0) + (r.more ? 1 : 0);
 const rowHeight = (r, on) => on ? 813 : 620;
 function buildHome() {
   H.rows = tabRows(H.tab);
   const L = $('#layer');
-  const top = H.feed ? feedBand() : TOP.map((t, i) => {
+  const top = H.feed ? feedTitle() : TOP.map((t, i) => {
     let style = '', cls = 'tb';
     if (t.id === 'avatar') cls += ' avatar';
     else if (t.id === 'settings') { cls += ' ico'; style = 'left:1751px'; }
@@ -418,13 +437,15 @@ function buildHome() {
       if (r.tile) cards += r.tile(ri);
       else if (sh) cards += `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v">${SHOWING[r.showing]}</div><div class="menu">${MENU_ICON}</div></div>`;
       cards += r.items.map((f, i) => `<div class="card" data-go="c:${ri}:${i + sh}"><div class="clip">${posterArt(f)}<div class="art still">${lazyImg('', IMG('w1280', f.back))}${f.logo ? lazyImg('logo', IMG('w500', f.logo)) : ''}${f.imdb != null && !r.cw ? `<div class="badge">${IMDB}${f.imdb.toFixed(1)}</div>` : ''}</div>${f.act ? friendBadge(f.act) : ''}${r.cw ? cwBar(f) : ''}</div></div>`).join('');
+      if (r.more) cards += `<div class="card showing lbtile" data-go="c:${ri}:${r.items.length + sh}"><div class="lt">More${chevEnd(22)}</div></div>`;
+      if (r.empty) cards += feedEmpty();
     } else {
       cards += r.items.map((l, i) => `<div class="lcard" data-go="c:${ri}:${i}"><div class="mos">${l.films.slice(0, 4).map(f => `<div>${posterArt(f)}</div>`).join('')}</div><div class="name">${esc(l.name)}</div></div>`).join('');
     }
     return `<div class="row" data-r="${ri}"><div class="rtitle">${title}</div><div class="track">${cards}</div><div class="info"><div class="meta"></div><div class="plot"></div></div></div>`;
   }).join('');
   L.classList.toggle('four', !H.feed && (H.tab === 'movies' || H.tab === 'shows'));
-  L.innerHTML = `<div id="topbar"${H.feed ? ' class="band"' : ''}>${H.feed ? '' : '<div id="hpill"></div>'}${top}</div>${rows}${H.feed && !H.rows.length ? feedEmpty() : ''}`;
+  L.innerHTML = `<div id="topbar">${H.feed ? '' : '<div id="hpill"></div>'}${top}</div>${rows}`;
   // Centre the middle of the top bar like the TV (search + tabs as one group).
   if (!H.feed) {
     const mids = [...L.querySelectorAll('#topbar .tb')].slice(1, 6);
@@ -437,7 +458,7 @@ function buildHome() {
 }
 const hasShowing = r => (r.kind === 'media' && !!r.genre) || !!r.tile; // a lead card: Showing, or Friends' All Activity
 function colOf(ri) {
-  const r = H.rows[ri], n = r.items.length + (hasShowing(r) ? 1 : 0);
+  const r = H.rows[ri], n = nCards(r);
   const k = H.tab + ':' + ri;
   if (H.cols[k] == null) H.cols[k] = hasShowing(r) ? 1 : 0;
   return H.cols[k] = clamp(H.cols[k], 0, n - 1);
@@ -445,7 +466,7 @@ function colOf(ri) {
 function updateHome() {
   const L = $('#layer');
   const bar = $('#topbar');
-  if (H.feed) styleBand(); else {
+  if (!H.feed) {
     bar.classList.toggle('away', H.zone === 'top' && TOP[H.top].id !== H.tab);
     bar.querySelectorAll('.tb').forEach((el, i) => {
       el.classList.toggle('open', TOP[i].id === H.tab);
@@ -477,10 +498,10 @@ function updateHome() {
     info.classList.toggle('show', !!item);
     info.style.left = (66 + 320 * (col - lead)) + 'px';
     if (on && item) {
-      if (item.act) friendInfo(info, item);
+      if (item.act) friendInfo(info, item, r);
       else if (r.cw) cwInfo(info, item);
       else if (r.kind !== 'lists') {
-        info.querySelector('.meta').textContent = [item.g[0], yearLabel(item), item.rt].filter(Boolean).join('  •  ');
+        info.querySelector('.meta').innerHTML = titleFacts(r, item);
         info.querySelector('.plot').textContent = item.plot;
       } else {
         info.querySelector('.meta').textContent = [item.name, listCount(item.films), item.by && `by ${item.by}`].filter(Boolean).join('  •  ');
@@ -489,12 +510,33 @@ function updateHome() {
       setWash(r.kind !== 'lists' ? item : item.films[0]);
     }
   });
-  // Trailer previews: the focused wide card plays after a rest (trailer.js)
-  const fr = H.zone === 'rows' && H.rows[H.row], fi = fr && fr.kind !== 'lists' && fr.items[colOf(H.row) - (hasShowing(fr) ? 1 : 0)];
+  // Trailer previews: the focused wide card plays after a rest (trailer.js); never in Continue Watching, as in the app
+  const fr = H.zone === 'rows' && H.rows[H.row], fi = fr && fr.kind !== 'lists' && !fr.cw && fr.items[colOf(H.row) - (hasShowing(fr) ? 1 : 0)];
   Trailer.onFocus(fi ? L.querySelector('.row.on .card.wide.focus') : null, fi && fi.id);
 }
+/* The facts line under the row (MainActivity.renderFilmFacts/bindFacts, HomeStyle.factsClock): white SemiBold fields between grey
+   dividers, then "Ends at 9:18 PM" in tungsten from the clock. The row's own genre is left out (HomeStyle.visibleGenre). A started
+   title moves its runtime to the end and adds the time left ("2h 49m • 1h 38m Left"); a show names its next episode and gives one
+   episode's runtime. Continue Watching keeps its card's own stack, so its line has no clock. */
+const PAIRED = { 'action & adventure': ['action', 'adventure'], 'sci-fi & fantasy': ['sci-fi', 'fantasy'], 'war & politics': ['war', 'politics'] };
+const genreKey = g => /^(science fiction|sci-fi)$/i.test(g.trim()) ? 'sci-fi' : g.trim().toLowerCase();
+function rowGenreNames(g) {
+  const n = genreKey(g), s = new Set([n, ...(PAIRED[n] || [])]);
+  Object.entries(PAIRED).forEach(([pair, halves]) => { if (halves.includes(n)) s.add(pair); });
+  return s;
+}
+const runtimeLabel = m => m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`;
+const SEP = '<i class="sep">  •  </i>';
+function titleFacts(r, f, lead = null) {
+  const ep = f.show && (RESUME[f.id] || NEXT_EP[f.id]), at = resumeOf(f), total = f.show || f.mins ? durOf(f) : 0;
+  const started = at > 0 && at < total, genre = r.genre && rowGenreNames(r.genre).has(genreKey(f.g[0] || '')) ? null : f.g[0];
+  const fields = lead || (ep ? [`S${ep.s} E${ep.e}`] : [genre, yearLabel(f), f.show || !started ? f.rt : null]);
+  const left = started ? cwLeft(f) : null, length = total && (left || f.show) ? runtimeLabel(Math.round(total / 60000)) : null;
+  const head = [...fields, length, left].filter(Boolean).map(esc).join(SEP);
+  if (!total) return `<span class="fx">${head}</span>`;
+  return `<span class="fx">${head}${SEP}</span><span class="ew">Ends at </span><b class="ec">${endsAt((total - at) / 60000)}</b>`;
+}
 function homeKey(k, o = {}) {
-  if (H.feed && H.zone === 'top') return feedBandKey(k);
   if (H.zone === 'top') {
     if (k === 'Left') H.top = Math.max(0, H.top - 1);
     else if (k === 'Right') H.top = Math.min(TOP.length - 1, H.top + 1);
@@ -510,10 +552,10 @@ function homeKey(k, o = {}) {
     } else return;
     return updateHome();
   }
-  const r = H.rows[H.row], k2 = H.tab + ':' + H.row, n = r.items.length + (hasShowing(r) ? 1 : 0);
+  const r = H.rows[H.row], k2 = H.tab + ':' + H.row, n = nCards(r);
   if (k === 'Left') H.cols[k2] = Math.max(0, colOf(H.row) - 1);
   else if (k === 'Right') H.cols[k2] = Math.min(n - 1, colOf(H.row) + 1);
-  else if (k === 'Up') { if (H.row === 0) { if (H.feed) return pillAbove(); H.zone = 'top'; H.top = TOP.findIndex(t => t.id === H.tab); } else H.row--; }
+  else if (k === 'Up') { if (H.row === 0) { if (H.feed) return; H.zone = 'top'; H.top = TOP.findIndex(t => t.id === H.tab); } else H.row--; }
   else if (k === 'Down') H.row = Math.min(H.rows.length - 1, H.row + 1);
   else if (k === 'Back') {
     if (colOf(H.row) > (hasShowing(r) ? 1 : 0)) H.cols[k2] = hasShowing(r) ? 1 : 0;
@@ -522,16 +564,16 @@ function homeKey(k, o = {}) {
     else { H.zone = 'top'; H.top = TOP.findIndex(t => t.id === H.tab); }
   } else if (k === 'OK') {
     const col = colOf(H.row);
-    if (r.tile && col === 0) return openFeed();
+    if (r.tile && col === 0) return (r.open || openFeed)(); // All Activity's tile; on All Activity, its Showing tile
     if (hasShowing(r) && col === 0) return openShowing(r);
+    if (r.more && col === n - 1) return openMore(r);
     if (r.kind === 'lists') { const l = r.items[col]; return openExplore({ mode: 'list', name: l.name, films: l.films }); }
-    if (r.cw) { // Continue Watching: a movie resumes at once, a show opens its title page; held, the hold-OK menu (player.js)
-      const f = r.items[col];
-      if (o.kb && !o.rep) { H.okDown = f; H.held = false; return; } // the keyboard's OK acts on release
-      if (o.rep) { if (H.okDown === f && !H.held) { H.held = true; continueMenu(f); } return; }
-      return cwOpen(f);
-    }
-    return openDetails(r.items[col - (hasShowing(r) ? 1 : 0)]);
+    // A title: Continue Watching's movie resumes at once and its show opens the title page, others open it; held, the card's
+    // menu (player.js cardMenu). The keyboard's OK acts on release.
+    const f = r.items[col - (hasShowing(r) ? 1 : 0)], act = () => r.cw ? cwOpen(f) : openDetails(f);
+    if (o.kb && !o.rep) { H.okDown = act; H.held = false; return; }
+    if (o.rep) { if (H.okDown && !H.held) { H.held = true; cardMenu(r, f); } return; }
+    return act();
   } else return;
   updateHome();
 }
@@ -843,8 +885,8 @@ document.addEventListener('keydown', e => {
 document.addEventListener('keyup', e => {
   if ((KEYS[e.key] || KEYCODES[e.keyCode]) !== 'OK') return;
   if (SET && !CH) return settingsKey('OKup', { kb: true });
-  const f = H.okDown; H.okDown = null; // Continue Watching's OK, released before it was held
-  if (f && !H.held && !CH && Trailer.home()) cwOpen(f);
+  const act = H.okDown; H.okDown = null; // a card's OK, released before it was held
+  if (act && !H.held && !CH && Trailer.home()) act();
 });
 document.querySelectorAll('#bar button').forEach(b => b.addEventListener('click', () => press(KEYS[b.dataset.k])));
 // A click moves the focus to what was clicked, then presses OK (the TV's own order).
@@ -868,16 +910,17 @@ $('#tv').addEventListener('click', e => {
     else return;
     renderExplore(false); return press('OK');
   }
-  if (g === 't') { H.zone = 'top'; H.top = +a; } // the top bar, or All Activity's band
+  if (g === 't') { H.zone = 'top'; H.top = +a; } // the top bar
   else if (g === 'c') { H.zone = 'rows'; H.row = +a; H.cols[H.tab + ':' + a] = +b; }
   else return;
   updateHome(); press('OK');
 });
-// Right-click (a long press on a phone) on a Continue Watching card is holding OK on it
+// Right-click (a long press on a phone) on a title's card is holding OK on it
 $('#tv').addEventListener('contextmenu', e => {
   const el = e.target.closest('[data-go^="c:"]'); if (!el || !Trailer.home()) return;
-  const [, a, b] = el.dataset.go.split(':'), r = H.rows[+a]; if (!r || !r.cw) return;
-  e.preventDefault(); H.zone = 'rows'; H.row = +a; H.cols[H.tab + ':' + a] = +b; updateHome(); continueMenu(r.items[+b]);
+  const [, a, b] = el.dataset.go.split(':'), r = H.rows[+a], f = r && r.kind !== 'lists' && r.items[+b - (hasShowing(r) ? 1 : 0)];
+  if (!f || (hasShowing(r) && +b === 0)) return;
+  e.preventDefault(); H.zone = 'rows'; H.row = +a; H.cols[H.tab + ':' + a] = +b; updateHome(); cardMenu(r, f);
 });
 // The mouse over a page's name moves the remote there, as Left or Right would; the page opens once it rests (pill.js)
 $('#tv').addEventListener('mouseover', e => {

@@ -4,7 +4,7 @@
 .nowash .wash { opacity: 0 !important; }
 
 /* ---------- Friends row (MainActivity: the friend pill, the All Activity tile, "Friends · 3 New") ---------- */
-.rtitle .nw { color: var(--listred); }
+.rtitle .nw, .atitle .nw { color: var(--listred); }
 .fbadge { position: absolute; left: 20px; top: 20px; height: 48px; min-width: 48px; padding: 0 14px; border-radius: 24px; background: var(--avatar); display: flex; align-items: center; justify-content: center;
   font-size: 22px; font-weight: 700; color: #fff; white-space: nowrap; }
 .fbadge i { display: inline-block; width: 11px; } .fbadge i.s { width: 6px; }
@@ -17,24 +17,13 @@
 .info .meta { display: flex; align-items: center; white-space: pre; }
 .info .plot .rv { color: #fff; }
 
-/* All Activity's band (design 1B): the title, the filter pills, Clear All Filters, Sort */
-#topbar.band { display: flex; align-items: center; padding-left: 66px; height: 120px; gap: 10px; }
-.band .bt { font-size: 33px; font-weight: 600; color: #fff; margin-right: 14px; white-space: nowrap; }
-.band .bp { height: 56px; padding: 0 16px; border-radius: 28px; display: flex; align-items: center; gap: 8px; font-size: 24px; white-space: nowrap; color: #fff;
-  background: var(--seg); box-shadow: inset 0 0 0 2px var(--edge); }
-.band .bp .k { color: var(--grey); }
-.band .bp .v { font-weight: 700; color: #fff; }
-.band .bp svg { color: var(--grey); }
-.band .bp .ini { width: 34px; height: 34px; border-radius: 50%; background: var(--avatar); display: inline-flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; color: #fff; margin-left: -2px; }
-.band .bp.chosen { background: var(--chosen-fill); box-shadow: inset 0 0 0 2px var(--chosen-edge); }
-.band .bp.chosen .k, .band .bp.chosen svg { color: var(--chosen-name); }
-.band .bp.chosen .v { color: var(--tungsten); }
-.band .bp.clear { font-size: 25px; padding: 0 24px; background: transparent; }
-.band .bp.sort { height: 52px; padding: 0 26px; font-size: 26px; box-shadow: none; margin-left: 16px; }
-.band .bp.focus { background: #fff; box-shadow: none; color: #000; }
-.band .bp.focus .k, .band .bp.focus svg { color: var(--focus-value); }
-.band .bp.focus .v { color: #000; }
-.feedempty { left: 66px; top: 160px; font-size: 29px; color: var(--grey); }
+/* All Activity (design B): the page title "Friends Activity · Rated" (the filters in red, as a Home row's list), the SHOWING tile's
+   actions (2 lines at most) and its friends in tungsten, and the quiet line beside the tile when nothing matches */
+.atitle { position: absolute; left: 66px; right: 66px; top: 34px; height: 52px; line-height: 52px; font-size: 33px; font-weight: 600; color: #fff;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.showing .v.ftv { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.showing .sub { margin-top: 4px; font-size: 26px; font-weight: 600; color: var(--tungsten); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track .feedempty { align-self: center; padding-left: 32px; font-size: 29px; color: var(--grey); white-space: nowrap; }
 
 /* ---------- The pick list (Screen.choose): frosted glass, ticks in tungsten ---------- */
 #menu { position: absolute; inset: 0; pointer-events: none; }
@@ -52,22 +41,40 @@
 .chrow.set { color: var(--tungsten); }
 .chrow svg { width: 32px; height: 32px; color: var(--tungsten); }
 .chrow.focus { background: var(--rowf); }
+.chrow span { white-space: pre; }
+.chrow em { font-style: normal; color: var(--text2); } .chrow em.set { color: var(--tungsten); }
+.chrow.dim { color: var(--text2); } .chrow.dim.focus { color: #fff; }
+.chrule { height: 2px; margin: 12px 32px; background: var(--edge); }
 .chrow .imark { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--avatar); display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; color: #fff; }
 .chfade { position: absolute; left: 0; right: 0; bottom: 24px; height: 60px; background: linear-gradient(0deg, rgba(30,26,22,.94), transparent); border-radius: 0 0 32px 32px; pointer-events: none; }
 
 /* ---------- Continue Watching: the watched-so-far bar, red on a grey track, inside the card's foot (HomeStyle.bar) ---------- */
 .cwbar { position: absolute; left: 16px; right: 16px; bottom: 12px; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,.3); }
 .cwbar i { display: block; height: 100%; background: var(--red); }
-/* Its time left (Cards.setTimeLeft): baselines 14 dp up, on the widened card's logo line. Poster: SemiBold 12, left on the bar.
-   Widened: SemiBold 14 over "Ends at" (Medium 12, TEXT_2) at the right. A dark foot only under a light poster: BASE 65%, 50% halfway, clear at 40 dp. */
-.cwleft, .cwtime { position: absolute; bottom: 22px; line-height: 1.21; color: var(--text); white-space: nowrap; text-shadow: 0 1px 6px rgba(0,0,0,.6); transition: opacity .24s ease; }
-.cwleft { left: 16px; right: 16px; font-size: 24px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.cwtime { right: 16px; text-align: right; opacity: 0; }
+/* Its time left (Cards.setTimeLeft). Poster: a tab flush in the top-end corner (24 dp tall, padding 10/8, radius 8 on the bottom-start
+   corner, BASE 78% with a 1 dp glass edge on its inner sides, SemiBold 12), no foot. Widened: SemiBold 14 over "Ends at" (Medium 12,
+   TEXT_2) at the bottom right, on the logo's line; the tab and the stack crossfade as the card widens. */
+.cwtab { position: absolute; right: 0; top: 0; max-width: 100%; height: 48px; line-height: 46px; padding: 0 16px 0 20px; background: rgba(14,12,10,.78);
+  border: solid var(--edge); border-width: 0 0 2px 2px; border-bottom-left-radius: 16px; font-size: 24px; font-weight: 600; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .24s ease; }
+.cwtime { position: absolute; right: 16px; bottom: 22px; line-height: 1.21; color: var(--text); white-space: nowrap; text-align: right; opacity: 0;
+  text-shadow: 0 1px 6px rgba(0,0,0,.6); transition: opacity .24s ease; }
 .cwtime b { display: block; font-size: 28px; font-weight: 600; }
 .cwtime span { display: block; font-size: 24px; font-weight: 500; color: var(--text2); }
-.cwfoot { position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: linear-gradient(0deg, rgba(14,12,10,.65), rgba(14,12,10,.5) 50%, rgba(14,12,10,0)); transition: opacity .24s ease; }
-.card.wide .cwleft, .card.wide .cwfoot { opacity: 0; }
+.card.wide .cwtab { opacity: 0; }
 .card.wide .cwtime { opacity: 1; }
+
+/* ---------- The facts line under the row: dividers in TEXT_3, then "Ends at" (Medium, tungsten 80%) and the time (SemiBold 12.5, tungsten,
+   tabular digits); the fields give way first (HomeStyle.factsClock) ---------- */
+.info .meta .fx { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.info .meta .sep { font-style: normal; font-weight: 500; color: var(--text3); }
+.info .meta .ew { flex: none; font-weight: 500; color: rgba(243,217,177,.8); font-variant-numeric: tabular-nums; }
+.info .meta .ec { flex: none; font-size: 25px; font-weight: 600; color: var(--tungsten); font-variant-numeric: tabular-nums; }
+
+/* ---------- Trailer previews: the rating and friend pills fade 2 s after the trailer shows (HomeTrailerPreview.hideRating, 300 ms), and
+   the title shade with them (with the art, on a card without a rating); all snap back when it stops ---------- */
+.card.trailer.rfade .badge, .card.trailer.rfade .fbadge { opacity: 0; transition: opacity .3s linear; }
+.card.trailer:not(:has(.badge)) .still::after, .card.trailer.rfade .still::after { opacity: 0; transition: opacity .4s linear; }
 
 /* ---------- Title page: Start Over ---------- */
 .dicon.over { font-size: 34px; font-weight: 600; }

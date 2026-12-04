@@ -1,7 +1,7 @@
 'use strict';
 /* ===== Home trailer previews (HomeTrailerPreview.kt, MainActivity.watchPreview, MediaCardView.attachPreview) =====
    Rest on a wide Home card and its trailer plays inside the card, under the backdrop; then the backdrop and logo fade
-   out over 400 ms (the rating badge stays). Like the app it starts 6 s in (previewStartMs: trailers over a minute skip
+   out over 400 ms; 2 s later the rating badge and friend pills fade over 300 ms, and come back when it stops. Like the app it starts 6 s in (previewStartMs: trailers over a minute skip
    their studio logos), plays to the end for as long as the card keeps focus, and then snaps straight back to the still
    without starting again (STATE_ENDED → stop()). Muted, from YouTube (trailers.js, picked by tools/fetch_trailers.py).
    One iframe at a time. No trailer, an embed error, nothing playing within 8 s, reduced motion, file:// or
@@ -14,6 +14,7 @@ const Trailer = (() => {
   const LOAD_MS = 400;     // TITLE_AHEAD_MS: the app starts its trailer lookup after this much rest
   const DWELL_MS = 2000;   // watchPreview: never shown before 2 s of rest
   const CHROME_MS = 4600;  // YouTube's start-of-playback title bar and pause button: still up at 3.8 s, gone by 4.5 s
+  const RATING_MS = 2000; // hideRating: the card's ratings fade this long after the trailer shows
   const FAIL_MS = 8000;    // nothing playing by then (blocked embed, slow network): stay on the still
   const START_S = 6, SHORT_S = 60; // previewStartMs: skip 6 s, unless the trailer is a minute or shorter
   const YT = 'https://www.youtube-nocookie.com';
@@ -26,7 +27,7 @@ const Trailer = (() => {
 .card.trailer .still > img { opacity: 0; transition: opacity .4s linear; }`;
   document.head.appendChild(css);
 
-  let card = null, id = null, frame = null, timer = 0, hail = 0, focusAt = 0, playAt = 0, checkedLength = false;
+  let card = null, id = null, frame = null, timer = 0, hail = 0, rated = 0, focusAt = 0, playAt = 0, checkedLength = false;
   const api = { home: () => true, onFocus, stop };
   const allowed = () => /^https?:$/.test(location.protocol) && !reduce.matches &&
     (typeof settingValue !== 'function' || settingValue('trailerPreviews') !== false);
@@ -70,6 +71,7 @@ const Trailer = (() => {
     timer = 0;
     if (!current()) return stop();
     card.classList.add('trailer');
+    const el = card; rated = setTimeout(() => el.classList.add('rfade'), RATING_MS); // the ratings and friend pills go 2 s in
   }
 
   addEventListener('message', e => {
@@ -94,9 +96,9 @@ const Trailer = (() => {
 
   // Ends this card's preview but remembers the card, so it doesn't start again until the focus moves.
   function end() {
-    clearTimeout(timer); clearInterval(hail); timer = hail = 0;
+    clearTimeout(timer); clearInterval(hail); clearTimeout(rated); timer = hail = rated = 0;
     if (frame) { frame.remove(); frame = null; }
-    if (card) card.classList.remove('trailer');
+    if (card) card.classList.remove('trailer', 'rfade');
     playAt = 0; checkedLength = false;
   }
 
