@@ -123,7 +123,6 @@ internal object HomeStyle {
 
     // Netflix's TV home, measured from the owner's photo at 1080p and halved: 152 x 248 dp posters, the focused one
     // 441 dp wide (16:9), pinned 33 dp from the left with the card before it peeking in.
-    const val LIST_CARD_W = 124
     const val CARD_W = 152
     const val CARD_H = 248
     const val WIDE_W = 441
@@ -711,13 +710,13 @@ internal object HomeStyle {
      * Returns how to show the tile's state: 2 focused (grey label, white list, red mark), 1 its row in use and 0 another
      * row (both grey, no mark). A new tile starts as 0.
      */
-    fun dressTile(screen: Screen, card: MediaCardView, label: String, list: String, compact: Boolean = false, activityTile: Boolean = false,
+    fun dressTile(screen: Screen, card: MediaCardView, label: String, list: String, library: Boolean = false, activityTile: Boolean = false,
                   sub: String? = null): (Int) -> Unit {
-        val pad = px(screen, if (compact) 4f else 12f).toInt()
+        val pad = px(screen, 12f).toInt()
         card.contentDescription = listOfNotNull(label, list, sub).joinToString(" ").trim()
         // All Activity's tile (design 1B) is a way in, not a setting: its title and a chevron, then the grey count under it.
         val caption = if (activityTile) screen.text(label, 12f, color = LABEL_GREY).apply { if (label.isEmpty()) visibility = View.GONE }
-            else screen.text(label.uppercase(), if (compact) 12f else 10.5f, bold = true, color = LABEL_GREY).apply { letterSpacing = 0.08f }
+            else screen.text(label.uppercase(), if (library) 12f else 10.5f, bold = true, color = LABEL_GREY).apply { letterSpacing = 0.08f }
         val chevron = if (!activityTile) null else screen.getDrawable(R.drawable.ic_chevron_end)?.mutate()?.apply {
             px(screen, 11f).toInt().let { setBounds(0, 0, it, it) }
             setTint(PLOT)
@@ -726,27 +725,15 @@ internal object HomeStyle {
             orientation = LinearLayout.VERTICAL
             if (!activityTile) addView(caption)
             // A new tile starts as state 0 (see the return below), so its words start in state 0's colour.
-            addView(screen.text(list, if (compact) 14f else 15f, bold = true, color = if (activityTile) PLOT else LABEL_GREY).apply {
+            addView(screen.text(list, 15f, bold = true, color = if (activityTile) PLOT else LABEL_GREY).apply {
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 if (chevron != null) {
                     setCompoundDrawablesRelative(null, null, chevron, null)
                     compoundDrawablePadding = px(screen, 5f).toInt()
                 }
-                if (compact) {
-                    val width = (card.widthPx - 2 * pad).toFloat()
-                    breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
-                    hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
-                    val words = list.split(' ')
-                    if (words.any { paint.measureText(it) > width }) textSize = 12f
-                    fun fit(line: String) = android.text.TextUtils.ellipsize(line, paint, width, ellipsize)
-                    // Keep each active filter on screen, and never wrap the tail of an oversized word onto line two.
-                    if (" · " in list && paint.measureText(list) > width) {
-                        text = "${fit(list.substringBeforeLast(" · "))}\n${fit(list.substringAfterLast(" · "))}"
-                    } else if (words.any { paint.measureText(it) > width }) text = words.joinToString(" ") { fit(it) }
-                }
             },
-                LinearLayout.LayoutParams(if (compact) -1 else -2, -2).apply { if (!activityTile) topMargin = px(screen, 2f).toInt() })
+                LinearLayout.LayoutParams(-2, -2).apply { if (!activityTile) topMargin = px(screen, 2f).toInt() })
             // All Activity's tile (design B): the friends picked, in tungsten, under the actions.
             if (sub != null) addView(screen.text(sub, 13f, bold = true, color = Screen.TUNGSTEN).apply {
                 setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END

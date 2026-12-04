@@ -760,8 +760,7 @@ class MainActivity : Screen() {
             }
 
             // Rows snap into place (below) instead of scrolling just far enough, which left them cut off.
-            override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect) =
-                if (page == Page.LIBRARY) super.computeScrollDeltaToGetChildRectOnScreen(rect) else 0
+            override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect) = 0
 
             override fun requestChildRectangleOnScreen(child: View, rectangle: Rect, immediate: Boolean): Boolean =
                 if (page.isGrid) false else super.requestChildRectangleOnScreen(child, rectangle, immediate)
@@ -2561,18 +2560,14 @@ class MainActivity : Screen() {
         val gridTop = GRID_TOP + 40
         if (grid) listPosterWidth = libraryPosterWidth()
         scroller.layoutParams = (scroller.layoutParams as FrameLayout.LayoutParams).apply {
-            topMargin = when {
-                grid -> dp(gridTop)
-                p == Page.LIBRARY -> dp(55)
-                else -> browseRowTop
-            }
+            topMargin = if (grid) dp(gridTop) else browseRowTop
             height = resources.displayMetrics.heightPixels - topMargin
         }
         sizeRows(p)
         val endPad = when {
             grid -> 0
             // Leave room for the final poster row to align under the library header.
-            p == Page.LIBRARY -> (scroller.layoutParams.height - dp(22 + 4 + 186 + 7 + 40 + 4)).coerceAtLeast(0)
+            p == Page.LIBRARY -> (scroller.layoutParams.height - rowHeadH - dp(10 + 40 + HomeStyle.INFO_GAP)).coerceAtLeast(0)
             else -> browseEndPad
         }
         content.setPadding(0, 0, 0, endPad)
@@ -3732,7 +3727,7 @@ class MainActivity : Screen() {
                 Item(list?.name.orEmpty(), "", list?.name ?: getString(R.string.new_watchlist), null, null, null,
                     "", emptyList(), null, 0f, false, collectionCard = true, watchlist = list)
             }
-            appendRow(getString(R.string.watchlists), cards, plural(R.plurals.watchlist_count, shownWatchlists.size), wide = true)
+            appendRow(getString(R.string.watchlists), cards, plural(R.plurals.watchlist_count, shownWatchlists.size))
             for (type in listOf("movie", "series")) {
                 val titles = savedTitles(type)
                 if (titles.isEmpty()) continue
@@ -3748,7 +3743,7 @@ class MainActivity : Screen() {
             appendRow(opened.name, items, plural(R.plurals.saved_titles, items.size))
         } else {
             clearLibraryHero()
-            column.setPadding(dp(PAD), 0, dp(PAD), 0)
+            column.setPadding(dp(HomeStyle.INSET), 0, dp(HomeStyle.INSET), 0)
             column.addView(text(opened.name, HomeStyle.ROW_TITLE, bold = true))
             column.addView(text(R.string.watchlist_empty, BODY, color = TEXT_2))
         }
@@ -4271,18 +4266,8 @@ class MainActivity : Screen() {
                             private val tileLabel: String? = null, private val tileSub: String? = null) {
         private val collections = first.firstOrNull()?.collectionCard == true
         private val compact = page == Page.LIBRARY
-        private val cardWidth = when {
-            collections -> dp(170)
-            compact -> dp(HomeStyle.LIST_CARD_W)
-            grid -> listPosterWidth
-            else -> dp(if (wide) WIDE_W else CARD_W)
-        }
-        private val cardHeight = when {
-            collections -> dp(116)
-            compact -> dp(186)
-            grid -> listPosterWidth * 3 / 2
-            else -> dp(if (wide) WIDE_H else CARD_H)
-        }
+        private val cardWidth = if (grid) listPosterWidth else dp(if (wide) WIDE_W else CARD_W)
+        private val cardHeight = if (grid) listPosterWidth * 3 / 2 else dp(if (wide) WIDE_H else CARD_H)
         val homeRow = !wide && !grid && !compact // browse posters widen when focused
         private val polishedRail = page.polishedRail
         private val gap = if (grid) LIST_GAP else HomeStyle.CARD_GAP
@@ -4296,16 +4281,16 @@ class MainActivity : Screen() {
 
         private val inset = when {
             grid -> (artW - cardWidth * LIST_COLUMNS - dp(gap) * (LIST_COLUMNS - 1)) / 2
-            homeRow -> dp(HomeStyle.INSET)
+            homeRow || compact -> dp(HomeStyle.INSET)
             else -> dp(PAD)
         }
         val rail = HorizontalCardRail(
             screen = this@MainActivity,
             cardGapPx = dp(gap),
             paddingStartPx = inset,
-            paddingTopPx = dp(when { compact -> 4; grid -> LIST_TOP_ROOM; else -> ROW_TOP_ROOM }),
+            paddingTopPx = dp(if (grid) LIST_TOP_ROOM else ROW_TOP_ROOM),
             paddingEndPx = inset,
-            paddingBottomPx = when { compact -> dp(if (collections) 8 else 7); grid -> dp(GRID_ROW_BOTTOM); else -> rowBottom },
+            paddingBottomPx = when { compact -> dp(if (collections) 24 else 10); grid -> dp(GRID_ROW_BOTTOM); else -> rowBottom },
             wideMotion = wide,
             rightFadePx = if (polishedRail) dp(30) else 0,
             cullLeft = !homeRow, // the card before the focused one peeks in at the left edge
@@ -4355,7 +4340,6 @@ class MainActivity : Screen() {
         private val quiet = if (feed) 1f else QUIET
         private val heading = text(shownTitle, HomeStyle.ROW_TITLE, bold = !compact, color = HomeStyle.WHITE).onArt().apply {
             quietTitle?.let { text = it }
-            if (compact) layoutParams = LinearLayout.LayoutParams(-1, dp(22))
             setPadding(inset, 0, dp(PAD), 0)
             setSingleLine()
             ellipsize = TextUtils.TruncateAt.END
@@ -4365,10 +4349,10 @@ class MainActivity : Screen() {
         }
         val listFacts: ListFacts? = if (compact && !collections) ListFacts().apply { visibility = View.INVISIBLE } else null
         val view: View = column(Gravity.START, heading, scroller).apply {
-            if (wide && !collections) setPadding(0, dp(CARD_H - WIDE_H), 0, 0)
+            if (wide) setPadding(0, dp(CARD_H - WIDE_H), 0, 0)
             listFacts?.let { addView(it, LinearLayout.LayoutParams(cardWidth, dp(40)).apply {
                 marginStart = inset
-                bottomMargin = dp(4)
+                bottomMargin = dp(HomeStyle.INFO_GAP)
             }) }
         }
 
@@ -4418,7 +4402,7 @@ class MainActivity : Screen() {
                 moreLook = HomeStyle.dressTile(this@MainActivity, this, "", getString(R.string.menu_more), activityTile = true)
             }
             if (!more && !collections && HomeStyle.isTile(item.id)) tileLook = HomeStyle.dressTile(this@MainActivity, this,
-                if (item.feedCatalog != null) item.about else getString(R.string.showing), tileLabel ?: list.orEmpty(), compact, activityTile = item.feedCatalog != null,
+                if (item.feedCatalog != null) item.about else getString(R.string.showing), tileLabel ?: list.orEmpty(), library = compact, activityTile = item.feedCatalog != null,
                 sub = tileSub)
             dim(grid || !active, animate = false)
             payload = item
@@ -4886,15 +4870,9 @@ class MainActivity : Screen() {
     private fun snapTo(focused: View) {
         val rowView = rows.firstOrNull { isInside(focused, it.view) }?.view ?: return
         if (page == Page.LETTERBOXD) returnedToNotices = false
-        browseAnchor = rowView.takeIf { page.isBrowse && page != Page.LIBRARY }
+        browseAnchor = rowView.takeIf { page.isBrowse }
         if (browseAnchor != null) return slideRows(browseRowTarget(rowView))
         val top = offsetIn(rowView)
-        if (page == Page.LIBRARY) {
-            val bottom = top + rowView.height
-            val y = scroller.scrollY
-            if (top < y || bottom > y + scroller.height) scroller.scrollTo(0, browseRowTarget(rowView))
-            return
-        }
         val viewportHeight = scroller.height - if (page.isGrid) dp(SAFE_BOTTOM) else 0
         val target = if (page.isGrid) gridScrollTarget(scroller.scrollY, viewportHeight, top, rowView.height) else top.coerceAtLeast(0)
         if (page.isGrid) scroller.smoothScrollTo(0, target) else slideRows(target)
