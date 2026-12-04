@@ -376,8 +376,9 @@ function renderMenu() {
     return `<div class="mrow lk${m.col === 'look' && m.i === i ? ' focus' : ''}" data-go="pm:look:${i}"><span class="mn">${label}</span><span class="lv">${dot}${v}${chevEnd(28)}</span></div>`; }).join('')}</div>`;
   el.innerHTML = `<div class="mdim"></div><div class="a mpanel">${col('audio', 'Audio')}${col('subs', 'Subtitles')}${look}</div>`;
   const panel = el.querySelector('.mpanel');
-  if (m.left == null || (!p.exp.audio && !p.exp.subs)) m.left = (1920 - panel.offsetWidth) / 2;
-  panel.style.left = m.left + 'px';
+  const spare = Math.max(0, 1920 - panel.offsetWidth);
+  if (m.left == null || (!p.exp.audio && !p.exp.subs)) m.left = spare / 2;
+  panel.style.left = (spare < 192 ? spare / 2 : Math.min(m.left, spare - 96)) + 'px';
   el.classList.add('on');
   renderSample();
 }

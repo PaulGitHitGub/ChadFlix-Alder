@@ -357,24 +357,32 @@ function ordered(items, o) {
   const a = items.slice();
   if (o === 1) a.sort((p, q) => q.y - p.y);
   else if (o === 2) a.sort((p, q) => big(q) - big(p) || q.pop - p.pop);
-  else if (o === 3) a.push(...a.splice(0, 3));
+  else if (o === 3) a.sort((p, q) => q.pop * rating(q) - p.pop * rating(p));
   else if (o === 4) a.sort((p, q) => rating(q) - rating(p));
   return a;
 }
-/* Fresh rows every day (HomeStyle.rowPage): each local day a genre row turns to another page of its list (Trending 1-2;
-   Blockbusters, Most Watched and Top Rated 1-3; New Releases stays on 1), its place offsetting it from its neighbours. Here a
-   page starts the row that far into its titles, and a row never starts on a title the row above starts with.
-   #date=2026-12-03 in the address simulates a day. */
+/* #date=2026-12-03 simulates a local day. The fixed historical catalogue has years only;
+   its New rows use the newest-20 fallback when recent titles are scarce. */
 function localDay() {
   const m = location.hash.match(/date=(\d{4}-\d\d-\d\d)/), d = m ? new Date(m[1] + 'T12:00') : new Date();
   return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 864e5);
 }
-function turned(items, o, place, day, prev) {
-  const pages = o === 1 ? 1 : o === 0 ? 2 : 3, a = items.slice();
-  if (pages === 1) return a;
-  a.push(...a.splice(0, Math.ceil(a.length / pages) * ((day + place) % pages)));
-  for (let n = 0; prev && n < a.length && prev.slice(0, 3).includes(a[0]); n++) a.push(a.shift());
-  return a;
+function turned(items, place, day) {
+  const pool = items.slice(0, 100);
+  if (pool.length <= 20) return pool;
+  const phase = day + place, pages = Math.ceil(pool.length / 20);
+  const first = phase * (pages >= 4 ? 2 : 1) % pages, next = (first + 1) % pages;
+  const candidates = pool.filter((_, i) => [first, next].includes(Math.floor(i / 20)));
+  const order = candidates.map((_, i) => i);
+  let seed = place + (order.length > 24 ? Math.floor(phase / 5) : 0);
+  for (let i = order.length - 1; i > 0; i--) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const j = Math.floor(seed / 4294967296 * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const start = phase * 20 % order.length;
+  const chosen = new Set(order.concat(order).slice(start, start + 20));
+  return candidates.filter((_, i) => chosen.has(i));
 }
 function tabRows(tab) {
   if (H.feed) return feedRows();
@@ -382,10 +390,13 @@ function tabRows(tab) {
     const src = tab === 'movies' ? FILMS : SHOWS;
     const gs = homeGenres(tab); // Settings → Customize Home's On column, in its order
     const cw = cwRow(tab); // Continue Watching: always first (player.js)
-    const day = localDay(); let prev = null;
+    const day = localDay();
     return [...(cw ? [cw] : []), ...gs.map((g, place) => {
-      const key = tab + ':' + g, o = H.showing[key] || 0, items = turned(ordered(src.filter(f => f.g.includes(g)), o), o, place, day, prev);
-      if (items.length) prev = items;
+      const key = tab + ':' + g, o = H.showing[key] || 0;
+      const ranked = ordered(src.filter(f => f.g.includes(g)), o);
+      const year = new Date(day * 864e5).getUTCFullYear();
+      const recent = o === 1 ? ranked.filter(f => f.y === year) : ranked;
+      const items = o === 1 && recent.length < 20 ? ranked.slice(0, 20) : turned(recent, place, day);
       return { kind: 'media', key, genre: g, showing: o, items, more: true }; // a genre row ends in its More tile
     }).filter(r => r.items.length)];
   }

@@ -129,9 +129,9 @@
 .pmenu.on { opacity: 1; pointer-events: auto; }
 .pmenu .mdim { position: absolute; inset: 0; background: rgba(0,0,0,.6); }
 /* Compact language columns expand for More. */
-.mpanel { left: 0; bottom: 286px; height: 400px; display: flex; align-items: flex-start; }
+.mpanel { left: 0; bottom: 286px; display: flex; align-items: flex-start; }
 .mcol { position: relative; flex: none; }
-.mcol + .mcol { margin-left: 36px; }
+.mcol + .mcol { margin-left: 84px; }
 .mh { position: relative; height: 60px; margin-right: 12px; padding: 0 24px; line-height: 34px; font-size: 25px; font-weight: 700; color: var(--text2); white-space: nowrap; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
 .mh::after { content: ''; position: absolute; left: 0; right: 0; top: 44px; height: 2px; background: var(--edge); }
 .mcol.look .mh { margin-right: 0; }
