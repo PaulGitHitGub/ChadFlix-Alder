@@ -571,10 +571,11 @@ internal class MediaCardView(
         face.removeAllViews()
         face.setBackgroundColor(if (collage == null) Screen.CARD_PLACEHOLDER else HomeStyle.PLACEHOLDER)
         val pictures = LinearLayout(screen)
-        val footerHeight = screen.dp(32)
-        face.addView(pictures, LayoutParams(-1, -1).apply { bottomMargin = footerHeight })
+        val footerHeight = screen.dp(if (collage == null) 34 else 32)
+        val fan = if (collage == null) FrameLayout(screen) else null
+        face.addView(fan ?: pictures, LayoutParams(-1, -1).apply { bottomMargin = footerHeight })
         val urls = collage?.mapNotNull { film -> (film.letterboxdPoster?.picture ?: film.poster)?.let { it to film.letterboxdPoster?.wrapper } }
-            ?: list?.items.orEmpty().asSequence().mapNotNull { it.background ?: it.poster }.take(2).map { it to null }.toList()
+            ?: list?.items.orEmpty().take(3).mapNotNull { it.poster?.let { url -> url to null } }
         val seam = if (collage != null) screen.dp(1) else 0
         val loading = collage != null && count.isEmpty() && placeholder == null
         val cells = if (loading) 4 else urls.size
@@ -592,8 +593,26 @@ internal class MediaCardView(
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 if (collage != null) setBackgroundColor(HomeStyle.PLACEHOLDER)
             }
-            strip.addView(view, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = if (i % 2 == 0) 0 else seam })
+            if (fan == null) {
+                strip.addView(view, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = if (i % 2 == 0) 0 else seam })
+            } else {
+                val side = when (i) { 1 -> -1; 2 -> 1; else -> 0 }
+                if (side != 0) {
+                    view.rotation = side * 8f
+                    view.translationX = (side * screen.dp(29)).toFloat()
+                    view.setColorFilter(android.graphics.Color.argb(71, 0, 0, 0), android.graphics.PorterDuff.Mode.SRC_ATOP)
+                }
+                fan.addView(view, 0, LayoutParams(screen.dp(if (side == 0) 50 else 44),
+                    screen.dp(if (side == 0) 75 else 66), Gravity.CENTER))
+            }
             urls.getOrNull(i)?.let { (url, fallback) -> images.add(Picture(url, view, fallback)) }
+        }
+        if (fan != null && list != null && images.isEmpty()) {
+            fan.addView(View(screen).apply {
+                background = screen.rounded(Screen.CARD_PLACEHOLDER, Screen.CARD_RADIUS).apply {
+                    setStroke(screen.dp(1), Screen.TEXT_3, screen.dp(4).toFloat(), screen.dp(3).toFloat())
+                }
+            }, LayoutParams(screen.dp(50), screen.dp(75), Gravity.CENTER))
         }
         watchlistPictures = images
         if (!placeholder.isNullOrEmpty()) pictures.addView(screen.text(placeholder, 12f, bold = true, color = HomeStyle.LABEL_GREY)
@@ -607,7 +626,8 @@ internal class MediaCardView(
             val footer = LinearLayout(screen).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(screen.dp(8), 0, screen.dp(8), 0)
-                addView(screen.text(titleName, if (collage == null) Screen.BODY else 12f, bold = true, color = if (collage == null) Screen.TEXT else HomeStyle.WHITE).apply {
+                if (fan != null) setBackgroundColor(HomeStyle.PLACEHOLDER)
+                addView(screen.text(titleName, if (fan != null) 12.5f else 12f, bold = true, color = if (fan != null) Screen.TEXT else HomeStyle.WHITE).apply {
                     if (collage != null && paint.measureText(titleName) > widthPx - screen.dp(16)) textSize = 10f
                     setSingleLine(); ellipsize = TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -665,7 +685,13 @@ internal class MediaCardView(
     fun load() {
         bindTileIfNeeded()
         watchlistPictures?.let { pictures ->
-            if (!wanted) pictures.forEach { Images.load(it.url, it.view, if (pictures.size == 1) widthPx else widthPx / 2, orElse = it.fallback) }
+            if (!wanted) pictures.forEach {
+                if (it.view.layoutParams.width > 0) {
+                    val cached = Images.cachedBitmap(it.url, screen.dp(HomeStyle.CARD_W))
+                    if (cached != null) it.view.setImageBitmap(cached)
+                    else Images.load(it.url, it.view, screen.dp(124))
+                } else Images.load(it.url, it.view, if (pictures.size == 1) widthPx else widthPx / 2, orElse = it.fallback)
+            }
             wanted = true
             return
         }
