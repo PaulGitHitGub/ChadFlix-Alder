@@ -42,7 +42,7 @@ function stampEnds(card) { // the widened card's "Ends at", from the clock as it
   const f = H.rows[H.row].items[colOf(H.row)], s = card.querySelector('.cwtime span');
   if (f && s) s.textContent = `Ends at ${endsAt((durOf(f) - resumeOf(f)) / 60000)}`;
 }
-function timeLeft(ms) { const m = Math.round(ms / 60000); return m < 1 ? 'Under 1 min left' : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m left` : `${m} min left`; }
+function timeLeft(ms) { const m = Math.floor(ms / 60000); return m < 1 ? 'Under 1 min left' : `${runtimeLabel(m)} left`; }
 /* "S2 E5" for a show; "Drama  •  2014  •  2h 22m  •  R" for a film (MainActivity.renderFilmFacts): the card says the time left */
 function cwInfo(info, f) {
   const ep = epOf(f);
@@ -50,22 +50,22 @@ function cwInfo(info, f) {
   info.querySelector('.plot').textContent = f.plot;
 }
 const cwOpen = f => f.show ? openDetails(f) : playTitle(f, false); // OK: a movie resumes at once, a show opens its title page
-/* Hold OK (or right-click) on a title (MainActivity.rowMenu): Continue Watching's Info (movies) and Remove first; then Add To A
-   Watchlist and Add To (or Remove From) Liked Movies/Shows; a Home row's Hide Row "…" last (not Continue Watching or Letterboxd). */
+/* Hold OK (or right-click) on a title (MainActivity.rowMenu): Continue Watching's Info (movies) and Remove first; then Add to a
+   Watchlist and Add to (or Remove from) Liked Movies/Shows; a Home row's Hide Row last (not Continue Watching or Letterboxd). */
 function cardMenu(r, f) {
   const kind = f.show ? 'Shows' : 'Movies', liked = LIKED.includes(f.id), acts = [];
   if (r.cw) {
     if (!f.show) acts.push(['Info', () => openDetails(f)]);
-    acts.push(['Remove From Continue Watching', () => { delete RESUME[f.id]; delete NEXT_EP[f.id]; CW_ORDER.splice(CW_ORDER.indexOf(f.id), 1); buildHome(); }]);
+    acts.push(['Remove from Continue Watching', () => { delete RESUME[f.id]; delete NEXT_EP[f.id]; CW_ORDER.splice(CW_ORDER.indexOf(f.id), 1); buildHome(); }]);
   }
-  acts.push(['Add To A Watchlist', () => toast('Watchlists aren’t in this demo.')]);
-  acts.push([`${liked ? 'Remove From' : 'Add To'} Liked ${kind}`, () => {
+  if (H.tab === 'mylists' && !H.feed) acts.push(['Mark as Watched', () => toast('Watch history isn’t in this demo.')]);
+  acts.push(['Add to a Watchlist', () => toast('Watchlists aren’t in this demo.')]);
+  acts.push([`${liked ? 'Remove from' : 'Add to'} Liked ${kind}`, () => {
     if (liked) LIKED.splice(LIKED.indexOf(f.id), 1); else LIKED.unshift(f.id); // Liked rows show the newest first
-    toast(`${liked ? 'Removed From' : 'Added To'} Liked ${kind}`);
+    toast(`${liked ? 'Removed from' : 'Added to'} Liked ${kind}`);
     if (H.tab === 'mylists') buildHome();
   }]);
-  const name = r.genre || r.title;
-  if (!r.cw && name && !H.feed && H.tab !== 'letterboxd') acts.push([`Hide Row "${name}"`, () => hideRow(r)]);
+  if (!r.cw && (r.genre || r.title) && !H.feed && H.tab !== 'letterboxd') acts.push(['Hide Row', () => hideRow(r)]);
   choose({ title: f.t, items: acts.map(a => a[0]), pick: i => acts[i][1]() });
 }
 
@@ -342,7 +342,7 @@ function subItems() {
   return [{ id: 'off', name: 'Off', def: true }, { id: 's1', name: 'English', def: true }, { id: 's2', name: 'English', role: 'Forced', def: true },
     { id: 's3', name: 'Spanish' }, { id: 's4', name: 'French' }, { id: 's5', name: 'German' }, { id: 's6', name: 'Portuguese' }, { id: 's7', name: 'Japanese' }];
 }
-const MENU_ROWS = 5, MENU_W = { audio: 536, subs: 428 }; // PlayerMenu: 5 rows, then they scroll; fixed widths (2 px a dp), so More moves nothing
+const MENU_ROWS = 5;
 function colRows(col) { // the defaults and More, or every track once More is open; a track in use always shows
   const items = col === 'audio' ? audioItems() : subItems(), chosen = col === 'audio' ? PL.audio : PL.sub;
   if (PL.exp[col]) return items;
@@ -367,7 +367,7 @@ function renderMenu() {
   const m = p.menu, col = (name, title) => {
     const rows = colRows(name), chosen = name === 'audio' ? p.audio : p.sub;
     const off = m.off[name] || 0;
-    return `<div class="mcol" style="width:${MENU_W[name] + 12}px"><div class="mh">${title}</div><div class="mlist" style="height:${Math.min(rows.length, MENU_ROWS) * 68}px"><div class="min" style="transform:translateY(${-off * 68}px)">${rows.map((r, i) =>
+    return `<div class="mcol" style="min-width:172px;max-width:${name === 'audio' ? 548 : 440}px;${p.exp[name] ? 'width:100vw' : 'width:max-content'}"><div class="mh">${title}</div><div class="mlist" style="height:${Math.min(rows.length, MENU_ROWS) * 68}px"><div class="min" style="transform:translateY(${-off * 68}px)">${rows.map((r, i) =>
       `<div class="mrow${m.col === name && m.i === i ? ' focus' : ''}" data-go="pm:${name}:${i}"><span class="mc">${r.id === chosen ? ico('check', 36) : ''}</span><span class="mn">${esc(r.name)}</span>${r.role || (p.exp[name] && r.fmt) ? `<span class="md">${esc([r.role, p.exp[name] ? r.fmt : ''].filter(Boolean).join('  ·  '))}</span>` : ''}</div>`).join('')}</div></div>${rows.length > MENU_ROWS ? `<i class="rail" style="height:${68 * MENU_ROWS * MENU_ROWS / rows.length}px;transform:translateY(${68 * off * MENU_ROWS / rows.length}px)"></i>` : ''}</div>`;
   };
   const look = `<div class="mcol look"><div class="mh">Appearance</div>${lookRows().map(([label, k], i) => {
@@ -375,6 +375,9 @@ function renderMenu() {
     const dot = k === 'color' ? `<i class="dot" style="background:${LOOK.ink[LOOK.colorV[lookIndex(k)]]}"></i>` : '';
     return `<div class="mrow lk${m.col === 'look' && m.i === i ? ' focus' : ''}" data-go="pm:look:${i}"><span class="mn">${label}</span><span class="lv">${dot}${v}${chevEnd(28)}</span></div>`; }).join('')}</div>`;
   el.innerHTML = `<div class="mdim"></div><div class="a mpanel">${col('audio', 'Audio')}${col('subs', 'Subtitles')}${look}</div>`;
+  const panel = el.querySelector('.mpanel');
+  if (m.left == null || (!p.exp.audio && !p.exp.subs)) m.left = (1920 - panel.offsetWidth) / 2;
+  panel.style.left = m.left + 'px';
   el.classList.add('on');
   renderSample();
 }
@@ -399,7 +402,12 @@ function openMenu() {
   renderControls();
 }
 const checkedIndex = name => Math.max(0, colRows(name).findIndex(r => r.id === (name === 'audio' ? PL.audio : PL.sub)));
-function focusCol(name, i) { const m = PL.menu; m.col = name; m.i = i == null ? checkedIndex(name) : i; if (name !== 'look') menuScroll(name); }
+function focusCol(name, i) {
+  const m = PL.menu;
+  if (name !== m.col && PL.exp[m.col]) foldMore();
+  m.col = name; m.i = i == null ? checkedIndex(name) : i;
+  if (name !== 'look') menuScroll(name);
+}
 /* OK or Up on the button: the menu opens if it's shut, and the remote goes in, to the subtitle in use */
 function enterMenu() { openMenu(); focusCol('subs'); renderControls(); }
 function closeMenu(focusButton) {
@@ -411,8 +419,14 @@ function closeMenu(focusButton) {
 function backInMenu() {
   const m = PL.menu;
   if (m.col === 'look') { focusCol('subs'); return renderControls(); } // Back from Appearance: on to the subtitle in use
-  if (m.col && PL.exp[m.col]) { PL.exp[m.col] = false; m.off[m.col] = 0; focusCol(m.col); return renderControls(); } // More folds first
+  if (m.col && PL.exp[m.col]) { foldMore(); focusCol(m.col); return renderControls(); } // More folds first
   closeMenu(true);
+}
+function foldMore() {
+  for (const name of ['audio', 'subs']) if (PL.exp[name]) {
+    PL.exp[name] = false;
+    PL.menu.off[name] = 0;
+  }
 }
 function menuKey(k) {
   const p = PL, m = p.menu;
@@ -425,17 +439,17 @@ function menuKey(k) {
   }
   const rows = colRows(m.col);
   if (k === 'Up') { if (m.i > 0) m.i--; }
-  else if (k === 'Down') { if (m.i < rows.length - 1) m.i++; else m.col = null; } // off the last row: back to the button, the menu stays
-  else if (k === 'Right') { if (m.col === 'audio') focusCol('subs'); else { p.exp.subs = false; focusCol('look', 0); } }
+  else if (k === 'Down') { if (m.i < rows.length - 1) m.i++; else { foldMore(); m.col = null; } } // off the last row: back to the button
+  else if (k === 'Right') { if (m.col === 'audio') focusCol('subs'); else focusCol('look', 0); }
   else if (k === 'Left') { if (m.col === 'subs') focusCol('audio'); }
   else if (k === 'OK') {
     const r = rows[m.i];
     if (r.id === 'more') { // More: every track of this column, from the first that was hidden
-      const before = rows.length - 1; p.exp[m.col] = true;
+      const before = rows.length - 1; foldMore(); p.exp[m.col] = true;
       m.i = before; menuScroll(m.col); return renderControls();
     }
     if (m.col === 'audio') p.audio = r.id; else p.sub = r.id;
-    toast(m.col === 'audio' ? `Audio: ${r.name}${r.role ? ' ' + r.role : ''}. Nothing plays in this demo.` : r.id === 'off' ? 'Subtitles off.' : `Subtitles: ${r.name}${r.role ? ' (' + r.role + ')' : ''}.`);
+    toast(m.col === 'audio' ? `Audio: ${r.name}${r.role ? ' ' + r.role : ''}. Nothing plays in this demo.` : r.id === 'off' ? 'Subtitles Off.' : `Subtitles: ${r.name}${r.role ? ' (' + r.role + ')' : ''}.`);
   }
   if (m.col && m.col !== 'look') menuScroll(m.col);
   renderControls();
@@ -544,7 +558,8 @@ function playerClick(g, a, b) {
   if (g === 'pl' && a === 'btn') { if (!p.shown) showControls(null); p.focus = 'btn'; p.menu = p.btns[+b] === 'audio' ? p.menu : null; p.bi = +b; landed(); renderControls(); return press('OK'); }
   if (g === 'pm') {
     if (!p.menu) return;
-    if (a === 'look') { focusCol('look', +b); stepLook(lookRows()[+b][1]); return renderControls(); }
-    p.menu.col = a; p.menu.i = +b; return menuKey('OK');
+    focusCol(a, +b);
+    if (a === 'look') { stepLook(lookRows()[+b][1]); return renderControls(); }
+    return menuKey('OK');
   }
 }

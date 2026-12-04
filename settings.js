@@ -84,12 +84,12 @@ function groupRows(g) {
     case 6: return [S.videoPlayer, S.release, S.addonText, S.hdrPref, S.matchFrameRate, S.decodeAudio, S.showFps,
       act('MDBList Key', () => SV.mdb ? 'Set' : 'Not Set', 'Your free API key from mdblist.com/preferences. ChadFlix uses it only to get Letterboxd ratings.', () => toast('On the TV, the key is typed on your phone (a QR code). Not in this demo.')),
       act('Reload Add-ons from Stremio', () => SV.reload || '', 'Fetch this profile’s add-ons after installing some elsewhere.', () => { SV.reload = 'Reloading…'; renderSettings(); setTimeout(() => { SV.reload = `${ADDONS.length} Installed`; if (SET) renderSettings(); }, 900); }),
-      act('Clear Local Storage', () => '', 'Removes profiles, settings and saved data from this TV. Stremio accounts stay as they are.', () => choose({ title: 'Clear local storage?', message: 'This removes saved profiles, settings and cached data from this TV. It does not cancel your Stremio account.',
+      act('Clear Local Storage', () => '', 'Removes profiles, settings and saved data from this TV. Stremio accounts stay as they are.', () => choose({ title: 'Clear Local Storage?', message: 'This removes saved profiles, settings and cached data from this TV. It does not cancel your Stremio account.',
         items: ['Cancel', 'Clear'], pick: i => { if (i === 1) toast('Nothing is stored in this demo.'); } }))];
     case 7: return [{ kind: 'brand' },
       act('ChadFlix', () => `Version ${VERSION}`, 'ChadFlix is a TV interface for your Stremio account.', () => choose({ title: 'ChadFlix', message: 'A TV interface for your Stremio account. This product uses the TMDB API but is not endorsed or certified by TMDB.', items: ['OK'], pick: () => {} })),
       act('Based on Alder by aradhyas8', () => '', 'ChadFlix is a fork of Alder by aradhyas8 (github.com/aradhyas8/Alder), licensed under GPL-3.0.', () => {}),
-      act('What’s New', () => `Version ${VERSION}`, 'The changes in the version on this TV.', () => choose({ title: 'What’s New', header: true, message: 'Filters Opens In The Middle Of Search. Filters is now a pop-up over Search with Genre, Year, Directors & Cast, Studio or Network, Language, Movies or Shows and Clear All Filters.', items: ['OK'], w: 900, pick: () => {} })),
+      act('What’s New', () => `Version ${VERSION}`, 'The changes in the version on this TV.', () => choose({ title: 'What’s New', message: 'Filters Opens in the Middle of Search. Filters is now a pop-up over Search with Genre, Year, Directors & Cast, Studio or Network, Language, Movies or Shows and Clear All Filters.', items: ['OK'], w: 900, pick: () => {} })),
       act('Updates', () => updatesState, 'New versions come from ChadFlix’s releases on GitHub.', () => { updatesState = 'Checking…'; renderSettings(); checkUpdates(); })];
   }
   return [];
@@ -99,14 +99,14 @@ function generalRows() {
   const S = SETTINGS;
   return [S.startTab, act('Tabs', () => `${TABS.filter(t => t[1]).length} of ${TABS.length} Shown`, 'Choose which tabs the top bar shows, and in what order. Home always comes first.', tabsMenu, { perProfile: true }),
     S.featuredHome, S.ratings, S.episodeBadges, S.blurThumbnails,
-    act('Hidden Rows', () => String(HIDDEN.rows), 'Put back a catalog row you hid.', () => choose({ title: 'No hidden rows', message: 'Catalog rows you hide appear here.', items: ['OK'], pick: () => {} })),
-    act('Hidden from Continue Watching', () => String(HIDDEN.titles), 'Put back a title you removed from Continue Watching.', () => choose({ title: 'Nothing is hidden', message: 'Titles you remove from Continue Watching show here.', items: ['OK'], pick: () => {} }))];
+    act('Hidden Rows', () => String(HIDDEN.rows), 'Put back a catalog row you hid.', () => choose({ title: 'No Hidden Rows', message: 'Catalog rows you hide appear here.', items: ['OK'], pick: () => {} })),
+    act('Hidden from Continue Watching', () => String(HIDDEN.titles), 'Put back a title you removed from Continue Watching.', () => choose({ title: 'Nothing Is Hidden', message: 'Titles you remove from Continue Watching show here.', items: ['OK'], pick: () => {} }))];
 }
 function tabsMenu(focus = 0) {
-  choose({ title: 'Tabs', message: 'Left to right, as in the top bar. Select a tab to show, hide or move it.', items: TABS.map(([n, on]) => `${n}  ·  ${on ? ON : OFF}`), focus,
+  choose({ title: 'Tabs', maxHeight: 0.85, message: 'Left to right, as in the top bar. Select a tab to show, hide or move it.', items: TABS.map(([n, on]) => `${n}  ·  ${on ? ON : OFF}`), focus,
     pick: i => {
-      const opts = [[TABS[i][1] ? 'Hide' : 'Show', () => { TABS[i][1] = !TABS[i][1]; return i; }], ...(i > 0 ? [['Move left', () => { TABS.splice(i - 1, 0, TABS.splice(i, 1)[0]); return i - 1; }]] : []),
-        ...(i < TABS.length - 1 ? [['Move right', () => { TABS.splice(i + 1, 0, TABS.splice(i, 1)[0]); return i + 1; }]] : [])];
+      const opts = [[TABS[i][1] ? 'Hide' : 'Show', () => { TABS[i][1] = !TABS[i][1]; return i; }], ...(i > 0 ? [['Move Left', () => { TABS.splice(i - 1, 0, TABS.splice(i, 1)[0]); return i - 1; }]] : []),
+        ...(i < TABS.length - 1 ? [['Move Right', () => { TABS.splice(i + 1, 0, TABS.splice(i, 1)[0]); return i + 1; }]] : [])];
       choose({ title: TABS[i][0], items: opts.map(o => o[0]), back: () => tabsMenu(i), pick: j => { const at = opts[j][1](); renderSettings(); tabsMenu(at); } });
     }, back: renderSettings });
 }
@@ -278,7 +278,7 @@ function custClick() {
 /* ===== Switch Profile ===== */
 function renderProfiles(el) {
   const S = SET, all = [...PROFILES, { name: 'Add Profile', add: true }];
-  el.innerHTML = `<div class="pfwrap"><div class="pfh">Who’s here tonight?</div><div class="pfrow">${all.map((p, i) =>
+  el.innerHTML = `<div class="pfwrap"><div class="pfh">Who’s Here Tonight?</div><div class="pfrow">${all.map((p, i) =>
     `<div class="pf${i === S.pi ? ' focus' : ''}${p.add ? ' add' : ''}" data-go="pf:${i}"><div class="pfa" style="${p.add ? '' : `background:${p.color}`}">${p.add ? '+' : esc(initialOf(p.name))}</div><div class="pfn">${esc(p.name)}</div></div>`).join('')}</div>
     <div class="pfk"><kbd>Hold OK</kbd>Rename · PIN · Colour · Remove</div></div>`;
 }
@@ -302,8 +302,8 @@ function renderAddons(el) {
   const S = SET, rows = [...ADDONS, null];
   const a = ADDONS[S.ai];
   el.innerHTML = `<div class="a adpanel"><div class="adt">My Add-ons</div><div class="adg">The first add-on that has something answers first. <span>Changes apply to Stremio on all your devices.</span></div>
-    ${rows.map((x, i) => `<div class="adrow${i === S.ai ? ' focus' : ''}${x ? '' : ' add'}" data-go="ad:${i}"><span class="adn">${x ? i + 1 : '+'}</span><div class="adw"><b>${esc(x ? x.name : 'Add by URL')}</b><span>${esc(x ? x.role : 'Install from a manifest address')}</span></div>${x && i === S.ai ? '<span class="adk"><kbd>OK</kbd>Move</span>' : ''}</div>`).join('')}
-    <div class="adf"><kbd>OK</kbd>Move or remove</div></div>
+    ${rows.map((x, i) => `<div class="adrow${i === S.ai ? ' focus' : ''}${x ? '' : ' add'}" data-go="ad:${i}"><span class="adn">${x ? i + 1 : '+'}</span><div class="adw"><b>${esc(x ? x.name : 'Add by URL')}</b><span>${esc(x ? x.role : 'Install from a Manifest Address')}</span></div>${x && i === S.ai ? '<span class="adk"><kbd>OK</kbd>Move</span>' : ''}</div>`).join('')}
+    <div class="adf"><kbd>OK</kbd>Move or Remove</div></div>
     <div class="sclock ad">${clockNow()}</div>
     ${a ? `<div class="a adhelp"><div class="ahn">${esc(a.name.toUpperCase())}</div><div class="ahb">${esc(a.role)}. It answers ${ORDINAL[S.ai] || S.ai + 1}.</div></div>` : ''}`;
 }
@@ -314,11 +314,11 @@ function addonsKey(k) {
   else if (k === 'Back') { S.page = 'main'; }
   else if (k === 'OK') {
     if (S.ai === ADDONS.length) return toast('Adding by URL isn’t in this demo.');
-    const i = S.ai, a = ADDONS[i], opts = [...(i > 0 ? ['Move up'] : []), ...(i < ADDONS.length - 1 ? ['Move down'] : []), 'Remove'];
+    const i = S.ai, a = ADDONS[i], opts = [...(i > 0 ? ['Move Up'] : []), ...(i < ADDONS.length - 1 ? ['Move Down'] : []), 'Remove'];
     return choose({ title: a.name, items: opts, pick: j => {
       const o = opts[j];
-      if (o === 'Move up') { ADDONS.splice(i - 1, 0, ADDONS.splice(i, 1)[0]); S.ai = i - 1; }
-      else if (o === 'Move down') { ADDONS.splice(i + 1, 0, ADDONS.splice(i, 1)[0]); S.ai = i + 1; }
+      if (o === 'Move Up') { ADDONS.splice(i - 1, 0, ADDONS.splice(i, 1)[0]); S.ai = i - 1; }
+      else if (o === 'Move Down') { ADDONS.splice(i + 1, 0, ADDONS.splice(i, 1)[0]); S.ai = i + 1; }
       else return choose({ title: `Remove ${a.name}?`, message: 'This changes Stremio on all your devices.', items: ['Cancel', 'Remove'], pick: c => { if (c === 1) { ADDONS.splice(i, 1); S.ai = Math.min(i, ADDONS.length); } renderSettings(); } });
       renderSettings();
     } });

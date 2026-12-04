@@ -39,17 +39,17 @@ const animationsOn = () => !document.documentElement.classList.contains('instant
 let CH = null;
 function choose(o) {
   const ticked = i => o.ticks ? o.ticks(i) : i === o.checked;
-  CH = Object.assign({ i: o.focus != null ? o.focus : Math.max(0, o.checked == null ? 0 : o.checked), off: 0, ticked }, o);
+  CH = Object.assign({ header: o.x == null && !o.message, i: o.focus != null ? o.focus : Math.max(0, o.checked == null ? 0 : o.checked), off: 0, ticked }, o);
   renderChoose();
 }
 function closeChoose() { CH = null; renderChoose(); }
-const CH_ROW = 72, CH_MAX = Math.floor(1080 * 0.72); // 10 dp + 14.5 sp + 10 dp rows; a long list stops at 72% of the screen and scrolls
+const CH_ROW = 64;
 function renderChoose() {
   const m = $('#menu');
   if (!CH) { m.innerHTML = ''; return; }
-  const o = CH, w = o.w || (o.items.length > 8 ? 600 : 680);
-  const head = 28 + (o.header ? 76 : 58) + (o.message ? 40 * Math.ceil(o.message.length / 46) : 0);
-  const room = Math.max(CH_ROW * 3, CH_MAX - head - 28), shown = Math.min(o.items.length, Math.floor(room / CH_ROW));
+  const o = CH, w = o.w || (o.items.length > 8 ? 512 : 552);
+  const head = 20 + (o.header ? 56 : 46) + (o.message ? 40 * Math.ceil(o.message.length / 46) : 0);
+  const room = Math.max(CH_ROW * 3, 1080 * (o.maxHeight || 0.64) - head - 20), shown = Math.min(o.items.length, Math.floor(room / CH_ROW));
   if (o.i < o.off) o.off = o.i; else if (o.i > o.off + shown - 1) o.off = o.i - shown + 1;
   // centred; beside a pill, centred top to bottom (Sort); or hanging under a pill (All Activity's lists)
   const pos = o.x == null ? `left:${960 - w / 2}px;top:50%;transform:translateY(-50%)` : o.y == null ? `left:${o.x}px;top:50%;transform:translateY(-50%)` : `left:${o.x}px;top:${o.y}px`;

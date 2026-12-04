@@ -25,14 +25,14 @@ const ACTIVITY = [
   [22, 'Katie', 'rated', '★★★★', false, 18, null],
   [11, 'Mike', 'rated', '★★★★½', false, 21, 'The world it builds is the real star here.'],
 ];
-// Stremboxd.activity's action: stars make it Rated, a heart Liked, then Added To Watchlist, else Watched
+// Stremboxd.activity's action: stars make it Rated, a heart Liked, then Added to Watchlist, else Watched
 const ENTRIES = ACTIVITY.map(([fi, name, what, stars, liked, ago, review]) => {
-  const action = what === 'activity' ? null : stars ? 'Rated' : liked ? 'Liked' : what === 'watchlist' ? 'Added To Watchlist' : 'Watched';
+  const action = what === 'activity' ? null : stars ? 'Rated' : liked ? 'Liked' : what === 'watchlist' ? 'Added to Watchlist' : 'Watched';
   return Object.assign(Object.create(FILMS[fi % FILMS.length]), { act: { name, action, stars, liked, day: TODAY - ago * DAY, review } });
 });
-const LBX_ACTIONS = ['Rated', 'Watched', 'Reviewed', 'Liked', 'Added To Watchlist'];
+const LBX_ACTIONS = ['Rated', 'Watched', 'Reviewed', 'Liked', 'Added to Watchlist'];
 const lbxMatches = (a, action) => action === 'Rated' ? a.stars != null : action === 'Liked' ? a.liked : action === 'Reviewed' ? a.review != null
-  : action === 'Watched' ? a.action === 'Watched' : a.action === 'Added To Watchlist';
+  : action === 'Watched' ? a.action === 'Watched' : a.action === 'Added to Watchlist';
 const initialOf = n => n.slice(0, 1).toUpperCase();
 const STAR = ico('star', 20), HEART = ico('heart', 20);
 
@@ -97,7 +97,7 @@ function feedRows() {
 const feedTile = ri => { const fr = friendsShown();
   return `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v ftv">${esc(actionsShown())}</div>${fr ? `<div class="sub">${esc(fr)}</div>` : ''}<div class="menu">${MENU_ICON}</div></div>`; };
 const feedTitle = () => `<div class="atitle">Friends Activity<span class="nw"> · ${esc([actionsShown(), friendsShown()].filter(Boolean).join(' · '))}</span></div>`;
-const feedEmpty = () => `<div class="feedempty">Nothing Matches These Choices · Try Fewer Of Them</div>`;
+const feedEmpty = () => `<div class="feedempty">Nothing Matches These Choices · Try Fewer of Them</div>`;
 /* A pick shows in the title and the tile at once; the rows follow 300 ms after the last one, as Search's do */
 function filtersChanged() {
   $('#topbar').innerHTML = feedTitle();
@@ -109,12 +109,12 @@ function flushFeed() { if (!FEED || !FEED.timer) return; clearTimeout(FEED.timer
 /* OK on the tile (MainActivity.activityMenu): "Friends   All  ›" (OK or Right opens the friends), a rule, then Rated (Default), All and
    the actions, ticked in place; All clears them and unticking the last goes back to Rated. Clear All Filters while a filter isn't its
    default. Back closes it onto the tile. */
-const ACT_ROWS = ['Rated', null, 'Watched', 'Reviewed', 'Liked', 'Added To Watchlist']; // null: All
+const ACT_ROWS = ['Rated', null, 'Watched', 'Reviewed', 'Liked', 'Added to Watchlist']; // null: All
 function activityMenu(focus) {
   const fr = friendsShown(), clear = !feedDefault();
   const picked = i => i > 0 && i <= ACT_ROWS.length && (ACT_ROWS[i - 1] ? FEED.actions.has(ACT_ROWS[i - 1]) : !FEED.actions.size);
   const items = ['Friends', ...ACT_ROWS.map(a => a ? a + (a === 'Rated' ? ' (Default)' : '') : 'All'), ...(clear ? ['Clear All Filters'] : [])];
-  choose({ title: 'Friends Activity · Showing', header: true, items, stay: true, ticks: picked,
+  choose({ title: 'Friends Activity · Showing', maxHeight: 0.85, items, stay: true, ticks: picked,
     focus: focus != null ? Math.min(focus, items.length - 1) : Math.max(1, items.findIndex((_, i) => picked(i))),
     html: i => i === 0 ? `Friends   <em class="${fr ? 'set' : ''}">${esc(fr || 'All')}</em>  ›` : null,
     rule: i => i === 1 || i === ACT_ROWS.length + 1, dim: i => i === ACT_ROWS.length + 1,

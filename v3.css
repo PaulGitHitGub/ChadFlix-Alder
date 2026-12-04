@@ -30,16 +30,16 @@
 #menu > * { pointer-events: auto; }
 .chdim { position: absolute; inset: 0; background: rgba(0,0,0,.16); }
 .chdim.deep { background: rgba(0,0,0,.6); }
-.choose { border-radius: 32px; background: rgba(30,26,22,.94); box-shadow: inset 0 0 0 2px var(--edge), 0 20px 60px rgba(0,0,0,.45); padding: 28px 24px; }
-.chtitle { padding: 0 32px 20px; font-size: 29px; font-weight: 700; color: var(--text); }
-.chtitle.header { text-align: center; font-size: 33px; color: #fff; padding-bottom: 32px; }
-.chmsg { margin-top: 12px; font-size: 25px; line-height: 36px; font-weight: 500; color: var(--text2); text-align: left; }
+.choose { border-radius: 28px; background: rgba(30,26,22,.94); box-shadow: inset 0 0 0 2px var(--edge), 0 20px 60px rgba(0,0,0,.45); padding: 20px 16px; }
+.chtitle { padding: 0 24px 12px; font-size: 28px; font-weight: 700; color: var(--text); }
+.chtitle.header { text-align: center; font-size: 30px; color: #fff; padding: 4px 24px 16px; }
+.chmsg { margin-top: 8px; font-size: 25px; line-height: 36px; font-weight: 500; color: var(--text2); text-align: left; }
 .chlist { position: relative; overflow: hidden; }
 .chin { transition: transform .15s var(--ease); }
-.chrow { height: 72px; border-radius: 16px; display: flex; align-items: center; gap: 20px; padding: 0 32px; font-size: 29px; color: var(--text); white-space: nowrap; }
+.chrow { height: 64px; border-radius: 12px; display: flex; align-items: center; gap: 20px; padding: 0 24px; font-size: 27px; color: var(--text); white-space: nowrap; }
 .chrow span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .chrow.set { color: var(--tungsten); }
-.chrow svg { width: 32px; height: 32px; color: var(--tungsten); }
+.chrow svg { width: 28px; height: 28px; color: var(--tungsten); }
 .chrow.focus { background: var(--rowf); }
 .chrow span { white-space: pre; }
 .chrow em { font-style: normal; color: var(--text2); } .chrow em.set { color: var(--tungsten); }
@@ -51,11 +51,9 @@
 /* ---------- Continue Watching: the watched-so-far bar, red on a grey track, inside the card's foot (HomeStyle.bar) ---------- */
 .cwbar { position: absolute; left: 16px; right: 16px; bottom: 12px; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,.3); }
 .cwbar i { display: block; height: 100%; background: var(--red); }
-/* Its time left (Cards.setTimeLeft). Poster: a tab flush in the top-end corner (24 dp tall, padding 10/8, radius 8 on the bottom-start
-   corner, BASE 78% with a 1 dp glass edge on its inner sides, SemiBold 12), no foot. Widened: SemiBold 14 over "Ends at" (Medium 12,
-   TEXT_2) at the bottom right, on the logo's line; the tab and the stack crossfade as the card widens. */
-.cwtab { position: absolute; right: 0; top: 0; max-width: 100%; height: 48px; line-height: 46px; padding: 0 16px 0 20px; background: rgba(14,12,10,.78);
-  border: solid var(--edge); border-width: 0 0 2px 2px; border-bottom-left-radius: 16px; font-size: 24px; font-weight: 600; color: var(--text);
+/* The time-left pill sits 6 dp inside the poster's top end. The widened card shows the time stack beside its logo. */
+.cwtab { position: absolute; right: 12px; top: 12px; box-sizing: border-box; max-width: calc(100% - 24px); height: 44px; line-height: 40px; padding: 0 18px; background: rgba(14,12,10,.78);
+  border: 2px solid var(--edge); border-radius: 999px; font-size: 24px; font-weight: 600; color: var(--text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .24s ease; }
 .cwtime { position: absolute; right: 16px; bottom: 22px; line-height: 1.21; color: var(--text); white-space: nowrap; text-align: right; opacity: 0;
   text-shadow: 0 1px 6px rgba(0,0,0,.6); transition: opacity .24s ease; }
@@ -130,10 +128,10 @@
 .pmenu { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .24s var(--ease); }
 .pmenu.on { opacity: 1; pointer-events: auto; }
 .pmenu .mdim { position: absolute; inset: 0; background: rgba(0,0,0,.6); }
-/* 1.4-chadflix.9 (PlayerMenu): centred, fixed columns (268/214/236 dp, 32 apart) and a fixed top, so More moves nothing; 5 rows, then they scroll */
-.mpanel { left: 50%; bottom: 286px; height: 400px; transform: translateX(-50%); display: flex; align-items: flex-start; }
+/* Compact language columns expand for More. */
+.mpanel { left: 0; bottom: 286px; height: 400px; display: flex; align-items: flex-start; }
 .mcol { position: relative; flex: none; }
-.mcol + .mcol { margin-left: 52px; }
+.mcol + .mcol { margin-left: 36px; }
 .mh { position: relative; height: 60px; margin-right: 12px; padding: 0 24px; line-height: 34px; font-size: 25px; font-weight: 700; color: var(--text2); white-space: nowrap; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
 .mh::after { content: ''; position: absolute; left: 0; right: 0; top: 44px; height: 2px; background: var(--edge); }
 .mcol.look .mh { margin-right: 0; }
@@ -147,8 +145,8 @@
 .mrow.focus { background: #fff; color: #141414; text-shadow: none; }
 .mrow.focus .mc, .mrow.focus .md { color: #141414; }
 .mcol .rail { position: absolute; right: 0; top: 60px; width: 4px; border-radius: 2px; background: rgba(255,255,255,.35); }
-.mcol.look { width: 472px; }
-.mcol.look .mrow { margin-right: 0; padding-left: 24px; gap: 48px; }
+.mcol.look { width: max-content; min-width: 352px; }
+.mcol.look .mrow { margin-right: 0; padding-left: 24px; gap: 32px; }
 .mcol.look .mn { flex: 1; min-width: 0; }
 .mrow .lv { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .mrow .lv .dot { width: 22px; height: 22px; border-radius: 50%; margin-right: 12px; box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
