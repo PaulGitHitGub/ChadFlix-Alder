@@ -416,7 +416,7 @@ class PlayerMenuTest {
 
     @Test fun theAppearanceColumnFitsItsWidestRow() {
         assertEquals(176, appearanceColumnDp(100))
-        assertEquals(190, appearanceColumnDp(37 + APPEARANCE_LABEL_GAP + 14 + 86)) // Color, dot and Warm White
+        assertEquals(190, appearanceColumnDp(38 + APPEARANCE_LABEL_GAP + 14 + 85)) // Color, dot and Warm White
         assertEquals(12 + 210 + 6 + 7 + 12, appearanceColumnDp(210)) // a wider row widens the column: nothing is cut
         assertEquals(300, appearanceColumnDp(400)) // a very long translation stays on the screen
     }
