@@ -2994,7 +2994,7 @@ class PlayerActivity : Screen() {
         val length = HomeStyle.runtimeMs(m?.runtime ?: intent.getStringExtra("runtime")).takeIf { it > 0 }
             ?: player.duration.takeIf { it > 0 && !isLive() } ?: 0L
         val facts = infoFacts(m?.year?.take(4), certificate, runtimeWords(length, getString(R.string.info_runtime_hours_minutes),
-            getString(R.string.info_runtime_hours), getString(R.string.info_runtime_minutes)))
+            getString(R.string.info_runtime_hours), getString(R.string.info_runtime_minutes)).takeUnless { Library.hideFactsRuntime(item, m) })
         // Each row sits infoGap() under the row above it that is showing, so a missing row leaves no gap.
         var above = InfoRow.LOGO
         fun place(row: InfoRow, view: View, width: Int = -2) {

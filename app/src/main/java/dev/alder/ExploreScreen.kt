@@ -1064,8 +1064,28 @@ abstract class ExploreScreen : Screen() {
         }
     }
 
+    private var continueIds = emptySet<String>()
+    private var refreshFacts: (() -> Unit)? = null
+
+    private fun bindInfoFacts(meta: Meta, id: String?, length: String?, seasons: String? = null) {
+        refreshFacts = {
+            val runtime = length.takeUnless { meta.id in continueIds || id in continueIds }
+            infoFacts.text = listOfNotNull(meta.year, runtime ?: seasons).joinToString(DOT)
+        }
+        refreshFacts?.invoke()
+    }
+
     override fun onResume() {
         super.onResume()
+        authKey?.let { key ->
+            background({
+                val addons by lazy { Stremio.savedAddons(key).orEmpty() }
+                Library.continueWatching(Stremio.savedLibrary(key).orEmpty()) { entry, video ->
+                    val meta = addons.savedMeta(entry.optString("type"), entry.optString("_id"), episodes = true)
+                    !isEpisodeAired(meta?.videos?.firstOrNull { it.id == video }?.released)
+                }.mapTo(mutableSetOf()) { it.optString("_id") }
+            }) { result -> result.onSuccess { continueIds = it; refreshFacts?.invoke() } }
+        }
         if (::picture.isInitialized && Settings.trailerPreviews(this)) {
             preview = HomeTrailerPreview(applicationContext, { false }) { false }
             if (hasWindowFocus()) watchPreview(2_000L)
@@ -1097,7 +1117,7 @@ abstract class ExploreScreen : Screen() {
         // only redraws it.
         band.text = meta.name
         for (i in 0 until infoFaces.childCount) infoFaces.getChildAt(i).visibility = View.INVISIBLE
-        infoFacts.text = listOfNotNull(meta.year, meta.runtime).joinToString(DOT)
+        bindInfoFacts(meta, null, meta.runtime)
         // Search: only the first genre, so IMDb, Rotten Tomatoes and Letterboxd fit beside it.
         infoGenres.text = meta.genres.take(genresShown).joinToString(DOT)
         if (letterboxdList) { // a list's film: only its own Letterboxd score, with the facts at once; nothing asked
@@ -1117,6 +1137,7 @@ abstract class ExploreScreen : Screen() {
 
     /** Nothing for the hero: no matches, or the first page failed. */
     protected fun clearInfo() {
+        refreshFacts = null
         shown = null
         unseen = null
         infoBody.visibility = View.INVISIBLE
@@ -1140,8 +1161,8 @@ abstract class ExploreScreen : Screen() {
                 Images.load(person?.text("profile_path")?.let { "https://image.tmdb.org/t/p/w185$it" }, slot.getChildAt(0) as ImageView, dp(LIST_FACE))
             }
             val duration = d.optInt("runtime").takeIf { it>0 }?.let { runtime("$it min") }
-                ?: d.optInt("number_of_seasons").takeIf { it>0 }?.let { resources.getQuantityString(R.plurals.seasons,it,it) }
-            infoFacts.text = listOfNotNull(meta.year, duration ?: meta.runtime).joinToString(DOT)
+            val seasons = d.optInt("number_of_seasons").takeIf { it>0 }?.let { resources.getQuantityString(R.plurals.seasons,it,it) }
+            bindInfoFacts(meta, id, duration ?: meta.runtime.takeIf { seasons == null }, seasons)
             infoGenres.text = d.optJSONArray("genres").objects().take(genresShown).joinToString(DOT) { it.optString("name") }
             if (letterboxdList) return@background // no IMDb or MDBList on a list
             if (id == null) return@background infoScores.removeAllViews()

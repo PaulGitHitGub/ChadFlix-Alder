@@ -2270,7 +2270,8 @@ class MainActivity : Screen() {
         val timing = factsTiming(item, meta)
         val year = meta?.year ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = meta?.genres?.firstOrNull() ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
-        val length = if (hasEpisodes(item.type, meta?.videos)) seasonCount(item, meta) else meta?.runtime
+        val hideRuntime = Library.hideFactsRuntime(libraryById[item.id], meta)
+        val length = if (hasEpisodes(item.type, meta?.videos)) seasonCount(item, meta) else meta?.runtime.takeUnless { hideRuntime }
         // A show in progress describes its next episode, so the line names that episode rather than the show.
         val episode = episode(item)
         val continuing = item.resumeAt > 0 || (item.nextEpisodePending && isEpisodeAired(episode?.released))
@@ -2278,16 +2279,15 @@ class MainActivity : Screen() {
         val factsList = mutableListOf<String>()
         if (code != null) factsList += listOfNotNull(code, episode?.title?.takeIf { it.isNotEmpty() })
         else {
-            // For a resumed film, its runtime belongs beside the remaining time at the end of the line.
             val staticLength = length.takeUnless { timing.offset in 1L until timing.total && !hasEpisodes(item.type, meta?.videos) }
             factsList += listOfNotNull(item.updateGenre(genre), year, staticLength, meta?.certification)
         }
-        bindFacts(item, factsList, target, timing, if (code == null) listOfNotNull(meta?.certification, year) else emptyList())
+        bindFacts(item, factsList, target, timing, if (code == null) listOfNotNull(meta?.certification, year) else emptyList(), hideRuntime)
         return episode?.overview?.takeIf { code != null && it.isNotBlank() }
     }
 
     private data class FactsBinding(val facts: List<String>, val timing: FactsTiming, val dropFirst: List<String>,
-                                    val episodic: Boolean, val friend: Boolean, val width: Int, val pattern: String?) {
+                                    val episodic: Boolean, val friend: Boolean, val width: Int, val pattern: String?, val hideRuntime: Boolean) {
         var clock: ((Long) -> Long)? = null
     }
 
@@ -2326,7 +2326,7 @@ class MainActivity : Screen() {
     }
 
     private fun bindFacts(item: Item, facts: List<String>, target: FactsLine, timing: FactsTiming,
-                          dropFirst: List<String>) {
+                          dropFirst: List<String>, hideRuntime: Boolean = Library.hideFactsRuntime(libraryById[item.id], metas[item.id])) {
         val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item }
         val duration = timing.total - timing.offset
         val hidden = target === heroFacts && page.isBrowse && slideAnim != null
@@ -2346,7 +2346,7 @@ class MainActivity : Screen() {
         val timed = !defer && card != null && resumedNow && duration > 0
         val episodic = hasEpisodes(item.type, metas[item.id]?.videos)
         val width = dp(HERO_W - if (item.activity?.name != null) 24 else 0)
-        val binding = FactsBinding(facts, timing, dropFirst, episodic, item.activity != null, width, clockPattern.takeIf { timed })
+        val binding = FactsBinding(facts, timing, dropFirst, episodic, item.activity != null, width, clockPattern.takeIf { timed }, hideRuntime)
         val previous = target.tag as? FactsBinding
         if (binding == previous) {
             card?.factsClock = previous.clock
@@ -2355,7 +2355,7 @@ class MainActivity : Screen() {
         target.tag = binding
         if (!timed) {
             card?.factsClock = null
-            val plainRuntime = if (!episodic && timing.offset in 1L until timing.total) runtime("${timing.total / 60_000} min") else null
+            val plainRuntime = if (!hideRuntime && !episodic && timing.offset in 1L until timing.total) runtime("${timing.total / 60_000} min") else null
             val parts = facts + listOfNotNull(plainRuntime)
             target.clearClock()
             val fields = parts.filter { it.isNotBlank() }
@@ -2365,7 +2365,7 @@ class MainActivity : Screen() {
         val left = timeLeft(timing.total, timing.offset)?.let {
             if (java.util.Locale.getDefault().language == "en") HomeStyle.titleCase(it) else it
         }
-        val length = if (left != null || episodic) runtime("${timing.total / 60_000} min") else null
+        val length = if (!hideRuntime && (left != null || episodic)) runtime("${timing.total / 60_000} min") else null
         binding.clock = HomeStyle.factsClock(target.clockMetrics, target.prefix, target.words, target.clock, facts, dropFirst, binding.friend, length, left, duration, width, clockPattern)
         card?.factsClock = binding.clock
     }

@@ -7,6 +7,21 @@ import org.junit.Test
 
 class ContinueWatchingTest {
     @Test
+    fun factsRuntimeReturnsWhenTitleLeavesContinueWatching() {
+        val movie = entry("film", "movie", 30_000, 100_000)
+        assertEquals(true, Library.hideFactsRuntime(movie, null))
+        Library.hideFromContinueWatching(movie)
+        assertFalse(Library.hideFactsRuntime(movie, null))
+        assertFalse(Library.hideFactsRuntime(entry("credits", "movie", 95_000, 100_000), null))
+        val series = entry("show", "series", 1, 100_000)
+        val meta = Meta(org.json.JSONObject("""{"id":"show","type":"series","videos":[
+            {"id":"show:1:2","season":1,"episode":2,"released":"2099-12-01"}]}"""))
+        assertFalse(Library.hideFactsRuntime(series, meta))
+        series.state.put("timeOffset", 30_000)
+        assertEquals(true, Library.hideFactsRuntime(series, meta))
+    }
+
+    @Test
     fun unlikingKeepsMovieAndEpisodeProgressIncludingTheNextEpisodeMarker() {
         val movie = entry("movie", "movie", 29_000, 100_000)
         val episode = entry("show", "series", 12_000, 100_000)
