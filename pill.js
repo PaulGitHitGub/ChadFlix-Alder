@@ -188,6 +188,8 @@ function searchBarKey(k) {
 Object.assign(PV, { hL: 0, hR: 0, hS: 1, hA: 1 });
 EZ.snap = bez(.2, .9, .3, 1); // no overshoot: the last name, nothing past the bar's end
 const SWITCH_WAIT = 300;
+let searchFocused = false;
+addEventListener('blur', () => { if (searchFocused) clearTimeout(homeSwitch); });
 let homeOn = null, homeLit = true, homeMids = [], homeSwitch = 0; // homeOn null: the pill rests on its place at the next style
 const homeRect = el => ({ l: el.offsetLeft, r: el.offsetLeft + el.offsetWidth });
 function styleHomeBar() {
@@ -205,10 +207,19 @@ function styleHomeBar() {
     anim(right ? 'hL' : 'hR', [right ? T.l : T.r, 25, leadMs - 10, EZ.fos]);
     anim('hS', [names > 1 ? .93 : .95, 0, 70, EZ.out], [1, 70, 140, EZ.pop]);
   }
+  const enteringSearch = id === 'search' && !searchFocused;
+  searchFocused = id === 'search';
   homeOn = to;
-  clearTimeout(homeSwitch);
+  if (!searchFocused) clearTimeout(homeSwitch);
   if (H.zone === 'top' && isName(id) && id !== H.tab) homeSwitch = setTimeout(() => { if (H.zone === 'top' && TOP[H.top].id === id && Trailer.home()) { H.tab = id; H.row = 0; buildHome(); } }, SWITCH_WAIT);
   drawHomePill(); startPill();
+  if (enteringSearch) {
+    clearTimeout(homeSwitch);
+    const landsAt = Math.max(0, ...[PA.hL, PA.hR].filter(Boolean).map(([s]) => s.t0 + s.delay + s.dur));
+    homeSwitch = setTimeout(() => {
+      if (searchFocused && Trailer.home() && document.hasFocus()) openExplore({ mode: 'search' });
+    }, Math.max(0, landsAt - performance.now()));
+  }
 }
 function drawHomePill() {
   const pill = $('#hpill'); if (!pill) return;

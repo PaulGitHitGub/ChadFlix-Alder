@@ -555,7 +555,7 @@ function homeKey(k, o = {}) {
     else if (k === 'Back') { toast('Back from Home leaves ChadFlix on the TV.'); return; }
     else if (k === 'OK') {
       const id = TOP[H.top].id;
-      if (id === 'search') return openExplore({ mode: 'search' });
+      if (id === 'search') { clearTimeout(homeSwitch); return openExplore({ mode: 'search' }); }
       if (id === 'avatar') return openProfiles();
       if (id === 'settings') return openSettings();
       if (id !== H.tab) { H.tab = id; H.row = 0; buildHome(); }
@@ -933,10 +933,15 @@ $('#tv').addEventListener('contextmenu', e => {
   if (!f || (hasShowing(r) && +b === 0)) return;
   e.preventDefault(); H.zone = 'rows'; H.row = +a; H.cols[H.tab + ':' + a] = +b; updateHome(); cardMenu(r, f);
 });
-// The mouse over a page's name moves the remote there, as Left or Right would; the page opens once it rests (pill.js)
+// Hovering over Search or a page name moves focus there, just like Left or Right.
 $('#tv').addEventListener('mouseover', e => {
-  const el = e.target.closest('#topbar .tb.tab'); if (!el || H.feed || !Trailer.home()) return;
+  const el = e.target.closest('#topbar .tb.tab, #topbar [data-go="t:1"]'); if (!el || H.feed || !Trailer.home()) return;
   if (H.zone !== 'top' || H.top !== +el.dataset.i) { H.zone = 'top'; H.top = +el.dataset.i; updateHome(); }
+});
+$('#tv').addEventListener('mouseout', e => {
+  const el = e.target.closest('#topbar [data-go="t:1"]');
+  if (!el || el.contains(e.relatedTarget) || !searchFocused || !Trailer.home()) return;
+  H.top = TOP.findIndex(t => t.id === H.tab); updateHome();
 });
 
 function fit() {
