@@ -3989,7 +3989,6 @@ class MainActivity : Screen() {
     private fun rowMenu(row: Row, item: Item, continueRow: Boolean) {
         val actions = buildList<Pair<String, () -> Unit>> {
             if (continueRow) {
-                if (item.type == "movie") add(getString(R.string.player_info) to { openDetails(item) })
                 add(getString(R.string.action_remove_from_continue) to { removeFromContinue(item) })
             } else if (!item.canSave && !HomeStyle.isTile(item.id)) {
                 add(getString(R.string.action_choose_source) to { play(item, pick = true) })
@@ -4435,7 +4434,7 @@ class MainActivity : Screen() {
                 moreLook?.invoke(if (has) 2 else 0)
             }
             // A channel has no title page to show: OK plays it, and holding OK lists its sources. ChadFlix: a movie in
-            // Continue Watching resumes straight away too (holding OK lists Info, its title page); a show opens its title page.
+            // Continue Watching resumes straight away too. A show opens its title page.
             setOnClickListener {
                 if (item.feedCatalog != null) openActivityFeed(item.feedCatalog)
                 else if (more) startSearch(item)
