@@ -100,6 +100,7 @@
     <string name="action_play">चलाएँ</string>
     <string name="action_resume">जारी रखें</string>
     <string name="time_left_hours">%1$d घं %2$d मि बाकी</string>
+    <string name="time_left_whole_hours">%1$d घं बाकी</string>
     <string name="time_left_minutes">%1$d मि बाकी</string>
     <string name="guide_episode_label">सी%1$d: ए%2$d</string>
     <string name="guide_minutes">%1$d मि॰</string>

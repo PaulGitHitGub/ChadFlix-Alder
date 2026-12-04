@@ -104,6 +104,7 @@
     <string name="action_play">تشغيل</string>
     <string name="action_resume">متابعة</string>
     <string name="time_left_hours">متبقٍّ %1$d ساعة و%2$d دقيقة</string>
+    <string name="time_left_whole_hours">متبقٍّ %1$d ساعة</string>
     <string name="time_left_minutes">متبقٍّ %1$d دقيقة</string>
     <string name="time_left_under_minute">متبقٍّ أقل من دقيقة</string>
     <string name="guide_episode_label">م%1$d: ح%2$d</string>

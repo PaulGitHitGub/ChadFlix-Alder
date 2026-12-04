@@ -1027,12 +1027,10 @@ abstract class Screen : Activity() {
 
     protected fun timeLeft(duration: Long, position: Long): String? {
         if (position <= 0 || duration <= position) return null
-        val minutes = (duration - position) / 60_000
-        return when {
-            minutes == 0L -> getString(R.string.time_left_under_minute)
-            minutes >= 60 -> getString(R.string.time_left_hours, minutes / 60, minutes % 60)
-            else -> getString(R.string.time_left_minutes, minutes)
-        }
+        @Suppress("DEPRECATION")
+        return runtimeWords(duration - position, getString(R.string.time_left_hours),
+            getString(R.string.time_left_whole_hours), getString(R.string.time_left_minutes), resources.configuration.locale)
+            ?: getString(R.string.time_left_under_minute)
     }
 
     /** Walks up from [v] without allocating: Search asks on every move of the remote. */

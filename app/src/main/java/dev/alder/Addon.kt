@@ -720,7 +720,11 @@ internal fun runtime(text: String): String {
     val minutes = hm?.let { it[1].toInt() * 60 + it[2].toInt() }
         ?: formattedMinutes.find(text.trim())?.groupValues?.get(1)?.toIntOrNull()
         ?: text.trim().toIntOrNull()?.takeIf { it > 0 } ?: return text
-    return if (minutes < 60) "$minutes min" else "${minutes / 60}h %02dm".format(minutes % 60)
+    return when {
+        minutes < 60 -> "$minutes min"
+        minutes % 60 == 0 -> "${minutes / 60}h"
+        else -> "${minutes / 60}h %02dm".format(minutes % 60)
+    }
 }
 
 fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).ifBlank { null }

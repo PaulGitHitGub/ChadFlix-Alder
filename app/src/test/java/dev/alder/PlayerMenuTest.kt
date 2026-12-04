@@ -224,6 +224,13 @@ class PlayerMenuTest {
     }
 
     @Test fun runtimeWordsReadHoursAndMinutes() {
+        fun left(minutes: Int) = runtimeWords(minutes * 60_000L, "%1\$dh %2\$dm left", "%1\$dh left", "%1\$d min left")
+        assertEquals("59 min left", left(59))
+        assertEquals("1h left", left(60))
+        assertEquals("1h 1m left", left(61))
+        assertEquals("2h left", left(120))
+        assertEquals("1h", runtime("60 min"))
+        assertEquals(3_600_000L, HomeStyle.runtimeMs(runtime("1h 0m")))
         assertEquals("2 hr 52 mins", runtimeWords(172 * 60_000L))
         assertEquals("2 hr", runtimeWords(120 * 60_000L))
         assertEquals("47 mins", runtimeWords(47 * 60_000L))

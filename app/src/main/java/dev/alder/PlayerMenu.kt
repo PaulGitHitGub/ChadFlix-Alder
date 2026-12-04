@@ -63,13 +63,13 @@ internal fun endsAtTime(now: Long, duration: Long, position: Long, speed: Float,
 
 /** "2 hr 52 mins"; null for no length. The screen passes its words. */
 internal fun runtimeWords(ms: Long, hoursMinutes: String = "%1\$d hr %2\$d mins", hours: String = "%1\$d hr",
-                          minutes: String = "%1\$d mins"): String? {
-    val total = (ms / 60_000).toInt()
+                          minutes: String = "%1\$d mins", locale: java.util.Locale = java.util.Locale.getDefault()): String? {
+    val total = ms / 60_000
     return when {
         total <= 0 -> null
-        total < 60 -> minutes.format(total)
-        total % 60 == 0 -> hours.format(total / 60)
-        else -> hoursMinutes.format(total / 60, total % 60)
+        total < 60 -> minutes.format(locale, total)
+        total % 60 == 0L -> hours.format(locale, total / 60)
+        else -> hoursMinutes.format(locale, total / 60, total % 60)
     }
 }
 

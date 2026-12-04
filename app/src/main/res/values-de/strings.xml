@@ -100,6 +100,7 @@
     <string name="action_play">Abspielen</string>
     <string name="action_resume">Fortsetzen</string>
     <string name="time_left_hours">Noch %1$d Std. %2$d Min.</string>
+    <string name="time_left_whole_hours">Noch %1$d Std.</string>
     <string name="time_left_minutes">Noch %1$d Min.</string>
     <string name="guide_episode_label">S%1$d: F%2$d</string>
     <string name="guide_minutes">%1$d Min.</string>
