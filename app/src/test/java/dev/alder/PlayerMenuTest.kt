@@ -303,37 +303,29 @@ class PlayerMenuTest {
         assertNull(trackRole(true, 0, 0, "No Commentary"))
     }
 
-    @Test fun theCollapsedEnglishMenuFitsTheReleaseLabel() {
-        assertEquals(140, menuColumnWidthDp(audio = true, expanded = false))
-        assertEquals(164, menuColumnWidthDp(audio = false, expanded = false))
-        assertEquals(24, MENU_COL_GAP)
-        val appearance = 190 // English, with the short Size label
-        assertEquals(542, MENU_AUDIO_W + MENU_SUBS_W + 2 * MENU_COL_GAP + appearance)
-        assertEquals(670, MENU_AUDIO_MORE_W + MENU_SUBS_W + 2 * MENU_COL_GAP + appearance)
-        assertEquals(592, MENU_AUDIO_W + MENU_SUBS_MORE_W + 2 * MENU_COL_GAP + appearance)
+    @Test fun collapsedColumnsFitVisibleRowsAndTranslatedHeaders() {
+        assertEquals(80, menuColumnWidthDp(true, false, 23)) // Off
+        assertEquals(94, menuColumnWidthDp(true, false, 50)) // English
+        assertEquals(145, menuColumnWidthDp(false, false, 50 + MENU_DETAIL_GAP + 43)) // English + Forced
+        assertEquals(101, menuColumnWidthDp(false, false, 23, headerWidthDp = 101))
+        assertEquals(176, menuColumnWidthDp(true, false, 132)) // Portuguese (Brazil)
+        assertEquals(213, menuColumnWidthDp(false, false, 169)) // Portugiesisch (Brasilien)
+        assertEquals(268, menuColumnWidthDp(true, false, 300))
+        assertEquals(214, menuColumnWidthDp(false, false, 300))
     }
 
-    @Test fun audioMoreKeepsTheRightPadInTheWidestShippedAppearanceLanguage() {
+    @Test fun openingAndExpandingRespectTheCentreAndRightPad() {
+        val english = menuColumnWidthDp(true, false, 50) + menuColumnWidthDp(false, false, 50) + 2 * MENU_COL_GAP + 190
+        assertEquals(267, menuStartMarginPx(960, english))
         fun rightEdge(appearance: Int, subs: Int): Int {
             val fixed = subs + 2 * MENU_COL_GAP + appearance
-            val start = menuStartMarginPx(960, MENU_AUDIO_W + fixed)
+            val start = menuStartMarginPx(960, menuColumnWidthDp(true, false) + fixed)
             return start + menuPanelWidthPx(960, MENU_AUDIO_MORE_W + fixed, start, Screen.PAD)
         }
-        assertEquals(892, rightEdge(216, MENU_SUBS_W)) // owner preview
-        assertEquals(898, rightEdge(228, MENU_SUBS_W)) // Italian, widest measured Appearance
-        assertEquals(899, rightEdge(181, menuColumnWidthDp(false, false, 169))) // German, Portugiesisch (Brasilien)
-        // Italian with a maximum-width subtitle name needs the panel's right margin:
-        // the two weighted language columns absorb 11 dp while Appearance keeps its width.
-        val longest = rightEdge(228, MENU_SUBS_MORE_W)
-        assertEquals(960 - Screen.PAD, longest)
+        assertEquals(886, rightEdge(228, 80)) // Italian Appearance, short subtitle names
+        assertEquals(960 - Screen.PAD, rightEdge(181, menuColumnWidthDp(false, false, 169))) // German
+        assertEquals(960 - Screen.PAD, rightEdge(228, MENU_SUBS_MORE_W)) // Italian, longest subtitle
         assertEquals(0, menuStartMarginPx(500, 568))
-    }
-
-    @Test fun collapsedColumnsFitVisibleNamesUpToTheirExpandedWidths() {
-        assertEquals(176, menuColumnWidthDp(audio = true, expanded = false, nameWidthDp = 132)) // Portuguese (Brazil)
-        assertEquals(213, menuColumnWidthDp(audio = false, expanded = false, nameWidthDp = 169)) // Portugiesisch (Brasilien)
-        assertEquals(268, menuColumnWidthDp(audio = true, expanded = false, nameWidthDp = 300))
-        assertEquals(214, menuColumnWidthDp(audio = false, expanded = false, nameWidthDp = 300))
     }
 
     @Test fun theMenuHasAFixedTopAboveTheSeekBarWhateverMoreShows() {

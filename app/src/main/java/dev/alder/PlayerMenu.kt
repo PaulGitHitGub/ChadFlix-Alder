@@ -121,16 +121,15 @@ internal fun trackRole(audio: Boolean, selectionFlags: Int, roleFlags: Int, labe
 }
 
 // Collapsed columns grow to fit visible names. More reserves room for audio formats and long subtitle names.
-internal const val MENU_AUDIO_W = 140
+private const val MENU_COMPACT_MIN = 80 // check slot, a short name or More, and the end pad
 internal const val MENU_AUDIO_MORE_W = 268 // English + Dolby Digital Plus Atmos 5.1
-internal const val MENU_SUBS_W = 164
 internal const val MENU_SUBS_MORE_W = 214 // Portugiesisch (Brasilien)
 
-internal fun menuColumnWidthDp(audio: Boolean, expanded: Boolean, nameWidthDp: Int = 0): Int {
+internal fun menuColumnWidthDp(audio: Boolean, expanded: Boolean, textWidthDp: Int = 0, headerWidthDp: Int = 0): Int {
     val maximum = if (audio) MENU_AUDIO_MORE_W else MENU_SUBS_MORE_W
     if (expanded) return maximum
-    val minimum = if (audio) MENU_AUDIO_W else MENU_SUBS_W
-    return (MENU_CHECK_START + MENU_CHECK_SIZE + MENU_CHECK_END + nameWidthDp + MENU_ROW_PAD).coerceIn(minimum, maximum)
+    val rowWidth = MENU_CHECK_START + MENU_CHECK_SIZE + MENU_CHECK_END + textWidthDp + MENU_ROW_PAD
+    return maxOf(rowWidth, headerWidthDp, MENU_COMPACT_MIN).coerceAtMost(maximum)
 }
 
 internal const val MENU_COL_GAP = 24 // between two columns' rows

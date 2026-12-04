@@ -2352,6 +2352,7 @@ class PlayerActivity : Screen() {
     private class MenuRow(val key: String, val item: MenuItem?, val view: LinearLayout, val check: ImageView,
                           val name: TextView, val detail: TextView)
     private class MenuColumn(val audio: Boolean) {
+        var headerWidthDp = 0
         var items = emptyList<MenuItem>()
         var rows = emptyList<MenuRow>()
         var checkedKey: String? = null
@@ -2523,10 +2524,14 @@ class PlayerActivity : Screen() {
         col.rows = rows
         col.inner.layoutParams = (col.inner.layoutParams as FrameLayout.LayoutParams).apply { height = rows.size * dp(MENU_ROW_PITCH) }
         col.list.layoutParams = (col.list.layoutParams as LinearLayout.LayoutParams).apply { height = minOf(rows.size, menuRows) * dp(MENU_ROW_PITCH) }
-        val longestName = if (col.expanded) 0f else rows.maxOfOrNull { it.name.paint.measureText(it.name.text.toString()) } ?: 0f
-        val nameWidthDp = kotlin.math.ceil(longestName / resources.displayMetrics.density).toInt()
+        val longestText = if (col.expanded) 0f else rows.maxOfOrNull { row ->
+            val name = row.name.paint.measureText(row.name.text.toString())
+            if (row.detail.visibility == View.GONE) name
+            else name + dp(MENU_DETAIL_GAP) + row.detail.paint.measureText(row.detail.text.toString())
+        } ?: 0f
+        val textWidthDp = kotlin.math.ceil(longestText / resources.displayMetrics.density).toInt()
         col.view.layoutParams = (col.view.layoutParams as LinearLayout.LayoutParams).apply {
-            width = dp(menuColumnWidthDp(col.audio, col.expanded, nameWidthDp) + MENU_RAIL_ROOM)
+            width = dp(menuColumnWidthDp(col.audio, col.expanded, textWidthDp, col.headerWidthDp) + MENU_RAIL_ROOM)
         }
         val wasVisible = col.view.visibility == View.VISIBLE
         col.view.visibility = if (col.items.isEmpty()) View.GONE else View.VISIBLE
@@ -2558,6 +2563,8 @@ class PlayerActivity : Screen() {
     private fun columnView(col: MenuColumn): LinearLayout {
         col.view = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val header = columnHeader(if (col.audio) R.string.tab_audio else R.string.tab_subtitles)
+        header.measure(0, 0)
+        col.headerWidthDp = kotlin.math.ceil(header.measuredWidth / resources.displayMetrics.density).toInt()
         col.view.addView(header, LinearLayout.LayoutParams(-1, dp(MENU_HEAD_H)).apply { marginEnd = dp(MENU_RAIL_ROOM) })
         col.list = FrameLayout(this)
         col.inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
