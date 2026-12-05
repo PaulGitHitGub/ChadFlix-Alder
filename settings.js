@@ -56,7 +56,7 @@ CUSTOM.services.off = []; CUSTOM.letterboxd.off = [];
 const homeGenres = tab => CUSTOM[tab].on;
 const lbxRowOn = name => CUSTOM.letterboxd.on.includes(name);
 const TABS = [['Movies', true], ['Shows', true], ['Services', false], ['My Lists', true], ['Letterboxd', true]];
-const HIDDEN = { rows: 0, titles: 0 };
+const HIDDEN = { titles: 0 };
 
 const GROUPS = [['Streams', 'play', 'Choose how ChadFlix finds and starts a source.'], ['Picture & Sound', 'tv', 'Choose the picture and sound this TV can play.'],
   ['Subtitles', 'subtitles', 'Set how subtitles start and appear.'], ['Language', 'language', 'Choose the languages for menus, audio and dubbing.'],
@@ -99,7 +99,10 @@ function generalRows() {
   const S = SETTINGS;
   return [S.startTab, act('Tabs', () => `${TABS.filter(t => t[1]).length} of ${TABS.length} Shown`, 'Choose which tabs the top bar shows, and in what order. Home always comes first.', tabsMenu, { perProfile: true }),
     S.featuredHome, S.ratings, S.episodeBadges, S.blurThumbnails,
-    act('Hidden Rows', () => String(HIDDEN.rows), 'Put back a catalog row you hid.', () => choose({ title: 'No Hidden Rows', message: 'Catalog rows you hide appear here.', items: ['OK'], pick: () => {} })),
+    ...(HIDDEN_ROWS.size ? [act('Hidden Rows', () => String(HIDDEN_ROWS.size), 'Put back a catalog row you hid.', () => {
+      const rows = [...HIDDEN_ROWS].sort();
+      choose({ title: 'Hidden Rows', items: rows, pick: i => { HIDDEN_ROWS.delete(rows[i]); renderSettings(); } });
+    })] : []),
     act('Hidden from Continue Watching', () => String(HIDDEN.titles), 'Put back a title you removed from Continue Watching.', () => choose({ title: 'Nothing Is Hidden', message: 'Titles you remove from Continue Watching show here.', items: ['OK'], pick: () => {} }))];
 }
 function tabsMenu(focus = 0) {

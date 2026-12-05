@@ -90,6 +90,29 @@ img.broken { visibility: hidden; }
 .lcard .mos > div { position: relative; }
 .lcard .name { position: absolute; left: 18px; right: 18px; bottom: 0; height: 66px; line-height: 66px; font-size: 25px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+.mylists #topbar { z-index: 2; height: 136px; background: #000; }
+.mylists .track { top: 68px; }
+.mylists .rtitle { line-height: 48px; font-weight: 700; }
+.mylists .rtitle small, .mylists .listfoot span { color: var(--text2); font-weight: 400; }
+.mylists .rtitle small { font-size: 25px; white-space: pre; }
+.mylists .row:not(.on) .rtitle { opacity: .75; }
+.mylists .row:not(.on) .track { filter: brightness(.75); }
+.mylists .focus::after { inset: -3px; border-radius: 16px; }
+.mylists .showing .k { font-size: 24px; }
+.mylists .mos { bottom: 64px; gap: 2px; background: #000; }
+.mylists .mos:empty { background: var(--card); }
+.mylists .mos > :only-child { grid-column: span 2; }
+.mylists .newlist { display: grid; place-content: center; text-align: center; border: 2px dashed rgba(243,238,230,.45); font-size: 29px; font-weight: 700; }
+.mylists .listfoot { position: absolute; inset: auto 16px 0; height: 64px; display: flex; align-items: center; gap: 12px; font-size: 24px; }
+.mylists .listfoot strong { flex: 1; color: #fff; }
+.mylists .listfoot strong, .mylists .info .meta > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mylists .info { top: 584px; width: 304px; height: 80px; }
+.mylists .info .meta { display: block; font-size: 24px; line-height: 26.66px; height: 80px; }
+.mylists .info .meta > div { height: 26.66px; }
+.mylists .info .meta > :nth-child(n+2) { color: var(--text2); font-weight: 400; }
+.mylists .info .meta > :last-child { color: var(--tungsten); }
+.mylists .plot, .mylists .row:has(.lcard) .info { display: none; }
+
 /* ---------- Search and Letterboxd list (Explore) ---------- */
 .band { left: 72px; top: 30px; width: 862px; height: 52px; line-height: 52px; font-size: 33px; font-weight: 700; color: #fff;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: scaleX(.96); transform-origin: left; }
@@ -401,24 +424,23 @@ function tabRows(tab) {
     }).filter(r => r.items.length)];
   }
   if (tab === 'mylists') return [
-    { kind: 'media', title: 'Liked Movies', items: likedOf(false) },
-    { kind: 'media', title: 'Liked Shows', items: likedOf(true) },
-    { kind: 'lists', title: 'Your Lists', items: LISTS['Your Lists'] },
-    { kind: 'lists', title: 'Lists You Like', items: LISTS['Lists You Like'] }
+    { kind: 'lists', title: 'Watchlists', items: [...watchlists, { name: 'New Watchlist', films: [], create: true }] },
+    ...[false, true].map(show => {
+      const title = show ? 'Liked Shows' : 'Liked Movies', items = likedOf(show);
+      if (H.showing[title] === 1) items.sort((a, b) => a.t.localeCompare(b.t));
+      if (H.showing[title] === 2) items.sort((a, b) => libraryFinished(a) - libraryFinished(b));
+      return { kind: 'media', title, items, tile: ri => `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v">${savedSorts[H.showing[title] || 0]}</div></div>` };
+    })
   ].filter(r => r.items.length && !HIDDEN_ROWS.has(r.title));
   const lists = Object.entries(LISTS).map(([title, ls]) => ({ kind: 'lists', title, items: ls.filter(l => lbxRowOn(l.name)) })).filter(r => r.items.length);
   return friendsOn() ? [friendsRow(), ...lists] : lists;
 }
 // My Lists' Liked Movies and Liked Shows (the library), newest first; the hold-OK menu adds and removes titles
+const watchlists = LISTS['Your Lists'].slice();
+const savedSorts = ['Recently Added', 'A–Z', 'Unwatched First'];
 const LIKED = [...pick(FILMS, [3, 16, 7, 27, 34, 21, 5, 30, 14]), ...pick(SHOWS, [2, 8, 0, 11, 6, 14])].map(f => f.id);
 const likedOf = show => LIKED.map(id => (show ? SHOWS : FILMS).find(f => f.id === id)).filter(Boolean);
 const HIDDEN_ROWS = new Set(); // My Lists rows hidden from the hold-OK menu (Settings.hideRow)
-/* Hide Row: a Movies or Shows genre row goes Off in Customize Home (the rest stay A to Z); a My Lists row is hidden */
-function hideRow(r) {
-  if (r.genre) { const L = CUSTOM[H.tab]; L.on.splice(L.on.indexOf(r.genre), 1); L.off.push(r.genre); L.off.sort(); }
-  else HIDDEN_ROWS.add(r.title);
-  buildHome();
-}
 /* A genre row's More tile (ExploreQuery.forRow): Search on the row's genre, Movies or Shows, and the sort nearest its list, with the
    remote on the first poster. Back from there comes straight back to the tile. */
 const MORE_SORT = ['Popular', 'Newest', 'Blockbusters', 'Most Watched', 'Top Rated']; // by SHOWING; Blockbusters is for films only
@@ -428,7 +450,22 @@ function openMore(r) {
     q: { movie, genres: [r.genre], any: false, year: null, studio: null, lang: null } });
 }
 const nCards = r => r.items.length + (hasShowing(r) ? 1 : 0) + (r.more ? 1 : 0);
-const rowHeight = (r, on) => on ? 813 : 620;
+const myLists = () => !H.feed && H.tab === 'mylists';
+const rowHeight = (r, on) => myLists() ? (r.kind === 'lists' ? 612 : 700) : on ? 813 : 620;
+function watchlistCard(l, ri, i) {
+  if (l.create) return `<div class="lcard newlist" data-go="c:${ri}:${i}">+<br>New Watchlist</div>`;
+  const films = l.films.filter(f => f.poster?.trim()).slice(0, 4);
+  if (films.length === 3) films.pop();
+  return `<div class="lcard" data-go="c:${ri}:${i}"><div class="mos">${films.map(f => `<div>${posterArt(f)}</div>`).join('')}</div><div class="listfoot"><strong>${esc(l.name)}</strong><span>${l.films.length.toLocaleString()}</span></div></div>`;
+}
+function listFacts(f) {
+  const ep = f.show && (RESUME[f.id] || NEXT_EP[f.id]);
+  const at = resumeOf(f), total = f.show || f.mins ? durOf(f) : 0;
+  const runtime = total ? runtimeLabel(Math.round(total / 60000)) : '';
+  return [ep ? `S${ep.s} E${ep.e}` : [f.g[0], yearLabel(f)].filter(Boolean).join(' · '),
+    at > 0 && at < total ? cwLeft(f) : [f.show && !ep && f.rt, runtime].filter(Boolean).join(' · '),
+    total > at ? 'Ends at ' + endsAt((total - at) / 60000) : ''].map(v => `<div>${esc(v)}</div>`).join('');
+}
 function buildHome() {
   H.rows = tabRows(H.tab);
   const L = $('#layer');
@@ -441,7 +478,9 @@ function buildHome() {
     return `<div class="${cls}" data-i="${i}" data-go="t:${i}" style="${style}">${t.id === 'avatar' ? esc(initialOf(profileName())) : t.icon || t.label}</div>`;
   }).join('');
   const rows = H.rows.map((r, ri) => {
-    const title = r.kind === 'media' && r.genre ? `${esc(r.genre)}<span class="sw"> · ${SHOWING[r.showing]}</span>` : r.heading || esc(r.title);
+    const count = r.kind === 'lists' ? r.items.length - 1 : r.items.length;
+    const unit = r.kind === 'lists' ? 'list' : 'title';
+    const title = myLists() ? `${esc(r.title)}<small>  •  ${count} ${unit}${count === 1 ? '' : 's'}</small>` : r.kind === 'media' && r.genre ? `${esc(r.genre)}<span class="sw"> · ${SHOWING[r.showing]}</span>` : r.heading || esc(r.title);
     const sh = hasShowing(r) ? 1 : 0;
     let cards = '';
     if (r.kind !== 'lists') {
@@ -451,10 +490,11 @@ function buildHome() {
       if (r.more) cards += `<div class="card showing lbtile" data-go="c:${ri}:${r.items.length + sh}"><div class="lt">More${chevEnd(22)}</div></div>`;
       if (r.empty) cards += feedEmpty();
     } else {
-      cards += r.items.map((l, i) => `<div class="lcard" data-go="c:${ri}:${i}"><div class="mos">${l.films.slice(0, 4).map(f => `<div>${posterArt(f)}</div>`).join('')}</div><div class="name">${esc(l.name)}</div></div>`).join('');
+      cards += r.items.map((l, i) => myLists() ? watchlistCard(l, ri, i) : `<div class="lcard" data-go="c:${ri}:${i}"><div class="mos">${l.films.slice(0, 4).map(f => `<div>${posterArt(f)}</div>`).join('')}</div><div class="name">${esc(l.name)}</div></div>`).join('');
     }
     return `<div class="row" data-r="${ri}"><div class="rtitle">${title}</div><div class="track">${cards}</div><div class="info"><div class="meta"></div><div class="plot"></div></div></div>`;
   }).join('');
+  L.classList.toggle('mylists', myLists());
   L.classList.toggle('four', !H.feed && (H.tab === 'movies' || H.tab === 'shows'));
   L.innerHTML = `<div id="topbar">${H.feed ? '' : '<div id="hpill"></div>'}${top}</div>${rows}`;
   // Centre the middle of the top bar like the TV (search + tabs as one group).
@@ -485,31 +525,36 @@ function updateHome() {
     });
     styleHomeBar(); // pill.js: the pill moves to the remote; resting on a page's name opens it
   }
-  let y = 140, rowTops = [];
+  const origin = myLists() ? 136 : 140;
+  let y = origin, rowTops = [];
   H.rows.forEach((r, ri) => { rowTops.push(y); y += rowHeight(r, ri === H.row); });
-  const scroll = H.zone === 'top' ? 0 : rowTops[H.row] - 140;
-  L.style.transform = `translateY(${-scroll}px)`;
+  const scroll = H.zone === 'top' ? 0 : rowTops[H.row] - origin;
+  L.style.transform = myLists() ? '' : `translateY(${-scroll}px)`;
   L.querySelectorAll('.row').forEach((el, ri) => {
     const r = H.rows[ri], on = ri === H.row, col = colOf(ri), sh = hasShowing(r) ? 1 : 0;
-    el.style.transform = `translateY(${rowTops[ri]}px)`;
+    el.style.transform = `translateY(${rowTops[ri] - (myLists() ? scroll : 0)}px)`;
     el.classList.toggle('on', on && H.zone === 'rows');
-    const lead = Math.max(0, col - 1); // the focused card stays in the second place (x 386) once it's past the first
-    el.querySelector('.track').style.transform = `translateX(${-320 * lead}px)`;
+    const lead = Math.max(0, col - 1);
+    const step = 320;
+    const pin = sh && col <= 1 ? 0 : col;
+    const offset = myLists() ? Math.min(step * pin, Math.max(0, step * nCards(r) - 16 + 132 - 1920)) : step * lead;
+    el.querySelector('.track').style.transform = `translateX(${-offset}px)`;
     const cards = el.querySelectorAll('.card, .lcard');
     cards.forEach((c, ci) => {
       const f = on && H.zone === 'rows' && ci === col;
       c.classList.toggle('focus', f);
       if (c.classList.contains('card') && !c.classList.contains('showing')) {
-        c.classList.toggle('wide', on && ci === col);
+        c.classList.toggle('wide', !myLists() && on && ci === col);
         if (on && ci === col) { loadLazy(c); if (r.cw) stampEnds(c); }
       }
     });
     const info = el.querySelector('.info');
     const item = r.items[col - sh];
     info.classList.toggle('show', !!item);
-    info.style.left = (66 + 320 * (col - lead)) + 'px';
+    info.style.left = (66 + step * col - offset) + 'px';
     if (on && item) {
-      if (item.act) friendInfo(info, item, r);
+      if (myLists() && r.kind !== 'lists') info.querySelector('.meta').innerHTML = listFacts(item);
+      else if (item.act) friendInfo(info, item, r);
       else if (r.cw) cwInfo(info, item);
       else if (r.kind !== 'lists') {
         info.querySelector('.meta').innerHTML = titleFacts(r, item);
@@ -575,8 +620,14 @@ function homeKey(k, o = {}) {
     else { H.zone = 'top'; H.top = TOP.findIndex(t => t.id === H.tab); }
   } else if (k === 'OK') {
     const col = colOf(H.row);
+    if (myLists() && hasShowing(r) && col === 0) return choose({ title: `${r.title} · Showing`, items: savedSorts.map((s, i) => i === 0 ? `${s} (Default)` : s), checked: H.showing[r.title] || 0, pick: i => { H.showing[r.title] = i; buildHome(); } });
     if (r.tile && col === 0) return (r.open || openFeed)(); // All Activity's tile; on All Activity, its Showing tile
     if (hasShowing(r) && col === 0) return openShowing(r);
+    if (myLists() && r.items[col]?.create) {
+      const name = window.prompt('New Watchlist')?.trim();
+      if (name) { watchlists.push({ name, films: [] }); buildHome(); }
+      return;
+    }
     if (r.more && col === n - 1) return openMore(r);
     if (r.kind === 'lists') { const l = r.items[col]; return openExplore({ mode: 'list', name: l.name, films: l.films }); }
     // A title: Continue Watching's movie resumes at once and its show opens the title page, others open it; held, the card's

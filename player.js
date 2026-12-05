@@ -2,6 +2,8 @@
 /* ===== The player (PlayerActivity, PlayerMenu, LoadingType, DrainButton): a still in place of the video, a clock in place of the stream.
    Nothing streams: the sources, tracks and timings are made up; the layout and the keys are the app's. */
 const RESUME = {}; // title id -> { at (ms), s, e }: where Back left it (Resume on the title page)
+const WATCHED = new Set();
+const libraryFinished = f => WATCHED.has(f.id) && resumeOf(f) === 0;
 const NEXT_EP = {}; // show id -> { s, e }: the episode after one watched to the end
 const EPISODES = 8; // made up: every season has eight
 const SKIP = 10000, SEEK_SETTLE = 600, HIDE = 5000, SKIP_SHOWN = 10000, DWELL = 180;
@@ -24,6 +26,18 @@ const setSv = (k, v) => { if (typeof setSetting === 'function') setSetting(k, v)
 const CW_ORDER = [];
 [[FILMS[1], .42], [SHOWS[0], .63, 2, 5], [FILMS[5], .18], [SHOWS[3], .3, 1, 4], [FILMS[9], .71], [SHOWS[6], .55, 3, 2], [FILMS[14], .27], [SHOWS[9], .12, 1, 7]]
   .forEach(([f, frac, s, e]) => { if (!f) return; RESUME[f.id] = { at: Math.round(frac * durOf(f)), ...(f.show ? { s, e } : {}) }; CW_ORDER.push(f.id); });
+function hideRow(r) {
+  const title = r.genre || r.title;
+  if (['movies', 'shows', 'services'].includes(H.tab)) {
+    const list = CUSTOM[H.tab], at = list.on.indexOf(title);
+    if (at < 0) return;
+    list.on.splice(at, 1);
+    list.off.push(title);
+    list.off.sort();
+  } else HIDDEN_ROWS.add(title);
+  buildHome();
+}
+
 function durOf(f) { return (f.show ? (f.mins && f.mins < 90 ? f.mins : 45) : f.mins || 110) * 60000; }
 const ALL_TITLES = [...FILMS, ...SHOWS];
 function cwRow(tab) { // Movies (the start page) mixes films and shows; Shows has its own
@@ -57,7 +71,9 @@ function cardMenu(r, f) {
   if (r.cw) {
     acts.push(['Remove from Continue Watching', () => { delete RESUME[f.id]; delete NEXT_EP[f.id]; CW_ORDER.splice(CW_ORDER.indexOf(f.id), 1); buildHome(); }]);
   }
-  if (H.tab === 'mylists' && !H.feed) acts.push(['Mark as Watched', () => toast('Watch history isn’t in this demo.')]);
+  if (H.tab === 'mylists' && !H.feed && !libraryFinished(f)) acts.push(['Mark as Watched', () => {
+    WATCHED.add(f.id); delete RESUME[f.id]; delete NEXT_EP[f.id]; buildHome();
+  }]);
   acts.push(['Add to a Watchlist', () => toast('Watchlists aren’t in this demo.')]);
   acts.push([`${liked ? 'Remove from' : 'Add to'} Liked ${kind}`, () => {
     if (liked) LIKED.splice(LIKED.indexOf(f.id), 1); else LIKED.unshift(f.id); // Liked rows show the newest first
@@ -107,7 +123,7 @@ function closePlayer() {
   clearInterval(plTimer); clearTimeout(p.hideT); clearTimeout(p.seekT); clearTimeout(p.dwellT);
   const done = p.pos >= p.dur * 0.95, f = p.f;
   if (p.phase !== 'start' || p.pos > 0) {
-    if (done) { delete RESUME[f.id]; const n = f.show && nextEp(f, p.ep); if (n) NEXT_EP[f.id] = n; else delete NEXT_EP[f.id]; }
+    if (done) { WATCHED.add(f.id); delete RESUME[f.id]; const n = f.show && nextEp(f, p.ep); if (n) NEXT_EP[f.id] = n; else delete NEXT_EP[f.id]; }
     else if (p.pos > 60000) RESUME[f.id] = Object.assign({ at: p.pos }, p.ep || {});
     else if (p.ep && !RESUME[f.id]) NEXT_EP[f.id] = { s: p.ep.s, e: p.ep.e }; // left in its first minute: Play names this episode
   }
