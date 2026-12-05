@@ -885,7 +885,8 @@ class MainActivity : Screen() {
             addView(loadingView, FrameLayout.LayoutParams(-1, -1))
         })
 
-        window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
+        window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, now ->
+            if (page.hasGenreShortcuts && now is MediaCardView && old != null && isInside(old, header)) main.post(::updateImages)
             if (now != null && now !is MediaCardView) scrollRail.showRow(railTotal, 0, true, false)
             rows.filter { it.active && (now == null || !isInside(now, it.view)) }.forEach { it.light(false) }
             if (mode == Mode.CINEMA) chrome() // the top bar shows only while the remote is on it
@@ -5024,7 +5025,7 @@ class MainActivity : Screen() {
             r.view.alpha = if (!r.view.hasFocus() && !page.isGrid && y + r.view.height <= top + dp(2)) 0f else 1f
             if (near && (!r.loaded || refreshNear)) {
                 // A newly added shelf can still have the previous shelf's position until its first layout.
-                if (tabFocused && (!r.view.isLaidOut || y + r.scroller.top >= top + scroller.height)) continue
+                if (tabFocused && !r.loaded && (!r.view.isLaidOut || y + r.scroller.top >= top + scroller.height)) continue
                 r.loaded = true
                 loadRest(r, postersAhead = verticalHeld && r.homeRow)
             } else if (far && r.loaded) {
