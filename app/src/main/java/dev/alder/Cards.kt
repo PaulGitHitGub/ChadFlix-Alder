@@ -563,9 +563,20 @@ internal class MediaCardView(
 
     private class Picture(val url: String, val view: ImageView, val fallback: String? = null)
     private var watchlistPictures: List<Picture>? = null
+    private var emptyCoverCells: List<ImageView>? = null
 
     /** Give a collection its own face while retaining the rail's focus ring and image lifecycle. */
     fun showWatchlist(list: Watchlist?, count: String, collage: List<Meta>? = null, placeholder: String? = null) {
+        val urls = collage?.mapNotNull { film -> (film.letterboxdPoster?.picture ?: film.poster)?.let { it to film.letterboxdPoster?.wrapper } }
+            ?: list?.items.orEmpty().asSequence().mapNotNull { it.background ?: it.poster }.take(2).map { it to null }.toList()
+        val empty = emptyCoverCells
+        emptyCoverCells = null
+        if (empty != null && collage != null && urls.size == empty.size && placeholder == null) {
+            watchlistPictures = urls.mapIndexed { i, (url, fallback) -> Picture(url, empty[i], fallback) }
+            contentDescription = listOf(titleName, count).filter { it.isNotEmpty() }.joinToString(", ")
+            if (wanted) { wanted = false; load() }
+            return
+        }
         val reload = wanted
         if (watchlistPictures != null) unload()
         face.removeAllViews()
@@ -573,10 +584,9 @@ internal class MediaCardView(
         val pictures = LinearLayout(screen)
         val footerHeight = screen.dp(32)
         face.addView(pictures, LayoutParams(-1, -1).apply { bottomMargin = footerHeight })
-        val urls = collage?.mapNotNull { film -> (film.letterboxdPoster?.picture ?: film.poster)?.let { it to film.letterboxdPoster?.wrapper } }
-            ?: list?.items.orEmpty().asSequence().mapNotNull { it.background ?: it.poster }.take(2).map { it to null }.toList()
         val seam = if (collage != null) screen.dp(1) else 0
         val loading = collage != null && count.isEmpty() && placeholder == null
+        val emptyCells = if (loading && urls.isEmpty()) ArrayList<ImageView>(4) else null
         val cells = if (loading) 4 else urls.size
         val grid = cells == 4
         if (grid) pictures.orientation = LinearLayout.VERTICAL
@@ -592,9 +602,11 @@ internal class MediaCardView(
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 if (collage != null) setBackgroundColor(HomeStyle.PLACEHOLDER)
             }
+            emptyCells?.add(view)
             strip.addView(view, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = if (i % 2 == 0) 0 else seam })
             urls.getOrNull(i)?.let { (url, fallback) -> images.add(Picture(url, view, fallback)) }
         }
+        emptyCoverCells = emptyCells
         watchlistPictures = images
         if (!placeholder.isNullOrEmpty()) pictures.addView(screen.text(placeholder, 12f, bold = true, color = HomeStyle.LABEL_GREY)
             .apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -1))
