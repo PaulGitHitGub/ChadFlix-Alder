@@ -45,6 +45,18 @@ img.broken { visibility: hidden; }
 .still img.logo { position: absolute; width: auto; height: auto; max-width: 395px; max-height: 112px; object-fit: contain; object-position: left bottom; inset: auto auto 28px 28px; filter: drop-shadow(0 2px 14px rgba(0,0,0,.5)); }
 
 /* ---------- Home ---------- */
+@property --wake { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --dim { syntax: "<number>"; inherits: true; initial-value: 0; }
+#rail { position: absolute; left: 20px; top: 204px; width: 22px; height: 496px; pointer-events: none;
+  --d: min(1, var(--dim)); --ease-out: cubic-bezier(.333,.667,.667,1);
+  opacity: min(1, calc(2 - var(--dim))); transition: --wake var(--wake-ms, 0ms) var(--ease-out), --dim var(--dim-ms, 0ms) var(--ease-out); }
+#rail i { position: absolute; left: 0; top: var(--pos); transform: translateY(calc(-1 * var(--pos))); border-radius: 8px;
+  width: 10px; height: 4px; background: var(--text); --idle: calc(.36 + var(--gain, .26) * var(--wake));
+  opacity: calc(var(--idle) * (1 - var(--d)) + .24 * var(--d)); }
+#rail .active { width: calc(22px - 10px * var(--d)); height: calc((7px + 1px * var(--wake)) * (1 - var(--d)) + 5px * var(--d));
+  background: color-mix(in srgb, var(--text) calc(100% * var(--d)), var(--tungsten));
+  opacity: calc((.82 + .18 * var(--wake)) * (1 - var(--d)) + .36 * var(--d));
+  transition: top var(--move-ms, 0ms) var(--ease-out), transform var(--move-ms, 0ms) var(--ease-out); }
 #layer { position: absolute; left: 0; top: 0; width: 1920px; transition: transform .32s var(--ease); }
 #topbar { position: absolute; left: 0; top: 0; width: 1920px; height: 130px; }
 .tb { position: absolute; top: 35px; height: 58px; border-radius: 29px; display: flex; align-items: center; justify-content: center;
@@ -262,7 +274,7 @@ img.broken { visibility: hidden; }
 <body>
 <div id="stage"><div id="tv">
   <div class="wash on" id="washA"></div><div class="wash" id="washB"></div><div id="shade"></div>
-  <div id="home" class="screen"><div id="layer"></div></div>
+  <div id="home" class="screen"><div id="layer"></div><div id="rail" aria-hidden="true"></div></div>
   <div id="explore" class="screen hidden"></div>
   <div id="dim" data-go="dim"></div>
   <div id="pop"></div>
@@ -468,6 +480,13 @@ function listFacts(f) {
 }
 function buildHome() {
   H.rows = tabRows(H.tab);
+  const rail = $('#rail'), ticks = Math.min(20, H.rows.length);
+  clearTimeout(rail.rest);
+  rail.removeAttribute('style');
+  rail.hidden = ticks <= 3;
+  rail.row = null;
+  rail.innerHTML = rail.hidden ? '' : Array.from({length: ticks}, (_, i) =>
+    `<i style="--pos:${100 * i / (ticks - 1)}%"></i>`).join('') + '<i class="active"></i>';
   const L = $('#layer');
   const top = H.feed ? feedTitle() : TOP.map((t, i) => {
     let style = '', cls = 'tb';
@@ -514,6 +533,40 @@ function colOf(ri) {
   if (H.cols[k] == null) H.cols[k] = hasShowing(r) ? 1 : 0;
   return H.cols[k] = clamp(H.cols[k], 0, n - 1);
 }
+function updateRail(row, gutter) {
+  const rail = $('#rail');
+  if (rail.hidden) return;
+  const header = H.zone === 'top', initial = rail.row == null;
+  const moved = !initial && (rail.row !== row || rail.header !== header);
+  const waking = moved && !header && !gutter;
+  if (initial || waking || header !== rail.header) {
+    clearTimeout(rail.rest);
+    rail.style.setProperty('--wake-ms', waking ? '160ms' : header && !initial ? '260ms' : '0ms');
+    rail.style.setProperty('--wake', waking ? 1 : 0);
+    if (waking) rail.rest = setTimeout(() => {
+      rail.style.setProperty('--wake-ms', '420ms');
+      rail.style.setProperty('--wake', 0);
+    }, 1200);
+  }
+  if (moved && rail.gutter) rail.style.visibility = 'hidden';
+  if (rail.style.visibility && !$('#layer').getAnimations().length) rail.style.visibility = '';
+  rail.style.setProperty('--dim-ms', initial || gutter ? '0ms' : rail.gutter !== gutter ? '160ms' : '260ms');
+  rail.style.setProperty('--dim', gutter ? 2 : header ? 1 : 0);
+  rail.style.setProperty('--move-ms', waking || (!initial && header !== rail.header) ? '140ms' : '0ms');
+  const pos = (header && !initial ? rail.row : row) / (H.rows.length - 1);
+  Array.from(rail.children).slice(0, -1).forEach((tick, i, ticks) => {
+    const p = i / (ticks.length - 1);
+    tick.hidden = p === pos;
+    tick.style.setProperty('--gain', p < pos ? -.08 : .26);
+  });
+  rail.lastElementChild.style.setProperty('--pos', 100 * pos + '%');
+  rail.row = header && !initial ? rail.row : row;
+  rail.header = header;
+  rail.gutter = gutter;
+}
+$('#layer').addEventListener('transitionend', e => {
+  if (e.target === e.currentTarget) $('#rail').style.visibility = '';
+});
 function updateHome() {
   const L = $('#layer');
   const bar = $('#topbar');
@@ -538,6 +591,7 @@ function updateHome() {
     const step = 320;
     const pin = sh && col <= 1 ? 0 : col;
     const offset = myLists() ? Math.min(step * pin, Math.max(0, step * nCards(r) - 16 + 132 - 1920)) : step * lead;
+    if (on) updateRail(ri, H.zone === 'rows' && !myLists() && r.kind !== 'lists' && offset > 0);
     el.querySelector('.track').style.transform = `translateX(${-offset}px)`;
     const cards = el.querySelectorAll('.card, .lcard');
     cards.forEach((c, ci) => {
@@ -572,8 +626,7 @@ function updateHome() {
 }
 /* The facts line under the row (MainActivity.renderFilmFacts/bindFacts, HomeStyle.factsClock): white SemiBold fields between grey
    dividers, then "Ends at 9:18 PM" in tungsten from the clock. The row's own genre is left out (HomeStyle.visibleGenre). A started
-   title moves its runtime to the end and adds the time left ("2h 49m • 1h 38m Left"); a show names its next episode and gives one
-   episode's runtime. Continue Watching keeps its card's own stack, so its line has no clock. */
+   title shows only the time left. An unstarted episode shows its runtime. Continue Watching keeps its card's own clock. */
 const PAIRED = { 'action & adventure': ['action', 'adventure'], 'sci-fi & fantasy': ['sci-fi', 'fantasy'], 'war & politics': ['war', 'politics'] };
 const genreKey = g => /^(science fiction|sci-fi)$/i.test(g.trim()) ? 'sci-fi' : g.trim().toLowerCase();
 function rowGenreNames(g) {
@@ -582,13 +635,14 @@ function rowGenreNames(g) {
   return s;
 }
 const runtimeLabel = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`;
+const summaryLength = f => partlyWatched(f) ? [f.show && f.rt, cwLeft(f)].filter(Boolean).join('  ·  ') : f.rt;
 const SEP = '<i class="sep">  •  </i>';
 function titleFacts(r, f, lead = null) {
   const ep = f.show && (RESUME[f.id] || NEXT_EP[f.id]), at = resumeOf(f), total = f.show || f.mins ? durOf(f) : 0;
   const started = at > 0 && at < total, genre = r.genre && rowGenreNames(r.genre).has(genreKey(f.g[0] || '')) ? null : f.g[0];
   const fields = lead || (ep ? [`S${ep.s} E${ep.e}`] : [genre, yearLabel(f), f.show || !started ? f.rt : null]);
-  const left = started ? cwLeft(f) : null, length = total && (left || f.show) ? runtimeLabel(Math.round(total / 60000)) : null;
-  const head = [...fields, length, left].filter(Boolean).map(esc).join(SEP);
+  const duration = started ? cwLeft(f) : total && f.show ? runtimeLabel(Math.round(total / 60000)) : null;
+  const head = [...fields, duration].filter(Boolean).map(esc).join(SEP);
   if (!total) return `<span class="fx">${head}</span>`;
   return `<span class="fx">${head}${SEP}</span><span class="ew">Ends at </span><b class="ec">${endsAt((total - at) / 60000)}</b>`;
 }
@@ -721,7 +775,7 @@ function renderExplore(full) {
   if (f && (X.focus === 'grid' || full || !X.heroId)) {
     X.heroId = f.id;
     $('#hero').innerHTML = `<div class="a band">${esc(f.t)}</div>
-      <div class="a facts"><span>${[yearLabel(f), f.rt].filter(Boolean).join('  ·  ')}</span><span class="g">${esc(f.g.slice(0, 2).join('  ·  '))}</span>${ratingHtml('score', f)}</div>
+      <div class="a facts"><span>${[yearLabel(f), summaryLength(f)].filter(Boolean).join('  ·  ')}</span><span class="g">${esc(f.g.slice(0, 2).join('  ·  '))}</span>${ratingHtml('score', f)}</div>
       <div class="a xplot">${esc(f.plot)}</div>` +
       f.cast.map((c, i) => { const [a, ...b] = c.n.split(' '); return `<div class="a face" style="left:${72 + i * 112}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + i * 112}px"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div>`; }).join('');
     $('#pic').innerHTML = `<div class="a picture"><div class="art"><img src="${IMG('w1280', f.back)}" alt=""></div></div>`;
@@ -868,7 +922,7 @@ function openDetails(f) {
   DT = { f, zone: 'acts', i: 0, acts: [playLabel(f), ...(f.show ? ['More Episodes', 'Trailer'] : ['Trailer', 'More Like This'])],
     icons: [...(resumeAt ? ['over'] : []), 'rate', 'list'] }; // Start Over only for a title part-watched (DetailsActivity)
   const el = $('#details');
-  const facts = [String(f.y), f.g[0], f.rt].filter(Boolean).join('  ·  ');
+  const facts = [String(f.y), f.g[0], summaryLength(f)].filter(Boolean).join('  ·  ');
   el.innerHTML = `<img class="bg" src="${IMG('w1280', f.back)}" alt=""><div class="scrim"></div>
     <div class="a dcol"><div class="dends">${f.mins && !f.show ? `Ends at ${endsAt(f.mins - resumeAt / 60000)}` : ''}</div>
     <div class="dtitle${f.logo ? '' : ' text'}"><div class="ttl">${esc(f.t)}</div>${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}" onerror="this.parentNode.classList.add('text')">` : ''}</div>
