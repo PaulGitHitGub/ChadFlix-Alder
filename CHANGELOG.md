@@ -17,6 +17,22 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.14
+
+### New
+<!-- Spotlight -->
+- **Watchlist Covers in My Lists.** Spot your watchlists by their poster collages. **My Lists** now uses the same layout as **Letterboxd**.
+<!-- Spotlight -->
+- **Find Your Place on Home.** A slim scroll rail at the left edge of **Home** shows where you are as you move between rows.
+
+### Easier to use
+<!-- Spotlight -->
+- **See How Much Is Left.** When you’re partway through a title, its remaining time replaces the full runtime.
+- **Switch Profiles from Home.** Select the profile icon to open **Switch Profile** directly.
+- **Choose Which Rows You See.** On **Movies**, **Shows** and **Services**, **Hide Row** turns off that tab’s row toggle. Turn it back on to restore the row.
+- **A Shorter Continue Watching Menu.** Hold **OK** on a **Continue Watching** poster for its actions. **Info** has been removed from this menu.
+- **Smoother Scrolling and Tab Switches.** After a pause on the home screen, more artwork is ready for your first scroll on **Movies** and **Shows**. Switching tabs is smoother too.
+
 ## 1.4-chadflix.13
 
 ### New
