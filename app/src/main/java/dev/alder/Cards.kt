@@ -180,7 +180,8 @@ internal class MediaCardView(
     }
     private val logoView by logoMade
 
-    private var leftLabel: String? = null // ChadFlix: Continue Watching's time left ("1h 56m Left")
+    var leftLabel: String? = null // ChadFlix: Continue Watching's time left ("1h 56m Left")
+        private set
     private var fullTimeLabel: String? = null // full count and time for the widened card
     private var timeBound = false
     private var leftMs = 0L // and in ms, for the widened card's "Ends at"

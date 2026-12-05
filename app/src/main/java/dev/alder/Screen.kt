@@ -1025,14 +1025,9 @@ abstract class Screen : Activity() {
         addView(View(context), LinearLayout.LayoutParams(0, -1, 1f - p))
     }
 
-    internal data class FactsDuration(val runtime: String?, val left: String?)
-
-    internal fun factsDuration(timing: FactsTiming, fallback: String?, savedLeft: String? = null): FactsDuration {
-        val left = timeLeft(timing.total, timing.offset) ?: savedLeft
-        if (left != null) return FactsDuration(null, left)
-        val full = if (timing.total > 0) "${timing.total / 60_000} min" else fallback
-        return FactsDuration(full?.let(::runtime), null)
-    }
+    internal fun factsDuration(timing: FactsTiming, fallback: String?, savedLeft: String? = null,
+                               useTimedRuntime: Boolean = true): FactsDuration =
+        selectFactsDuration(timing, fallback, savedLeft, useTimedRuntime) { timeLeft(timing.total, timing.offset) }
 
     protected fun timeLeft(duration: Long, position: Long): String? {
         if (position <= 0 || position >= duration) return null
@@ -1041,7 +1036,7 @@ abstract class Screen : Activity() {
         val label = runtimeWords(duration - position, getString(R.string.time_left_hours),
             getString(R.string.time_left_whole_hours), getString(R.string.time_left_minutes), locale)
             ?: getString(R.string.time_left_under_minute)
-        return if (locale.language == "en") HomeStyle.titleCase(label) else label
+        return localizedLeft(label, locale)
     }
 
     /** Walks up from [v] without allocating: Search asks on every move of the remote. */

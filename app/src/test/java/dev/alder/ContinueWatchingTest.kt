@@ -7,12 +7,26 @@ import org.junit.Test
 
 class ContinueWatchingTest {
     @Test
+    fun factsUseRemainingTimeOrFullRuntimeAndRespectTheCardLabel() {
+        val left = localizedLeft("15 min left", java.util.Locale.ENGLISH)
+        assertEquals(FactsDuration(null, "15 Min Left"), selectFactsDuration(FactsTiming(2_700_000, 1_800_000), "45", null) { left })
+        assertEquals("15 min restantes", localizedLeft("15 min restantes", java.util.Locale.FRENCH))
+        val untimed = FactsTiming(0, 0)
+        assertEquals(FactsDuration(null, null), selectFactsDuration(untimed, "45", left) { error("untimed") })
+        assertEquals(FactsDuration("47 min", null), selectFactsDuration(untimed, "47", null) { error("untimed") })
+        assertEquals(FactsDuration("45 min", null),
+            selectFactsDuration(FactsTiming(5_400_000, 0), "45", null, useTimedRuntime = false) { error("unstarted") })
+    }
+
+    @Test
     fun runtimeUsesPartialPlaybackAndExcludesTheAiredNextEpisodeMarker() {
         val series = entry("show", "series", 1, 100_000)
         val meta = Meta(org.json.JSONObject("""{"id":"show","type":"series","runtime":"45 min","videos":[
             {"id":"show:1:2","season":1,"episode":2,"released":"2020-12-01"}]}"""))
         assertEquals(listOf(series), Library.continueWatching(listOf(series)))
-        assertEquals(FactsTiming(2_700_000, 0), HomeStyle.factsTiming("series", meta, series))
+        val upNext = HomeStyle.factsTiming("series", meta, series)
+        assertEquals(FactsTiming(2_700_000, 0), upNext)
+        assertEquals(FactsDuration("45 min", null), selectFactsDuration(upNext, null, null) { error("up next") })
         series.state.put("timeOffset", 30_000)
         assertEquals(true, HomeStyle.factsTiming("series", meta, series).partlyWatched)
         assertFalse(FactsTiming(100_000, 0).partlyWatched)

@@ -795,7 +795,8 @@ class DetailsActivity : Screen() {
         resources.getQuantityString(R.plurals.seasons, count, count) else null
 
     private fun buildMetadataRow(m: Meta, detailed: Boolean): LinearLayout {
-        val seasonCount = if (hasEpisodes(type, m.videos)) {
+        val episodic = hasEpisodes(type, m.videos)
+        val seasonCount = if (episodic) {
             seasonCountLabel(m.videos.map { it.season }.distinct().count { it > 0 })
         } else null
         val genreText = if (detailed) {
@@ -804,7 +805,7 @@ class DetailsActivity : Screen() {
             m.genres.firstOrNull()
         }
         val timing = HomeStyle.factsTiming(type, m, item)
-        val duration = factsDuration(timing, m.runtime)
+        val duration = factsDuration(timing, m.runtime, useTimedRuntime = !episodic)
         val left = duration.left
         val length = left ?: duration.runtime
         val lengthParts = if (detailed || left != null) listOfNotNull(seasonCount, length) else listOfNotNull(seasonCount ?: length)

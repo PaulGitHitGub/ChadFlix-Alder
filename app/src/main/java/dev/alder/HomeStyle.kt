@@ -17,6 +17,19 @@ internal data class FactsTiming(val total: Long, val offset: Long) {
     val partlyWatched get() = offset > 0 && offset < total
 }
 
+internal data class FactsDuration(val runtime: String?, val left: String?)
+
+internal inline fun selectFactsDuration(timing: FactsTiming, fallback: String?, cardLeft: String?,
+                                        useTimedRuntime: Boolean = true, leftLabel: () -> String?): FactsDuration {
+    if (timing.partlyWatched) return FactsDuration(null, leftLabel())
+    if (cardLeft != null) return FactsDuration(null, null)
+    val full = if (useTimedRuntime && timing.total > 0) runtime(timing.total / 60_000) else fallback?.let(::runtime)
+    return FactsDuration(full, null)
+}
+
+internal fun localizedLeft(label: String, locale: java.util.Locale) =
+    if (locale.language == "en") HomeStyle.titleCase(label) else label
+
 /** Plain fields and their grey dividers share one display list. Coordinates are bound outside onDraw. */
 internal class FactsPrefix(screen: Screen) : TextView(screen) {
     init {

@@ -2276,7 +2276,8 @@ class MainActivity : Screen() {
         val genre = meta?.genres?.firstOrNull() ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
         val episodic = hasEpisodes(item.type, meta?.videos)
         val episode = episode(item)
-        val durationFacts = factsDuration(timing, episode?.runtime ?: meta?.runtime, item.timeLeft)
+        val cardLeft = (currentFocus as? MediaCardView)?.takeIf { it.payload === item }?.leftLabel
+        val durationFacts = factsDuration(timing, episode?.runtime ?: meta?.runtime, cardLeft ?: item.timeLeft)
         val length = if (episodic) seasonCount(item, meta) else durationFacts.runtime
         // A show in progress describes its next episode, so the line names that episode rather than the show.
         val continuing = item.resumeAt > 0 || (item.nextEpisodePending && isEpisodeAired(episode?.released))
@@ -3781,8 +3782,11 @@ class MainActivity : Screen() {
                 if (filter.genre != null || filter.year != null || filter.decade != null) fillListDetails(type)
             }
         } else if (opened.items.isNotEmpty()) {
-            val items = opened.items.map { Item(it.id, it.type, it.name, it.poster, it.background, Images.logoFor(it.id),
-                "", emptyList(), null, 0f, false) }
+            val items = opened.items.map {
+                val saved = libraryById[it.id]?.let(::libraryItem)
+                Item(it.id, it.type, it.name, it.poster, it.background, Images.logoFor(it.id),
+                    "", emptyList(), null, saved?.progress ?: 0f, false, finished = saved?.finished == true)
+            }
             appendRow(opened.name, items, plural(R.plurals.saved_titles, items.size))
         } else {
             clearLibraryHero()
