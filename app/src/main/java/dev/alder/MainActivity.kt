@@ -4124,11 +4124,19 @@ class MainActivity : Screen() {
     private fun later(all: List<Item>): ((Int) -> List<Item>)? =
         if (all.size <= START) null else { from -> all.drop(from).take(PAGE) }
 
+    private val bindAfterRowLayout = object : View.OnLayoutChangeListener {
+        override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, oldL: Int, oldT: Int, oldR: Int, oldB: Int) {
+            v.removeOnLayoutChangeListener(this)
+            main.post(::updateImages)
+        }
+    }
+
     private fun row(title: String, items: List<Item>, more: ((Int) -> List<Item>)? = null, wide: Boolean = false, grid: Boolean = false,
                     continueRow: Boolean = false, subtitle: String? = null, tileLabel: String? = null, tileSub: String? = null): Row =
         Row(title, items, more, wide, grid, continueRow, subtitle, tileLabel, tileSub).also {
         rows += it
-        main.post(::updateImages)
+        if (page.hasGenreShortcuts && header.hasFocus()) it.view.addOnLayoutChangeListener(bindAfterRowLayout)
+        else main.post(::updateImages)
         if (!focusedSomething && mode == Mode.BROWSE) {
             // Rows answer in any order: give slower ones above a moment, then start at the top row, not the quickest.
             main.removeCallbacks(focusTop)
@@ -4908,6 +4916,7 @@ class MainActivity : Screen() {
 
     private fun updateImages(refreshNear: Boolean = false) {
         val top = scroller.scrollY
+        val tabFocused = page.hasGenreShortcuts && header.hasFocus()
         // ChadFlix: home rows go by one row's height, not the taller scroller's.
         val height = if (!page.isGrid && page != Page.LIBRARY) browseRowBlock else scroller.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
         // Requests run newest first, so the bottom rows are asked for first and the top row last: it loads first.
@@ -4923,6 +4932,8 @@ class MainActivity : Screen() {
             // An old row stays out of the title area after a genre jump; the focused row remains visible while it slides in.
             r.view.alpha = if (!r.view.hasFocus() && !page.isGrid && y + r.view.height <= top + dp(2)) 0f else 1f
             if (near && (!r.loaded || refreshNear)) {
+                // A newly added shelf can still have the previous shelf's position until its first layout.
+                if (tabFocused && (!r.view.isLaidOut || y + r.scroller.top >= top + scroller.height)) continue
                 r.loaded = true
                 loadRest(r, postersAhead = verticalHeld && r.homeRow)
             } else if (far && r.loaded) {
