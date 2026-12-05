@@ -1092,13 +1092,15 @@ class MainActivity : Screen() {
         }
     }
 
+    private val Page.preloadRows get() = if (hasGenreShortcuts && !Images.softwareBitmaps) 6 else PRELOAD_ROWS
+
     private val preloadTask = Runnable { preloadBelow() }
     @Volatile private var preloadRound = 0 // any key, and leaving Home, drops the preload queued before it
 
     /**
      * ChadFlix: after a second's rest on a home card, the pictures the next taps Down will show are decoded ahead on the
      * ahead pool, under the keys and at the sizes their cards use (cards decode straight to the GPU, so the upload happens
-     * here too): the landing backdrop and logo of the next 3 rows, and the on-screen posters of the next 3 rows below
+     * here too): the landing backdrop and logo of the next rows, and the posters of unbound rows below
      * the ones already bound ([updateImages] binds 2 rows ahead). A fast run of taps then finds them in memory instead
      * of queueing decodes and uploads during the scroll. Any key, and leaving Home, drops what hasn't started
      * ([preloadRound] moves on). Skipped where bitmaps sit in the Java heap, as the upload isn't saved there.
@@ -1112,7 +1114,7 @@ class MainActivity : Screen() {
         val below = ordered.drop((ordered.indexOfFirst { it.active }.takeIf { it >= 0 } ?: return) + 1)
         // Newest first: queued farthest first, so the nearest row's pictures decode first. Each row's cards are the ones
         // its bind will ask for ([loadRest]), in the same order.
-        val targets = below.filter { !it.loaded }.take(PRELOAD_ROWS)
+        val targets = below.filter { !it.loaded }.take(page.preloadRows)
         var posters = 0
         for (r in targets.asReversed()) {
             val window = cardLoadWindow(r.scroller.scrollX, r.scroller.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels, r.cardStep, r.cards.size)
@@ -1121,7 +1123,7 @@ class MainActivity : Screen() {
         android.os.Trace.beginSection("preload below=${below.size} unbound=${targets.size} posters=$posters")
         android.os.Trace.endSection()
         val wideW = dp(HomeStyle.WIDE_W)
-        for (r in below.take(PRELOAD_ROWS).asReversed()) {
+        for (r in below.take(page.preloadRows).asReversed()) {
             r.landing?.takeIf { r.homeRow && it.cover == null }?.logo?.let { Images.prefetch(it, wideW / 2, look = Images.cardLogo, still = still) }
             prefetchLanding(r, landingTargets, still)
         }
@@ -3349,9 +3351,9 @@ class MainActivity : Screen() {
             main.post { updateNextRow(); updateImages() }
             loadMoreSections = {
                 val focusedSlot = rows.firstOrNull { it.view.hasFocus() }?.view?.parent as? View
-                // ChadFlix: the next sections come once fewer than 5 rows are left below, so the rest preload ([preloadBelow])
-                // finds rows +3..+5 there, unbound, to fetch ahead, and a run of taps Down doesn't build rows as it goes.
-                val nearFocus = focusedSlot != null && content.indexOfChild(focusedSlot) >= content.childCount - (PRELOAD_ROWS + 2)
+                // ChadFlix: fetch the next sections early enough that the rest preload ([preloadBelow])
+                // finds its target rows there, unbound, to fetch ahead, and a run of taps Down doesn't build rows as it goes.
+                val nearFocus = focusedSlot != null && content.indexOfChild(focusedSlot) >= content.childCount - (p.preloadRows + 2)
                 val nearEnd = batchPending == 0 && ((letterboxd && (rows.isEmpty() || coverItems.isNotEmpty())) || scroller.scrollY + scroller.height >= content.height - dp(350))
                 if (g == generation && build == catalogBuild && nextSection < sections.size && (nearFocus || nearEnd)) {
                     val end = nextCatalogSection(sections.size, nextSection)
@@ -4211,12 +4213,20 @@ class MainActivity : Screen() {
     private fun later(all: List<Item>): ((Int) -> List<Item>)? =
         if (all.size <= START) null else { from -> all.drop(from).take(PAGE) }
 
+    private val bindAfterRowLayout = object : View.OnLayoutChangeListener {
+        override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, oldL: Int, oldT: Int, oldR: Int, oldB: Int) {
+            v.removeOnLayoutChangeListener(this)
+            main.post(::updateImages)
+        }
+    }
+
     private fun row(title: String, items: List<Item>, more: ((Int) -> List<Item>)? = null, wide: Boolean = false, grid: Boolean = false,
                     continueRow: Boolean = false, subtitle: String? = null, tileLabel: String? = null, tileSub: String? = null): Row =
         Row(title, items, more, wide, grid, continueRow, subtitle, tileLabel, tileSub).also {
         rows += it
         railRowsChanged = true
-        main.post(::updateImages)
+        if (page.hasGenreShortcuts && header.hasFocus()) it.view.addOnLayoutChangeListener(bindAfterRowLayout)
+        else main.post(::updateImages)
         if (!focusedSomething && mode == Mode.BROWSE) {
             // Rows answer in any order: give slower ones above a moment, then start at the top row, not the quickest.
             main.removeCallbacks(focusTop)
@@ -4997,6 +5007,7 @@ class MainActivity : Screen() {
 
     private fun updateImages(refreshNear: Boolean = false) {
         val top = scroller.scrollY
+        val tabFocused = page.hasGenreShortcuts && header.hasFocus()
         // ChadFlix: home rows go by one row's height, not the taller scroller's.
         val height = if (!page.isGrid && page != Page.LIBRARY) browseRowBlock else scroller.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
         // Requests run newest first, so the bottom rows are asked for first and the top row last: it loads first.
@@ -5012,6 +5023,8 @@ class MainActivity : Screen() {
             // An old row stays out of the title area after a genre jump; the focused row remains visible while it slides in.
             r.view.alpha = if (!r.view.hasFocus() && !page.isGrid && y + r.view.height <= top + dp(2)) 0f else 1f
             if (near && (!r.loaded || refreshNear)) {
+                // A newly added shelf can still have the previous shelf's position until its first layout.
+                if (tabFocused && (!r.view.isLaidOut || y + r.scroller.top >= top + scroller.height)) continue
                 r.loaded = true
                 loadRest(r, postersAhead = verticalHeld && r.homeRow)
             } else if (far && r.loaded) {
