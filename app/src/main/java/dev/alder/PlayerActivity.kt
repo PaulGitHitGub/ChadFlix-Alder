@@ -871,7 +871,7 @@ class PlayerActivity : Screen() {
                 sources = best
                 best.firstOrNull()?.stream?.takeIf { subtitleExtras(it.filename, it.size).isNotEmpty() }?.let(::askSubs)
                 refreshBadges()
-                if (!subsAnswered) showLoading(getString(R.string.player_starting_stream)) // while the add-ons' subtitles are waited for
+                if (!subsAnswered) showLoading("") // the source's facts while the add-ons' subtitles are waited for
                 begin(pendingResume ?: known ?: 0L)
             }
             showLoading(getString(R.string.finding_sources))

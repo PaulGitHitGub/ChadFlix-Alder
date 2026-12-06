@@ -46,6 +46,7 @@ internal class LoadingType(
     private val titleGlint = TextPaint(titlePaint).apply { shader = glint(dp(64f)) }
     private val statusPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 17f * sp }
     private val detailPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 15f * sp }
+    private val factPaint = TextPaint(detailPaint).apply { fontFeatureSettings = "tnum" } // the resolution and size
     private val cardPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = semiBold; textSize = FormatCard.SP * sp }
     private val cardFill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val cardEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1f) }
@@ -128,12 +129,13 @@ internal class LoadingType(
             pct = -1
         }
         retitle(title)
-        if (status != rawStatus || stream !== rawStream) {
+        val shown = stream.takeUnless { midPlay || status.isNotEmpty() }
+        if (status != rawStatus || shown !== rawStream) {
             rawStatus = status
-            rawStream = stream
+            rawStream = shown
             prevStatus = this.status; prevSplit = statusSplit; prevWidth = statusWidth
             val last = prevFacts; prevFacts = facts; facts = last
-            facts.set(if (midPlay || status.isNotEmpty()) null else stream)
+            facts.set(shown)
             val split = status.indexOf(SPLIT)
             val main = TextUtils.ellipsize(if (split < 0) status else status.substring(0, split), statusPaint, lineWidth, TextUtils.TruncateAt.END)
             statusWidth = statusPaint.measureText(main, 0, main.length)
@@ -276,10 +278,10 @@ internal class LoadingType(
             video = s?.videoFormat.orEmpty()
             sound = s?.soundFormat?.let { soundWords(it, stereo) }.orEmpty()
             val pad = 2 * dp(FormatCard.PAD_X.toFloat())
-            var w = detailPaint.measureText(res)
+            var w = factPaint.measureText(res)
             if (size.isNotEmpty() && w > 0f) w += separatorWidth
             sizeAt = w
-            w += detailPaint.measureText(size)
+            w += factPaint.measureText(size)
             if ((video.isNotEmpty() || sound.isNotEmpty()) && w > 0f) w += separatorWidth
             cardsAt = w
             videoWidth = if (video.isEmpty()) 0f else cardPaint.measureText(video) + pad
@@ -288,9 +290,9 @@ internal class LoadingType(
         }
 
         fun draw(canvas: Canvas, x: Float, y: Float, a: Float) {
-            detailPaint.tone(TEXT, 0.72f * a) // TEXT_2, as the Sources page's size
-            if (res.isNotEmpty()) canvas.drawText(res, x, y, detailPaint)
-            if (size.isNotEmpty()) canvas.drawText(size, x + sizeAt, y, detailPaint)
+            factPaint.tone(TEXT, 0.72f * a) // TEXT_2, as the Sources page's size
+            if (res.isNotEmpty()) canvas.drawText(res, x, y, factPaint)
+            if (size.isNotEmpty()) canvas.drawText(size, x + sizeAt, y, factPaint)
             detailPaint.tone(TEXT, 0.46f * a)
             if (res.isNotEmpty() && size.isNotEmpty()) canvas.drawText(SEPARATOR, x + sizeAt - separatorWidth, y, detailPaint)
             if (cardsAt > 0f && (video.isNotEmpty() || sound.isNotEmpty())) canvas.drawText(SEPARATOR, x + cardsAt - separatorWidth, y, detailPaint)
