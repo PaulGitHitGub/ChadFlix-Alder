@@ -8,7 +8,7 @@ import android.graphics.Paint
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 
-internal class HomeScrollRailView(context: Context, private val rowsSliding: () -> Boolean) : View(context) {
+internal class ScrollRailView(context: Context, private val rowsSliding: () -> Boolean = { false }) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
     private val ease = DecelerateInterpolator()

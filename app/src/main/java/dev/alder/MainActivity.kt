@@ -522,7 +522,7 @@ class MainActivity : Screen() {
     private var listPosterWidth = 0
     private var search: ImageView? = null
     private val rows = mutableListOf<Row>()
-    private lateinit var scrollRail: HomeScrollRailView
+    private lateinit var scrollRail: ScrollRailView
     private var railRows = emptyList<Row>()
     private var railRowsChanged = true
     private var registeredRailRows = 0
@@ -827,7 +827,7 @@ class MainActivity : Screen() {
             }
             addView(listShade, FrameLayout.LayoutParams(-1, -1))
             addView(scroller, FrameLayout.LayoutParams(-1, browseRowH).apply { topMargin = rowTop })
-            scrollRail = HomeScrollRailView(context) { slideAnim != null }
+            scrollRail = ScrollRailView(context) { slideAnim != null }
             addView(scrollRail, FrameLayout.LayoutParams(dp(11), dp(248), Gravity.LEFT or Gravity.TOP).apply {
                 leftMargin = dp(10); topMargin = dp(102)
             })
