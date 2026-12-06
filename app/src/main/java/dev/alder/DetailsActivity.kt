@@ -226,7 +226,7 @@ class DetailsActivity : Screen() {
     // ChadFlix: the column fades in once (option A); later arrivals ease in where they belong instead of rebuilding it.
     private var revealed = false
     private var heroKey: List<Any?>? = null // what the column was last built from: the same again is no rebuild
-    private var heroColumn: ScrollView? = null
+    private var heroColumn: View? = null
     private val revealAnyway = Runnable { revealHero(force = true) }
     private var logoSettled = false
     private var waitingForCertificate = false // the certificate is asked for: the column waits for it (at most REVEAL_WAIT_MS)
@@ -538,7 +538,6 @@ class DetailsActivity : Screen() {
             // ChadFlix: a page that settled on its text title keeps it: a logo found once the page shows would resize the box.
             if (m != null && !(revealed && titleBoxPx == -2)) {
                 val logo = ImageView(this@DetailsActivity).apply {
-                    adjustViewBounds = true
                     scaleType = ImageView.ScaleType.FIT_START
                     visibility = View.GONE
                 }
@@ -578,8 +577,8 @@ class DetailsActivity : Screen() {
                         val (w, h) = logoSizePx(bitmap.width, bitmap.height, resources.displayMetrics.density)
                         settleBox(h)
                         // A different logo after the reveal fits the settled box (FIT_START), its top at the box's top.
-                        logo.layoutParams = if (titleBoxPx > 0) FrameLayout.LayoutParams(w, -1, Gravity.TOP or Gravity.START)
-                            else FrameLayout.LayoutParams(w, -2, Gravity.BOTTOM or Gravity.START)
+                        logo.layoutParams = if (titleBoxPx > 0) FrameLayout.LayoutParams(w, minOf(h, titleBoxPx), Gravity.TOP or Gravity.START)
+                            else FrameLayout.LayoutParams(w, h, Gravity.BOTTOM or Gravity.START)
                         title.visibility = View.GONE; logo.visibility = View.VISIBLE
                         // A logo arriving after the column is up eases in rather than popping.
                         if (revealed && logo.isAttachedToWindow) { logo.alpha = 0f; logo.enter(FOCUS_MS).alpha(1f).start() }
@@ -663,37 +662,35 @@ class DetailsActivity : Screen() {
     private fun plotLines() = if (resources.configuration.fontScale > 1.15f) 4 else 5
     private var plotFit: android.view.ViewTreeObserver.OnPreDrawListener? = null
 
-    // Fit before drawing, and again when the logo settles. Prefer 16 dp below the last action,
-    // but keep two plot lines when they fit on the screen itself.
+    // ChadFlix: a show with four actions under Play runs past the screen; the plot gives up lines (to two), preferring
+    // 16 dp below the last action, so the page fits without scrolling. More Info has the whole story.
+    // Measured before the first frame is drawn, so the full plot never shows for a frame and pushes the buttons down.
+    // Run again, from the full plot, when the title box settles to a new height before the reveal.
     private fun fitPlot() {
+        // The page's own observer: a replaced (detached) column's would hand back a private one and leave this listener on.
         plotFit?.let { hero.viewTreeObserver.removeOnPreDrawListener(it) }
         plotFit = null
         val scroller = heroColumn ?: return
-        val stack = scroller.getChildAt(0) as LinearLayout
+        val stack = (scroller as ViewGroup).getChildAt(0)
         val story = plot
         story?.maxLines = plotLines()
         plotFit = object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
-                val overflow = stack.height - scroller.height
-                if (story != null && overflow + dp(16) > 0) {
-                    val lines = minOf(story.lineCount, story.maxLines)
-                    val trim = (overflow + dp(16) + story.lineHeight - 1) / story.lineHeight
-                    val minimum = if (lines <= 2 && overflow > 0) 1 else 2
-                    val fitted = maxOf(minimum, lines - trim)
-                    if (fitted < lines) {
-                        story.maxLines = fitted
-                        return false
-                    }
-                }
                 hero.viewTreeObserver.removeOnPreDrawListener(this)
                 plotFit = null
-                // At Large a tall logo and four actions can exceed the screen even with one line.
-                if (overflow > 0) {
-                    val title = stack.getChildAt(0)
-                    title.layoutParams = title.layoutParams.apply { height = (title.height - overflow - dp(8)).coerceAtLeast(1) }
-                    return false
+                val frame = scroller.layoutParams as ViewGroup.MarginLayoutParams
+                var over = stack.height - scroller.height - frame.bottomMargin // past the screen's edge
+                var trimmed = false
+                if (story != null && over + dp(16) > 0) {
+                    val lines = minOf(story.lineCount, story.maxLines)
+                    val fitted = maxOf(2, lines - (over + dp(16) + story.lineHeight - 1) / story.lineHeight)
+                    if (fitted < lines) { story.maxLines = fitted; over -= (lines - fitted) * story.lineHeight; trimmed = true }
                 }
-                return true
+                // Still past the edge (Large text): the column scrolls, its view ending 16 dp up so the last action stops
+                // there. Only the view below what is already off screen shrinks: nothing on screen moves.
+                val margin = if (over > 0) dp(16) else 0
+                if (frame.bottomMargin != margin) { frame.bottomMargin = margin; scroller.layoutParams = frame }
+                return !trimmed // a trimmed plot is drawn next frame, at its fitted height
             }
         }.also { hero.viewTreeObserver.addOnPreDrawListener(it) }
     }
