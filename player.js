@@ -313,6 +313,7 @@ function closePlayer() {
 function plTick() {
   const p = PL; if (!p) return;
   const now = performance.now(), dt = now - p.last; p.last = now;
+  if (p.exit) return;
   if (p.phase === 'start' || p.phase === 'buf') {
     const t = now - p.phaseAt, need = p.phase === 'start' ? 2600 : 900;
     const want = Math.min(99, Math.floor(t / (need - 300) * 100));
@@ -397,8 +398,24 @@ function buildPlayer() {
       <div class="pmenu"></div><div class="pinfo"></div>
       <div class="a pbtns"><div class="pside l">${left.map(id => btn(id, p.btns.indexOf(id))).join('')}<i class="pdiv"></i></div>${btn('play', p.btns.indexOf('play'))}<div class="pside r"><i class="pdiv"></i>${right.map(id => btn(id, p.btns.indexOf(id))).join('')}</div></div>
     </div>
-    <div class="pskip"></div><div class="pstill"></div><div class="pload"></div>`;
-  el.classList.remove('hidden', 'started', 'shown');
+    <div class="pskip"></div><div class="pstill"></div><div class="pload"></div>
+    <div class="pexit" role="dialog" aria-modal="true" aria-labelledby="pexit-title" aria-describedby="pexit-hint" inert>
+      <div class="pexit-body"><h2 id="pexit-title">Exit?</h2>
+        <div class="pexit-actions"><button class="stchip" data-go="pl:exit:yes">Yes</button><button class="stchip" data-go="pl:exit:no">No</button></div>
+        <p class="pexit-hint" id="pexit-hint">No or <kbd>Back</kbd> to Resume</p>
+      </div>
+    </div>`;
+  el.classList.remove('hidden', 'started', 'shown', 'exiting');
+  const dialog = el.querySelector('.pexit');
+  dialog.addEventListener('focusin', e => {
+    dialog.querySelector('.focus')?.classList.remove('focus');
+    e.target.classList.add('focus');
+  });
+  dialog.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    e.preventDefault();
+    playerKey(e.target === el.querySelector('[data-go="pl:exit:yes"]') ? 'Right' : 'Left', {});
+  });
   el.querySelector('.pbar').addEventListener('click', e => { // a click on the bar seeks there
     if (!PL || PL.phase === 'start') return;
     e.stopPropagation();
@@ -715,9 +732,29 @@ function landed() {
 }
 
 /* ===== Keys (PlayerActivity.dispatchKeyEvent) ===== */
+function setExitConfirm(open) {
+  PL.exit = open;
+  PL.playing = !open;
+  PL.last = performance.now();
+  const el = $('#player'), dialog = el.querySelector('.pexit');
+  el.classList.toggle('exiting', open);
+  dialog.inert = !open;
+  if (open) dialog.querySelector('button').focus();
+  else renderControls();
+}
 function playerKey(k, o) {
   const p = PL;
   QUIET = 0; // someone is awake: the count of episodes with no key pressed starts again
+  if (p.exit) {
+    const yes = $('#player [data-go="pl:exit:yes"]'), no = $('#player [data-go="pl:exit:no"]');
+    if (k === 'Left') yes.focus();
+    if (k === 'Right') no.focus();
+    if (!o.rep && (k === 'Back' || k === 'OK')) {
+      if (k === 'OK' && yes.classList.contains('focus')) return closePlayer();
+      setExitConfirm(false);
+    }
+    return;
+  }
   if (p.still) return stillKey(k);
   if (p.phase === 'start') { if (k === 'Back') closePlayer(); return; } // only Back works before the picture
   if (k === 'PlayPause') return togglePlay();
@@ -729,8 +766,8 @@ function playerKey(k, o) {
     return;
   }
   if (skip.classList.contains('on') && !p.shown && k === 'OK') { p.pos = p.skipOf.end; p.skipOf.skipped = true; p.skipOf = null; p.skipAt = 0; checkSegments(); return; } // Skip Recap / Skip Intro
-  if (k === 'Back') { // with the controls up: closes the menu, then chapters, then the controls; the next Back leaves
-    if (!p.shown) return closePlayer();
+  if (k === 'Back') { // closes the menu, then chapters, then the controls; with the picture alone, asks to exit
+    if (!p.shown) { if (!o.rep) setExitConfirm(true); return; }
     if (p.menu && p.menu.col) return backInMenu();
     if (p.menu) return closeMenu(true);
     if (p.snap) { p.snap = false; return renderProgress(); }
@@ -786,6 +823,10 @@ function changeStream() {
 }
 function playerClick(g, a, b) {
   const p = PL;
+  if (p.exit) {
+    if (g === 'pl' && a === 'exit') return b === 'yes' ? closePlayer() : setExitConfirm(false);
+    return;
+  }
   if (g === 'pl' && a === 'wake') { if (p.phase !== 'start') { if (p.shown) hideControls(true); else showControls('play'); } return; }
   if (p.phase === 'start') return;
   if (g === 'pl' && a === 'drain') return press('OK');
