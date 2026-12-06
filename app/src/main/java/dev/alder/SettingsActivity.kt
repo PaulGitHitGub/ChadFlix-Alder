@@ -884,7 +884,7 @@ class SettingsActivity : Screen() {
         val ids = all.keys().asSequence().toList()
         if (ids.isEmpty()) return choose(getString(R.string.nothing_hidden), listOf(getString(R.string.action_ok)), getString(R.string.nothing_hidden_desc)) {}
         val key = authKey ?: return
-        choose(getString(R.string.hidden_continue), ids.map { all.getJSONObject(it).optString("name", it) }, getString(R.string.unhide_title_hint), compact = true) { i ->
+        choose(getString(R.string.hidden_continue), ids.map { all.getJSONObject(it).optString("name", it) }, getString(R.string.unhide_title_hint)) { i ->
             val id = ids[i]
             background({
                 val item = Stremio.library(key, listOf(id)).firstOrNull() ?: error("not in the library")
@@ -1224,7 +1224,7 @@ class SettingsActivity : Screen() {
     /** The hidden catalog rows on pages without row toggles; OK on one puts it back. */
     private fun unhideRowsMenu(done: () -> Unit) {
         val all = Settings.hiddenRows(this).toList().sortedBy { HomeStyle.rowName(this, it) } // by the name shown; unhidden by its key
-        choose(getString(R.string.hidden_rows), all.map { HomeStyle.rowName(this, it) }, getString(R.string.unhide_row_hint), compact = true) { i ->
+        choose(getString(R.string.hidden_rows), all.map { HomeStyle.rowName(this, it) }, getString(R.string.unhide_row_hint)) { i ->
             Settings.unhideRow(this, all[i])
             done()
         }
@@ -1307,7 +1307,7 @@ class SettingsActivity : Screen() {
         val value = text("", BODY, color = TEXT_2)
         fun draw() { value.text = name(current()) + "  ›" }
         settingRow(label, value, help, perProfile = true, openOnRight = true, focus = { value.setTextColor(if (it) TUNGSTEN else TEXT_2) }) {
-            choose(label, codes.map(::name), checked = codes.indexOf(current()).coerceAtLeast(0), compact = true) { i ->
+            choose(label, codes.map(::name), checked = codes.indexOf(current()).coerceAtLeast(0)) { i ->
                 prefs.edit().putString(Settings.profileKey(this, key), codes[i]).apply()
                 refresh.forEach { it() }
             }
@@ -1345,7 +1345,7 @@ class SettingsActivity : Screen() {
         val at = names.indexOfFirst { it.first == current }.takeIf { it >= 0 }
             ?: names.indexOfFirst { it.first.isNotEmpty() && it.first.substringBefore('-') == current.substringBefore('-') }.coerceAtLeast(0)
         actionRow(getString(R.string.app_language), names[at].second, getString(R.string.app_language_hint), openOnRight = true) {
-            choose(getString(R.string.app_language), names.map { it.second }, checked = at, compact = true) { i ->
+            choose(getString(R.string.app_language), names.map { it.second }, checked = at) { i ->
                 val picked = names[i].first
                 if (picked == current) return@choose
                 Settings.setAppLanguage(this, picked)
