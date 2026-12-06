@@ -123,7 +123,8 @@ function openPlayer(f, ep, at, src) {
   PL = { f, ep: ep ? { s: ep.s, e: ep.e } : null, src, dur, pos: Math.min(at || 0, dur - 60000), playing: false, phase: 'start', phaseAt: performance.now(), pct: -1,
     shown: false, focus: 'btn', bi: 0, menu: null, info: false, scrubTo: -1, snap: false, rep: 0, last: performance.now(),
     btns: show && ep && nextEp(f, ep) ? ['stream', 'audio', 'play', 'next', 'info'] : ['stream', 'audio', 'play', 'info'],
-    chapters, intro: show ? { start: 8000, end: 72000 } : null, skipped: false, skipAt: 0, upNext: false, upFrom: 0, upDismissed: false,
+    chapters, segs: show ? [{ name: 'Skip Recap', start: 0, end: 8000, skipped: false }, { name: 'Skip Intro', start: 8000, end: 72000, skipped: false }] : [],
+    skipOf: null, skipAt: 0, upNext: false, upFrom: 0, upDismissed: false,
     audio: 'a0', sub: show ? 's1' : 'off', exp: { audio: false, subs: false } };
   PL.bi = PL.btns.indexOf('play');
   buildPlayer();
@@ -208,7 +209,7 @@ function buildPlayer() {
       <div class="a pends"></div>
       <div class="a ppause"><div class="ptn">${esc((p.ep && f.seasons.find(g => g.s === p.ep.s)?.episodes.find(x => x.e === p.ep.e)?.t) || f.t)}</div><div class="pf">${p.ep ? `S${p.ep.s} E${p.ep.e}` : ''}</div></div>
       <div class="a pchap"></div>
-      <div class="a pbar" data-go="pl:bar"><div class="trk"></div>${p.intro ? '<div class="seg"></div>' : ''}<div class="buf"></div><div class="pld"></div>${p.chapters.slice(1).map(() => '<i class="tk"></i>').join('')}<div class="knob"></div></div>
+      <div class="a pbar" data-go="pl:bar"><div class="trk"></div>${p.segs.map(() => '<div class="seg"></div>').join('')}<div class="buf"></div><div class="pld"></div>${p.chapters.slice(1).map(() => '<i class="tk"></i>').join('')}<div class="knob"></div></div>
       <div class="a pel"></div><div class="a prem"></div>
       <div class="pmenu"></div><div class="pinfo"></div>
       <div class="a pbtns"><div class="pside l">${left.map(id => btn(id, p.btns.indexOf(id))).join('')}<i class="pdiv"></i></div>${btn('play', p.btns.indexOf('play'))}<div class="pside r"><i class="pdiv"></i>${right.map(id => btn(id, p.btns.indexOf(id))).join('')}</div></div>
@@ -278,7 +279,7 @@ function renderProgress() {
   bar.querySelector('.buf').style.width = x(Math.min(p.dur, p.pos + (p.phase === 'play' ? 150000 : 0))) - r + 'px';
   bar.querySelector('.pld').style.width = x(pos) - r + 'px';
   bar.querySelector('.knob').style.left = x(pos) + 'px';
-  if (p.intro) { const s = bar.querySelector('.seg'); s.style.left = x(p.intro.start) + 'px'; s.style.width = x(p.intro.end) - x(p.intro.start) + 'px'; }
+  bar.querySelectorAll('.seg').forEach((s, i) => { const g = p.segs[i]; s.style.left = x(g.start) + 'px'; s.style.width = x(g.end) - x(g.start) + 'px'; });
   bar.querySelectorAll('.tk').forEach((t, i) => { t.style.left = x(p.chapters[i + 1].t) + 'px'; });
   el.querySelector('.pel').textContent = clock(pos);
   el.querySelector('.prem').textContent = '−' + clock(Math.max(0, p.dur - pos));
@@ -324,7 +325,7 @@ function commitSeek(to) {
   clearTimeout(p.seekT);
   const far = Math.abs(to - p.pos) > 180000;
   p.pos = to; p.scrubTo = -1;
-  if (p.intro && to < p.intro.start) p.skipped = false;
+  p.segs.forEach(g => { if (to < g.start) g.skipped = false; });
   if (to < p.dur - 60000) p.upDismissed = false;
   if (far) { p.phase = 'buf'; p.phaseAt = performance.now(); p.pct = -1; renderLoading(); } // a long jump buffers a moment
   renderProgress();
@@ -338,8 +339,8 @@ function drain(label, detail, frac) {
 function checkSegments() {
   const p = PL, el = $('#player .pskip'); if (!el) return;
   const now = Date.now();
-  // Up next: in the credits (the last 45 s here), until it's dismissed; the controls go down
-  if (p.f.show && nextEp(p.f, p.ep) && !p.upDismissed && p.pos >= p.dur - 45000 && p.phase === 'play') {
+  // Up next: from the credits (2 min before the end here, as the app's outro), until it's dismissed; the controls go down
+  if (p.f.show && nextEp(p.f, p.ep) && !p.upDismissed && p.pos >= p.dur - 120000 && p.phase === 'play') {
     if (!p.upNext) { p.upNext = true; p.upFrom = p.pos; if (p.shown) hideControls(true); }
     const n = nextEp(p.f, p.ep);
     el.innerHTML = drain('Next Episode', `S${n.s} E${n.e}`, (p.pos - p.upFrom) / Math.max(1, p.dur - p.upFrom));
@@ -347,16 +348,16 @@ function checkSegments() {
     return;
   }
   if (p.upNext) { p.upNext = false; }
-  // Skip Intro: inside the intro, while the controls are down, for 10 s
-  const inIntro = p.intro && p.pos >= p.intro.start && p.pos < p.intro.end - 1000 && !p.skipped;
-  if (inIntro && !p.shown) {
-    if (!p.skipAt) p.skipAt = now;
+  // Skip Recap, then Skip Intro: inside the segment, while the controls are down, for 10 s
+  const seg = p.segs.find(g => p.pos >= g.start && p.pos < g.end - 1000 && !g.skipped);
+  if (seg && !p.shown) {
+    if (p.skipOf !== seg) { p.skipOf = seg; p.skipAt = now; }
     const t = (now - p.skipAt) / SKIP_SHOWN;
-    if (t >= 1) { p.skipped = true; p.skipAt = 0; el.className = 'pskip'; el.innerHTML = ''; return; }
-    el.innerHTML = drain('Skip Intro', '', t); el.className = 'pskip on';
+    if (t >= 1) { seg.skipped = true; el.className = 'pskip'; el.innerHTML = ''; return; }
+    el.innerHTML = drain(seg.name, '', t); el.className = 'pskip on';
     return;
   }
-  if (!inIntro) p.skipAt = 0;
+  p.skipOf = null; p.skipAt = 0;
   el.className = 'pskip'; el.innerHTML = '';
 }
 
@@ -526,7 +527,7 @@ function playerKey(k, o) {
     if (k === 'Back') { p.upDismissed = true; p.upNext = false; checkSegments(); }
     return;
   }
-  if (skip.classList.contains('on') && !p.shown && k === 'OK') { p.pos = p.intro.end; p.skipped = true; p.skipAt = 0; checkSegments(); return; } // Skip Intro
+  if (skip.classList.contains('on') && !p.shown && k === 'OK') { p.pos = p.skipOf.end; p.skipOf.skipped = true; p.skipOf = null; p.skipAt = 0; checkSegments(); return; } // Skip Recap / Skip Intro
   if (k === 'Back') { // with the controls up: closes the menu, then chapters, then the controls; the next Back leaves
     if (!p.shown) return closePlayer();
     if (p.menu && p.menu.col) return backInMenu();
