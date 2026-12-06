@@ -280,6 +280,7 @@ img.broken { visibility: hidden; }
   <div id="pop"></div>
   <div id="details" class="screen hidden"></div>
   <div id="player" class="screen hidden"></div>
+  <div id="streams" class="screen hidden"></div>
   <div id="settings" class="screen hidden"></div>
   <div id="menu"></div>
   <div id="toast"></div>
@@ -967,16 +968,25 @@ function closeDetails() {
   DT = null; const el = $('#details'); el.classList.add('hidden'); el.innerHTML = '';
   if (X) renderExplore(false); else updateHome(); // the focus it came from is untouched
 }
-function detailsKey(k) {
+function detailsKey(k, o = {}) {
   const z = DT.zone, f = DT.f;
   if (DT.guide) return guideKey(k);
+  if (k !== 'OK') DT.playDown = false;
   if (k === 'Back') return closeDetails();
   if (k === 'OK') {
     if (z === 'cast') return toast(`${f.cast[DT.i].n}’s films aren’t in this demo.`);
     if (z === 'icons') { const n = DT.icons[DT.i]; return n === 'over' ? playTitle(f, true) : toast(n === 'list' ? 'Watchlists aren’t in this demo.' : 'Rating isn’t in this demo.'); }
     const a = DT.acts[DT.i];
     if (a === 'More Episodes') return showGuide();
-    if (DT.i === 0) return playTitle(f, false); // Play or Resume (player.js)
+    if (DT.i === 0) {
+      if (!o.kb) return playTitle(f, false);
+      if (!o.rep) DT.playDown = true;
+      else if (DT.playDown) {
+        DT.playDown = false;
+        return playTitle(f, false, undefined, true);
+      }
+      return;
+    }
     return toast(a === 'Trailer' ? 'Trailers aren’t in this demo.' : `${a} isn’t in this demo.`);
   }
   if (z === 'acts') {
@@ -1002,8 +1012,9 @@ const KEYCODES = { 461: 'Back', 4: 'Back', 23: 'OK', 85: 'PlayPause', 90: 'FF', 
 function press(k, o = {}) {
   if (CH) return chooseKey(k, o);
   if (SET) return settingsKey(k, o);
+  if (ST) return streamsKey(k, o);
   if (PL) return playerKey(k, o);
-  if (DT) return detailsKey(k);
+  if (DT) return detailsKey(k, o);
   if (POP) return popKey(k);
   if (X) return exploreKey(k);
   homeKey(k, o);
@@ -1017,6 +1028,10 @@ document.addEventListener('keydown', e => {
 document.addEventListener('keyup', e => {
   if ((KEYS[e.key] || KEYCODES[e.keyCode]) !== 'OK') return;
   if (SET && !CH) return settingsKey('OKup', { kb: true });
+  if (DT?.playDown) {
+    DT.playDown = false;
+    if (!CH && !ST && !PL && !DT.guide && DT.zone === 'acts' && DT.i === 0) return playTitle(DT.f, false);
+  }
   const act = H.okDown; H.okDown = null; // a card's OK, released before it was held
   if (act && !H.held && !CH && Trailer.home()) act();
 });
@@ -1027,6 +1042,7 @@ $('#tv').addEventListener('click', e => {
   const [g, a, b] = el.dataset.go.split(':'), P = X && X.panel;
   if (CH) return chooseClick(g, a);
   if (SET) return settingsClick(g, a, b);
+  if (ST) { if (g === 'st') { ST.focus = +a; streamsKey('OK'); } return; }
   if (PL) return playerClick(g, a, b);
   if (g === 'dim' || g === 'fb') return press('Back');
   if (DT) {
@@ -1055,6 +1071,10 @@ $('#tv').addEventListener('click', e => {
 });
 // Right-click (a long press on a phone) on a title's card is holding OK on it
 $('#tv').addEventListener('contextmenu', e => {
+  if (DT && !DT.guide && !PL && !ST && !SET && !CH && e.target.closest('[data-go="d:acts:0"]')) {
+    e.preventDefault(); DT.zone = 'acts'; DT.i = 0; DT.playDown = false; updateDetails();
+    return playTitle(DT.f, false, undefined, true);
+  }
   const el = e.target.closest('[data-go^="c:"]'); if (!el || !Trailer.home()) return;
   const [, a, b] = el.dataset.go.split(':'), r = H.rows[+a], f = r && r.kind !== 'lists' && r.items[+b - (hasShowing(r) ? 1 : 0)];
   if (!f || (hasShowing(r) && +b === 0)) return;

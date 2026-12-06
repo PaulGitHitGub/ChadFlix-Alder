@@ -48,6 +48,51 @@
 .chrow .imark { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--avatar); display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; color: #fff; }
 .chfade { position: absolute; left: 0; right: 0; bottom: 24px; height: 60px; background: linear-gradient(0deg, rgba(30,26,22,.94), transparent); border-radius: 0 0 32px 32px; pointer-events: none; }
 
+/* StreamsActivity: artwork, glass, then language chips and source rows. */
+#streams { background: var(--base); }
+#streams .start, .stscrim { position: absolute; inset: 0; width: 100%; height: 100%; }
+#streams .start { object-fit: cover; animation: startArt .24s var(--ease); }
+#streams .start.blur { filter: blur(18px); }
+@keyframes startArt { from { opacity: 0; } }
+.stscrim { background: linear-gradient(90deg, rgba(14,12,10,.70), rgba(14,12,10,.45), rgba(14,12,10,.35)); }
+.stpanel { position: absolute; inset: 54px auto 54px 96px; width: 62%; display: flex; flex-direction: column; padding: 28px 32px;
+  border-radius: 28px; background: var(--glass); backdrop-filter: blur(26px); box-shadow: inset 0 0 0 2px var(--edge); }
+.stpanel.raw { width: 80%; }
+.stclock { position: absolute; top: 72px; right: 96px; font-size: 24px; color: var(--text2); }
+.sthead { height: 130px; display: flex; align-items: center; gap: 32px; padding-bottom: 12px; border-bottom: 2px solid var(--edge); }
+.stbrand { position: relative; width: 200px; flex: none; font: 31px/1.1 Georgia, serif; }
+.stbrand.logo { color: transparent; }
+.stbrand img { position: absolute; top: 50%; transform: translateY(-50%); width: 200px; height: 80px; object-fit: contain; object-position: left center; }
+.sttitle { flex: 1; min-width: 0; font: 34px/1.25 Georgia, serif; }
+.sttitle > div, .strelease small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sttitle small { display: block; font: 700 24px Inter, sans-serif; color: var(--text2); }
+.sttitle small:empty { display: none; }
+.stcount { flex: none; font-size: 24px; color: var(--text2); }
+.stlangs { display: flex; gap: 12px; padding: 20px 4px 4px; }
+.stchip { padding: 0 32px; line-height: 48px; border-radius: 24px; background: var(--glass); box-shadow: inset 0 0 0 2px var(--edge);
+  font-size: 24px; transition: transform .15s var(--ease), background .15s; }
+.stchip.selected { color: var(--tungsten); }
+.stchip.selected::before { content: ''; display: inline-block; vertical-align: .15em; width: 8px; height: 8px; margin-right: 10px; border-radius: 50%; background: currentColor; }
+.stchip.focus { background: var(--glassf); transform: scale(1.04); }
+.stcols, .strow { display: grid; grid-template-columns: 152px minmax(0, 1fr) 144px; align-items: center; padding: 0 24px; }
+.stcols { padding: 16px 28px 8px; font-size: 20px; font-weight: 700; letter-spacing: .08em; color: var(--text2); text-transform: uppercase; }
+.stcols > :last-child, .strow > :last-child { text-align: right; }
+.stlist { flex: 1; padding: 4px; }
+.strow { min-height: 76px; margin-bottom: 4px; border-radius: 16px; font-size: 28px; }
+.strow.focus { background: var(--rowf); }
+.strelease { display: flex; align-items: center; gap: 10px; white-space: nowrap; color: var(--text2); }
+.strelease small { font-size: 24px; }
+.stpanel.raw .strelease small { display: block; color: var(--text); }
+.sttag { flex: none; padding: 2px 8px; border: 2px solid var(--chosen-edge); border-radius: 6px; color: var(--tungsten);
+  font-size: 18px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+.sttag.best, .sthelp kbd { color: var(--base); background: var(--tungsten); }
+.sttag.best { border-color: transparent; }
+.staddon { margin: 12px 24px 0; font-size: 24px; color: var(--text2); }
+.stpanel.raw .staddon { display: none; }
+.sthelp { display: flex; gap: 8px; align-items: center; height: 68px; font-size: 24px; color: var(--text2); }
+.sthelp b { color: var(--text); }
+.sthelp kbd { font: 700 18px Inter, sans-serif; padding: 2px 8px; border-radius: 6px; }
+
 /* ---------- Continue Watching: the watched-so-far bar, red on a grey track, inside the card's foot (HomeStyle.bar) ---------- */
 .cwbar { position: absolute; left: 16px; right: 16px; bottom: 12px; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,.3); }
 .cwbar i { display: block; height: 100%; background: var(--red); }

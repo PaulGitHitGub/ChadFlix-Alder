@@ -9,13 +9,12 @@ const libraryFinished = f => WATCHED.has(f.id) && resumeOf(f) === 0;
 const NEXT_EP = {}; // show id -> { s, e }: the episode after one watched to the end
 const SKIP = 10000, SEEK_SETTLE = 600, HIDE = 5000, SKIP_SHOWN = 10000, DWELL = 180;
 const SOURCES = [ // made-up sources; Settings → Streams → Highest Resolution skips the larger ones
-  { add: 'Example Add-on', q: '4K', hdr: 'HDR10', audio: 'Dolby Digital Plus 5.1', size: '18.4 GB', h: 2160 },
-  { add: 'Example Add-on', q: '4K', hdr: 'Dolby Vision', audio: 'Dolby Atmos', size: '24.9 GB', h: 2160 },
-  { add: 'Another Add-on', q: '1080p', hdr: '', audio: '5.1', size: '6.2 GB', h: 1080 },
-  { add: 'Another Add-on', q: '720p', hdr: '', audio: 'Stereo', size: '2.1 GB', h: 720 },
+  { add: 'Example Add-on', q: '4K', hdr: 'HDR10', audio: 'Dolby Digital Plus 5.1', size: '18.4 GB', h: 2160, release: 'BluRay · DDP 5.1', tags: ['RD ⚡', 'HDR10'] },
+  { add: 'Example Add-on', q: '4K', hdr: 'Dolby Vision', audio: 'Dolby Atmos', size: '24.9 GB', h: 2160, release: 'REMUX · Atmos', tags: ['RD ⚡', 'DV'] },
+  { add: 'Another Add-on', q: '1080p', hdr: '', audio: '5.1', size: '6.2 GB', h: 1080, release: 'WEB · 5.1', tags: ['RD ⚡', 'Spanish + English'], spanish: true },
+  { add: 'Another Add-on', q: '720p', hdr: '', audio: 'Stereo', size: '2.1 GB', h: 720, release: 'WEB · Stereo', tags: ['RD ⚡'] },
 ];
 const srcLabel = s => `${s.add} ${s.q}${s.hdr ? ' ' + s.hdr : ''}`;
-const srcLine = s => [s.add, s.q, s.hdr, s.audio, s.size].filter(Boolean).join('  ·  ');
 const LOOK = { size: ['Small', 'Medium', 'Large', 'Extra Large'], sizeV: [80, 100, 130, 160],
   color: ['White', 'Gray', 'Yellow', 'Cyan', 'Cream', 'Warm White'], colorV: ['white', 'gray', 'yellow', 'cyan', 'cream', 'warm_white'],
   ink: { white: '#FFFFFF', gray: '#BDBDBD', yellow: '#FFEB3B', cyan: '#4DE3EE', cream: '#F3E6C8', warm_white: '#FFF4E0' }, bg: ['On', 'Off'] };
@@ -103,24 +102,90 @@ function nextEp(f, ep) {
   const target = next || after?.episodes[0];
   return target && episodeAired(target) ? {s: next ? ep.s : after.s, e: target.e} : null;
 }
-function firstSource() { const max = sv('maxHeight', 0) || 99999; const i = SOURCES.findIndex(s => s.h <= max); return i < 0 ? SOURCES.length - 1 : i; }
+function firstSource() { const i = SOURCES.findIndex(streamAllowed); return i < 0 ? SOURCES.length - 1 : i; }
 /* Play / Resume / Start Over. "When I Press Play: Show Sources" lists the sources first (Settings → Streams). */
-function playTitle(f, over, ep = f.show ? epOf(f) : null) {
+function playTitle(f, over, ep = f.show ? epOf(f) : null, pick = false) {
   const saved = RESUME[f.id];
   const at = !over && saved && (!ep || (ep.s === saved.s && ep.e === saved.e)) ? saved.at : 0;
-  if (sv('alwaysList', false)) return choose({ title: 'Sources', items: SOURCES.map(srcLine), checked: firstSource(), w: 1100, pick: i => openPlayer(f, ep, at, i) });
+  if (pick || sv('alwaysList', false)) return openStreams(f, ep, (i, streams) => {
+    const progress = RESUME[f.id];
+    const resume = !ep || (ep.s === progress?.s && ep.e === progress?.e) ? progress?.at : 0;
+    openPlayer(f, ep, streams.played ? resume : at, i, streams);
+    streams.played = true;
+  });
   openPlayer(f, ep, at, firstSource());
+}
+
+/* ===== StreamsActivity ===== */
+let ST = null;
+const STREAM_LANGS = ['All Languages', 'English', 'Spanish'];
+const streamAllowed = s => !sv('maxHeight', 0) || s.h <= sv('maxHeight', 0);
+function openStreams(f, ep, pick, back) {
+  const preferred = sv('audioLang', '');
+  const langs = preferred === 'Spanish' ? [STREAM_LANGS[0], 'Spanish', 'English'] : STREAM_LANGS;
+  ST = { f, ep, pick, back, langs, lang: sv('dub', '') === 'mine' && langs.includes(preferred) ? preferred : langs[0], focus: langs.length };
+  showStreams();
+}
+function showStreams() {
+  const { f, ep, back } = ST, el = $('#streams');
+  const episode = ep && f.seasons.find(s => s.s === ep.s)?.episodes.find(e => e.e === ep.e);
+  const art = !back && episode?.still;
+  const backdrop = IMG('w1280', f.back || f.poster);
+  const runtime = ep ? episode?.mins && runtimeLabel(episode.mins) : f.rt;
+  const facts = [ep && `S${ep.s} E${ep.e}`, runtime].filter(Boolean).join(' · ');
+  const preset = PRESETS[presetIndex()]?.[0] || 'Custom';
+  el.innerHTML = `<img class="start${art && sv('blurThumbnails', false) && !watchedEpisodes.has(episodeId(f, ep)) ? ' blur' : ''}" src="${art ? IMG('w780', art) : backdrop}" alt=""${art ? ` onerror="this.onerror=null;this.classList.remove('blur');this.src='${backdrop}'"` : ''}>
+    <div class="stscrim"></div><div class="stclock">${endsAt(0)}</div>
+    <div class="stpanel${sv('addonText', false) ? ' raw' : ''}">
+      <div class="sthead"><div class="stbrand">${esc(f.t)}${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="" onload="this.parentNode.classList.add('logo')" onerror="this.hidden=true">` : ''}</div>
+        <div class="sttitle"><small>${esc(facts)}</small><div>${esc(episode?.t || f.t)}</div></div><div class="stcount"></div></div>
+      <div class="stlangs"></div><div class="stcols"><span>Quality</span><span>Release</span><span>Size</span></div>
+      <div class="stlist"></div><div class="staddon"></div>
+      <div class="sthelp"><kbd>OK</kbd><span>Play This Source · Best Match Follows Your Stream Settings: <b>${esc(preset)}</b>.</span></div>
+    </div>`;
+  el.classList.remove('hidden');
+  renderStreams();
+}
+function addonWords(s) { return [`${s.h}p ${s.release}`, s.hdr, s.audio, s.size].filter(Boolean).join(' · '); }
+function renderStreams() {
+  const st = ST, el = $('#streams'), raw = sv('addonText', false), n = st.langs.length;
+  st.rows = [...SOURCES.filter(streamAllowed), ...SOURCES.filter(s => !streamAllowed(s))].filter(s => st.lang !== 'Spanish' || s.spanish);
+  const best = st.rows.find(streamAllowed), current = st.rows[st.focus - n];
+  if (current) st.words = `${current.add} · ${addonWords(current)}`;
+  el.querySelector('.stcount').textContent = `${st.rows.length} ${st.rows.length === 1 ? 'Source' : 'Sources'}`;
+  el.querySelector('.stlangs').innerHTML = st.langs.map((lang, i) => `<div class="stchip${i === st.focus ? ' focus' : ''}${st.lang === lang ? ' selected' : ''}" data-go="st:${i}">${lang}</div>`).join('');
+  el.querySelector('.stlist').innerHTML = st.rows.map((s, i) => {
+    const tag = s === best ? '<span class="sttag best">Best Match</span>' : '';
+    return `<div class="strow${s === current ? ' focus' : ''}" data-go="st:${i + n}"><b>${s.h}p</b><div class="strelease">${tag}${raw
+      ? `<div><b>${s.add}</b><small>${addonWords(s)}</small></div>`
+      : `<b>${s.release}</b>${s.tags.map(t => `<span class="sttag">${t}</span>`).join('')}<small>${s.add}</small>`}</div><b>${s.size}</b></div>`;
+  }).join('');
+  el.querySelector('.staddon').textContent = st.words || '';
+}
+function streamsKey(k, o = {}) {
+  const st = ST, n = st.langs.length, chip = st.focus < n;
+  if (k === 'Back' || (k === 'OK' && !o.rep && !chip)) {
+    ST = null; $('#streams').classList.add('hidden'); $('#streams').innerHTML = '';
+    if (k === 'Back') return st.back?.();
+    return st.pick(SOURCES.indexOf(st.rows[st.focus - n]), st);
+  }
+  if (k === 'OK' && !o.rep) st.lang = st.langs[st.focus];
+  else if (k === 'Down') st.focus = chip ? n : Math.min(st.focus + 1, n + st.rows.length - 1);
+  else if (k === 'Up' && !chip) st.focus = st.focus === n ? st.langs.indexOf(st.lang) : st.focus - 1;
+  else if (chip && (k === 'Left' || k === 'Right')) st.focus = clamp(st.focus + (k === 'Left' ? -1 : 1), 0, n - 1);
+  else return;
+  renderStreams();
 }
 
 /* ===== Open, tick, close ===== */
 let PL = null, plTimer = 0;
-function openPlayer(f, ep, at, src) {
+function openPlayer(f, ep, at, src, streams = null) {
   const dur = durOf(f, ep), show = !!f.show;
   CW_ORDER.splice(0, CW_ORDER.length, f.id, ...CW_ORDER.filter(id => id !== f.id)); // played: first in Continue Watching
   const chapters = show ? [0.2, 0.45, 0.7, 0.88].map((p, i) => ({ t: Math.round(dur * p), title: `Chapter ${i + 2}` }))
     : [0.11, 0.24, 0.36, 0.5, 0.63, 0.77, 0.9].map((p, i) => ({ t: Math.round(dur * p), title: `Chapter ${i + 2}` }));
   chapters.unshift({ t: 0, title: 'Chapter 1' });
-  PL = { f, ep: ep ? { s: ep.s, e: ep.e } : null, src, dur, pos: Math.min(at || 0, dur - 60000), playing: false, phase: 'start', phaseAt: performance.now(), pct: -1,
+  PL = { f, ep: ep ? { s: ep.s, e: ep.e } : null, src, streams, dur, pos: Math.min(at || 0, dur - 60000), playing: false, phase: 'start', phaseAt: performance.now(), pct: -1,
     shown: false, focus: 'btn', bi: 0, menu: null, info: false, scrubTo: -1, snap: false, rep: 0, last: performance.now(),
     btns: show && ep && nextEp(f, ep) ? ['stream', 'audio', 'play', 'next', 'info'] : ['stream', 'audio', 'play', 'info'],
     chapters, intro: show ? { start: 8000, end: 72000 } : null, skipped: false, skipAt: 0, upNext: false, upFrom: 0, upDismissed: false,
@@ -150,6 +215,7 @@ function closePlayer() {
     buildHome();
     if (H.rows[H.row] && H.rows[H.row].cw) { H.cols[H.tab + ':' + H.row] = Math.max(0, H.rows[H.row].items.indexOf(f)); updateHome(); }
   }
+  if (p.streams) { ST = p.streams; showStreams(); }
 }
 function plTick() {
   const p = PL; if (!p) return;
@@ -188,7 +254,7 @@ function playNext() {
   delete RESUME[p.f.id];
   const f = p.f, src = p.src;
   clearInterval(plTimer);
-  openPlayer(f, n, 0, src);
+  openPlayer(f, n, 0, src, p.streams);
 }
 /* A new source, or a long jump: the wait again (from the same second) */
 function reload(src) { const p = PL; p.src = src; p.phase = 'start'; p.phaseAt = performance.now(); p.pct = -1; p.playing = false; hideControls(true); $('#player').classList.remove('started'); renderLoading(); }
@@ -579,9 +645,8 @@ function barKey(k, o) {
 function changeStream() {
   const p = PL, was = p.playing;
   p.playing = false; renderControls();
-  choose({ title: 'Sources', message: `${p.f.t}${p.ep ? `  ·  S${p.ep.s} E${p.ep.e}` : ''}`, items: SOURCES.map(srcLine), checked: p.src, w: 1100,
-    back: () => { if (PL) { PL.playing = was; showControls(null); } },
-    pick: i => { if (!PL) return; if (i === PL.src) { PL.playing = was; return showControls(null); } reload(i); } });
+  const resume = () => { p.playing = was; showControls(null); };
+  openStreams(p.f, p.ep, i => i === p.src ? resume() : reload(i), resume);
 }
 function playerClick(g, a, b) {
   const p = PL;
