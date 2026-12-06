@@ -1036,7 +1036,8 @@ class DetailsActivity : Screen() {
             seasonStrip.addView(tile)
             row
         }
-        addScrollRail(guide, guideRows, null)
+        // Centre the 11 dp dash in the 24 dp gap between the season pills and episode cards.
+        addScrollRail(guide, guideRows, null, gutterDp = 18)
         root.addView(guide, FrameLayout.LayoutParams(-1, -1))
         fillGuide()
         if (browsingSeason != null) {

@@ -5,18 +5,21 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.view.View
 import android.graphics.Rect
+import android.view.View
 import android.view.ViewTreeObserver
+import android.view.animation.DecelerateInterpolator
+import android.widget.AdapterView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.view.animation.DecelerateInterpolator
 
 internal fun railProgress(row: Int, total: Int) = if (total < 2) 0f else row.toFloat() / (total - 1)
 internal fun railCapacity(height: Int, homeHeight: Int) =
-    1 + (19L * height / homeHeight.coerceAtLeast(1)).toInt().coerceIn(0, 19)
+    1 + (19L * height / homeHeight.coerceAtLeast(1)).toInt().coerceIn(1, 19)
 
+// Home keeps its original capacity, header position and paging behaviour. Other screens fit the
+// available height and rescale a running position animation when an unknown total grows.
 internal class ScrollRailView(context: Context, private val fitHeight: Boolean = false,
                               private val rowsSliding: () -> Boolean = { false }) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -99,7 +102,7 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
     }
 
     fun showRow(total: Int, row: Int, header: Boolean, focusMove: Boolean) {
-        val at = (if (header) index else row).coerceIn(0, (total - 1).coerceAtLeast(0))
+        val at = (if (header && (!fitHeight || row < 0)) index else row).coerceIn(0, (total - 1).coerceAtLeast(0))
         val moving = focusMove && total > 3 && total == count && (at != index || inHeader) && !header && !overPoster
         if (moving || total == 0 || header != inHeader) {
             removeCallbacks(rest)
@@ -130,7 +133,7 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        if (fitHeight) capacity = railCapacity(h, (248 * density).toInt()).coerceAtLeast(2)
+        if (fitHeight) capacity = railCapacity(h, (248 * density).toInt())
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -167,14 +170,14 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
 
 /** A fixed sibling of the viewport. Focus and layout already signal navigation and page arrivals. */
 internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: LinearLayout?,
-                                  activeRows: () -> LinearLayout? = { rows },
-                                  nestedRows: (View) -> LinearLayout? = { null },
+                                  anchor: View = viewport, gutterDp: Int = 24,
                                   includeRow: (View) -> Boolean = { it.hasFocusable() },
                                   offsetY: () -> Int = { 0 },
                                   enabled: () -> Boolean = { true }): () -> Unit {
     val rail = ScrollRailView(this, fitHeight = true)
     host.addView(rail, FrameLayout.LayoutParams(dp(11), dp(248)))
     val bounds = Rect()
+    var firstRow: View? = null
     fun update(move: Boolean) {
         if (!viewport.isShown || !enabled()) {
             rail.visibility = View.INVISIBLE
@@ -182,7 +185,6 @@ internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: Linea
         }
         viewport.getDrawingRect(bounds)
         host.offsetDescendantRectToMyCoords(viewport, bounds)
-        bounds.offset(0, offsetY())
         bounds.bottom = minOf(bounds.bottom, host.height)
         val height = minOf(dp(248), bounds.height(), host.height - bounds.top)
         if (height < dp(16)) {
@@ -190,31 +192,34 @@ internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: Linea
             return
         }
         if (rail.layoutParams.height != height) rail.layoutParams = rail.layoutParams.apply { this.height = height }
-        rail.translationX = (bounds.left - dp(24)).coerceAtLeast(0).toFloat()
-        rail.translationY = bounds.top + (bounds.height() - height) * .5f
+        rail.translationY = bounds.top + (bounds.height() - height) * .5f + offsetY()
+        if (anchor !== viewport) {
+            anchor.getDrawingRect(bounds)
+            host.offsetDescendantRectToMyCoords(anchor, bounds)
+        }
+        rail.translationX = (bounds.left - dp(gutterDp)).coerceAtLeast(0).toFloat()
         var total = 0
         var index = -1
-        val content = activeRows()
-        if (content != null) {
-            fun countRows(group: LinearLayout) {
-                for (i in 0 until group.childCount) {
-                    val child = group.getChildAt(i)
-                    if (child.visibility != View.VISIBLE) continue
-                    val nested = nestedRows(child)
-                    if (nested != null) countRows(nested)
-                    else if (includeRow(child)) {
-                        if (child.hasFocus()) index = total
-                        total++
-                    }
-                }
+        var header = !viewport.hasFocus()
+        if (rows != null) {
+            var first: View? = null
+            for (i in 0 until rows.childCount) {
+                val child = rows.getChildAt(i)
+                if (child.visibility != View.VISIBLE || !includeRow(child)) continue
+                if (first == null) first = child
+                if (child.hasFocus()) index = total
+                total++
             }
-            countRows(content)
+            header = index < 0
+            if (header && first !== firstRow) index = 0
+            firstRow = first
         } else if (viewport is ListView) {
             total = viewport.count
-            if (viewport.hasFocus()) index = viewport.selectedItemPosition
+            index = viewport.selectedItemPosition.coerceAtLeast(0)
         }
         rail.visibility = View.VISIBLE
-        rail.showRow(total, index, index < 0, move)
+        if (!viewport.canScrollVertically(1) && !viewport.canScrollVertically(-1)) total = 0
+        rail.showRow(total, index, header, move)
     }
     val layout = ViewTreeObserver.OnGlobalLayoutListener { update(false) }
     val focus = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> update(true) }
@@ -233,9 +238,10 @@ internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: Linea
         viewport.viewTreeObserver.addOnGlobalLayoutListener(layout)
         viewport.viewTreeObserver.addOnGlobalFocusChangeListener(focus)
     }
-    if (viewport is ListView) viewport.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-        override fun onItemSelected(parent: android.widget.AdapterView<*>, view: View?, position: Int, id: Long) = update(true)
-        override fun onNothingSelected(parent: android.widget.AdapterView<*>) = update(false)
+    // The episode guide delegates its sole ListView selection-listener slot to the rail.
+    if (viewport is ListView) viewport.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+        override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) = update(true)
+        override fun onNothingSelected(parent: AdapterView<*>) = update(false)
     }
     return { update(false) }
 }

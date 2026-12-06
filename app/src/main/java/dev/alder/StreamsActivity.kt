@@ -143,7 +143,7 @@ class StreamsActivity : Screen() {
                 background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                     intArrayOf(0xB30E0C0A.toInt(), 0x730E0C0A, 0x590E0C0A))
             }, FrameLayout.LayoutParams(-1, -1))
-            addView(LinearLayout(context).apply {
+            val panel = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(16), dp(14), dp(16), dp(14))
                 background = glassOver(this, 14, 0.18f)
@@ -154,10 +154,11 @@ class StreamsActivity : Screen() {
                 addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
                 addView(addonText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); marginStart = dp(12); marginEnd = dp(12) })
                 addView(help, LinearLayout.LayoutParams(-1, dp(34)))
-            }, FrameLayout.LayoutParams(resources.displayMetrics.widthPixels * (if (asAddonWrites) 80 else 62) / 100, -1).apply {
+            }
+            addView(panel, FrameLayout.LayoutParams(resources.displayMetrics.widthPixels * (if (asAddonWrites) 80 else 62) / 100, -1).apply {
                 setMargins(dp(PAD), dp(27), 0, dp(27))
             })
-            addScrollRail(this, scroll, rows)
+            addScrollRail(this, scroll, rows, anchor = panel)
             addView(TextClock(this@StreamsActivity).apply {
                 format12Hour = "h:mm a"; format24Hour = "HH:mm"
                 textSize = SMALL; setTextColor(TEXT_2)

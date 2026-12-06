@@ -427,7 +427,7 @@ class SettingsActivity : Screen() {
         root.addView(detail, FrameLayout.LayoutParams(dp((width - 328).toInt()), dp((height - 110).toInt()), Gravity.TOP or Gravity.START).apply {
             leftMargin = dp(280); topMargin = dp(88)
         })
-        addScrollRail(root, rowsScroll, detailRows)
+        addScrollRail(root, rowsScroll, detailRows, anchor = detail)
         window.setBackgroundDrawable(null)
         setContentView(root)
         profileName.text = Profiles.active(this)?.name?.let { getString(R.string.settings_profile_name, it) } ?: ""

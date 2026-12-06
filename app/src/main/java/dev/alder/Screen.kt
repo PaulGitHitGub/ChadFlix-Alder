@@ -1453,7 +1453,7 @@ abstract class Screen : Activity() {
 
         dialog.setContentView(FrameLayout(this).apply {
             addView(root, FrameLayout.LayoutParams(-1, -1))
-            addScrollRail(this, listScroll, list)
+            addScrollRail(this, listScroll, list, anchor = right)
         })
         focusLeaving()
         dialog.show()

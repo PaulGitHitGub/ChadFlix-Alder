@@ -11,5 +11,6 @@ class ScrollRailTest {
         assertEquals(1f, railProgress(100, 101), 0f)
         assertEquals(20, railCapacity(248, 248))
         assertEquals(10, railCapacity(124, 248))
+        assertEquals(2, railCapacity(1, 248))
     }
 }
