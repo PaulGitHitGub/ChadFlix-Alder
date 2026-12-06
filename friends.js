@@ -1,6 +1,6 @@
 'use strict';
 /* ===== Letterboxd: the Friends row and All Activity (MainActivity, LetterboxdLanding, LetterboxdText, Stremboxd) =====
-   Two made-up friends (owner: Mike and Katie). Every entry is a rating; half also carry a short made-up review.
+   Two made-up friends (owner: Mike and Katie). Entries are ratings, watches and watchlist adds; some carry a short made-up review.
    The films are the demo's real titles. */
 const DAY = 86400000;
 const midnight = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -11,12 +11,17 @@ const ACTIVITY = [
   [4, 'Mike', 'rated', '★★★★', false, 0, null],
   [12, 'Katie', 'rated', '★★★★½', false, 0, 'Smart, tense and very well paced.'],
   [20, 'Katie', 'rated', '★★★', false, 0, null],
+  [29, 'Katie', 'watchlist', null, false, 0, null],
   [7, 'Mike', 'rated', '★★★★', false, 1, 'Slow start, but the last act pays it all off.'],
   [27, 'Katie', 'rated', '★★★½', false, 1, null],
   [15, 'Mike', 'rated', '★★★★★', false, 1, 'A fun rewatch. It holds up well.'],
+  [8, 'Katie', 'rated', '★★★★', true, 1, null],
+  [5, 'Mike', 'watched', null, false, 2, 'Tighter than I expected.'],
   [2, 'Katie', 'rated', '★★★★', false, 3, null],
+  [3, 'Katie', 'watchlist', null, false, 3, null],
   [31, 'Mike', 'rated', '★★★½', false, 3, 'Great performances all round, if a little long.'],
   [9, 'Mike', 'rated', '★★½', false, 4, null],
+  [14, 'Katie', 'watched', null, false, 4, null],
   [24, 'Katie', 'rated', '★★★★', false, 5, 'Beautifully shot, and the score does a lot of the work.'],
   [0, 'Mike', 'rated', '★★★★½', false, 9, null],
   [18, 'Katie', 'rated', '★★★★', false, 10, 'Funnier than I remembered.'],
