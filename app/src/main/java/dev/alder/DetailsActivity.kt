@@ -194,7 +194,7 @@ class DetailsActivity : Screen() {
     private lateinit var root: FrameLayout
     // ChadFlix: "Ends at 9:42 PM" at the top left, in place of the clock at the top right. 0 = runtime unknown, hidden.
     private var endsLeftMs = 0L
-    private val endsAt by lazy { text("", SMALL, color = TEXT_2).apply { maxLines = 1; visibility = View.GONE } }
+    private val endsAt by lazy { text("", SMALL, color = TEXT_2).apply { maxLines = 1; visibility = View.INVISIBLE } }
     private val endsTick = object : Runnable {
         override fun run() {
             showEnds()
@@ -246,7 +246,7 @@ class DetailsActivity : Screen() {
         main.removeCallbacks(revealAnyway)
         // Older TVs have no focusedByDefault: until the remote is used, the column opens on its main action.
         heroTarget?.takeIf { !remoteUsed && currentFocus !== it && it.isAttachedToWindow }?.requestFocus()
-        listOf(endsAt, heroColumn).forEach { it?.enter()?.alpha(1f)?.start() }
+        heroColumn?.enter()?.alpha(1f)?.start()
     }
     private var guideButton: TextView? = null
     private var similarButton: TextView? = null
@@ -504,9 +504,7 @@ class DetailsActivity : Screen() {
         hero.removeAllViews()
         endsLeftMs = 0L
         showEnds()
-        hero.addView(endsAt, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
-            leftMargin = dp(PAD); topMargin = dp(24) // the logo box starts at 50 dp
-        })
+        (endsAt.parent as? ViewGroup)?.removeView(endsAt) // the replaced column's
         val title = text(m?.name ?: name, SERIF_HERO, serif = true).onArt().apply {
             // ChadFlix: top-pinned, so the text starts at 50 dp whether the box wrapped it or is still 68 dp.
             maxLines = 2; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.TOP or Gravity.START
@@ -591,7 +589,11 @@ class DetailsActivity : Screen() {
         // The first column with details waits (hidden) for its logo, at most REVEAL_WAIT_MS, then fades in once.
         val hidden = m != null && !revealed
         // ChadFlix: top-pinned at 50 dp; 68 dp until settled, so a logo arriving after the reveal never moves what is below.
-        val stack = column(Gravity.START).apply { addView(titleArea, LinearLayout.LayoutParams(-1, if (titleBoxPx != 0) titleBoxPx else dp(68))) }
+        // Ends at scrolls with the column, so a scrolled title never runs over it; its 18 dp are kept when it's hidden.
+        val stack = column(Gravity.START).apply {
+            addView(endsAt, LinearLayout.LayoutParams(-2, dp(18)))
+            addView(titleArea, LinearLayout.LayoutParams(-1, if (titleBoxPx != 0) titleBoxPx else dp(68)).apply { topMargin = dp(8) })
+        }
         if (m == null) {
             val error = failed(failure?.let { failureMessage(R.string.details_load_failed, it) }
                 ?: getString(R.string.details_load_failed)) { recreate() }
@@ -628,17 +630,18 @@ class DetailsActivity : Screen() {
             isVerticalScrollBarEnabled = false
             isFocusable = false
             // ChadFlix: the text title's ascent (accents on capitals, the shadow's top) sits above the stack; it isn't cut off.
-            // No viewport clip is lost: with no padding a ScrollView doesn't clip its scrolled content, and hero doesn't clip it.
+            // Nor is the scrolled column cut at the padding: it runs to the screen's top. Hero doesn't clip it either.
             clipChildren = false
+            clipToPadding = false
+            setPadding(0, dp(24), 0, 0) // Ends at at 24 dp, the title box at 50 dp
             addView(stack)
         }
         hero.addView(scroller, FrameLayout.LayoutParams(dp(HERO_W), -1, Gravity.TOP or Gravity.START).apply {
-            leftMargin = dp(PAD); topMargin = dp(50)
+            leftMargin = dp(PAD)
         })
         heroColumn = scroller
         if (hidden) {
             scroller.alpha = 0f
-            endsAt.alpha = 0f
             main.removeCallbacks(revealAnyway)
             main.postDelayed(revealAnyway, REVEAL_WAIT_MS)
         }
@@ -679,7 +682,7 @@ class DetailsActivity : Screen() {
                 hero.viewTreeObserver.removeOnPreDrawListener(this)
                 plotFit = null
                 val frame = scroller.layoutParams as ViewGroup.MarginLayoutParams
-                var over = stack.height - scroller.height - frame.bottomMargin // past the screen's edge
+                var over = stack.bottom - scroller.height - frame.bottomMargin // past the screen's edge
                 var trimmed = false
                 if (story != null && over + dp(16) > 0) {
                     val lines = minOf(story.lineCount, story.maxLines)
@@ -1991,7 +1994,7 @@ class DetailsActivity : Screen() {
 
     private fun showEnds() {
         val left = endsLeftMs
-        endsAt.visibility = if (left > 0) View.VISIBLE else View.GONE
+        endsAt.visibility = if (left > 0) View.VISIBLE else View.INVISIBLE
         if (left <= 0) return
         endsAt.text = HomeStyle.endsAt(this, System.currentTimeMillis() + left)
     }

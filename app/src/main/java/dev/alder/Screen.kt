@@ -1538,7 +1538,6 @@ abstract class Screen : Activity() {
         val SETTLE: android.animation.TimeInterpolator = android.view.animation.OvershootInterpolator(1.2f)
         // Spacing, everywhere rows of pictures appear: between cards, from a row's heading to its cards (plus room for
         // the focused card to grow), and above a heading, so each heading belongs to the row under it.
-        const val CARD_GAP = 14
         const val CARD_GAP_RAIL = 16
         const val CARD_RADIUS = 6
         const val POSTER_W = 88
