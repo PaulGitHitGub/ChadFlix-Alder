@@ -26,7 +26,23 @@ const ico = (name, s) => svg(s, s, '0 0 24 24', `<path d="${ICON[name]}"/>`);
 const micIcon = s => svg(s, s, '0 0 24 24', '<path d="M12,2a4,4 0,0 0,-4 4v6a4,4 0,0 0,8 0V6a4,4 0,0 0,-4 -4z M5,11a7,7 0,0 0,14 0 M12,18v4 M8,22h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>');
 
 // Made-up profiles (no real account data)
-const PROFILES = [{ name: 'Dana', color: '#2A2A2A' }, { name: 'Sam', color: '#3A2E24' }, { name: 'Kids', color: '#22303A' }];
+const PROFILE_COLORS = ['#F3D9B1', '#C98E6A', '#8FA39A', '#A6A2BD', '#D3A66B'];
+const PROFILE_STORE = 'chadflix-demo-profiles';
+const PROFILES = [
+  { name: 'Dana', color: PROFILE_COLORS[0], last: FILMS[1]?.id },
+  { name: 'Sam', color: PROFILE_COLORS[1], last: SHOWS[0]?.id },
+  { name: 'Kids', color: PROFILE_COLORS[2], last: FILMS.find(f => f.g.includes('Family'))?.id },
+];
+try {
+  const saved = JSON.parse(localStorage.getItem(PROFILE_STORE));
+  if (Array.isArray(saved) && saved.length && saved.every(p => p && typeof p.name === 'string' &&
+    PROFILE_COLORS.includes(p.color) && (p.pin == null || (typeof p.pin === 'string' && /^\d{4}$/.test(p.pin))))) {
+    PROFILES.splice(0, PROFILES.length, ...saved);
+  }
+} catch {}
+function saveProfiles() {
+  try { localStorage.setItem(PROFILE_STORE, JSON.stringify(PROFILES)); } catch {}
+}
 let PROFILE = 0;
 const profileName = () => PROFILES[PROFILE].name;
 const clockNow = () => new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });

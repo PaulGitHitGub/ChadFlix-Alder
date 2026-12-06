@@ -1229,7 +1229,7 @@ function press(k, o = {}) {
   homeKey(k, o);
 }
 document.addEventListener('keydown', e => {
-  if (typeEntry(e)) return;
+  if (profileTyping(e) || typeEntry(e)) return;
   const k = KEYS[e.key] || KEYCODES[e.keyCode];
   if (!k || e.altKey || e.ctrlKey || e.metaKey) return;
   e.preventDefault(); press(k, { rep: e.repeat, kb: true });
@@ -1284,6 +1284,13 @@ $('#tv').addEventListener('contextmenu', e => {
   if (DT && !DT.guide && !PL && !ST && !SET && !CH && DT.acts[0] !== 'More Episodes' && e.target.closest('[data-go="d:acts:0"]')) {
     e.preventDefault(); DT.zone = 'acts'; DT.i = 0; DT.playDown = false; updateDetails();
     return playTitle(DT.f, false, undefined, true);
+  }
+  const profile = e.target.closest('[data-go^="pf:"]');
+  if (profile && SET?.page === 'profiles' && !SET.pfEdit && !CH) {
+    const i = +profile.dataset.go.split(':')[1];
+    if (!PROFILES[i]) return;
+    e.preventDefault(); Object.assign(SET, { pi: i, pfManage: false, pfDown: null });
+    renderSettings(); return profileMenu(PROFILES[i]);
   }
   const el = e.target.closest('[data-go^="c:"]'); if (!el || !Trailer.home()) return;
   const [, a, b] = el.dataset.go.split(':'), r = H.rows[+a], f = r && r.kind !== 'lists' && r.items[+b - (hasShowing(r) ? 1 : 0)];

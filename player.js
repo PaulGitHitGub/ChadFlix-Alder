@@ -181,6 +181,7 @@ function streamsKey(k, o = {}) {
 let PL = null, plTimer = 0;
 function openPlayer(f, ep, at, src, streams = null) {
   const dur = durOf(f, ep), show = !!f.show;
+  PROFILES[PROFILE].last = f.id;
   CW_ORDER.splice(0, CW_ORDER.length, f.id, ...CW_ORDER.filter(id => id !== f.id)); // played: first in Continue Watching
   const chapters = show ? [0.2, 0.45, 0.7, 0.88].map((p, i) => ({ t: Math.round(dur * p), title: `Chapter ${i + 2}` }))
     : [0.11, 0.24, 0.36, 0.5, 0.63, 0.77, 0.9].map((p, i) => ({ t: Math.round(dur * p), title: `Chapter ${i + 2}` }));
