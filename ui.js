@@ -48,6 +48,17 @@ const profileName = () => PROFILES[PROFILE].name;
 const clockNow = () => new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 const animationsOn = () => !document.documentElement.classList.contains('instant') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const scrollPill = '<div class="cbar scroll-pill" aria-hidden="true" hidden><i></i></div>';
+function updateScrollPill(pill, visible, total, offset) {
+  pill.hidden = !visible || total <= visible;
+  if (pill.hidden) return;
+  pill.style.setProperty('--thumb-size', `${100 * visible / total}%`);
+  pill.style.setProperty('--thumb-position', `${100 * clamp(offset / (total - visible), 0, 1)}%`);
+}
+function scrollRow(offset, top, rowHeight, viewport, total) {
+  return clamp(top < offset ? top : Math.max(offset, top + rowHeight - viewport), 0, Math.max(0, total - viewport));
+}
+
 /* ===== The pick list (Screen.choose): a title, rows, a tick on the chosen ones; centred, or hanging under a pill ===== */
 // o: { title, items, message, checked (index), ticks (i => bool), focus, w (px), fit (size to options), x, y (px: hangs from there), stay (stays open on a pick),
 //      mark (i => html before the words), pick (i), back (), left (), right (i => fn|null), header (centred title),
@@ -79,15 +90,14 @@ function renderChoose() {
   if (!CH) { m.innerHTML = ''; return; }
   const o = CH, w = o.fit ? 'max-content' : `${o.w || (o.items.length > 8 ? 512 : 552)}px`;
   const head = 20 + (o.header ? 56 : 46) + (o.message ? 40 * Math.ceil(o.message.length / 46) : 0);
-  const room = Math.max(CH_ROW * 3, 1080 * (o.maxHeight || 0.64) / uiFactor() - head - 20), shown = Math.min(o.items.length, Math.floor(room / CH_ROW));
-  if (o.i < o.off) o.off = o.i; else if (o.i > o.off + shown - 1) o.off = o.i - shown + 1;
+  const room = Math.max(CH_ROW * 3, 1080 * (o.maxHeight || 0.64) / uiFactor() - head - 20);
   // centred; beside a pill, centred top to bottom (Sort); or hanging under a pill (All Activity's lists)
   const pos = o.x == null ? 'left:50%;top:50%;transform:translate(-50%,-50%)' : o.y == null ? `left:${o.x}px;top:50%;transform:translateY(-50%)` : `left:${o.x}px;top:${o.y}px`;
   m.innerHTML = `<div class="chdim${o.x == null ? ' deep' : ''}" data-go="chd"></div><div class="a choose${o.fit ? ' chfit' : ''}" style="${pos};width:${w}">
     <div class="chtitle${o.header ? ' header' : ''}">${esc(o.title)}${o.message ? `<div class="chmsg">${esc(o.message)}</div>` : ''}</div>
-    <div class="chlist" style="height:${o.items.length > shown ? shown * CH_ROW + 'px' : 'auto'}"><div class="chin" style="transform:translateY(${-o.off * CH_ROW}px)">${o.items.map((t, i) =>
+    <div class="chviewport"><div class="chlist" style="max-height:${Math.floor(room / CH_ROW) * CH_ROW}px"><div class="chin">${o.items.map((t, i) =>
       `${o.rule && o.rule(i) ? '<div class="chrule"></div>' : ''}<div class="chrow${o.ticked(i) ? ' set' : ''}${o.dim && o.dim(i) ? ' dim' : ''}${i === o.i ? ' focus' : ''}" data-go="ch:${i}">${o.mark ? o.mark(i) : ''}<span>${(o.html && o.html(i)) || esc(t)}</span>${o.ticked(i) ? ico('check', 32) : ''}</div>`).join('')}</div>
-    ${o.items.length > shown ? `<div class="chfade"></div>` : ''}</div></div>`;
+    </div>${scrollPill}</div></div>`;
   if (o.phone) {
     const box = m.querySelector('.choose');
     box.classList.add('chphone');
@@ -95,6 +105,15 @@ function renderChoose() {
       `<img src="${esc(o.phone.image)}" alt="QR code for MDBList preferences"><div class="churl">${esc(o.phone.url)}</div>`);
     box.querySelectorAll('.chrow').forEach((row, i) => row.classList.add(i === 1 ? 'settings-pill' : 'pfchip'));
   }
+  const list = m.querySelector('.chlist'), row = list.querySelector('.chrow.focus');
+  const pill = m.querySelector('.scroll-pill');
+  list.scrollTop = row ? scrollRow(o.off, row.offsetTop, row.offsetHeight, list.clientHeight, list.scrollHeight) : 0;
+  const sync = () => {
+    o.off = list.scrollTop;
+    updateScrollPill(pill, list.clientHeight, list.scrollHeight, o.off);
+  };
+  list.onscroll = sync;
+  sync();
 }
 function chooseKey(k, ko = {}) {
   const o = CH;

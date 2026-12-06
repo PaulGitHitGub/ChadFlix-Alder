@@ -207,7 +207,7 @@ function showStreams() {
     <div class="stpanel">
       <div class="sthead"><div class="sttitle"><div>${esc(episode?.t || f.t)}</div><small>${esc(facts)}</small></div>
         <button class="stchip" tabindex="-1" data-go="st:-1"></button></div>
-      <div class="stlist"></div><div class="scrollrail" aria-hidden="true" hidden></div>
+      <div class="stlist"></div>${scrollPill}
     </div>`;
   el.classList.remove('hidden');
   renderStreams();
@@ -233,15 +233,17 @@ function renderStreams() {
       <div class="stformats${raw ? ' raw' : ''}">${formats}</div></div>`;
   }).join('');
   list.scrollTop = 0;
-  list.onscroll = () => updateStreamFades(list);
+  const pillScroll = $('#streams .scroll-pill');
+  list.onscroll = () => updateStreamScroll(list, pillScroll);
   focusStream();
 }
-function updateStreamFades(list) {
+function updateStreamScroll(list, pill) {
   list.classList.toggle('scrolled', list.scrollTop > 0);
   list.classList.toggle('more', list.scrollHeight - list.clientHeight - list.scrollTop > 1);
+  updateScrollPill(pill, list.clientHeight, list.scrollHeight, list.scrollTop);
 }
 function focusStream() {
-  const list = $('#streams .stlist'), rail = $('#streams .scrollrail'), pill = $('#streams .stchip');
+  const list = $('#streams .stlist'), pill = $('#streams .stchip');
   const row = list.children[ST.focus];
   list.querySelector('.focus')?.classList.remove('focus');
   pill.classList.toggle('focus', !row);
@@ -252,8 +254,7 @@ function focusStream() {
     else if (ST.focus === ST.rows.length - 1) list.scrollTop = list.scrollHeight;
     else list.scrollTop = clamp(list.scrollTop, row.offsetTop + row.offsetHeight + 56 - list.clientHeight, row.offsetTop - 40);
   }
-  updateStreamFades(list);
-  updateRail(rail, list.scrollHeight > list.clientHeight ? ST.rows.length : 0, Math.max(0, ST.focus), !row, false, 700, false);
+  updateStreamScroll(list, $('#streams .scroll-pill'));
 }
 function streamsKey(k, o = {}) {
   const st = ST;

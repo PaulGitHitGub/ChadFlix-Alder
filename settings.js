@@ -225,11 +225,16 @@ function openWhatsNew() {
   renderWhatsNew();
 }
 function renderWhatsNew() {
+  const el = $('#release'), offset = el.querySelector('.release-list')?.scrollTop || 0;
   const [, title, summary] = RELEASE_NOTES[releaseNote];
-  $('#release').innerHTML = `<header><img src="wordmark.png" alt="ChadFlix"><strong>What’s New</strong><span>Version ${VERSION}</span></header>
+  el.innerHTML = `<header><img src="wordmark.png" alt="ChadFlix"><strong>What’s New</strong><span>Version ${VERSION}</span></header>
     <div class="release-page"><section class="release-detail"><h1>${title}</h1><p>${summary}</p></section>
-    <aside>${RELEASE_NOTES.map(([group, name], i) => `${group ? `<h2>${group}</h2>` : ''}<div class="release-item${i < 3 ? ' highlight' : ''}${i === releaseNote ? ' selected' : ''}" data-go="release:${i}">${name}</div>`).join('')}
+    <aside><div class="release-listbox"><div class="release-list">${RELEASE_NOTES.map(([group, name], i) => `${group ? `<h2>${group}</h2>` : ''}<div class="release-item${i < 3 ? ' highlight' : ''}${i === releaseNote ? ' selected' : ''}" data-go="release:${i}">${name}</div>`).join('')}</div>${scrollPill}</div>
     <footer><button class="settings-pill${releaseFocus === RELEASE_NOTES.length ? ' focus' : ''}" data-go="release:${RELEASE_NOTES.length}">Got It</button></footer></aside></div>`;
+  const list = el.querySelector('.release-list'), row = list.querySelector('.selected'), pill = list.nextElementSibling;
+  list.scrollTop = scrollRow(offset, row.offsetTop, row.offsetHeight, list.clientHeight, list.scrollHeight);
+  list.onscroll = () => updateScrollPill(pill, list.clientHeight, list.scrollHeight, list.scrollTop);
+  list.onscroll();
 }
 function releaseClick(i) {
   if (i === RELEASE_NOTES.length) return closeWhatsNew();
@@ -358,9 +363,6 @@ function rowHtml(row, i, focused, go) {
 }
 const ROW_H = 84;
 const settingsRowsMax = () => Math.round(1080 / uiFactor()) - 420;
-function scrollRow(offset, top, rowHeight, viewport, total) {
-  return clamp(top < offset ? top : Math.max(offset, top + rowHeight - viewport), 0, Math.max(0, total - viewport));
-}
 function renderSettings() {
   clearTimeout(profileClockTimer);
   const el = $('#settings'); if (!SET) return;
@@ -369,7 +371,7 @@ function renderSettings() {
   if (SET.page === 'profiles') return renderProfiles(el);
   if (SET.page === 'addons') return renderAddons(el);
   const S = SET, rows = rowsFor(), inRows = S.zone === 'rows', max = settingsRowsMax();
-  let hint = GROUPS[S.g][2], body = '', liveRows = 0, focusRow = S.r, railHeader = !inRows;
+  let hint = GROUPS[S.g][2], body = '', liveRows = 0;
   if (rows) {
     const live = rows.filter(r => r.kind !== 'brand');
     if (inRows && live[S.r]) hint = live[S.r].hint;
@@ -380,25 +382,22 @@ function renderSettings() {
     S.off = inRows ? scrollRow(S.off, 12 + brand + S.r * ROW_H, ROW_H, max, 36 + brand + liveRows * ROW_H) : 0;
   } else {
     const c = customizeHtml(); body = c.html; hint = c.hint;
-    liveRows = c.count || 0; focusRow = S.cust.i; railHeader = !inRows || S.cust.zone !== 'rows';
-    S.off = railHeader ? 0 : scrollRow(S.off, 88 + focusRow * ROW_H, ROW_H, max, 112 + liveRows * ROW_H);
+    liveRows = c.count || 0;
+    S.off = inRows && S.cust.zone === 'rows' ? scrollRow(S.off, 88 + S.cust.i * ROW_H, ROW_H, max, 112 + liveRows * ROW_H) : 0;
   }
   el.innerHTML = `<div class="shead"><div class="sav">${esc(initialOf(profileName()))}</div><div class="stitle">Settings</div><div class="sprof">Profile ${esc(profileName())}</div><div class="sclock">${clockNow()}</div></div>
     <div class="a sgroups">${GROUPS.map(([name, icon], i) => `${i === 6 ? '<i class="sdiv"></i>' : ''}<div class="sg${i === S.g ? ' sel' : ''}${S.zone === 'groups' && i === S.g ? ' focus' : ''}${i >= 6 ? ' quiet' : ''}" data-go="sg:${i}"><span class="sdot">•</span>${ico(icon, 28)}<span>${esc(name)}</span>${i === 7 ? updateDot() : ''}</div>`).join('')}</div>
-    <div class="a sdetail"><div class="sdt">${esc(GROUPS[S.g][0])}</div><div class="srows" style="max-height:${max}px"><div class="sin" style="transform:translateY(${-S.off}px)">${body}</div></div><div class="shint">${esc(hint)}</div></div>`;
+    <div class="a sdetail"><div class="sdt">${esc(GROUPS[S.g][0])}</div><div class="srows" style="max-height:${max}px"><div class="sin" style="transform:translateY(${-S.off}px)">${body}</div></div>${scrollPill}<div class="shint">${esc(hint)}</div></div>`;
   if (liveRows) {
-    const panel = el.querySelector('.sdetail'), viewport = panel.querySelector('.srows');
-    panelRail(panel, viewport, viewport.firstElementChild.offsetHeight + 36 > max ? liveRows : 0, focusRow, railHeader);
+    const viewport = el.querySelector('.srows');
+    layoutPanelPill(viewport, viewport.firstElementChild.offsetHeight + 36, S.off);
   }
 }
-function panelRail(panel, viewport, count, row, header) {
-  const rail = SET.rail || (SET.rail = document.createElement('div'));
-  rail.className = 'scrollrail';
-  rail.setAttribute('aria-hidden', 'true');
-  panel.append(rail);
-  const height = Math.min(496, viewport.clientHeight);
-  Object.assign(rail.style, {left: '-48px', top: viewport.offsetTop + (viewport.clientHeight - height) / 2 + 'px', height: height + 'px'});
-  updateRail(rail, count, row, header, false, height);
+function layoutPanelPill(viewport, total, offset) {
+  const pill = viewport.nextElementSibling, visible = viewport.clientHeight;
+  pill.style.top = `${viewport.offsetTop + 8}px`;
+  pill.style.height = `${visible - 16}px`;
+  updateScrollPill(pill, visible, total, offset);
 }
 
 /* Customize Home: General | Movies | Shows | Services | Letterboxd pills; General's rows, or On and Off columns */
@@ -716,19 +715,19 @@ function profileTyping(e) {
 
 /* ===== My Add-ons ===== */
 function renderAddons(el) {
-  const S = SET, rows = [...ADDONS, null];
+  const S = SET, rows = [...ADDONS, null], offset = el.querySelector('.adrows')?.scrollTop || 0;
   const a = ADDONS[S.ai];
   el.innerHTML = `${profileArt(PROFILES[PROFILE], 'addons')}<div class="a adpanel"><div class="adt">My Add-ons</div><div class="adg">The first add-on that has something answers first. <span>Changes apply to Stremio on all your devices.</span></div>
     <div class="adrows">${rows.map((x, i) => `<div class="adrow${i === S.ai ? ' focus' : ''}${x ? '' : ' add'}" data-go="ad:${i}"><span class="adn">${x ? i + 1 : '+'}</span><div class="adw"><b>${esc(x ? x.name : 'Add by URL')}</b><span>${esc(x ? x.role : 'Install from a Manifest Address')}</span></div>${x ? `<span class="adtag">${esc(x.host)}</span>` : ''}${x && i === S.ai ? '<span class="adk"><kbd>OK</kbd>Move</span>' : ''}</div>`).join('')}
-    </div><div class="adf"><kbd>OK</kbd>Move or Remove</div></div>
+    </div>${scrollPill}<div class="adf"><kbd>OK</kbd>Move or Remove</div></div>
     <div class="sclock ad">${clockNow()}</div>
     ${a ? `<div class="a adhelp"><div class="ahn">${esc(a.name.toUpperCase())}</div><div class="ahb">${esc(a.role)}. It answers ${ORDINAL[S.ai] || S.ai + 1}.</div></div>` : ''}`;
   const panel = el.querySelector('.adpanel'), list = panel.querySelector('.adrows');
   list.style.maxHeight = panel.querySelector('.adf').offsetTop - list.offsetTop - 16 + 'px';
-  list.style.overflow = 'hidden';
-  list.children[S.ai].scrollIntoView({block: 'nearest'});
-  panelRail(panel, list, list.scrollHeight > list.clientHeight ? rows.length : 0, S.ai, false);
-
+  const row = list.children[S.ai], pill = list.nextElementSibling;
+  list.scrollTop = scrollRow(offset, row.offsetTop, row.offsetHeight, list.clientHeight, list.scrollHeight);
+  layoutPanelPill(list, list.scrollHeight, list.scrollTop);
+  list.onscroll = () => updateScrollPill(pill, list.clientHeight, list.scrollHeight, list.scrollTop);
 }
 function addonsKey(k) {
   const S = SET, n = ADDONS.length + 1;
