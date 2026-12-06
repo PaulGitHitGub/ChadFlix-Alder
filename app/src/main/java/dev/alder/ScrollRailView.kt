@@ -168,7 +168,7 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
 /** A fixed sibling of the viewport. Focus and layout already signal navigation and page arrivals. */
 internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: LinearLayout?,
                                   activeRows: () -> LinearLayout? = { rows },
-                                  nestedRows: LinearLayout? = null,
+                                  nestedRows: (View) -> LinearLayout? = { null },
                                   includeRow: (View) -> Boolean = { it.hasFocusable() },
                                   enabled: () -> Boolean = { true }) {
     val rail = ScrollRailView(this, fitHeight = true)
@@ -197,7 +197,8 @@ internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: Linea
                 for (i in 0 until group.childCount) {
                     val child = group.getChildAt(i)
                     if (child.visibility != View.VISIBLE) continue
-                    if (child === nestedRows && nestedRows != null) countRows(nestedRows)
+                    val nested = nestedRows(child)
+                    if (nested != null) countRows(nested)
                     else if (includeRow(child)) {
                         if (child.hasFocus()) index = total
                         total++

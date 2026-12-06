@@ -46,7 +46,7 @@ abstract class ExploreScreen : Screen() {
     protected abstract val results: LinearLayout
     protected abstract val resultsScroll: ScrollView
     protected fun addResultsRail(root: FrameLayout) =
-        addScrollRail(root, resultsScroll, results, includeRow = {
+        addScrollRail(root, resultsScroll, results, nestedRows = { it.tag as? LinearLayout }, includeRow = {
             if (catalogueCards.isEmpty()) it.hasFocusable()
             else (it as? LinearLayout)?.getChildAt(0) is MediaCardView
         }) { !menuOpen }
@@ -1236,7 +1236,7 @@ abstract class ExploreScreen : Screen() {
             setOnClickListener { query = query.afterFilterEdit(query.without(Facet.PEOPLE)); lookup(null,restoreTitle=false) }
         }
         top.addView(all, LinearLayout.LayoutParams(-2, dp(28)))
-        val box = column(Gravity.START)
+        val box = column(Gravity.START).apply { tag = this }
         into.addView(box, LinearLayout.LayoutParams(-1, -2))
         val r = HomeStyle.ringOut(this)
         val width = resultsScroll.layoutParams.width
@@ -1331,6 +1331,7 @@ abstract class ExploreScreen : Screen() {
                 }
             }
             return FrameLayout(this).apply {
+                tag = scroller.getChildAt(0) // the two lines of faces share a horizontal scroller
                 clipChildren = false
                 addView(scroller, FrameLayout.LayoutParams(-1, -2))
                 addView(back, FrameLayout.LayoutParams(dp(ARROW_W), -1, Gravity.START))
