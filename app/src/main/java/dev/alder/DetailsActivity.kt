@@ -1711,6 +1711,15 @@ class DetailsActivity : Screen() {
                     setLines(2) // every strip is as tall: the full cast taking the first one's place moves nothing
                     ellipsize = TextUtils.TruncateAt.END
                     includeFontPadding = false
+                    // Names break only between words: one too wide for the tile (Hemsworth, Awkwafina) shrinks a little
+                    // to fit; one that still doesn't fit ends in "…" on one line. Neither splits mid-word.
+                    val widest = it.split(' ').maxOf(paint::measureText)
+                    val room = dp(CAST_TILE).toFloat()
+                    if (widest > room) {
+                        val scale = maxOf(0.8f, room / widest)
+                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize * scale)
+                        if (widest * scale > room) maxLines = 1 // setLines(2)'s height stays
+                    }
                 }.also { v -> addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
             }
             setOnFocusChangeListener { _, has ->
