@@ -175,7 +175,7 @@ internal fun playerBadges(
         height >= 480 -> out += PlayerBadge(BadgeBrand.NONE, "${height}p")
     }
     if (stream?.dolbyVision == true) out += PlayerBadge(BadgeBrand.DOLBY, "VISION", accent = true)
-    if (stream?.hdr == true && !stream.dolbyVision) out += PlayerBadge(BadgeBrand.NONE, "HDR", accent = true)
+    if (stream?.playbackHdrHint == true && !stream.dolbyVision) out += PlayerBadge(BadgeBrand.NONE, "HDR", accent = true)
 
     val words = "${stream?.filename.orEmpty()} ${stream?.title.orEmpty()} ${stream?.description.orEmpty()} ${audioLabel.orEmpty()}".lowercase()
     // The file name describes the main audio track. Once the playing track is known, the name only refines its own
@@ -1746,7 +1746,7 @@ class PlayerActivity : Screen() {
         val down = event.action == KeyEvent.ACTION_DOWN
         val panel = exitPanel
         if (panel != null || (event.keyCode == KeyEvent.KEYCODE_BACK && started && !shown && wakeKey != event.keyCode &&
-                shouldConfirmExit(type, meta?.videos, isTrailer, isLive()))) {
+                shouldConfirmExit(isTrailer, isLive()))) {
             val action = exitKeyAction(event.keyCode, panel != null, panel?.findFocus()?.tag as? Int)
             if (action != null) {
                 if (firstDown) exitKeyDown = event.keyCode

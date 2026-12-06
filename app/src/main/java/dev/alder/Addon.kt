@@ -482,7 +482,7 @@ class Stream(
     val dolbyVisionOnly get() = dolbyVision && !hdr
     val dolbyVision = Regex("\\b(dv|dovi|dolby.?vision)\\b").containsMatchIn(words)
     val hdr = hdrTag.containsMatchIn(words) // P8 and hybrid DV carry an HDR10 base
-    // HDRip describes the rip, not its transfer. Preserve the existing source ranking and menu when reduction is off.
+    // Sources and playback require a separate HDR tag when the release name says HDRip.
     internal val playbackHdrHint get() = dolbyVision || (hdr && ("hdrip" !in words || hdrTag.containsMatchIn(words.replace("hdrip", " "))))
     private val hevc = Regex("hevc|[xh].?265").containsMatchIn(words)
     private val av1 = Regex("\\bav1\\b").containsMatchIn(words)

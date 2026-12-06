@@ -742,6 +742,13 @@ class ScreenDesignTest {
         )
     }
 
+    @Test fun playerHdrBadgeRequiresASeparateHdrTagOnAnHdrip() {
+        fun badges(filename: String) = playerBadges(Stream("", "", "https://example.invalid/film.mkv",
+            emptyMap(), 0L, filename, null)).map { it.label }
+        assertEquals(listOf("1080p"), badges("Film.1080p.HDRip.mkv"))
+        assertEquals(listOf("1080p", "HDR"), badges("Film.1080p.HDRip.HDR10.mkv"))
+    }
+
     @Test fun playerBadgesReadWidescreenAndPlayingTrack() {
         fun res(w: Int, h: Int) = playerBadges(null, videoHeight = h, videoWidth = w).first().label
         assertEquals("4K", res(3840, 1608))
