@@ -251,7 +251,7 @@ img.broken { visibility: hidden; }
 .cert { font-size: 19px; font-weight: 700; color: var(--text2); padding: 3px 10px; border: 2px solid rgba(243,238,230,.3); border-radius: 6px; margin-right: 12px; }
 .dscore > span, .iscore > span, .score > span { display:inline-flex; align-items:center; gap:10px; }
 .dscore { margin-top: 10px; height: 34px; display: flex; align-items: center; gap: 12px; font-size: 25px; color: #E6E1D9; }
-.dplot { margin-top: 12px; width: 760px; font-size: 29px; line-height: 41px; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.dplot { margin-top: 12px; width: 760px; font-size: 29px; line-height: 41px; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
 .dcast { margin: 18px 0 0 -6px; display: flex; gap: 4px; }
 .dperson { width: 114px; display: flex; flex-direction: column; align-items: center; }
 .dperson .ph { position: relative; width: 92px; height: 92px; border-radius: 50%; padding: 6px; transition: transform .15s var(--ease); }
@@ -261,6 +261,7 @@ img.broken { visibility: hidden; }
 .dperson .nm { margin-top: 8px; width: 114px; text-align: center; font-size: 22px; line-height: 27px; color: #E6E1D9; }
 .dperson .nm div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dperson.focus .nm { color: #fff; }
+.dupto { margin-top: 18px; font-size: 25px; font-weight: 700; color: #E6E1D9; white-space: pre; }
 .dicons { margin-top: 14px; display: flex; gap: 16px; }
 .dicon { width: 66px; height: 66px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text); box-shadow: inset 0 0 0 2px rgba(243,238,230,.35); transition: transform .15s var(--ease); }
 .dicon.focus { background: var(--text); color: #000; box-shadow: none; transform: scale(1.06); }
@@ -963,7 +964,17 @@ const FNAV = { movies: { D: 'genre', R: 'shows' }, shows: { D: 'year', L: 'movie
   year: { U: 'shows', D: 'lang', L: 'genre' }, studio: { U: 'genre', D: 'people', R: 'lang' }, lang: { U: 'year', D: 'people', L: 'studio' }, clear: { U: 'people' } };
 function openPage(page) {
   const P = X.panel, C = pageDef(page), first = C.list.findIndex(v => v !== 'All' && C.isSet(v));
-  P.page = page; P.z = 'choices'; P.i = first < 0 ? 0 : first;
+  P.page = page; P.z = 'choices'; P.i = first < 0 ? 0 : first; lastFacet = page;
+}
+/* Back from the posters with a filter on: Filters again, on the filter last opened (else the first one set); with none on, it leaves */
+let lastFacet = null;
+const FACETS = ['genre', 'year', 'studio', 'lang'];
+const facetSet = f => f === 'genre' ? X.q.genres.length > 0 : !!X.q[f];
+function reopenLastFilter() {
+  const f = FACETS.includes(lastFacet) && facetSet(lastFacet) ? lastFacet : FACETS.find(facetSet);
+  if (!f) return false;
+  X.panel = { kind: 'filters', page: null, f }; X.focus = 'filters';
+  return true;
 }
 function filtersKey(k) {
   const P = X.panel, q = X.q;
@@ -1007,8 +1018,8 @@ function filtersKey(k) {
   }
   renderExplore(false);
 }
-function exploreKey(k) {
-  if (X.entry) return entryKey(k);
+function exploreKey(k, o = {}) {
+  if (X.entry) return entryKey(k, o);
   if (X.panel) return filtersKey(k);
   const n = X.items.length, search = X.mode === 'search';
   if (X.focus === 'bar') return searchBarKey(k);
@@ -1019,7 +1030,7 @@ function exploreKey(k) {
     else if (k === 'Up') { if (X.idx < 9) X.focus = search ? 'filters' : 'sort'; else X.idx -= 9; }
     else if (k === 'Down') { if (X.idx + 9 < n) X.idx += 9; else if (Math.floor(X.idx / 9) < Math.floor((n - 1) / 9)) X.idx = n - 1; }
     else if (k === 'OK') { if (n) return openDetails(X.items[X.idx]); return; }
-    else if (k === 'Back') { if (X.idx >= 9) X.idx = X.idx % 9; else return closeExplore(); }
+    else if (k === 'Back') { if (!reopenLastFilter()) return closeExplore(); }
     else return;
   } else {
     if (k === 'Up' && X.focus === 'sort' && search) X.focus = 'filters';
@@ -1039,6 +1050,12 @@ let DT = null;
 function endsAt(mins) {
   const d = new Date(Date.now() + mins * 60000);
   return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+/* The title page's "Ends at" (a film, or the show's episode): from the runtime less the place it was left; kept to the minute */
+let endsTimer = 0;
+function endsLine(f) {
+  const left = durOf(f) - resumeOf(f);
+  return (f.mins || f.show) && left > 0 ? `Ends at ${endsAt(left / 60000)}` : '';
 }
 function watchlistPicker(f, focus = 0) {
   const member = l => l.films.some(t => t.id === f.id);
@@ -1080,31 +1097,43 @@ function openDetails(f) {
   if (!f) return;
   Trailer.stop();
   const parent = DT?.row ? DT : null;
-  const resumeAt = resumeOf(f); // player.js: where this title was left, 0 for none
-  DT = { f, parent, people: peopleOf(f), zone: 'acts', i: 0, acts: [playLabel(f), ...(f.show ? ['More Episodes'] : []), ...(window.TRAILERS?.[f.id] ? ['Trailer'] : []), 'More Like This'],
+  const resumeAt = resumeOf(f), up = upToDate(f); // player.js: where this title was left, 0 for none; guide.js: nothing left to watch
+  // DetailsActivity.addWatch: Play (not when caught up on a show), More Episodes, Trailer, More Like This
+  DT = { f, parent, people: peopleOf(f), zone: 'acts', i: 0, acts: [...(up ? [] : [playLabel(f)]), ...(f.show ? ['More Episodes'] : []), ...(window.TRAILERS?.[f.id] ? ['Trailer'] : []), 'More Like This'],
     icons: [...(resumeAt ? ['over'] : []), 'rate', 'list'] }; // Start Over only for a title part-watched (DetailsActivity)
   const el = $('#details');
   const facts = [String(f.y), f.g[0], summaryLength(f)].filter(Boolean).join('  ·  ');
   el.innerHTML = `<img class="bg" src="${IMG('w1280', f.back)}" alt=""><div class="scrim"></div>
-    <div class="a dcol"><div class="dends">${f.mins && !f.show ? `Ends at ${endsAt(f.mins - resumeAt / 60000)}` : ''}</div>
+    <div class="a dcol"><div class="dends">${endsLine(f)}</div>
     <div class="dtitle${f.logo ? '' : ' text'}"><div class="ttl">${esc(f.t)}</div>${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}" onerror="this.parentNode.classList.add('text')">` : ''}</div>
     <div class="dmeta">${f.cert ? `<span class="cert">${esc(f.cert)}</span>` : ''}<span>${esc(facts)}</span></div>
     ${ratingHtml('dscore', f)}
     <div class="dplot">${esc(f.plot)}</div>
     <div class="dcast">${DT.people.slice(0, DT.people.length > 6 ? 5 : 6).map((c, i) => { const [a, ...b] = c.n.split(' ');
       return `<div class="dperson" data-go="d:cast:${i}"><div class="ph"><div>${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div></div><div class="nm"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div></div>`; }).join('')}${DT.people.length > 6 ? `<div class="dperson" data-go="d:cast:5"><div class="ph"><div>+${DT.people.length-5}</div></div></div>` : ''}</div>
+    ${up ? `<div class="dupto">Up to Date  ·  S${up.s} E${up.e} Airs ${airDay(up.ep.date)}</div>` : ''}
     <div class="dicons">${DT.icons.map((n, i) => `<div class="dicon${n === 'over' ? ' over' : ''}" data-go="d:icons:${i}" title="${{ over: 'Start Over', rate: 'Like', list: 'Watchlist' }[n]}">${{ over: '↺', rate: ico('heart', 30), list: BOOKMARK }[n]}</div>`).join('')}<span class="iconwords"></span></div>
     <div class="dacts">${DT.acts.map((t, i) => `<div class="dact" data-go="d:acts:${i}">${t}</div>`).join('')}</div></div>`;
   // The page shows once its logo is in (or the text title, for none), so nothing moves after; a slow logo shows the text after 1.5 s (as the app does).
   const box = el.querySelector('.dtitle'), logo = box.querySelector('img'), col = el.querySelector('.dcol');
   if (logo && !logo.complete) {
     col.classList.add('wait');
-    const show = () => col.classList.remove('wait');
+    const show = () => { col.classList.remove('wait'); fitPlot(); };
     logo.addEventListener('load', show); logo.addEventListener('error', show);
     setTimeout(() => { if (DT && DT.f === f && !logo.naturalWidth) box.classList.add('text'); show(); }, 1500);
   }
   el.classList.remove('hidden');
+  fitPlot();
+  clearInterval(endsTimer); endsTimer = setInterval(() => { const d = $('#details .dends'); if (d) d.textContent = endsLine(f); }, 60000);
   updateDetails();
+}
+/* DetailsActivity.fitPlot: the plot runs to five lines, and gives up lines (to two) while the column runs past the key hints */
+function fitPlot() {
+  const plot = $('#details .dplot'), col = $('#details .dcol');
+  if (!plot || !col) return;
+  plot.style.webkitLineClamp = 5;
+  const over = col.getBoundingClientRect().bottom - 1000, lh = parseFloat(getComputedStyle(plot).lineHeight);
+  if (over > 0) plot.style.webkitLineClamp = Math.max(2, Math.round(plot.offsetHeight / lh) - Math.ceil(over / lh));
 }
 function updateDetails() {
   const el = $('#details');
@@ -1124,7 +1153,7 @@ function closeDetails() {
     const prev = DT.parent; DT = null; openDetails(prev.f);
     Object.assign(DT,prev); updateDetails(); posterRow(prev.row.name,prev.row.items,prev.row.at); return;
   }
-  DT = null; const el = $('#details'); el.classList.add('hidden'); el.innerHTML = '';
+  DT = null; clearInterval(endsTimer); const el = $('#details'); el.classList.add('hidden'); el.innerHTML = '';
   if (X) renderExplore(false); else updateHome(); // the focus it came from is untouched
 }
 function detailsKey(k, o = {}) {
@@ -1196,7 +1225,7 @@ function press(k, o = {}) {
   if (PL) return playerKey(k, o);
   if (DT) return detailsKey(k, o);
   if (POP) return popKey(k);
-  if (X) return exploreKey(k);
+  if (X) return exploreKey(k, o);
   homeKey(k, o);
 }
 document.addEventListener('keydown', e => {
@@ -1252,7 +1281,7 @@ $('#tv').addEventListener('click', e => {
 });
 // Right-click (a long press on a phone) on a title's card is holding OK on it
 $('#tv').addEventListener('contextmenu', e => {
-  if (DT && !DT.guide && !PL && !ST && !SET && !CH && e.target.closest('[data-go="d:acts:0"]')) {
+  if (DT && !DT.guide && !PL && !ST && !SET && !CH && DT.acts[0] !== 'More Episodes' && e.target.closest('[data-go="d:acts:0"]')) {
     e.preventDefault(); DT.zone = 'acts'; DT.i = 0; DT.playDown = false; updateDetails();
     return playTitle(DT.f, false, undefined, true);
   }
