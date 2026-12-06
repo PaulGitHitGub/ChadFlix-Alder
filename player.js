@@ -12,11 +12,32 @@ const QUIET_EPISODES = 3; // episodes in a row that end with no key pressed: the
 let QUIET = +((location.hash.match(/quiet=(\d+)/) || [])[1] || 0);
 const SKIP = 10000, SEEK_SETTLE = 600, HIDE = 5000, SKIP_SHOWN = 10000, DWELL = 180;
 const SOURCES = [ // made-up sources; Settings → Streams → Highest Resolution skips the larger ones
-  { add: 'Example Add-on', q: '4K', hdr: 'HDR10', audio: 'Dolby Digital Plus 5.1', size: '18.4 GB', h: 2160, release: 'REMUX · DDP 5.1', tags: ['RD ⚡', 'HDR10'] },
-  { add: 'Example Add-on', q: '4K', hdr: 'Dolby Vision', audio: 'Dolby Atmos 7.1', size: '24.9 GB', h: 2160, release: 'REMUX · Atmos', tags: ['RD ⚡', 'DV'] },
-  { add: 'Another Add-on', q: '1080p', hdr: '', audio: 'DTS-HD MA 5.1', size: '6.2 GB', h: 1080, release: 'WEB · DTS-HD 5.1', tags: ['RD ⚡', 'Spanish + English'], spanish: true },
-  { add: 'Another Add-on', q: '720p', hdr: '', audio: 'Stereo', size: '2.1 GB', h: 720, release: 'WEB · Stereo', tags: ['RD ⚡'] },
-];
+  [2160, 'Blu-ray', 'HDR10', 'Dolby Digital+ 5.1', 18.4],
+  [2160, 'Full Blu-ray', 'Dolby Vision', 'Dolby Atmos 7.1', 24.9],
+  [1080, 'Web', '', 'DTS-HD 5.1', 6.2, ['es', 'en']],
+  [720, 'Web', '', 'Stereo', 2.1],
+  // Keep the preferred source first. The picker sorts these by size independently.
+  [2160, 'Full Blu-ray', 'Dolby Vision', 'Dolby Digital+ 5.1', 78.6],
+  [2160, 'Full Blu-ray', 'Dolby Vision', 'DTS-HD 5.1', 91.2, ['en', 'fr', 'hi']],
+  [2160, 'Full Blu-ray', 'HDR10', 'DTS-HD 5.1', 86.1, ['en', 'fr', 'ru']],
+  [2160, 'Full Blu-ray', 'Dolby Vision', 'DTS-HD 5.1', 83.4, ['en', 'fr']],
+  [2160, 'Blu-ray', 'HDR10', 'Dolby Digital 5.1', 82.6, ['en', 'hi']],
+  [2160, 'Blu-ray', 'HDR10+', 'Dolby Atmos 7.1', 47.9],
+  [1080, 'Full Blu-ray', '', 'DTS-HD 5.1', 42.3, ['en', 'ru']],
+  [2160, 'Web', 'HDR10', 'Dolby Atmos 7.1', 28.4, ['en'], true],
+  [1080, 'Blu-ray', 'HDR10', 'Dolby Digital+ 5.1', 19.6, ['en'], true],
+  [1080, 'Web', '', 'Dolby Digital+ 5.1', 10.6],
+  [1080, 'Blu-ray', '', 'Dolby Digital', 8.8, ['en', 'es', 'fr']],
+  [1080, 'Web', '', 'Stereo', 7.2],
+  [720, 'Blu-ray', '', 'Dolby Digital 5.1', 4.7],
+  [720, 'Web', '', 'Stereo', 2.3],
+  [480, 'Web', '', 'Stereo', 0.87],
+  [480, 'HDTV', '', 'Stereo', 0.61]
+].map(([h, type, hdr, audio, gb, langs = ['en'], slow], i) => ({
+  h, q: h === 2160 ? '4K' : `${h}p`, type, hdr, audio, gb, langs, slow,
+  add: i === 2 || i === 3 ? 'Another Add-on' : 'Example Add-on'
+}));
+const sourcesFor = ep => ep ? SOURCES.slice(0, 4) : SOURCES.slice(4);
 const srcLabel = s => `${s.add} ${s.q}${s.hdr ? ' ' + s.hdr : ''}`;
 const LOOK = { size: ['Small', 'Medium', 'Large', 'Extra Large'], sizeV: [80, 100, 130, 160],
   color: ['White', 'Gray', 'Yellow', 'Cyan', 'Cream', 'Warm White'], colorV: ['white', 'gray', 'yellow', 'cyan', 'cream', 'warm_white'],
@@ -144,7 +165,10 @@ function nextEp(f, ep) {
   const target = next || after?.episodes[0];
   return target && episodeAired(target) ? {s: next ? ep.s : after.s, e: target.e} : null;
 }
-function firstSource() { const i = SOURCES.findIndex(streamAllowed); return i < 0 ? SOURCES.length - 1 : i; }
+function firstSource(ep) {
+  const sources = sourcesFor(ep);
+  return SOURCES.indexOf(sources.find(streamAllowed) || sources.at(-1));
+}
 /* Play / Resume / Start Over. "When I Press Play: Show Sources" lists the sources first (Settings → Streams). */
 function playTitle(f, over, ep = f.show ? epOf(f) : null, pick = false) {
   const saved = RESUME[f.id];
@@ -155,17 +179,19 @@ function playTitle(f, over, ep = f.show ? epOf(f) : null, pick = false) {
     openPlayer(f, ep, streams.played ? resume : at, i, streams);
     streams.played = true;
   });
-  openPlayer(f, ep, at, firstSource());
+  openPlayer(f, ep, at, firstSource(ep));
 }
 
 /* ===== StreamsActivity ===== */
 let ST = null;
-const STREAM_LANGS = ['All Languages', 'English', 'Spanish'];
+const STREAM_LANGS = { '': 'All Languages', en: 'English', es: 'Spanish', fr: 'French', hi: 'Hindi', ru: 'Russian' };
 const streamAllowed = s => !sv('maxHeight', 0) || s.h <= sv('maxHeight', 0);
+const streamSize = gb => gb >= 1 ? `${Math.round(gb)} GB` : `${Math.round(gb * 1000)} MB`;
+const streamAudioLabel = (lang, original) => STREAM_LANGS[lang] + (lang && lang !== 'en' && lang === original ? ' (Original)' : '');
 function openStreams(f, ep, pick, back) {
-  const preferred = sv('audioLang', '');
-  const langs = preferred === 'Spanish' ? [STREAM_LANGS[0], 'Spanish', 'English'] : STREAM_LANGS;
-  ST = { f, ep, pick, back, langs, lang: sv('dub', '') === 'mine' && langs.includes(preferred) ? preferred : langs[0], focus: langs.length };
+  const sources = sourcesFor(ep), codes = new Set(sources.flatMap(s => s.langs));
+  const langs = ['', ...[...codes].sort((a, b) => STREAM_LANGS[a].localeCompare(STREAM_LANGS[b]))];
+  ST = { f, ep, pick, back, sources, langs, lang: codes.has(f.lang) ? f.lang : '' };
   showStreams();
 }
 const episodeOf = (f, ep) => ep && f.seasons.find(s => s.s === ep.s)?.episodes.find(e => e.e === ep.e);
@@ -173,50 +199,78 @@ function showStreams() {
   const { f, ep } = ST, el = $('#streams');
   const episode = episodeOf(f, ep), art = episode?.still;
   const backdrop = IMG('w1280', f.back || f.poster);
-  const runtime = ep ? episode?.mins && runtimeLabel(episode.mins) : f.rt;
-  const facts = [ep && `S${ep.s} E${ep.e}`, runtime].filter(Boolean).join(' · ');
-  const preset = PRESETS[presetIndex()]?.[0] || 'Custom';
+  const mins = episode?.mins;
+  const runtime = ep ? mins && (mins < 60 ? `${mins}m` : runtimeLabel(mins)) : f.rt;
+  const facts = [ep && f.t, ep && `S${ep.s} E${ep.e}`, runtime].filter(Boolean).join(' · ');
   el.innerHTML = `<img class="start${art && sv('blurThumbnails', false) && !watchedEpisodes.has(episodeId(f, ep)) ? ' blur' : ''}" src="${art ? IMG('w780', art) : backdrop}" alt=""${art ? ` onerror="this.onerror=null;this.classList.remove('blur');this.src='${backdrop}'"` : ''}>
     <div class="stscrim"></div><div class="stclock">${endsAt(0)}</div>
-    <div class="stpanel${sv('addonText', false) ? ' raw' : ''}">
-      <div class="sthead"><div class="stbrand">${esc(f.t)}${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="" onload="this.parentNode.classList.add('logo')" onerror="this.hidden=true">` : ''}</div>
-        <div class="sttitle"><small>${esc(facts)}</small><div>${esc(episode?.t || f.t)}</div></div><div class="stcount"></div></div>
-      <div class="stlangs"></div><div class="stcols"><span>Quality</span><span>Release</span><span>Size</span></div>
-      <div class="stlist"></div><div class="staddon"></div>
-      <div class="sthelp"><kbd>OK</kbd><span>Play this source  ·  Best match follows your stream settings: <b>${esc(preset)}</b>.</span></div>
+    <div class="stpanel">
+      <div class="sthead"><div class="sttitle"><div>${esc(episode?.t || f.t)}</div><small>${esc(facts)}</small></div>
+        <button class="stchip" tabindex="-1" data-go="st:-1"></button></div>
+      <div class="stlist"></div><div class="scrollrail" aria-hidden="true" hidden></div>
     </div>`;
   el.classList.remove('hidden');
   renderStreams();
 }
-function addonWords(s) { return [`${s.h}p ${s.release}`, s.hdr, s.audio, s.size].filter(Boolean).join(' · '); }
+const streamTag = (value, type) => value ? `<span class="sttag ${type}">${esc(value)}</span>` : '';
 function renderStreams() {
-  const st = ST, el = $('#streams'), raw = sv('addonText', false), n = st.langs.length;
-  st.rows = [...SOURCES.filter(streamAllowed), ...SOURCES.filter(s => !streamAllowed(s))].filter(s => st.lang !== 'Spanish' || s.spanish);
-  const best = st.rows.find(streamAllowed), current = st.rows[st.focus - n];
-  if (current) st.words = `${current.add} · ${addonWords(current)}`;
-  el.querySelector('.stcount').textContent = `${st.rows.length} ${st.rows.length === 1 ? 'source' : 'sources'}`;
-  el.querySelector('.stlangs').innerHTML = st.langs.map((lang, i) => `<div class="stchip${i === st.focus ? ' focus' : ''}${st.lang === lang ? ' selected' : ''}" data-go="st:${i}">${lang}</div>`).join('');
-  el.querySelector('.stlist').innerHTML = st.rows.map((s, i) => {
-    const tag = s === best ? '<span class="sttag best">Best Match</span>' : '';
-    return `<div class="strow${s === current ? ' focus' : ''}" data-go="st:${i + n}"><b>${s.h}p</b><div class="strelease">${tag}${raw
-      ? `<div><b>${s.add}</b><small>${addonWords(s)}</small></div>`
-      : `<b>${s.release}</b>${s.tags.map(t => `<span class="sttag">${t}</span>`).join('')}<small>${s.add}</small>`}</div><b>${s.size}</b></div>`;
+  const st = ST, list = $('#streams .stlist'), pill = $('#streams .stchip'), raw = sv('addonText', false);
+  const matches = st.sources.filter(s => !st.lang || s.langs.includes(st.lang));
+  const best = matches.find(streamAllowed);
+  st.rows = matches.sort((a, b) => b.gb - a.gb);
+  st.focus ??= Math.max(0, st.rows.indexOf(best));
+  pill.classList.toggle('selected', !!st.lang);
+  pill.innerHTML = `<span>Audio</span><b>${esc(streamAudioLabel(st.lang, st.f.lang))}</b>${chevDown(22)}`;
+  list.innerHTML = st.rows.map((s, i) => {
+    const size = streamSize(s.gb);
+    const lang = st.lang || (s.langs.length === 1 && s.langs[0] === st.f.lang) ? ''
+      : s.langs.length >= 3 ? 'Multi Audio' : s.langs.map(code => STREAM_LANGS[code]).join(' + ');
+    const formats = raw ? esc([s.add, `${s.h}p ${s.type}`, s.hdr, s.audio, size].filter(Boolean).join(' · '))
+      : streamTag(s.hdr, 'video') + streamTag(s.audio.replace('Dolby Atmos 7.1', 'Atmos'), 'audio') + streamTag(lang, 'language');
+    return `<div class="strow${s.h < 720 ? ' low' : ''}" data-go="st:${i}"><b>${s.q}</b>
+      <div class="strelease">${s.type}${streamTag(s === best && 'Best Match', 'best')}</div>
+      <div class="stsize">${s.slow ? '<small>Slow Start</small>' : ''}<b>${size}</b></div>
+      <div class="stformats${raw ? ' raw' : ''}">${formats}</div></div>`;
   }).join('');
-  el.querySelector('.staddon').textContent = st.words || '';
+  list.scrollTop = 0;
+  list.onscroll = () => updateStreamFades(list);
+  focusStream();
+}
+function updateStreamFades(list) {
+  list.classList.toggle('scrolled', list.scrollTop > 0);
+  list.classList.toggle('more', list.scrollHeight - list.clientHeight - list.scrollTop > 1);
+}
+function focusStream() {
+  const list = $('#streams .stlist'), rail = $('#streams .scrollrail'), pill = $('#streams .stchip');
+  const row = list.children[ST.focus];
+  list.querySelector('.focus')?.classList.remove('focus');
+  pill.classList.toggle('focus', !row);
+  if (row) {
+    if (document.activeElement === pill) pill.blur();
+    row.classList.add('focus');
+    if (ST.focus === 0) list.scrollTop = 0;
+    else if (ST.focus === ST.rows.length - 1) list.scrollTop = list.scrollHeight;
+    else list.scrollTop = clamp(list.scrollTop, row.offsetTop + row.offsetHeight + 56 - list.clientHeight, row.offsetTop - 40);
+  }
+  updateStreamFades(list);
+  updateRail(rail, list.scrollHeight > list.clientHeight ? ST.rows.length : 0, Math.max(0, ST.focus), !row, false, 700, false);
 }
 function streamsKey(k, o = {}) {
-  const st = ST, n = st.langs.length, chip = st.focus < n;
-  if (k === 'Back' || (k === 'OK' && !o.rep && !chip)) {
+  const st = ST;
+  if (k === 'Back' || (k === 'OK' && !o.rep && st.focus >= 0)) {
     ST = null; $('#streams').classList.add('hidden'); $('#streams').innerHTML = '';
     if (k === 'Back') return st.back?.();
-    return st.pick(SOURCES.indexOf(st.rows[st.focus - n]), st);
+    return st.pick(SOURCES.indexOf(st.rows[st.focus]), st);
   }
-  if (k === 'OK' && !o.rep) st.lang = st.langs[st.focus];
-  else if (k === 'Down') st.focus = chip ? n : Math.min(st.focus + 1, n + st.rows.length - 1);
-  else if (k === 'Up' && !chip) st.focus = st.focus === n ? st.langs.indexOf(st.lang) : st.focus - 1;
-  else if (chip && (k === 'Left' || k === 'Right')) st.focus = clamp(st.focus + (k === 'Left' ? -1 : 1), 0, n - 1);
+  if (k === 'OK' && !o.rep) {
+    focusStream();
+    return choose({ title: 'Audio', items: st.langs.map(code => STREAM_LANGS[code]), checked: st.langs.indexOf(st.lang), fit: true,
+      pick: i => { st.lang = st.langs[i]; renderStreams(); } });
+  }
+  if (k === 'Down') st.focus = Math.min(st.focus + 1, st.rows.length - 1);
+  else if (k === 'Up') st.focus = Math.max(-1, st.focus - 1);
   else return;
-  renderStreams();
+  focusStream();
 }
 
 /* ===== Open, tick, close ===== */
@@ -638,7 +692,7 @@ function badgeChips(s) {
     : /^Dolby/.test(s.audio) ? `<span class="dl">${DOLBY_MARK}DOLBY AUDIO</span>`
     : /^DTS/.test(s.audio) ? `<span class="dl">${DTS_MARK}DTS-HD</span>` : '';
   const channels = s.audio === 'Stereo' ? '2.0' : s.audio.split(' ').pop();
-  const disc = /^REMUX\b/.test(s.release) ? '<span>BLU-RAY</span>' : '';
+  const disc = s.type.endsWith('Blu-ray') ? '<span>BLU-RAY</span>' : '';
   return `<span${s.q === '4K' ? ' class="acc"' : ''}>${esc(s.q)}</span>${hdr || ''}${audio}<span>${esc(channels)}</span>${disc}`;
 }
 function renderInfo() {

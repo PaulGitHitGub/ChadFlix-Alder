@@ -719,7 +719,7 @@ function colOf(ri) {
   if (H.cols[k] == null) H.cols[k] = hasShowing(r) ? 1 : 0;
   return H.cols[k] = clamp(H.cols[k], 0, n - 1);
 }
-function updateRail(rail, count, row, header, gutter = false, height = 496) {
+function updateRail(rail, count, row, header, gutter = false, height = 496, wake = true) {
   const ticks = Math.min(count, 1 + Math.floor(19 * height / 496));
   if (rail.count !== count || rail.ticks !== ticks) {
     clearTimeout(rail.rest);
@@ -733,7 +733,7 @@ function updateRail(rail, count, row, header, gutter = false, height = 496) {
   if (rail.hidden) return;
   const initial = rail.row == null;
   const moved = !initial && (rail.row !== row || rail.header !== header);
-  const waking = moved && !header && !gutter;
+  const waking = wake && moved && !header && !gutter;
   if (initial || waking || header !== rail.header) {
     clearTimeout(rail.rest);
     rail.style.setProperty('--wake-ms', waking ? '160ms' : header && !initial ? '260ms' : '0ms');

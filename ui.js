@@ -49,7 +49,7 @@ const clockNow = () => new Date().toLocaleTimeString('en-US', { hour: 'numeric',
 const animationsOn = () => !document.documentElement.classList.contains('instant') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ===== The pick list (Screen.choose): a title, rows, a tick on the chosen ones; centred, or hanging under a pill ===== */
-// o: { title, items, message, checked (index), ticks (i => bool), focus, w (px), x, y (px: hangs from there), stay (stays open on a pick),
+// o: { title, items, message, checked (index), ticks (i => bool), focus, w (px), fit (size to options), x, y (px: hangs from there), stay (stays open on a pick),
 //      mark (i => html before the words), pick (i), back (), left (), right (i => fn|null), header (centred title),
 //      html (i => the words as html, or null), rule (i => a rule above row i), dim (i => a quiet row, TEXT_2 until focused) }
 let CH = null;
@@ -77,13 +77,13 @@ const CH_ROW = 64;
 function renderChoose() {
   const m = $('#menu');
   if (!CH) { m.innerHTML = ''; return; }
-  const o = CH, w = o.w || (o.items.length > 8 ? 512 : 552);
+  const o = CH, w = o.fit ? 'max-content' : `${o.w || (o.items.length > 8 ? 512 : 552)}px`;
   const head = 20 + (o.header ? 56 : 46) + (o.message ? 40 * Math.ceil(o.message.length / 46) : 0);
   const room = Math.max(CH_ROW * 3, 1080 * (o.maxHeight || 0.64) / uiFactor() - head - 20), shown = Math.min(o.items.length, Math.floor(room / CH_ROW));
   if (o.i < o.off) o.off = o.i; else if (o.i > o.off + shown - 1) o.off = o.i - shown + 1;
   // centred; beside a pill, centred top to bottom (Sort); or hanging under a pill (All Activity's lists)
   const pos = o.x == null ? 'left:50%;top:50%;transform:translate(-50%,-50%)' : o.y == null ? `left:${o.x}px;top:50%;transform:translateY(-50%)` : `left:${o.x}px;top:${o.y}px`;
-  m.innerHTML = `<div class="chdim${o.x == null ? ' deep' : ''}" data-go="chd"></div><div class="a choose" style="${pos};width:${w}px">
+  m.innerHTML = `<div class="chdim${o.x == null ? ' deep' : ''}" data-go="chd"></div><div class="a choose${o.fit ? ' chfit' : ''}" style="${pos};width:${w}">
     <div class="chtitle${o.header ? ' header' : ''}">${esc(o.title)}${o.message ? `<div class="chmsg">${esc(o.message)}</div>` : ''}</div>
     <div class="chlist" style="height:${o.items.length > shown ? shown * CH_ROW + 'px' : 'auto'}"><div class="chin" style="transform:translateY(${-o.off * CH_ROW}px)">${o.items.map((t, i) =>
       `${o.rule && o.rule(i) ? '<div class="chrule"></div>' : ''}<div class="chrow${o.ticked(i) ? ' set' : ''}${o.dim && o.dim(i) ? ' dim' : ''}${i === o.i ? ' focus' : ''}" data-go="ch:${i}">${o.mark ? o.mark(i) : ''}<span>${(o.html && o.html(i)) || esc(t)}</span>${o.ticked(i) ? ico('check', 32) : ''}</div>`).join('')}</div>
