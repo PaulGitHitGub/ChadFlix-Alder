@@ -23,15 +23,29 @@ class LetterboxdListActivity : ExploreScreen() {
     private var sorts = emptyList<String>() // the list's sort orders (Stremboxd.sorts), as the add-on names them
     @Volatile private var sort: String? = null // null: the list's own order
     override val letterboxdList = true
+    override val watchlistName by lazy { intent.getStringExtra(WATCHLIST) }
+    private var shownWatchlist: Watchlist? = null
 
     override fun lookup(facet: String?, restoreTitle: Boolean) {}
 
     override fun refreshCatalogue() {
+        val name = watchlistName ?: intent.getStringExtra(NAME).orEmpty()
+        val watchlist = watchlistName?.let { name ->
+            Settings.watchlists(this).all().firstOrNull { it.name == name } ?: return finish()
+        }
+        if (watchlist != null && watchlist == shownWatchlist) return
+        val focused = results.findFocus()?.tag as? Meta
+        val previousIndex = shownWatchlist?.items?.indexOfFirst { it.id == focused?.id && it.type == focused.type } ?: 0
+        shownWatchlist = watchlist
         clearGrid()
         resultsScroll.scrollTo(0, 0)
         results.removeAllViews()
-        val name = intent.getStringExtra(NAME).orEmpty()
-        clearListHero(name) // loading, or an empty or failed list
+        clearListHero(name)
+        if (watchlist != null) {
+            count.text = plural(R.plurals.saved_titles, watchlist.items.size)
+            catalogue(name, watchlist, minOf(previousIndex, watchlist.items.lastIndex).coerceAtLeast(0))
+            return
+        }
         catalogue(name) { size, last ->
             count.text = if (size == 0) "" else if (last) plural(R.plurals.lbx_films, size) else getString(R.string.lbx_page_count)
         }
@@ -81,7 +95,7 @@ class LetterboxdListActivity : ExploreScreen() {
         val key = authKey ?: return finish()
         wide = true
         val root = FrameLayout(this).apply { setBackgroundColor(HomeStyle.BLACK) }
-        listHero(root, intent.getStringExtra(NAME).orEmpty()) { pickSort() }
+        listHero(root, watchlistName ?: intent.getStringExtra(NAME).orEmpty()) { pickSort() }
         sortButton.view.visibility = View.GONE
         heroButton = sortButton.view // where a failed first page's Try Again leaves the remote
         results = column(Gravity.START).apply {
@@ -104,6 +118,7 @@ class LetterboxdListActivity : ExploreScreen() {
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(HomeStyle.BLACK))
         setContentView(root)
         root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now -> listFocusMoved(now) }
+        if (watchlistName != null) return refreshCatalogue()
         val addon = intent.getStringExtra(ADDON)
         val id = intent.getStringExtra(CATALOG)
         val type = intent.getStringExtra(TYPE)
@@ -115,6 +130,11 @@ class LetterboxdListActivity : ExploreScreen() {
             styleSort()
             refreshCatalogue()
         }
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        if (watchlistName != null) refreshCatalogue() // Details can change membership too
     }
 
     /** "Sort List Order ⌄": the quiet pill, white while focused ([fitSort]). */
@@ -133,6 +153,7 @@ class LetterboxdListActivity : ExploreScreen() {
     }
 
     companion object {
+        const val WATCHLIST = "watchlist" // a profile-local list, in saved order
         const val ADDON = "addon" // the add-on's transport URL
         const val CATALOG = "catalog"
         const val TYPE = "type"

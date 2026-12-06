@@ -514,7 +514,6 @@ class MainActivity : Screen() {
     private val answers = java.util.concurrent.ConcurrentHashMap<String, List<Pair<List<Meta>, Boolean>>>()
     private var genre: String? = null
     private var jumpTo: String? = null // a chip's row that wasn't made yet when OK was pressed
-    private var openedWatchlist: String? = null
     private var shownWatchlists = emptyList<Watchlist>()
     private var librarySlot: FrameLayout? = null
     private var listBuild = 0
@@ -1403,14 +1402,6 @@ class MainActivity : Screen() {
                 return true
             }
             if (!ok) return true
-        }
-        if (event.keyCode == KeyEvent.KEYCODE_BACK && mode == Mode.BROWSE && openedWatchlist != null) {
-            if (event.action == KeyEvent.ACTION_UP) {
-                val tag = "watchlist:$openedWatchlist"
-                openedWatchlist = null
-                redrawLibrary(tag)
-            }
-            return true
         }
         // Back from the rows goes up, not out: to the chips on a page that has them (a genre jump left you deep in
         // the page), else to the open page's name. Back from there leaves as usual.
@@ -2571,7 +2562,6 @@ class MainActivity : Screen() {
                 header.visibility = View.VISIBLE
             }
             if (p == Page.LETTERBOXD) lastLetterboxdVisit = Stremboxd.visitDay(visitPrefs.getLong("letterboxdVisit:${profile.id}", 0L))
-            openedWatchlist = null
             genre = null // a genre belongs to the page it was picked on
             jumpTo = null
             genreStrip.removeAllViews()
@@ -3770,40 +3760,21 @@ class MainActivity : Screen() {
         val column = column(Gravity.START)
         slot.addView(column)
         shownWatchlists = Settings.watchlists(this).all()
-        val opened = shownWatchlists.find { it.name == openedWatchlist }
-        fun appendRow(title: String, items: List<Item>, count: String) {
-            val restore = items.indexOfFirst { it.cardTag == focusTag }
-            val first = items.take(maxOf(START, restore + 1))
-            column.addView(row(title, first, later(items), subtitle = count).view)
+        val cards = (shownWatchlists + listOf(null)).map { list ->
+            Item(list?.name.orEmpty(), "", list?.name ?: getString(R.string.new_watchlist), null, null, null,
+                "", emptyList(), null, 0f, false, collectionCard = true, watchlist = list)
         }
-        if (opened == null) {
-            openedWatchlist = null
-            val cards = (shownWatchlists + listOf(null)).map { list ->
-                Item(list?.name.orEmpty(), "", list?.name ?: getString(R.string.new_watchlist), null, null, null,
-                    "", emptyList(), null, 0f, false, collectionCard = true, watchlist = list)
-            }
-            appendRow(getString(R.string.watchlists), cards, plural(R.plurals.watchlist_count, shownWatchlists.size))
-            for (type in listOf("movie", "series")) {
-                val titles = savedTitles(type)
-                if (titles.isEmpty()) continue
-                val filter = savedFilter(type)
-                val host = FrameLayout(this)
-                column.addView(host)
-                showSavedRow(host, type, filter, focusTag, titles)
-                if (filter.genre != null || filter.year != null || filter.decade != null) fillListDetails(type)
-            }
-        } else if (opened.items.isNotEmpty()) {
-            val items = opened.items.map {
-                val saved = libraryById[it.id]?.let(::libraryItem)
-                Item(it.id, it.type, it.name, it.poster, it.background, Images.logoFor(it.id),
-                    "", emptyList(), null, saved?.progress ?: 0f, false, finished = saved?.finished == true)
-            }
-            appendRow(opened.name, items, plural(R.plurals.saved_titles, items.size))
-        } else {
-            clearLibraryHero()
-            column.setPadding(dp(HomeStyle.INSET), 0, dp(HomeStyle.INSET), 0)
-            column.addView(text(opened.name, HomeStyle.ROW_TITLE, bold = true))
-            column.addView(text(R.string.watchlist_empty, BODY, color = TEXT_2))
+        val first = cards.take(maxOf(START, 1 + cards.indexOfFirst { it.cardTag == focusTag }))
+        column.addView(row(getString(R.string.watchlists), first, later(cards),
+            subtitle = plural(R.plurals.watchlist_count, shownWatchlists.size)).view)
+        for (type in listOf("movie", "series")) {
+            val titles = savedTitles(type)
+            if (titles.isEmpty()) continue
+            val filter = savedFilter(type)
+            val host = FrameLayout(this)
+            column.addView(host)
+            showSavedRow(host, type, filter, focusTag, titles)
+            if (filter.genre != null || filter.year != null || filter.decade != null) fillListDetails(type)
         }
         if (focusTag != null && slot.findViewWithTag<View>(focusTag)?.requestFocus() != true &&
             firstRow()?.focusFirst() != true) navItems[page]?.requestFocus()
@@ -3889,7 +3860,7 @@ class MainActivity : Screen() {
             details.forEach { (id, found) ->
                 cacheMeta(id, found.meta, preservedMetaTimestamp(found.fresh, metaFetchedAt[id], now))
             }
-            if (details.isNotEmpty() && page == Page.LIBRARY && openedWatchlist == null) {
+            if (details.isNotEmpty() && page == Page.LIBRARY) {
                 val filter = savedFilter(type)
                 if (filter.genre != null || filter.year != null || filter.decade != null) refreshSavedRow(type, filter)
                 refreshSavedGenres?.invoke(type)
@@ -3984,15 +3955,6 @@ class MainActivity : Screen() {
     private fun listMenu(item: Item) {
         val neighbor = rows.firstOrNull { it.view.hasFocus() }?.let { r ->
             (r.cards.getOrNull(r.selected + 1) ?: r.cards.getOrNull(r.selected - 1))?.tag
-        }
-        openedWatchlist?.let { name ->
-            choose(item.name, listOf(getString(R.string.remove_from_watchlist), getString(R.string.add_to_a_watchlist))) {
-                if (it == 0) {
-                    Settings.watchlists(this).toggle(name, item.watchTitle)
-                    redrawLibrary(neighbor ?: item.cardTag)
-                } else saveWatchTitle(item)
-            }
-            return
         }
         val original = library.firstOrNull { it.optString("_id") == item.id } ?: return
         val removeLabel = getString(if (item.type == "movie") R.string.remove_liked_movies else R.string.remove_liked_shows)
@@ -4393,7 +4355,7 @@ class MainActivity : Screen() {
         // One line, always: the row band is measured for one, and a second would push the cards off the screen.
         // ChadFlix: a genre row's title names its list, "Action · Trending".
         private val list = subtitle ?: if (homeRow && (page.hasGenreShortcuts || page == Page.SERVICES)) HomeStyle.rowList(this@MainActivity, page.label, page == Page.MOVIES, title) else null
-        private val shownTitle = if (page == Page.LETTERBOXD || (openedWatchlist != null && page == Page.LIBRARY)) title else HomeStyle.titleCase(HomeStyle.rowName(this@MainActivity, title)) // All Genres in the app's language
+        private val shownTitle = if (page == Page.LETTERBOXD) title else HomeStyle.titleCase(HomeStyle.rowName(this@MainActivity, title)) // All Genres in the app's language
         private val quietTitle = if (compact) android.text.SpannableString("$shownTitle  •  $subtitle").apply {
             setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, shownTitle.length, 0)
             setSpan(android.text.style.ForegroundColorSpan(TEXT_2), shownTitle.length, length, 0)
@@ -4486,10 +4448,8 @@ class MainActivity : Screen() {
                 setOnFocusChanged { has -> if (has) { focus(index); clearLibraryHero() } }
                 setOnClickListener {
                     if (list == null) editWatchlistName { redrawLibrary("watchlist:$it") }
-                    else {
-                        openedWatchlist = list.name
-                        redrawLibrary(list.items.firstOrNull()?.let { "card:${it.type}:${it.id}" } ?: "empty")
-                    }
+                    else startActivity(Intent(this@MainActivity, LetterboxdListActivity::class.java)
+                        .putExtra(LetterboxdListActivity.WATCHLIST, list.name))
                 }
                 if (list != null) onCardHold { watchlistMenu(list) }
                 return@apply

@@ -56,6 +56,7 @@ abstract class ExploreScreen : Screen() {
     internal open fun page(q: ExploreQuery, page: Int) = ExploreCatalogue.page(q, page)
     /** A Letterboxd list's own films (its add-on's data: its own score, no lookups), not TMDb's catalogue. */
     protected open val letterboxdList = false
+    protected open val watchlistName: String? = null
     internal var query = ExploreQuery()
     protected lateinit var heroButton: View // where the remote waits in the hero: Search's Filters, a list's Sort
     private lateinit var infoPanel: View
@@ -629,7 +630,7 @@ abstract class ExploreScreen : Screen() {
     /** The catalogue was built for the other arrangement (the keys opened or closed over it): build it again. */
     protected fun gridOutOfDate() = gridWide != null && gridWide != wide
 
-    protected fun catalogue(listName: String = "", onPage: ((Int, Boolean) -> Unit)? = null) {
+    internal fun catalogue(listName: String = "", watchlist: Watchlist? = null, focusIndex: Int = 0, onPage: ((Int, Boolean) -> Unit)? = null) {
         val g = generation
         val q = query
         val land = postersFirst.also { postersFirst = false }
@@ -651,7 +652,7 @@ abstract class ExploreScreen : Screen() {
         fun more() {
             if (loading || done || generation != g) return
             loading = true
-            background({ page(q,next) }) { result ->
+            background({ watchlist?.page(next, focusIndex) ?: page(q,next) }) { result ->
                 if (generation != g) return@background
                 loading = false
                 if (next == 1) results.removeAllViews()
@@ -664,9 +665,10 @@ abstract class ExploreScreen : Screen() {
                     if (next == 1 && page.metas == null) ExploreCatalogue.warmPeople(q.movie) // the Directors & Cast pop-up's list, built ahead
                     done = page.last
                     next = page.nextOffset ?: (next + 1)
-                    val before = seen.size
+                    val before = catalogueCards.size
                     fun addFilm(meta: Meta) {
-                        if ((letterboxdList && Stremboxd.expired(meta.id)) || !seen.add(meta.id)) return
+                        // Watchlists already enforce membership by type and ID, and may mix movies and shows.
+                        if (watchlist == null && ((letterboxdList && Stremboxd.expired(meta.id)) || !seen.add(meta.id))) return
                         if (row == null || row!!.childCount == cols) {
                             // Home's ring sits just outside each card: the row lets it draw there.
                             row = LinearLayout(this).apply { clipChildren = false; clipToPadding = false }.also {
@@ -716,10 +718,12 @@ abstract class ExploreScreen : Screen() {
                         fun openTitle(id: String, save: Boolean) {
                             if (save) saveToWatchlist(WatchTitle(id,meta.type,meta.name,poster,meta.background))
                             else startActivity(Intent(this,DetailsActivity::class.java).putExtra("id",id).putExtra("type",meta.type)
-                                .putExtra("name",meta.name).putExtra("poster",poster).putExtra("background",meta.background))
+                                .putExtra("name",meta.name).putExtra("poster",poster).putExtra("background",meta.background).apply {
+                                    if (watchlist != null) putExtra("fromHome", true).putExtra("logo", Images.logoFor(id))
+                                })
                         }
                         fun resolve(save: Boolean) {
-                            if (meta.id.startsWith("tt")) return openTitle(meta.id, save)
+                            if (watchlist != null || meta.id.startsWith("tt")) return openTitle(meta.id, save)
                             // One lookup at a time (a second OK opened the title page twice); the poster dims while
                             // the IMDb id is found (up to 6 s on a cold cache).
                             if (resolving) return
@@ -737,26 +741,44 @@ abstract class ExploreScreen : Screen() {
                             }
                         }
                         card.setOnClickListener { resolve(false) }
-                        card.setOnLongClickListener { choose(meta.name,listOf(getString(R.string.save_to_watchlist))) { resolve(true) }; true }
+                        card.setOnLongClickListener {
+                            if (watchlist == null) choose(meta.name, listOf(getString(R.string.save_to_watchlist))) { resolve(true) }
+                            else {
+                                val title = WatchTitle(meta.id, meta.type, meta.name, poster, meta.background)
+                                choose(meta.name, listOf(getString(R.string.remove_from_watchlist), getString(R.string.add_to_a_watchlist))) {
+                                    if (it == 0) {
+                                        Settings.watchlists(this).toggle(watchlist.name, title)
+                                        refreshCatalogue()
+                                    } else saveToWatchlist(title, ::refreshCatalogue)
+                                }
+                            }
+                            true
+                        }
                         if (kotlin.math.abs(bandIndex-maxOf(loadedBand,0)) <= 2) card.load()
                     }
                     page.metas?.forEach(::addFilm) ?: page.titles.forEach { json ->
                         addFilm(discoverMeta(json,"tmdb:${json.getInt("id")}",q.movie,names))
                     }
                     // An add-on that ignores skip can repeat its full last page.
-                    if (letterboxdList && before == seen.size) done = true
-                    onPage?.invoke(seen.size, done)
-                    // A list's first films take the remote; Search's do after a new sort picked from Sort.
-                    if (before == 0 && (letterboxdList || (land && currentFocus === from) || (sortPicked && sortButton.view.hasFocus()))) catalogueCards.firstOrNull()?.requestFocus()
-                    if (seen.isNotEmpty() || done) sortPicked = false
-                    if (before == seen.size && !done) more()
-                    else if (seen.isEmpty() && letterboxdList) {
+                    if (letterboxdList && before == catalogueCards.size) done = true
+                    onPage?.invoke(catalogueCards.size, done)
+                    // A list takes the remote on entry or after an edit. Search does after a sort picked from Sort.
+                    if (before == 0 && (letterboxdList || (land && currentFocus === from) || (sortPicked && sortButton.view.hasFocus()))) {
+                        catalogueCards.getOrNull(focusIndex)?.let { card ->
+                            card.requestFocus()
+                            if (focusIndex >= cols) card.post { if (card.hasFocus()) resultsScroll.scrollTo(0, focusIndex / cols * gridStep) }
+                        }
+                    }
+                    if (catalogueCards.isNotEmpty() || done) sortPicked = false
+                    if (before == catalogueCards.size && !done) more()
+                    else if (catalogueCards.isEmpty() && letterboxdList) {
                         clearInfo()
-                        val message = if (page.metas.orEmpty().any { Stremboxd.expired(it.id) }) getString(R.string.lbx_catalog_expired, listName)
+                        val message = if (watchlist != null) getString(R.string.watchlist_empty)
+                            else if (page.metas.orEmpty().any { Stremboxd.expired(it.id) }) getString(R.string.lbx_catalog_expired, listName)
                             else getString(R.string.lbx_no_films)
                         results.addView(text(message, BODY))
                         heroButton.requestFocus()
-                    } else if (seen.isEmpty()) emptySuggestions(g,q)
+                    } else if (catalogueCards.isEmpty()) emptySuggestions(g,q)
                 }, {
                     sortPicked = false
                     if (catalogueCards.isEmpty()) clearInfo()
@@ -1122,7 +1144,7 @@ abstract class ExploreScreen : Screen() {
         infoBody.visibility = View.VISIBLE
         // The band shows the hero's film, before a poster has the remote too. Its size is fixed (buildHero), so this
         // only redraws it.
-        band.text = meta.name
+        band.text = watchlistName?.let { "$it$DOT${meta.name}" } ?: meta.name
         for (i in 0 until infoFaces.childCount) infoFaces.getChildAt(i).visibility = View.INVISIBLE
         bindInfoFacts(meta, null, meta.runtime)
         // Search: only the first genre, so IMDb, Rotten Tomatoes and Letterboxd fit beside it.

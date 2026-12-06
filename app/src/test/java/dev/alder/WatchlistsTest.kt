@@ -27,6 +27,30 @@ class WatchlistsTest {
         assertEquals(listOf("Second"), alice.all().map { it.name })
     }
 
+    @Test fun gridPreservesStoredIdsTypesArtworkAndOrder() {
+        alice.create("Mixed", movie)
+        alice.toggle("Mixed", show)
+        val page = alice.all().single().page(1, 0)
+        assertEquals(2, page.count)
+        assertTrue(page.last)
+        assertEquals(listOf(movie, show), page.metas!!.map { WatchTitle(it.id, it.type, it.name, it.poster, it.background) })
+        assertTrue(Watchlist("Empty", emptyList()).page(1, 0).metas!!.isEmpty())
+    }
+
+    @Test fun gridPagesStartAtTheNextOffsetAndIncludeTheReturningPoster() {
+        val list = Watchlist("Long", List(205) { movie.copy(id = it.toString()) })
+        val first = list.page(1, 0)
+        assertEquals(100, first.metas!!.size)
+        assertFalse(first.last)
+        val second = list.page(first.nextOffset!!, 0)
+        assertEquals("100", second.metas!!.first().id)
+        val restored = list.page(1, 201)
+        assertEquals("201", restored.metas!!.last().id)
+        val last = list.page(restored.nextOffset!!, 201)
+        assertEquals(listOf("202", "203", "204"), last.metas!!.map { it.id })
+        assertTrue(last.last)
+    }
+
     @Test fun corruptValueRemainsUntilANewListIsSaved() {
         val key = "watchlists@alice"
         for (corrupt in listOf("[", """[{"name":"Weekend"}]""")) {

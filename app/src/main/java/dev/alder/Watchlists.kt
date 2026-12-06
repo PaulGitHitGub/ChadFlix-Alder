@@ -11,7 +11,15 @@ internal data class WatchTitle(val id: String, val type: String, val name: Strin
         .put("poster", poster ?: JSONObject.NULL).put("background", background ?: JSONObject.NULL)
 }
 
-internal data class Watchlist(val name: String, val items: List<WatchTitle>)
+internal data class Watchlist(val name: String, val items: List<WatchTitle>) {
+    /** The grid starts at page 1, then supplies the next offset. Include the returning poster on a refresh. */
+    fun page(page: Int, focusIndex: Int): ExploreCatalogue.Page {
+        val start = if (page == 1) 0 else page
+        val end = minOf(items.size, maxOf(start + 100, focusIndex + 1))
+        val posters = items.subList(start, end).map { Meta(it.json()) }
+        return ExploreCatalogue.Page(emptyList(), items.size, end == items.size, posters, end)
+    }
+}
 
 internal class Watchlists(private val prefs: SharedPreferences, private val key: String) {
     fun all(): List<Watchlist> = runCatching {
