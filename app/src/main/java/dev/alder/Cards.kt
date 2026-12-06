@@ -27,6 +27,13 @@ import android.widget.TextView
 import kotlin.math.abs
 
 private val titleShadeColors = intArrayOf(0xE6000000.toInt(), 0x66000000, Color.TRANSPARENT)
+// One corner shade per card size, shared by every card: a shader is immutable once built and safe across paints.
+private val cornerShades = HashMap<Long, Shader>()
+private fun cornerShade(radius: Int, height: Int) = cornerShades.getOrPut(radius.toLong() shl 32 or height.toLong()) {
+    RadialGradient(radius.toFloat(), 0f, radius.toFloat(), titleShadeColors, floatArrayOf(0.25f, 0.55f, 0.80f), Shader.TileMode.CLAMP).apply {
+        setLocalMatrix(Matrix().apply { setScale(1f, height.toFloat() / radius) })
+    }
+}
 internal val Screen.posterCaptionLineHeight get() =
     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics).toInt()
 
@@ -200,7 +207,7 @@ internal class MediaCardView(
     private fun footSpot(w: Int, last: TextView) = LayoutParams(w, -2, Gravity.BOTTOM or Gravity.START).apply {
         setMargins(screen.dp(8), 0, 0, screen.dp(14) - last.paint.fontMetricsInt.descent)
     }
-    // Keep the count-only badge on a widened episode that has no remaining time.
+    // The count-only "N New" pill of an episode that has no remaining time, focused or not.
     private val countMade = lazy {
         val inset = screen.dp(6)
         footText(12f, true, Screen.TEXT).apply {
@@ -229,27 +236,25 @@ internal class MediaCardView(
         }.also { face.addView(it, footSpot(wideW - screen.dp(16), ends)) }
     }
     private val wideTime by wideMade
-    // Stretch the radial fade across the bright corner. Build the shader only when this card first needs it.
+    // Stretch the shared radial fade across the bright corner. Built only when this card first shows a time.
     private fun cornerTime(heightDp: Int, showEnd: Boolean): LinearLayout {
         val height = screen.dp(heightDp)
-        val radius = screen.dp(248).toFloat()
+        val radius = heightPx
         val inset = screen.dp(8)
-        val corner = RadialGradient(radius, 0f, radius, titleShadeColors, floatArrayOf(0.25f, 0.55f, 0.80f), Shader.TileMode.CLAMP).apply {
-            setLocalMatrix(Matrix().apply { setScale(1f, height / radius) })
-        }
-        return LinearLayout(screen).apply {
+        // Fading pushes alpha into the shade and lettering draws instead of a layer of this 248 dp corner each frame.
+        // The lettering over the shade blends a little lighter only mid-fade, as the card face itself does.
+        return object : LinearLayout(screen) { override fun hasOverlappingRendering() = false }.apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP or Gravity.RIGHT
-            background = ShapeDrawable().apply { paint.shader = corner }
+            background = ShapeDrawable().apply { paint.shader = cornerShade(radius, height) }
             setPadding(inset, inset, inset, 0)
             visibility = View.INVISIBLE
-            fun line(sp: Float, color: Int) = footText(sp, true, color).apply {
-                gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
-                maxWidth = widthPx - 2 * inset
-            }
-            addView(line(Screen.SMALL, HomeStyle.WHITE), -2, screen.posterCaptionLineHeight)
-            if (showEnd) addView(line(12f, Screen.TUNGSTEN).apply { fontFeatureSettings = "tnum" }, -2, screen.posterCaptionLineHeight)
-        }.also { face.addView(it, LayoutParams(radius.toInt(), height, Gravity.TOP or Gravity.RIGHT)) }
+            // Fixed lines, words at the end: a new time or minute then redraws without a layout.
+            fun line(sp: Float, color: Int) = footText(sp, true, color).apply { gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL }
+            val lineWidth = widthPx - 2 * inset
+            addView(line(Screen.SMALL, HomeStyle.WHITE), lineWidth, screen.posterCaptionLineHeight)
+            if (showEnd) addView(line(12f, Screen.TUNGSTEN).apply { fontFeatureSettings = "tnum" }, lineWidth, screen.posterCaptionLineHeight)
+        }.also { face.addView(it, LayoutParams(radius, height, Gravity.TOP or Gravity.RIGHT)) }
     }
     private val leftMade = lazy { cornerTime(64, showEnd = false) }
     private val leftView by leftMade
@@ -449,7 +454,8 @@ internal class MediaCardView(
         } else if (count != null) countView.text = count
     }
 
-    private val showsPosterTime get() = isFocused && !expanded && leftLabel != null && leftMs > 0
+    // Continue Watching keeps its one-line corner until the card widens, so a held scroll builds nothing.
+    private val showsPosterTime get() = !continueRow && isFocused && !expanded && leftLabel != null && leftMs > 0
     private val badgeGravity get() = Gravity.TOP or if (showsPosterTime) Gravity.LEFT else Gravity.END
 
     /** Bind the focused poster on focus or metadata changes, outside the width animation. */
@@ -467,7 +473,8 @@ internal class MediaCardView(
             timeStack.animate().cancel()
             timeStack.visibility = View.INVISIBLE
         }
-        badgeView?.let { badge ->
+        // Only a timed card's own episode badge moves; a friend's pill keeps its corner.
+        if (timeBound && !hasFriendBadge) badgeView?.let { badge ->
             val lp = badge.layoutParams as LayoutParams
             if (lp.gravity != badgeGravity) { lp.gravity = badgeGravity; badge.layoutParams = lp }
         }
@@ -483,7 +490,7 @@ internal class MediaCardView(
             leftView.visibility = if (!showsPosterTime && leftLabel != null && fraction < 1f) View.VISIBLE else View.INVISIBLE
         }
         if (countMade.isInitialized()) countView.visibility =
-            if (isFocused && expanded && leftLabel == null && shownNewEpisodes > 0) View.VISIBLE else View.INVISIBLE
+            if (leftLabel == null && shownNewEpisodes > 0) View.VISIBLE else View.INVISIBLE
         if (wideMade.isInitialized()) {
             wideTime.alpha = fraction * previewArtAlpha
             wideTime.visibility = if (fraction > 0f && leftLabel != null) View.VISIBLE else View.INVISIBLE

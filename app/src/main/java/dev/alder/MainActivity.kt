@@ -2256,7 +2256,8 @@ class MainActivity : Screen() {
         val episodic = hasEpisodes(item.type, meta?.videos)
         val episode = episode(item)
         val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item }
-        val durationFacts = factsDuration(timing, episode?.runtime ?: meta?.runtime, card?.leftLabel ?: item.timeLeft)
+        // A My Lists card shows its own runtime, so its label must not stand in for a saved time left.
+        val durationFacts = factsDuration(timing, episode?.runtime ?: meta?.runtime, card?.takeIf { listCaption == null }?.leftLabel ?: item.timeLeft)
         val length = if (episodic) seasonCount(item, meta) else durationFacts.runtime
         // A show in progress describes its next episode, so the line names that episode rather than the show.
         val continuing = item.resumeAt > 0 || (item.nextEpisodePending && isEpisodeAired(episode?.released))
@@ -2265,7 +2266,10 @@ class MainActivity : Screen() {
             val first = if (code != null) listOfNotNull(code, episode?.title?.takeIf { it.isNotBlank() && !it.equals("Episode ${episode.episode}", ignoreCase = true) }) else listOfNotNull(item.updateGenre(genre), year)
             listCaption.text = first.joinToString(DOT)
             listCaption.visibility = View.VISIBLE
-            card?.setTimeLeft(durationFacts.left, timing.total - timing.offset)
+            // Partly watched: the time left. Unstarted: the runtime. Either ends now plus what remains.
+            val remaining = timing.total - timing.offset
+            card?.setTimeLeft(durationFacts.left ?: durationFacts.runtime,
+                if (remaining > 0) remaining else HomeStyle.runtimeMs(durationFacts.runtime))
             return null
         }
         val factsList = mutableListOf<String>()
