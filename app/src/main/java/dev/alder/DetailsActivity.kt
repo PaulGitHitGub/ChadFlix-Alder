@@ -629,7 +629,7 @@ class DetailsActivity : Screen() {
         val scroller = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             isFocusable = false
-            // ChadFlix: the text title's ascent (accents on capitals, the shadow's top) sits above the stack; it isn't cut off.
+            // ChadFlix: the text shadows spill past the column's left edge and the cast strip needs its room; neither is cut off.
             // Nor is the scrolled column cut at the padding: it runs to the screen's top. Hero doesn't clip it either.
             clipChildren = false
             clipToPadding = false
