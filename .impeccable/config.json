@@ -1,0 +1,44 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "clipped-overflow-container",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-06T02:38:22.446Z",
+        "reason": "The TV stage and horizontal media rails intentionally clip offscreen art; the settings and release overlays are mounted at TV screen level and were checked in Chrome."
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "v3.css"
+        ],
+        "createdAt": "2026-12-06T02:38:33.084Z",
+        "reason": "The existing animated loading glint indicates player activity and reproduces the app's loading state."
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-06T02:38:33.135Z",
+        "reason": "The existing animated loading glint indicates player activity and reproduces the app's loading state."
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-06T02:38:33.192Z",
+        "reason": "The existing focus and playback accents reproduce the app's TV interface; the release showcase adds no glow."
+      }
+    ]
+  }
+}

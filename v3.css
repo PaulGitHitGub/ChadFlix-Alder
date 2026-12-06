@@ -59,7 +59,7 @@
   text-shadow: 0 1px 6px rgba(0,0,0,.6); transition: opacity .24s ease; }
 .cwtime b { display: block; font-size: 28px; font-weight: 600; }
 .cwtime span { display: block; font-size: 24px; font-weight: 500; color: var(--text2); }
-.card.wide .cwtab { opacity: 0; }
+.card.wide .cwtab:not(.ep-badge) { opacity: 0; }
 .card.wide .cwtime { opacity: 1; }
 
 /* ---------- The facts line under the row: dividers in TEXT_3, then "Ends at" (Medium, tungsten 80%) and the time (SemiBold 12.5, tungsten,
@@ -310,6 +310,42 @@
 
 @media (prefers-reduced-motion: reduce) { #tv *, #tv *::before, #tv *::after { animation: none !important; } }
 .instant #tv *, .instant #tv *::before, .instant #tv *::after { animation: none !important; }
+
+/* Settings effects and the release showcase */
+.update-dot { position: absolute; top: 4px; right: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--tungsten); }
+.sg .update-dot { position: static; margin-left: auto; flex: none; }
+.lbx-rating { padding: 2px 6px; border-radius: 5px; background: var(--text); color: var(--base); font-size: 18px; }
+.lbx-rating:not(:first-child) { margin-left: 10px; }
+#fps { position: absolute; top: 8px; left: 16px; font-size: 20px; color: var(--text2); pointer-events: none; }
+.large-ui .track, .large-ui .row .info, .large-ui .row .rtitle { zoom: 1.15; }
+.large-ui #grid .poster { zoom: 1.15; }
+.large-ui .track, .large-ui .row .rtitle { left: 57.4px; }
+.large-ui .tb.tab, .large-ui .srow .sl, .large-ui .srow .sv { font-size: 33px; }
+.large-ui .dscore, .large-ui .facts, .large-ui .iscore { zoom: 1.15; }
+.large-ui .dplot { font-size: 33px; }
+
+#release { padding: 48px 88px 54px; background: linear-gradient(135deg, var(--glass), var(--base)), var(--base); }
+#release header { height: 78px; display: flex; align-items: center; gap: 26px; padding-bottom: 16px; border-bottom: 2px solid var(--edge); font-size: 26px; }
+#release header img { width: 180px; }
+#release header strong { border-left: 2px solid var(--edge); padding-left: 26px; font-size: 31px; }
+#release header span { margin-left: auto; color: var(--tungsten); }
+.release-page { display: grid; grid-template-columns: 1.94fr 1fr; gap: 60px; height: calc(100% - 78px); padding-top: 28px; }
+.release-detail { overflow: auto; padding-top: 104px; }
+.release-detail.illustrated { padding-top: 16px; }
+.release-detail h1 { font: 50px Georgia, serif; }
+.release-detail img { width: 100%; max-height: 550px; object-fit: contain; margin-top: 24px; background: var(--base); border: 6px solid var(--glass); border-radius: 16px; }
+.release-detail p { margin-top: 24px; color: var(--text2); font-size: 30px; line-height: 1.4; }
+.release-detail:not(.illustrated) p { border-left: 2px solid var(--chosen-edge); padding-left: 22px; }
+.release-path { display: inline-block; padding: 14px 22px; margin-top: 25px; border: 2px solid var(--edge); border-radius: 14px; background: var(--glass); color: var(--tungsten); font-size: 23px; }
+.release-page aside { display: flex; flex-direction: column; padding: 18px 22px 16px; background: var(--glass); border: 2px solid var(--edge); border-radius: 20px; }
+.release-page h2 { padding: 16px 12px 8px; color: var(--text2); font-size: 20px; letter-spacing: .09em; text-transform: uppercase; }
+.release-page h2:not(:first-child) { border-top: 2px solid var(--edge); margin-top: 12px; }
+.release-item { display: flex; align-items: center; gap: 16px; min-height: 60px; padding: 8px 14px; margin-bottom: 4px; border-radius: 12px; color: var(--text2); font-size: 26px; }
+.release-item img { width: 82px; border-radius: 6px; }
+.release-item.selected { background: var(--chosen-fill); color: var(--text); box-shadow: inset 0 0 0 2px var(--chosen-edge); }
+.release-page footer { margin-top: auto; padding-top: 14px; border-top: 2px solid var(--edge); }
+.release-page footer span { display: inline-block; padding: 13px 24px; border-radius: 26px; background: var(--seg); font-size: 25px; }
+.release-page footer span.focus { background: var(--text); color: var(--base); }
 #details:has(#guide) .dcol { visibility: hidden; }
 #guide { position: absolute; inset: 0; background: rgba(0,0,0,.8); }
 .glogo, .gmeta, .seasons, .gheading, .episodes { position: absolute; }

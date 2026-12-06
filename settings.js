@@ -1,8 +1,6 @@
 'use strict';
 /* ===== Settings (SettingsActivity), Switch Profile (ProfilesActivity) and My Add-ons (AddonsActivity) =====
-   Every group, row, value and sub-page the app has; values change here but do nothing, except where the demo can show
-   them: Customize Home's rows (Home), Blurred Background (Home's wash), Subtitles' look (the player), Highest Resolution
-   and When I Press Play (the player). No account data: made-up profiles and placeholder add-ons. */
+   No account data: made-up profiles and placeholder add-ons. */
 const ON = 'On', OFF = 'Off', onOff = [[true, ON], [false, OFF]];
 const C_ = (key, label, hint, values, perProfile) => ({ kind: 'choice', key, label, hint, values, perProfile });
 const SETTINGS = {
@@ -34,7 +32,13 @@ const SETTINGS = {
 };
 const SV = {}; // the stored values; unset is the first value, as SettingsActivity.stored()
 function settingValue(k) { if (k in SV) return SV[k]; const c = SETTINGS[k]; return c ? c.values[0][0] : ''; }
-function setSetting(k, v) { SV[k] = v; if (k === 'wash') document.body.classList.toggle('nowash', v === false); }
+function setSetting(k, v) {
+  SV[k] = v;
+  if (k === 'wash') document.body.classList.toggle('nowash', v === false);
+  if (k === 'uiScale') document.body.classList.toggle('large-ui', v === 115);
+  if (k === 'startTab') saveTabs();
+  if (k === 'showFps') syncFps();
+}
 const PRESETS = [['Any Release', { release: '', hdrPref: '', maxHeight: 0, maxSizeGb: 0 }], ['Best Picture', { release: 'remux', hdrPref: 'dv', maxHeight: 0, maxSizeGb: 0 }],
   ['Balanced', { release: 'encode', hdrPref: '', maxHeight: 0, maxSizeGb: 20 }], ['Fast Start', { release: 'web', hdrPref: '', maxHeight: 1080, maxSizeGb: 10 }]];
 const presetIndex = () => PRESETS.findIndex(([, m]) => Object.entries(m).every(([k, v]) => settingValue(k) === v));
@@ -55,8 +59,39 @@ CUSTOM.movies.off = G_MOVIE.filter(g => !CUSTOM.movies.on.includes(g)); CUSTOM.s
 CUSTOM.services.off = []; CUSTOM.letterboxd.off = [];
 const homeGenres = tab => CUSTOM[tab].on;
 const lbxRowOn = name => CUSTOM.letterboxd.on.includes(name);
-const TABS = [['Movies', true], ['Shows', true], ['Services', false], ['My Lists', true], ['Letterboxd', true]];
-const HIDDEN = { titles: 0 };
+const TABS = [['Movies', true, 'movies'], ['Shows', true, 'shows'], ['Services', false, 'services'], ['My Lists', true, 'mylists'], ['Letterboxd', true, 'letterboxd']];
+function saveTabs() {
+  try { localStorage.setItem('chadflix-tabs', JSON.stringify({ tabs: TABS, start: settingValue('startTab') })); } catch {}
+}
+function loadTabs() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('chadflix-tabs'));
+    if (saved?.tabs?.length === TABS.length && TABS.every(([, , id]) => saved.tabs.some(t => t[2] === id))) {
+      TABS.splice(0, TABS.length, ...saved.tabs);
+    }
+    if (SETTINGS.startTab.values.some(([id]) => id === saved?.start)) SV.startTab = saved.start;
+  } catch {}
+}
+
+let fpsFrame = 0, fpsStart = 0, fpsCount = 0;
+function syncFps() {
+  const el = $('#fps');
+  el.hidden = !settingValue('showFps');
+  cancelAnimationFrame(fpsFrame);
+  if (el.hidden) return;
+  fpsStart = 0; fpsCount = 0;
+  function frame(now) {
+    el.style.visibility = Trailer.home() ? '' : 'hidden';
+    if (!fpsStart) fpsStart = now;
+    fpsCount++;
+    if (now - fpsStart >= 1000) {
+      el.textContent = `${Math.round(fpsCount * 1000 / (now - fpsStart))} fps`;
+      fpsStart = now; fpsCount = 0;
+    }
+    fpsFrame = requestAnimationFrame(frame);
+  }
+  fpsFrame = requestAnimationFrame(frame);
+}
 
 const GROUPS = [['Streams', 'play', 'Choose how ChadFlix finds and starts a source.'], ['Picture & Sound', 'tv', 'Choose the picture and sound this TV can play.'],
   ['Subtitles', 'subtitles', 'Set how subtitles start and appear.'], ['Language', 'language', 'Choose the languages for menus, audio and dubbing.'],
@@ -64,8 +99,9 @@ const GROUPS = [['Streams', 'play', 'Choose how ChadFlix finds and starts a sour
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.7';
-let updatesState = 'Checking…';
+const VERSION = '1.4-chadflix.14', DEMO_UPDATE = '1.4-chadflix.15';
+let updateReady = new URLSearchParams(location.hash.slice(1)).has('update');
+const updateDot = () => updateReady ? '<i class="update-dot"></i>' : '';
 function groupRows(g) {
   const S = SETTINGS;
   switch (g) {
@@ -89,12 +125,78 @@ function groupRows(g) {
     case 7: return [{ kind: 'brand' },
       act('ChadFlix', () => `Version ${VERSION}`, 'ChadFlix is a TV interface for your Stremio account.', () => choose({ title: 'ChadFlix', message: 'A TV interface for your Stremio account. This product uses the TMDB API but is not endorsed or certified by TMDB.', items: ['OK'], pick: () => {} })),
       act('Based on Alder by aradhyas8', () => '', 'ChadFlix is a fork of Alder by aradhyas8 (github.com/aradhyas8/Alder), licensed under GPL-3.0.', () => {}),
-      act('What’s New', () => `Version ${VERSION}`, 'The changes in the version on this TV.', () => choose({ title: 'What’s New', message: 'Filters Opens in the Middle of Search. Filters is now a pop-up over Search with Genre, Year, Directors & Cast, Studio or Network, Language, Movies or Shows and Clear All Filters.', items: ['OK'], w: 900, pick: () => {} })),
-      act('Updates', () => updatesState, 'New versions come from ChadFlix’s releases on GitHub.', () => { updatesState = 'Checking…'; renderSettings(); checkUpdates(); })];
+      act('What’s New', () => `Version ${VERSION}`, 'The changes in the version on this TV.', openWhatsNew),
+      act('Updates', () => updateReady ? `Install ${DEMO_UPDATE}` : 'Up to Date', 'New versions come from ChadFlix’s releases on GitHub.', () => { if (updateReady) offerUpdate(); })];
   }
   return [];
 }
-function checkUpdates() { setTimeout(() => { updatesState = 'Up to Date'; if (SET && SET.g === 7) renderSettings(); }, 900); }
+function offerUpdate() {
+  choose({ title: `ChadFlix ${DEMO_UPDATE} Is Ready`, message: 'Install it now? It takes a minute, and your profiles and settings stay.',
+    items: ['Later', 'Install'], w: 700, pick: i => {
+      if (i === 0) return;
+      updateReady = false;
+      buildHome();
+      if (X?.mode === 'search') renderExplore(true);
+      if (SET) renderSettings();
+      toast('Update installed in the demo.');
+    } });
+}
+
+const RELEASE_NOTES = [
+  ['Highlights', 'Watchlist Covers in My Lists', 'Spot your watchlists by their poster collages. My Lists now uses the same layout as Letterboxd.', 'My Lists › Watchlists', 'watchlists'],
+  ['', 'Find Your Place on Home', 'A slim scroll rail at the left edge of Home shows where you are as you move between rows.', 'Home', 'home-rail'],
+  ['', 'See How Much Is Left', 'When you’re partway through a title, its remaining time replaces the full runtime.', 'Continue Watching', 'time-left'],
+  ['Easier to Use', 'Switch Profiles from Home', 'Select the profile icon to open Switch Profile directly.', 'Home › Profile Icon'],
+  ['', 'Choose Which Rows You See', 'On Movies, Shows and Services, Hide Row turns off that tab’s row toggle. Turn it back on to restore the row.', 'Settings › Customize Home'],
+  ['', 'A Shorter Continue Watching Menu', 'Hold OK on a Continue Watching poster for its actions. Info has been removed from this menu.', 'Continue Watching › Hold OK'],
+  ['', 'Smoother Scrolling and Tab Switches', 'After a pause on the home screen, more artwork is ready for your first scroll on Movies and Shows. Switching tabs is smoother too.'],
+];
+let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false;
+function openWhatsNew() {
+  releaseFocus = releaseNote = 0;
+  $('#release').classList.remove('hidden');
+  renderWhatsNew();
+}
+function renderWhatsNew() {
+  const [, title, summary, path, art] = RELEASE_NOTES[releaseNote];
+  $('#release').innerHTML = `<header><img src="wordmark.png" alt="ChadFlix"><strong>What’s New</strong><span>Version ${VERSION}</span></header>
+    <div class="release-page"><section class="release-detail${art ? ' illustrated' : ''}"><h1>${title}</h1>
+      ${art ? `<img src="release/${art}.webp" alt="">` : ''}<p>${summary}</p>${path ? `<div class="release-path">${path}</div>` : ''}</section>
+    <aside>${RELEASE_NOTES.map(([group, name, , , thumb], i) => `${group ? `<h2>${group}</h2>` : ''}<div class="release-item${i === releaseNote ? ' selected' : ''}" data-go="release:${i}">
+      ${thumb ? `<img src="release/${thumb}.webp" alt="">` : ''}${name}</div>`).join('')}
+    <footer><span class="${releaseFocus === RELEASE_NOTES.length ? 'focus' : ''}" data-go="release:${RELEASE_NOTES.length}">Got It</span></footer></aside></div>`;
+}
+function releaseClick(i) {
+  if (i === RELEASE_NOTES.length) return closeWhatsNew();
+  releaseFocus = releaseNote = i;
+  renderWhatsNew();
+}
+function releaseKey(k, repeat) {
+  if (k === 'Back' || (k === 'OK' && !repeat && releaseFocus === RELEASE_NOTES.length)) return closeWhatsNew();
+  if (k !== 'Up' && k !== 'Down') return;
+  releaseFocus = clamp(releaseFocus + (k === 'Up' ? -1 : 1), 0, RELEASE_NOTES.length);
+  if (releaseFocus < RELEASE_NOTES.length) releaseNote = releaseFocus;
+  renderWhatsNew();
+}
+function closeWhatsNew() {
+  releaseFocus = -1;
+  const el = $('#release');
+  el.classList.add('hidden'); el.innerHTML = '';
+  if (releaseThenUpdate) { releaseThenUpdate = false; offerUpdate(); }
+}
+function showReleaseOnStart() {
+  // The scripted screenshot entry points go straight to their requested screens.
+  if (location.hash.includes('keys=')) return;
+  try {
+    if (localStorage.getItem('chadflix-seen-release') === VERSION) {
+      if (updateReady) offerUpdate();
+      return;
+    }
+    localStorage.setItem('chadflix-seen-release', VERSION);
+  } catch {}
+  releaseThenUpdate = updateReady;
+  openWhatsNew();
+}
 function generalRows() {
   const S = SETTINGS;
   return [S.startTab, act('Tabs', () => `${TABS.filter(t => t[1]).length} of ${TABS.length} Shown`, 'Choose which tabs the top bar shows, and in what order. Home always comes first.', tabsMenu, { perProfile: true }),
@@ -103,28 +205,33 @@ function generalRows() {
       const rows = [...HIDDEN_ROWS].sort();
       choose({ title: 'Hidden Rows', items: rows, pick: i => { HIDDEN_ROWS.delete(rows[i]); renderSettings(); } });
     })] : []),
-    act('Hidden from Continue Watching', () => String(HIDDEN.titles), 'Put back a title you removed from Continue Watching.', () => choose({ title: 'Nothing Is Hidden', message: 'Titles you remove from Continue Watching show here.', items: ['OK'], pick: () => {} }))];
+    act('Hidden from Continue Watching', () => String(HIDDEN_CW.size), 'Put back a title you removed from Continue Watching.', () => {
+      const titles = [...HIDDEN_CW];
+      if (!titles.length) return choose({ title: 'Nothing Is Hidden', message: 'Titles you remove from Continue Watching show here.', items: ['OK'], pick: () => {} });
+      choose({ title: 'Hidden from Continue Watching', message: 'Select a title to put it back.', items: titles.map(f => f.t), pick: i => { HIDDEN_CW.delete(titles[i]); renderSettings(); } });
+    })];
 }
 function tabsMenu(focus = 0) {
   choose({ title: 'Tabs', maxHeight: 0.85, message: 'Left to right, as in the top bar. Select a tab to show, hide or move it.', items: TABS.map(([n, on]) => `${n}  ·  ${on ? ON : OFF}`), focus,
     pick: i => {
       const opts = [[TABS[i][1] ? 'Hide' : 'Show', () => { TABS[i][1] = !TABS[i][1]; return i; }], ...(i > 0 ? [['Move Left', () => { TABS.splice(i - 1, 0, TABS.splice(i, 1)[0]); return i - 1; }]] : []),
         ...(i < TABS.length - 1 ? [['Move Right', () => { TABS.splice(i + 1, 0, TABS.splice(i, 1)[0]); return i + 1; }]] : [])];
-      choose({ title: TABS[i][0], items: opts.map(o => o[0]), back: () => tabsMenu(i), pick: j => { const at = opts[j][1](); renderSettings(); tabsMenu(at); } });
+      choose({ title: TABS[i][0], items: opts.map(o => o[0]), back: () => tabsMenu(i), pick: j => { const at = opts[j][1](); saveTabs(); renderSettings(); tabsMenu(at); } });
     }, back: renderSettings });
 }
 
 /* ===== State, open and close ===== */
 let SET = null;
 function openSettings() {
-  SET = { page: 'main', g: 0, zone: 'groups', r: 0, off: 0, from: X ? 'search' : 'home', cust: { tab: 0, zone: 'tabs', i: 0, edit: false, picked: -1, okDown: false, held: false } };
-  if (updatesState === 'Checking…') checkUpdates();
+  SET = { page: 'main', g: 0, zone: 'groups', r: 0, off: 0, from: X ? 'search' : 'home', scale: uiFactor(), cust: { tab: 0, zone: 'tabs', i: 0, edit: false, picked: -1, okDown: false, held: false } };
   $('#settings').classList.remove('hidden'); renderSettings();
 }
 function closeSettings() {
+  const nav = BAR.join(), sizeChanged = SET.scale != null && SET.scale !== uiFactor();
   SET = null; const el = $('#settings'); el.classList.add('hidden'); el.innerHTML = '';
+  if (sizeChanged) homeOn = null;
   buildHome(); // Customize Home's rows and the wash show at once
-  if (X) renderExplore(false);
+  if (X) renderExplore(sizeChanged || (X.mode === 'search' && nav !== BAR.join()));
 }
 /* Switch Profile: Who's here tonight? (also the avatar on Home and Search) */
 function openProfiles(fromSettings) {
@@ -167,7 +274,7 @@ function renderSettings() {
     if (inRows) { if (top < S.off) S.off = top; else if (top + ROW_H > S.off + ROWS_MAX) S.off = top + ROW_H - ROWS_MAX; } else S.off = 0;
   } else { const c = customizeHtml(); body = c.html; hint = c.hint; }
   el.innerHTML = `<div class="shead"><div class="sav">${esc(initialOf(profileName()))}</div><div class="stitle">Settings</div><div class="sprof">Profile ${esc(profileName())}</div><div class="sclock">${clockNow()}</div></div>
-    <div class="a sgroups">${GROUPS.map(([name, icon], i) => `${i === 6 ? '<i class="sdiv"></i>' : ''}<div class="sg${i === S.g ? ' sel' : ''}${S.zone === 'groups' && i === S.g ? ' focus' : ''}${i >= 6 ? ' quiet' : ''}" data-go="sg:${i}"><span class="sdot">•</span>${ico(icon, 28)}<span>${esc(name)}</span></div>`).join('')}</div>
+    <div class="a sgroups">${GROUPS.map(([name, icon], i) => `${i === 6 ? '<i class="sdiv"></i>' : ''}<div class="sg${i === S.g ? ' sel' : ''}${S.zone === 'groups' && i === S.g ? ' focus' : ''}${i >= 6 ? ' quiet' : ''}" data-go="sg:${i}"><span class="sdot">•</span>${ico(icon, 28)}<span>${esc(name)}</span>${i === 7 ? updateDot() : ''}</div>`).join('')}</div>
     <div class="a sdetail"><div class="sdt">${esc(GROUPS[S.g][0])}</div><div class="srows${rows ? '' : ' cust'}"${rows ? ` style="max-height:${ROWS_MAX}px"` : ''}><div class="sin" style="transform:translateY(${-S.off}px)">${body}</div></div><div class="shint">${esc(hint)}</div></div>`;
   if (rows) {
     const panel = el.querySelector('.sdetail'), viewport = panel.querySelector('.srows');
