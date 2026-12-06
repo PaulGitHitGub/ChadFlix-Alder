@@ -291,7 +291,8 @@ img.broken { visibility: hidden; }
 .dperson .ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .dperson.focus .ph { box-shadow: inset 0 0 0 4px var(--text); }
 .dperson .nm { margin-top: 8px; width: 114px; text-align: center; font-size: 22px; line-height: 27px; color: #E6E1D9; }
-.dperson .nm { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; } /* a name too long for the line breaks and ends in an ellipsis, as the app's TextView */
+.dperson .nm { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; height:54px; } /* names break only between words (and after a hyphen); fitCastNames shrinks a word too wide */
+.dperson .nm.one { display:block; white-space:nowrap; text-overflow:ellipsis; }
 .dperson.more .ph > div { background:var(--glass); color:var(--text2); font-size:25px; }
 .dperson.focus .nm { color: #fff; }
 .dupto { margin-top: 18px; font-size: 25px; font-weight: 600; color: #E6E1D9; white-space: pre; }
@@ -1464,9 +1465,23 @@ function openDetails(f) {
     setTimeout(() => { if (DT && DT.f === f && !logo.naturalWidth) box.classList.add('text'); show(); }, 400);
   }
   el.classList.remove('hidden');
+  fitCastNames();
   fitPlot();
   clearInterval(endsTimer); endsTimer = setInterval(() => { const d = $('#details .dends'); if (d) d.textContent = endsLine(f); }, 60000);
   updateDetails();
+}
+/* DetailsActivity cast names: a word too wide for the tile (Hemsworth) shrinks to fit, to 80% at least; one still too wide
+   ends in "…" on one line. Never split mid-word. 1 px of slack, as the app keeps. */
+function fitCastNames() {
+  const ctx = document.createElement('canvas').getContext('2d');
+  $('#details').querySelectorAll('.dperson .nm').forEach(nm => {
+    const cs = getComputedStyle(nm); ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const widest = Math.max(...nm.textContent.replace(/-/g, '- ').split(' ').map(w => ctx.measureText(w).width)), room = nm.clientWidth - 1;
+    if (widest <= room) return;
+    const scale = Math.max(.8, room / widest);
+    nm.style.fontSize = parseFloat(cs.fontSize) * scale + 'px';
+    nm.classList.toggle('one', widest * scale > room);
+  });
 }
 /* DetailsActivity.fitPlot: the plot runs to five lines, and gives up lines (to two) while the column runs past the key hints */
 function fitPlot() {

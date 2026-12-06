@@ -26,6 +26,7 @@ const SETTINGS = {
   subSize: C_('subSize', 'Subtitle Size', 'How big subtitles are on screen.', [[100, 'Medium'], [130, 'Large'], [160, 'Extra Large'], [80, 'Small']]),
   subColor: C_('subColor', 'Subtitle Color', 'The color of subtitle text.', [['white', 'White'], ['gray', 'Gray'], ['yellow', 'Yellow'], ['cyan', 'Cyan'], ['cream', 'Cream'], ['warm_white', 'Warm White']]),
   subBackground: C_('subBackground', 'Subtitle Background', 'A dark box behind subtitles keeps them readable in bright scenes.', onOff),
+  subPosition: C_('subPosition', 'Subtitle Position', 'Where subtitles sit. Black Bar puts them in the bar under a wide film.', [['low', 'Low'], ['standard', 'Standard'], ['high', 'High'], ['highest', 'Highest'], ['bar', 'Black Bar']]),
   startTab: C_('startTab', 'Default Tab', 'Which tab opens when starting the app.', [['movies', 'Movies'], ['home', 'Home'], ['shows', 'Shows'], ['library', 'My Lists']], true),
   featuredHome: C_('featuredHome', 'Featured on Home', 'Show top recommendations and trending rows below Continue Watching.', [[false, OFF], [true, ON]], true),
   ratings: C_('ratings', 'Ratings', 'Choose the ratings on title pages and Home. Letterboxd is for films only and needs an MDBList key. Shows always use IMDb.', [['imdb', 'IMDb'], ['letterboxd', 'Letterboxd'], ['both', 'Both']]),
@@ -157,7 +158,7 @@ function groupRows(g) {
     case 1: return [{ kind: 'preset', label: 'Source Choice', hint: 'Best picture: full Blu-ray and Dolby Vision first. Balanced: smaller files. Fast start: web releases. Any release: the sharpest copy, whatever the release.' },
       S.alwaysList, S.maxHeight, S.maxSizeGb];
     case 2: return [S.highlightReduction, S.displayHeight, S.uiScale, S.clearDialogue, S.wash, S.trailerPreviews];
-    case 3: return [S.subPref, lang('subLang', 'Subtitle Language', 'Which subtitles start with the video, and which come first in the list while watching.'), S.subSize, S.subColor, S.subBackground];
+    case 3: return [S.subPref, lang('subLang', 'Subtitle Language', 'Which subtitles start with the video, and which come first in the list while watching.'), S.subSize, S.subColor, S.subBackground, S.subPosition];
     case 4: return [act('App Language', () => APP_LANGUAGES[SV.appLang || 0], 'Menus, buttons and settings show in this language. Titles and descriptions come from your add-ons.',
         () => choose({ title: 'App Language', items: APP_LANGUAGES, checked: SV.appLang || 0, pick: i => { SV.appLang = i; if (i > 1) toast('The demo stays in English.'); renderSettings(); } }), { right: true }),
       lang('audioLang', 'Audio Language', 'The dub to start with when a file has several. Changeable while watching.'),

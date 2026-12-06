@@ -41,7 +41,10 @@ const SOURCES = [ // made-up sources; Settings → Streams → Highest Resolutio
 const sourcesFor = ep => ep ? SOURCES.slice(0, 4) : SOURCES.slice(4);
 const LOOK = { size: ['Small', 'Medium', 'Large', 'Extra Large'], sizeV: [80, 100, 130, 160],
   color: ['White', 'Gray', 'Yellow', 'Cyan', 'Cream', 'Warm White'], colorV: ['white', 'gray', 'yellow', 'cyan', 'cream', 'warm_white'],
-  ink: { white: '#FFFFFF', gray: '#BDBDBD', yellow: '#FFEB3B', cyan: '#4DE3EE', cream: '#F3E6C8', warm_white: '#FFF4E0' }, bg: ['On', 'Off'] };
+  ink: { white: '#FFFFFF', gray: '#BDBDBD', yellow: '#FFEB3B', cyan: '#4DE3EE', cream: '#F3E6C8', warm_white: '#FFF4E0' }, bg: ['On', 'Off'],
+  pos: ['Black Bar', 'Low', 'Standard', 'High', 'Highest'], posV: ['bar', 'low', 'standard', 'high', 'highest'] };
+// Subtitle Position: the share of the picture's height above its bottom (positionFraction). The demo's picture is 16:9, so Black Bar acts as Standard.
+const subLift = pos => ({ low: .04, high: .16, highest: .28 })[pos] ?? .08;
 const sv = (k, d) => typeof settingValue === 'function' ? settingValue(k) : d; // Settings' value (settings.js), shared with the player's Appearance
 const setSv = (k, v) => { if (typeof setSetting === 'function') setSetting(k, v); };
 
@@ -585,16 +588,18 @@ function colRows(col) { // the defaults and More, or every track once More is op
     : t.id === 'off' || (!t.role && t.name !== selected?.name && (t.name === 'English' || t.name === original))));
   return shown.length < items.length ? [...shown, { id: 'more', name: 'More' }] : shown;
 }
-const lookRows = () => [['Size', 'size'], ['Color', 'color'], ['Background', 'bg']];
+const lookRows = () => [['Size', 'size'], ['Color', 'color'], ['Background', 'bg'], ['Position', 'pos']];
 function lookIndex(k) {
   if (k === 'size') return Math.max(0, LOOK.sizeV.indexOf(sv('subSize', 100)));
   if (k === 'color') return Math.max(0, LOOK.colorV.indexOf(sv('subColor', 'white')));
+  if (k === 'pos') return Math.max(0, LOOK.posV.indexOf(sv('subPosition', 'low')));
   return sv('subBackground', false) ? 0 : 1;
 }
 function stepLook(k) {
   const i = lookIndex(k);
   if (k === 'size') setSv('subSize', LOOK.sizeV[(i + 1) % 4]);
   else if (k === 'color') setSv('subColor', LOOK.colorV[(i + 1) % 6]);
+  else if (k === 'pos') setSv('subPosition', LOOK.posV[(i + 1) % 5]);
   else setSv('subBackground', i !== 0);
 }
 function renderMenu() {
@@ -607,7 +612,7 @@ function renderMenu() {
       `<div class="mrow${m.col === name && m.i === i ? ' focus' : ''}" data-go="pm:${name}:${i}"><span class="mc">${r.id === chosen ? ico('check', 36) : ''}</span><span class="mn">${esc(r.name)}</span>${p.exp[name] && (r.role || r.fmt) ? `<span class="md">${esc([r.role, r.fmt].filter(Boolean).join(' · '))}</span>` : ''}</div>`).join('')}</div></div>${rows.length > MENU_ROWS ? `<i class="rail" style="height:${68 * MENU_ROWS * MENU_ROWS / rows.length}px;transform:translateY(${68 * off * MENU_ROWS / rows.length}px)"></i>` : ''}</div>`;
   };
   const look = `<div class="mcol look"><div class="mh">Appearance</div>${lookRows().map(([label, k], i) => {
-    const v = k === 'size' ? LOOK.size[lookIndex(k)] : k === 'color' ? LOOK.color[lookIndex(k)] : LOOK.bg[lookIndex(k)];
+    const v = k === 'size' ? LOOK.size[lookIndex(k)] : k === 'color' ? LOOK.color[lookIndex(k)] : LOOK[k][lookIndex(k)];
     const dot = k === 'color' ? `<i class="dot" style="background:${LOOK.ink[LOOK.colorV[lookIndex(k)]]}"></i>` : '';
     return `<div class="mrow lk${m.col === 'look' && m.i === i ? ' focus' : ''}" data-go="pm:look:${i}"><span class="mn">${label}</span><span class="lv">${dot}${v}${chevEnd(28)}</span></div>`; }).join('')}</div>`;
   el.innerHTML = `<div class="mdim"></div><div class="a mpanel">${col('audio', 'Audio')}${col('subs', 'Subtitles')}${look}</div>`;
@@ -628,7 +633,9 @@ function renderSample() {
   s.style.fontSize = Math.round(54 * size / 100) + 'px';
   s.style.color = LOOK.ink[sv('subColor', 'white')];
   s.style.background = sv('subBackground', false) ? 'rgba(0,0,0,.7)' : 'transparent';
-  el.style.bottom = (panel ? 1080 - panel.offsetTop + 48 : 600) + 'px';
+  // The menu covers the real places, so the sample rises by half the step from Low; Black Bar sits a little lower (sampleLiftPx)
+  const pos = sv('subPosition', 'low');
+  el.style.bottom = (panel ? 1080 - panel.offsetTop + 48 : 600) + ((pos === 'bar' ? 0 : subLift(pos)) - .04) * 540 + 'px';
 }
 function menuScroll(name) { const m = PL.menu, n = colRows(name).length, vis = Math.min(n, MENU_ROWS); let at = m.off[name] || 0; if (m.i < at) at = m.i; else if (m.i > at + vis - 1) at = m.i - vis + 1; m.off[name] = clamp(at, 0, Math.max(0, n - vis)); }
 function openMenu() {
@@ -670,7 +677,7 @@ function menuKey(k, o = {}) {
   if (m.col === 'look') {
     if (o.rep && ['OK', 'Left', 'Right'].includes(k)) return;
     if (k === 'Up') m.i = Math.max(0, m.i - 1);
-    else if (k === 'Down') { if (m.i < 2) m.i++; else m.col = null; }
+    else if (k === 'Down') { if (m.i < lookRows().length - 1) m.i++; else m.col = null; }
     else if (k === 'Left') focusCol('subs');
     else if (k === 'OK' || k === 'Right') stepLook(lookRows()[m.i][1]); // steps the value, wrapping; it applies at once
     return renderControls();
