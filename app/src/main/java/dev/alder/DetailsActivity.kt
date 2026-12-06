@@ -940,8 +940,7 @@ class DetailsActivity : Screen() {
         if (::guide.isInitialized) root.removeView(guide)
         guideOpen = false
         val x = dp(PAD)
-        val width = resources.displayMetrics.widthPixels - 2 * x
-        val railWidth = width / 3
+        val railWidth = dp(224)
         val rightX = x + railWidth + dp(24)
         guide = FrameLayout(this).apply { visibility = View.GONE }
         val smallLogo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START }
