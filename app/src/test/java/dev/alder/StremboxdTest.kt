@@ -75,6 +75,33 @@ class StremboxdTest {
         }
     }
 
+    @Test fun rankOnlyDescriptionIsNoPlot() {
+        for (rank in listOf("#1", "#25", " #3 ")) {
+            assertNull(Stremboxd.plot(rank))
+            assertNull(Meta(JSONObject().put("id", "tt1").put("description", rank), "letterboxd-recommended").description)
+        }
+        assertEquals("#1 hit of the summer", Stremboxd.plot("#1 hit of the summer"))
+        assertEquals("#1 hit of the summer", Meta(JSONObject().put("id", "tt1").put("description", "#1 hit of the summer")).description)
+        assertNull(Meta(JSONObject().put("id", "tt1").put("description", " ")).description)
+    }
+
+    @Test fun sparseListEntryUsesTheMatchedTitlesSavedOverview() {
+        val entry = Meta(JSONObject("""{"id":"tt39201866","type":"series","name":"100 Days of Deception"}"""), "letterboxd-popular")
+        val oldDirectory = Http.saved
+        val directory = java.nio.file.Files.createTempDirectory("lbx-plot").toFile()
+        try {
+            Http.saved = directory
+            Http.keep(Tmdb.findUrl(entry.id), null,
+                """{"movie_results":[{"overview":"Unrelated film"}],"tv_results":[{"overview":"Series synopsis"}]}""")
+            assertEquals("Series synopsis", ExploreCatalogue.listPlot(entry, ""))
+            Http.keep(Tmdb.findUrl(entry.id), null, """{"movie_results":[],"tv_results":[]}""")
+            assertNull(ExploreCatalogue.listPlot(entry, ""))
+        } finally {
+            Http.saved = oldDirectory
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun catalogProvenanceControlsActivityAndRatingParsing() {
         val json = JSONObject().put("id", "tt123").put("type", "movie").put("name", "Film")
             .put("poster", "https://api.stremboxd.com/poster?url=https%3A%2F%2Fimg.example%2Fa.jpg&rating=4.2")

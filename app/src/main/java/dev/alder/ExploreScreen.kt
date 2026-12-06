@@ -1263,9 +1263,17 @@ abstract class ExploreScreen : Screen() {
     private fun infoDetails(meta: Meta) {
         background({ if (shown === meta) ExploreCatalogue.details(meta) else null }) { answer ->
             if (shown !== meta) return@background
-            val d = answer.getOrNull() ?: return@background run { if (!letterboxdList) infoScores.removeAllViews() }
-            if (meta.activity != null || meta.description.isNullOrBlank()) infoOverview.text = d.text("overview")
-            else if (cutShort(meta.description)) d.text("overview")?.takeIf { it.isNotBlank() }?.let { infoOverview.text = it }
+            val d = answer.getOrNull()
+            val overview = d?.text("overview")
+            if (meta.activity != null || meta.description.isNullOrBlank()) {
+                if (overview != null) infoOverview.text = overview
+                else if (letterboxdList && watchlistName == null) {
+                    background({ if (shown === meta) ExploreCatalogue.listPlot(meta, authKey.orEmpty()) else null }) {
+                        if (shown === meta) infoOverview.text = it.getOrNull()
+                    }
+                }
+            } else if (cutShort(meta.description) && overview != null) infoOverview.text = overview
+            if (d == null) return@background run { if (!letterboxdList) infoScores.removeAllViews() }
             val id = d.optJSONObject("external_ids")?.text("imdb_id")
             // The top-billed cast's faces (TMDb's small profile pictures), in fixed slots.
             val cast = d.optJSONObject("credits")?.optJSONArray("cast").objects().take(CAST_FACES)
