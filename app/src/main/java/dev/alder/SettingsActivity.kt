@@ -6,6 +6,7 @@ import android.app.ActivityManager
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -95,7 +96,7 @@ object Settings {
         listOf(
             "release", "dub", "audioLang", "audioFallback", "subLang", "subPref", "hidden", "blurThumbnails",
             "hiddenRows", "hiddenRowsMoved", "startTab", "showMovies", "showShows", "showLive", "showLibrary",
-            "watchlists", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs",
+            "watchlists", "quickSettings", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs",
         ).forEach { remove("$it@$profileId") }
         prefs.all.keys.filter { (it.startsWith("title:") || it.startsWith("showTab:") || it.startsWith("rowOrder:") ||
             it.startsWith("rowsOn:") || it.startsWith("rowsKnown:") || it.startsWith("showing:") ||
@@ -275,6 +276,7 @@ class SettingsActivity : Screen() {
         init { require(values.isNotEmpty() && values.all { it.first.javaClass == values[0].first.javaClass }) }
     }
     private enum class Group(val words: Int, val icon: Int) {
+        QUICK(R.string.quick_settings, R.drawable.ic_settings),
         STREAMS(R.string.group_streams, R.drawable.ic_play),
         PICTURE(R.string.group_picture, R.drawable.ic_tv),
         SUBTITLES(R.string.group_subtitles, R.drawable.ic_subtitles),
@@ -299,10 +301,11 @@ class SettingsActivity : Screen() {
             listOf(0 to getString(R.string.no_limit), 40 to "40 GB", 30 to "30 GB", 20 to "20 GB", 10 to "10 GB", 5 to "5 GB")),
     ) }
     // ChadFlix: Advanced. The Source Choice presets still set Release Type and HDR (see choice()).
-    private val advanced by lazy { listOf(
-        // Alder, then each video app on this TV by its own name.
+    private val playerChoice by lazy {
         Choice("videoPlayer", getString(R.string.video_player), getString(R.string.video_player_hint),
-            listOf("" to getString(R.string.video_player_alder)) + ExternalPlayer.installed(this)),
+            listOf("" to getString(R.string.video_player_alder)) + ExternalPlayer.installed(this))
+    }
+    private val advanced by lazy { listOf(
         Choice("confirmBeforeExit", getString(R.string.confirm_before_exit), getString(R.string.confirm_before_exit_hint), onOff()),
         Choice("release", getString(R.string.release_type), getString(R.string.release_type_hint),
             listOf("" to getString(R.string.no_preference), "remux" to getString(R.string.release_remux),
@@ -366,6 +369,13 @@ class SettingsActivity : Screen() {
     private var addonValue: TextView? = null
     private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
 
+    private val quickRows by lazy { Group.entries.flatMap { settingsFor(it).entries }.associate { it.key to it.value } }
+    private val quick by lazy {
+        QuickSettings(prefs, Settings.profileKey(this, "quickSettings")) { it in quickRows }
+    }
+    private var reordering = false
+    private var pickedSetting: View? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Settings.hdrPref(this) // migrate the old HDR switch before any row reads it
@@ -403,6 +413,7 @@ class SettingsActivity : Screen() {
             if (group == Group.ADVANCED) groups.addView(View(this).apply { setBackgroundColor(GLASS_EDGE) },
                 LinearLayout.LayoutParams(-1, dp(1)).apply { setMargins(dp(6), dp(8), dp(6), dp(8)) })
             addGroup(group)
+            if (group == Group.QUICK && quick.ids.isEmpty()) groupViews.getValue(group).visibility = View.GONE
         }
         root.addView(groups, FrameLayout.LayoutParams(dp(200), dp((height - 115).toInt()), Gravity.TOP or Gravity.START).apply {
             leftMargin = dp(48); topMargin = dp(88)
@@ -439,7 +450,8 @@ class SettingsActivity : Screen() {
         profileName.text = Profiles.active(this)?.name?.let { getString(R.string.settings_profile_name, it) } ?: ""
         // Rebuilt for a new Text and poster size: back on the same page, on the row that changed it.
         val reopened = savedInstanceState?.getString("group")?.let { name -> Group.entries.firstOrNull { it.name == name } }
-        val start = reopened ?: Group.STREAMS
+        val start = reopened?.takeIf { groupViews.getValue(it).visibility == View.VISIBLE }
+            ?: if (quick.ids.isEmpty()) Group.STREAMS else Group.QUICK
         showGroup(start)
         // Now, not posted: otherwise Android gives first focus to the Streams button, and focus on a page button opens it.
         groupViews[start]?.requestFocus()
@@ -457,6 +469,7 @@ class SettingsActivity : Screen() {
     }
 
     override fun onPause() {
+        if (selectedGroup == Group.QUICK) { endQuickReorder(); refresh.forEach { it() } }
         customStop?.invoke() // ChadFlix: Customize Home's edit mode ends (and its rows stop wobbling)
         super.onPause()
     }
@@ -480,10 +493,40 @@ class SettingsActivity : Screen() {
         (count?.let { getString(R.string.addons_installed, it) } ?: getString(otherwise)) + "  ›"
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val row = currentFocus as? SettingView
+        if (row != null && event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            val id = row.tag as? String
+            if (selectedGroup == Group.QUICK && id != null) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) removeQuick(id)
+                return true
+            }
+            if (row.openOnRight) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    row.performClick()
+                }
+                return true
+            }
+        }
+        if (row != null && pickedSetting === row && (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val step = if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1
+                if (quick.move(row.tag as String, step)) {
+                    // Move the neighbour around the focused row so the remote stays on the item being carried.
+                    val index = detailRows.indexOfChild(row)
+                    val neighbour = detailRows.getChildAt(index + step)
+                    detailRows.removeView(neighbour)
+                    detailRows.addView(neighbour, index)
+                    // Layout still has the old bounds. Reveal the destination of this 42 dp row immediately.
+                    val top = (index + step) * row.height
+                    detailRows.requestRectangleOnScreen(android.graphics.Rect(0, top, row.width, top + row.height), true)
+                }
+            }
+            return true
+        }
         if (event.action == android.view.KeyEvent.ACTION_DOWN) {
             if (event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT &&
                 groupViews.values.any { it.hasFocus() }) {
-                if (firstDetail?.requestFocus() == true) return true
+                if (event.repeatCount > 0 || firstDetail?.requestFocus() == true) return true
             }
             if (event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT && !customOwnsLeft(currentFocus) &&
                 currentFocus?.let { isInside(it, detailRows) } == true) {
@@ -536,6 +579,7 @@ class SettingsActivity : Screen() {
 
     private fun showGroup(group: Group) {
         if (selectedGroup == group && detailRows.childCount > 0) return
+        endQuickReorder()
         selectedGroup = group
         groupViews.forEach { (item, view) ->
             groupDots[item]?.visibility = if (item == group) View.VISIBLE else View.INVISIBLE
@@ -551,6 +595,7 @@ class SettingsActivity : Screen() {
         firstDetail = null
         addonValue = null
         hint.text = getString(when (group) {
+            Group.QUICK -> R.string.quick_hint
             Group.STREAMS -> R.string.hint_streams
             Group.PICTURE -> R.string.hint_picture
             Group.SUBTITLES -> R.string.hint_subtitles
@@ -561,21 +606,8 @@ class SettingsActivity : Screen() {
             Group.ABOUT -> R.string.hint_about
         })
         when (group) {
-            Group.STREAMS -> {
-                presetRow()
-                streaming.forEach(::choiceRow)
-            }
-            Group.PICTURE -> {
-                pictureAndSound.forEach(::choiceRow)
-                choiceRow(Choice("wash", getString(R.string.background_wash), getString(R.string.background_wash_hint), listOf(true to on, false to off))) // ChadFlix
-                choiceRow(Choice("trailerPreviews", getString(R.string.trailer_previews), getString(R.string.trailer_previews_hint),
-                    listOf(false to off, true to on)))
-            }
-            Group.SUBTITLES -> {
-                subtitles.forEach(::choiceRow)
-                languageRow("subLang", getString(R.string.subtitle_language), getString(R.string.subtitle_language_hint))
-                subtitleLooks.forEach(::choiceRow)
-            }
+            Group.QUICK -> quickSettingsRows()
+            Group.STREAMS, Group.PICTURE, Group.SUBTITLES, Group.LANGUAGE -> drawSettings(group)
             Group.CUSTOMIZE -> customizeHome()
             Group.PROFILE -> {
                 actionRow(getString(R.string.menu_switch_profile), "", getString(R.string.switch_profile_hint)) {
@@ -589,15 +621,7 @@ class SettingsActivity : Screen() {
                 if (key != null) background({ Stremio.addons(key).size }) { result ->
                     addonValue?.text = installed(result.getOrNull(), R.string.addons_unavailable)
                 }
-                Profiles.active(this)?.let { me ->
-                    lateinit var value: TextView
-                    value = actionRow(getString(R.string.share_streams), if (Profiles.sharesStreams(this, me.id)) on else off,
-                        getString(R.string.share_streams_hint)) {
-                        val shares = !Profiles.sharesStreams(this, me.id)
-                        Profiles.setSharesStreams(this, me.id, shares)
-                        value.text = (if (shares) on else off) + "  ›"
-                    }
-                }
+                drawSettings(group)
                 Profiles.streamLenders(this).forEach { lender ->
                     val value = actionRow(getString(R.string.shared_by, lender.name), "…",
                         getString(R.string.shared_by_hint, lender.name)) {}
@@ -607,23 +631,8 @@ class SettingsActivity : Screen() {
                     }
                 }
             }
-            Group.LANGUAGE -> {
-                appLanguageRow()
-                languageRow("audioLang", getString(R.string.audio_language), getString(R.string.audio_language_hint))
-                languageRow("audioFallback", getString(R.string.audio_fallback), getString(R.string.audio_fallback_hint), R.string.state_off)
-                dubbed.forEach(::choiceRow)
-            }
             Group.ADVANCED -> {
-                advanced.forEach(::choiceRow)
-                lateinit var keyValue: TextView
-                fun keyState() = getString(if (Settings.mdblistKey(this).isEmpty()) R.string.key_not_set else R.string.key_set)
-                keyValue = actionRow(getString(R.string.mdblist_key), keyState(), getString(R.string.mdblist_key_hint)) {
-                    askOnPhone(R.string.mdblist_key, initial = Settings.mdblistKey(this)) { typed ->
-                        Settings.setMdblistKey(this, typed)
-                        forgetLetterboxd()
-                        keyValue.text = keyState() + "  ›"
-                    }
-                }
+                drawSettings(group)
                 lateinit var reloadValue: TextView
                 reloadValue = actionRow(getString(R.string.reload_addons), "", getString(R.string.reload_addons_hint)) {
                     val key = authKey ?: return@actionRow
@@ -675,8 +684,168 @@ class SettingsActivity : Screen() {
         if (group != Group.CUSTOMIZE) firstDetail?.nextFocusUpId = groupViews.getValue(group).id
     }
 
+    private fun settingsFor(group: Group, onAddons: (List<Addon>) -> Unit = {}): Map<String, () -> Unit> {
+        val rows = linkedMapOf<String, () -> Unit>()
+        fun add(id: String, render: () -> Unit) { rows[id] = render }
+        fun option(c: Choice) = add(c.key) { choiceRow(c) }
+        when (group) {
+            Group.STREAMS -> {
+                add("sourceChoice", ::presetRow)
+                streaming.forEach(::option)
+            }
+            Group.PICTURE -> {
+                pictureAndSound.forEach(::option)
+                option(Choice("wash", getString(R.string.background_wash), getString(R.string.background_wash_hint), listOf(true to on, false to off))) // ChadFlix
+                option(Choice("trailerPreviews", getString(R.string.trailer_previews), getString(R.string.trailer_previews_hint),
+                    listOf(false to off, true to on)))
+            }
+            Group.SUBTITLES -> {
+                subtitles.forEach(::option)
+                add("subLang") { languageRow("subLang", getString(R.string.subtitle_language), getString(R.string.subtitle_language_hint)) }
+                subtitleLooks.forEach(::option)
+            }
+            Group.LANGUAGE -> {
+                add("appLanguage", ::appLanguageRow)
+                add("audioLang") { languageRow("audioLang", getString(R.string.audio_language), getString(R.string.audio_language_hint)) }
+                add("audioFallback") { languageRow("audioFallback", getString(R.string.audio_fallback), getString(R.string.audio_fallback_hint), R.string.state_off) }
+                dubbed.forEach(::option)
+            }
+            Group.PROFILE -> Profiles.active(this)?.let { me ->
+                add("shareStreams") {
+                    lateinit var value: TextView
+                    value = actionRow(getString(R.string.share_streams), if (Profiles.sharesStreams(this, me.id)) on else off,
+                        getString(R.string.share_streams_hint)) {
+                        val shares = !Profiles.sharesStreams(this, me.id)
+                        Profiles.setSharesStreams(this, me.id, shares)
+                        value.text = (if (shares) on else off) + "  ›"
+                    }
+                }
+            }
+            Group.ADVANCED -> {
+                add("videoPlayer") { choiceRow(playerChoice) }
+                advanced.forEach(::option)
+                add("mdblistKey") {
+                    lateinit var keyValue: TextView
+                    fun keyState() = getString(if (Settings.mdblistKey(this).isEmpty()) R.string.key_not_set else R.string.key_set)
+                    keyValue = actionRow(getString(R.string.mdblist_key), keyState(), getString(R.string.mdblist_key_hint)) {
+                        askOnPhone(R.string.mdblist_key, initial = Settings.mdblistKey(this)) { typed ->
+                            Settings.setMdblistKey(this, typed)
+                            forgetLetterboxd()
+                            keyValue.text = keyState() + "  ›"
+                        }
+                    }
+                }
+            }
+            Group.CUSTOMIZE -> {
+                option(Choice("startTab", getString(R.string.default_tab), getString(R.string.default_tab_hint),
+                    listOf("movies" to getString(R.string.tab_movies), "home" to getString(R.string.tab_home), // ChadFlix: Movies first, the default
+                        "shows" to getString(R.string.tab_shows), "library" to getString(R.string.tab_my_list)), perProfile = true))
+                add("tabs") {
+                    lateinit var tabsValue: TextView
+                    tabsValue = actionRow(getString(R.string.tabs), "…", getString(R.string.tabs_hint), perProfile = true) {
+                        tabsMenu { tabs -> tabsValue.text = tabsSummary(tabs) + "  ›" }
+                    }
+                    withAddons { addons ->
+                        onAddons(addons)
+                        tabsValue.text = tabsSummary(orderTabs(Settings.tabOrder(this), addons.availableTabs())) + "  ›"
+                    }
+                }
+                option(Choice("featuredHome", getString(R.string.featured_home), getString(R.string.featured_home_hint),
+                    listOf(false to off, true to on), perProfile = true))
+                option(Choice("ratings", getString(R.string.ratings_source), getString(R.string.ratings_source_hint),
+                    listOf("imdb" to "IMDb", "letterboxd" to LETTERBOXD, "both" to getString(R.string.ratings_both))))
+                option(Choice("episodeBadges", getString(R.string.episode_badges), getString(R.string.episode_badges_hint),
+                    listOf("aired" to getString(R.string.episode_badges_aired), "season" to getString(R.string.episode_badges_season), "off" to off)))
+                option(Choice("blurThumbnails", getString(R.string.blur_thumbnails), getString(R.string.blur_thumbnails_hint),
+                    listOf(false to off, true to on), perProfile = true))
+                if (Settings.hiddenRows(this).isNotEmpty()) add("hiddenRows") {
+                    lateinit var value: TextView
+                    value = actionRow(getString(R.string.hidden_rows), Settings.hiddenRows(this).size.toString(), getString(R.string.hidden_rows_hint)) {
+                        unhideRowsMenu {
+                            val count = Settings.hiddenRows(this).size
+                            if (count == 0 && selectedGroup == Group.QUICK) removeQuick("hiddenRows")
+                            else if (count == 0) {
+                                quick.remove("hiddenRows")
+                                updateQuickGroup()
+                                detailRows.removeAllViews()
+                                showGroup(Group.CUSTOMIZE)
+                                firstDetail?.requestFocus()
+                            } else value.text = "$count  ›"
+                        }
+                    }
+                }
+                add("hiddenContinue") {
+                    var hiddenValue: TextView? = null
+                    fun count() { hiddenValue?.text = "${Settings.hidden(this).length()}  ›" }
+                    hiddenValue = actionRow(getString(R.string.hidden_continue), "", getString(R.string.hidden_continue_hint)) {
+                        unhideMenu(::count)
+                    }
+                    count()
+                }
+            }
+            else -> Unit
+        }
+        return rows
+    }
+
+    private fun drawSettings(group: Group, onAddons: (List<Addon>) -> Unit = {}) {
+        settingsFor(group, onAddons).forEach { (id, render) -> drawSetting(id, render) }
+    }
+
+    private fun drawSetting(id: String, render: () -> Unit) {
+        render()
+        val row = detailRows.getChildAt(detailRows.childCount - 1) as SettingView
+        row.tag = id
+        row.onCardHold { quickMenu(id, row.label) }
+    }
+
+    private fun quickMenu(id: String, label: String) {
+        val remove = id in quick.ids
+        val action = getString(if (remove) R.string.quick_remove else R.string.quick_add)
+        choose(label, listOf(action), compact = true) {
+            if (selectedGroup == Group.QUICK) removeQuick(id)
+            else {
+                if (remove) quick.remove(id) else quick.add(id)
+                updateQuickGroup()
+            }
+        }
+    }
+
+    private fun updateQuickGroup() {
+        groupViews.getValue(Group.QUICK).visibility = if (quick.ids.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun quickSettingsRows() {
+        val toggle = Choice("reorder", getString(R.string.quick_reorder), getString(R.string.quick_reorder_hint), listOf(false to off, true to on))
+        choiceRow(toggle, read = { reordering }, write = { endQuickReorder(); reordering = it == true })
+        quick.ids.forEach { id -> drawSetting(id, quickRows.getValue(id)) }
+    }
+
+    private fun removeQuick(id: String) {
+        val next = quick.remove(id)
+        if (next == null) {
+            groupViews.getValue(Group.STREAMS).requestFocus()
+            groupViews.getValue(Group.QUICK).visibility = View.GONE
+        } else {
+            detailRows.findViewWithTag<View>(next).requestFocus()
+            detailRows.removeView(detailRows.findViewWithTag(id))
+        }
+    }
+
+    private fun pickedOutline(radius: Int, fill: Int) = android.graphics.drawable.GradientDrawable().apply {
+        setColor(fill); cornerRadius = dp(radius).toFloat(); setStroke(dp(2), HomeStyle.LIST_RED)
+    }
+
+    private fun endQuickReorder() {
+        pickedSetting?.foreground = null
+        pickedSetting = null
+        reordering = false
+    }
+
+    private inner class SettingView(val label: String, val openOnRight: Boolean) : FrameLayout(this@SettingsActivity)
+
     private fun settingRow(label: String, value: View, help: String, perProfile: Boolean = false,
-                           focus: (Boolean) -> Unit = {}, click: () -> Unit): View {
+                           openOnRight: Boolean = false, focus: (Boolean) -> Unit = {}, click: () -> Unit): View {
         val line = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(text(label, BODY, bold = true), LinearLayout.LayoutParams(-2, -2))
@@ -688,15 +857,23 @@ class SettingsActivity : Screen() {
             addView(value, LinearLayout.LayoutParams(-2, -2))
             setPadding(dp(12), 0, dp(12), 0)
         }
-        val row = FrameLayout(this).apply {
+        val row = SettingView(label, openOnRight).apply {
             addView(line, FrameLayout.LayoutParams(-1, -1))
             rowFocus(9) { has ->
-                if (has) hint.text = help
+                if (has) hint.text = if (selectedGroup == Group.QUICK && tag != null) {
+                    if (reordering) getString(R.string.quick_reorder_hint) else getString(R.string.quick_item_hint, help)
+                } else help
+                if (!has && pickedSetting === this) { foreground = null; pickedSetting = null }
                 elevation = if (has) dp(8).toFloat() else 0f
                 if (has && android.os.Build.VERSION.SDK_INT >= 28) outlineSpotShadowColor = TUNGSTEN_GLOW
                 focus(has)
             }
-            setOnClickListener { click() }
+            setOnClickListener {
+                if (selectedGroup == Group.QUICK && reordering && tag != null) {
+                    pickedSetting = if (pickedSetting === this) null else this
+                    foreground = if (pickedSetting === this) pickedOutline(9, 0) else null
+                } else click()
+            }
         }
         detailRows.addView(row, LinearLayout.LayoutParams(-1, dp(42)))
         if (firstDetail == null) firstDetail = row
@@ -799,51 +976,8 @@ class SettingsActivity : Screen() {
         }
     }
 
-    /** Customize Home › General: what Home & Display held. Its rows go straight into [detailRows], under the pills. */
-    private fun generalRows(onAddons: (List<Addon>) -> Unit) {
-        choiceRow(Choice("startTab", getString(R.string.default_tab), getString(R.string.default_tab_hint),
-            listOf("movies" to getString(R.string.tab_movies), "home" to getString(R.string.tab_home), // ChadFlix: Movies first, the default
-                "shows" to getString(R.string.tab_shows), "library" to getString(R.string.tab_my_list)), perProfile = true))
-        lateinit var tabsValue: TextView
-        tabsValue = actionRow(getString(R.string.tabs), "…", getString(R.string.tabs_hint), perProfile = true) {
-            tabsMenu { tabs -> tabsValue.text = tabsSummary(tabs) + "  ›" }
-        }
-        withAddons { addons ->
-            onAddons(addons)
-            tabsValue.text = tabsSummary(orderTabs(Settings.tabOrder(this), addons.availableTabs())) + "  ›"
-        }
-        choiceRow(Choice("featuredHome", getString(R.string.featured_home), getString(R.string.featured_home_hint),
-            listOf(false to off, true to on), perProfile = true))
-        choiceRow(Choice("ratings", getString(R.string.ratings_source), getString(R.string.ratings_source_hint),
-            listOf("imdb" to "IMDb", "letterboxd" to LETTERBOXD, "both" to getString(R.string.ratings_both))))
-        choiceRow(Choice("episodeBadges", getString(R.string.episode_badges), getString(R.string.episode_badges_hint),
-            listOf("aired" to getString(R.string.episode_badges_aired), "season" to getString(R.string.episode_badges_season), "off" to off)))
-        choiceRow(Choice("blurThumbnails", getString(R.string.blur_thumbnails), getString(R.string.blur_thumbnails_hint),
-            listOf(false to off, true to on), perProfile = true))
-        val hiddenCount = Settings.hiddenRows(this).size
-        if (hiddenCount > 0) {
-            lateinit var value: TextView
-            value = actionRow(getString(R.string.hidden_rows), hiddenCount.toString(), getString(R.string.hidden_rows_hint)) {
-                unhideRowsMenu {
-                    val count = Settings.hiddenRows(this).size
-                    if (count == 0) {
-                        detailRows.removeAllViews()
-                        showGroup(Group.CUSTOMIZE)
-                        firstDetail?.requestFocus()
-                    } else value.text = "$count  ›"
-                }
-            }
-        }
-        var hiddenValue: TextView? = null
-        fun count() { hiddenValue?.text = "${Settings.hidden(this).length()}  ›" }
-        hiddenValue = actionRow(getString(R.string.hidden_continue), "", getString(R.string.hidden_continue_hint)) {
-            unhideMenu(::count)
-        }
-        count()
-    }
-
     /**
-     * General | Movies | Shows | Services | Letterboxd (with Stremboxd) pills, focus opening each. General: [generalRows], straight under the pills.
+     * General | Movies | Shows | Services | Letterboxd (with Stremboxd) pills, focus opening each. General: settings rows, straight under the pills.
      * The others: two columns. On: "Continue Watching · Always First", then the page's rows in their order,
      * each with a grip. Off: every other row it could show (genres, then add-on rows), A to Z. OK moves a row to the other
      * column (turned on, it goes to the bottom of On); Left / Right switch columns. Hold OK in On: edit mode, every On row
@@ -924,7 +1058,7 @@ class SettingsActivity : Screen() {
         fun stopJiggle() { jiggles.forEach { (v, a) -> a.cancel(); v.animate().cancel(); v.rotation = 0f; v.translationY = 0f }; jiggles.clear() }
         fun style(v: View, name: TextView, grip: ImageView?, lit: Boolean, isOn: Boolean, up: Boolean) {
             v.background = when {
-                up -> android.graphics.drawable.GradientDrawable().apply { setColor(HomeStyle.WHITE); cornerRadius = 999f; setStroke(dp(2), HomeStyle.LIST_RED) }
+                up -> pickedOutline(999, HomeStyle.WHITE)
                 lit -> HomeStyle.pill(HomeStyle.WHITE)
                 edit && still && isOn -> android.graphics.drawable.GradientDrawable().apply { cornerRadius = 999f; setStroke(dp(1), 0x66FFFFFF) }
                 else -> null
@@ -1049,7 +1183,7 @@ class SettingsActivity : Screen() {
             rowsScroll.scrollTo(0, 0)
             firstDetail = openPill() // Right from the menu comes back to this pill
             if (tab == 0) {
-                generalRows(::showLetterboxdTab)
+                drawSettings(Group.CUSTOMIZE, ::showLetterboxdTab)
                 detailRows.getChildAt(1)?.nextFocusUpId = tabViews[0].id // Up: General, not the pill nearest the row's middle
             } else {
                 detailRows.addView(columns, LinearLayout.LayoutParams(-1, -2))
@@ -1101,8 +1235,7 @@ class SettingsActivity : Screen() {
     private fun actionRow(label: String, value: String, help: String, perProfile: Boolean = false,
                           openOnRight: Boolean = false, click: () -> Unit): TextView {
         val display = text(if (value.isEmpty()) "›" else "$value  ›", BODY, color = TEXT_2)
-        val row = settingRow(label, display, help, perProfile, focus = { display.setTextColor(if (it) TUNGSTEN else TEXT_2) }, click = click)
-        if (openOnRight) row.clickOnRight()
+        settingRow(label, display, help, perProfile, openOnRight, focus = { display.setTextColor(if (it) TUNGSTEN else TEXT_2) }, click = click)
         return display
     }
 
@@ -1121,16 +1254,8 @@ class SettingsActivity : Screen() {
     }.apply().also { if (c.key == "uiScale") { reopenGroup = selectedGroup; main.post { recreate() } } } // the new size shows at once
     private fun choice(key: String) = (streaming + pictureAndSound + advanced).first { it.key == key }
 
-    private fun View.clickOnRight() {
-        setOnKeyListener { row, code, event ->
-            if (code != android.view.KeyEvent.KEYCODE_DPAD_RIGHT) return@setOnKeyListener false
-            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) row.performClick()
-            true
-        }
-    }
-
-    private fun choiceRow(c: Choice) {
-        fun current() = c.values.indexOfFirst { it.first == stored(c) }.coerceAtLeast(0)
+    private fun choiceRow(c: Choice, read: () -> Any = { stored(c) }, write: (Any) -> Unit = { store(c, it) }) {
+        fun current() = c.values.indexOfFirst { it.first == read() }.coerceAtLeast(0)
         // A switch only where the choice is On or Off; "Best source / Show sources" is a choice with words.
         val isSwitch = c.values.map { it.second }.toSet() == setOf(on, off)
         val words = text("", BODY, color = TEXT_2)
@@ -1163,15 +1288,13 @@ class SettingsActivity : Screen() {
         }
         fun select(index: Int) {
             val selected = c.values[index].first
-            if (selected == stored(c)) return
-            store(c, selected)
+            if (selected == read()) return
+            write(selected)
             refresh.forEach { it() }
         }
-        val row = settingRow(c.label, value, c.hint, c.perProfile, focus = { has -> focused = has; draw() }) {
+        settingRow(c.label, value, c.hint, c.perProfile, openOnRight = true, focus = { has -> focused = has; draw() }) {
             select(nextSettingIndex(current(), c.values.size))
         }
-        row.tag = c.key
-        row.clickOnRight()
         refresh += ::draw
         draw()
     }
@@ -1185,12 +1308,12 @@ class SettingsActivity : Screen() {
         fun name(code: String) = if (code.isEmpty()) getString(emptyLabel) else Languages.name(code)
         val value = text("", BODY, color = TEXT_2)
         fun draw() { value.text = name(current()) + "  ›" }
-        settingRow(label, value, help, perProfile = true, focus = { value.setTextColor(if (it) TUNGSTEN else TEXT_2) }) {
+        settingRow(label, value, help, perProfile = true, openOnRight = true, focus = { value.setTextColor(if (it) TUNGSTEN else TEXT_2) }) {
             choose(label, codes.map(::name), checked = codes.indexOf(current()).coerceAtLeast(0)) { i ->
                 prefs.edit().putString(Settings.profileKey(this, key), codes[i]).apply()
                 refresh.forEach { it() }
             }
-        }.clickOnRight()
+        }
         refresh += ::draw
         draw()
     }
@@ -1200,12 +1323,12 @@ class SettingsActivity : Screen() {
         fun current() = PRESETS.indexOfFirst { (_, rows) -> rows.all { (key, v) -> stored(choice(key)) == v } }
         fun draw() { value.text = getString(PRESETS.getOrNull(current())?.first ?: R.string.custom) + "  ›" }
         val label = getString(R.string.source_choice)
-        settingRow(label, value, getString(R.string.source_choice_hint),
+        settingRow(label, value, getString(R.string.source_choice_hint), openOnRight = true,
             focus = { value.setTextColor(if (it) TUNGSTEN else TEXT_2) }) {
             val next = nextSettingIndex(current(), PRESETS.size)
             PRESETS[next].second.forEach { (key, v) -> store(choice(key), v) }
             refresh.forEach { it() }
-        }.clickOnRight()
+        }
         refresh += ::draw
         draw()
     }

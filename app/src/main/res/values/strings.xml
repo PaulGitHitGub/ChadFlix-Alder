@@ -675,4 +675,11 @@
     <string name="trailer_previews_hint">Play a trailer with sound when you pause on a title.</string>
     <string name="highlight_reduction">Highlight Reduction</string>
     <string name="highlight_reduction_hint">Dims ChadFlix controls and subtitles during HDR and Dolby Vision playback.</string>
+    <string name="quick_settings">Quick Settings</string>
+    <string name="quick_add">Add to Quick Settings</string>
+    <string name="quick_remove">Remove from Quick Settings</string>
+    <string name="quick_reorder">Reorder</string>
+    <string name="quick_hint">Your selected settings. Press Right on an item to remove it.</string>
+    <string name="quick_reorder_hint">Press OK to pick up or drop an item. Use Up or Down to move it.</string>
+    <string name="quick_item_hint">%1$s  Press Right to remove.</string>
 </resources>

@@ -646,4 +646,11 @@
     <string name="trailer_previews_hint">Spielt einen Trailer mit Ton ab, wenn du auf einem Titel bleibst.</string>
     <string name="highlight_reduction">Spitzenhelligkeit reduzieren</string>
     <string name="highlight_reduction_hint">Dimmt die Bedienelemente und Untertitel von ChadFlix bei der Wiedergabe von HDR und Dolby Vision.</string>
+    <string name="quick_settings">Schnelleinstellungen</string>
+    <string name="quick_add">Zu Schnelleinstellungen hinzufügen</string>
+    <string name="quick_remove">Aus Schnelleinstellungen entfernen</string>
+    <string name="quick_reorder">Neu anordnen</string>
+    <string name="quick_hint">Deine ausgewählten Einstellungen. Drücke Rechts, um einen Eintrag zu entfernen.</string>
+    <string name="quick_reorder_hint">Drücke OK, um einen Eintrag aufzunehmen oder abzulegen. Verschiebe ihn mit Auf oder Ab.</string>
+    <string name="quick_item_hint">%1$s  Zum Entfernen Rechts drücken.</string>
 </resources>
