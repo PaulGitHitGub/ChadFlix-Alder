@@ -1713,7 +1713,7 @@ class DetailsActivity : Screen() {
                     includeFontPadding = false
                     // Names break only between words: one too wide for the tile (Hemsworth, Awkwafina) shrinks a little
                     // to fit; one that still doesn't fit ends in "…" on one line. Neither splits mid-word.
-                    val widest = it.split(' ', '-').maxOf(paint::measureText) // Android breaks after a hyphen
+                    val widest = it.replace("-", "- ").split(' ').maxOf(paint::measureText) // Android breaks after a hyphen, keeping it on the line
                     val room = dp(CAST_TILE) - 1f // slack: a shrunk word must not come out a hair too wide and split again
                     if (widest > room) {
                         val scale = maxOf(0.8f, room / widest)
