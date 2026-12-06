@@ -143,7 +143,7 @@ internal fun menuExpandedStartPx(screen: Int, natural: Int, start: Int, pad: Int
     return start.coerceIn(0, screen - natural - pad)
 }
 
-internal const val MENU_RAIL_ROOM = 6 // after a language column's rows: 4 clear, then its 2 dp scroll rail, so the rail reads as that column's
+internal const val MENU_RAIL_ROOM = 15 // 4 dp clear of the row and the shared 11 dp rail
 internal const val MENU_ROW_H = 32
 internal const val MENU_ROW_PITCH = 34 // a row and the 2 dp between two rows
 internal const val MENU_MAX_ROWS = 5 // rows a column shows at most; past that it scrolls

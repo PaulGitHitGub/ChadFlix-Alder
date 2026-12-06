@@ -2361,7 +2361,7 @@ class PlayerActivity : Screen() {
         lateinit var view: LinearLayout
         lateinit var list: FrameLayout
         lateinit var inner: LinearLayout
-        lateinit var rail: View
+        lateinit var rail: ScrollRailView
     }
     private val audioColumn = MenuColumn(true)
     private val subsColumn = MenuColumn(false)
@@ -2508,8 +2508,7 @@ class PlayerActivity : Screen() {
         col.inner.translationY = -(at * dp(MENU_ROW_PITCH)).toFloat()
         val total = col.rows.size
         col.rail.visibility = if (total > menuRows) View.VISIBLE else View.GONE
-        col.rail.layoutParams = (col.rail.layoutParams as FrameLayout.LayoutParams).apply { height = dp(MENU_ROW_PITCH) * visible * visible / maxOf(total, 1) }
-        col.rail.translationY = (dp(MENU_ROW_PITCH) * at * visible / maxOf(total, 1)).toFloat()
+        col.rail.showRow(total, index, false, true)
     }
 
     /** The column's rows: the defaults and More, or every track once More is open. */
@@ -2564,9 +2563,9 @@ class PlayerActivity : Screen() {
         col.view.addView(header, LinearLayout.LayoutParams(-1, dp(MENU_HEAD_H)).apply { marginEnd = dp(MENU_RAIL_ROOM) })
         col.list = FrameLayout(this)
         col.inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.rail = View(this).apply { background = rounded(0x59FFFFFF, 1); visibility = View.GONE }
+        col.rail = ScrollRailView(this, fitHeight = true)
         col.list.addView(col.inner, FrameLayout.LayoutParams(-1, 0).apply { marginEnd = dp(MENU_RAIL_ROOM) })
-        col.list.addView(col.rail, FrameLayout.LayoutParams(dp(2), 0, Gravity.TOP or Gravity.END))
+        col.list.addView(col.rail, FrameLayout.LayoutParams(dp(11), minOf(dp(248), menuRows * dp(MENU_ROW_PITCH)), Gravity.CENTER_VERTICAL or Gravity.END))
         col.view.addView(col.list, LinearLayout.LayoutParams(-1, 0))
         return col.view
     }
