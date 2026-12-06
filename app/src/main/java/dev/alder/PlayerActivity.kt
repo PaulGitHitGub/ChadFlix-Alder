@@ -3443,7 +3443,7 @@ class PlayerActivity : Screen() {
     private var barLines = 2 // lines the bar holds; a cue with more goes wholly into the picture, its bottom at barPicLine
     private var barPicLine = 0f
     private val captionPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG) // Media3's painter's, at its size, default face
-    private var barTextWidth = 0f // the width the painter wraps a cue's text to in the bar, less 10% for bold and italic
+    private var barTextWidth = 0f // the width the painter wraps a cue's text to in the bar, less 10% for word wrap, bold and italic
 
     /** Puts the subtitles where Subtitle Position, the picture's bars and the controls say ([captionPlace]). Runs when one of those changes, not per cue. */
     private fun placeCaptions() {
@@ -3493,7 +3493,7 @@ class PlayerActivity : Screen() {
         }
     }
 
-    /** The lines [cue] shows in the bar, wrapped ones included, never fewer ([shownLines]). Allocates nothing. */
+    /** The lines [cue] shows in the bar, wrapped ones included ([shownLines]). Allocates nothing. */
     private fun barShownLines(cue: Cue): Int {
         val text = cue.text ?: return 1
         val width = if (cue.size == Cue.DIMEN_UNSET) barTextWidth else barTextWidth * cue.size

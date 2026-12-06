@@ -193,23 +193,20 @@ internal fun barLineCount(roomPx: Int, firstLinePx: Int, lineStepPx: Int): Int =
     if (lineStepPx <= 0 || roomPx < firstLinePx) 0 else 1 + (roomPx - firstLinePx) / lineStepPx
 
 /**
- * The lines a cue shows on screen, never fewer: each segment between line breaks takes ceil(its width / [availablePx]) lines, and if any
- * wraps one more line is added, as word wrap can break short of the width. [measure] gives a segment's width from its start and end.
+ * The lines a cue shows on screen: each segment between line breaks takes ceil(its width / [availablePx]) lines. The caller passes a width
+ * 10% narrower than the painter's, the margin for word wrap breaking short of it. [measure] gives a segment's width from its start and end.
  * Allocates nothing (inline, so [measure] is no object).
  */
 internal inline fun shownLines(text: CharSequence, availablePx: Float, measure: (Int, Int) -> Float): Int {
     if (availablePx <= 0f) return Int.MAX_VALUE
     var lines = 0
-    var wraps = false
     var start = 0
     for (i in 0..text.length) {
         if (i < text.length && text[i] != '\n') continue
-        val n = Math.ceil((measure(start, i) / availablePx).toDouble()).toInt().coerceAtLeast(1)
-        if (n > 1) wraps = true
-        lines += n
+        lines += Math.ceil((measure(start, i) / availablePx).toDouble()).toInt().coerceAtLeast(1)
         start = i + 1
     }
-    return if (wraps) lines + 1 else lines
+    return lines
 }
 
 /**

@@ -117,11 +117,18 @@ class SubtitlePositionTest {
         assertEquals(2, shownLines("I told you, we're not going back there.\nNot after what happened last night.", MEDIUM_WIDTH, ::medium))
     }
 
-    /** 100 characters wrap once at Medium: two lines, counted three for word-break slack, so the cue goes into the picture, alone. */
-    @Test fun aHundredCharacterLineAtMediumIsNeverUndercounted() {
+    /** 100 characters at Medium wrap to two lines, which the bar holds, so the cue stays in the bar. */
+    @Test fun aHundredCharacterLineAtMediumStaysInTheBar() {
         val long = "x".repeat(100)
-        assertEquals(3, shownLines(long, MEDIUM_WIDTH, ::medium))
-        assertTrue(shownLines(long, MEDIUM_WIDTH, ::medium) > barLineCount(106, 56, 50))
-        assertEquals(4, shownLines("$long\nShort.", MEDIUM_WIDTH, ::medium))
+        assertEquals(2, shownLines(long, MEDIUM_WIDTH, ::medium))
+        assertTrue(shownLines(long, MEDIUM_WIDTH, ::medium) <= barLineCount(106, 56, 50))
+    }
+
+    /** Two long lines wrap to four: more than the bar holds, so that cue goes wholly into the picture. */
+    @Test fun twoLongLinesThatWrapGoIntoThePicture() {
+        val long = "x".repeat(100)
+        assertEquals(4, shownLines("$long\n$long", MEDIUM_WIDTH, ::medium))
+        assertEquals(3, shownLines("$long\nShort.", MEDIUM_WIDTH, ::medium))
+        assertTrue(shownLines("$long\nShort.", MEDIUM_WIDTH, ::medium) > barLineCount(106, 56, 50))
     }
 }
