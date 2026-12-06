@@ -26,6 +26,17 @@ internal fun railProgress(row: Int, total: Int) = if (total < 2) 0f else row.toF
 internal fun railCapacity(heightDp: Float) = ((heightDp - 15f + 1f) / 4f).toInt().coerceAtLeast(2)
 internal fun beadGap(rows: Int, heightDp: Float) = minOf(16f, (heightDp - rows * 3f - 15f) / (rows - 1))
 
+internal fun beadPosition(progress: Float, rows: Int, marks: Int): Float {
+    val row = progress * (rows - 1)
+    if (marks == rows) return row
+    // On very long lists, map each row to a whole mark before blending between adjacent rows.
+    val lower = row.toInt()
+    val scale = (marks - 1f) / (rows - 1)
+    val from = (lower * scale).roundToInt()
+    val to = ((lower + 1f) * scale).roundToInt()
+    return from + (to - from) * (row - lower)
+}
+
 internal class ScrollRailView(context: Context, private val fitHeight: Boolean = false,
                               private val rowsSliding: () -> Boolean = { false }) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -152,7 +163,7 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
         val totalHeight = 3f * marks + 15f + (marks - 1) * gap
         var top = (height - totalHeight * unit) / 2f
         val centerX = width / 2f
-        val row = position.value * (marks - 1)
+        val row = beadPosition(position.value, count, marks)
         val header = dim.value.coerceAtMost(1f)
         val alpha = 255f * (2f - dim.value).coerceAtMost(1f)
         val active = (.90f + .10f * wake.value) * (1f - header) + .36f * header

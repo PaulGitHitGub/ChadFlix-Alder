@@ -41,4 +41,12 @@ class ScrollRailTest {
         assertEquals(2, railCapacity(22f))
         assertEquals(1f, beadGap(2, 22f), 0f)
     }
+
+    @Test fun longListsSettleOnWholeMarksAndMorphBetweenThem() {
+        assertEquals(2.5f, beadPosition(.25f, 11, 11), 0f)
+        assertEquals(28f, beadPosition(.49f, 101, 58), 0f)
+        assertEquals(28.5f, beadPosition(.495f, 101, 58), 0f)
+        assertEquals(29f, beadPosition(.50f, 101, 58), 0f)
+        assertEquals(57f, beadPosition(1f, 101, 58), 0f)
+    }
 }
