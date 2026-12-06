@@ -73,8 +73,8 @@ function drawEntry() {
     panel.querySelector('.entryvoice').classList.toggle('focus', e.focus === 'voice');
   }
   const cards = panel.querySelector('.entrycards'), viewport = cards.parentNode;
-  if (panel.blank !== blank || panel.role !== e.role) {
-    panel.blank = blank; panel.role = e.role;
+  if (panel.blank !== blank || panel.shownRole !== e.role) {
+    panel.blank = blank; panel.shownRole = e.role; // not .role: the element's own ARIA role, which keeps only strings
     viewport.querySelector('strong').hidden = !blank;
     cards.innerHTML = blank ? '<i></i>'.repeat(e.people && e.role ? 12 : e.people ? 18 : 28) : X.items.map((f,i) => `<div data-go="entryposter:${i}">${posterArt(f)}</div>`).join('');
     viewport.scrollTop = 0;
