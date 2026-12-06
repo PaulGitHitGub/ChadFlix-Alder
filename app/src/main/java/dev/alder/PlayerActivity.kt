@@ -595,9 +595,8 @@ class PlayerActivity : Screen() {
             val m = meta ?: return@background
             if (!isTrailer) fetchSegments() // anime episode ids get their IntroDB season and number from the meta
             val episode = if (isTrailer) null else m.videos.firstOrNull { it.id == videoId }
-            pauseTitle.text = episode?.title?.takeIf { it.isNotBlank() } ?: m.name
-            loadingType.retitle(pauseTitle.text)
-            subtitle.text = if (isTrailer) getString(R.string.action_trailer) else episode?.let { "S${it.season} E${it.episode}" } ?: m.year.orEmpty()
+            videoTitle = episode?.title?.takeIf { it.isNotBlank() } ?: m.name
+            loadingType.retitle(videoTitle)
             if (infoOpen) showInfo()
             nextCell.visibility = if (isTrailer || nextVideo() == null) View.GONE else View.VISIBLE
         }
@@ -1008,7 +1007,7 @@ class PlayerActivity : Screen() {
         }
         if (!started && shown) hideControls(force = true)
         loading.visibility = View.VISIBLE // first: the wait's animation starts only while it shows
-        loadingType.show(started, pauseTitle.text, message, if (started) clock(player.currentPosition) else "")
+        loadingType.show(started, videoTitle, message, if (started) clock(player.currentPosition) else "")
         main.removeCallbacks(loadingTask)
         if (player.playbackState == Player.STATE_BUFFERING) main.postDelayed(loadingTask, 500)
     }
@@ -2033,10 +2032,7 @@ class PlayerActivity : Screen() {
     private lateinit var endsAt: TextView
     private lateinit var playerLogo: ImageView // the Info pop-up's logo, or its name when there is none
     private lateinit var topName: TextView
-    private lateinit var pauseTitle: TextView
-    private lateinit var pauseInfo: LinearLayout
-    private lateinit var pauseFacts: TextView
-    private lateinit var subtitle: TextView // the year or S5 E2
+    private var videoTitle = "" // the loading screen's: the episode's title, else the film's or show's name
     private val buttonLabels = mutableMapOf<View, TextView>()
     private var shown = false
     private var wakeKey = 0
@@ -2078,21 +2074,7 @@ class PlayerActivity : Screen() {
             maxLines = 2; ellipsize = TextUtils.TruncateAt.END
         }
         endsAt = text("", BODY, bold = true, color = 0xB3FFFFFF.toInt()).onArt().apply { maxLines = 1; visibility = View.GONE }
-        pauseTitle = text(intent.getStringExtra("episode")?.substringAfter("  ·  ", "")?.takeIf { it.isNotBlank() }
-            ?: name, SERIF_HERO, serif = true).onArt().apply {
-            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-        }
-        subtitle = text(if (isTrailer) getString(R.string.action_trailer) else intent.getStringExtra("episode")?.substringBefore("  ·  ").orEmpty(), SMALL, color = TEXT_2).onArt()
-        pauseFacts = text("", SMALL, color = TEXT_2).onArt()
-        val pauseMetaRow = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(pauseFacts, wrap())
-        }
-        pauseInfo = column(Gravity.START).apply {
-            if (isTrailer) addView(caps(R.string.action_trailer, TUNGSTEN).onArt())
-            addView(pauseTitle, LinearLayout.LayoutParams(dp(640), -2).apply { if (isTrailer) topMargin = dp(6) })
-            addView(pauseMetaRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-        }
+        videoTitle = intent.getStringExtra("episode")?.substringAfter("  ·  ", "")?.takeIf { it.isNotBlank() } ?: name
         refreshBadges()
 
         trackStatus = text("", SMALL, color = TEXT_2).onArt().apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
@@ -2250,9 +2232,6 @@ class PlayerActivity : Screen() {
             addView(endsAt, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
                 marginStart = dp(PAD); topMargin = dp(31)
             })
-            addView(pauseInfo, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
-                leftMargin = dp(PAD); bottomMargin = dp(168)
-            })
             addView(chapterPill, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
                 leftMargin = dp(PAD); bottomMargin = dp(137)
             })
@@ -2275,7 +2254,7 @@ class PlayerActivity : Screen() {
     }
 
     private fun refreshBadges(tracks: Tracks = player.currentTracks) {
-        if (!::pauseInfo.isInitialized || isTrailer) return
+        if (!::infoLayer.isInitialized || isTrailer) return
         val audio = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }?.getTrackFormat(0)
         val videoHeight = player.videoFormat?.height?.takeIf { it > 0 }
             ?: tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }?.getTrackFormat(0)?.height ?: 0
@@ -2489,8 +2468,6 @@ class PlayerActivity : Screen() {
         if (started) {
             endsAt.visibility = if (end == null) View.GONE else View.VISIBLE
             if (end != null) endsAt.text = HomeStyle.endsAt(this, end)
-            pauseFacts.text = subtitle.text.toString()
-            pauseFacts.visibility = if (pauseFacts.text.isEmpty()) View.GONE else View.VISIBLE
         }
         main.postDelayed(progressTask, 500)
     }
@@ -2874,7 +2851,6 @@ class PlayerActivity : Screen() {
         menuBusy = false
         menuLayer.enter().alpha(1f)
         dimmed.forEach { it.animate().alpha(0.45f).setDuration(FOCUS_MS) }
-        pauseInfo.visibility = View.INVISIBLE
         askOriginalLanguage()
     }
 
@@ -3005,7 +2981,6 @@ class PlayerActivity : Screen() {
         view.subtitleView?.setBottomPaddingFraction(CONTROLS_CAPTION_PADDING)
         if (focusButton) focusAudioButton()
         dimmed.forEach { it.animate().alpha(1f).setDuration(FOCUS_MS) }
-        if (!infoOpen) pauseInfo.visibility = View.VISIBLE
         menuLayer.exit().alpha(0f).withEndAction {
             if (!menuOpen) { menuLayer.removeAllViews(); menuLayer.visibility = View.GONE }
         }
@@ -3248,7 +3223,6 @@ class PlayerActivity : Screen() {
         val refresh = infoOpen
         infoOpen = true
         main.removeCallbacks(hideTask)
-        pauseInfo.visibility = View.INVISIBLE
         val m = meta
         val logo = m?.logo ?: intent.getStringExtra("logo") ?: Images.logoFor(metaId)
         if (logo != infoLogoUrl) { infoLogoUrl = logo; loadInfoLogo(logo) }
@@ -3316,7 +3290,6 @@ class PlayerActivity : Screen() {
         if (!infoOpen) return
         infoOpen = false
         main.removeCallbacks(dwellInfo)
-        if (!menuOpen) pauseInfo.visibility = View.VISIBLE
         infoLayer.exit().alpha(0f).withEndAction {
             if (!infoOpen) { infoLayer.removeAllViews(); infoLayer.visibility = View.GONE }
         }
