@@ -279,17 +279,53 @@
 .crow.wob { animation: wob .27s ease-in-out var(--d) infinite alternate; }
 @keyframes wob { from { transform: rotate(-.8deg) translateY(-1px); } to { transform: rotate(.8deg) translateY(1px); } }
 /* Switch Profile */
-.pfwrap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.pfh { font-size: 50px; font-weight: 600; color: var(--text); }
-.pfrow { margin-top: 80px; display: flex; gap: 64px; }
-.pf { width: 220px; display: flex; flex-direction: column; align-items: center; cursor: pointer; }
-.pfa { width: 200px; height: 200px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 84px; font-weight: 700; color: #fff; transition: transform .15s var(--ease); box-shadow: inset 0 0 0 2px var(--edge); }
-.pf.add .pfa { background: transparent; color: var(--text2); font-weight: 300; }
-.pf.focus .pfa { box-shadow: 0 0 0 6px var(--ring); transform: scale(1.06); }
-.pfn { margin-top: 28px; font-size: 29px; color: var(--text2); }
-.pf.focus .pfn { color: #fff; font-weight: 700; }
+.pfwrap { position: absolute; inset: 0; text-align: center; }
+.pfart, .pfart > div { position: absolute; inset: 0; background: center / cover no-repeat; }
+.pfart { background-image: url(profile-scene.webp); opacity: .35; }
+.pfart.picker { opacity: .5; }
+.pfart.picker > div { inset: -100px; filter: blur(80px); }
+.pfbrand { position: absolute; top: 62px; left: 96px; height: 56px; }
+.pfwrap .sclock { position: absolute; top: 78px; right: 96px; }
+.pfh { position: absolute; inset: 236px 0 auto; font-size: 58px; font-weight: 600; }
+.pfrow { position: absolute; inset: 392px 0 auto; display: flex; justify-content: center; gap: 40px; }
+.pfwrap .pf { width: 248px; display: flex; flex-direction: column; align-items: center; }
+.pfa { width: 200px; height: 200px; border-radius: 50%; display: grid; place-items: center; font-size: 96px; font-weight: 600; color: var(--base); }
+.pf .pfa { opacity: .6; transition: transform .15s var(--ease), opacity .15s var(--ease); }
+.pf.add .pfa { color: var(--text2); font-size: 84px; font-weight: 500; }
+.pf .pfa.pfglass { border-radius: 50%; border-style: dashed; }
+.pf.focus .pfa { opacity: 1; transform: scale(1.1); }
+.pfn { margin-top: 36px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 29px; color: var(--text2); }
+.pfn svg { display: inline-block; margin-left: 12px; vertical-align: baseline; }
+.pf.focus .pfn { color: var(--text); }
+.pfwrap .pf::after { content: ''; width: 10px; height: 10px; margin-top: 16px; border-radius: 50%; background: var(--tungsten); visibility: hidden; }
+.pfwrap .pf.focus::after { visibility: visible; }
+.pfglass, .pfchip { border: 2px solid var(--edge); background: var(--glass); color: var(--text); }
+.pfchip { height: 60px; padding: 0 32px; border-radius: 30px; font: inherit; font-size: 25px; }
+.pfglass.focus, .pfchip.focus, .pfkeyboard button.focus, .pfrename input:focus { background: var(--glassf); border-color: var(--chosen-edge); }
+.pfmanage { position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%); }
+.pfpin { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.pfpin h2, .pfrename h2 { font-size: 42px; font-weight: 600; }
+.pfboxes { display: flex; gap: 32px; margin-top: 72px; }
+.pfboxes button { width: 128px; height: 152px; border-radius: 28px; font: inherit; font-size: 68px; font-weight: 700; }
+.pfboxes.shake { animation: pfshake .26s ease; }
+@keyframes pfshake { 25% { transform: translateX(-14px); } 75% { transform: translateX(14px); } }
+@media (prefers-reduced-motion: reduce) { .pfboxes.shake { animation: none; } .pf .pfa { transition: none; } }
+.pferror { min-height: 40px; font-size: 29px; margin-top: 24px; }
+.pfpinhelp { color: var(--text2); font-size: 25px; margin-top: 56px; }
+.pfrename { position: absolute; inset: 136px 96px 70px; display: grid; grid-template-columns: 1.05fr .95fr; gap: 130px; align-items: center; }
+.pfrename p { margin-top: 8px; color: var(--text2); font-size: 29px; }
+.pfrename input { width: 100%; height: 76px; border-radius: 16px; margin-top: 32px; padding: 0 28px; font: inherit; font-size: 29px; outline: none; }
+.pfkeyboard { border-radius: 20px; padding: 16px; margin-top: 16px; }
+.pfkeyboard > div { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.pfkeyboard > div + div { margin-top: 6px; }
+.pfkeyboard button { height: 50px; border: 0; border-radius: 12px; background: transparent; color: var(--text2); font: inherit; font-size: 25px; }
+.pfkeyboard > div:last-child button:nth-child(2) { grid-column: span 3; }
+.pfrename .pferror { margin-top: 10px; font-size: 25px; color: var(--tungsten); }
+.pfrename .pfchip { height: 84px; border-radius: 42px; margin-top: 14px; font-size: 29px; }
+.pfpreview { display: grid; justify-items: center; gap: 32px; min-width: 0; text-align: center; font-size: 29px; overflow-wrap: anywhere; }
+.pfpreview .pfa { font-size: 72px; }
 .pfk, .adf, .adk { display: flex; align-items: center; font-size: 25px; color: var(--grey); }
-.pfk { margin-top: 90px; }
+.pfk { position: absolute; bottom: 40px; left: 0; right: 0; justify-content: center; }
 .pfk kbd, .adf kbd, .adk kbd { font: inherit; font-weight: 700; color: #fff; height: 46px; line-height: 42px; padding: 0 14px; border: 2px solid var(--raised); border-radius: 10px; margin-right: 16px; }
 /* My Add-ons */
 .adpanel { left: 96px; top: 54px; width: 1120px; height: 972px; padding: 16px 32px; border-radius: 28px; background: rgba(40,34,28,.45); box-shadow: inset 0 0 0 2px var(--edge); }

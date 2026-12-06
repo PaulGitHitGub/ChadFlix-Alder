@@ -122,6 +122,7 @@ function openSettings() {
   $('#settings').classList.remove('hidden'); renderSettings();
 }
 function closeSettings() {
+  clearTimeout(profileClockTimer);
   SET = null; const el = $('#settings'); el.classList.add('hidden'); el.innerHTML = '';
   buildHome(); // Customize Home's rows and the wash show at once
   if (X) renderExplore(false);
@@ -129,8 +130,8 @@ function closeSettings() {
 /* Switch Profile: Who's here tonight? (also the avatar on Home and Search) */
 function openProfiles(fromSettings) {
   if (!SET) { SET = { page: 'profiles', g: 5, zone: 'groups', r: 0, off: 0, alone: true, pi: PROFILE, cust: { tab: 0, zone: 'tabs', i: 0 } }; $('#settings').classList.remove('hidden'); }
-  else { SET.page = 'profiles'; SET.pi = PROFILE; }
-  renderSettings();
+  else SET.page = 'profiles';
+  profilePicker();
 }
 function openAddons() { SET.page = 'addons'; SET.ai = 0; renderSettings(); }
 
@@ -153,6 +154,7 @@ function rowHtml(row, i, focused, go) {
 }
 const ROW_H = 84, ROWS_MAX = 660;
 function renderSettings() {
+  clearTimeout(profileClockTimer);
   const el = $('#settings'); if (!SET) return;
   if (SET.page === 'profiles') return renderProfiles(el);
   if (SET.page === 'addons') return renderAddons(el);
@@ -219,7 +221,7 @@ function activate(row) {
 const rightOpens = row => row.kind !== 'action' || row.right; // choice, language and preset rows open on Right too (clickOnRight)
 function settingsKey(k, o = {}) {
   const S = SET;
-  if (S.page === 'profiles') return profilesKey(k);
+  if (S.page === 'profiles') return profilesKey(k, o);
   if (S.page === 'addons') return addonsKey(k);
   if (k === 'OKup') return custOkUp();
   if (S.zone === 'groups') {
@@ -292,25 +294,196 @@ function custClick() {
 }
 
 /* ===== Switch Profile ===== */
-function renderProfiles(el) {
-  const S = SET, all = [...PROFILES, { name: 'Add Profile', add: true }];
-  el.innerHTML = `<div class="pfwrap"><div class="pfh">Who’s Here Tonight?</div><div class="pfrow">${all.map((p, i) =>
-    `<div class="pf${i === S.pi ? ' focus' : ''}${p.add ? ' add' : ''}" data-go="pf:${i}"><div class="pfa" style="${p.add ? '' : `background:${p.color}`}">${p.add ? '+' : esc(initialOf(p.name))}</div><div class="pfn">${esc(p.name)}</div></div>`).join('')}</div>
-    <div class="pfk"><kbd>Hold OK</kbd>Rename · PIN · Colour · Remove</div></div>`;
+const PF_BRAND = '<img class="pfbrand" src="wordmark.png" alt="ChadFlix">';
+const PF_COLOURS = ['Tungsten', 'Clay', 'Sage', 'Lavender', 'Honey'];
+const PF_KEYS = ['abcdef', 'ghijkl', 'mnopqr', 'stuvwx', 'yz'].map(row => [...row])
+  .concat([['⇧', 'SPACE', '⌫', '⌨']]);
+let profileClockTimer;
+function updateProfileClock(clock) {
+  clock.textContent = clockNow();
+  profileClockTimer = setTimeout(() => updateProfileClock(clock), 60000 - Date.now() % 60000);
 }
-function profilesKey(k) {
-  const S = SET, n = PROFILES.length + 1;
-  if (k === 'Left') S.pi = Math.max(0, S.pi - 1);
-  else if (k === 'Right') S.pi = Math.min(n - 1, S.pi + 1);
-  else if (k === 'Back') { if (S.alone) { SET = null; $('#settings').classList.add('hidden'); $('#settings').innerHTML = ''; return; } S.page = 'main'; }
-  else if (k === 'OK') {
-    if (S.pi === PROFILES.length) return toast('Adding a profile isn’t in this demo.');
-    PROFILE = S.pi; toast(`Watching as ${profileName()}.`);
-    if (X) closeExplore();
-    SET = null; $('#settings').classList.add('hidden'); $('#settings').innerHTML = '';
-    H.zone = 'rows'; H.row = 0; return buildHome(); // a new profile starts on Home
-  } else return;
+const pfTitle = p => p.name.charAt(0).toUpperCase() + p.name.slice(1);
+const pfFace = p => `<div class="pfa" style="background-color:${p.color}">${esc(initialOf(p.name))}</div>`;
+function profileArt(p, picker) {
+  return `<div class="pfart${picker ? ' picker' : ''}"><div style="background-image:${profileArtUrl(p)}"></div></div>`;
+}
+function profileArtUrl(p) {
+  const art = IMG('w1280', ALL_TITLES.find(f => f.id === p?.last)?.back);
+  return art ? `url('${art}')` : 'none';
+}
+function updateProfileFocus() {
+  const S = SET, el = $('#settings');
+  el.querySelectorAll('.pfrow .pf').forEach((tile, i) => tile.classList.toggle('focus', !S.pfManage && i === S.pi));
+  el.querySelector('.pfmanage').classList.toggle('focus', !!S.pfManage);
+  el.querySelector('.pfart > div').style.backgroundImage = profileArtUrl(PROFILES[S.pi]);
+}
+function renderProfiles(el) {
+  const S = SET, E = S.pfEdit;
+  if (E) {
+    const art = profileArt(PROFILES[PROFILE], false);
+    if (E.kind === 'pin') {
+      el.innerHTML = `${art}<div class="pfpin"><h2>${esc(E.title)}</h2>
+        <div class="pfboxes${E.error ? ' shake' : ''}">${E.digits.map((d, i) =>
+          `<button class="pfglass${i === E.i ? ' focus' : ''}" data-go="pfd:${i}" aria-label="Digit ${i + 1}">${d < 0 ? '' : i === E.i ? d : '•'}</button>`).join('')}</div>
+        <div class="pferror" role="status">${E.error || ''}</div>
+        <div class="pfpinhelp">▲ ▼ Change a Digit &nbsp;&nbsp; ◀ ▶ Move &nbsp;&nbsp; OK to Confirm</div></div>`;
+      return;
+    }
+    el.innerHTML = `${art}${PF_BRAND}<div class="pfrename"><div><h2>Rename ${esc(E.p.name)}</h2>
+      <p>History and add-ons stay as they are.</p>
+      <input class="pfglass${E.r < 0 ? ' focus' : ''}" aria-label="Your Name" placeholder="Your Name" value="${esc(E.name)}">
+      <div class="pfkeyboard pfglass">${PF_KEYS.map((row, r) => `<div>${row.map((key, c) =>
+        `<button class="${E.r === r && E.c === c ? 'focus' : ''}" data-go="pfkey:${r}:${c}">${E.upper ? key.toUpperCase() : key}</button>`).join('')}</div>`).join('')}</div>
+      <div class="pferror" role="status">${E.error || ''}</div><button class="pfchip${E.r === PF_KEYS.length ? ' focus' : ''}" data-go="pfsave">Save</button>
+      </div><div class="pfpreview">${pfFace({...E.p, name: E.name})}<b>${esc(E.name)}</b></div></div>`;
+    el.querySelector('input').oninput = e => {
+      E.name = e.target.value; E.error = '';
+      el.querySelector('.pfpreview b').textContent = E.name;
+      el.querySelector('.pfpreview .pfa').textContent = initialOf(E.name);
+      el.querySelector('.pferror').textContent = '';
+    };
+    return;
+  }
+  el.innerHTML = `${profileArt(PROFILES[S.pi], true)}<div class="pfwrap">${PF_BRAND}<div class="sclock"></div>
+    <div class="pfh">Who's Here Tonight?</div><div class="pfrow">${[...PROFILES, null].map((p, i) =>
+    `<div class="pf${i === S.pi && !S.pfManage ? ' focus' : ''}${p ? '' : ' add'}" data-go="pf:${i}">${p ? pfFace(p) : '<div class="pfa pfglass">+</div>'}<div class="pfn">${p ? esc(pfTitle(p)) + (p.pin ? ico('lock', 24) : '') : 'Add'}</div></div>`).join('')}</div>
+    <button class="pfchip pfmanage${S.pfManage ? ' focus' : ''}" data-go="pfmanage">Manage Profiles</button>
+    <div class="pfk"><kbd>Hold OK</kbd>Rename · PIN · Colour · Remove</div></div>`;
+  updateProfileClock(el.querySelector('.sclock'));
+}
+function profilePicker() {
+  Object.assign(SET, { pfEdit: null, pfDown: null, pfManage: false, pi: PROFILE });
   renderSettings();
+}
+function profileChange() { saveProfiles(); profilePicker(); }
+function profilesKey(k, o) {
+  const S = SET;
+  if (S.pfEdit) return profileEditKey(k);
+  if (k === 'OK' && o.kb && !S.pfManage && PROFILES[S.pi]) {
+    if (!o.rep) S.pfDown = S.pi;
+    else if (S.pfDown === S.pi) { S.pfDown = null; profileMenu(PROFILES[S.pi]); }
+    return;
+  }
+  if (k === 'OKup') {
+    if (S.pfDown == null || S.pfDown !== S.pi) return;
+    k = 'OK';
+  }
+  S.pfDown = null;
+  if (k === 'Left' && !S.pfManage) S.pi = Math.max(0, S.pi - 1);
+  else if (k === 'Right' && !S.pfManage) S.pi = Math.min(PROFILES.length, S.pi + 1);
+  else if (k === 'Down') S.pfManage = true;
+  else if (k === 'Up') S.pfManage = false;
+  else if (k === 'Back') return withProfilePin(PROFILES[PROFILE], () => {
+    if (S.alone) return closeSettings();
+    S.pfEdit = null; S.page = 'main'; renderSettings();
+  });
+  else if (k === 'OK' && !o.rep) {
+    if (S.pfManage) return choose({ title: 'Manage Profiles', items: PROFILES.map(p => p.name), pick: i => profileMenu(PROFILES[i]) });
+    const p = PROFILES[S.pi];
+    if (!p) return toast('Adding a profile isn’t in this demo.');
+    return withProfilePin(p, () => {
+      PROFILE = PROFILES.indexOf(p);
+      if (X) closeExplore();
+      H.zone = 'rows'; H.row = 0;
+      closeSettings();
+    });
+  } else return;
+  updateProfileFocus();
+}
+function profileMenu(p) {
+  const actions = [
+    ['Rename', () => { SET.pfEdit = { kind: 'name', p, name: p.name, r: 0, c: 0 }; renderSettings(); }],
+    [p.pin ? 'Change PIN' : 'Set a PIN', () => askProfilePin(`Choose a PIN for ${p.name}`, first => {
+      askProfilePin('Enter It Again', second => {
+        if (first !== second) return false;
+        p.pin = second; profileChange(); return true;
+      }, "PINs don't match. Try again.");
+      return true;
+    })],
+    ['Colour', () => choose({ title: `${p.name}'s Portrait`, items: PF_COLOURS, checked: PROFILE_COLORS.indexOf(p.color),
+      pick: i => { p.color = PROFILE_COLORS[i]; profileChange(); } })],
+    ...(p.pin ? [['Remove PIN', () => { delete p.pin; profileChange(); }]] : []),
+    ['Remove Profile', () => {
+      profilePicker();
+      choose({ title: `Remove ${p.name}?`, message: `This signs ${p.name} out on this TV. Their Stremio account, history and addons stay as they are.`,
+        items: ['Cancel', 'Remove'], pick: i => {
+          if (!i) return;
+          if (PROFILES.length === 1) return toast('Keep One Profile in the Demo');
+          const active = PROFILES[PROFILE];
+          PROFILES.splice(PROFILES.indexOf(p), 1);
+          PROFILE = Math.max(0, PROFILES.indexOf(active));
+          profileChange();
+        } });
+    }],
+  ];
+  choose({ title: p.name, items: actions.map(([label]) => label), pick: i => withProfilePin(p, actions[i][1]) });
+}
+function withProfilePin(p, action) {
+  if (!p.pin) return action();
+  askProfilePin(`Enter ${p.name}'s PIN`, digits => {
+    if (digits !== p.pin) return false;
+    profilePicker(); action(); return true;
+  });
+}
+function askProfilePin(title, check, message = 'Incorrect PIN. Try again.') {
+  SET.pfEdit = { kind: 'pin', title, check, message, digits: [-1, -1, -1, -1], i: 0 };
+  renderSettings();
+}
+function profileEditKey(k) {
+  const E = SET.pfEdit;
+  if (k === 'OKup') return;
+  if (k === 'Back') return profilePicker();
+  E.error = '';
+  if (E.kind === 'pin') {
+    const d = E.digits[E.i], number = /^\d$/.test(k);
+    const submit = k === 'OK' || (number && E.i === 3);
+    if (number) { E.digits[E.i] = +k; E.i = Math.min(3, E.i + 1); }
+    else if (k === 'Up') E.digits[E.i] = (d + 1) % 10;
+    else if (k === 'Down') E.digits[E.i] = d <= 0 ? 9 : d - 1;
+    else if (k === 'Left') E.i = Math.max(0, E.i - 1);
+    else if (k === 'Right' && d >= 0) E.i = Math.min(3, E.i + 1);
+    if (submit && E.digits.every(d => d >= 0)) {
+      if (E.check(E.digits.join(''))) return;
+      E.digits.fill(-1); E.i = 0; E.error = E.message;
+    }
+    return renderSettings();
+  }
+  if (k === 'Up' || k === 'Down') E.r = Math.max(-1, Math.min(PF_KEYS.length, E.r + (k === 'Up' ? -1 : 1)));
+  else if (k === 'Left' && PF_KEYS[E.r]) E.c--;
+  else if (k === 'Right' && PF_KEYS[E.r]) E.c++;
+  else if (k === 'Save' || (k === 'OK' && E.r === PF_KEYS.length)) {
+    if (E.name.trim()) { E.p.name = E.name.trim(); return profileChange(); }
+    E.error = 'Enter a name to save.';
+  } else if (k === 'OK') {
+    const key = PF_KEYS[E.r]?.[E.c];
+    if (!key || key === '⌨') return $('#settings input').focus();
+    if (key === '⇧') E.upper = !E.upper;
+    else if (key === '⌫') E.name = [...E.name].slice(0, -1).join('');
+    else { E.name += key === 'SPACE' ? ' ' : E.upper ? key.toUpperCase() : key; E.upper = false; }
+  }
+  if (!E.name) E.upper = true;
+  if (PF_KEYS[E.r]) E.c = Math.max(0, Math.min(PF_KEYS[E.r].length - 1, E.c));
+  renderSettings();
+}
+function profileTyping(e) {
+  const E = SET?.pfEdit;
+  if (!E || CH) return false;
+  const key = e.key;
+  if (E.kind === 'pin') {
+    if (!/^\d$/.test(key)) return false;
+    if (!e.repeat) profileEditKey(key);
+  } else if (e.target.matches('input')) {
+    if (e.isComposing || !['Enter', 'Escape', 'ArrowDown', 'ArrowUp'].includes(key)) return true;
+    if (key === 'Enter') profileEditKey('Save');
+    else if (key === 'Escape') profilePicker();
+    else { E.r = -1; profileEditKey('Down'); }
+  } else {
+    if (e.altKey || e.ctrlKey || e.metaKey || (key.length !== 1 && key !== 'Delete') || key === ' ') return false;
+    E.name = key === 'Delete' ? [...E.name].slice(0, -1).join('') : E.name + key;
+    E.upper = !E.name; E.error = ''; renderSettings();
+  }
+  e.preventDefault(); return true;
 }
 
 /* ===== My Add-ons ===== */
@@ -350,7 +523,14 @@ function addonsKey(k) {
 
 function settingsClick(g, a, b) {
   const S = SET;
-  if (S.page === 'profiles') { if (g === 'pf') { S.pi = +a; press('OK'); } return; }
+  if (S.page === 'profiles') {
+    if (g === 'pf') { S.pi = +a; S.pfManage = false; press('OK'); }
+    if (g === 'pfmanage') { S.pfManage = true; renderSettings(); press('OK'); }
+    if (g === 'pfd') { S.pfEdit.i = +a; renderSettings(); }
+    if (g === 'pfkey') { Object.assign(S.pfEdit, { r: +a, c: +b }); profileEditKey('OK'); }
+    if (g === 'pfsave') profileEditKey('Save');
+    return;
+  }
   if (S.page === 'addons') { if (g === 'ad') { S.ai = +a; press('OK'); } return; }
   if (g === 'sg') { S.g = +a; S.zone = 'groups'; S.r = 0; return renderSettings(); }
   if (g === 'sr') { S.zone = 'rows'; S.r = +a; renderSettings(); return press('OK'); }
