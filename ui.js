@@ -59,12 +59,12 @@ function choose(o) {
   renderChoose();
 }
 function closeChoose() { CH = null; renderChoose(); }
-function chooseText(title, initial, done) {
+function chooseText(title, initial, done, secret = false) {
   CH = { text: true };
   $('#menu').innerHTML = `<div class="chdim deep" data-go="chd"></div>
-    <form class="a choose chtext" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-      <label for="watchlist-name">${esc(title)}</label>
-      <input class="chfield" id="watchlist-name" type="text" autocomplete="off">
+    <form class="a choose chtext${secret ? ' chsecret' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <label for="choose-text">${esc(title)}</label>
+      <input class="chfield" id="choose-text" type="${secret ? 'password' : 'text'}" autocomplete="off">
       <div><button type="button">Cancel</button><button type="submit">OK</button></div>
     </form>`;
   const form = $('.chtext'), [field, cancel] = form.elements;
@@ -79,15 +79,22 @@ function renderChoose() {
   if (!CH) { m.innerHTML = ''; return; }
   const o = CH, w = o.w || (o.items.length > 8 ? 512 : 552);
   const head = 20 + (o.header ? 56 : 46) + (o.message ? 40 * Math.ceil(o.message.length / 46) : 0);
-  const room = Math.max(CH_ROW * 3, 1080 * (o.maxHeight || 0.64) - head - 20), shown = Math.min(o.items.length, Math.floor(room / CH_ROW));
+  const room = Math.max(CH_ROW * 3, 1080 * (o.maxHeight || 0.64) / uiFactor() - head - 20), shown = Math.min(o.items.length, Math.floor(room / CH_ROW));
   if (o.i < o.off) o.off = o.i; else if (o.i > o.off + shown - 1) o.off = o.i - shown + 1;
   // centred; beside a pill, centred top to bottom (Sort); or hanging under a pill (All Activity's lists)
-  const pos = o.x == null ? `left:${960 - w / 2}px;top:50%;transform:translateY(-50%)` : o.y == null ? `left:${o.x}px;top:50%;transform:translateY(-50%)` : `left:${o.x}px;top:${o.y}px`;
+  const pos = o.x == null ? 'left:50%;top:50%;transform:translate(-50%,-50%)' : o.y == null ? `left:${o.x}px;top:50%;transform:translateY(-50%)` : `left:${o.x}px;top:${o.y}px`;
   m.innerHTML = `<div class="chdim${o.x == null ? ' deep' : ''}" data-go="chd"></div><div class="a choose" style="${pos};width:${w}px">
     <div class="chtitle${o.header ? ' header' : ''}">${esc(o.title)}${o.message ? `<div class="chmsg">${esc(o.message)}</div>` : ''}</div>
     <div class="chlist" style="height:${o.items.length > shown ? shown * CH_ROW + 'px' : 'auto'}"><div class="chin" style="transform:translateY(${-o.off * CH_ROW}px)">${o.items.map((t, i) =>
       `${o.rule && o.rule(i) ? '<div class="chrule"></div>' : ''}<div class="chrow${o.ticked(i) ? ' set' : ''}${o.dim && o.dim(i) ? ' dim' : ''}${i === o.i ? ' focus' : ''}" data-go="ch:${i}">${o.mark ? o.mark(i) : ''}<span>${(o.html && o.html(i)) || esc(t)}</span>${o.ticked(i) ? ico('check', 32) : ''}</div>`).join('')}</div>
     ${o.items.length > shown ? `<div class="chfade"></div>` : ''}</div></div>`;
+  if (o.phone) {
+    const box = m.querySelector('.choose');
+    box.classList.add('chphone');
+    box.querySelector('.chtitle').insertAdjacentHTML('beforeend',
+      `<img src="${esc(o.phone.image)}" alt="QR code for MDBList preferences"><div class="churl">${esc(o.phone.url)}</div>`);
+    box.querySelectorAll('.chrow').forEach((row, i) => row.classList.add(i === 1 ? 'settings-pill' : 'pfchip'));
+  }
 }
 function chooseKey(k, ko = {}) {
   const o = CH;
@@ -102,8 +109,8 @@ function chooseKey(k, ko = {}) {
     else if (k === 'Right' && at === cancel) ok.focus();
     return;
   }
-  if (k === 'Up') o.i = Math.max(0, o.i - 1);
-  else if (k === 'Down') o.i = Math.min(o.items.length - 1, o.i + 1);
+  if (k === 'Up' || (o.phone && k === 'Left')) o.i = Math.max(0, o.i - 1);
+  else if (k === 'Down' || (o.phone && k === 'Right')) o.i = Math.min(o.items.length - 1, o.i + 1);
   else if (k === 'Left' && o.left) { closeChoose(); o.left(); return; }
   else if (k === 'Right' && o.right) { const act = o.right(o.i); if (act) { closeChoose(); act(); } return; }
   else if (k === 'Back') { closeChoose(); if (o.back) o.back(); return; }

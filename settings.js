@@ -30,47 +30,93 @@ const SETTINGS = {
   episodeBadges: C_('episodeBadges', 'New Episode Badges', 'Choose the number on series posters. Newly aired counts episodes that came out after you last watched. Current season counts the episodes left in the season you watch.', [['aired', 'Newly Aired'], ['season', 'Current Season'], ['off', OFF]]),
   blurThumbnails: C_('blurThumbnails', 'Blur Episode Thumbnails', 'Blur pictures of unwatched episodes in show guides to avoid spoilers.', [[false, OFF], [true, ON]], true),
 };
-const SV = {}; // the stored values; unset is the first value, as SettingsActivity.stored()
-function settingValue(k) { if (k in SV) return SV[k]; const c = SETTINGS[k]; return c ? c.values[0][0] : ''; }
+const SV = {};
+const profileSettings = () => PROFILES[PROFILE].settings ??= {};
+function settingValue(k) {
+  const c = SETTINGS[k], values = c?.perProfile ? profileSettings() : SV;
+  return values[k] ?? c?.values[0][0] ?? '';
+}
 function setSetting(k, v) {
-  SV[k] = v;
+  if (SETTINGS[k]?.perProfile) { profileSettings()[k] = v; saveProfiles(); }
+  else SV[k] = v;
   if (k === 'wash') document.body.classList.toggle('nowash', v === false);
   if (k === 'uiScale') document.body.classList.toggle('large-ui', v === 115);
-  if (k === 'startTab') saveTabs();
   if (k === 'showFps') syncFps();
 }
 const PRESETS = [['Any Release', { release: '', hdrPref: '', maxHeight: 0, maxSizeGb: 0 }], ['Best Picture', { release: 'remux', hdrPref: 'dv', maxHeight: 0, maxSizeGb: 0 }],
   ['Balanced', { release: 'encode', hdrPref: '', maxHeight: 0, maxSizeGb: 20 }], ['Fast Start', { release: 'web', hdrPref: '', maxHeight: 1080, maxSizeGb: 10 }]];
 const presetIndex = () => PRESETS.findIndex(([, m]) => Object.entries(m).every(([k, v]) => settingValue(k) === v));
-const LANGUAGE_NAMES = ['English', 'Spanish', 'French', 'German', 'Italian', 'Portuguese', 'Japanese', 'Korean', 'Chinese', 'Hindi', 'Arabic', 'Dutch', 'Swedish', 'Polish', 'Turkish', 'Russian'];
+const COMMON_LANGUAGES = 'en es fr de pt pt-BR it hi ar ja ko zh ru'.split(' ');
+// Keep the full TV language list even where Chromium ships reduced locale data.
+const LANGUAGE_NAMES = Object.fromEntries((
+  'aa:Afar|ab:Abkhazian|ae:Avestan|af:Afrikaans|ak:Akan|am:Amharic|an:Aragonese|ar:Arabic|' +
+  'as:Assamese|av:Avaric|ay:Aymara|az:Azerbaijani|ba:Bashkir|be:Belarusian|bg:Bulgarian|bh:Bihari|' +
+  'bi:Bislama|bm:Bambara|bn:Bangla|bo:Tibetan|br:Breton|bs:Bosnian|ca:Catalan|ce:Chechen|' +
+  'ch:Chamorro|co:Corsican|cr:Cree|cs:Czech|cu:Church Slavic|cv:Chuvash|cy:Welsh|da:Danish|' +
+  'de:German|dv:Divehi|dz:Dzongkha|ee:Ewe|el:Greek|en:English|eo:Esperanto|es:Spanish|' +
+  'et:Estonian|eu:Basque|fa:Persian|ff:Fula|fi:Finnish|fj:Fijian|fo:Faroese|fr:French|' +
+  'fy:Western Frisian|ga:Irish|gd:Scottish Gaelic|gl:Galician|gn:Guarani|gu:Gujarati|gv:Manx|ha:Hausa|' +
+  'he:Hebrew|hi:Hindi|ho:Hiri Motu|hr:Croatian|ht:Haitian Creole|hu:Hungarian|hy:Armenian|hz:Herero|' +
+  'ia:Interlingua|id:Indonesian|ie:Interlingue|ig:Igbo|ii:Sichuan Yi|ik:Inupiaq|io:Ido|is:Icelandic|' +
+  'it:Italian|iu:Inuktitut|ja:Japanese|jv:Javanese|ka:Georgian|kg:Kongo|ki:Kikuyu|kj:Kuanyama|' +
+  'kk:Kazakh|kl:Kalaallisut|km:Khmer|kn:Kannada|ko:Korean|kr:Kanuri|ks:Kashmiri|ku:Kurdish|' +
+  'kv:Komi|kw:Cornish|ky:Kyrgyz|la:Latin|lb:Luxembourgish|lg:Ganda|li:Limburgish|ln:Lingala|' +
+  'lo:Lao|lt:Lithuanian|lu:Luba-Katanga|lv:Latvian|mg:Malagasy|mh:Marshallese|mi:Māori|mk:Macedonian|' +
+  'ml:Malayalam|mn:Mongolian|mr:Marathi|ms:Malay|mt:Maltese|my:Burmese|na:Nauru|nb:Norwegian Bokmål|' +
+  'nd:North Ndebele|ne:Nepali|ng:Ndonga|nl:Dutch|nn:Norwegian Nynorsk|no:Norwegian|nr:South Ndebele|nv:Navajo|' +
+  'ny:Nyanja|oc:Occitan|oj:Ojibwa|om:Oromo|or:Odia|os:Ossetic|pa:Punjabi|pi:Pali|' +
+  'pl:Polish|ps:Pashto|pt:Portuguese|qu:Quechua|rm:Romansh|rn:Rundi|ro:Romanian|ru:Russian|' +
+  'rw:Kinyarwanda|sa:Sanskrit|sc:Sardinian|sd:Sindhi|se:Northern Sami|sg:Sango|si:Sinhala|sk:Slovak|' +
+  'sl:Slovenian|sm:Samoan|sn:Shona|so:Somali|sq:Albanian|sr:Serbian|ss:Swati|st:Southern Sotho|' +
+  'su:Sundanese|sv:Swedish|sw:Swahili|ta:Tamil|te:Telugu|tg:Tajik|th:Thai|ti:Tigrinya|' +
+  'tk:Turkmen|tl:Tagalog|tn:Tswana|to:Tongan|tr:Turkish|ts:Tsonga|tt:Tatar|tw:Twi|' +
+  'ty:Tahitian|ug:Uyghur|uk:Ukrainian|ur:Urdu|uz:Uzbek|ve:Venda|vi:Vietnamese|vo:Volapük|' +
+  'wa:Walloon|wo:Wolof|xh:Xhosa|yi:Yiddish|yo:Yoruba|za:Zhuang|zh:Chinese|zu:Zulu|pt-BR:Portuguese (Brazil)')
+  .split('|').map(entry => entry.split(':')));
+const languageName = code => LANGUAGE_NAMES[code];
+const LANGUAGE_CODES = [...COMMON_LANGUAGES, ...Object.keys(LANGUAGE_NAMES).filter(code => !COMMON_LANGUAGES.includes(code)).sort((a, b) => languageName(a).localeCompare(languageName(b), 'en'))];
+const languageValue = row => profileSettings()[row.key] ?? (row.key === 'audioFallback' ? 'en' : '');
 const APP_LANGUAGES = ['TV Language (English)', 'English', 'Español', 'Português (Brasil)', 'Français', 'Deutsch', 'Italiano', 'हिन्दी', 'العربية'];
 let ADDONS = [ // placeholders: no real add-ons, URLs or tokens
-  { name: 'Example Add-on', role: 'Streams', host: 'Built-in', locked: true }, { name: 'Example Catalog Add-on', role: 'Catalogs · Titles and details', host: 'ElfHosted' },
+  { name: 'Example Add-on', role: 'Streams', host: 'Built-in', locked: true }, { name: 'Example Catalog Add-on', role: 'Catalogs · Titles and Details', host: 'ElfHosted' },
   { name: 'Example Subtitles Add-on', role: 'Subtitles', host: 'ElfHosted' }, { name: 'Example Lists Add-on', role: 'Catalogs', host: 'Built-in', locked: true }];
 const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 const LETTERBOXD_ROWS = ['Friends Activity', ...Object.values(LISTS).flat().map(l => l.name)]; // as the tab orders them
-const CUSTOM = { // Customize Home: each page's On rows in their order, then the rest A to Z
+const DEFAULT_CUSTOM = { // Customize Home: each page's On rows in their order, then the rest A to Z
   movies: { on: ['All Genres', 'Action', 'Comedy', 'Drama', 'Thriller', 'Horror', 'Science Fiction', 'Animation', 'Crime', 'Romance', 'Documentary', 'A24'] },
   shows: { on: ['All Genres', 'Drama', 'Comedy', 'Crime', 'Action & Adventure', 'Sci-Fi & Fantasy', 'Animation', 'Mystery', 'Documentary', 'Reality'] },
   services: { on: NETWORKS.map(n => n[0]) },
   letterboxd: { on: LETTERBOXD_ROWS.slice() },
 };
-CUSTOM.movies.off = [...G_MOVIE, 'Anime'].sort().filter(g => !CUSTOM.movies.on.includes(g)); CUSTOM.shows.off = [...G_SHOW, 'Anime'].sort().filter(g => !CUSTOM.shows.on.includes(g));
-CUSTOM.services.off = []; CUSTOM.letterboxd.off = [];
+DEFAULT_CUSTOM.movies.off = [...G_MOVIE, 'Anime'].sort().filter(g => !DEFAULT_CUSTOM.movies.on.includes(g));
+DEFAULT_CUSTOM.shows.off = [...G_SHOW, 'Anime'].sort().filter(g => !DEFAULT_CUSTOM.shows.on.includes(g));
+DEFAULT_CUSTOM.services.off = []; DEFAULT_CUSTOM.letterboxd.off = [];
+let CUSTOM;
 const homeGenres = tab => CUSTOM[tab].on;
 const lbxRowOn = name => CUSTOM.letterboxd.on.includes(name);
-const TABS = [['Movies', true, 'movies'], ['Shows', true, 'shows'], ['Services', true, 'services'], ['My Lists', true, 'mylists'], ['Letterboxd', true, 'letterboxd']];
+const DEFAULT_TABS = [['Movies', true, 'movies'], ['Shows', true, 'shows'], ['Services', true, 'services'], ['My Lists', true, 'mylists'], ['Letterboxd', true, 'letterboxd'], ['Discover', false, 'discover']];
+const TABS = [];
 function saveTabs() {
-  try { localStorage.setItem('chadflix-tabs', JSON.stringify({ tabs: TABS, start: settingValue('startTab') })); } catch {}
+  profileSettings().tabs = TABS.map(tab => tab.slice());
+  saveProfiles();
 }
-function loadTabs() {
-  try {
-    const saved = JSON.parse(localStorage.getItem('chadflix-tabs'));
-    if (saved?.tabs?.length === TABS.length && TABS.every(([, , id]) => saved.tabs.some(t => t[2] === id))) {
-      TABS.splice(0, TABS.length, ...saved.tabs);
-    }
-    if (SETTINGS.startTab.values.some(([id]) => id === saved?.start)) SV.startTab = saved.start;
-  } catch {}
+function loadTabs(legacy = false) {
+  const prefs = profileSettings();
+  CUSTOM = prefs.custom ??= structuredClone(DEFAULT_CUSTOM);
+  let saved = prefs.tabs;
+  if (legacy && !saved) {
+    try {
+      const old = JSON.parse(localStorage.getItem('chadflix-tabs'));
+      saved = old?.tabs;
+      if (prefs.startTab == null && SETTINGS.startTab.values.some(([id]) => id === old?.start)) prefs.startTab = old.start;
+    } catch {}
+  }
+  const order = Array.isArray(saved) ? saved.flatMap(tab => {
+    const def = DEFAULT_TABS.find(([, , id]) => id === tab?.[2]);
+    return def && typeof tab[1] === 'boolean' ? [[def[0], tab[1], def[2]]] : [];
+  }) : [];
+  TABS.splice(0, TABS.length, ...order, ...DEFAULT_TABS.filter(([, , id]) => !order.some(tab => tab[2] === id)).map(tab => tab.slice()));
+  prefs.tabs = TABS.map(tab => tab.slice());
 }
 
 let fpsFrame = 0, fpsStart = 0, fpsCount = 0;
@@ -115,41 +161,62 @@ function groupRows(g) {
       lang('audioFallback', 'Fallback Audio Language', 'With My language first, ChadFlix tries your chosen language, this fallback, then English. Select Off to use only your chosen language.', OFF), S.dub];
     case 5: return [act('Switch Profile', () => '', 'Choose who is watching.', () => openProfiles(true)),
       act('My Add-ons', () => `${ADDONS.length} Installed`, 'Add by URL, reorder or remove this profile’s add-ons.', openAddons),
-      act('Share My Streaming Sources', () => SV.share ? ON : OFF, 'Other profiles on this TV can find sources with this profile’s stream add-ons. Your add-on’s provider may see what they play.', () => { SV.share = !SV.share; renderSettings(); }),
+      act('Share My Streaming Sources', () => profileSettings().share ? ON : OFF, 'Other profiles on this TV can find sources with this profile’s stream add-ons. Your add-on’s provider may see what they play.', () => { profileSettings().share = !profileSettings().share; saveProfiles(); renderSettings(); }),
       act('Shared by Sam', () => 'Example Add-on', 'Sam shares these stream add-ons with every profile on this TV. Your history stays yours.', () => {})];
     case 6: return [S.videoPlayer, S.release, S.addonText, S.hdrPref, S.matchFrameRate, S.decodeAudio, S.showFps,
-      act('MDBList Key', () => SV.mdb ? 'Set' : 'Not Set', 'Your free API key from mdblist.com/preferences. ChadFlix uses it only to get Letterboxd ratings.', () => toast('On the TV, the key is typed on your phone (a QR code). Not in this demo.')),
+      act('MDBList Key', () => SV.mdb ? 'Set' : 'Not Set', 'Your free API key from mdblist.com/preferences. ChadFlix uses it only to get Letterboxd ratings.', openMdbKey),
       act('Reload Add-ons from Stremio', () => SV.reload || '', 'Fetch this profile’s add-ons after installing some elsewhere.', () => { SV.reload = 'Reloading…'; renderSettings(); setTimeout(() => { SV.reload = `${ADDONS.length} Installed`; if (SET) renderSettings(); }, 900); }),
       act('Clear Local Storage', () => '', 'Removes profiles, settings and saved data from this TV. Stremio accounts stay as they are.', () => choose({ title: 'Clear Local Storage?', message: 'This removes saved profiles, settings and cached data from this TV. It does not cancel your Stremio account.',
-        items: ['Cancel', 'Clear'], pick: i => { if (i === 1) toast('Nothing is stored in this demo.'); } }))];
+        items: ['Cancel', 'Clear'], pick: i => { if (i === 1) confirmDemoClear(); } }))];
     case 7: return [{ kind: 'brand' },
-      act('ChadFlix', () => `Version ${VERSION}`, 'ChadFlix is a TV interface for your Stremio account.', () => choose({ title: 'ChadFlix', message: 'A TV interface for your Stremio account. This product uses the TMDB API but is not endorsed or certified by TMDB.', items: ['OK'], pick: () => {} })),
+      act('ChadFlix', () => `Version ${VERSION}`, 'ChadFlix is a TV interface for your Stremio account.', () => choose({ title: 'ChadFlix', message: 'A TV interface for your Stremio account.\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB.', items: ['OK'], pick: () => {} })),
       act('Based on Alder by aradhyas8', () => '', 'ChadFlix is a fork of Alder by aradhyas8 (github.com/aradhyas8/Alder), licensed under GPL-3.0.', () => {}),
       act('What’s New', () => `Version ${VERSION}`, 'The changes in the version on this TV.', openWhatsNew),
-      act('Updates', () => updateReady ? `Install ${DEMO_UPDATE}` : 'Up to Date', 'New versions come from ChadFlix’s releases on GitHub.', () => { if (updateReady) offerUpdate(); })];
+      act('Updates', () => updateReady ? `Install ${DEMO_UPDATE}` : 'Up to Date', 'New versions come from ChadFlix’s releases on GitHub.', () => { if (updateReady) installDemoUpdate(); }, { chevron: () => updateReady })];
   }
   return [];
 }
 function offerUpdate() {
+  if (!updateReady) return;
+  try { localStorage.setItem('chadflix-demo-offered', DEMO_UPDATE); } catch {}
   choose({ title: `ChadFlix ${DEMO_UPDATE} Is Ready`, message: 'Install it now? It takes a minute, and your profiles and settings stay.',
-    items: ['Later', 'Install'], w: 700, pick: i => {
-      if (i === 0) return;
-      updateReady = false;
-      buildHome();
-      if (X?.mode === 'search') renderExplore(true);
-      if (SET) renderSettings();
-      toast('Update installed in the demo.');
+    items: ['Later', 'Install'], pick: i => { if (i === 1) installDemoUpdate(); } });
+}
+function installDemoUpdate() {
+  updateReady = false;
+  try { localStorage.setItem('chadflix-demo-installed', DEMO_UPDATE); } catch {}
+  buildHome();
+  if (X?.mode === 'search') renderExplore(true);
+  if (SET) renderSettings();
+  toast(`Downloading ChadFlix ${DEMO_UPDATE}… ChadFlix closes to update. Open it again after.`);
+}
+function openMdbKey() {
+  choose({ title: 'MDBList Key', message: 'Scan with a phone on the same Wi-Fi as this TV, then paste the key there.',
+    phone: { image: 'mdblist-qr.png', url: 'https://mdblist.com/preferences/' }, w: 840,
+    items: ['Cancel', 'Type It Instead'], focus: 1, pick: i => {
+      if (i === 1) chooseText('MDBList Key', '', value => { SV.mdb = !!value.trim(); renderSettings(); }, true);
     } });
+}
+function confirmDemoClear() {
+  const pin = PROFILES.some(p => p.pin);
+  const done = () => toast('Local storage stays in this demo.');
+  if (!pin) return done();
+  const back = () => { SET.pfEdit = null; renderSettings(); animateSettings(true); };
+  askProfilePin('Clear Local Storage?', digits => {
+    if (!PROFILES.some(p => p.pin === digits)) return false;
+    back(); done(); return true;
+  }, undefined, back);
+  animateSettings();
 }
 
 const RELEASE_NOTES = [
-  ['Highlights', 'Watchlist Covers in My Lists', 'Spot your watchlists by their poster collages. My Lists now uses the same layout as Letterboxd.', 'My Lists › Watchlists', 'watchlists'],
-  ['', 'Find Your Place on Home', 'A slim scroll rail at the left edge of Home shows where you are as you move between rows.', 'Home', 'home-rail'],
-  ['', 'See How Much Is Left', 'When you’re partway through a title, its remaining time replaces the full runtime.', 'Continue Watching', 'time-left'],
-  ['Easier to Use', 'Switch Profiles from Home', 'Select the profile icon to open Switch Profile directly.', 'Home › Profile Icon'],
-  ['', 'Choose Which Rows You See', 'On Movies, Shows and Services, Hide Row turns off that tab’s row toggle. Turn it back on to restore the row.', 'Settings › Customize Home'],
-  ['', 'A Shorter Continue Watching Menu', 'Hold OK on a Continue Watching poster for its actions. Info has been removed from this menu.', 'Continue Watching › Hold OK'],
-  ['', 'Smoother Scrolling and Tab Switches', 'After a pause on the home screen, more artwork is ready for your first scroll on Movies and Shows. Switching tabs is smoother too.'],
+  ['Highlights', 'Watchlist Covers in My Lists', 'Spot your watchlists by their poster collages. <b>My Lists</b> now uses the same layout as <b>Letterboxd</b>.'],
+  ['', 'Find Your Place on Home', 'A slim scroll rail at the left edge of <b>Home</b> shows where you are as you move between rows.'],
+  ['', 'See How Much Is Left', 'When you’re partway through a title, its remaining time replaces the full runtime.'],
+  ['Easier to Use', 'Switch Profiles from Home', 'Select the profile icon to open <b>Switch Profile</b> directly.'],
+  ['', 'Choose Which Rows You See', 'On <b>Movies</b>, <b>Shows</b> and <b>Services</b>, <b>Hide Row</b> turns off that tab’s row toggle. Turn it back on to restore the row.'],
+  ['', 'A Shorter Continue Watching Menu', 'Hold <b>OK</b> on a <b>Continue Watching</b> poster for its actions. <b>Info</b> has been removed from this menu.'],
+  ['', 'Smoother Scrolling and Tab Switches', 'After a pause on the home screen, more artwork is ready for your first scroll on <b>Movies</b> and <b>Shows</b>. Switching tabs is smoother too.'],
 ];
 let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false;
 function openWhatsNew() {
@@ -158,13 +225,11 @@ function openWhatsNew() {
   renderWhatsNew();
 }
 function renderWhatsNew() {
-  const [, title, summary, path, art] = RELEASE_NOTES[releaseNote];
+  const [, title, summary] = RELEASE_NOTES[releaseNote];
   $('#release').innerHTML = `<header><img src="wordmark.png" alt="ChadFlix"><strong>What’s New</strong><span>Version ${VERSION}</span></header>
-    <div class="release-page"><section class="release-detail${art ? ' illustrated' : ''}"><h1>${title}</h1>
-      ${art ? `<img src="release/${art}.webp" alt="">` : ''}<p>${summary}</p>${path ? `<div class="release-path">${path}</div>` : ''}</section>
-    <aside>${RELEASE_NOTES.map(([group, name, , , thumb], i) => `${group ? `<h2>${group}</h2>` : ''}<div class="release-item${i === releaseNote ? ' selected' : ''}" data-go="release:${i}">
-      ${thumb ? `<img src="release/${thumb}.webp" alt="">` : ''}${name}</div>`).join('')}
-    <footer><span class="${releaseFocus === RELEASE_NOTES.length ? 'focus' : ''}" data-go="release:${RELEASE_NOTES.length}">Got It</span></footer></aside></div>`;
+    <div class="release-page"><section class="release-detail"><h1>${title}</h1><p>${summary}</p></section>
+    <aside>${RELEASE_NOTES.map(([group, name], i) => `${group ? `<h2>${group}</h2>` : ''}<div class="release-item${i < 3 ? ' highlight' : ''}${i === releaseNote ? ' selected' : ''}" data-go="release:${i}">${name}</div>`).join('')}
+    <footer><button class="settings-pill${releaseFocus === RELEASE_NOTES.length ? ' focus' : ''}" data-go="release:${RELEASE_NOTES.length}">Got It</button></footer></aside></div>`;
 }
 function releaseClick(i) {
   if (i === RELEASE_NOTES.length) return closeWhatsNew();
@@ -187,15 +252,25 @@ function closeWhatsNew() {
 function showReleaseOnStart() {
   // The scripted screenshot entry points go straight to their requested screens.
   if (location.hash.includes('keys=')) return;
+  let releasePending = false, offerPending = updateReady;
   try {
-    if (localStorage.getItem('chadflix-seen-release') === VERSION) {
-      if (updateReady) offerUpdate();
-      return;
+    const seen = localStorage.getItem('chadflix-seen-release');
+    releasePending = !!seen && seen !== VERSION;
+    if (!seen) localStorage.setItem('chadflix-seen-release', VERSION);
+    if (localStorage.getItem('chadflix-demo-installed') === DEMO_UPDATE) {
+      updateReady = offerPending = false;
+      buildHome();
+    } else if (localStorage.getItem('chadflix-demo-offered') === DEMO_UPDATE) {
+      offerPending = false;
     }
-    localStorage.setItem('chadflix-seen-release', VERSION);
   } catch {}
-  releaseThenUpdate = updateReady;
-  openWhatsNew();
+  if (offerPending && !releasePending) offerUpdate();
+  if (releasePending) setTimeout(() => {
+    if (!Trailer.home()) return;
+    try { localStorage.setItem('chadflix-seen-release', VERSION); } catch {}
+    releaseThenUpdate = offerPending;
+    openWhatsNew();
+  }, 1500);
 }
 function generalRows() {
   const S = SETTINGS;
@@ -203,7 +278,11 @@ function generalRows() {
     S.featuredHome, S.ratings, S.episodeBadges, S.blurThumbnails,
     ...(HIDDEN_ROWS.size ? [act('Hidden Rows', () => String(HIDDEN_ROWS.size), 'Put back a catalog row you hid.', () => {
       const rows = [...HIDDEN_ROWS].sort();
-      choose({ title: 'Hidden Rows', items: rows, pick: i => { HIDDEN_ROWS.delete(rows[i]); renderSettings(); } });
+      choose({ title: 'Hidden Rows', message: 'Select a row to put it back.', items: rows, pick: i => {
+        HIDDEN_ROWS.delete(rows[i]);
+        if (!HIDDEN_ROWS.size) Object.assign(SET.cust, { zone: 'tabs', i: 0 });
+        renderSettings();
+      } });
     })] : []),
     act('Hidden from Continue Watching', () => String(HIDDEN_CW.size), 'Put back a title you removed from Continue Watching.', () => {
       const titles = [...HIDDEN_CW];
@@ -216,7 +295,7 @@ function tabsMenu(focus = 0) {
     pick: i => {
       const opts = [[TABS[i][1] ? 'Hide' : 'Show', () => { TABS[i][1] = !TABS[i][1]; return i; }], ...(i > 0 ? [['Move Left', () => { TABS.splice(i - 1, 0, TABS.splice(i, 1)[0]); return i - 1; }]] : []),
         ...(i < TABS.length - 1 ? [['Move Right', () => { TABS.splice(i + 1, 0, TABS.splice(i, 1)[0]); return i + 1; }]] : [])];
-      choose({ title: TABS[i][0], items: opts.map(o => o[0]), back: () => tabsMenu(i), pick: j => { const at = opts[j][1](); saveTabs(); renderSettings(); tabsMenu(at); } });
+      choose({ title: TABS[i][0], items: opts.map(o => o[0]), pick: j => { const at = opts[j][1](); saveTabs(); renderSettings(); tabsMenu(at); } });
     }, back: renderSettings });
 }
 
@@ -224,23 +303,41 @@ function tabsMenu(focus = 0) {
 let SET = null;
 function openSettings() {
   SET = { page: 'main', g: 0, zone: 'groups', r: 0, off: 0, from: X ? 'search' : 'home', scale: uiFactor(), cust: { tab: 0, zone: 'tabs', i: 0, edit: false, picked: -1, okDown: false, held: false } };
-  $('#settings').classList.remove('hidden'); renderSettings();
+  $('#settings').classList.remove('hidden'); renderSettings(); animateSettings();
+}
+function animateSettings(back = false) {
+  const el = $('#settings');
+  el.getAnimations().forEach(animation => animation.cancel());
+  if (animationsOn()) el.animate([{ opacity: 0, transform: `scale(${back ? 1.03 : .97})` }, { opacity: 1, transform: 'none' }],
+    { duration: 300, easing: 'cubic-bezier(.33, 1, .68, 1)' });
+  if (animationsOn() && !back) (X ? $('#explore') : $('#home')).animate([{ opacity: 1 }, { opacity: 0 }],
+    { duration: 180, easing: 'cubic-bezier(.32, 0, .67, 0)' });
 }
 function closeSettings() {
   clearTimeout(profileClockTimer);
   const nav = BAR.join(), sizeChanged = SET.scale != null && SET.scale !== uiFactor();
-  SET = null; const el = $('#settings'); el.classList.add('hidden'); el.innerHTML = '';
+  SET = null;
+  const el = $('#settings');
+  const hide = () => { if (!SET) { el.classList.remove('closing'); el.classList.add('hidden'); el.innerHTML = ''; } };
+  if (animationsOn()) {
+    el.classList.add('closing');
+    el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }],
+      { duration: 180, easing: 'cubic-bezier(.32, 0, .67, 0)' }).onfinish = hide;
+    $(X ? '#explore' : '#home').animate([{ opacity: 0, transform: 'scale(1.03)' }, { opacity: 1, transform: 'none' }],
+      { duration: 300, easing: 'cubic-bezier(.33, 1, .68, 1)' });
+  } else hide();
   if (sizeChanged) homeOn = null;
   buildHome(); // Customize Home's rows and the wash show at once
   if (X) renderExplore(sizeChanged || (X.mode === 'search' && nav !== BAR.join()));
 }
 /* Switch Profile: Who's here tonight? (also the avatar on Home and Search) */
 function openProfiles(fromSettings) {
-  if (!SET) { SET = { page: 'profiles', g: 5, zone: 'groups', r: 0, off: 0, alone: true, pi: PROFILE, cust: { tab: 0, zone: 'tabs', i: 0 } }; $('#settings').classList.remove('hidden'); }
+  if (!SET) { SET = { page: 'profiles', g: 5, zone: 'groups', r: 0, off: 0, pi: PROFILE, cust: { tab: 0, zone: 'tabs', i: 0 } }; $('#settings').classList.remove('hidden'); }
   else SET.page = 'profiles';
-  profilePicker();
+  SET.profileFromSettings = fromSettings;
+  profilePicker(); animateSettings();
 }
-function openAddons() { SET.page = 'addons'; SET.ai = 0; renderSettings(); }
+function openAddons() { SET.page = 'addons'; SET.ai = 0; renderSettings(); animateSettings(); }
 
 /* ===== Drawing ===== */
 const rowsFor = () => SET.g === 4 ? null : groupRows(SET.g);
@@ -252,35 +349,46 @@ function valueHtml(row, focused) {
     return `<span class="sv${focused ? ' f' : ''}">${esc(words)}  ›</span>`;
   }
   if (row.kind === 'preset') { const i = presetIndex(); return `<span class="sv${focused ? ' f' : ''}">${i < 0 ? 'Custom' : PRESETS[i][0]}  ›</span>`; }
-  if (row.kind === 'lang') { const v = SV[row.key]; return `<span class="sv${focused ? ' f' : ''}">${esc(v || row.empty)}  ›</span>`; }
-  const v = row.value(); return `<span class="sv${focused ? ' f' : ''}">${v ? esc(v) + '  ›' : '›'}</span>`;
+  if (row.kind === 'lang') { const v = languageValue(row); return `<span class="sv${focused ? ' f' : ''}">${esc(v ? languageName(v) : row.empty)}  ›</span>`; }
+  const v = row.value(); return `<span class="sv${focused ? ' f' : ''}">${esc(v)}${row.chevron?.() === false ? '' : v ? '  ›' : '›'}</span>`;
 }
 function rowHtml(row, i, focused, go) {
   if (row.kind === 'brand') return `<div class="sbrand"><img src="wordmark.png" alt="ChadFlix"></div>`;
   return `<div class="srow${focused ? ' focus' : ''}" data-go="${go}:${i}"><span class="sl">${esc(row.label)}</span>${row.perProfile ? '<span class="tp">THIS PROFILE</span>' : ''}<span class="sp"></span>${valueHtml(row, focused)}</div>`;
 }
-const ROW_H = 84, ROWS_MAX = 660;
+const ROW_H = 84;
+const settingsRowsMax = () => Math.round(1080 / uiFactor()) - 420;
+function scrollRow(offset, top, rowHeight, viewport, total) {
+  return clamp(top < offset ? top : Math.max(offset, top + rowHeight - viewport), 0, Math.max(0, total - viewport));
+}
 function renderSettings() {
   clearTimeout(profileClockTimer);
   const el = $('#settings'); if (!SET) return;
+  el.classList.remove('closing');
+  if (SET.pfEdit) return renderProfiles(el);
   if (SET.page === 'profiles') return renderProfiles(el);
   if (SET.page === 'addons') return renderAddons(el);
-  const S = SET, rows = rowsFor(), inRows = S.zone === 'rows';
-  let hint = GROUPS[S.g][2], body = '';
+  const S = SET, rows = rowsFor(), inRows = S.zone === 'rows', max = settingsRowsMax();
+  let hint = GROUPS[S.g][2], body = '', liveRows = 0, focusRow = S.r, railHeader = !inRows;
   if (rows) {
     const live = rows.filter(r => r.kind !== 'brand');
     if (inRows && live[S.r]) hint = live[S.r].hint;
     let n = -1;
     body = rows.map(r => r.kind === 'brand' ? rowHtml(r) : (n++, rowHtml(r, n, inRows && n === S.r, 'sr'))).join('');
-    const before = rows.findIndex(r => r === live[S.r]), top = (rows[0].kind === 'brand' ? 92 : 0) + (before - (rows[0].kind === 'brand' ? 1 : 0)) * ROW_H;
-    if (inRows) { if (top < S.off) S.off = top; else if (top + ROW_H > S.off + ROWS_MAX) S.off = top + ROW_H - ROWS_MAX; } else S.off = 0;
-  } else { const c = customizeHtml(); body = c.html; hint = c.hint; }
+    const brand = rows[0].kind === 'brand' ? 102 : 0;
+    liveRows = live.length;
+    S.off = inRows ? scrollRow(S.off, 12 + brand + S.r * ROW_H, ROW_H, max, 36 + brand + liveRows * ROW_H) : 0;
+  } else {
+    const c = customizeHtml(); body = c.html; hint = c.hint;
+    liveRows = c.count || 0; focusRow = S.cust.i; railHeader = !inRows || S.cust.zone !== 'rows';
+    S.off = railHeader ? 0 : scrollRow(S.off, 88 + focusRow * ROW_H, ROW_H, max, 112 + liveRows * ROW_H);
+  }
   el.innerHTML = `<div class="shead"><div class="sav">${esc(initialOf(profileName()))}</div><div class="stitle">Settings</div><div class="sprof">Profile ${esc(profileName())}</div><div class="sclock">${clockNow()}</div></div>
     <div class="a sgroups">${GROUPS.map(([name, icon], i) => `${i === 6 ? '<i class="sdiv"></i>' : ''}<div class="sg${i === S.g ? ' sel' : ''}${S.zone === 'groups' && i === S.g ? ' focus' : ''}${i >= 6 ? ' quiet' : ''}" data-go="sg:${i}"><span class="sdot">•</span>${ico(icon, 28)}<span>${esc(name)}</span>${i === 7 ? updateDot() : ''}</div>`).join('')}</div>
-    <div class="a sdetail"><div class="sdt">${esc(GROUPS[S.g][0])}</div><div class="srows${rows ? '' : ' cust'}"${rows ? ` style="max-height:${ROWS_MAX}px"` : ''}><div class="sin" style="transform:translateY(${-S.off}px)">${body}</div></div><div class="shint">${esc(hint)}</div></div>`;
-  if (rows) {
+    <div class="a sdetail"><div class="sdt">${esc(GROUPS[S.g][0])}</div><div class="srows" style="max-height:${max}px"><div class="sin" style="transform:translateY(${-S.off}px)">${body}</div></div><div class="shint">${esc(hint)}</div></div>`;
+  if (liveRows) {
     const panel = el.querySelector('.sdetail'), viewport = panel.querySelector('.srows');
-    panelRail(panel, viewport, viewport.firstElementChild.offsetHeight > ROWS_MAX ? rows.filter(r => r.kind !== 'brand').length : 0, S.r, !inRows);
+    panelRail(panel, viewport, viewport.firstElementChild.offsetHeight + 36 > max ? liveRows : 0, focusRow, railHeader);
   }
 }
 function panelRail(panel, viewport, count, row, header) {
@@ -300,18 +408,21 @@ function customizeHtml() {
   const pills = `<div class="ctabs">${CUST_TABS.map((t, i) => `<div class="ctab${i === C.tab ? ' open' : ''}${inC && C.zone === 'tabs' && C.i === i ? ' focus' : ''}" data-go="ct:${i}">${t}</div>`).join('')}</div>`;
   if (C.tab === 0) {
     const rows = generalRows(), hint = inC && C.zone === 'rows' ? rows[C.i].hint : 'How Home looks for this profile.';
-    return { html: pills + rows.map((r, i) => rowHtml(r, i, inC && C.zone === 'rows' && C.i === i, 'cr')).join(''), hint };
+    return { html: pills + rows.map((r, i) => rowHtml(r, i, inC && C.zone === 'rows' && C.i === i, 'cr')).join(''), hint, count: rows.length };
   }
-  const L = CUSTOM[CUST_KEY[C.tab]], COL_H = 500, CROW = 68;
+  const L = CUSTOM[CUST_KEY[C.tab]], COL_H = settingsRowsMax() - 160, CROW = 68;
   C.off = C.off || {};
-  const scroll = (name, n, lead) => { // the focused row always shows; the list scrolls by rows
-    let off = C.off[name] || 0;
-    if (inC && C.zone === name) { const top = (C.i + lead) * CROW; if (top < off) off = top; else if (top + CROW > off + COL_H) off = top + CROW - COL_H; }
-    return (C.off[name] = clamp(off, 0, Math.max(0, (n + lead) * CROW - COL_H)));
-  };
-  const col = (name, list) => `<div class="ccol"><div class="ch">${name === 'on' ? ON : OFF}</div><div class="clist" style="height:${COL_H}px"><div class="cin" style="transform:translateY(${-scroll(name, list.length, name === 'on' && C.tab < 3 ? 1 : 0)}px)">${name === 'on' && C.tab < 3 ?`<div class="crow lock">${ico('lock', 26)}<span>Continue Watching  ·  Always First</span></div>` : ''}${list.map((t, i) => {
+  const col = (name, list) => {
+    const locked = name === 'on' && C.tab < 3;
+    const content = 16 + (list.length + Number(locked)) * CROW, range = Math.max(0, content - COL_H);
+    let off = clamp(C.off[name] || 0, 0, range);
+    if (inC && C.zone === name) off = scrollRow(off, 8 + (C.i + Number(locked)) * CROW, CROW, COL_H, content);
+    C.off[name] = off;
+    const thumb = Math.max(48, (COL_H - 16) * COL_H / content);
+    return `<div class="ccol"><div class="ch">${name === 'on' ? ON : OFF}</div><div class="clist" style="height:${COL_H}px"><div class="cin" style="transform:translateY(${-off}px)">${locked ? `<div class="crow lock">${ico('lock', 26)}<span>Continue Watching  ·  Always First</span></div>` : ''}${list.map((t, i) => {
     const f = inC && C.zone === name && C.i === i, up = name === 'on' && C.picked === i;
-    return `<div class="crow${f ? ' focus' : ''}${up ? ' up' : ''}${C.edit && name === 'on' && !up ? ' wob' : ''}${name === 'off' ? ' off' : ''}" style="--d:${-(i * 83 % 280)}ms" data-go="cc:${name}:${i}"><span>${esc(t)}</span>${name === 'on' ? ico('grip', 28) : ''}</div>`; }).join('')}</div></div></div>`;
+    return `<div class="crow${f ? ' focus' : ''}${up ? ' up' : ''}${C.edit && name === 'on' && !up ? ' wob' : ''}${name === 'off' ? ' off' : ''}" style="--d:${-(i * 83 % 280)}ms" data-go="cc:${name}:${i}"><span>${esc(t)}</span>${name === 'on' ? ico('grip', 28) : ''}</div>`; }).join('')}</div>${range ? `<div class="cbar"><i style="height:${thumb}px;top:${(COL_H - 16 - thumb) * off / range}px"></i></div>` : ''}</div></div>`;
+  };
   return { html: pills + `<div class="ccols">${col('on', L.on)}${col('off', L.off)}</div>`, hint: 'Choose which rows appear on this page and set their order for this profile.' };
 }
 
@@ -320,14 +431,18 @@ function activate(row) {
   if (row.kind === 'choice') { const i = Math.max(0, row.values.findIndex(x => x[0] === settingValue(row.key))); setSetting(row.key, row.values[(i + 1) % row.values.length][0]); }
   else if (row.kind === 'preset') { const i = presetIndex(); Object.entries(PRESETS[(i + 1) % PRESETS.length][1]).forEach(([k, v]) => setSetting(k, v)); }
   else if (row.kind === 'lang') {
-    const items = [row.empty, ...LANGUAGE_NAMES];
-    return choose({ title: row.label, items, checked: Math.max(0, items.indexOf(SV[row.key] || row.empty)), pick: i => { SV[row.key] = i ? items[i] : ''; renderSettings(); } });
+    const codes = ['', ...LANGUAGE_CODES];
+    return choose({ title: row.label, items: [row.empty, ...LANGUAGE_CODES.map(languageName)], checked: Math.max(0, codes.indexOf(languageValue(row))), pick: i => {
+      profileSettings()[row.key] = codes[i]; saveProfiles(); renderSettings();
+    } });
   } else return row.open();
   renderSettings();
 }
 const rightOpens = row => row.kind !== 'action' || row.right; // choice, language and preset rows open on Right too (clickOnRight)
 function settingsKey(k, o = {}) {
   const S = SET;
+  if (S.pfEdit) return profileEditKey(k);
+  if (o.rep && (k === 'OK' || k === 'Right') && S.page === 'main' && !(S.g === 4 && S.zone === 'rows' && ['on', 'off'].includes(S.cust.zone))) return;
   if (S.page === 'profiles') return profilesKey(k, o);
   if (S.page === 'addons') return addonsKey(k);
   if (k === 'OKup') return custOkUp();
@@ -379,7 +494,7 @@ function customizeKey(k, o) {
   else if (k === 'Left') { if (C.zone === 'off') { if (L.on.length) { C.zone = 'on'; C.i = Math.min(C.i, L.on.length - 1); } } else if (!C.edit) SET.zone = 'groups'; }
   else if (k === 'Up' || k === 'Down') {
     const j = C.i + (k === 'Up' ? -1 : 1);
-    if (C.zone === 'on' && C.edit && C.picked === C.i) { if (j >= 0 && j < L.on.length) { [L.on[C.i], L.on[j]] = [L.on[j], L.on[C.i]]; C.picked = j; C.i = j; } } // move the picked-up row
+    if (C.zone === 'on' && C.edit && C.picked === C.i) { if (j >= 0 && j < L.on.length) { [L.on[C.i], L.on[j]] = [L.on[j], L.on[C.i]]; C.picked = j; C.i = j; saveProfiles(); } } // move the picked-up row
     else if (j < 0) { if (!C.edit) { C.zone = 'tabs'; C.i = C.tab; } } // Up from the top: the open pill (not while rows wobble)
     else if (j < list.length) C.i = j;
   } else return;
@@ -397,6 +512,7 @@ function custClick() {
     const t = L.off.splice(C.i, 1)[0]; L.on.push(t); // On: at the bottom of On
     if (!L.off.length) { C.zone = 'on'; C.i = L.on.length - 1; } else C.i = Math.min(C.i, L.off.length - 1);
   }
+  saveProfiles();
   renderSettings();
 }
 
@@ -412,8 +528,8 @@ function updateProfileClock(clock) {
 }
 const pfTitle = p => p.name.charAt(0).toUpperCase() + p.name.slice(1);
 const pfFace = p => `<div class="pfa" style="background-color:${p.color}">${esc(initialOf(p.name))}</div>`;
-function profileArt(p, picker) {
-  return `<div class="pfart${picker ? ' picker' : ''}"><div style="background-image:${profileArtUrl(p)}"></div></div>`;
+function profileArt(p, style = '') {
+  return `<div class="pfart ${style}"><div style="background-image:${profileArtUrl(p)}"></div></div>`;
 }
 function profileArtUrl(p) {
   const art = IMG('w1280', ALL_TITLES.find(f => f.id === p?.last)?.back);
@@ -428,7 +544,7 @@ function updateProfileFocus() {
 function renderProfiles(el) {
   const S = SET, E = S.pfEdit;
   if (E) {
-    const art = profileArt(PROFILES[PROFILE], false);
+    const art = profileArt(PROFILES[PROFILE]);
     if (E.kind === 'pin') {
       el.innerHTML = `${art}<div class="pfpin"><h2>${esc(E.title)}</h2>
         <div class="pfboxes${E.error ? ' shake' : ''}">${E.digits.map((d, i) =>
@@ -442,7 +558,7 @@ function renderProfiles(el) {
       <input class="pfglass${E.r < 0 ? ' focus' : ''}" aria-label="Your Name" placeholder="Your Name" value="${esc(E.name)}">
       <div class="pfkeyboard pfglass">${PF_KEYS.map((row, r) => `<div>${row.map((key, c) =>
         `<button class="${E.r === r && E.c === c ? 'focus' : ''}" data-go="pfkey:${r}:${c}">${E.upper ? key.toUpperCase() : key}</button>`).join('')}</div>`).join('')}</div>
-      <div class="pferror" role="status">${E.error || ''}</div><button class="pfchip${E.r === PF_KEYS.length ? ' focus' : ''}" data-go="pfsave">Save</button>
+      <div class="pferror" role="status">${E.error || ''}</div><button class="settings-pill${E.r === PF_KEYS.length ? ' focus' : ''}" data-go="pfsave">Save</button>
       </div><div class="pfpreview">${pfFace({...E.p, name: E.name})}<b>${esc(E.name)}</b></div></div>`;
     el.querySelector('input').oninput = e => {
       E.name = e.target.value; E.error = '';
@@ -452,9 +568,9 @@ function renderProfiles(el) {
     };
     return;
   }
-  el.innerHTML = `${profileArt(PROFILES[S.pi], true)}<div class="pfwrap">${PF_BRAND}<div class="sclock"></div>
+  el.innerHTML = `${profileArt(PROFILES[S.pi], 'picker')}<div class="pfwrap">${PF_BRAND}<div class="sclock"></div>
     <div class="pfh">Who's Here Tonight?</div><div class="pfrow">${[...PROFILES, null].map((p, i) =>
-    `<div class="pf${i === S.pi && !S.pfManage ? ' focus' : ''}${p ? '' : ' add'}" data-go="pf:${i}">${p ? pfFace(p) : '<div class="pfa pfglass">+</div>'}<div class="pfn">${p ? esc(pfTitle(p)) + (p.pin ? ico('lock', 24) : '') : 'Add'}</div></div>`).join('')}</div>
+    `<div class="pf${i === S.pi && !S.pfManage ? ' focus' : ''}${p ? '' : ' add'}" data-go="pf:${i}">${p ? pfFace(p) : '<div class="pfa pfglass">+</div>'}<div class="pfn">${p ? esc(pfTitle(p)) + (p.pin ? '  🔒' : '') : 'Add'}</div></div>`).join('')}</div>
     <button class="pfchip pfmanage${S.pfManage ? ' focus' : ''}" data-go="pfmanage">Manage Profiles</button>
     <div class="pfk"><kbd>Hold OK</kbd>Rename · PIN · Colour · Remove</div></div>`;
   updateProfileClock(el.querySelector('.sclock'));
@@ -464,9 +580,18 @@ function profilePicker() {
   renderSettings();
 }
 function profileChange() { saveProfiles(); profilePicker(); }
+function openProfileHome(p) {
+  PROFILE = PROFILES.indexOf(p);
+  loadTabs();
+  if (X) closeExplore();
+  const tab = settingValue('startTab');
+  Object.assign(H, { tab: tab === 'library' ? 'mylists' : tab, zone: 'rows', row: 0, cols: {}, showing: {}, feed: null, watchlist: null });
+  closeSettings();
+  H.top = TOP.findIndex(t => t.id === H.tab);
+  updateHome();
+}
 function profilesKey(k, o) {
   const S = SET;
-  if (S.pfEdit) return profileEditKey(k);
   if (k === 'OK' && o.kb && !S.pfManage && PROFILES[S.pi]) {
     if (!o.rep) S.pfDown = S.pi;
     else if (S.pfDown === S.pi) { S.pfDown = null; profileMenu(PROFILES[S.pi]); }
@@ -482,19 +607,14 @@ function profilesKey(k, o) {
   else if (k === 'Down') S.pfManage = true;
   else if (k === 'Up') S.pfManage = false;
   else if (k === 'Back') return withProfilePin(PROFILES[PROFILE], () => {
-    if (S.alone) return closeSettings();
-    S.pfEdit = null; S.page = 'main'; renderSettings();
+    if (S.profileFromSettings) return openProfileHome(PROFILES[PROFILE]);
+    closeSettings();
   });
   else if (k === 'OK' && !o.rep) {
     if (S.pfManage) return choose({ title: 'Manage Profiles', items: PROFILES.map(p => p.name), pick: i => profileMenu(PROFILES[i]) });
     const p = PROFILES[S.pi];
     if (!p) return toast('Adding a profile isn’t in this demo.');
-    return withProfilePin(p, () => {
-      PROFILE = PROFILES.indexOf(p);
-      if (X) closeExplore();
-      H.zone = 'rows'; H.row = 0;
-      closeSettings();
-    });
+    return withProfilePin(p, () => openProfileHome(p));
   } else return;
   updateProfileFocus();
 }
@@ -520,6 +640,7 @@ function profileMenu(p) {
           const active = PROFILES[PROFILE];
           PROFILES.splice(PROFILES.indexOf(p), 1);
           PROFILE = Math.max(0, PROFILES.indexOf(active));
+          loadTabs();
           profileChange();
         } });
     }],
@@ -533,14 +654,14 @@ function withProfilePin(p, action) {
     profilePicker(); action(); return true;
   });
 }
-function askProfilePin(title, check, message = 'Incorrect PIN. Try again.') {
-  SET.pfEdit = { kind: 'pin', title, check, message, digits: [-1, -1, -1, -1], i: 0 };
+function askProfilePin(title, check, message = 'Incorrect PIN. Try again.', back = profilePicker) {
+  SET.pfEdit = { kind: 'pin', title, check, message, back, digits: [-1, -1, -1, -1], i: 0 };
   renderSettings();
 }
 function profileEditKey(k) {
   const E = SET.pfEdit;
   if (k === 'OKup') return;
-  if (k === 'Back') return profilePicker();
+  if (k === 'Back') return (E.back || profilePicker)();
   E.error = '';
   if (E.kind === 'pin') {
     const d = E.digits[E.i], number = /^\d$/.test(k);
@@ -597,7 +718,7 @@ function profileTyping(e) {
 function renderAddons(el) {
   const S = SET, rows = [...ADDONS, null];
   const a = ADDONS[S.ai];
-  el.innerHTML = `<div class="a adpanel"><div class="adt">My Add-ons</div><div class="adg">The first add-on that has something answers first. <span>Changes apply to Stremio on all your devices.</span></div>
+  el.innerHTML = `${profileArt(PROFILES[PROFILE], 'addons')}<div class="a adpanel"><div class="adt">My Add-ons</div><div class="adg">The first add-on that has something answers first. <span>Changes apply to Stremio on all your devices.</span></div>
     <div class="adrows">${rows.map((x, i) => `<div class="adrow${i === S.ai ? ' focus' : ''}${x ? '' : ' add'}" data-go="ad:${i}"><span class="adn">${x ? i + 1 : '+'}</span><div class="adw"><b>${esc(x ? x.name : 'Add by URL')}</b><span>${esc(x ? x.role : 'Install from a Manifest Address')}</span></div>${x ? `<span class="adtag">${esc(x.host)}</span>` : ''}${x && i === S.ai ? '<span class="adk"><kbd>OK</kbd>Move</span>' : ''}</div>`).join('')}
     </div><div class="adf"><kbd>OK</kbd>Move or Remove</div></div>
     <div class="sclock ad">${clockNow()}</div>
@@ -613,7 +734,7 @@ function addonsKey(k) {
   const S = SET, n = ADDONS.length + 1;
   if (k === 'Up') S.ai = Math.max(0, S.ai - 1);
   else if (k === 'Down') S.ai = Math.min(n - 1, S.ai + 1);
-  else if (k === 'Back') { S.page = 'main'; }
+  else if (k === 'Back') { S.page = 'main'; renderSettings(); return animateSettings(true); }
   else if (k === 'OK') {
     if (S.ai === ADDONS.length) return toast('Adding by URL isn’t in this demo.');
     const i = S.ai, a = ADDONS[i], opts = [...(i > 0 ? ['Move Up'] : []), ...(i < ADDONS.length - 1 ? ['Move Down'] : []), ...(a.locked ? [] : ['Remove'])];
@@ -631,10 +752,10 @@ function addonsKey(k) {
 
 function settingsClick(g, a, b) {
   const S = SET;
+  if (g === 'pfd' && S.pfEdit) { S.pfEdit.i = +a; return renderSettings(); }
   if (S.page === 'profiles') {
     if (g === 'pf') { S.pi = +a; S.pfManage = false; press('OK'); }
     if (g === 'pfmanage') { S.pfManage = true; renderSettings(); press('OK'); }
-    if (g === 'pfd') { S.pfEdit.i = +a; renderSettings(); }
     if (g === 'pfkey') { Object.assign(S.pfEdit, { r: +a, c: +b }); profileEditKey('OK'); }
     if (g === 'pfsave') profileEditKey('Save');
     return;
