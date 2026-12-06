@@ -13,6 +13,7 @@ import android.widget.AdapterView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ScrollView
 
 internal fun railProgress(row: Int, total: Int) = if (total < 2) 0f else row.toFloat() / (total - 1)
 internal fun railCapacity(height: Int, homeHeight: Int) =
@@ -220,7 +221,11 @@ internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: Linea
         }
         rail.visibility = View.VISIBLE
         if (total > 0) total = maxOf(total, plannedRows())
-        if (!viewport.canScrollVertically(1) && !viewport.canScrollVertically(-1)) total = 0
+        val overflows = if (viewport is ScrollView) {
+            val room = viewport.height - viewport.paddingTop - viewport.paddingBottom
+            (viewport.getChildAt(0)?.height ?: 0) > room
+        } else viewport.canScrollVertically(1) || viewport.canScrollVertically(-1)
+        if (!overflows) total = 0
         rail.showRow(total, index, header, move)
     }
     val layout = ViewTreeObserver.OnGlobalLayoutListener { update(false) }

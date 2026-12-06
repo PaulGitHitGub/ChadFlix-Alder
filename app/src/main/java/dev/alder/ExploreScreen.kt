@@ -657,7 +657,8 @@ abstract class ExploreScreen : Screen() {
                 if (next == 1) results.removeAllViews()
                 val names = genreNames.ifEmpty { if (Locale.getDefault().language == "en") HomeStyle.genres(q.movie).toMap() else emptyMap() }
                 result.fold({ page ->
-                    plannedGridLines = if (page.count > 0 && !page.last) 1 + (page.count - 1) / cols else 0
+                    val reachable = minOf(page.count, 500 * 20) // TMDb's last accessible page is 500.
+                    plannedGridLines = if (reachable > 0 && !page.last) 1 + (reachable - 1) / cols else 0
                     failure?.let(results::removeView)
                     failure = null
                     if (next == 1 && page.metas == null) ExploreCatalogue.warmPeople(q.movie) // the Directors & Cast pop-up's list, built ahead
