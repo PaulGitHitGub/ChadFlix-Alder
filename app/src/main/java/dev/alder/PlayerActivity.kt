@@ -422,6 +422,8 @@ class PlayerActivity : Screen() {
     // episode to the next, and to another source).
     private lateinit var stillPanel: FrameLayout
     private var exitPanel: FrameLayout? = null
+    private val playBeforeExit: Boolean? get() = exitPanel?.tag as? Boolean
+    private var exitKeyDown = KeyEvent.KEYCODE_UNKNOWN
     private var quiet = 0
     // The pill's other use: a source that keeps stalling (three times in a minute) is offered a lower quality once.
     private var offeringLower = false
@@ -620,7 +622,10 @@ class PlayerActivity : Screen() {
                 watched = true
                 retries = 0
                 hideLoading()
-                if (!player.playWhenReady) { pausedShade.visibility = View.VISIBLE; if (!panelUp() && upNextPanel.visibility != View.VISIBLE) showControls(playPause) } // paused before the picture, or a paused reload
+                if (!player.playWhenReady && exitPanel?.isEnabled != true) {
+                    pausedShade.visibility = View.VISIBLE
+                    if (!panelUp() && upNextPanel.visibility != View.VISIBLE) showControls(playPause)
+                }
                 dismissBackdrop()
                 main.removeCallbacks(startTimeout)
                 player.videoFormat?.frameRate?.let(::matchFrameRate)
@@ -820,7 +825,7 @@ class PlayerActivity : Screen() {
                     if (prepared) {
                         selectAddonSub = true
                         val pos = position()
-                        val play = if (paused || stopped) checkpoint.resumeOnReturn else player.playWhenReady
+                        val play = playBeforeExit ?: if (paused || stopped) checkpoint.resumeOnReturn else player.playWhenReady
                         if (paused || stopped) pendingForegroundAction = { load(pos, play = play) }
                         else load(pos, play = play)
                     } else if (beginStarted) {
@@ -977,7 +982,7 @@ class PlayerActivity : Screen() {
     private fun showLoading(message: String) {
         // Before the picture there are no buttons or scrub bar: the title, its glint and the status line carry it.
         // An open menu (a subtitle or source picked in it reloads) keeps the controls, with the bar's own wait, as before.
-        if (!started && panelUp()) {
+        if (!started && (menuOpen || infoOpen)) {
             bar.isIndeterminate = true
             return
         }
@@ -1009,7 +1014,7 @@ class PlayerActivity : Screen() {
     }
 
     /** Plays the current source from [position], with its own request headers (debrid proxies need them). */
-    private fun load(position: Long, message: String? = null, play: Boolean = true) {
+    private fun load(position: Long, message: String? = null, play: Boolean = playBeforeExit ?: true) {
         if (sources.isEmpty() || isFinishing || isDestroyed) return
         if (paused || stopped) {
             pendingForegroundAction = { load(position, message, play) }
@@ -1633,7 +1638,7 @@ class PlayerActivity : Screen() {
     }
 
     private fun showExitConfirm() {
-        val panel = FrameLayout(this).apply { alpha = 0f; isClickable = true }
+        val panel = FrameLayout(this).apply { alpha = 0f; isClickable = true; tag = player.playWhenReady }
         exitPanel = panel // pause must not open the ordinary playback controls
         player.pause()
         pausedShade.visibility = View.GONE
@@ -1658,11 +1663,12 @@ class PlayerActivity : Screen() {
         val yes = choice(R.string.player_yes)
         val no = choice(R.string.report_no)
         val row = LinearLayout(this).apply {
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
             addView(yes, wrap())
             addView(no, wrap().apply { leftMargin = dp(10) })
         }
-        val hint = getString(R.string.player_exit_hint).split("%1\$s", limit = 2)
+        val hint = getString(R.string.player_exit_hint).split("%1\$s", limit = 2).let {
+            if (TextUtils.getLayoutDirectionFromLocale(Locale.getDefault()) == View.LAYOUT_DIRECTION_RTL) it.reversed() else it
+        }
         val content = column(Gravity.CENTER, text(R.string.player_exit_confirm, 28f, bold = true),
             row.marginTop(18), keyHint(getString(R.string.key_back), hint.last().trim(), hint.first().trim()).marginTop(12))
         panel.addView(content, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
@@ -1684,7 +1690,7 @@ class PlayerActivity : Screen() {
             }
             if (animationsOn()) panel.enter(150).alpha(1f).start() else panel.alpha = 1f
         }
-        if (Build.VERSION.SDK_INT < 24 || surface == null || surface.width < 8 || surface.height < 8) return reveal(null)
+        if (Build.VERSION.SDK_INT < 24 || surface == null || surface.width < 8 || surface.height < 8 || videoIsHdr()) return reveal(null)
         val fallback = Runnable { reveal(null) }
         main.postDelayed(fallback, 250)
         copyExitFrame(surface, surface.width / 8, surface.height / 8, main) { bitmap ->
@@ -1711,7 +1717,7 @@ class PlayerActivity : Screen() {
             ExitAction.RESUME -> {
                 val panel = exitPanel ?: return
                 panel.isEnabled = false
-                player.play()
+                if (playBeforeExit == true) player.play() else if (started) pausedShade.visibility = View.VISIBLE
                 if (animationsOn() && panel.alpha > 0f) panel.exit(120).alpha(0f).withEndAction(::removeExitPanel).start()
                 else removeExitPanel()
             }
@@ -1719,6 +1725,8 @@ class PlayerActivity : Screen() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val firstDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        if (firstDown) exitKeyDown = KeyEvent.KEYCODE_UNKNOWN
         // Someone is awake: the count of episodes with no key pressed starts again (also for another source of this one).
         if (event.action == KeyEvent.ACTION_DOWN && quiet != 0) { quiet = 0; intent.removeExtra("quiet") }
         if (stillPanel.visibility == View.VISIBLE) {
@@ -1750,7 +1758,11 @@ class PlayerActivity : Screen() {
         if (panel != null || (started && !shown && wakeKey != event.keyCode)) {
             val action = exitKeyAction(event.keyCode, panel != null, panel?.findFocus()?.tag as? Int)
             if (action != null) {
-                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled && panel?.isEnabled != false && !isFinishing) actOnExit(action)
+                if (firstDown) exitKeyDown = event.keyCode
+                if (event.action == KeyEvent.ACTION_UP && exitKeyDown == event.keyCode) {
+                    exitKeyDown = KeyEvent.KEYCODE_UNKNOWN
+                    if (!event.isCanceled && panel?.isEnabled != false && !isFinishing) actOnExit(action)
+                }
                 return true
             }
             if (panel != null) {
@@ -2599,9 +2611,12 @@ class PlayerActivity : Screen() {
     /** The shadow every other text over the picture has (onArt), on the dark menu rows; the focused row is dark ink on white and has none. */
     private fun TextView.menuShadow(on: Boolean) { if (on) onArt() else setShadowLayer(0f, 0f, 0f, 0) }
 
+    private fun videoIsHdr(format: Format? = player.videoFormat) =
+        isHdrVideo(format?.colorInfo?.colorTransfer, currentSource?.stream?.playbackHdrHint == true, format?.sampleMimeType)
+
     private fun refreshHighlightReduction(format: Format? = player.videoFormat) {
         val reduce = started && reduceHighlights(Settings.highlightReduction(this), Device.of(this).hdr,
-            isHdrVideo(format?.colorInfo?.colorTransfer, currentSource?.stream?.playbackHdrHint == true, format?.sampleMimeType))
+            videoIsHdr(format))
         val tint = if (reduce) {
             val grey = (255 * Settings.highlightLevel(this) + 50) / 100
             Color.rgb(grey, grey, grey)
