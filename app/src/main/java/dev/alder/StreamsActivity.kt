@@ -397,7 +397,7 @@ class StreamsActivity : Screen() {
 
     private fun streamRow(s: Stream, best: Boolean): View {
         val row = column(Gravity.CENTER_VERTICAL)
-        val quality = when (s.height) { 2160 -> "4K"; 0 -> getString(R.string.streams_auto); else -> "${s.height}p" }
+        val quality = heightLabel(s.height) ?: getString(R.string.streams_auto)
         val release = if (asAddonWrites) null else s.releaseType?.let {
             text(it, BODY, color = TEXT_2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         }
@@ -442,15 +442,9 @@ class StreamsActivity : Screen() {
         row.addView(line, LinearLayout.LayoutParams(-1, -2))
 
         val video = if (asAddonWrites) null else s.videoFormat?.let { card(it, TEXT) }
-        val sound = if (asAddonWrites) null else s.soundFormat?.let {
-            val words = when (it) {
-                "2.0" -> getString(R.string.audio_stereo)
-                else -> if (it.startsWith("DD")) it.replaceFirst("DD", "Dolby Digital") else it
-            }
-            card(words, TEXT_2)
-        }
+        val sound = if (asAddonWrites) null else s.soundFormat?.let { card(soundWords(it, getString(R.string.audio_stereo)), TEXT_2) }
         fun styleCards(focused: Boolean) {
-            (video?.background as? GradientDrawable)?.setColor(if (focused) 0x42F3EEE6 else 0x24F3EEE6)
+            (video?.background as? GradientDrawable)?.setColor(if (focused) 0x42F3EEE6 else FormatCard.VIDEO_FILL)
             (sound?.background as? GradientDrawable)?.setStroke(dp(1), if (focused) 0x4DFFF0DC else GLASS_EDGE)
             sound?.setTextColor(if (focused) TEXT else TEXT_2)
         }
@@ -460,7 +454,7 @@ class StreamsActivity : Screen() {
             val language = spoken?.let { card(it, TUNGSTEN).apply {
                 (background as GradientDrawable).setStroke(dp(1), CHOSEN_EDGE)
             } }
-            listOfNotNull(video, sound, language).forEach { cards.addView(it, wrap().apply { marginEnd = dp(5) }) }
+            listOfNotNull(video, sound, language).forEach { cards.addView(it, wrap().apply { marginEnd = dp(FormatCard.GAP) }) }
             row.addView(cards, LinearLayout.LayoutParams(-1, -2).apply { marginStart = qualityWidth; topMargin = dp(2) })
             styleCards(false)
         }
@@ -501,12 +495,12 @@ class StreamsActivity : Screen() {
             .onArt().apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
     }
 
-    private fun card(words: String, color: Int) = text(words, 11f, bold = true, color = color).apply {
+    private fun card(words: String, color: Int) = text(words, FormatCard.SP, bold = true, color = color).apply {
         includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        background = rounded(Color.TRANSPARENT, 4)
-        setPadding(dp(6), dp(1), dp(6), dp(1))
+        background = rounded(Color.TRANSPARENT, FormatCard.RADIUS)
+        setPadding(dp(FormatCard.PAD_X), dp(FormatCard.PAD_Y), dp(FormatCard.PAD_X), dp(FormatCard.PAD_Y))
     }
 
     private fun bestTag() = card(getString(R.string.streams_best_match).uppercase(), BASE).apply {
@@ -569,6 +563,23 @@ internal fun sourcesBySize(streams: List<Stream>) = streams.sortedByDescending {
 
 internal fun languageName(code: String) =
     Locale(code).getDisplayLanguage(Locale.getDefault()).ifBlank { code }.replaceFirstChar { it.titlecase(Locale.getDefault()) }
+
+/** The format cards under a source (video filled, sound edged; semi-bold), which the loading page draws too. */
+internal object FormatCard {
+    const val SP = 11f
+    const val PAD_X = 6 // dp
+    const val PAD_Y = 1
+    const val RADIUS = 4
+    const val GAP = 5
+    const val VIDEO_FILL = 0x24F3EEE6
+}
+
+/** The resolution as the Sources page writes it; null when the names don't say. */
+internal fun heightLabel(height: Int) = when (height) { 2160 -> "4K"; 0 -> null; else -> "${height}p" }
+
+/** [Stream.soundFormat] in words: "DD+ 5.1" is "Dolby Digital+ 5.1", a bare "2.0" is [stereo]. */
+internal fun soundWords(sound: String, stereo: String) =
+    if (sound == "2.0") stereo else if (sound.startsWith("DD")) sound.replaceFirst("DD", "Dolby Digital") else sound
 
 internal fun sourceSize(size: Long): String = when {
     size <= 0 -> "—"

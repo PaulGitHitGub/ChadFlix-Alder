@@ -210,7 +210,6 @@
     <string name="timing_earlier">%1$+.2f s  earlier</string>
     <string name="timing_later">%1$+.2f s  later</string>
     <string name="player_loading">Loading</string>
-    <string name="player_starting">Starting · %1$s</string>
     <string name="player_starting_stream">Starting Stream…</string>
     <string name="player_source_failed_next">That source failed. Trying the next one.</string>
     <string name="player_source_failed_choose">That Source Failed · Choose Another Source</string>

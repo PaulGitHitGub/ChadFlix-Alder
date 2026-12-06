@@ -445,13 +445,6 @@ class Stream(
      */
     val isVideo get() = size == 0L || size >= 5L * 1024 * 1024
 
-    /**
-     * The addon's name for it on one line: "Torrentio (2160p)" becomes "Torrentio  ·  2160p". A debrid tag ("[RD+]")
-     * becomes the service's name at the end, as the player shows it: "Torrentio  ·  2160p  ·  Real-Debrid".
-     */
-    val label get() = title.lines().joinToString(" ") { it.trim() }.replace(debridTag, "").trim()
-        .replace(Regex("\\s*\\((.+?)\\)\\s*$"), "  ·  $1") + (debrid?.let { "  ·  ${it.name}" } ?: "")
-
     /** The debrid service it comes through, null for a direct link. */
     val debrid: Debrid? = if (torrent == null) debridOf(title, url) else null
     val slowStart get() = torrent != null || debrid?.cached == false

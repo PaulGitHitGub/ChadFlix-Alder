@@ -206,7 +206,6 @@
     <string name="timing_earlier">قبل الموعد بـ %1$+.2f ث</string>
     <string name="timing_later">بعد الموعد بـ %1$+.2f ث</string>
     <string name="player_loading">جارٍ التحميل</string>
-    <string name="player_starting">جارٍ البدء · %1$s</string>
     <string name="player_starting_stream">جارٍ بدء البث…</string>
     <string name="player_source_failed_next">تعذّر تشغيل هذا المصدر · جارٍ تجربة المصدر التالي</string>
     <string name="player_source_failed_choose">تعذّر تشغيل هذا المصدر · اختر مصدرًا آخر</string>

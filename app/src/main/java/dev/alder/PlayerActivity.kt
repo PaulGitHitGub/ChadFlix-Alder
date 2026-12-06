@@ -388,7 +388,7 @@ class PlayerActivity : Screen() {
     private var asHls = false // tried as HLS: live and IPTV links often hide the playlist behind a plain URL
     private var started = false // a picture has shown
     private var pictureIsHdr = false // keep the last picture's dim until the replacement renders its first frame
-    private var startMessage: String? = null
+    private var startMessage = "" // "": the source's facts instead (LoadingType)
     private var watched = false // any source showed a picture this time: only then is progress saved
     private val checkpoint = PlaybackCheckpoint()
     private val handedOff get() = checkpoint.handedOff // this source went to another video app (Settings › Video player)
@@ -475,8 +475,7 @@ class PlayerActivity : Screen() {
     private val loadingTask = object : Runnable {
         override fun run() {
             if (loading.visibility != View.VISIBLE || player.playbackState != Player.STATE_BUFFERING) return
-            showLoading(if (started) getString(R.string.player_loading) else startMessage
-                ?: getString(R.string.player_starting, currentSource?.stream?.label.orEmpty()))
+            showLoading(if (started) getString(R.string.player_loading) else startMessage)
         }
     }
     private val startTimeout = Runnable {
@@ -699,8 +698,7 @@ class PlayerActivity : Screen() {
                 if (state == Player.STATE_BUFFERING) bufferNeed = if (started && player.playWhenReady && lastState == Player.STATE_READY &&
                     System.currentTimeMillis() - maxOf(seekedAt, tracksAt) > 2_000) REBUFFER_MS else START_BUFFER_MS
                 lastState = state
-                if (state == Player.STATE_BUFFERING) showLoading(if (started) getString(R.string.player_loading) else startMessage
-                    ?: getString(R.string.player_starting, currentSource?.stream?.label.orEmpty()))
+                if (state == Player.STATE_BUFFERING) showLoading(if (started) getString(R.string.player_loading) else startMessage)
                 if (state == Player.STATE_READY) {
                     if (started) {
                         retries = 0 // the source recovered: the next network drop gets its own two retries
@@ -985,7 +983,7 @@ class PlayerActivity : Screen() {
     // ChadFlix: the wait is carried by the title (LoadingType), not a ring or the controls.
     private fun buildLoading() = FrameLayout(this).apply {
         visibility = View.GONE
-        loadingType = LoadingType(context, heavyFace, mediumFace) { bufferReady() }
+        loadingType = LoadingType(context, heavyFace, mediumFace, semiBoldFace) { bufferReady() }
         addView(loadingType, FrameLayout.LayoutParams(-1, -1))
     }
 
@@ -1008,7 +1006,7 @@ class PlayerActivity : Screen() {
         }
         if (!started && shown) hideControls(force = true)
         loading.visibility = View.VISIBLE // first: the wait's animation starts only while it shows
-        loadingType.show(started, pauseTitle.text, message, if (started) clock(player.currentPosition) else "")
+        loadingType.show(started, pauseTitle.text, message, if (started) clock(player.currentPosition) else "", currentSource?.stream?.takeUnless { isTrailer })
         main.removeCallbacks(loadingTask)
         if (player.playbackState == Player.STATE_BUFFERING) main.postDelayed(loadingTask, 500)
     }
@@ -1093,8 +1091,8 @@ class PlayerActivity : Screen() {
             }
         }
         toldUnseekable = false
-        startMessage = message ?: getString(R.string.player_starting, s.label)
-        showLoading(startMessage!!)
+        startMessage = message.orEmpty()
+        showLoading(startMessage)
         subDelay = 0L
         textRenderer?.offsetUs = 0L
         mkvChapters = emptyList()
@@ -1143,7 +1141,7 @@ class PlayerActivity : Screen() {
     private fun openSource(attempt: PlaybackSource, position: Long, message: String?, play: Boolean) {
         val s = attempt.stream
         main.removeCallbacks(startTimeout)
-        showLoading(message ?: getString(R.string.player_starting, s.label))
+        showLoading(message.orEmpty())
         if (opening === attempt) return
         opening = attempt
         val episode = if (isTrailer || type == "movie" || isLiveType(type)) null else {
