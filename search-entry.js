@@ -125,7 +125,7 @@ function typeEntry(event) {
   editEntry(event.key.length === 1 ? event.key : 'Delete');
   return true;
 }
-function entryKey(k) {
+function entryKey(k, o = {}) {
   const e = X.entry;
   if (k === 'Back') {
     if (e.voice) { e.text = e.voice.before; endVoice(e); }
@@ -133,7 +133,7 @@ function entryKey(k) {
     else { stopEntry(); return renderExplore(false); }
   } else if (e.focus === 'posters') {
     if (k === 'Left' && e.poster % 6 === 0) e.focus = 'keys';
-    else if (k === 'OK') return entryClick('entryposter', e.poster);
+    else if (k === 'OK') return holdOK(o, () => entryClick('entryposter', e.poster), () => explorePosterMenu(X.items[e.poster]));
     else if (k === 'Up' && e.poster < 6) e.focus = 'voice';
     else e.poster = clamp(e.poster + ({Right:1, Left:-1, Up:-6, Down:6}[k] || 0), 0, X.items.length - 1);
   } else if (e.focus === 'voice') {

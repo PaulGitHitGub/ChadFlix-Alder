@@ -41,6 +41,12 @@
 .chrow.set { color: var(--tungsten); }
 .chrow svg { width: 28px; height: 28px; color: var(--tungsten); }
 .chrow.focus { background: var(--rowf); }
+.chtext { left: 560px; top: 50%; width: 800px; transform: translateY(-50%); padding: 40px; font-size: 28px; font-weight: 700; color: var(--text); }
+.chfield { display: block; width: 100%; height: 76px; margin: 28px 0 32px; padding: 0 24px; border: 2px solid var(--edge); border-radius: 16px; background: var(--glass); color: inherit; font: inherit; font-weight: 500; }
+.chtext div { display: flex; justify-content: flex-end; gap: 20px; }
+.chtext button { padding: 12px 28px; border: 2px solid var(--edge); border-radius: 999px; background: var(--glass); color: inherit; font: inherit; }
+.chtext button[type=submit] { background: var(--text); color: var(--base); }
+.chtext :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .chrow span { white-space: pre; }
 .chrow em { font-style: normal; color: var(--text2); } .chrow em.set { color: var(--tungsten); }
 .chrow.dim { color: var(--text2); } .chrow.dim.focus { color: #fff; }

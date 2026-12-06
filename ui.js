@@ -43,6 +43,20 @@ function choose(o) {
   renderChoose();
 }
 function closeChoose() { CH = null; renderChoose(); }
+function chooseText(title, initial, done) {
+  CH = { text: true };
+  $('#menu').innerHTML = `<div class="chdim deep" data-go="chd"></div>
+    <form class="a choose chtext" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <label for="watchlist-name">${esc(title)}</label>
+      <input class="chfield" id="watchlist-name" type="text" autocomplete="off">
+      <div><button type="button">Cancel</button><button type="submit">OK</button></div>
+    </form>`;
+  const form = $('.chtext'), [field, cancel] = form.elements;
+  cancel.onclick = closeChoose;
+  form.onsubmit = e => { e.preventDefault(); const name = field.value.trim(); closeChoose(); done(name); };
+  field.value = initial;
+  field.focus();
+}
 const CH_ROW = 64;
 function renderChoose() {
   const m = $('#menu');
@@ -62,6 +76,16 @@ function renderChoose() {
 function chooseKey(k, ko = {}) {
   const o = CH;
   if (k === 'OK' && ko.rep) return; // the OK held to open a menu doesn't pick in it
+  if (o.text) {
+    const form = $('.chtext'), [field, cancel, ok] = form.elements, at = document.activeElement;
+    if (k === 'Back') closeChoose();
+    else if (k === 'OK') { if (at === cancel) closeChoose(); else form.requestSubmit(); }
+    else if (k === 'Up') field.focus();
+    else if (k === 'Down' && at === field) ok.focus();
+    else if (k === 'Left' && at === ok) cancel.focus();
+    else if (k === 'Right' && at === cancel) ok.focus();
+    return;
+  }
   if (k === 'Up') o.i = Math.max(0, o.i - 1);
   else if (k === 'Down') o.i = Math.min(o.items.length - 1, o.i + 1);
   else if (k === 'Left' && o.left) { closeChoose(); o.left(); return; }
