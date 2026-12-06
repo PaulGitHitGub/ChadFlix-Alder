@@ -16,6 +16,7 @@ const bez = (x1, y1, x2, y2) => t => { // cubic-bezier, y may overshoot (PathInt
 const EZ = { lin: t => t, fos: bez(.4, 0, .2, 1), out: bez(0, 0, .2, 1), o4: bez(.22, .9, .3, 1.16), o2: bez(.2, .9, .3, 1.1), o1: bez(.2, .9, .3, 1.05), pop: bez(.3, 1, .3, 1.35) };
 const PV = { pillL: 0, pillR: 0, squash: 1, blackL: 0, blackR: 0, blackA: 0, blackS: 1, blackSy: 1, glyphA: 0, glyphS: 1,
   kIconA: 1, kIconS: 1, kWordsA: 1, kWordsX: 0, vIconA: 1, vIconS: 1, vWordsA: 1, vWordsX: 0 };
+let searchSwitch = 0;
 let PA = {}, pillRaf = 0, pillLit = true, pillOn = null; // pillOn: the bar item under the pill (a capsule item or a name)
 const G = {}; // places, measured once per build: slot, capsule, Keyboard, Voice, names
 // anim(prop, [to, delay, duration, ease, from?], ...): each call replaces that float's moves
@@ -52,26 +53,26 @@ function searchBarHtml() {
     <div id="xpw"></div><div id="xpk"></div><div id="xglyph">${SEARCH_ICON}</div>${cap('ink')}${cap('lit')}
     <div class="xhit" data-go="xb:1"></div><div class="xhit" data-go="xb:2"></div>
     ${TOP.slice(2, -1).map(({ label }, i) => `<div class="tb tab xn" data-go="xb:${i + 3}">${label}</div>`).join('')}
-    <div class="tb ico xgear" data-go="xb:${BAR.length - 1}" style="left:1751px">${GEAR_ICON}${updateDot()}</div></div>`;
+    <div class="tb ico xgear" data-go="xb:${BAR.length - 1}">${GEAR_ICON}${updateDot()}</div></div>`;
 }
 /* Places, as Home's bar: the magnifier's room and the names centred as one group; the capsule's right edge on the magnifier's */
 function measureBar() {
   const bar = $('#xbar'), names = [...bar.querySelectorAll('.xn')];
-  let w = 58 + names.reduce((s, el) => s + el.offsetWidth, 0) + 24 * names.length, x = 960 - w / 2 + 20;
-  G.slot = { l: x, r: x + 58 }; x += 58 + 24;
-  G.names = names.map(el => { el.style.left = x + 'px'; const r = { l: x, r: x + el.offsetWidth }; x += el.offsetWidth + 24; return r; });
+  let w = 88 + names.reduce((s, el) => s + el.offsetWidth, 0) + 20 * names.length, x = 960 - w / 2;
+  G.slot = { l: x, r: x + 88 }; x += 88 + 20;
+  G.names = names.map(el => { el.style.left = x + 'px'; const r = { l: x, r: x + el.offsetWidth }; x += el.offsetWidth + 20; return r; });
   const words = [...bar.querySelectorAll('.xcap.ink .cw')].map(el => el.offsetWidth);
-  const kW = 26 + 16 + words[0] + 34, vW = 26 + 16 + words[1] + 34, capW = 5 + kW + 4 + vW + 5;
+  const kW = 26 + 16 + words[0] + 48, vW = 26 + 16 + words[1] + 48, capW = 4 + kW + vW + 4;
   const left = Math.max(G.slot.r - capW, 156 + 16);
   G.cap = { r: left + capW, l: left };
-  G.k = { l: G.cap.l + 5, r: G.cap.l + 5 + kW }; G.v = { l: G.k.r + 4, r: G.cap.r - 5 };
+  G.k = { l: G.cap.l + 4, r: G.cap.l + 4 + kW }; G.v = { l: G.k.r, r: G.cap.r - 4 };
   bar.querySelectorAll('.xcap').forEach(c => {
     const [k, v] = c.querySelectorAll('.ci');
     k.style.left = G.k.l + 'px'; k.style.width = kW + 'px'; v.style.left = G.v.l + 'px'; v.style.width = vW + 'px';
   });
   const [hk, hv] = bar.querySelectorAll('.xhit'); // click targets over Keyboard and Voice
   hk.style.left = G.k.l + 'px'; hk.style.width = kW + 'px'; hv.style.left = G.v.l + 'px'; hv.style.width = vW + 'px';
-  $('#xglyph').style.left = (G.slot.l + 29) + 'px';
+  $('#xglyph').style.left = (G.slot.l + 44) + 'px';
 }
 const rectOf = id => id === 'keyboard' ? G.k : id === 'voice' ? G.v : G.names[BAR.indexOf(id) - 3];
 const inCap = id => id === 'keyboard' || id === 'voice';
@@ -123,7 +124,7 @@ function moveBlack(id) {
 }
 function pillFocus(to) {
   const from = pillOn;
-  if (to === 'avatar' || to === 'settings') { pillLit = false; anim('blackA', [0, 0, 80, EZ.lin]); return startPill(); } // the pill dims while the avatar or gear has the remote
+  if (to === 'avatar' || to === 'settings') { pillLit = false; anim('blackA', [0, 0, 80, EZ.lin]); return startPill(); } // hide the capsule while the avatar or gear has focus
   pillLit = true;
   if (inCap(to)) {
     if (from && isName(from)) openCapsule(to);
@@ -135,13 +136,13 @@ function pillFocus(to) {
 }
 function drawPill() {
   const bar = $('#xbar'); if (!bar) return;
-  const inset = (1 - PV.squash) * 29;
+  const inset = (1 - PV.squash) * 30;
   const pw = $('#xpw');
-  pw.style.cssText = `left:${PV.pillL}px;width:${Math.max(0, PV.pillR - PV.pillL)}px;top:${35 + inset}px;height:${58 - 2 * inset}px`;
-  pw.classList.toggle('dim', !pillLit);
-  const bw = Math.max(0, (PV.blackR - PV.blackL) * PV.blackS), bh = 48 * PV.blackS * PV.blackSy, bl = (PV.blackL + PV.blackR) / 2 - bw / 2, a = pillLit ? PV.blackA : 0;
-  $('#xpk').style.cssText = `left:${bl}px;width:${bw}px;top:${64 - bh / 2}px;height:${bh}px;opacity:${a}`;
-  const g = $('#xglyph'), cx = G.slot.l + 29;
+  pw.style.cssText = `left:${PV.pillL}px;width:${Math.max(0, PV.pillR - PV.pillL)}px;top:${68 + inset}px;height:${60 - 2 * inset}px`;
+  bar.classList.toggle('pill-away', !pillLit);
+  const bw = Math.max(0, (PV.blackR - PV.blackL) * PV.blackS), bh = 52 * PV.blackS * PV.blackSy, bl = (PV.blackL + PV.blackR) / 2 - bw / 2, a = pillLit ? PV.blackA : 0;
+  $('#xpk').style.cssText = `left:${bl}px;width:${bw}px;top:${98 - bh / 2}px;height:${bh}px;opacity:${a}`;
+  const g = $('#xglyph'), cx = G.slot.l + 44;
   g.style.opacity = PV.glyphA; g.style.transform = `translate(-50%,-50%) scale(${PV.glyphS})`;
   g.classList.toggle('on', pillLit && PV.pillL < cx && PV.pillR > cx);
   bar.querySelectorAll('.xcap').forEach(c => {
@@ -149,11 +150,10 @@ function drawPill() {
     k.firstChild.style.cssText = `opacity:${PV.kIconA};transform:scale(${PV.kIconS})`; k.lastChild.style.cssText = `opacity:${PV.kWordsA};transform:translateX(${PV.kWordsX}px)`;
     v.firstChild.style.cssText = `opacity:${PV.vIconA};transform:scale(${PV.vIconS})`; v.lastChild.style.cssText = `opacity:${PV.vWordsA};transform:translateX(${PV.vWordsX}px)`;
   });
-  bar.querySelector('.xcap.ink').classList.toggle('dim', !pillLit);
   // The words turn white exactly under the black pill: a second white pass clipped to it
   const lit = bar.querySelector('.xcap.lit');
   lit.style.opacity = a;
-  lit.style.clipPath = `inset(${64 - bh / 2}px ${1920 - bl - bw}px ${130 - 64 - bh / 2}px ${bl}px round ${bh / 2}px)`;
+  lit.style.clipPath = `inset(${98 - bh / 2}px ${1920 - bl - bw}px ${152 - 98 - bh / 2}px ${bl}px round ${bh / 2}px)`;
   bar.querySelectorAll('.xn').forEach((el, i) => { const r = G.names[i], c = (r.l + r.r) / 2; el.classList.toggle('on', pillLit && PV.pillL < c && PV.pillR > c); });
   bar.querySelector('.avatar').classList.toggle('focus', X && X.focus === 'bar' && BAR[X.bi] === 'avatar');
   bar.querySelector('.xgear').classList.toggle('focus', X && X.focus === 'bar' && BAR[X.bi] === 'settings');
@@ -163,15 +163,27 @@ function styleSearchBar(full) {
   const inBar = X.focus === 'bar' && !X.panel;
   $('#explore').classList.toggle('inbar', inBar);
   if (full) { measureBar(); pillOn = BAR[X.bi]; pillLit = !['avatar', 'settings'].includes(pillOn); restOn(inCap(pillOn) || isName(pillOn) ? pillOn : 'voice'); return; }
-  if (inBar && BAR[X.bi] !== pillOn && !(['avatar', 'settings'].includes(BAR[X.bi]) && !pillLit)) pillFocus(BAR[X.bi]);
-  else if (inBar && ['avatar', 'settings'].includes(BAR[X.bi])) pillFocus(BAR[X.bi]);
+  if (inBar && (BAR[X.bi] !== pillOn || !pillLit)) pillFocus(BAR[X.bi]);
   else drawPill();
+}
+function restOnSearchTab(hovered) {
+  clearTimeout(searchSwitch);
+  const page = X, id = BAR[X.bi];
+  if (X.focus === 'bar' && isName(id)) searchSwitch = setTimeout(() => {
+    if (X === page && X.focus === 'bar' && BAR[X.bi] === id && !X.panel && !SET && !CH && !DT && !PL && (!hovered || hovered.matches(':hover'))) {
+      searchBarKey('OK');
+      if (hovered) { H.zone = 'top'; H.top = TOP.findIndex(t => t.id === id); updateHome(); }
+    }
+  }, SWITCH_WAIT);
 }
 function searchBarKey(k) {
   const id = BAR[X.bi];
   if (k === 'Left') X.bi = Math.max(0, X.bi - 1);
   else if (k === 'Right') X.bi = Math.min(BAR.length - 1, X.bi + 1);
-  else if (k === 'Down') { X.focus = 'filters'; } // the page slides up under it
+  else if (k === 'Down') {
+    if (X.entry) { X.entry.keys = true; X.entry.focus = 'keys'; clearTimeout(searchSwitch); return drawEntry(); }
+    X.focus = 'filters';
+  }
   else if (k === 'Back') return closeExplore();
   else if (k === 'OK') {
     if (id === 'avatar') return openProfiles();
@@ -179,7 +191,8 @@ function searchBarKey(k) {
     if (inCap(id)) return openEntry(id);
     const tab = id; closeExplore(); H.tab = tab; H.row = 0; H.zone = 'rows'; homeOn = null; return buildHome(); // a page's name: that page on Home (Search's pill already went there: Home's rests on it)
   } else return;
-  renderExplore(false);
+  if (X.entry) drawEntry(); else renderExplore(false);
+  restOnSearchTab();
 }
 
 /* ===== Home's bar (MainActivity.styleNav, SearchPill.moveTo): the same one white pill, on the focused name or the magnifier, else

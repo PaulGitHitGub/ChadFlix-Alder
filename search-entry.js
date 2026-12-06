@@ -1,4 +1,6 @@
 'use strict';
+const ENTRY_COLS = 5;
+const PEOPLE_ROLES = ['All People', 'Directors', 'Cast'];
 const entryKeys = [...'abcdefghijklmnopqrstuvwxyz1234567890', 'Space', 'Delete'];
 const RECENT_SEARCHES = []; // the last four queries left, newest first (SearchActivity.RECENT); a chip picks one, a hold removes it
 
@@ -32,7 +34,8 @@ function openEntry(mode) {
   e.people = mode === 'people';
   e.keys = mode !== 'voice';
   e.focus = e.keys ? 'keys' : 'voice';
-  if (e.people) { $('#pop').innerHTML = ''; }
+  if (e.people) { e.role = 0; $('#pop').innerHTML = ''; }
+  else X.focus = 'bar';
   if (mode === 'voice') return startEntryVoice();
   drawEntry();
 }
@@ -41,6 +44,7 @@ function drawEntry() {
   let panel = $('#entry');
   if (!panel) { panel = document.createElement('div'); panel.id = 'entry'; host.append(panel); }
   panel.className = e.people ? 'people' : '';
+  $('#explore').classList.toggle('lookup', e.people);
   const listening = !!e.voice, label = listening ? 'Listening…' : 'Voice Search';
   const blank = !!(e.text || e.people);
   if (!panel.children.length) {
@@ -48,10 +52,10 @@ function drawEntry() {
       ${e.people ? `<button class="entryvoice" data-go="entryvoice">${micIcon(26)}<span></span></button>` : ''}
       <div class="entrykeys">${entryKeys.map((k,i) => `<button data-go="key:${i}">${k}</button>`).join('')}</div>
       <div class="erecent"></div>
-      <div class="entryresults"><strong>${e.people ? 'Cast' : 'Search'} Results Aren’t Available in the Demo</strong><div class="entrycards"></div></div>
+      <div class="entryresults">${e.people ? `<div class="entryroles">${PEOPLE_ROLES.map((role, i) => `<button data-go="entryrole:${i}">${role}</button>`).join('')}</div>` : ''}<strong>${e.people ? 'People' : 'Search'} Results Aren’t Available in the Demo</strong><div class="entrycards"></div></div>
       <div class="scrollrail" aria-hidden="true"></div>`;
   }
-  panel.querySelector('.entryfield span').textContent = e.text || (e.people ? 'Find a Person' : 'Search');
+  panel.querySelector('.entryfield span').textContent = e.text || (e.people ? 'Search People' : catalogueHeading());
   const keys = panel.querySelector('.entrykeys');
   keys.style.display = e.keys ? '' : 'none';
   Array.from(keys.children).forEach((el,i) => el.classList.toggle('focus', i === e.key && e.focus === 'keys'));
@@ -59,14 +63,19 @@ function drawEntry() {
   recent.innerHTML = e.keys && !e.people && RECENT_SEARCHES.length ? `<div class="rhead">Recent</div><div class="rlist">${RECENT_SEARCHES.map((q,i) =>
     `<button class="rchip${e.focus === 'recent' && e.r === i ? ' focus' : ''}" data-go="entrychip:${i}">${esc(q)}</button>`).join('')}</div>` : '';
   if (e.people) {
+    panel.querySelectorAll('.entryroles button').forEach((el, i) => {
+      el.classList.toggle('focus', e.focus === 'roles' && i === e.roleFocus);
+      el.classList.toggle('on', i === e.role);
+      el.setAttribute('aria-pressed', i === e.role);
+    });
     panel.querySelector('.entryvoice span').textContent = label;
     panel.querySelector('.entryvoice').classList.toggle('focus', e.focus === 'voice');
   }
   const cards = panel.querySelector('.entrycards'), viewport = cards.parentNode;
-  if (panel.blank !== blank) {
-    panel.blank = blank;
+  if (panel.blank !== blank || panel.role !== e.role) {
+    panel.blank = blank; panel.role = e.role;
     viewport.querySelector('strong').hidden = !blank;
-    cards.innerHTML = blank ? '<i></i>'.repeat(e.people ? 18 : 28) : X.items.map((f,i) => `<div data-go="entryposter:${i}">${posterArt(f)}</div>`).join('');
+    cards.innerHTML = blank ? '<i></i>'.repeat(e.people && e.role ? 12 : e.people ? 18 : 28) : X.items.map((f,i) => `<div data-go="entryposter:${i}">${posterArt(f)}</div>`).join('');
     viewport.scrollTop = 0;
     e.poster = 0;
   }
@@ -75,16 +84,23 @@ function drawEntry() {
     if (e.focus === 'posters') cards.children[e.poster].scrollIntoView({block:'nearest'});
   }
   const rail = panel.querySelector('.scrollrail');
-  updateRail(rail, !blank && viewport.scrollHeight > viewport.clientHeight ? Math.ceil(X.items.length / 6) : 0, Math.floor(e.poster / 6), e.focus !== 'posters');
+  updateRail(rail, !blank && viewport.scrollHeight > viewport.clientHeight ? Math.ceil(X.items.length / ENTRY_COLS) : 0, Math.floor(e.poster / ENTRY_COLS), e.focus !== 'posters');
   panel.classList.toggle('listening', listening);
   if (!e.people) {
     const bar = $('#xbar');
     $('#explore').classList.add('inbar');
     const words = listening ? 'Listening…' : 'Voice';
-    const lit = e.focus === 'voice' ? 'voice' : 'keyboard';
+    const lit = e.focus === 'bar' ? BAR[X.bi] : e.focus === 'voice' ? 'voice' : 'keyboard';
     bar.querySelectorAll('.v .cw').forEach(el => el.textContent = words);
     bar.classList.toggle('listening', listening);
-    measureBar(); pillOn = lit; pillLit = true; restOn(lit);
+    measureBar();
+    if (e.focus === 'bar') {
+      if (lit !== pillOn || !pillLit) pillFocus(lit);
+      else drawPill();
+    } else {
+      pillOn = lit; pillLit = true; restOn(lit);
+      if (e.focus !== 'voice') { PV.blackA = 0; drawPill(); }
+    }
   }
 }
 function endVoice(e) {
@@ -132,7 +148,9 @@ function startEntryVoice() {
 function stopEntry() {
   const e = X?.entry;
   if (!e) return;
+  clearTimeout(searchSwitch);
   endVoice(e); delete X.entry; $('#entry')?.remove();
+  $('#explore').classList.remove('lookup');
   if (!e.people) {
     rememberSearch(e.text);
     $('#xbar').classList.remove('listening');
@@ -161,29 +179,45 @@ function entryKey(k, o = {}) {
     if (e.voice) { e.text = e.voice.before; endVoice(e); }
     else if (e.text && !e.people && e.keys) { rememberSearch(e.text); e.text = ''; }
     else { stopEntry(); return renderExplore(false); }
+  } else if (e.focus === 'bar') {
+    if (k === 'Down') endVoice(e);
+    return searchBarKey(k);
+  } else if (e.focus === 'roles') {
+    if (k === 'Left' && e.roleFocus === 0) e.focus = 'voice';
+    else if (k === 'Left' || k === 'Right') e.roleFocus = clamp(e.roleFocus + (k === 'Left' ? -1 : 1), 0, PEOPLE_ROLES.length - 1);
+    else if (k === 'OK' && !o.rep) e.role = e.role === e.roleFocus ? 0 : e.roleFocus;
   } else if (e.focus === 'posters') {
-    if (k === 'Left' && e.poster % 6 === 0) e.focus = 'keys';
+    if (k === 'Left' && e.poster % ENTRY_COLS === 0) e.focus = 'keys';
     else if (k === 'OK') return holdOK(o, () => entryClick('entryposter', e.poster), () => explorePosterMenu(X.items[e.poster]));
-    else if (k === 'Up' && e.poster < 6) e.focus = 'voice';
-    else e.poster = clamp(e.poster + ({Right:1, Left:-1, Up:-6, Down:6}[k] || 0), 0, X.items.length - 1);
+    else if (k === 'Up' && e.poster < ENTRY_COLS) { e.focus = 'bar'; X.bi = BAR_VOICE; }
+    else e.poster = clamp(e.poster + ({Right:1, Left:-1, Up:-ENTRY_COLS, Down:ENTRY_COLS}[k] || 0), 0, X.items.length - 1);
   } else if (e.focus === 'voice') {
     if (k === 'OK') return startEntryVoice();
-    if (k === 'Down' || k === 'Left') { endVoice(e); e.keys = true; e.focus = 'keys'; }
-  } else if (e.focus === 'recent') { // a hold on a chip (a repeated OK) asks to remove it; a press picks it
-    if (k === 'OK') return o.rep ? forgetRecent(e.r) : pickRecent(e.r);
+    if (k === 'Right' && e.people) { e.focus = 'roles'; e.roleFocus = e.role; }
+    else if (!e.people && (k === 'Left' || k === 'Right')) { endVoice(e); e.focus = 'bar'; X.bi = BAR_VOICE; return searchBarKey(k); }
+    else if (k === 'Down' || k === 'Left') { endVoice(e); e.keys = true; e.focus = 'keys'; }
+  } else if (e.focus === 'recent') {
+    if (k === 'OK') return holdOK(o, () => pickRecent(e.r), () => forgetRecent(e.r));
     if (k === 'Left') e.r = Math.max(0, e.r - 1);
     else if (k === 'Right') e.r = Math.min(RECENT_SEARCHES.length - 1, e.r + 1);
-    else if (k === 'Up') e.focus = 'keys';
+    else if (k === 'Up' || k === 'Down') {
+      const chips = [...document.querySelectorAll('.rchip')], at = chips[e.r];
+      const next = chips.map((el, i) => ({el, i})).filter(({el}) => k === 'Up' ? el.offsetTop < at.offsetTop : el.offsetTop > at.offsetTop)
+        .sort((a, b) => Math.abs(a.el.offsetLeft - at.offsetLeft) - Math.abs(b.el.offsetLeft - at.offsetLeft))[0];
+      if (next) e.r = next.i;
+      else if (k === 'Up') e.focus = 'keys';
+    }
   } else {
     const i = e.key;
     if (k === 'OK') { if (o.rep && i === 37) e.text = ''; else return editEntry(entryKeys[i]); } // hold Delete: the whole query
-    if (k === 'Up' && i < 6) e.focus = 'voice';
+    if (k === 'Up' && i < 6) { e.focus = e.people ? 'voice' : 'bar'; X.bi = BAR_VOICE; }
     else if (k === 'Up') e.key = i >= 36 ? (i === 36 ? 31 : 34) : i - 6;
     else if (k === 'Down' && i < 36) e.key = i < 30 ? i + 6 : i < 33 ? 36 : 37;
-    else if (k === 'Down' && RECENT_SEARCHES.length) { e.focus = 'recent'; e.r = 0; }
+    else if (k === 'Down' && !e.people && RECENT_SEARCHES.length) { e.focus = 'recent'; e.r = 0; }
     else if (k === 'Left' && (i === 37 || i % 6)) e.key--;
     else if (k === 'Right' && (i === 36 || (i < 36 && i % 6 !== 5))) e.key++;
-    else if (k === 'Right' && !e.people && !e.text && X.items.length) e.focus = 'posters';
+    else if (k === 'Right' && e.people) { e.focus = 'roles'; e.roleFocus = e.role; }
+    else if (k === 'Right' && !e.text && X.items.length) e.focus = 'posters';
   }
   drawEntry();
 }
@@ -192,6 +226,7 @@ function entryClick(g,a) {
   if (g === 'key') { e.focus = 'keys'; e.key = +a; editEntry(entryKeys[e.key]); }
   else if (g === 'entryvoice' || (g === 'xb' && +a === BAR_VOICE)) startEntryVoice();
   else if (g === 'xb' && +a === 1) { endVoice(e); openEntry('keyboard'); }
+  else if (g === 'entryrole') { e.focus = 'roles'; e.roleFocus = +a; entryKey('OK'); }
   else if (g === 'entrychip') pickRecent(+a);
   else if (g === 'entryposter') { stopEntry(); X.idx = +a; X.focus = 'grid'; renderExplore(false); openDetails(X.items[X.idx]); }
   else { stopEntry(); return false; }
