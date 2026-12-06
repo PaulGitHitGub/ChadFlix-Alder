@@ -26,7 +26,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
 
-private const val TAB_INSET = 6
 private val titleShadeColors = intArrayOf(0xE6000000.toInt(), 0x66000000, Color.TRANSPARENT)
 internal val Screen.posterCaptionLineHeight get() =
     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics).toInt()
@@ -201,10 +200,12 @@ internal class MediaCardView(
     private fun footSpot(w: Int, last: TextView) = LayoutParams(w, -2, Gravity.BOTTOM or Gravity.START).apply {
         setMargins(screen.dp(8), 0, 0, screen.dp(14) - last.paint.fontMetricsInt.descent)
     }
-    private val leftMade = lazy {
-        val inset = screen.dp(TAB_INSET)
+    // Keep the count-only badge on a widened episode that has no remaining time.
+    private val countMade = lazy {
+        val inset = screen.dp(6)
         footText(12f, true, Screen.TEXT).apply {
             if (android.os.Build.VERSION.SDK_INT >= 24) forceHasOverlappingRendering(false)
+            maxWidth = widthPx - 2 * inset
             setShadowLayer(0f, 0f, 0f, 0)
             gravity = Gravity.CENTER
             background = HomeStyle.pill(0xC70E0C0A.toInt()).apply { setStroke(screen.dp(1), Screen.GLASS_EDGE) }
@@ -213,7 +214,7 @@ internal class MediaCardView(
             setMargins(inset, inset, inset, 0)
         }) }
     }
-    private val leftView by leftMade
+    private val countView by countMade
     // ChadFlix: the widened card's "1h 56m Left" (SemiBold 14) over "Ends at 10:36 PM" (Medium 12, TEXT_2), right on the
     // bar and clear of the logo. As wide as the widened card, so the widening never re-measures it.
     private val wideMade = lazy {
@@ -229,14 +230,14 @@ internal class MediaCardView(
     }
     private val wideTime by wideMade
     // Stretch the radial fade across the bright corner. Build the shader only when this card first needs it.
-    private val timeStackMade = lazy {
-        val height = screen.dp(88)
+    private fun cornerTime(heightDp: Int, showEnd: Boolean): LinearLayout {
+        val height = screen.dp(heightDp)
         val radius = screen.dp(248).toFloat()
         val inset = screen.dp(8)
         val corner = RadialGradient(radius, 0f, radius, titleShadeColors, floatArrayOf(0.25f, 0.55f, 0.80f), Shader.TileMode.CLAMP).apply {
             setLocalMatrix(Matrix().apply { setScale(1f, height / radius) })
         }
-        LinearLayout(screen).apply {
+        return LinearLayout(screen).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP or Gravity.RIGHT
             background = ShapeDrawable().apply { paint.shader = corner }
@@ -247,9 +248,12 @@ internal class MediaCardView(
                 maxWidth = widthPx - 2 * inset
             }
             addView(line(Screen.SMALL, HomeStyle.WHITE), -2, screen.posterCaptionLineHeight)
-            addView(line(12f, Screen.TUNGSTEN).apply { fontFeatureSettings = "tnum" }, -2, screen.posterCaptionLineHeight)
+            if (showEnd) addView(line(12f, Screen.TUNGSTEN).apply { fontFeatureSettings = "tnum" }, -2, screen.posterCaptionLineHeight)
         }.also { face.addView(it, LayoutParams(radius.toInt(), height, Gravity.TOP or Gravity.RIGHT)) }
     }
+    private val leftMade = lazy { cornerTime(64, showEnd = false) }
+    private val leftView by leftMade
+    private val timeStackMade = lazy { cornerTime(88, showEnd = true) }
     private val timeStack by timeStackMade
     private val endsTick = Runnable { stampEnds() }
 
@@ -430,7 +434,7 @@ internal class MediaCardView(
         placeTime()
     }
 
-    /** ChadFlix: keep the full line for focus and fit the poster tab once when either value changes. */
+    /** ChadFlix: keep the count on the widened card and bind just the time left on the poster. */
     private fun bindTab() {
         val time = leftLabel
         val count = if (shownNewEpisodes > 0) screen.getString(R.string.lbx_new_count, shownNewEpisodes) else null
@@ -439,24 +443,10 @@ internal class MediaCardView(
             if (!TextUtils.equals(it.text, fullTimeLabel.orEmpty())) it.text = fullTimeLabel
         }
 
-        var label = fullTimeLabel ?: count
-        if (label == null && !leftMade.isInitialized()) return
-        val padding = leftView.paddingLeft + leftView.paddingRight
-        fun widthOf(text: String?) = padding + kotlin.math.ceil(leftView.paint.measureText(text.orEmpty())).toInt()
-        var width = widthOf(label)
-        val room = widthPx - 2 * screen.dp(TAB_INSET)
-        if (width > room && count != null && time != null) {
-            label = "${cardBadgeLabel(grid, finished, shownNewEpisodes)} · $time"
-            width = widthOf(label)
-            if (width > room) {
-                label = time
-                width = widthOf(time)
-            }
-        }
-        if (!TextUtils.equals(leftView.text, label.orEmpty())) leftView.text = label
-        val w = width.coerceAtMost(room)
-        val lp = leftView.layoutParams
-        if (lp.width != w) { lp.width = w; leftView.layoutParams = lp }
+        if (time != null) {
+            val first = leftView.getChildAt(0) as TextView
+            if (!TextUtils.equals(first.text, time)) first.text = time
+        } else if (count != null) countView.text = count
     }
 
     private val showsPosterTime get() = isFocused && !expanded && leftLabel != null && leftMs > 0
@@ -489,10 +479,11 @@ internal class MediaCardView(
     private fun setTimeFraction(fraction: Float) {
         timeWideFraction = fraction
         if (leftMade.isInitialized()) {
-            // A count-only tab has no time stack to replace it on focus.
-            leftView.alpha = if (leftLabel == null) 1f else 1f - fraction
-            leftView.visibility = if (!showsPosterTime && leftView.alpha > 0f && leftView.text.isNotEmpty()) View.VISIBLE else View.INVISIBLE
+            leftView.alpha = 1f - fraction
+            leftView.visibility = if (!showsPosterTime && leftLabel != null && fraction < 1f) View.VISIBLE else View.INVISIBLE
         }
+        if (countMade.isInitialized()) countView.visibility =
+            if (isFocused && expanded && leftLabel == null && shownNewEpisodes > 0) View.VISIBLE else View.INVISIBLE
         if (wideMade.isInitialized()) {
             wideTime.alpha = fraction * previewArtAlpha
             wideTime.visibility = if (fraction > 0f && leftLabel != null) View.VISIBLE else View.INVISIBLE
