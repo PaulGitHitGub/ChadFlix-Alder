@@ -427,6 +427,11 @@ class SettingsActivity : Screen() {
         root.addView(detail, FrameLayout.LayoutParams(dp((width - 328).toInt()), dp((height - 110).toInt()), Gravity.TOP or Gravity.START).apply {
             leftMargin = dp(280); topMargin = dp(88)
         })
+        addScrollRail(root, rowsScroll, detailRows, activeRows = {
+            var view: View? = rowsScroll.findFocus()
+            while (view != null && view !== rowsScroll && view !is BarScroll) view = view.parent as? View
+            (view as? BarScroll)?.getChildAt(0) as? LinearLayout ?: detailRows
+        })
         window.setBackgroundDrawable(null)
         setContentView(root)
         profileName.text = Profiles.active(this)?.name?.let { getString(R.string.settings_profile_name, it) } ?: ""
@@ -779,9 +784,6 @@ class SettingsActivity : Screen() {
     /** [clipRows]: rows scrolled past the top or bottom are cut at its edges (its parents don't clip, for focus growth),
      *  so they never draw over the column's label above; sideways they may still grow past it. */
     private inner class BarScroll(private val maxH: Int = 0, private val clipRows: Boolean = false) : ScrollView(this@SettingsActivity) {
-        private val track = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0x1AFFFFFF }
-        private val thumb = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0x59FFFFFF }
-        private val box = android.graphics.RectF()
 
         override fun onMeasure(widthSpec: Int, heightSpec: Int) =
             super.onMeasure(widthSpec, if (maxH > 0) MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST) else heightSpec)
@@ -793,20 +795,6 @@ class SettingsActivity : Screen() {
                 super.dispatchDraw(canvas)
                 canvas.restoreToCount(saved)
             } else super.dispatchDraw(canvas)
-            val content = getChildAt(0)?.height ?: return
-            val range = content + paddingTop + paddingBottom - height
-            if (range <= 0) return
-            val w = dp(3).toFloat()
-            val r = w / 2
-            val x = width - dp(6) - w // in the rows' right padding
-            val top = scrollY + paddingTop.toFloat()
-            val trackH = height - paddingTop - paddingBottom.toFloat()
-            box.set(x, top, x + w, top + trackH)
-            canvas.drawRoundRect(box, r, r, track)
-            val thumbH = maxOf(dp(24).toFloat(), trackH * height / (content + paddingTop + paddingBottom))
-            val thumbTop = top + (trackH - thumbH) * scrollY / range
-            box.set(x, thumbTop, x + w, thumbTop + thumbH)
-            canvas.drawRoundRect(box, r, r, thumb)
         }
     }
 

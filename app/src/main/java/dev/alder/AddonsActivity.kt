@@ -63,6 +63,7 @@ class AddonsActivity : Screen() {
             addView(panel, FrameLayout.LayoutParams(dp(panelWidth), dp(height - 54), Gravity.TOP or Gravity.START).apply {
                 leftMargin = dp(PAD); topMargin = dp(27)
             })
+            addScrollRail(this, scroll, list)
             addView(TextClock(this@AddonsActivity).apply {
                 format12Hour = "h:mm a"; format24Hour = "HH:mm"
                 textSize = SMALL; setTextColor(TEXT_2)

@@ -46,7 +46,10 @@ abstract class ExploreScreen : Screen() {
     protected abstract val results: LinearLayout
     protected abstract val resultsScroll: ScrollView
     protected fun addResultsRail(root: FrameLayout) =
-        addScrollRail(root, resultsScroll, results) { !menuOpen }
+        addScrollRail(root, resultsScroll, results, includeRow = {
+            if (catalogueCards.isEmpty()) it.hasFocusable()
+            else (it as? LinearLayout)?.getChildAt(0) is MediaCardView
+        }) { !menuOpen }
     protected abstract fun lookup(facet: String?, restoreTitle: Boolean = true)
     protected abstract fun refreshCatalogue()
     /** The grid's [page], off the main thread: TMDb's discover here; a list's own films on a Letterboxd list. */

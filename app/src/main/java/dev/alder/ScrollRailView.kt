@@ -11,7 +11,6 @@ import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.ScrollView
 import android.view.animation.DecelerateInterpolator
 
 internal fun railProgress(row: Int, total: Int) = if (total < 2) 0f else row.toFloat() / (total - 1)
@@ -42,6 +41,12 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
                 value = from + (target - from) * it.animatedFraction
                 invalidate()
             }
+        }
+        fun rescale(scale: Float) {
+            from *= scale
+            target *= scale
+            value *= scale
+            invalidate()
         }
         fun move(to: Float, ms: Long) {
             if (target == to && (ms != 0L || !animator.isRunning)) return
@@ -107,7 +112,9 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
         }
         if (total == 0) { overPoster = false; leavingPoster = false }
         val progress = railProgress(at, total)
-        if (moving || total != count || at != index || header != inHeader)
+        if (fitHeight && total > count && count > 1 && at == index && header == inHeader)
+            position.rescale((count - 1f) / (total - 1))
+        else if (moving || total != count || at != index || header != inHeader)
             position.move(progress, if (moving || (total == count && header != inHeader)) 140 else 0)
         if (count != total) invalidate()
         val dimMs = if (count > 3 && total > 3) 260L else 0L
@@ -160,6 +167,9 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
 
 /** A fixed sibling of the viewport. Focus and layout already signal navigation and page arrivals. */
 internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: LinearLayout?,
+                                  activeRows: () -> LinearLayout? = { rows },
+                                  nestedRows: LinearLayout? = null,
+                                  includeRow: (View) -> Boolean = { it.hasFocusable() },
                                   enabled: () -> Boolean = { true }) {
     val rail = ScrollRailView(this, fitHeight = true)
     host.addView(rail, FrameLayout.LayoutParams(dp(11), dp(248)))
@@ -181,14 +191,20 @@ internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: Linea
         rail.translationY = bounds.top + (bounds.height() - height) * .5f
         var total = 0
         var index = -1
-        if (rows != null) {
-            val focused = rows.focusedChild
-            for (i in 0 until rows.childCount) {
-                val child = rows.getChildAt(i)
-                if (child.visibility != View.VISIBLE || !child.hasFocusable()) continue
-                if (child === focused) index = total
-                total++
+        val content = activeRows()
+        if (content != null) {
+            fun countRows(group: LinearLayout) {
+                for (i in 0 until group.childCount) {
+                    val child = group.getChildAt(i)
+                    if (child.visibility != View.VISIBLE) continue
+                    if (child === nestedRows && nestedRows != null) countRows(nestedRows)
+                    else if (includeRow(child)) {
+                        if (child.hasFocus()) index = total
+                        total++
+                    }
+                }
             }
+            countRows(content)
         } else if (viewport is ListView) {
             total = viewport.count
             if (viewport.hasFocus()) index = viewport.selectedItemPosition

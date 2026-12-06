@@ -157,6 +157,7 @@ class StreamsActivity : Screen() {
             }, FrameLayout.LayoutParams(resources.displayMetrics.widthPixels * (if (asAddonWrites) 80 else 62) / 100, -1).apply {
                 setMargins(dp(PAD), dp(27), 0, dp(27))
             })
+            addScrollRail(this, scroll, rows)
             addView(TextClock(this@StreamsActivity).apply {
                 format12Hour = "h:mm a"; format24Hour = "HH:mm"
                 textSize = SMALL; setTextColor(TEXT_2)
