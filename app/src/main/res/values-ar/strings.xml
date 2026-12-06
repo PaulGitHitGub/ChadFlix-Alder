@@ -667,4 +667,11 @@
     <string name="trailer_previews_hint">يشغّل إعلانًا تشويقيًا مع الصوت عند التوقف على عنوان.</string>
     <string name="highlight_reduction">خفض سطوع العناصر المضيئة</string>
     <string name="highlight_reduction_hint">يخفّض سطوع عناصر تحكّم ChadFlix والترجمة أثناء تشغيل فيديو HDR أو Dolby Vision.</string>
+    <string name="quick_settings">الإعدادات السريعة</string>
+    <string name="quick_add">إضافة إلى الإعدادات السريعة</string>
+    <string name="quick_remove">إزالة من الإعدادات السريعة</string>
+    <string name="quick_reorder">إعادة الترتيب</string>
+    <string name="quick_hint">إعداداتك المختارة. اضغط على السهم الأيمن لإزالة أحد العناصر.</string>
+    <string name="quick_reorder_hint">اضغط على زر الموافقة لالتقاط عنصر أو إفلاته. استخدم السهم لأعلى أو لأسفل لنقله.</string>
+    <string name="quick_item_hint">%1$s  اضغط على السهم الأيمن للإزالة.</string>
 </resources>

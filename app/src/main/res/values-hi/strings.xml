@@ -643,4 +643,11 @@
     <string name="trailer_previews_hint">किसी टाइटल पर रुकने पर आवाज़ के साथ ट्रेलर चलाता है।</string>
     <string name="highlight_reduction">हाइलाइट की चमक घटाएँ</string>
     <string name="highlight_reduction_hint">HDR या Dolby Vision वीडियो चलाते समय ChadFlix के कंट्रोल और सबटाइटल की चमक घटाता है।</string>
+    <string name="quick_settings">त्वरित सेटिंग</string>
+    <string name="quick_add">त्वरित सेटिंग में जोड़ें</string>
+    <string name="quick_remove">त्वरित सेटिंग से हटाएँ</string>
+    <string name="quick_reorder">क्रम बदलें</string>
+    <string name="quick_hint">आपकी चुनी हुई सेटिंग। किसी सेटिंग को हटाने के लिए दायाँ बटन दबाएँ।</string>
+    <string name="quick_reorder_hint">सेटिंग को चुनने या छोड़ने के लिए OK दबाएँ। उसे खिसकाने के लिए ऊपर या नीचे दबाएँ।</string>
+    <string name="quick_item_hint">%1$s  हटाने के लिए दायाँ बटन दबाएँ।</string>
 </resources>

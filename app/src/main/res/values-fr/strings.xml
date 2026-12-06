@@ -645,4 +645,11 @@
     <string name="trailer_previews_hint">Lance une bande-annonce avec le son quand vous restez sur un titre.</string>
     <string name="highlight_reduction">Atténuer les hautes lumières</string>
     <string name="highlight_reduction_hint">Atténue les commandes et les sous-titres de ChadFlix pendant la lecture en HDR ou Dolby Vision.</string>
+    <string name="quick_settings">Réglages rapides</string>
+    <string name="quick_add">Ajouter aux réglages rapides</string>
+    <string name="quick_remove">Retirer des réglages rapides</string>
+    <string name="quick_reorder">Réorganiser</string>
+    <string name="quick_hint">Vos réglages sélectionnés. Appuyez sur Droite pour retirer un réglage.</string>
+    <string name="quick_reorder_hint">Appuyez sur OK pour saisir ou déposer un réglage. Déplacez-le avec Haut ou Bas.</string>
+    <string name="quick_item_hint">%1$s  Appuyez sur Droite pour le retirer.</string>
 </resources>

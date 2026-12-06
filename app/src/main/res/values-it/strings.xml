@@ -645,4 +645,11 @@
     <string name="trailer_previews_hint">Riproduce un trailer con audio quando ti soffermi su un titolo.</string>
     <string name="highlight_reduction">Riduci le alte luci</string>
     <string name="highlight_reduction_hint">Attenua i controlli e i sottotitoli di ChadFlix durante la riproduzione in HDR o Dolby Vision.</string>
+    <string name="quick_settings">Impostazioni rapide</string>
+    <string name="quick_add">Aggiungi alle impostazioni rapide</string>
+    <string name="quick_remove">Rimuovi dalle impostazioni rapide</string>
+    <string name="quick_reorder">Riordina</string>
+    <string name="quick_hint">Le impostazioni che hai scelto. Premi Destra su una voce per rimuoverla.</string>
+    <string name="quick_reorder_hint">Premi OK per selezionare o rilasciare una voce. Spostala con Su o Giù.</string>
+    <string name="quick_item_hint">%1$s  Premi Destra per rimuovere la voce.</string>
 </resources>

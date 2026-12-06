@@ -645,4 +645,11 @@
     <string name="trailer_previews_hint">Reproduz um trailer com som ao parar em um título.</string>
     <string name="highlight_reduction">Reduzir o brilho dos realces</string>
     <string name="highlight_reduction_hint">Reduz o brilho dos controles e das legendas do ChadFlix ao reproduzir vídeos em HDR ou Dolby Vision.</string>
+    <string name="quick_settings">Configurações rápidas</string>
+    <string name="quick_add">Adicionar às configurações rápidas</string>
+    <string name="quick_remove">Remover das configurações rápidas</string>
+    <string name="quick_reorder">Reordenar</string>
+    <string name="quick_hint">Suas configurações selecionadas. Pressione Direita em um item para removê-lo.</string>
+    <string name="quick_reorder_hint">Pressione OK para selecionar ou soltar um item. Use Cima ou Baixo para movê-lo.</string>
+    <string name="quick_item_hint">%1$s  Pressione Direita para remover.</string>
 </resources>
