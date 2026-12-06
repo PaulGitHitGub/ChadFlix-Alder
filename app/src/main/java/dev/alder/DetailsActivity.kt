@@ -635,8 +635,6 @@ class DetailsActivity : Screen() {
         hero.addView(scroller, FrameLayout.LayoutParams(dp(HERO_W), -1, Gravity.TOP or Gravity.START).apply {
             leftMargin = dp(PAD); topMargin = dp(61); bottomMargin = dp(16)
         })
-        val actions = stack.getChildAt(stack.childCount - 1) as? LinearLayout
-        addScrollRail(hero, scroller, stack, nestedRows = { if (it === actions) actions else null })
         heroColumn = scroller
         if (hidden) {
             scroller.alpha = 0f
@@ -1038,7 +1036,6 @@ class DetailsActivity : Screen() {
             seasonStrip.addView(tile)
             row
         }
-        addScrollRail(guide, seasonStrip.parent as ScrollView, seasonStrip)
         addScrollRail(guide, guideRows, null)
         root.addView(guide, FrameLayout.LayoutParams(-1, -1))
         fillGuide()
