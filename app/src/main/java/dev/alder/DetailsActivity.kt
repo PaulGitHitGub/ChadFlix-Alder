@@ -538,8 +538,8 @@ class DetailsActivity : Screen() {
             // ChadFlix: a page that settled on its text title keeps it: a logo found once the page shows would resize the box.
             if (m != null && !(revealed && titleBoxPx == -2)) {
                 val logo = ImageView(this@DetailsActivity).apply {
-                    scaleType = ImageView.ScaleType.FIT_START
                     adjustViewBounds = true
+                    scaleType = ImageView.ScaleType.FIT_START
                     visibility = View.GONE
                 }
                 addView(logo, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
@@ -578,8 +578,8 @@ class DetailsActivity : Screen() {
                         val (w, h) = logoSizePx(bitmap.width, bitmap.height, resources.displayMetrics.density)
                         settleBox(h)
                         // A different logo after the reveal fits the settled box (FIT_START), its top at the box's top.
-                        val gravity = if (titleBoxPx > 0) Gravity.TOP else Gravity.BOTTOM
-                        logo.layoutParams = FrameLayout.LayoutParams(w, -2, gravity or Gravity.START)
+                        logo.layoutParams = if (titleBoxPx > 0) FrameLayout.LayoutParams(w, -1, Gravity.TOP or Gravity.START)
+                            else FrameLayout.LayoutParams(w, -2, Gravity.BOTTOM or Gravity.START)
                         title.visibility = View.GONE; logo.visibility = View.VISIBLE
                         // A logo arriving after the column is up eases in rather than popping.
                         if (revealed && logo.isAttachedToWindow) { logo.alpha = 0f; logo.enter(FOCUS_MS).alpha(1f).start() }
