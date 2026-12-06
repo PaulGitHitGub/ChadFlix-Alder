@@ -1716,20 +1716,17 @@ class DetailsActivity : Screen() {
                     ellipsize = TextUtils.TruncateAt.END
                     includeFontPadding = false
                     // Names break only between words: one too wide for the tile (Hemsworth, Awkwafina) shrinks a little
-                    // to fit; one that still doesn't fit ends in "…" on one line. The TextView's own lines decide: a
-                    // width worked out beforehand with Paint.measureText still split "Hemsworth" on the TV.
+                    // to fit; one that still doesn't fit ends in "…" on one line. The TextView's own lines decide, measured here at
+                    // the tile's width: a width scaled from Paint.measureText still split "Hemsworth" on the TV.
+                    val tileWidth = View.MeasureSpec.makeMeasureSpec(dp(CAST_TILE), View.MeasureSpec.EXACTLY)
                     val smallest = textSize * 0.8f
-                    viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
-                        override fun onPreDraw(): Boolean {
-                            val lines = layout ?: return true
-                            if (lines.lineCount < 2 || !splitsWord(text, lines.getLineEnd(0))) {
-                                viewTreeObserver.removeOnPreDrawListener(this); return true
-                            }
-                            if (textSize * 0.95f >= smallest) setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize * 0.95f)
-                            else maxLines = 1 // setLines(2)'s height stays
-                            return false // drawn once the new size is laid out
-                        }
-                    })
+                    while (maxLines > 1) {
+                        measure(tileWidth, View.MeasureSpec.UNSPECIFIED)
+                        val lines = layout ?: break
+                        if (lines.lineCount < 2 || !splitsWord(text, lines.getLineEnd(0))) break
+                        if (textSize * 0.95f >= smallest) setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize * 0.95f)
+                        else maxLines = 1 // setLines(2)'s height stays
+                    }
                 }.also { v -> addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
             }
             setOnFocusChangeListener { _, has ->
