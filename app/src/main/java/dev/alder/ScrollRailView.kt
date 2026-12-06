@@ -172,6 +172,7 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
 internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: LinearLayout?,
                                   anchor: View = viewport, gutterDp: Int = 24,
                                   includeRow: (View) -> Boolean = { it.hasFocusable() },
+                                  plannedRows: () -> Int = { 0 },
                                   offsetY: () -> Int = { 0 },
                                   enabled: () -> Boolean = { true }): () -> Unit {
     val rail = ScrollRailView(this, fitHeight = true)
@@ -218,6 +219,7 @@ internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: Linea
             index = viewport.selectedItemPosition.coerceAtLeast(0)
         }
         rail.visibility = View.VISIBLE
+        if (total > 0) total = maxOf(total, plannedRows())
         if (!viewport.canScrollVertically(1) && !viewport.canScrollVertically(-1)) total = 0
         rail.showRow(total, index, header, move)
     }

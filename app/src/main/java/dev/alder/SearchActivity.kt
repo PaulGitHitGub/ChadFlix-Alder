@@ -380,7 +380,10 @@ class SearchActivity : ExploreScreen() {
         hero = listHero(root, heading, sortUp = filters.view) { pickQuerySort() }
         root.addView(resultsColumn, FrameLayout.LayoutParams(resultsW, -1).apply { leftMargin = dp(RESULTS_X); topMargin = dp(SearchLayout.ROW_TOP) })
         root.addView(peopleSide, FrameLayout.LayoutParams(dp(KEYS_W), -2).apply { leftMargin = dp(PANEL_LEFT); topMargin = dp(PANEL_TOP) })
-        refreshRail = addResultsRail(root, { resultsColumn.translationY.toInt() }, { arrival == arrivalTo })
+        refreshRail = addResultsRail(root, { resultsColumn.translationY.toInt() }) {
+            arrival == arrivalTo && lookupMode == null &&
+                (keyboard.visibility != View.VISIBLE || resultsColumn.left - dp(24) - keyboard.right >= dp(8))
+        }
         addMenu(root) // the Filters pop-up, over all of it
     }
 

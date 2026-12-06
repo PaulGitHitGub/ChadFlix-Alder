@@ -45,10 +45,11 @@ abstract class ExploreScreen : Screen() {
     private var gridStep = 0 // px from one poster row's top to the next's
     protected abstract val results: LinearLayout
     protected abstract val resultsScroll: ScrollView
+    private var plannedGridLines = 0
     protected fun addResultsRail(root: FrameLayout, offsetY: () -> Int = { 0 }, settled: () -> Boolean = { true }) =
         addScrollRail(root, resultsScroll, results, includeRow = {
             (it as? LinearLayout)?.getChildAt(0) is MediaCardView
-        }, offsetY = offsetY) { !menuOpen && settled() }
+        }, plannedRows = { plannedGridLines }, offsetY = offsetY) { !menuOpen && settled() }
     protected abstract fun lookup(facet: String?, restoreTitle: Boolean = true)
     protected abstract fun refreshCatalogue()
     /** The grid's [page], off the main thread: TMDb's discover here; a list's own films on a Letterboxd list. */
@@ -614,6 +615,7 @@ abstract class ExploreScreen : Screen() {
     private fun toastFailure(words: Int = R.string.ex_unavailable) = Toast.makeText(this,words,Toast.LENGTH_SHORT).show()
 
     protected fun clearGrid() {
+        plannedGridLines = 0
         invalidateCatalogue()
         catalogueCards.forEach { it.unload() }
         catalogueCards.clear()
@@ -655,6 +657,7 @@ abstract class ExploreScreen : Screen() {
                 if (next == 1) results.removeAllViews()
                 val names = genreNames.ifEmpty { if (Locale.getDefault().language == "en") HomeStyle.genres(q.movie).toMap() else emptyMap() }
                 result.fold({ page ->
+                    plannedGridLines = if (page.count > 0 && !page.last) 1 + (page.count - 1) / cols else 0
                     failure?.let(results::removeView)
                     failure = null
                     if (next == 1 && page.metas == null) ExploreCatalogue.warmPeople(q.movie) // the Directors & Cast pop-up's list, built ahead
