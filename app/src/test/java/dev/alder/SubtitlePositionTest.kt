@@ -105,8 +105,23 @@ class SubtitlePositionTest {
         assertEquals(2, barLineCount(106, 56, 50))
         assertEquals(1, barLineCount(100, 56, 50))
         assertEquals(0, barLineCount(40, 56, 50))
-        assertEquals(1, lineCount("One line"))
-        assertEquals(2, lineCount("Two\nlines"))
-        assertTrue(lineCount("Three\nlines\nhere") > barLineCount(106, 56, 50))
+        assertEquals(3, shownLines("Three\nlines\nhere", MEDIUM_WIDTH, ::medium))
+    }
+
+    // Medium on the 2.39:1 film: text 43 px, about 21 px a character, and the painter's 1910 px less the 10% slack.
+    private val MEDIUM_WIDTH = 0.9f * 1910
+    private fun medium(start: Int, end: Int) = (end - start) * 21.4f
+
+    @Test fun aShortCueShowsItsLines() {
+        assertEquals(1, shownLines("Not again.", MEDIUM_WIDTH, ::medium))
+        assertEquals(2, shownLines("I told you, we're not going back there.\nNot after what happened last night.", MEDIUM_WIDTH, ::medium))
+    }
+
+    /** 100 characters wrap once at Medium: two lines, counted three for word-break slack, so the cue goes into the picture, alone. */
+    @Test fun aHundredCharacterLineAtMediumIsNeverUndercounted() {
+        val long = "x".repeat(100)
+        assertEquals(3, shownLines(long, MEDIUM_WIDTH, ::medium))
+        assertTrue(shownLines(long, MEDIUM_WIDTH, ::medium) > barLineCount(106, 56, 50))
+        assertEquals(4, shownLines("$long\nShort.", MEDIUM_WIDTH, ::medium))
     }
 }

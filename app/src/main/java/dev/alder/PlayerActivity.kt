@@ -20,6 +20,7 @@ import android.graphics.PorterDuff
 import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
 import android.text.SpannableString
+import android.text.TextPaint
 import android.text.Spanned
 import android.text.style.StyleSpan
 import android.text.TextUtils
@@ -3441,13 +3442,16 @@ class PlayerActivity : Screen() {
     private var barPicScale = 1f
     private var barLines = 2 // lines the bar holds; a cue with more goes wholly into the picture, its bottom at barPicLine
     private var barPicLine = 0f
+    private val captionPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG) // Media3's painter's, at its size, default face
+    private var barTextWidth = 0f // the width the painter wraps a cue's text to in the bar, less 10% for bold and italic
 
     /** Puts the subtitles where Subtitle Position, the picture's bars and the controls say ([captionPlace]). Runs when one of those changes, not per cue. */
     private fun placeCaptions() {
         val subs = view.subtitleView ?: return
         val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return
         val margin = dp(CAPTION_BAR_MARGIN)
-        val metrics = Paint().apply { textSize = subtitleSizeFraction() * frame.height }.fontMetricsInt
+        captionPaint.textSize = subtitleSizeFraction() * frame.height
+        val metrics = captionPaint.fontMetricsInt
         val firstLine = metrics.bottom - metrics.top // as Media3 lays a cue out: StaticLayout with its font padding, the default face
         val lineStep = metrics.descent - metrics.ascent
         val place = captionPlace(Settings.subtitlePosition(this), shown, view.height, frame.bottom, frame.height,
@@ -3461,6 +3465,7 @@ class PlayerActivity : Screen() {
             barPicScale = frame.height / height
             barLines = barLineCount(view.height - frame.bottom - 2 * margin, firstLine, lineStep)
             barPicLine = (frame.bottom - margin) / height
+            barTextWidth = 0.9f * (view.width - 2 * (captionPaint.textSize * 0.125f + 0.5f).toInt()) // the painter's padding each side
         } else {
             barPicScale = 1f
             if (!menuOpen) subs.setBottomPaddingFraction(place.fraction) // an open menu puts them above itself (placeMenuCaptions)
@@ -3479,13 +3484,20 @@ class PlayerActivity : Screen() {
     private fun barCues(cues: List<Cue>): List<Cue> = if (cues.isEmpty()) cues else cues.map { cue ->
         when {
             cue.line == Cue.DIMEN_UNSET && cue.bitmap == null && cue.verticalType == Cue.TYPE_UNSET ->
-                if (lineCount(cue.text ?: "") > barLines) cue.buildUpon().setLine(barPicLine, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_END).build()
+                if (barShownLines(cue) > barLines) cue.buildUpon().setLine(barPicLine, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_END).build()
                 else cue.buildUpon().setLine(barLine, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_MIDDLE).build()
             cue.line == Cue.DIMEN_UNSET || cue.lineType != Cue.LINE_TYPE_FRACTION -> cue
             else -> cue.buildUpon().setLine(barPicTop + cue.line * barPicScale, Cue.LINE_TYPE_FRACTION).apply {
                 if (cue.bitmapHeight != Cue.DIMEN_UNSET) setBitmapHeight(cue.bitmapHeight * barPicScale)
             }.build()
         }
+    }
+
+    /** The lines [cue] shows in the bar, wrapped ones included, never fewer ([shownLines]). Allocates nothing. */
+    private fun barShownLines(cue: Cue): Int {
+        val text = cue.text ?: return 1
+        val width = if (cue.size == Cue.DIMEN_UNSET) barTextWidth else barTextWidth * cue.size
+        return shownLines(text, width) { start, end -> captionPaint.measureText(text, start, end) }
     }
 
     override fun onPause() {

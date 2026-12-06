@@ -188,6 +188,30 @@ internal fun positionFraction(position: String): Float = when (position) {
 internal fun sampleLiftPx(position: String, screenPx: Int): Int =
     (((if (position == "bar") 0f else positionFraction(position)) - positionFraction("low")) * screenPx / 2).toInt()
 
+/** Lines the bar holds: [roomPx] inside its margins, a block of n lines being [firstLinePx] + (n − 1) × [lineStepPx] high. */
+internal fun barLineCount(roomPx: Int, firstLinePx: Int, lineStepPx: Int): Int =
+    if (lineStepPx <= 0 || roomPx < firstLinePx) 0 else 1 + (roomPx - firstLinePx) / lineStepPx
+
+/**
+ * The lines a cue shows on screen, never fewer: each segment between line breaks takes ceil(its width / [availablePx]) lines, and if any
+ * wraps one more line is added, as word wrap can break short of the width. [measure] gives a segment's width from its start and end.
+ * Allocates nothing (inline, so [measure] is no object).
+ */
+internal inline fun shownLines(text: CharSequence, availablePx: Float, measure: (Int, Int) -> Float): Int {
+    if (availablePx <= 0f) return Int.MAX_VALUE
+    var lines = 0
+    var wraps = false
+    var start = 0
+    for (i in 0..text.length) {
+        if (i < text.length && text[i] != '\n') continue
+        val n = Math.ceil((measure(start, i) / availablePx).toDouble()).toInt().coerceAtLeast(1)
+        if (n > 1) wraps = true
+        lines += n
+        start = i + 1
+    }
+    return if (wraps) lines + 1 else lines
+}
+
 /**
  * Where the subtitles go. A block is wholly in the bar or wholly in the picture, never across the edge between them (owner).
  * [inBar]: they draw on the whole player, less a [CAPTION_BAR_MARGIN] at its bottom, and each cue's middle sits at [fraction] of that
@@ -196,17 +220,6 @@ internal fun sampleLiftPx(position: String, screenPx: Int): Int =
  * margins; if not, every cue of that video sits in the picture, a margin above the edge, so cues don't flip between the two.
  * [picBottom] is the picture's bottom edge in the player, [playerH] the player's height, [picH] the picture's height; all sizes in px.
  */
-/** Lines the bar holds: [roomPx] inside its margins, a block of n lines being [firstLinePx] + (n − 1) × [lineStepPx] high. */
-internal fun barLineCount(roomPx: Int, firstLinePx: Int, lineStepPx: Int): Int =
-    if (lineStepPx <= 0 || roomPx < firstLinePx) 0 else 1 + (roomPx - firstLinePx) / lineStepPx
-
-/** A cue's lines, by its line breaks, counted without allocating (lines that wrap on screen aren't counted). */
-internal fun lineCount(text: CharSequence): Int {
-    var lines = 1
-    for (i in 0 until text.length) if (text[i] == '\n') lines++
-    return lines
-}
-
 internal data class CaptionPlace(val inBar: Boolean, val fraction: Float)
 
 internal fun captionPlace(position: String, controlsUp: Boolean, playerH: Int, picBottom: Int, picH: Int, twoLinesPx: Int,
