@@ -38,12 +38,6 @@ class StreamsActivity : Screen() {
         maxOf(dp(58), ceil(widest).toInt() + dp(6))
     }
     private var stopped = false
-    private var viewerInteracted = false
-
-    override fun onUserInteraction() {
-        super.onUserInteraction()
-        viewerInteracted = true
-    }
 
     override fun onStart() {
         super.onStart()
@@ -264,12 +258,7 @@ class StreamsActivity : Screen() {
                     main.postDelayed({
                         if (!originalReady) {
                             display()
-                            viewerInteracted = false
-                            showWhenOriginalReady = {
-                                val lang = original
-                                if (lang != null && ordered.any { streamSpeaks(it, lang, lang) })
-                                    display(keepRows = viewerInteracted || stopped)
-                            }
+                            showWhenOriginalReady = { display(keepRows = true) }
                         }
                     }, 1_000)
                     if (!pick) loadOriginal()
@@ -348,7 +337,6 @@ class StreamsActivity : Screen() {
         pill.view.visibility = View.VISIBLE
         pill.view.setOnFocusChangeListener { _, _ -> update() }
         pill.view.setOnClickListener {
-            viewerInteracted = true
             choose(getString(R.string.tab_audio), options, checked = codes.indexOf(audio) + 1, compact = true) {
                 audio = codes.getOrNull(it - 1)
                 viewerPickedAudio = true
@@ -564,7 +552,7 @@ internal fun streamSpokenTag(s: Stream, filter: String?, original: String?, pref
     if (filter != null) return null
     val named = s.audioLanguages
     if (named.size >= 3 || (s.multiAudio && named.size < 2)) return multi
-    val codes = named.ifEmpty { setOf("en") }
+    val codes = named.ifEmpty { setOf(original ?: "en") }
     if (codes.singleOrNull() == original) return null
     val mine = Languages.base(preferred)
     return codes.sortedWith(compareBy({ it != mine }, { it != "en" }, ::languageName)).joinToString(" + ", transform = ::languageName)
