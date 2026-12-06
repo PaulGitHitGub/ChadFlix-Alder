@@ -41,8 +41,8 @@ const presetIndex = () => PRESETS.findIndex(([, m]) => Object.entries(m).every((
 const LANGUAGE_NAMES = ['English', 'Spanish', 'French', 'German', 'Italian', 'Portuguese', 'Japanese', 'Korean', 'Chinese', 'Hindi', 'Arabic', 'Dutch', 'Swedish', 'Polish', 'Turkish', 'Russian'];
 const APP_LANGUAGES = ['TV Language (English)', 'English', 'Español', 'Português (Brasil)', 'Français', 'Deutsch', 'Italiano', 'हिन्दी', 'العربية'];
 let ADDONS = [ // placeholders: no real add-ons, URLs or tokens
-  { name: 'Example Add-on', role: 'Streams' }, { name: 'Example Catalog Add-on', role: 'Catalogs · Titles and details' },
-  { name: 'Example Subtitles Add-on', role: 'Subtitles' }, { name: 'Example Lists Add-on', role: 'Catalogs' }];
+  { name: 'Example Add-on', role: 'Streams', host: 'Built-in', locked: true }, { name: 'Example Catalog Add-on', role: 'Catalogs · Titles and details', host: 'ElfHosted' },
+  { name: 'Example Subtitles Add-on', role: 'Subtitles', host: 'ElfHosted' }, { name: 'Example Lists Add-on', role: 'Catalogs', host: 'Built-in', locked: true }];
 const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 const LETTERBOXD_ROWS = ['Friends Activity', ...Object.values(LISTS).flat().map(l => l.name)]; // as the tab orders them
 const CUSTOM = { // Customize Home: each page's On rows in their order, then the rest A to Z
@@ -318,7 +318,7 @@ function renderAddons(el) {
   const S = SET, rows = [...ADDONS, null];
   const a = ADDONS[S.ai];
   el.innerHTML = `<div class="a adpanel"><div class="adt">My Add-ons</div><div class="adg">The first add-on that has something answers first. <span>Changes apply to Stremio on all your devices.</span></div>
-    <div class="adrows">${rows.map((x, i) => `<div class="adrow${i === S.ai ? ' focus' : ''}${x ? '' : ' add'}" data-go="ad:${i}"><span class="adn">${x ? i + 1 : '+'}</span><div class="adw"><b>${esc(x ? x.name : 'Add by URL')}</b><span>${esc(x ? x.role : 'Install from a Manifest Address')}</span></div>${x && i === S.ai ? '<span class="adk"><kbd>OK</kbd>Move</span>' : ''}</div>`).join('')}
+    <div class="adrows">${rows.map((x, i) => `<div class="adrow${i === S.ai ? ' focus' : ''}${x ? '' : ' add'}" data-go="ad:${i}"><span class="adn">${x ? i + 1 : '+'}</span><div class="adw"><b>${esc(x ? x.name : 'Add by URL')}</b><span>${esc(x ? x.role : 'Install from a Manifest Address')}</span></div>${x ? `<span class="adtag">${esc(x.host)}</span>` : ''}${x && i === S.ai ? '<span class="adk"><kbd>OK</kbd>Move</span>' : ''}</div>`).join('')}
     </div><div class="adf"><kbd>OK</kbd>Move or Remove</div></div>
     <div class="sclock ad">${clockNow()}</div>
     ${a ? `<div class="a adhelp"><div class="ahn">${esc(a.name.toUpperCase())}</div><div class="ahb">${esc(a.role)}. It answers ${ORDINAL[S.ai] || S.ai + 1}.</div></div>` : ''}`;
@@ -336,7 +336,8 @@ function addonsKey(k) {
   else if (k === 'Back') { S.page = 'main'; }
   else if (k === 'OK') {
     if (S.ai === ADDONS.length) return toast('Adding by URL isn’t in this demo.');
-    const i = S.ai, a = ADDONS[i], opts = [...(i > 0 ? ['Move Up'] : []), ...(i < ADDONS.length - 1 ? ['Move Down'] : []), 'Remove'];
+    const i = S.ai, a = ADDONS[i], opts = [...(i > 0 ? ['Move Up'] : []), ...(i < ADDONS.length - 1 ? ['Move Down'] : []), ...(a.locked ? [] : ['Remove'])];
+    if (!opts.length) return; // a built-in add-on with nowhere to move: nothing to open
     return choose({ title: a.name, items: opts, pick: j => {
       const o = opts[j];
       if (o === 'Move Up') { ADDONS.splice(i - 1, 0, ADDONS.splice(i, 1)[0]); S.ai = i - 1; }
