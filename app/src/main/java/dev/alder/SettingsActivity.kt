@@ -931,7 +931,7 @@ class SettingsActivity : Screen() {
      */
     private fun tabsMenu(focus: Int = 0, done: (List<String>) -> Unit): Unit = withTabs { tabs ->
         choose(getString(R.string.tabs), tabs.map { "${tabName(it)}  ·  ${if (Settings.tabShown(this, it)) on else off}" },
-            getString(R.string.tabs_desc), focus = focus.coerceIn(0, tabs.lastIndex), maxHeightFraction = 0.85f, compact = true) { i ->
+            getString(R.string.tabs_desc), focus = focus.coerceIn(0, tabs.lastIndex), maxHeightFraction = 0.85f) { i ->
             val id = tabs[i]
             val shown = Settings.tabShown(this, id)
             fun move(to: Int) {
@@ -943,7 +943,7 @@ class SettingsActivity : Screen() {
                 if (i > 0) getString(R.string.tab_move_left) to { move(i - 1); i - 1 } else null,
                 if (i < tabs.lastIndex) getString(R.string.tab_move_right) to { move(i + 1); i + 1 } else null,
             )
-            choose(tabName(id), actions.map { it.first }, compact = true) { a ->
+            choose(tabName(id), actions.map { it.first }) { a ->
                 val at = actions[a].second()
                 withTabs(done)
                 tabsMenu(at, done)
