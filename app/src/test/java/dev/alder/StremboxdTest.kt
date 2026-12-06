@@ -81,8 +81,20 @@ class StremboxdTest {
             assertNull(Meta(JSONObject().put("id", "tt1").put("description", rank), "letterboxd-recommended").description)
         }
         assertEquals("#1 hit of the summer", Stremboxd.plot("#1 hit of the summer"))
-        assertEquals("#1 hit of the summer", Meta(JSONObject().put("id", "tt1").put("description", "#1 hit of the summer")).description)
+        assertEquals("#1 hit of the summer", Meta(JSONObject().put("id", "tt1").put("description", "#1 hit of the summer"), "letterboxd-recommended").description)
         assertNull(Meta(JSONObject().put("id", "tt1").put("description", " ")).description)
+    }
+
+    @Test fun rankAfterThePlotIsDropped() {
+        assertEquals("A family is haunted.", Stremboxd.plot("A family is haunted.\n#1"))
+        assertEquals("A family is haunted.", Stremboxd.plot("A family is haunted. #12 "))
+        assertEquals("Ranked the #1 film", Stremboxd.plot("Ranked the #1 film"))
+        // A plot cut short still ends in "…" without its rank, so the hero swaps in TMDb's whole overview.
+        val cut = Meta(JSONObject().put("id", "tt1").put("description", "A family is haun…\n#1"), "letterboxd-recommended")
+        assertEquals("A family is haun…", cut.description)
+        assertTrue(cutShort(cut.description))
+        // Only Letterboxd lists send a rank: another add-on's plot ending in "#1" stays whole.
+        assertEquals("They finish #1", Meta(JSONObject().put("id", "tt1").put("description", "They finish #1")).description)
     }
 
     @Test fun sparseListEntryUsesTheMatchedTitlesSavedOverview() {

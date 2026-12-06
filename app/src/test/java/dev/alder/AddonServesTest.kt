@@ -1,6 +1,7 @@
 package dev.alder
 
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,5 +45,13 @@ class AddonServesTest {
         assertTrue(s(40L * 1024 * 1024).isVideo) // a 7-minute cartoon
         assertTrue(s(0).isVideo)
         assertFalse(s(27L * 1024).isVideo) // MyTrakt's "Mark Watched"
+    }
+
+    @Test fun oldOpenSubtitlesAsksTheV3Host() {
+        // The old host sends its install page (HTML) for every resource; v3 has the same subtitles.
+        fun base(url: String) = Addon(JSONObject("""{"transportUrl":"$url","manifest":{}}""")).base
+        assertEquals("https://opensubtitles-v3.strem.io", base("https://opensubtitles.strem.io/stremioget/stremio/v1"))
+        assertEquals("https://opensubtitles-v3.strem.io", base("https://opensubtitles-v3.strem.io/manifest.json"))
+        assertEquals("https://example.com", base("https://example.com/manifest.json"))
     }
 }

@@ -78,4 +78,12 @@ class CastTest {
         val preview = heroCastPreview(listOf(dir1, dir2, dir3, actor1, actor2, actor3), maxCount = 3)
         assertEquals(listOf("Vince Gilligan", "Bryan Cranston", "Aaron Paul"), preview.map { it.name })
     }
+
+    @Test
+    fun castNameBreaksOnlyBetweenWords() {
+        assertFalse(splitsWord("Chris Hemsworth", 6)) // "Chris " / "Hemsworth"
+        assertTrue(splitsWord("Chris Hemsworth", 9)) // "Chris Hem" / "sworth"
+        assertFalse(splitsWord("Rosie Huntington-Whiteley", 17)) // "…Huntington-" / "Whiteley"
+        assertFalse(splitsWord("Awkwafina", 9)) // one line
+    }
 }
