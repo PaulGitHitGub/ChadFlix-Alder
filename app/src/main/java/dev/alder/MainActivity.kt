@@ -833,8 +833,8 @@ class MainActivity : Screen() {
             addView(listShade, FrameLayout.LayoutParams(-1, -1))
             addView(scroller, FrameLayout.LayoutParams(-1, browseRowH).apply { topMargin = rowTop })
             scrollRail = ScrollRailView(context) { slideAnim != null }
-            addView(scrollRail, FrameLayout.LayoutParams(dp(11), dp(248), Gravity.LEFT or Gravity.TOP).apply {
-                leftMargin = dp(10); topMargin = dp(102)
+            addView(scrollRail, FrameLayout.LayoutParams(dp(11), dp(248)).apply {
+                leftMargin = dp(10)
             })
             content.addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB ->
                 if (railRowsChanged || rows.size != registeredRailRows || b - t != oldB - oldT) refreshRailRows()
@@ -2568,6 +2568,10 @@ class MainActivity : Screen() {
         }
         page = p
         val grid = p.isGrid
+        scrollRail.layoutParams = (scrollRail.layoutParams as FrameLayout.LayoutParams).apply {
+            gravity = Gravity.LEFT or (if (grid) Gravity.TOP else Gravity.CENTER_VERTICAL)
+            topMargin = if (grid) dp(102) else 0
+        }
         val gridTop = GRID_TOP + 40
         if (grid) listPosterWidth = libraryPosterWidth()
         scroller.layoutParams = (scroller.layoutParams as FrameLayout.LayoutParams).apply {

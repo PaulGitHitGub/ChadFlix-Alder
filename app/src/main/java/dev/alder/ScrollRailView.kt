@@ -14,23 +14,35 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ScrollView
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.roundToInt
 
 internal fun railTickCount(rows: Int, planned: Int, overflows: Boolean) =
     if (rows >= 2 && overflows) maxOf(rows, planned) else 0
 
 internal fun railProgress(row: Int, total: Int) = if (total < 2) 0f else row.toFloat() / (total - 1)
-internal fun railCapacity(height: Int, homeHeight: Int) =
-    1 + (19L * height / homeHeight.coerceAtLeast(1)).toInt().coerceIn(1, 19)
+// Keep at least 1 dp between beads on very long lists; the usual 248 dp rail fits 58 marks.
+internal fun railCapacity(heightDp: Float) = ((heightDp - 15f + 1f) / 4f).toInt().coerceAtLeast(2)
+internal fun beadGap(rows: Int, heightDp: Float) = minOf(16f, (heightDp - rows * 3f - 15f) / (rows - 1))
 
-// Home keeps its original capacity, header position and paging behaviour. Other screens fit the
-// available height and rescale a running position animation when an unknown total grows.
+internal fun beadPosition(progress: Float, rows: Int, marks: Int): Float {
+    val row = progress * (rows - 1)
+    if (marks == rows) return row
+    // On very long lists, map each row to a whole mark before blending between adjacent rows.
+    val lower = row.toInt()
+    val scale = (marks - 1f) / (rows - 1)
+    val from = (lower * scale).roundToInt()
+    val to = ((lower + 1f) * scale).roundToInt()
+    return from + (to - from) * (row - lower)
+}
+
 internal class ScrollRailView(context: Context, private val fitHeight: Boolean = false,
                               private val rowsSliding: () -> Boolean = { false }) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
     private val ease = DecelerateInterpolator()
     private var count = 0
-    private var capacity = 20
     private var index = 0
     private var inHeader = false
     private var overPoster = false
@@ -122,7 +134,7 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
         if (fitHeight && total > count && count > 1 && at == index && header == inHeader)
             position.rescale((count - 1f) / (total - 1))
         else if (moving || total != count || at != index || header != inHeader)
-            position.move(progress, if (moving || (total == count && header != inHeader)) 140 else 0)
+            position.move(progress, if (moving || (total == count && header != inHeader)) 150 else 0)
         if (count != total) invalidate()
         val dimMs = if (count != 0 && total != 0) 260L else 0L
         count = total
@@ -136,39 +148,41 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
         super.onDetachedFromWindow()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        if (fitHeight) capacity = railCapacity(h, (248 * density).toInt())
-    }
-
     override fun onDraw(canvas: Canvas) {
         if (leavingPoster) {
             if (rowsSliding()) return
             leavingPoster = false
         }
         if (count == 0 || dim.value >= 2f) return
-        val ticks = minOf(count, capacity)
-        val w = wake.value
-        val d = dim.value.coerceAtMost(1f)
-        val alpha = 255 * (2 - dim.value).coerceAtMost(1f)
-        paint.color = Screen.TEXT
-        for (i in 0 until ticks) {
-            val p = i.toFloat() / (ticks - 1)
-            if (p == position.value) continue
-            val opacity = .36f + w * (if (p < position.value) -.08f else .26f)
-            paint.alpha = (alpha * (opacity + (.24f - opacity) * d)).toInt()
-            dash(canvas, p, 5f, 2f)
+        // A shortened viewport can be as small as 16 dp. Fit a pill, a bead and a gap there.
+        val unit = minOf(density, height / 22f)
+        if (unit <= 0f) return
+        val heightDp = height / unit
+        val marks = minOf(count, railCapacity(heightDp))
+        val gap = beadGap(marks, heightDp)
+        val totalHeight = 3f * marks + 15f + (marks - 1) * gap
+        var top = (height - totalHeight * unit) / 2f
+        val centerX = width / 2f
+        val row = beadPosition(position.value, count, marks)
+        val header = dim.value.coerceAtMost(1f)
+        val alpha = 255f * (2f - dim.value).coerceAtMost(1f)
+        val active = (.90f + .10f * wake.value) * (1f - header) + .36f * header
+        for (i in 0 until marks) {
+            val distance = abs(i - row)
+            // Adjacent weights sum to one, sharing the extra 15 dp without moving the endpoints.
+            val weight = (1f - distance).coerceAtLeast(0f)
+            val radius = (3f + weight) * unit / 2f
+            val bottom = top + (3f + 15f * weight) * unit
+            val z = distance / 1.15f
+            val bead = .28f + .16f * exp(-z * z)
+            val warmth = weight * (1f - header)
+            paint.color = Color.rgb(Color.red(Screen.TEXT),
+                Color.green(Screen.TEXT) + ((Color.green(Screen.TUNGSTEN) - Color.green(Screen.TEXT)) * warmth).roundToInt(),
+                Color.blue(Screen.TEXT) + ((Color.blue(Screen.TUNGSTEN) - Color.blue(Screen.TEXT)) * warmth).roundToInt())
+            paint.alpha = (alpha * (bead + weight * (active - bead))).roundToInt()
+            canvas.drawRoundRect(centerX - radius, top, centerX + radius, bottom, radius, radius, paint)
+            top = bottom + gap * unit
         }
-        paint.color = Color.rgb(Color.red(Screen.TUNGSTEN),
-            (Color.green(Screen.TUNGSTEN) + (Color.green(Screen.TEXT) - Color.green(Screen.TUNGSTEN)) * d).toInt(),
-            (Color.blue(Screen.TUNGSTEN) + (Color.blue(Screen.TEXT) - Color.blue(Screen.TUNGSTEN)) * d).toInt())
-        paint.alpha = (alpha * ((.82f + .18f * w) * (1 - d) + .36f * d)).toInt()
-        dash(canvas, position.value, 11 * (1 - d) + 6 * d, (3.5f + .5f * w) * (1 - d) + 2.5f * d)
-    }
-
-    private fun dash(canvas: Canvas, progress: Float, widthDp: Float, heightDp: Float) {
-        val h = heightDp * density
-        val y = progress * (height - h)
-        canvas.drawRoundRect(0f, y, widthDp * density, y + h, h / 2, h / 2, paint)
     }
 }
 
