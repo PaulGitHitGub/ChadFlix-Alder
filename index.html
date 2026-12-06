@@ -713,11 +713,11 @@ function renderPop() {
   } else if (X && X.panel && X.panel.kind === 'filters') p.innerHTML = filtersHtml();
   else p.innerHTML = '';
 }
-function popKey(k) {
+function popKey(k, o = {}) {
   if (k === 'Up') POP.i = Math.max(0, POP.i - 1);
   else if (k === 'Down') POP.i = Math.min(SHOWING.length - 1, POP.i + 1);
   else if (k === 'Back') POP = null;
-  else if (k === 'OK') { H.showing[POP.r.key] = POP.i; POP = null; buildHome(); }
+  else if (k === 'OK') { if (o.rep) return; H.showing[POP.r.key] = POP.i; POP = null; buildHome(); } // the OK held to open it doesn't pick
   renderPop();
 }
 
@@ -1006,7 +1006,7 @@ function press(k, o = {}) {
   if (SET) return settingsKey(k, o);
   if (PL) return playerKey(k, o);
   if (DT) return detailsKey(k);
-  if (POP) return popKey(k);
+  if (POP) return popKey(k, o);
   if (X) return exploreKey(k);
   homeKey(k, o);
 }
