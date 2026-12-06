@@ -453,6 +453,7 @@ class Stream(
 
     /** The debrid service it comes through, null for a direct link. */
     val debrid: Debrid? = if (torrent == null) debridOf(title, url) else null
+    val slowStart get() = torrent != null || debrid?.cached == false
 
     /** Its link as the player gets it: at once for a link, through the engine for a torrent. Off the main thread. */
     fun open(context: android.content.Context, episode: Pair<Int, Int>? = null): Opened =
@@ -649,8 +650,8 @@ private val languageWords = mapOf("english" to "en", "eng" to "en", "hindi" to "
     "bengali" to "bn", "tamil" to "ta", "tam" to "ta", "telugu" to "te", "tel" to "te", "malayalam" to "ml",
     "kannada" to "kn", "marathi" to "mr")
 
-/** A debrid service ([short] as add-ons tag it, "RD"); [cached]: ready to start at once, null when the add-on doesn't say. */
-class Debrid(val name: String, val short: String, val cached: Boolean?)
+/** [cached] is null when the add-on doesn't say whether the release is ready. */
+class Debrid(val name: String, val cached: Boolean?)
 
 private val sizeText = Regex("(\\d+(?:[.,]\\d+)?)\\s*(GB|GiB|MB|MiB)\\b(?!/)", RegexOption.IGNORE_CASE)
 
@@ -710,11 +711,11 @@ internal fun debridOf(name: String, url: String): Debrid? {
     debridTag.find(name)?.let { m ->
         val mark = m.groupValues[2].lowercase()
         val cached = when { mark == "+" || mark.startsWith("⚡") -> true; mark == "⏳" || mark == "download" -> false; else -> null }
-        return service(m.groupValues[1]).let { Debrid(it.second, it.first, cached) }
+        return Debrid(service(m.groupValues[1]).second, cached)
     }
-    debridFlash.find(name)?.let { m -> return service(m.groupValues[2]).let { Debrid(it.second, it.first, true) } }
+    debridFlash.find(name)?.let { m -> return Debrid(service(m.groupValues[2]).second, true) }
     val link = url.lowercase()
-    return debridServices.firstOrNull { (_, _, hosts) -> hosts.any { it in link } }?.let { Debrid(it.second, it.first, null) }
+    return debridServices.firstOrNull { (_, _, hosts) -> hosts.any { it in link } }?.let { Debrid(it.second, null) }
 }
 
 private val formattedHoursMinutes = Regex("""^(\d+)\s*h\s*(\d+)\s*m(in)?$""")

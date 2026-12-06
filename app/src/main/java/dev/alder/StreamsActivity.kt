@@ -1,6 +1,7 @@
 package dev.alder
 
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -13,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.TextClock
 import org.json.JSONArray
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.roundToLong
 
 // Finds the sources for one video. Normally it picks one and hands the player a short list to fall back on, so Play
@@ -28,9 +30,20 @@ class StreamsActivity : Screen() {
     private var original: String? = null
     private var audio: String? = null
     private var viewerPickedAudio = false
-    private val preferredAudio by lazy { Settings.audioLanguage(this) }
+    private val preferredAudio by lazy { Settings.preferredAudio(this, intent.getStringExtra("id")) }
     private val multiAudioLabel by lazy { getString(R.string.streams_tag_multi_audio) }
+    private val qualityWidth by lazy {
+        val label = text(R.string.streams_auto, BODY, bold = true)
+        val widest = maxOf(label.paint.measureText("1080p"), label.paint.measureText(label.text.toString()))
+        maxOf(dp(58), ceil(widest).toInt() + dp(6))
+    }
     private var stopped = false
+    private var viewerInteracted = false
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        viewerInteracted = true
+    }
 
     override fun onStart() {
         super.onStart()
@@ -54,6 +67,7 @@ class StreamsActivity : Screen() {
             return finish()
         }
         val name = intent.getStringExtra("name") ?: ""
+        original = savedInstanceState?.getString("original")
         viewerPickedAudio = savedInstanceState?.containsKey("audio") == true
         audio = savedInstanceState?.getString("audio")
         val episode = intent.getStringExtra("episode") ?: intent.getStringExtra("label")?.removePrefix(name)?.trim(' ', '·')
@@ -64,7 +78,7 @@ class StreamsActivity : Screen() {
         }
         val info = column(Gravity.START).apply {
             val episodeTitle = where.drop(1).joinToString(" · ").takeIf { it.isNotBlank() }
-            addView(text(episodeTitle ?: name, 21f, bold = true).apply {
+            addView(text(episodeTitle ?: name, SERIF_TITLE, bold = true).apply {
                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             })
             val subtitle = listOfNotNull(name.takeIf { episodeTitle != null }, where.firstOrNull(), runtime).joinToString(" · ")
@@ -74,10 +88,12 @@ class StreamsActivity : Screen() {
         }
         audioPill = filterPill(getString(R.string.tab_audio), SMALL, padDp = 12, gapDp = 6)
         val header = LinearLayout(this).apply {
+            minimumHeight = dp(64)
             gravity = Gravity.CENTER_VERTICAL
             addView(info, LinearLayout.LayoutParams(0, -2, 1f))
             audioPill.view.visibility = View.GONE
-            addView(audioPill.view, wrap().apply { height = dp(30); marginStart = dp(16) })
+            audioPill.view.minimumHeight = dp(30)
+            addView(audioPill.view, wrap().apply { marginStart = dp(16) })
         }
         val rows = column(Gravity.START)
         val playbackMessage = intent.getStringExtra("message")
@@ -111,7 +127,7 @@ class StreamsActivity : Screen() {
                 background = pickerSurface()
                 elevation = dp(10).toFloat()
                 setPadding(dp(8), dp(14), dp(16), dp(12))
-                addView(header, LinearLayout.LayoutParams(-1, dp(64)).apply { leftMargin = dp(8) })
+                addView(header, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(8) })
                 addView(View(context).apply { setBackgroundColor(GLASS_EDGE) },
                     LinearLayout.LayoutParams(-1, dp(1)).apply { leftMargin = dp(8) })
                 addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
@@ -121,8 +137,9 @@ class StreamsActivity : Screen() {
             val density = resources.displayMetrics.density / scale
             val panelWidth = (density * (if (scale > 1f) 620 else 550) * resources.configuration.fontScale.coerceAtLeast(1f)).toInt()
             val room = resources.displayMetrics.widthPixels
-            addView(panel, FrameLayout.LayoutParams(if (asAddonWrites) room * 80 / 100 else minOf(panelWidth, room - dp(PAD * 2)), -2).apply {
-                setMargins((PAD * density).toInt(), (27 * density).toInt(), 0, (27 * density).toInt())
+            val margin = (PAD * density).toInt()
+            addView(panel, FrameLayout.LayoutParams(if (asAddonWrites) room * 80 / 100 else minOf(panelWidth, room - 2 * margin), -2).apply {
+                setMargins(margin, (27 * density).toInt(), 0, (27 * density).toInt())
             })
             addView(TextClock(this@StreamsActivity).apply {
                 format12Hour = "h:mm a"; format24Hour = "HH:mm"
@@ -135,7 +152,7 @@ class StreamsActivity : Screen() {
         val tv = Device.of(this)
 
         // Start the bounded TMDb lookup alongside source discovery. Automatic playback never waits for it.
-        var originalReady = false
+        var originalReady = original != null
         var showWhenOriginalReady: (() -> Unit)? = null
         fun loadOriginal() {
             background({ Tmdb.originalLanguage(intent.getStringExtra("id").orEmpty(), type) }) {
@@ -145,14 +162,14 @@ class StreamsActivity : Screen() {
                 showWhenOriginalReady = null
             }
         }
-        if (pick) loadOriginal()
+        if (pick && !originalReady) loadOriginal()
         val lenders = Profiles.streamLenders(this)
         var lenderFailure: Failure? = null
         // Asks every add-on again (a fixed connection, or an add-on set up again on the phone); a source found plays.
-        fun tryAgain(focus: Boolean = true) {
+        fun tryAgain() {
             val again = pill(R.string.action_try_again).apply { setOnClickListener { recreate() } }
             rows.addView(again, wrap().apply { marginStart = dp(12); topMargin = dp(16); bottomMargin = dp(12) })
-            if (focus) again.requestFocus()
+            again.requestFocus()
         }
         background({
             val own = Stremio.addons(key).filter { it.providesStreams }
@@ -187,10 +204,11 @@ class StreamsActivity : Screen() {
             var eligible = emptyList<Stream>()
             var ordered = emptyList<Stream>()
             /** The list in the chosen audio language; Best match is the first within Settings' limits that's in it. */
-            fun drawRows(focusList: Boolean) {
+            fun drawRows() {
                 val selectedAudio = audio
-                val shown = selectedAudio?.let { lang -> ordered.filter { streamSpeaks(it, lang) } } ?: ordered
+                val shown = selectedAudio?.let { lang -> ordered.filter { streamSpeaks(it, lang, original) } } ?: ordered
                 rows.removeAllViews()
+                scroll.scrollTo(0, 0)
                 val message = playbackMessage ?: getString(R.string.streams_no_preferred_audio).takeIf {
                     languages.isNotEmpty() && ordered.isNotEmpty() &&
                         eligible.none { stream -> languages.any { StreamsResolver.matchesAutomaticLanguage(stream, it) } }
@@ -203,7 +221,7 @@ class StreamsActivity : Screen() {
                 val torrents = IntArray(addons.size) { i ->
                     if (answers[i].orEmpty().any { it.isVideo && it.playableOn(tv) }) 0 else torrents[i]
                 }
-                val best = eligible.firstOrNull { selectedAudio == null || streamSpeaks(it, selectedAudio) }
+                val best = eligible.firstOrNull { selectedAudio == null || streamSpeaks(it, selectedAudio, original) }
                 var focusTarget: View? = null
                 val reasons = if (shown.isEmpty()) {
                     rows.addView(text(R.string.streams_none_playable, BODY, color = TEXT_2).onArt().apply {
@@ -214,7 +232,7 @@ class StreamsActivity : Screen() {
                 } else {
                     shown.forEach { stream ->
                         val row = streamRow(stream, stream === best)
-                        rows.addView(row, LinearLayout.LayoutParams(-1, if (asAddonWrites) -2 else dp(48)).apply { bottomMargin = dp(2) })
+                        rows.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
                         if (focusTarget == null || stream === best) focusTarget = row
                     }
                     // Other add-ons can still give nothing (torrents without a debrid service, a refused key): say so
@@ -229,21 +247,31 @@ class StreamsActivity : Screen() {
                 addons.indices.firstOrNull { i ->
                     addons[i].configureUrl != null && (failures[i]?.let(::refusedKey) ?: (torrents[i] > 0))
                 }?.let { i -> setupCode(addons[i], torrentsOnly = failures[i] == null)?.let { rows.addView(it, LinearLayout.LayoutParams(-1, -2)) } }
-                if (shown.isEmpty()) tryAgain(focusList)
-                else if (focusList) focusTarget?.requestFocus()
+                if (shown.isEmpty()) tryAgain() else focusTarget?.requestFocus()
             }
             fun showList() {
                 listed = true
                 val available = answers.flatMap { it.orEmpty() }.filter { it.isVideo && it.playableOn(tv) }
                 eligible = rank(available, videoId).filter(::wanted)
                 ordered = sourcesBySize(available)
-                fun display() {
-                    if (isFinishing) return
-                    showLanguages(ordered) { drawRows(focusList = false) }
-                    drawRows(focusList = true)
+                fun display(keepRows: Boolean = false) {
+                    if (isFinishing || isDestroyed) return
+                    showLanguages(ordered, keepRows, ::drawRows)
+                    if (!keepRows) drawRows()
                 }
                 if (ordered.isEmpty() || originalReady) display() else {
-                    showWhenOriginalReady = ::display
+                    showWhenOriginalReady = { display() }
+                    main.postDelayed({
+                        if (!originalReady) {
+                            display()
+                            viewerInteracted = false
+                            showWhenOriginalReady = {
+                                val lang = original
+                                if (lang != null && ordered.any { streamSpeaks(it, lang, lang) })
+                                    display(keepRows = viewerInteracted || stopped)
+                            }
+                        }
+                    }, 1_000)
                     if (!pick) loadOriginal()
                 }
             }
@@ -285,26 +313,34 @@ class StreamsActivity : Screen() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString("original", original)
         if (viewerPickedAudio) outState.putString("audio", audio)
     }
 
-    private fun showLanguages(streams: List<Stream>, redraw: () -> Unit) {
+    private fun showLanguages(streams: List<Stream>, keepRows: Boolean, redraw: () -> Unit) {
         val hasEnglish = streams.any { it.audioLanguages.isEmpty() || it.multiAudio }
-        val mine = Languages.base(Settings.preferredAudio(this, intent.getStringExtra("id")))
-        val codes = (streams.flatMap { it.audioLanguages } + listOfNotNull("en".takeIf { hasEnglish })).distinct()
+        val mine = Languages.base(preferredAudio)
+        val implicitOriginal = original?.takeIf { streams.any { it.audioLanguages.isEmpty() } }
+        val codes = (streams.flatMap { it.audioLanguages } + listOfNotNull("en".takeIf { hasEnglish }, implicitOriginal)).distinct()
             .sortedWith(compareBy({ it != mine }, { it != "en" }, ::languageName))
-        audio = sourceAudio(original, codes, viewerPickedAudio, audio)
+        audio = sourceAudio(original, codes, viewerPickedAudio || keepRows, audio)
         if (codes.size < 2) return
         val options = listOf(getString(R.string.streams_all_languages)) + codes.map(::languageName)
         val pill = audioPill
+        val focusedFace = HomeStyle.pill(HomeStyle.WHITE)
+        val idleFace = outlined(GLASS)
+        val focusedTint = ColorStateList.valueOf(HomeStyle.BLACK)
+        val idleTint = ColorStateList.valueOf(TEXT_2)
+        fun label() {
+            val name = options[codes.indexOf(audio) + 1]
+            pill.value.text = if (showOriginalAudio(audio, original)) getString(R.string.streams_original, name) else name
+        }
         fun update() {
             val on = pill.view.isFocused
-            val label = options[codes.indexOf(audio) + 1]
-            pill.value.text = if (showOriginalAudio(audio, original)) getString(R.string.streams_original, label) else label
             pill.key.setTextColor(if (on) HomeStyle.BLACK else TEXT_3)
             pill.value.setTextColor(if (on) HomeStyle.BLACK else if (audio != null) TUNGSTEN else TEXT_2)
-            pill.chevron.setColorFilter(if (on) HomeStyle.BLACK else TEXT_2)
-            pill.view.background = if (on) HomeStyle.pill(HomeStyle.WHITE) else outlined(GLASS)
+            pill.chevron.imageTintList = if (on) focusedTint else idleTint
+            pill.view.background = if (on) focusedFace else idleFace
             pill.view.scaleX = if (on) 1.04f else 1f
             pill.view.scaleY = pill.view.scaleX
         }
@@ -312,13 +348,16 @@ class StreamsActivity : Screen() {
         pill.view.visibility = View.VISIBLE
         pill.view.setOnFocusChangeListener { _, _ -> update() }
         pill.view.setOnClickListener {
+            viewerInteracted = true
             choose(getString(R.string.tab_audio), options, checked = codes.indexOf(audio) + 1, compact = true) {
                 audio = codes.getOrNull(it - 1)
                 viewerPickedAudio = true
+                label()
                 update()
                 redraw()
             }
         }
+        label()
         update()
     }
 
@@ -368,24 +407,48 @@ class StreamsActivity : Screen() {
 
     private fun streamRow(s: Stream, best: Boolean): View {
         val row = column(Gravity.CENTER_VERTICAL)
-        val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(20) }
         val quality = when (s.height) { 2160 -> "4K"; 0 -> getString(R.string.streams_auto); else -> "${s.height}p" }
-        line.addView(text(quality, BODY, bold = true), LinearLayout.LayoutParams(dp(58), -2))
-        val release = if (asAddonWrites) null else text(s.releaseType?.let(::getString).orEmpty(), BODY, color = TEXT_2).apply {
-            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+        val release = if (asAddonWrites) null else s.releaseType?.let {
+            text(it, BODY, color = TEXT_2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         }
-        val detail = if (release == null) addonRowText(s, best) else LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(release)
-            if (best) addView(bestTag(), wrap().apply { marginStart = dp(7) })
-        }
-        line.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
-        if (!asAddonWrites && (s.torrent != null || (s.debrid != null && s.debrid.cached != true)))
-            line.addView(text(R.string.streams_slow_start, 11f, bold = true, color = TEXT_3))
+        val badge = if (best && !asAddonWrites) bestTag() else null
+        val warning = if (s.slowStart && !asAddonWrites) text(R.string.streams_slow_start, 11f, bold = true, color = TEXT_3) else null
         val size = text(sourceSize(s.size), BODY, bold = true, color = TEXT_2).apply {
             gravity = Gravity.END; minWidth = dp(46)
         }
-        line.addView(size, wrap().apply { marginStart = dp(10) })
+        val sizeGap = dp(10)
+        val releaseGap = if (release != null) dp(7) else 0
+        val line = if (badge == null || warning == null) LinearLayout(this) else object : LinearLayout(this) {
+            // At very large system text sizes Slow Start can wrap. Reserve the single-line badge and size first.
+            val reserved: Int
+            init {
+                badge.measure(0, 0)
+                size.measure(0, 0)
+                reserved = qualityWidth + releaseGap + sizeGap + badge.measuredWidth + size.measuredWidth
+            }
+            override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
+                super.measureChildWithMargins(child, widthSpec, if (child === warning) reserved else widthUsed, heightSpec, heightUsed)
+            }
+        }
+        line.gravity = Gravity.CENTER_VERTICAL
+        line.minimumHeight = dp(20)
+        line.addView(text(quality, BODY, bold = true).apply { maxLines = 1 }, LinearLayout.LayoutParams(qualityWidth, -2))
+        val detail = when {
+            asAddonWrites -> addonRowText(s, best)
+            badge == null -> release ?: View(this)
+            else -> FrameLayout(this).apply {
+                // Keep the badge beside a short release. Only the release shrinks when the pair is too wide.
+                val pair = LinearLayout(context).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    release?.let { addView(it, wrap().apply { weight = 1f; marginEnd = releaseGap }) }
+                    addView(badge, wrap())
+                }
+                addView(pair, FrameLayout.LayoutParams(-2, -2))
+            }
+        }
+        line.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
+        warning?.let { line.addView(it, wrap().apply { marginStart = dp(8) }) }
+        line.addView(size, wrap().apply { marginStart = sizeGap })
         row.addView(line, LinearLayout.LayoutParams(-1, -2))
 
         val video = if (asAddonWrites) null else s.videoFormat?.let { card(it, TEXT) }
@@ -408,13 +471,13 @@ class StreamsActivity : Screen() {
                 (background as GradientDrawable).setStroke(dp(1), CHOSEN_EDGE)
             } }
             listOfNotNull(video, sound, language).forEach { cards.addView(it, wrap().apply { marginEnd = dp(5) }) }
-            row.addView(cards, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(58); topMargin = dp(2) })
+            row.addView(cards, LinearLayout.LayoutParams(-1, -2).apply { marginStart = qualityWidth; topMargin = dp(2) })
             styleCards(false)
         }
         return row.apply {
             val vertical = if (asAddonWrites) dp(7) else 0
             setPadding(dp(12), vertical, dp(12), vertical)
-            minimumHeight = dp(48)
+            minimumHeight = dp(ROW_H2)
             if (android.os.Build.VERSION.SDK_INT >= 28) outlineSpotShadowColor = TUNGSTEN_GLOW
             rowFocus { focused ->
                 alpha = if (!focused && s.height in 1..719) .48f else 1f
@@ -489,10 +552,10 @@ class StreamsActivity : Screen() {
     }
 }
 
-/** In [language] by its names: it names that language, or it's multi/dual audio without naming a different one, or (English) it names none. */
-internal fun streamSpeaks(s: Stream, language: String): Boolean {
+/** Unlabelled sources can carry English or the title's original audio. */
+internal fun streamSpeaks(s: Stream, language: String, original: String?): Boolean {
     val base = Languages.base(language)
-    return base in s.audioLanguages || (base == "en" && s.audioLanguages.isEmpty()) ||
+    return base in s.audioLanguages || ((base == "en" || base == original) && s.audioLanguages.isEmpty()) ||
         (s.multiAudio && (s.audioLanguages.isEmpty() || base == "en"))
 }
 
@@ -519,7 +582,7 @@ internal fun languageName(code: String) =
 
 internal fun sourceSize(size: Long): String = when {
     size <= 0 -> "—"
-    size >= 1_000_000_000 -> "${(size / 1e9).roundToLong()} GB"
+    size >= 999_500_000 -> "${(size / 1e9).roundToLong()} GB"
     else -> "${(size / 1e6).roundToLong()} MB"
 }
 
