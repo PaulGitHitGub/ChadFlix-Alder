@@ -1,5 +1,30 @@
 'use strict';
 const entryKeys = [...'abcdefghijklmnopqrstuvwxyz1234567890', 'Space', 'Delete'];
+const RECENT_SEARCHES = []; // the last four queries left, newest first (SearchActivity.RECENT); a chip picks one, a hold removes it
+
+function rememberSearch(query) {
+  const q = query.trim();
+  if (!q) return;
+  const at = RECENT_SEARCHES.findIndex(x => x.toLowerCase() === q.toLowerCase());
+  if (at >= 0) RECENT_SEARCHES.splice(at, 1);
+  RECENT_SEARCHES.unshift(q);
+  RECENT_SEARCHES.splice(4);
+}
+function pickRecent(i) {
+  const e = X.entry;
+  endVoice(e);
+  e.text = RECENT_SEARCHES[i]; e.focus = 'recent'; e.r = i;
+  drawEntry();
+}
+function forgetRecent(i) { // Remove Recent Search?: the chip's query goes, and the focus stays on the chip beside it
+  choose({ title: 'Remove Recent Search?', header: false, items: [`Remove ${RECENT_SEARCHES[i]}`, 'Cancel'], pick: j => {
+    if (j !== 0) return;
+    RECENT_SEARCHES.splice(i, 1);
+    const e = X.entry; e.r = Math.min(i, RECENT_SEARCHES.length - 1);
+    if (e.r < 0) e.focus = 'keys';
+    drawEntry();
+  } });
+}
 
 function openEntry(mode) {
   const e = X.entry || {text: '', key: 0};
@@ -22,6 +47,7 @@ function drawEntry() {
     panel.innerHTML = `<div class="entryfield">${e.people ? ico('search',26) : ''}<span></span></div>
       ${e.people ? `<button class="entryvoice" data-go="entryvoice">${micIcon(26)}<span></span></button>` : ''}
       <div class="entrykeys">${entryKeys.map((k,i) => `<button data-go="key:${i}">${k}</button>`).join('')}</div>
+      <div class="erecent"></div>
       <div class="entryresults"><strong>${e.people ? 'Cast' : 'Search'} Results Aren’t Available in the Demo</strong><div class="entrycards"></div></div>
       <div class="scrollrail" aria-hidden="true"></div>`;
   }
@@ -29,6 +55,9 @@ function drawEntry() {
   const keys = panel.querySelector('.entrykeys');
   keys.style.display = e.keys ? '' : 'none';
   Array.from(keys.children).forEach((el,i) => el.classList.toggle('focus', i === e.key && e.focus === 'keys'));
+  const recent = panel.querySelector('.erecent');
+  recent.innerHTML = e.keys && !e.people && RECENT_SEARCHES.length ? `<div class="rhead">Recent</div><div class="rlist">${RECENT_SEARCHES.map((q,i) =>
+    `<button class="rchip${e.focus === 'recent' && e.r === i ? ' focus' : ''}" data-go="entrychip:${i}">${esc(q)}</button>`).join('')}</div>` : '';
   if (e.people) {
     panel.querySelector('.entryvoice span').textContent = label;
     panel.querySelector('.entryvoice').classList.toggle('focus', e.focus === 'voice');
@@ -105,6 +134,7 @@ function stopEntry() {
   if (!e) return;
   endVoice(e); delete X.entry; $('#entry')?.remove();
   if (!e.people) {
+    rememberSearch(e.text);
     $('#xbar').classList.remove('listening');
     $('#xbar').querySelectorAll('.v .cw').forEach(el => el.textContent = 'Voice');
     measureBar(); restOn(inCap(BAR[X.bi]) || isName(BAR[X.bi]) ? BAR[X.bi] : 'voice');
@@ -125,11 +155,11 @@ function typeEntry(event) {
   editEntry(event.key.length === 1 ? event.key : 'Delete');
   return true;
 }
-function entryKey(k) {
+function entryKey(k, o = {}) {
   const e = X.entry;
   if (k === 'Back') {
     if (e.voice) { e.text = e.voice.before; endVoice(e); }
-    else if (e.text && !e.people && e.keys) e.text = '';
+    else if (e.text && !e.people && e.keys) { rememberSearch(e.text); e.text = ''; }
     else { stopEntry(); return renderExplore(false); }
   } else if (e.focus === 'posters') {
     if (k === 'Left' && e.poster % 6 === 0) e.focus = 'keys';
@@ -139,12 +169,18 @@ function entryKey(k) {
   } else if (e.focus === 'voice') {
     if (k === 'OK') return startEntryVoice();
     if (k === 'Down' || k === 'Left') { endVoice(e); e.keys = true; e.focus = 'keys'; }
+  } else if (e.focus === 'recent') { // a hold on a chip (a repeated OK) asks to remove it; a press picks it
+    if (k === 'OK') return o.rep ? forgetRecent(e.r) : pickRecent(e.r);
+    if (k === 'Left') e.r = Math.max(0, e.r - 1);
+    else if (k === 'Right') e.r = Math.min(RECENT_SEARCHES.length - 1, e.r + 1);
+    else if (k === 'Up') e.focus = 'keys';
   } else {
     const i = e.key;
     if (k === 'OK') return editEntry(entryKeys[i]);
     if (k === 'Up' && i < 6) e.focus = 'voice';
     else if (k === 'Up') e.key = i >= 36 ? (i === 36 ? 31 : 34) : i - 6;
     else if (k === 'Down' && i < 36) e.key = i < 30 ? i + 6 : i < 33 ? 36 : 37;
+    else if (k === 'Down' && RECENT_SEARCHES.length) { e.focus = 'recent'; e.r = 0; }
     else if (k === 'Left' && (i === 37 || i % 6)) e.key--;
     else if (k === 'Right' && (i === 36 || (i < 36 && i % 6 !== 5))) e.key++;
     else if (k === 'Right' && !e.people && !e.text && X.items.length) e.focus = 'posters';
@@ -156,6 +192,7 @@ function entryClick(g,a) {
   if (g === 'key') { e.focus = 'keys'; e.key = +a; editEntry(entryKeys[e.key]); }
   else if (g === 'entryvoice' || (g === 'xb' && +a === BAR_VOICE)) startEntryVoice();
   else if (g === 'xb' && +a === 1) { endVoice(e); openEntry('keyboard'); }
+  else if (g === 'entrychip') pickRecent(+a);
   else if (g === 'entryposter') { stopEntry(); X.idx = +a; X.focus = 'grid'; renderExplore(false); openDetails(X.items[X.idx]); }
   else { stopEntry(); return false; }
   return true;

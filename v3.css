@@ -341,6 +341,11 @@
 .entrykeys button, .entryvoice { border: 0; color: inherit; background: transparent; border-radius: 40px; height: 64px; font: inherit; font-size: 30px; cursor: pointer; }
 .entrykeys button:nth-last-child(-n+2) { grid-column: span 3; font-size: 25px; }
 .entrykeys .focus, .entryvoice.focus { background: var(--ring); color: var(--base); }
+.erecent { position: absolute; left: 66px; top: 604px; width: 396px; }
+.erecent .rhead { margin-bottom: 14px; font-size: 22px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--text3); }
+.rlist { display: flex; flex-wrap: wrap; gap: 10px; max-height: 106px; overflow: hidden; }
+.rchip { max-width: 100%; height: 48px; padding: 0 22px; border: 0; border-radius: 24px; background: var(--glass); box-shadow: inset 0 0 0 2px var(--edge); color: inherit; font: inherit; font-size: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.rchip.focus { background: var(--ring); color: var(--base); }
 .entryvoice { position: absolute; left: 112px; top: 132px; display: flex; align-items: center; gap: 16px; padding: 0 24px; height: 56px; }
 .entryfield { position: absolute; left: 518px; right: 66px; top: 120px; font-size: 38px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .people .entryfield { left: 46px; top: 46px; right: auto; width: 396px; height: 64px; display: flex; align-items: center; gap: 16px; padding: 0 28px; background: var(--card); border-radius: 32px; font-size: 30px; }
