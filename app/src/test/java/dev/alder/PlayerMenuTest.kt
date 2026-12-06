@@ -317,7 +317,8 @@ class PlayerMenuTest {
         assertEquals(176, menuColumnWidthDp(true, false, 132)) // Portuguese (Brazil)
         assertEquals(213, menuColumnWidthDp(false, false, 169)) // Portugiesisch (Brasilien)
         assertEquals(268, menuColumnWidthDp(true, false, 300))
-        assertEquals(214, menuColumnWidthDp(false, false, 300))
+        assertEquals(344, menuColumnWidthDp(false, false, 300)) // image label and role
+        assertEquals(344, menuColumnWidthDp(false, true, 300))
     }
 
     @Test fun openingAndExpandingRespectTheCentreAndRightPad() {
@@ -461,8 +462,8 @@ class PlayerMenuTest {
         assertTrue(named("Movie.HDRip.DV.mkv").playbackHdrHint)
     }
 
-    @Test fun theThreeColumnsFitA960DpScreenInTheWidestCase() {
-        // Both collapsed lists may already contain names as wide as their More widths.
+    @Test fun theThreeColumnsFitA960DpScreenWithAnOrdinarySubtitleName() {
+        // Check the ordinary More widths with the largest Appearance column.
         val widest = MENU_AUDIO_MORE_W + MENU_SUBS_MORE_W + appearanceColumnDp(400) + 2 * MENU_COL_GAP
         assertEquals(878, widest)
         val start = menuExpandedStartPx(960, widest, 243, Screen.PAD)

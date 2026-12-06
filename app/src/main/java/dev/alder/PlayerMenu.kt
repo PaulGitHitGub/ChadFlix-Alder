@@ -126,10 +126,14 @@ internal const val MENU_AUDIO_MORE_W = 268 // English + Dolby Digital Plus Atmos
 internal const val MENU_SUBS_MORE_W = 214 // Portugiesisch (Brasilien)
 
 internal fun menuColumnWidthDp(audio: Boolean, expanded: Boolean, textWidthDp: Int = 0, headerWidthDp: Int = 0): Int {
-    val maximum = if (audio) MENU_AUDIO_MORE_W else MENU_SUBS_MORE_W
-    if (expanded) return maximum
+    if (audio && expanded) return MENU_AUDIO_MORE_W
     val rowWidth = MENU_CHECK_START + MENU_CHECK_SIZE + MENU_CHECK_END + textWidthDp + MENU_ROW_PAD
-    return maxOf(rowWidth, headerWidthDp, MENU_COMPACT_MIN).coerceAtMost(maximum)
+    val width = maxOf(rowWidth, headerWidthDp, MENU_COMPACT_MIN)
+    return when {
+        audio -> width.coerceAtMost(MENU_AUDIO_MORE_W)
+        expanded -> maxOf(width, MENU_SUBS_MORE_W)
+        else -> width
+    }
 }
 
 internal const val MENU_COL_GAP = 48 // between two columns' rows
