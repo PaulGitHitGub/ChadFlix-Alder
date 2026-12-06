@@ -729,7 +729,7 @@ abstract class Screen : Activity() {
      * [ratings] as white logos, each with its score, into [row] (the title page): "IMDb" box, tomato, three dots.
      * Logos as tall as the letters (13 dp), 5 dp from logo to score, 12 dp between pairs.
      */
-    protected fun addRatingLogos(row: LinearLayout, ratings: List<Pair<String, String>>, firstGap: Int = 0, gap: Int = 12) =
+    protected fun addRatingLogos(row: LinearLayout, ratings: List<Pair<String, String>>, firstGap: Int = 0, gap: Int = 12, scoreGap: Int = 5) =
         ratings.forEachIndexed { i, (source, value) ->
             val (logo, width) = when (source) {
                 ROTTEN -> R.drawable.ic_rating_tomato to 14
@@ -738,7 +738,7 @@ abstract class Screen : Activity() {
             }
             row.addView(ImageView(this).apply { setImageResource(logo) },
                 LinearLayout.LayoutParams(dp(width), dp(13)).apply { marginStart = dp(if (i == 0) firstGap else gap) })
-            row.addView(text(value, SMALL, color = TEXT_2).onArt(), wrap().apply { marginStart = dp(5) })
+            row.addView(text(value, SMALL, color = TEXT_2).onArt(), wrap().apply { marginStart = dp(scoreGap) })
         }
 
     /** One line of typing (an addon address, an API key) on glass; OK on the keyboard or the button hands it over, trimmed. */
@@ -1510,7 +1510,7 @@ abstract class Screen : Activity() {
         const val FROST_DENSE = 0.55f
         const val HERO_W = 520 // dp: a title's block on Home and its page, half the screen so the story reads in full lines
         const val BUTTON_H = 34
-        const val ICON_BUTTON_H = 33 // the title page's icons, a little under its 37 dp actions (owner's choice)
+        const val ICON_BUTTON_H = 33 // the title page's icons
         /** The title page's like and watchlist buttons, named by state: an icon button whose text is one of these draws it. */
         val TITLE_ICONS = mapOf("like" to R.drawable.ic_like, "liked" to R.drawable.ic_liked, "save" to R.drawable.ic_save, "saved" to R.drawable.ic_saved)
         const val PILL_MIN_W = 64 // Material's shortest text button

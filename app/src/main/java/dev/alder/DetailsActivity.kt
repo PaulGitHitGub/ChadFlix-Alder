@@ -186,7 +186,7 @@ class DetailsActivity : Screen() {
     private val cardLogo by lazy { intent.getStringExtra("logo")?.takeIf { fromHome } }
     private var cardLogoFailed = false // ChadFlix: once the card's logo won't load, the page uses the details' logo from then on
     // ChadFlix: the title box's height, settled before the reveal (the logo's height, or -2 to wrap the text title) and
-    // kept on rebuilds, so the title starts at 61 dp and nothing moves once the page shows. 0 = unsettled: 68 dp.
+    // kept on rebuilds, so the title starts at 50 dp and nothing moves once the page shows. 0 = unsettled: 68 dp.
     private var titleBoxPx = 0
 
     private lateinit var key: String
@@ -226,7 +226,7 @@ class DetailsActivity : Screen() {
     // ChadFlix: the column fades in once (option A); later arrivals ease in where they belong instead of rebuilding it.
     private var revealed = false
     private var heroKey: List<Any?>? = null // what the column was last built from: the same again is no rebuild
-    private var heroColumn: View? = null
+    private var heroColumn: ScrollView? = null
     private val revealAnyway = Runnable { revealHero(force = true) }
     private var logoSettled = false
     private var waitingForCertificate = false // the certificate is asked for: the column waits for it (at most REVEAL_WAIT_MS)
@@ -505,10 +505,10 @@ class DetailsActivity : Screen() {
         endsLeftMs = 0L
         showEnds()
         hero.addView(endsAt, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
-            leftMargin = dp(PAD); topMargin = dp(36) // the logo box starts at 61 dp
+            leftMargin = dp(PAD); topMargin = dp(24) // the logo box starts at 50 dp
         })
         val title = text(m?.name ?: name, SERIF_HERO, serif = true).onArt().apply {
-            // ChadFlix: top-pinned, so the text starts at 61 dp whether the box wrapped it or is still 68 dp.
+            // ChadFlix: top-pinned, so the text starts at 50 dp whether the box wrapped it or is still 68 dp.
             maxLines = 2; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.TOP or Gravity.START
             // In a fixed-height box, at large font sizes a two-line name shrinks to fit instead of clipping; a box that
             // wraps the name has nothing to clip. Android 8+ only; older TVs ellipsize the second line instead.
@@ -539,6 +539,7 @@ class DetailsActivity : Screen() {
             if (m != null && !(revealed && titleBoxPx == -2)) {
                 val logo = ImageView(this@DetailsActivity).apply {
                     scaleType = ImageView.ScaleType.FIT_START
+                    adjustViewBounds = true
                     visibility = View.GONE
                 }
                 addView(logo, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
@@ -577,8 +578,8 @@ class DetailsActivity : Screen() {
                         val (w, h) = logoSizePx(bitmap.width, bitmap.height, resources.displayMetrics.density)
                         settleBox(h)
                         // A different logo after the reveal fits the settled box (FIT_START), its top at the box's top.
-                        logo.layoutParams = if (titleBoxPx > 0) FrameLayout.LayoutParams(w, minOf(h, titleBoxPx), Gravity.TOP or Gravity.START)
-                            else FrameLayout.LayoutParams(w, h, Gravity.BOTTOM or Gravity.START)
+                        val gravity = if (titleBoxPx > 0) Gravity.TOP else Gravity.BOTTOM
+                        logo.layoutParams = FrameLayout.LayoutParams(w, -2, gravity or Gravity.START)
                         title.visibility = View.GONE; logo.visibility = View.VISIBLE
                         // A logo arriving after the column is up eases in rather than popping.
                         if (revealed && logo.isAttachedToWindow) { logo.alpha = 0f; logo.enter(FOCUS_MS).alpha(1f).start() }
@@ -590,7 +591,7 @@ class DetailsActivity : Screen() {
         }
         // The first column with details waits (hidden) for its logo, at most REVEAL_WAIT_MS, then fades in once.
         val hidden = m != null && !revealed
-        // ChadFlix: top-pinned at 61 dp; 68 dp until settled, so a logo arriving after the reveal never moves what is below.
+        // ChadFlix: top-pinned at 50 dp; 68 dp until settled, so a logo arriving after the reveal never moves what is below.
         val stack = column(Gravity.START).apply { addView(titleArea, LinearLayout.LayoutParams(-1, if (titleBoxPx != 0) titleBoxPx else dp(68))) }
         if (m == null) {
             val error = failed(failure?.let { failureMessage(R.string.details_load_failed, it) }
@@ -604,7 +605,7 @@ class DetailsActivity : Screen() {
                 plot = text(it, BODY, color = TEXT).onArt().apply {
                     maxLines = plotLines(); ellipsize = TextUtils.TruncateAt.END
                 }
-                stack.addView(plot, LinearLayout.LayoutParams(dp(PLOT_W), -2).apply { topMargin = dp(4) })
+                stack.addView(plot, LinearLayout.LayoutParams(dp(PLOT_W), -2).apply { topMargin = dp(12) })
             }
             val initialCast = richCast.ifEmpty {
                 val dirMembers = m.directors.map { CastMember(it, character = getString(R.string.cast_director), role = "director") }
@@ -633,7 +634,7 @@ class DetailsActivity : Screen() {
             addView(stack)
         }
         hero.addView(scroller, FrameLayout.LayoutParams(dp(HERO_W), -1, Gravity.TOP or Gravity.START).apply {
-            leftMargin = dp(PAD); topMargin = dp(61); bottomMargin = dp(16)
+            leftMargin = dp(PAD); topMargin = dp(50)
         })
         heroColumn = scroller
         if (hidden) {
@@ -662,26 +663,37 @@ class DetailsActivity : Screen() {
     private fun plotLines() = if (resources.configuration.fontScale > 1.15f) 4 else 5
     private var plotFit: android.view.ViewTreeObserver.OnPreDrawListener? = null
 
-    // ChadFlix: a show with four actions under Play runs past the screen; the plot gives up lines (to two) so the page
-    // fits without scrolling. More Info has the whole story.
-    // Measured before the first frame is drawn, so the full plot never shows for a frame and pushes the buttons down.
-    // Run again, from the full plot, when the title box settles to a new height before the reveal.
+    // Fit before drawing, and again when the logo settles. Prefer 16 dp below the last action,
+    // but keep two plot lines when they fit on the screen itself.
     private fun fitPlot() {
-        // The page's own observer: a replaced (detached) column's would hand back a private one and leave this listener on.
         plotFit?.let { hero.viewTreeObserver.removeOnPreDrawListener(it) }
         plotFit = null
-        val story = plot ?: return
         val scroller = heroColumn ?: return
-        val stack = (scroller as ViewGroup).getChildAt(0)
-        story.maxLines = plotLines()
+        val stack = scroller.getChildAt(0) as LinearLayout
+        val story = plot
+        story?.maxLines = plotLines()
         plotFit = object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
+                val overflow = stack.height - scroller.height
+                if (story != null && overflow + dp(16) > 0) {
+                    val lines = minOf(story.lineCount, story.maxLines)
+                    val trim = (overflow + dp(16) + story.lineHeight - 1) / story.lineHeight
+                    val minimum = if (lines <= 2 && overflow > 0) 1 else 2
+                    val fitted = maxOf(minimum, lines - trim)
+                    if (fitted < lines) {
+                        story.maxLines = fitted
+                        return false
+                    }
+                }
                 hero.viewTreeObserver.removeOnPreDrawListener(this)
                 plotFit = null
-                val over = stack.height - scroller.height
-                if (over <= 0) return true
-                story.maxLines = maxOf(2, minOf(story.lineCount, story.maxLines) - (over + story.lineHeight - 1) / story.lineHeight)
-                return false // drawn next frame, at its fitted height
+                // At Large a tall logo and four actions can exceed the screen even with one line.
+                if (overflow > 0) {
+                    val title = stack.getChildAt(0)
+                    title.layoutParams = title.layoutParams.apply { height = (title.height - overflow - dp(8)).coerceAtLeast(1) }
+                    return false
+                }
+                return true
             }
         }.also { hero.viewTreeObserver.addOnPreDrawListener(it) }
     }
@@ -745,7 +757,7 @@ class DetailsActivity : Screen() {
             startOver?.let { addView(it, LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H)).apply { marginEnd = dp(8) }) }
             addView(listButton, LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H)).apply { marginEnd = dp(8) })
             addView(watchlistButton, LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H)))
-            addView(rowWords, wrap().apply { marginStart = dp(10) })
+            addView(rowWords, wrap().apply { marginStart = dp(12) })
         }
         stack.addView(buttonRow, wrap().apply { topMargin = dp(16) })
         watchlistButton.id = View.generateViewId()
@@ -774,19 +786,18 @@ class DetailsActivity : Screen() {
         }
         if (unairedNext == null || !episodic) addAction(playButton, 12)
         else guideButton?.let { playButton = it }
-        guideButton?.let { addAction(it, if (it === playButton) 12 else 0) }
-        trailer?.let { addAction(it, 0) }
-        similarButton?.let { addAction(it, 0) }
+        guideButton?.let { addAction(it, if (it === playButton) 12 else 8) }
+        trailer?.let { addAction(it, 8) }
+        similarButton?.let { addAction(it, 8) }
     }
 
-    // ChadFlix: the title page's actions are 10% over the app's pills (owner's choice), as are its icons and portraits.
-    private fun titleAction(label: String) = text(label, SMALL * 1.1f, bold = true).apply {
+    private fun titleAction(label: String, height: Int = BUTTON_H, sidePadding: Int = 16) = text(label, SMALL * 1.1f, bold = true).apply {
         isFocusable = true
         gravity = Gravity.CENTER_VERTICAL
-        minHeight = dp(ACTION_H)
-        setPadding(dp(18), 0, dp(18), 0)
+        minHeight = dp(height)
+        setPadding(dp(sidePadding), 0, dp(sidePadding), 0)
         setOnFocusChangeListener { _, focused ->
-            background = if (focused) rounded(TEXT, ACTION_H / 2) else null
+            background = if (focused) rounded(TEXT, height / 2) else null
             setTextColor(if (focused) BASE else TEXT)
         }
     }
@@ -842,14 +853,14 @@ class DetailsActivity : Screen() {
             if (ratings.isNotEmpty()) {
                 if (detailed) {
                     if (facts.isNotBlank() || certificate != null) addView(text(DOT, SMALL, color = TEXT_2).onArt())
-                    addRatingLogos(this, ratings)
+                    addRatingLogos(this, ratings, scoreGap = 4)
                 } else {
                     val metadata = this
                     return column(Gravity.START).apply {
                         addView(metadata)
                         addView(LinearLayout(this@DetailsActivity).apply {
                             gravity = Gravity.CENTER_VERTICAL
-                            addRatingLogos(this, ratings)
+                            addRatingLogos(this, ratings, scoreGap = 4)
                         }, wrap().apply { topMargin = dp(4) })
                     }
                 }
@@ -1005,7 +1016,7 @@ class DetailsActivity : Screen() {
         selectedSeason = browsingEpisode?.let { selected -> videos.firstOrNull { it.id == selected.id }?.season }
             ?: browsingSeason?.takeIf { it in groups } ?: playTarget(meta)?.second?.season ?: videos.first().season
         seasonButtons = groups.mapValues { (season, episodes) ->
-            val row = titleAction(seasonName(season))
+            val row = titleAction(seasonName(season), height = 37, sidePadding = 18)
             val number = text(resources.getQuantityString(R.plurals.guide_episodes, episodes.size, episodes.size), SMALL)
             val tile = FrameLayout(this).apply {
                 addView(row, FrameLayout.LayoutParams(-1, -2))
@@ -1331,13 +1342,13 @@ class DetailsActivity : Screen() {
         content.addView(buildMetadataRow(m, detailed = true), wrap().apply { topMargin = dp(8) })
 
         m.description?.takeIf { it.isNotBlank() }?.let { desc ->
-            content.addView(caps(R.string.details_the_story, TEXT_2).onArt().marginTop(14))
+            content.addView(caps(R.string.details_the_story, TEXT_2).onArt().marginTop(24))
             val story = ScrollView(this).apply {
                 isVerticalScrollBarEnabled = false
                 isVerticalFadingEdgeEnabled = true
                 setFadingEdgeLength(dp(20))
                 isFocusable = true
-                setPadding(dp(8), dp(6), dp(8), dp(6))
+                setPadding(dp(8), dp(8), dp(8), dp(8))
                 setOnFocusChangeListener { v, has ->
                     v.background = if (has) rounded(ROW_FOCUSED, 8) else null
                 }
@@ -1345,7 +1356,7 @@ class DetailsActivity : Screen() {
             }
             storyScrollView = story
             content.addView(story, LinearLayout.LayoutParams(dp(HERO_W), dp(110)).apply {
-                topMargin = dp(6)
+                topMargin = dp(12)
                 leftMargin = -dp(8)
             })
         }
@@ -1356,7 +1367,7 @@ class DetailsActivity : Screen() {
             directors + m.castMembers.filter { it.name.lowercase() !in directorNames }
         }
         if (fullCast.isNotEmpty()) {
-            content.addView(caps(R.string.details_cast, TEXT_2).onArt().marginTop(14))
+            content.addView(caps(R.string.details_cast, TEXT_2).onArt().marginTop(24))
             val castRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.TOP
@@ -1432,7 +1443,7 @@ class DetailsActivity : Screen() {
                         ellipsize = TextUtils.TruncateAt.END
                     }
                 } else null
-                charView?.let { card.addView(it, LinearLayout.LayoutParams(dp(96), -2).apply { topMargin = dp(2) }) }
+                charView?.let { card.addView(it, LinearLayout.LayoutParams(dp(96), -2).apply { topMargin = dp(4) }) }
 
                 card.setOnFocusChangeListener { v, focused ->
                     v.background = if (focused) rounded(ROW_FOCUSED, 10) else null
@@ -1466,13 +1477,13 @@ class DetailsActivity : Screen() {
             content.addView(castScroll, LinearLayout.LayoutParams(-1, -2).apply {
                 leftMargin = -room
                 rightMargin = -room
-                topMargin = dp(6) - room
+                topMargin = dp(12) - room
                 bottomMargin = -room
             })
         }
 
         infoOverlay.addView(content, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START).apply {
-            leftMargin = dp(PAD); rightMargin = dp(PAD); bottomMargin = dp(34)
+            leftMargin = dp(PAD); rightMargin = dp(PAD); bottomMargin = dp(32)
         })
         root.addView(infoOverlay, FrameLayout.LayoutParams(-1, -1))
         infoOverlay.alpha = 0f
@@ -1535,6 +1546,7 @@ class DetailsActivity : Screen() {
         }, FrameLayout.LayoutParams(-1, dp(280), Gravity.BOTTOM))
         val content = column(Gravity.START)
         val captionPill = caption("").apply {
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             visibility = View.INVISIBLE
             maxWidth = dp(360)
             maxLines = 1
@@ -1544,14 +1556,14 @@ class DetailsActivity : Screen() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(caps(heading).onArt())
-            addView(captionPill, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(14) })
+            addView(captionPill, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(16) })
         }
         content.addView(headerRow, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(12)
         })
         onFirstCard(addPosterRail(content, titles, captionPill))
         overlay.addView(content, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
-            leftMargin = dp(PAD); rightMargin = dp(PAD); bottomMargin = dp(38)
+            leftMargin = dp(PAD); rightMargin = dp(PAD); bottomMargin = dp(32)
         })
         return overlay
     }
@@ -1560,7 +1572,7 @@ class DetailsActivity : Screen() {
         val room = dp(8)
         val rail = HorizontalCardRail(
             screen = this,
-            cardGapPx = dp(CARD_GAP),
+            cardGapPx = dp(CARD_GAP_RAIL),
             paddingStartPx = room,
             paddingTopPx = room,
             paddingEndPx = room,
@@ -1699,7 +1711,7 @@ class DetailsActivity : Screen() {
                     setLines(2) // every strip is as tall: the full cast taking the first one's place moves nothing
                     ellipsize = TextUtils.TruncateAt.END
                     includeFontPadding = false
-                }.also { v -> addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) }) }
+                }.also { v -> addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
             }
             setOnFocusChangeListener { _, has ->
                 box.background = ring(has)
@@ -2075,13 +2087,11 @@ class DetailsActivity : Screen() {
         const val EPISODE_WIDTH = 216
         const val GUIDE_ART = 0.24f // the film's brightness behind the episode guide
         const val PLOT_W = 380
-        const val ACTION_H = 37 // Resume, Trailer, More Like This: 10% over the app's 34 dp pills (owner's choice)
         const val CAST_WAIT_MS = 1500L // the longest the cast strip waits, unseen, for TMDb's cast with photos
         const val REVEAL_WAIT_MS = 400L // the longest the first column waits for its logo before fading in
-        // The cast portraits, just bigger than the 37 dp icons: six 57 dp places (room for "Johansson") with 2 dp gaps fit
-        // the plot's 380 dp.
+        // Six 56 dp tiles and five 8 dp gaps fit the 380 dp plot.
         const val CAST_FACE = 40
-        const val CAST_TILE = 57
-        const val CAST_GAP = 2
+        const val CAST_TILE = 56
+        const val CAST_GAP = 8
     }
 }
