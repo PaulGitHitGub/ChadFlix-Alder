@@ -456,7 +456,6 @@ internal class MediaCardView(
 
     // Continue Watching keeps its one-line corner until the card widens, so a held scroll builds nothing.
     private val showsPosterTime get() = !continueRow && isFocused && !expanded && leftLabel != null && leftMs > 0
-    private val badgeGravity get() = Gravity.TOP or if (showsPosterTime) Gravity.LEFT else Gravity.END
 
     /** Bind the focused poster on focus or metadata changes, outside the width animation. */
     private fun placeTime() {
@@ -473,10 +472,10 @@ internal class MediaCardView(
             timeStack.animate().cancel()
             timeStack.visibility = View.INVISIBLE
         }
-        // Only a timed card's own episode badge moves; a friend's pill keeps its corner.
+        // A timed card's own "+N" gives its corner to the time while focused and returns on blur; a friend's pill stays.
         if (timeBound && !hasFriendBadge) badgeView?.let { badge ->
-            val lp = badge.layoutParams as LayoutParams
-            if (lp.gravity != badgeGravity) { lp.gravity = badgeGravity; badge.layoutParams = lp }
+            val to = if (showsPosterTime) 0f else 1f
+            if (badge.alpha != to) badge.animate().alpha(to).setDuration(Screen.FOCUS_MS).start()
         }
         if (timeBound) stampEnds()
         setTimeFraction(timeWideFraction)
@@ -602,12 +601,12 @@ internal class MediaCardView(
         }.also {
             badgeView = it
             val shadeIndex = indexOfChild(shade).takeIf { i -> i >= 0 } ?: childCount
-            addView(it, shadeIndex, LayoutParams(-2, screen.dp(24), badgeGravity).apply {
-                val inset = screen.dp(if (wide) 10 else 6)
-                setMargins(inset, inset, inset, 0)
+            addView(it, shadeIndex, LayoutParams(-2, screen.dp(24), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, screen.dp(if (wide) 10 else 6), screen.dp(if (wide) 10 else 6), 0)
             })
         }
-        view.alpha = 1f
+        view.animate().cancel()
+        view.alpha = if (!friend && showsPosterTime) 0f else 1f
         view.text = label
         view.minWidth = screen.dp(24)
         val hPad = if (shownNewEpisodes > 0) screen.dp(7) else 0
