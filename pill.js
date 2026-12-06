@@ -138,10 +138,10 @@ function drawPill() {
   const bar = $('#xbar'); if (!bar) return;
   const inset = (1 - PV.squash) * 30;
   const pw = $('#xpw');
-  pw.style.cssText = `left:${PV.pillL}px;width:${Math.max(0, PV.pillR - PV.pillL)}px;top:${68 + inset}px;height:${60 - 2 * inset}px`;
+  pw.style.cssText = `left:${PV.pillL}px;width:${Math.max(0, PV.pillR - PV.pillL)}px;top:${34 + inset}px;height:${60 - 2 * inset}px`;
   bar.classList.toggle('pill-away', !pillLit);
   const bw = Math.max(0, (PV.blackR - PV.blackL) * PV.blackS), bh = 52 * PV.blackS * PV.blackSy, bl = (PV.blackL + PV.blackR) / 2 - bw / 2, a = pillLit ? PV.blackA : 0;
-  $('#xpk').style.cssText = `left:${bl}px;width:${bw}px;top:${98 - bh / 2}px;height:${bh}px;opacity:${a}`;
+  $('#xpk').style.cssText = `left:${bl}px;width:${bw}px;top:${64 - bh / 2}px;height:${bh}px;opacity:${a}`;
   const g = $('#xglyph'), cx = G.slot.l + 44;
   g.style.opacity = PV.glyphA; g.style.transform = `translate(-50%,-50%) scale(${PV.glyphS})`;
   g.classList.toggle('on', pillLit && PV.pillL < cx && PV.pillR > cx);
@@ -153,7 +153,7 @@ function drawPill() {
   // The words turn white exactly under the black pill: a second white pass clipped to it
   const lit = bar.querySelector('.xcap.lit');
   lit.style.opacity = a;
-  lit.style.clipPath = `inset(${98 - bh / 2}px ${1920 - bl - bw}px ${152 - 98 - bh / 2}px ${bl}px round ${bh / 2}px)`;
+  lit.style.clipPath = `inset(${64 - bh / 2}px ${1920 - bl - bw}px ${152 - 64 - bh / 2}px ${bl}px round ${bh / 2}px)`;
   bar.querySelectorAll('.xn').forEach((el, i) => { const r = G.names[i], c = (r.l + r.r) / 2; el.classList.toggle('on', pillLit && PV.pillL < c && PV.pillR > c); });
   bar.querySelector('.avatar').classList.toggle('focus', X && X.focus === 'bar' && BAR[X.bi] === 'avatar');
   bar.querySelector('.xgear').classList.toggle('focus', X && X.focus === 'bar' && BAR[X.bi] === 'settings');

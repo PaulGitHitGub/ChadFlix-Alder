@@ -29,6 +29,7 @@ function forgetRecent(i) { // Remove Recent Search?: the chip's query goes, and 
 }
 
 function openEntry(mode) {
+  Trailer.stop();
   const e = X.entry || {text: '', key: 0};
   X.entry = e;
   e.people = mode === 'people';
@@ -52,7 +53,7 @@ function drawEntry() {
       ${e.people ? `<button class="entryvoice" data-go="entryvoice">${micIcon(26)}<span></span></button>` : ''}
       <div class="entrykeys">${entryKeys.map((k,i) => `<button data-go="key:${i}">${k}</button>`).join('')}</div>
       <div class="erecent"></div>
-      <div class="entryresults">${e.people ? `<div class="entryroles">${PEOPLE_ROLES.map((role, i) => `<button data-go="entryrole:${i}">${role}</button>`).join('')}</div>` : ''}<strong>${e.people ? 'People' : 'Search'} Results Aren’t Available in the Demo</strong><div class="entrycards"></div></div>
+      <div class="entryresults">${e.people ? `<div class="entryroles">${PEOPLE_ROLES.map((role, i) => `<button data-go="entryrole:${i}">${role}${tick(20)}</button>`).join('')}</div>` : ''}<strong>${e.people ? 'People' : 'Search'} Results Aren’t Available in the Demo</strong><div class="entrycards"></div></div>
       <div class="scrollrail" aria-hidden="true"></div>`;
   }
   panel.querySelector('.entryfield span').textContent = e.text || (e.people ? 'Search People' : catalogueHeading());
