@@ -44,6 +44,9 @@ are Alder's own: see [Alder](https://github.com/aradhyas8/Alder).
   </tr>
 </table>
 
+**Settings › Advanced › Confirm Before Exit** is on by default for each TV. Turn it off to leave a movie or episode
+with one press of Back when the player controls are hidden. Trailers and live TV always skip the prompt.
+
 Letterboxd in ChadFlix comes from [Stremboxd](https://stremboxd.com), a Letterboxd add-on for Stremio by esp4ce
 ([code on GitHub](https://github.com/esp4ce/stremio-letterboxd-addon)). Set it up at
 [stremboxd.com/configure](https://stremboxd.com/configure) and install it in Stremio. Friends and your diary need its

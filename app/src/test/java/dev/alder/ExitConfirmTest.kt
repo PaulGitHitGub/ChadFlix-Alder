@@ -8,11 +8,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExitConfirmTest {
-    @Test fun onlyTrailersAndLivePlaybackSkipExitConfirmation() {
-        assertTrue(shouldConfirmExit(isTrailer = false, isLive = false))
-        assertFalse(shouldConfirmExit(isTrailer = true, isLive = false))
-        assertFalse(shouldConfirmExit(isTrailer = false, isLive = true))
-        assertFalse(shouldConfirmExit(isTrailer = true, isLive = true))
+    @Test fun enabledConfirmationOnlyAppliesToOnDemandTitles() {
+        assertTrue(shouldConfirmExit(enabled = true, isTrailer = false, isLive = false))
+        assertFalse(shouldConfirmExit(enabled = true, isTrailer = true, isLive = false))
+        assertFalse(shouldConfirmExit(enabled = true, isTrailer = false, isLive = true))
+        assertFalse(shouldConfirmExit(enabled = true, isTrailer = true, isLive = true))
+    }
+
+    @Test fun disabledConfirmationSkipsTheDialogForOnDemandTitles() {
+        assertFalse(shouldConfirmExit(enabled = false, isTrailer = false, isLive = false))
     }
 
     @Test fun hiddenBackOpensConfirmation() {

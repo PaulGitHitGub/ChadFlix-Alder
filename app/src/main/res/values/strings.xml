@@ -325,6 +325,8 @@
     <string name="video_player">Video Player</string>
     <string name="video_player_hint">Choose the app that plays your videos. With another app, ChadFlix still picks the source and saves where you stop.</string>
     <string name="video_player_alder">ChadFlix</string>
+    <string name="confirm_before_exit">Confirm Before Exit</string>
+    <string name="confirm_before_exit_hint">Ask before leaving a movie or episode.</string>
     <string name="player_other_app">Plays in another app. Press Back there to return.</string>
     <string name="player_no_other_app">No other video player is on this TV. ChadFlix plays the video.</string>
     <string name="clear_dialogue_setting_hint">Lifts voices above music and loud effects when using TV speakers.</string>

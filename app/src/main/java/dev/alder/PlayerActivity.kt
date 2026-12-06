@@ -1801,7 +1801,7 @@ class PlayerActivity : Screen() {
         val down = event.action == KeyEvent.ACTION_DOWN
         val panel = exitPanel
         if (panel != null || (event.keyCode == KeyEvent.KEYCODE_BACK && started && !shown && wakeKey != event.keyCode &&
-                shouldConfirmExit(isTrailer, isLive()))) {
+                shouldConfirmExit(Settings.confirmBeforeExit(this), isTrailer, isLive()))) {
             val action = exitKeyAction(event.keyCode, panel != null, panel?.findFocus()?.tag as? Int)
             if (action != null) {
                 if (firstDown) exitKeyDown = event.keyCode

@@ -296,6 +296,8 @@
     <string name="video_player">Lecteur vidéo</string>
     <string name="video_player_hint">Choisissez l’app qui lit vos vidéos. Avec une autre app, Alder choisit toujours la source et enregistre l’endroit où vous vous arrêtez.</string>
     <string name="video_player_alder">Alder</string>
+    <string name="confirm_before_exit">Confirmer avant de Quitter</string>
+    <string name="confirm_before_exit_hint">Demander confirmation avant de quitter un film ou un épisode.</string>
     <string name="player_other_app">Lecture dans une autre app. Appuyez sur Retour dans celle-ci pour revenir.</string>
     <string name="player_no_other_app">Aucun autre lecteur vidéo sur ce téléviseur. Alder lit la vidéo.</string>
     <string name="clear_dialogue_setting_hint">Fait ressortir les voix par-dessus la musique et les effets forts sur les haut-parleurs du téléviseur.</string>

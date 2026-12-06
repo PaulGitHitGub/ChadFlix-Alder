@@ -134,6 +134,7 @@ object Settings {
     fun uiScale(c: Context) = prefs(c).getInt("uiScale", 100).coerceIn(100, 115) / 100f
     /** Settings › Video player: null plays in Alder, else the package of the video app each source goes to. */
     fun externalPlayer(c: Context) = prefs(c).getString("videoPlayer", "").orEmpty().ifEmpty { null }
+    fun confirmBeforeExit(c: Context) = prefs(c).getBoolean("confirmBeforeExit", true)
     fun clearDialogue(c: Context) = prefs(c).getBoolean("clearDialogue", false)
     fun highlightReduction(c: Context) = prefs(c).getBoolean("highlightReduction", true)
     internal fun removeLegacyHighlightLevel(c: Context) {
@@ -302,6 +303,7 @@ class SettingsActivity : Screen() {
         // Alder, then each video app on this TV by its own name.
         Choice("videoPlayer", getString(R.string.video_player), getString(R.string.video_player_hint),
             listOf("" to getString(R.string.video_player_alder)) + ExternalPlayer.installed(this)),
+        Choice("confirmBeforeExit", getString(R.string.confirm_before_exit), getString(R.string.confirm_before_exit_hint), onOff()),
         Choice("release", getString(R.string.release_type), getString(R.string.release_type_hint),
             listOf("" to getString(R.string.no_preference), "remux" to getString(R.string.release_remux),
                 "encode" to getString(R.string.release_encode), "web" to getString(R.string.release_web)), true),

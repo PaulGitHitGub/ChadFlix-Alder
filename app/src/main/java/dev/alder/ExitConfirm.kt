@@ -9,7 +9,7 @@ import android.annotation.TargetApi
 
 internal enum class ExitAction { OPEN, LEAVE, RESUME }
 
-internal fun shouldConfirmExit(isTrailer: Boolean, isLive: Boolean) = !isTrailer && !isLive
+internal fun shouldConfirmExit(enabled: Boolean, isTrailer: Boolean, isLive: Boolean) = enabled && !isTrailer && !isLive
 
 internal fun exitKeyAction(key: Int, open: Boolean, focusedLabel: Int?): ExitAction? = when (key) {
     KeyEvent.KEYCODE_BACK -> if (open) ExitAction.RESUME else ExitAction.OPEN

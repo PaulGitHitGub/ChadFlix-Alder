@@ -295,6 +295,8 @@
     <string name="video_player">वीडियो प्लेयर</string>
     <string name="video_player_hint">चुनें कि कौन-सा ऐप आपके वीडियो चलाए। दूसरे ऐप के साथ भी Alder स्रोत चुनता है और जहाँ आप रुकते हैं वह सहेजता है।</string>
     <string name="video_player_alder">Alder</string>
+    <string name="confirm_before_exit">बाहर निकलने से पहले पुष्टि करें</string>
+    <string name="confirm_before_exit_hint">फ़िल्म या एपिसोड से बाहर निकलने से पहले पुष्टि माँगें।</string>
     <string name="player_other_app">दूसरे ऐप में चल रहा है। लौटने के लिए वहाँ Back दबाएँ।</string>
     <string name="player_no_other_app">इस टीवी पर कोई दूसरा वीडियो प्लेयर नहीं है। Alder वीडियो चलाता है।</string>
     <string name="clear_dialogue_setting_hint">टीवी स्पीकर पर संगीत और तेज़ इफ़ेक्ट के ऊपर आवाज़ें उभारता है।</string>

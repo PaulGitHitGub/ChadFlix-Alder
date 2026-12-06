@@ -316,6 +316,8 @@
     <string name="video_player">مشغّل الفيديو</string>
     <string name="video_player_hint">اختر التطبيق الذي يشغّل الفيديو. حتى مع تطبيق آخر، يختار Alder المصدر ويحفظ موضع التوقّف.</string>
     <string name="video_player_alder">Alder</string>
+    <string name="confirm_before_exit">التأكيد قبل الخروج</string>
+    <string name="confirm_before_exit_hint">اطلب التأكيد قبل الخروج من فيلم أو حلقة.</string>
     <string name="player_other_app">يُفتح الفيديو في تطبيق آخر. اضغط على رجوع فيه للعودة.</string>
     <string name="player_no_other_app">لا يوجد مشغّل فيديو آخر على هذا التلفزيون. يشغّل Alder الفيديو.</string>
     <string name="clear_dialogue_setting_hint">يرفع صوت الحوار فوق الموسيقى والمؤثرات العالية عند استخدام مكبّرات التلفزيون.</string>

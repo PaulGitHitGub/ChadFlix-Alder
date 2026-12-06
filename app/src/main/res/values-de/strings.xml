@@ -295,6 +295,8 @@
     <string name="video_player">Videoplayer</string>
     <string name="video_player_hint">Wähle die App, die deine Videos abspielt. Mit einer anderen App wählt Alder weiterhin die Quelle und speichert, wo du aufhörst.</string>
     <string name="video_player_alder">Alder</string>
+    <string name="confirm_before_exit">Bestätigung beim Beenden</string>
+    <string name="confirm_before_exit_hint">Vor dem Verlassen eines Films oder einer Folge nachfragen.</string>
     <string name="player_other_app">Läuft in einer anderen App. Drücke dort Zurück, um zurückzukehren.</string>
     <string name="player_no_other_app">Auf diesem Fernseher ist kein anderer Videoplayer. Alder spielt das Video ab.</string>
     <string name="clear_dialogue_setting_hint">Hebt Stimmen über Musik und laute Effekte, wenn die TV-Lautsprecher genutzt werden.</string>
