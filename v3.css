@@ -505,7 +505,7 @@
 #details > :is(.bg, .scrim) { transition: opacity .24s var(--ease); }
 #details:has(#guide:not(.closing)) > .bg { opacity: .24; }
 #details:has(#guide:not(.closing)) > .scrim { opacity: 0; }
-#guide { position: absolute; inset: 0; animation: guideEnter .24s var(--ease) both; }
+#guide { --season-width: 448px; --episodes-left: calc(96px + var(--season-width) + 48px); position: absolute; inset: 0; animation: guideEnter .24s var(--ease) both; }
 #guide.closing { pointer-events: none; animation: guideExit .18s ease-in both; }
 @keyframes guideEnter { from { opacity: 0; transform: translateY(56px); } }
 @keyframes guideExit { to { opacity: 0; transform: translateY(48px); } }
@@ -514,13 +514,17 @@
 .glogo { left: 96px; top: 54px; font-size: 44px; } .glogo img { width: 300px; height: 84px; object-fit: contain; object-position: left top; }
 .gmeta { left: 96px; top: 160px; white-space: pre; font-size: 25px; color: var(--text2); }
 .seasons, .episodes { overflow: hidden; bottom: 48px; }
-.seasons { left: 96px; top: 224px; width: 576px; }
+.seasons { left: 96px; top: 224px; width: var(--season-width); }
 .seasons .dact { border-radius: 34px; font-weight: 600; padding-right: 32px; }
+.seasons .dact span { overflow: hidden; text-overflow: ellipsis; }
+.seasons .dact small { flex-shrink: 0; }
+.large-ui .seasons .dact { font-size: 31.625px; }
+.large-ui .seasons .dact small { font-size: 28.75px; }
 .seasons small, .estory small { margin-left: auto; font-size: 25px; font-weight: 500; color: var(--text2); }
 .seasons .focus small { color: var(--base); }
 .seasons .selected:not(.focus) { background: var(--edge); }
-.gheading { left: 720px; top: 56px; font-size: 44px; font-weight: 600; }
-.episodes { left: 720px; top: 144px; right: 96px; }
+.gheading { left: var(--episodes-left); top: 56px; font-size: 44px; font-weight: 600; }
+.episodes { left: var(--episodes-left); top: 144px; right: 96px; }
 .episode { display: flex; align-items: center; gap: 32px; cursor: pointer; }
 .episode + .episode { margin-top: 24px; }
 .ethumb { position: relative; flex: 0 0 432px; height: 242px; overflow: hidden; border-radius: 16px; }
@@ -531,7 +535,7 @@
 .estory { flex: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 16px; }
 .estory strong { flex: 1; font-size: 29px; font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .estory p { width: 100%; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--text2); font-size: 25px; }
-#guide .scrollrail { left: 684px; top: 340px; }
+#guide .scrollrail { left: calc(var(--episodes-left) - 36px); top: 340px; }
 #entry { position: absolute; inset: 0; background: #000; color: var(--text); overflow: hidden; pointer-events: auto; }
 #explore:has(#entry) #xbar { z-index: 1; }
 #entry.people { inset: 48px; border: 2px solid var(--edge); border-radius: 28px; }

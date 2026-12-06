@@ -20,7 +20,7 @@ function showGuide(saved) {
   $('#details').insertAdjacentHTML('beforeend', `<div id="guide">
     <div class="glogo">${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}">` : esc(f.t)}</div>
     <div class="gmeta">${esc(f.y)}  ·  ${count} season${count === 1 ? '' : 's'}</div><div class="seasons">${f.seasons.map(group =>
-      `<div class="dact" data-go="season:${group.s}">${seasonLabel(group.s)}<small>${group.episodes.length} episode${group.episodes.length === 1 ? '' : 's'}</small></div>`).join('')}</div>
+      `<div class="dact" data-go="season:${group.s}"><span>${seasonLabel(group.s)}</span><small>${group.episodes.length} episode${group.episodes.length === 1 ? '' : 's'}</small></div>`).join('')}</div>
     <div class="gheading"></div><div class="episodes"></div><div class="scrollrail" aria-hidden="true"></div></div>`);
   renderEpisodes();
 }
