@@ -37,8 +37,8 @@ function renderEpisodes() {
   $('#guide .episodes').innerHTML = f.seasons.find(x => x.s === g.s).episodes.map((ep, i) => {
     const progress = saved?.s === g.s && saved.e === ep.e ? saved.at / durOf(f, saved) : 0;
     const watched = watchedEpisodes.has(episodeId(f, {s: g.s, e: ep.e}));
-    const badge = !episodeAired(ep) ? '  ·  Airs ' + new Date(ep.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : watched ? '  ·  ✓' : '';
-    return `<div class="episode${watched ? ' watched' : ''}" data-go="episode:${i}"><div class="ethumb"><img loading="lazy" src="${IMG('w500', ep.still || f.back)}" alt=""><b>${g.s ? `S${g.s}: ` : ''}E${ep.e}${esc(badge)}</b>${progress ? `<div class="cwbar"><i style="width:${100 * progress}%"></i></div>` : ''}</div><div class="estory"><strong>${esc(ep.t || 'Episode ' + ep.e)}</strong><small>${ep.mins ? ep.mins + 'm' : ''}</small><p>${esc(ep.plot)}</p></div></div>`;
+    const badge = !episodeAired(ep) ? '  ·  Airs ' + new Date(ep.date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : watched ? '  ·  ✓' : '';
+    return `<div class="episode${watched ? ' watched' : ''}" data-go="episode:${i}"><div class="ethumb"><img loading="lazy" src="${IMG('w500', ep.still || f.back)}" alt=""><b>S${g.s}: E${ep.e}${esc(badge)}</b>${progress ? `<div class="cwbar"><i style="width:${100 * progress}%"></i></div>` : ''}</div><div class="estory"><strong>${esc(ep.t || 'Episode ' + ep.e)}</strong><small>${ep.mins ? ep.mins + 'm' : ''}</small><p>${esc(ep.plot)}</p></div></div>`;
   }).join('');
   updateGuide();
 }
