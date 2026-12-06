@@ -940,6 +940,12 @@ function endsAt(mins) {
   const d = new Date(Date.now() + mins * 60000);
   return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
+/* The title page's "Ends at" (a film, or the show's episode): from the runtime less the place it was left; kept to the minute */
+let endsTimer = 0;
+function endsLine(f) {
+  const left = durOf(f) - resumeOf(f);
+  return (f.mins || f.show) && left > 0 ? `Ends at ${endsAt(left / 60000)}` : '';
+}
 function openDetails(f) {
   if (!f) return;
   const resumeAt = resumeOf(f), up = upToDate(f); // player.js: where this title was left, 0 for none; guide.js: nothing left to watch
@@ -948,7 +954,7 @@ function openDetails(f) {
   const el = $('#details');
   const facts = [String(f.y), f.g[0], summaryLength(f)].filter(Boolean).join('  ·  ');
   el.innerHTML = `<img class="bg" src="${IMG('w1280', f.back)}" alt=""><div class="scrim"></div>
-    <div class="a dcol"><div class="dends">${f.mins && !f.show ? `Ends at ${endsAt(f.mins - resumeAt / 60000)}` : ''}</div>
+    <div class="a dcol"><div class="dends">${endsLine(f)}</div>
     <div class="dtitle${f.logo ? '' : ' text'}"><div class="ttl">${esc(f.t)}</div>${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}" onerror="this.parentNode.classList.add('text')">` : ''}</div>
     <div class="dmeta">${f.cert ? `<span class="cert">${esc(f.cert)}</span>` : ''}<span>${esc(facts)}</span></div>
     ${ratingHtml('dscore', f)}
@@ -967,6 +973,7 @@ function openDetails(f) {
     setTimeout(() => { if (DT && DT.f === f && !logo.naturalWidth) box.classList.add('text'); show(); }, 1500);
   }
   el.classList.remove('hidden');
+  clearInterval(endsTimer); endsTimer = setInterval(() => { const d = $('#details .dends'); if (d) d.textContent = endsLine(f); }, 60000);
   updateDetails();
 }
 function updateDetails() {
@@ -976,7 +983,7 @@ function updateDetails() {
   el.querySelectorAll('.dact').forEach((p, i) => p.classList.toggle('focus', DT.zone === 'acts' && DT.i === i));
 }
 function closeDetails() {
-  DT = null; const el = $('#details'); el.classList.add('hidden'); el.innerHTML = '';
+  DT = null; clearInterval(endsTimer); const el = $('#details'); el.classList.add('hidden'); el.innerHTML = '';
   if (X) renderExplore(false); else updateHome(); // the focus it came from is untouched
 }
 function detailsKey(k) {
