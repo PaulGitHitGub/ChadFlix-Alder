@@ -167,6 +167,7 @@ img.broken { visibility: hidden; }
 .btn.focus .k, .btn.focus .dot, .btn.focus svg { color: var(--focus-value); }
 .btn.focus .v { color: #000; }
 .count { left: 644px; top: 412px; width: 280px; height: 32px; line-height: 32px; text-align: center; font-size: 26px; color: var(--grey); }
+.count .list-name { position: absolute; inset: -32px 0 auto; color: #fff; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .picture { left: 966px; top: 32px; width: 882px; height: 496px; border-radius: 13px; overflow: hidden; }
 #gridclip { position: absolute; left: 0; top: 536px; width: 1920px; height: 544px; overflow: hidden; }
 #grid { position: absolute; left: 0; top: 0; width: 1920px; transition: transform .28s var(--ease); }
@@ -280,7 +281,6 @@ img.broken { visibility: hidden; }
 .dposter { position:relative; opacity:.45; flex:0 0 176px; height:264px; border-radius:12px; overflow:hidden; }
 .dposter.focus { opacity:1; transform:scale(1.06); box-shadow:0 8px 20px var(--base); }
 .dposter img { width:100%; height:100%; object-fit:cover; }
-.listempty { color:var(--text2); font-size:29px; }
 .iconwords { align-self:center; margin-left:4px; font-size:25px; color:var(--text2); }
 .dicon.marked svg path { fill:currentColor; }
 #details iframe { position:absolute; inset:0; width:1920px; height:1080px; border:0; pointer-events:none; background:#000; }
@@ -478,7 +478,7 @@ function toast(msg) {
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const yearLabel = f => String(f.y);
-const listCount = films => `${films.length} ${films.length === 1 ? 'film' : 'films'}`;
+const listCount = (films, unit = 'film') => `${films.length} ${unit}${films.length === 1 ? '' : 's'}`;
 
 /* ===== Home ===== */
 const TOP = [{ id: 'avatar' }, { id: 'search', icon: SEARCH_ICON }, { id: 'settings', icon: GEAR_ICON }]; // the tabs come from Settings → Tabs (syncTop)
@@ -572,7 +572,6 @@ function tabRows(tab) {
       return { kind: 'media', key, genre: g, subtitle: anime ? [genre, animeLists(tab)[o]].filter(Boolean).join(' · ') : null, showing: o, items, more: true }; // a genre row ends in its More tile
     })];
   }
-  if (tab === 'mylists' && H.watchlist) return [{ kind: 'media', title: H.watchlist.name, items: H.watchlist.films }];
   if (tab === 'mylists') return [
     { kind: 'lists', title: 'Watchlists', items: [...watchlists, { name: 'New Watchlist', films: [], create: true }] },
     ...[false, true].map(show => {
@@ -666,7 +665,6 @@ function syncTop() {
 }
 function buildHome() {
   syncTop();
-  if (H.watchlist && H.tab !== 'mylists') { H.watchlist = null; H.cols['mylists:0'] = H.watchlistCard; }
   H.rows = tabRows(H.tab);
   $('#rail').count = null;
   const L = $('#layer');
@@ -682,7 +680,7 @@ function buildHome() {
     const count = r.kind === 'lists' ? r.items.length - 1 : r.items.length;
     const unit = r.kind === 'lists' ? 'list' : 'title';
     const subtitle = r.subtitle || (r.kind === 'media' && r.genre && showingLists()[r.showing]);
-    const title = myLists() ? esc(r.title) + (H.watchlist && !count ? '' : `<small>  •  ${count} ${unit}${count === 1 ? '' : 's'}</small>`) : subtitle ? `${esc(r.genre || r.title)}<span class="sw"> · ${esc(subtitle)}</span>` : r.heading || esc(r.title);
+    const title = myLists() ? `${esc(r.title)}<small>  •  ${count} ${unit}${count === 1 ? '' : 's'}</small>` : subtitle ? `${esc(r.genre || r.title)}<span class="sw"> · ${esc(subtitle)}</span>` : r.heading || esc(r.title);
     const sh = hasShowing(r) ? 1 : 0;
     let cards = '';
     if (r.kind !== 'lists') {
@@ -691,7 +689,6 @@ function buildHome() {
       cards += r.items.map((f, i) => `<div class="card" data-go="c:${ri}:${i + sh}"><div class="clip">${posterArt(f)}<div class="art still">${lazyImg('', IMG('w1280', f.back))}${f.logo ? lazyImg('logo', IMG('w500', f.logo)) : ''}${r.cw || myLists() ? '' : cardBadge(f, !!f.act)}</div>${f.act ? friendBadge(f.act) : ''}${r.cw ? cwBar(f) : episodeBadge(f) + (myLists() && partlyWatched(f) ? progressBar(f) : '')}</div></div>`).join('');
       if (r.more) cards += `<div class="card showing lbtile" data-go="c:${ri}:${r.items.length + sh}"><div class="lt">More${chevEnd(22)}</div></div>`;
       if (r.empty) cards += feedEmpty();
-      if (H.watchlist && H.tab === 'mylists' && !r.items.length) cards += '<div class="listempty">Hold OK on a movie or show to add it to this watchlist.</div>';
     } else {
       cards += r.items.map((l, i) => myLists() ? watchlistCard(l, ri, i) : `<div class="lcard" data-go="c:${ri}:${i}"><div class="mos">${l.films.slice(0, 4).map(f => `<div>${posterArt(f)}</div>`).join('')}</div><div class="name">${esc(l.name)}</div></div>`).join('');
     }
@@ -866,13 +863,7 @@ function titleFacts(r, f, lead = null) {
   if (!total) return `<span class="fx">${head}</span>`;
   return `<span class="fx">${head}${SEP}</span><span class="ew">Ends at </span><b class="ec">${endsAt((total - at) / 60000)}</b>`;
 }
-function closeWatchlist() {
-  H.watchlist = null; H.row = 0; H.zone = 'rows';
-  H.cols['mylists:0'] = H.watchlistCard;
-  buildHome();
-}
 function homeKey(k, o = {}) {
-  if (H.watchlist && H.tab === 'mylists' && k === 'Back') return closeWatchlist();
   if (H.zone === 'top') {
     if (k === 'Left') H.top = Math.max(0, H.top - 1);
     else if (k === 'Right') H.top = Math.min(TOP.length - 1, H.top + 1);
@@ -899,7 +890,6 @@ function homeKey(k, o = {}) {
     H.zone = 'top'; H.top = TOP.findIndex(t => t.id === H.tab); // every row, Services included, goes straight to the top bar
   } else if (k === 'OK') {
     const col = colOf(H.row);
-    if (H.watchlist && !r.items.length) return;
     if (myLists() && hasShowing(r) && col === 0) return openSavedShowing(r.title);
     if (r.tile && col === 0) return (r.open || openFeed)(); // All Activity's tile; on All Activity, its Showing tile
     if (hasShowing(r) && col === 0) return holdOK(o, () => r.service ? serviceShowing(r.title) : openShowing(r), () => choose({title:r.genre || r.title, items:['Hide Row'], pick:() => hideRow(r)}));
@@ -910,10 +900,7 @@ function homeKey(k, o = {}) {
     if (r.more && col === n - 1) return openMore(r);
     if (myLists() && r.kind === 'lists') {
       const list = r.items[col];
-      return holdOK(o, () => {
-        H.watchlistCard = col; H.watchlist = list; H.row = 0; H.cols['mylists:0'] = 0;
-        buildHome();
-      }, () => watchlistMenu(list));
+      return holdOK(o, () => openExplore({ mode: 'list', name: list.name, watchlist: list }), () => watchlistMenu(list));
     }
     if (r.kind === 'lists') { const l = r.items[col]; return openExplore({ mode: 'list', name: l.name, films: l.films }); }
     // A title: Continue Watching's movie resumes at once and its show opens the title page, others open it; held, the card's
@@ -984,7 +971,7 @@ function popKey(k, o = {}) {
   renderPop();
 }
 
-/* ===== Explore: Search and a Letterboxd list ===== */
+/* ===== Explore: Search and list grids ===== */
 let X = null;
 // Search's sorts (ExploreCatalogue.sortOptions: Blockbusters for films only); a list's are List Order, then the add-on's own
 // (Stremboxd.sorts), title-cased. The orders are simulated from data.js's fields.
@@ -1011,7 +998,7 @@ function inYear(y, yr) {
 }
 const optIds = (list, name) => (list.find(o => o[0] === name) || [0, []])[1];
 function results(q = X.q) {
-  if (X.mode === 'list') return sortItems(X.films, X.sort);
+  if (X.mode === 'list') return sortItems(X.watchlist?.films ?? X.films, X.sort);
   const src = q.movie ? FILMS : SHOWS;
   const g = f => !q.genres.length || (q.any ? q.genres.some(x => f.g.includes(x)) : q.genres.every(x => f.g.includes(x)));
   const ids = q.studio ? optIds(q.movie ? STUDIOS : NETWORKS, q.studio) : null;
@@ -1031,23 +1018,25 @@ const filterCount = () => X.mode === 'search' ? (X.q.genres.length ? 1 : 0) + (X
 function openExplore(o) {
   X = Object.assign({ focus: o.mode === 'search' ? 'bar' : 'grid', bi: BAR_VOICE, idx: 0, panel: null, sort: o.mode === 'list' ? 'List Order' : 'Popular', q: { movie: true, genres: [], any: false, year: null, studio: null, lang: null } }, o);
   $('#home').classList.add('hidden'); $('#explore').classList.remove('hidden');
-  X.items = results();
   renderExplore(true);
 }
 function closeExplore() {
   clearTimeout(searchSwitch);
   stopEntry(); Trailer.stop();
-  X = null; $('#explore').classList.add('hidden'); $('#home').classList.remove('hidden'); renderPop(); updateHome();
+  const refreshHome = X.refreshHome;
+  X = null; $('#explore').classList.add('hidden'); $('#home').classList.remove('hidden'); renderPop();
+  if (refreshHome) buildHome(); else updateHome();
 }
 const posterColumns = () => uiFactor() > 1 ? 8 : 9;
 function renderGrid() {
   X.items = results();
   X.sugs = !X.items.length && X.mode === 'search' ? emptySuggestions(X.q) : [];
   X.idx = clamp(X.idx, 0, Math.max(0, (X.items.length || X.sugs.length) - 1));
+  if (X.watchlist && !X.items.length) X.focus = 'sort';
   X.heroId = null; // the hero follows the new results
   $('#grid').innerHTML = X.items.length ? X.items.map((f, i) =>
     `<div class="poster" data-go="g:${i}" style="left:${72 / uiFactor() + (i % posterColumns()) * 199}px;top:${16 + Math.floor(i / posterColumns()) * 290}px"><div class="clip">${posterArt(f)}${episodeBadge(f)}</div></div>`).join('')
-    : `<div class="noresults"><div class="nrmsg">${X.mode === 'list' ? 'No Films to Show' : 'Nothing matches these choices. Try fewer of them.'}</div>${X.sugs.map((s, i) =>
+    : `<div class="noresults"><div class="nrmsg">${X.watchlist ? 'Hold OK on a movie or show to add it to this watchlist.' : X.mode === 'list' ? 'No Films to Show' : 'Nothing matches these choices. Try fewer of them.'}</div>${X.sugs.map((s, i) =>
       `<div class="sug" data-go="sug:${i}"><span>${esc(s.label)}</span><b>${s.count.toLocaleString()}</b></div>`).join('')}</div>`;
 }
 const catalogueHeading = () => `${X.sort} ${X.q.movie ? 'Movies' : 'Shows'}`;
@@ -1055,11 +1044,12 @@ function renderExplore(full) {
   const E = $('#explore');
   E.classList.toggle('list', X.mode === 'list');
   if (full) {
+    if (X.mode === 'list') E.classList.remove('inbar');
     E.innerHTML = `<div id="xpage"><div id="hero"></div><div id="ctrl"></div><div id="pic"></div><div id="gridclip"><div id="grid"></div><div class="scrollrail" aria-hidden="true"></div></div></div>${X.mode === 'search' ? searchBarHtml() : ''}`;
     renderGrid();
   }
   if (X.mode === 'search') styleSearchBar(full); // pill.js: the capsule, the pill and the page under the bar
-  const f = X.items[X.idx] || (X.mode === 'list' ? X.films[0] : null);
+  const f = X.items[X.idx];
   // Hero: the focused title (kept while the remote is on the buttons or the menu)
   if (f && (X.focus === 'grid' || full || !X.heroId) && (X.heroId !== f.id || full)) {
     X.heroId = f.id;
@@ -1082,7 +1072,7 @@ function renderExplore(full) {
   if (X.mode === 'search') {
     const cls = X.focus === 'filters' && !X.panel ? 'focus' : n ? 'chosen' : '';
     ctrl += `<div class="a btn ${cls}" data-go="b:filters" style="top:392px">${n ? `<span class="k">Filters</span><span class="dot">·</span><span class="v">${n}</span>` : `<span class="v">Filters</span>`}${chevEnd()}</div>`;
-  } else ctrl += `<div class="a count">${listCount(X.films)}</div>`;
+  } else ctrl += `<div class="a count">${X.watchlist && f ? `<div class="list-name">${esc(X.name)}</div>` : ''}${listCount(X.items, X.watchlist ? 'title' : 'film')}</div>`;
   ctrl += `<div class="a btn sort ${X.focus === 'sort' && !X.panel ? 'focus' : ''}" data-go="b:sort" style="top:468px"><span class="k">Sort</span><span class="v">${X.sort}</span>${chevDown()}</div>`;
   $('#ctrl').innerHTML = ctrl;
   const sort = $('#ctrl .sort'), value = sort.querySelector('.v');
@@ -1111,7 +1101,7 @@ function renderExplore(full) {
 function openSort() {
   const list = sortsFor();
   choose({ title: 'Sort', items: list, checked: Math.max(0, list.indexOf(X.sort)), w: 392, x: 644 + 280 + 12, y: null,
-    pick: i => { if (list[i] !== X.sort) { X.sort = list[i]; X.idx = 0; renderGrid(); X.focus = 'grid'; } renderExplore(false); } });
+    pick: i => { if (list[i] !== X.sort) { X.sort = list[i]; X.idx = 0; X.focus = 'grid'; renderGrid(); } renderExplore(false); } });
 }
 
 /* Filters pop-up (fd/README.md D-pad map) */
@@ -1301,6 +1291,12 @@ function exploreKey(k, o = {}) {
 /* ===== Title page (modelled on DetailsActivity) ===== */
 let DT = null;
 function explorePosterMenu(f) {
+  const list = X.watchlist;
+  if (list) return choose({ title: f.t, items: ['Remove from Watchlist', 'Add to a Watchlist'], pick: i => {
+    if (i === 1) return watchlistPicker(f);
+    list.films = list.films.filter(t => t.id !== f.id);
+    refreshWatchlists();
+  } });
   choose({ title: f.t, items: ['Save to Watchlist'], pick: () => watchlistPicker(f) });
 }
 function endsAt(mins) {
@@ -1334,26 +1330,30 @@ function watchlistMenu(list) {
     } });
   } });
 }
+function refreshWatchlists() {
+  if (H.tab === 'mylists') {
+    if (X) X.refreshHome = true; // Home's top bar measures its tabs once visible again
+    else buildHome();
+  }
+  if (X?.watchlist) {
+    renderGrid();
+    if (!DT) renderExplore(false);
+  }
+  if (DT) updateDetails();
+}
 function watchlistPicker(f) {
   const member = l => l.films.some(t => t.id === f.id);
-  const refresh = () => {
-    if (H.tab === 'mylists') {
-      if (H.watchlist && !H.watchlist.films.length) H.zone = 'top';
-      buildHome();
-    }
-    if (DT) updateDetails();
-  };
   if (DT) {
     const lists = watchlists.filter(member);
-    if (lists.length) { lists.forEach(l => l.films = l.films.filter(t => t.id !== f.id)); return refresh(); }
-    if (watchlists.length === 1) { watchlists[0].films.push(f); return refresh(); }
+    if (lists.length) { lists.forEach(l => l.films = l.films.filter(t => t.id !== f.id)); return refreshWatchlists(); }
+    if (watchlists.length === 1) { watchlists[0].films.push(f); return refreshWatchlists(); }
   }
   choose({ title: 'Save to Watchlist', items: [...watchlists.map(l => l.name), '+ New Watchlist'],
     ticks: i => !!watchlists[i] && member(watchlists[i]), pick: i => {
       const l = watchlists[i];
-      if (!l) return editWatchlistName(null, f, refresh);
+      if (!l) return editWatchlistName(null, f, refreshWatchlists);
       l.films = member(l) ? l.films.filter(t => t.id !== f.id) : [...l.films, f];
-      refresh();
+      refreshWatchlists();
     } });
 }
 function peopleOf(f) {
@@ -1628,7 +1628,7 @@ $('#tv').addEventListener('click', e => {
     else return;
     renderExplore(false); return press('OK');
   }
-  if (g === 't') { if (H.watchlist) closeWatchlist(); H.zone = 'top'; H.top = +a; } // the top bar
+  if (g === 't') { H.zone = 'top'; H.top = +a; } // the top bar
   else if (g === 'c') { H.zone = 'rows'; H.row = +a; H.cols[H.tab + ':' + a] = +b; }
   else return;
   updateHome(); press('OK');

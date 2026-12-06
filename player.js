@@ -113,30 +113,22 @@ const cwOpen = f => f.show ? openDetails(f) : playTitle(f, false); // OK: a movi
 function cardMenu(r, f) {
   const kind = f.show ? 'Shows' : 'Movies', liked = LIKED.includes(f.id), acts = [];
   if (myLists()) {
-    const list = H.watchlist, add = ['Add to a Watchlist', () => watchlistPicker(f)];
     const remove = `Remove from Liked ${kind}`;
-    if (list) acts.push(['Remove from Watchlist', () => {
-      list.films = list.films.filter(t => t.id !== f.id);
-      if (!list.films.length) H.zone = 'top';
+    if (!libraryFinished(f)) acts.push(['Mark as Watched', () => {
+      WATCHED.add(f.id); delete RESUME[f.id]; delete NEXT_EP[f.id];
+      f.seasons?.forEach(s => s.episodes.forEach(e => watchedEpisodes.add(episodeId(f, {s: s.s, e: e.e}))));
       buildHome();
+      const index = H.rows[H.row].items.indexOf(f);
+      if (index >= 0) { H.cols[`mylists:${H.row}`] = index + 1; updateHome(); }
     }]);
-    else {
-      if (!libraryFinished(f)) acts.push(['Mark as Watched', () => {
-        WATCHED.add(f.id); delete RESUME[f.id]; delete NEXT_EP[f.id];
-        f.seasons?.forEach(s => s.episodes.forEach(e => watchedEpisodes.add(episodeId(f, {s: s.s, e: e.e}))));
-        buildHome();
-        const index = H.rows[H.row].items.indexOf(f);
-        if (index >= 0) { H.cols[`mylists:${H.row}`] = index + 1; updateHome(); }
-      }]);
-      acts.push([remove, () => choose({ title: remove, message: f.t, items: ['Cancel', remove], pick: i => {
-        if (i !== 1) return;
-        LIKED.splice(LIKED.indexOf(f.id), 1);
-        toast(`Removed from Liked ${kind}`);
-        if (!likedOf(f.show).length) { H.row = 0; H.cols['mylists:0'] = 0; }
-        buildHome();
-      } })]);
-    }
-    acts.push(add);
+    acts.push([remove, () => choose({ title: remove, message: f.t, items: ['Cancel', remove], pick: i => {
+      if (i !== 1) return;
+      LIKED.splice(LIKED.indexOf(f.id), 1);
+      toast(`Removed from Liked ${kind}`);
+      if (!likedOf(f.show).length) { H.row = 0; H.cols['mylists:0'] = 0; }
+      buildHome();
+    } })]);
+    acts.push(['Add to a Watchlist', () => watchlistPicker(f)]);
     return choose({ title: f.t, items: acts.map(a => a[0]), pick: i => acts[i][1]() });
   }
   if (r.cw) {

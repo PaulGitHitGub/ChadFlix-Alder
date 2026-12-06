@@ -584,7 +584,7 @@ function openProfileHome(p) {
   loadTabs();
   if (X) closeExplore();
   const tab = settingValue('startTab');
-  Object.assign(H, { tab: tab === 'library' ? 'mylists' : tab, zone: 'rows', row: 0, cols: {}, showing: {}, feed: null, watchlist: null });
+  Object.assign(H, { tab: tab === 'library' ? 'mylists' : tab, zone: 'rows', row: 0, cols: {}, showing: {}, feed: null });
   closeSettings();
   H.top = TOP.findIndex(t => t.id === H.tab);
   updateHome();
