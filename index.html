@@ -825,7 +825,7 @@ function renderExplore(full) {
     $('#hero').innerHTML = `<div class="a band">${esc(f.t)}</div>
       <div class="a facts"><span>${[yearLabel(f), summaryLength(f)].filter(Boolean).join('  ·  ')}</span><span class="g">${esc(f.g.slice(0, 2).join('  ·  '))}</span>${ratingHtml('score', f)}</div>
       <div class="a xplot">${esc(f.plot)}</div>` +
-      DT.people.slice(0, DT.people.length > 6 ? 5 : 6).map((c, i) => { const [a, ...b] = c.n.split(' '); return `<div class="a face" style="left:${72 + i * 112}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + i * 112}px"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div>`; }).join('');
+      f.cast.slice(0, 5).map((c, i) => { const [a, ...b] = c.n.split(' '); return `<div class="a face" style="left:${72 + i * 112}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + i * 112}px"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div>`; }).join('');
     $('#pic').innerHTML = `<div class="a picture"><div class="art"><img src="${IMG('w1280', f.back)}" alt=""></div></div>`;
     setWash(f);
   }
