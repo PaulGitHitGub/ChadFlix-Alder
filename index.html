@@ -245,6 +245,7 @@ img.broken { visibility: hidden; }
 .dperson .nm { margin-top: 8px; width: 114px; text-align: center; font-size: 22px; line-height: 27px; color: #E6E1D9; }
 .dperson .nm div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dperson.focus .nm { color: #fff; }
+.dupto { margin-top: 18px; font-size: 25px; font-weight: 700; color: #E6E1D9; white-space: pre; }
 .dicons { margin-top: 14px; display: flex; gap: 16px; }
 .dicon { width: 66px; height: 66px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text); box-shadow: inset 0 0 0 2px rgba(243,238,230,.35); transition: transform .15s var(--ease); }
 .dicon.focus { background: var(--text); color: #000; box-shadow: none; transform: scale(1.06); }
@@ -941,8 +942,8 @@ function endsAt(mins) {
 }
 function openDetails(f) {
   if (!f) return;
-  const resumeAt = resumeOf(f); // player.js: where this title was left, 0 for none
-  DT = { f, zone: 'acts', i: 0, acts: [playLabel(f), ...(f.show ? ['More Episodes', 'Trailer'] : ['Trailer', 'More Like This'])],
+  const resumeAt = resumeOf(f), up = upToDate(f); // player.js: where this title was left, 0 for none; guide.js: nothing left to watch
+  DT = { f, zone: 'acts', i: 0, acts: up ? ['More Episodes', 'Trailer'] : [playLabel(f), ...(f.show ? ['More Episodes', 'Trailer'] : ['Trailer', 'More Like This'])],
     icons: [...(resumeAt ? ['over'] : []), 'rate', 'list'] }; // Start Over only for a title part-watched (DetailsActivity)
   const el = $('#details');
   const facts = [String(f.y), f.g[0], summaryLength(f)].filter(Boolean).join('  ·  ');
@@ -954,6 +955,7 @@ function openDetails(f) {
     <div class="dplot">${esc(f.plot)}</div>
     <div class="dcast">${f.cast.map((c, i) => { const [a, ...b] = c.n.split(' ');
       return `<div class="dperson" data-go="d:cast:${i}"><div class="ph"><div>${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div></div><div class="nm"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div></div>`; }).join('')}</div>
+    ${up ? `<div class="dupto">Up to Date  ·  S${up.s} E${up.e} Airs ${airDay(up.ep.date)}</div>` : ''}
     <div class="dicons">${DT.icons.map((n, i) => `<div class="dicon${n === 'over' ? ' over' : ''}" data-go="d:icons:${i}" title="${{ over: 'Start Over', rate: 'Rate', list: 'Watchlist' }[n]}">${{ over: '↺', rate: THUMB, list: BOOKMARK }[n]}</div>`).join('')}</div>
     <div class="dacts">${DT.acts.map((t, i) => `<div class="dact" data-go="d:acts:${i}">${t}</div>`).join('')}</div></div>`;
   // The page shows once its logo is in (or the text title, for none), so nothing moves after; a slow logo shows the text after 1.5 s (as the app does).

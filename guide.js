@@ -1,6 +1,15 @@
 'use strict';
 const seasonLabel = s => s ? 'Season ' + s : 'Specials';
 const episodeAired = ep => !ep.date || ep.date <= new Date().toLocaleDateString('en-CA');
+const airDay = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); // "8 Dec", as the app writes it
+/* DetailsActivity.addWatch: every aired episode watched, so the next one in line (not yet aired) is named; null otherwise */
+function upToDate(f) {
+  if (!f.show || resumeOf(f)) return null;
+  const eps = f.seasons.filter(g => g.s > 0).flatMap(g => g.episodes.map(ep => ({ s: g.s, e: ep.e, ep })));
+  const watched = x => watchedEpisodes.has(episodeId(f, x));
+  const aired = eps.filter(x => episodeAired(x.ep));
+  return aired.length && aired.every(watched) ? eps.find(x => !episodeAired(x.ep) && !watched(x)) || null : null;
+}
 
 function showGuide(saved) {
   const f = DT.f, current = epOf(f);
@@ -45,7 +54,7 @@ function updateGuide() {
 }
 function guideKey(k) {
   const f = DT.f, g = DT.guide, si = f.seasons.findIndex(x => x.s === g.s), episodes = f.seasons[si].episodes;
-  if (k === 'Back') { $('#guide').remove(); delete DT.guide; DT.i = 1; return updateDetails(); }
+  if (k === 'Back') { $('#guide').remove(); delete DT.guide; DT.i = DT.acts.indexOf('More Episodes'); return updateDetails(); }
   if (k === 'OK' && g.list) {
     const ep = episodes[g.i];
     if (episodeAired(ep)) playTitle(f, false, {s: g.s, e: ep.e});

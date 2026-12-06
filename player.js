@@ -144,7 +144,7 @@ function closePlayer() {
   if (DT && DT.f === f) {
     const guide = DT.guide;
     openDetails(f);
-    if (guide) { DT.i = 1; showGuide(guide); }
+    if (guide) { DT.i = DT.acts.indexOf('More Episodes'); showGuide(guide); }
   }
   else if (!X && !SET) { // from Continue Watching: Home again, on the title just played (now first)
     buildHome();
