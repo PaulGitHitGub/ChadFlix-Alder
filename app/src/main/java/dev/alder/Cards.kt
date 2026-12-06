@@ -2,11 +2,16 @@ package dev.alder
 
 import android.animation.ValueAnimator
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Outline
+import android.graphics.RadialGradient
 import android.graphics.Rect
+import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.ShapeDrawable
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -22,6 +27,9 @@ import android.widget.TextView
 import kotlin.math.abs
 
 private const val TAB_INSET = 6
+private val titleShadeColors = intArrayOf(0xE6000000.toInt(), 0x66000000, Color.TRANSPARENT)
+internal val Screen.posterCaptionLineHeight get() =
+    TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics).toInt()
 
 internal fun cardConfirm(code: Int) = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER ||
     code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == KeyEvent.KEYCODE_SPACE
@@ -220,6 +228,29 @@ internal class MediaCardView(
         }.also { face.addView(it, footSpot(wideW - screen.dp(16), ends)) }
     }
     private val wideTime by wideMade
+    // Stretch the radial fade across the bright corner. Build the shader only when this card first needs it.
+    private val timeStackMade = lazy {
+        val height = screen.dp(88)
+        val radius = screen.dp(248).toFloat()
+        val inset = screen.dp(8)
+        val corner = RadialGradient(radius, 0f, radius, titleShadeColors, floatArrayOf(0.25f, 0.55f, 0.80f), Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply { setScale(1f, height / radius) })
+        }
+        LinearLayout(screen).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.TOP or Gravity.RIGHT
+            background = ShapeDrawable().apply { paint.shader = corner }
+            setPadding(inset, inset, inset, 0)
+            visibility = View.INVISIBLE
+            fun line(sp: Float, color: Int) = footText(sp, true, color).apply {
+                gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                maxWidth = widthPx - 2 * inset
+            }
+            addView(line(Screen.SMALL, HomeStyle.WHITE), -2, screen.posterCaptionLineHeight)
+            addView(line(12f, Screen.TUNGSTEN).apply { fontFeatureSettings = "tnum" }, -2, screen.posterCaptionLineHeight)
+        }.also { face.addView(it, LayoutParams(radius.toInt(), height, Gravity.TOP or Gravity.RIGHT)) }
+    }
+    private val timeStack by timeStackMade
     private val endsTick = Runnable { stampEnds() }
 
     var factsClock: ((Long) -> Long)? = null
@@ -282,7 +313,7 @@ internal class MediaCardView(
         object : View(screen) { override fun hasOverlappingRendering() = false }.apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(0xE6000000.toInt(), 0x66000000, 0x00000000),
+                titleShadeColors,
             )
         }.also { face.addView(it, face.indexOfChild(image) + 1, LayoutParams(-1, heightPx * 6 / 10, Gravity.BOTTOM)) }
     }
@@ -351,6 +382,7 @@ internal class MediaCardView(
             if (ring != null) ring.visibility = if (has) View.VISIBLE else View.INVISIBLE
             else screen.run { lift(has, if (grid) Screen.GRID_GROW else Screen.CARD_GROW, shadow = liftShadow) }
             onFocusHandler?.invoke(has)
+            if (timeBound && !expanded) placeTime()
         }
     }
 
@@ -389,12 +421,12 @@ internal class MediaCardView(
         timeBound = true
         leftLabel = label
         leftMs = ms
-        if (leftLabel != null) {
+        if (continueRow && leftLabel != null) {
             face.clipChildren = false // allow the widened stack's shadow to reach the rounded card clip
             // Keep the existing stand-in name baseline on the widened card.
             if (nameMade.isInitialized()) (nameView.layoutParams as MarginLayoutParams).let { if (it.bottomMargin < screen.dp(30)) { it.bottomMargin = screen.dp(30); nameView.layoutParams = it } }
         }
-        bindTab()
+        if (continueRow) bindTab()
         placeTime()
     }
 
@@ -427,10 +459,29 @@ internal class MediaCardView(
         if (lp.width != w) { lp.width = w; leftView.layoutParams = lp }
     }
 
-    /** ChadFlix: prepare the focused stack before the width animator starts. */
+    private val showsPosterTime get() = isFocused && !expanded && leftLabel != null && leftMs > 0
+    private val badgeGravity get() = Gravity.TOP or if (showsPosterTime) Gravity.LEFT else Gravity.END
+
+    /** Bind the focused poster on focus or metadata changes, outside the width animation. */
     private fun placeTime() {
-        if (expanded && leftLabel != null) wideTime // Bind the stack even when its minute clock is paused.
-        if (continueRow) stampEnds()
+        if (expanded && leftLabel != null) wideTime
+        if (showsPosterTime) {
+            val first = timeStack.getChildAt(0) as TextView
+            if (!TextUtils.equals(first.text, leftLabel)) first.text = leftLabel
+            if (timeStack.visibility != View.VISIBLE) {
+                timeStack.visibility = View.VISIBLE
+                timeStack.alpha = 0f
+                timeStack.animate().alpha(1f).setDuration(Screen.FOCUS_MS).start()
+            }
+        } else if (timeStackMade.isInitialized()) {
+            timeStack.animate().cancel()
+            timeStack.visibility = View.INVISIBLE
+        }
+        badgeView?.let { badge ->
+            val lp = badge.layoutParams as LayoutParams
+            if (lp.gravity != badgeGravity) { lp.gravity = badgeGravity; badge.layoutParams = lp }
+        }
+        if (timeBound) stampEnds()
         setTimeFraction(timeWideFraction)
     }
 
@@ -440,7 +491,7 @@ internal class MediaCardView(
         if (leftMade.isInitialized()) {
             // A count-only tab has no time stack to replace it on focus.
             leftView.alpha = if (leftLabel == null) 1f else 1f - fraction
-            leftView.visibility = if (leftView.alpha > 0f && leftView.text.isNotEmpty()) View.VISIBLE else View.INVISIBLE
+            leftView.visibility = if (!showsPosterTime && leftView.alpha > 0f && leftView.text.isNotEmpty()) View.VISIBLE else View.INVISIBLE
         }
         if (wideMade.isInitialized()) {
             wideTime.alpha = fraction * previewArtAlpha
@@ -455,8 +506,12 @@ internal class MediaCardView(
         if (windowVisibility != View.VISIBLE || !isFocused || !screen.resumedNow) return
         val now = System.currentTimeMillis()
         val at = factsClock?.invoke(now) ?: run {
-            if (!expanded || leftLabel == null) return
-            val ends = wideTime.getChildAt(1) as TextView
+            val stack = when {
+                showsPosterTime -> timeStack
+                expanded && leftLabel != null -> wideTime
+                else -> return
+            }
+            val ends = stack.getChildAt(1) as TextView
             ends.visibility = if (leftMs > 0) View.VISIBLE else View.GONE
             if (leftMs <= 0) return
             (now + leftMs).also { ends.text = HomeStyle.endsAt(screen, it) }
@@ -549,8 +604,9 @@ internal class MediaCardView(
         }.also {
             badgeView = it
             val shadeIndex = indexOfChild(shade).takeIf { i -> i >= 0 } ?: childCount
-            addView(it, shadeIndex, LayoutParams(-2, screen.dp(24), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, screen.dp(if (wide) 10 else 6), screen.dp(if (wide) 10 else 6), 0)
+            addView(it, shadeIndex, LayoutParams(-2, screen.dp(24), badgeGravity).apply {
+                val inset = screen.dp(if (wide) 10 else 6)
+                setMargins(inset, inset, inset, 0)
             })
         }
         view.alpha = 1f

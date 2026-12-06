@@ -1331,7 +1331,7 @@ class MainActivity : Screen() {
         cancelStreamResolution()
         stopFps()
         super.onPause()
-        (currentFocus as? MediaCardView)?.factsClock = null
+        (currentFocus as? MediaCardView)?.apply { factsClock = null; stampEnds() }
         if (page == Page.LETTERBOXD) rememberLetterboxdVisit()
         main.removeCallbacks(idle)
         main.removeCallbacks(idleDim)
@@ -2080,7 +2080,7 @@ class MainActivity : Screen() {
             val row = rows.firstOrNull { it.cards.getOrNull(it.selected) === card } ?: return
             val target = row.listFacts ?: return
             target.translationX = (row.selected * row.cardStep - row.scroller.scrollX).toFloat()
-            renderFilmFacts(item, metas[item.id], listStack = target)
+            renderFilmFacts(item, metas[item.id], listCaption = target)
             return
         }
         if (page.isGrid) {
@@ -2249,57 +2249,23 @@ class MainActivity : Screen() {
         return HomeStyle.factsTiming(item.type, meta, entry).also { item.timing = it }
     }
 
-    private inner class ListFacts : FrameLayout(this@MainActivity) {
-        init {
-            val lineHeight = dp(15)
-            repeat(3) { index ->
-                addView(text("", 12f, bold = index == 0, color = when (index) {
-                    0 -> HomeStyle.WHITE
-                    1 -> TEXT_2
-                    else -> TUNGSTEN
-                }).apply {
-                    setSingleLine()
-                    includeFontPadding = false
-                    gravity = Gravity.CENTER_VERTICAL
-                    ellipsize = TextUtils.TruncateAt.END
-                }, LayoutParams(-1, lineHeight).apply {
-                    topMargin = index * (dp(LIST_FACTS_HEIGHT) - lineHeight) / 2
-                })
-            }
-        }
-        fun line(index: Int, value: String) { (getChildAt(index) as TextView).text = value }
-    }
-
-    private fun renderFilmFacts(item: Item, meta: Meta?, listStack: ListFacts? = null): String? {
+    private fun renderFilmFacts(item: Item, meta: Meta?, listCaption: TextView? = null): String? {
         val timing = factsTiming(item, meta)
         val year = meta?.year ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = meta?.genres?.firstOrNull() ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
         val episodic = hasEpisodes(item.type, meta?.videos)
         val episode = episode(item)
-        val cardLeft = (currentFocus as? MediaCardView)?.takeIf { it.payload === item }?.leftLabel
-        val durationFacts = factsDuration(timing, episode?.runtime ?: meta?.runtime, cardLeft ?: item.timeLeft)
+        val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item }
+        val durationFacts = factsDuration(timing, episode?.runtime ?: meta?.runtime, card?.leftLabel ?: item.timeLeft)
         val length = if (episodic) seasonCount(item, meta) else durationFacts.runtime
         // A show in progress describes its next episode, so the line names that episode rather than the show.
         val continuing = item.resumeAt > 0 || (item.nextEpisodePending && isEpisodeAired(episode?.released))
         val code = if (page == Page.LIBRARY && (!continuing || item.type == "other")) null else episodeLabel(item)
-        if (listStack != null) {
-            val duration = timing.total - timing.offset
-            val durationText = durationFacts.left ?: durationFacts.runtime
+        if (listCaption != null) {
             val first = if (code != null) listOfNotNull(code, episode?.title?.takeIf { it.isNotBlank() && !it.equals("Episode ${episode.episode}", ignoreCase = true) }) else listOfNotNull(item.updateGenre(genre), year)
-            val second = when {
-                !episodic -> durationText.orEmpty()
-                code != null -> durationText.orEmpty()
-                else -> listOfNotNull(length, durationText).joinToString(DOT)
-            }
-            listStack.line(0, first.joinToString(DOT))
-            listStack.line(1, second)
-            listStack.line(2, "")
-            listStack.visibility = View.VISIBLE
-            (currentFocus as? MediaCardView)?.apply {
-                factsClock = if (duration <= 0) null else { now ->
-                    (now + duration).also { listStack.line(2, HomeStyle.endsAt(this@MainActivity, it)) }
-                }
-            }
+            listCaption.text = first.joinToString(DOT)
+            listCaption.visibility = View.VISIBLE
+            card?.setTimeLeft(durationFacts.left, timing.total - timing.offset)
             return null
         }
         val factsList = mutableListOf<String>()
@@ -2578,7 +2544,10 @@ class MainActivity : Screen() {
         val endPad = when {
             grid -> 0
             // Leave room for the final poster row to align under the library header.
-            p == Page.LIBRARY -> (scroller.layoutParams.height - rowHeadH - dp(LIST_FACTS_GAP + LIST_FACTS_HEIGHT + HomeStyle.INFO_GAP)).coerceAtLeast(0)
+            p == Page.LIBRARY -> {
+                val rowHeight = rowHeadH + dp(LIST_ROW_TOP_ROOM - ROW_TOP_ROOM + LIST_FACTS_GAP + LIST_ROW_GAP) + posterCaptionLineHeight
+                (scroller.layoutParams.height - rowHeight).coerceAtLeast(0)
+            }
             else -> browseEndPad
         }
         content.setPadding(0, 0, 0, endPad)
@@ -4288,6 +4257,7 @@ class MainActivity : Screen() {
                             private val tileLabel: String? = null, private val tileSub: String? = null) {
         private val collections = first.firstOrNull()?.collectionCard == true
         private val compact = page == Page.LIBRARY
+        private val hasCaption = compact && !collections
         private val cardWidth = if (grid) listPosterWidth else dp(if (wide) WIDE_W else CARD_W)
         private val cardHeight = if (grid) listPosterWidth * 3 / 2 else dp(if (wide) WIDE_H else CARD_H)
         val homeRow = !wide && !grid && !compact // browse posters widen when focused
@@ -4310,9 +4280,9 @@ class MainActivity : Screen() {
             screen = this@MainActivity,
             cardGapPx = dp(gap),
             paddingStartPx = inset,
-            paddingTopPx = dp(if (grid) LIST_TOP_ROOM else ROW_TOP_ROOM),
+            paddingTopPx = dp(when { grid -> LIST_TOP_ROOM; hasCaption -> LIST_ROW_TOP_ROOM; else -> ROW_TOP_ROOM }),
             paddingEndPx = inset,
-            paddingBottomPx = when { compact -> dp(if (collections) 24 else LIST_FACTS_GAP); grid -> dp(GRID_ROW_BOTTOM); else -> rowBottom },
+            paddingBottomPx = when { hasCaption -> dp(LIST_FACTS_GAP); compact -> dp(24); grid -> dp(GRID_ROW_BOTTOM); else -> rowBottom },
             wideMotion = wide,
             rightFadePx = if (polishedRail) dp(30) else 0,
             cullLeft = !homeRow, // the card before the focused one peeks in at the left edge
@@ -4369,12 +4339,18 @@ class MainActivity : Screen() {
             alpha = quiet
             if (grid) visibility = View.GONE
         }
-        val listFacts: ListFacts? = if (compact && !collections) ListFacts().apply { visibility = View.INVISIBLE } else null
+        val listFacts = if (hasCaption) text("", 12f, bold = true, color = HomeStyle.WHITE).apply {
+            setSingleLine()
+            includeFontPadding = false
+            gravity = Gravity.CENTER_VERTICAL
+            ellipsize = TextUtils.TruncateAt.END
+            visibility = View.INVISIBLE
+        } else null
         val view: View = column(Gravity.START, heading, scroller).apply {
             if (wide) setPadding(0, dp(CARD_H - WIDE_H), 0, 0)
-            listFacts?.let { addView(it, LinearLayout.LayoutParams(cardWidth, dp(LIST_FACTS_HEIGHT)).apply {
+            listFacts?.let { addView(it, LinearLayout.LayoutParams(cardWidth, posterCaptionLineHeight).apply {
                 marginStart = inset
-                bottomMargin = dp(HomeStyle.INFO_GAP)
+                bottomMargin = dp(LIST_ROW_GAP)
             }) }
         }
 
@@ -5085,8 +5061,9 @@ class MainActivity : Screen() {
         const val SWITCH_WAIT = 300L // ms the remote rests on a page's name before it opens: passing over names opens nothing
         const val LOGO_W = 360 // the cinema's title logo
         const val LOGO_H = 100
-        private const val LIST_FACTS_GAP = 10
-        private const val LIST_FACTS_HEIGHT = 40
+        private const val LIST_FACTS_GAP = 16
+        private const val LIST_ROW_GAP = 32
+        private const val LIST_ROW_TOP_ROOM = 12
         const val ROW_TOP_ROOM = 10 // dp between the row title box and its cards (was 2: the title nearly touched the focus border); ROWS_TOP and INFO_GAP give the 8 back, so the cards, info line and peek stay put
         const val SAFE_BOTTOM = 28
         const val CAPTION_BOTTOM = 16 // dp: low enough to leave the focused card a clear gap
