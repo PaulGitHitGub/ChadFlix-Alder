@@ -11,6 +11,7 @@ const QUIET_EPISODES = 3; // episodes in a row that end with no key pressed: the
 // Demo only: #quiet=2 starts the count at two, so the next episode that ends with no key pressed asks
 let QUIET = +((location.hash.match(/quiet=(\d+)/) || [])[1] || 0);
 const SKIP = 10000, SEEK_SETTLE = 600, HIDE = 5000, SKIP_SHOWN = 10000, DWELL = 180;
+const UP_NEXT_MS = 30000, MIN_EPISODE_MS = 120000;
 const SOURCES = [ // made-up sources; Settings → Streams → Highest Resolution skips the larger ones
   [2160, 'Blu-ray', 'HDR10', 'Dolby Digital+ 5.1', 18.4],
   [2160, 'Full Blu-ray', 'Dolby Vision', 'Dolby Atmos 7.1', 24.9],
@@ -270,7 +271,6 @@ function streamsKey(k, o = {}) {
 let PL = null, plTimer = 0;
 function openPlayer(f, ep, at, src, streams = null) {
   const dur = durOf(f, ep), show = !!f.show;
-  const upAt = dur - clamp(dur / 60, 15000, 25000);
   PROFILES[PROFILE].last = f.id;
   HIDDEN_CW.delete(f);
   CW_ORDER.splice(0, CW_ORDER.length, f.id, ...CW_ORDER.filter(id => id !== f.id)); // played: first in Continue Watching
@@ -281,7 +281,7 @@ function openPlayer(f, ep, at, src, streams = null) {
     shown: false, focus: 'btn', bi: 0, menu: null, info: false, scrubTo: -1, snap: false, rep: 0, last: performance.now(),
     btns: show && ep && nextEp(f, ep) ? ['stream', 'audio', 'play', 'next', 'info'] : ['stream', 'audio', 'play', 'info'],
     chapters, segs: show ? [{ name: 'Skip Recap', start: 0, end: 8000, skipped: false }, { name: 'Skip Intro', start: 8000, end: 72000, skipped: false }] : [],
-    skipOf: null, skipAt: 0, upAt, upNext: false, upFrom: 0, upDismissed: false,
+    skipOf: null, skipAt: 0, upAt: dur - UP_NEXT_MS, upNext: false, upDismissed: false,
     audio: 'a0', sub: show ? 's1' : 'off', exp: { audio: false, subs: false } };
   PL.bi = PL.btns.indexOf('play');
   buildPlayer();
@@ -383,7 +383,7 @@ const BAR_W = 1728;
 function buildPlayer() {
   const p = PL, f = p.f, el = $('#player');
   const markers = [...p.chapters.slice(1), ...p.segs.filter(g => g.start > 0).map(g => ({ t: g.start, accent: true }))];
-  if (p.btns.includes('next')) markers.push({ t: p.upAt, accent: true }); // simulated credits start
+  if (p.btns.includes('next')) markers.push({ t: p.dur - clamp(p.dur / 60, 15000, 25000), accent: true }); // simulated credits start
   const btn = (id, i) => `<div class="pcell${id === 'play' ? ' prim' : ''}" data-b="${id}"><div class="pbtn" data-go="pl:btn:${i}">${ico(BTN[id][1], id === 'play' ? 50 : 40)}</div><div class="plab">${BTN[id][0]}</div></div>`;
   const left = p.btns.slice(0, p.btns.indexOf('play')), right = p.btns.slice(p.btns.indexOf('play') + 1);
   el.innerHTML = `<img class="pv" src="${IMG('w1280', f.back)}" alt="" data-go="pl:wake">
@@ -523,6 +523,7 @@ function commitSeek(to) {
   const p = PL; if (!p || to < 0) return;
   clearTimeout(p.seekT);
   const far = Math.abs(to - p.pos) > 180000;
+  if (p.upDismissed && p.dur >= MIN_EPISODE_MS && to < p.pos && to < p.upAt) p.upDismissed = false;
   p.pos = to; p.scrubTo = -1;
   p.segs.forEach(g => { if (to < g.start) g.skipped = false; });
   if (far) { p.phase = 'buf'; p.phaseAt = performance.now(); p.pct = -1; renderLoading(); } // a long jump buffers a moment
@@ -537,11 +538,14 @@ function drain(label, detail, frac) {
 function checkSegments() {
   const p = PL, el = $('#player .pskip'); if (!el) return;
   const now = Date.now();
-  // Simulated credits start at the app's fallback window.
-  if (p.btns.includes('next') && !p.upDismissed && p.pos >= p.upAt && p.phase === 'play') {
-    if (!p.upNext) { p.upNext = true; p.upFrom = p.pos; if (p.shown) hideControls(true); }
+  if (p.btns.includes('next') && p.dur >= MIN_EPISODE_MS && !p.upDismissed && p.pos >= p.upAt && p.pos <= p.dur && p.phase === 'play') {
+    if (!p.upNext && p.shown) {
+      hideControls(true); // may commit a pending seek
+      if (p.phase !== 'play' || p.pos < p.upAt) return;
+    }
+    p.upNext = true;
     const n = nextEp(p.f, p.ep);
-    el.innerHTML = drain('Next Episode', `S${n.s} E${n.e}`, (p.pos - p.upFrom) / Math.max(1, p.dur - p.upFrom));
+    el.innerHTML = drain('Next Episode', `S${n.s} E${n.e}`, (p.pos - p.upAt) / UP_NEXT_MS);
     el.className = 'pskip on up';
     return;
   }

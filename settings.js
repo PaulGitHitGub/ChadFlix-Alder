@@ -11,6 +11,7 @@ const SETTINGS = {
   release: C_('release', 'Release Type', 'Which kind of file is tried first for this profile. REMUX is the full Blu-ray.', [['', 'No Preference'], ['remux', 'Full Blu-ray (REMUX)'], ['encode', 'Smaller Encodes'], ['web', 'Web Releases']], true),
   addonText: C_('addonText', 'Source List', 'How each source reads. The add-on’s text shows what your add-on wrote, in a wider list, as in Stremio.', [[false, 'Clean'], [true, 'As the Add-on Writes It']]),
   hdrPref: C_('hdrPref', 'HDR and Dolby Vision', 'Which goes first when a title has both. Off picks plain releases.', [['', ON], ['dv', 'Dolby Vision First'], ['hdr10', 'HDR10 First'], ['off', OFF]]),
+  highlightReduction: C_('highlightReduction', 'Highlight Reduction', 'Dims ChadFlix controls and subtitles during HDR and Dolby Vision playback.', onOff),
   matchFrameRate: C_('matchFrameRate', 'Match Frame Rate', 'The TV switches to the film’s rate so pans don’t judder.', onOff),
   decodeAudio: C_('decodeAudio', 'Audio Output', 'Auto sends supported formats to your audio device. PCM decodes the sound in ChadFlix.', [[false, 'Auto'], [true, 'PCM']]),
   showFps: C_('showFps', 'Show FPS', 'A frames-per-second counter in the top-left corner of the home pages.', [[false, OFF], [true, ON]]),
@@ -153,7 +154,7 @@ function groupRows(g) {
   switch (g) {
     case 0: return [{ kind: 'preset', label: 'Source Choice', hint: 'Best picture: full Blu-ray and Dolby Vision first. Balanced: smaller files. Fast start: web releases. Any release: the sharpest copy, whatever the release.' },
       S.alwaysList, S.maxHeight, S.maxSizeGb];
-    case 1: return [S.displayHeight, S.uiScale, S.clearDialogue, S.wash, S.trailerPreviews];
+    case 1: return [S.highlightReduction, S.displayHeight, S.uiScale, S.clearDialogue, S.wash, S.trailerPreviews];
     case 2: return [S.subPref, lang('subLang', 'Subtitle Language', 'Which subtitles start with the video, and which come first in the list while watching.'), S.subSize, S.subColor, S.subBackground];
     case 3: return [act('App Language', () => APP_LANGUAGES[SV.appLang || 0], 'Menus, buttons and settings show in this language. Titles and descriptions come from your add-ons.',
         () => choose({ title: 'App Language', items: APP_LANGUAGES, checked: SV.appLang || 0, pick: i => { SV.appLang = i; if (i > 1) toast('The demo stays in English.'); renderSettings(); } }), { right: true }),
