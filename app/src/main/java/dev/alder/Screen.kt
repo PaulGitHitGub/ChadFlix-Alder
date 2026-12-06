@@ -1111,6 +1111,10 @@ abstract class Screen : Activity() {
             includeFontPadding = false
             if (header) { gravity = Gravity.CENTER; setTextColor(HomeStyle.WHITE) }
         }).apply { setPadding(dp(12), dp(if (header) 2 else 0), dp(12), dp(if (header) 8 else 6)) }
+        message?.let { words.addView(text(it, SMALL, color = TEXT_2).apply {
+            includeFontPadding = false
+            if (header) gravity = Gravity.CENTER
+        }.marginTop(4)) }
         list.addView(words, LinearLayout.LayoutParams(-1, -2))
         extra?.let { list.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         val rows = items.mapIndexed { i, label ->
@@ -1163,11 +1167,6 @@ abstract class Screen : Activity() {
                 attributes = attributes.apply { x = dp(anchorStartDp); y = dp(anchorTopDp ?: 0) }
             }
         }
-        // The title and choices set a compact picker's width. Its description wraps inside it.
-        message?.let { words.addView(text(it, SMALL, color = TEXT_2).apply {
-            includeFontPadding = false
-            if (header) gravity = Gravity.CENTER
-        }.marginTop(4)) }
         if (back != null) dialog.setOnCancelListener { back() } // Back cancels; a pick dismisses, which isn't a cancel
         focusLeaving()
         dialog.show()
