@@ -36,7 +36,7 @@ function renderEpisodes() {
     const progress = saved?.s === g.s && saved.e === ep.e ? saved.at / durOf(f, saved) : 0;
     const watched = watchedEpisodes.has(episodeId(f, {s: g.s, e: ep.e}));
     const badge = !episodeAired(ep) ? ' · Airs ' + esc(ep.date) : watched ? ' · ✓' : '';
-    return `<div class="episode${watched ? ' watched' : ''}" data-go="episode:${i}"><div class="ethumb"><img loading="lazy" src="${IMG('w500', ep.still || f.back)}" alt=""><b>S${g.s} E${ep.e}${badge}</b>${progress ? `<div class="cwbar"><i style="width:${100 * progress}%"></i></div>` : ''}</div><div class="estory"><strong>${esc(ep.t || 'Episode ' + ep.e)}</strong><small>${ep.mins ? ep.mins + ' min' : ''}</small><p>${esc(ep.plot)}</p></div></div>`;
+    return `<div class="episode${watched ? ' watched' : ''}" data-go="episode:${i}"><div class="ethumb"><img loading="lazy" src="${IMG('w500', ep.still || f.back)}" alt=""><b>S${g.s} E${ep.e}${badge}</b>${progress ? `<div class="cwbar"><i style="width:${100 * progress}%"></i></div>` : ''}</div><div class="estory"><strong>${esc(ep.t || 'Episode ' + ep.e)}</strong><small>${ep.mins ? ep.mins + 'm' : ''}</small><p>${esc(ep.plot)}</p></div></div>`;
   }).join('');
   updateGuide();
 }

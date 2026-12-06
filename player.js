@@ -7,11 +7,14 @@ const watchedEpisodes = new Set();
 const episodeId = (f, ep) => `${f.id}:${ep.s}:${ep.e}`;
 const libraryFinished = f => WATCHED.has(f.id) && resumeOf(f) === 0;
 const NEXT_EP = {}; // show id -> { s, e }: the episode after one watched to the end
+const QUIET_EPISODES = 3; // episodes in a row that end with no key pressed: then "Still Watching?" waits before the next one
+// Demo only: #quiet=2 starts the count at two, so the next episode that ends with no key pressed asks
+let QUIET = +((location.hash.match(/quiet=(\d+)/) || [])[1] || 0);
 const SKIP = 10000, SEEK_SETTLE = 600, HIDE = 5000, SKIP_SHOWN = 10000, DWELL = 180;
 const SOURCES = [ // made-up sources; Settings → Streams → Highest Resolution skips the larger ones
   { add: 'Example Add-on', q: '4K', hdr: 'HDR10', audio: 'Dolby Digital Plus 5.1', size: '18.4 GB', h: 2160, release: 'BluRay · DDP 5.1', tags: ['RD ⚡', 'HDR10'] },
   { add: 'Example Add-on', q: '4K', hdr: 'Dolby Vision', audio: 'Dolby Atmos', size: '24.9 GB', h: 2160, release: 'REMUX · Atmos', tags: ['RD ⚡', 'DV'] },
-  { add: 'Another Add-on', q: '1080p', hdr: '', audio: '5.1', size: '6.2 GB', h: 1080, release: 'WEB · 5.1', tags: ['RD ⚡', 'Spanish + English'], spanish: true },
+  { add: 'Another Add-on', q: '1080p', hdr: '', audio: 'DTS-HD MA 5.1', size: '6.2 GB', h: 1080, release: 'WEB · DTS-HD 5.1', tags: ['RD ⚡', 'Spanish + English'], spanish: true },
   { add: 'Another Add-on', q: '720p', hdr: '', audio: 'Stereo', size: '2.1 GB', h: 720, release: 'WEB · Stereo', tags: ['RD ⚡'] },
 ];
 const srcLabel = s => `${s.add} ${s.q}${s.hdr ? ' ' + s.hdr : ''}`;
@@ -283,9 +286,31 @@ function started() {
   else if (p.shown) showControls(null);
 }
 function ended() {
-  const p = PL;
-  if (p.f.show && nextEp(p.f, p.ep)) return playNext(); // the next episode starts by itself
-  p.pos = p.dur; closePlayer();
+  const p = PL, n = p.f.show && nextEp(p.f, p.ep);
+  p.pos = p.dur;
+  if (!n) return closePlayer();
+  if (++QUIET >= QUIET_EPISODES) return showStill(n); // the next episode starts by itself, unless it's the fourth in a row
+  playNext();
+}
+/* Still Watching? (PlayerActivity.showStillWatching): paused, bottom right, Play the next episode or Exit to Home */
+function showStill(n) {
+  const p = PL; p.still = { n, i: 0 }; p.playing = false; p.upDismissed = true; hideControls(true);
+  renderStill();
+}
+function renderStill() {
+  const p = PL, el = $('#player .pstill'); if (!el) return;
+  const s = p.still; el.classList.toggle('on', !!s);
+  if (!s) { el.innerHTML = ''; return; }
+  const title = p.f.seasons.find(g => g.s === s.n.s)?.episodes.find(x => x.e === s.n.e)?.t || `Episode ${s.n.e}`;
+  el.innerHTML = `<div class="cap">Still Watching?</div><div class="ttl">${esc(title)}</div><div class="why">${QUIET_EPISODES} episodes played with no remote press.</div>
+    <div class="acts"><div class="pact${s.i === 0 ? ' focus' : ''}" data-go="pl:still:0">${ico('play', 26)}Play S${s.n.s} E${s.n.e}</div><div class="pact${s.i === 1 ? ' focus' : ''}" data-go="pl:still:1">Exit to Home</div></div>`;
+}
+function stillKey(k) {
+  const s = PL.still;
+  if (k === 'OK') return s.i === 0 ? playNext() : closePlayer();
+  if (k === 'Back') return closePlayer();
+  if (k === 'Left' || k === 'Right') s.i = k === 'Left' ? 0 : 1;
+  renderStill();
 }
 function playNext() {
   const p = PL, n = nextEp(p.f, p.ep); if (!n) return;
@@ -318,7 +343,7 @@ function buildPlayer() {
       <div class="pmenu"></div><div class="pinfo"></div>
       <div class="a pbtns"><div class="pside l">${left.map(id => btn(id, p.btns.indexOf(id))).join('')}<i class="pdiv"></i></div>${btn('play', p.btns.indexOf('play'))}<div class="pside r"><i class="pdiv"></i>${right.map(id => btn(id, p.btns.indexOf(id))).join('')}</div></div>
     </div>
-    <div class="pskip"></div><div class="pload"></div>`;
+    <div class="pskip"></div><div class="pstill"></div><div class="pload"></div>`;
   el.classList.remove('hidden', 'started', 'shown');
   el.querySelector('.pbar').addEventListener('click', e => { // a click on the bar seeks there
     if (!PL || PL.phase === 'start') return;
@@ -594,17 +619,28 @@ function menuKey(k) {
 }
 
 /* ===== Info: the pop-up while the button has the remote, the picture dimmed 0.72 ===== */
+/* The Info pop-up's badges (PlayerActivity.badgeView): the quality, then the Dolby and DTS marks drawn in place, each with its channels */
+const DOLBY_MARK = '<svg width="27" height="19" viewBox="0 0 13 9" fill="currentColor"><path d="M0,0H1.2A4.5,4.5 0 0 1 5.7,4.5A4.5,4.5 0 0 1 1.2,9H0Z"/><path d="M13,0H11.8A4.5,4.5 0 0 0 7.3,4.5A4.5,4.5 0 0 0 11.8,9H13Z"/></svg>';
+const DTS_MARK = '<svg width="19" height="19" viewBox="0 0 9 9" fill="currentColor"><rect y="2.7" width="2" height="3.6" rx="1"/><rect x="3.5" y="1.3" width="2" height="6.5" rx="1"/><rect x="7" width="2" height="9" rx="1"/></svg>';
+function badgeChips(s) {
+  const hdr = s.hdr === 'Dolby Vision' ? `<span class="dl acc">${DOLBY_MARK}VISION</span>` : s.hdr && `<span>${esc(s.hdr)}</span>`;
+  const audio = /Atmos/.test(s.audio) ? `<span class="dl acc">${DOLBY_MARK}ATMOS</span>`
+    : /^Dolby/.test(s.audio) ? `<span class="dl">${DOLBY_MARK}AUDIO</span><span>${esc(s.audio.split(' ').pop())}</span>`
+    : /^DTS/.test(s.audio) ? `<span class="dl">${DTS_MARK}DTS-HD</span><span>${esc(s.audio.split(' ').pop())}</span>`
+    : `<span>${esc(s.audio)}</span>`;
+  return [`<span>${esc(s.q)}</span>`, hdr, audio].filter(Boolean).join('');
+}
 function renderInfo() {
   const p = PL, el = $('#player .pinfo'); if (!el) return;
   $('#player .pinfoshade').classList.toggle('on', p.info);
   if (!p.info) { el.innerHTML = ''; el.classList.remove('on'); return; }
   const f = p.f, s = SOURCES[p.src], len = p.dur / 60000, rt = len >= 60 ? `${Math.floor(len / 60)}h ${Math.round(len % 60)}m` : `${Math.round(len)}m`;
-  const facts = [String(f.y), f.cert, rt].filter(Boolean).join('  ·  ');
-  const badges = [s.q, s.hdr, s.audio].filter(Boolean);
+  const left = p.pos > 0 && p.pos < p.dur ? timeLeft(p.dur - p.pos).replace(/\b[a-z]/g, c => c.toUpperCase()) : null; // as the card's time left; the runtime until it starts
+  const facts = [String(f.y), f.cert, left || rt].filter(Boolean).join('  •  ');
   el.innerHTML = `<div class="a istack"><div class="ilogo${f.logo ? '' : ' text'}"><div class="ttl">${esc(f.t)}</div>${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}" onerror="this.parentNode.classList.add('text')">` : ''}</div>
     <div class="ifacts">${esc(facts)}</div><div class="iplot">${esc(f.plot)}</div>
     ${ratingHtml('iscore', f)}
-    <div class="ibadges">${badges.map(b => `<span>${esc(b)}</span>`).join('')}</div></div>`;
+    <div class="ibadges">${badgeChips(s)}</div></div>`;
   el.classList.add('on');
 }
 
@@ -622,6 +658,8 @@ function landed() {
 /* ===== Keys (PlayerActivity.dispatchKeyEvent) ===== */
 function playerKey(k, o) {
   const p = PL;
+  QUIET = 0; // someone is awake: the count of episodes with no key pressed starts again
+  if (p.still) return stillKey(k);
   if (p.phase === 'start') { if (k === 'Back') closePlayer(); return; } // only Back works before the picture
   if (k === 'PlayPause') return togglePlay();
   if (k === 'FF' || k === 'RW') { showControls('bar'); return scrub(k === 'FF' ? SKIP : -SKIP); }
@@ -692,6 +730,7 @@ function playerClick(g, a, b) {
   if (g === 'pl' && a === 'wake') { if (p.phase !== 'start') { if (p.shown) hideControls(true); else showControls('play'); } return; }
   if (p.phase === 'start') return;
   if (g === 'pl' && a === 'drain') return press('OK');
+  if (g === 'pl' && a === 'still') { QUIET = 0; p.still.i = +b; return stillKey('OK'); }
   if (g === 'pl' && a === 'btn') { if (!p.shown) showControls(null); p.focus = 'btn'; p.menu = p.btns[+b] === 'audio' ? p.menu : null; p.bi = +b; landed(); renderControls(); return press('OK'); }
   if (g === 'pm') {
     if (!p.menu) return;
