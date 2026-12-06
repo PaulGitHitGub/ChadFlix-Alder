@@ -369,9 +369,7 @@ class SettingsActivity : Screen() {
 
     private val quickRows by lazy { Group.entries.flatMap { settingsFor(it).entries }.associate { it.key to it.value } }
     private val quick by lazy {
-        QuickSettings(prefs, Settings.profileKey(this, "quickSettings")) { id ->
-            if (id.startsWith("tab:")) id.removePrefix("tab:") in searchTabs(this) else id in quickRows
-        }
+        QuickSettings(prefs, Settings.profileKey(this, "quickSettings")) { it in quickRows }
     }
     private var reordering = false
     private var pickedSetting: View? = null
@@ -577,8 +575,8 @@ class SettingsActivity : Screen() {
         groups.addView(row, LinearLayout.LayoutParams(-1, dp(34)).apply { bottomMargin = dp(1) })
     }
 
-    private fun showGroup(group: Group, rebuild: Boolean = false) {
-        if (!rebuild && selectedGroup == group && detailRows.childCount > 0) return
+    private fun showGroup(group: Group) {
+        if (selectedGroup == group && detailRows.childCount > 0) return
         endQuickReorder()
         selectedGroup = group
         groupViews.forEach { (item, view) ->
@@ -741,16 +739,13 @@ class SettingsActivity : Screen() {
                     listOf("movies" to getString(R.string.tab_movies), "home" to getString(R.string.tab_home), // ChadFlix: Movies first, the default
                         "shows" to getString(R.string.tab_shows), "library" to getString(R.string.tab_my_list)), perProfile = true))
                 add("tabs") {
-                    var available: List<String>? = null
-                    val tabsValue = actionRow(getString(R.string.tabs), "…", getString(R.string.tabs_hint), perProfile = true) {
-                        tabsMenu { available = it; refresh.forEach { draw -> draw() } }
+                    lateinit var tabsValue: TextView
+                    tabsValue = actionRow(getString(R.string.tabs), "…", getString(R.string.tabs_hint), perProfile = true) {
+                        tabsMenu { tabs -> tabsValue.text = tabsSummary(tabs) + "  ›" }
                     }
-                    fun draw() { available?.let { tabsValue.text = tabsSummary(it) + "  ›" } }
-                    refresh += ::draw
                     withAddons { addons ->
-                        onAddons(addons.orEmpty())
-                        available = addons?.availableTabs() ?: searchTabs(this)
-                        draw()
+                        onAddons(addons)
+                        tabsValue.text = tabsSummary(orderTabs(Settings.tabOrder(this), addons.availableTabs())) + "  ›"
                     }
                 }
                 option(Choice("featuredHome", getString(R.string.featured_home), getString(R.string.featured_home_hint),
@@ -792,30 +787,25 @@ class SettingsActivity : Screen() {
     }
 
     private fun drawSettings(group: Group, onAddons: (List<Addon>) -> Unit = {}) {
-        settingsFor(group, onAddons).forEach { (id, render) ->
-            render()
-            val row = detailRows.getChildAt(detailRows.childCount - 1) as SettingView
-            row.tag = id
-            row.onCardHold { quickMenu(id, row.label) }
-        }
+        settingsFor(group, onAddons).forEach { (id, render) -> drawSetting(id, render) }
+    }
+
+    private fun drawSetting(id: String, render: () -> Unit) {
+        render()
+        val row = detailRows.getChildAt(detailRows.childCount - 1) as SettingView
+        row.tag = id
+        row.onCardHold { quickMenu(id, row.label) }
     }
 
     private fun quickMenu(id: String, label: String) {
         val remove = id in quick.ids
         val action = getString(if (remove) R.string.quick_remove else R.string.quick_add)
         choose(label, listOf(action), compact = true) {
-            if (remove) quick.remove(id) else quick.add(id)
-            // A pinned Tabs row can open this menu while Quick Settings itself is visible.
-            if (selectedGroup == Group.QUICK) {
-                val source = currentFocus?.tag
-                if (quick.ids.isEmpty()) groupViews.getValue(Group.STREAMS).requestFocus()
-                else {
-                    groupViews.getValue(Group.QUICK).requestFocus()
-                    showGroup(Group.QUICK, rebuild = true)
-                    (source?.let { detailRows.findViewWithTag<View>(it) } ?: firstDetail)?.requestFocus()
-                }
+            if (selectedGroup == Group.QUICK) removeQuick(id)
+            else {
+                if (remove) quick.remove(id) else quick.add(id)
+                updateQuickGroup()
             }
-            updateQuickGroup()
         }
     }
 
@@ -826,10 +816,7 @@ class SettingsActivity : Screen() {
     private fun quickSettingsRows() {
         val toggle = Choice("reorder", getString(R.string.quick_reorder), getString(R.string.quick_reorder_hint), listOf(false to off, true to on))
         choiceRow(toggle, read = { reordering }, write = { endQuickReorder(); reordering = it == true })
-        quick.ids.forEach { id ->
-            if (id.startsWith("tab:")) quickTabRow(id.removePrefix("tab:")) else quickRows.getValue(id)()
-            detailRows.getChildAt(detailRows.childCount - 1).tag = id
-        }
+        quick.ids.forEach { id -> drawSetting(id, quickRows.getValue(id)) }
     }
 
     private fun removeQuick(id: String) {
@@ -915,16 +902,14 @@ class SettingsActivity : Screen() {
 
     /** This profile's tabs after Home, in its order; its add-ons say whether Live and their own tabs (Trakt…) exist. */
     private fun withTabs(then: (List<String>) -> Unit) = withAddons { addons ->
-        // A failed fetch cannot tell us that a pinned add-on tab disappeared.
-        val available = addons?.let { searchTabs(this, it.availableTabs()) } ?: searchTabs(this)
-        then(orderTabs(Settings.tabOrder(this), available))
+        then(orderTabs(Settings.tabOrder(this), addons.availableTabs()))
     }
 
-    private fun withAddons(then: (List<Addon>?) -> Unit) {
+    private fun withAddons(then: (List<Addon>) -> Unit) {
         val key = authKey ?: return
         background({
-            runCatching { Stremio.addons(key) }.getOrElse { Stremio.savedAddons(key) }
-        }) { result -> then(result.getOrNull()) }
+            runCatching { Stremio.addons(key) }.getOrElse { Stremio.savedAddons(key).orEmpty() }
+        }) { result -> then(result.getOrDefault(emptyList())) }
     }
 
     private fun tabsSummary(tabs: List<String>) = getString(R.string.tabs_count, tabs.count { Settings.tabShown(this, it) }, tabs.size)
@@ -946,41 +931,24 @@ class SettingsActivity : Screen() {
      */
     private fun tabsMenu(focus: Int = 0, done: (List<String>) -> Unit): Unit = withTabs { tabs ->
         choose(getString(R.string.tabs), tabs.map { "${tabName(it)}  ·  ${if (Settings.tabShown(this, it)) on else off}" },
-            getString(R.string.tabs_desc), focus = focus.coerceIn(0, tabs.lastIndex), maxHeightFraction = 0.85f, compact = true,
-            shown = { rows -> rows.forEachIndexed { i, row -> row.onCardHold { quickMenu("tab:${tabs[i]}", tabName(tabs[i])) } } }) { i ->
-            tabActions(tabs, i) { at ->
+            getString(R.string.tabs_desc), focus = focus.coerceIn(0, tabs.lastIndex), maxHeightFraction = 0.85f, compact = true) { i ->
+            val id = tabs[i]
+            val shown = Settings.tabShown(this, id)
+            fun move(to: Int) {
+                val reordered = tabs.toMutableList().apply { add(to, removeAt(i)) }
+                Settings.setTabOrder(this, saveTabOrder(Settings.tabOrder(this), reordered))
+            }
+            val actions = listOfNotNull(
+                getString(if (shown) R.string.tab_hide else R.string.tab_show) to { Settings.setTabShown(this, id, !shown); i },
+                if (i > 0) getString(R.string.tab_move_left) to { move(i - 1); i - 1 } else null,
+                if (i < tabs.lastIndex) getString(R.string.tab_move_right) to { move(i + 1); i + 1 } else null,
+            )
+            choose(tabName(id), actions.map { it.first }, compact = true) { a ->
+                val at = actions[a].second()
                 withTabs(done)
                 tabsMenu(at, done)
             }
         }
-    }
-
-    private fun quickTabRow(id: String) {
-        fun state() = if (Settings.tabShown(this, id)) on else off
-        val display = actionRow(tabName(id), state(), getString(R.string.tabs_hint), perProfile = true) {
-            withTabs { tabs ->
-                val index = tabs.indexOf(id)
-                if (selectedGroup == Group.QUICK && "tab:$id" in quick.ids) {
-                    if (index < 0) removeQuick("tab:$id") else tabActions(tabs, index) { refresh.forEach { it() } }
-                }
-            }
-        }
-        refresh += { display.text = state() + "  ›" }
-    }
-
-    private fun tabActions(tabs: List<String>, i: Int, done: (Int) -> Unit) {
-        val id = tabs[i]
-        val shown = Settings.tabShown(this, id)
-        fun move(to: Int) {
-            val reordered = tabs.toMutableList().apply { add(to, removeAt(i)) }
-            Settings.setTabOrder(this, saveTabOrder(Settings.tabOrder(this), reordered))
-        }
-        val actions = listOfNotNull(
-            getString(if (shown) R.string.tab_hide else R.string.tab_show) to { Settings.setTabShown(this, id, !shown); i },
-            if (i > 0) getString(R.string.tab_move_left) to { move(i - 1); i - 1 } else null,
-            if (i < tabs.lastIndex) getString(R.string.tab_move_right) to { move(i + 1); i + 1 } else null,
-        )
-        choose(tabName(id), actions.map { it.first }, compact = true) { done(actions[it].second()) }
     }
 
     // ---------- ChadFlix: Customize Home v2: an On and an Off column, and an iPhone-style edit mode ----------
