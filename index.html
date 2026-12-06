@@ -320,8 +320,10 @@ const USER_LISTS = [
   { name: 'Mind-Benders', by: 'Marcus T.', films: uniq([...byGenre(FILMS, ['Science Fiction', 'Mystery']).slice(0, 9), ...byGenre(SHOWS, ['Sci-Fi & Fantasy']).slice(0, 3)]) },
   { name: 'Animated Afternoons', by: 'Ines K.', films: uniq([...byGenre(FILMS, ['Animation', 'Family']), ...byGenre(SHOWS, ['Animation', 'Kids'])]).slice(0, 13) },
 ];
-const LISTS = { // in the app's group order: Yours, Lists, Popular on Letterboxd (Friends comes first: friends.js)
+const LISTS = { // in the app's group order: Yours, Friends' Watchlists, Lists, Popular on Letterboxd (Friends Activity comes first: friends.js)
   'Your Lists': USER_LISTS.filter(l => !l.by),
+  'Friends’ Watchlists': [['Mike’s Watchlist', [5,14,21,30,8,19,27,2,12,33]], ['Katie’s Watchlist', [16,3,9,25,28,1,22,31,6,17]]]
+    .map(([name, ids]) => ({ name, by: null, films: pick(FILMS, ids) })),
   'Lists You Like': USER_LISTS.filter(l => l.by),
   'Popular on Letterboxd': [['Popular This Week', [2,9,22,6,15,0,25,33,11,4,18,31,7,20,12,29,1,24,35,13]], ['Top 250', [10,28,1,35,23,13,31,19,7,0,24,11,32,2,27,20,3,14]]]
     .map(([name, ids]) => ({ name, by: null, films: pick(FILMS, ids) }))
