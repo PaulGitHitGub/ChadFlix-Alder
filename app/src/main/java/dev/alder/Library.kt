@@ -47,6 +47,13 @@ object Library {
     /** In the library ("My List") rather than only remembered for Continue Watching. */
     fun inList(item: JSONObject?) = item != null && !item.optBoolean("removed")
 
+    fun progress(duration: Long, offset: Long) = if (duration > 0) offset.toFloat() / duration else 0f
+
+    fun finished(item: JSONObject?): Boolean {
+        val state = item?.optJSONObject("state") ?: return false
+        return state.optInt("timesWatched") > 0 && state.optLong("timeOffset") == 0L
+    }
+
     /** Adds the title to the library or takes it out; its watch history stays either way. */
     fun setInList(item: JSONObject, on: Boolean) {
         val keepProgress = !on && (item.optJSONObject("state")?.optLong("timeOffset") ?: 0L) > 0

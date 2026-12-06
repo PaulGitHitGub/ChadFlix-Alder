@@ -24,7 +24,6 @@ class LetterboxdListActivity : ExploreScreen() {
     @Volatile private var sort: String? = null // null: the list's own order
     override val letterboxdList = true
     override val watchlistName by lazy { intent.getStringExtra(WATCHLIST) }
-    private var shownWatchlist: Watchlist? = null
 
     override fun lookup(facet: String?, restoreTitle: Boolean) {}
 
@@ -35,17 +34,28 @@ class LetterboxdListActivity : ExploreScreen() {
         }
         if (watchlist != null && watchlist == shownWatchlist) return
         val focused = results.findFocus()?.tag as? Meta
-        val previousIndex = shownWatchlist?.items?.indexOfFirst { it.id == focused?.id && it.type == focused.type } ?: 0
+        val previous = shownWatchlist
+        val previousIndex = previous?.items?.indexOfFirst { it.id == focused?.id && it.type == focused.type } ?: 0
         shownWatchlist = watchlist
+        if (watchlist != null) {
+            if (previous == null || watchlist.items.isEmpty()) clearListHero(name)
+            count.text = plural(R.plurals.saved_titles, watchlist.items.size)
+            if (watchlist.items.isEmpty()) {
+                clearGrid()
+                results.removeAllViews()
+                results.addView(text(R.string.watchlist_empty, BODY))
+                return
+            }
+            val removed = previous?.removedIndex(watchlist)
+            if (removed != null && removeWatchlistPoster(removed, previousIndex)) return
+            invalidateCatalogue() // keep the current grid on screen until its replacement is ready
+            catalogue(name, minOf(previousIndex, watchlist.items.lastIndex).coerceAtLeast(0))
+            return
+        }
         clearGrid()
         resultsScroll.scrollTo(0, 0)
         results.removeAllViews()
         clearListHero(name)
-        if (watchlist != null) {
-            count.text = plural(R.plurals.saved_titles, watchlist.items.size)
-            catalogue(name, watchlist, minOf(previousIndex, watchlist.items.lastIndex).coerceAtLeast(0))
-            return
-        }
         catalogue(name) { size, last ->
             count.text = if (size == 0) "" else if (last) plural(R.plurals.lbx_films, size) else getString(R.string.lbx_page_count)
         }

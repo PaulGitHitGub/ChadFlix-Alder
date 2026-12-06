@@ -281,6 +281,7 @@ class Meta(json: JSONObject, stremboxdCatalog: String? = null) {
     val posterShape = json.text("posterShape")
     val description = json.text("description")
     internal val letterboxdPoster = stremboxdCatalog?.let { Stremboxd.poster(poster, diary = it.substringBefore("--") == Stremboxd.DIARY) }
+    internal val listScore = letterboxdPoster?.score ?: json.text("letterboxdScore")
     internal val activity = stremboxdCatalog?.let { Stremboxd.activity(it.substringBefore("--"), description) }
     val year = json.text("releaseInfo")?.trimEnd('–', '-', ' ') // "2026–" (still running) reads as 2026 everywhere
     val runtime = json.text("runtime")?.let(::runtime)

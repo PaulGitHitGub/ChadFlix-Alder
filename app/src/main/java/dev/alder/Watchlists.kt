@@ -4,19 +4,35 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class WatchTitle(val id: String, val type: String, val name: String, val poster: String?, val background: String?) {
+internal data class WatchTitle(val id: String, val type: String, val name: String, val poster: String?, val background: String?,
+                              val year: String? = null, val runtime: String? = null, val genres: List<String> = emptyList(),
+                              val description: String? = null, val score: String? = null, val imdb: String? = null) {
     fun matches(other: WatchTitle) = id == other.id && type == other.type
 
     fun json(): JSONObject = JSONObject().put("id", id).put("type", type).put("name", name)
         .put("poster", poster ?: JSONObject.NULL).put("background", background ?: JSONObject.NULL)
+        .putOpt("releaseInfo", year).putOpt("runtime", runtime).putOpt("genres", genres.takeIf { it.isNotEmpty() }?.let(::JSONArray))
+        .putOpt("description", description).putOpt("letterboxdScore", score).putOpt("imdbRating", imdb)
+
+    fun withMeta(meta: Meta?) = if (meta == null || meta.type != type) this else copy(
+        year = year ?: meta.year, runtime = runtime ?: meta.runtime, genres = genres.ifEmpty { meta.genres },
+        description = description ?: meta.description.takeIf { meta.activity == null }, score = score ?: meta.listScore, imdb = imdb ?: meta.rating,
+    )
 }
 
 internal data class Watchlist(val name: String, val items: List<WatchTitle>) {
-    /** The grid starts at page 1, then supplies the next offset. Include the returning poster on a refresh. */
-    fun page(page: Int, focusIndex: Int): ExploreCatalogue.Page {
-        val start = if (page == 1) 0 else page
+    fun removedIndex(updated: Watchlist): Int? {
+        if (items.size != updated.items.size + 1) return null
+        val at = updated.items.indices.firstOrNull { items[it] != updated.items[it] } ?: items.lastIndex
+        return at.takeIf { (at until updated.items.size).all { i -> items[i + 1] == updated.items[i] } }
+    }
+
+    /** Start at the current card count. Include a deep returning poster in the first page. */
+    fun page(start: Int, focusIndex: Int, cached: (WatchTitle) -> Meta? = { null }): ExploreCatalogue.Page {
         val end = minOf(items.size, maxOf(start + 100, focusIndex + 1))
-        val posters = items.subList(start, end).map { Meta(it.json()) }
+        val posters = items.subList(start, end).map { title ->
+            Meta((if (title.year == null) title.withMeta(cached(title)) else title).json())
+        }
         return ExploreCatalogue.Page(emptyList(), items.size, end == items.size, posters, end)
     }
 }
@@ -25,7 +41,9 @@ internal class Watchlists(private val prefs: SharedPreferences, private val key:
     fun all(): List<Watchlist> = runCatching {
         JSONArray(prefs.getString(key, "[]")).objects().map { list ->
             Watchlist(list.getString("name"), list.getJSONArray("items").objects().map {
-                WatchTitle(it.getString("id"), it.getString("type"), it.getString("name"), it.text("poster"), it.text("background"))
+                WatchTitle(it.getString("id"), it.getString("type"), it.getString("name"), it.text("poster"), it.text("background"),
+                    it.text("releaseInfo"), it.text("runtime"), it.optJSONArray("genres").strings(), it.text("description"),
+                    it.text("letterboxdScore"), it.text("imdbRating"))
             })
         }
     }.getOrDefault(emptyList())

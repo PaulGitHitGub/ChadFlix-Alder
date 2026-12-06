@@ -11,7 +11,9 @@ import android.view.FocusFinder
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
 import android.widget.*
 import java.util.Locale
 import org.json.JSONArray
@@ -57,6 +59,7 @@ abstract class ExploreScreen : Screen() {
     /** A Letterboxd list's own films (its add-on's data: its own score, no lookups), not TMDb's catalogue. */
     protected open val letterboxdList = false
     protected open val watchlistName: String? = null
+    internal var shownWatchlist: Watchlist? = null
     internal var query = ExploreQuery()
     protected lateinit var heroButton: View // where the remote waits in the hero: Search's Filters, a list's Sort
     private lateinit var infoPanel: View
@@ -623,6 +626,40 @@ abstract class ExploreScreen : Screen() {
         loadedBand = -1
     }
 
+    /** Close the one gap, retaining the neighbours' loaded pictures and their focus targets. */
+    protected fun removeWatchlistPoster(index: Int, previousFocus: Int): Boolean {
+        val total = shownWatchlist?.items?.size ?: return false
+        if (index !in catalogueCards.indices || catalogueCards.size < 2) return false
+        val selected = if (previousFocus < 0) index else previousFocus
+        val focus = minOf(catalogueCards.size - 2, selected - if (index < selected) 1 else 0)
+        val cols = SearchLayout.COLUMNS
+        val descendants = results.descendantFocusability
+        results.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        val removed = catalogueCards.removeAt(index)
+        removed.unload()
+        (removed.parent as LinearLayout).removeView(removed)
+        val lastRow = catalogueCards.size / cols // the last index before the removal
+        for (i in index / cols..lastRow) {
+            val row = results.getChildAt(i) as LinearLayout
+            if (i < lastRow) {
+                val next = results.getChildAt(i + 1) as LinearLayout
+                val moved = next.getChildAt(0) as MediaCardView
+                next.removeViewAt(0)
+                (moved.layoutParams as LinearLayout.LayoutParams).marginStart = dp(WIDE_GAP)
+                row.addView(moved)
+                if (i == loadedBand + 2) moved.load() else if (i == loadedBand - 3) moved.unload()
+            }
+            if (row.childCount == 0) results.removeView(row)
+            else (row.getChildAt(0).layoutParams as LinearLayout.LayoutParams).marginStart = dp(RING_ROOM / 2)
+        }
+        catalogueCards.last().nextFocusRightId = catalogueCards.last().id
+        plannedGridLines = if (catalogueCards.size < total) (total + cols - 1) / cols else 0
+        results.descendantFocusability = descendants
+        catalogueCards[focus].requestFocus()
+        resultsScroll.scrollTo(0, focus / cols * gridStep)
+        return true
+    }
+
     /** The grid's width: between the page's sides; while typing, the results area less the page's right margin. */
     private val gridWidth get() = if (wide) resources.displayMetrics.widthPixels - 2 * dp(SearchLayout.SIDE)
         else resultsScroll.layoutParams.width - dp(GRID_RIGHT)
@@ -630,7 +667,8 @@ abstract class ExploreScreen : Screen() {
     /** The catalogue was built for the other arrangement (the keys opened or closed over it): build it again. */
     protected fun gridOutOfDate() = gridWide != null && gridWide != wide
 
-    internal fun catalogue(listName: String = "", watchlist: Watchlist? = null, focusIndex: Int = 0, onPage: ((Int, Boolean) -> Unit)? = null) {
+    internal fun catalogue(listName: String = "", focusIndex: Int = 0, onPage: ((Int, Boolean) -> Unit)? = null) {
+        val watchlist = shownWatchlist
         val g = generation
         val q = query
         val land = postersFirst.also { postersFirst = false }
@@ -641,21 +679,31 @@ abstract class ExploreScreen : Screen() {
         var done = false
         var loading = false
         var failure: View? = null
-        var row: LinearLayout? = null
         val wall = wide // this grid's arrangement, whatever happens to the page while its pages load
         gridWide = wall
         val cols = if (wall) SearchLayout.COLUMNS else COLUMNS
         val gap = dp(if (wall) WIDE_GAP else GRID_GAP)
         val rowGap = dp(if (wall) WIDE_GAP else GRID_ROW_GAP)
         val width = ((gridWidth - (cols - 1) * gap) / cols).coerceAtLeast(dp(48))
+        val addons by lazy { Stremio.savedAddons(authKey.orEmpty()).orEmpty() }
         gridStep = width * 3 / 2 + rowGap
         fun more() {
             if (loading || done || generation != g) return
             loading = true
-            background({ watchlist?.page(next, focusIndex) ?: page(q,next) }) { result ->
+            val list = shownWatchlist
+            val offset = if (next == 1) 0 else catalogueCards.size
+            background({ list?.page(offset, focusIndex) { addons.savedMeta(it.type, it.id) } ?: page(q, next) }) { result ->
                 if (generation != g) return@background
                 loading = false
-                if (next == 1) results.removeAllViews()
+                if (list !== shownWatchlist) return@background more()
+                if (next == 1) {
+                    if (watchlist != null) {
+                        catalogueCards.forEach { it.unload() }
+                        catalogueCards.clear()
+                        loadedBand = -1
+                    }
+                    results.removeAllViews()
+                }
                 val names = genreNames.ifEmpty { if (Locale.getDefault().language == "en") HomeStyle.genres(q.movie).toMap() else emptyMap() }
                 result.fold({ page ->
                     val reachable = minOf(page.count, 500 * 20) // TMDb's last accessible page is 500.
@@ -669,7 +717,8 @@ abstract class ExploreScreen : Screen() {
                     fun addFilm(meta: Meta) {
                         // Watchlists already enforce membership by type and ID, and may mix movies and shows.
                         if (watchlist == null && ((letterboxdList && Stremboxd.expired(meta.id)) || !seen.add(meta.id))) return
-                        if (row == null || row!!.childCount == cols) {
+                        var row = results.getChildAt(results.childCount - 1) as? LinearLayout
+                        if (row == null || row.childCount == cols) {
                             // Home's ring sits just outside each card: the row lets it draw there.
                             row = LinearLayout(this).apply { clipChildren = false; clipToPadding = false }.also {
                                 results.addView(it, LinearLayout.LayoutParams(-2,-2).apply {
@@ -678,11 +727,14 @@ abstract class ExploreScreen : Screen() {
                                 })
                             }
                         }
-                        val band = row!!
+                        val band = row
                         val column = band.childCount
                         val poster = meta.letterboxdPoster?.picture ?: meta.poster
                         val card = MediaCardView(this,meta.name,poster,null,widthPx = width,heightPx = width*3/2,
-                            dimAlpha = 0f,fadeIn = false,home = true).apply { posterFallback = meta.letterboxdPoster?.wrapper }
+                            dimAlpha = 0f,fadeIn = false,home = true).apply {
+                            posterFallback = meta.letterboxdPoster?.wrapper
+                            if (watchlist != null) bindWatchState(this, meta)
+                        }
                         val bandIndex = catalogueCards.size / cols
                         if (wall) { // the list-page layout
                             card.tag = meta
@@ -692,13 +744,15 @@ abstract class ExploreScreen : Screen() {
                             card.nextFocusRightId = card.id
                             catalogueCards.lastOrNull()?.nextFocusRightId = View.NO_ID
                         }
-                        if (catalogueCards.isEmpty()) showInfo(meta) // until a poster has the remote: the first result
+                        if (catalogueCards.isEmpty() && focusIndex == 0) showInfo(meta)
                         catalogueCards += card
                         // The first column keeps RING_ROOM/2 at its left, inside the scroller's clip, for the ring.
                         band.addView(card,LinearLayout.LayoutParams(width,width*3/2).apply { marginStart = if (column > 0) gap else dp(RING_ROOM / 2) })
                         card.setOnFocusChanged { has ->
                             if (has) {
                                 showInfo(meta)
+                                val band = card.parent as LinearLayout
+                                val bandIndex = results.indexOfChild(band)
                                 if (bandIndex != loadedBand) {
                                     val previous = loadedBand
                                     loadedBand = bandIndex
@@ -716,7 +770,7 @@ abstract class ExploreScreen : Screen() {
                         }
                         var resolving = false
                         fun openTitle(id: String, save: Boolean) {
-                            if (save) saveToWatchlist(WatchTitle(id,meta.type,meta.name,poster,meta.background))
+                            if (save) saveToWatchlist(WatchTitle(id,meta.type,meta.name,poster,meta.background).withMeta(meta))
                             else startActivity(Intent(this,DetailsActivity::class.java).putExtra("id",id).putExtra("type",meta.type)
                                 .putExtra("name",meta.name).putExtra("poster",poster).putExtra("background",meta.background).apply {
                                     if (watchlist != null) putExtra("fromHome", true).putExtra("logo", Images.logoFor(id))
@@ -744,7 +798,7 @@ abstract class ExploreScreen : Screen() {
                         card.setOnLongClickListener {
                             if (watchlist == null) choose(meta.name, listOf(getString(R.string.save_to_watchlist))) { resolve(true) }
                             else {
-                                val title = WatchTitle(meta.id, meta.type, meta.name, poster, meta.background)
+                                val title = WatchTitle(meta.id, meta.type, meta.name, poster, meta.background).withMeta(meta)
                                 choose(meta.name, listOf(getString(R.string.remove_from_watchlist), getString(R.string.add_to_a_watchlist))) {
                                     if (it == 0) {
                                         Settings.watchlists(this).toggle(watchlist.name, title)
@@ -754,7 +808,7 @@ abstract class ExploreScreen : Screen() {
                             }
                             true
                         }
-                        if (kotlin.math.abs(bandIndex-maxOf(loadedBand,0)) <= 2) card.load()
+                        if (kotlin.math.abs(bandIndex - (loadedBand.takeIf { it >= 0 } ?: (focusIndex / cols))) <= 2) card.load()
                     }
                     page.metas?.forEach(::addFilm) ?: page.titles.forEach { json ->
                         addFilm(discoverMeta(json,"tmdb:${json.getInt("id")}",q.movie,names))
@@ -766,15 +820,20 @@ abstract class ExploreScreen : Screen() {
                     if (before == 0 && (letterboxdList || (land && currentFocus === from) || (sortPicked && sortButton.view.hasFocus()))) {
                         catalogueCards.getOrNull(focusIndex)?.let { card ->
                             card.requestFocus()
-                            if (focusIndex >= cols) card.post { if (card.hasFocus()) resultsScroll.scrollTo(0, focusIndex / cols * gridStep) }
+                            if (focusIndex >= cols) results.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+                                override fun onPreDraw(): Boolean {
+                                    results.viewTreeObserver.removeOnPreDrawListener(this)
+                                    if (card.hasFocus()) resultsScroll.scrollTo(0, focusIndex / cols * gridStep)
+                                    return true
+                                }
+                            })
                         }
                     }
                     if (catalogueCards.isNotEmpty() || done) sortPicked = false
                     if (before == catalogueCards.size && !done) more()
                     else if (catalogueCards.isEmpty() && letterboxdList) {
                         clearInfo()
-                        val message = if (watchlist != null) getString(R.string.watchlist_empty)
-                            else if (page.metas.orEmpty().any { Stremboxd.expired(it.id) }) getString(R.string.lbx_catalog_expired, listName)
+                        val message = if (page.metas.orEmpty().any { Stremboxd.expired(it.id) }) getString(R.string.lbx_catalog_expired, listName)
                             else getString(R.string.lbx_no_films)
                         results.addView(text(message, BODY))
                         heroButton.requestFocus()
@@ -889,7 +948,15 @@ abstract class ExploreScreen : Screen() {
         infoFacts = text("", SMALL, color = HomeStyle.PLOT).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
         infoGenres = text("", SMALL, color = HomeStyle.PLOT).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
         infoScores = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        if (!letterboxdList) placeholders = List(2) {
+        if (letterboxdList) {
+            addRatingLogos(infoScores, listOf(LETTERBOXD to ""))
+            (infoScores.getChildAt(1) as TextView).apply {
+                setTextColor(HomeStyle.WHITE)
+                textSize = HERO_OVERVIEW_SP
+                layoutParams.width = dp(30)
+            }
+            infoScores.visibility = View.INVISIBLE
+        } else placeholders = List(2) {
             View(this).apply {
                 background = rounded(PLACEHOLDER, 4)
                 layoutParams = LinearLayout.LayoutParams(dp(48), dp(12)).apply { marginEnd = dp(10) }
@@ -1009,7 +1076,7 @@ abstract class ExploreScreen : Screen() {
         preview?.stop()
         val meta = now?.tag as? Meta ?: return
         lastPoster = now
-        if (meta === heroMeta) watchPreview(2_000L) else clearPicture()
+        if (meta === heroMeta) watchPreview(2_000L) else if (watchlistName == null) clearPicture()
     }
 
     /** Sort's name whole if the pill fits the block; else without the word "Sort"; else cut, ending in "…". */
@@ -1094,15 +1161,21 @@ abstract class ExploreScreen : Screen() {
         }
     }
 
-    private var progressEntries = emptyMap<String, JSONObject>()
+    private var libraryEntries = emptyMap<String, JSONObject>()
     private var refreshFacts: (() -> Unit)? = null
 
-    private fun bindInfoFacts(meta: Meta, id: String?, length: String?, seasons: String? = null) {
+    private fun bindWatchState(card: MediaCardView, meta: Meta) {
+        val entry = libraryEntries[meta.id]?.takeIf { it.optString("type") == meta.type }
+        val timing = HomeStyle.factsTiming(meta.type, meta, entry)
+        card.updateWatchState(Library.progress(timing.total, timing.offset), Library.finished(entry))
+    }
+
+    private fun bindInfoFacts(meta: Meta, id: String?, length: String?, seasons: String? = null, year: String? = meta.year) {
         refreshFacts = {
-            val entry = progressEntries[meta.id] ?: progressEntries[id]
+            val entry = (libraryEntries[meta.id] ?: libraryEntries[id])?.takeIf { it.optString("type") == meta.type }
             val timing = entry?.let { HomeStyle.factsTiming(meta.type, meta, it) }
             val left = timing?.let { timeLeft(it.total, it.offset) }
-            infoFacts.text = listOfNotNull(meta.year, if (left == null) length ?: seasons else seasons, left).joinToString(DOT)
+            infoFacts.text = listOfNotNull(year, if (left == null) length ?: seasons else seasons, left).joinToString(DOT)
         }
         refreshFacts?.invoke()
     }
@@ -1111,9 +1184,13 @@ abstract class ExploreScreen : Screen() {
         super.onResume()
         authKey?.let { key ->
             background({
-                Stremio.savedLibrary(key).orEmpty().filter { Library.resumeAt(it, Library.savedVideoId(it)) > 0 }
+                Stremio.savedLibrary(key).orEmpty().filter { watchlistName != null || Library.resumeAt(it, Library.savedVideoId(it)) > 0 }
                     .associateBy { it.optString("_id") }
-            }) { result -> result.onSuccess { progressEntries = it; refreshFacts?.invoke() } }
+            }) { result -> result.onSuccess { entries ->
+                libraryEntries = entries
+                if (watchlistName != null) catalogueCards.forEach { bindWatchState(it, it.tag as Meta) }
+                refreshFacts?.invoke()
+            } }
         }
         if (::picture.isInitialized && Settings.trailerPreviews(this)) {
             preview = HomeTrailerPreview(applicationContext, { false }) { false }
@@ -1149,17 +1226,27 @@ abstract class ExploreScreen : Screen() {
         bindInfoFacts(meta, null, meta.runtime)
         // Search: only the first genre, so IMDb, Rotten Tomatoes and Letterboxd fit beside it.
         infoGenres.text = meta.genres.take(genresShown).joinToString(DOT)
-        if (letterboxdList) { // a list's film: only its own Letterboxd score, with the facts at once; nothing asked
-            infoScores.removeAllViews()
-            addRatingLogos(infoScores, listOfNotNull(meta.letterboxdPoster?.score?.let { LETTERBOXD to it }), gap = 9)
-            (infoScores.getChildAt(1) as? TextView)?.run { setTextColor(HomeStyle.WHITE); textSize = HERO_OVERVIEW_SP } // 5A: the score in white
+        if (letterboxdList) {
+            val score = meta.listScore ?: watchlistName?.let { knownLetterboxd(meta.id) }
+            listScore(shownRatings("letterboxd", meta.rating.takeIf { watchlistName != null }, score).firstOrNull())
+            if (watchlistName != null && score == null && meta.id.startsWith("tt")) infoRatings(meta, meta.id)
         } else if (infoScores.getChildAt(0) !== placeholders[0]) { // Search: the grey bars until its scores come, made once
             infoScores.removeAllViews()
             placeholders.forEach(infoScores::addView)
         }
         infoOverview.text = if (meta.activity != null) "" else meta.description.orEmpty()
-        // The art waits for the rest with the other lookups, so the large backdrop isn't decoded for every poster passed.
-        pending = Runnable { if (shown === meta) { listArt(meta); infoDetails(meta) } }.also { main.postDelayed(it, HomeStyle.WASH_WAIT) }
+        // Personal lists can have only an ID and poster. Start their missing details on focus; big art still waits.
+        if (watchlistName != null && (meta.id.startsWith("tt") || meta.id.startsWith("tmdb:"))) infoDetails(meta)
+        pending = Runnable { if (shown === meta) { listArt(meta); if (watchlistName == null) infoDetails(meta) } }
+            .also { main.postDelayed(it, HomeStyle.WASH_WAIT) }
+    }
+
+    private fun listScore(rating: Pair<String, String>?) {
+        val logo = infoScores.getChildAt(0) as ImageView
+        val icon = if (rating?.first == "IMDb") R.drawable.ic_rating_imdb else R.drawable.ic_rating_letterboxd
+        if (logo.tag != icon) { logo.setImageResource(icon); logo.tag = icon }
+        (infoScores.getChildAt(1) as TextView).text = rating?.second
+        infoScores.visibility = if (rating != null) View.VISIBLE else View.INVISIBLE
     }
 
     private val genresShown get() = if (letterboxdList) 2 else 1
@@ -1174,7 +1261,7 @@ abstract class ExploreScreen : Screen() {
 
     /** The hero's length, cast, whole plot and (Search) ratings; each answer is dropped once another title has the hero. */
     private fun infoDetails(meta: Meta) {
-        background({ ExploreCatalogue.details(meta) }) { answer ->
+        background({ if (shown === meta) ExploreCatalogue.details(meta) else null }) { answer ->
             if (shown !== meta) return@background
             val d = answer.getOrNull() ?: return@background run { if (!letterboxdList) infoScores.removeAllViews() }
             if (meta.activity != null || meta.description.isNullOrBlank()) infoOverview.text = d.text("overview")
@@ -1191,28 +1278,43 @@ abstract class ExploreScreen : Screen() {
             }
             val duration = d.optInt("runtime").takeIf { it>0 }?.let { runtime("$it min") }
             val seasons = d.optInt("number_of_seasons").takeIf { it>0 }?.let { resources.getQuantityString(R.plurals.seasons,it,it) }
-            bindInfoFacts(meta, id, duration ?: meta.runtime.takeIf { seasons == null }, seasons)
+            val year = meta.year ?: (d.text("release_date") ?: d.text("first_air_date"))?.take(4)
+            bindInfoFacts(meta, id, duration ?: meta.runtime.takeIf { seasons == null }, seasons, year)
             infoGenres.text = d.optJSONArray("genres").objects().take(genresShown).joinToString(DOT) { it.optString("name") }
-            if (letterboxdList) return@background // no IMDb or MDBList on a list
+            if (letterboxdList) {
+                if (watchlistName != null && id != null && id != meta.id && meta.listScore == null) infoRatings(meta, id)
+                return@background
+            }
             if (id == null) return@background infoScores.removeAllViews()
             if (heroMeta === meta) { heroImdb = id; watchPreview(2_000L - HomeStyle.WASH_WAIT) } // its trailer, by IMDb id
-            val key = Settings.mdblistKey(this)
-            background({
-                // Each lookup waits on the shared pool: stop as soon as the remote has moved to another poster.
-                val ratings = mdbRatings(id,key,meta.type).orEmpty()
-                val imdb = if (shown !== meta) null else Stremio.savedAddons(authKey.orEmpty()).orEmpty().firstNotNullOfOrNull { addon ->
-                    addon.savedMeta(meta.type,id)?.rating
-                } ?: if (shown !== meta) null else runCatching {
-                    JSONObject(Http.get("https://v3-cinemeta.strem.io/meta/${meta.type}/$id.json",timeoutMs=5000))
-                        .optJSONObject("meta")?.text("imdbRating")
-                }.getOrNull()
-                shownRatings("both",imdb,ratings["letterboxd"],ratings["tomatoes"])
-            }) {
-                if (shown !== meta) return@background
-                infoScores.removeAllViews()
-                addRatingLogos(infoScores,it.getOrNull().orEmpty(),gap = 9) // all three, whole, in the hero's width
-                for (i in 1 until infoScores.childCount step 2) (infoScores.getChildAt(i) as TextView).setTextColor(HomeStyle.WHITE) // 5A: scores in white
+            infoRatings(meta, id)
+        }
+    }
+
+    private fun infoRatings(meta: Meta, id: String) {
+        val key = Settings.mdblistKey(this)
+        if (letterboxdList && key.isBlank() && meta.rating != null) return
+        background({
+            if (shown !== meta) return@background emptyList()
+            // Each lookup waits on the shared pool: stop as soon as the remote has moved to another poster.
+            val ratings = mdbRatings(id,key,meta.type).orEmpty()
+            if (shown !== meta) return@background emptyList()
+            if (letterboxdList && ratings["letterboxd"] != null) return@background shownRatings("letterboxd", null, ratings["letterboxd"])
+            val imdb = meta.rating ?: Stremio.savedAddons(authKey.orEmpty()).orEmpty().savedMeta(meta.type, id)?.rating
+                ?: if (shown !== meta) null else runCatching {
+                JSONObject(Http.get("https://v3-cinemeta.strem.io/meta/${meta.type}/$id.json",timeoutMs=5000))
+                    .optJSONObject("meta")?.text("imdbRating")
+            }.getOrNull()
+            shownRatings(if (letterboxdList) "letterboxd" else "both",imdb,ratings["letterboxd"],ratings["tomatoes"])
+        }) {
+            if (shown !== meta) return@background
+            if (letterboxdList) {
+                it.getOrNull()?.firstOrNull()?.let(::listScore)
+                return@background
             }
+            infoScores.removeAllViews()
+            addRatingLogos(infoScores,it.getOrNull().orEmpty(),gap = 9) // all three, whole, in the hero's width
+            for (i in 1 until infoScores.childCount step 2) (infoScores.getChildAt(i) as TextView).setTextColor(HomeStyle.WHITE) // 5A: scores in white
         }
     }
 

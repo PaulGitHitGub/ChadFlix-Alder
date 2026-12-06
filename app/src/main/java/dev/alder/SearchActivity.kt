@@ -1255,7 +1255,7 @@ class SearchActivity : ExploreScreen() {
             }
             if (meta.type == "movie" || meta.type == "series") setOnLongClickListener {
                 choose(meta.name, listOf(getString(R.string.save_to_watchlist))) {
-                    saveToWatchlist(WatchTitle(meta.id, meta.type, meta.name, meta.poster, meta.background))
+                    saveToWatchlist(WatchTitle(meta.id, meta.type, meta.name, meta.poster, meta.background).withMeta(meta))
                 }
                 true
             }

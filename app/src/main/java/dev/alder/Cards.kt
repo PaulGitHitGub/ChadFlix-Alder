@@ -128,7 +128,7 @@ internal class MediaCardView(
     val grid: Boolean = false,
     val dimAlpha: Float = Screen.CARD_DIM,
     progress: Float = 0f,
-    private val finished: Boolean = false,
+    private var finished: Boolean = false,
     newEpisodes: Int = 0,
     val live: Boolean = false,
     var settled: Boolean = true,
@@ -313,6 +313,7 @@ internal class MediaCardView(
     private var onFocusHandler: ((Boolean) -> Unit)? = null
     private var badgeView: TextView? = null
     private var shownNewEpisodes = newEpisodes
+    private var shownProgress = progress
 
     init {
         setBackgroundColor(if (grid || !wide) Screen.CARD_PLACEHOLDER else Screen.BASE)
@@ -343,12 +344,7 @@ internal class MediaCardView(
         }
 
         isFocusable = true
-        contentDescription = listOfNotNull(
-            titleName,
-            screen.getString(R.string.card_watched).takeIf { finished },
-            screen.getString(R.string.card_progress, (progress.coerceIn(0f, 1f) * 100).toInt()).takeIf { progress > 0f && !finished },
-            screen.getString(R.string.player_live).takeIf { live },
-        ).joinToString(", ")
+        describeProgress()
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         face.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         setOnFocusChangeListener { _, has ->
@@ -356,6 +352,25 @@ internal class MediaCardView(
             else screen.run { lift(has, if (grid) Screen.GRID_GROW else Screen.CARD_GROW, shadow = liftShadow) }
             onFocusHandler?.invoke(has)
         }
+    }
+
+    private fun describeProgress() {
+        contentDescription = listOfNotNull(
+            titleName, if (finished) screen.getString(R.string.card_watched) else null,
+            if (shownProgress > 0f && !finished) screen.getString(R.string.card_progress, (shownProgress.coerceIn(0f, 1f) * 100).toInt()) else null,
+            if (live) screen.getString(R.string.player_live) else null,
+        ).joinToString(", ")
+    }
+
+    fun updateWatchState(progress: Float, watched: Boolean) {
+        if (progress == shownProgress && finished == watched) return
+        if (progress != shownProgress) setProgress(progress)
+        shownProgress = progress
+        if (finished != watched) {
+            finished = watched
+            renderBadge(cardBadgeLabel(true, watched, shownNewEpisodes))
+        }
+        describeProgress()
     }
 
     /** ChadFlix: Continue Watching's red bar along the foot of a home card, replaced when the progress becomes known. */

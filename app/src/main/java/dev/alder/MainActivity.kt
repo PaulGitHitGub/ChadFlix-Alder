@@ -712,7 +712,6 @@ class MainActivity : Screen() {
         var timing: FactsTiming? = null
         var seasonsMeta: Meta? = null
         var seasonsLabel: String? = null
-        val watchTitle get() = WatchTitle(id, type, name, poster, art)
         val canSave get() = (type == "movie" || type == "series") && !HomeStyle.isTile(id)
         val cardTag get() = when {
             collectionCard -> "watchlist:${watchlist?.name.orEmpty()}"
@@ -3802,7 +3801,7 @@ class MainActivity : Screen() {
         val ordered = when (filter.sort) {
             ListSort.RECENT -> all.sortedByDescending(::sortDate)
             ListSort.NAME -> all.sortedBy { it.optString("name").lowercase() }
-            ListSort.UNWATCHED -> all.sortedWith(compareBy<JSONObject> { libraryFinished(it) }.thenByDescending(::sortDate))
+            ListSort.UNWATCHED -> all.sortedWith(compareBy<JSONObject> { Library.finished(it) }.thenByDescending(::sortDate))
         }
         val yearLabel = when {
             filter.year != null -> filter.year.toString()
@@ -3943,13 +3942,9 @@ class MainActivity : Screen() {
         }
     }
 
-    private fun saveWatchTitle(item: Item) = saveToWatchlist(item.watchTitle) {
+    private fun saveWatchTitle(item: Item) = saveToWatchlist(WatchTitle(item.id, item.type, item.name, item.poster, item.art,
+        description = item.about.takeIf { it.isNotBlank() }, score = item.letterboxdPoster?.score).withMeta(metas[item.id])) {
         if (page == Page.LIBRARY) redrawLibrary(item.cardTag)
-    }
-
-    private fun libraryFinished(item: JSONObject): Boolean {
-        val state = item.optJSONObject("state") ?: return false
-        return state.optInt("timesWatched") > 0 && state.optLong("timeOffset") == 0L
     }
 
     private fun listMenu(item: Item) {
@@ -4838,7 +4833,7 @@ class MainActivity : Screen() {
         val duration = s.optLong("duration").takeIf { it > 0 } ?: HomeStyle.runtimeMs(metas[id]?.runtime)
         val offset = Library.resumeAt(item, videoId)
         val pending = Library.nextEpisodePending(item)
-        val progress = if (duration > 0) offset.toFloat() / duration else 0f
+        val progress = Library.progress(duration, offset)
         val type = item.optString("type")
         return Item(
             id, type, item.text("name")?.takeIf { it.isNotBlank() } ?: getString(R.string.addons_unavailable), item.text("poster"),
@@ -4846,7 +4841,7 @@ class MainActivity : Screen() {
             resume = offset > 0 || library.any { it.optString("_id") == id },
             timeLeft = timeLeft(duration, offset), leftMs = if (offset > 0) (duration - offset).coerceAtLeast(0) else 0,
             resumeAt = offset, nextEpisodePending = pending,
-            finished = libraryFinished(item),
+            finished = Library.finished(item),
             newEpisodeCount = newEpisodeCount(id, metas[id], item),
             showRowRating = false, // Saved titles and Continue Watching use libraryItem; catalog copies keep their badge.
         )

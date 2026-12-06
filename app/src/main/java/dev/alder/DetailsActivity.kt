@@ -735,7 +735,7 @@ class DetailsActivity : Screen() {
         trailerButton = trailer
         startOverButton = startOver
         listButton = buildListButton()
-        watchTitle = WatchTitle(metaId, type, m.name.ifEmpty { name }, m.poster ?: poster, m.background ?: initialArt)
+        watchTitle = WatchTitle(metaId, type, m.name.ifEmpty { name }, m.poster ?: poster, m.background ?: initialArt).withMeta(m)
         watchlistButton = iconButton("", "", onFocus = ::showRowWords, action = ::toggleWatchlist).also(::showWatchlisted)
         rowWords = text("", SMALL, color = TEXT_2).onArt().apply { maxLines = 1 }
         buttonRow = LinearLayout(this).apply {

@@ -6,6 +6,22 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ContinueWatchingTest {
+    @Test fun posterMarksFollowTheSavedStateAcrossWatchingAndRewatching() {
+        val movie = entry("movie", "movie", 25_000, 100_000)
+        fun bar(): Float {
+            val timing = HomeStyle.factsTiming("movie", null, movie)
+            return Library.progress(timing.total, timing.offset)
+        }
+        assertEquals(0.25f, bar(), 0f)
+        assertFalse(Library.finished(movie))
+        Library.markTitleWatched(movie)
+        assertEquals(0f, bar(), 0f)
+        assertEquals(true, Library.finished(movie))
+        movie.state.put("timeOffset", 10_000)
+        assertEquals(0.1f, bar(), 0f)
+        assertFalse(Library.finished(movie))
+    }
+
     @Test
     fun factsUseRemainingTimeOrFullRuntimeAndRespectTheCardLabel() {
         val left = localizedLeft("15 min left", java.util.Locale.ENGLISH)
