@@ -563,6 +563,10 @@ class PlayerActivity : Screen() {
         }
         view.subtitleView?.useSubtitleAppearance()
         applyPictureFit()
+        // A new video size moves the bars: Subtitle Position follows (posted, as it may re-parent the subtitles).
+        view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)?.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (top != oldTop || bottom != oldBottom) view.post { placeCaptions() }
+        }
         pausedShade = View(this).apply { setBackgroundColor(0x4D000000); visibility = View.GONE }
         upNextPanel = FrameLayout(this).apply { visibility = View.GONE }
         stillPanel = FrameLayout(this).apply { visibility = View.GONE }
@@ -603,6 +607,10 @@ class PlayerActivity : Screen() {
         }
 
         player.addListener(object : Player.Listener {
+            override fun onCues(cueGroup: CueGroup) { // after PlayerView's own listener, which gave the subtitles these cues as they are
+                if (captionsInBar) view.subtitleView?.setCues(barCues(cueGroup.cues))
+            }
+
             override fun onPlayerError(e: PlaybackException) {
                 traceExit("error ${e.errorCodeName}")
                 val format = (e as? ExoPlaybackException)?.rendererFormat
@@ -2426,7 +2434,7 @@ class PlayerActivity : Screen() {
         main.removeCallbacks(hideTask)
         if (!shown) {
             shown = true
-            view.subtitleView?.setBottomPaddingFraction(CONTROLS_CAPTION_PADDING) // keep captions above the seek bar and buttons
+            placeCaptions() // keep captions above the seek bar and buttons
             controls.visibility = View.VISIBLE
             controls.enter(FOCUS_MS).alpha(1f).start()
             updateProgress()
@@ -2447,7 +2455,7 @@ class PlayerActivity : Screen() {
         controls.exit(ENTER_MS).alpha(0f).withEndAction {
             if (!shown) {
                 controls.visibility = View.GONE
-                view.subtitleView?.setBottomPaddingFraction(0.08f)
+                placeCaptions()
             }
         }.start()
     }
@@ -3002,7 +3010,7 @@ class PlayerActivity : Screen() {
         menuOpen = false
         main.removeCallbacks(dwellMenu)
         hideSample()
-        view.subtitleView?.setBottomPaddingFraction(CONTROLS_CAPTION_PADDING)
+        placeCaptions()
         if (focusButton) focusAudioButton()
         dimmed.forEach { it.animate().alpha(1f).setDuration(FOCUS_MS) }
         if (!infoOpen) pauseInfo.visibility = View.VISIBLE
@@ -3013,14 +3021,15 @@ class PlayerActivity : Screen() {
     }
 
     // ----- Appearance -----
-    // The third column: Size, Color and Background, each "value ›". OK or Right steps the value, wrapping, and it applies at once, to the real
+    // The third column: Size, Color, Background and Position, each "value ›". OK or Right steps the value, wrapping, and it applies at once, to the real
     // subtitles too; Left goes back to Subtitles. While a row has focus the sample line shows above the menu.
 
-    private enum class Look { SIZE, COLOR, BACKGROUND }
+    private enum class Look { SIZE, COLOR, BACKGROUND, POSITION }
     private class AppearanceRow(val look: Look, val view: LinearLayout, val label: TextView, val value: TextView,
                                 val chevron: ImageView, val dot: View?, val names: List<String>)
     private val appearanceRows = mutableListOf<AppearanceRow>()
-    private val appearanceLooks = listOf(Look.SIZE to R.string.streams_size, Look.COLOR to R.string.color, Look.BACKGROUND to R.string.appearance_background)
+    private val appearanceLooks = listOf(Look.SIZE to R.string.streams_size, Look.COLOR to R.string.color, Look.BACKGROUND to R.string.appearance_background,
+        Look.POSITION to R.string.position)
 
     private fun subtitleStyle() = CaptionStyleCompat(Settings.subtitleColor(this),
         if (Settings.subtitleBackground(this)) 0xB3000000.toInt() else Color.TRANSPARENT, Color.TRANSPARENT,
@@ -3040,7 +3049,7 @@ class PlayerActivity : Screen() {
 
     private fun applySubtitleSize() {
         val fraction = subtitleSizeFraction()
-        view.subtitleView?.setFractionalTextSize(fraction)
+        view.subtitleView?.setFractionalTextSize(fraction * barPicScale) // in the bar the size still follows the picture, not the whole player
         sample?.setFractionalTextSize(fraction)
     }
 
@@ -3048,12 +3057,14 @@ class PlayerActivity : Screen() {
         Look.SIZE -> listOf(R.string.size_small, R.string.size_medium, R.string.size_large, R.string.size_extra_large)
         Look.COLOR -> listOf(R.string.color_white, R.string.color_gray, R.string.color_yellow, R.string.color_cyan, R.string.color_cream, R.string.color_warm_white)
         Look.BACKGROUND -> listOf(R.string.state_on, R.string.state_off)
+        Look.POSITION -> listOf(R.string.position_bar, R.string.position_low, R.string.position_standard, R.string.position_high, R.string.position_highest)
     }.map { getString(it) }
 
     private fun lookIndex(look: Look) = when (look) {
         Look.SIZE -> choiceIndex(SUBTITLE_SIZES, Settings.subtitleSize(this))
         Look.COLOR -> choiceIndex(SUBTITLE_COLORS, Settings.subtitleColorName(this))
         Look.BACKGROUND -> choiceIndex(SUBTITLE_BACKGROUNDS, Settings.subtitleBackground(this))
+        Look.POSITION -> choiceIndex(SUBTITLE_POSITIONS, Settings.subtitlePosition(this))
     }
 
     /** Alder's own setters, as the old Appearance screen called them. */
@@ -3062,6 +3073,7 @@ class PlayerActivity : Screen() {
             Look.SIZE -> { Settings.setSubtitleSize(this, SUBTITLE_SIZES[index]); applySubtitleSize() }
             Look.COLOR -> { Settings.setSubtitleColor(this, SUBTITLE_COLORS[index]); applySubtitleStyle() }
             Look.BACKGROUND -> { Settings.setSubtitleBackground(this, SUBTITLE_BACKGROUNDS[index]); applySubtitleStyle() }
+            Look.POSITION -> { Settings.setSubtitlePosition(this, SUBTITLE_POSITIONS[index]); placeMenuCaptions() } // the subtitles take it when the controls go
         }
     }
 
@@ -3209,7 +3221,7 @@ class PlayerActivity : Screen() {
         val panel = menuPanel?.layoutParams as? FrameLayout.LayoutParams ?: return
         val top = screen - panel.bottomMargin - panel.height
         sample?.let { line ->
-            val bottom = menuCaptionBottomPx(top, dp(MENU_SAMPLE_GAP))
+            val bottom = menuCaptionBottomPx(top, dp(MENU_SAMPLE_GAP)) - sampleLiftPx(Settings.subtitlePosition(this), screen)
             line.setBottomPaddingFraction((screen - bottom).toFloat() / screen)
         }
         // Live captions are inside the centred video frame, which can be letterboxed.
@@ -3392,17 +3404,59 @@ class PlayerActivity : Screen() {
      * ChadFlix: always Fit now (the owner removed Picture). Kept as Alder wrote it, for easy merges: under Zoom the
      * subtitles would move onto the screen itself; Fit keeps them inside the video's frame.
      */
-    private fun applyPictureFit() {
+    private fun applyPictureFit(inBar: Boolean = false) {
         val fit = "fit" // ChadFlix: Picture is gone from the player (owner), so a Zoom or Stretch saved before can't stick
         view.resizeMode = resizeModeFor(fit)
         val subs = view.subtitleView ?: return
         val frame = view.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_content_frame) ?: return
-        val home: ViewGroup = if (fit == "zoom") view else frame
+        val home: ViewGroup = if (fit == "zoom" || inBar) view else frame // ChadFlix: Black Bar draws on the whole player, as Zoom did
         if (subs.parent === home) return
         (subs.parent as? ViewGroup)?.removeView(subs)
         val at = if (home === view) view.indexOfChild(frame) + 1
             else frame.indexOfChild(frame.findViewById(androidx.media3.ui.R.id.exo_buffering)).takeIf { it >= 0 } ?: frame.childCount
         home.addView(subs, at, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    // ----- Subtitle Position -----
+    private var captionsInBar = false // Black Bar, a bar to use, and no controls: the subtitles draw on the whole player
+    private var barLine = 0f // there, the middle of the bar, the picture's top and its height, as fractions of the subtitles' height
+    private var barPicTop = 0f
+    private var barPicScale = 1f
+
+    /** Puts the subtitles where Subtitle Position, the picture's bars and the controls say ([captionPlace]). Runs when one of those changes, not per cue. */
+    private fun placeCaptions() {
+        val subs = view.subtitleView ?: return
+        val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return
+        val margin = dp(CAPTION_BAR_MARGIN)
+        val place = captionPlace(Settings.subtitlePosition(this), shown, view.height, frame.bottom, margin, dp(CAPTION_MIN_BAR))
+        val wasInBar = captionsInBar
+        captionsInBar = place.inBar
+        if (place.inBar) {
+            val height = (view.height - margin).toFloat()
+            barLine = place.fraction
+            barPicTop = frame.top / height
+            barPicScale = frame.height / height
+        } else {
+            barPicScale = 1f
+            if (!menuOpen) subs.setBottomPaddingFraction(place.fraction) // an open menu puts them above itself (placeMenuCaptions)
+        }
+        applyPictureFit(place.inBar)
+        subs.setPadding(0, 0, 0, if (place.inBar) margin else 0)
+        applySubtitleSize()
+        if (place.inBar) subs.setCues(barCues(player.currentCues.cues))
+        else if (wasInBar) subs.setCues(player.currentCues.cues)
+    }
+
+    /** In the bar: an ordinary cue is centred on the bar; a cue the file places keeps its place in the picture. Runs once per cue. */
+    private fun barCues(cues: List<Cue>): List<Cue> = cues.map { cue ->
+        when {
+            cue.line == Cue.DIMEN_UNSET && cue.bitmap == null ->
+                cue.buildUpon().setLine(barLine, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_MIDDLE).build()
+            cue.line == Cue.DIMEN_UNSET || cue.lineType != Cue.LINE_TYPE_FRACTION -> cue
+            else -> cue.buildUpon().setLine(barPicTop + cue.line * barPicScale, Cue.LINE_TYPE_FRACTION).apply {
+                if (cue.bitmapHeight != Cue.DIMEN_UNSET) setBitmapHeight(cue.bitmapHeight * barPicScale)
+            }.build()
+        }
     }
 
     override fun onPause() {
@@ -3467,7 +3521,6 @@ class PlayerActivity : Screen() {
     }
 
     private companion object {
-        const val CONTROLS_CAPTION_PADDING = 0.28f
         const val SOURCES_REQUEST = 42
         const val TICK = 10_000L
         const val RESUME_SLACK = 10_000L // how far apart the saved and fresh resume points may be before it jumps

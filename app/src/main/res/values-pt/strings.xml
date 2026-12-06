@@ -313,6 +313,14 @@
     <string name="subtitle_color_hint">A cor do texto das legendas.</string>
     <string name="subtitle_background">Fundo das legendas</string>
     <string name="subtitle_background_hint">Um fundo escuro atrás das legendas mantém tudo legível em cenas claras.</string>
+    <string name="subtitle_position">Posição das legendas</string>
+    <string name="subtitle_position_hint">Onde as legendas aparecem. Barra preta as coloca na faixa abaixo de um filme panorâmico.</string>
+    <string name="position">Posição</string>
+    <string name="position_bar">Barra preta</string>
+    <string name="position_low">Baixa</string>
+    <string name="position_standard">Padrão</string>
+    <string name="position_high">Alta</string>
+    <string name="position_highest">Mais alta</string>
     <string name="settings_profile_name">Perfil %1$s</string>
     <string name="addons_installed">%1$d instalados</string>
     <string name="addons_unavailable">Indisponível</string>

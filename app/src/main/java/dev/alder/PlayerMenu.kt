@@ -167,6 +167,43 @@ internal fun menuHeightDp(rows: Int): Int = MENU_HEAD_H + rows * MENU_ROW_PITCH
 internal val SUBTITLE_SIZES = listOf(80, 100, 130, 160) // percent of Media3's default size: Small, Medium, Large, Extra Large
 internal val SUBTITLE_COLORS = listOf("white", "gray", "yellow", "cyan", "cream", "warm_white")
 internal val SUBTITLE_BACKGROUNDS = listOf(true, false) // On, Off
+internal val SUBTITLE_POSITIONS = listOf("bar", "low", "standard", "high", "highest") // bottom up: Black Bar, Low, Standard, High, Highest
+
+internal const val CONTROLS_CAPTION_PADDING = 0.28f // with the controls up, subtitles sit this much of the picture above its bottom
+internal const val CAPTION_BAR_MARGIN = 8 // dp Black Bar keeps clear above and below the subtitles
+internal const val CAPTION_MIN_BAR = 40 // dp: a thinner bar is no bar, and Black Bar acts as Standard
+
+/** How far above the picture's bottom a step sets subtitles, as a fraction of the picture's height. Black Bar's fallback is Standard. */
+internal fun positionFraction(position: String): Float = when (position) {
+    "low" -> 0.04f
+    "high" -> 0.16f
+    "highest" -> CONTROLS_CAPTION_PADDING
+    else -> 0.08f // Standard, Media3's own
+}
+
+/**
+ * How far the Appearance sample line rises above its place over the menu for [position], on a [screenPx] high screen. The menu covers the
+ * real places, so the sample shows the steps at half their height: Low, the default, is where it always sat, and Black Bar a little lower.
+ */
+internal fun sampleLiftPx(position: String, screenPx: Int): Int =
+    (((if (position == "bar") 0f else positionFraction(position)) - positionFraction("low")) * screenPx / 2).toInt()
+
+/**
+ * Where the subtitles go. [inBar]: they draw on the whole player, less a [CAPTION_BAR_MARGIN] at its bottom, and each cue's middle sits at
+ * [fraction] of that height, the middle of the bar; Media3 measures the cue and keeps it inside, so a cue too tall for the bar rises into
+ * the picture only as far as it must. Otherwise they draw in the picture, [fraction] of its height above its bottom.
+ * [picBottom] is the picture's bottom edge in the player, [playerH] the player's height; all sizes in px.
+ */
+internal data class CaptionPlace(val inBar: Boolean, val fraction: Float)
+
+internal fun captionPlace(position: String, controlsUp: Boolean, playerH: Int, picBottom: Int, marginPx: Int, minBarPx: Int): CaptionPlace {
+    val bar = playerH - picBottom
+    return when {
+        controlsUp -> CaptionPlace(false, CONTROLS_CAPTION_PADDING)
+        position == "bar" && bar >= minBarPx -> CaptionPlace(true, (picBottom + bar / 2f) / (playerH - marginPx))
+        else -> CaptionPlace(false, positionFraction(position))
+    }
+}
 
 /** The place of [current] in [choices]; a value that is no choice (an old setting) counts as the first. */
 internal fun <T> choiceIndex(choices: List<T>, current: T): Int = choices.indexOf(current).coerceAtLeast(0)

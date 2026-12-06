@@ -313,6 +313,14 @@
     <string name="subtitle_color_hint">La couleur du texte des sous-titres.</string>
     <string name="subtitle_background">Fond des sous-titres</string>
     <string name="subtitle_background_hint">Un fond sombre derrière les sous-titres les garde lisibles dans les scènes claires.</string>
+    <string name="subtitle_position">Position des sous-titres</string>
+    <string name="subtitle_position_hint">Où s\'affichent les sous-titres. Bande noire les place dans la bande sous un film large.</string>
+    <string name="position">Position</string>
+    <string name="position_bar">Bande noire</string>
+    <string name="position_low">Basse</string>
+    <string name="position_standard">Standard</string>
+    <string name="position_high">Haute</string>
+    <string name="position_highest">Plus haute</string>
     <string name="settings_profile_name">Profil %1$s</string>
     <string name="addons_installed">%1$d installées</string>
     <string name="addons_unavailable">Indisponible</string>
