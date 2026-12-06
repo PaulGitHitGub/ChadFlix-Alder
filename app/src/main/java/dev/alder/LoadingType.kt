@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.SystemClock
@@ -19,7 +20,8 @@ import dev.alder.Screen.Companion.TUNGSTEN
 /**
  * ChadFlix: the player's wait, carried by the type ("the title itself"). Before the picture: the title at the bottom
  * left, a slow tungsten glint reading across it, a hairline under it that fills as the buffer gets ready, and the
- * status line ("That source failed. Trying the next one. · timed out"). Mid-playback: LOADING with the same glint, the
+ * status line ("That source failed. Trying the next one. · timed out"), or while a source starts its facts ("4K · 58 GB"
+ * and the Sources page's format cards). Mid-playback: LOADING with the same glint, the
  * percent toward playing again, the hairline measuring it, and where you are. No percent while it can't be measured.
  * One ValueAnimator only invalidates; every value comes from the time since [show]. Nothing is allocated in onDraw.
  * With animations off it is drawn still.
@@ -28,6 +30,7 @@ internal class LoadingType(
     context: Context,
     bold: Typeface,
     medium: Typeface,
+    semiBold: Typeface,
     private val readiness: Readiness,
 ) : View(context) {
     /** How far the buffer is toward playing, 0 to 0.99, or below 0 while it can't be measured. Read on every frame.
@@ -43,6 +46,11 @@ internal class LoadingType(
     private val titleGlint = TextPaint(titlePaint).apply { shader = glint(dp(64f)) }
     private val statusPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 17f * sp }
     private val detailPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = 15f * sp }
+    private val factPaint = TextPaint(detailPaint).apply { fontFeatureSettings = "tnum" } // the resolution and size
+    private val cardPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = semiBold; textSize = FormatCard.SP * sp }
+    private val cardFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cardEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1f) }
+    private val cardBox = RectF()
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = bold; textSize = 12f * sp; letterSpacing = if (latin(label)) 0.34f else 0f
     }
@@ -63,6 +71,9 @@ internal class LoadingType(
     private val cell = numberPaint.measureText("0") // every digit is this wide with tnum
     private val signWidth = signPaint.measureText("%")
     private val separatorWidth = detailPaint.measureText(SEPARATOR)
+    private val stereo = context.getString(R.string.audio_stereo)
+    private val cardTop = cardPaint.fontMetricsInt.ascent - dp(FormatCard.PAD_Y.toFloat()) // from the baseline, as the TextView with no font padding
+    private val cardBottom = cardPaint.fontMetricsInt.descent + dp(FormatCard.PAD_Y.toFloat())
     private val maxTitleWidth = resources.displayMetrics.widthPixels * 0.62f
     private val lineWidth = resources.displayMetrics.widthPixels - 2 * dp(48f) // the status line and where you are, within the margins
 
@@ -82,6 +93,9 @@ internal class LoadingType(
     private var prevSplit = -1
     private var prevWidth = 0f
     private var statusAt = 0L
+    private var rawStream: Stream? = null
+    private var facts = Facts()
+    private var prevFacts = Facts()
     private var where = ""
     private var pct = -1
     private var prevPct = -1
@@ -99,8 +113,9 @@ internal class LoadingType(
     }
 
     /** Shows (or updates) the wait: [midPlay] false for a title starting, true for buffering during playback, with
-     *  [time] the position ("" before the picture). Long words are ellipsized here, once, not in onDraw. */
-    fun show(midPlay: Boolean, title: CharSequence, status: String, time: String) {
+     *  [time] the position ("" before the picture). With no [status] before the picture, [stream]'s facts take its
+     *  place. Long words are ellipsized and the facts laid out here, once, not in onDraw. */
+    fun show(midPlay: Boolean, title: CharSequence, status: String, time: String, stream: Stream?) {
         val now = SystemClock.uptimeMillis()
         if (!active || midPlay != this.midPlay) {
             active = true
@@ -109,12 +124,18 @@ internal class LoadingType(
             rawStatus = ""
             this.status = ""
             statusSplit = -1
+            rawStream = null
+            facts.set(null)
             pct = -1
         }
         retitle(title)
-        if (status != rawStatus) {
+        val shown = stream.takeUnless { midPlay || status.isNotEmpty() }
+        if (status != rawStatus || shown !== rawStream) {
             rawStatus = status
+            rawStream = shown
             prevStatus = this.status; prevSplit = statusSplit; prevWidth = statusWidth
+            val last = prevFacts; prevFacts = facts; facts = last
+            facts.set(shown)
             val split = status.indexOf(SPLIT)
             val main = TextUtils.ellipsize(if (split < 0) status else status.substring(0, split), statusPaint, lineWidth, TextUtils.TruncateAt.END)
             statusWidth = statusPaint.measureText(main, 0, main.length)
@@ -228,19 +249,73 @@ internal class LoadingType(
         }
         val k = if (still) 1f else easeOut((now - statusAt) / 450f)
         val y = base + dp(48f)
-        if (k < 1f && prevStatus.isNotEmpty()) statusLine(canvas, prevStatus, prevSplit, prevWidth, x, y - dp(5f) * k, 1f - k * 2.2f)
-        statusLine(canvas, status, statusSplit, statusWidth, x, y + dp(6f) * (1f - k), k)
+        if (k < 1f && (prevStatus.isNotEmpty() || !prevFacts.empty)) statusLine(canvas, prevStatus, prevSplit, prevWidth, prevFacts, x, y - dp(5f) * k, 1f - k * 2.2f)
+        statusLine(canvas, status, statusSplit, statusWidth, facts, x, y + dp(6f) * (1f - k), k)
     }
 
-    /** "That source failed. Trying the next one." in cream, then " · timed out" dimmer. */
-    private fun statusLine(canvas: Canvas, s: String, split: Int, width: Float, x: Float, y: Float, a: Float) {
-        if (a <= 0f || s.isEmpty()) return
+    /** "That source failed. Trying the next one." in cream, then " · timed out" dimmer; with no text, the facts. */
+    private fun statusLine(canvas: Canvas, s: String, split: Int, width: Float, facts: Facts, x: Float, y: Float, a: Float) {
+        if (a <= 0f) return
+        if (s.isEmpty()) return facts.draw(canvas, x, y, a)
         statusPaint.tone(TEXT, 0.84f * a)
         canvas.drawText(s, 0, if (split < 0) s.length else split, x, y, statusPaint)
         if (split < 0) return
         detailPaint.tone(TEXT, 0.46f * a)
         canvas.drawText(SEPARATOR, x + width, y, detailPaint)
         canvas.drawText(s, split + SPLIT.length, s.length, x + width + separatorWidth, y, detailPaint)
+    }
+
+    /** The starting source: resolution · size · its format cards, as on the Sources page. A part the names don't give
+     *  drops out with its separator; with none the line is empty. */
+    private inner class Facts {
+        var res = ""; var size = ""; var video = ""; var sound = ""
+        var sizeAt = 0f; var cardsAt = 0f; var soundAt = 0f; var videoWidth = 0f; var soundWidth = 0f // from the line's start
+        val empty get() = res.isEmpty() && size.isEmpty() && video.isEmpty() && sound.isEmpty()
+
+        fun set(s: Stream?) {
+            res = s?.height?.let(::heightLabel).orEmpty()
+            size = s?.size?.takeIf { it > 0 }?.let(::sourceSize).orEmpty()
+            video = s?.videoFormat.orEmpty()
+            sound = s?.soundFormat?.let { soundWords(it, stereo) }.orEmpty()
+            val pad = 2 * dp(FormatCard.PAD_X.toFloat())
+            var w = factPaint.measureText(res)
+            if (size.isNotEmpty() && w > 0f) w += separatorWidth
+            sizeAt = w
+            w += factPaint.measureText(size)
+            if ((video.isNotEmpty() || sound.isNotEmpty()) && w > 0f) w += separatorWidth
+            cardsAt = w
+            videoWidth = if (video.isEmpty()) 0f else cardPaint.measureText(video) + pad
+            soundAt = if (video.isEmpty()) cardsAt else cardsAt + videoWidth + dp(FormatCard.GAP.toFloat())
+            soundWidth = if (sound.isEmpty()) 0f else cardPaint.measureText(sound) + pad
+        }
+
+        fun draw(canvas: Canvas, x: Float, y: Float, a: Float) {
+            factPaint.tone(TEXT, 0.72f * a) // TEXT_2, as the Sources page's size
+            if (res.isNotEmpty()) canvas.drawText(res, x, y, factPaint)
+            if (size.isNotEmpty()) canvas.drawText(size, x + sizeAt, y, factPaint)
+            detailPaint.tone(TEXT, 0.46f * a)
+            if (res.isNotEmpty() && size.isNotEmpty()) canvas.drawText(SEPARATOR, x + sizeAt - separatorWidth, y, detailPaint)
+            if (cardsAt > 0f && (video.isNotEmpty() || sound.isNotEmpty())) canvas.drawText(SEPARATOR, x + cardsAt - separatorWidth, y, detailPaint)
+            if (video.isNotEmpty()) card(canvas, video, x + cardsAt, videoWidth, y, a, filled = true)
+            if (sound.isNotEmpty()) card(canvas, sound, x + soundAt, soundWidth, y, a, filled = false)
+        }
+    }
+
+    /** One of the Sources page's format cards, unfocused: the video one filled, the sound one edged; on the baseline. */
+    private fun card(canvas: Canvas, words: String, x: Float, w: Float, y: Float, a: Float, filled: Boolean) {
+        val r = dp(FormatCard.RADIUS.toFloat())
+        cardBox.set(x, y + cardTop, x + w, y + cardBottom)
+        if (filled) {
+            cardFill.tone(FormatCard.VIDEO_FILL, a * (FormatCard.VIDEO_FILL ushr 24) / 255f)
+            canvas.drawRoundRect(cardBox, r, r, cardFill)
+        } else {
+            val half = cardEdge.strokeWidth / 2 // drawn inside the bounds, as GradientDrawable's stroke
+            cardBox.inset(half, half)
+            cardEdge.tone(Screen.GLASS_EDGE, a * (Screen.GLASS_EDGE ushr 24) / 255f)
+            canvas.drawRoundRect(cardBox, r, r, cardEdge)
+        }
+        cardPaint.tone(TEXT, if (filled) a else 0.72f * a)
+        canvas.drawText(words, x + dp(FormatCard.PAD_X.toFloat()), y, cardPaint)
     }
 
     private fun drawBuffering(canvas: Canvas, now: Long, t: Float) {
@@ -345,7 +420,7 @@ internal class LoadingType(
     companion object {
         const val TUNGSTEN_35 = (Screen.TUNGSTEN and 0xFFFFFF) or 0x5A000000
         const val SHADE = (Screen.BASE and 0xFFFFFF) or (0x80 shl 24) // the warm near-black at 50%, over the picture mid-playback
-        const val SPLIT = " · " // failureMessage's and player_starting's separator: the part after it is the detail
+        const val SPLIT = " · " // failureMessage's separator: the part after it is the detail
         const val SEPARATOR = "  ·  "
         const val PERIOD = 3.6f // s for one pass of the glint and its rest
         const val STEP_MS = 350L

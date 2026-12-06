@@ -39,6 +39,15 @@ class StreamTextTest {
         assertEquals("91 GB", sourceSize(91_200_000_000))
     }
 
+    @Test fun sourcesAndTheLoadingPageNameFormatsAlike() {
+        assertEquals("4K", heightLabel(2160))
+        assertEquals("720p", heightLabel(720))
+        assertNull(heightLabel(0))
+        assertEquals("Dolby Digital+ 5.1", soundWords("DD+ 5.1", "Stereo"))
+        assertEquals("Stereo", soundWords("2.0", "Stereo"))
+        assertEquals("Atmos 7.1", soundWords("Atmos 7.1", "Stereo"))
+    }
+
     @Test fun onlyExplicitlyUncachedDebridShowsSlowStart() {
         fun slow(title: String) = Stream(title, "", "url", emptyMap(), 0, null, null).slowStart
         assertFalse(slow("Direct"))
