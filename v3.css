@@ -283,8 +283,9 @@
 #xbar { position: absolute; left: 0; top: 0; width: 1920px; height: 152px; opacity: 0; transform: translateY(-80px); transition: opacity .2s var(--ease), transform .2s var(--ease); pointer-events: none; }
 #explore.inbar #xbar { opacity: 1; transform: none; pointer-events: auto; }
 #xpw { position: absolute; border-radius: 30px; background: #fff; }
-#xpw, .xcap.ink { transition: opacity .12s linear; }
-.pill-away #xpw, .pill-away .xcap.ink, .pill-away #xglyph { opacity: 0 !important; }
+#xpw { transition: opacity .12s linear; }
+.pill-away #xpw { opacity: 0 !important; }
+.pill-away .xcap.ink { color: #fff; }
 #xbar .tb { top: 34px; height: 60px; }
 #xbar .avatar { font-size: 25px; transition: background-color .15s, color .15s, transform .15s var(--ease); }
 #xbar .avatar.focus { box-shadow: none; background: #fff !important; color: #000 !important; transform: scale(1.06); }

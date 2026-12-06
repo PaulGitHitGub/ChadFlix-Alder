@@ -221,7 +221,7 @@ img.broken { visibility: hidden; }
 .ot.set .cb { background: var(--tungsten); border-color: var(--tungsten); color: #000; }
 .ot.focus { background: var(--raised); color: #fff; outline: 6px solid var(--ring); transform: scale(1.025); }
 .ot.focus.set { color: var(--tungsten); }
-.ot.focus .cb { border-color: #fff; }
+.ot.focus:not(.set) .cb { border-color: #fff; }
 .ot.focus .chev { color: #fff; }
 
 /* Showing menu (Home) */
