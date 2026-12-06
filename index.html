@@ -46,18 +46,10 @@ img.broken { visibility: hidden; }
 .still img.logo { position: absolute; width: auto; height: auto; max-width: 395px; max-height: 112px; object-fit: contain; object-position: left bottom; inset: auto auto 28px 28px; filter: drop-shadow(0 2px 14px rgba(0,0,0,.5)); }
 
 /* ---------- Home ---------- */
-@property --wake { syntax: "<number>"; inherits: true; initial-value: 0; }
-@property --dim { syntax: "<number>"; inherits: true; initial-value: 0; }
-.scrollrail { position: absolute; left: 20px; top: 204px; width: 22px; height: 496px; pointer-events: none;
-  --d: min(1, var(--dim)); --ease-out: cubic-bezier(.333,.667,.667,1);
-  opacity: min(1, calc(2 - var(--dim))); transition: --wake var(--wake-ms, 0ms) var(--ease-out), --dim var(--dim-ms, 0ms) var(--ease-out); }
-.scrollrail i { position: absolute; left: 0; top: var(--pos); transform: translateY(calc(-1 * var(--pos))); border-radius: 8px;
-  width: 10px; height: 4px; background: var(--text); --idle: calc(.36 + var(--gain, .26) * var(--wake));
-  opacity: calc(var(--idle) * (1 - var(--d)) + .24 * var(--d)); }
-.scrollrail .active { width: calc(22px - 10px * var(--d)); height: calc((7px + 1px * var(--wake)) * (1 - var(--d)) + 5px * var(--d));
-  background: color-mix(in srgb, var(--text) calc(100% * var(--d)), var(--tungsten));
-  opacity: calc((.82 + .18 * var(--wake)) * (1 - var(--d)) + .36 * var(--d));
-  transition: top var(--move-ms, 0ms) var(--ease-out), transform var(--move-ms, 0ms) var(--ease-out); }
+/* Scroll beads (ScrollRailView): a bead per row, the focused one stretched into a pill; drawn by updateRail */
+.scrollrail { position: absolute; left: 20px; top: 204px; width: 22px; height: 496px; pointer-events: none; }
+.scrollrail i { position: absolute; left: 50%; }
+#home .scrollrail:not(.grid) { top: 292px; } /* centred on row tabs; grids (My Lists) keep the old place */
 #layer { position:absolute; inset:0; isolation:isolate; } /* its own stack: the top bar's z-index stays under every full-screen page */
 #topbar { position: absolute; left: 0; top: 0; width: 1920px; height: 130px; }
 .tb { position: absolute; top: 35px; height: 58px; border-radius: 29px; display: flex; align-items: center; justify-content: center;
@@ -128,12 +120,9 @@ img.broken { visibility: hidden; }
 .mylists .listfoot { position: absolute; inset: auto 16px 0; height: 64px; display: flex; align-items: center; gap: 12px; font-size: 24px; }
 .mylists .listfoot strong { flex: 1; color: #fff; }
 .mylists .listfoot strong, .mylists .info .meta > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mylists .info { top: 584px; width: 304px; height: 80px; }
-.mylists .info .meta { display: block; font-size: 24px; line-height: 26.66px; height: 80px; }
-.mylists .info .meta > div { height: 26.66px; }
-.mylists .info .meta > :first-child { font-weight: 600; }
-.mylists .info .meta > :nth-child(n+2) { color: var(--text2); font-weight: 500; }
-.mylists .info .meta > :last-child { color: var(--tungsten); }
+.mylists .row:has(.card) .track { top: 72px; } /* caption rows: 12 dp under the title, the caption 16 dp under the posters */
+.mylists .info { top: 600px; width: 304px; height: 32px; }
+.mylists .info .meta { display: block; font-size: 24px; line-height: 32px; height: 32px; font-weight: 600; }
 .mylists .plot, .mylists .row:has(.lcard) .info { display: none; }
 .letterboxd .row:has(.lcard) .info .plot { -webkit-line-clamp: 1; }
 
@@ -249,9 +238,9 @@ img.broken { visibility: hidden; }
 #details .scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(14,12,10,.92) 0%, rgba(14,12,10,.84) 34%, rgba(14,12,10,.45) 50%, rgba(14,12,10,0) 72%),
   linear-gradient(0deg, rgba(14,12,10,.8) 0%, rgba(14,12,10,0) 38%); }
 /* One left column, stacked like the app's (a short plot moves what's below it up) */
-.dcol { left: 96px; top: 74px; width: 1040px; display: flex; flex-direction: column; align-items: flex-start; }
+.dcol { left: 96px; top: 48px; width: 1040px; display: flex; flex-direction: column; align-items: flex-start; }
 .dends { height: 36px; line-height: 36px; font-size: 25px; color: var(--text2); }
-/* The title starts at one height (61 dp) on every page: the box is top-pinned and wraps the logo, or the text title's caps to its
+/* Ends at is the column's first line (24 dp), so it scrolls with the title. The title starts at one height (50 dp) on every page: the box is top-pinned and wraps the logo, or the text title's caps to its
    baseline (Inter's ascent above the caps and the descent trimmed by margins), and the facts sit 8 dp under it. */
 .dcol[hidden] { display:none; }
 .drail { position:absolute; bottom:0; width:100%; padding:60px 96px 76px; background:linear-gradient(transparent,rgba(14,12,10,.65),var(--base)); animation:detailRise .24s var(--ease); }
@@ -285,7 +274,7 @@ img.broken { visibility: hidden; }
 .dicon.marked svg path { fill:currentColor; }
 #details iframe { position:absolute; inset:0; width:1920px; height:1080px; border:0; pointer-events:none; background:#000; }
 .dcol.wait { visibility: hidden; } /* until the logo answers (or 400 ms), as the app reveals the page */
-.dtitle { margin-top: 12px; width: 1040px; flex: none; }
+.dtitle { margin-top: 16px; width: 1040px; flex: none; }
 .dtitle .ttl { width: 1000px; padding: .1em 0; margin: -.262em 0 -.261em; font-size: 64px; line-height: 1.05; font-weight: 700; color: #fff; display: none; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .dtitle.text .ttl { display: -webkit-box; }
 .dtitle img { max-width: 480px; max-height: 136px; object-fit: contain; object-position: left top; }
@@ -309,8 +298,8 @@ img.broken { visibility: hidden; }
 .dicons { margin-top: 32px; display: flex; gap: 16px; }
 .dicon { width: 66px; height: 66px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text); background:var(--glass); box-shadow: inset 0 0 0 2px var(--edge); transition: transform .15s var(--ease); }
 .dicon.focus { background: var(--text); color: #000; box-shadow: none; }
-.dacts { min-width:264px; margin-top: 24px; display: flex; flex-direction: column; align-items: stretch; }
-.dact { height: 74px; padding: 0 36px; border-radius: 37px; display: flex; align-items: center; font-size: 27.5px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.dacts { min-width:264px; margin-top: 24px; display: flex; flex-direction: column; align-items: stretch; gap: 16px; } /* the app's slim 34 dp pills, 8 dp apart */
+.dact { height: 68px; padding: 0 32px; border-radius: 34px; display: flex; align-items: center; font-size: 27.5px; font-weight: 600; color: var(--text); white-space: nowrap; }
 .dact.focus { background: var(--text); color: #0E0C0A; }
 
 #toast { position: absolute; left: 50%; bottom: 56px; transform: translate(-50%, 20px); max-width: 1500px; padding: 18px 34px; border-radius: 999px; background: rgba(26,26,26,.96);
@@ -634,20 +623,22 @@ const nCards = r => r.items.length + (hasShowing(r) ? 1 : 0) + (r.more ? 1 : 0);
 const myLists = () => !H.feed && H.tab === 'mylists';
 const letterboxdLanding = () => H.tab === 'letterboxd';
 const uiFactor = () => settingValue('uiScale') / 100;
-const rowHeight = r => uiFactor() * (myLists() ? (r.kind === 'lists' ? 612 : 700) : ['movies','shows'].includes(H.tab) ? 832 : 792);
+// Letterboxd list covers take one line of names, not three plot lines, so the rows below rise by two lines (MainActivity.coverSlack)
+const rowHeight = r => uiFactor() * (myLists() ? (r.kind === 'lists' ? 612 : 696) : ['movies','shows'].includes(H.tab) ? 832 : letterboxdLanding() && r.kind === 'lists' ? 712 : 792);
 function watchlistCard(l, ri, i) {
   if (l.create) return `<div class="lcard newlist" data-go="c:${ri}:${i}">+<br>New Watchlist</div>`;
   const films = l.films.filter(f => f.poster?.trim()).slice(0, 4);
   if (films.length === 3) films.pop();
   return `<div class="lcard" data-go="c:${ri}:${i}"><div class="mos">${films.map(f => `<div>${posterArt(f)}</div>`).join('')}</div><div class="listfoot"><strong>${esc(l.name)}</strong><span>${l.films.length.toLocaleString()}</span></div></div>`;
 }
-function listFacts(f) {
+// My Lists: one caption line under the poster; the focused poster's top-right corner shows the time and Ends at (stampHomeEnds)
+function listFacts(info, card, f) {
   const ep = f.show && (RESUME[f.id] || NEXT_EP[f.id]);
   const at = resumeOf(f), total = f.show || f.mins ? durOf(f) : 0;
-  const runtime = total ? runtimeLabel(Math.round(total / 60000)) : '';
-  return [ep ? `S${ep.s} E${ep.e}` : [f.g[0], yearLabel(f)].filter(Boolean).join(' · '),
-    at > 0 && at < total ? cwLeft(f) : [f.show && !ep && f.rt, runtime].filter(Boolean).join(' · '),
-    total > at ? 'Ends at ' + endsAt((total - at) / 60000) : ''].map(v => `<div>${esc(v)}</div>`).join('');
+  info.querySelector('.meta').innerHTML = `<div>${esc(ep ? `S${ep.s} E${ep.e}` : [f.g[0], yearLabel(f)].filter(Boolean).join(' · '))}</div>`;
+  // Partly watched: the time left. Unstarted: the runtime. Either ends now plus what remains (MainActivity.renderFilmFacts).
+  card.classList.toggle('timed', total > at);
+  card.querySelector('.ptime b').textContent = total <= at ? '' : at > 0 ? cwLeft(f) : runtimeLabel(Math.round(total / 60000));
 }
 function syncTop() {
   const shown = TABS.filter(([, on]) => on).map(([label, , id]) => ({ id, label }));
@@ -686,7 +677,7 @@ function buildHome() {
     if (r.kind !== 'lists') {
       if (r.tile) cards += r.tile(ri);
       else if (sh) cards += `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v">${esc(subtitle)}</div><div class="menu">${MENU_ICON}</div></div>`;
-      cards += r.items.map((f, i) => `<div class="card" data-go="c:${ri}:${i + sh}"><div class="clip">${posterArt(f)}<div class="art still">${lazyImg('', IMG('w1280', f.back))}${f.logo ? lazyImg('logo', IMG('w500', f.logo)) : ''}${r.cw || myLists() ? '' : cardBadge(f, !!f.act)}</div>${f.act ? friendBadge(f.act) : ''}${r.cw ? cwBar(f) : episodeBadge(f) + (myLists() && partlyWatched(f) ? progressBar(f) : '')}</div></div>`).join('');
+      cards += r.items.map((f, i) => `<div class="card" data-go="c:${ri}:${i + sh}"><div class="clip">${posterArt(f)}<div class="art still">${lazyImg('', IMG('w1280', f.back))}${f.logo ? lazyImg('logo', IMG('w500', f.logo)) : ''}${r.cw || myLists() ? '' : cardBadge(f, !!f.act)}</div>${f.act ? friendBadge(f.act) : ''}${r.cw ? cwBar(f) : episodeBadge(f) + (myLists() ? (partlyWatched(f) ? progressBar(f) : '') + '<div class="corner ptime"><b></b><span></span></div>' : '')}</div></div>`).join('');
       if (r.more) cards += `<div class="card showing lbtile" data-go="c:${ri}:${r.items.length + sh}"><div class="lt">More${chevEnd(22)}</div></div>`;
       if (r.empty) cards += feedEmpty();
     } else {
@@ -716,16 +707,50 @@ function colOf(ri) {
   if (H.cols[k] == null) H.cols[k] = hasShowing(r) ? 1 : 0;
   return H.cols[k] = clamp(H.cols[k], 0, n - 1);
 }
-function updateRail(rail, count, row, header, gutter = false, height = 496) {
-  const ticks = Math.min(count, 1 + Math.floor(19 * height / 496));
-  if (rail.count !== count || rail.ticks !== ticks) {
+/* ScrollRailView: a channel animates to a target on the app's DecelerateInterpolator, then the beads are drawn again */
+function railMove(rail, k, to, ms) {
+  const c = rail.ch[k];
+  if (c.to === to && (ms || !c.ms)) return;
+  Object.assign(c, { from: c.v, to, t0: performance.now(), ms });
+  if (!ms) c.v = to;
+  if (!rail.frame) rail.frame = requestAnimationFrame(() => drawRail(rail));
+}
+function drawRail(rail) {
+  rail.frame = 0;
+  const now = performance.now(), {pos, wake, dim} = rail.ch;
+  for (const c of [pos, wake, dim]) if (c.ms) {
+    const t = Math.min(1, (now - c.t0) / c.ms);
+    c.v = c.from + (c.to - c.from) * (1 - (1 - t) * (1 - t));
+    if (t === 1) c.ms = 0;
+    else rail.frame ||= requestAnimationFrame(() => drawRail(rail));
+  }
+  // Fit a pill (18 dp) and the beads (3 dp, at most 16 dp apart) in the rail's height
+  const h = parseFloat(getComputedStyle(rail).height), unit = Math.min(2, h / 22), heightDp = h / unit, count = rail.count;
+  const marks = Math.min(count, Math.max(2, Math.floor((heightDp - 14) / 4)));
+  const gap = Math.min(16, (heightDp - marks * 3 - 15) / (marks - 1));
+  let top = (h - (3 * marks + 15 + (marks - 1) * gap) * unit) / 2;
+  // beadPosition: on very long lists each row maps to a whole mark before blending to the next
+  const at = pos.v * (count - 1), lower = Math.floor(at), scale = (marks - 1) / (count - 1);
+  const from = Math.round(lower * scale), row = marks === count ? at : from + (Math.round((lower + 1) * scale) - from) * (at - lower);
+  const header = Math.min(1, dim.v), active = (.9 + .1 * wake.v) * (1 - header) + .36 * header;
+  rail.style.opacity = Math.min(1, 2 - dim.v);
+  Array.from(rail.children).forEach((bead, i) => {
+    const distance = Math.abs(i - row), weight = Math.max(0, 1 - distance), z = distance / 1.15;
+    const width = (3 + weight) * unit, height = (3 + 15 * weight) * unit, rest = .28 + .16 * Math.exp(-z * z);
+    bead.hidden = i >= marks;
+    Object.assign(bead.style, { top: top + 'px', width: width + 'px', height: height + 'px', marginLeft: -width / 2 + 'px', borderRadius: width / 2 + 'px',
+      background: `color-mix(in srgb, var(--tungsten) ${100 * weight * (1 - header)}%, var(--text))`, opacity: rest + weight * (active - rest) });
+    if (i < marks) top += height + gap * unit;
+  });
+}
+function updateRail(rail, count, row, header, gutter = false) {
+  rail.ch ??= { pos: { v: 0 }, wake: { v: 0 }, dim: { v: 0 } };
+  if (rail.count !== count) {
     clearTimeout(rail.rest);
-    rail.hidden = ticks < 2;
+    rail.hidden = count < 2;
     rail.row = null;
     rail.count = count;
-    rail.ticks = ticks;
-    rail.innerHTML = rail.hidden ? '' : Array.from({length: ticks}, (_, i) =>
-      `<i style="--pos:${100 * i / (ticks - 1)}%"></i>`).join('') + '<i class="active"></i>';
+    rail.innerHTML = rail.hidden ? '' : '<i></i>'.repeat(count);
   }
   if (rail.hidden) return;
   const initial = rail.row == null;
@@ -733,28 +758,17 @@ function updateRail(rail, count, row, header, gutter = false, height = 496) {
   const waking = moved && !header && !gutter;
   if (initial || waking || header !== rail.header) {
     clearTimeout(rail.rest);
-    rail.style.setProperty('--wake-ms', waking ? '160ms' : header && !initial ? '260ms' : '0ms');
-    rail.style.setProperty('--wake', waking ? 1 : 0);
-    if (waking) rail.rest = setTimeout(() => {
-      rail.style.setProperty('--wake-ms', '420ms');
-      rail.style.setProperty('--wake', 0);
-    }, 1200);
+    railMove(rail, 'wake', waking ? 1 : 0, waking ? 160 : header && !initial ? 260 : 0);
+    if (waking) rail.rest = setTimeout(() => railMove(rail, 'wake', 0, 420), 1200);
   }
   if (moved && rail.gutter) rail.style.visibility = 'hidden';
   if (!moved && !gutter) rail.style.visibility = '';
-  rail.style.setProperty('--dim-ms', initial || gutter ? '0ms' : rail.gutter !== gutter ? '160ms' : '260ms');
-  rail.style.setProperty('--dim', gutter ? 2 : header ? 1 : 0);
-  rail.style.setProperty('--move-ms', waking || (!initial && header !== rail.header) ? '140ms' : '0ms');
-  const pos = (header && !initial ? rail.row : row) / (count - 1);
-  Array.from(rail.children).slice(0, -1).forEach((tick, i, ticks) => {
-    const p = i / (ticks.length - 1);
-    tick.hidden = p === pos;
-    tick.style.setProperty('--gain', p < pos ? -.08 : .26);
-  });
-  rail.lastElementChild.style.setProperty('--pos', 100 * pos + '%');
+  railMove(rail, 'dim', gutter ? 2 : header ? 1 : 0, initial || gutter ? 0 : rail.gutter !== gutter ? 160 : 260);
   rail.row = header && !initial ? rail.row : row;
+  railMove(rail, 'pos', rail.row / (count - 1), waking || (!initial && header !== rail.header) ? 150 : 0);
   rail.header = header;
   rail.gutter = gutter;
+  if (!rail.frame) drawRail(rail);
 }
 $('#layer').addEventListener('transitionend', e => {
   if (e.target.matches('.row') && e.propertyName === 'transform') $('#rail').style.visibility = '';
@@ -790,6 +804,7 @@ function updateHome() {
     const widened = !myLists() && r.kind !== 'lists' && on && H.zone === 'rows' && r.items[col-sh];
     const railWidth = step * nCards(r) + ((widened ? 578 : 0) - 16) * uiFactor();
     const offset = Math.min(step * pin, Math.max(0, railWidth + 132 - 1920));
+    if (on) $('#rail').classList.toggle('grid', myLists());
     if (on) updateRail($('#rail'), y > 1080 ? H.rows.length : 0, ri, H.zone === 'top', H.zone === 'rows' && !myLists() && r.kind !== 'lists' && offset > 0);
     el.querySelector('.track').style.transform = `translateX(${-offset / uiFactor()}px)`;
     const cards = el.querySelectorAll('.card, .lcard');
@@ -808,7 +823,7 @@ function updateHome() {
     info.classList.toggle('show', on && !!item);
     info.style.left = ((66 + step * col - offset) / uiFactor()) + 'px';
     if (on && item) {
-      if (myLists() && r.kind !== 'lists') info.querySelector('.meta').innerHTML = listFacts(item);
+      if (myLists() && r.kind !== 'lists') listFacts(info, cards[col], item);
       else if (item.act) friendInfo(info, item, r);
       else if (r.cw || item.show && (RESUME[item.id] || NEXT_EP[item.id])) cwInfo(info, item, r);
       else if (r.kind !== 'lists') {
@@ -833,11 +848,11 @@ function stampHomeEnds() {
   const r = H.rows[H.row];
   if (!r) return;
   const f = r.items[colOf(H.row) - (hasShowing(r) ? 1 : 0)];
-  const clock = r.cw ? $('.row.on .card.wide.focus .cwtime span') : $('.row.on .ec');
+  const clock = r.cw ? $('.row.on .card.wide.focus .cwtime span') : myLists() ? $('.row.on .card.focus .ptime span') : $('.row.on .ec');
   if (!f || !clock) return;
   const left = durOf(f) - resumeOf(f), at = Date.now() + left;
   if (left <= 0) { clock.textContent = ''; return; }
-  clock.textContent = (r.cw ? 'Ends at ' : '') + endsAt(left / 60000);
+  clock.textContent = (r.cw || myLists() ? 'Ends at ' : '') + endsAt(left / 60000);
   homeEndsTimer = setTimeout(stampHomeEnds, 60000 - at % 60000);
 }
 document.addEventListener('visibilitychange', stampHomeEnds);
@@ -1083,7 +1098,7 @@ function renderExplore(full) {
   const room = 544 - (E.classList.contains('inbar') ? 80 : 0);
   const lines = Math.ceil(X.items.length / posterColumns()), height = Math.min(room, 496);
   Object.assign(rail.style, {left: '24px', top: (room - height) / 2 + 'px', height: height + 'px'});
-  updateRail(rail, !fp && lines * step > room ? lines : 0, r, X.focus !== 'grid', false, height);
+  updateRail(rail, !fp && lines * step > room ? lines : 0, r, X.focus !== 'grid');
   const slide = page.getAnimations().find(a => a.transitionProperty === 'transform');
   rail.style.visibility = slide ? 'hidden' : '';
   if (slide) slide.finished.then(() => { if (!page.getAnimations().length) rail.style.visibility = ''; }, () => {});

@@ -96,9 +96,10 @@ function episodeBadge(f) {
 }
 const cwLeft = f => timeLeft(durOf(f) - resumeOf(f)).replace(/\b[a-z]/g, c => c.toUpperCase());
 const partlyWatched = f => resumeOf(f) > 0 && resumeOf(f) < durOf(f);
-const cwTab = f => { const count = newEpisodeCount(f); return [count && `${count} New`, partlyWatched(f) ? cwLeft(f) : runtimeLabel(durOf(f) / 60000)].filter(Boolean).join(' · '); };
+const cwTime = f => partlyWatched(f) ? cwLeft(f) : runtimeLabel(durOf(f) / 60000);
+const cwTab = f => { const count = newEpisodeCount(f); return [count && `${count} New`, cwTime(f)].filter(Boolean).join(' · '); };
 const progressBar = f => `<div class="cwbar"><i style="width:${Math.max(2, resumeOf(f) / durOf(f) * 100)}%"></i></div>`;
-const cwBar = f => `<div class="cwtab">${cwTab(f)}</div><div class="cwtime"><b>${cwTab(f)}</b><span></span></div>` + progressBar(f);
+const cwBar = f => `<div class="corner cwtab"><b>${cwTime(f)}</b></div><div class="cwtime"><b>${cwTab(f)}</b><span></span></div>` + progressBar(f);
 function timeLeft(ms) { const m = Math.floor(ms / 60000); return m < 1 ? 'Under 1 min left' : `${runtimeLabel(m)} left`; }
 /* The card gives the time left, and the line underneath gives the episode or film facts. */
 function cwInfo(info, f, r) {
@@ -770,8 +771,8 @@ function playerKey(k, o) {
     return;
   }
   if (skip.classList.contains('on') && !p.shown && k === 'OK') { p.pos = p.skipOf.end; p.skipOf.skipped = true; p.skipOf = null; p.skipAt = 0; checkSegments(); return; } // Skip Recap / Skip Intro
-  if (k === 'Back') { // closes the menu, then chapters, then the controls; with the picture alone, asks to exit
-    if (!p.shown) { if (!o.rep) setExitConfirm(true); return; }
+  if (k === 'Back') { // closes the menu, then chapters, then the controls; with the picture alone, asks to exit (Confirm Before Exit) or leaves
+    if (!p.shown) { if (!o.rep) settingValue('confirmBeforeExit') ? setExitConfirm(true) : closePlayer(); return; }
     if (p.menu && p.menu.col) return backInMenu();
     if (p.menu) return closeMenu(true);
     if (p.snap) { p.snap = false; return renderProgress(); }

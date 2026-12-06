@@ -8,6 +8,7 @@ const SETTINGS = {
   maxHeight: C_('maxHeight', 'Highest Resolution', 'Releases above this are skipped when picking a source.', [[0, 'No Limit'], [2160, '4K'], [1080, '1080p'], [720, '720p']]),
   maxSizeGb: C_('maxSizeGb', 'Largest File', 'For slow connections: big files take longer to start.', [[0, 'No Limit'], [40, '40 GB'], [30, '30 GB'], [20, '20 GB'], [10, '10 GB'], [5, '5 GB']]),
   videoPlayer: C_('videoPlayer', 'Video Player', 'Choose the app that plays your videos. With another app, ChadFlix still picks the source and saves where you stop.', [['', 'ChadFlix']]),
+  confirmBeforeExit: C_('confirmBeforeExit', 'Confirm Before Exit', 'Ask before leaving a movie or episode.', onOff),
   release: C_('release', 'Release Type', 'Which kind of file is tried first for this profile. REMUX is the full Blu-ray.', [['', 'No Preference'], ['remux', 'Full Blu-ray (REMUX)'], ['encode', 'Smaller Encodes'], ['web', 'Web Releases']], true),
   addonText: C_('addonText', 'Source List', 'How each source reads. The add-on’s text shows what your add-on wrote, in a wider list, as in Stremio.', [[false, 'Clean'], [true, 'As the Add-on Writes It']]),
   hdrPref: C_('hdrPref', 'HDR and Dolby Vision', 'Which goes first when a title has both. Off picks plain releases.', [['', ON], ['dv', 'Dolby Vision First'], ['hdr10', 'HDR10 First'], ['off', OFF]]),
@@ -140,42 +141,67 @@ function syncFps() {
   fpsFrame = requestAnimationFrame(frame);
 }
 
-const GROUPS = [['Streams', 'play', 'Choose how ChadFlix finds and starts a source.'], ['Picture & Sound', 'tv', 'Choose the picture and sound this TV can play.'],
+const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Press Right on an item to remove it.'], ['Streams', 'play', 'Choose how ChadFlix finds and starts a source.'], ['Picture & Sound', 'tv', 'Choose the picture and sound this TV can play.'],
   ['Subtitles', 'subtitles', 'Set how subtitles start and appear.'], ['Language', 'language', 'Choose the languages for menus, audio and dubbing.'],
   ['Customize Home', 'home', 'How Home looks for this profile.'], ['Profile & Add-ons', 'person', 'Who’s watching, and the add-ons connected to this profile.'],
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.14', DEMO_UPDATE = '1.4-chadflix.15';
+const VERSION = '1.4-chadflix.15', DEMO_UPDATE = '1.4-chadflix.16';
 let updateReady = new URLSearchParams(location.hash.slice(1)).has('update');
 const updateDot = () => updateReady ? '<i class="update-dot"></i>' : '';
 function groupRows(g) {
   const S = SETTINGS;
   switch (g) {
-    case 0: return [{ kind: 'preset', label: 'Source Choice', hint: 'Best picture: full Blu-ray and Dolby Vision first. Balanced: smaller files. Fast start: web releases. Any release: the sharpest copy, whatever the release.' },
+    case 0: return [QUICK_REORDER, ...quickIds().map(quickRow)];
+    case 1: return [{ kind: 'preset', label: 'Source Choice', hint: 'Best picture: full Blu-ray and Dolby Vision first. Balanced: smaller files. Fast start: web releases. Any release: the sharpest copy, whatever the release.' },
       S.alwaysList, S.maxHeight, S.maxSizeGb];
-    case 1: return [S.highlightReduction, S.displayHeight, S.uiScale, S.clearDialogue, S.wash, S.trailerPreviews];
-    case 2: return [S.subPref, lang('subLang', 'Subtitle Language', 'Which subtitles start with the video, and which come first in the list while watching.'), S.subSize, S.subColor, S.subBackground];
-    case 3: return [act('App Language', () => APP_LANGUAGES[SV.appLang || 0], 'Menus, buttons and settings show in this language. Titles and descriptions come from your add-ons.',
+    case 2: return [S.highlightReduction, S.displayHeight, S.uiScale, S.clearDialogue, S.wash, S.trailerPreviews];
+    case 3: return [S.subPref, lang('subLang', 'Subtitle Language', 'Which subtitles start with the video, and which come first in the list while watching.'), S.subSize, S.subColor, S.subBackground];
+    case 4: return [act('App Language', () => APP_LANGUAGES[SV.appLang || 0], 'Menus, buttons and settings show in this language. Titles and descriptions come from your add-ons.',
         () => choose({ title: 'App Language', items: APP_LANGUAGES, checked: SV.appLang || 0, pick: i => { SV.appLang = i; if (i > 1) toast('The demo stays in English.'); renderSettings(); } }), { right: true }),
       lang('audioLang', 'Audio Language', 'The dub to start with when a file has several. Changeable while watching.'),
       lang('audioFallback', 'Fallback Audio Language', 'With My language first, ChadFlix tries your chosen language, this fallback, then English. Select Off to use only your chosen language.', OFF), S.dub];
-    case 5: return [act('Switch Profile', () => '', 'Choose who is watching.', () => openProfiles(true)),
+    case 6: return [act('Switch Profile', () => '', 'Choose who is watching.', () => openProfiles(true)),
       act('My Add-ons', () => `${ADDONS.length} Installed`, 'Add by URL, reorder or remove this profile’s add-ons.', openAddons),
       act('Share My Streaming Sources', () => profileSettings().share ? ON : OFF, 'Other profiles on this TV can find sources with this profile’s stream add-ons. Your add-on’s provider may see what they play.', () => { profileSettings().share = !profileSettings().share; saveProfiles(); renderSettings(); }),
       act('Shared by Sam', () => 'Example Add-on', 'Sam shares these stream add-ons with every profile on this TV. Your history stays yours.', () => {})];
-    case 6: return [S.videoPlayer, S.release, S.addonText, S.hdrPref, S.matchFrameRate, S.decodeAudio, S.showFps,
+    case 7: return [S.videoPlayer, S.confirmBeforeExit, S.release, S.addonText, S.hdrPref, S.matchFrameRate, S.decodeAudio, S.showFps,
       act('MDBList Key', () => SV.mdb ? 'Set' : 'Not Set', 'Your free API key from mdblist.com/preferences. ChadFlix uses it only to get Letterboxd ratings.', openMdbKey),
       act('Reload Add-ons from Stremio', () => SV.reload || '', 'Fetch this profile’s add-ons after installing some elsewhere.', () => { SV.reload = 'Reloading…'; renderSettings(); setTimeout(() => { SV.reload = `${ADDONS.length} Installed`; if (SET) renderSettings(); }, 900); }),
       act('Clear Local Storage', () => '', 'Removes profiles, settings and saved data from this TV. Stremio accounts stay as they are.', () => choose({ title: 'Clear Local Storage?', message: 'This removes saved profiles, settings and cached data from this TV. It does not cancel your Stremio account.',
         items: ['Cancel', 'Clear'], pick: i => { if (i === 1) confirmDemoClear(); } }))];
-    case 7: return [{ kind: 'brand' },
+    case 8: return [{ kind: 'brand' },
       act('ChadFlix', () => `Version ${VERSION}`, 'ChadFlix is a TV interface for your Stremio account.', () => choose({ title: 'ChadFlix', message: 'A TV interface for your Stremio account.\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB.', items: ['OK'], pick: () => {} })),
       act('Based on Alder by aradhyas8', () => '', 'ChadFlix is a fork of Alder by aradhyas8 (github.com/aradhyas8/Alder), licensed under GPL-3.0.', () => {}),
       act('What’s New', () => `Version ${VERSION}`, 'The changes in the version on this TV.', openWhatsNew),
       act('Updates', () => updateReady ? `Install ${DEMO_UPDATE}` : 'Up to Date', 'New versions come from ChadFlix’s releases on GitHub.', () => { if (updateReady) installDemoUpdate(); }, { chevron: () => updateReady })];
   }
   return [];
+}
+/* Quick Settings (QuickSettings, SettingsActivity.quickMenu): this profile's held settings, first in Settings and hidden while empty */
+const QUICK_REORDER = C_('quickReorder', 'Reorder', 'Press OK to pick up or drop an item. Use Up or Down to move it.', [[false, OFF], [true, ON]]);
+const NO_QUICK = ['Switch Profile', 'My Add-ons', 'Shared by Sam', 'Reload Add-ons from Stremio', 'Clear Local Storage']; // actions, not settings
+const quickId = row => row.key || row.label;
+const quickRows = () => [1, 2, 3, 4, 6, 7].flatMap(groupRows).concat(generalRows()).filter(r => !NO_QUICK.includes(r.label));
+const quickRow = id => quickRows().find(r => quickId(r) === id);
+const quickIds = () => (profileSettings().quick ||= []).filter(quickRow);
+function endQuickReorder() { SV.quickReorder = false; if (SET) SET.picked = null; }
+function quickMenu(row) {
+  const ids = quickIds(), id = quickId(row), at = ids.indexOf(id);
+  choose({ title: row.label, items: [at < 0 ? 'Add to Quick Settings' : 'Remove from Quick Settings'], fit: true, pick: () => {
+    if (SET.g === 0) return removeQuick(id);
+    if (at < 0) ids.push(id); else ids.splice(at, 1);
+    profileSettings().quick = ids; saveProfiles(); renderSettings();
+  } });
+}
+function removeQuick(id) { // the row that fills the gap takes focus; the last one gone, Streams does
+  const ids = quickIds(), at = ids.indexOf(id);
+  ids.splice(at, 1);
+  profileSettings().quick = ids; saveProfiles(); SET.picked = null;
+  if (ids.length) SET.r = Math.min(at, ids.length - 1) + 1;
+  else Object.assign(SET, { g: 1, zone: 'groups', r: 0 });
+  renderSettings();
 }
 function offerUpdate() {
   if (!updateReady) return;
@@ -308,7 +334,8 @@ function tabsMenu(focus = 0) {
 /* ===== State, open and close ===== */
 let SET = null;
 function openSettings() {
-  SET = { page: 'main', g: 0, zone: 'groups', r: 0, off: 0, from: X ? 'search' : 'home', scale: uiFactor(), cust: { tab: 0, zone: 'tabs', i: 0, edit: false, picked: -1, okDown: false, held: false } };
+  endQuickReorder();
+  SET = { page: 'main', g: quickIds().length ? 0 : 1, zone: 'groups', r: 0, off: 0, from: X ? 'search' : 'home', scale: uiFactor(), cust: { tab: 0, zone: 'tabs', i: 0, edit: false, picked: -1, okDown: false, held: false } };
   $('#settings').classList.remove('hidden'); renderSettings(); animateSettings();
 }
 function animateSettings(back = false) {
@@ -338,7 +365,7 @@ function closeSettings() {
 }
 /* Switch Profile: Who's here tonight? (also the avatar on Home and Search) */
 function openProfiles(fromSettings) {
-  if (!SET) { SET = { page: 'profiles', g: 5, zone: 'groups', r: 0, off: 0, pi: PROFILE, cust: { tab: 0, zone: 'tabs', i: 0 } }; $('#settings').classList.remove('hidden'); }
+  if (!SET) { SET = { page: 'profiles', g: 6, zone: 'groups', r: 0, off: 0, pi: PROFILE, cust: { tab: 0, zone: 'tabs', i: 0 } }; $('#settings').classList.remove('hidden'); }
   else SET.page = 'profiles';
   SET.profileFromSettings = fromSettings;
   profilePicker(); animateSettings();
@@ -346,7 +373,7 @@ function openProfiles(fromSettings) {
 function openAddons() { SET.page = 'addons'; SET.ai = 0; renderSettings(); animateSettings(); }
 
 /* ===== Drawing ===== */
-const rowsFor = () => SET.g === 4 ? null : groupRows(SET.g);
+const rowsFor = () => SET.g === 5 ? null : groupRows(SET.g);
 function valueHtml(row, focused) {
   if (row.kind === 'choice') {
     const v = settingValue(row.key), i = Math.max(0, row.values.findIndex(x => x[0] === v)), words = row.values[i][1];
@@ -360,7 +387,7 @@ function valueHtml(row, focused) {
 }
 function rowHtml(row, i, focused, go) {
   if (row.kind === 'brand') return `<div class="sbrand"><img src="wordmark.png" alt="ChadFlix"></div>`;
-  return `<div class="srow${focused ? ' focus' : ''}" data-go="${go}:${i}"><span class="sl">${esc(row.label)}</span>${row.perProfile ? '<span class="tp">THIS PROFILE</span>' : ''}<span class="sp"></span>${valueHtml(row, focused)}</div>`;
+  return `<div class="srow${focused ? ' focus' : ''}${SET?.g === 0 && SET.picked === i ? ' picked' : ''}" data-go="${go}:${i}"><span class="sl">${esc(row.label)}</span>${row.perProfile ? '<span class="tp">THIS PROFILE</span>' : ''}<span class="sp"></span>${valueHtml(row, focused)}</div>`;
 }
 const ROW_H = 84;
 const settingsRowsMax = () => Math.round(1080 / uiFactor()) - 420;
@@ -375,7 +402,7 @@ function renderSettings() {
   let hint = GROUPS[S.g][2], body = '', liveRows = 0;
   if (rows) {
     const live = rows.filter(r => r.kind !== 'brand');
-    if (inRows && live[S.r]) hint = live[S.r].hint;
+    if (inRows && live[S.r]) hint = S.g === 0 && S.r > 0 ? (SV.quickReorder ? QUICK_REORDER.hint : `${live[S.r].hint}  Press Right to remove.`) : live[S.r].hint;
     let n = -1;
     body = rows.map(r => r.kind === 'brand' ? rowHtml(r) : (n++, rowHtml(r, n, inRows && n === S.r, 'sr'))).join('');
     const brand = rows[0].kind === 'brand' ? 102 : 0;
@@ -387,7 +414,7 @@ function renderSettings() {
     S.off = inRows && S.cust.zone === 'rows' ? scrollRow(S.off, 88 + S.cust.i * ROW_H, ROW_H, max, 112 + liveRows * ROW_H) : 0;
   }
   el.innerHTML = `<div class="shead"><div class="sav">${esc(initialOf(profileName()))}</div><div class="stitle">Settings</div><div class="sprof">Profile ${esc(profileName())}</div><div class="sclock">${clockNow()}</div></div>
-    <div class="a sgroups">${GROUPS.map(([name, icon], i) => `${i === 6 ? '<i class="sdiv"></i>' : ''}<div class="sg${i === S.g ? ' sel' : ''}${S.zone === 'groups' && i === S.g ? ' focus' : ''}${i >= 6 ? ' quiet' : ''}" data-go="sg:${i}"><span class="sdot">•</span>${ico(icon, 28)}<span>${esc(name)}</span>${i === 7 ? updateDot() : ''}</div>`).join('')}</div>
+    <div class="a sgroups">${GROUPS.map(([name, icon], i) => i === 0 && !quickIds().length ? '' : `${i === 7 ? '<i class="sdiv"></i>' : ''}<div class="sg${i === S.g ? ' sel' : ''}${S.zone === 'groups' && i === S.g ? ' focus' : ''}${i >= 7 ? ' quiet' : ''}" data-go="sg:${i}"><span class="sdot">•</span>${ico(icon, 28)}<span>${esc(name)}</span>${i === 8 ? updateDot() : ''}</div>`).join('')}</div>
     <div class="a sdetail"><div class="sdt">${esc(GROUPS[S.g][0])}</div><div class="srows" style="max-height:${max}px"><div class="sin" style="transform:translateY(${-S.off}px)">${body}</div></div>${scrollPill}<div class="shint">${esc(hint)}</div></div>`;
   if (liveRows) {
     const viewport = el.querySelector('.srows');
@@ -442,20 +469,33 @@ const rightOpens = row => row.kind !== 'action' || row.right; // choice, languag
 function settingsKey(k, o = {}) {
   const S = SET;
   if (S.pfEdit) return profileEditKey(k);
-  if (o.rep && (k === 'OK' || k === 'Right') && S.page === 'main' && !(S.g === 4 && S.zone === 'rows' && ['on', 'off'].includes(S.cust.zone))) return;
+  if (o.rep && (k === 'OK' || k === 'Right') && S.page === 'main' && !(S.g === 5 && S.zone === 'rows' && ['on', 'off'].includes(S.cust.zone)) && !(k === 'OK' && S.okDown)) return;
+  if (k !== 'OK' && k !== 'OKup') S.okDown = null;
   if (S.page === 'profiles') return profilesKey(k, o);
   if (S.page === 'addons') return addonsKey(k);
-  if (k === 'OKup') return custOkUp();
+  if (k === 'OKup') { const row = S.okDown; S.okDown = null; return row ? activate(row) : custOkUp(); }
   if (S.zone === 'groups') {
-    if (k === 'Up') { S.g = Math.max(0, S.g - 1); S.r = 0; } // focus on a group opens it
+    if (k === 'Up') { S.g = Math.max(quickIds().length ? 0 : 1, S.g - 1); S.r = 0; } // focus on a group opens it
     else if (k === 'Down') { S.g = Math.min(GROUPS.length - 1, S.g + 1); S.r = 0; }
-    else if (k === 'Right' || k === 'OK') { S.zone = 'rows'; S.r = 0; if (S.g === 4) Object.assign(S.cust, { zone: 'tabs', i: S.cust.tab }); }
+    else if (k === 'Right' || k === 'OK') { S.zone = 'rows'; S.r = 0; if (S.g === 5) Object.assign(S.cust, { zone: 'tabs', i: S.cust.tab }); }
     else if (k === 'Back') return closeSettings();
     else return;
+    if (S.g !== 0) endQuickReorder();
     return renderSettings();
   }
-  if (S.g === 4) return customizeKey(k, o);
-  const rows = rowsFor().filter(r => r.kind !== 'brand'), row = rows[S.r];
+  if (S.g === 5) return customizeKey(k, o);
+  const rows = rowsFor().filter(r => r.kind !== 'brand'), row = rows[S.r], quick = S.g === 0 && S.r > 0;
+  // Hold OK on a setting: Add to (or Remove from) Quick Settings. The keyboard's OK clicks on release.
+  if (k === 'OK' && o.kb && !o.rep && (quick || quickRow(quickId(row))) && !(quick && SV.quickReorder)) { S.okDown = row; return; }
+  if (k === 'OK' && o.rep) { if (S.okDown) { S.okDown = null; quickMenu(row); } return; }
+  if (quick && k === 'Right') return removeQuick(quickId(row));
+  if (quick && SV.quickReorder && k === 'OK') { S.picked = S.picked === S.r ? null : S.r; return renderSettings(); } // pick it up / drop it
+  if (quick && S.picked === S.r && (k === 'Up' || k === 'Down')) { // carry it
+    const ids = quickIds(), i = S.r - 1, j = i + (k === 'Up' ? -1 : 1);
+    if (j >= 0 && j < ids.length) { [ids[i], ids[j]] = [ids[j], ids[i]]; profileSettings().quick = ids; saveProfiles(); S.picked = S.r = j + 1; }
+    return renderSettings();
+  }
+  if (k === 'Up' || k === 'Down' || k === 'Left' || k === 'Back') S.picked = null;
   if (k === 'Up') { if (S.r > 0) S.r--; else S.zone = 'groups'; }
   else if (k === 'Down') { if (S.r < rows.length - 1) S.r++; } // the rows end where they end
   else if (k === 'Left' || k === 'Back') S.zone = 'groups';
@@ -476,6 +516,8 @@ function customizeKey(k, o) {
   }
   if (C.zone === 'rows') { // General
     const rows = generalRows(), row = rows[C.i];
+    if (k === 'OK' && o.kb && !o.rep) { SET.okDown = row; return; }
+    if (k === 'OK' && o.rep) { if (SET.okDown) { SET.okDown = null; quickMenu(row); } return; }
     if (k === 'Up') { if (C.i > 0) C.i--; else { C.zone = 'tabs'; C.i = 0; } }
     else if (k === 'Down') { if (C.i < rows.length - 1) C.i++; }
     else if (k === 'Left' || k === 'Back') SET.zone = 'groups';
