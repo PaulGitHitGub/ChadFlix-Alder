@@ -28,11 +28,9 @@ internal data class Watchlist(val name: String, val items: List<WatchTitle>) {
     }
 
     /** Start at the current card count. Include a deep returning poster in the first page. */
-    fun page(start: Int, focusIndex: Int, cached: (WatchTitle) -> Meta? = { null }): ExploreCatalogue.Page {
+    fun page(start: Int, focusIndex: Int): ExploreCatalogue.Page {
         val end = minOf(items.size, maxOf(start + 100, focusIndex + 1))
-        val posters = items.subList(start, end).map { title ->
-            Meta((if (title.year == null) title.withMeta(cached(title)) else title).json())
-        }
+        val posters = items.subList(start, end).map { Meta(it.json()) }
         return ExploreCatalogue.Page(emptyList(), items.size, end == items.size, posters, end)
     }
 }

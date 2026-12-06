@@ -685,14 +685,13 @@ abstract class ExploreScreen : Screen() {
         val gap = dp(if (wall) WIDE_GAP else GRID_GAP)
         val rowGap = dp(if (wall) WIDE_GAP else GRID_ROW_GAP)
         val width = ((gridWidth - (cols - 1) * gap) / cols).coerceAtLeast(dp(48))
-        val addons by lazy { Stremio.savedAddons(authKey.orEmpty()).orEmpty() }
         gridStep = width * 3 / 2 + rowGap
         fun more() {
             if (loading || done || generation != g) return
             loading = true
             val list = shownWatchlist
             val offset = if (next == 1) 0 else catalogueCards.size
-            background({ list?.page(offset, focusIndex) { addons.savedMeta(it.type, it.id) } ?: page(q, next) }) { result ->
+            background({ list?.page(offset, focusIndex) ?: page(q, next) }) { result ->
                 if (generation != g) return@background
                 loading = false
                 if (list !== shownWatchlist) return@background more()
@@ -1076,7 +1075,7 @@ abstract class ExploreScreen : Screen() {
         preview?.stop()
         val meta = now?.tag as? Meta ?: return
         lastPoster = now
-        if (meta === heroMeta) watchPreview(2_000L) else if (watchlistName == null) clearPicture()
+        if (meta === heroMeta) watchPreview(2_000L) else clearPicture()
     }
 
     /** Sort's name whole if the pill fits the block; else without the word "Sort"; else cut, ending in "…". */
@@ -1226,19 +1225,20 @@ abstract class ExploreScreen : Screen() {
         bindInfoFacts(meta, null, meta.runtime)
         // Search: only the first genre, so IMDb, Rotten Tomatoes and Letterboxd fit beside it.
         infoGenres.text = meta.genres.take(genresShown).joinToString(DOT)
+        val score = if (letterboxdList) meta.listScore ?: watchlistName?.let { knownLetterboxd(meta.id) } else null
         if (letterboxdList) {
-            val score = meta.listScore ?: watchlistName?.let { knownLetterboxd(meta.id) }
             listScore(shownRatings("letterboxd", meta.rating.takeIf { watchlistName != null }, score).firstOrNull())
-            if (watchlistName != null && score == null && meta.id.startsWith("tt")) infoRatings(meta, meta.id)
         } else if (infoScores.getChildAt(0) !== placeholders[0]) { // Search: the grey bars until its scores come, made once
             infoScores.removeAllViews()
             placeholders.forEach(infoScores::addView)
         }
         infoOverview.text = if (meta.activity != null) "" else meta.description.orEmpty()
-        // Personal lists can have only an ID and poster. Start their missing details on focus; big art still waits.
-        if (watchlistName != null && (meta.id.startsWith("tt") || meta.id.startsWith("tmdb:"))) infoDetails(meta)
-        pending = Runnable { if (shown === meta) { listArt(meta); if (watchlistName == null) infoDetails(meta) } }
-            .also { main.postDelayed(it, HomeStyle.WASH_WAIT) }
+        pending = Runnable {
+            if (shown !== meta) return@Runnable
+            listArt(meta)
+            if (watchlistName == null || meta.id.startsWith("tt") || meta.id.startsWith("tmdb:")) infoDetails(meta)
+            if (watchlistName != null && score == null && meta.id.startsWith("tt")) infoRatings(meta, meta.id)
+        }.also { main.postDelayed(it, HomeStyle.WASH_WAIT) }
     }
 
     private fun listScore(rating: Pair<String, String>?) {
