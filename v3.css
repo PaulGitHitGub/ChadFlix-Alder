@@ -169,7 +169,7 @@
 .iscore { margin-top: 18px; display: flex; align-items: center; gap: 12px; font-size: 25px; color: #E6E1D9; }
 .ibadges { margin-top: 18px; display: flex; gap: 16px; }
 .ibadges span { height: 40px; line-height: 36px; padding: 0 14px; border-radius: 8px; box-shadow: inset 0 0 0 2px rgba(255,240,220,.4); font-size: 21px; font-weight: 700; letter-spacing: .04em; color: var(--text); }
-.ibadges svg { vertical-align: middle; margin-right: 8px; } .ibadges .acc { color: var(--tungsten); }
+.ibadges .dl { display: flex; align-items: center; gap: 8px; white-space: nowrap; } .ibadges svg { flex: none; } .ibadges .acc { color: var(--tungsten); }
 /* Skip Intro / Next Episode (DrainButton): the cream fill is the timer; the words black over it, cream over the dark */
 .pskip { position: absolute; right: 96px; bottom: 176px; display: none; }
 .pskip.on { display: block; }
