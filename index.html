@@ -852,7 +852,17 @@ const FNAV = { movies: { D: 'genre', R: 'shows' }, shows: { D: 'year', L: 'movie
   year: { U: 'shows', D: 'lang', L: 'genre' }, studio: { U: 'genre', D: 'people', R: 'lang' }, lang: { U: 'year', D: 'people', L: 'studio' }, clear: { U: 'people' } };
 function openPage(page) {
   const P = X.panel, C = pageDef(page), first = C.list.findIndex(v => v !== 'All' && C.isSet(v));
-  P.page = page; P.z = 'choices'; P.i = first < 0 ? 0 : first;
+  P.page = page; P.z = 'choices'; P.i = first < 0 ? 0 : first; lastFacet = page;
+}
+/* Back from the posters with a filter on: Filters again, on the filter last opened (else the first one set); with none on, it leaves */
+let lastFacet = null;
+const FACETS = ['genre', 'year', 'studio', 'lang'];
+const facetSet = f => f === 'genre' ? X.q.genres.length > 0 : !!X.q[f];
+function reopenLastFilter() {
+  const f = FACETS.includes(lastFacet) && facetSet(lastFacet) ? lastFacet : FACETS.find(facetSet);
+  if (!f) return false;
+  X.panel = { kind: 'filters', page: null, f }; X.focus = 'filters';
+  return true;
 }
 function filtersKey(k) {
   const P = X.panel, q = X.q;
@@ -908,7 +918,7 @@ function exploreKey(k, o = {}) {
     else if (k === 'Up') { if (X.idx < 9) X.focus = search ? 'filters' : 'sort'; else X.idx -= 9; }
     else if (k === 'Down') { if (X.idx + 9 < n) X.idx += 9; else if (Math.floor(X.idx / 9) < Math.floor((n - 1) / 9)) X.idx = n - 1; }
     else if (k === 'OK') { if (n) return openDetails(X.items[X.idx]); return; }
-    else if (k === 'Back') { if (X.idx >= 9) X.idx = X.idx % 9; else return closeExplore(); }
+    else if (k === 'Back') { if (!reopenLastFilter()) return closeExplore(); }
     else return;
   } else {
     if (k === 'Up' && X.focus === 'sort' && search) X.focus = 'filters';
