@@ -236,4 +236,15 @@ internal object ExploreCatalogue {
         val cert = if (media == "movie") "release_dates" else "content_ratings"
         return Tmdb.exploreRequest("$media/$id", mapOf("append_to_response" to "external_ids,credits,$cert"))
     }
+
+    /** A sparse Letterboxd entry can lack a plot even after the localized details request. The IMDb lookup
+     * already kept its unlocalized synopsis. If it has none, use the same metadata providers as the title page. */
+    fun listPlot(meta: Meta, key: String): String? {
+        if (meta.id.startsWith("tt")) {
+            val find = Http.savedAnswer(Tmdb.findUrl(meta.id))?.let { runCatching { JSONObject(it) }.getOrNull() }
+            find?.matchedTitle(meta.type)?.text("overview")?.let { return it }
+        }
+        val addons = Stremio.savedAddons(key).orEmpty()
+        return addons.savedMeta(meta.type, meta.id)?.description ?: addons.meta(meta.type, meta.id)?.description
+    }
 }

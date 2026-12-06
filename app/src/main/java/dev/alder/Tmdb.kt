@@ -437,11 +437,15 @@ internal fun discoverMeta(t: JSONObject, imdb: String, movie: Boolean, genreName
         .put("genres", org.json.JSONArray(t.optJSONArray("genre_ids")?.let { ids -> (0 until ids.length()).mapNotNull { genreNames[ids.optInt(it)] } }.orEmpty())))
 }
 
-/** The title's original language from a TMDb /find answer ("ko"), or null when it has none; a film or a show as [type] says, else the other. */
+internal fun JSONObject.matchedTitle(type: String): JSONObject? {
+    val movies = optJSONArray("movie_results")?.optJSONObject(0)
+    val shows = optJSONArray("tv_results")?.optJSONObject(0)
+    return if (type == "series") shows ?: movies else movies ?: shows
+}
+
+/** The title's original language from a TMDb /find answer ("ko"), or null when it has none. */
 internal fun parseOriginalLanguage(find: JSONObject, type: String): String? {
-    val movies = find.optJSONArray("movie_results")?.optJSONObject(0)
-    val shows = find.optJSONArray("tv_results")?.optJSONObject(0)
-    val target = (if (type == "series") shows ?: movies else movies ?: shows) ?: return null
+    val target = find.matchedTitle(type) ?: return null
     return when (val code = target.optString("original_language").trim().lowercase()) {
         "", "xx", "null" -> null // xx: no spoken language
         "cn" -> "zh" // TMDb's code for Cantonese
