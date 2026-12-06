@@ -34,6 +34,13 @@ object Http {
         if (strict && code >= 400) throw HttpError(code) else body
     }
 
+    /** Android's HTTP stack follows cached redirects and handles encoded bodies. A cache miss returns 504 locally. */
+    internal fun cachedImage(url: String): ByteArray? {
+        if (android.net.http.HttpResponseCache.getInstalled() == null) return null
+        val (code, bytes) = request(url, null, cache = true, headers = mapOf("Cache-Control" to "only-if-cached, max-stale=2147483647"), maxBytes = 8 * 1024 * 1024)
+        return bytes.takeIf { code == 200 }
+    }
+
     private fun text(url: String, json: String?, keep: Boolean, timeoutMs: Int = 20_000, strict: Boolean = false, headers: Map<String, String> = emptyMap()): String {
         val (code, body) = request(url, json, cache = false, timeoutMs, headers)
         val text = String(body, Charsets.UTF_8)
@@ -87,7 +94,7 @@ object Http {
     // host. Disconnecting threw it away, so every picture paid a fresh TCP and TLS handshake first.
     // [cache]: pictures only. The response cache kept an addon's 404 and, revalidated with a 304, served it forever
     // (AIOMetadata's movie search); answers have their own copy in [saved].
-    private fun request(url: String, json: String?, cache: Boolean, timeoutMs: Int = 20_000, headers: Map<String, String> = emptyMap()): Pair<Int, ByteArray> {
+    private fun request(url: String, json: String?, cache: Boolean, timeoutMs: Int = 20_000, headers: Map<String, String> = emptyMap(), maxBytes: Int = MAX_ANSWER): Pair<Int, ByteArray> {
         val c = URL(url).openConnection() as HttpURLConnection
         c.useCaches = cache
         // Not Android's "Dalvik/2.1.0": some add-ons behind Cloudflare answer that with a challenge page.
@@ -104,7 +111,7 @@ object Http {
         // Stremio's API puts its JSON error in the body of a failed response too, so read it either way.
         val code = c.responseCode
         val stream = (if (code < 400) c.inputStream else c.errorStream) ?: throw HttpError(code)
-        return code to stream.use { it.readLimited(MAX_ANSWER) }
+        return code to stream.use { it.readLimited(maxBytes) }
     }
 
     private const val MAX_ANSWER = 64 * 1024 * 1024 // more than any catalog; a bigger answer is a fault, not data

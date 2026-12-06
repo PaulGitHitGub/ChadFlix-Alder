@@ -46,6 +46,8 @@ are Alder's own: see [Alder](https://github.com/aradhyas8/Alder).
 
 **Settings › Advanced › Confirm Before Exit** is on by default for each TV. Turn it off to leave a movie or episode
 with one press of Back when the player controls are hidden. Trailers and live TV always skip the prompt.
+During HDR10 or Dolby Vision playback, the prompt opens over dimmed video. A cached episode still or title backdrop
+fades in blurred if it is ready during the opening fade. Otherwise the dimmed video stays visible.
 
 Letterboxd in ChadFlix comes from [Stremboxd](https://stremboxd.com), a Letterboxd add-on for Stremio by esp4ce
 ([code on GitHub](https://github.com/esp4ce/stremio-letterboxd-addon)). Set it up at

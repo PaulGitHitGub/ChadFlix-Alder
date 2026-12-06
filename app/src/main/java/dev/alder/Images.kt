@@ -152,6 +152,25 @@ object Images {
     /** ChadFlix: the picture at this size if it's in memory now, else null (nothing is fetched). */
     fun cachedBitmap(url: String, widthPx: Int, look: Look? = null, wide: Boolean = false): Bitmap? = cache(widthPx, wide).get(key(url, widthPx, look))
 
+    /** Exit reads only the encoded copies Details and the player already use. No connection or shared bitmap. */
+    internal fun cachedExitArt(url: String, screenWidth: Int, active: () -> Boolean): Bitmap? {
+        val width = (screenWidth / 8).coerceAtLeast(1)
+        for (address in listOf(sized(url, width), sized(url, screenWidth)).distinct()) {
+            if (!active()) return null
+            val bytes = runCatching { Http.cachedImage(address) }.getOrNull() ?: continue
+            if (!active()) return null
+            val src = decode(bytes, width, Bitmap.Config.ARGB_8888) ?: continue
+            var blurred: Bitmap? = null
+            try {
+                if (active()) blurred = frost(src, width, active)
+                return blurred
+            } finally {
+                if (src !== blurred && !src.isRecycled) src.recycle()
+            }
+        }
+        return null
+    }
+
     /** ChadFlix: lets go of a picture fetched ahead that's no longer wanted (views showing it keep it). */
     fun forget(url: String, widthPx: Int, look: Look? = null, wide: Boolean = false) { cache(widthPx, wide).remove(key(url, widthPx, look)) }
 
@@ -160,7 +179,9 @@ object Images {
      * version (RenderEffect needs 12), costs one pass per picture instead of a GPU blur every frame, and the tiny
      * result scales up smooth. Call off the main thread.
      */
-    fun frost(src: Bitmap, w: Int = 120): Bitmap {
+    fun frost(src: Bitmap, w: Int = 120): Bitmap = checkNotNull(frost(src, w, null))
+
+    private fun frost(src: Bitmap, w: Int, active: (() -> Boolean)?): Bitmap? {
         val h = maxOf(1, w * src.height / src.width)
         // Hardware bitmaps can't be read back; shrink in two steps, or the result gets grainy.
         val soft = if (src.onGpu()) src.copy(Bitmap.Config.ARGB_8888, false) else src
@@ -173,6 +194,10 @@ object Images {
         val r = 2
         repeat(2) {
             for (horizontal in listOf(true, false)) {
+                if (active?.invoke() == false) {
+                    if (small !== src) small.recycle()
+                    return null
+                }
                 val n = if (horizontal) w else h
                 val lines = if (horizontal) h else w
                 val step = if (horizontal) 1 else w
