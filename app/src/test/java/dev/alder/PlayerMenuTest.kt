@@ -438,7 +438,8 @@ class PlayerMenuTest {
         assertEquals(0xE6000000.toInt(), MENU_DIM_HDR) // 90%
         assertTrue((menuDimColor(true) ushr 24) > (menuDimColor(false) ushr 24))
         assertEquals(0xF2000000.toInt(), menuDimColor(hdr = true, reduced = true))
-        assertEquals(0xF2000000.toInt(), menuDimColor(hdr = false, reduced = true)) // Dolby Vision identified only by MIME
+        val dolbyVision = isHdrVideo(null, nameSaysHdr = false, mime = MimeTypes.VIDEO_DOLBY_VISION)
+        assertEquals(MENU_DIM_HDR, menuDimColor(dolbyVision, reduced = false))
     }
 
     @Test fun highlightReductionRequiresTheSwitchAndHdrContentAndDisplay() {

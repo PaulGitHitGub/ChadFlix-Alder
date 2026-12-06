@@ -316,6 +316,21 @@ internal class OffsettableTextRenderer(
     }
 }
 
+internal class HighlightLayout(context: Context) : FrameLayout(context) {
+    var highlightTint = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        // PorterDuff MULTIPLY is MODULATE on all supported APIs. Opaque grey preserves the SurfaceView hole's alpha.
+        if (highlightTint != 0) canvas.drawColor(highlightTint, PorterDuff.Mode.MULTIPLY)
+    }
+}
+
 // ExoPlayer with our own controls (buildControls) and audio/subtitle panel (openOptions). Resumes where Stremio says you stopped and
 // writes progress back to the account, so Continue Watching matches on every device.
 // It gets a short list of sources: one that fails, or hasn't shown a picture after START_WAIT, gives way to the next
@@ -346,12 +361,7 @@ class PlayerActivity : Screen() {
     private var retries = 0 // network retries on this source
     private var asHls = false // tried as HLS: live and IPTV links often hide the playlist behind a plain URL
     private var started = false // a picture has shown
-        set(value) {
-            if (field == value) return
-            field = value
-            refreshHighlightReduction()
-        }
-    private var highlightTint = 0
+    private var pictureIsHdr = false // keep the last picture's dim until the replacement renders its first frame
     private val highlightLevelReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val percent = intent.getIntExtra("percent", 0)
@@ -384,7 +394,7 @@ class PlayerActivity : Screen() {
     private lateinit var loading: FrameLayout
     private lateinit var loadingType: LoadingType
     private lateinit var stallPanel: FrameLayout
-    private lateinit var screen: FrameLayout
+    private lateinit var screen: HighlightLayout
     private lateinit var pausedShade: View
     // Subtitles from addons (OpenSubtitles): offered in Playback options after the file's own. Picking one reloads the
     // source from the same second with that file attached, then selects it once its track shows up.
@@ -491,7 +501,7 @@ class PlayerActivity : Screen() {
         player.addAnalyticsListener(object : AnalyticsListener {
             override fun onVideoInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format,
                                                    decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
-                if (started) refreshHighlightReduction(format)
+                if (started) refreshHighlightReduction(videoIsHdr(format))
             }
             override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
                 passthroughOut = !Util.isEncodingLinearPcm(audioTrackConfig.encoding)
@@ -534,13 +544,7 @@ class PlayerActivity : Screen() {
         val (bArt, bShade) = buildBackdrop()
         backdropArt = bArt
         backdropShade = bShade
-        screen = object : FrameLayout(this) {
-            override fun dispatchDraw(canvas: Canvas) {
-                super.dispatchDraw(canvas)
-                // PorterDuff MULTIPLY is MODULATE on all supported APIs. Opaque grey preserves the SurfaceView hole's alpha.
-                if (highlightTint != 0) canvas.drawColor(highlightTint, PorterDuff.Mode.MULTIPLY)
-            }
-        }.apply {
+        screen = HighlightLayout(this).apply {
             addView(view, FrameLayout.LayoutParams(-1, -1))
             addView(backdropArt, FrameLayout.LayoutParams(-1, -1))
             addView(backdropShade, FrameLayout.LayoutParams(-1, -1))
@@ -620,6 +624,7 @@ class PlayerActivity : Screen() {
                 lastSourceFailure = null
                 if (started) return
                 started = true
+                refreshHighlightReduction(videoIsHdr())
                 applyLateResume()
                 watched = true
                 retries = 0
@@ -699,7 +704,6 @@ class PlayerActivity : Screen() {
             }
 
             override fun onTracksChanged(tracks: Tracks) {
-                refreshHighlightReduction()
                 tracksAt = System.currentTimeMillis()
                 trackStatus.text = trackStatus(tracks)
                 refreshBadges(tracks)
@@ -2437,6 +2441,7 @@ class PlayerActivity : Screen() {
         startActivityForResult(Intent(this, StreamsActivity::class.java).putExtras(intent).apply {
             removeExtra("picked"); removeExtra("maxHeight")
             putExtra("pick", true); putExtra("fromPlayer", true)
+            putExtra("highlightTint", screen.highlightTint)
             if (!player.isCurrentMediaItemLive) putExtra("resumeAt", position())
         }, SOURCES_REQUEST)
     }
@@ -2607,21 +2612,19 @@ class PlayerActivity : Screen() {
     private fun videoIsHdr(format: Format? = player.videoFormat) =
         isHdrVideo(format?.colorInfo?.colorTransfer, currentSource?.stream?.playbackHdrHint == true, format?.sampleMimeType)
 
-    private fun refreshHighlightReduction(format: Format? = player.videoFormat) {
-        val reduce = started && reduceHighlights(Settings.highlightReduction(this), Device.of(this).hdr,
-            videoIsHdr(format))
+    private fun refreshHighlightReduction(hdr: Boolean = pictureIsHdr) {
+        val reduce = reduceHighlights(Settings.highlightReduction(this), Device.of(this).hdr, hdr)
         val tint = if (reduce) {
             val grey = (255 * Settings.highlightLevel(this) + 50) / 100
             Color.rgb(grey, grey, grey)
         } else 0
-        if (tint == highlightTint) return
-        highlightTint = tint
+        if (hdr == pictureIsHdr && tint == screen.highlightTint) return
+        pictureIsHdr = hdr
+        screen.highlightTint = tint
         menuDim?.setBackgroundColor(currentMenuDim())
-        screen.invalidate()
     }
 
-    private fun currentMenuDim() = menuDimColor(
-        isHdrVideo(player.videoFormat?.colorInfo?.colorTransfer, currentSource?.stream?.isHdr == true), highlightTint != 0)
+    private fun currentMenuDim() = menuDimColor(pictureIsHdr, screen.highlightTint != 0)
 
     private fun makeRow(col: MenuColumn, key: String, item: MenuItem?, shownDetail: String = ""): MenuRow {
         val check = ImageView(this).apply { setImageResource(R.drawable.ic_check); visibility = View.INVISIBLE }

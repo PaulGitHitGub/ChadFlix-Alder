@@ -109,7 +109,8 @@ class StreamsActivity : Screen() {
             look = if (blurStill && still != null) Images.blurred else null) {
             art.enter().alpha(.30f).start()
         }
-        setContentView(FrameLayout(this).apply {
+        setContentView(HighlightLayout(this).apply {
+            highlightTint = intent.getIntExtra("highlightTint", 0)
             setBackgroundColor(BASE)
             addView(art, FrameLayout.LayoutParams(-1, -1))
             addView(View(context).apply {

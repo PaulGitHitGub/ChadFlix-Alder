@@ -225,7 +225,7 @@ internal fun appearanceColumnDp(widestRowDp: Int): Int =
 internal const val MENU_DIM_SDR = 0x99000000.toInt() // black at 0.6
 internal const val MENU_DIM_HDR = 0xE6000000.toInt() // black at 0.9
 internal fun menuDimColor(hdr: Boolean, reduced: Boolean = false): Int = when {
-    reduced -> 0xF2000000.toInt() // 95% black keeps the darker menu readable over bright video.
+    reduced -> (MENU_DIM_HDR and 0x00FFFFFF) or (242 shl 24) // 95% keeps the darker menu readable over bright video.
     hdr -> MENU_DIM_HDR
     else -> MENU_DIM_SDR
 }
