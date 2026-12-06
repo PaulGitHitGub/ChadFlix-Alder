@@ -157,6 +157,6 @@ internal fun newerVersion(a: String, b: String): Boolean {
         val d = x.getOrElse(i) { 0 } - y.getOrElse(i) { 0 }
         if (d != 0) return d > 0
     }
-    fun build(v: String) = v.substringAfter("-chadflix.", "").toIntOrNull() ?: 0
+    fun build(v: String) = v.substringAfter("-chadflix.", "").takeWhile { it.isDigit() }.toIntOrNull() ?: 0
     return build(a) > build(b)
 }

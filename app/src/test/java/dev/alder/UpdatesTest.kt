@@ -32,4 +32,10 @@ class UpdatesTest {
         assertFalse(newerVersion("1.3.1", "1.3.1-chadflix.1"))
         assertFalse(newerVersion("1.3.1-chadflix.x", "1.3.1-chadflix.1"))
     }
+
+    @Test fun readsATestBuildAsItsBuildNumber() {
+        assertFalse(newerVersion("1.4-chadflix.14", "1.4-chadflix.15-rc3")) // an RC isn't offered the release before it
+        assertFalse(newerVersion("1.4-chadflix.15", "1.4-chadflix.15-rc3")) // nor its own release; that installs over it
+        assertTrue(newerVersion("1.4-chadflix.16", "1.4-chadflix.15-rc3"))
+    }
 }
