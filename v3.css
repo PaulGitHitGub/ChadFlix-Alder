@@ -326,7 +326,8 @@
 .shint { margin-top: 16px; padding: 0 24px; font-size: 25px; line-height: 36px; color: var(--text2); text-shadow: 0 2px 6px #000; }
 /* Customize Home */
 #tv:has(.ctabs) .sdt { margin-top: 8px; }
-.ctabs { display: flex; gap: 16px; margin: 0 0 16px 24px; }
+.ctabs { display: flex; gap: 16px; margin: -2px 0 18px 24px; }
+.ctabs + .srow { margin-top: -2px; }
 .ctab { height: 60px; padding: 0 36px; border-radius: 30px; display: flex; align-items: center; font-size: 29px; font-weight: 600; color: rgba(255,255,255,.69); cursor: pointer; }
 .ctab.open { background: rgba(255,255,255,.25); color: #fff; }
 .ctab.focus { background: #fff; color: #000; }
