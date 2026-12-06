@@ -235,7 +235,7 @@ img.broken { visibility: hidden; }
 .dmeta { margin-top: 16px; height: 36px; display: flex; align-items: center; font-size: 25px; color: #E6E1D9; white-space: pre; }
 .cert { font-size: 19px; font-weight: 700; color: var(--text2); padding: 3px 10px; border: 2px solid rgba(243,238,230,.3); border-radius: 6px; margin-right: 12px; }
 .dscore { margin-top: 10px; height: 34px; display: flex; align-items: center; gap: 12px; font-size: 25px; color: #E6E1D9; }
-.dplot { margin-top: 12px; width: 760px; font-size: 29px; line-height: 41px; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.dplot { margin-top: 12px; width: 760px; font-size: 29px; line-height: 41px; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
 .dcast { margin: 18px 0 0 -6px; display: flex; gap: 4px; }
 .dperson { width: 114px; display: flex; flex-direction: column; align-items: center; }
 .dperson .ph { position: relative; width: 92px; height: 92px; border-radius: 50%; padding: 6px; transition: transform .15s var(--ease); }
@@ -968,13 +968,22 @@ function openDetails(f) {
   const box = el.querySelector('.dtitle'), logo = box.querySelector('img'), col = el.querySelector('.dcol');
   if (logo && !logo.complete) {
     col.classList.add('wait');
-    const show = () => col.classList.remove('wait');
+    const show = () => { col.classList.remove('wait'); fitPlot(); };
     logo.addEventListener('load', show); logo.addEventListener('error', show);
     setTimeout(() => { if (DT && DT.f === f && !logo.naturalWidth) box.classList.add('text'); show(); }, 1500);
   }
   el.classList.remove('hidden');
+  fitPlot();
   clearInterval(endsTimer); endsTimer = setInterval(() => { const d = $('#details .dends'); if (d) d.textContent = endsLine(f); }, 60000);
   updateDetails();
+}
+/* DetailsActivity.fitPlot: the plot runs to five lines, and gives up lines (to two) while the column runs past the key hints */
+function fitPlot() {
+  const plot = $('#details .dplot'), col = $('#details .dcol');
+  if (!plot || !col) return;
+  plot.style.webkitLineClamp = 5;
+  const over = col.getBoundingClientRect().bottom - 1000, lh = parseFloat(getComputedStyle(plot).lineHeight);
+  if (over > 0) plot.style.webkitLineClamp = Math.max(2, Math.round(plot.offsetHeight / lh) - Math.ceil(over / lh));
 }
 function updateDetails() {
   const el = $('#details');
