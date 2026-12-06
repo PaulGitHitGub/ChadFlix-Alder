@@ -75,8 +75,8 @@ function episodeBadge(f) {
 const cwLeft = f => timeLeft(durOf(f) - resumeOf(f)).replace(/\b[a-z]/g, c => c.toUpperCase());
 const partlyWatched = f => resumeOf(f) > 0 && resumeOf(f) < durOf(f);
 const cwTab = f => { const count = newEpisodeCount(f); return [count && `${count} New`, partlyWatched(f) ? cwLeft(f) : runtimeLabel(durOf(f) / 60000)].filter(Boolean).join(' · '); };
-const cwBar = f => `<div class="cwtab">${cwTab(f)}</div><div class="cwtime"><b>${cwTab(f)}</b><span></span></div>` +
-  `<div class="cwbar"><i style="width:${Math.max(2, resumeOf(f) / durOf(f) * 100)}%"></i></div>`;
+const progressBar = f => `<div class="cwbar"><i style="width:${Math.max(2, resumeOf(f) / durOf(f) * 100)}%"></i></div>`;
+const cwBar = f => `<div class="cwtab">${cwTab(f)}</div><div class="cwtime"><b>${cwTab(f)}</b><span></span></div>` + progressBar(f);
 function timeLeft(ms) { const m = Math.floor(ms / 60000); return m < 1 ? 'Under 1 min left' : `${runtimeLabel(m)} left`; }
 /* The card gives the time left, and the line underneath gives the episode or film facts. */
 function cwInfo(info, f) {
@@ -108,6 +108,7 @@ function cardMenu(r, f) {
       acts.push([remove, () => choose({ title: remove, message: f.t, items: ['Cancel', remove], pick: i => {
         if (i !== 1) return;
         LIKED.splice(LIKED.indexOf(f.id), 1);
+        toast(`Removed from Liked ${kind}`);
         if (!likedOf(f.show).length) { H.row = 0; H.cols['mylists:0'] = 0; }
         buildHome();
       } })]);
