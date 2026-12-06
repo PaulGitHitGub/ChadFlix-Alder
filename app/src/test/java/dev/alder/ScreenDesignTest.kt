@@ -72,7 +72,7 @@ class ScreenDesignTest {
         val brazilianFlag = Stream("Torrentio", "Movie 1080p 🇧🇷 / 🇬🇧", "https://example.invalid/pt.mkv", emptyMap(), 0L, null, null)
         assertTrue(brazilianFlag.mentions("pt-BR"))
         assertTrue(streamSpeaks(brazilianFlag, "pt-BR"))
-        assertEquals("Portuguese + English", streamSpokenTag(brazilianFlag, "pt-BR"))
+        assertEquals("Portuguese + English", streamSpokenTag(brazilianFlag, null, "pt", "pt-BR", "Multi Audio"))
     }
 
     @Test fun subtitleUsesValueEqualityForSelectionLookup() {
@@ -430,7 +430,8 @@ class ScreenDesignTest {
         val stream = Stream("Torrentio (1080p)", "extra text", "https://example.invalid/video", emptyMap(),
             405_000_000L, "First.Days.1080p.BluRay.HEVC.5.1.mkv", null)
         assertEquals(1080, stream.height)
-        assertEquals("BluRay · HEVC · 5.1", sourceSummary(stream))
+        assertEquals(R.string.streams_bluray, stream.releaseType)
+        assertEquals("5.1", stream.soundFormat)
         assertEquals("405 MB", sourceSize(stream.size))
         assertEquals(480, Stream("480p", "", "https://example.invalid/low", emptyMap(), 175_000_000L, null, null).height)
     }

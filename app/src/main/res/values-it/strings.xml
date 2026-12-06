@@ -421,18 +421,10 @@
     <string name="search_no_matches">Nessun risultato · Prova un titolo più breve</string>
 
     <!-- Sources -->
-    <string name="streams_quality">Qualità</string>
-    <string name="streams_release">Versione</string>
     <string name="streams_size">Dimensione</string>
-    <string name="streams_help">"  Riproduci questa fonte  ·  La migliore corrispondenza segue le tue impostazioni delle fonti: %1$s."</string>
     <string name="streams_load_failed">Impossibile caricare le fonti. Controlla la connessione e riprova.</string>
     <string name="streams_none_for_kind">Nessuno dei tuoi add-on ha fonti per questo tipo di titolo. Aggiungine uno in Stremio.</string>
     <string name="streams_no_addons">Nessun add-on di streaming collegato. Aggiungine uno in Stremio per trovare fonti.</string>
-    <plurals name="streams_count">
-        <item quantity="one">%1$d fonte</item>
-        <item quantity="many">%1$d fonti</item>
-        <item quantity="other">%1$d fonti</item>
-    </plurals>
     <string name="streams_none_playable">Nessuna fonte riproducibile trovata.</string>
     <string name="streams_all_languages">Tutte le lingue</string>
     <string name="streams_scan">Inquadra con il telefono per configurare %1$s</string>
@@ -440,9 +432,14 @@
     <string name="streams_scan_key">Inserisci lì una nuova chiave o accedi di nuovo, e installalo di nuovo. Poi seleziona Riprova.</string>
     <string name="streams_auto">Auto</string>
     <string name="streams_best_match">Migliore corrispondenza</string>
+    <string name="streams_full_bluray">Blu-ray completo</string>
+    <string name="streams_bluray">Blu-ray</string>
+    <string name="streams_web">Web</string>
+    <string name="streams_hdtv">HDTV</string>
+    <string name="streams_sdtv">SDTV</string>
+    <string name="streams_slow_start">Avvio lento</string>
+    <string name="streams_original">%1$s (originale)</string>
     <string name="streams_tag_multi_audio">Multiaudio</string>
-    <string name="streams_tag_dub">Doppiato</string>
-    <string name="streams_tag_hard_subs">Sottotitoli impressi</string>
     <string name="no_sources_failed">Impossibile ottenere fonti da %1$s. Riprova o controlla l’add-on in Stremio.</string>
     <string name="no_sources_torrents">%1$s ha trovato solo torrent. Una TV riproduce i torrent tramite un servizio debrid, come Real-Debrid, collegato nelle impostazioni dell’add-on.</string>
     <string name="no_sources_links">%1$s ha solo link che si aprono in un browser o su YouTube, che Alder non può riprodurre.</string>

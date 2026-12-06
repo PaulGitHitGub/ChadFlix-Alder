@@ -355,6 +355,10 @@ abstract class Screen : Activity() {
 
     internal fun rounded(color: Int, radiusDp: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp).toFloat() }
 
+    protected fun pickerSurface(): Drawable = LayerDrawable(arrayOf(
+        rounded(0xF01E1A16.toInt(), 14).apply { setStroke(dp(1), GLASS_EDGE) }, Highlight(dp(14).toFloat())
+    ))
+
     /** House Lights' single glass recipe; focus brightens the face (no rim: dots are the only indicator). */
     internal fun glass(radiusDp: Int, focused: Boolean = false): Drawable {
         val face = GradientDrawable().apply {
@@ -373,7 +377,9 @@ abstract class Screen : Activity() {
      *  their curve, rather than a flat bar that stops short of them and reads as a stray line. */
     private inner class Highlight(private val radius: Float) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GLASS_HIGHLIGHT }
-        override fun draw(canvas: Canvas) = canvas.drawPath(highlight(RectF(bounds), radius), paint)
+        private var shape = Path()
+        override fun onBoundsChange(bounds: Rect) { shape = highlight(RectF(bounds), radius) }
+        override fun draw(canvas: Canvas) = canvas.drawPath(shape, paint)
         override fun setAlpha(alpha: Int) {}
         override fun setColorFilter(colorFilter: ColorFilter?) {}
         @Deprecated("Drawable API") override fun getOpacity() = PixelFormat.TRANSLUCENT
@@ -1090,7 +1096,7 @@ abstract class Screen : Activity() {
                          // ChadFlix: [extra] sits under the title; [stay] keeps the list open on a pick (ticking several),
                          // and [shown] gets the rows to re-tick in place.
                          extra: View? = null, stay: Boolean = false, maxHeightFraction: Float = 0.64f, shown: (List<TextView>) -> Unit = {},
-                         pick: (Int) -> Unit) {
+                         compact: Boolean = false, pick: (Int) -> Unit) {
         val dialog = object : android.app.Dialog(this) {
             override fun dismiss() { // a pick, Back, or a screen closing it
                 // Only a list that held the focus hands it back: not one under another dialog or a system overlay.
@@ -1117,6 +1123,7 @@ abstract class Screen : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(6), dp(12), dp(6))
                 if (i == checked || i in checkedRows) tick(true)
+                else if (compact) setPaddingRelative(dp(12), dp(6), dp(12) + dp(14) + dp(4), dp(6))
                 rowFocus(radiusDp = 6)
                 setOnClickListener { if (!stay) dialog.dismiss(); pick(i) }
                 if (right != null || left != null) setOnKeyListener { _, code, e ->
@@ -1139,12 +1146,17 @@ abstract class Screen : Activity() {
             isVerticalScrollBarEnabled = false
             isVerticalFadingEdgeEnabled = true
             setFadingEdgeLength(dp(32))
-            background = LayerDrawable(arrayOf(rounded(BASE, 14), glassOver(this, 14, shade = FROST_READING)))
+            background = if (compact) pickerSurface() else LayerDrawable(arrayOf(rounded(BASE, 14), glassOver(this, 14, shade = FROST_READING)))
             addView(list)
         })
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
-            setLayout(dp(widthDp), -2) // a long list of names needs less width
+            // A floating window with WRAP_CONTENT can inherit the theme's minimum width.
+            val width = if (compact) {
+                list.measure(0, 0)
+                minOf(list.measuredWidth, resources.displayMetrics.widthPixels - dp(2 * PAD))
+            } else dp(widthDp)
+            setLayout(width, -2)
             setDimAmount(if (anchorStartDp == null) 0.6f else 0.16f)
             if (anchorStartDp != null) {
                 setGravity(Gravity.LEFT or if (anchorTopDp == null) Gravity.CENTER_VERTICAL else Gravity.TOP)

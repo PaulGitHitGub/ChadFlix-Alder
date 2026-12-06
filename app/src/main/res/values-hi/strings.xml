@@ -420,17 +420,10 @@
     <string name="search_no_matches">कोई नतीजा नहीं · छोटा टाइटल आज़माएँ</string>
 
     <!-- Sources -->
-    <string name="streams_quality">क्वालिटी</string>
-    <string name="streams_release">रिलीज़</string>
     <string name="streams_size">आकार</string>
-    <string name="streams_help">"  यह स्रोत चलाएँ  ·  सबसे सही मेल आपकी स्ट्रीम सेटिंग के हिसाब से है: %1$s।"</string>
     <string name="streams_load_failed">स्रोत लोड नहीं हो सके। अपना कनेक्शन जाँचें और फिर से कोशिश करें।</string>
     <string name="streams_none_for_kind">आपके किसी भी ऐड-ऑन में इस तरह के टाइटल के स्रोत नहीं हैं। Stremio में ऐसा ऐड-ऑन जोड़ें।</string>
     <string name="streams_no_addons">कोई स्ट्रीम ऐड-ऑन जुड़ा नहीं है। स्रोत ढूँढने के लिए Stremio में एक जोड़ें।</string>
-    <plurals name="streams_count">
-        <item quantity="one">%1$d स्रोत</item>
-        <item quantity="other">%1$d स्रोत</item>
-    </plurals>
     <string name="streams_none_playable">चलाने लायक कोई स्रोत नहीं मिला।</string>
     <string name="streams_all_languages">सभी भाषाएँ</string>
     <string name="streams_scan">%1$s सेट करने के लिए फ़ोन से स्कैन करें</string>
@@ -438,9 +431,14 @@
     <string name="streams_scan_key">वहाँ नई की डालें या फिर से साइन इन करें, और इसे फिर से इंस्टॉल करें। फिर फिर से कोशिश करें चुनें।</string>
     <string name="streams_auto">ऑटो</string>
     <string name="streams_best_match">सबसे सही मेल</string>
+    <string name="streams_full_bluray">पूरा Blu-ray</string>
+    <string name="streams_bluray">Blu-ray</string>
+    <string name="streams_web">वेब</string>
+    <string name="streams_hdtv">HDTV</string>
+    <string name="streams_sdtv">SDTV</string>
+    <string name="streams_slow_start">धीमी शुरुआत</string>
+    <string name="streams_original">%1$s (मूल भाषा)</string>
     <string name="streams_tag_multi_audio">मल्टी ऑडियो</string>
-    <string name="streams_tag_dub">डब</string>
-    <string name="streams_tag_hard_subs">हार्ड सब</string>
     <string name="no_sources_failed">%1$s से स्रोत नहीं मिल सके। फिर से कोशिश करें, या Stremio में ऐड-ऑन जाँचें।</string>
     <string name="no_sources_torrents">%1$s को सिर्फ़ टॉरेंट मिले। टीवी टॉरेंट को Real-Debrid जैसी debrid सेवा से चलाता है, जो ऐड-ऑन की सेटिंग में जुड़ी हो।</string>
     <string name="no_sources_links">%1$s में सिर्फ़ ऐसे लिंक हैं जो ब्राउज़र या YouTube में खुलते हैं, जिन्हें Alder नहीं चला सकता।</string>

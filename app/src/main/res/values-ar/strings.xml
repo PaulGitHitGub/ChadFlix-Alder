@@ -441,21 +441,10 @@
     <string name="search_no_matches">لا توجد نتائج مطابقة · جرّب عنوانًا أقصر</string>
 
     <!-- Sources -->
-    <string name="streams_quality">الجودة</string>
-    <string name="streams_release">الإصدار</string>
     <string name="streams_size">الحجم</string>
-    <string name="streams_help">"  تشغيل هذا المصدر  ·  أفضل تطابق حسب إعدادات المصادر: %1$s."</string>
     <string name="streams_load_failed">تعذّر تحميل المصادر. تحقّق من الاتصال وحاول مرة أخرى.</string>
     <string name="streams_none_for_kind">لا توفّر أي من إضافاتك مصادر لهذا النوع من العناوين. ثبّت إضافة تدعمه في Stremio.</string>
     <string name="streams_no_addons">لا توجد إضافات بث مرتبطة. ثبّت إضافة في Stremio للعثور على مصادر.</string>
-    <plurals name="streams_count">
-        <item quantity="zero">لا مصادر</item>
-        <item quantity="one">مصدر واحد</item>
-        <item quantity="two">مصدران</item>
-        <item quantity="few">%1$d مصادر</item>
-        <item quantity="many">%1$d مصدرًا</item>
-        <item quantity="other">%1$d مصدر</item>
-    </plurals>
     <string name="streams_none_playable">لم يُعثر على مصادر قابلة للتشغيل.</string>
     <string name="streams_all_languages">كل اللغات</string>
     <string name="streams_scan">امسح الرمز بهاتفك لإعداد %1$s</string>
@@ -463,9 +452,14 @@
     <string name="streams_scan_key">أدخل مفتاحًا جديدًا أو سجّل الدخول مجددًا هناك، ثم ثبّت الإضافة مجددًا. بعد ذلك، اختر حاول مرة أخرى.</string>
     <string name="streams_auto">تلقائي</string>
     <string name="streams_best_match">أفضل تطابق</string>
+    <string name="streams_full_bluray">Blu-ray كامل</string>
+    <string name="streams_bluray">Blu-ray</string>
+    <string name="streams_web">ويب</string>
+    <string name="streams_hdtv">HDTV</string>
+    <string name="streams_sdtv">SDTV</string>
+    <string name="streams_slow_start">بدء بطيء</string>
+    <string name="streams_original">%1$s (اللغة الأصلية)</string>
     <string name="streams_tag_multi_audio">صوت بعدة لغات</string>
-    <string name="streams_tag_dub">مدبلج</string>
-    <string name="streams_tag_hard_subs">ترجمة مدمجة في الصورة</string>
     <string name="no_sources_failed">تعذّر الحصول على مصادر من %1$s. حاول مجددًا أو تحقّق من الإضافة في Stremio.</string>
     <string name="no_sources_torrents">لم يعثر %1$s إلا على ملفات تورنت. يشغّل التلفزيون التورنت عبر خدمة debrid مثل Real-Debrid مرتبطة في إعدادات الإضافة.</string>
     <string name="no_sources_links">لا يوفّر %1$s إلا روابط تُفتح في متصفح أو على YouTube، ولا يستطيع Alder تشغيلها.</string>

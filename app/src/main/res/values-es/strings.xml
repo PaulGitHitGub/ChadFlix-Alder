@@ -421,18 +421,10 @@
     <string name="search_no_matches">Sin resultados · Prueba con un título más corto</string>
 
     <!-- Sources -->
-    <string name="streams_quality">Calidad</string>
-    <string name="streams_release">Versión</string>
     <string name="streams_size">Tamaño</string>
-    <string name="streams_help">"  Reproducir esta fuente  ·  La mejor coincidencia sigue tus ajustes de fuentes: %1$s."</string>
     <string name="streams_load_failed">No se pudieron cargar las fuentes. Revisa tu conexión y vuelve a intentarlo.</string>
     <string name="streams_none_for_kind">Ninguno de tus complementos tiene fuentes para este tipo de título. Añade uno que las tenga en Stremio.</string>
     <string name="streams_no_addons">No hay complementos de streaming conectados. Añade uno en Stremio para encontrar fuentes.</string>
-    <plurals name="streams_count">
-        <item quantity="one">%1$d fuente</item>
-        <item quantity="many">%1$d fuentes</item>
-        <item quantity="other">%1$d fuentes</item>
-    </plurals>
     <string name="streams_none_playable">No se encontraron fuentes reproducibles.</string>
     <string name="streams_all_languages">Todos los idiomas</string>
     <string name="streams_scan">Escanea con tu teléfono para configurar %1$s</string>
@@ -440,9 +432,14 @@
     <string name="streams_scan_key">Introduce una clave nueva o vuelve a iniciar sesión allí, e instálalo de nuevo. Después selecciona Reintentar.</string>
     <string name="streams_auto">Auto</string>
     <string name="streams_best_match">Mejor coincidencia</string>
+    <string name="streams_full_bluray">Blu-ray completo</string>
+    <string name="streams_bluray">Blu-ray</string>
+    <string name="streams_web">Web</string>
+    <string name="streams_hdtv">HDTV</string>
+    <string name="streams_sdtv">SDTV</string>
+    <string name="streams_slow_start">Inicio lento</string>
+    <string name="streams_original">%1$s (original)</string>
     <string name="streams_tag_multi_audio">Multiaudio</string>
-    <string name="streams_tag_dub">Doblada</string>
-    <string name="streams_tag_hard_subs">Subs incrustados</string>
     <string name="no_sources_failed">No se pudieron obtener fuentes de %1$s. Vuelve a intentarlo o revisa el complemento en Stremio.</string>
     <string name="no_sources_torrents">%1$s solo encontró torrents. Un TV reproduce torrents mediante un servicio debrid, como Real-Debrid, conectado en los ajustes del complemento.</string>
     <string name="no_sources_links">%1$s solo tiene enlaces que se abren en un navegador o en YouTube, que Alder no puede reproducir.</string>

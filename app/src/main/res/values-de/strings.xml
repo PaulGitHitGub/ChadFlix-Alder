@@ -420,17 +420,10 @@
     <string name="search_no_matches">Keine Treffer · Versuche einen kürzeren Titel</string>
 
     <!-- Sources -->
-    <string name="streams_quality">Qualität</string>
-    <string name="streams_release">Version</string>
     <string name="streams_size">Größe</string>
-    <string name="streams_help">"  Diese Quelle abspielen  ·  Die beste Übereinstimmung folgt deinen Quelleneinstellungen: %1$s."</string>
     <string name="streams_load_failed">Quellen konnten nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="streams_none_for_kind">Keines deiner Add-ons hat Quellen für diese Art Titel. Füge in Stremio eines hinzu, das welche hat.</string>
     <string name="streams_no_addons">Keine Stream-Add-ons verbunden. Füge eines in Stremio hinzu, um Quellen zu finden.</string>
-    <plurals name="streams_count">
-        <item quantity="one">%1$d Quelle</item>
-        <item quantity="other">%1$d Quellen</item>
-    </plurals>
     <string name="streams_none_playable">Keine abspielbaren Quellen gefunden.</string>
     <string name="streams_all_languages">Alle Sprachen</string>
     <string name="streams_scan">Mit dem Handy scannen, um %1$s einzurichten</string>
@@ -438,9 +431,14 @@
     <string name="streams_scan_key">Gib dort einen neuen Schlüssel ein oder melde dich neu an, und installiere es erneut. Wähle dann Erneut versuchen.</string>
     <string name="streams_auto">Auto</string>
     <string name="streams_best_match">Beste Übereinstimmung</string>
+    <string name="streams_full_bluray">Vollständige Blu-ray</string>
+    <string name="streams_bluray">Blu-ray</string>
+    <string name="streams_web">Web</string>
+    <string name="streams_hdtv">HDTV</string>
+    <string name="streams_sdtv">SDTV</string>
+    <string name="streams_slow_start">Langsamer Start</string>
+    <string name="streams_original">%1$s (Originalsprache)</string>
     <string name="streams_tag_multi_audio">Mehrsprachig</string>
-    <string name="streams_tag_dub">Synchro</string>
-    <string name="streams_tag_hard_subs">Eingebrannte UT</string>
     <string name="no_sources_failed">Von %1$s kamen keine Quellen. Versuche es erneut oder prüfe das Add-on in Stremio.</string>
     <string name="no_sources_torrents">%1$s hat nur Torrents gefunden. Ein Fernseher spielt Torrents über einen Debrid-Dienst wie Real-Debrid ab, der in den Einstellungen des Add-ons verbunden ist.</string>
     <string name="no_sources_links">%1$s hat nur Links, die sich im Browser oder auf YouTube öffnen, die Alder nicht abspielen kann.</string>

@@ -421,18 +421,10 @@
     <string name="search_no_matches">Aucun résultat · Essayez un titre plus court</string>
 
     <!-- Sources -->
-    <string name="streams_quality">Qualité</string>
-    <string name="streams_release">Version</string>
     <string name="streams_size">Taille</string>
-    <string name="streams_help">"  Lire cette source  ·  La meilleure correspondance suit vos paramètres de sources : %1$s."</string>
     <string name="streams_load_failed">Impossible de charger les sources. Vérifiez votre connexion et réessayez.</string>
     <string name="streams_none_for_kind">Aucune de vos extensions n’a de sources pour ce type de titre. Ajoutez-en une dans Stremio.</string>
     <string name="streams_no_addons">Aucune extension de streaming n’est connectée. Ajoutez-en une dans Stremio pour trouver des sources.</string>
-    <plurals name="streams_count">
-        <item quantity="one">%1$d source</item>
-        <item quantity="many">%1$d sources</item>
-        <item quantity="other">%1$d sources</item>
-    </plurals>
     <string name="streams_none_playable">Aucune source lisible trouvée.</string>
     <string name="streams_all_languages">Toutes les langues</string>
     <string name="streams_scan">Scannez avec votre téléphone pour configurer %1$s</string>
@@ -440,9 +432,14 @@
     <string name="streams_scan_key">Saisissez-y une nouvelle clé ou reconnectez-vous, puis réinstallez-la. Sélectionnez ensuite Réessayer.</string>
     <string name="streams_auto">Auto</string>
     <string name="streams_best_match">Meilleure correspondance</string>
+    <string name="streams_full_bluray">Blu-ray complet</string>
+    <string name="streams_bluray">Blu-ray</string>
+    <string name="streams_web">Web</string>
+    <string name="streams_hdtv">HDTV</string>
+    <string name="streams_sdtv">SDTV</string>
+    <string name="streams_slow_start">Démarrage lent</string>
+    <string name="streams_original">%1$s (langue originale)</string>
     <string name="streams_tag_multi_audio">Multi-audio</string>
-    <string name="streams_tag_dub">Doublé</string>
-    <string name="streams_tag_hard_subs">Sous-titres incrustés</string>
     <string name="no_sources_failed">Impossible d’obtenir des sources de %1$s. Réessayez, ou vérifiez l’extension dans Stremio.</string>
     <string name="no_sources_torrents">%1$s n’a trouvé que des torrents. Un téléviseur lit les torrents via un service debrid, comme Real-Debrid, connecté dans les paramètres de l’extension.</string>
     <string name="no_sources_links">%1$s n’a que des liens qui s’ouvrent dans un navigateur ou sur YouTube, qu’Alder ne peut pas lire.</string>

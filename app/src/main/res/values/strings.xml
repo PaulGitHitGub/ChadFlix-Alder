@@ -212,7 +212,6 @@
     <string name="player_loading">Loading</string>
     <string name="player_starting">Starting · %1$s</string>
     <string name="player_starting_stream">Starting Stream…</string>
-    <string name="streams_tag_p2p" translatable="false">P2P</string>
     <string name="player_source_failed_next">That source failed. Trying the next one.</string>
     <string name="player_source_failed_choose">That Source Failed · Choose Another Source</string>
     <string name="player_switch_prompt">Switch to %1$dp?</string>
@@ -456,17 +455,10 @@
     <string name="search_no_matches">No Matches · Try a Shorter Title</string>
 
     <!-- Sources -->
-    <string name="streams_quality">Quality</string>
-    <string name="streams_release">Release</string>
     <string name="streams_size">Size</string>
-    <string name="streams_help">"  Play this source  ·  Best match follows your stream settings: %1$s."</string>
     <string name="streams_load_failed">Couldn\'t load sources. Check your connection and try again.</string>
     <string name="streams_none_for_kind">None of your add-ons have sources for this kind of title. Add one that does in Stremio.</string>
     <string name="streams_no_addons">No stream add-ons are connected. Add one in Stremio to find sources.</string>
-    <plurals name="streams_count">
-        <item quantity="one">%1$d source</item>
-        <item quantity="other">%1$d sources</item>
-    </plurals>
     <string name="streams_none_playable">No playable sources found.</string>
     <string name="streams_no_preferred_audio">No sources match your automatic audio languages. Choose a source to continue.</string>
     <string name="streams_all_languages">All Languages</string>
@@ -475,9 +467,14 @@
     <string name="streams_scan_key">Enter a new key or sign in again there, and install it again. Then select Try again.</string>
     <string name="streams_auto">Auto</string>
     <string name="streams_best_match">Best Match</string>
+    <string name="streams_full_bluray">Full Blu-ray</string>
+    <string name="streams_bluray">Blu-ray</string>
+    <string name="streams_web">Web</string>
+    <string name="streams_hdtv">HDTV</string>
+    <string name="streams_sdtv">SDTV</string>
+    <string name="streams_slow_start">Slow Start</string>
+    <string name="streams_original">%1$s (Original)</string>
     <string name="streams_tag_multi_audio">Multi Audio</string>
-    <string name="streams_tag_dub">Dub</string>
-    <string name="streams_tag_hard_subs">Hard Subs</string>
     <string name="no_sources_failed">Couldn\'t get sources from %1$s. Try again, or check the add-on in Stremio.</string>
     <string name="no_sources_torrents">%1$s found only torrents. A TV plays torrents through a debrid service, such as Real-Debrid, connected in the add-on\'s settings.</string>
     <string name="no_sources_links">%1$s only has links that open in a browser or on YouTube, which ChadFlix can\'t play.</string>

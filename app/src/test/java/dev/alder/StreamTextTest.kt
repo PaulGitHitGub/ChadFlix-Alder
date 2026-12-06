@@ -25,9 +25,61 @@ class StreamTextTest {
         assertNull(audioSummary("2160p bluray x265"))
     }
 
-    @Test fun debridTagSaysCachedOrNot() {
-        assertEquals("RD ⚡", Debrid("Real-Debrid", "RD", true).tag)
-        assertEquals("RD ⏳", Debrid("Real-Debrid", "RD", false).tag)
-        assertEquals("RD", Debrid("Real-Debrid", "RD", null).tag)
+    private fun source(words: String, size: Long = 0) = Stream("", words, "url", emptyMap(), size, null, null)
+
+    @Test fun displaySizeRoundsHalfUpInTheUnitOfTheFile() {
+        assertEquals("—", sourceSize(0))
+        assertEquals("870 MB", sourceSize(869_500_000))
+        assertEquals("1000 MB", sourceSize(999_999_999))
+        assertEquals("1 GB", sourceSize(1_000_000_000))
+        assertEquals("79 GB", sourceSize(78_500_000_000))
+        assertEquals("91 GB", sourceSize(91_200_000_000))
+    }
+
+    @Test fun fileSizeAloneOrdersRowsAndTiesKeepAddonOrder() {
+        val a = source("1080p", 800_000_000)
+        val b = source("4k", 800_000_000)
+        val c = source("480p", 999_000_000)
+        val unknown = source("4k")
+        assertEquals(listOf(c, a, b, unknown), sourcesBySize(listOf(unknown, a, c, b)))
+    }
+
+    @Test fun audioDefaultsToAvailableOriginalOrAll() {
+        val codes = listOf("en", "fr")
+        assertEquals("fr", sourceAudio("fr", codes, false, null))
+        assertNull(sourceAudio("ko", codes, false, null))
+        assertNull(sourceAudio(null, codes, false, null))
+        assertNull(sourceAudio("en", emptyList(), false, null))
+        assertEquals("en", sourceAudio("fr", codes, true, "en"))
+        assertNull(sourceAudio("fr", codes, true, null))
+    }
+
+    @Test fun originalSuffixOnlyAppliesToTheSelectedNonEnglishOriginal() {
+        assertTrue(showOriginalAudio("ko", "ko"))
+        assertFalse(showOriginalAudio("en", "en"))
+        assertFalse(showOriginalAudio("fr", "ko"))
+        assertFalse(showOriginalAudio(null, "ko"))
+        assertFalse(showOriginalAudio("fr", null))
+    }
+
+    @Test fun languageCardsDescribeDifferencesOnlyWithAllLanguages() {
+        fun card(words: String, filter: String?, original: String? = "ko") =
+            streamSpokenTag(source(words), filter, original, "en", "Multi Audio")
+        assertNull(card("English + French", "en"))
+        assertNull(card("English French Spanish", "fr"))
+        assertNull(card("Korean", null))
+        assertEquals("English", card("", null))
+        assertEquals("English", card("English", null))
+        assertEquals("English + French", card("French English", null))
+        assertEquals("Multi Audio", card("English French Spanish", null))
+        assertEquals("Multi Audio", card("Dual Audio", null))
+    }
+
+    @Test fun formatCardShowsTheBestVideoFormat() {
+        assertEquals("Dolby Vision", source("DV HDR10+").videoFormat)
+        assertEquals("HDR10+", source("HDR10+").videoFormat)
+        assertEquals("HDR10", source("HDR10").videoFormat)
+        assertEquals("HDR", source("HDR").videoFormat)
+        assertNull(source("SDR").videoFormat)
     }
 }

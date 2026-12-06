@@ -508,13 +508,22 @@ class Stream(
             Locale.forLanguageTag(language).getDisplayLanguage(Locale.ENGLISH).lowercase().let { it.length > 2 && it in spoken }
     }
 
-    /** Short tags for the source list: "REMUX · DV · Atmos". */
-    val tags get() = listOfNotNull(
-        "REMUX".takeIf { remux }, "BluRay".takeIf { bluray }, "WEB".takeIf { web && !remux && !bluray },
-        "DV".takeIf { dolbyVision }, "HDR".takeIf { hdr }, "Atmos".takeIf { "atmos" in words },
-        "TrueHD".takeIf { trueHdAudio }, "DTS-HD".takeIf { dtsHdAudio },
-        "Multi audio".takeIf { multiAudio }, "Dub".takeIf { dubbed }, "3D".takeIf { threeD }, "Hard subs".takeIf { hardSubs },
-    )
+    val releaseType get() = when {
+        remux -> R.string.streams_full_bluray
+        bluray -> R.string.streams_bluray
+        web -> R.string.streams_web
+        "hdtv" in words -> R.string.streams_hdtv
+        "sdtv" in words -> R.string.streams_sdtv
+        else -> null
+    }
+    val videoFormat get() = when {
+        dolbyVision -> "Dolby Vision"
+        "hdr10+" in words || "hdr10plus" in words -> "HDR10+"
+        "hdr10" in words -> "HDR10"
+        hdr -> "HDR"
+        else -> null
+    }
+    val soundFormat get() = audioSummary(words)
 
     /**
      * Whether this TV can decode it at all. Dolby Vision without an HDR10 base isn't left out here: many TVs report
@@ -641,10 +650,7 @@ private val languageWords = mapOf("english" to "en", "eng" to "en", "hindi" to "
     "kannada" to "kn", "marathi" to "mr")
 
 /** A debrid service ([short] as add-ons tag it, "RD"); [cached]: ready to start at once, null when the add-on doesn't say. */
-class Debrid(val name: String, val short: String, val cached: Boolean?) {
-    /** The source list's tag: "RD ⚡" when cached (starts at once), "RD ⏳" when the service must download it first. */
-    val tag get() = when (cached) { true -> "$short ⚡"; false -> "$short ⏳"; null -> short }
-}
+class Debrid(val name: String, val short: String, val cached: Boolean?)
 
 private val sizeText = Regex("(\\d+(?:[.,]\\d+)?)\\s*(GB|GiB|MB|MiB)\\b(?!/)", RegexOption.IGNORE_CASE)
 
