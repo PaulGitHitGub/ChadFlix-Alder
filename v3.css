@@ -11,6 +11,7 @@
 .fbadge svg { width: 20px; height: 20px; }
 .fbadge.new::after { content: ''; position: absolute; right: -4px; top: -4px; width: 14px; height: 14px; border-radius: 50%; background: var(--red); border: 2px solid #000; }
 .card.lbtile { padding: 0 26px; display: flex; flex-direction: column; justify-content: center; }
+.lbtile:not(.focus) .lt { color:var(--plot); }
 .lbtile .lt { display: flex; align-items: center; gap: 10px; font-size: 30px; font-weight: 600; color: #fff; white-space: nowrap; }
 .letterboxd .lbtile:not(.focus) .lt { color: var(--plot); }
 .lbtile .lc { margin-top: 10px; font-size: 24px; color: var(--grey); }
@@ -38,7 +39,7 @@
 .chdim { position: absolute; inset: 0; background: rgba(0,0,0,.16); }
 .chdim.deep { background: rgba(0,0,0,.6); }
 .choose { border-radius: 28px; background: rgba(30,26,22,.94); box-shadow: inset 0 0 0 2px var(--edge), 0 20px 60px rgba(0,0,0,.45); padding: 20px 16px; }
-.chtitle { padding: 0 24px 12px; font-size: 28px; font-weight: 700; color: var(--text); }
+.chtitle { padding: 0 24px 12px; font-size: 28px; font-weight: 600; color: var(--text); }
 .chtitle.header { text-align: center; font-size: 30px; color: #fff; padding: 4px 24px 16px; }
 .chmsg { margin-top: 8px; font-size: 25px; line-height: 36px; font-weight: 500; color: var(--text2); text-align: left; }
 .chtitle.header .chmsg { text-align: center; }
