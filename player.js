@@ -39,7 +39,6 @@ const SOURCES = [ // made-up sources; Settings → Streams → Highest Resolutio
   add: i === 2 || i === 3 ? 'Another Add-on' : 'Example Add-on'
 }));
 const sourcesFor = ep => ep ? SOURCES.slice(0, 4) : SOURCES.slice(4);
-const srcLabel = s => `${s.add} ${s.q}${s.hdr ? ' ' + s.hdr : ''}`;
 const LOOK = { size: ['Small', 'Medium', 'Large', 'Extra Large'], sizeV: [80, 100, 130, 160],
   color: ['White', 'Gray', 'Yellow', 'Cyan', 'Cream', 'Warm White'], colorV: ['white', 'gray', 'yellow', 'cyan', 'cream', 'warm_white'],
   ink: { white: '#FFFFFF', gray: '#BDBDBD', yellow: '#FFEB3B', cyan: '#4DE3EE', cream: '#F3E6C8', warm_white: '#FFF4E0' }, bg: ['On', 'Off'] };
@@ -392,7 +391,6 @@ function buildPlayer() {
     <div class="pctl">
       <div class="ptop"></div><div class="pbot"></div>
       <div class="a pends"></div>
-      <div class="a ppause"><div class="ptn">${esc(episodeOf(f, p.ep)?.t || f.t)}</div><div class="pf">${p.ep ? `S${p.ep.s} E${p.ep.e}` : esc(f.y || '')}</div></div>
       <div class="a pchap"></div>
       <div class="a pbar" data-go="pl:bar"><div class="trk"></div>${p.segs.map(() => '<div class="seg"></div>').join('')}<div class="buf"></div><div class="pld"></div>${markers.map(m => `<i class="tk${m.accent ? ' accent' : ''}" data-at="${m.t}"></i>`).join('')}<div class="knob"></div></div>
       <div class="a pel"></div><div class="a prem"></div>
@@ -426,7 +424,7 @@ function buildPlayer() {
   renderLoading(); renderControls(); renderProgress(); renderSample();
 }
 
-/* LoadingType: while a title starts, its name with a slow cream glint, a hairline that fills and "Starting · source";
+/* LoadingType: while a title starts, its name with a slow cream glint, a hairline that fills and the source's resolution · size · format chips (as on Sources);
    after a long jump, LOADING, the percent and where you are, in the middle */
 function renderLoading() {
   const p = PL, el = $('#player .pload'); if (!el) return;
@@ -438,7 +436,7 @@ function renderLoading() {
       el.className = 'pload start';
       el.innerHTML = `<div class="ltscrim"></div><div class="lt"><div class="ltn">${esc(name)}<span class="glint" aria-hidden="true">${esc(name)}</span></div>
         <div class="ltl"><div class="trk"></div><div class="fill"></div><div class="glint"></div><span class="pc"></span></div>
-        <div class="lts"><span class="m">Starting</span><span class="d">  ·  ${esc(srcLabel(src))}</span></div></div>`;
+        <div class="lts">${[src.q, streamSize(src.gb)].filter(Boolean).map(esc).join('<span class="sep">  ·  </span>')}${src.hdr || src.audio ? `<span class="sep">  ·  </span>${streamTag(src.hdr, 'video')}${streamTag(src.audio.replace('Dolby Atmos 7.1', 'Atmos'), 'audio')}` : ''}</div></div>`;
       const n = el.querySelector('.ltn'); el.querySelector('.lt').style.setProperty('--w', n.offsetWidth + 'px');
     }
     el.querySelector('.fill').style.transform = `scaleX(${pct / 100})`;
@@ -467,7 +465,6 @@ function renderControls() {
   play.querySelector('.pbtn').innerHTML = ico(p.playing ? 'pause' : 'play', 50);
   play.querySelector('.plab').textContent = p.playing ? 'Pause' : 'Play';
   el.querySelector('.pbar').classList.toggle('focus', p.shown && p.focus === 'bar');
-  el.querySelector('.ppause').style.visibility = p.menu || p.info ? 'hidden' : '';
   renderProgress(); renderMenu(); renderInfo();
 }
 function renderProgress() {

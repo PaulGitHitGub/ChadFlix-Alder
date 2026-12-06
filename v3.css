@@ -181,9 +181,6 @@
 .ptop { position: absolute; left: 0; right: 0; top: 0; height: 240px; background: linear-gradient(180deg, rgba(14,12,10,.6), transparent); }
 .pbot { position: absolute; left: 0; right: 0; bottom: 0; height: 440px; background: linear-gradient(0deg, rgba(14,12,10,.75), rgba(14,12,10,.35) 50%, transparent); }
 .pends { left: 96px; top: 62px; font-size: 29px; font-weight: 600; color: rgba(255,255,255,.7); text-shadow: 0 2px 16px rgba(0,0,0,.8); }
-.ppause { left: 96px; bottom: 336px; }
-.ppause .ptn { max-width: 1280px; font-size: 58px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 2px 16px rgba(0,0,0,.8); }
-.ppause .pf { margin-top: 12px; font-size: 25px; color: var(--text2); text-shadow: 0 2px 16px rgba(0,0,0,.8); }
 .pchap { left: 96px; bottom: 274px; padding: 6px 20px; border-radius: 24px; background: rgba(14,12,10,.8); font-size: 25px; color: var(--text2); white-space: pre; visibility: hidden; }
 .pchap.snap { background: rgba(14,12,10,.9); box-shadow: inset 0 0 0 2px rgba(243,217,177,.6); color: var(--tungsten); }
 .pbar { left: 96px; bottom: 222px; width: 1728px; height: 48px; cursor: pointer; }
@@ -300,9 +297,8 @@
 .ltl .fill { position: absolute; inset: 0; background: rgba(243,217,177,.92); transform: scaleX(0); transform-origin: left; transition: transform .45s cubic-bezier(.2,.7,.2,1); }
 .ltl .glint { inset: 0; background-clip: border-box; -webkit-background-clip: border-box; }
 .ltl .pc { position: absolute; left: 100%; top: -12px; margin-left: 24px; font-size: 26px; color: rgba(243,238,230,.46); font-variant-numeric: tabular-nums; }
-.lts { margin-top: 28px; white-space: pre; animation: ltfade .45s ease both .2s; }
-.lts .m { font-size: 34px; font-weight: 500; color: rgba(243,238,230,.84); }
-.lts .d { font-size: 30px; font-weight: 500; color: rgba(243,238,230,.46); }
+.lts { margin-top: 28px; display: flex; align-items: center; gap: 10px; height: 41px; white-space: pre; font-size: 30px; font-weight: 500; color: var(--text2); font-variant-numeric: tabular-nums; animation: ltfade .45s ease both .2s; }
+.lts .sep { margin: 0 -10px; color: var(--text3); } /* resolution · size · the Sources page's format chips */
 @keyframes ltfade { from { opacity: 0; transform: translateY(12px); } }
 .pload.buf { background: rgba(14,12,10,.25); }
 .lbv { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(14,12,10,.5), rgba(14,12,10,0) 600px); }
