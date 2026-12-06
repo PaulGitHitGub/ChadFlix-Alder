@@ -25,6 +25,10 @@ import java.util.TimeZone
 
 internal fun castChipLabel(member: CastMember): String = member.name
 
+/** Whether a line ending at [end] cuts a word: no space on either side and no hyphen left on the line. */
+internal fun splitsWord(text: CharSequence, end: Int) =
+    end in 1 until text.length && !text[end - 1].isWhitespace() && text[end - 1] != '-' && !text[end].isWhitespace()
+
 /**
  * Selects the people shown on the title page's compact cast strip: at most one primary director plus lead actors,
  * capped so the strip fits inside the hero column without horizontal scrolling.
@@ -1712,14 +1716,20 @@ class DetailsActivity : Screen() {
                     ellipsize = TextUtils.TruncateAt.END
                     includeFontPadding = false
                     // Names break only between words: one too wide for the tile (Hemsworth, Awkwafina) shrinks a little
-                    // to fit; one that still doesn't fit ends in "…" on one line. Neither splits mid-word.
-                    val widest = it.replace("-", "- ").split(' ').maxOf(paint::measureText) // Android breaks after a hyphen, keeping it on the line
-                    val room = dp(CAST_TILE) - 1f // slack: a shrunk word must not come out a hair too wide and split again
-                    if (widest > room) {
-                        val scale = maxOf(0.8f, room / widest)
-                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize * scale)
-                        if (widest * scale > room) maxLines = 1 // setLines(2)'s height stays
-                    }
+                    // to fit; one that still doesn't fit ends in "…" on one line. The TextView's own lines decide: a
+                    // width worked out beforehand with Paint.measureText still split "Hemsworth" on the TV.
+                    val smallest = textSize * 0.8f
+                    viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                        override fun onPreDraw(): Boolean {
+                            val lines = layout ?: return true
+                            if (lines.lineCount < 2 || !splitsWord(text, lines.getLineEnd(0))) {
+                                viewTreeObserver.removeOnPreDrawListener(this); return true
+                            }
+                            if (textSize * 0.95f >= smallest) setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize * 0.95f)
+                            else maxLines = 1 // setLines(2)'s height stays
+                            return false // drawn once the new size is laid out
+                        }
+                    })
                 }.also { v -> addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
             }
             setOnFocusChangeListener { _, has ->
