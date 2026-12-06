@@ -206,7 +206,7 @@ function buildPlayer() {
     <div class="pctl">
       <div class="ptop"></div><div class="pbot"></div>
       <div class="a pends"></div>
-      <div class="a ppause"><div class="ptn">${esc(f.t)}</div><div class="pf">${p.ep ? `S${p.ep.s} E${p.ep.e}` : ''}</div></div>
+      <div class="a ppause"><div class="ptn">${esc((p.ep && f.seasons.find(g => g.s === p.ep.s)?.episodes.find(x => x.e === p.ep.e)?.t) || f.t)}</div><div class="pf">${p.ep ? `S${p.ep.s} E${p.ep.e}` : ''}</div></div>
       <div class="a pchap"></div>
       <div class="a pbar" data-go="pl:bar"><div class="trk"></div>${p.intro ? '<div class="seg"></div>' : ''}<div class="buf"></div><div class="pld"></div>${p.chapters.slice(1).map(() => '<i class="tk"></i>').join('')}<div class="knob"></div></div>
       <div class="a pel"></div><div class="a prem"></div>
