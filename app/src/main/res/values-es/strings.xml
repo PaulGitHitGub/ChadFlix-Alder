@@ -248,6 +248,7 @@
     <string name="role_commentary">Comentarios</string>
     <string name="role_descriptive">Descriptivo</string>
     <string name="role_forced">Forzados</string>
+    <string name="subtitle_image">Imagen</string>
     <string name="role_sdh">SDH</string>
 
     <!-- Settings -->

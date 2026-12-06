@@ -392,6 +392,8 @@ class PlayerActivity : Screen() {
     private var addonSubs: List<Subtitle> = emptyList()
     private var chosenSub: Subtitle? = null
     private val readySubs = mutableMapOf<String, SubtitleFiles.Ready?>() // add-on subtitle link -> local UTF-8 file
+    private var autoBitmapLanguage: String? = null
+    private var preparingBitmapAlternative = false
     private var selectAddonSub = false
     // The languages to start with: what was picked in Audio & subtitles for this title before (the next episode, a
     // resume), else the profile's Settings. Picks in the menu change them, are kept for the title, and hold when the
@@ -526,13 +528,9 @@ class PlayerActivity : Screen() {
             keepScreenOn = true
             useController = false
             setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-            // Settings' size, color and background, with a shadow so text holds up on bright scenes either way.
-            subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * Settings.subtitleSize(context) / 100f)
-            subtitleView?.setStyle(CaptionStyleCompat(Settings.subtitleColor(context),
-                if (Settings.subtitleBackground(context)) 0xB3000000.toInt() else Color.TRANSPARENT, Color.TRANSPARENT,
-                CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, Color.BLACK, null))
             setBackgroundColor(Color.BLACK)
         }
+        view.subtitleView?.useSubtitleAppearance()
         applyPictureFit()
         pausedShade = View(this).apply { setBackgroundColor(0x4D000000); visibility = View.GONE }
         upNextPanel = FrameLayout(this).apply { visibility = View.GONE }
@@ -739,38 +737,24 @@ class PlayerActivity : Screen() {
                         .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
                     return next(Failure.PREFERRED_AUDIO)
                 }
-                // Releases flag foreign subtitles as forced or default (Lanterns came up with Russian "Forced" under
-                // English audio): start with subtitles only in the profile's subtitle language, whatever the sound, else
-                // none. The file's own come first, then the addon file attached at the start, then the file's own from
-                // another country (Portugal's for Brazil's). Once per video, like audio.
-                if (!subsPicked && best != null) {
+                if (!subsPicked && (best != null || (audio.isEmpty() && tracks.groups.any { it.type == C.TRACK_TYPE_VIDEO }))) {
                     subsPicked = true
                     val texts = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT && it.isTrackSupported(0) }
-                    fun inFile(score: Int) = texts.filterNot(::isAddonSub).filter { Languages.match(it.getTrackFormat(0).language, wantSub) == score }
-                        .maxByOrNull { it.getTrackFormat(0).selectionFlags and C.SELECTION_FLAG_FORCED == 0 } // full, not forced-only
-                    val addon = texts.firstOrNull { isAddonSub(it) && Languages.same(chosenSub?.lang, wantSub) }
-                    // The same track of the file as last time, while its language still matches (another source's file
-                    // numbers its tracks its own way).
-                    val exact = pickedSub?.takeIf { it.startsWith("file:") }?.removePrefix("file:")?.let { id ->
-                        texts.firstOrNull { g -> !isAddonSub(g) && g.getTrackFormat(0).let { it.id == id &&
-                            (it.language == null || Languages.same(it.language, wantSub)) } }
+                    val embedded = texts.filterNot(::isAddonSub).map { it.getTrackFormat(0) }
+                    val addon = texts.firstOrNull(::isAddonSub)?.getTrackFormat(0)?.takeIf { attached ->
+                        viewerAddonSub || readySubs[chosenSub?.url] != null ||
+                            embedded.none { it.isBitmapSubtitle() && Languages.same(it.language, attached.language) }
                     }
-                    val audioLang = best.getTrackFormat(0).language
-                    val foreignAudio = !Languages.same(audioLang, wantSub)
-                    val forcedTrack = texts.filterNot(::isAddonSub).firstOrNull {
-                        Languages.match(it.getTrackFormat(0).language, wantSub) >= 1 &&
-                            (it.getTrackFormat(0).selectionFlags and C.SELECTION_FLAG_FORCED != 0)
-                    }
-                    val pick = when {
-                        !subsOn -> null
-                        exact != null -> exact
-                        subPref == "foreign" && !foreignAudio && rememberedSubtitles == null -> forcedTrack
-                        else -> (if (viewerAddonSub) addon else null) ?: inFile(2) ?: addon ?: inFile(1)
-                    }
+                    val forcedOnly = subPref == "foreign" && rememberedSubtitles == null && Languages.same(best?.getTrackFormat(0)?.language, wantSub)
+                    val fileId = pickedSub?.takeIf { it.startsWith("file:") }?.removePrefix("file:")
+                    val format = if (subsOn) chooseSubtitle(embedded, addon, wantSub, fileId, viewerAddonSub, forcedOnly) else null
+                    val pick = texts.firstOrNull { it.getTrackFormat(0) === format }
+                    autoBitmapLanguage = format?.takeIf { it.isBitmapSubtitle() && !forcedOnly && (fileId == null || fileId != it.id) }?.language
                     player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
                         if (pick == null) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                         else setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setOverrideForType(TrackSelectionOverride(pick.mediaTrackGroup, 0))
                     }.build()
+                    checkBitmapAlternative()
                 }
                 if (lostAudioSupport && best == null) {
                     player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO).build()
@@ -840,7 +824,8 @@ class PlayerActivity : Screen() {
             if (menuOpen) refreshMenu() // ChadFlix: late add-on subtitles join the open menu without moving focus
             val exact = addonSubs.firstOrNull { "addon:" + it.url == pickedSub }
             if (subsAnswered) { // too late for the start: offered in the list, and the file picked last time attached now
-                if (exact != null && chosenSub == null) {
+                if (exact != null && chosenSub?.url != exact.url) {
+                    autoBitmapLanguage = null
                     chosenSub = exact
                     if (prepared) {
                         selectAddonSub = true
@@ -852,6 +837,7 @@ class PlayerActivity : Screen() {
                         selectAddonSub = true
                     }
                 }
+                checkBitmapAlternative()
                 return@background
             }
             main.removeCallbacks(stopWaiting)
@@ -1024,6 +1010,9 @@ class PlayerActivity : Screen() {
      *  next source if this one fails, and [pick] itself for this video. A track with no language turns subtitles on
      *  without naming one. */
     private fun remember(language: String?, addonFile: Boolean, pick: String) {
+        autoBitmapLanguage = null
+        subsPicked = true
+        selectAddonSub = false
         subsOn = language != ""
         viewerAddonSub = addonFile
         pickedSub = pick.ifEmpty { null }
@@ -1031,6 +1020,28 @@ class PlayerActivity : Screen() {
         rememberedSubtitles = code
         if (!code.isNullOrEmpty()) wantSub = code
         Settings.pickedInPlayer(this, metaId, subtitles = code, video = videoId, subtitle = pick)
+    }
+
+    /** A matching add-on can arrive after the startup wait. Keep showing the bitmap while its file downloads. */
+    private fun checkBitmapAlternative() {
+        val language = autoBitmapLanguage ?: return
+        if (preparingBitmapAlternative || !prepared || paused || stopped || isFinishing || exitPanel != null) return
+        if (started && (isLive() || !player.isCurrentMediaItemSeekable)) return // reloading could lose the viewer's place
+        val sub = addonSubs.firstOrNull { Languages.same(it.lang, language) && it.url != chosenSub?.url &&
+            (it.url !in readySubs || readySubs[it.url] != null) } ?: return
+        if (readySubs[sub.url] == null) {
+            preparingBitmapAlternative = true
+            background({ SubtitleFiles.prepare(java.io.File(cacheDir, "subtitles"), sub) }) { result ->
+                readySubs[sub.url] = result.getOrNull()
+                preparingBitmapAlternative = false
+                checkBitmapAlternative() // Re-evaluate the current source, manual pick and lifecycle.
+            }
+            return
+        }
+        chosenSub = sub
+        autoBitmapLanguage = null
+        subsPicked = false
+        load(position(), play = player.playWhenReady)
     }
 
     /** Plays the current source from [position], with its own request headers (debrid proxies need them). */
@@ -1247,6 +1258,7 @@ class PlayerActivity : Screen() {
         audioPicked = false
         audioChosenByViewer = false
         subsPicked = false
+        autoBitmapLanguage = null
         failedAudio.clear()
     }
 
@@ -1411,6 +1423,7 @@ class PlayerActivity : Screen() {
                 main.post(loadingTask)
             }
         }
+        checkBitmapAlternative()
     }
 
     private fun record(): JSONObject? {
@@ -2590,7 +2603,7 @@ class PlayerActivity : Screen() {
         subs.forEachIndexed { i, g ->
             val f = g.getTrackFormat(0)
             out += MenuItem(MenuTrack("sub:${1 + i}", Languages.code(f.language), chosen == 1 + i, plainTrack(f.selectionFlags, f.roleFlags, f.label)),
-                trackName(f, i), roleWord(false, f), "") { pickSubtitle(1 + i, subs, loaded) }
+                trackName(f, i) + (if (f.isBitmapSubtitle()) DOT + getString(R.string.subtitle_image) else ""), roleWord(false, f), "") { pickSubtitle(1 + i, subs, loaded) }
         }
         addonSubs.forEachIndexed { i, sub ->
             out += MenuItem(MenuTrack("addon:${sub.url}", Languages.code(sub.lang), chosen == 1 + subs.size + i, addon = true),
@@ -2964,13 +2977,22 @@ class PlayerActivity : Screen() {
         if (Settings.subtitleBackground(this)) 0xB3000000.toInt() else Color.TRANSPARENT, Color.TRANSPARENT,
         CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, Color.BLACK, null)
 
+    private fun SubtitleView.useSubtitleAppearance() {
+        setApplyEmbeddedStyles(false)
+        setApplyEmbeddedFontSizes(false)
+        setStyle(subtitleStyle())
+        setFractionalTextSize(subtitleSizeFraction())
+    }
+
     private fun applySubtitleStyle() {
         view.subtitleView?.setStyle(subtitleStyle())
         sample?.setStyle(subtitleStyle())
     }
 
+    private fun subtitleSizeFraction() = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * Settings.subtitleSize(this) / 100f
+
     private fun applySubtitleSize() {
-        val fraction = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * Settings.subtitleSize(this) / 100f
+        val fraction = subtitleSizeFraction()
         view.subtitleView?.setFractionalTextSize(fraction)
         sample?.setFractionalTextSize(fraction)
     }
@@ -3125,10 +3147,10 @@ class PlayerActivity : Screen() {
     private fun showSample() {
         val line = sample ?: SubtitleView(this).also {
             sample = it
+            it.useSubtitleAppearance()
             it.setCues(listOf(androidx.media3.common.text.Cue.Builder().setText(getString(R.string.appearance_sample)).build()))
             menuLayer.addView(it, 1, FrameLayout.LayoutParams(-1, -1)) // above the dim, under the menu
         }
-        applySubtitleStyle(); applySubtitleSize()
         line.visibility = View.VISIBLE
         view.subtitleView?.visibility = View.INVISIBLE
         placeMenuCaptions()

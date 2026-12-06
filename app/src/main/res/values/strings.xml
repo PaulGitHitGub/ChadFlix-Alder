@@ -272,6 +272,7 @@
     <string name="role_commentary">Commentary</string>
     <string name="role_descriptive">Descriptive</string>
     <string name="role_forced">Forced</string>
+    <string name="subtitle_image">Image</string>
     <string name="role_sdh">SDH</string>
 
     <!-- Settings -->

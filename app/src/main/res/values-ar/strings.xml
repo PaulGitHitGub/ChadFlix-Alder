@@ -268,6 +268,7 @@
     <string name="role_commentary">تعليق</string>
     <string name="role_descriptive">وصف صوتي</string>
     <string name="role_forced">إجباري</string>
+    <string name="subtitle_image">صورة</string>
     <string name="role_sdh">SDH</string>
 
     <!-- Settings -->

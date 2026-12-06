@@ -247,6 +247,7 @@
     <string name="role_commentary">Kommentar</string>
     <string name="role_descriptive">Audiodeskription</string>
     <string name="role_forced">Erzwungen</string>
+    <string name="subtitle_image">Bild</string>
     <string name="role_sdh">SDH</string>
 
     <!-- Settings -->
