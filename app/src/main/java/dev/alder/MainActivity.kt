@@ -840,10 +840,6 @@ class MainActivity : Screen() {
             })
             content.addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB ->
                 if (railRowsChanged || rows.size != registeredRailRows || b - t != oldB - oldT) refreshRailRows()
-                else updateRailPosition()
-            }
-            scroller.addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB ->
-                if (b - t != oldB - oldT) updateRailPosition()
             }
             moreHint = ImageView(context).apply { setImageResource(R.drawable.ic_back); scaleX = -1f; alpha = 0f }
             addView(moreHint, FrameLayout.LayoutParams(dp(32), dp(32), Gravity.END).apply {
@@ -2657,6 +2653,7 @@ class MainActivity : Screen() {
         plannedRailSections = null
         extraRailRows = 0
         railRows = emptyList()
+        scrollRail.posterInGutter(false)
         scrollRail.showRow(0, 0, false, false)
         browseAnchor = null
         returnedToNotices = false

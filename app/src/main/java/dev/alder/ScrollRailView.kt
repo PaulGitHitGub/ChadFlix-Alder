@@ -117,7 +117,7 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
             })
             if (moving) postDelayed(rest, 1200)
         }
-        if (total == 0) { overPoster = false; leavingPoster = false }
+        if (total == 0) leavingPoster = false
         val progress = railProgress(at, total)
         if (fitHeight && total > count && count > 1 && at == index && header == inHeader)
             position.rescale((count - 1f) / (total - 1))
