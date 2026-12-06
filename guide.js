@@ -14,11 +14,13 @@ function upToDate(f) {
 function showGuide(saved) {
   const f = DT.f, current = epOf(f);
   const group = f.seasons.find(x => x.s === current.s) || f.seasons[0];
+  const count = f.seasons.filter(g => g.s > 0).length;
   DT.guide = saved || {s: group.s, i: Math.max(0, group.episodes.findIndex(x => x.e === current.e)), list: false};
+  $('#guide.closing')?.remove();
   $('#details').insertAdjacentHTML('beforeend', `<div id="guide">
     <div class="glogo">${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}">` : esc(f.t)}</div>
-    <div class="gmeta">${f.y} · ${esc(f.rt)}</div><div class="seasons">${f.seasons.map(group =>
-      `<div class="dact" data-go="season:${group.s}">${seasonLabel(group.s)}<small>${group.episodes.length} Episode${group.episodes.length === 1 ? '' : 's'}</small></div>`).join('')}</div>
+    <div class="gmeta">${esc(f.y)}  ·  ${count} season${count === 1 ? '' : 's'}</div><div class="seasons">${f.seasons.map(group =>
+      `<div class="dact" data-go="season:${group.s}">${seasonLabel(group.s)}<small>${group.episodes.length} episode${group.episodes.length === 1 ? '' : 's'}</small></div>`).join('')}</div>
     <div class="gheading"></div><div class="episodes"></div><div class="scrollrail" aria-hidden="true"></div></div>`);
   renderEpisodes();
 }
@@ -35,8 +37,8 @@ function renderEpisodes() {
   $('#guide .episodes').innerHTML = f.seasons.find(x => x.s === g.s).episodes.map((ep, i) => {
     const progress = saved?.s === g.s && saved.e === ep.e ? saved.at / durOf(f, saved) : 0;
     const watched = watchedEpisodes.has(episodeId(f, {s: g.s, e: ep.e}));
-    const badge = !episodeAired(ep) ? ' · Airs ' + esc(ep.date) : watched ? ' · ✓' : '';
-    return `<div class="episode${watched ? ' watched' : ''}" data-go="episode:${i}"><div class="ethumb"><img loading="lazy" src="${IMG('w500', ep.still || f.back)}" alt=""><b>S${g.s} E${ep.e}${badge}</b>${progress ? `<div class="cwbar"><i style="width:${100 * progress}%"></i></div>` : ''}</div><div class="estory"><strong>${esc(ep.t || 'Episode ' + ep.e)}</strong><small>${ep.mins ? ep.mins + 'm' : ''}</small><p>${esc(ep.plot)}</p></div></div>`;
+    const badge = !episodeAired(ep) ? '  ·  Airs ' + new Date(ep.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : watched ? '  ·  ✓' : '';
+    return `<div class="episode${watched ? ' watched' : ''}" data-go="episode:${i}"><div class="ethumb"><img loading="lazy" src="${IMG('w500', ep.still || f.back)}" alt=""><b>${g.s ? `S${g.s}: ` : ''}E${ep.e}${esc(badge)}</b>${progress ? `<div class="cwbar"><i style="width:${100 * progress}%"></i></div>` : ''}</div><div class="estory"><strong>${esc(ep.t || 'Episode ' + ep.e)}</strong><small>${ep.mins ? ep.mins + 'm' : ''}</small><p>${esc(ep.plot)}</p></div></div>`;
   }).join('');
   updateGuide();
 }
@@ -46,11 +48,16 @@ function updateGuide() {
     const selected = tile.dataset.go === 'season:' + g.s;
     tile.classList.toggle('selected', selected);
     tile.classList.toggle('focus', selected && !g.list);
-    if (selected) tile.scrollIntoView({block: 'nearest'});
+    if (selected) revealGuideRow(seasons, tile);
   }
   Array.from(list.children).forEach((tile, i) => tile.classList.toggle('focus', g.list && i === g.i));
-  list.children[g.i].scrollIntoView({block: 'nearest'});
+  revealGuideRow(list, list.children[g.i]);
   updateRail($('#guide .scrollrail'), list.scrollHeight > list.clientHeight ? list.children.length : 0, g.i, !g.list);
+}
+function revealGuideRow(list, row) {
+  if (!row) return;
+  const top = row.offsetTop, bottom = top + row.offsetHeight;
+  list.scrollTop = clamp(list.scrollTop, bottom - list.clientHeight, top);
 }
 function priorEpisodes(f, s, e) {
   const out = [];
@@ -108,7 +115,7 @@ function markSeasonWatched(season, watched) {
 }
 function episodeMenu() {
   const f = DT.f, g = DT.guide, episodes = f.seasons.find(x => x.s === g.s).episodes, ep = episodes[g.i];
-  if (!ep) return;
+  if (!ep || !episodeAired(ep)) return;
   const ref = { s: g.s, e: ep.e }, isWatched = watchedEpisodes.has(episodeId(f, ref));
   const prior = priorEpisodes(f, g.s, ep.e);
   const acts = [
@@ -130,8 +137,16 @@ function guideKey(k, o = {}) {
   const f = DT.f, g = DT.guide, si = f.seasons.findIndex(x => x.s === g.s), episodes = f.seasons[si].episodes;
   if (k === 'Back') {
     const dirty = DT.dirty;
-    $('#guide').remove(); delete DT.guide;
-    if (dirty) openDetails(f); // marked episodes can change the actions (Up to Date: More Episodes in Play's place)
+    const guide = $('#guide');
+    delete DT.guide;
+    if (dirty) {
+      openDetails(f); // marked episodes can change the actions (Up to Date: More Episodes in Play's place)
+      $('#details').append(guide);
+    }
+    guide.classList.add('closing');
+    const exit = guide.getAnimations().find(animation => animation.animationName === 'guideExit');
+    if (exit) exit.finished.then(() => guide.remove(), () => guide.remove());
+    else guide.remove();
     DT.i = DT.acts.indexOf('More Episodes');
     return updateDetails();
   }
