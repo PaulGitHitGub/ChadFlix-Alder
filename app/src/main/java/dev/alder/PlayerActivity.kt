@@ -63,8 +63,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal fun lowerSourceHeight(height: Int): Int? = listOf(1080, 720, 480).firstOrNull { it < height }
-internal fun upNextWindow(durationMs: Long) = minOf(25_000L, maxOf(15_000L, durationMs / 60))
+private const val UP_NEXT_MS = 30_000L
 internal fun plausibleEpisode(durationMs: Long) = durationMs >= 2 * 60_000L
+internal fun inUpNextWindow(durationMs: Long, positionMs: Long) =
+    plausibleEpisode(durationMs) && durationMs - positionMs in 0L..UP_NEXT_MS
 
 // Fall-asleep protection: episodes that end in a row with no remote key pressed are counted, and the next one waits
 // behind "Still watching?" instead of streaming all night (debrid traffic, and Stremio's watched ticks).
@@ -415,7 +417,7 @@ class PlayerActivity : Screen() {
     private var meta: Meta? = null
     private val episodic get() = hasEpisodes(type, meta?.videos)
     private var tickedWatched = false
-    // "Up next": offered during credits; the current episode keeps playing until the viewer chooses the next one.
+    // Offer the next episode during the final 30 seconds of playback.
     private lateinit var upNextPanel: FrameLayout
     private var upNextDismissed = false
     // "Still watching?": episodes before this one that ended with no key pressed (carried in the intent from one
@@ -1404,10 +1406,6 @@ class PlayerActivity : Screen() {
             tickedWatched = true
             Library.markWatched(item, videos, videoId)
         }
-        // Keep the current episode full screen; offer the next one only near its actual end.
-        // If credits timing (outroAt) is known, wait until outroAt before showing Up next.
-        val shouldShowUpNext = if (outroAt > 0) position >= outroAt else duration - position < upNextWindow(duration)
-        if (!upNextDismissed && upNextPanel.visibility != View.VISIBLE && shouldShowUpNext) showUpNext()
         return item
     }
 
@@ -1499,7 +1497,6 @@ class PlayerActivity : Screen() {
 
     private fun showUpNext() {
         if (exitPanel != null) return
-        if (episodic && !plausibleEpisode(player.duration)) return
         if (stillPanel.visibility == View.VISIBLE) return
         val next = nextVideo() ?: return
         if (offeringLower) dismissStall()
@@ -1509,11 +1506,9 @@ class PlayerActivity : Screen() {
         upNextPanel.removeAllViews()
         // ChadFlix: one button, "Next Episode · S1 E2", whose cream fills it until this episode ends and the
         // next one starts by itself. A slow fill: redrawn five times a second, and not at all while paused.
-        val from = player.currentPosition
         val playNext = DrainButton(this, getString(R.string.player_next_episode), "S${next.season} E${next.episode}",
             heavyFace, mediumFace, stepMs = 200) {
-            val end = player.duration
-            if (end <= from) 1f else (player.currentPosition - from) / (end - from).toFloat()
+            1f - (player.duration - player.currentPosition) / UP_NEXT_MS.toFloat()
         }.apply { running = player.playWhenReady; setOnClickListener { playNext() } }
         upNextPanel.addView(playNext, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
             rightMargin = dp(PAD); bottomMargin = dp(PAD + 40) // where Skip Intro sits
@@ -1839,14 +1834,13 @@ class PlayerActivity : Screen() {
     // ---------- skip intro, as NuvioTV does it ----------
     // IntroDB (api.introdb.app, community timings by IMDb id, season and episode; no key, nothing personal sent) says where
     // an episode's intro, recap and credits are. Inside an intro or recap a "Skip intro" pill shows for 10 s, and OK
-    // jumps to its end. The credits start, when known, is when Up next appears, rather than the last 4% guess.
+    // jumps to its end. The credits start, when known, is a marker on the timeline.
     // ponytail: shows with IMDb ids only (anime episode ids under an IMDb show count); anime with no IMDb id
     // (AniSkip by MAL id) and films' credits aren't asked for.
     private lateinit var skip: FrameLayout
     private var segments = emptyList<IntroSegment>()
     private var introDbSegments = emptyList<IntroSegment>()
     private var outroAt = 0L
-    private var introDbOutroAt = 0L
     private var skipShownAt = 0L
     private val skipped = mutableSetOf<IntroSegment>() // shown once and left alone, or skipped: not offered again this time
     private val skipTask = Runnable { checkSegments() }
@@ -1875,7 +1869,7 @@ class PlayerActivity : Screen() {
                 recap?.let { IntroSegment("Skip recap", it.first, it.second) },
                 intro?.let { IntroSegment("Skip intro", it.first, it.second) }
             )
-            introDbOutroAt = outro?.first ?: 0L
+            outroAt = outro?.first ?: 0L
             reconcileSegments()
         }
     }
@@ -1885,14 +1879,12 @@ class PlayerActivity : Screen() {
         val mkvIntros = MkvChapters.findIntroSegments(mkvChapters, duration)
         if (mkvIntros.isNotEmpty()) {
             segments = mkvIntros.map { IntroSegment(it.label, it.startMs, it.endMs) }
-            outroAt = introDbOutroAt
         } else {
             // Reject zero-second starts from IntroDB if file has chapters indicating a later start or cold open
             val hasColdOpenChapter = mkvChapters.any { it.startMs in 1L..120_000L }
             segments = introDbSegments.filterNot { seg ->
                 seg.startMs == 0L && hasColdOpenChapter
             }
-            outroAt = introDbOutroAt
         }
         updateMarkers()
     }
@@ -1923,8 +1915,9 @@ class PlayerActivity : Screen() {
             skip.visibility = View.VISIBLE
         }
         if (now != null && skip.tag === now && System.currentTimeMillis() - skipShownAt > SKIP_SHOWN) { skipped += now; skip.visibility = View.GONE }
-        if (outroAt > 0 && position >= outroAt && player.duration - position < 60_000 &&
-            !upNextDismissed && upNextPanel.visibility != View.VISIBLE && player.duration > 0) showUpNext()
+        if (inUpNextWindow(player.duration, position)) {
+            if (!upNextDismissed && upNextPanel.visibility != View.VISIBLE) showUpNext()
+        } else if (upNextPanel.visibility == View.VISIBLE) upNextPanel.visibility = View.GONE
         main.postDelayed(skipTask, 500)
     }
 

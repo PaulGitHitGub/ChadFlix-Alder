@@ -421,9 +421,17 @@ class ScreenDesignTest {
         assertEquals(null, lowerSourceHeight(480))
     }
 
-    @Test fun upNextNeverInterruptsMoreThanTheFinalMinute() {
-        assertEquals(15_000L, upNextWindow(10 * 60_000L))
-        assertEquals(25_000L, upNextWindow(60 * 60_000L))
+    @Test fun upNextOpensAtThirtySecondsForShortAndLongEpisodes() {
+        for (duration in listOf(120_000L, 10 * 60_000L, 60 * 60_000L)) {
+            assertEquals(false, inUpNextWindow(duration, duration - 30_001))
+            assertEquals(true, inUpNextWindow(duration, duration - 30_000))
+            assertEquals(true, inUpNextWindow(duration, duration - 1))
+        }
+    }
+
+    @Test fun upNextDoesNotOfferAnEpisodeForPlaceholderOrUnknownDurations() {
+        assertEquals(false, inUpNextWindow(119_999L, 119_998L))
+        assertEquals(false, inUpNextWindow(0L, 0L))
     }
 
     @Test fun sourceRowsUseFileFactsWithoutShowingAddonDescriptions() {
