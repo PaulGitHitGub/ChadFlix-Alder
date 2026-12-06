@@ -43,21 +43,35 @@ function durOf(f, ep = epOf(f)) {
   return (mins || f.mins || (f.show ? 45 : 110)) * 60000;
 }
 const ALL_TITLES = [...FILMS, ...SHOWS, ...CF_SERVICES.shows];
+const HIDDEN_CW = new Set();
 function cwRow(tab) { // Movies (the start page) mixes films and shows; Shows has its own
-  const items = CW_ORDER.map(id => ALL_TITLES.find(f => f.id === id)).filter(f => f && (RESUME[f.id] || NEXT_EP[f.id]) && (tab === 'movies' || f.show));
+  const items = CW_ORDER.map(id => ALL_TITLES.find(f => f.id === id)).filter(f => f && !HIDDEN_CW.has(f) && (RESUME[f.id] || NEXT_EP[f.id]) && (tab !== 'shows' || f.show));
   return items.length ? { kind: 'media', title: 'Continue Watching', cw: true, items } : null;
 }
 /* The card's time left (Cards.setTimeLeft/bindTab), Title Case: on a poster, a tab in the top-end corner ("2 New · 27 Min Left" for
    a show with new episodes); widened, it moves to the right over "Ends at". No foot under the poster. */
 const NEW_EPS = {}; // show id -> new episodes (made up: one seeded show has 2)
 if (SHOWS[3]) NEW_EPS[SHOWS[3].id] = 2;
+function newEpisodeCount(f) { // Settings → New Episode Badges: Newly Aired (the seeded counts), Current Season (the episodes left in it) or Off
+  const mode = settingValue('episodeBadges');
+  if (!f.show || mode === 'off') return 0;
+  if (mode === 'aired') return NEW_EPS[f.id] || 0;
+  const position = RESUME[f.id] || NEXT_EP[f.id];
+  if (!position && ![...watchedEpisodes].some(id => id.startsWith(f.id + ':'))) return 0;
+  const aired = f.seasons.flatMap(({ s, episodes }) => s > 0 ? episodes.filter(episodeAired).map(({ e }) => ({ s, e })) : []);
+  const lastSeen = aired.findLastIndex(ep => watchedEpisodes.has(episodeId(f, ep)) ||
+    (position && (ep.s < position.s || (ep.s === position.s && ep.e < position.e))));
+  if (lastSeen < 0 || lastSeen === aired.length - 1) return 0;
+  const nextSeason = aired[lastSeen + 1].s;
+  return aired.slice(lastSeen + 1).filter(ep => ep.s === nextSeason).length;
+}
 function episodeBadge(f) {
-  const count = NEW_EPS[f.id];
-  return count && sv('episodeBadges', 'aired') !== 'off' ? `<div class="episode-badge">+${count}</div>` : '';
+  const count = newEpisodeCount(f);
+  return count ? `<div class="episode-badge">+${count}</div>` : '';
 }
 const cwLeft = f => timeLeft(durOf(f) - resumeOf(f)).replace(/\b[a-z]/g, c => c.toUpperCase());
 const partlyWatched = f => resumeOf(f) > 0 && resumeOf(f) < durOf(f);
-const cwTab = f => [NEW_EPS[f.id] && `${NEW_EPS[f.id]} New`, partlyWatched(f) ? cwLeft(f) : runtimeLabel(durOf(f) / 60000)].filter(Boolean).join(' · ');
+const cwTab = f => { const count = newEpisodeCount(f); return [count && `${count} New`, partlyWatched(f) ? cwLeft(f) : runtimeLabel(durOf(f) / 60000)].filter(Boolean).join(' · '); };
 const cwBar = f => `<div class="cwtab">${cwTab(f)}</div><div class="cwtime"><b>${cwTab(f)}</b><span></span></div>` +
   `<div class="cwbar"><i style="width:${Math.max(2, resumeOf(f) / durOf(f) * 100)}%"></i></div>`;
 function timeLeft(ms) { const m = Math.floor(ms / 60000); return m < 1 ? 'Under 1 min left' : `${runtimeLabel(m)} left`; }
@@ -73,7 +87,7 @@ const cwOpen = f => f.show ? openDetails(f) : playTitle(f, false); // OK: a movi
 function cardMenu(r, f) {
   const kind = f.show ? 'Shows' : 'Movies', liked = LIKED.includes(f.id), acts = [];
   if (r.cw) {
-    acts.push(['Remove from Continue Watching', () => { delete RESUME[f.id]; delete NEXT_EP[f.id]; CW_ORDER.splice(CW_ORDER.indexOf(f.id), 1); buildHome(); }]);
+    acts.push(['Remove from Continue Watching', () => { HIDDEN_CW.add(f); buildHome(); }]);
   }
   if (H.tab === 'mylists' && !H.feed && !libraryFinished(f)) acts.push(['Mark as Watched', () => {
     WATCHED.add(f.id); delete RESUME[f.id]; delete NEXT_EP[f.id]; buildHome();
@@ -182,6 +196,7 @@ let PL = null, plTimer = 0;
 function openPlayer(f, ep, at, src, streams = null) {
   const dur = durOf(f, ep), show = !!f.show;
   PROFILES[PROFILE].last = f.id;
+  HIDDEN_CW.delete(f);
   CW_ORDER.splice(0, CW_ORDER.length, f.id, ...CW_ORDER.filter(id => id !== f.id)); // played: first in Continue Watching
   const chapters = show ? [0.2, 0.45, 0.7, 0.88].map((p, i) => ({ t: Math.round(dur * p), title: `Chapter ${i + 2}` }))
     : [0.11, 0.24, 0.36, 0.5, 0.63, 0.77, 0.9].map((p, i) => ({ t: Math.round(dur * p), title: `Chapter ${i + 2}` }));

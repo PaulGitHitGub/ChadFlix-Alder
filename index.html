@@ -291,7 +291,7 @@ img.broken { visibility: hidden; }
 <body>
 <div id="stage"><div id="tv">
   <div class="wash on" id="washA"></div><div class="wash" id="washB"></div><div id="shade"></div>
-  <div id="home" class="screen"><div id="layer"></div><div id="rail" class="scrollrail" aria-hidden="true"></div></div>
+  <div id="home" class="screen"><div id="layer"></div><div id="rail" class="scrollrail" aria-hidden="true"></div><div id="fps" hidden></div></div>
   <div id="explore" class="screen hidden"></div>
   <div id="dim" data-go="dim"></div>
   <div id="pop"></div>
@@ -299,6 +299,7 @@ img.broken { visibility: hidden; }
   <div id="player" class="screen hidden"></div>
   <div id="streams" class="screen hidden"></div>
   <div id="settings" class="screen hidden"></div>
+  <div id="release" class="screen hidden"></div>
   <div id="menu"></div>
   <div id="toast"></div>
 </div></div>
@@ -362,9 +363,17 @@ const IMDB = `<svg width="66" height="26" viewBox="0 0 66 26"><rect width="66" h
 const rating = f => f.imdb != null ? f.imdb : 0;
 const LETTERBOXD_MARK = '<svg width="76" height="26" viewBox="0 0 38 13" role="img" aria-label="Letterboxd"><path fill="currentColor" fill-rule="evenodd" opacity="1.0" d="M6,6.5m-6,0a6,6 0 1 1 12,0a6,6 0 1 1 -12,0"/><path fill="currentColor" fill-rule="evenodd" opacity="0.72" d="M19,6.5m-6,0a6,6 0 1 1 12,0a6,6 0 1 1 -12,0"/><path fill="currentColor" fill-rule="evenodd" opacity="0.45" d="M32,6.5m-6,0a6,6 0 1 1 12,0a6,6 0 1 1 -12,0"/></svg>';
 const TOMATO_MARK = '<svg width="28" height="26" viewBox="0 0 14 13" role="img" aria-label="Rotten Tomatoes"><path fill="currentColor" fill-rule="evenodd" opacity="1" d="M0.5,7.9a6.5,5.1 0 1 0 13,0a6.5,5.1 0 1 0 -13,0ZM7,6.2L4.2,5.6L5.4,5L4,4.2L6.2,4.4L7,3.6L7.8,4.4L10,4.2L8.6,5L9.8,5.6Z"/><path fill="currentColor" fill-rule="evenodd" opacity="1" d="M6.4,0.4H7.6V5.2H6.4Z"/></svg>';
-const ratingHtml = (cls, f) => {
-  const scores = [f.imdb != null && IMDB + ' ' + f.imdb.toFixed(1), f.lbx != null && LETTERBOXD_MARK + f.lbx.toFixed(1), f.tomatoes != null && TOMATO_MARK + f.tomatoes + '%'].filter(Boolean);
+/* Ratings.shownRatings, verified scores only (data.js; none made up): IMDb; Letterboxd, else IMDb; Both. Title pages and
+   grid pages always show Both; Home follows Settings → Ratings. */
+const ratingHtml = (cls, f, pick = 'both') => {
+  const imdb = f.imdb != null && IMDB + ' ' + f.imdb.toFixed(1), lbx = f.lbx != null && LETTERBOXD_MARK + f.lbx.toFixed(1);
+  const scores = (pick === 'letterboxd' ? [lbx || imdb] : pick === 'both' ? [imdb, lbx, f.tomatoes != null && TOMATO_MARK + f.tomatoes + '%'] : [imdb]).filter(Boolean);
   return scores.length ? `<div class="${cls}">${scores.map(score => '<span>' + score + '</span>').join('')}</div>` : '';
+};
+// A Home card's corner badge (MainActivity rate): Letterboxd's score when that's the pick (none without one), else IMDb's
+const cardBadge = f => {
+  const lbx = settingValue('ratings') === 'letterboxd', score = lbx ? f.lbx : f.imdb;
+  return score != null ? `<div class="badge">${lbx ? LETTERBOXD_MARK : IMDB}${score.toFixed(1)}</div>` : '';
 };
 const SEARCH_ICON = svg(32, 32, '0 0 24 24', '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5,15.5L20.5,20.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>');
 const GEAR_ICON = svg(34, 34, '0 0 24 24', '<path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/>');
@@ -404,10 +413,7 @@ const yearLabel = f => String(f.y);
 const listCount = films => `${films.length} ${films.every(f => !f.show) ? 'Films' : 'Titles'}`;
 
 /* ===== Home ===== */
-const TOP = [
-  { id: 'avatar', x: 96 }, { id: 'search', icon: SEARCH_ICON }, { id: 'movies', label: 'Movies' }, { id: 'shows', label: 'Shows' },
-  { id: 'services', label: 'Services' }, { id: 'mylists', label: 'My Lists' }, { id: 'letterboxd', label: 'Letterboxd' }, { id: 'settings', icon: GEAR_ICON }
-];
+const TOP = [{ id: 'avatar' }, { id: 'search', icon: SEARCH_ICON }, { id: 'settings', icon: GEAR_ICON }]; // the tabs come from Settings → Tabs (syncTop)
 const SHOWING = ['Trending', 'New Releases', 'Blockbusters', 'Most Watched', 'Top Rated'];
 const SHOW_LISTS = ['Trending', 'New Series', 'Most Watched', 'Top Rated', 'Complete Series'];
 const showingLists = () => H.tab === 'shows' ? SHOW_LISTS : SHOWING;
@@ -472,6 +478,12 @@ function turned(items, place, day) {
 }
 function tabRows(tab) {
   if (H.feed) return feedRows();
+  if (tab === 'home') {
+    const cw = cwRow(tab);
+    const featured = [['Top Movies', FILMS], ['Top Shows', SHOWS], ['Trending Movies', FILMS], ['Trending Shows', SHOWS]];
+    return [...(cw ? [cw] : []), ...(settingValue('featuredHome') ? featured.map(([title, items], i) =>
+      ({ kind: 'media', title, items: i < 2 ? ordered(items, 4).slice(0, 20) : items.slice(0, 20) })) : [])];
+  }
   if (tab === 'services') return serviceRows();
   if (tab === 'movies' || tab === 'shows') {
     const src = tab === 'movies' ? FILMS : SHOWS;
@@ -520,7 +532,8 @@ function openMore(r) {
 }
 const nCards = r => r.items.length + (hasShowing(r) ? 1 : 0) + (r.more ? 1 : 0);
 const myLists = () => !H.feed && H.tab === 'mylists';
-const rowHeight = (r, on) => myLists() ? (r.kind === 'lists' ? 612 : 700) : on ? 813 : 620;
+const uiFactor = () => settingValue('uiScale') / 100;
+const rowHeight = (r, on) => uiFactor() * (myLists() ? (r.kind === 'lists' ? 612 : 700) : on ? 813 : 620);
 function watchlistCard(l, ri, i) {
   if (l.create) return `<div class="lcard newlist" data-go="c:${ri}:${i}">+<br>New Watchlist</div>`;
   const films = l.films.filter(f => f.poster?.trim()).slice(0, 4);
@@ -535,7 +548,22 @@ function listFacts(f) {
     at > 0 && at < total ? cwLeft(f) : [f.show && !ep && f.rt, runtime].filter(Boolean).join(' · '),
     total > at ? 'Ends at ' + endsAt((total - at) / 60000) : ''].map(v => `<div>${esc(v)}</div>`).join('');
 }
+function syncTop() {
+  const shown = TABS.filter(([, on]) => on).map(([label, , id]) => ({ id, label }));
+  if (H.tab !== 'home' && !shown.some(t => t.id === H.tab)) { H.tab = 'home'; H.row = 0; }
+  if (H.tab === 'home' || settingValue('startTab') === 'home') shown.unshift({ id: 'home', label: 'Home' });
+  const ids = shown.map(t => t.id), changed = ids.join() !== TOP.slice(2, -1).map(t => t.id).join();
+  if (!changed) return;
+  const homeFocus = TOP[H.top]?.id, searchFocus = X && BAR[X.bi];
+  TOP.splice(2, TOP.length - 3, ...shown);
+  BAR.splice(3, BAR.length - 4, ...ids);
+  H.top = TOP.findIndex(t => t.id === homeFocus);
+  if (H.top < 0) H.top = TOP.findIndex(t => t.id === H.tab);
+  if (X) { X.bi = BAR.indexOf(searchFocus); if (X.bi < 0) X.bi = BAR_VOICE; }
+  homeOn = null;
+}
 function buildHome() {
+  syncTop();
   if (H.watchlist && H.tab !== 'mylists') { H.watchlist = null; H.cols['mylists:0'] = H.watchlistCard; }
   H.rows = tabRows(H.tab);
   $('#rail').count = null;
@@ -546,7 +574,7 @@ function buildHome() {
     else if (t.id === 'settings') { cls += ' ico'; style = 'left:1751px'; }
     else if (t.icon) cls += ' ico';
     else cls += ' tab';
-    return `<div class="${cls}" data-i="${i}" data-go="t:${i}" style="${style}">${t.id === 'avatar' ? esc(initialOf(profileName())) : t.icon || t.label}</div>`;
+    return `<div class="${cls}" data-i="${i}" data-go="t:${i}" style="${style}">${t.id === 'avatar' ? esc(initialOf(profileName())) : t.icon || t.label}${t.id === 'settings' ? updateDot() : ''}</div>`;
   }).join('');
   const rows = H.rows.map((r, ri) => {
     const count = r.kind === 'lists' ? r.items.length - 1 : r.items.length;
@@ -558,7 +586,7 @@ function buildHome() {
     if (r.kind !== 'lists') {
       if (r.tile) cards += r.tile(ri);
       else if (sh) cards += `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v">${esc(subtitle)}</div><div class="menu">${MENU_ICON}</div></div>`;
-      cards += r.items.map((f, i) => `<div class="card" data-go="c:${ri}:${i + sh}"><div class="clip">${posterArt(f)}<div class="art still">${lazyImg('', IMG('w1280', f.back))}${f.logo ? lazyImg('logo', IMG('w500', f.logo)) : ''}${f.imdb != null && !r.cw ? `<div class="badge">${IMDB}${f.imdb.toFixed(1)}</div>` : ''}</div>${f.act ? friendBadge(f.act) : ''}${r.cw ? cwBar(f) : episodeBadge(f)}</div></div>`).join('');
+      cards += r.items.map((f, i) => `<div class="card" data-go="c:${ri}:${i + sh}"><div class="clip">${posterArt(f)}<div class="art still">${lazyImg('', IMG('w1280', f.back))}${f.logo ? lazyImg('logo', IMG('w500', f.logo)) : ''}${r.cw ? '' : cardBadge(f)}</div>${f.act ? friendBadge(f.act) : ''}${r.cw ? cwBar(f) : episodeBadge(f)}</div></div>`).join('');
       if (r.more) cards += `<div class="card showing lbtile" data-go="c:${ri}:${r.items.length + sh}"><div class="lt">More${chevEnd(22)}</div></div>`;
       if (r.empty) cards += feedEmpty();
       if (H.watchlist && H.tab === 'mylists' && !r.items.length) cards += '<div class="listempty">Hold OK on a movie or show to add it to this watchlist.</div>';
@@ -652,11 +680,11 @@ function updateHome() {
     el.style.transform = `translateY(${rowTops[ri] - (myLists() ? scroll : 0)}px)`;
     el.classList.toggle('on', on && H.zone === 'rows');
     const lead = Math.max(0, col - 1);
-    const step = 320;
+    const step = 320 * uiFactor();
     const pin = sh && col <= 1 ? 0 : col;
     const offset = myLists() ? Math.min(step * pin, Math.max(0, step * nCards(r) - 16 + 132 - 1920)) : step * lead;
     if (on) updateRail($('#rail'), y > 1080 ? H.rows.length : 0, ri, H.zone === 'top', H.zone === 'rows' && !myLists() && r.kind !== 'lists' && offset > 0);
-    el.querySelector('.track').style.transform = `translateX(${-offset}px)`;
+    el.querySelector('.track').style.transform = `translateX(${-offset / uiFactor()}px)`;
     const cards = el.querySelectorAll('.card, .lcard');
     cards.forEach((c, ci) => {
       const f = on && H.zone === 'rows' && ci === col;
@@ -669,7 +697,7 @@ function updateHome() {
     const info = el.querySelector('.info');
     const item = r.items[col - sh];
     info.classList.toggle('show', !!item);
-    info.style.left = (66 + step * col - offset) + 'px';
+    info.style.left = ((66 + step * col - offset) / uiFactor()) + 'px';
     if (on && item) {
       if (myLists() && r.kind !== 'lists') info.querySelector('.meta').innerHTML = listFacts(item);
       else if (item.act) friendInfo(info, item, r);
@@ -872,12 +900,13 @@ function closeExplore() {
   stopEntry();
   X = null; $('#explore').classList.add('hidden'); $('#home').classList.remove('hidden'); renderPop(); updateHome();
 }
+const posterColumns = () => uiFactor() > 1 ? 8 : 9;
 function renderGrid() {
   X.items = results();
   X.idx = clamp(X.idx, 0, Math.max(0, X.items.length - 1));
   X.heroId = null; // the hero follows the new results
   $('#grid').innerHTML = X.items.length ? X.items.map((f, i) =>
-    `<div class="poster" data-go="g:${i}" style="left:${72 + (i % 9) * 199}px;top:${16 + Math.floor(i / 9) * 290}px"><div class="clip">${posterArt(f)}${episodeBadge(f)}</div></div>`).join('')
+    `<div class="poster" data-go="g:${i}" style="left:${72 / uiFactor() + (i % posterColumns()) * 199}px;top:${16 + Math.floor(i / posterColumns()) * 290}px"><div class="clip">${posterArt(f)}${episodeBadge(f)}</div></div>`).join('')
     : `<div class="noresults">Nothing matches these filters.</div>`;
 }
 function renderExplore(full) {
@@ -909,16 +938,16 @@ function renderExplore(full) {
   ctrl += `<div class="a btn ${X.focus === 'sort' && !X.panel ? 'focus' : ''}" data-go="b:sort" style="top:468px"><span class="k">Sort</span><span class="v">${X.sort}</span>${chevDown()}</div>`;
   $('#ctrl').innerHTML = ctrl;
   // Grid focus + scroll (the hero stays put)
-  const r = Math.floor(X.idx / 9);
+  const r = Math.floor(X.idx / posterColumns()), step = 290 * uiFactor();
   const rail = $('#gridclip .scrollrail'), page = $('#xpage');
   const room = 544 - (E.classList.contains('inbar') ? 80 : 0);
-  const lines = Math.ceil(X.items.length / 9), height = Math.min(room, 496);
+  const lines = Math.ceil(X.items.length / posterColumns()), height = Math.min(room, 496);
   Object.assign(rail.style, {left: '24px', top: (room - height) / 2 + 'px', height: height + 'px'});
-  updateRail(rail, !fp && lines * 290 > room ? lines : 0, r, X.focus !== 'grid', false, height);
+  updateRail(rail, !fp && lines * step > room ? lines : 0, r, X.focus !== 'grid', false, height);
   const slide = page.getAnimations().find(a => a.transitionProperty === 'transform');
   rail.style.visibility = slide ? 'hidden' : '';
   if (slide) slide.finished.then(() => { if (!page.getAnimations().length) rail.style.visibility = ''; }, () => {});
-  $('#grid').style.transform = `translateY(${-r * 290}px)`;
+  $('#grid').style.transform = `translateY(${-r * step}px)`;
   $('#grid').querySelectorAll('.poster').forEach((p, i) => p.classList.toggle('focus', X.focus === 'grid' && !fp && i === X.idx));
   renderPop();
 }
@@ -1024,11 +1053,11 @@ function exploreKey(k, o = {}) {
   const n = X.items.length, search = X.mode === 'search';
   if (X.focus === 'bar') return searchBarKey(k);
   if (X.focus === 'grid') {
-    const c = X.idx % 9;
+    const cols = posterColumns(), c = X.idx % cols;
     if (k === 'Left' && c > 0) X.idx--;
-    else if (k === 'Right' && c < 8 && X.idx + 1 < n) X.idx++;
-    else if (k === 'Up') { if (X.idx < 9) X.focus = search ? 'filters' : 'sort'; else X.idx -= 9; }
-    else if (k === 'Down') { if (X.idx + 9 < n) X.idx += 9; else if (Math.floor(X.idx / 9) < Math.floor((n - 1) / 9)) X.idx = n - 1; }
+    else if (k === 'Right' && c < cols - 1 && X.idx + 1 < n) X.idx++;
+    else if (k === 'Up') { if (X.idx < cols) X.focus = search ? 'filters' : 'sort'; else X.idx -= cols; }
+    else if (k === 'Down') { if (X.idx + cols < n) X.idx += cols; else if (Math.floor(X.idx / cols) < Math.floor((n - 1) / cols)) X.idx = n - 1; }
     else if (k === 'OK') { if (n) return openDetails(X.items[X.idx]); return; }
     else if (k === 'Back') { if (!reopenLastFilter()) return closeExplore(); }
     else return;
@@ -1220,6 +1249,7 @@ const KEYCODES = { 461: 'Back', 4: 'Back', 23: 'OK', 85: 'PlayPause', 90: 'FF', 
 // o.rep: a held key's repeat (the player's held seek, Customize Home's hold OK); o.kb: from the keyboard (its release follows)
 function press(k, o = {}) {
   if (CH) return chooseKey(k, o);
+  if (releaseFocus >= 0) return releaseKey(k, o.rep);
   if (SET) return settingsKey(k, o);
   if (ST) return streamsKey(k, o);
   if (PL) return playerKey(k, o);
@@ -1250,6 +1280,7 @@ $('#tv').addEventListener('click', e => {
   const el = e.target.closest('[data-go]'); if (!el) return;
   const [g, a, b] = el.dataset.go.split(':'), P = X && X.panel;
   if (CH) return chooseClick(g, a);
+  if (releaseFocus >= 0) { if (g === 'release') releaseClick(+a); return; }
   if (SET) return settingsClick(g, a, b);
   if (ST) { if (g === 'st') { ST.focus = +a; streamsKey('OK'); } return; }
   if (PL) return playerClick(g, a, b);
@@ -1327,13 +1358,19 @@ function fit() {
   $('#tv').style.transform = `translate(${(w - 1920 * s) / 2}px, ${(h - 1080 * s) / 2}px) scale(${s})`;
 }
 addEventListener('resize', fit); fit();
-Trailer.home = () => !(CH || SET || PL || DT || POP || X); // Home is the screen on top
+Trailer.home = () => !(CH || SET || PL || DT || POP || X || releaseFocus >= 0); // Home is the screen on top
 function start() {
   if (!FILMS.length) { toast('data.js didn’t load.'); return; }
+  loadTabs();
+  syncFps();
+  const initial = settingValue('startTab');
+  H.tab = initial === 'library' ? 'mylists' : initial;
   buildHome();
+  H.top = TOP.findIndex(t => t.id === H.tab);
   // Replay keys from the address, for screenshots: #keys=Down,Right,OK
   const m = location.hash.match(/keys=([\w,]+)/);
   if (m) { document.documentElement.classList.add('instant'); m[1].split(',').forEach(k => k === 'Hold' ? (press('OK', { kb: true }), press('OK', { kb: true, rep: true })) : press(k)); }
+  showReleaseOnStart();
 }
 // The v3 screens (ui.js and the rest) load after this script: start once the page has them all.
 const domReady = new Promise(r => document.readyState === 'loading' ? addEventListener('DOMContentLoaded', r, { once: true }) : r());

@@ -5,7 +5,7 @@
    Left from Movies opens it again with the slingshot (400 ms): the left edge thrown out past the capsule's end, the
    right edge 50 ms later, the magnifier shrinking away, the black pill popping out over Voice, the icons and words after.
    About 20 floats, each moved from its live value, so a new move carries on from wherever the last one is. */
-const BAR = ['avatar', 'keyboard', 'voice', ...TOP.filter(t => t.label).map(t => t.id), 'settings'];
+const BAR = ['avatar', 'keyboard', 'voice', 'settings']; // the tabs go in between from Settings → Tabs (syncTop)
 const BAR_VOICE = 2;
 const bez = (x1, y1, x2, y2) => t => { // cubic-bezier, y may overshoot (PathInterpolator)
   if (t <= 0) return 0; if (t >= 1) return 1;
@@ -51,8 +51,8 @@ function searchBarHtml() {
   return `<div id="xbar"><div class="tb avatar" data-go="xb:0">${esc(initialOf(profileName()))}</div>
     <div id="xpw"></div><div id="xpk"></div><div id="xglyph">${SEARCH_ICON}</div>${cap('ink')}${cap('lit')}
     <div class="xhit" data-go="xb:1"></div><div class="xhit" data-go="xb:2"></div>
-    ${TOP.filter(t => t.label).map(t => `<div class="tb tab xn" data-go="xb:${BAR.indexOf(t.id)}">${t.label}</div>`).join('')}
-    <div class="tb ico xgear" data-go="xb:${BAR.length - 1}" style="left:1751px">${GEAR_ICON}</div></div>`;
+    ${TOP.slice(2, -1).map(({ label }, i) => `<div class="tb tab xn" data-go="xb:${i + 3}">${label}</div>`).join('')}
+    <div class="tb ico xgear" data-go="xb:${BAR.length - 1}" style="left:1751px">${GEAR_ICON}${updateDot()}</div></div>`;
 }
 /* Places, as Home's bar: the magnifier's room and the names centred as one group; the capsule's right edge on the magnifier's */
 function measureBar() {
