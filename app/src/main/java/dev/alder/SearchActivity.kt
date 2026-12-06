@@ -128,6 +128,7 @@ class SearchActivity : ExploreScreen() {
     private var arrival = 0f
     private var arrivalFrom = 0f
     private var arrivalTo = 0f
+    private lateinit var refreshRail: () -> Unit
     private val arrivalAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
         duration = ARRIVE_MS
         interpolator = EASE_OUT
@@ -196,6 +197,7 @@ class SearchActivity : ExploreScreen() {
         arrivalAnim.cancel()
         arrivalFrom = arrival
         arrivalTo = target
+        refreshRail()
         if (animationsOn()) arrivalAnim.start() else setArrival(target)
     }
 
@@ -207,6 +209,7 @@ class SearchActivity : ExploreScreen() {
         val y = if (wide) dp(ARRIVAL_DROP) * (1 - t) else 0f
         hero.translationY = y
         resultsColumn.translationY = y
+        if (t == arrivalTo) refreshRail()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -377,7 +380,7 @@ class SearchActivity : ExploreScreen() {
         hero = listHero(root, heading, sortUp = filters.view) { pickQuerySort() }
         root.addView(resultsColumn, FrameLayout.LayoutParams(resultsW, -1).apply { leftMargin = dp(RESULTS_X); topMargin = dp(SearchLayout.ROW_TOP) })
         root.addView(peopleSide, FrameLayout.LayoutParams(dp(KEYS_W), -2).apply { leftMargin = dp(PANEL_LEFT); topMargin = dp(PANEL_TOP) })
-        addResultsRail(root)
+        refreshRail = addResultsRail(root, { resultsColumn.translationY.toInt() }, { arrival == arrivalTo })
         addMenu(root) // the Filters pop-up, over all of it
     }
 

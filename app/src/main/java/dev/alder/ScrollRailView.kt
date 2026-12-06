@@ -170,7 +170,8 @@ internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: Linea
                                   activeRows: () -> LinearLayout? = { rows },
                                   nestedRows: (View) -> LinearLayout? = { null },
                                   includeRow: (View) -> Boolean = { it.hasFocusable() },
-                                  enabled: () -> Boolean = { true }) {
+                                  offsetY: () -> Int = { 0 },
+                                  enabled: () -> Boolean = { true }): () -> Unit {
     val rail = ScrollRailView(this, fitHeight = true)
     host.addView(rail, FrameLayout.LayoutParams(dp(11), dp(248)))
     val bounds = Rect()
@@ -181,6 +182,8 @@ internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: Linea
         }
         viewport.getDrawingRect(bounds)
         host.offsetDescendantRectToMyCoords(viewport, bounds)
+        bounds.offset(0, offsetY())
+        bounds.bottom = minOf(bounds.bottom, host.height)
         val height = minOf(dp(248), bounds.height(), host.height - bounds.top)
         if (height < dp(16)) {
             rail.visibility = View.INVISIBLE
@@ -234,4 +237,5 @@ internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: Linea
         override fun onItemSelected(parent: android.widget.AdapterView<*>, view: View?, position: Int, id: Long) = update(true)
         override fun onNothingSelected(parent: android.widget.AdapterView<*>) = update(false)
     }
+    return { update(false) }
 }
