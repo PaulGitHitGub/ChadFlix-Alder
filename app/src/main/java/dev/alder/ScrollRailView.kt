@@ -15,6 +15,9 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ScrollView
 
+internal fun railTickCount(rows: Int, planned: Int, overflows: Boolean) =
+    if (rows >= 2 && overflows) maxOf(rows, planned) else 0
+
 internal fun railProgress(row: Int, total: Int) = if (total < 2) 0f else row.toFloat() / (total - 1)
 internal fun railCapacity(height: Int, homeHeight: Int) =
     1 + (19L * height / homeHeight.coerceAtLeast(1)).toInt().coerceIn(1, 19)
@@ -94,7 +97,7 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
     fun posterInGutter(present: Boolean) {
         if (overPoster == present) return
         overPoster = present
-        updateDim(if (count > 3) 160 else 0)
+        updateDim(if (count != 0) 160 else 0)
     }
 
     init {
@@ -104,7 +107,7 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
 
     fun showRow(total: Int, row: Int, header: Boolean, focusMove: Boolean) {
         val at = (if (header && (!fitHeight || row < 0)) index else row).coerceIn(0, (total - 1).coerceAtLeast(0))
-        val moving = focusMove && total > 3 && total == count && (at != index || inHeader) && !header && !overPoster
+        val moving = focusMove && total != 0 && total == count && (at != index || inHeader) && !header && !overPoster
         if (moving || total == 0 || header != inHeader) {
             removeCallbacks(rest)
             wake.move(if (moving) 1f else 0f, when {
@@ -121,7 +124,7 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
         else if (moving || total != count || at != index || header != inHeader)
             position.move(progress, if (moving || (total == count && header != inHeader)) 140 else 0)
         if (count != total) invalidate()
-        val dimMs = if (count > 3 && total > 3) 260L else 0L
+        val dimMs = if (count != 0 && total != 0) 260L else 0L
         count = total
         index = at
         inHeader = header
@@ -142,7 +145,7 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
             if (rowsSliding()) return
             leavingPoster = false
         }
-        if (count <= 3 || dim.value >= 2f) return
+        if (count == 0 || dim.value >= 2f) return
         val ticks = minOf(count, capacity)
         val w = wake.value
         val d = dim.value.coerceAtMost(1f)
@@ -220,13 +223,11 @@ internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: Linea
             index = viewport.selectedItemPosition.coerceAtLeast(0)
         }
         rail.visibility = View.VISIBLE
-        if (total > 0) total = maxOf(total, plannedRows())
         val overflows = if (viewport is ScrollView) {
             val room = viewport.height - viewport.paddingTop - viewport.paddingBottom
             (viewport.getChildAt(0)?.height ?: 0) > room
         } else viewport.canScrollVertically(1) || viewport.canScrollVertically(-1)
-        if (!overflows) total = 0
-        rail.showRow(total, index, header, move)
+        rail.showRow(railTickCount(total, plannedRows(), overflows), index, header, move)
     }
     val layout = ViewTreeObserver.OnGlobalLayoutListener { update(false) }
     val focus = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> update(true) }

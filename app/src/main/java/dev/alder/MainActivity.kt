@@ -528,12 +528,19 @@ class MainActivity : Screen() {
     private var registeredRailRows = 0
     private var plannedRailSections: Int? = null
     private var extraRailRows = 0
-    private val railTotal get() = plannedRailSections?.plus(extraRailRows) ?: railRows.size
+    private val railTotal: Int get() {
+        val last = railRows.lastOrNull()?.view ?: return 0
+        // Ignore the trailing space that lets the final Home row snap into position.
+        val room = scroller.height - scroller.paddingTop - scroller.paddingBottom
+        return railTickCount(railRows.size, plannedRailSections?.plus(extraRailRows) ?: 0,
+            room > 0 && offsetIn(last) + last.height > room)
+    }
 
     private fun updateRailPosition() {
         val at = railRows.indexOfFirst { it.view.hasFocus() }
-        if (at >= 0 || currentFocus != null || railTotal == 0)
-            scrollRail.showRow(railTotal, at.coerceAtLeast(0), at < 0, false)
+        val total = railTotal
+        if (at >= 0 || currentFocus != null || total == 0)
+            scrollRail.showRow(total, at.coerceAtLeast(0), at < 0, false)
     }
 
     private fun refreshRailRows() {
@@ -833,6 +840,10 @@ class MainActivity : Screen() {
             })
             content.addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB ->
                 if (railRowsChanged || rows.size != registeredRailRows || b - t != oldB - oldT) refreshRailRows()
+                else updateRailPosition()
+            }
+            scroller.addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB ->
+                if (b - t != oldB - oldT) updateRailPosition()
             }
             moreHint = ImageView(context).apply { setImageResource(R.drawable.ic_back); scaleX = -1f; alpha = 0f }
             addView(moreHint, FrameLayout.LayoutParams(dp(32), dp(32), Gravity.END).apply {
