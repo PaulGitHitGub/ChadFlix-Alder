@@ -1139,11 +1139,10 @@ abstract class Screen : Activity() {
         // A long list (services, genres) stops short of the screen's edges and scrolls; the fading edge is also the
         // space ScrollView keeps past the focused row, so the next row always shows.
         val maxHeight = (resources.displayMetrics.heightPixels * maxHeightFraction).toInt()
-        dialog.setContentView(object : android.widget.ScrollView(this) {
+        dialog.setContentView(object : PillScrollView(this, insetDp = 2) {
             override fun onMeasure(w: Int, h: Int) =
                 super.onMeasure(w, MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST))
         }.apply {
-            isVerticalScrollBarEnabled = false
             isVerticalFadingEdgeEnabled = true
             setFadingEdgeLength(dp(32))
             background = if (compact) pickerSurface() else LayerDrawable(arrayOf(rounded(BASE, 14), glassOver(this, 14, shade = FROST_READING)))
@@ -1289,14 +1288,13 @@ abstract class Screen : Activity() {
             setPadding(dp(11), dp(10), dp(11), dp(8))
         }
         page.addView(right, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(30) })
-        val listScroll = android.widget.ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
+        val listScroll = PillScrollView(this, insetDp = 2).apply {
             isVerticalFadingEdgeEnabled = true
             setFadingEdgeLength(dp(12))
         }
         val list = column(Gravity.START).apply {
             clipChildren = true
-            setPadding(0, 0, 0, dp(6))
+            setPadding(0, 0, dp(8), dp(6))
         }
         listScroll.addView(list, FrameLayout.LayoutParams(-1, -2))
         right.addView(listScroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -1463,10 +1461,7 @@ abstract class Screen : Activity() {
             row(change, false)
         }
 
-        dialog.setContentView(FrameLayout(this).apply {
-            addView(root, FrameLayout.LayoutParams(-1, -1))
-            addScrollRail(this, listScroll, list, anchor = right)
-        })
+        dialog.setContentView(root)
         focusLeaving()
         dialog.show()
         dialog.window?.apply {

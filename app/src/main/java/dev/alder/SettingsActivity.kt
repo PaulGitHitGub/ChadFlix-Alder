@@ -408,7 +408,6 @@ class SettingsActivity : Screen() {
         val rowsMax = dp((height - 210).toInt())
         rowsMaxPx = rowsMax
         rowsScroll = BarScroll(rowsMax).apply {
-            isVerticalScrollBarEnabled = false
             clipToPadding = false
             setPadding(dp(12), dp(6), dp(12), dp(12))
             // Its parent lets children draw past it (the glow), so the frame clips the rows itself.
@@ -427,7 +426,6 @@ class SettingsActivity : Screen() {
         root.addView(detail, FrameLayout.LayoutParams(dp((width - 328).toInt()), dp((height - 110).toInt()), Gravity.TOP or Gravity.START).apply {
             leftMargin = dp(280); topMargin = dp(88)
         })
-        addScrollRail(root, rowsScroll, detailRows, anchor = detail)
         window.setBackgroundDrawable(null)
         setContentView(root)
         profileName.text = Profiles.active(this)?.name?.let { getString(R.string.settings_profile_name, it) } ?: ""
@@ -779,11 +777,7 @@ class SettingsActivity : Screen() {
     /** A list that scrolls in its own space, with the thin scroll bar whenever it runs past it; [maxH] caps its height. */
     /** [clipRows]: rows scrolled past the top or bottom are cut at its edges (its parents don't clip, for focus growth),
      *  so they never draw over the column's label above; sideways they may still grow past it. */
-    private inner class BarScroll(private val maxH: Int = 0, private val clipRows: Boolean = false) : ScrollView(this@SettingsActivity) {
-        private val track = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0x1AFFFFFF }
-        private val thumb = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0x59FFFFFF }
-        private val box = android.graphics.RectF()
-
+    private inner class BarScroll(private val maxH: Int = 0, private val clipRows: Boolean = false) : PillScrollView(this@SettingsActivity) {
         override fun onMeasure(widthSpec: Int, heightSpec: Int) =
             super.onMeasure(widthSpec, if (maxH > 0) MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST) else heightSpec)
 
@@ -794,21 +788,6 @@ class SettingsActivity : Screen() {
                 super.dispatchDraw(canvas)
                 canvas.restoreToCount(saved)
             } else super.dispatchDraw(canvas)
-            if (!clipRows) return
-            val content = getChildAt(0)?.height ?: return
-            val range = content + paddingTop + paddingBottom - height
-            if (range <= 0) return
-            val w = dp(3).toFloat()
-            val r = w / 2
-            val x = width - dp(6) - w // in the rows' right padding
-            val top = scrollY + paddingTop.toFloat()
-            val trackH = height - paddingTop - paddingBottom.toFloat()
-            box.set(x, top, x + w, top + trackH)
-            canvas.drawRoundRect(box, r, r, track)
-            val thumbH = maxOf(dp(24).toFloat(), trackH * height / (content + paddingTop + paddingBottom))
-            val thumbTop = top + (trackH - thumbH) * scrollY / range
-            box.set(x, thumbTop, x + w, thumbTop + thumbH)
-            canvas.drawRoundRect(box, r, r, thumb)
         }
     }
 
@@ -896,7 +875,7 @@ class SettingsActivity : Screen() {
         val colH = rowsMaxPx - dp(80) // under the pills (38 dp), the On / Off labels (22 dp) and the list's padding (18 dp)
         fun column(header: String): Pair<LinearLayout, BarScroll> {
             val list = column(Gravity.START).apply { clipChildren = false }
-            val scroll = BarScroll(clipRows = true).apply { isVerticalScrollBarEnabled = false; clipToPadding = false; setPadding(0, dp(4), dp(12), dp(4)); addView(list) }
+            val scroll = BarScroll(clipRows = true).apply { clipToPadding = false; setPadding(0, dp(4), dp(12), dp(4)); addView(list) }
             return list to scroll.also { it.tag = header }
         }
         val (onList, onScroll) = column(on)

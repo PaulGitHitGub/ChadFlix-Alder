@@ -10,7 +10,6 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextClock
 import org.json.JSONArray
 import java.util.Locale
@@ -84,10 +83,10 @@ class StreamsActivity : Screen() {
         val playbackMessage = intent.getStringExtra("message")
         val status = text(playbackMessage ?: getString(R.string.finding_sources), BODY, color = TEXT_2).onArt()
         rows.addView(status, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(12); topMargin = dp(12) })
-        val scroll = object : ScrollView(this) {
+        val scroll = object : PillScrollView(this, leftEdge = true, insetDp = 0) {
             override fun getTopFadingEdgeStrength() = super.getTopFadingEdgeStrength() * 20f / 28f
         }.apply {
-            isVerticalScrollBarEnabled = false
+            setPadding(dp(16), 0, 0, 0) // The pill sits inside the left rim, clear of the row highlight.
             isVerticalFadingEdgeEnabled = true
             setFadingEdgeLength(dp(28))
             addView(rows)
@@ -115,11 +114,7 @@ class StreamsActivity : Screen() {
                 addView(header, LinearLayout.LayoutParams(-1, dp(64)).apply { leftMargin = dp(8) })
                 addView(View(context).apply { setBackgroundColor(GLASS_EDGE) },
                     LinearLayout.LayoutParams(-1, dp(1)).apply { leftMargin = dp(8) })
-                addView(FrameLayout(context).apply {
-                    // The 11 dp tick sits 8 dp inside the rim, with 5 dp clear of the row highlight.
-                    addView(scroll, FrameLayout.LayoutParams(-1, -2).apply { leftMargin = dp(16) })
-                    addScrollRail(this, scroll, rows, gutterDp = 16)
-                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+                addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             }
             // The app's Large setting already scales dp. These are the mock's widths at the normal density.
             val scale = Settings.uiScale(context)

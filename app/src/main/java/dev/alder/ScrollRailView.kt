@@ -174,7 +174,7 @@ internal class ScrollRailView(context: Context, private val fitHeight: Boolean =
 
 /** A fixed sibling of the viewport. Focus and layout already signal navigation and page arrivals. */
 internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: LinearLayout?,
-                                  anchor: View = viewport, gutterDp: Int = 24,
+                                  gutterDp: Int = 24,
                                   includeRow: (View) -> Boolean = { it.hasFocusable() },
                                   plannedRows: () -> Int = { 0 },
                                   offsetY: () -> Int = { 0 },
@@ -198,10 +198,6 @@ internal fun Screen.addScrollRail(host: FrameLayout, viewport: View, rows: Linea
         }
         if (rail.layoutParams.height != height) rail.layoutParams = rail.layoutParams.apply { this.height = height }
         rail.translationY = bounds.top + (bounds.height() - height) * .5f + offsetY()
-        if (anchor !== viewport) {
-            anchor.getDrawingRect(bounds)
-            host.offsetDescendantRectToMyCoords(anchor, bounds)
-        }
         rail.translationX = (bounds.left - dp(gutterDp)).coerceAtLeast(0).toFloat()
         var total = 0
         var index = -1
