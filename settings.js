@@ -310,6 +310,8 @@ function animateSettings(back = false) {
   el.getAnimations().forEach(animation => animation.cancel());
   if (animationsOn()) el.animate([{ opacity: 0, transform: `scale(${back ? 1.03 : .97})` }, { opacity: 1, transform: 'none' }],
     { duration: 300, easing: 'cubic-bezier(.33, 1, .68, 1)' });
+  if (animationsOn() && !back) (X ? $('#explore') : $('#home')).animate([{ opacity: 1 }, { opacity: 0 }],
+    { duration: 180, easing: 'cubic-bezier(.32, 0, .67, 0)' });
 }
 function closeSettings() {
   clearTimeout(profileClockTimer);

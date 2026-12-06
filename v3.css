@@ -291,7 +291,7 @@
 #settings.closing { pointer-events: none; }
 #settings, #menu { --glass-rim: inset 0 2px rgba(255,245,230,.30), inset 0 0 0 2px var(--edge); }
 #tv:has(#settings:not(.hidden)) #menu .choose, #menu .chphone { box-shadow: var(--glass-rim); }
-#tv:has(#settings:not(.hidden)) .chtitle { font-weight: 600; }
+.chtitle { font-weight: 600; }
 #tv:has(#settings:not(.hidden)) .chmsg { white-space: pre-line; }
 .shead { position: absolute; left: 96px; right: 96px; top: 48px; height: 80px; display: flex; align-items: center; }
 .sav { width: 60px; height: 60px; border-radius: 30px; background: var(--glass); box-shadow: var(--glass-rim); display: flex; align-items: center; justify-content: center; font-size: 29px; font-weight: 600; color: var(--tungsten); }
@@ -313,7 +313,7 @@
 .sin { transition: transform .2s var(--ease); }
 .srow { height: 84px; padding: 0 24px; border-radius: 18px; display: flex; align-items: center; cursor: pointer; }
 .srow .sl { font-size: 29px; font-weight: 600; color: var(--text); white-space: nowrap; }
-.srow .tp { margin-left: 16px; padding: 4px 10px; border-radius: 12px; background: var(--glass); box-shadow: inset 0 0 0 2px var(--edge); font-size: 16px; color: var(--tungsten); letter-spacing: .04em; }
+.srow .tp { margin-left: 16px; padding: 4px 10px; border-radius: 12px; background: var(--glass); box-shadow: inset 0 0 0 2px var(--edge); font-size: 16px; color: var(--tungsten); }
 .srow .sp { flex: 1; }
 .srow .sv { font-size: 29px; color: var(--text2); white-space: pre; }
 .srow .sv.f { color: var(--tungsten); } .srow .sv.lit { color: var(--text); }
@@ -325,14 +325,15 @@
 .sbrand img { height: 74px; }
 .shint { margin-top: 16px; padding: 0 24px; font-size: 25px; line-height: 36px; color: var(--text2); text-shadow: 0 2px 6px #000; }
 /* Customize Home */
+#tv:has(.ctabs) .sdt { margin-top: 8px; }
 .ctabs { display: flex; gap: 16px; margin: 0 0 16px 24px; }
 .ctab { height: 60px; padding: 0 36px; border-radius: 30px; display: flex; align-items: center; font-size: 29px; font-weight: 600; color: rgba(255,255,255,.69); cursor: pointer; }
 .ctab.open { background: rgba(255,255,255,.25); color: #fff; }
 .ctab.focus { background: #fff; color: #000; }
-.ccols { display: flex; gap: 16px; }
+.ccols { display: flex; gap: 16px; margin-bottom: 1px; }
 .ccol { flex: 1; min-width: 0; }
-.ccol .ch { text-align: center; padding-bottom: 8px; font-size: 25px; line-height: 34px; font-weight: 600; color: var(--text); }
-.clist { position: relative; overflow: clip; overflow-clip-margin: 12px; clip-path: inset(0 -12px); padding: 8px 24px 8px 0; }
+.ccol .ch { text-align: center; padding-bottom: 9px; font-size: 25px; line-height: 34px; font-weight: 600; color: var(--text); }
+.clist { position: relative; clip-path: inset(0 -12px); padding: 8px 24px 8px 0; }
 .cbar { position: absolute; top: 8px; bottom: 8px; right: 12px; width: 6px; border-radius: 3px; background: rgba(255,255,255,.10); }
 .cbar i { position: absolute; width: 100%; border-radius: inherit; background: rgba(255,255,255,.35); transition: top .2s var(--ease); }
 .cin { transition: transform .2s var(--ease); }
@@ -424,7 +425,7 @@
 .adtag { flex: none; margin-left: 16px; padding: 2px 10px; border: 2px solid var(--edge); border-radius: 8px; font-size: 25px; color: var(--text3); white-space: nowrap; }
 .adf { position: absolute; left: 48px; bottom: 24px; }
 .sclock.ad { position: absolute; right: 96px; top: 70px; }
-.adhelp { right: 96px; left: 1228px; top: 300px; padding: 28px 32px 32px; border-radius: 28px; background: rgba(40,34,28,.45); box-shadow: var(--glass-rim); }
+.adhelp { right: 96px; left: 1324px; top: 300px; padding: 28px 32px 32px; border-radius: 28px; background: rgba(40,34,28,.45); box-shadow: var(--glass-rim); }
 .ahn { font-size: 25px; font-weight: 600; letter-spacing: .12em; color: var(--tungsten); }
 .ahb { margin-top: 16px; font-size: 29px; line-height: 40px; color: var(--text2); }
 
@@ -444,14 +445,14 @@
 .large-ui #settings, .large-ui #release, .large-ui #menu .choose { zoom: 1.15; }
 .large-ui .ctabs { gap: 8px; margin-left: 0; }
 .large-ui .ctab { padding-inline: 16px; }
-.large-ui .adhelp { left: 1220px; right: 54px; }
+.large-ui .adpanel { width: 954px } .large-ui .adhelp { left: 1180px; right: 96px }
 
 #menu .chphone { text-align: center; }
 .chphone .chtitle { text-align: center; font-size: 29px; }
 .chphone .chmsg { text-align: center; }
-.chphone img { display: block; width: 384px; height: 384px; padding: 12px; border-radius: 24px; background: var(--text); margin: 20px auto 0; }
-.chphone .churl { color: var(--text3); font-size: 25px; font-weight: 500; margin-top: 12px; }
-.chphone .chin { display: flex; justify-content: center; gap: 20px; align-items: center; min-height: 76px; }
+.chphone img { display: block; width: 384px; height: 384px; padding: 12px; border-radius: 24px; background: var(--text); margin: 32px auto 0; }
+.chphone .churl { color: var(--text3); font-size: 25px; font-weight: 500; margin-top: 20px; }
+.chphone .chin { display: flex; justify-content: center; gap: 20px; align-items: center; min-height: 76px; margin-top: 16px; }
 .chphone .pfchip, .chphone .settings-pill { height: 68px; border-radius: 34px; cursor: pointer; }
 .chsecret { width: 800px; left: 50%; transform: translate(-50%, -50%); }
 
@@ -469,7 +470,7 @@
 .release-page h2 { position: relative; padding: 16px 14px 8px; color: var(--text2); font-size: 20px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; }
 .release-page h2:not(:first-child) { margin-top: 16px; }
 .release-page h2:not(:first-child)::before { content: ''; position: absolute; inset: 0 12px auto; height: 2px; background: var(--release-rule); }
-.release-item { display: flex; align-items: center; min-height: 54px; padding: 8px 14px; margin-bottom: 2px; border-radius: 12px; color: var(--text2); font-size: 26px; }
+.release-item { display: flex; align-items: center; min-height: 54px; padding: 8px 14px; margin-bottom: 4px; border-radius: 12px; color: var(--text2); font-size: 26px; }
 .release-item.highlight { min-height: 70px; }
 .release-item.selected { background: linear-gradient(to bottom right, #48372A, #423228); color: var(--text); box-shadow: inset 0 0 0 2px rgba(243,217,177,.81); }
 .release-page footer { margin-top: auto; padding-top: 14px; border-top: 2px solid var(--release-rule); }
