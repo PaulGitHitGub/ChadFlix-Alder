@@ -62,7 +62,8 @@ function measureBar() {
   G.names = names.map(el => { el.style.left = x + 'px'; const r = { l: x, r: x + el.offsetWidth }; x += el.offsetWidth + 24; return r; });
   const words = [...bar.querySelectorAll('.xcap.ink .cw')].map(el => el.offsetWidth);
   const kW = 26 + 16 + words[0] + 34, vW = 26 + 16 + words[1] + 34, capW = 5 + kW + 4 + vW + 5;
-  G.cap = { r: G.slot.r, l: Math.max(G.slot.r - capW, 156 + 16) };
+  const left = Math.max(G.slot.r - capW, 156 + 16);
+  G.cap = { r: left + capW, l: left };
   G.k = { l: G.cap.l + 5, r: G.cap.l + 5 + kW }; G.v = { l: G.k.r + 4, r: G.cap.r - 5 };
   bar.querySelectorAll('.xcap').forEach(c => {
     const [k, v] = c.querySelectorAll('.ci');
@@ -175,7 +176,7 @@ function searchBarKey(k) {
   else if (k === 'OK') {
     if (id === 'avatar') return openProfiles();
     if (id === 'settings') return openSettings();
-    if (inCap(id)) return toast(id === 'voice' ? 'Voice Search isn’t in this demo.' : 'The Search keyboard isn’t in this demo.');
+    if (inCap(id)) return openEntry(id);
     const tab = id; closeExplore(); H.tab = tab; H.row = 0; H.zone = 'rows'; homeOn = null; return buildHome(); // a page's name: that page on Home (Search's pill already went there: Home's rests on it)
   } else return;
   renderExplore(false);

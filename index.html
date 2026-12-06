@@ -47,13 +47,13 @@ img.broken { visibility: hidden; }
 /* ---------- Home ---------- */
 @property --wake { syntax: "<number>"; inherits: true; initial-value: 0; }
 @property --dim { syntax: "<number>"; inherits: true; initial-value: 0; }
-#rail { position: absolute; left: 20px; top: 204px; width: 22px; height: 496px; pointer-events: none;
+.scrollrail { position: absolute; left: 20px; top: 204px; width: 22px; height: 496px; pointer-events: none;
   --d: min(1, var(--dim)); --ease-out: cubic-bezier(.333,.667,.667,1);
   opacity: min(1, calc(2 - var(--dim))); transition: --wake var(--wake-ms, 0ms) var(--ease-out), --dim var(--dim-ms, 0ms) var(--ease-out); }
-#rail i { position: absolute; left: 0; top: var(--pos); transform: translateY(calc(-1 * var(--pos))); border-radius: 8px;
+.scrollrail i { position: absolute; left: 0; top: var(--pos); transform: translateY(calc(-1 * var(--pos))); border-radius: 8px;
   width: 10px; height: 4px; background: var(--text); --idle: calc(.36 + var(--gain, .26) * var(--wake));
   opacity: calc(var(--idle) * (1 - var(--d)) + .24 * var(--d)); }
-#rail .active { width: calc(22px - 10px * var(--d)); height: calc((7px + 1px * var(--wake)) * (1 - var(--d)) + 5px * var(--d));
+.scrollrail .active { width: calc(22px - 10px * var(--d)); height: calc((7px + 1px * var(--wake)) * (1 - var(--d)) + 5px * var(--d));
   background: color-mix(in srgb, var(--text) calc(100% * var(--d)), var(--tungsten));
   opacity: calc((.82 + .18 * var(--wake)) * (1 - var(--d)) + .36 * var(--d));
   transition: top var(--move-ms, 0ms) var(--ease-out), transform var(--move-ms, 0ms) var(--ease-out); }
@@ -274,7 +274,7 @@ img.broken { visibility: hidden; }
 <body>
 <div id="stage"><div id="tv">
   <div class="wash on" id="washA"></div><div class="wash" id="washB"></div><div id="shade"></div>
-  <div id="home" class="screen"><div id="layer"></div><div id="rail" aria-hidden="true"></div></div>
+  <div id="home" class="screen"><div id="layer"></div><div id="rail" class="scrollrail" aria-hidden="true"></div></div>
   <div id="explore" class="screen hidden"></div>
   <div id="dim" data-go="dim"></div>
   <div id="pop"></div>
@@ -285,7 +285,7 @@ img.broken { visibility: hidden; }
   <div id="toast"></div>
 </div></div>
 <div id="bar">
-  <div class="hint"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> Move &nbsp; <kbd>Enter</kbd> OK (hold for a menu) &nbsp; <kbd>Backspace</kbd> / <kbd>Esc</kbd> Back &nbsp;·&nbsp; Click works too &nbsp;·&nbsp; ChadFlix in your browser: TV functions are simulated, nothing streams.</div>
+  <div class="hint"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> Move &nbsp; <kbd>Enter</kbd> OK (hold for a menu) &nbsp; <kbd>Backspace</kbd> / <kbd>Esc</kbd> Back &nbsp;·&nbsp; Click works too &nbsp;·&nbsp; Voice uses your browser’s speech recognition. Playback is simulated.</div>
   <div class="pad">
     <button data-k="ArrowLeft" aria-label="Left">◀</button><button data-k="ArrowUp" aria-label="Up">▲</button><button data-k="ArrowDown" aria-label="Down">▼</button><button data-k="ArrowRight" aria-label="Right">▶</button><button data-k="Enter">OK</button><button data-k="Escape">Back</button>
   </div>
@@ -480,13 +480,7 @@ function listFacts(f) {
 }
 function buildHome() {
   H.rows = tabRows(H.tab);
-  const rail = $('#rail'), ticks = Math.min(20, H.rows.length);
-  clearTimeout(rail.rest);
-  rail.removeAttribute('style');
-  rail.hidden = ticks <= 3;
-  rail.row = null;
-  rail.innerHTML = rail.hidden ? '' : Array.from({length: ticks}, (_, i) =>
-    `<i style="--pos:${100 * i / (ticks - 1)}%"></i>`).join('') + '<i class="active"></i>';
+  $('#rail').count = null;
   const L = $('#layer');
   const top = H.feed ? feedTitle() : TOP.map((t, i) => {
     let style = '', cls = 'tb';
@@ -533,10 +527,19 @@ function colOf(ri) {
   if (H.cols[k] == null) H.cols[k] = hasShowing(r) ? 1 : 0;
   return H.cols[k] = clamp(H.cols[k], 0, n - 1);
 }
-function updateRail(row, gutter) {
-  const rail = $('#rail');
+function updateRail(rail, count, row, header, gutter = false, height = 496) {
+  const ticks = Math.min(count, 1 + Math.floor(19 * height / 496));
+  if (rail.count !== count || rail.ticks !== ticks) {
+    clearTimeout(rail.rest);
+    rail.hidden = ticks < 2;
+    rail.row = null;
+    rail.count = count;
+    rail.ticks = ticks;
+    rail.innerHTML = rail.hidden ? '' : Array.from({length: ticks}, (_, i) =>
+      `<i style="--pos:${100 * i / (ticks - 1)}%"></i>`).join('') + '<i class="active"></i>';
+  }
   if (rail.hidden) return;
-  const header = H.zone === 'top', initial = rail.row == null;
+  const initial = rail.row == null;
   const moved = !initial && (rail.row !== row || rail.header !== header);
   const waking = moved && !header && !gutter;
   if (initial || waking || header !== rail.header) {
@@ -553,7 +556,7 @@ function updateRail(row, gutter) {
   rail.style.setProperty('--dim-ms', initial || gutter ? '0ms' : rail.gutter !== gutter ? '160ms' : '260ms');
   rail.style.setProperty('--dim', gutter ? 2 : header ? 1 : 0);
   rail.style.setProperty('--move-ms', waking || (!initial && header !== rail.header) ? '140ms' : '0ms');
-  const pos = (header && !initial ? rail.row : row) / (H.rows.length - 1);
+  const pos = (header && !initial ? rail.row : row) / (count - 1);
   Array.from(rail.children).slice(0, -1).forEach((tick, i, ticks) => {
     const p = i / (ticks.length - 1);
     tick.hidden = p === pos;
@@ -583,6 +586,7 @@ function updateHome() {
   H.rows.forEach((r, ri) => { rowTops.push(y); y += rowHeight(r, ri === H.row); });
   const scroll = H.zone === 'top' ? 0 : rowTops[H.row] - origin;
   L.style.transform = myLists() ? '' : `translateY(${-scroll}px)`;
+  if (!H.rows.length) $('#rail').hidden = true;
   L.querySelectorAll('.row').forEach((el, ri) => {
     const r = H.rows[ri], on = ri === H.row, col = colOf(ri), sh = hasShowing(r) ? 1 : 0;
     el.style.transform = `translateY(${rowTops[ri] - (myLists() ? scroll : 0)}px)`;
@@ -591,7 +595,7 @@ function updateHome() {
     const step = 320;
     const pin = sh && col <= 1 ? 0 : col;
     const offset = myLists() ? Math.min(step * pin, Math.max(0, step * nCards(r) - 16 + 132 - 1920)) : step * lead;
-    if (on) updateRail(ri, H.zone === 'rows' && !myLists() && r.kind !== 'lists' && offset > 0);
+    if (on) updateRail($('#rail'), y > 1080 ? H.rows.length : 0, ri, H.zone === 'top', H.zone === 'rows' && !myLists() && r.kind !== 'lists' && offset > 0);
     el.querySelector('.track').style.transform = `translateX(${-offset}px)`;
     const cards = el.querySelectorAll('.card, .lcard');
     cards.forEach((c, ci) => {
@@ -753,6 +757,7 @@ function openExplore(o) {
   renderExplore(true);
 }
 function closeExplore() {
+  stopEntry();
   X = null; $('#explore').classList.add('hidden'); $('#home').classList.remove('hidden'); renderPop(); updateHome();
 }
 function renderGrid() {
@@ -766,7 +771,7 @@ function renderGrid() {
 function renderExplore(full) {
   const E = $('#explore');
   if (full) {
-    E.innerHTML = `<div id="xpage"><div id="hero"></div><div id="ctrl"></div><div id="pic"></div><div id="gridclip"><div id="grid"></div></div></div>${X.mode === 'search' ? searchBarHtml() : ''}`;
+    E.innerHTML = `<div id="xpage"><div id="hero"></div><div id="ctrl"></div><div id="pic"></div><div id="gridclip"><div id="grid"></div><div class="scrollrail" aria-hidden="true"></div></div></div>${X.mode === 'search' ? searchBarHtml() : ''}`;
     renderGrid();
   }
   if (X.mode === 'search') styleSearchBar(full); // pill.js: the capsule, the pill and the page under the bar
@@ -793,6 +798,14 @@ function renderExplore(full) {
   $('#ctrl').innerHTML = ctrl;
   // Grid focus + scroll (the hero stays put)
   const r = Math.floor(X.idx / 9);
+  const rail = $('#gridclip .scrollrail'), page = $('#xpage');
+  const room = 544 - (E.classList.contains('inbar') ? 80 : 0);
+  const lines = Math.ceil(X.items.length / 9), height = Math.min(room, 496);
+  Object.assign(rail.style, {left: '24px', top: (room - height) / 2 + 'px', height: height + 'px'});
+  updateRail(rail, !fp && lines * 290 > room ? lines : 0, r, X.focus !== 'grid', false, height);
+  const slide = page.getAnimations().find(a => a.transitionProperty === 'transform');
+  rail.style.visibility = slide ? 'hidden' : '';
+  if (slide) slide.finished.then(() => { if (!page.getAnimations().length) rail.style.visibility = ''; }, () => {});
   $('#grid').style.transform = `translateY(${-r * 290}px)`;
   $('#grid').querySelectorAll('.poster').forEach((p, i) => p.classList.toggle('focus', X.focus === 'grid' && !fp && i === X.idx));
   renderPop();
@@ -806,7 +819,6 @@ function openSort() {
 }
 
 /* Filters pop-up (fd/README.md D-pad map) */
-const PEOPLE_NOTE = 'Directors & Cast opens Keyboard & Voice on the TV. It isn’t in this demo.';
 function pageDef(page) {
   const q = X.q;
   if (page === 'genre') return { title: 'Genre', cols: 3, list: ['All', ...(q.movie ? G_MOVIE : G_SHOW)], isSet: v => v === 'All' ? !q.genres.length : q.genres.includes(v), multi: true };
@@ -850,7 +862,7 @@ function filtersKey(k) {
     if (P.f === 'people') {
       if (k === 'Up') P.f = P.col || 'studio';
       else if (k === 'Down' && filterCount()) P.f = 'clear';
-      else if (k === 'OK') return toast(PEOPLE_NOTE);
+      else if (k === 'OK') return openEntry('people');
     } else if (k !== 'OK') {
       const to = (FNAV[P.f] || {})[d];
       if (to) { if (to === 'people') P.col = P.f; P.f = to; }
@@ -885,6 +897,7 @@ function filtersKey(k) {
   renderExplore(false);
 }
 function exploreKey(k) {
+  if (X.entry) return entryKey(k);
   if (X.panel) return filtersKey(k);
   const n = X.items.length, search = X.mode === 'search';
   if (X.focus === 'bar') return searchBarKey(k);
@@ -956,11 +969,13 @@ function closeDetails() {
 }
 function detailsKey(k) {
   const z = DT.zone, f = DT.f;
+  if (DT.guide) return guideKey(k);
   if (k === 'Back') return closeDetails();
   if (k === 'OK') {
     if (z === 'cast') return toast(`${f.cast[DT.i].n}’s films aren’t in this demo.`);
     if (z === 'icons') { const n = DT.icons[DT.i]; return n === 'over' ? playTitle(f, true) : toast(n === 'list' ? 'Watchlists aren’t in this demo.' : 'Rating isn’t in this demo.'); }
     const a = DT.acts[DT.i];
+    if (a === 'More Episodes') return showGuide();
     if (DT.i === 0) return playTitle(f, false); // Play or Resume (player.js)
     return toast(a === 'Trailer' ? 'Trailers aren’t in this demo.' : `${a} isn’t in this demo.`);
   }
@@ -994,6 +1009,7 @@ function press(k, o = {}) {
   homeKey(k, o);
 }
 document.addEventListener('keydown', e => {
+  if (typeEntry(e)) return;
   const k = KEYS[e.key] || KEYCODES[e.keyCode];
   if (!k || e.altKey || e.ctrlKey || e.metaKey) return;
   e.preventDefault(); press(k, { rep: e.repeat, kb: true });
@@ -1013,9 +1029,15 @@ $('#tv').addEventListener('click', e => {
   if (SET) return settingsClick(g, a, b);
   if (PL) return playerClick(g, a, b);
   if (g === 'dim' || g === 'fb') return press('Back');
-  if (DT) { if (g === 'd') { DT.zone = a; DT.i = +b; updateDetails(); press('OK'); } return; }
+  if (DT) {
+    if (g === 'season') { selectSeason(+a); guideKey('Right'); }
+    if (g === 'episode') { DT.guide.i = +a; DT.guide.list = true; guideKey('OK'); }
+    if (g === 'd') { DT.zone = a; DT.i = +b; updateDetails(); press('OK'); }
+    return;
+  }
   if (POP) { if (g === 's') { POP.i = +a; press('OK'); } return; }
   if (X) {
+    if (X.entry && entryClick(g, a)) return;
     if (P && P.kind === 'filters') {
       if (g === 'f' && !P.page) P.f = a;
       else if ((g === 'o' || g === 'm') && P.page) { P.z = g === 'o' ? 'choices' : 'match'; P.i = +a; }
@@ -1040,6 +1062,20 @@ $('#tv').addEventListener('contextmenu', e => {
 });
 // Hovering over Search or a page name moves focus there, just like Left or Right.
 $('#tv').addEventListener('mouseover', e => {
+  const tab = e.target.closest('#xbar .xn');
+  if (tab && X && !X.panel && !SET && !DT && !PL && !CH) {
+    stopEntry();
+    X.focus = 'bar'; X.bi = +tab.dataset.go.split(':')[1];
+    renderExplore(false);
+    clearTimeout(homeSwitch);
+    const page = X, id = BAR[X.bi];
+    homeSwitch = setTimeout(() => {
+      if (X !== page || X.focus !== 'bar' || BAR[X.bi] !== id || !tab.matches(':hover') || SET || CH || DT) return;
+      searchBarKey('OK');
+      H.zone = 'top'; H.top = TOP.findIndex(t => t.id === id); updateHome();
+    }, SWITCH_WAIT);
+    return;
+  }
   const el = e.target.closest('#topbar .tb.tab, #topbar [data-go="t:1"]'); if (!el || H.feed || !Trailer.home()) return;
   if (H.zone !== 'top' || H.top !== +el.dataset.i) { H.zone = 'top'; H.top = +el.dataset.i; updateHome(); }
 });
@@ -1069,7 +1105,9 @@ Promise.all([document.fonts && document.fonts.load ? document.fonts.load('500 26
 <script src="ui.js"></script>
 <script src="friends.js"></script>
 <script src="player.js"></script>
+<script src="guide.js"></script>
 <script src="pill.js"></script>
+<script src="search-entry.js"></script>
 <script src="settings.js"></script>
 </body>
 </html>

@@ -169,6 +169,19 @@ function renderSettings() {
   el.innerHTML = `<div class="shead"><div class="sav">${esc(initialOf(profileName()))}</div><div class="stitle">Settings</div><div class="sprof">Profile ${esc(profileName())}</div><div class="sclock">${clockNow()}</div></div>
     <div class="a sgroups">${GROUPS.map(([name, icon], i) => `${i === 6 ? '<i class="sdiv"></i>' : ''}<div class="sg${i === S.g ? ' sel' : ''}${S.zone === 'groups' && i === S.g ? ' focus' : ''}${i >= 6 ? ' quiet' : ''}" data-go="sg:${i}"><span class="sdot">•</span>${ico(icon, 28)}<span>${esc(name)}</span></div>`).join('')}</div>
     <div class="a sdetail"><div class="sdt">${esc(GROUPS[S.g][0])}</div><div class="srows${rows ? '' : ' cust'}"${rows ? ` style="max-height:${ROWS_MAX}px"` : ''}><div class="sin" style="transform:translateY(${-S.off}px)">${body}</div></div><div class="shint">${esc(hint)}</div></div>`;
+  if (rows) {
+    const panel = el.querySelector('.sdetail'), viewport = panel.querySelector('.srows');
+    panelRail(panel, viewport, viewport.firstElementChild.offsetHeight > ROWS_MAX ? rows.filter(r => r.kind !== 'brand').length : 0, S.r, !inRows);
+  }
+}
+function panelRail(panel, viewport, count, row, header) {
+  const rail = SET.rail || (SET.rail = document.createElement('div'));
+  rail.className = 'scrollrail';
+  rail.setAttribute('aria-hidden', 'true');
+  panel.append(rail);
+  const height = Math.min(496, viewport.clientHeight);
+  Object.assign(rail.style, {left: '-48px', top: viewport.offsetTop + (viewport.clientHeight - height) / 2 + 'px', height: height + 'px'});
+  updateRail(rail, count, row, header, false, height);
 }
 
 /* Customize Home: General | Movies | Shows | Services | Letterboxd pills; General's rows, or On and Off columns */
@@ -305,10 +318,16 @@ function renderAddons(el) {
   const S = SET, rows = [...ADDONS, null];
   const a = ADDONS[S.ai];
   el.innerHTML = `<div class="a adpanel"><div class="adt">My Add-ons</div><div class="adg">The first add-on that has something answers first. <span>Changes apply to Stremio on all your devices.</span></div>
-    ${rows.map((x, i) => `<div class="adrow${i === S.ai ? ' focus' : ''}${x ? '' : ' add'}" data-go="ad:${i}"><span class="adn">${x ? i + 1 : '+'}</span><div class="adw"><b>${esc(x ? x.name : 'Add by URL')}</b><span>${esc(x ? x.role : 'Install from a Manifest Address')}</span></div>${x && i === S.ai ? '<span class="adk"><kbd>OK</kbd>Move</span>' : ''}</div>`).join('')}
-    <div class="adf"><kbd>OK</kbd>Move or Remove</div></div>
+    <div class="adrows">${rows.map((x, i) => `<div class="adrow${i === S.ai ? ' focus' : ''}${x ? '' : ' add'}" data-go="ad:${i}"><span class="adn">${x ? i + 1 : '+'}</span><div class="adw"><b>${esc(x ? x.name : 'Add by URL')}</b><span>${esc(x ? x.role : 'Install from a Manifest Address')}</span></div>${x && i === S.ai ? '<span class="adk"><kbd>OK</kbd>Move</span>' : ''}</div>`).join('')}
+    </div><div class="adf"><kbd>OK</kbd>Move or Remove</div></div>
     <div class="sclock ad">${clockNow()}</div>
     ${a ? `<div class="a adhelp"><div class="ahn">${esc(a.name.toUpperCase())}</div><div class="ahb">${esc(a.role)}. It answers ${ORDINAL[S.ai] || S.ai + 1}.</div></div>` : ''}`;
+  const panel = el.querySelector('.adpanel'), list = panel.querySelector('.adrows');
+  list.style.maxHeight = panel.querySelector('.adf').offsetTop - list.offsetTop - 16 + 'px';
+  list.style.overflow = 'hidden';
+  list.children[S.ai].scrollIntoView({block: 'nearest'});
+  panelRail(panel, list, list.scrollHeight > list.clientHeight ? rows.length : 0, S.ai, false);
+
 }
 function addonsKey(k) {
   const S = SET, n = ADDONS.length + 1;

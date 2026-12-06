@@ -22,8 +22,9 @@ const Trailer = (() => {
   const css = document.createElement('style');
   // The fade is on the trailer state only, so it fades in and snaps back (stop() sets previewArtAlpha = 1 at once).
   // .zoom is MOVIE_PREVIEW_ZOOM: films are cropped 1.35x to lose their letterbox bars.
-  css.textContent = `.still iframe.trailer { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
-.still iframe.trailer.zoom { transform: scale(1.35); }
+  css.textContent = `.still iframe.trailer { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; border: 0; pointer-events: none;
+  transform: translate(-50%, -50%) scale(var(--fit-x), var(--fit-y)); }
+.still iframe.trailer.zoom { width: 2592px; height: 1458px; }
 .card.trailer .still > img { opacity: 0; transition: opacity .4s linear; }`;
   document.head.appendChild(css);
 
@@ -50,11 +51,13 @@ const Trailer = (() => {
     if (!back.complete || !back.naturalWidth) return back.addEventListener('load', () => { if (card === el && !frame) load(key); }, { once: true });
     frame = document.createElement('iframe');
     frame.className = 'trailer' + (id[0] === 'm' ? ' zoom' : '');
+    frame.style.setProperty('--fit-x', still.clientWidth / 1920);
+    frame.style.setProperty('--fit-y', still.clientHeight / 1080);
     frame.allow = 'autoplay; encrypted-media';
     frame.tabIndex = -1;
     frame.setAttribute('aria-hidden', 'true');
     frame.src = `${YT}/embed/${key}?autoplay=1&mute=1&controls=0&start=${START_S}&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3` +
-      `&disablekb=1&fs=0&cc_load_policy=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+      `&disablekb=1&fs=0&cc_load_policy=0&vq=hd1080&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
     // The player reports its state only once asked (the iframe API's "listening" handshake), so ask until it answers.
     frame.addEventListener('load', () => { clearInterval(hail); hail = setInterval(listen, 250); listen(); });
     still.insertBefore(frame, still.firstChild); // under the backdrop, as attachPreview's index 0

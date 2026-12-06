@@ -3,9 +3,10 @@
    Nothing streams: the sources, tracks and timings are made up; the layout and the keys are the app's. */
 const RESUME = {}; // title id -> { at (ms), s, e }: where Back left it (Resume on the title page)
 const WATCHED = new Set();
+const watchedEpisodes = new Set();
+const episodeId = (f, ep) => `${f.id}:${ep.s}:${ep.e}`;
 const libraryFinished = f => WATCHED.has(f.id) && resumeOf(f) === 0;
 const NEXT_EP = {}; // show id -> { s, e }: the episode after one watched to the end
-const EPISODES = 8; // made up: every season has eight
 const SKIP = 10000, SEEK_SETTLE = 600, HIDE = 5000, SKIP_SHOWN = 10000, DWELL = 180;
 const SOURCES = [ // made-up sources; Settings → Streams → Highest Resolution skips the larger ones
   { add: 'Example Add-on', q: '4K', hdr: 'HDR10', audio: 'Dolby Digital Plus 5.1', size: '18.4 GB', h: 2160 },
@@ -25,7 +26,7 @@ const setSv = (k, v) => { if (typeof setSetting === 'function') setSetting(k, v)
    Seeded with a made-up mix of popular titles; the player keeps it live (Back adds or moves a title, the end of a film takes it off). */
 const CW_ORDER = [];
 [[FILMS[1], .42], [SHOWS[0], .63, 2, 5], [FILMS[5], .18], [SHOWS[3], .3, 1, 4], [FILMS[9], .71], [SHOWS[6], .55, 3, 2], [FILMS[14], .27], [SHOWS[9], .12, 1, 7]]
-  .forEach(([f, frac, s, e]) => { if (!f) return; RESUME[f.id] = { at: Math.round(frac * durOf(f)), ...(f.show ? { s, e } : {}) }; CW_ORDER.push(f.id); });
+  .forEach(([f, frac, s, e]) => { if (!f) return; RESUME[f.id] = { at: Math.round(frac * durOf(f, {s, e})), ...(f.show ? { s, e } : {}) }; CW_ORDER.push(f.id); });
 function hideRow(r) {
   const title = r.genre || r.title;
   if (['movies', 'shows', 'services'].includes(H.tab)) {
@@ -38,7 +39,10 @@ function hideRow(r) {
   buildHome();
 }
 
-function durOf(f) { return (f.show ? (f.mins && f.mins < 90 ? f.mins : 45) : f.mins || 110) * 60000; }
+function durOf(f, ep = epOf(f)) {
+  const mins = f.show && f.seasons.find(group => group.s === ep.s)?.episodes.find(x => x.e === ep.e)?.mins;
+  return (mins || f.mins || (f.show ? 45 : 110)) * 60000;
+}
 const ALL_TITLES = [...FILMS, ...SHOWS];
 function cwRow(tab) { // Movies (the start page) mixes films and shows; Shows has its own
   const items = CW_ORDER.map(id => ALL_TITLES.find(f => f.id === id)).filter(f => f && (RESUME[f.id] || NEXT_EP[f.id]) && (tab === 'movies' || f.show));
@@ -92,12 +96,18 @@ function playLabel(f) { // DetailsActivity: "Resume" once part-watched; a show a
   if (!f.show) return base;
   const ep = epOf(f); return `${base} S${ep.s}: E${ep.e}`;
 }
-const seasonsOf = f => parseInt(f.rt, 10) || 1;
-function nextEp(f, ep) { return ep.e < EPISODES ? { s: ep.s, e: ep.e + 1 } : ep.s < seasonsOf(f) ? { s: ep.s + 1, e: 1 } : null; }
+function nextEp(f, ep) {
+  const season = f.seasons.find(group => group.s === ep.s);
+  const next = season?.episodes[season.episodes.findIndex(x => x.e === ep.e) + 1];
+  const after = f.seasons.find(group => group.s > ep.s);
+  const target = next || after?.episodes[0];
+  return target && episodeAired(target) ? {s: next ? ep.s : after.s, e: target.e} : null;
+}
 function firstSource() { const max = sv('maxHeight', 0) || 99999; const i = SOURCES.findIndex(s => s.h <= max); return i < 0 ? SOURCES.length - 1 : i; }
 /* Play / Resume / Start Over. "When I Press Play: Show Sources" lists the sources first (Settings → Streams). */
-function playTitle(f, over) {
-  const ep = f.show ? epOf(f) : null, at = over ? 0 : resumeOf(f);
+function playTitle(f, over, ep = f.show ? epOf(f) : null) {
+  const saved = RESUME[f.id];
+  const at = !over && saved && (!ep || (ep.s === saved.s && ep.e === saved.e)) ? saved.at : 0;
   if (sv('alwaysList', false)) return choose({ title: 'Sources', items: SOURCES.map(srcLine), checked: firstSource(), w: 1100, pick: i => openPlayer(f, ep, at, i) });
   openPlayer(f, ep, at, firstSource());
 }
@@ -105,7 +115,7 @@ function playTitle(f, over) {
 /* ===== Open, tick, close ===== */
 let PL = null, plTimer = 0;
 function openPlayer(f, ep, at, src) {
-  const dur = durOf(f), show = !!f.show;
+  const dur = durOf(f, ep), show = !!f.show;
   CW_ORDER.splice(0, CW_ORDER.length, f.id, ...CW_ORDER.filter(id => id !== f.id)); // played: first in Continue Watching
   const chapters = show ? [0.2, 0.45, 0.7, 0.88].map((p, i) => ({ t: Math.round(dur * p), title: `Chapter ${i + 2}` }))
     : [0.11, 0.24, 0.36, 0.5, 0.63, 0.77, 0.9].map((p, i) => ({ t: Math.round(dur * p), title: `Chapter ${i + 2}` }));
@@ -123,6 +133,7 @@ function closePlayer() {
   const p = PL; if (!p) return;
   clearInterval(plTimer); clearTimeout(p.hideT); clearTimeout(p.seekT); clearTimeout(p.dwellT);
   const done = p.pos >= p.dur * 0.95, f = p.f;
+  if (done && p.ep) watchedEpisodes.add(episodeId(f, p.ep));
   if (p.phase !== 'start' || p.pos > 0) {
     if (done) { WATCHED.add(f.id); delete RESUME[f.id]; const n = f.show && nextEp(f, p.ep); if (n) NEXT_EP[f.id] = n; else delete NEXT_EP[f.id]; }
     else if (p.pos > 60000) RESUME[f.id] = Object.assign({ at: p.pos }, p.ep || {});
@@ -130,7 +141,11 @@ function closePlayer() {
   }
   PL = null;
   const el = $('#player'); el.classList.add('hidden'); el.innerHTML = '';
-  if (DT && DT.f === f) openDetails(f); // the title page again, its Play now Resume (or the next episode)
+  if (DT && DT.f === f) {
+    const guide = DT.guide;
+    openDetails(f);
+    if (guide) { DT.i = 1; showGuide(guide); }
+  }
   else if (!X && !SET) { // from Continue Watching: Home again, on the title just played (now first)
     buildHome();
     if (H.rows[H.row] && H.rows[H.row].cw) { H.cols[H.tab + ':' + H.row] = Math.max(0, H.rows[H.row].items.indexOf(f)); updateHome(); }
@@ -169,6 +184,7 @@ function ended() {
 }
 function playNext() {
   const p = PL, n = nextEp(p.f, p.ep); if (!n) return;
+  if (p.pos >= p.dur * .95) watchedEpisodes.add(episodeId(p.f, p.ep));
   delete RESUME[p.f.id];
   const f = p.f, src = p.src;
   clearInterval(plTimer);
