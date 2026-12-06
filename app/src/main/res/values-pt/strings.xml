@@ -643,4 +643,6 @@
     <string name="watchlist_in">Lista · Em %1$s</string>
     <string name="trailer_previews">Prévia de trailers</string>
     <string name="trailer_previews_hint">Reproduz um trailer com som ao parar em um título.</string>
+    <string name="highlight_reduction">Reduzir o brilho dos realces</string>
+    <string name="highlight_reduction_hint">Reduz o brilho dos controles e das legendas do ChadFlix ao reproduzir vídeos em HDR ou Dolby Vision.</string>
 </resources>

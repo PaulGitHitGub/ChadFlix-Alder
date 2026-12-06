@@ -481,7 +481,9 @@ class Stream(
     /** Dolby Vision with no HDR10 base (profile 5, common on web releases): only a profile 5 decoder shows it right. */
     val dolbyVisionOnly get() = dolbyVision && !hdr
     val dolbyVision = Regex("\\b(dv|dovi|dolby.?vision)\\b").containsMatchIn(words)
-    val hdr = Regex("\\bhdr|\\bp8\\b|hybrid").containsMatchIn(words) // P8 and hybrid DV carry an HDR10 base
+    val hdr = hdrTag.containsMatchIn(words) // P8 and hybrid DV carry an HDR10 base
+    // HDRip describes the rip, not its transfer. Preserve the existing source ranking and menu when reduction is off.
+    internal val playbackHdrHint get() = dolbyVision || (hdr && ("hdrip" !in words || hdrTag.containsMatchIn(words.replace("hdrip", " "))))
     private val hevc = Regex("hevc|[xh].?265").containsMatchIn(words)
     private val av1 = Regex("\\bav1\\b").containsMatchIn(words)
 
@@ -542,6 +544,7 @@ class Stream(
         .apply { torrent?.let { put("torrent", it.toJson()) } }
 
     companion object {
+        private val hdrTag = Regex("\\bhdr|\\bp8\\b|hybrid")
         fun from(json: JSONObject, allowTorrents: Boolean = false): Stream? {
             val url = json.text("url")?.takeUnless(TorrentSource::isTorrentUrl)
             val torrent = if (url == null && allowTorrents) TorrentSource.from(json) else null

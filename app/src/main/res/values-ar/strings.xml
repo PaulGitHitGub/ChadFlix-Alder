@@ -665,4 +665,6 @@
     <string name="watchlist_in">قائمة المشاهدة · في %1$s</string>
     <string name="trailer_previews">معاينة الإعلانات التشويقية</string>
     <string name="trailer_previews_hint">يشغّل إعلانًا تشويقيًا مع الصوت عند التوقف على عنوان.</string>
+    <string name="highlight_reduction">خفض سطوع العناصر المضيئة</string>
+    <string name="highlight_reduction_hint">يخفّض سطوع عناصر تحكّم ChadFlix والترجمة أثناء تشغيل فيديو HDR أو Dolby Vision.</string>
 </resources>

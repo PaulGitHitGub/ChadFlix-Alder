@@ -670,4 +670,6 @@
     <string name="watchlist_in">Watchlist · In %1$s</string>
     <string name="trailer_previews">Trailer Previews</string>
     <string name="trailer_previews_hint">Play a trailer with sound when you pause on a title.</string>
+    <string name="highlight_reduction">Highlight Reduction</string>
+    <string name="highlight_reduction_hint">Dims ChadFlix controls and subtitles during HDR and Dolby Vision playback.</string>
 </resources>

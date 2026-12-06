@@ -135,6 +135,9 @@ object Settings {
     /** Settings › Video player: null plays in Alder, else the package of the video app each source goes to. */
     fun externalPlayer(c: Context) = prefs(c).getString("videoPlayer", "").orEmpty().ifEmpty { null }
     fun clearDialogue(c: Context) = prefs(c).getBoolean("clearDialogue", false)
+    fun highlightReduction(c: Context) = prefs(c).getBoolean("highlightReduction", true)
+    fun highlightLevel(c: Context) = prefs(c).getInt("highlightLevel", 70)
+    fun setHighlightLevel(c: Context, percent: Int) = prefs(c).edit().putInt("highlightLevel", percent).apply()
     fun trailerPreviews(c: Context) = prefs(c).getBoolean("trailerPreviews", false)
     /** ChadFlix: Settings › Picture & Sound › Show FPS, for this TV: a frame counter in Home's top-left corner. */
     fun showFps(c: Context) = prefs(c).getBoolean("showFps", false)
@@ -310,6 +313,7 @@ class SettingsActivity : Screen() {
         Choice("showFps", getString(R.string.show_fps), getString(R.string.show_fps_hint), listOf(false to off, true to on)),
     ) }
     private val pictureAndSound by lazy { listOf(
+        Choice("highlightReduction", getString(R.string.highlight_reduction), getString(R.string.highlight_reduction_hint), onOff()),
         Choice("displayHeight", getString(R.string.display_resolution), getString(R.string.display_resolution_hint),
             listOf(0 to getString(R.string.streams_auto), 1080 to "1080p", 2160 to "4K")),
         Choice("uiScale", getString(R.string.ui_size), getString(R.string.ui_size_hint),

@@ -1,7 +1,9 @@
 package dev.alder
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Bitmap
@@ -16,6 +18,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.PorterDuff
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.widget.FrameLayout
@@ -341,6 +344,21 @@ class PlayerActivity : Screen() {
     private var retries = 0 // network retries on this source
     private var asHls = false // tried as HLS: live and IPTV links often hide the playlist behind a plain URL
     private var started = false // a picture has shown
+        set(value) {
+            if (field == value) return
+            field = value
+            refreshHighlightReduction()
+        }
+    private var highlightTint = 0
+    private val highlightLevelReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val percent = intent.getIntExtra("percent", 0)
+            if (percent != 60 && percent != 70 && percent != 80) return
+            Settings.setHighlightLevel(context, percent)
+            refreshHighlightReduction()
+            if (isOrderedBroadcast) resultData = "Highlight Reduction: $percent%"
+        }
+    }
     private var startMessage: String? = null
     private var watched = false // any source showed a picture this time: only then is progress saved
     private val checkpoint = PlaybackCheckpoint()
@@ -467,6 +485,10 @@ class PlayerActivity : Screen() {
         player = ExoPlayer.Builder(this, renderers).setLoadControl(load).setTrackSelector(selector).build()
         player.setPlaybackSpeed(speed)
         player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onVideoInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format,
+                                                   decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
+                if (started) refreshHighlightReduction(format)
+            }
             override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
                 passthroughOut = !Util.isEncodingLinearPcm(audioTrackConfig.encoding)
                 android.util.Log.i("Alder", "Audio output: encoding=${audioTrackConfig.encoding}, sample rate=${audioTrackConfig.sampleRate}, channel mask=${audioTrackConfig.channelConfig}")
@@ -508,7 +530,13 @@ class PlayerActivity : Screen() {
         val (bArt, bShade) = buildBackdrop()
         backdropArt = bArt
         backdropShade = bShade
-        screen = FrameLayout(this).apply {
+        screen = object : FrameLayout(this) {
+            override fun dispatchDraw(canvas: Canvas) {
+                super.dispatchDraw(canvas)
+                // PorterDuff MULTIPLY is MODULATE on all supported APIs. Opaque grey preserves the SurfaceView hole's alpha.
+                if (highlightTint != 0) canvas.drawColor(highlightTint, PorterDuff.Mode.MULTIPLY)
+            }
+        }.apply {
             addView(view, FrameLayout.LayoutParams(-1, -1))
             addView(backdropArt, FrameLayout.LayoutParams(-1, -1))
             addView(backdropShade, FrameLayout.LayoutParams(-1, -1))
@@ -521,6 +549,9 @@ class PlayerActivity : Screen() {
             addView(skip, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(PAD), dp(PAD + 40)) })
         }
         setContentView(screen)
+        val filter = IntentFilter("$packageName.HIGHLIGHT_LEVEL")
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(highlightLevelReceiver, filter, android.Manifest.permission.DUMP, null, RECEIVER_EXPORTED)
+        else registerReceiver(highlightLevelReceiver, filter, android.Manifest.permission.DUMP, null)
         background({
             Stremio.addons(key).let { it.savedMeta(type, metaId) ?: it.meta(type, metaId) }
         }) { r ->
@@ -661,6 +692,7 @@ class PlayerActivity : Screen() {
             }
 
             override fun onTracksChanged(tracks: Tracks) {
+                refreshHighlightReduction()
                 tracksAt = System.currentTimeMillis()
                 trackStatus.text = trackStatus(tracks)
                 refreshBadges(tracks)
@@ -1319,6 +1351,7 @@ class PlayerActivity : Screen() {
         stopped = false
         val shouldResume = checkpoint.consumeResumeOnReturn(isFinishing, isDestroyed, prepared)
         if (!::loadingType.isInitialized || isFinishing || isDestroyed || handedOff) return
+        refreshHighlightReduction()
         checkpoint.onResume(isFinishing)
         pendingForegroundAction?.let { action ->
             pendingForegroundAction = null
@@ -2566,8 +2599,21 @@ class PlayerActivity : Screen() {
     /** The shadow every other text over the picture has (onArt), on the dark menu rows; the focused row is dark ink on white and has none. */
     private fun TextView.menuShadow(on: Boolean) { if (on) onArt() else setShadowLayer(0f, 0f, 0f, 0) }
 
-    /** Whether the picture playing is HDR: the video's own colour transfer, else the source's name (see [isHdrVideo]). */
-    private fun videoIsHdr() = isHdrVideo(player.videoFormat?.colorInfo?.colorTransfer, currentSource?.stream?.isHdr == true)
+    private fun refreshHighlightReduction(format: Format? = player.videoFormat) {
+        val reduce = started && reduceHighlights(Settings.highlightReduction(this), Device.of(this).hdr,
+            isHdrVideo(format?.colorInfo?.colorTransfer, currentSource?.stream?.playbackHdrHint == true, format?.sampleMimeType))
+        val tint = if (reduce) {
+            val grey = (255 * Settings.highlightLevel(this) + 50) / 100
+            Color.rgb(grey, grey, grey)
+        } else 0
+        if (tint == highlightTint) return
+        highlightTint = tint
+        menuDim?.setBackgroundColor(currentMenuDim())
+        screen.invalidate()
+    }
+
+    private fun currentMenuDim() = menuDimColor(
+        isHdrVideo(player.videoFormat?.colorInfo?.colorTransfer, currentSource?.stream?.isHdr == true), highlightTint != 0)
 
     private fun makeRow(col: MenuColumn, key: String, item: MenuItem?, shownDetail: String = ""): MenuRow {
         val check = ImageView(this).apply { setImageResource(R.drawable.ic_check); visibility = View.INVISIBLE }
@@ -2698,7 +2744,7 @@ class PlayerActivity : Screen() {
         menuLayer.visibility = View.VISIBLE
         // ChadFlix (owner): no glass and no blur; what is playing is dimmed, black at 0.6, as Alder's menus dim the page.
         // Over HDR video the dim is stronger (see menuDimColor): the menu is drawn at SDR white, no brighter than the highlights behind it.
-        val dim = View(this).apply { setBackgroundColor(menuDimColor(videoIsHdr())) }
+        val dim = View(this).apply { setBackgroundColor(currentMenuDim()) }
         menuDim = dim // refreshMenu sets it again when the tracks change: the video's colour is known only once it plays
         menuLayer.addView(dim, FrameLayout.LayoutParams(-1, -1))
         menuRows = menuRowCount((resources.displayMetrics.heightPixels / resources.displayMetrics.density).toInt())
@@ -2762,7 +2808,7 @@ class PlayerActivity : Screen() {
     /** New tracks, a pick or the title's original language: the open menu follows, and focus stays on its row. */
     private fun refreshMenu() {
         if (!menuOpen) return
-        menuDim?.setBackgroundColor(menuDimColor(videoIsHdr()))
+        menuDim?.setBackgroundColor(currentMenuDim())
         menuBusy = true
         try {
             val focusedKey = (audioColumn.rows + subsColumn.rows).firstOrNull { it.view.isFocused }?.let { it.key to (it in audioColumn.rows) }
@@ -3293,6 +3339,7 @@ class PlayerActivity : Screen() {
     }
 
     override fun onDestroy() {
+        if (::screen.isInitialized) unregisterReceiver(highlightLevelReceiver)
         removeExitPanel()
         resolvingStreams?.cancel()
         resolvingStreams = null

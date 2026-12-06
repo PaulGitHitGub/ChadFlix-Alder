@@ -643,4 +643,6 @@
     <string name="watchlist_in">Lista · En %1$s</string>
     <string name="trailer_previews">Vista previa de tráileres</string>
     <string name="trailer_previews_hint">Reproduce un tráiler con sonido cuando te detienes en un título.</string>
+    <string name="highlight_reduction">Reducir el brillo de las altas luces</string>
+    <string name="highlight_reduction_hint">Atenúa los controles y los subtítulos de ChadFlix al reproducir vídeos en HDR o Dolby Vision.</string>
 </resources>

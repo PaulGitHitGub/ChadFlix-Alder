@@ -224,15 +224,21 @@ internal fun appearanceColumnDp(widestRowDp: Int): Int =
  */
 internal const val MENU_DIM_SDR = 0x99000000.toInt() // black at 0.6
 internal const val MENU_DIM_HDR = 0xE6000000.toInt() // black at 0.9
-internal fun menuDimColor(hdr: Boolean): Int = if (hdr) MENU_DIM_HDR else MENU_DIM_SDR
+internal fun menuDimColor(hdr: Boolean, reduced: Boolean = false): Int = when {
+    reduced -> 0xF2000000.toInt() // 95% black keeps the darker menu readable over bright video.
+    hdr -> MENU_DIM_HDR
+    else -> MENU_DIM_SDR
+}
+
+internal fun reduceHighlights(enabled: Boolean, displayHdr: Boolean, videoHdr: Boolean) = enabled && displayHdr && videoHdr
 
 /**
  * Whether the video is HDR. The video's own colour transfer wins: PQ (HDR10, Dolby Vision) and HLG are HDR; any other transfer is not, so
- * an SDR file named "HDRip" is not. Only when the format says nothing ([colorTransfer] null or no value) does the source's name decide ([nameSaysHdr]).
+ * an SDR file named "HDRip" is not. With no transfer, use the Dolby Vision MIME type or the source's HDR hint.
  */
-internal fun isHdrVideo(colorTransfer: Int?, nameSaysHdr: Boolean): Boolean = when (colorTransfer) {
+internal fun isHdrVideo(colorTransfer: Int?, nameSaysHdr: Boolean, mime: String? = null): Boolean = when (colorTransfer) {
     C.COLOR_TRANSFER_ST2084, C.COLOR_TRANSFER_HLG -> true
-    null, Format.NO_VALUE -> nameSaysHdr
+    null, Format.NO_VALUE -> mime == MimeTypes.VIDEO_DOLBY_VISION || nameSaysHdr
     else -> false
 }
 

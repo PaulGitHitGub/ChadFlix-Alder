@@ -437,6 +437,29 @@ class PlayerMenuTest {
         assertEquals(MENU_DIM_HDR, menuDimColor(hdr = true))
         assertEquals(0xE6000000.toInt(), MENU_DIM_HDR) // 90%
         assertTrue((menuDimColor(true) ushr 24) > (menuDimColor(false) ushr 24))
+        assertEquals(0xF2000000.toInt(), menuDimColor(hdr = true, reduced = true))
+        assertEquals(0xF2000000.toInt(), menuDimColor(hdr = false, reduced = true)) // Dolby Vision identified only by MIME
+    }
+
+    @Test fun highlightReductionRequiresTheSwitchAndHdrContentAndDisplay() {
+        assertTrue(reduceHighlights(enabled = true, displayHdr = true, videoHdr = true))
+        assertFalse(reduceHighlights(enabled = false, displayHdr = true, videoHdr = true))
+        assertFalse(reduceHighlights(enabled = true, displayHdr = false, videoHdr = true))
+        assertFalse(reduceHighlights(enabled = true, displayHdr = true, videoHdr = false))
+    }
+
+    @Test fun dolbyVisionMimeIdentifiesHdrWhenTheTransferIsMissing() {
+        assertTrue(isHdrVideo(null, false, MimeTypes.VIDEO_DOLBY_VISION))
+        assertTrue(isHdrVideo(Format.NO_VALUE, false, MimeTypes.VIDEO_DOLBY_VISION))
+        assertFalse(isHdrVideo(null, false, MimeTypes.VIDEO_H265))
+        assertFalse(isHdrVideo(C.COLOR_TRANSFER_SDR, false, MimeTypes.VIDEO_DOLBY_VISION))
+    }
+
+    @Test fun hdRipAloneIsNotAnHdrPlaybackHint() {
+        fun named(name: String) = Stream("", "", "", emptyMap(), 0L, name, null)
+        assertFalse(named("Movie.HDRip.mkv").playbackHdrHint)
+        assertTrue(named("Movie.HDRip.HDR10.mkv").playbackHdrHint)
+        assertTrue(named("Movie.HDRip.DV.mkv").playbackHdrHint)
     }
 
     @Test fun theThreeColumnsFitA960DpScreenInTheWidestCase() {

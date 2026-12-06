@@ -641,4 +641,6 @@
     <string name="watchlist_in">वॉचलिस्ट · %1$s में</string>
     <string name="trailer_previews">ट्रेलर प्रीव्यू</string>
     <string name="trailer_previews_hint">किसी टाइटल पर रुकने पर आवाज़ के साथ ट्रेलर चलाता है।</string>
+    <string name="highlight_reduction">हाइलाइट की चमक घटाएँ</string>
+    <string name="highlight_reduction_hint">HDR या Dolby Vision वीडियो चलाते समय ChadFlix के कंट्रोल और सबटाइटल की चमक घटाता है।</string>
 </resources>
