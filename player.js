@@ -79,7 +79,7 @@ function cardMenu(r, f) {
   if (H.tab === 'mylists' && !H.feed && !libraryFinished(f)) acts.push(['Mark as Watched', () => {
     WATCHED.add(f.id); delete RESUME[f.id]; delete NEXT_EP[f.id]; buildHome();
   }]);
-  acts.push(['Add to a Watchlist', () => toast('Watchlists aren’t in this demo.')]);
+  acts.push(['Add to a Watchlist', () => watchlistPicker(f)]);
   acts.push([`${liked ? 'Remove from' : 'Add to'} Liked ${kind}`, () => {
     if (liked) LIKED.splice(LIKED.indexOf(f.id), 1); else LIKED.unshift(f.id); // Liked rows show the newest first
     toast(`${liked ? 'Removed from' : 'Added to'} Liked ${kind}`);
