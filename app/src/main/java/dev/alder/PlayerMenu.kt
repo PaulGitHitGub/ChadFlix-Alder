@@ -1,7 +1,7 @@
 package dev.alder
 
+import android.graphics.Color
 import android.view.KeyEvent
-import androidx.core.graphics.ColorUtils
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -225,8 +225,9 @@ internal fun appearanceColumnDp(widestRowDp: Int): Int =
  */
 internal const val MENU_DIM_SDR = 0x99000000.toInt() // black at 0.6
 internal const val MENU_DIM_HDR = 0xE6000000.toInt() // black at 0.9
+internal const val MENU_DIM_REDUCED = (Color.BLACK and 0xFFFFFF) or (242 shl 24) // black at 0.95
 internal fun menuDimColor(hdr: Boolean, reduced: Boolean = false): Int = when {
-    reduced -> ColorUtils.setAlphaComponent(HomeStyle.BLACK, 242) // 95% keeps the darker menu readable over bright video.
+    reduced -> MENU_DIM_REDUCED
     hdr -> MENU_DIM_HDR
     else -> MENU_DIM_SDR
 }

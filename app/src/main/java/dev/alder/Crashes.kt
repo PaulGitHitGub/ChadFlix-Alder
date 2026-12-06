@@ -9,6 +9,7 @@ class App : android.app.Application() {
         super.onCreate()
         ProgressSaves.init(this)
         Crashes.install(this)
+        Settings.removeLegacyHighlightLevel(this)
     }
 }
 

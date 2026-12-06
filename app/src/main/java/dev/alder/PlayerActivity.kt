@@ -1,9 +1,7 @@
 package dev.alder
 
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Bitmap
@@ -364,15 +362,6 @@ class PlayerActivity : Screen() {
     private var asHls = false // tried as HLS: live and IPTV links often hide the playlist behind a plain URL
     private var started = false // a picture has shown
     private var pictureIsHdr = false // keep the last picture's dim until the replacement renders its first frame
-    private val highlightLevelReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            val percent = intent.getIntExtra("percent", 0)
-            if (percent != 60 && percent != 70 && percent != 80) return
-            Settings.setHighlightLevel(context, percent)
-            refreshHighlightReduction()
-            if (isOrderedBroadcast) resultData = "Highlight Reduction: $percent%"
-        }
-    }
     private var startMessage: String? = null
     private var watched = false // any source showed a picture this time: only then is progress saved
     private val checkpoint = PlaybackCheckpoint()
@@ -559,9 +548,6 @@ class PlayerActivity : Screen() {
             addView(skip, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(PAD), dp(PAD + 40)) })
         }
         setContentView(screen)
-        val filter = IntentFilter("$packageName.HIGHLIGHT_LEVEL")
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(highlightLevelReceiver, filter, android.Manifest.permission.DUMP, null, RECEIVER_EXPORTED)
-        else registerReceiver(highlightLevelReceiver, filter, android.Manifest.permission.DUMP, null)
         background({
             Stremio.addons(key).let { it.savedMeta(type, metaId) ?: it.meta(type, metaId) }
         }) { r ->
@@ -1759,7 +1745,8 @@ class PlayerActivity : Screen() {
         }
         val down = event.action == KeyEvent.ACTION_DOWN
         val panel = exitPanel
-        if (panel != null || (started && !shown && wakeKey != event.keyCode)) {
+        if (panel != null || (event.keyCode == KeyEvent.KEYCODE_BACK && started && !shown && wakeKey != event.keyCode &&
+                shouldConfirmExit(type, meta?.videos, isTrailer, isLive()))) {
             val action = exitKeyAction(event.keyCode, panel != null, panel?.findFocus()?.tag as? Int)
             if (action != null) {
                 if (firstDown) exitKeyDown = event.keyCode
@@ -2619,10 +2606,7 @@ class PlayerActivity : Screen() {
 
     private fun refreshHighlightReduction(hdr: Boolean = pictureIsHdr) {
         val reduce = reduceHighlights(Settings.highlightReduction(this), Device.of(this).hdr, hdr)
-        val tint = if (reduce) {
-            val grey = (255 * Settings.highlightLevel(this) + 50) / 100
-            Color.rgb(grey, grey, grey)
-        } else 0
+        val tint = if (reduce) 0xFFB3B3B3.toInt() else 0 // 0.70 × 255 rounds to 179 for each channel
         if (hdr == pictureIsHdr && tint == screen.highlightTint) return
         pictureIsHdr = hdr
         screen.highlightTint = tint
@@ -3355,7 +3339,6 @@ class PlayerActivity : Screen() {
     }
 
     override fun onDestroy() {
-        if (::screen.isInitialized) unregisterReceiver(highlightLevelReceiver)
         removeExitPanel()
         resolvingStreams?.cancel()
         resolvingStreams = null

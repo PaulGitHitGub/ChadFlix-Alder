@@ -105,7 +105,6 @@ val torrentEngine = tasks.register("downloadTorrentEngine") {
 
 dependencies {
     implementation(files(torrentEngine))
-    implementation("androidx.core:core:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3") // live and sports addons stream HLS

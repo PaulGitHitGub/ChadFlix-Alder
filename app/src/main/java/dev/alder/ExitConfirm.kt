@@ -9,6 +9,9 @@ import android.annotation.TargetApi
 
 internal enum class ExitAction { OPEN, LEAVE, RESUME }
 
+internal fun shouldConfirmExit(type: String, videos: List<Video>?, isTrailer: Boolean, isLive: Boolean) =
+    !isTrailer && !isLive && (type == "movie" || hasEpisodes(type, videos))
+
 internal fun exitKeyAction(key: Int, open: Boolean, focusedLabel: Int?): ExitAction? = when (key) {
     KeyEvent.KEYCODE_BACK -> if (open) ExitAction.RESUME else ExitAction.OPEN
     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A ->

@@ -524,7 +524,7 @@ class Stream(
         dolbyVision -> "Dolby Vision"
         "hdr10+" in words || "hdr10plus" in words -> "HDR10+"
         "hdr10" in words -> "HDR10"
-        hdr -> "HDR"
+        playbackHdrHint -> "HDR"
         else -> null
     }
     val soundFormat get() = audioSummary(words)

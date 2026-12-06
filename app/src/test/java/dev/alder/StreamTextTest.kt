@@ -103,4 +103,11 @@ class StreamTextTest {
         assertEquals("HDR", source("HDR").videoFormat)
         assertNull(source("SDR").videoFormat)
     }
+
+    @Test fun hdRipOnlyGetsAFormatCardWithASeparateHdrTag() {
+        assertNull(source("Movie.HDRip.mkv").videoFormat)
+        assertEquals("HDR", source("Movie.HDRip.HDR.mkv").videoFormat)
+        assertEquals("HDR10", source("Movie.HDRip.HDR10.mkv").videoFormat)
+        assertEquals("Dolby Vision", source("Movie.HDRip.DV.mkv").videoFormat)
+    }
 }

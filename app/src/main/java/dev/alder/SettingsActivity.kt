@@ -136,8 +136,10 @@ object Settings {
     fun externalPlayer(c: Context) = prefs(c).getString("videoPlayer", "").orEmpty().ifEmpty { null }
     fun clearDialogue(c: Context) = prefs(c).getBoolean("clearDialogue", false)
     fun highlightReduction(c: Context) = prefs(c).getBoolean("highlightReduction", true)
-    fun highlightLevel(c: Context) = prefs(c).getInt("highlightLevel", 70)
-    fun setHighlightLevel(c: Context, percent: Int) = prefs(c).edit().putInt("highlightLevel", percent).apply()
+    internal fun removeLegacyHighlightLevel(c: Context) {
+        val settings = prefs(c)
+        if (settings.contains("highlightLevel")) settings.edit().remove("highlightLevel").apply()
+    }
     fun trailerPreviews(c: Context) = prefs(c).getBoolean("trailerPreviews", false)
     /** ChadFlix: Settings › Picture & Sound › Show FPS, for this TV: a frame counter in Home's top-left corner. */
     fun showFps(c: Context) = prefs(c).getBoolean("showFps", false)
