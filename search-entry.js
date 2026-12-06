@@ -125,7 +125,7 @@ function typeEntry(event) {
   editEntry(event.key.length === 1 ? event.key : 'Delete');
   return true;
 }
-function entryKey(k) {
+function entryKey(k, o = {}) {
   const e = X.entry;
   if (k === 'Back') {
     if (e.voice) { e.text = e.voice.before; endVoice(e); }
@@ -141,7 +141,7 @@ function entryKey(k) {
     if (k === 'Down' || k === 'Left') { endVoice(e); e.keys = true; e.focus = 'keys'; }
   } else {
     const i = e.key;
-    if (k === 'OK') return editEntry(entryKeys[i]);
+    if (k === 'OK') { if (o.rep && i === 37) e.text = ''; else return editEntry(entryKeys[i]); } // hold Delete: the whole query
     if (k === 'Up' && i < 6) e.focus = 'voice';
     else if (k === 'Up') e.key = i >= 36 ? (i === 36 ? 31 : 34) : i - 6;
     else if (k === 'Down' && i < 36) e.key = i < 30 ? i + 6 : i < 33 ? 36 : 37;

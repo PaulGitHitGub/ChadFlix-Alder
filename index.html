@@ -898,8 +898,8 @@ function filtersKey(k) {
   }
   renderExplore(false);
 }
-function exploreKey(k) {
-  if (X.entry) return entryKey(k);
+function exploreKey(k, o = {}) {
+  if (X.entry) return entryKey(k, o);
   if (X.panel) return filtersKey(k);
   const n = X.items.length, search = X.mode === 'search';
   if (X.focus === 'bar') return searchBarKey(k);
@@ -1007,7 +1007,7 @@ function press(k, o = {}) {
   if (PL) return playerKey(k, o);
   if (DT) return detailsKey(k);
   if (POP) return popKey(k, o);
-  if (X) return exploreKey(k);
+  if (X) return exploreKey(k, o);
   homeKey(k, o);
 }
 document.addEventListener('keydown', e => {
