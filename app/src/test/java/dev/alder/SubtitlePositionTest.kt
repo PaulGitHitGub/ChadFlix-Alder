@@ -99,4 +99,14 @@ class SubtitlePositionTest {
     }
 
     @Test fun aSubripCueIsLeftAlone() = assertEquals(Cue.DIMEN_UNSET, Cue.Builder().setText("Hello").build().withViewerStyle().line)
+
+    /** 2.39:1, Medium: the bar's 106 px hold two ~50 px lines, so a three-line cue goes wholly into the picture, alone. */
+    @Test fun aCueWithMoreLinesThanTheBarHoldsGoesIntoThePicture() {
+        assertEquals(2, barLineCount(106, 56, 50))
+        assertEquals(1, barLineCount(100, 56, 50))
+        assertEquals(0, barLineCount(40, 56, 50))
+        assertEquals(1, lineCount("One line"))
+        assertEquals(2, lineCount("Two\nlines"))
+        assertTrue(lineCount("Three\nlines\nhere") > barLineCount(106, 56, 50))
+    }
 }

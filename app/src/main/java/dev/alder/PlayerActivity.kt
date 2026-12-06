@@ -3439,14 +3439,19 @@ class PlayerActivity : Screen() {
     private var barLine = 0f // there, the middle of the bar, the picture's top and its height, as fractions of the subtitles' height
     private var barPicTop = 0f
     private var barPicScale = 1f
+    private var barLines = 2 // lines the bar holds; a cue with more goes wholly into the picture, its bottom at barPicLine
+    private var barPicLine = 0f
 
     /** Puts the subtitles where Subtitle Position, the picture's bars and the controls say ([captionPlace]). Runs when one of those changes, not per cue. */
     private fun placeCaptions() {
         val subs = view.subtitleView ?: return
         val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return
         val margin = dp(CAPTION_BAR_MARGIN)
+        val metrics = Paint().apply { textSize = subtitleSizeFraction() * frame.height }.fontMetricsInt
+        val firstLine = metrics.bottom - metrics.top // as Media3 lays a cue out: StaticLayout with its font padding, the default face
+        val lineStep = metrics.descent - metrics.ascent
         val place = captionPlace(Settings.subtitlePosition(this), shown, view.height, frame.bottom, frame.height,
-            twoLinesPx(subtitleSizeFraction() * frame.height), margin, dp(CAPTION_MIN_BAR))
+            firstLine + lineStep, margin, dp(CAPTION_MIN_BAR))
         val wasInBar = captionsInBar
         captionsInBar = place.inBar
         if (place.inBar) {
@@ -3454,6 +3459,8 @@ class PlayerActivity : Screen() {
             barLine = place.fraction
             barPicTop = frame.top / height
             barPicScale = frame.height / height
+            barLines = barLineCount(view.height - frame.bottom - 2 * margin, firstLine, lineStep)
+            barPicLine = (frame.bottom - margin) / height
         } else {
             barPicScale = 1f
             if (!menuOpen) subs.setBottomPaddingFraction(place.fraction) // an open menu puts them above itself (placeMenuCaptions)
@@ -3465,17 +3472,15 @@ class PlayerActivity : Screen() {
         else if (wasInBar) subs.setCues(player.currentCues.cues)
     }
 
-    /** Two lines' height at [textPx], as Media3 lays a cue out (StaticLayout with its font padding) in the default face subtitles use. */
-    private fun twoLinesPx(textPx: Float): Int {
-        val metrics = Paint().apply { textSize = textPx }.fontMetricsInt
-        return (metrics.descent - metrics.top) + (metrics.bottom - metrics.ascent)
-    }
-
-    /** In the bar: an ordinary cue is centred on the bar; a cue the file places keeps its place in the picture. Runs once per cue. */
+    /**
+     * In the bar: an ordinary cue is centred on the bar, or, when it has more lines than the bar holds (a rare third line), sits wholly in the
+     * picture 8 dp above the edge, just that cue; a cue the file places keeps its place in the picture. Runs once per cue.
+     */
     private fun barCues(cues: List<Cue>): List<Cue> = if (cues.isEmpty()) cues else cues.map { cue ->
         when {
             cue.line == Cue.DIMEN_UNSET && cue.bitmap == null && cue.verticalType == Cue.TYPE_UNSET ->
-                cue.buildUpon().setLine(barLine, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_MIDDLE).build()
+                if (lineCount(cue.text ?: "") > barLines) cue.buildUpon().setLine(barPicLine, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_END).build()
+                else cue.buildUpon().setLine(barLine, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_MIDDLE).build()
             cue.line == Cue.DIMEN_UNSET || cue.lineType != Cue.LINE_TYPE_FRACTION -> cue
             else -> cue.buildUpon().setLine(barPicTop + cue.line * barPicScale, Cue.LINE_TYPE_FRACTION).apply {
                 if (cue.bitmapHeight != Cue.DIMEN_UNSET) setBitmapHeight(cue.bitmapHeight * barPicScale)
