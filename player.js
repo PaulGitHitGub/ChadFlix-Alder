@@ -79,10 +79,12 @@ const cwBar = f => `<div class="cwtab">${cwTab(f)}</div><div class="cwtime"><b>$
   `<div class="cwbar"><i style="width:${Math.max(2, resumeOf(f) / durOf(f) * 100)}%"></i></div>`;
 function timeLeft(ms) { const m = Math.floor(ms / 60000); return m < 1 ? 'Under 1 min left' : `${runtimeLabel(m)} left`; }
 /* The card gives the time left, and the line underneath gives the episode or film facts. */
-function cwInfo(info, f) {
+function cwInfo(info, f, r) {
   const ep = epOf(f);
-  info.querySelector('.meta').textContent = (f.show ? [`S${ep.s} E${ep.e}`] : [f.g[0], yearLabel(f), !partlyWatched(f) && f.rt, f.cert]).filter(Boolean).join('  •  ');
-  info.querySelector('.plot').textContent = f.plot;
+  const episode = f.show && f.seasons.find(group => group.s === ep.s)?.episodes.find(x => x.e === ep.e);
+  info.querySelector('.meta').innerHTML = (f.show ? [`S${ep.s} E${ep.e}`, episode?.t || 'Episode ' + ep.e, runtimeLabel(durOf(f)/60000)] : [f.g[0], yearLabel(f), !partlyWatched(f) && f.rt, f.cert]).filter(Boolean).map(esc).join(SEP);
+  if (!r.cw) info.querySelector('.meta').insertAdjacentHTML('beforeend', SEP + '<span class="ew">Ends at </span><b class="ec"></b>');
+  info.querySelector('.plot').textContent = episode?.plot || f.plot;
 }
 const cwOpen = f => f.show ? openDetails(f) : playTitle(f, false); // OK: a movie resumes at once, a show opens its title page
 /* Hold OK (or right-click) on a title (MainActivity.rowMenu): Remove from Continue Watching first; then Add to a
