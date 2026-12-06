@@ -20,7 +20,7 @@
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; background: #000; overflow: hidden; }
-body { font-family: Inter, system-ui, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
+body { font-family: Inter, system-ui, sans-serif; font-optical-sizing: none; color: var(--text); -webkit-font-smoothing: antialiased; }
 svg { display: block; flex: none; }
 img { display: block; }
 img.broken { visibility: hidden; }
@@ -503,6 +503,10 @@ function tabRows(tab) {
       ({ kind: 'media', title, items: i < 2 ? ordered(items, 4).slice(0, 20) : items.slice(0, 20) })) : [])];
   }
   if (tab === 'services') return serviceRows();
+  if (tab === 'discover') return [
+    { kind: 'media', title: 'Movies', items: FILMS.slice(0, 20) },
+    { kind: 'media', title: 'Shows', items: SHOWS.slice(0, 20) }
+  ];
   if (tab === 'movies' || tab === 'shows') {
     const src = tab === 'movies' ? FILMS : SHOWS;
     const gs = homeGenres(tab); // Settings → Customize Home's On column, in its order
@@ -1552,7 +1556,7 @@ Trailer.home = () => !(CH || SET || PL || DT || POP || X || releaseFocus >= 0); 
 Trailer.explore = () => !!(X && X.focus === 'grid' && !X.panel && !X.entry && !(CH || SET || PL || DT || POP || releaseFocus >= 0));
 function start() {
   if (!FILMS.length) { toast('data.js didn’t load.'); return; }
-  loadTabs();
+  loadTabs(true);
   syncFps();
   const initial = settingValue('startTab');
   H.tab = initial === 'library' ? 'mylists' : initial;
