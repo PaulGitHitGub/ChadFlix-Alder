@@ -838,7 +838,7 @@ class PlayerActivity : Screen() {
         fun askSubs(stream: Stream?) = (++subsAsked).let { round -> background({
             // Every language: the profile's subtitle language and English first, three files from each add-on in its order,
             // then one file for each other language by name, so the list stays short enough for a remote.
-            val all = Stremio.addons(key).filter { it.serves("subtitles", type, videoId) }
+            val all = Stremio.addons(key).filter { it.serves("subtitles", type, videoId) }.distinctBy { it.base }
                 .flatMap { a -> runCatching { a.subtitles(type, videoId, stream) }
                     .onFailure { android.util.Log.w("Alder", "subtitles from ${a.name} failed", it) }.getOrDefault(emptyList()) }
             all.groupBy { Languages.code(it.lang) ?: it.lang }.entries

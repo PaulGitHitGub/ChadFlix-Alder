@@ -35,7 +35,9 @@ class Addon(val descriptor: JSONObject) {
     val personal = listOf("watchly", "trakt", "simkl", "syncribullet", "aiolists").any { name.contains(it, ignoreCase = true) }
     /** What a profile lends when it shares its streaming sources: its own stream add-ons, not Stremio's or personal ones. */
     val shareable get() = !official && providesStreams && !personal
-    private val base = transportUrl.removeSuffix("/manifest.json")
+    // The old OpenSubtitles add-on's host answers every route with its install page; the v3 add-on serves the same files.
+    internal val base = transportUrl.removeSuffix("/manifest.json")
+        .replace(Regex("^https?://opensubtitles\\.strem\\.io(/.*)?$"), "https://opensubtitles-v3.strem.io")
     /**
      * Its settings page, when it has one (`behaviorHints.configurable`), as a fresh setup: the install's own address
      * carries its settings and often a debrid key, which a code on the screen mustn't show.
