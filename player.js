@@ -12,8 +12,8 @@ const QUIET_EPISODES = 3; // episodes in a row that end with no key pressed: the
 let QUIET = +((location.hash.match(/quiet=(\d+)/) || [])[1] || 0);
 const SKIP = 10000, SEEK_SETTLE = 600, HIDE = 5000, SKIP_SHOWN = 10000, DWELL = 180;
 const SOURCES = [ // made-up sources; Settings → Streams → Highest Resolution skips the larger ones
-  { add: 'Example Add-on', q: '4K', hdr: 'HDR10', audio: 'Dolby Digital Plus 5.1', size: '18.4 GB', h: 2160, release: 'BluRay · DDP 5.1', tags: ['RD ⚡', 'HDR10'] },
-  { add: 'Example Add-on', q: '4K', hdr: 'Dolby Vision', audio: 'Dolby Atmos', size: '24.9 GB', h: 2160, release: 'REMUX · Atmos', tags: ['RD ⚡', 'DV'] },
+  { add: 'Example Add-on', q: '4K', hdr: 'HDR10', audio: 'Dolby Digital Plus 5.1', size: '18.4 GB', h: 2160, release: 'REMUX · DDP 5.1', tags: ['RD ⚡', 'HDR10'] },
+  { add: 'Example Add-on', q: '4K', hdr: 'Dolby Vision', audio: 'Dolby Atmos 7.1', size: '24.9 GB', h: 2160, release: 'REMUX · Atmos', tags: ['RD ⚡', 'DV'] },
   { add: 'Another Add-on', q: '1080p', hdr: '', audio: 'DTS-HD MA 5.1', size: '6.2 GB', h: 1080, release: 'WEB · DTS-HD 5.1', tags: ['RD ⚡', 'Spanish + English'], spanish: true },
   { add: 'Another Add-on', q: '720p', hdr: '', audio: 'Stereo', size: '2.1 GB', h: 720, release: 'WEB · Stereo', tags: ['RD ⚡'] },
 ];
@@ -165,10 +165,10 @@ function openStreams(f, ep, pick, back) {
   ST = { f, ep, pick, back, langs, lang: sv('dub', '') === 'mine' && langs.includes(preferred) ? preferred : langs[0], focus: langs.length };
   showStreams();
 }
+const episodeOf = (f, ep) => ep && f.seasons.find(s => s.s === ep.s)?.episodes.find(e => e.e === ep.e);
 function showStreams() {
-  const { f, ep, back } = ST, el = $('#streams');
-  const episode = ep && f.seasons.find(s => s.s === ep.s)?.episodes.find(e => e.e === ep.e);
-  const art = !back && episode?.still;
+  const { f, ep } = ST, el = $('#streams');
+  const episode = episodeOf(f, ep), art = episode?.still;
   const backdrop = IMG('w1280', f.back || f.poster);
   const runtime = ep ? episode?.mins && runtimeLabel(episode.mins) : f.rt;
   const facts = [ep && `S${ep.s} E${ep.e}`, runtime].filter(Boolean).join(' · ');
@@ -180,7 +180,7 @@ function showStreams() {
         <div class="sttitle"><small>${esc(facts)}</small><div>${esc(episode?.t || f.t)}</div></div><div class="stcount"></div></div>
       <div class="stlangs"></div><div class="stcols"><span>Quality</span><span>Release</span><span>Size</span></div>
       <div class="stlist"></div><div class="staddon"></div>
-      <div class="sthelp"><kbd>OK</kbd><span>Play This Source · Best Match Follows Your Stream Settings: <b>${esc(preset)}</b>.</span></div>
+      <div class="sthelp"><kbd>OK</kbd><span>Play this source  ·  Best match follows your stream settings: <b>${esc(preset)}</b>.</span></div>
     </div>`;
   el.classList.remove('hidden');
   renderStreams();
@@ -191,7 +191,7 @@ function renderStreams() {
   st.rows = [...SOURCES.filter(streamAllowed), ...SOURCES.filter(s => !streamAllowed(s))].filter(s => st.lang !== 'Spanish' || s.spanish);
   const best = st.rows.find(streamAllowed), current = st.rows[st.focus - n];
   if (current) st.words = `${current.add} · ${addonWords(current)}`;
-  el.querySelector('.stcount').textContent = `${st.rows.length} ${st.rows.length === 1 ? 'Source' : 'Sources'}`;
+  el.querySelector('.stcount').textContent = `${st.rows.length} ${st.rows.length === 1 ? 'source' : 'sources'}`;
   el.querySelector('.stlangs').innerHTML = st.langs.map((lang, i) => `<div class="stchip${i === st.focus ? ' focus' : ''}${st.lang === lang ? ' selected' : ''}" data-go="st:${i}">${lang}</div>`).join('');
   el.querySelector('.stlist').innerHTML = st.rows.map((s, i) => {
     const tag = s === best ? '<span class="sttag best">Best Match</span>' : '';
@@ -220,6 +220,7 @@ function streamsKey(k, o = {}) {
 let PL = null, plTimer = 0;
 function openPlayer(f, ep, at, src, streams = null) {
   const dur = durOf(f, ep), show = !!f.show;
+  const upAt = dur - clamp(dur / 60, 15000, 25000);
   PROFILES[PROFILE].last = f.id;
   HIDDEN_CW.delete(f);
   CW_ORDER.splice(0, CW_ORDER.length, f.id, ...CW_ORDER.filter(id => id !== f.id)); // played: first in Continue Watching
@@ -230,7 +231,7 @@ function openPlayer(f, ep, at, src, streams = null) {
     shown: false, focus: 'btn', bi: 0, menu: null, info: false, scrubTo: -1, snap: false, rep: 0, last: performance.now(),
     btns: show && ep && nextEp(f, ep) ? ['stream', 'audio', 'play', 'next', 'info'] : ['stream', 'audio', 'play', 'info'],
     chapters, segs: show ? [{ name: 'Skip Recap', start: 0, end: 8000, skipped: false }, { name: 'Skip Intro', start: 8000, end: 72000, skipped: false }] : [],
-    skipOf: null, skipAt: 0, upNext: false, upFrom: 0, upDismissed: false,
+    skipOf: null, skipAt: 0, upAt, upNext: false, upFrom: 0, upDismissed: false,
     audio: 'a0', sub: show ? 's1' : 'off', exp: { audio: false, subs: false } };
   PL.bi = PL.btns.indexOf('play');
   buildPlayer();
@@ -282,14 +283,15 @@ function started() {
   if (first) p.playing = true; // after a mid-play wait it stays as it was (paused stays paused)
   renderLoading();
   $('#player').classList.add('started');
-  if (first) showControls('play'); // a play, a resume, the next episode or a new source: the controls come up on Play/Pause, then hide as after a key
-  else if (p.shown) showControls(null);
+  if (p.shown) showControls(null);
+  else renderControls();
+  checkSegments();
 }
 function ended() {
   const p = PL, n = p.f.show && nextEp(p.f, p.ep);
   p.pos = p.dur;
-  if (!n) return closePlayer();
-  if (++QUIET >= QUIET_EPISODES) return showStill(n); // the next episode starts by itself, unless it's the fourth in a row
+  if (!n || p.upDismissed) return closePlayer();
+  if (++QUIET >= QUIET_EPISODES) return showStill(n);
   playNext();
 }
 /* Still Watching? (PlayerActivity.showStillWatching): paused, bottom right, Play the next episode or Exit to Home */
@@ -303,7 +305,7 @@ function renderStill() {
   if (!s) { el.innerHTML = ''; return; }
   const title = p.f.seasons.find(g => g.s === s.n.s)?.episodes.find(x => x.e === s.n.e)?.t || `Episode ${s.n.e}`;
   el.innerHTML = `<div class="cap">Still Watching?</div><div class="ttl">${esc(title)}</div><div class="why">${QUIET_EPISODES} episodes played with no remote press.</div>
-    <div class="acts"><div class="pact${s.i === 0 ? ' focus' : ''}" data-go="pl:still:0">${ico('play', 26)}Play S${s.n.s} E${s.n.e}</div><div class="pact${s.i === 1 ? ' focus' : ''}" data-go="pl:still:1">Exit to Home</div></div>`;
+    <div class="acts"><div class="pact${s.i === 0 ? ' focus' : ''}" data-go="pl:still:0">${ico('play', 32)}Play S${s.n.s} E${s.n.e}</div><div class="pact${s.i === 1 ? ' focus' : ''}" data-go="pl:still:1">Exit to Home</div></div>`;
 }
 function stillKey(k) {
   const s = PL.still;
@@ -329,6 +331,8 @@ const BTN = { stream: ['Change Stream', 'layers'], audio: ['Audio & Subtitles', 
 const BAR_W = 1728;
 function buildPlayer() {
   const p = PL, f = p.f, el = $('#player');
+  const markers = [...p.chapters.slice(1), ...p.segs.filter(g => g.start > 0).map(g => ({ t: g.start, accent: true }))];
+  if (p.btns.includes('next')) markers.push({ t: p.upAt, accent: true }); // simulated credits start
   const btn = (id, i) => `<div class="pcell${id === 'play' ? ' prim' : ''}" data-b="${id}"><div class="pbtn" data-go="pl:btn:${i}">${ico(BTN[id][1], id === 'play' ? 50 : 40)}</div><div class="plab">${BTN[id][0]}</div></div>`;
   const left = p.btns.slice(0, p.btns.indexOf('play')), right = p.btns.slice(p.btns.indexOf('play') + 1);
   el.innerHTML = `<img class="pv" src="${IMG('w1280', f.back)}" alt="" data-go="pl:wake">
@@ -336,9 +340,9 @@ function buildPlayer() {
     <div class="pctl">
       <div class="ptop"></div><div class="pbot"></div>
       <div class="a pends"></div>
-      <div class="a ppause"><div class="ptn">${esc((p.ep && f.seasons.find(g => g.s === p.ep.s)?.episodes.find(x => x.e === p.ep.e)?.t) || f.t)}</div><div class="pf">${p.ep ? `S${p.ep.s} E${p.ep.e}` : ''}</div></div>
+      <div class="a ppause"><div class="ptn">${esc(episodeOf(f, p.ep)?.t || f.t)}</div><div class="pf">${p.ep ? `S${p.ep.s} E${p.ep.e}` : esc(f.y || '')}</div></div>
       <div class="a pchap"></div>
-      <div class="a pbar" data-go="pl:bar"><div class="trk"></div>${p.segs.map(() => '<div class="seg"></div>').join('')}<div class="buf"></div><div class="pld"></div>${p.chapters.slice(1).map(() => '<i class="tk"></i>').join('')}<div class="knob"></div></div>
+      <div class="a pbar" data-go="pl:bar"><div class="trk"></div>${p.segs.map(() => '<div class="seg"></div>').join('')}<div class="buf"></div><div class="pld"></div>${markers.map(m => `<i class="tk${m.accent ? ' accent' : ''}" data-at="${m.t}"></i>`).join('')}<div class="knob"></div></div>
       <div class="a pel"></div><div class="a prem"></div>
       <div class="pmenu"></div><div class="pinfo"></div>
       <div class="a pbtns"><div class="pside l">${left.map(id => btn(id, p.btns.indexOf(id))).join('')}<i class="pdiv"></i></div>${btn('play', p.btns.indexOf('play'))}<div class="pside r"><i class="pdiv"></i>${right.map(id => btn(id, p.btns.indexOf(id))).join('')}</div></div>
@@ -362,7 +366,7 @@ function renderLoading() {
   const pct = p.pct >= 0 ? p.pct : 0, src = SOURCES[p.src];
   if (p.phase === 'start') {
     if (!el.classList.contains('start')) {
-      const name = p.ep ? p.f.t : p.f.t;
+      const name = episodeOf(p.f, p.ep)?.t || p.f.t;
       el.className = 'pload start';
       el.innerHTML = `<div class="ltscrim"></div><div class="lt"><div class="ltn">${esc(name)}<span class="glint" aria-hidden="true">${esc(name)}</span></div>
         <div class="ltl"><div class="trk"></div><div class="fill"></div><div class="glint"></div><span class="pc"></span></div>
@@ -385,8 +389,7 @@ function renderLoading() {
 function renderControls() {
   const p = PL, el = $('#player'); if (!el || !p) return;
   el.classList.toggle('shown', p.shown);
-  el.classList.toggle('menuon', !!p.menu);
-  el.classList.toggle('infoon', p.info);
+  el.classList.toggle('paused', !p.playing);
   el.querySelectorAll('.pcell').forEach(c => {
     const i = p.btns.indexOf(c.dataset.b), on = p.shown && p.focus === 'btn' && p.bi === i && !(p.menu && p.menu.col);
     c.classList.toggle('focus', on);
@@ -409,7 +412,7 @@ function renderProgress() {
   bar.querySelector('.pld').style.width = x(pos) - r + 'px';
   bar.querySelector('.knob').style.left = x(pos) + 'px';
   bar.querySelectorAll('.seg').forEach((s, i) => { const g = p.segs[i]; s.style.left = x(g.start) + 'px'; s.style.width = x(g.end) - x(g.start) + 'px'; });
-  bar.querySelectorAll('.tk').forEach((t, i) => { t.style.left = x(p.chapters[i + 1].t) + 'px'; });
+  bar.querySelectorAll('.tk').forEach(t => { t.style.left = x(+t.dataset.at) + 'px'; });
   el.querySelector('.pel').textContent = clock(pos);
   el.querySelector('.prem').textContent = '−' + clock(Math.max(0, p.dur - pos));
   // "Ends at 2:40 PM" at the top left, from now and what is left
@@ -455,21 +458,20 @@ function commitSeek(to) {
   const far = Math.abs(to - p.pos) > 180000;
   p.pos = to; p.scrubTo = -1;
   p.segs.forEach(g => { if (to < g.start) g.skipped = false; });
-  if (to < p.dur - 60000) p.upDismissed = false;
   if (far) { p.phase = 'buf'; p.phaseAt = performance.now(); p.pct = -1; renderLoading(); } // a long jump buffers a moment
   renderProgress();
 }
 
 /* ===== Skip Intro and Next Episode: one button each, its cream fill the timer (DrainButton) ===== */
 function drain(label, detail, frac) {
-  const words = `${esc(label)}${detail ? `<span class="dd">  ·  ${esc(detail)}</span>` : ''}`;
+  const words = `${esc(label)}${detail ? `<span class="dd"> · ${esc(detail)}</span>` : ''}`;
   return `<div class="drain" data-go="pl:drain"><div class="dw">${words}</div><div class="dfill" style="clip-path:inset(0 ${100 - frac * 100}% 0 0)"><div class="dw">${words}</div></div></div>`;
 }
 function checkSegments() {
   const p = PL, el = $('#player .pskip'); if (!el) return;
   const now = Date.now();
-  // Up next: from the credits (2 min before the end here, as the app's outro), until it's dismissed; the controls go down
-  if (p.f.show && nextEp(p.f, p.ep) && !p.upDismissed && p.pos >= p.dur - 120000 && p.phase === 'play') {
+  // Simulated credits start at the app's fallback window.
+  if (p.btns.includes('next') && !p.upDismissed && p.pos >= p.upAt && p.phase === 'play') {
     if (!p.upNext) { p.upNext = true; p.upFrom = p.pos; if (p.shown) hideControls(true); }
     const n = nextEp(p.f, p.ep);
     el.innerHTML = drain('Next Episode', `S${n.s} E${n.e}`, (p.pos - p.upFrom) / Math.max(1, p.dur - p.upFrom));
@@ -501,14 +503,17 @@ function audioItems() {
   return list;
 }
 function subItems() {
-  return [{ id: 'off', name: 'Off', def: true }, { id: 's1', name: 'English', def: true }, { id: 's2', name: 'English', role: 'Forced', def: true },
+  return [{ id: 'off', name: 'Off' }, { id: 's1', name: 'English' }, { id: 's2', name: 'English', role: 'Forced' },
     { id: 's3', name: 'Spanish' }, { id: 's4', name: 'French' }, { id: 's5', name: 'German' }, { id: 's6', name: 'Portuguese' }, { id: 's7', name: 'Japanese' }];
 }
 const MENU_ROWS = 5;
 function colRows(col) { // the defaults and More, or every track once More is open; a track in use always shows
   const items = col === 'audio' ? audioItems() : subItems(), chosen = col === 'audio' ? PL.audio : PL.sub;
   if (PL.exp[col]) return items;
-  const shown = items.filter(t => t.def || t.id === chosen);
+  const selected = items.find(t => t.id === chosen);
+  const original = LANG_NAME[PL.f.lang];
+  const shown = items.filter(t => t.id === chosen || (col === 'audio' ? t.def && t.name !== selected?.name
+    : t.id === 'off' || (!t.role && t.name !== selected?.name && (t.name === 'English' || t.name === original))));
   return shown.length < items.length ? [...shown, { id: 'more', name: 'More' }] : shown;
 }
 const lookRows = () => [['Size', 'size'], ['Color', 'color'], ['Background', 'bg']];
@@ -525,12 +530,12 @@ function stepLook(k) {
 }
 function renderMenu() {
   const p = PL, el = $('#player .pmenu'); if (!el) return;
-  if (!p.menu) { el.innerHTML = ''; el.classList.remove('on'); renderSample(); return; }
+  if (!p.menu) { el.classList.remove('on'); renderSample(); return; }
   const m = p.menu, col = (name, title) => {
     const rows = colRows(name), chosen = name === 'audio' ? p.audio : p.sub;
     const off = m.off[name] || 0;
     return `<div class="mcol" style="min-width:172px;max-width:${name === 'audio' ? 548 : 440}px;${p.exp[name] ? 'width:100vw' : 'width:max-content'}"><div class="mh">${title}</div><div class="mlist" style="height:${Math.min(rows.length, MENU_ROWS) * 68}px"><div class="min" style="transform:translateY(${-off * 68}px)">${rows.map((r, i) =>
-      `<div class="mrow${m.col === name && m.i === i ? ' focus' : ''}" data-go="pm:${name}:${i}"><span class="mc">${r.id === chosen ? ico('check', 36) : ''}</span><span class="mn">${esc(r.name)}</span>${r.role || (p.exp[name] && r.fmt) ? `<span class="md">${esc([r.role, p.exp[name] ? r.fmt : ''].filter(Boolean).join('  ·  '))}</span>` : ''}</div>`).join('')}</div></div>${rows.length > MENU_ROWS ? `<i class="rail" style="height:${68 * MENU_ROWS * MENU_ROWS / rows.length}px;transform:translateY(${68 * off * MENU_ROWS / rows.length}px)"></i>` : ''}</div>`;
+      `<div class="mrow${m.col === name && m.i === i ? ' focus' : ''}" data-go="pm:${name}:${i}"><span class="mc">${r.id === chosen ? ico('check', 36) : ''}</span><span class="mn">${esc(r.name)}</span>${p.exp[name] && (r.role || r.fmt) ? `<span class="md">${esc([r.role, r.fmt].filter(Boolean).join(' · '))}</span>` : ''}</div>`).join('')}</div></div>${rows.length > MENU_ROWS ? `<i class="rail" style="height:${68 * MENU_ROWS * MENU_ROWS / rows.length}px;transform:translateY(${68 * off * MENU_ROWS / rows.length}px)"></i>` : ''}</div>`;
   };
   const look = `<div class="mcol look"><div class="mh">Appearance</div>${lookRows().map(([label, k], i) => {
     const v = k === 'size' ? LOOK.size[lookIndex(k)] : k === 'color' ? LOOK.color[lookIndex(k)] : LOOK.bg[lookIndex(k)];
@@ -591,9 +596,10 @@ function foldMore() {
     PL.menu.off[name] = 0;
   }
 }
-function menuKey(k) {
+function menuKey(k, o = {}) {
   const p = PL, m = p.menu;
   if (m.col === 'look') {
+    if (o.rep && ['OK', 'Left', 'Right'].includes(k)) return;
     if (k === 'Up') m.i = Math.max(0, m.i - 1);
     else if (k === 'Down') { if (m.i < 2) m.i++; else m.col = null; }
     else if (k === 'Left') focusCol('subs');
@@ -608,8 +614,9 @@ function menuKey(k) {
   else if (k === 'OK') {
     const r = rows[m.i];
     if (r.id === 'more') { // More: every track of this column, from the first that was hidden
-      const before = rows.length - 1; foldMore(); p.exp[m.col] = true;
-      m.i = before; menuScroll(m.col); return renderControls();
+      foldMore(); p.exp[m.col] = true;
+      m.i = colRows(m.col).findIndex(track => !rows.some(shown => shown.id === track.id));
+      menuScroll(m.col); return renderControls();
     }
     if (m.col === 'audio') p.audio = r.id; else p.sub = r.id;
     toast(m.col === 'audio' ? `Audio: ${r.name}${r.role ? ' ' + r.role : ''}. Nothing plays in this demo.` : r.id === 'off' ? 'Subtitles Off.' : `Subtitles: ${r.name}${r.role ? ' (' + r.role + ')' : ''}.`);
@@ -623,20 +630,22 @@ function menuKey(k) {
 const DOLBY_MARK = '<svg width="27" height="19" viewBox="0 0 13 9" fill="currentColor"><path d="M0,0H1.2A4.5,4.5 0 0 1 5.7,4.5A4.5,4.5 0 0 1 1.2,9H0Z"/><path d="M13,0H11.8A4.5,4.5 0 0 0 7.3,4.5A4.5,4.5 0 0 0 11.8,9H13Z"/></svg>';
 const DTS_MARK = '<svg width="19" height="19" viewBox="0 0 9 9" fill="currentColor"><rect y="2.7" width="2" height="3.6" rx="1"/><rect x="3.5" y="1.3" width="2" height="6.5" rx="1"/><rect x="7" width="2" height="9" rx="1"/></svg>';
 function badgeChips(s) {
-  const hdr = s.hdr === 'Dolby Vision' ? `<span class="dl acc">${DOLBY_MARK}VISION</span>` : s.hdr && `<span>${esc(s.hdr)}</span>`;
-  const audio = /Atmos/.test(s.audio) ? `<span class="dl acc">${DOLBY_MARK}ATMOS</span>`
-    : /^Dolby/.test(s.audio) ? `<span class="dl">${DOLBY_MARK}AUDIO</span><span>${esc(s.audio.split(' ').pop())}</span>`
-    : /^DTS/.test(s.audio) ? `<span class="dl">${DTS_MARK}DTS-HD</span><span>${esc(s.audio.split(' ').pop())}</span>`
-    : `<span>${esc(s.audio)}</span>`;
-  return [`<span>${esc(s.q)}</span>`, hdr, audio].filter(Boolean).join('');
+  const hdr = s.hdr === 'Dolby Vision' ? `<span class="dl acc">${DOLBY_MARK}DOLBY VISION</span>` : s.hdr && '<span class="acc">HDR</span>';
+  const audio = /Atmos/.test(s.audio) ? `<span class="dl acc">${DOLBY_MARK}DOLBY ATMOS</span>`
+    : /^Dolby/.test(s.audio) ? `<span class="dl">${DOLBY_MARK}DOLBY AUDIO</span>`
+    : /^DTS/.test(s.audio) ? `<span class="dl">${DTS_MARK}DTS-HD</span>` : '';
+  const channels = s.audio === 'Stereo' ? '2.0' : s.audio.split(' ').pop();
+  const disc = /^REMUX\b/.test(s.release) ? '<span>BLU-RAY</span>' : '';
+  return `<span${s.q === '4K' ? ' class="acc"' : ''}>${esc(s.q)}</span>${hdr || ''}${audio}<span>${esc(channels)}</span>${disc}`;
 }
 function renderInfo() {
   const p = PL, el = $('#player .pinfo'); if (!el) return;
   $('#player .pinfoshade').classList.toggle('on', p.info);
-  if (!p.info) { el.innerHTML = ''; el.classList.remove('on'); return; }
-  const f = p.f, s = SOURCES[p.src], len = p.dur / 60000, rt = len >= 60 ? `${Math.floor(len / 60)}h ${Math.round(len % 60)}m` : `${Math.round(len)}m`;
+  if (!p.info) { el.classList.remove('on'); return; }
+  const f = p.f, s = SOURCES[p.src], len = Math.floor(p.dur / 60000);
+  const rt = [len >= 60 && `${Math.floor(len / 60)} hr`, len % 60 && `${len % 60} mins`].filter(Boolean).join(' ');
   const left = p.pos > 0 && p.pos < p.dur ? timeLeft(p.dur - p.pos).replace(/\b[a-z]/g, c => c.toUpperCase()) : null; // as the card's time left; the runtime until it starts
-  const facts = [String(f.y), f.cert, left || rt].filter(Boolean).join('  •  ');
+  const facts = [f.y, f.cert, left || rt].filter(Boolean).join(' • ');
   el.innerHTML = `<div class="a istack"><div class="ilogo${f.logo ? '' : ' text'}"><div class="ttl">${esc(f.t)}</div>${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}" onerror="this.parentNode.classList.add('text')">` : ''}</div>
     <div class="ifacts">${esc(facts)}</div><div class="iplot">${esc(f.plot)}</div>
     ${ratingHtml('iscore', f)}
@@ -684,7 +693,7 @@ function playerKey(k, o) {
     return;
   }
   showControls(null); // any key keeps them up a while longer
-  if (p.menu && p.menu.col) return menuKey(k);
+  if (p.menu && p.menu.col) return menuKey(k, o);
   if (p.focus === 'bar') return barKey(k, o);
   const id = p.btns[p.bi];
   if (k === 'Left' || k === 'Right') {
