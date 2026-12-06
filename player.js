@@ -42,7 +42,7 @@ function durOf(f, ep = epOf(f)) {
   const mins = f.show && f.seasons.find(group => group.s === ep.s)?.episodes.find(x => x.e === ep.e)?.mins;
   return (mins || f.mins || (f.show ? 45 : 110)) * 60000;
 }
-const ALL_TITLES = [...FILMS, ...SHOWS];
+const ALL_TITLES = [...FILMS, ...SHOWS, ...CF_SERVICES.shows];
 function cwRow(tab) { // Movies (the start page) mixes films and shows; Shows has its own
   const items = CW_ORDER.map(id => ALL_TITLES.find(f => f.id === id)).filter(f => f && (RESUME[f.id] || NEXT_EP[f.id]) && (tab === 'movies' || f.show));
   return items.length ? { kind: 'media', title: 'Continue Watching', cw: true, items } : null;
@@ -51,15 +51,15 @@ function cwRow(tab) { // Movies (the start page) mixes films and shows; Shows ha
    a show with new episodes); widened, it moves to the right over "Ends at". No foot under the poster. */
 const NEW_EPS = {}; // show id -> new episodes (made up: one seeded show has 2)
 if (SHOWS[3]) NEW_EPS[SHOWS[3].id] = 2;
+function episodeBadge(f) {
+  const count = NEW_EPS[f.id];
+  return count && sv('episodeBadges', 'aired') !== 'off' ? `<div class="episode-badge">+${count}</div>` : '';
+}
 const cwLeft = f => timeLeft(durOf(f) - resumeOf(f)).replace(/\b[a-z]/g, c => c.toUpperCase());
 const partlyWatched = f => resumeOf(f) > 0 && resumeOf(f) < durOf(f);
 const cwTab = f => [NEW_EPS[f.id] && `${NEW_EPS[f.id]} New`, partlyWatched(f) ? cwLeft(f) : runtimeLabel(durOf(f) / 60000)].filter(Boolean).join(' · ');
 const cwBar = f => `<div class="cwtab">${cwTab(f)}</div><div class="cwtime"><b>${cwTab(f)}</b><span></span></div>` +
   `<div class="cwbar"><i style="width:${Math.max(2, resumeOf(f) / durOf(f) * 100)}%"></i></div>`;
-function stampEnds(card) { // the widened card's "Ends at", from the clock as it widens
-  const f = H.rows[H.row].items[colOf(H.row)], s = card.querySelector('.cwtime span');
-  if (f && s) s.textContent = `Ends at ${endsAt((durOf(f) - resumeOf(f)) / 60000)}`;
-}
 function timeLeft(ms) { const m = Math.floor(ms / 60000); return m < 1 ? 'Under 1 min left' : `${runtimeLabel(m)} left`; }
 /* The card gives the time left, and the line underneath gives the episode or film facts. */
 function cwInfo(info, f) {

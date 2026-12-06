@@ -55,7 +55,7 @@ CUSTOM.movies.off = [...G_MOVIE, 'Anime'].sort().filter(g => !CUSTOM.movies.on.i
 CUSTOM.services.off = []; CUSTOM.letterboxd.off = [];
 const homeGenres = tab => CUSTOM[tab].on;
 const lbxRowOn = name => CUSTOM.letterboxd.on.includes(name);
-const TABS = [['Movies', true], ['Shows', true], ['Services', false], ['My Lists', true], ['Letterboxd', true]];
+const TABS = [['Movies', true], ['Shows', true], ['Services', true], ['My Lists', true], ['Letterboxd', true]];
 const HIDDEN = { titles: 0 };
 
 const GROUPS = [['Streams', 'play', 'Choose how ChadFlix finds and starts a source.'], ['Picture & Sound', 'tv', 'Choose the picture and sound this TV can play.'],
