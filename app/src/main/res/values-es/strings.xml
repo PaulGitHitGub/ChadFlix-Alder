@@ -201,6 +201,9 @@
     <string name="player_play_episode">Reproducir T%1$d E%2$d</string>
     <string name="player_exit_home">Salir al inicio</string>
     <string name="player_still_watching">¿Sigues viendo?</string>
+    <string name="player_exit_confirm">¿Salir?</string>
+    <string name="player_yes">Sí</string>
+    <string name="player_exit_hint">No o %1$s para reanudar</string>
     <string name="player_quiet_episodes">Se reprodujeron %1$d episodios sin pulsar el control remoto.</string>
     <string name="skip_intro">Saltar intro</string>
     <string name="skip_recap">Saltar resumen</string>

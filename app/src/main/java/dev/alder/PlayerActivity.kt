@@ -4,10 +4,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import android.os.Build
 import android.os.Bundle
 import android.view.Display
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.graphics.Canvas
@@ -399,6 +403,7 @@ class PlayerActivity : Screen() {
     // "Still watching?": episodes before this one that ended with no key pressed (carried in the intent from one
     // episode to the next, and to another source).
     private lateinit var stillPanel: FrameLayout
+    private var exitPanel: FrameLayout? = null
     private var quiet = 0
     // The pill's other use: a source that keeps stalling (three times in a minute) is offered a lower quality once.
     private var offeringLower = false
@@ -638,7 +643,7 @@ class PlayerActivity : Screen() {
                 playPause.foreground = centred(if (playWhenReady) R.drawable.ic_pause else R.drawable.ic_play, 25, BASE)
                 buttonLabels[playPause]?.text = getString(if (playWhenReady) R.string.player_pause else R.string.action_play)
                 // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
-                pausedShade.visibility = if (playWhenReady || !started) View.GONE else View.VISIBLE
+                pausedShade.visibility = if (playWhenReady || !started || exitPanel != null) View.GONE else View.VISIBLE
                 (upNextPanel.getChildAt(0) as? DrainButton)?.running = playWhenReady
                 if (playWhenReady) { if (shown) showControls(null) }
                 else if (started && !panelUp() && upNextPanel.visibility != View.VISIBLE &&
@@ -1063,7 +1068,7 @@ class PlayerActivity : Screen() {
         lastPosition = position
         prepared = true
         player.prepare()
-        player.playWhenReady = play && !stopped && !paused
+        player.playWhenReady = play && !stopped && !paused && exitPanel?.isEnabled != true
         main.removeCallbacks(startTimeout)
         if (!stopped && !paused) main.postDelayed(startTimeout, startWait) // else onResume starts it
         if (!isTrailer && !stopped && !paused) {
@@ -1392,6 +1397,7 @@ class PlayerActivity : Screen() {
 
     private fun showStall(height: Int) {
         val lower = lowerSourceHeight(height) ?: return
+        removeExitPanel()
         offeringLower = true
         closePanels()
         stallPanel.removeAllViews()
@@ -1424,6 +1430,7 @@ class PlayerActivity : Screen() {
     }
 
     private fun showSourceError(reason: Failure) {
+        removeExitPanel()
         prepared = false
         closePanels()
         stallPanel.removeAllViews()
@@ -1453,6 +1460,7 @@ class PlayerActivity : Screen() {
     }
 
     private fun showUpNext() {
+        if (exitPanel != null) return
         if (episodic && !plausibleEpisode(player.duration)) return
         if (stillPanel.visibility == View.VISIBLE) return
         val next = nextVideo() ?: return
@@ -1504,6 +1512,7 @@ class PlayerActivity : Screen() {
      * pressed. Playback stops, and the screen may sleep.
      */
     private fun showStillWatching(next: Video) {
+        removeExitPanel()
         if (offeringLower) dismissStall()
         if (shown) hideControls(force = true)
         upNextPanel.visibility = View.GONE
@@ -1590,6 +1599,92 @@ class PlayerActivity : Screen() {
         }
     }
 
+    private fun showExitConfirm() {
+        val panel = FrameLayout(this).apply { alpha = 0f; isClickable = true }
+        exitPanel = panel // pause must not open the ordinary playback controls
+        player.pause()
+        pausedShade.visibility = View.GONE
+        val surface = view.videoSurfaceView as? SurfaceView
+        val frame = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY }
+        panel.addView(frame, FrameLayout.LayoutParams(surface?.width ?: -1, surface?.height ?: -1, Gravity.CENTER))
+        val scrim = View(this).apply { setBackgroundColor(0xBF000000.toInt()) }
+        panel.addView(scrim)
+        fun choice(label: Int) = chip(label, tall = true).apply {
+            tag = label
+            minWidth = dp(110)
+            typeface = heavyFace
+            setOnFocusChangeListener { v, focused ->
+                v.background = if (focused) HomeStyle.pill(Color.WHITE) else glass(BUTTON_H / 2)
+                setTextColor(if (focused) Color.BLACK else TEXT_2)
+                v.grow(focused, CHIP_GROW).start()
+            }
+            setOnClickListener {
+                if (panel.isEnabled && !isFinishing) exitKeyAction(KeyEvent.KEYCODE_ENTER, true, label)?.let(::actOnExit)
+            }
+        }
+        val yes = choice(R.string.player_yes)
+        val no = choice(R.string.report_no)
+        val row = LinearLayout(this).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            addView(yes, wrap())
+            addView(no, wrap().apply { leftMargin = dp(10) })
+        }
+        val hint = getString(R.string.player_exit_hint).split("%1\$s", limit = 2)
+        val content = column(Gravity.CENTER, text(R.string.player_exit_confirm, 28f, bold = true),
+            row.marginTop(18), keyHint(getString(R.string.key_back), hint.last().trim(), hint.first().trim()).marginTop(12))
+        panel.addView(content, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        screen.addView(panel)
+        yes.requestFocus()
+
+        // Keep Back responsive during capture. A busy decoder or worker must not leave the choices invisible.
+        var revealed = false
+        fun reveal(bitmap: Bitmap?) {
+            if (exitPanel !== panel || !panel.isEnabled || isFinishing || revealed) {
+                bitmap?.recycle()
+                return
+            }
+            revealed = true
+            if (bitmap != null) {
+                panel.setBackgroundColor(Color.BLACK) // preserve the bars around the original surface
+                frame.setImageBitmap(bitmap)
+                scrim.setBackgroundColor(0x660E0C0A)
+            }
+            if (animationsOn()) panel.enter(150).alpha(1f).start() else panel.alpha = 1f
+        }
+        if (Build.VERSION.SDK_INT < 24 || surface == null || surface.width < 8 || surface.height < 8) return reveal(null)
+        val fallback = Runnable { reveal(null) }
+        main.postDelayed(fallback, 250)
+        copyExitFrame(surface, surface.width / 8, surface.height / 8, main) { bitmap ->
+            main.removeCallbacks(fallback)
+            reveal(bitmap)
+        }
+    }
+
+    private fun removeExitPanel() {
+        val panel = exitPanel ?: return
+        exitPanel = null
+        panel.animate().cancel()
+        screen.removeView(panel)
+        val frame = panel.getChildAt(0) as ImageView
+        val bitmap = (frame.drawable as? BitmapDrawable)?.bitmap
+        frame.setImageDrawable(null)
+        bitmap?.recycle()
+    }
+
+    private fun actOnExit(action: ExitAction) {
+        when (action) {
+            ExitAction.OPEN -> showExitConfirm()
+            ExitAction.LEAVE -> finish() // onPause saves progress through the normal checkpoint
+            ExitAction.RESUME -> {
+                val panel = exitPanel ?: return
+                panel.isEnabled = false
+                player.play()
+                if (animationsOn() && panel.alpha > 0f) panel.exit(120).alpha(0f).withEndAction(::removeExitPanel).start()
+                else removeExitPanel()
+            }
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // Someone is awake: the count of episodes with no key pressed starts again (also for another source of this one).
         if (event.action == KeyEvent.ACTION_DOWN && quiet != 0) { quiet = 0; intent.removeExtra("quiet") }
@@ -1618,6 +1713,27 @@ class PlayerActivity : Screen() {
             return super.dispatchKeyEvent(event)
         }
         val down = event.action == KeyEvent.ACTION_DOWN
+        val panel = exitPanel
+        if (panel != null || (started && !shown && wakeKey != event.keyCode)) {
+            val action = exitKeyAction(event.keyCode, panel != null, panel?.findFocus()?.tag as? Int)
+            if (action != null) {
+                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled && panel?.isEnabled != false && !isFinishing) actOnExit(action)
+                return true
+            }
+            if (panel != null) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (down && panel.isEnabled) {
+                        val label = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) R.string.player_yes else R.string.report_no
+                        panel.findViewWithTag<View>(label).requestFocus()
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_TAB,
+                    KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                    KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> return true
+                    else -> return super.dispatchKeyEvent(event)
+                }
+                return true
+            }
+        }
         if (!started) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
                 if (down) {
@@ -1648,7 +1764,7 @@ class PlayerActivity : Screen() {
             if (!down) wakeKey = 0
             return true
         }
-        // Back with the controls up closes them; the next Back leaves the player.
+        // Back with the controls up closes them before offering to exit.
         if (shown && event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (menuOpen) { // ChadFlix: one press closes the menu (an expanded More folds first); the next hides the controls
                 if (!down) backInMenu()
@@ -2330,7 +2446,7 @@ class PlayerActivity : Screen() {
     private val dwellMenu = Runnable { if (audioButton.isFocused && !menuOpen && shown && !paused) openMenu() }
     private val dwellInfo = Runnable { if (infoButton.isFocused && !infoOpen && shown && !paused) showInfo() }
 
-    private fun panelUp() = menuOpen || infoOpen
+    private fun panelUp() = menuOpen || infoOpen || exitPanel != null
     private fun isRtl() = controls.layoutDirection == View.LAYOUT_DIRECTION_RTL
 
 
@@ -3177,6 +3293,7 @@ class PlayerActivity : Screen() {
     }
 
     override fun onDestroy() {
+        removeExitPanel()
         resolvingStreams?.cancel()
         resolvingStreams = null
         closeInFlightOpened(markDestroyed = true)

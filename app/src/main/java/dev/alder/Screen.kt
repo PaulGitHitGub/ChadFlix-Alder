@@ -675,14 +675,15 @@ abstract class Screen : Activity() {
     }
 
     /** "[OK] Play / pause": the key in a small box, then what it does. */
-    protected fun keyHint(key: String, does: String) = LinearLayout(this).apply {
+    protected fun keyHint(key: String, does: String, before: String = "") = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
+        if (before.isNotEmpty()) addView(text(before, SMALL, color = TEXT_2).onArt(), wrap().apply { marginEnd = dp(6) })
         addView(text(key, 9f, bold = true, color = BASE).apply {
             background = rounded(TEXT_2, 3)
             includeFontPadding = false
             setPadding(dp(4), dp(1), dp(4), dp(1))
         })
-        addView(text(does, SMALL, color = TEXT_2).onArt(), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+        if (does.isNotEmpty()) addView(text(does, SMALL, color = TEXT_2).onArt(), wrap().apply { marginStart = dp(6) })
     }
 
     /** A quiet outlined tag beside a row's name ("Built-in", "ElfHosted", "THIS PROFILE"). */

@@ -221,6 +221,9 @@
     <string name="player_play_episode">تشغيل الموسم %1$d، الحلقة %2$d</string>
     <string name="player_exit_home">الخروج إلى الرئيسية</string>
     <string name="player_still_watching">هل ما زلت تشاهد؟</string>
+    <string name="player_exit_confirm">هل تريد الخروج؟</string>
+    <string name="player_yes">نعم</string>
+    <string name="player_exit_hint">اختر «لا» أو اضغط على %1$s لاستئناف المشاهدة</string>
     <string name="player_quiet_episodes">تم تشغيل %1$d من الحلقات دون أي ضغط على جهاز التحكم.</string>
     <string name="skip_intro">تخطّي المقدّمة</string>
     <string name="skip_recap">تخطّي الملخّص</string>

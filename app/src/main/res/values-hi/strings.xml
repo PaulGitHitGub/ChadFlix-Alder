@@ -200,6 +200,9 @@
     <string name="player_play_episode">S%1$d E%2$d चलाएँ</string>
     <string name="player_exit_home">होम पर जाएँ</string>
     <string name="player_still_watching">अभी भी देख रहे हैं?</string>
+    <string name="player_exit_confirm">बाहर निकलें?</string>
+    <string name="player_yes">हाँ</string>
+    <string name="player_exit_hint">फिर से चलाने के लिए नहीं चुनें या %1$s दबाएँ</string>
     <string name="player_quiet_episodes">रिमोट दबाए बिना %1$d एपिसोड चले।</string>
     <string name="skip_intro">इंट्रो छोड़ें</string>
     <string name="skip_recap">रीकैप छोड़ें</string>

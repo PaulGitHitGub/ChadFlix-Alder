@@ -200,6 +200,9 @@
     <string name="player_play_episode">S%1$d F%2$d abspielen</string>
     <string name="player_exit_home">Zur Startseite</string>
     <string name="player_still_watching">Schaust du noch?</string>
+    <string name="player_exit_confirm">Beenden?</string>
+    <string name="player_yes">Ja</string>
+    <string name="player_exit_hint">Nein oder %1$s zum Fortsetzen</string>
     <string name="player_quiet_episodes">%1$d Folgen liefen, ohne dass eine Taste gedrückt wurde.</string>
     <string name="skip_intro">Intro überspringen</string>
     <string name="skip_recap">Rückblick überspringen</string>

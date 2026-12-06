@@ -201,6 +201,9 @@
     <string name="player_play_episode">Riproduci S%1$d E%2$d</string>
     <string name="player_exit_home">Torna alla Home</string>
     <string name="player_still_watching">Stai ancora guardando?</string>
+    <string name="player_exit_confirm">Uscire?</string>
+    <string name="player_yes">Sì</string>
+    <string name="player_exit_hint">No o %1$s per riprendere</string>
     <string name="player_quiet_episodes">Sono stati riprodotti %1$d episodi senza premere il telecomando.</string>
     <string name="skip_intro">Salta intro</string>
     <string name="skip_recap">Salta riassunto</string>
