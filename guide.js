@@ -43,15 +43,99 @@ function updateGuide() {
   list.children[g.i].scrollIntoView({block: 'nearest'});
   updateRail($('#guide .scrollrail'), list.scrollHeight > list.clientHeight ? list.children.length : 0, g.i, !g.list);
 }
-function guideKey(k) {
-  const f = DT.f, g = DT.guide, si = f.seasons.findIndex(x => x.s === g.s), episodes = f.seasons[si].episodes;
-  if (k === 'Back') { $('#guide').remove(); delete DT.guide; DT.i = 1; return updateDetails(); }
-  if (k === 'OK' && g.list) {
-    const ep = episodes[g.i];
-    if (episodeAired(ep)) playTitle(f, false, {s: g.s, e: ep.e});
-    return;
+function priorEpisodes(f, s, e) {
+  const out = [];
+  for (const grp of f.seasons) {
+    for (const ep of grp.episodes) {
+      if (s > 0 ? (grp.s > 0 && (grp.s < s || (grp.s === s && ep.e < e))) : (grp.s === 0 && ep.e < e)) out.push({ s: grp.s, e: ep.e });
+    }
   }
-  if (k === 'Right' || k === 'OK') g.list = true;
+  return out;
+}
+function markEpisodeWatched(ref, watched) {
+  const f = DT.f;
+  if (watched) {
+    watchedEpisodes.add(episodeId(f, ref));
+    delete RESUME[f.id];
+    const next = nextEp(f, ref);
+    if (next) { NEXT_EP[f.id] = next; WATCHED.delete(f.id); }
+    else { delete NEXT_EP[f.id]; WATCHED.add(f.id); }
+  } else {
+    watchedEpisodes.delete(episodeId(f, ref));
+    WATCHED.delete(f.id);
+    delete RESUME[f.id];
+    NEXT_EP[f.id] = { s: ref.s, e: ref.e };
+  }
+  DT.dirty = true;
+  renderEpisodes();
+}
+function markPreviousEpisodesWatched(ref, prior) {
+  const f = DT.f;
+  prior.forEach(p => watchedEpisodes.add(episodeId(f, p)));
+  WATCHED.delete(f.id);
+  delete RESUME[f.id];
+  NEXT_EP[f.id] = { s: ref.s, e: ref.e };
+  DT.dirty = true;
+  renderEpisodes();
+}
+function markSeasonWatched(season, watched) {
+  const f = DT.f, grp = f.seasons.find(x => x.s === season);
+  if (!grp || !grp.episodes.length) return;
+  if (watched) {
+    grp.episodes.forEach(ep => watchedEpisodes.add(episodeId(f, { s: season, e: ep.e })));
+    delete RESUME[f.id];
+    const after = f.seasons.find(x => x.s > season);
+    const next = after && after.episodes[0] && episodeAired(after.episodes[0]) ? { s: after.s, e: after.episodes[0].e } : null;
+    if (next) { NEXT_EP[f.id] = next; WATCHED.delete(f.id); }
+    else { delete NEXT_EP[f.id]; WATCHED.add(f.id); }
+  } else {
+    grp.episodes.forEach(ep => watchedEpisodes.delete(episodeId(f, { s: season, e: ep.e })));
+    WATCHED.delete(f.id);
+    delete RESUME[f.id];
+    NEXT_EP[f.id] = { s: season, e: grp.episodes[0].e };
+  }
+  DT.dirty = true;
+  renderEpisodes();
+}
+function episodeMenu() {
+  const f = DT.f, g = DT.guide, episodes = f.seasons.find(x => x.s === g.s).episodes, ep = episodes[g.i];
+  if (!ep) return;
+  const ref = { s: g.s, e: ep.e }, isWatched = watchedEpisodes.has(episodeId(f, ref));
+  const prior = priorEpisodes(f, g.s, ep.e);
+  const acts = [
+    ['Choose a Source', () => playTitle(f, false, ref, true)],
+    [isWatched ? 'Mark as Unwatched' : 'Mark as Watched', () => markEpisodeWatched(ref, !isWatched)],
+  ];
+  if (prior.length) acts.push(['Mark Previous Episodes Watched', () => markPreviousEpisodesWatched(ref, prior)]);
+  const epNum = g.s > 0 ? `S${g.s} E${ep.e}` : `E${ep.e}`;
+  choose({ title: ep.t || epNum, message: ep.t ? epNum : null, header: true, items: acts.map(a => a[0]), pick: i => acts[i][1]() });
+}
+function seasonMenu() {
+  const f = DT.f, g = DT.guide, grp = f.seasons.find(x => x.s === g.s);
+  if (!grp || !grp.episodes.length) return;
+  const allWatched = grp.episodes.every(ep => watchedEpisodes.has(episodeId(f, { s: g.s, e: ep.e })));
+  const title = seasonLabel(g.s);
+  choose({ title, items: [`Mark ${title} as ${allWatched ? 'Unwatched' : 'Watched'}`], pick: () => markSeasonWatched(g.s, !allWatched) });
+}
+function guideKey(k, o = {}) {
+  const f = DT.f, g = DT.guide, si = f.seasons.findIndex(x => x.s === g.s), episodes = f.seasons[si].episodes;
+  if (k === 'Back') {
+    const dirty = DT.dirty;
+    $('#guide').remove(); delete DT.guide;
+    if (dirty) openDetails(f);
+    DT.i = 1;
+    return updateDetails();
+  }
+  if (k === 'OK') {
+    const act = g.list
+      ? () => { const ep = episodes[g.i]; if (episodeAired(ep)) playTitle(f, false, { s: g.s, e: ep.e }); }
+      : () => { g.list = true; updateGuide(); };
+    const hold = g.list ? episodeMenu : seasonMenu;
+    if (o.kb && !o.rep) { g.okDown = act; g.held = false; return; }
+    if (o.rep) { if (g.okDown && !g.held) { g.held = true; hold(); } return; }
+    return act();
+  }
+  if (k === 'Right') g.list = true;
   if (k === 'Left') g.list = false;
   if (k === 'Up' || k === 'Down') {
     const step = k === 'Up' ? -1 : 1;

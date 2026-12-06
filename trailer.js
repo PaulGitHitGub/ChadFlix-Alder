@@ -25,14 +25,15 @@ const Trailer = (() => {
   css.textContent = `.still iframe.trailer { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; border: 0; pointer-events: none;
   transform: translate(-50%, -50%) scale(var(--fit-x), var(--fit-y)); }
 .still iframe.trailer.zoom { width: 2592px; height: 1458px; }
-.card.trailer .still > img { opacity: 0; transition: opacity .4s linear; }`;
+.card.trailer .still > img, .picture.trailer .still > img { opacity: 0; transition: opacity .4s linear; }`;
   document.head.appendChild(css);
 
   let card = null, id = null, frame = null, timer = 0, hail = 0, rated = 0, focusAt = 0, playAt = 0, checkedLength = false;
-  const api = { home: () => true, onFocus, stop };
+  const api = { home: () => true, explore: () => false, onFocus, stop };
   const allowed = () => /^https?:$/.test(location.protocol) && !reduce.matches &&
     (typeof settingValue !== 'function' || settingValue('trailerPreviews') !== false);
-  const current = () => card && card.isConnected && card.classList.contains('focus') && !document.hidden && api.home() && allowed();
+  const current = () => card && card.isConnected && !document.hidden && allowed() &&
+    (card.classList.contains('picture') ? api.explore() : card.classList.contains('focus') && api.home());
 
   function onFocus(el, tid) {
     if (el === card && tid === id) return; // the same card: keep playing, or stay ended

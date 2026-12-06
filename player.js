@@ -105,10 +105,10 @@ function nextEp(f, ep) {
 }
 function firstSource() { const max = sv('maxHeight', 0) || 99999; const i = SOURCES.findIndex(s => s.h <= max); return i < 0 ? SOURCES.length - 1 : i; }
 /* Play / Resume / Start Over. "When I Press Play: Show Sources" lists the sources first (Settings → Streams). */
-function playTitle(f, over, ep = f.show ? epOf(f) : null) {
+function playTitle(f, over, ep = f.show ? epOf(f) : null, pickSource = false) {
   const saved = RESUME[f.id];
   const at = !over && saved && (!ep || (ep.s === saved.s && ep.e === saved.e)) ? saved.at : 0;
-  if (sv('alwaysList', false)) return choose({ title: 'Sources', items: SOURCES.map(srcLine), checked: firstSource(), w: 1100, pick: i => openPlayer(f, ep, at, i) });
+  if (pickSource || sv('alwaysList', false)) return choose({ title: 'Sources', items: SOURCES.map(srcLine), checked: firstSource(), w: 1100, pick: i => openPlayer(f, ep, at, i) });
   openPlayer(f, ep, at, firstSource());
 }
 

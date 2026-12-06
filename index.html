@@ -156,7 +156,13 @@ img.broken { visibility: hidden; }
 .poster { position: absolute; width: 183px; height: 274px; border-radius: 13px; background: var(--card); }
 .poster .clip { position: absolute; inset: 0; border-radius: 13px; overflow: hidden; }
 .poster .pt { font-size: 20px; }
-.noresults { position: absolute; left: 72px; top: 40px; font-size: 28px; color: var(--grey); }
+.noresults { position: absolute; left: 72px; top: 20px; }
+.nrmsg { font-size: 29px; color: #fff; margin: 0 0 20px 4px; }
+.sug { width: 760px; height: 60px; margin-bottom: 8px; padding: 0 28px; border-radius: 999px; display: flex; align-items: center; gap: 24px; font-size: 26px; font-weight: 500; color: var(--text); }
+.sug span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sug b { font-weight: 500; color: var(--grey); white-space: nowrap; }
+.sug.focus { background: #fff; color: #000; font-weight: 600; }
+.sug.focus b { color: var(--focus-value); }
 
 
 /* Filters pop-up (1.4-chadflix.7): centred 600 dp slate over an 80% black Search page */
@@ -305,7 +311,17 @@ const G_SHOW = ['Action & Adventure','Animation','Comedy','Crime','Documentary',
 const STUDIOS = [['A24',[41077]],['Marvel Studios',[420]],['Pixar',[3]],['Walt Disney Pictures',[2]],['Warner Bros.',[174]],['Universal Pictures',[33]],['Paramount Pictures',[4]],['DreamWorks Animation',[521]],['Studio Ghibli',[10342]],['Lionsgate',[1632,35]],['Blumhouse',[3172]]];
 const NETWORKS = [['Netflix',[213]],['Apple TV+',[2552]],['Disney+',[2739]],['Prime Video',[1024]],['Max',[3186,49]],['Hulu',[453]],['Paramount+',[4330]],['Peacock',[3353]]];
 const LANGS = [['en','English'],['ko','Korean'],['ja','Japanese'],['es','Spanish'],['fr','French'],['hi','Hindi'],['de','German'],['it','Italian'],['pt','Portuguese'],['ar','Arabic'],['zh','Chinese']];
-const DECADES = ['2020–2029','2010–2019','2000–2009','1990–1999','1980–1989','1970–1979','1960–1969','1950–1959'];
+const NOW_YEAR = new Date().getFullYear();
+function yearDecades(low = 1970) {
+  const out = [];
+  for (let d = Math.floor(NOW_YEAR / 10) * 10; d >= Math.floor(low / 10) * 10; d -= 10) out.push(d);
+  return out;
+}
+function yearSingles(d, low = d) {
+  const out = [];
+  for (let y = Math.min(NOW_YEAR, d + 9); y >= Math.max(d, low); y--) out.push(y);
+  return out;
+}
 const byPop = (a, b) => b.pop - a.pop;
 const FILMS = DATA.films.slice().sort(byPop), SHOWS = DATA.shows.slice().sort(byPop);
 const pick = (arr, idx) => idx.map(i => arr[i % arr.length]);
@@ -739,15 +755,28 @@ function sortItems(a, s) {
   else if (s === 'Recently Added') a.reverse();
   return a;
 }
-const inDecade = (y, d) => y >= +d.slice(0, 4) && y <= +d.slice(5, 9);
+function inYear(y, yr) {
+  if (!yr) return true;
+  if (typeof yr === 'string') return y >= +yr.slice(0, 4) && y <= +yr.slice(5, 9);
+  return (yr.low == null || y >= yr.low) && y <= yr.high;
+}
 const optIds = (list, name) => (list.find(o => o[0] === name) || [0, []])[1];
-function results() {
+function results(q = X.q) {
   if (X.mode === 'list') return sortItems(X.films, X.sort);
-  const q = X.q, src = q.movie ? FILMS : SHOWS;
+  const src = q.movie ? FILMS : SHOWS;
   const g = f => !q.genres.length || (q.any ? q.genres.some(x => f.g.includes(x)) : q.genres.every(x => f.g.includes(x)));
   const ids = q.studio ? optIds(q.movie ? STUDIOS : NETWORKS, q.studio) : null;
   const lang = q.lang ? LANGS.find(l => l[1] === q.lang)[0] : null;
-  return sortItems(src.filter(f => g(f) && (!q.year || inDecade(f.y, q.year)) && (!ids || f.co.some(c => ids.includes(c))) && (!lang || f.lang === lang)), X.sort);
+  return sortItems(src.filter(f => g(f) && inYear(f.y, q.year) && (!ids || f.co.some(c => ids.includes(c))) && (!lang || f.lang === lang)), X.sort);
+}
+function emptySuggestions(q) {
+  const alts = [];
+  if (q.genres.length) alts.push(['Remove Genre', { ...q, genres: [], any: false }]);
+  if (q.year) alts.push(['Remove Year', { ...q, year: null }]);
+  if (q.studio) alts.push(['Remove ' + (q.movie ? 'Studio' : 'Network'), { ...q, studio: null }]);
+  if (q.lang) alts.push(['Remove Language', { ...q, lang: null }]);
+  if (!q.any && q.genres.length > 1) alts.push(['Match · Any', { ...q, any: true }]);
+  return alts.map(([label, alt]) => ({ label, q: alt, count: results(alt).length })).filter(s => s.count > 0);
 }
 const filterCount = () => X.mode === 'search' ? (X.q.genres.length ? 1 : 0) + (X.q.year ? 1 : 0) + (X.q.studio ? 1 : 0) + (X.q.lang ? 1 : 0) : 0;
 function openExplore(o) {
@@ -757,16 +786,18 @@ function openExplore(o) {
   renderExplore(true);
 }
 function closeExplore() {
-  stopEntry();
+  stopEntry(); Trailer.stop();
   X = null; $('#explore').classList.add('hidden'); $('#home').classList.remove('hidden'); renderPop(); updateHome();
 }
 function renderGrid() {
   X.items = results();
-  X.idx = clamp(X.idx, 0, Math.max(0, X.items.length - 1));
+  X.sugs = !X.items.length && X.mode === 'search' ? emptySuggestions(X.q) : [];
+  X.idx = clamp(X.idx, 0, Math.max(0, (X.items.length || X.sugs.length) - 1));
   X.heroId = null; // the hero follows the new results
   $('#grid').innerHTML = X.items.length ? X.items.map((f, i) =>
     `<div class="poster" data-go="g:${i}" style="left:${72 + (i % 9) * 199}px;top:${16 + Math.floor(i / 9) * 290}px"><div class="clip">${posterArt(f)}</div></div>`).join('')
-    : `<div class="noresults">Nothing matches these filters.</div>`;
+    : `<div class="noresults"><div class="nrmsg">${X.mode === 'list' ? 'No Films to Show' : 'Nothing matches these choices. Try fewer of them.'}</div>${X.sugs.map((s, i) =>
+      `<div class="sug" data-go="sug:${i}"><span>${esc(s.label)}</span><b>${s.count.toLocaleString()}</b></div>`).join('')}</div>`;
 }
 function renderExplore(full) {
   const E = $('#explore');
@@ -777,16 +808,16 @@ function renderExplore(full) {
   if (X.mode === 'search') styleSearchBar(full); // pill.js: the capsule, the pill and the page under the bar
   const f = X.items[X.idx] || (X.mode === 'list' ? X.films[0] : null);
   // Hero: the focused title (kept while the remote is on the buttons or the menu)
-  if (f && (X.focus === 'grid' || full || !X.heroId)) {
+  if (f && (X.focus === 'grid' || full || !X.heroId) && (X.heroId !== f.id || full)) {
     X.heroId = f.id;
     $('#hero').innerHTML = `<div class="a band">${esc(f.t)}</div>
       <div class="a facts"><span>${[yearLabel(f), summaryLength(f)].filter(Boolean).join('  ·  ')}</span><span class="g">${esc(f.g.slice(0, 2).join('  ·  '))}</span>${ratingHtml('score', f)}</div>
       <div class="a xplot">${esc(f.plot)}</div>` +
       f.cast.map((c, i) => { const [a, ...b] = c.n.split(' '); return `<div class="a face" style="left:${72 + i * 112}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + i * 112}px"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div>`; }).join('');
-    $('#pic').innerHTML = `<div class="a picture"><div class="art"><img src="${IMG('w1280', f.back)}" alt=""></div></div>`;
+    $('#pic').innerHTML = `<div class="a picture"><div class="art still"><img src="${IMG('w1280', f.back)}" alt=""></div></div>`;
     setWash(f);
   }
-  if (!f) { $('#hero').innerHTML = ''; $('#pic').innerHTML = ''; }
+  if (!f) { X.heroId = null; $('#hero').innerHTML = ''; $('#pic').innerHTML = ''; }
   // Buttons
   const n = filterCount(), fp = X.panel && X.panel.kind === 'filters';
   let ctrl = '';
@@ -797,7 +828,7 @@ function renderExplore(full) {
   ctrl += `<div class="a btn ${X.focus === 'sort' && !X.panel ? 'focus' : ''}" data-go="b:sort" style="top:468px"><span class="k">Sort</span><span class="v">${X.sort}</span>${chevDown()}</div>`;
   $('#ctrl').innerHTML = ctrl;
   // Grid focus + scroll (the hero stays put)
-  const r = Math.floor(X.idx / 9);
+  const r = X.items.length ? Math.floor(X.idx / 9) : 0;
   const rail = $('#gridclip .scrollrail'), page = $('#xpage');
   const room = 544 - (E.classList.contains('inbar') ? 80 : 0);
   const lines = Math.ceil(X.items.length / 9), height = Math.min(room, 496);
@@ -806,9 +837,13 @@ function renderExplore(full) {
   const slide = page.getAnimations().find(a => a.transitionProperty === 'transform');
   rail.style.visibility = slide ? 'hidden' : '';
   if (slide) slide.finished.then(() => { if (!page.getAnimations().length) rail.style.visibility = ''; }, () => {});
-  $('#grid').style.transform = `translateY(${-r * 290}px)`;
+  $('#grid').style.transform = X.items.length ? `translateY(${-r * 290}px)` : '';
   $('#grid').querySelectorAll('.poster').forEach((p, i) => p.classList.toggle('focus', X.focus === 'grid' && !fp && i === X.idx));
+  $('#grid').querySelectorAll('.sug').forEach((s, i) => s.classList.toggle('focus', X.focus === 'grid' && !fp && i === X.idx));
   renderPop();
+  // Hero trailer preview: plays after 2 s when a poster has focus (ExploreScreen.watchPreview)
+  const pf = X.focus === 'grid' && !fp && !X.entry && X.items[X.idx];
+  Trailer.onFocus(pf ? $('#pic .picture') : null, pf && pf.id);
 }
 
 /* Sort: the app's pick list beside the pill (ExploreScreen.chooseSort), centred top to bottom; a pick reloads, the remote on poster 1 */
@@ -819,10 +854,27 @@ function openSort() {
 }
 
 /* Filters pop-up (fd/README.md D-pad map) */
+function yearChecked(q, decades) {
+  if (!q.year) return 0;
+  if (q.year.low == null) return decades.length + 1;
+  const di = decades.findIndex(d => (q.year.low === d && q.year.high === d + 9) || (q.year.low === q.year.high && Math.floor(q.year.low / 10) * 10 === d));
+  return di >= 0 ? di + 1 : decades.length + 2;
+}
 function pageDef(page) {
   const q = X.q;
   if (page === 'genre') return { title: 'Genre', cols: 3, list: ['All', ...(q.movie ? G_MOVIE : G_SHOW)], isSet: v => v === 'All' ? !q.genres.length : q.genres.includes(v), multi: true };
-  if (page === 'year') return { title: 'Year', cols: 1, list: ['All', ...DECADES], isSet: v => v === 'All' ? !q.year : q.year === v, chev: true };
+  if (page === 'year') {
+    const yr = X.panel && X.panel.yr;
+    if (!yr) {
+      const decades = yearDecades(1970), checked = yearChecked(q, decades);
+      return { title: 'Year', cols: 1, list: ['All', ...decades.map(d => `${d}–${d + 9}`), 'Before 1970', 'Custom Range'], isSet: (_, i) => i === checked, checked, hasChev: i => i >= 1 && i <= decades.length, decades };
+    }
+    if (yr.kind === 'from' || yr.kind === 'to') {
+      const tens = yearDecades(yr.low);
+      return { title: yr.title, cols: 1, list: tens.map(d => `${d}–${d + 9}`), isSet: () => false, hasChev: () => true, backLabel: 'Year', tens };
+    }
+    return { title: yr.title, cols: 1, list: yearSingles(yr.d, yr.low).map(String), isSet: () => false, backLabel: 'Year' };
+  }
   if (page === 'studio') return q.movie ? { title: 'Studio', cols: 2, list: ['All', ...STUDIOS.map(s => s[0])], isSet: v => v === 'All' ? !q.studio : q.studio === v }
     : { title: 'Network', cols: 3, list: ['All', ...NETWORKS.map(s => s[0])], isSet: v => v === 'All' ? !q.studio : q.studio === v };
   return { title: 'Language', cols: 3, list: ['All', ...LANGS.map(l => l[1])], isSet: v => v === 'All' ? !q.lang : q.lang === v };
@@ -834,7 +886,7 @@ function filtersHtml() {
     const tile = (id, k, v, extra = '') => `<div class="ft ${extra} ${v ? 'set' : ''} ${P.f === id ? 'focus' : ''}" data-go="f:${id}"><div class="k">${k}</div><div class="v">${esc(v || 'All')}</div>${chevEnd(24)}</div>`;
     return `<div class="fp"><div class="fhead"><div class="fttl">Filters</div>${n ? `<div class="fbadge">${n} Active</div>` : ''}
       <div class="fseg"><b class="${q.movie ? 'on' : ''} ${P.f === 'movies' ? 'focus' : ''}" data-go="f:movies">Movies</b><b class="${q.movie ? '' : 'on'} ${P.f === 'shows' ? 'focus' : ''}" data-go="f:shows">Shows</b></div></div>
-      <div class="fgrid">${tile('genre', 'Genre', q.genres.join(' + '))}${tile('year', 'Year', q.year)}${tile('studio', q.movie ? 'Studio' : 'Network', q.studio)}${tile('lang', 'Language', q.lang)}
+      <div class="fgrid">${tile('genre', 'Genre', q.genres.join(' + '))}${tile('year', 'Year', q.year ? q.year.label : '')}${tile('studio', q.movie ? 'Studio' : 'Network', q.studio)}${tile('lang', 'Language', q.lang)}
       <div class="ft wide ${P.f === 'people' ? 'focus' : ''}" data-go="f:people"><div class="k">Directors &amp; Cast</div><div class="v">All</div><div class="kv">Keyboard &amp; Voice${MIC}</div>${chevEnd(24)}</div></div>
       <div class="ffoot">${n ? `<div class="fclear ${P.f === 'clear' ? 'focus' : ''}" data-go="f:clear">${CROSS}Clear All Filters</div>` : ''}${keys('OK', 'Open', 'Back', 'Close')}</div></div>`;
   }
@@ -844,15 +896,16 @@ function filtersHtml() {
     ? `<div class="mlabel">Match</div><div class="fseg"><b class="${q.any ? '' : 'on'} ${P.z === 'match' && P.i === 0 ? 'focus' : ''}" data-go="m:0">All</b><b class="${q.any ? 'on' : ''} ${P.z === 'match' && P.i === 1 ? 'focus' : ''}" data-go="m:1">Any</b></div>` : '';
   const sel = P.page === 'genre' && q.genres.length ? `<div class="fsel">${q.genres.length} Selected: ${esc(q.genres.join(' + '))}</div>` : '';
   return `<div class="fp sub"><div class="fhead"><div class="fback" data-go="fb">${chevBack(34)}</div><div class="fttl">${C.title}</div>${head}</div>
-    <div class="fopts" style="${C.cols === 1 ? 'height:592px' : ''}"><div class="in" style="grid-template-columns:repeat(${C.cols},${w}px);transform:translateY(${-off}px)">${C.list.map((v, i) =>
-      `<div class="ot ${C.isSet(v) ? 'set' : ''} ${P.z === 'choices' && P.i === i ? 'focus' : ''}" data-go="o:${i}"><div class="cb">${tick(22)}</div><span>${esc(v)}</span>${C.chev && i ? `<div class="chev">${chevEnd(24)}</div>` : ''}</div>`).join('')}</div></div>
-    <div class="ffoot">${sel}${keys('OK', C.multi ? 'Toggle' : 'Select', 'Back', 'Filters')}</div></div>`;
+    <div class="fopts" style="${C.cols === 1 && C.list.length > 7 ? 'height:592px' : ''}"><div class="in" style="grid-template-columns:repeat(${C.cols},${w}px);transform:translateY(${-off}px)">${C.list.map((v, i) =>
+      `<div class="ot ${C.isSet(v, i) ? 'set' : ''} ${P.z === 'choices' && P.i === i ? 'focus' : ''}" data-go="o:${i}"><div class="cb">${tick(22)}</div><span>${esc(v)}</span>${C.hasChev && C.hasChev(i) ? `<div class="chev" data-go="or:${i}">${chevEnd(24)}</div>` : ''}</div>`).join('')}</div></div>
+    <div class="ffoot">${sel}${keys('OK', C.multi ? 'Toggle' : 'Select', 'Back', C.backLabel || 'Filters')}</div></div>`;
 }
 const FNAV = { movies: { D: 'genre', R: 'shows' }, shows: { D: 'year', L: 'movies' }, genre: { U: 'movies', D: 'studio', R: 'year' },
   year: { U: 'shows', D: 'lang', L: 'genre' }, studio: { U: 'genre', D: 'people', R: 'lang' }, lang: { U: 'year', D: 'people', L: 'studio' }, clear: { U: 'people' } };
 function openPage(page) {
-  const P = X.panel, C = pageDef(page), first = C.list.findIndex(v => v !== 'All' && C.isSet(v));
-  P.page = page; P.z = 'choices'; P.i = first < 0 ? 0 : first;
+  const P = X.panel; P.yr = null; P.page = page; P.z = 'choices';
+  const C = pageDef(page), first = C.checked != null ? C.checked : C.list.findIndex((v, i) => v !== 'All' && C.isSet(v, i));
+  P.i = first < 0 ? 0 : first;
 }
 function filtersKey(k) {
   const P = X.panel, q = X.q;
@@ -874,8 +927,16 @@ function filtersKey(k) {
     } else openPage(P.f);
     return renderExplore(false);
   }
-  const C = pageDef(P.page), n = C.list.length, back = () => { P.f = P.page; P.page = null; };
-  if (k === 'Back') back();
+  const C = pageDef(P.page), n = C.list.length, back = () => { P.f = P.page; P.page = null; P.yr = null; };
+  function yearBack() {
+    if (!P.yr) return back();
+    if (P.yr.kind === 'single') { const at = P.yr.backAt; P.yr = null; P.i = at; }
+    else if (P.yr.kind === 'from') { P.yr = null; P.i = yearDecades(1970).length + 2; }
+    else if (P.yr.kind === 'fromSingle') { const at = P.yr.backAt; P.yr = { kind: 'from', title: 'From', low: 1900 }; P.i = at; }
+    else if (P.yr.kind === 'to') { P.yr = { kind: 'from', title: 'From', low: 1900 }; P.i = 0; }
+    else if (P.yr.kind === 'toSingle') { const { low, backAt } = P.yr; P.yr = { kind: 'to', title: 'To', low }; P.i = backAt; }
+  }
+  if (k === 'Back') { if (P.page === 'year') yearBack(); else back(); }
   else if (P.z === 'match') {
     if (k === 'Left') P.i = 0;
     else if (k === 'Right') P.i = 1;
@@ -883,15 +944,40 @@ function filtersKey(k) {
     else if (k === 'OK') { q.any = P.i === 1; X.idx = 0; renderGrid(); }
   } else {
     const c = P.i % C.cols;
-    if (k === 'Left' && c > 0) P.i--;
-    else if (k === 'Right' && c < C.cols - 1 && P.i + 1 < n) P.i++;
+    if (k === 'Left') { if (P.page === 'year') yearBack(); else if (c > 0) P.i--; }
+    else if (k === 'Right') {
+      if (P.page === 'year') {
+        if (!P.yr && C.hasChev && C.hasChev(P.i)) { P.yr = { kind: 'single', title: 'Year', d: C.decades[P.i - 1], low: C.decades[P.i - 1], backAt: P.i }; P.i = 0; }
+        else if (P.yr && (P.yr.kind === 'from' || P.yr.kind === 'to')) { P.yr = { kind: P.yr.kind + 'Single', title: P.yr.title, d: C.tens[P.i], low: P.yr.low, backAt: P.i }; P.i = 0; }
+      } else if (c < C.cols - 1 && P.i + 1 < n) P.i++;
+    }
     else if (k === 'Up') { if (P.i >= C.cols) P.i -= C.cols; else if (P.page === 'genre') { P.z = 'match'; P.i = c < 2 ? 0 : 1; } }
     else if (k === 'Down') { if (P.i + C.cols < n) P.i += C.cols; else if (Math.floor(P.i / C.cols) < Math.floor((n - 1) / C.cols)) P.i = n - 1; }
     else if (k === 'OK') {
-      const v = C.list[P.i];
-      if (P.page === 'genre') q.genres = v === 'All' ? [] : q.genres.includes(v) ? q.genres.filter(g => g !== v) : q.genres.concat(v); // multi-select: stay
-      else { const val = v === 'All' ? null : v; if (P.page === 'year') q.year = val; else if (P.page === 'studio') q.studio = val; else q.lang = val; back(); }
-      X.idx = 0; renderGrid();
+      if (P.page === 'year') {
+        if (!P.yr) {
+          if (P.i === 0) { q.year = null; back(); }
+          else if (P.i === C.decades.length + 1) { q.year = { low: null, high: 1969, label: 'Before 1970' }; back(); }
+          else if (P.i === C.decades.length + 2) { P.yr = { kind: 'from', title: 'From', low: 1900 }; P.i = 0; }
+          else { const d = C.decades[P.i - 1]; q.year = { low: d, high: d + 9, label: `${d}–${d + 9}` }; back(); }
+        } else if (P.yr.kind === 'single') {
+          const y = +C.list[P.i]; q.year = { low: y, high: y, label: String(y) }; back();
+        } else if (P.yr.kind === 'from') {
+          P.yr = { kind: 'to', title: 'To', low: Math.max(1900, C.tens[P.i]) }; P.i = 0;
+        } else if (P.yr.kind === 'fromSingle') {
+          P.yr = { kind: 'to', title: 'To', low: +C.list[P.i] }; P.i = 0;
+        } else if (P.yr.kind === 'to') {
+          const a = P.yr.low, b = Math.min(NOW_YEAR, C.tens[P.i] + 9); q.year = { low: a, high: b, label: `${a}–${b}` }; back();
+        } else if (P.yr.kind === 'toSingle') {
+          const a = P.yr.low, b = +C.list[P.i]; q.year = { low: a, high: b, label: `${a}–${b}` }; back();
+        }
+        if (!P.page) { X.idx = 0; renderGrid(); }
+      } else {
+        const v = C.list[P.i];
+        if (P.page === 'genre') q.genres = v === 'All' ? [] : q.genres.includes(v) ? q.genres.filter(g => g !== v) : q.genres.concat(v); // multi-select: stay
+        else { const val = v === 'All' ? null : v; if (P.page === 'studio') q.studio = val; else q.lang = val; back(); }
+        X.idx = 0; renderGrid();
+      }
     }
   }
   renderExplore(false);
@@ -899,9 +985,17 @@ function filtersKey(k) {
 function exploreKey(k) {
   if (X.entry) return entryKey(k);
   if (X.panel) return filtersKey(k);
-  const n = X.items.length, search = X.mode === 'search';
+  const n = X.items.length, sugs = X.sugs || [], search = X.mode === 'search';
   if (X.focus === 'bar') return searchBarKey(k);
   if (X.focus === 'grid') {
+    if (!n && sugs.length) {
+      if (k === 'Up') { if (X.idx > 0) X.idx--; else X.focus = 'sort'; }
+      else if (k === 'Down' && X.idx + 1 < sugs.length) X.idx++;
+      else if (k === 'OK') { X.q = sugs[X.idx].q; X.focus = 'filters'; X.idx = 0; renderGrid(); }
+      else if (k === 'Back') return closeExplore();
+      else return;
+      return renderExplore(false);
+    }
     const c = X.idx % 9;
     if (k === 'Left' && c > 0) X.idx--;
     else if (k === 'Right' && c < 8 && X.idx + 1 < n) X.idx++;
@@ -913,7 +1007,7 @@ function exploreKey(k) {
   } else {
     if (k === 'Up' && X.focus === 'sort' && search) X.focus = 'filters';
     else if (k === 'Up' && X.focus === 'filters') X.focus = 'bar', X.bi = BAR_VOICE; // Up from Filters: Voice, the bar coming back
-    else if (k === 'Down') { if (X.focus === 'filters') X.focus = 'sort'; else if (n) X.focus = 'grid'; }
+    else if (k === 'Down') { if (X.focus === 'filters') X.focus = 'sort'; else if (n || sugs.length) { X.focus = 'grid'; if (!n) X.idx = 0; } }
     else if (k === 'Back') return closeExplore();
     else if (k === 'OK') {
       if (X.focus === 'filters') X.panel = { kind: 'filters', page: null, f: 'genre' };
@@ -967,9 +1061,9 @@ function closeDetails() {
   DT = null; const el = $('#details'); el.classList.add('hidden'); el.innerHTML = '';
   if (X) renderExplore(false); else updateHome(); // the focus it came from is untouched
 }
-function detailsKey(k) {
+function detailsKey(k, o = {}) {
   const z = DT.zone, f = DT.f;
-  if (DT.guide) return guideKey(k);
+  if (DT.guide) return guideKey(k, o);
   if (k === 'Back') return closeDetails();
   if (k === 'OK') {
     if (z === 'cast') return toast(`${f.cast[DT.i].n}’s films aren’t in this demo.`);
@@ -1003,7 +1097,7 @@ function press(k, o = {}) {
   if (CH) return chooseKey(k, o);
   if (SET) return settingsKey(k, o);
   if (PL) return playerKey(k, o);
-  if (DT) return detailsKey(k);
+  if (DT) return detailsKey(k, o);
   if (POP) return popKey(k);
   if (X) return exploreKey(k);
   homeKey(k, o);
@@ -1017,6 +1111,11 @@ document.addEventListener('keydown', e => {
 document.addEventListener('keyup', e => {
   if ((KEYS[e.key] || KEYCODES[e.keyCode]) !== 'OK') return;
   if (SET && !CH) return settingsKey('OKup', { kb: true });
+  if (DT && DT.guide && DT.guide.okDown) {
+    const act = DT.guide.okDown; DT.guide.okDown = null;
+    if (!DT.guide.held && !CH) act();
+    return;
+  }
   const act = H.okDown; H.okDown = null; // a card's OK, released before it was held
   if (act && !H.held && !CH && Trailer.home()) act();
 });
@@ -1040,9 +1139,10 @@ $('#tv').addEventListener('click', e => {
     if (X.entry && entryClick(g, a)) return;
     if (P && P.kind === 'filters') {
       if (g === 'f' && !P.page) P.f = a;
+      else if (g === 'or' && P.page === 'year') { P.z = 'choices'; P.i = +a; renderExplore(false); return press('Right'); }
       else if ((g === 'o' || g === 'm') && P.page) { P.z = g === 'o' ? 'choices' : 'match'; P.i = +a; }
       else return;
-    } else if (g === 'g') { X.focus = 'grid'; X.idx = +a; }
+    } else if (g === 'g' || g === 'sug') { X.focus = 'grid'; X.idx = +a; }
     else if (g === 'b') X.focus = a;
     else if (g === 'xb') { X.focus = 'bar'; X.bi = +a; }
     else return;
@@ -1053,8 +1153,14 @@ $('#tv').addEventListener('click', e => {
   else return;
   updateHome(); press('OK');
 });
-// Right-click (a long press on a phone) on a title's card is holding OK on it
+// Right-click (a long press on a phone) on a title's card or episode guide item is holding OK on it
 $('#tv').addEventListener('contextmenu', e => {
+  if (DT && DT.guide && !CH && !PL && !SET) {
+    const ep = e.target.closest('[data-go^="episode:"]'), sn = e.target.closest('[data-go^="season:"]');
+    if (ep) { e.preventDefault(); DT.guide.i = +ep.dataset.go.split(':')[1]; DT.guide.list = true; updateGuide(); return episodeMenu(); }
+    if (sn) { e.preventDefault(); selectSeason(+sn.dataset.go.split(':')[1]); return seasonMenu(); }
+    return;
+  }
   const el = e.target.closest('[data-go^="c:"]'); if (!el || !Trailer.home()) return;
   const [, a, b] = el.dataset.go.split(':'), r = H.rows[+a], f = r && r.kind !== 'lists' && r.items[+b - (hasShowing(r) ? 1 : 0)];
   if (!f || (hasShowing(r) && +b === 0)) return;
@@ -1091,6 +1197,7 @@ function fit() {
 }
 addEventListener('resize', fit); fit();
 Trailer.home = () => !(CH || SET || PL || DT || POP || X); // Home is the screen on top
+Trailer.explore = () => !!(X && X.focus === 'grid' && !X.panel && !X.entry && !(CH || SET || PL || DT || POP));
 function start() {
   if (!FILMS.length) { toast('data.js didn’t load.'); return; }
   buildHome();
