@@ -1758,7 +1758,7 @@ class PlayerActivity : Screen() {
                     frame.foreground = android.graphics.drawable.ColorDrawable(0x660E0C0A)
                     frame.alpha = 0f
                     frame.setImageBitmap(bitmap)
-                    frame.enter(remaining().coerceAtLeast(1L)).alpha(1f).start()
+                    frame.enter(EXIT_FADE_MS).alpha(1f).start()
                 }
             }
         }
