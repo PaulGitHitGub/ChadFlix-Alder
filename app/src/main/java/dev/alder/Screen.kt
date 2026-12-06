@@ -1097,7 +1097,7 @@ abstract class Screen : Activity() {
                          // ChadFlix: [extra] sits under the title; [stay] keeps the list open on a pick (ticking several),
                          // and [shown] gets the rows to re-tick in place.
                          extra: View? = null, stay: Boolean = false, maxHeightFraction: Float = 0.64f, shown: (List<TextView>) -> Unit = {},
-                         compact: Boolean = false, pick: (Int) -> Unit) {
+                         compact: Boolean = false, contentTint: Int = 0, pick: (Int) -> Unit) {
         val dialog = object : android.app.Dialog(this) {
             override fun dismiss() { // a pick, Back, or a screen closing it
                 // Only a list that held the focus hands it back: not one under another dialog or a system overlay.
@@ -1140,7 +1140,7 @@ abstract class Screen : Activity() {
         // A long list (services, genres) stops short of the screen's edges and scrolls; the fading edge is also the
         // space ScrollView keeps past the focused row, so the next row always shows.
         val maxHeight = (resources.displayMetrics.heightPixels * maxHeightFraction).toInt()
-        dialog.setContentView(object : PillScrollView(this, insetDp = 3, endInsetDp = 10) {
+        val scroll = object : PillScrollView(this, insetDp = 3, endInsetDp = 10) {
             override fun onMeasure(w: Int, h: Int) =
                 super.onMeasure(w, MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST))
         }.apply {
@@ -1148,6 +1148,10 @@ abstract class Screen : Activity() {
             setFadingEdgeLength(dp(32))
             background = if (compact) pickerSurface() else LayerDrawable(arrayOf(rounded(BASE, 14), glassOver(this, 14, shade = FROST_READING)))
             addView(list)
+        }
+        dialog.setContentView(if (contentTint == 0) scroll else HighlightLayout(this).apply {
+            highlightTint = contentTint
+            addView(scroll)
         })
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))

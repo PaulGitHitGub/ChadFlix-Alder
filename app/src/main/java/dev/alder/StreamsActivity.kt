@@ -23,6 +23,7 @@ internal fun readyStreams(answers: Array<List<Stream>?>, allowGaps: Boolean): Li
     (if (allowGaps) answers.asList() else answers.takeWhile { it != null }).flatMap { it.orEmpty() }
 
 class StreamsActivity : Screen() {
+    private val sourcesTint by lazy { intent.getIntExtra("highlightTint", 0) }
     private val pick by lazy { intent.getBooleanExtra("pick", false) || Settings.alwaysList(this) }
 
     private val asAddonWrites by lazy { Settings.addonText(this) }
@@ -110,7 +111,7 @@ class StreamsActivity : Screen() {
             art.enter().alpha(.30f).start()
         }
         setContentView(HighlightLayout(this).apply {
-            highlightTint = intent.getIntExtra("highlightTint", 0)
+            highlightTint = sourcesTint
             setBackgroundColor(BASE)
             addView(art, FrameLayout.LayoutParams(-1, -1))
             addView(View(context).apply {
@@ -338,7 +339,7 @@ class StreamsActivity : Screen() {
         pill.view.visibility = View.VISIBLE
         pill.view.setOnFocusChangeListener { _, _ -> update() }
         pill.view.setOnClickListener {
-            choose(getString(R.string.tab_audio), options, checked = codes.indexOf(audio) + 1, compact = true) {
+            choose(getString(R.string.tab_audio), options, checked = codes.indexOf(audio) + 1, compact = true, contentTint = sourcesTint) {
                 audio = codes.getOrNull(it - 1)
                 viewerPickedAudio = true
                 label()

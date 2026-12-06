@@ -23,7 +23,7 @@ internal class DrainButton(
     detail: String?,
     bold: Typeface,
     medium: Typeface,
-    /** ms between redraws: 0 every frame (Skip's 10 s), more for a slow fill (Next Episode's credits). */
+    /** Milliseconds between redraws. Skip Intro redraws every frame (0), Next Episode in steps over the final 30 s. */
     stepMs: Long,
     /** The share of the timer gone, 0 to 1, read on each redraw while the button shows. */
     private val full: LoadingType.Readiness,

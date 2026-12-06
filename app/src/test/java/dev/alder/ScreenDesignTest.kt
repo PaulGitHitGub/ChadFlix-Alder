@@ -429,6 +429,15 @@ class ScreenDesignTest {
         }
     }
 
+    @Test fun dismissedUpNextRearmsOnlyWhenARewindLandsBeforeTheMark() {
+        val duration = 120_000L
+        assertEquals(false, rearmUpNextAfterSeek(duration, 115_000, 90_000))
+        assertEquals(true, rearmUpNextAfterSeek(duration, 115_000, 89_999))
+        assertEquals(false, rearmUpNextAfterSeek(duration, 80_000, 89_999))
+        assertEquals(false, rearmUpNextAfterSeek(duration, 115_000, duration + 1))
+        assertEquals(false, rearmUpNextAfterSeek(0L, 115_000, 0))
+    }
+
     @Test fun upNextDoesNotOfferAnEpisodeForPlaceholderOrUnknownDurations() {
         assertEquals(false, inUpNextWindow(119_999L, 119_998L))
         assertEquals(false, inUpNextWindow(0L, 0L))

@@ -67,6 +67,8 @@ private const val UP_NEXT_MS = 30_000L
 internal fun plausibleEpisode(durationMs: Long) = durationMs >= 2 * 60_000L
 internal fun inUpNextWindow(durationMs: Long, positionMs: Long) =
     plausibleEpisode(durationMs) && durationMs - positionMs in 0L..UP_NEXT_MS
+internal fun rearmUpNextAfterSeek(durationMs: Long, fromMs: Long, toMs: Long) =
+    plausibleEpisode(durationMs) && toMs < fromMs && toMs in 0L until (durationMs - UP_NEXT_MS)
 
 // Fall-asleep protection: episodes that end in a row with no remote key pressed are counted, and the next one waits
 // behind "Still watching?" instead of streaming all night (debrid traffic, and Stremio's watched ticks).
@@ -698,6 +700,9 @@ class PlayerActivity : Screen() {
                     seekedAt = System.currentTimeMillis()
                     bufferNeed = START_BUFFER_MS // a seek during a stall stays BUFFERING but waits only 2 s
                     lastPosition = new.positionMs // a jump is not watched time
+                    if (upNextDismissed && rearmUpNextAfterSeek(player.duration, old.positionMs, new.positionMs)) {
+                        upNextDismissed = false
+                    }
                     skipped.clear() // back into an intro: offer it again
                     skip.tag = null // with a new 10 s window, not the old one
                 }
