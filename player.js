@@ -7,6 +7,9 @@ const watchedEpisodes = new Set();
 const episodeId = (f, ep) => `${f.id}:${ep.s}:${ep.e}`;
 const libraryFinished = f => WATCHED.has(f.id) && resumeOf(f) === 0;
 const NEXT_EP = {}; // show id -> { s, e }: the episode after one watched to the end
+const QUIET_EPISODES = 3; // episodes in a row that end with no key pressed: then "Still Watching?" waits before the next one
+// Demo only: #quiet=2 starts the count at two, so the next episode that ends with no key pressed asks
+let QUIET = +((location.hash.match(/quiet=(\d+)/) || [])[1] || 0);
 const SKIP = 10000, SEEK_SETTLE = 600, HIDE = 5000, SKIP_SHOWN = 10000, DWELL = 180;
 const SOURCES = [ // made-up sources; Settings → Streams → Highest Resolution skips the larger ones
   { add: 'Example Add-on', q: '4K', hdr: 'HDR10', audio: 'Dolby Digital Plus 5.1', size: '18.4 GB', h: 2160 },
@@ -178,9 +181,31 @@ function started() {
   else if (p.shown) showControls(null);
 }
 function ended() {
-  const p = PL;
-  if (p.f.show && nextEp(p.f, p.ep)) return playNext(); // the next episode starts by itself
-  p.pos = p.dur; closePlayer();
+  const p = PL, n = p.f.show && nextEp(p.f, p.ep);
+  p.pos = p.dur;
+  if (!n) return closePlayer();
+  if (++QUIET >= QUIET_EPISODES) return showStill(n); // the next episode starts by itself, unless it's the fourth in a row
+  playNext();
+}
+/* Still Watching? (PlayerActivity.showStillWatching): paused, bottom right, Play the next episode or Exit to Home */
+function showStill(n) {
+  const p = PL; p.still = { n, i: 0 }; p.playing = false; p.upDismissed = true; hideControls(true);
+  renderStill();
+}
+function renderStill() {
+  const p = PL, el = $('#player .pstill'); if (!el) return;
+  const s = p.still; el.classList.toggle('on', !!s);
+  if (!s) { el.innerHTML = ''; return; }
+  const title = p.f.seasons.find(g => g.s === s.n.s)?.episodes.find(x => x.e === s.n.e)?.t || `Episode ${s.n.e}`;
+  el.innerHTML = `<div class="cap">Still Watching?</div><div class="ttl">${esc(title)}</div><div class="why">${QUIET_EPISODES} episodes played with no remote press.</div>
+    <div class="acts"><div class="pact${s.i === 0 ? ' focus' : ''}" data-go="pl:still:0">${ico('play', 26)}Play S${s.n.s} E${s.n.e}</div><div class="pact${s.i === 1 ? ' focus' : ''}" data-go="pl:still:1">Exit to Home</div></div>`;
+}
+function stillKey(k) {
+  const s = PL.still;
+  if (k === 'OK') return s.i === 0 ? playNext() : closePlayer();
+  if (k === 'Back') return closePlayer();
+  if (k === 'Left' || k === 'Right') s.i = k === 'Left' ? 0 : 1;
+  renderStill();
 }
 function playNext() {
   const p = PL, n = nextEp(p.f, p.ep); if (!n) return;
@@ -213,7 +238,7 @@ function buildPlayer() {
       <div class="pmenu"></div><div class="pinfo"></div>
       <div class="a pbtns"><div class="pside l">${left.map(id => btn(id, p.btns.indexOf(id))).join('')}<i class="pdiv"></i></div>${btn('play', p.btns.indexOf('play'))}<div class="pside r"><i class="pdiv"></i>${right.map(id => btn(id, p.btns.indexOf(id))).join('')}</div></div>
     </div>
-    <div class="pskip"></div><div class="pload"></div>`;
+    <div class="pskip"></div><div class="pstill"></div><div class="pload"></div>`;
   el.classList.remove('hidden', 'started', 'shown');
   el.querySelector('.pbar').addEventListener('click', e => { // a click on the bar seeks there
     if (!PL || PL.phase === 'start') return;
@@ -528,6 +553,8 @@ function landed() {
 /* ===== Keys (PlayerActivity.dispatchKeyEvent) ===== */
 function playerKey(k, o) {
   const p = PL;
+  QUIET = 0; // someone is awake: the count of episodes with no key pressed starts again
+  if (p.still) return stillKey(k);
   if (p.phase === 'start') { if (k === 'Back') closePlayer(); return; } // only Back works before the picture
   if (k === 'PlayPause') return togglePlay();
   if (k === 'FF' || k === 'RW') { showControls('bar'); return scrub(k === 'FF' ? SKIP : -SKIP); }
@@ -599,6 +626,7 @@ function playerClick(g, a, b) {
   if (g === 'pl' && a === 'wake') { if (p.phase !== 'start') { if (p.shown) hideControls(true); else showControls('play'); } return; }
   if (p.phase === 'start') return;
   if (g === 'pl' && a === 'drain') return press('OK');
+  if (g === 'pl' && a === 'still') { QUIET = 0; p.still.i = +b; return stillKey('OK'); }
   if (g === 'pl' && a === 'btn') { if (!p.shown) showControls(null); p.focus = 'btn'; p.menu = p.btns[+b] === 'audio' ? p.menu : null; p.bi = +b; landed(); renderControls(); return press('OK'); }
   if (g === 'pm') {
     if (!p.menu) return;
