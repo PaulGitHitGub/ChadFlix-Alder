@@ -33,8 +33,12 @@ class ScrollRailTest {
         assertEquals(1f / 3, railProgress(1, 4), 0f)
         assertEquals(.51f, railProgress(51, 101), 0f)
         assertEquals(1f, railProgress(100, 101), 0f)
-        assertEquals(20, railCapacity(248, 248))
-        assertEquals(10, railCapacity(124, 248))
-        assertEquals(2, railCapacity(1, 248))
+        assertEquals(16f, beadGap(3, 248f), 0f)
+        assertEquals(16f, beadGap(12, 248f), 0f)
+        assertEquals(158f / 24, beadGap(25, 248f), .0001f)
+        assertEquals(58, railCapacity(248f))
+        assertEquals(59f / 57, beadGap(58, 248f), 0f)
+        assertEquals(2, railCapacity(22f))
+        assertEquals(1f, beadGap(2, 22f), 0f)
     }
 }
