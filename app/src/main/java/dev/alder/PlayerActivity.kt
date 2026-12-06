@@ -3445,7 +3445,8 @@ class PlayerActivity : Screen() {
         val subs = view.subtitleView ?: return
         val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return
         val margin = dp(CAPTION_BAR_MARGIN)
-        val place = captionPlace(Settings.subtitlePosition(this), shown, view.height, frame.bottom, margin, dp(CAPTION_MIN_BAR))
+        val place = captionPlace(Settings.subtitlePosition(this), shown, view.height, frame.bottom, frame.height,
+            twoLinesPx(subtitleSizeFraction() * frame.height), margin, dp(CAPTION_MIN_BAR))
         val wasInBar = captionsInBar
         captionsInBar = place.inBar
         if (place.inBar) {
@@ -3462,6 +3463,12 @@ class PlayerActivity : Screen() {
         applySubtitleSize()
         if (place.inBar) subs.setCues(barCues(player.currentCues.cues))
         else if (wasInBar) subs.setCues(player.currentCues.cues)
+    }
+
+    /** Two lines' height at [textPx], as Media3 lays a cue out (StaticLayout with its font padding) in the default face subtitles use. */
+    private fun twoLinesPx(textPx: Float): Int {
+        val metrics = Paint().apply { textSize = textPx }.fontMetricsInt
+        return (metrics.descent - metrics.top) + (metrics.bottom - metrics.ascent)
     }
 
     /** In the bar: an ordinary cue is centred on the bar; a cue the file places keeps its place in the picture. Runs once per cue. */

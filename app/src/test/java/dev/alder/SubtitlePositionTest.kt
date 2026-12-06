@@ -8,18 +8,30 @@ import org.junit.Test
 
 /** Subtitle Position on a 1920 × 1080 TV at 2 px a dp: an 8 dp margin is 16 px, the 40 dp least bar 80 px. */
 class SubtitlePositionTest {
-    private fun place(position: String, picBottom: Int, controlsUp: Boolean = false) =
-        captionPlace(position, controlsUp, 1080, picBottom, 16, 80)
+    /** A letterboxed picture ending at [picBottom], with equal bars; [twoLines]: two lines' height (two Medium lines on 2.39:1 are about 100 px). */
+    private fun place(position: String, picBottom: Int, controlsUp: Boolean = false, twoLines: Int = 100) =
+        captionPlace(position, controlsUp, 1080, picBottom, 2 * picBottom - 1080, twoLines, 16, 80)
 
-    @Test fun blackBarCentresOnTheBottomBarWhenItFits() {
-        val p = place("bar", 942) // 2.39:1: 804 px of picture, 138 px bars
+    @Test fun blackBarCentresOnTheBottomBarWhenTwoLinesFit() {
+        val p = place("bar", 942) // 2.39:1: 804 px of picture, 138 px bars, 106 px of room inside the margins
         assertTrue(p.inBar)
         assertEquals(942 + 69f, p.fraction * (1080 - 16), 0.5f) // the cue's middle, in the whole player less its margin
+        assertTrue(place("bar", 942, twoLines = 106).inBar) // exactly the room
     }
+
+    /** Large: one 65 px line would fit the 106 px, two don't, so every cue of the video sits in the picture, 8 dp above the edge. */
+    @Test fun whenOnlyOneLineFitsTheBarEveryCueGoesInThePicture() {
+        val p = place("bar", 942, twoLines = 130)
+        assertFalse(p.inBar)
+        assertEquals(942 - 16f, 942 - p.fraction * 804, 0.5f) // the block's bottom
+    }
+
+    @Test fun whenNoLineFitsTheBarEveryCueGoesInThePicture() =
+        assertEquals(place("bar", 942, twoLines = 130), place("bar", 942, twoLines = 200))
 
     @Test fun aBarUnder40DpIsNoBar() {
         assertEquals(CaptionPlace(false, 0.08f), place("bar", 1059)) // 1.85:1: 21 px bars
-        assertTrue(place("bar", 1000).inBar) // exactly 40 dp is a bar
+        assertTrue(place("bar", 1000, twoLines = 48).inBar) // exactly 40 dp is a bar
     }
 
     /** 16:9, and 4:3 pillarbox too: its bars are at the sides, so the picture's bottom is the player's. */
@@ -38,6 +50,14 @@ class SubtitlePositionTest {
         assertEquals(CaptionPlace(false, 0.16f), place("high", 1080))
         assertEquals(CaptionPlace(false, 0.28f), place("highest", 1080))
         assertEquals(CaptionPlace(false, 0.08f), place("something old", 942))
+    }
+
+    /** In the picture a block's bottom never goes below the picture's edge, so it never hangs into the bar. */
+    @Test fun inThePictureTheBlockNeverCrossesTheEdge() {
+        for (position in SUBTITLE_POSITIONS) for (twoLines in listOf(100, 200)) {
+            val p = place(position, 942, twoLines = twoLines)
+            if (!p.inBar) assertTrue("$position $twoLines", 942 - p.fraction * 804 <= 942 - 16)
+        }
     }
 
     @Test fun theSampleRisesWithTheStepsAndLowStaysPut() {

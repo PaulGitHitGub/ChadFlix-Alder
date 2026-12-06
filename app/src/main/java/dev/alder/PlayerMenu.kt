@@ -189,19 +189,23 @@ internal fun sampleLiftPx(position: String, screenPx: Int): Int =
     (((if (position == "bar") 0f else positionFraction(position)) - positionFraction("low")) * screenPx / 2).toInt()
 
 /**
- * Where the subtitles go. [inBar]: they draw on the whole player, less a [CAPTION_BAR_MARGIN] at its bottom, and each cue's middle sits at
- * [fraction] of that height, the middle of the bar; Media3 measures the cue and keeps it inside, so a cue too tall for the bar rises into
- * the picture only as far as it must. Otherwise they draw in the picture, [fraction] of its height above its bottom.
- * [picBottom] is the picture's bottom edge in the player, [playerH] the player's height; all sizes in px.
+ * Where the subtitles go. A block is wholly in the bar or wholly in the picture, never across the edge between them (owner).
+ * [inBar]: they draw on the whole player, less a [CAPTION_BAR_MARGIN] at its bottom, and each cue's middle sits at [fraction] of that
+ * height, the middle of the bar. Otherwise they draw in the picture, [fraction] of its height above its bottom; that is never below 0,
+ * so the block never hangs into the bar. Black Bar uses the bar only when [twoLinesPx], two lines at the current size, fit it less both
+ * margins; if not, every cue of that video sits in the picture, a margin above the edge, so cues don't flip between the two.
+ * [picBottom] is the picture's bottom edge in the player, [playerH] the player's height, [picH] the picture's height; all sizes in px.
  */
 internal data class CaptionPlace(val inBar: Boolean, val fraction: Float)
 
-internal fun captionPlace(position: String, controlsUp: Boolean, playerH: Int, picBottom: Int, marginPx: Int, minBarPx: Int): CaptionPlace {
+internal fun captionPlace(position: String, controlsUp: Boolean, playerH: Int, picBottom: Int, picH: Int, twoLinesPx: Int,
+                          marginPx: Int, minBarPx: Int): CaptionPlace {
     val bar = playerH - picBottom
     return when {
         controlsUp -> CaptionPlace(false, CONTROLS_CAPTION_PADDING)
-        position == "bar" && bar >= minBarPx && picBottom > 0 -> CaptionPlace(true, (picBottom + bar / 2f) / (playerH - marginPx))
-        else -> CaptionPlace(false, positionFraction(position))
+        position != "bar" || bar < minBarPx || picH <= 0 -> CaptionPlace(false, positionFraction(position))
+        twoLinesPx <= bar - 2 * marginPx -> CaptionPlace(true, (picBottom + bar / 2f) / (playerH - marginPx))
+        else -> CaptionPlace(false, marginPx.toFloat() / picH)
     }
 }
 
