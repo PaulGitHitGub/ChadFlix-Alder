@@ -169,7 +169,7 @@ img.broken { visibility: hidden; }
 .fp.sub .fhead { margin-bottom: 30px; }
 .fttl { font-size: 38px; font-weight: 700; color: #fff; white-space: nowrap; }
 .fback { width: 34px; margin-right: 24px; color: #fff; }
-.fbadge { margin-left: 24px; height: 44px; line-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--tungsten); color: #000; font-size: 24px; font-weight: 700; white-space: nowrap; }
+.factive { margin-left: 24px; height: 44px; line-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--tungsten); color: #000; font-size: 24px; font-weight: 700; white-space: nowrap; }
 .mlabel { margin-left: auto; margin-right: 22px; font-size: 26px; color: var(--grey); }
 .fseg { margin-left: auto; display: flex; gap: 8px; padding: 8px; border-radius: 999px; background: #2A2A2A; }
 .mlabel + .fseg { margin-left: 0; }
@@ -944,7 +944,7 @@ function filtersHtml() {
   const keys = (a, b, c, d) => `<div class="keys"><kbd>${a}</kbd>${b}<kbd>${c}</kbd>${d}</div>`;
   if (!P.page) {
     const tile = (id, k, v, extra = '') => `<div class="ft ${extra} ${v ? 'set' : ''} ${P.f === id ? 'focus' : ''}" data-go="f:${id}"><div class="k">${k}</div><div class="v">${esc(v || 'All')}</div>${chevEnd(24)}</div>`;
-    return `<div class="fp"><div class="fhead"><div class="fttl">Filters</div>${n ? `<div class="fbadge">${n} Active</div>` : ''}
+    return `<div class="fp"><div class="fhead"><div class="fttl">Filters</div>${n ? `<div class="factive">${n} Active</div>` : ''}
       <div class="fseg"><b class="${q.movie ? 'on' : ''} ${P.f === 'movies' ? 'focus' : ''}" data-go="f:movies">Movies</b><b class="${q.movie ? '' : 'on'} ${P.f === 'shows' ? 'focus' : ''}" data-go="f:shows">Shows</b></div></div>
       <div class="fgrid">${tile('genre', 'Genre', q.genres.join(' + '))}${tile('year', 'Year', q.year)}${tile('studio', q.movie ? 'Studio' : 'Network', q.studio)}${tile('lang', 'Language', q.lang)}
       <div class="ft wide ${P.f === 'people' ? 'focus' : ''}" data-go="f:people"><div class="k">Directors &amp; Cast</div><div class="v">All</div><div class="kv">Keyboard &amp; Voice${MIC}</div>${chevEnd(24)}</div></div>
