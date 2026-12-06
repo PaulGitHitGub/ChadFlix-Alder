@@ -296,7 +296,7 @@
     <string name="video_player">Lettore video</string>
     <string name="video_player_hint">Scegli l’app che riproduce i tuoi video. Con un’altra app, Alder sceglie comunque la fonte e salva dove ti fermi.</string>
     <string name="video_player_alder">Alder</string>
-    <string name="confirm_before_exit">Conferma prima di Uscire</string>
+    <string name="confirm_before_exit">Conferma prima di uscire</string>
     <string name="confirm_before_exit_hint">Chiede conferma prima di uscire da un film o da un episodio.</string>
     <string name="player_other_app">In riproduzione in un’altra app. Premi Indietro lì per tornare.</string>
     <string name="player_no_other_app">Su questa TV non c’è un altro lettore video. Alder riproduce il video.</string>
