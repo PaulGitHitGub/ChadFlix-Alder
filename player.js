@@ -11,7 +11,7 @@ const SKIP = 10000, SEEK_SETTLE = 600, HIDE = 5000, SKIP_SHOWN = 10000, DWELL = 
 const SOURCES = [ // made-up sources; Settings → Streams → Highest Resolution skips the larger ones
   { add: 'Example Add-on', q: '4K', hdr: 'HDR10', audio: 'Dolby Digital Plus 5.1', size: '18.4 GB', h: 2160 },
   { add: 'Example Add-on', q: '4K', hdr: 'Dolby Vision', audio: 'Dolby Atmos', size: '24.9 GB', h: 2160 },
-  { add: 'Another Add-on', q: '1080p', hdr: '', audio: '5.1', size: '6.2 GB', h: 1080 },
+  { add: 'Another Add-on', q: '1080p', hdr: '', audio: 'DTS-HD MA 5.1', size: '6.2 GB', h: 1080 },
   { add: 'Another Add-on', q: '720p', hdr: '', audio: 'Stereo', size: '2.1 GB', h: 720 },
 ];
 const srcLabel = s => `${s.add} ${s.q}${s.hdr ? ' ' + s.hdr : ''}`;
@@ -489,17 +489,28 @@ function menuKey(k) {
 }
 
 /* ===== Info: the pop-up while the button has the remote, the picture dimmed 0.72 ===== */
+/* The Info pop-up's badges (PlayerActivity.badgeView): the quality, then the Dolby and DTS marks drawn in place, each with its channels */
+const DOLBY_MARK = '<svg width="27" height="19" viewBox="0 0 13 9" fill="currentColor"><path d="M0,0H1.2A4.5,4.5 0 0 1 5.7,4.5A4.5,4.5 0 0 1 1.2,9H0Z"/><path d="M13,0H11.8A4.5,4.5 0 0 0 7.3,4.5A4.5,4.5 0 0 0 11.8,9H13Z"/></svg>';
+const DTS_MARK = '<svg width="19" height="19" viewBox="0 0 9 9" fill="currentColor"><rect y="2.7" width="2" height="3.6" rx="1"/><rect x="3.5" y="1.3" width="2" height="6.5" rx="1"/><rect x="7" width="2" height="9" rx="1"/></svg>';
+function badgeChips(s) {
+  const hdr = s.hdr === 'Dolby Vision' ? `<span class="dl acc">${DOLBY_MARK}VISION</span>` : s.hdr && `<span>${esc(s.hdr)}</span>`;
+  const audio = /Atmos/.test(s.audio) ? `<span class="dl acc">${DOLBY_MARK}ATMOS</span>`
+    : /^Dolby/.test(s.audio) ? `<span class="dl">${DOLBY_MARK}AUDIO</span><span>${esc(s.audio.split(' ').pop())}</span>`
+    : /^DTS/.test(s.audio) ? `<span class="dl">${DTS_MARK}DTS-HD</span><span>${esc(s.audio.split(' ').pop())}</span>`
+    : `<span>${esc(s.audio)}</span>`;
+  return [`<span>${esc(s.q)}</span>`, hdr, audio].filter(Boolean).join('');
+}
 function renderInfo() {
   const p = PL, el = $('#player .pinfo'); if (!el) return;
   $('#player .pinfoshade').classList.toggle('on', p.info);
   if (!p.info) { el.innerHTML = ''; el.classList.remove('on'); return; }
   const f = p.f, s = SOURCES[p.src], len = p.dur / 60000, rt = len >= 60 ? `${Math.floor(len / 60)}h ${Math.round(len % 60)}m` : `${Math.round(len)}m`;
-  const facts = [String(f.y), f.cert, rt].filter(Boolean).join('  ·  ');
-  const badges = [s.q, s.hdr, s.audio].filter(Boolean);
+  const left = p.pos > 0 && p.pos < p.dur ? timeLeft(p.dur - p.pos).replace(/\b[a-z]/g, c => c.toUpperCase()) : null; // as the card's time left; the runtime until it starts
+  const facts = [String(f.y), f.cert, left || rt].filter(Boolean).join('  •  ');
   el.innerHTML = `<div class="a istack"><div class="ilogo${f.logo ? '' : ' text'}"><div class="ttl">${esc(f.t)}</div>${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}" onerror="this.parentNode.classList.add('text')">` : ''}</div>
     <div class="ifacts">${esc(facts)}</div><div class="iplot">${esc(f.plot)}</div>
     ${ratingHtml('iscore', f)}
-    <div class="ibadges">${badges.map(b => `<span>${esc(b)}</span>`).join('')}</div></div>`;
+    <div class="ibadges">${badgeChips(s)}</div></div>`;
   el.classList.add('on');
 }
 
