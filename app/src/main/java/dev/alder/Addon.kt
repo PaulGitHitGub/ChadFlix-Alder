@@ -279,7 +279,7 @@ class Meta(json: JSONObject, stremboxdCatalog: String? = null) {
     val logo = json.text("logo")
     /** "poster" (the default), "square" or "landscape": live channels send their logo as a square or wide picture. */
     val posterShape = json.text("posterShape")
-    val description = json.text("description")
+    val description = json.text("description")?.let(Stremboxd::plot)
     internal val letterboxdPoster = stremboxdCatalog?.let { Stremboxd.poster(poster, diary = it.substringBefore("--") == Stremboxd.DIARY) }
     internal val listScore = letterboxdPoster?.score ?: json.text("letterboxdScore")
     internal val activity = stremboxdCatalog?.let { Stremboxd.activity(it.substringBefore("--"), description) }
