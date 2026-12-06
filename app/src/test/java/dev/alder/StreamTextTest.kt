@@ -9,6 +9,7 @@ class StreamTextTest {
         val torrentio = JSONObject().put("name", "Torrentio\n4k").put("infoHash", "65fc916711647cfe3a5ab0e3718f776414a5914f")
             .put("title", "Night of the Living Dead 1968 2160p BluRay\n👤 52 💾 4.35 GB ⚙️ YTS")
         val s = requireNotNull(Stream.from(torrentio, allowTorrents = true))
+        assertTrue(s.slowStart)
         assertEquals(4_350_000_000L, s.size)
         assertEquals(52, s.seeders)
         assertEquals(812_000_000L, sizeIn("1080p · 812 MB · 10 MB/s"))
@@ -30,10 +31,29 @@ class StreamTextTest {
     @Test fun displaySizeRoundsHalfUpInTheUnitOfTheFile() {
         assertEquals("—", sourceSize(0))
         assertEquals("870 MB", sourceSize(869_500_000))
-        assertEquals("1000 MB", sourceSize(999_999_999))
+        assertEquals("999 MB", sourceSize(999_499_999))
+        assertEquals("1 GB", sourceSize(999_500_000))
+        assertEquals("1 GB", sourceSize(999_999_999))
         assertEquals("1 GB", sourceSize(1_000_000_000))
         assertEquals("79 GB", sourceSize(78_500_000_000))
         assertEquals("91 GB", sourceSize(91_200_000_000))
+    }
+
+    @Test fun onlyExplicitlyUncachedDebridShowsSlowStart() {
+        fun slow(title: String) = Stream(title, "", "url", emptyMap(), 0, null, null).slowStart
+        assertFalse(slow("Direct"))
+        assertFalse(slow("[RD]"))
+        assertFalse(slow("[RD+]"))
+        assertTrue(slow("[RD download]"))
+    }
+
+    @Test fun unlabelledSourceMatchesTheOriginalLanguageAndCanBeBest() {
+        val unlabelled = source("Remux")
+        val korean = source("Korean")
+        val ranked = listOf(source("French"), unlabelled, korean)
+        assertEquals(listOf(unlabelled, korean), ranked.filter { streamSpeaks(it, "ko", "ko") })
+        assertSame(unlabelled, ranked.first { streamSpeaks(it, "ko", "ko") })
+        assertFalse(streamSpeaks(unlabelled, "fr", "ko"))
     }
 
     @Test fun fileSizeAloneOrdersRowsAndTiesKeepAddonOrder() {
@@ -68,7 +88,8 @@ class StreamTextTest {
         assertNull(card("English + French", "en"))
         assertNull(card("English French Spanish", "fr"))
         assertNull(card("Korean", null))
-        assertEquals("English", card("", null))
+        assertNull(card("", null))
+        assertEquals("English", card("", null, original = null))
         assertEquals("English", card("English", null))
         assertEquals("English + French", card("French English", null))
         assertEquals("Multi Audio", card("English French Spanish", null))

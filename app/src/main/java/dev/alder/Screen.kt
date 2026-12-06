@@ -1139,7 +1139,7 @@ abstract class Screen : Activity() {
         // A long list (services, genres) stops short of the screen's edges and scrolls; the fading edge is also the
         // space ScrollView keeps past the focused row, so the next row always shows.
         val maxHeight = (resources.displayMetrics.heightPixels * maxHeightFraction).toInt()
-        dialog.setContentView(object : PillScrollView(this, insetDp = 2) {
+        dialog.setContentView(object : PillScrollView(this, insetDp = 3, endInsetDp = 10) {
             override fun onMeasure(w: Int, h: Int) =
                 super.onMeasure(w, MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST))
         }.apply {

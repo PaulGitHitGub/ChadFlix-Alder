@@ -71,7 +71,7 @@ class ScreenDesignTest {
     @Test fun brazilianPortugueseMatchesPortugueseAudioStreams() {
         val brazilianFlag = Stream("Torrentio", "Movie 1080p 🇧🇷 / 🇬🇧", "https://example.invalid/pt.mkv", emptyMap(), 0L, null, null)
         assertTrue(brazilianFlag.mentions("pt-BR"))
-        assertTrue(streamSpeaks(brazilianFlag, "pt-BR"))
+        assertTrue(streamSpeaks(brazilianFlag, "pt-BR", null))
         assertEquals("Portuguese + English", streamSpokenTag(brazilianFlag, null, "pt", "pt-BR", "Multi Audio"))
     }
 
@@ -149,14 +149,14 @@ class ScreenDesignTest {
     }
 
     @Test fun debridServiceFromTagsAndLinks() {
-        fun of(name: String, url: String = "https://example.com/v.mkv") = debridOf(name, url)?.let { "${it.short} ${it.cached}" }
-        assertEquals("RD true", of("[RD+] Torrentio\n4k"))
-        assertEquals("RD false", of("[RD download] Torrentio\n1080p"))
-        assertEquals("TB true", of("[TB⚡] Comet 2160p"))
-        assertEquals("AD false", of("[AD⏳] AIOStreams"))
-        assertEquals("RD true", of("MediaFusion ⚡RD 4K"))
-        assertEquals("PM null", of("Torrentio\n4k", "https://torrentio.strem.fun/resolve/premiumize/key/hash/null/0/v.mkv"))
-        assertEquals("RD null", of("Direct", "https://abc.download.real-debrid.com/d/X/v.mkv"))
+        fun of(name: String, url: String = "https://example.com/v.mkv") = debridOf(name, url)?.let { "${it.name} ${it.cached}" }
+        assertEquals("Real-Debrid true", of("[RD+] Torrentio\n4k"))
+        assertEquals("Real-Debrid false", of("[RD download] Torrentio\n1080p"))
+        assertEquals("TorBox true", of("[TB⚡] Comet 2160p"))
+        assertEquals("AllDebrid false", of("[AD⏳] AIOStreams"))
+        assertEquals("Real-Debrid true", of("MediaFusion ⚡RD 4K"))
+        assertEquals("Premiumize null", of("Torrentio\n4k", "https://torrentio.strem.fun/resolve/premiumize/key/hash/null/0/v.mkv"))
+        assertEquals("Real-Debrid null", of("Direct", "https://abc.download.real-debrid.com/d/X/v.mkv"))
         assertEquals(null, of("Movie.2024.1080p.WEB-DL.DDP5.1")) // DL and DD aren't services without a tag
         assertEquals(null, of("[HDR] 4K"))
     }
