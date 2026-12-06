@@ -86,17 +86,39 @@ const cwOpen = f => f.show ? openDetails(f) : playTitle(f, false); // OK: a movi
    Watchlist and Add to (or Remove from) Liked Movies/Shows; a Home row's Hide Row last (not Continue Watching or Letterboxd). */
 function cardMenu(r, f) {
   const kind = f.show ? 'Shows' : 'Movies', liked = LIKED.includes(f.id), acts = [];
+  if (myLists()) {
+    const list = H.watchlist, add = ['Add to a Watchlist', () => watchlistPicker(f)];
+    const remove = `Remove from Liked ${kind}`;
+    if (list) acts.push(['Remove from Watchlist', () => {
+      list.films = list.films.filter(t => t.id !== f.id);
+      if (!list.films.length) H.zone = 'top';
+      buildHome();
+    }]);
+    else {
+      if (!libraryFinished(f)) acts.push(['Mark as Watched', () => {
+        WATCHED.add(f.id); delete RESUME[f.id]; delete NEXT_EP[f.id];
+        f.seasons?.forEach(s => s.episodes.forEach(e => watchedEpisodes.add(episodeId(f, {s: s.s, e: e.e}))));
+        buildHome();
+        const index = H.rows[H.row].items.indexOf(f);
+        if (index >= 0) { H.cols[`mylists:${H.row}`] = index + 1; updateHome(); }
+      }]);
+      acts.push([remove, () => choose({ title: remove, message: f.t, items: ['Cancel', remove], pick: i => {
+        if (i !== 1) return;
+        LIKED.splice(LIKED.indexOf(f.id), 1);
+        if (!likedOf(f.show).length) { H.row = 0; H.cols['mylists:0'] = 0; }
+        buildHome();
+      } })]);
+    }
+    acts.push(add);
+    return choose({ title: f.t, items: acts.map(a => a[0]), pick: i => acts[i][1]() });
+  }
   if (r.cw) {
     acts.push(['Remove from Continue Watching', () => { HIDDEN_CW.add(f); buildHome(); }]);
   }
-  if (H.tab === 'mylists' && !H.feed && !libraryFinished(f)) acts.push(['Mark as Watched', () => {
-    WATCHED.add(f.id); delete RESUME[f.id]; delete NEXT_EP[f.id]; buildHome();
-  }]);
   acts.push(['Add to a Watchlist', () => watchlistPicker(f)]);
   acts.push([`${liked ? 'Remove from' : 'Add to'} Liked ${kind}`, () => {
     if (liked) LIKED.splice(LIKED.indexOf(f.id), 1); else LIKED.unshift(f.id); // Liked rows show the newest first
     toast(`${liked ? 'Removed from' : 'Added to'} Liked ${kind}`);
-    if (H.tab === 'mylists') buildHome();
   }]);
   if (!r.cw && (r.genre || r.title) && !H.feed && H.tab !== 'letterboxd') acts.push(['Hide Row', () => hideRow(r)]);
   choose({ title: f.t, items: acts.map(a => a[0]), pick: i => acts[i][1]() });

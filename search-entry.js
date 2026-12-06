@@ -163,7 +163,7 @@ function entryKey(k, o = {}) {
     else { stopEntry(); return renderExplore(false); }
   } else if (e.focus === 'posters') {
     if (k === 'Left' && e.poster % 6 === 0) e.focus = 'keys';
-    else if (k === 'OK') return entryClick('entryposter', e.poster);
+    else if (k === 'OK') return holdOK(o, () => entryClick('entryposter', e.poster), () => explorePosterMenu(X.items[e.poster]));
     else if (k === 'Up' && e.poster < 6) e.focus = 'voice';
     else e.poster = clamp(e.poster + ({Right:1, Left:-1, Up:-6, Down:6}[k] || 0), 0, X.items.length - 1);
   } else if (e.focus === 'voice') {

@@ -503,21 +503,51 @@ function tabRows(tab) {
   if (tab === 'mylists') return [
     { kind: 'lists', title: 'Watchlists', items: [...watchlists, { name: 'New Watchlist', films: [], create: true }] },
     ...[false, true].map(show => {
-      const title = show ? 'Liked Shows' : 'Liked Movies', items = likedOf(show);
-      if (H.showing[title] === 1) items.sort((a, b) => a.t.localeCompare(b.t));
-      if (H.showing[title] === 2) items.sort((a, b) => libraryFinished(a) - libraryFinished(b));
-      return { kind: 'media', title, items, tile: ri => `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v">${savedSorts[H.showing[title] || 0]}</div></div>` };
+      const title = show ? 'Liked Shows' : 'Liked Movies', saved = likedOf(show);
+      if (!saved.length || HIDDEN_ROWS.has(title)) return null;
+      const { genre, year, sort } = savedShowing[title];
+      const items = saved.filter(f => (!genre || f.g.includes(genre)) && (!year ||
+        (year === 'Before 1980' ? f.y < 1980 : year.endsWith('s') ? Math.floor(f.y / 10) * 10 === parseInt(year, 10) : f.y === +year)));
+      if (sort === 1) items.sort((a, b) => a.t.localeCompare(b.t));
+      if (sort === 2) items.sort((a, b) => libraryFinished(a) - libraryFinished(b));
+      const label = [genre, year].filter(Boolean).join(' · ') || savedSorts[sort];
+      return { kind: 'media', title, items, tile: ri => `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v">${esc(label)}</div></div>` };
     })
-  ].filter(r => r.items.length && !HIDDEN_ROWS.has(r.title));
+  ].filter(Boolean);
   const lists = Object.entries(LISTS).map(([title, ls]) => ({ kind: 'lists', title, items: ls.filter(l => lbxRowOn(l.name)) })).filter(r => r.items.length);
   return friendsOn() ? [friendsRow(), ...lists] : lists;
 }
 // My Lists' Liked Movies and Liked Shows (the library), newest first; the hold-OK menu adds and removes titles
 const watchlists = LISTS['Your Lists'].map(l => ({name:l.name, films:l.films.slice()}));
 const savedSorts = ['Recently Added', 'A–Z', 'Unwatched First'];
+const savedShowing = { 'Liked Movies': {sort: 0}, 'Liked Shows': {sort: 0} };
 const LIKED = [...pick(FILMS, [3, 16, 7, 27, 34, 21, 5, 30, 14]), ...pick(SHOWS, [2, 8, 0, 11, 6, 14])].map(f => f.id);
 const likedOf = show => LIKED.map(id => ALL_TITLES.find(f => f.id === id && f.show === show)).filter(Boolean);
-const HIDDEN_ROWS = new Set(); // My Lists rows hidden from the hold-OK menu (Settings.hideRow)
+const HIDDEN_ROWS = new Set(); // Other Home rows hidden from the hold-OK menu
+function openSavedShowing(title, focus) {
+  const filter = savedShowing[title], checked = 2 + filter.sort;
+  const apply = (key, value, line) => {
+    filter[key] = value;
+    buildHome();
+    openSavedShowing(title, line);
+  };
+  const subMenu = line => {
+    const key = line === 0 ? 'genre' : 'year', name = line === 0 ? 'Genre' : 'Year';
+    const counts = new Map();
+    if (line === 0) likedOf(title === 'Liked Shows').forEach(f => f.g.forEach(g => counts.set(g, (counts.get(g) || 0) + 1)));
+    const thisYear = new Date().getFullYear();
+    const years = Array.from({length: thisYear - 2019}, (_, i) => String(thisYear - i));
+    const options = line === 0 ? [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a))
+      : [...years, '2020s', '2010s', '2000s', '1990s', '1980s', 'Before 1980'];
+    if (filter[key] && !options.includes(filter[key])) options.push(filter[key]);
+    const back = () => openSavedShowing(title, line);
+    choose({ title: `${title} · ${name}`, items: ['All', ...options], checked: options.indexOf(filter[key]) + 1,
+      back, left: back, pick: i => apply(key, options[i - 1], line) });
+  };
+  choose({ title: `${title} · Showing`, checked, focus,
+    items: [`Genre   ${filter.genre || 'All'}  ›`, `Year   ${filter.year || 'All'}  ›`, 'Recently Added (Default)', ...savedSorts.slice(1)],
+    right: i => i < 2 ? () => subMenu(i) : null, pick: i => i < 2 ? subMenu(i) : apply('sort', i - 2, i) });
+}
 /* A genre row's More tile (ExploreQuery.forRow): Search on the row's genre, Movies or Shows, and the sort nearest its list, with the
    remote on the first poster. Back from there comes straight back to the tile. */
 const MORE_SORT = ['Popular', 'Newest', 'Blockbusters', 'Most Watched', 'Top Rated']; // by SHOWING; Blockbusters is for films only
@@ -787,26 +817,26 @@ function homeKey(k, o = {}) {
   } else if (k === 'OK') {
     const col = colOf(H.row);
     if (H.watchlist && !r.items.length) return;
-    if (myLists() && hasShowing(r) && col === 0) return choose({ title: `${r.title} · Showing`, items: savedSorts.map((s, i) => i === 0 ? `${s} (Default)` : s), checked: H.showing[r.title] || 0, pick: i => { H.showing[r.title] = i; buildHome(); } });
+    if (myLists() && hasShowing(r) && col === 0) return openSavedShowing(r.title);
     if (r.tile && col === 0) return (r.open || openFeed)(); // All Activity's tile; on All Activity, its Showing tile
     if (hasShowing(r) && col === 0) return r.service ? serviceShowing(r.title) : openShowing(r);
     if (myLists() && r.items[col]?.create) {
-      const name = window.prompt('New Watchlist')?.trim();
-      if (name) { watchlists.push({ name, films: [] }); buildHome(); }
+      if (!o.rep) return editWatchlistName(null, null, buildHome);
       return;
     }
     if (r.more && col === n - 1) return openMore(r);
     if (myLists() && r.kind === 'lists') {
-      H.watchlistCard = col; H.watchlist = r.items[col]; H.row = 0; H.cols['mylists:0'] = 0;
-      return buildHome();
+      const list = r.items[col];
+      return holdOK(o, () => {
+        H.watchlistCard = col; H.watchlist = list; H.row = 0; H.cols['mylists:0'] = 0;
+        buildHome();
+      }, () => watchlistMenu(list));
     }
     if (r.kind === 'lists') { const l = r.items[col]; return openExplore({ mode: 'list', name: l.name, films: l.films }); }
     // A title: Continue Watching's movie resumes at once and its show opens the title page, others open it; held, the card's
     // menu (player.js cardMenu). The keyboard's OK acts on release.
     const f = r.items[col - (hasShowing(r) ? 1 : 0)], act = () => r.cw ? cwOpen(f) : openDetails(f);
-    if (o.kb && !o.rep) { H.okDown = act; H.held = false; return; }
-    if (o.rep) { if (H.okDown && !H.held) { H.held = true; cardMenu(r, f); } return; }
-    return act();
+    return holdOK(o, act, () => cardMenu(r, f));
   } else return;
   updateHome();
 }
@@ -920,10 +950,11 @@ function renderExplore(full) {
   // Hero: the focused title (kept while the remote is on the buttons or the menu)
   if (f && (X.focus === 'grid' || full || !X.heroId)) {
     X.heroId = f.id;
+    const people = peopleOf(f);
     $('#hero').innerHTML = `<div class="a band">${esc(f.t)}</div>
       <div class="a facts"><span>${[yearLabel(f), summaryLength(f)].filter(Boolean).join('  ·  ')}</span><span class="g">${esc(f.g.slice(0, 2).join('  ·  '))}</span>${ratingHtml('score', f)}</div>
       <div class="a xplot">${esc(f.plot)}</div>` +
-      f.cast.slice(0, 5).map((c, i) => { const [a, ...b] = c.n.split(' '); return `<div class="a face" style="left:${72 + i * 112}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + i * 112}px"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div>`; }).join('');
+      people.slice(0, people.length > 6 ? 5 : 6).map((c, i) => { const [a, ...b] = c.n.split(' '); return `<div class="a face" style="left:${72 + i * 112}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + i * 112}px"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div>`; }).join('');
     $('#pic').innerHTML = `<div class="a picture"><div class="art"><img src="${IMG('w1280', f.back)}" alt=""></div></div>`;
     setWash(f);
   }
@@ -1058,7 +1089,11 @@ function exploreKey(k, o = {}) {
     else if (k === 'Right' && c < cols - 1 && X.idx + 1 < n) X.idx++;
     else if (k === 'Up') { if (X.idx < cols) X.focus = search ? 'filters' : 'sort'; else X.idx -= cols; }
     else if (k === 'Down') { if (X.idx + cols < n) X.idx += cols; else if (Math.floor(X.idx / cols) < Math.floor((n - 1) / cols)) X.idx = n - 1; }
-    else if (k === 'OK') { if (n) return openDetails(X.items[X.idx]); return; }
+    else if (k === 'OK') {
+      const f = X.items[X.idx];
+      if (f) return holdOK(o, () => openDetails(f), () => explorePosterMenu(f));
+      return;
+    }
     else if (k === 'Back') { if (!reopenLastFilter()) return closeExplore(); }
     else return;
   } else {
@@ -1076,6 +1111,9 @@ function exploreKey(k, o = {}) {
 
 /* ===== Title page (modelled on DetailsActivity) ===== */
 let DT = null;
+function explorePosterMenu(f) {
+  choose({ title: f.t, items: ['Add to a Watchlist'], pick: () => watchlistPicker(f) });
+}
 function endsAt(mins) {
   const d = new Date(Date.now() + mins * 60000);
   return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -1086,19 +1124,42 @@ function endsLine(f) {
   const left = durOf(f) - resumeOf(f);
   return (f.mins || f.show) && left > 0 ? `Ends at ${endsAt(left / 60000)}` : '';
 }
-function watchlistPicker(f, focus = 0) {
+function editWatchlistName(list, first, done) {
+  chooseText(list ? 'Rename' : 'New Watchlist', list?.name || '', name => {
+    if (!name || watchlists.some(l => l !== list && l.name.toLowerCase() === name.toLowerCase())) {
+      return toast('Enter a unique, non-empty name.');
+    }
+    if (list) list.name = name;
+    else watchlists.push({ name, films: first ? [first] : [] });
+    done();
+  });
+}
+function watchlistMenu(list) {
+  choose({ title: list.name, items: ['Rename', 'Delete'], pick: i => {
+    if (i === 0) return editWatchlistName(list, null, buildHome);
+    choose({ title: list.name, items: ['Cancel', 'Delete'], header: false, pick: j => {
+      if (j !== 1) return;
+      watchlists.splice(watchlists.indexOf(list), 1);
+      H.cols['mylists:0'] = watchlists.length;
+      buildHome();
+    } });
+  } });
+}
+function watchlistPicker(f) {
   const member = l => l.films.some(t => t.id === f.id);
-  choose({ title: 'Add to a Watchlist', items: [...watchlists.map(l => l.name), '+ New Watchlist'], focus,
+  const refresh = () => {
+    if (H.tab === 'mylists') {
+      if (H.watchlist && !H.watchlist.films.length) H.zone = 'top';
+      buildHome();
+    }
+    if (DT) updateDetails();
+  };
+  choose({ title: 'Add to a Watchlist', items: [...watchlists.map(l => l.name), '+ New Watchlist'],
     ticks: i => !!watchlists[i] && member(watchlists[i]), pick: i => {
-      let l = watchlists[i];
-      if (!l) {
-        const name = window.prompt('New Watchlist')?.trim();
-        if (!name) return watchlistPicker(f, i);
-        l = { name, films: [] }; watchlists.push(l);
-      }
+      const l = watchlists[i];
+      if (!l) return editWatchlistName(null, f, refresh);
       l.films = member(l) ? l.films.filter(t => t.id !== f.id) : [...l.films, f];
-      if (H.tab === 'mylists') buildHome();
-      if (DT) updateDetails();
+      refresh();
     } });
 }
 function peopleOf(f) {
@@ -1246,6 +1307,12 @@ function detailsKey(k, o = {}) {
 const KEYS = { ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'OK', NumpadEnter: 'OK', ' ': 'OK', Backspace: 'Back', Escape: 'Back', BrowserBack: 'Back',
   MediaPlayPause: 'PlayPause', MediaFastForward: 'FF', MediaRewind: 'RW' };
 const KEYCODES = { 461: 'Back', 4: 'Back', 23: 'OK', 85: 'PlayPause', 90: 'FF', 89: 'RW' }; // webOS/Android TV browsers
+function holdOK(o, tap, hold) {
+  if (o.rep) {
+    if (H.okDown) { H.okDown = null; hold(); }
+  } else if (o.kb) H.okDown = tap;
+  else tap();
+}
 // o.rep: a held key's repeat (the player's held seek, Customize Home's hold OK); o.kb: from the keyboard (its release follows)
 function press(k, o = {}) {
   if (CH) return chooseKey(k, o);
@@ -1259,9 +1326,12 @@ function press(k, o = {}) {
   homeKey(k, o);
 }
 document.addEventListener('keydown', e => {
-  if (profileTyping(e) || typeEntry(e)) return;
+  if (profileTyping(e)) return;
   const k = KEYS[e.key] || KEYCODES[e.keyCode];
+  if (CH?.text && e.target.matches?.('.chfield') && (e.key === ' ' || e.key === 'Backspace' || !['OK', 'Back', 'Down'].includes(k))) return;
+  if (typeEntry(e)) { H.okDown = null; return; }
   if (!k || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (k !== 'OK') H.okDown = null;
   e.preventDefault(); press(k, { rep: e.repeat, kb: true });
 });
 document.addEventListener('keyup', e => {
@@ -1272,7 +1342,7 @@ document.addEventListener('keyup', e => {
     if (!CH && !ST && !PL && !DT.guide && DT.zone === 'acts' && DT.i === 0) return playTitle(DT.f, false);
   }
   const act = H.okDown; H.okDown = null; // a card's OK, released before it was held
-  if (act && !H.held && !CH && Trailer.home()) act();
+  if (act && !CH && !SET && !PL && !DT && !POP) act();
 });
 document.querySelectorAll('#bar button').forEach(b => b.addEventListener('click', () => press(KEYS[b.dataset.k])));
 // A click moves the focus to what was clicked, then presses OK (the TV's own order).
@@ -1323,10 +1393,22 @@ $('#tv').addEventListener('contextmenu', e => {
     e.preventDefault(); Object.assign(SET, { pi: i, pfManage: false, pfDown: null });
     renderSettings(); return profileMenu(PROFILES[i]);
   }
-  const el = e.target.closest('[data-go^="c:"]'); if (!el || !Trailer.home()) return;
-  const [, a, b] = el.dataset.go.split(':'), r = H.rows[+a], f = r && r.kind !== 'lists' && r.items[+b - (hasShowing(r) ? 1 : 0)];
-  if (!f || (hasShowing(r) && +b === 0)) return;
-  e.preventDefault(); H.zone = 'rows'; H.row = +a; H.cols[H.tab + ':' + a] = +b; updateHome(); cardMenu(r, f);
+  const el = e.target.closest('[data-go]'); if (!el) return;
+  const [g, a, b] = el.dataset.go.split(':');
+  if (X && !DT && !CH && !SET && !PL) {
+    if (g === 'entryposter' && X.entry) {
+      e.preventDefault(); X.entry.focus = 'posters'; X.entry.poster = +a; drawEntry();
+      return explorePosterMenu(X.items[+a]);
+    }
+    if (g !== 'g' || X.panel || X.entry) return;
+    e.preventDefault(); X.focus = 'grid'; X.idx = +a; renderExplore(false);
+    return explorePosterMenu(X.items[X.idx]);
+  }
+  if (g !== 'c' || !Trailer.home()) return;
+  const r = H.rows[+a], item = r?.items[+b - (hasShowing(r) ? 1 : 0)];
+  if (!item || (r.kind === 'lists' && (!myLists() || item.create))) return;
+  e.preventDefault(); H.zone = 'rows'; H.row = +a; H.cols[H.tab + ':' + a] = +b; updateHome();
+  if (r.kind === 'lists') watchlistMenu(item); else cardMenu(r, item);
 });
 // Hovering over Search or a page name moves focus there, just like Left or Right.
 $('#tv').addEventListener('mouseover', e => {
