@@ -46,12 +46,12 @@ let ADDONS = [ // placeholders: no real add-ons, URLs or tokens
 const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 const LETTERBOXD_ROWS = ['Friends Activity', ...Object.values(LISTS).flat().map(l => l.name)]; // as the tab orders them
 const CUSTOM = { // Customize Home: each page's On rows in their order, then the rest A to Z
-  movies: { on: ['Action', 'Comedy', 'Horror', 'Science Fiction', 'Drama', 'Thriller'] },
-  shows: { on: ['Drama', 'Comedy', 'Crime', 'Sci-Fi & Fantasy'] },
+  movies: { on: ['All Genres', 'Action', 'Comedy', 'Drama', 'Thriller', 'Horror', 'Science Fiction', 'Animation', 'Crime', 'Romance', 'Documentary', 'A24'] },
+  shows: { on: ['All Genres', 'Drama', 'Comedy', 'Crime', 'Action & Adventure', 'Sci-Fi & Fantasy', 'Animation', 'Mystery', 'Documentary', 'Reality'] },
   services: { on: NETWORKS.map(n => n[0]) },
   letterboxd: { on: LETTERBOXD_ROWS.slice() },
 };
-CUSTOM.movies.off = G_MOVIE.filter(g => !CUSTOM.movies.on.includes(g)); CUSTOM.shows.off = G_SHOW.filter(g => !CUSTOM.shows.on.includes(g));
+CUSTOM.movies.off = [...G_MOVIE, 'Anime'].sort().filter(g => !CUSTOM.movies.on.includes(g)); CUSTOM.shows.off = [...G_SHOW, 'Anime'].sort().filter(g => !CUSTOM.shows.on.includes(g));
 CUSTOM.services.off = []; CUSTOM.letterboxd.off = [];
 const homeGenres = tab => CUSTOM[tab].on;
 const lbxRowOn = name => CUSTOM.letterboxd.on.includes(name);
@@ -64,8 +64,12 @@ const GROUPS = [['Streams', 'play', 'Choose how ChadFlix finds and starts a sour
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.7';
+const VERSION = '1.4-chadflix.14';
 let updatesState = 'Checking…';
+function releaseNotes(focus = 0) {
+  const notes = ["Watchlist Covers in My Lists. Spot your watchlists by their poster collages. My Lists now uses the same layout as Letterboxd.", "Find Your Place on Home. A slim scroll rail at the left edge of Home shows where you are as you move between rows.", "See How Much Is Left. When you’re partway through a title, its remaining time replaces the full runtime.", "Switch Profiles from Home. Select the profile icon to open Switch Profile directly.", "Choose Which Rows You See. On Movies, Shows and Services, Hide Row turns off that tab’s row toggle. Turn it back on to restore the row.", "A Shorter Continue Watching Menu. Hold OK on a Continue Watching poster for its actions. Info has been removed from this menu.", "Smoother Scrolling and Tab Switches. After a pause on the home screen, more artwork is ready for your first scroll on Movies and Shows. Switching tabs is smoother too."];
+  choose({ title: 'What’s New · ' + VERSION, items: notes.map(n => n.split('. ')[0]), focus, pick: i => choose({ title: notes[i].split('. ')[0], message: notes[i].split('. ').slice(1).join('. '), items: ['Back'], pick: () => releaseNotes(i), back: () => releaseNotes(i) }) });
+}
 function groupRows(g) {
   const S = SETTINGS;
   switch (g) {
@@ -89,7 +93,7 @@ function groupRows(g) {
     case 7: return [{ kind: 'brand' },
       act('ChadFlix', () => `Version ${VERSION}`, 'ChadFlix is a TV interface for your Stremio account.', () => choose({ title: 'ChadFlix', message: 'A TV interface for your Stremio account. This product uses the TMDB API but is not endorsed or certified by TMDB.', items: ['OK'], pick: () => {} })),
       act('Based on Alder by aradhyas8', () => '', 'ChadFlix is a fork of Alder by aradhyas8 (github.com/aradhyas8/Alder), licensed under GPL-3.0.', () => {}),
-      act('What’s New', () => `Version ${VERSION}`, 'The changes in the version on this TV.', () => choose({ title: 'What’s New', message: 'Filters Opens in the Middle of Search. Filters is now a pop-up over Search with Genre, Year, Directors & Cast, Studio or Network, Language, Movies or Shows and Clear All Filters.', items: ['OK'], w: 900, pick: () => {} })),
+      act('What’s New', () => `Version ${VERSION}`, 'The changes in the version on this TV.', () => releaseNotes()),
       act('Updates', () => updatesState, 'New versions come from ChadFlix’s releases on GitHub.', () => { updatesState = 'Checking…'; renderSettings(); checkUpdates(); })];
   }
   return [];

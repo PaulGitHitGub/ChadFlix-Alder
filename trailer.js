@@ -29,11 +29,21 @@ const Trailer = (() => {
   document.head.appendChild(css);
 
   let card = null, id = null, frame = null, timer = 0, hail = 0, rated = 0, focusAt = 0, playAt = 0, checkedLength = false;
-  const api = { home: () => true, onFocus, stop };
+  const api = { home: () => true, onFocus, stop, play };
+  let ended = null;
   const allowed = () => /^https?:$/.test(location.protocol) && !reduce.matches &&
     (typeof settingValue !== 'function' || settingValue('trailerPreviews') !== false);
   const current = () => card && card.isConnected && card.classList.contains('focus') && !document.hidden && api.home() && allowed();
 
+  function play(panel, key, done) {
+    stop(); ended = done;
+    frame = document.createElement('iframe');
+    frame.allow = 'autoplay; encrypted-media'; frame.tabIndex = -1;
+    frame.src = `${YT}/embed/${key}?autoplay=1&playsinline=1&vq=hd1080&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+    frame.addEventListener('load', () => { if (ended) { hail = setInterval(listen,250); listen(); } });
+    panel.appendChild(frame);
+    timer = setTimeout(() => { if (ended) { stop(); toast('Trailer Unavailable'); } },15000);
+  }
   function onFocus(el, tid) {
     if (el === card && tid === id) return; // the same card: keep playing, or stay ended
     stop();
@@ -81,6 +91,12 @@ const Trailer = (() => {
     if (!frame || e.source !== frame.contentWindow || e.origin !== YT) return;
     let d; try { d = JSON.parse(e.data); } catch (_) { return; }
     clearInterval(hail);
+    if (ended) {
+      const state = d.event === 'onStateChange' ? d.info : d.info?.playerState;
+      if (state === 1) clearTimeout(timer);
+      if (state === 0 || d.event === 'onError') { stop(); if (d.event === 'onError') toast('Trailer Unavailable'); }
+      return;
+    }
     if (!current()) return stop();
     if (d.event === 'onError') return end();
     const info = d.info, state = d.event === 'onStateChange' ? info : d.event === 'infoDelivery' && info ? info.playerState : undefined;
@@ -105,7 +121,7 @@ const Trailer = (() => {
     playAt = 0; checkedLength = false;
   }
 
-  function stop() { end(); card = id = null; }
+  function stop() { end(); card = id = null; if (ended) { const done = ended; ended = null; done(); } }
 
   // A page opened by a key or a click, Trailer Previews turned Off, or a hidden tab stops it at once.
   const check = () => { if (card && !current()) stop(); };

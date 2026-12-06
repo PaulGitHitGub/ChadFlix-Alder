@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>ChadFlix Browser Demo</title>
+<link rel="icon" href="data:,">
 <meta name="description" content="Try ChadFlix's Android TV screens in your browser with the arrow keys. Nothing streams.">
 <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
 <style>
@@ -226,6 +227,17 @@ img.broken { visibility: hidden; }
 .dends { height: 36px; line-height: 36px; font-size: 25px; color: var(--text2); }
 /* The title starts at one height (61 dp) on every page: the box is top-pinned and wraps the logo, or the text title's caps to its
    baseline (Inter's ascent above the caps and the descent trimmed by margins), and the facts sit 8 dp under it. */
+.dcol[hidden] { display:none; }
+.drail { position:absolute; bottom:0; width:100%; padding:60px 96px; background:linear-gradient(transparent,#0E0C0A); }
+.drail h2 { text-transform:uppercase; }
+.drail small { text-transform:none; color:var(--text2); }
+.dstrip { display:flex; gap:20px; padding:8px; overflow:hidden; }
+.dposter { position:relative; flex:0 0 206px; height:306px; border-radius:12px; overflow:hidden; }
+.dposter.focus { outline:4px solid var(--text); }
+.dposter img { width:100%; height:100%; object-fit:cover; }
+.iconwords { align-self:center; font-size:24px; }
+.dicon.marked svg path { fill:currentColor; }
+#details iframe { position:absolute; inset:0; width:1920px; height:1080px; border:0; pointer-events:none; background:#000; }
 .dcol.wait { visibility: hidden; } /* until the logo answers (or 1.5 s), as the app reveals the page */
 .dtitle { margin-top: 12px; width: 1040px; flex: none; }
 .dtitle .ttl { width: 1000px; padding: .1em 0; margin: -.262em 0 -.261em; font-size: 64px; line-height: 1.05; font-weight: 700; color: #fff; display: none; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -234,6 +246,7 @@ img.broken { visibility: hidden; }
 .dtitle.text img { display: none; }
 .dmeta { margin-top: 16px; height: 36px; display: flex; align-items: center; font-size: 25px; color: #E6E1D9; white-space: pre; }
 .cert { font-size: 19px; font-weight: 700; color: var(--text2); padding: 3px 10px; border: 2px solid rgba(243,238,230,.3); border-radius: 6px; margin-right: 12px; }
+.dscore > span, .iscore > span, .score > span { display:inline-flex; align-items:center; gap:10px; }
 .dscore { margin-top: 10px; height: 34px; display: flex; align-items: center; gap: 12px; font-size: 25px; color: #E6E1D9; }
 .dplot { margin-top: 12px; width: 760px; font-size: 29px; line-height: 41px; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .dcast { margin: 18px 0 0 -6px; display: flex; gap: 4px; }
@@ -338,14 +351,18 @@ const chevDown = (s = 16) => stroke(s, 'M5,9l7,7 7,-7', 2.6);
 const tick = (s = 22) => stroke(s, 'M4.5,12.5l5,5 10,-11');
 const CROSS = stroke(24, 'M6,6L18,18M18,6L6,18', 2.6);
 const MIC = svg(30, 30, '0 0 24 24', '<rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5,11a6.5,6.5 0 0 0 13,0M12,17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>');
-// The IMDb badge and IMDb's own rating (data.js imdb, from IMDb's datasets); f.tomatoes and f.lbx are hooks, null for now
+// The IMDb badge and IMDb's own rating (data.js imdb, from IMDb's datasets)
 const IMDB = `<svg width="66" height="26" viewBox="0 0 66 26"><rect width="66" height="26" rx="5" fill="#fff"/><text x="33" y="19" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="800" fill="#16130F">IMDb</text></svg>`;
 const rating = f => f.imdb != null ? f.imdb : 0;
-const ratingHtml = (cls, f) => f.imdb != null ? `<div class="${cls}">${IMDB}<span>${f.imdb.toFixed(1)}</span></div>` : '';
+const LETTERBOXD_MARK = '<svg width="76" height="26" viewBox="0 0 38 13" role="img" aria-label="Letterboxd"><path fill="currentColor" fill-rule="evenodd" opacity="1.0" d="M6,6.5m-6,0a6,6 0 1 1 12,0a6,6 0 1 1 -12,0"/><path fill="currentColor" fill-rule="evenodd" opacity="0.72" d="M19,6.5m-6,0a6,6 0 1 1 12,0a6,6 0 1 1 -12,0"/><path fill="currentColor" fill-rule="evenodd" opacity="0.45" d="M32,6.5m-6,0a6,6 0 1 1 12,0a6,6 0 1 1 -12,0"/></svg>';
+const TOMATO_MARK = '<svg width="28" height="26" viewBox="0 0 14 13" role="img" aria-label="Rotten Tomatoes"><path fill="currentColor" fill-rule="evenodd" opacity="1" d="M0.5,7.9a6.5,5.1 0 1 0 13,0a6.5,5.1 0 1 0 -13,0ZM7,6.2L4.2,5.6L5.4,5L4,4.2L6.2,4.4L7,3.6L7.8,4.4L10,4.2L8.6,5L9.8,5.6Z"/><path fill="currentColor" fill-rule="evenodd" opacity="1" d="M6.4,0.4H7.6V5.2H6.4Z"/></svg>';
+const ratingHtml = (cls, f) => {
+  const scores = [f.imdb != null && IMDB + ' ' + f.imdb.toFixed(1), f.lbx != null && LETTERBOXD_MARK + f.lbx.toFixed(1), f.tomatoes != null && TOMATO_MARK + f.tomatoes + '%'].filter(Boolean);
+  return scores.length ? `<div class="${cls}">${scores.map(score => '<span>' + score + '</span>').join('')}</div>` : '';
+};
 const SEARCH_ICON = svg(32, 32, '0 0 24 24', '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5,15.5L20.5,20.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>');
 const GEAR_ICON = svg(34, 34, '0 0 24 24', '<path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/>');
 const MENU_ICON = svg(26, 26, '0 0 24 24', '<path d="M4,7H20M4,12H20M4,17H20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>');
-const THUMB = stroke(30, 'M7,10.5V20H4.5V10.5ZM7,10.5l3.6,-7c1.6,0 2.6,1.1 2.3,2.8L12.4,9.5h5.4c1.3,0 2.2,1.2 1.9,2.4l-1.6,6.4c-.3,1 -1.1,1.7 -2.2,1.7H7', 1.9);
 const BOOKMARK = stroke(30, 'M6.5,3.5h11V20.5l-5.5,-4 -5.5,4Z', 1.9);
 const initials = n => n.split(' ').filter(Boolean).map(w => w[0]).slice(0, 2).join('');
 const posterArt = f => `<div class="art"><div class="pt">${esc(f.t)}</div><img src="${IMG('w342', f.poster)}" alt="" loading="lazy"></div>`;
@@ -386,6 +403,14 @@ const TOP = [
   { id: 'mylists', label: 'My Lists' }, { id: 'letterboxd', label: 'Letterboxd' }, { id: 'settings', icon: GEAR_ICON }
 ];
 const SHOWING = ['Trending', 'New Releases', 'Blockbusters', 'Most Watched', 'Top Rated'];
+const SHOW_LISTS = ['Trending', 'New Series', 'Most Watched', 'Top Rated', 'Complete Series'];
+const showingLists = () => H.tab === 'shows' ? SHOW_LISTS : SHOWING;
+function genreMatches(f, g) {
+  if (g === 'All Genres') return true;
+  if (g === 'A24') return f.co.includes(41077);
+  if (g === 'Anime') return f.lang === 'ja' && f.g.includes('Animation');
+  return f.g.includes(g);
+}
 const H = { tab: 'movies', zone: 'rows', top: 2, row: 0, rows: [], cols: {}, showing: {} };
 const big = f => f.g.includes('Action') || f.g.includes('Adventure') || f.g.includes('Action & Adventure') ? 1 : 0;
 function ordered(items, o) {
@@ -428,12 +453,12 @@ function tabRows(tab) {
     const day = localDay();
     return [...(cw ? [cw] : []), ...gs.map((g, place) => {
       const key = tab + ':' + g, o = H.showing[key] || 0;
-      const ranked = ordered(src.filter(f => f.g.includes(g)), o);
+      const ranked = ordered(src.filter(f => genreMatches(f, g) && (tab !== 'shows' || o !== 4 || f.complete)), tab === 'shows' ? [0,1,3,4,0][o] : o);
       const year = new Date(day * 864e5).getUTCFullYear();
       const recent = o === 1 ? ranked.filter(f => f.y === year) : ranked;
       const items = o === 1 && recent.length < 20 ? ranked.slice(0, 20) : turned(recent, place, day);
       return { kind: 'media', key, genre: g, showing: o, items, more: true }; // a genre row ends in its More tile
-    }).filter(r => r.items.length)];
+    })];
   }
   if (tab === 'mylists') return [
     { kind: 'lists', title: 'Watchlists', items: [...watchlists, { name: 'New Watchlist', films: [], create: true }] },
@@ -457,9 +482,13 @@ const HIDDEN_ROWS = new Set(); // My Lists rows hidden from the hold-OK menu (Se
    remote on the first poster. Back from there comes straight back to the tile. */
 const MORE_SORT = ['Popular', 'Newest', 'Blockbusters', 'Most Watched', 'Top Rated']; // by SHOWING; Blockbusters is for films only
 function openMore(r) {
-  const movie = H.tab === 'movies', sort = MORE_SORT[r.showing];
+  if (['Anime','A24'].includes(r.genre) || H.tab === 'shows' && r.showing === 4) {
+    const src = H.tab === 'shows' ? SHOWS : FILMS;
+    return openExplore({mode: 'list', name: r.genre, films: src.filter(f => genreMatches(f,r.genre) && (H.tab !== 'shows' || r.showing !== 4 || f.complete))});
+  }
+  const movie = H.tab === 'movies', sort = movie ? MORE_SORT[r.showing] : ['Popular','Newest','Most Watched','Top Rated'][r.showing];
   openExplore({ mode: 'search', focus: 'grid', sort: movie || sort !== 'Blockbusters' ? sort : 'Popular',
-    q: { movie, genres: [r.genre], any: false, year: null, studio: null, lang: null } });
+    q: { movie, genres: r.genre === 'All Genres' ? [] : [r.genre], any: false, year: null, studio: null, lang: null } });
 }
 const nCards = r => r.items.length + (hasShowing(r) ? 1 : 0) + (r.more ? 1 : 0);
 const myLists = () => !H.feed && H.tab === 'mylists';
@@ -493,12 +522,12 @@ function buildHome() {
   const rows = H.rows.map((r, ri) => {
     const count = r.kind === 'lists' ? r.items.length - 1 : r.items.length;
     const unit = r.kind === 'lists' ? 'list' : 'title';
-    const title = myLists() ? `${esc(r.title)}<small>  •  ${count} ${unit}${count === 1 ? '' : 's'}</small>` : r.kind === 'media' && r.genre ? `${esc(r.genre)}<span class="sw"> · ${SHOWING[r.showing]}</span>` : r.heading || esc(r.title);
+    const title = myLists() ? `${esc(r.title)}<small>  •  ${count} ${unit}${count === 1 ? '' : 's'}</small>` : r.kind === 'media' && r.genre ? `${esc(r.genre)}<span class="sw"> · ${showingLists()[r.showing]}</span>` : r.heading || esc(r.title);
     const sh = hasShowing(r) ? 1 : 0;
     let cards = '';
     if (r.kind !== 'lists') {
       if (r.tile) cards += r.tile(ri);
-      else if (sh) cards += `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v">${SHOWING[r.showing]}</div><div class="menu">${MENU_ICON}</div></div>`;
+      else if (sh) cards += `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v">${showingLists()[r.showing]}</div><div class="menu">${MENU_ICON}</div></div>`;
       cards += r.items.map((f, i) => `<div class="card" data-go="c:${ri}:${i + sh}"><div class="clip">${posterArt(f)}<div class="art still">${lazyImg('', IMG('w1280', f.back))}${f.logo ? lazyImg('logo', IMG('w500', f.logo)) : ''}${f.imdb != null && !r.cw ? `<div class="badge">${IMDB}${f.imdb.toFixed(1)}</div>` : ''}</div>${f.act ? friendBadge(f.act) : ''}${r.cw ? cwBar(f) : ''}</div></div>`).join('');
       if (r.more) cards += `<div class="card showing lbtile" data-go="c:${ri}:${r.items.length + sh}"><div class="lt">More${chevEnd(22)}</div></div>`;
       if (r.empty) cards += feedEmpty();
@@ -646,7 +675,7 @@ function titleFacts(r, f, lead = null) {
   const started = at > 0 && at < total, genre = r.genre && rowGenreNames(r.genre).has(genreKey(f.g[0] || '')) ? null : f.g[0];
   const fields = lead || (ep ? [`S${ep.s} E${ep.e}`] : [genre, yearLabel(f), f.show || !started ? f.rt : null]);
   const duration = started ? cwLeft(f) : total && f.show ? runtimeLabel(Math.round(total / 60000)) : null;
-  const head = [...fields, duration].filter(Boolean).map(esc).join(SEP);
+  const head = [...fields, ...(!r.cw && !lead ? [f.cert] : []), duration].filter(Boolean).map(esc).join(SEP);
   if (!total) return `<span class="fx">${head}</span>`;
   return `<span class="fx">${head}${SEP}</span><span class="ew">Ends at </span><b class="ec">${endsAt((total - at) / 60000)}</b>`;
 }
@@ -672,10 +701,8 @@ function homeKey(k, o = {}) {
   else if (k === 'Up') { if (H.row === 0) { if (H.feed) return; H.zone = 'top'; H.top = TOP.findIndex(t => t.id === H.tab); } else H.row--; }
   else if (k === 'Down') H.row = Math.min(H.rows.length - 1, H.row + 1);
   else if (k === 'Back') {
-    if (colOf(H.row) > (hasShowing(r) ? 1 : 0)) H.cols[k2] = hasShowing(r) ? 1 : 0;
-    else if (H.row > 0) H.row = 0;
-    else if (H.feed) return closeFeed();
-    else { H.zone = 'top'; H.top = TOP.findIndex(t => t.id === H.tab); }
+    if (H.feed) return closeFeed();
+    H.zone = 'top'; H.top = TOP.findIndex(t => t.id === H.tab);
   } else if (k === 'OK') {
     const col = colOf(H.row);
     if (myLists() && hasShowing(r) && col === 0) return choose({ title: `${r.title} · Showing`, items: savedSorts.map((s, i) => i === 0 ? `${s} (Default)` : s), checked: H.showing[r.title] || 0, pick: i => { H.showing[r.title] = i; buildHome(); } });
@@ -706,7 +733,7 @@ function renderPop() {
   d.classList.toggle('on', !!POP || !!(X && X.panel && X.panel.kind === 'filters'));
   d.classList.toggle('deep', !POP && !!(X && X.panel));
   if (POP) {
-    p.innerHTML = `<div class="a pop choose"><h2 class="chtitle header">${esc(POP.r.genre)} · Showing</h2>${SHOWING.map((s, i) =>
+    p.innerHTML = `<div class="a pop choose"><h2 class="chtitle header">${esc(POP.r.genre)} · Showing</h2>${showingLists().map((s, i) =>
       `<div class="opt chrow ${i === POP.r.showing ? 'set' : ''} ${i === POP.i ? 'focus' : ''}" data-go="s:${i}">${s}${i === 0 ? ' (Default)' : ''}${i === POP.r.showing ? tick(30) : ''}</div>`).join('')}</div>`;
   } else if (X && X.panel && X.panel.kind === 'filters') p.innerHTML = filtersHtml();
   else p.innerHTML = '';
@@ -782,7 +809,7 @@ function renderExplore(full) {
     $('#hero').innerHTML = `<div class="a band">${esc(f.t)}</div>
       <div class="a facts"><span>${[yearLabel(f), summaryLength(f)].filter(Boolean).join('  ·  ')}</span><span class="g">${esc(f.g.slice(0, 2).join('  ·  '))}</span>${ratingHtml('score', f)}</div>
       <div class="a xplot">${esc(f.plot)}</div>` +
-      f.cast.map((c, i) => { const [a, ...b] = c.n.split(' '); return `<div class="a face" style="left:${72 + i * 112}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + i * 112}px"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div>`; }).join('');
+      DT.people.slice(0, DT.people.length > 6 ? 5 : 6).map((c, i) => { const [a, ...b] = c.n.split(' '); return `<div class="a face" style="left:${72 + i * 112}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + i * 112}px"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div>`; }).join('');
     $('#pic').innerHTML = `<div class="a picture"><div class="art"><img src="${IMG('w1280', f.back)}" alt=""></div></div>`;
     setWash(f);
   }
@@ -929,10 +956,48 @@ function endsAt(mins) {
   const d = new Date(Date.now() + mins * 60000);
   return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
+function watchlistPicker(f, focus = 0) {
+  const member = l => l.films.some(t => t.id === f.id);
+  choose({ title: 'Add to a Watchlist', items: [...watchlists.map(l => l.name), '+ New Watchlist'], focus,
+    ticks: i => !!watchlists[i] && member(watchlists[i]), pick: i => {
+      let l = watchlists[i];
+      if (!l) {
+        const name = window.prompt('New Watchlist')?.trim();
+        if (!name) return watchlistPicker(f, i);
+        l = { name, films: [] }; watchlists.push(l);
+      }
+      l.films = member(l) ? l.films.filter(t => t.id !== f.id) : [...l.films, f];
+      if (H.tab === 'mylists') buildHome();
+      if (DT) updateDetails();
+    } });
+}
+function peopleOf(f) {
+  const dirs = f.directors || [];
+  return [...dirs.map(n => ({n})), ...f.cast.filter(c => !dirs.includes(c.n))];
+}
+function posterRow(name, items, at = 0) {
+  DT.row = {name, items, at};
+  const el = $('#details');
+  el.querySelector('.dcol').hidden = true;
+  el.querySelector('.drail')?.remove();
+  el.insertAdjacentHTML('beforeend', `<section class="drail"><h2>${esc(name)}　<small>${esc(items[at]?.t || '')}</small></h2><div class="dstrip">${items.map((f,i) => `<div data-go="dr:${i}" class="dposter ${i === at ? 'focus' : ''}">${posterArt(f)}</div>`).join('')}</div></section>`);
+  const selected = el.querySelector('.dposter.focus');
+  selected?.scrollIntoView({block:'nearest',inline:'nearest'});
+  if (selected) loadLazy(selected);
+  loadLazy(el.querySelector('.dstrip'));
+}
+function castInfo(f) {
+  choose({title:'The Story', message:f.plot, items:DT.people.map(c => c.n), pick:i => personTitles(DT.people[i].n)});
+}
+function personTitles(name) {
+  posterRow(name, [...FILMS,...SHOWS].filter(t => peopleOf(t).some(c => c.n === name)));
+}
 function openDetails(f) {
   if (!f) return;
+  Trailer.stop();
+  const parent = DT?.row ? DT : null;
   const resumeAt = resumeOf(f); // player.js: where this title was left, 0 for none
-  DT = { f, zone: 'acts', i: 0, acts: [playLabel(f), ...(f.show ? ['More Episodes', 'Trailer'] : ['Trailer', 'More Like This'])],
+  DT = { f, parent, people: peopleOf(f), zone: 'acts', i: 0, acts: [playLabel(f), ...(f.show ? ['More Episodes'] : []), ...(window.TRAILERS?.[f.id] ? ['Trailer'] : []), 'More Like This'],
     icons: [...(resumeAt ? ['over'] : []), 'rate', 'list'] }; // Start Over only for a title part-watched (DetailsActivity)
   const el = $('#details');
   const facts = [String(f.y), f.g[0], summaryLength(f)].filter(Boolean).join('  ·  ');
@@ -942,9 +1007,9 @@ function openDetails(f) {
     <div class="dmeta">${f.cert ? `<span class="cert">${esc(f.cert)}</span>` : ''}<span>${esc(facts)}</span></div>
     ${ratingHtml('dscore', f)}
     <div class="dplot">${esc(f.plot)}</div>
-    <div class="dcast">${f.cast.map((c, i) => { const [a, ...b] = c.n.split(' ');
-      return `<div class="dperson" data-go="d:cast:${i}"><div class="ph"><div>${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div></div><div class="nm"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div></div>`; }).join('')}</div>
-    <div class="dicons">${DT.icons.map((n, i) => `<div class="dicon${n === 'over' ? ' over' : ''}" data-go="d:icons:${i}" title="${{ over: 'Start Over', rate: 'Rate', list: 'Watchlist' }[n]}">${{ over: '↺', rate: THUMB, list: BOOKMARK }[n]}</div>`).join('')}</div>
+    <div class="dcast">${DT.people.slice(0, DT.people.length > 6 ? 5 : 6).map((c, i) => { const [a, ...b] = c.n.split(' ');
+      return `<div class="dperson" data-go="d:cast:${i}"><div class="ph"><div>${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div></div><div class="nm"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div></div>`; }).join('')}${DT.people.length > 6 ? `<div class="dperson" data-go="d:cast:5"><div class="ph"><div>+${DT.people.length-5}</div></div></div>` : ''}</div>
+    <div class="dicons">${DT.icons.map((n, i) => `<div class="dicon${n === 'over' ? ' over' : ''}" data-go="d:icons:${i}" title="${{ over: 'Start Over', rate: 'Like', list: 'Watchlist' }[n]}">${{ over: '↺', rate: ico('heart', 30), list: BOOKMARK }[n]}</div>`).join('')}<span class="iconwords"></span></div>
     <div class="dacts">${DT.acts.map((t, i) => `<div class="dact" data-go="d:acts:${i}">${t}</div>`).join('')}</div></div>`;
   // The page shows once its logo is in (or the text title, for none), so nothing moves after; a slow logo shows the text after 1.5 s (as the app does).
   const box = el.querySelector('.dtitle'), logo = box.querySelector('img'), col = el.querySelector('.dcol');
@@ -959,25 +1024,57 @@ function openDetails(f) {
 }
 function updateDetails() {
   const el = $('#details');
+  const liked = LIKED.includes(DT.f.id), count = watchlists.filter(l => l.films.some(t => t.id === DT.f.id)).length;
+  const label = {over:'Start Over', rate:liked ? 'Liked' : 'Like', list:count ? `Watchlist · In ${count} ${count === 1 ? 'List' : 'Lists'}` : 'Add to Watchlist'};
+  el.querySelector('.iconwords').textContent = DT.zone === 'icons' ? label[DT.icons[DT.i]] : '';
+  el.querySelectorAll('.dicon').forEach((p,i) => {
+    p.title = label[DT.icons[i]];
+    p.classList.toggle('marked', DT.icons[i] === 'rate' ? liked : DT.icons[i] === 'list' && count > 0);
+  });
   el.querySelectorAll('.dperson').forEach((p, i) => p.classList.toggle('focus', DT.zone === 'cast' && DT.i === i));
   el.querySelectorAll('.dicon').forEach((p, i) => p.classList.toggle('focus', DT.zone === 'icons' && DT.i === i));
   el.querySelectorAll('.dact').forEach((p, i) => p.classList.toggle('focus', DT.zone === 'acts' && DT.i === i));
 }
 function closeDetails() {
+  if (DT.parent) {
+    const prev = DT.parent; DT = null; openDetails(prev.f);
+    Object.assign(DT,prev); updateDetails(); posterRow(prev.row.name,prev.row.items,prev.row.at); return;
+  }
   DT = null; const el = $('#details'); el.classList.add('hidden'); el.innerHTML = '';
   if (X) renderExplore(false); else updateHome(); // the focus it came from is untouched
 }
 function detailsKey(k) {
   const z = DT.zone, f = DT.f;
+  if (DT.trailer) {
+    if (k === 'Back') { Trailer.stop(); DT.trailer = false; }
+    return;
+  }
+  if (DT.row) {
+    const r = DT.row;
+    if (k === 'Back') { delete DT.row; $('#details .drail').remove(); $('#details .dcol').hidden = false; }
+    else if (k === 'OK') openDetails(r.items[r.at]);
+    else if (k === 'Left' || k === 'Right') posterRow(r.name,r.items,clamp(r.at + (k === 'Left' ? -1 : 1),0,r.items.length-1));
+    return;
+  }
   if (DT.guide) return guideKey(k);
   if (k === 'Back') return closeDetails();
   if (k === 'OK') {
-    if (z === 'cast') return toast(`${f.cast[DT.i].n}’s films aren’t in this demo.`);
-    if (z === 'icons') { const n = DT.icons[DT.i]; return n === 'over' ? playTitle(f, true) : toast(n === 'list' ? 'Watchlists aren’t in this demo.' : 'Rating isn’t in this demo.'); }
+    if (z === 'cast') return DT.i === 5 && DT.people.length > 6 ? castInfo(f) : personTitles(DT.people[DT.i].n);
+    if (z === 'icons') {
+      const n = DT.icons[DT.i];
+      if (n === 'over') return playTitle(f,true);
+      if (n === 'list') return watchlistPicker(f);
+      const at = LIKED.indexOf(f.id);
+      if (at >= 0) LIKED.splice(at,1); else LIKED.unshift(f.id);
+      if (H.tab === 'mylists') buildHome();
+      return updateDetails();
+    }
     const a = DT.acts[DT.i];
     if (a === 'More Episodes') return showGuide();
     if (DT.i === 0) return playTitle(f, false); // Play or Resume (player.js)
-    return toast(a === 'Trailer' ? 'Trailers aren’t in this demo.' : `${a} isn’t in this demo.`);
+    if (a === 'Trailer') { DT.trailer = true; return Trailer.play($('#details'), window.TRAILERS[f.id], () => { if (DT) DT.trailer = false; }); }
+    const overlap = t => t.g.filter(g => f.g.includes(g)).length;
+    return posterRow('More Like This',(f.show ? SHOWS : FILMS).filter(t => t.id !== f.id && overlap(t)).sort((p,q) => overlap(q)-overlap(p)).slice(0,12));
   }
   if (z === 'acts') {
     if (k === 'Down') DT.i = Math.min(DT.acts.length - 1, DT.i + 1);
@@ -988,7 +1085,7 @@ function detailsKey(k) {
     else if (k === 'Up' && f.cast.length) { DT.zone = 'cast'; DT.i = 0; }
   } else {
     if (k === 'Left') DT.i = Math.max(0, DT.i - 1);
-    else if (k === 'Right') DT.i = Math.min(f.cast.length - 1, DT.i + 1);
+    else if (k === 'Right') DT.i = Math.min(DT.people.length - 1, 5, DT.i + 1);
     else if (k === 'Down') { DT.zone = 'icons'; DT.i = 0; }
   }
   updateDetails();
@@ -1030,6 +1127,7 @@ $('#tv').addEventListener('click', e => {
   if (PL) return playerClick(g, a, b);
   if (g === 'dim' || g === 'fb') return press('Back');
   if (DT) {
+    if (g === 'dr' && DT.row) { DT.row.at = +a; return press('OK'); }
     if (g === 'season') { selectSeason(+a); guideKey('Right'); }
     if (g === 'episode') { DT.guide.i = +a; DT.guide.list = true; guideKey('OK'); }
     if (g === 'd') { DT.zone = a; DT.i = +b; updateDetails(); press('OK'); }
