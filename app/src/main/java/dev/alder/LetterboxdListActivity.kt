@@ -100,6 +100,7 @@ class LetterboxdListActivity : ExploreScreen() {
         root.addView(resultsScroll, FrameLayout.LayoutParams(resources.displayMetrics.widthPixels - x, -1).apply {
             leftMargin = x; topMargin = (dp(SearchLayout.LIST_GRID_TOP) / grow).toInt() - dp(4) // under the 100% hero
         })
+        addResultsRail(root)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(HomeStyle.BLACK))
         setContentView(root)
         root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now -> listFocusMoved(now) }

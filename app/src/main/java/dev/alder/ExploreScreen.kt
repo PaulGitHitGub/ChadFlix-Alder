@@ -45,6 +45,8 @@ abstract class ExploreScreen : Screen() {
     private var gridStep = 0 // px from one poster row's top to the next's
     protected abstract val results: LinearLayout
     protected abstract val resultsScroll: ScrollView
+    protected fun addResultsRail(root: FrameLayout) =
+        addScrollRail(root, resultsScroll, results) { !menuOpen }
     protected abstract fun lookup(facet: String?, restoreTitle: Boolean = true)
     protected abstract fun refreshCatalogue()
     /** The grid's [page], off the main thread: TMDb's discover here; a list's own films on a Letterboxd list. */
