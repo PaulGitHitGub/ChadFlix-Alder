@@ -82,7 +82,7 @@ function timeLeft(ms) { const m = Math.floor(ms / 60000); return m < 1 ? 'Under 
 function cwInfo(info, f, r) {
   const ep = epOf(f);
   const episode = f.show && f.seasons.find(group => group.s === ep.s)?.episodes.find(x => x.e === ep.e);
-  info.querySelector('.meta').innerHTML = (f.show ? [`S${ep.s} E${ep.e}`, episode?.t || 'Episode ' + ep.e, runtimeLabel(durOf(f)/60000)] : [f.g[0], yearLabel(f), !partlyWatched(f) && f.rt, f.cert]).filter(Boolean).map(esc).join(SEP);
+  info.querySelector('.meta').innerHTML = (f.show ? [`S${ep.s} E${ep.e}`, episode?.t || 'Episode ' + ep.e, r.cw ? null : partlyWatched(f) ? cwLeft(f) : runtimeLabel(durOf(f)/60000)] : [f.g[0], yearLabel(f), !partlyWatched(f) && f.rt, f.cert]).filter(Boolean).map(esc).join(SEP);
   if (!r.cw) info.querySelector('.meta').insertAdjacentHTML('beforeend', SEP + '<span class="ew">Ends at </span><b class="ec"></b>');
   info.querySelector('.plot').textContent = episode?.plot || f.plot;
 }

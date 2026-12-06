@@ -99,7 +99,7 @@ img.broken { visibility: hidden; }
 .showing .k { font-size: 21px; letter-spacing: .08em; color: var(--grey); font-weight: 600; }
 .showing .v { margin-top: 10px; font-size: 30px; color: var(--plot); font-weight:600; }
 .showing.focus .v { color:white; }
-.showing .menu { position: absolute; left: 24px; bottom: 76px; opacity: 0; color: var(--red); transition: opacity .2s; }
+.showing .menu { position: absolute; left: 21px; bottom: 87px; opacity: 0; color: var(--red); transition: opacity .2s; }
 .card.focus .menu { opacity: 1; }
 .info { position: absolute; left: 386px; top: 578px; width: 1040px; opacity: 0; transition: opacity .15s ease .2s; pointer-events: none; }
 .row .info.show { opacity: 1; }
@@ -141,8 +141,8 @@ img.broken { visibility: hidden; }
 .facts .g { margin-left: 28px; overflow: hidden; text-overflow: ellipsis; }
 .score { display: flex; align-items: center; margin-left: 18px; }
 .score span { margin-left: 10px; color: #fff; font-size: 25px; }
-.xplot { left: 72px; top: 154px; width: 840px; font-size: 27px; line-height: 40px; color: var(--overview); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
-.face { top: 380px; width: 88px; height: 88px; border-radius: 50%; overflow: hidden; background:rgb(243 217 177 / 20%); display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 600; color: rgba(255,255,255,.75); }
+.xplot { left: 72px; top: 154px; width: 840px; font-size: 27px; line-height: 41px; color: var(--overview); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.face { top: 380px; width: 88px; height: 88px; border-radius: 50%; overflow: hidden; background: #2A2A2A; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 600; color: rgba(255,255,255,.75); }
 .face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .who { top: 476px; width: 104px; font-size: 22px; line-height: 26px; color: #fff; white-space: nowrap; }
 .who div { overflow: hidden; text-overflow: ellipsis; }
@@ -210,7 +210,7 @@ img.broken { visibility: hidden; }
 .keys kbd:first-child { margin-left: 0; }
 .fopts { position: relative; overflow: hidden; margin: -12px -30px; padding: 12px 30px; }
 .fopts .in { display: grid; gap: 16px; transition: transform .2s var(--ease); }
-.ot { position: relative; height: 64px; border-radius: 20px; background:rgb(243 217 177 / 20%); display: flex; align-items: center; gap: 22px; padding: 0 26px; font-size: 28px; font-weight: 500; color: #CFCFCF; white-space: nowrap; transition: transform .15s var(--ease); }
+.ot { position: relative; height: 64px; border-radius: 20px; background: #2A2A2A; display: flex; align-items: center; gap: 22px; padding: 0 26px; font-size: 28px; font-weight: 500; color: #CFCFCF; white-space: nowrap; transition: transform .15s var(--ease); }
 .ot span { overflow: hidden; text-overflow: ellipsis; }
 .ot .cb { width: 34px; height: 34px; border-radius: 9px; border: 3px solid var(--grey); flex: none; display: flex; align-items: center; justify-content: center; color: transparent; }
 .ot .chev { margin-left: auto; color: var(--grey); }
@@ -245,20 +245,22 @@ img.broken { visibility: hidden; }
 .dcol[hidden] { display:none; }
 .drail { position:absolute; bottom:0; width:100%; padding:60px 96px 76px; background:linear-gradient(transparent,rgba(14,12,10,.65),var(--base)); animation:detailRise .24s var(--ease); }
 .dinfo { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:flex-end; padding:68px 96px; background:linear-gradient(90deg,rgba(14,12,10,.92),rgba(14,12,10,.85),rgba(14,12,10,.6)); animation:detailRise .24s var(--ease); }
-.dinfo h2 { font-size:42px; margin:0; }
+.dinfo h2 { font-size:42px; font-weight:600; margin:0; }
 .dinfo h3 { margin:28px 0 12px; color:var(--text2); }
-.dstory { width:1040px; height:220px; padding:12px 16px; overflow:auto; font-size:29px; line-height:40px; border-radius:16px; }
+.dstory { width:1040px; height:220px; margin-left:-16px; padding:12px 16px; overflow:auto; font-size:29px; line-height:40px; border-radius:16px; }
 .dstory.focus,.dmember.focus { background:var(--rowf); }
 .dmembers { display:flex; gap:16px; overflow:hidden; padding:8px; }
-.dmember { flex:none; width:224px; padding:16px; text-align:center; border-radius:20px; opacity:.65; font-size:25px; }
-.dmember div { width:112px; height:112px; margin:0 auto 16px; border-radius:50%; overflow:hidden; display:grid; place-items:center; background:var(--glass); }
+.dmember { flex:none; width:224px; padding:16px; text-align:center; border-radius:20px; font-size:25px; font-weight:600; color:var(--text2); }
+.dmember > div { width:112px; height:112px; margin:0 auto 16px; border-radius:50%; overflow:hidden; display:grid; place-items:center; opacity:.65; background:rgb(243 217 177 / 20%); color:var(--tungsten); }
 .dmember img { width:100%; height:100%; object-fit:cover; }
-.dmember.focus { opacity:1; transform:scale(1.06); }
-.dmember small { display:block; color:var(--text3); }
+.dmember.focus { color:var(--text); }
+.dmember.focus > div { opacity:1; transform:scale(1.06); }
+.dmember small { display:block; font-size:22px; margin-top:4px; color:var(--text3); }
 .dveil { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:24px; background:rgba(0,0,0,.8); font-size:25px; }
 .dveil::before { content:''; width:80px; height:80px; border-radius:50%; border:5px solid var(--edge); border-top-color:var(--tungsten); animation:detailSpin 1s linear infinite; }
 @keyframes detailSpin { to { transform:rotate(360deg); } }
 .drail h2,.dinfo h3 { font-size:25px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; }
+.drail h2 { display:flex; align-items:center; height:54px; margin:0 0 24px; }
 @keyframes detailRise { from { transform:translateY(40px); opacity:0; } }
 @keyframes detailArt { from { transform:scale(1.04); } }
 #details > .bg { animation:detailArt .6s var(--ease); }
@@ -924,7 +926,7 @@ function serviceShowing(title, focus) {
 }
 let POP = null;
 const animeGenre = {};
-const animeLists = tab => tab === 'movies' ? ['Trending','New Releases','Top Rated','Most Watched','Blockbusters'] : ['Trending','New Series','Top Rated','Most Watched','Airing','Complete Series'];
+const animeLists = tab => tab === 'movies' ? ['Trending','New Releases','Top Rated','Most Watched','Blockbusters'] : ['Trending','New Series','Top Rated','Most Watched','Currently Airing','Complete Series'];
 function animeMenu(r, focus) {
   const genre = animeGenre[H.tab] || 'All';
   const genres = ['All', ...(H.tab === 'movies' ? ['Action','Adventure','Comedy','Drama','Fantasy','Science Fiction','Romance','Horror','Mystery','Family'] : ['Action & Adventure','Comedy','Drama','Sci-Fi & Fantasy','Mystery','Crime','Family','Kids'])];
@@ -1034,7 +1036,7 @@ function renderExplore(full) {
     $('#hero').innerHTML = `<div class="a band">${esc(f.t)}</div>
       <div class="a facts"><span>${[yearLabel(f), summaryLength(f)].filter(Boolean).join('  ·  ')}</span><span class="g">${esc(f.g.slice(0, 2).join('  ·  '))}</span>${ratingHtml('score', f)}</div>
       <div class="a xplot">${esc(f.plot)}</div>` +
-      people.slice(0, people.length > 6 ? 5 : 6).map((c, i) => {  return `<div class="a face" style="left:${72 + i * 112}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + i * 112}px">${esc(c.n)}</div>`; }).join('');
+      people.slice(0, people.length > 6 ? 5 : 6).map((c, i) => { const [a, ...b] = c.n.split(' '); return `<div class="a face" style="left:${72 + i * 112}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + i * 112}px"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div>`; }).join('');
     $('#pic').innerHTML = `<div class="a picture"><div class="art still"><img src="${IMG('w1280', f.back)}" alt=""></div></div>`;
     setWash(f);
   }
@@ -1327,7 +1329,7 @@ function posterRow(name, items, at = 0) {
   const el = $('#details');
   el.querySelector('.dcol').hidden = true;
   el.querySelector('.drail')?.remove();
-  el.insertAdjacentHTML('beforeend', `<section class="drail"><h2>${esc(name)}　<small>${esc(items[at]?.t || '')}  ·  ${items[at]?.y || ''}</small></h2><div class="dstrip">${items.map((f,i) => `<div data-go="dr:${i}" class="dposter ${i === at ? 'focus' : ''}">${posterArt(f)}</div>`).join('')}</div></section>`);
+  el.insertAdjacentHTML('beforeend', `<section class="drail"><h2>${esc(name)}<small>${esc(items[at]?.t || '')}  ·  ${items[at]?.y || ''}</small></h2><div class="dstrip">${items.map((f,i) => `<div data-go="dr:${i}" class="dposter ${i === at ? 'focus' : ''}">${posterArt(f)}</div>`).join('')}</div></section>`);
   const selected = el.querySelector('.dposter.focus');
   selected?.scrollIntoView({block:'nearest',inline:'nearest'});
   if (selected) loadLazy(selected);
@@ -1336,7 +1338,8 @@ function posterRow(name, items, at = 0) {
 function castInfo(f, at = 0) {
   $('#details .dcol').hidden = true;
   DT.info = at;
-  $('#details').insertAdjacentHTML('beforeend', `<section class="dinfo"><h2>${esc(f.t)}</h2><div class="dmeta">${[f.cert,f.y,f.g.slice(0,3).join(' / '),f.rt].filter(Boolean).map(esc).join('  ·  ')}　${ratingHtml('dscore',f)}</div><h3>The Story</h3><div class="dstory">${esc(f.plot)}</div><h3>Cast</h3><div class="dmembers">${DT.people.map((c,i) => `<div class="dmember" data-go="member:${i}"><div>${c.p ? `<img loading="lazy" src="${IMG('w185',c.p)}">` : esc(initials(c.n))}</div>${esc(c.n)}<small>${esc(f.directors?.includes(c.n) ? 'Director' : c.role || '')}</small></div>`).join('')}</div></section>`);
+  const facts = [f.y,f.g.slice(0,3).join(' / '),f.rt].filter(Boolean).join('  ·  ');
+  $('#details').insertAdjacentHTML('beforeend', `<section class="dinfo"><h2>${esc(f.t)}</h2><div class="dmeta">${f.cert ? `<span class="cert">${esc(f.cert)}</span>  ·  ` : ''}<span>${esc(facts)}　</span>${ratingHtml('dscore',f)}</div><h3>The Story</h3><div class="dstory">${esc(f.plot)}</div><h3>Cast</h3><div class="dmembers">${DT.people.map((c,i) => `<div class="dmember" data-go="member:${i}"><div>${c.p ? `<img loading="lazy" src="${IMG('w185',c.p)}">` : esc(initials(c.n))}</div>${esc(c.n)}<small>${esc(f.directors?.includes(c.n) ? 'Director' : c.role || '')}</small></div>`).join('')}</div></section>`);
   if (at === 0 && $('.dstory').scrollHeight > $('.dstory').clientHeight) DT.info = -1;
   infoKey();
 }
