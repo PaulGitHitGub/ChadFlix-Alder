@@ -200,7 +200,7 @@ internal fun captionPlace(position: String, controlsUp: Boolean, playerH: Int, p
     val bar = playerH - picBottom
     return when {
         controlsUp -> CaptionPlace(false, CONTROLS_CAPTION_PADDING)
-        position == "bar" && bar >= minBarPx -> CaptionPlace(true, (picBottom + bar / 2f) / (playerH - marginPx))
+        position == "bar" && bar >= minBarPx && picBottom > 0 -> CaptionPlace(true, (picBottom + bar / 2f) / (playerH - marginPx))
         else -> CaptionPlace(false, positionFraction(position))
     }
 }
@@ -235,7 +235,7 @@ internal fun appearanceKeyAction(code: Int, rtl: Boolean, index: Int, lastIndex:
 
 // Inside a row (the white pill when focused), in dp from the column's edge: [MENU_ROW_PAD] at both ends in every column. A column's title, a
 // check's glyph and an Appearance label start there; a track's name starts at 32, past the check and 8 dp. Appearance has no check: its
-// label starts at the pad and its "dot value ›" ends at the pad on the other side, so the values and arrows of the three rows line up.
+// label starts at the pad and its "dot value ›" ends at the pad on the other side, so the values and arrows of the four rows line up.
 internal const val MENU_ROW_PAD = 12
 internal const val MENU_CHECK_START = MENU_ROW_PAD - 2 // the check's box: its glyph has 2 dp of air at each side, so the glyph starts at the pad
 internal const val MENU_CHECK_SIZE = 16
@@ -252,7 +252,7 @@ internal const val APPEARANCE_MAX = 300 // the three columns must fit one screen
 
 /**
  * The width of the Appearance column in dp: [APPEARANCE_W], or wider when this language needs it, at most [APPEARANCE_MAX]. [widestRowDp]: the
- * widest of the three rows' label, [APPEARANCE_LABEL_GAP], (the Color row's dot and its gap) and the row's widest value. At the cap the label ellipsizes first.
+ * widest of the four rows' label, [APPEARANCE_LABEL_GAP], (the Color row's dot and its gap) and the row's widest value. At the cap the label ellipsizes first.
  */
 internal fun appearanceColumnDp(widestRowDp: Int): Int =
     (MENU_ROW_PAD + widestRowDp + APPEARANCE_CHEVRON_GAP + APPEARANCE_CHEVRON_GLYPH + MENU_ROW_PAD).coerceIn(APPEARANCE_W, APPEARANCE_MAX)

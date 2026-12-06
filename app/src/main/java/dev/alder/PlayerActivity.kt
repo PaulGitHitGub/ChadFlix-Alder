@@ -305,11 +305,27 @@ internal fun selectedSubtitleTrackIndex(
     else -> 0
 }
 
-/** Keep emphasis and placement, while the profile supplies the colours, font and size. Runs only on cue output. */
-internal fun Cue.withViewerStyle(): Cue {
+/**
+ * A line the parser chose, not the file: a lone WebVTT cue's line number −1, and plain ASS dialogue's 0.95 from the end (its bottom row).
+ * Cleared, the cue follows Subtitle Position as SubRip does. A WebVTT cue stacked under another ([stacked]: a −2 is showing) keeps −1, so
+ * the two don't overlap; ASS placed by \pos, a top or middle \an, or a sign keeps its line.
+ */
+internal fun Cue.hasDefaultLine(stacked: Boolean): Boolean = when (lineType) {
+    Cue.LINE_TYPE_NUMBER -> line == -1f && !stacked
+    Cue.LINE_TYPE_FRACTION -> line == 0.95f && lineAnchor == Cue.ANCHOR_TYPE_END
+    else -> false
+}
+
+/** WebVTT numbers its unplaced cues −1, −2, … from the bottom: a −2 means two or more are showing at once. */
+internal fun stackedWebvtt(cues: List<Cue>): Boolean = cues.any { it.lineType == Cue.LINE_TYPE_NUMBER && it.line == -2f }
+
+/** Keep emphasis and placement (bar a parser's default line, [hasDefaultLine]), while the profile supplies the colours, font and size. Runs only on cue output. */
+internal fun Cue.withViewerStyle(stacked: Boolean = false): Cue {
     val source = text ?: return this // image subtitles keep their pixels
-    if (source !is Spanned && !windowColorSet && textSize == Cue.DIMEN_UNSET) return this
+    val defaultLine = hasDefaultLine(stacked)
+    if (source !is Spanned && !windowColorSet && textSize == Cue.DIMEN_UNSET && !defaultLine) return this
     val builder = buildUpon().clearWindowColor().setTextSize(Cue.DIMEN_UNSET, Cue.TYPE_UNSET)
+    if (defaultLine) builder.setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET)
     if (source is Spanned) {
         val clean = SpannableString(source.toString())
         for (span in source.getSpans(0, source.length, StyleSpan::class.java)) {
@@ -509,7 +525,8 @@ class PlayerActivity : Screen() {
             ) {
                 val list = java.util.ArrayList<Renderer>()
                 val styledOutput = TextOutput { group ->
-                    val styled = CueGroup(group.cues.map { it.withViewerStyle() }, group.presentationTimeUs)
+                    val stacked = stackedWebvtt(group.cues)
+                    val styled = CueGroup(group.cues.map { it.withViewerStyle(stacked) }, group.presentationTimeUs)
                     @Suppress("DEPRECATION")
                     output.onCues(styled.cues)
                     output.onCues(styled)
@@ -3448,9 +3465,9 @@ class PlayerActivity : Screen() {
     }
 
     /** In the bar: an ordinary cue is centred on the bar; a cue the file places keeps its place in the picture. Runs once per cue. */
-    private fun barCues(cues: List<Cue>): List<Cue> = cues.map { cue ->
+    private fun barCues(cues: List<Cue>): List<Cue> = if (cues.isEmpty()) cues else cues.map { cue ->
         when {
-            cue.line == Cue.DIMEN_UNSET && cue.bitmap == null ->
+            cue.line == Cue.DIMEN_UNSET && cue.bitmap == null && cue.verticalType == Cue.TYPE_UNSET ->
                 cue.buildUpon().setLine(barLine, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_MIDDLE).build()
             cue.line == Cue.DIMEN_UNSET || cue.lineType != Cue.LINE_TYPE_FRACTION -> cue
             else -> cue.buildUpon().setLine(barPicTop + cue.line * barPicScale, Cue.LINE_TYPE_FRACTION).apply {

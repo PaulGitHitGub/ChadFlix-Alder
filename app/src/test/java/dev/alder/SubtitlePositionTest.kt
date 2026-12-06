@@ -1,5 +1,6 @@
 package dev.alder
 
+import androidx.media3.common.text.Cue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,9 +22,8 @@ class SubtitlePositionTest {
         assertTrue(place("bar", 1000).inBar) // exactly 40 dp is a bar
     }
 
-    @Test fun noBarIsStandard() = assertEquals(CaptionPlace(false, 0.08f), place("bar", 1080)) // 16:9
-
-    @Test fun pillarboxIsStandard() = assertEquals(CaptionPlace(false, 0.08f), place("bar", 1080)) // 4:3: bars at the sides only
+    /** 16:9, and 4:3 pillarbox too: its bars are at the sides, so the picture's bottom is the player's. */
+    @Test fun noBottomBarIsStandard() = assertEquals(CaptionPlace(false, 0.08f), place("bar", 1080))
 
     @Test fun theControlsLiftEveryStepAboveTheSeekBar() {
         for (position in SUBTITLE_POSITIONS) {
@@ -47,4 +47,36 @@ class SubtitlePositionTest {
         assertEquals(lifts.sorted(), lifts)
         assertFalse(lifts.zipWithNext().any { (a, b) -> a == b })
     }
+
+    // Cues whose line the parser chose follow the setting; cues the file places keep their place.
+    private fun cue(line: Float, type: Int, anchor: Int = Cue.TYPE_UNSET) =
+        Cue.Builder().setText("Hello").setLine(line, type).setLineAnchor(anchor).setPosition(0.5f).build()
+
+    @Test fun aWebvttDefaultCueFollowsTheSetting() {
+        val vtt = cue(-1f, Cue.LINE_TYPE_NUMBER)
+        assertEquals(Cue.DIMEN_UNSET, vtt.withViewerStyle().line)
+        assertEquals(0.5f, vtt.withViewerStyle().position) // only the line goes
+    }
+
+    @Test fun stackedWebvttCuesKeepTheirLinesSoTheyDontOverlap() {
+        val bottom = cue(-1f, Cue.LINE_TYPE_NUMBER)
+        val above = cue(-2f, Cue.LINE_TYPE_NUMBER)
+        val stacked = stackedWebvtt(listOf(bottom, above))
+        assertTrue(stacked)
+        assertFalse(stackedWebvtt(listOf(bottom)))
+        assertEquals(-1f, bottom.withViewerStyle(stacked).line)
+        assertEquals(-2f, above.withViewerStyle(stacked).line)
+    }
+
+    @Test fun anAssDefaultDialogueCueFollowsTheSetting() =
+        assertEquals(Cue.DIMEN_UNSET, cue(0.95f, Cue.LINE_TYPE_FRACTION, Cue.ANCHOR_TYPE_END).withViewerStyle().line)
+
+    @Test fun anAssPositionedSignKeepsItsPlace() {
+        assertEquals(0.3f, cue(0.3f, Cue.LINE_TYPE_FRACTION, Cue.ANCHOR_TYPE_END).withViewerStyle().line) // \pos
+        assertEquals(0.05f, cue(0.05f, Cue.LINE_TYPE_FRACTION, Cue.ANCHOR_TYPE_START).withViewerStyle().line) // \an8, top
+        assertEquals(0.5f, cue(0.5f, Cue.LINE_TYPE_FRACTION, Cue.ANCHOR_TYPE_MIDDLE).withViewerStyle().line) // \an5, middle
+        assertEquals(0.95f, cue(0.95f, Cue.LINE_TYPE_FRACTION, Cue.ANCHOR_TYPE_START).withViewerStyle().line) // \pos near the bottom, top-anchored
+    }
+
+    @Test fun aSubripCueIsLeftAlone() = assertEquals(Cue.DIMEN_UNSET, Cue.Builder().setText("Hello").build().withViewerStyle().line)
 }
