@@ -593,7 +593,7 @@ function openMore(r) {
   const anime = r.genre === 'Anime', a24 = r.genre === 'A24';
   const q = { movie, genres: anime ? ['Animation'] : a24 || r.genre === 'All Genres' ? [] : [r.genre], any: false,
     year: null, studio: a24 ? 'A24' : null, lang: anime ? 'Japanese' : null,
-    complete: !movie && r.showing === 4, exclude: !movie && r.genre === 'All Genres' };
+    exclude: !movie && r.genre === 'All Genres' };
   openExplore({ mode: 'search', focus: 'grid', sort, q, rowQuery: JSON.stringify(q), rowSort: sort });
 }
 const nCards = r => r.items.length + (hasShowing(r) ? 1 : 0) + (r.more ? 1 : 0);
@@ -964,8 +964,7 @@ function results(q = X.q) {
   const g = f => !q.genres.length || (q.any ? q.genres.some(x => f.g.includes(x)) : q.genres.every(x => f.g.includes(x)));
   const ids = q.studio ? optIds(q.movie ? STUDIOS : NETWORKS, q.studio) : null;
   const lang = q.lang ? LANGS.find(l => l[1] === q.lang)[0] : null;
-  return sortItems(src.filter(f => g(f) && inYear(f.y, q.year) && (!ids || f.co.some(c => ids.includes(c))) && (!lang || f.lang === lang) && (!q.complete || f.complete)
-    && (!q.exclude || !f.g.some(genre => ['News', 'Soap', 'Talk'].includes(genre)))), X.sort);
+  return sortItems(src.filter(f => g(f) && inYear(f.y, q.year) && (!ids || f.co.some(c => ids.includes(c))) && (!lang || f.lang === lang) && (!q.exclude || !f.g.some(genre => ['News', 'Soap', 'Talk'].includes(genre)))), X.sort);
 }
 function emptySuggestions(q) {
   const alts = [];
@@ -976,7 +975,7 @@ function emptySuggestions(q) {
   if (!q.any && q.genres.length > 1) alts.push(['Match · Any', { ...q, any: true }]);
   return alts.map(([label, alt]) => ({ label, q: alt, count: results(alt).length })).filter(s => s.count > 0);
 }
-const filterCount = () => X.mode === 'search' ? (X.q.genres.length ? 1 : 0) + (X.q.year ? 1 : 0) + (X.q.studio ? 1 : 0) + (X.q.lang ? 1 : 0) + (X.q.complete ? 1 : 0) : 0;
+const filterCount = () => X.mode === 'search' ? (X.q.genres.length ? 1 : 0) + (X.q.year ? 1 : 0) + (X.q.studio ? 1 : 0) + (X.q.lang ? 1 : 0) : 0;
 function openExplore(o) {
   X = Object.assign({ focus: o.mode === 'search' ? 'bar' : 'grid', bi: BAR_VOICE, idx: 0, panel: null, sort: o.mode === 'list' ? 'List Order' : 'Popular', q: { movie: true, genres: [], any: false, year: null, studio: null, lang: null } }, o);
   $('#home').classList.add('hidden'); $('#explore').classList.remove('hidden');
@@ -1145,11 +1144,11 @@ function filtersKey(k) {
       const movie = P.f === 'movies';
       if (movie !== q.movie) { q.movie = movie;
         q.genres = q.genres.filter(g => (movie ? G_MOVIE : G_SHOW).includes(g));
-        q.studio = null; delete q.complete; delete q.exclude;
+        q.studio = null;
         if (!movie && X.sort === 'Blockbusters') X.sort = 'Popular';
         X.idx = 0; renderGrid(); }
     } else if (P.f === 'clear') {
-      Object.assign(q, { genres: [], any: false, year: null, studio: null, lang: null }); delete q.complete; P.f = 'genre'; X.idx = 0; renderGrid();
+      Object.assign(q, { genres: [], any: false, year: null, studio: null, lang: null }); P.f = 'genre'; X.idx = 0; renderGrid();
     } else openPage(P.f);
     return renderExplore(false);
   }
