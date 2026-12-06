@@ -45,9 +45,12 @@ internal object Stremboxd {
         return page
     }
 
-    /** Stremboxd sends just the list rank ("#1") when it has no synopsis: that is no plot, and the grid already shows the order. */
-    fun plot(description: String) = description.takeUnless { rankOnly.matches(it) }
-    private val rankOnly = Regex("""\s*#\d+\s*""")
+    /**
+     * Stremboxd ends a ranked list's synopsis with the rank ("…\n#1"), or sends just the rank when it has none. The grid
+     * already shows the order, so the rank goes: the plot keeps all its lines, and one cut short ("…") still ends in "…".
+     */
+    fun plot(description: String) = description.replace(rank, "").takeIf { it.isNotBlank() }
+    private val rank = Regex("""(^|\s+)#\d+\s*$""")
 
     enum class Action { RATED, WATCHED, LIKED, WATCHLIST }
     data class Activity(val name: String?, val action: Action?, val stars: String?, val liked: Boolean,

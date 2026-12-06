@@ -85,6 +85,16 @@ class StremboxdTest {
         assertNull(Meta(JSONObject().put("id", "tt1").put("description", " ")).description)
     }
 
+    @Test fun rankAfterThePlotIsDropped() {
+        assertEquals("A family is haunted.", Stremboxd.plot("A family is haunted.\n#1"))
+        assertEquals("A family is haunted.", Stremboxd.plot("A family is haunted. #12 "))
+        assertEquals("Ranked the #1 film", Stremboxd.plot("Ranked the #1 film"))
+        // A plot cut short still ends in "…" without its rank, so the hero swaps in TMDb's whole overview.
+        val cut = Meta(JSONObject().put("id", "tt1").put("description", "A family is haun…\n#1"), "letterboxd-recommended")
+        assertEquals("A family is haun…", cut.description)
+        assertTrue(cutShort(cut.description))
+    }
+
     @Test fun sparseListEntryUsesTheMatchedTitlesSavedOverview() {
         val entry = Meta(JSONObject("""{"id":"tt39201866","type":"series","name":"100 Days of Deception"}"""), "letterboxd-popular")
         val oldDirectory = Http.saved
