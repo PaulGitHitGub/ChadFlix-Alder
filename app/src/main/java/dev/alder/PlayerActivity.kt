@@ -427,6 +427,16 @@ class PlayerActivity : Screen() {
     private var exitPanel: FrameLayout? = null
     private val playBeforeExit: Boolean? get() = exitPanel?.tag as? Boolean
     private var exitKeyDown = KeyEvent.KEYCODE_UNKNOWN
+    private var exitTraceTicks = 0
+
+    private fun traceExit(event: String) {
+        if (!::player.isInitialized || destroyed) return
+        val frames = player.videoDecoderCounters?.renderedOutputBufferCount
+        android.util.Log.i("AlderExit", "$event saved=$playBeforeExit panelEnabled=${exitPanel?.isEnabled} " +
+            "readyToPlay=${player.playWhenReady} playing=${player.isPlaying} state=${player.playbackState} " +
+            "suppression=${player.playbackSuppressionReason} posMs=${player.currentPosition} bufferedMs=${player.bufferedPosition} frames=$frames " +
+            "paused=$paused stopped=$stopped")
+    }
     private var quiet = 0
     // The pill's other use: a source that keeps stalling (three times in a minute) is offered a lower quality once.
     private var offeringLower = false
@@ -495,6 +505,7 @@ class PlayerActivity : Screen() {
                 if (started) refreshHighlightReduction(videoIsHdr(format))
             }
             override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
+                traceExit("audioTrack encoding=${audioTrackConfig.encoding}")
                 passthroughOut = !Util.isEncodingLinearPcm(audioTrackConfig.encoding)
                 android.util.Log.i("Alder", "Audio output: encoding=${audioTrackConfig.encoding}, sample rate=${audioTrackConfig.sampleRate}, channel mask=${audioTrackConfig.channelConfig}")
             }
@@ -564,6 +575,7 @@ class PlayerActivity : Screen() {
 
         player.addListener(object : Player.Listener {
             override fun onPlayerError(e: PlaybackException) {
+                traceExit("error ${e.errorCodeName}")
                 val format = (e as? ExoPlaybackException)?.rendererFormat
                 val sinkFormat = when (val cause = e.cause) {
                     is AudioSink.ConfigurationException -> cause.format
@@ -608,6 +620,7 @@ class PlayerActivity : Screen() {
             }
 
             override fun onRenderedFirstFrame() {
+                traceExit("firstFrame")
                 lastSourceFailure?.let { FailureLog.record(FailureLog.Operation.PLAYBACK, it, recovered = true) }
                 lastSourceFailure = null
                 if (started) return
@@ -635,6 +648,7 @@ class PlayerActivity : Screen() {
             }
 
             override fun onPlaybackStateChanged(state: Int) {
+                traceExit("stateChanged $state")
                 // At the real end the next episode starts, unless the viewer chose to watch the credits,
                 // or this is the third episode in a row with no key pressed: then "Still watching?" waits.
                 if (state == Player.STATE_ENDED) {
@@ -670,6 +684,7 @@ class PlayerActivity : Screen() {
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                traceExit("playIntent $playWhenReady reason=$reason")
                 bufferNeed = START_BUFFER_MS // a play or pause clears ExoPlayer's rebuffer, with no new state to decide again
                 playPause.foreground = centred(if (playWhenReady) R.drawable.ic_pause else R.drawable.ic_play, 25, BASE)
                 buttonLabels[playPause]?.text = getString(if (playWhenReady) R.string.player_pause else R.string.action_play)
@@ -679,6 +694,14 @@ class PlayerActivity : Screen() {
                 if (playWhenReady) { if (shown) showControls(null) }
                 else if (started && !panelUp() && upNextPanel.visibility != View.VISIBLE &&
                     stallPanel.visibility != View.VISIBLE && stillPanel.visibility != View.VISIBLE) showControls(playPause)
+            }
+
+            override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+                traceExit("suppressionChanged $playbackSuppressionReason")
+            }
+
+            override fun onSurfaceSizeChanged(width: Int, height: Int) {
+                traceExit("surface ${width}x$height")
             }
 
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
@@ -1102,6 +1125,7 @@ class PlayerActivity : Screen() {
         lastPosition = position
         prepared = true
         player.prepare()
+        traceExit("load requestedPlay=$play")
         player.playWhenReady = play && !stopped && !paused && exitPanel?.isEnabled != true
         main.removeCallbacks(startTimeout)
         if (!stopped && !paused) main.postDelayed(startTimeout, startWait) // else onResume starts it
@@ -1337,6 +1361,10 @@ class PlayerActivity : Screen() {
 
     // Progress every 10 s, pushed to Stremio every minute (Stremio's own apps push every 3 minutes).
     private fun tick() {
+        if (exitTraceTicks > 0) {
+            traceExit("afterDismiss")
+            exitTraceTicks--
+        }
         record()
         if (++ticks % 6 == 0) push()
         main.postDelayed(tickTask, TICK)
@@ -1352,6 +1380,7 @@ class PlayerActivity : Screen() {
         paused = false
         stopped = false
         val shouldResume = checkpoint.consumeResumeOnReturn(isFinishing, isDestroyed, prepared)
+        traceExit("onResume shouldResume=$shouldResume")
         if (!::loadingType.isInitialized || isFinishing || isDestroyed || handedOff) return
         refreshHighlightReduction()
         checkpoint.onResume(isFinishing)
@@ -1630,6 +1659,8 @@ class PlayerActivity : Screen() {
     private fun showExitConfirm() {
         val panel = FrameLayout(this).apply { alpha = 0f; isClickable = true; tag = player.playWhenReady }
         exitPanel = panel // pause must not open the ordinary playback controls
+        exitTraceTicks = 0
+        traceExit("open beforePause hdr=${videoIsHdr()}")
         player.pause()
         pausedShade.visibility = View.GONE
         val surface = view.videoSurfaceView as? SurfaceView
@@ -1673,6 +1704,7 @@ class PlayerActivity : Screen() {
                 return
             }
             revealed = true
+            traceExit("reveal blurred=${bitmap != null}")
             if (bitmap != null) {
                 panel.setBackgroundColor(Color.BLACK) // preserve the bars around the original surface
                 frame.setImageBitmap(bitmap)
@@ -1681,9 +1713,11 @@ class PlayerActivity : Screen() {
             if (animationsOn()) panel.enter(150).alpha(1f).start() else panel.alpha = 1f
         }
         if (Build.VERSION.SDK_INT < 24 || surface == null || surface.width < 8 || surface.height < 8 || videoIsHdr()) return reveal(null)
+        traceExit("pixelCopy request")
         val fallback = Runnable { reveal(null) }
         main.postDelayed(fallback, 250)
         copyExitFrame(surface, surface.width / 8, surface.height / 8, main) { bitmap ->
+            traceExit("pixelCopy done bitmap=${bitmap != null}")
             main.removeCallbacks(fallback)
             reveal(bitmap)
         }
@@ -1694,6 +1728,7 @@ class PlayerActivity : Screen() {
         exitPanel = null
         panel.animate().cancel()
         screen.removeView(panel)
+        traceExit("panelRemoved")
         val frame = panel.getChildAt(0) as ImageView
         val bitmap = (frame.drawable as? BitmapDrawable)?.bitmap
         frame.setImageDrawable(null)
@@ -1707,7 +1742,10 @@ class PlayerActivity : Screen() {
             ExitAction.RESUME -> {
                 val panel = exitPanel ?: return
                 panel.isEnabled = false
+                exitTraceTicks = 2
+                traceExit("dismiss beforeRestore")
                 if (playBeforeExit == true) player.play() else if (started) pausedShade.visibility = View.VISIBLE
+                traceExit("dismiss afterRestore")
                 if (animationsOn() && panel.alpha > 0f) panel.exit(120).alpha(0f).withEndAction(::removeExitPanel).start()
                 else removeExitPanel()
             }
@@ -1715,6 +1753,10 @@ class PlayerActivity : Screen() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (exitPanel != null || exitTraceTicks > 0 || event.keyCode == KeyEvent.KEYCODE_BACK) {
+            traceExit("key ${KeyEvent.keyCodeToString(event.keyCode)} action=${event.action} repeat=${event.repeatCount} " +
+                "armed=$exitKeyDown canceled=${event.isCanceled}")
+        }
         val firstDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
         if (firstDown) exitKeyDown = KeyEvent.KEYCODE_UNKNOWN
         // Someone is awake: the count of episodes with no key pressed starts again (also for another source of this one).
@@ -1752,6 +1794,7 @@ class PlayerActivity : Screen() {
                 if (firstDown) exitKeyDown = event.keyCode
                 if (event.action == KeyEvent.ACTION_UP && exitKeyDown == event.keyCode) {
                     exitKeyDown = KeyEvent.KEYCODE_UNKNOWN
+                    traceExit("keyUp decision=$action finishing=$isFinishing")
                     if (!event.isCanceled && panel?.isEnabled != false && !isFinishing) actOnExit(action)
                 }
                 return true
@@ -3296,6 +3339,7 @@ class PlayerActivity : Screen() {
     override fun onPause() {
         paused = true
         if (::loadingType.isInitialized) {
+            traceExit("onPause")
             main.removeCallbacks(tickTask)
             main.removeCallbacks(progressTask)
             main.removeCallbacks(skipTask)
@@ -3320,6 +3364,7 @@ class PlayerActivity : Screen() {
         super.onStop()
         stopped = true
         if (!::loadingType.isInitialized) return
+        traceExit("onStop")
         main.removeCallbacks(tickTask)
         main.removeCallbacks(progressTask)
         main.removeCallbacks(skipTask)
