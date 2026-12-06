@@ -578,6 +578,7 @@ class MainActivity : Screen() {
     private var browseEndPad = 0 // ChadFlix: room under the last row, so it can rise to the top like the others
     private var browseRowBlock = 0 // ChadFlix: one row's height, title to the next row's title
     private var rowBottom = 0 // ChadFlix: px under a row's cards: the info line and the gaps around it
+    private var coverSlack = 0 // ChadFlix: the plot lines a Letterboxd list cover never fills (its names take one)
     private var rowHeadH = 0 // ChadFlix: px of a row above its info line: its title and cards
     private var plotH = 0 // ChadFlix: the story box's px with PLOT_LINES, measured once (the TV's font size changes it)
     private var catalogPlotH = 0 // ChadFlix: and with CATALOG_PLOT_LINES (Movies and Shows)
@@ -2505,6 +2506,7 @@ class MainActivity : Screen() {
         heroFacts.prefix.layoutParams.let { if (it.width != factsWidth) { it.width = factsWidth; heroFacts.prefix.layoutParams = it } }
         heroAbout.setLines(if (long) HomeStyle.CATALOG_PLOT_LINES else HomeStyle.PLOT_LINES)
         rowBottom = dp(HomeStyle.INFO_ABOVE) + factsH + dp(2) + (if (long) catalogPlotH else plotH) + dp(HomeStyle.INFO_GAP)
+        coverSlack = heroAbout.lineHeight * (HomeStyle.PLOT_LINES - 1)
         browseRowBlock = rowHeadH + rowBottom
         browseEndPad = browseRowH - browseRowBlock
         heroBottom = browseEndPad + dp(HomeStyle.INFO_GAP) // ChadFlix: the info block ends under the row
@@ -2556,7 +2558,7 @@ class MainActivity : Screen() {
                 val rowHeight = rowHeadH + dp(LIST_ROW_TOP_ROOM - ROW_TOP_ROOM + LIST_FACTS_GAP + LIST_ROW_GAP) + posterCaptionLineHeight
                 (scroller.layoutParams.height - rowHeight).coerceAtLeast(0)
             }
-            else -> browseEndPad
+            else -> browseEndPad + if (p == Page.LETTERBOXD) coverSlack else 0 // Popular still rises to the top
         }
         content.setPadding(0, 0, 0, endPad)
         browseInfo.visibility = if (p == Page.LIBRARY) View.GONE else View.VISIBLE
@@ -4266,6 +4268,7 @@ class MainActivity : Screen() {
         private val collections = first.firstOrNull()?.collectionCard == true
         private val compact = page == Page.LIBRARY
         private val hasCaption = compact && !collections
+        private val coverRow = first.firstOrNull()?.cover != null // Letterboxd lists: one line of names, so the rows below rise
         private val cardWidth = if (grid) listPosterWidth else dp(if (wide) WIDE_W else CARD_W)
         private val cardHeight = if (grid) listPosterWidth * 3 / 2 else dp(if (wide) WIDE_H else CARD_H)
         val homeRow = !wide && !grid && !compact // browse posters widen when focused
@@ -4290,7 +4293,7 @@ class MainActivity : Screen() {
             paddingStartPx = inset,
             paddingTopPx = dp(when { grid -> LIST_TOP_ROOM; hasCaption -> LIST_ROW_TOP_ROOM; else -> ROW_TOP_ROOM }),
             paddingEndPx = inset,
-            paddingBottomPx = when { hasCaption -> dp(LIST_FACTS_GAP); compact -> dp(24); grid -> dp(GRID_ROW_BOTTOM); else -> rowBottom },
+            paddingBottomPx = when { hasCaption -> dp(LIST_FACTS_GAP); compact -> dp(24); grid -> dp(GRID_ROW_BOTTOM); coverRow -> rowBottom - coverSlack; else -> rowBottom },
             wideMotion = wide,
             rightFadePx = if (polishedRail) dp(30) else 0,
             cullLeft = !homeRow, // the card before the focused one peeks in at the left edge
