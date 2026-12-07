@@ -39,6 +39,14 @@ object Images {
     // threads (the title page asks for its logo again each time its details refresh, which starved the art).
     private val joiners = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() } }
 
+    // ChadFlix: Android drops the GL context it uploads pictures with after a few idle seconds. Making a new one on a
+    // Shield stalls drawing for 30-70 ms, so the first move after a rest dropped frames. One pixel a second keeps it.
+    private val warmPixel by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
+    fun keepUploaderWarm() {
+        // The separate uploader, and its teardown, came in Android 10.
+        if (android.os.Build.VERSION.SDK_INT >= 29) joiners.execute { warmPixel.copy(GPU_BITMAP, false)?.recycle() }
+    }
+
     /**
      * The latest request first: after racing along a row, the cards the remote stopped on load before the ones it
      * passed (which mostly turn out stale and are skipped).
