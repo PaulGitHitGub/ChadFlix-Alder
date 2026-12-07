@@ -395,7 +395,7 @@ abstract class Screen : Activity() {
     protected fun pill(words: Int, icon: Int = 0): TextView = pill(getString(words), icon)
 
     /**
-     * Glass circle button for a title's secondary actions (↺, like, watchlist), laid out as Kodi ChadFlix's:
+     * Glass circle button for a title's secondary actions (↺, like, watchlist, trailer), laid out as Kodi ChadFlix's:
      * focus turns the circle white with a dark icon; [onFocus] lets the caller show the button's words beside the row.
      */
     protected fun iconButton(
@@ -1511,8 +1511,9 @@ abstract class Screen : Activity() {
         const val HERO_W = 520 // dp: a title's block on Home and its page, half the screen so the story reads in full lines
         const val BUTTON_H = 34
         const val ICON_BUTTON_H = 33 // the title page's icons
-        /** The title page's like and watchlist buttons, named by state: an icon button whose text is one of these draws it. */
-        val TITLE_ICONS = mapOf("like" to R.drawable.ic_like, "liked" to R.drawable.ic_liked, "save" to R.drawable.ic_save, "saved" to R.drawable.ic_saved)
+        /** The title page's like, watchlist and trailer buttons, named by state: an icon button whose text is one of these draws it. */
+        val TITLE_ICONS = mapOf("like" to R.drawable.ic_like, "liked" to R.drawable.ic_liked, "save" to R.drawable.ic_save, "saved" to R.drawable.ic_saved,
+            "trailer" to R.drawable.ic_movie)
         const val PILL_MIN_W = 64 // Material's shortest text button
         const val CHIP_H = 24 // the mocks' 46–48 px chips
         const val CARD_GROW = 1.06f

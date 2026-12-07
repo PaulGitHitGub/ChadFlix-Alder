@@ -607,11 +607,16 @@ class DetailsActivity : Screen() {
             // A certificate or scores arriving later change the line in place: fading the whole line again blinked it.
             stack.addView(buildMetadataRow(m, detailed = false), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             m.description?.takeIf { it.isNotBlank() }?.let {
-                plot = text(it, BODY, color = TEXT).onArt().apply {
+                val story = text(it, BODY, color = TEXT).onArt().apply {
                     maxLines = plotLines(); ellipsize = TextUtils.TruncateAt.END
+                    measure(View.MeasureSpec.makeMeasureSpec(dp(PLOT_W), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
                 }
-                stack.addView(plot, LinearLayout.LayoutParams(dp(PLOT_W), -2).apply { topMargin = dp(12) })
+                plot = story
+                // A group below the ratings: 16 dp from the logos' bottom to the first line's caps.
+                val capTop = story.baseline + android.graphics.Rect().also { r -> story.paint.getTextBounds("H", 0, 1, r) }.top
+                stack.addView(story, LinearLayout.LayoutParams(dp(PLOT_W), -2).apply { topMargin = dp(16) - capTop })
             }
+            addWatch(m, stack)
             val initialCast = richCast.ifEmpty {
                 val dirMembers = m.directors.map { CastMember(it, character = getString(R.string.cast_director), role = "director") }
                 dirMembers + m.castMembers
@@ -626,9 +631,8 @@ class DetailsActivity : Screen() {
                 // Until TMDb's cast (with photos) answers, the strip holds its space unseen: shown first as initials and
                 // then swapped, it appeared, vanished and came back (the owner's flicker).
                 if (!castSettled) castStrip.alpha = 0f
-                stack.addView(slot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+                stack.addView(slot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
             }
-            addWatch(m, stack)
         }
         val scroller = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
@@ -666,11 +670,11 @@ class DetailsActivity : Screen() {
         }
     }
 
-    private fun plotLines() = if (resources.configuration.fontScale > 1.15f) 4 else 5
+    private fun plotLines() = if (resources.configuration.fontScale > 1.15f) 6 else 7
     private var plotFit: android.view.ViewTreeObserver.OnPreDrawListener? = null
 
-    // ChadFlix: a show with four actions under Play runs past the screen; the plot gives up lines (to two), preferring
-    // 16 dp below the last action, so the page fits without scrolling. More Info has the whole story.
+    // ChadFlix: a long plot with the buttons, icons and cast under it runs past the screen; the plot gives up lines (to two),
+    // preferring 16 dp below the cast, so the page fits without scrolling. More Info has the whole story.
     // Measured before the first frame is drawn, so the full plot never shows for a frame and pushes the buttons down.
     // Run again, from the full plot, when the title box settles to a new height before the reveal.
     private fun fitPlot() {
@@ -702,7 +706,7 @@ class DetailsActivity : Screen() {
         }.also { hero.viewTreeObserver.addOnPreDrawListener(it) }
     }
 
-    /** Where you are, then the main action and three small glass controls. */
+    /** Where you are, then Play and the text buttons beside it, and the small glass icons under them. */
     private fun addWatch(m: Meta, stack: LinearLayout) {
         val target = playTarget(m)
         val episode = target?.second
@@ -739,69 +743,63 @@ class DetailsActivity : Screen() {
         endsLeftMs = HomeStyle.endsLeftMs(m.runtime, duration, resumeAt)
         showEnds()
         val playLabel = getString(if (resumeAt > 0) R.string.action_resume else R.string.action_play)
-        playButton = titleAction(if (episode == null) playLabel else "$playLabel ${episodeLabel(episode)}").apply {
+        playButton = titleAction(if (episode == null) playLabel else "$playLabel ${episodeLabel(episode)}", glassy = true).apply {
             setOnClickListener { openSources(target?.first ?: metaId, startOver = false) }
             onCardHold { openSources(target?.first ?: metaId, startOver = false, pick = true) }
         }
-        // ChadFlix: Trailer is words under Play, as Kodi ChadFlix's; the icons above keep to Start Over, like, watchlist, info.
-        val trailer = if (hasTrailer) titleAction(getString(R.string.action_trailer)).apply { setOnClickListener { playTrailer(m) } } else null
         val startOver = if (resumeAt > 0) iconButton("↺", getString(R.string.action_start_over), onFocus = ::showRowWords) {
             openSources(target?.first ?: metaId, startOver = true)
         } else null
-        trailerButton = trailer
+        // ChadFlix: Trailer is an icon after the watchlist; a title without one leaves it out.
+        trailerButton = if (hasTrailer) iconButton("trailer", getString(R.string.action_trailer), onFocus = ::showRowWords) { playTrailer(m) } else null
         startOverButton = startOver
         listButton = buildListButton()
         watchTitle = WatchTitle(metaId, type, m.name.ifEmpty { name }, m.poster ?: poster, m.background ?: initialArt).withMeta(m)
         watchlistButton = iconButton("", "", onFocus = ::showRowWords, action = ::toggleWatchlist).also(::showWatchlisted)
+        guideButton = if (episodic && videos.isNotEmpty()) titleAction(getString(R.string.details_more_episodes), glassy = true).apply {
+            setOnClickListener { showGuide() }
+        } else null
+        similarButton = titleAction(getString(R.string.details_more_like_this), glassy = true).apply {
+            visibility = if (similarTitles.isEmpty()) View.INVISIBLE else View.VISIBLE // its place is kept: nothing moves when it arrives
+            setOnClickListener { showSimilar() }
+        }
+        // ChadFlix: Play and the text buttons side by side (a caught-up show leads with More Episodes), the icons 12 dp under them.
+        if (unairedNext != null && episodic) guideButton?.let { playButton = it }
+        val actions = listOfNotNull(playButton, guideButton, similarButton).distinct()
+        val icons = listOfNotNull(startOver, listButton, watchlistButton, trailerButton)
+        icons.forEach { it.id = View.generateViewId() }
         rowWords = text("", SMALL, color = TEXT_2).onArt().apply { maxLines = 1 }
+        stack.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            actions.forEach { addView(it, wrap().apply { if (childCount > 0) marginStart = dp(8) }) }
+        }, wrap().apply { topMargin = dp(if (episodic && unairedNext != null) 12 else 16) })
         buttonRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
             clipToPadding = false
-            startOver?.let { addView(it, LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H)).apply { marginEnd = dp(8) }) }
-            addView(listButton, LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H)).apply { marginEnd = dp(8) })
-            addView(watchlistButton, LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H)))
+            icons.forEach { addView(it, LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H)).apply { if (childCount > 0) marginStart = dp(8) }) }
             addView(rowWords, wrap().apply { marginStart = dp(12) })
         }
-        stack.addView(buttonRow, wrap().apply { topMargin = dp(16) })
-        watchlistButton.id = View.generateViewId()
-        watchlistButton.nextFocusRightId = watchlistButton.id // the app is left-to-right in every language (no supportsRtl)
-        val firstIcon = buttonRow.getChildAt(0).apply { if (id == View.NO_ID) id = View.generateViewId() }
-        // ChadFlix: Play and the actions under it are one stack, all as wide as the widest label (a hidden More Like
-        // This counts too, so Play never widens when it appears); each label still sets that width in every language.
-        val actions = column(Gravity.START)
-        stack.addView(actions, wrap())
-        fun addAction(action: TextView, gap: Int) {
-            action.id = View.generateViewId()
-            action.nextFocusLeftId = action.id
-            action.nextFocusRightId = action.id
-            // The old 280 dp action centered closest to More Info for every combination of the optional icons.
-            if (action === playButton) action.nextFocusUpId = firstIcon.id
-            actions.addView(action, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(gap) })
-            actions.minimumWidth = maxOf(actions.minimumWidth, action.paint.measureText(action.text.toString()).toInt() +
-                action.paddingLeft + action.paddingRight + 1)
-        }
-        guideButton = if (episodic && videos.isNotEmpty()) titleAction(getString(R.string.details_more_episodes)).apply {
-            setOnClickListener { showGuide() }
-        } else null
-        similarButton = titleAction(getString(R.string.details_more_like_this)).apply {
-            visibility = if (similarTitles.isEmpty()) View.INVISIBLE else View.VISIBLE // its row is kept: nothing moves when it arrives
-            setOnClickListener { showSimilar() }
-        }
-        if (unairedNext == null || !episodic) addAction(playButton, 12)
-        else guideButton?.let { playButton = it }
-        guideButton?.let { addAction(it, if (it === playButton) 12 else 8) }
-        trailer?.let { addAction(it, 8) }
-        similarButton?.let { addAction(it, 8) }
+        stack.addView(buttonRow, wrap().apply { topMargin = dp(12) })
+        // Down from any button goes to the icons (not past them to the cast); the rows end at their ends: the app is
+        // left-to-right in every language (no supportsRtl).
+        actions.forEach { it.id = View.generateViewId(); it.nextFocusDownId = icons.first().id }
+        actions.first().nextFocusLeftId = actions.first().id
+        actions.last().nextFocusRightId = actions.last().id
+        icons.first().nextFocusLeftId = icons.first().id
+        icons.last().nextFocusRightId = icons.last().id
     }
 
-    private fun titleAction(label: String, height: Int = BUTTON_H, sidePadding: Int = 16) = text(label, SMALL * 1.1f, bold = true).apply {
+    /** A white pill when focused; [glassy] ones (the title's buttons) rest on the glass pill, the guide's seasons on nothing. */
+    private fun titleAction(label: String, height: Int = BUTTON_H, sidePadding: Int = 16, glassy: Boolean = false) = text(label, SMALL * 1.1f, bold = true).apply {
         isFocusable = true
         gravity = Gravity.CENTER_VERTICAL
         minHeight = dp(height)
         setPadding(dp(sidePadding), 0, dp(sidePadding), 0)
+        if (glassy) background = glass(height / 2)
         setOnFocusChangeListener { _, focused ->
-            background = if (focused) rounded(TEXT, height / 2) else null
+            background = if (focused) rounded(TEXT, height / 2) else if (glassy) glass(height / 2) else null
             setTextColor(if (focused) BASE else TEXT)
         }
     }
@@ -846,30 +844,38 @@ class DetailsActivity : Screen() {
                 })
             }
             val ratings = shownRatings("both", m.rating, mdbScores["letterboxd"], mdbScores["tomatoes"])
-            if (ratings.isEmpty() && !detailed) {
-                // ChadFlix: the ratings line's room is kept while scores may still arrive, so they never push the page down.
+            if (!detailed) {
+                // ChadFlix: the ratings line's room is kept (an unseen IMDb line) while scores may still arrive, so they
+                // never push the page down.
                 val metadata = this
-                return column(Gravity.START).apply {
-                    addView(metadata)
-                    addView(text(" ", SMALL, color = TEXT_2).apply { visibility = View.INVISIBLE }, wrap().apply { topMargin = dp(4) })
+                val line = LinearLayout(this@DetailsActivity).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addRatingLogos(this, ratings.ifEmpty { listOf("IMDb" to " ") }, scoreGap = 4)
+                    if (ratings.isEmpty()) visibility = View.INVISIBLE
                 }
+                return column(Gravity.START).apply { addView(metadata); addView(line, ratingsMargins(metadata, line)) }
             }
             if (ratings.isNotEmpty()) {
-                if (detailed) {
-                    if (facts.isNotBlank() || certificate != null) addView(text(DOT, SMALL, color = TEXT_2).onArt())
-                    addRatingLogos(this, ratings, scoreGap = 4)
-                } else {
-                    val metadata = this
-                    return column(Gravity.START).apply {
-                        addView(metadata)
-                        addView(LinearLayout(this@DetailsActivity).apply {
-                            gravity = Gravity.CENTER_VERTICAL
-                            addRatingLogos(this, ratings, scoreGap = 4)
-                        }, wrap().apply { topMargin = dp(4) })
-                    }
-                }
+                if (facts.isNotBlank() || certificate != null) addView(text(DOT, SMALL, color = TEXT_2).onArt())
+                addRatingLogos(this, ratings, scoreGap = 4)
             }
         }
+    }
+
+    /**
+     * ChadFlix: the meta line and the ratings are one group: the logos' top sits 8 dp under the facts' baseline, as the
+     * eye measures it, not the views' boxes. The bottom margin pulls the group's edge up to the logos' bottom (13 dp, taller
+     * than the scores' caps), so whatever comes next sets its gap from the ink.
+     */
+    private fun ratingsMargins(meta: LinearLayout, line: LinearLayout) = wrap().apply {
+        val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        meta.measure(any, any)
+        line.measure(any, any)
+        val facts = (meta.childCount - 1 downTo 0).map(meta::getChildAt).firstOrNull { it is TextView } as TextView?
+        val baseline = facts?.let { (meta.measuredHeight - it.measuredHeight) / 2 + it.baseline } ?: meta.measuredHeight
+        val logoTop = (line.measuredHeight - dp(13)) / 2
+        topMargin = dp(8) - (meta.measuredHeight - baseline) - logoTop
+        bottomMargin = -(line.measuredHeight - logoTop - dp(13))
     }
 
     private fun episodeLabel(video: Video) = getString(R.string.guide_episode_label, video.season, video.episode)
@@ -1776,6 +1782,9 @@ class DetailsActivity : Screen() {
             }, FrameLayout.LayoutParams(-1, -1))
             tile(more, null) { showInfo(focusCast = true) }.contentDescription = getString(R.string.cast_more, remainingCount)
         }
+        // Up from a face goes to the icon above it (the row's last icon past its end), not over the icons to the buttons.
+        val icons = if (::buttonRow.isInitialized) (0 until buttonRow.childCount).map(buttonRow::getChildAt).filter { it.isFocusable } else emptyList()
+        if (icons.isNotEmpty()) castChips.forEachIndexed { i, chip -> chip.nextFocusUpId = icons[minOf(i, icons.size - 1)].id }
 
         val room = dp(4)
         return HorizontalScrollView(this).apply {
