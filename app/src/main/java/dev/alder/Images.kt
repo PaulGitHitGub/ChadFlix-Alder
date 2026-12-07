@@ -40,7 +40,8 @@ object Images {
     private val joiners = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() } }
 
     // ChadFlix: Android drops the GL context it uploads pictures with after a few idle seconds. Making a new one on a
-    // Shield stalls drawing for 30-70 ms, so the first move after a rest dropped frames. One pixel a second keeps it.
+    // Shield stalls drawing for 30-70 ms, so the first move after a rest dropped frames. Screen uploads one pixel every
+    // 1.5 s while any screen but the player is in front, which keeps it.
     private val warmPixel by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
     fun keepUploaderWarm() {
         // The separate uploader, and its teardown, came in Android 10.
