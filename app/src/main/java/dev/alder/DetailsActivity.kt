@@ -662,7 +662,7 @@ class DetailsActivity : Screen() {
                 castCount = castChips.size,
             )
             val target = heroFocusView(resolved)
-            // Android puts a new window's focus on its first focusable view (the first cast portrait) unless one is
+            // Android puts a new window's focus on its first focusable view unless one is
             // marked; the rebuilds that used to move it back to Resume are skipped now.
             if (android.os.Build.VERSION.SDK_INT >= 26) target?.isFocusedByDefault = true
             heroTarget = target
@@ -670,7 +670,8 @@ class DetailsActivity : Screen() {
         }
     }
 
-    private fun plotLines() = if (resources.configuration.fontScale > 1.15f) 6 else 7
+    // Android TV's Large text is 1.15 and Largest 1.3 (the app's own Text and poster size scales dp and sp together).
+    private fun plotLines() = if (resources.configuration.fontScale >= 1.15f) 6 else 7
     private var plotFit: android.view.ViewTreeObserver.OnPreDrawListener? = null
 
     // ChadFlix: a long plot with the buttons, icons and cast under it runs past the screen; the plot gives up lines (to two),
@@ -697,7 +698,7 @@ class DetailsActivity : Screen() {
                     val fitted = maxOf(2, lines - (over + dp(16) + story.lineHeight - 1) / story.lineHeight)
                     if (fitted < lines) { story.maxLines = fitted; over -= (lines - fitted) * story.lineHeight; trimmed = true }
                 }
-                // Still past the edge (Large text): the column scrolls, its view ending 16 dp up so the last action stops
+                // Still past the edge (Large text): the column scrolls, its view ending 16 dp up so the cast stops
                 // there. Only the view below what is already off screen shrinks: nothing on screen moves.
                 val margin = if (over > 0) dp(16) else 0
                 if (frame.bottomMargin != margin) { frame.bottomMargin = margin; scroller.layoutParams = frame }
@@ -743,7 +744,11 @@ class DetailsActivity : Screen() {
         endsLeftMs = HomeStyle.endsLeftMs(m.runtime, duration, resumeAt)
         showEnds()
         val playLabel = getString(if (resumeAt > 0) R.string.action_resume else R.string.action_play)
-        playButton = titleAction(if (episode == null) playLabel else "$playLabel ${episodeLabel(episode)}", glassy = true).apply {
+        // The buttons rest on the glass pill; a row too wide for the column (long labels at Large text) runs on past its
+        // shade, over brighter art, so it rests on the reading glass instead.
+        var pastShade = false
+        val rest = { if (pastShade) videoGlass(BUTTON_H / 2) else glass(BUTTON_H / 2) }
+        playButton = titleAction(if (episode == null) playLabel else "$playLabel ${episodeLabel(episode)}", rest = rest).apply {
             setOnClickListener { openSources(target?.first ?: metaId, startOver = false) }
             onCardHold { openSources(target?.first ?: metaId, startOver = false, pick = true) }
         }
@@ -756,10 +761,10 @@ class DetailsActivity : Screen() {
         listButton = buildListButton()
         watchTitle = WatchTitle(metaId, type, m.name.ifEmpty { name }, m.poster ?: poster, m.background ?: initialArt).withMeta(m)
         watchlistButton = iconButton("", "", onFocus = ::showRowWords, action = ::toggleWatchlist).also(::showWatchlisted)
-        guideButton = if (episodic && videos.isNotEmpty()) titleAction(getString(R.string.details_more_episodes), glassy = true).apply {
+        guideButton = if (episodic && videos.isNotEmpty()) titleAction(getString(R.string.details_more_episodes), rest = rest).apply {
             setOnClickListener { showGuide() }
         } else null
-        similarButton = titleAction(getString(R.string.details_more_like_this), glassy = true).apply {
+        similarButton = titleAction(getString(R.string.details_more_like_this), rest = rest).apply {
             visibility = if (similarTitles.isEmpty()) View.INVISIBLE else View.VISIBLE // its place is kept: nothing moves when it arrives
             setOnClickListener { showSimilar() }
         }
@@ -769,11 +774,19 @@ class DetailsActivity : Screen() {
         val icons = listOfNotNull(startOver, listButton, watchlistButton, trailerButton)
         icons.forEach { it.id = View.generateViewId() }
         rowWords = text("", SMALL, color = TEXT_2).onArt().apply { maxLines = 1 }
-        stack.addView(LinearLayout(this).apply {
+        // One line each, never squeezed: the row takes the width its labels need, past the column if it must.
+        val actionRow = object : LinearLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+                super.onMeasure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), heightMeasureSpec)
+        }.apply {
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
             actions.forEach { addView(it, wrap().apply { if (childCount > 0) marginStart = dp(8) }) }
-        }, wrap().apply { topMargin = dp(if (episodic && unairedNext != null) 12 else 16) })
+            val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            measure(any, any)
+            if (measuredWidth > dp(HERO_W)) { pastShade = true; actions.forEach { it.background = rest() } }
+        }
+        stack.addView(actionRow, wrap().apply { topMargin = dp(if (episodic && unairedNext != null) 12 else 16) })
         buttonRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
@@ -787,19 +800,21 @@ class DetailsActivity : Screen() {
         actions.forEach { it.id = View.generateViewId(); it.nextFocusDownId = icons.first().id }
         actions.first().nextFocusLeftId = actions.first().id
         actions.last().nextFocusRightId = actions.last().id
+        // While More Like This is still hidden, the button before it ends the row (see loadSimilar).
+        actions.lastOrNull { it.visibility == View.VISIBLE }?.let { it.nextFocusRightId = it.id }
         icons.first().nextFocusLeftId = icons.first().id
         icons.last().nextFocusRightId = icons.last().id
     }
 
-    /** A white pill when focused; [glassy] ones (the title's buttons) rest on the glass pill, the guide's seasons on nothing. */
-    private fun titleAction(label: String, height: Int = BUTTON_H, sidePadding: Int = 16, glassy: Boolean = false) = text(label, SMALL * 1.1f, bold = true).apply {
+    /** A white pill when focused; at [rest] the title's buttons sit on glass (one line each), the guide's seasons on nothing. */
+    private fun titleAction(label: String, height: Int = BUTTON_H, sidePadding: Int = 16, rest: (() -> android.graphics.drawable.Drawable)? = null) = text(label, SMALL * 1.1f, bold = true).apply {
         isFocusable = true
         gravity = Gravity.CENTER_VERTICAL
         minHeight = dp(height)
         setPadding(dp(sidePadding), 0, dp(sidePadding), 0)
-        if (glassy) background = glass(height / 2)
+        if (rest != null) { maxLines = 1; background = rest() }
         setOnFocusChangeListener { _, focused ->
-            background = if (focused) rounded(TEXT, height / 2) else if (glassy) glass(height / 2) else null
+            background = if (focused) rounded(TEXT, height / 2) else rest?.invoke()
             setTextColor(if (focused) BASE else TEXT)
         }
     }
@@ -873,9 +888,10 @@ class DetailsActivity : Screen() {
         line.measure(any, any)
         val facts = (meta.childCount - 1 downTo 0).map(meta::getChildAt).firstOrNull { it is TextView } as TextView?
         val baseline = facts?.let { (meta.measuredHeight - it.measuredHeight) / 2 + it.baseline } ?: meta.measuredHeight
-        val logoTop = (line.measuredHeight - dp(13)) / 2
+        val logo = line.getChildAt(0).layoutParams.height // addRatingLogos' logo height
+        val logoTop = (line.measuredHeight - logo) / 2
         topMargin = dp(8) - (meta.measuredHeight - baseline) - logoTop
-        bottomMargin = -(line.measuredHeight - logoTop - dp(13))
+        bottomMargin = -(line.measuredHeight - logoTop - logo)
     }
 
     private fun episodeLabel(video: Video) = getString(R.string.guide_episode_label, video.season, video.episode)
@@ -1542,9 +1558,18 @@ class DetailsActivity : Screen() {
             result.getOrNull()?.let { titles ->
                 titles.asSequence().filter { it.id != metaId && it.type == type }
                     .distinctBy { it.id }.take(12).toList().takeIf { it.isNotEmpty() }
-                    ?.let { similarTitles = it; similarButton?.apply { alpha = 0f; visibility = View.VISIBLE; enter(FOCUS_MS).alpha(1f).start() } }
+                    ?.let { similarTitles = it; similarButton?.apply { revealSimilar(this) } }
             }
         }
+    }
+
+    /** More Like This fades into the place kept for it and takes over the end of the row from the button before it. */
+    private fun revealSimilar(button: TextView) {
+        val row = button.parent as? ViewGroup
+        row?.getChildAt(row.indexOfChild(button) - 1)?.nextFocusRightId = View.NO_ID
+        button.alpha = 0f
+        button.visibility = View.VISIBLE
+        button.enter(FOCUS_MS).alpha(1f).start()
     }
 
     /** Shared poster-row overlay for "More like this" and cast filmography. */
