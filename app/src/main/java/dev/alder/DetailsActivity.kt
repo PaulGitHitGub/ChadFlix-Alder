@@ -609,12 +609,14 @@ class DetailsActivity : Screen() {
             m.description?.takeIf { it.isNotBlank() }?.let {
                 val story = text(it, BODY, color = TEXT).onArt().apply {
                     maxLines = plotLines(); ellipsize = TextUtils.TruncateAt.END
-                    measure(View.MeasureSpec.makeMeasureSpec(dp(PLOT_W), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
                 }
                 plot = story
                 // A group below the ratings: 16 dp from the logos' bottom to the first line's caps.
-                val capTop = story.baseline + android.graphics.Rect().also { r -> story.paint.getTextBounds("H", 0, 1, r) }.top
-                stack.addView(story, LinearLayout.LayoutParams(dp(PLOT_W), -2).apply { topMargin = dp(16) - capTop })
+                if (inkKey != inkCacheKey() || inkPlotCap == 0) {
+                    story.measure(View.MeasureSpec.makeMeasureSpec(dp(PLOT_W), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                    inkPlotCap = story.baseline + android.graphics.Rect().also { r -> story.paint.getTextBounds("H", 0, 1, r) }.top
+                }
+                stack.addView(story, LinearLayout.LayoutParams(dp(PLOT_W), -2).apply { topMargin = dp(16) - inkPlotCap })
             }
             addWatch(m, stack)
             val initialCast = richCast.ifEmpty {
@@ -782,9 +784,9 @@ class DetailsActivity : Screen() {
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
             actions.forEach { addView(it, wrap().apply { if (childCount > 0) marginStart = dp(8) }) }
-            val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            measure(any, any)
-            if (measuredWidth > dp(HERO_W)) { pastShade = true; actions.forEach { it.background = rest() } }
+            // The labels' advance widths, not a measure pass: cheap enough for every build of the column.
+            val natural = actions.sumOf { it.paint.measureText(it.text.toString()).toDouble() + it.paddingLeft + it.paddingRight } + dp(8) * (actions.size - 1)
+            if (natural > dp(HERO_W)) { pastShade = true; actions.forEach { it.background = rest() } }
         }
         stack.addView(actionRow, wrap().apply { topMargin = dp(if (episodic && unairedNext != null) 12 else 16) })
         buttonRow = LinearLayout(this).apply {
@@ -883,16 +885,24 @@ class DetailsActivity : Screen() {
      * than the scores' caps), so whatever comes next sets its gap from the ink.
      */
     private fun ratingsMargins(meta: LinearLayout, line: LinearLayout) = wrap().apply {
-        val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        meta.measure(any, any)
-        line.measure(any, any)
+        val key = inkCacheKey()
+        if (inkKey != key) { inkKey = key; inkMeta = null; inkPlotCap = 0 }
         val facts = (meta.childCount - 1 downTo 0).map(meta::getChildAt).firstOrNull { it is TextView } as TextView?
-        val baseline = facts?.let { (meta.measuredHeight - it.measuredHeight) / 2 + it.baseline } ?: meta.measuredHeight
-        val logo = line.getChildAt(0).layoutParams.height // addRatingLogos' logo height
-        val logoTop = (line.measuredHeight - logo) / 2
-        topMargin = dp(8) - (meta.measuredHeight - baseline) - logoTop
-        bottomMargin = -(line.measuredHeight - logoTop - logo)
+        val ink = inkMeta.takeIf { facts != null } ?: run {
+            val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            meta.measure(any, any)
+            line.measure(any, any)
+            val baseline = facts?.let { (meta.measuredHeight - it.measuredHeight) / 2 + it.baseline } ?: meta.measuredHeight
+            val logo = line.getChildAt(0).layoutParams.height // addRatingLogos' logo height
+            val logoTop = (line.measuredHeight - logo) / 2
+            intArrayOf(meta.measuredHeight - baseline, logoTop, line.measuredHeight - logoTop - logo).also { if (facts != null) inkMeta = it }
+        }
+        topMargin = dp(8) - ink[0] - ink[1]
+        bottomMargin = -ink[2]
     }
+
+    /** What the ink offsets depend on: density (the app's Text and Poster Size), the TV's text size and the language. */
+    private fun inkCacheKey() = "${resources.displayMetrics.density} ${resources.configuration.fontScale} ${java.util.Locale.getDefault()}"
 
     private fun episodeLabel(video: Video) = getString(R.string.guide_episode_label, video.season, video.episode)
 
@@ -920,12 +930,12 @@ class DetailsActivity : Screen() {
     }
 
     private fun showRowWords(@Suppress("UNUSED_PARAMETER") focused: Boolean) {
-        // A blur comes before the next button's focus: read the focus once both have happened. English capitalises every
-        // word, as Kodi's "Add To Watchlist" does (titleCase would make it "Add to"); other languages keep their own case.
+        // A blur comes before the next button's focus: read the focus once both have happened. English is Title Case with
+        // small words lower ("Add to Watchlist"), each part after a "·" starting a capital; other languages keep their own case.
         rowWords?.post {
             val words = currentFocus?.takeIf { it.parent === buttonRow }?.contentDescription?.toString().orEmpty()
             rowWords?.text = if (java.util.Locale.getDefault().language != "en") words
-                else words.split(" ").joinToString(" ") { w -> w.replaceFirstChar(Char::uppercaseChar) }
+                else words.split(" · ").joinToString(" · ", transform = HomeStyle::titleCase)
         }
     }
 
@@ -2143,5 +2153,10 @@ class DetailsActivity : Screen() {
         const val CAST_FACE = 40
         const val CAST_TILE = 56
         const val CAST_GAP = 8
+        /** The ink offsets the meta, ratings and plot margins need: fixed for a text size, so measured once per process
+         *  (a page builds its column several times as answers arrive; measuring each one stalled opening). */
+        var inkKey = ""
+        var inkMeta: IntArray? = null // meta row below its facts' baseline, logo top in the ratings line, line below the logo
+        var inkPlotCap = 0 // the plot's first cap top inside its view
     }
 }
