@@ -3164,7 +3164,7 @@ class PlayerActivity : Screen() {
         view.setOnFocusChangeListener { _, has ->
             appearanceStyle(row, has)
             if (look == Look.POSITION) dockPosition(has)
-            if (has) showSample() else view.post { if (appearanceRows.none { it.view.isFocused }) hideSample() }
+            if (has) showSample() else view.post { if (appearanceRows.none { it.view.isFocused }) hideSample(fade = true) }
         }
         view.setOnClickListener { stepLook(row, 1) } // a touch or a mouse click; OK on the remote is handled in appearanceKey
         view.setOnKeyListener { _, code, ev -> appearanceKey(row, code, ev) }
@@ -3232,17 +3232,31 @@ class PlayerActivity : Screen() {
         }
         line.visibility = View.VISIBLE
         view.subtitleView?.visibility = View.INVISIBLE
-        line.animate().cancel()
-        line.translationY = 0f
+        line.animate().cancel() // a pending fade's end action is dropped with it, so a quick Up and Down ends in the right state
         if (previewing) {
+            line.translationY = 0f
             sampleMiddle = placeSample(line)
             line.alpha = 0f
+            // Half the fade in, when the seek bar and buttons are mostly gone, so the two lines never cross the button row.
+            line.animate().alpha(1f).setDuration(FOCUS_MS).setStartDelay(FOCUS_MS / 2)
+            return
+        }
+        if ((menuPanel?.translationY ?: 0f) == 0f) { // between Size, Color and Background: it is already in place
+            oneLineSample(line)
             line.animate().alpha(1f).setDuration(FOCUS_MS).setStartDelay(0)
             return
         }
-        // Already 1 between Size, Color and Background. After leaving Position it waits for the menu's glide back (ENTER_MS), so the rows
-        // never pass through it; the delay scales with the animator setting, so it is instant with animations off.
-        line.animate().alpha(1f).setDuration(FOCUS_MS).setStartDelay(if (menuPanel?.translationY ?: 0f != 0f) ENTER_MS else 0)
+        // Up from Position: the preview fades out where it is, then the one-line sample fades in above the menu as its glide back (ENTER_MS)
+        // ends, so the rows never pass through it. Delays scale with the animator setting: instant with animations off.
+        line.animate().alpha(0f).setDuration(FOCUS_MS).setStartDelay(0).withEndAction {
+            oneLineSample(line)
+            line.animate().alpha(1f).setDuration(FOCUS_MS).setStartDelay(ENTER_MS - FOCUS_MS)
+        }
+    }
+
+    /** The Size, Color and Background sample: one line, centred above the menu. */
+    private fun oneLineSample(line: SubtitleView) {
+        line.translationY = 0f
         line.setPadding(0, 0, 0, 0)
         line.setFractionalTextSize(sampleFraction())
         line.setCues(listOf(Cue.Builder().setText(getString(R.string.appearance_sample)).build()))
@@ -3306,7 +3320,6 @@ class PlayerActivity : Screen() {
         if (on) placeDock(animate = true) else {
             panel.enter().translationX(0f).translationY(0f)
             edgeLine?.animate()?.alpha(0f)?.setDuration(FOCUS_MS)
-            sample?.alpha = 0f // showSample fades the one-line sample in as the menu comes back, so the rows don't sweep over it
         }
     }
 
@@ -3370,7 +3383,12 @@ class PlayerActivity : Screen() {
     }
 
     /** Focus left Appearance or the menu closed: the sample goes and the real subtitles come back. */
-    private fun hideSample() {
+    private fun hideSample(fade: Boolean = false) {
+        val line = sample
+        if (fade && line != null) { // focus left Appearance (Left, Back, Down): it fades out where it is, then goes
+            line.animate().alpha(0f).setDuration(FOCUS_MS).setStartDelay(0).withEndAction { if (sample === line) hideSample() }
+            return
+        }
         sample?.let { menuLayer.removeView(it) }
         sample = null
         view.subtitleView?.visibility = View.VISIBLE
