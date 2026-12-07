@@ -37,7 +37,14 @@ object Images {
     private val aheadPool = newestFirst(2)
     // ChadFlix: a request for a picture already being fetched only waits for it: it must not hold one of the two urgent
     // threads (the title page asks for its logo again each time its details refresh, which starved the art).
-    private val joiners = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() } }
+    private val joiners = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread { Process.setThreadPriority(DECODE_PRIORITY); r.run() } }
+
+    /**
+     * ChadFlix: one step above THREAD_PRIORITY_BACKGROUND. From BACKGROUND on, Android also gives a thread 40 ms of
+     * timer slack, and a decode thread uploads its picture to the GPU while holding the graphics driver's lock: a
+     * short timed wait in there then slept up to 40 ms, and the RenderThread waited behind it (a 40 ms frame).
+     */
+    private const val DECODE_PRIORITY = Process.THREAD_PRIORITY_BACKGROUND - 1
 
     /**
      * The latest request first: after racing along a row, the cards the remote stopped on load before the ones it
@@ -46,7 +53,7 @@ object Images {
     fun newestFirst(threads: Int) = ThreadPoolExecutor(threads, threads, 0, TimeUnit.SECONDS,
         object : LinkedBlockingDeque<Runnable>() { override fun offer(e: Runnable) = offerFirst(e) },
         // Decoding is background work: the four slow cores go to the main thread and RenderThread first.
-        { r -> Thread { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() } })
+        { r -> Thread { Process.setThreadPriority(DECODE_PRIORITY); r.run() } })
     private val main = Handler(Looper.getMainLooper())
 
     // Logos straight from MetaHub (Stremio's image server) by IMDb id, so a card's logo doesn't wait for its details.
