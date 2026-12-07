@@ -582,7 +582,7 @@ class PlayerActivity : Screen() {
         applyPictureFit()
         // A new video size moves the bars: Subtitle Position follows (posted, as it may re-parent the subtitles).
         view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)?.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-            if (top != oldTop || bottom != oldBottom) view.post { placeCaptions() }
+            if (top != oldTop || bottom != oldBottom) view.post { placeCaptions(); refreshPreview() }
         }
         pausedShade = View(this).apply { setBackgroundColor(0x4D000000); visibility = View.GONE }
         upNextPanel = FrameLayout(this).apply { visibility = View.GONE }
@@ -2430,6 +2430,7 @@ class PlayerActivity : Screen() {
         if (!shown) {
             shown = true
             placeCaptions() // keep captions above the seek bar and buttons
+            fadeControls(1f, animate = false) // left faded if they hid while Position was docked
             controls.visibility = View.VISIBLE
             controls.enter(FOCUS_MS).alpha(1f).start()
             updateProgress()
@@ -2440,7 +2441,7 @@ class PlayerActivity : Screen() {
 
     private fun hideControls(force: Boolean = false) {
         if (!force && (!player.playWhenReady || panelUp())) return // ChadFlix: an open menu or pop-up keeps the controls up
-        closeMenu(focusButton = false, restartHide = false)
+        closeMenu(focusButton = false, restartHide = false, controlsGoing = true)
         hideInfo(restartHide = false)
         setChapterSnapMode(false)
         chapterPill.visibility = View.INVISIBLE
@@ -2863,6 +2864,8 @@ class PlayerActivity : Screen() {
         panel.addView(columnView(subsColumn), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(MENU_COL_GAP - MENU_RAIL_ROOM) })
         panel.addView(appearanceColumn(), LinearLayout.LayoutParams(dp(appearanceWidthDp()), -2).apply { marginStart = dp(MENU_COL_GAP - MENU_RAIL_ROOM) })
         menuPanel = panel
+        // refreshMenu can resize and re-centre the panel while Position is docked: the dock follows.
+        panel.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB -> if (previewing && (l != oldL || t != oldT || r != oldR || b != oldB)) refreshPreview() }
         sample = null
         edgeLine = null
         audioColumn.expanded = false; subsColumn.expanded = false
@@ -3001,11 +3004,12 @@ class PlayerActivity : Screen() {
     }
 
     /** [focusButton]: Back puts focus on the button, and the menu stays shut until focus lands there again. */
-    private fun closeMenu(focusButton: Boolean = false, restartHide: Boolean = true) {
+    /** [controlsGoing]: the controls are hiding with it, so a docked Position doesn't bring their views back first ([dockPosition]). */
+    private fun closeMenu(focusButton: Boolean = false, restartHide: Boolean = true, controlsGoing: Boolean = false) {
         if (!menuOpen) return
         menuOpen = false
         main.removeCallbacks(dwellMenu)
-        dockPosition(false)
+        dockPosition(false, controlsGoing)
         hideSample()
         placeCaptions()
         if (focusButton) focusAudioButton()
@@ -3047,7 +3051,14 @@ class PlayerActivity : Screen() {
     private fun applySubtitleSize() {
         val fraction = subtitleSizeFraction()
         view.subtitleView?.setFractionalTextSize(fraction * barPicScale) // in the bar the size still follows the picture, not the whole player
-        sample?.setFractionalTextSize(fraction)
+        sample?.takeIf { !previewing }?.setFractionalTextSize(sampleFraction())
+    }
+
+    /** The sample's size as a fraction of the player less [margin]: the live captions' picture-relative size, so every row shows the true size. */
+    private fun sampleFraction(margin: Int = 0): Float {
+        val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
+        val h = view.height - margin
+        return if (frame == null || frame.height <= 0 || h <= 0) subtitleSizeFraction() else subtitleSizeFraction() * frame.height / h
     }
 
     private fun lookNames(look: Look) = when (look) {
@@ -3231,7 +3242,7 @@ class PlayerActivity : Screen() {
         }
         line.alpha = 1f
         line.setPadding(0, 0, 0, 0)
-        line.setFractionalTextSize(subtitleSizeFraction())
+        line.setFractionalTextSize(sampleFraction())
         line.setCues(listOf(Cue.Builder().setText(getString(R.string.appearance_sample)).build()))
         placeMenuCaptions()
     }
@@ -3248,7 +3259,7 @@ class PlayerActivity : Screen() {
         val margin = if (place.inBar) dp(CAPTION_BAR_MARGIN) else 0
         val cues = listOf(Cue.Builder().setText(twoLines(getString(R.string.appearance_sample))).build())
         line.setPadding(0, 0, 0, margin)
-        line.setFractionalTextSize(subtitleSizeFraction() * frame.height / (h - margin))
+        line.setFractionalTextSize(sampleFraction(margin))
         if (place.inBar) {
             line.setCues(barCues(cues))
             return barLine * (h - margin)
@@ -3270,11 +3281,12 @@ class PlayerActivity : Screen() {
     }
 
     /**
-     * Position gains or loses focus: the dim, the controls (scrim, seek bar, buttons) and the menu but this row fade, and the row glides to a
-     * dock at the top centre, in the picture; a hairline marks the picture's bottom edge when it has a bar. Every view animates from where it
-     * is, so a quick Up and Down never leaves the menu half faded.
+     * Position gains or loses focus: the dim, the paused shade, the controls (scrim, seek bar, buttons) and the menu but this row fade, and
+     * the row glides to a dock at the top centre, in the picture ([placeDock]). Every view animates from where it is, so a quick Up and Down
+     * never leaves the menu half faded. [controlsGoing]: the controls are hiding (Up Next, Still Watching), so their views stay faded instead
+     * of rising while their parent fades out; [showControls] restores them.
      */
-    private fun dockPosition(on: Boolean) {
+    private fun dockPosition(on: Boolean, controlsGoing: Boolean = false) {
         if (previewing == on) return
         previewing = on
         val panel = menuPanel ?: return
@@ -3283,29 +3295,57 @@ class PlayerActivity : Screen() {
         val column = list.parent as? ViewGroup ?: return
         val to = if (on) 0f else 1f
         menuDim?.animate()?.alpha(to)?.setDuration(FOCUS_MS)
-        for (i in 0 until controls.childCount) controls.getChildAt(i).takeIf { it !== menuLayer && it !== infoLayer }?.animate()?.alpha(to)?.setDuration(FOCUS_MS)
+        pausedShade.animate().alpha(to).setDuration(FOCUS_MS) // the preview shows the real picture, paused or not
+        if (!controlsGoing) fadeControls(to)
         for (i in 0 until panel.childCount) panel.getChildAt(i).takeIf { it !== column }?.animate()?.alpha(to)?.setDuration(FOCUS_MS)
         for (i in 0 until column.childCount) column.getChildAt(i).takeIf { it !== list }?.animate()?.alpha(to)?.setDuration(FOCUS_MS)
         for (i in 0 until list.childCount) list.getChildAt(i).takeIf { it !== row }?.animate()?.alpha(to)?.setDuration(FOCUS_MS)
-        val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
-        if (!on || frame == null) {
+        if (on) placeDock(animate = true) else {
             panel.enter().translationX(0f).translationY(0f)
             edgeLine?.animate()?.alpha(0f)?.setDuration(FOCUS_MS)
-            return
         }
+    }
+
+    /** The controls' own views (scrims, seek bar, buttons) to [alpha]; the menu and pop-up layers keep theirs. [animate] false sets it at once. */
+    private fun fadeControls(alpha: Float, animate: Boolean = true) {
+        for (i in 0 until controls.childCount) controls.getChildAt(i).takeIf { it !== menuLayer && it !== infoLayer }?.let {
+            if (animate) it.animate().alpha(alpha).setDuration(FOCUS_MS) else { it.animate().cancel(); it.alpha = alpha }
+        }
+    }
+
+    /**
+     * The docked row's place, the top centre in the picture, from the panel's and the picture's layout now; and the hairline at the picture's
+     * bottom edge, when it has a bar ([CAPTION_MIN_BAR] or more). [animate] false: set at once, for a re-layout while docked.
+     */
+    private fun placeDock(animate: Boolean) {
+        val panel = menuPanel ?: return
+        val row = appearanceRows.firstOrNull { it.look == Look.POSITION }?.view ?: return
+        val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return
         var x = 0
         var y = 0
         var v: View = row
-        while (v !== panel) { x += v.left; y += v.top; v = v.parent as View }
+        while (v !== panel) { x += v.left; y += v.top; v = v.parent as? View ?: return }
         val top = maxOf(dp(POSITION_DOCK_TOP), frame.top + dp(MENU_ROW_PAD))
-        panel.enter().translationX((menuLayer.width - row.width) / 2f - panel.left - x).translationY((top - panel.top - y).toFloat())
-        if (view.height - frame.bottom <= 0) return
+        val tx = (menuLayer.width - row.width) / 2f - panel.left - x
+        val ty = (top - panel.top - y).toFloat()
+        if (animate) panel.enter().translationX(tx).translationY(ty)
+        else { panel.animate().cancel(); panel.translationX = tx; panel.translationY = ty }
+        val bar = view.height - frame.bottom >= dp(CAPTION_MIN_BAR)
+        if (!bar && edgeLine == null) return
         val edge = edgeLine ?: View(this).apply { setBackgroundColor(0x59FFFFFF); alpha = 0f }.also {
             edgeLine = it
             menuLayer.addView(it, 1, FrameLayout.LayoutParams(-1, dp(1), Gravity.TOP)) // above the dim, under the menu
         }
-        edge.translationY = frame.bottom - dp(1) / 2f
-        edge.animate().alpha(1f).setDuration(FOCUS_MS)
+        edge.translationY = (frame.bottom - dp(1) / 2).toFloat() // whole pixels: crisp at 1 dp = 1 px too
+        edge.animate().alpha(if (bar) 1f else 0f).setDuration(FOCUS_MS)
+    }
+
+    /** The picture or the panel changed while Position is docked: the dock, the hairline, the sample and the row's step follow. */
+    private fun refreshPreview() {
+        if (!previewing) return
+        placeDock(animate = false)
+        sample?.let { sampleMiddle = placeSample(it) }
+        appearanceRows.firstOrNull { it.look == Look.POSITION }?.let { paintAppearance(it) }
     }
 
     private fun placeMenuCaptions() {
