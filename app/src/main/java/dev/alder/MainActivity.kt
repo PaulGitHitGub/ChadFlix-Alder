@@ -1191,6 +1191,13 @@ class MainActivity : Screen() {
         }
     }
 
+    private val warmUploader = object : Runnable {
+        override fun run() {
+            Images.keepUploaderWarm()
+            main.postDelayed(this, 1000L)
+        }
+    }
+
     private fun startFps() {
         if (android.os.Build.VERSION.SDK_INT < 24 || fpsListener != null || !Settings.showFps(this)) return
         val view = fpsView ?: text("", 10f, color = HomeStyle.WHITE).also { v ->
@@ -1242,6 +1249,7 @@ class MainActivity : Screen() {
             slideAnim != null || rows.any { it.active && (it.rail.gliding || it.cards.any { card -> card.resizing }) }
         }
         startFps()
+        main.post(warmUploader)
         // ChadFlix: Settings › Ratings may have changed: the focused card's badge follows (no score hides it).
         Settings.ratings(this).takeIf { it != ratingPick }?.let { pick ->
             ratingPick = pick
@@ -1331,6 +1339,7 @@ class MainActivity : Screen() {
         main.removeCallbacks(openSearch) // ChadFlix: resting on Search, then gone (Back, a dialog): it doesn't open behind
         cancelStreamResolution()
         stopFps()
+        main.removeCallbacks(warmUploader)
         super.onPause()
         (currentFocus as? MediaCardView)?.apply { factsClock = null; stampEnds() }
         if (page == Page.LETTERBOXD) rememberLetterboxdVisit()
