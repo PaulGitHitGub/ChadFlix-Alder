@@ -3249,6 +3249,7 @@ class PlayerActivity : Screen() {
         // Up from Position: the preview fades out where it is, then the one-line sample fades in above the menu as its glide back (ENTER_MS)
         // ends, so the rows never pass through it. Delays scale with the animator setting: instant with animations off.
         line.animate().alpha(0f).setDuration(FOCUS_MS).setStartDelay(0).withEndAction {
+            if (sample !== line) return@withEndAction // the menu closed meanwhile
             oneLineSample(line)
             line.animate().alpha(1f).setDuration(FOCUS_MS).setStartDelay(ENTER_MS - FOCUS_MS)
         }
@@ -3389,7 +3390,7 @@ class PlayerActivity : Screen() {
             line.animate().alpha(0f).setDuration(FOCUS_MS).setStartDelay(0).withEndAction { if (sample === line) hideSample() }
             return
         }
-        sample?.let { menuLayer.removeView(it) }
+        sample?.let { it.animate().cancel(); menuLayer.removeView(it) } // cancelling drops a pending fade's end action with it
         sample = null
         view.subtitleView?.visibility = View.VISIBLE
     }
