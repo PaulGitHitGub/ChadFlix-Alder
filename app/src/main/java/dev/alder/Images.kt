@@ -43,7 +43,8 @@ object Images {
     // Shield stalls drawing for 30-70 ms, so the first move after a rest dropped frames. One pixel a second keeps it.
     private val warmPixel by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
     fun keepUploaderWarm() {
-        if (GPU_BITMAP != Bitmap.Config.ARGB_8888) joiners.execute { warmPixel.copy(GPU_BITMAP, false)?.recycle() }
+        // The separate uploader, and its teardown, came in Android 10.
+        if (android.os.Build.VERSION.SDK_INT >= 29) joiners.execute { warmPixel.copy(GPU_BITMAP, false)?.recycle() }
     }
 
     /**
