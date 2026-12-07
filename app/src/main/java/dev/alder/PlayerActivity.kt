@@ -3237,10 +3237,12 @@ class PlayerActivity : Screen() {
         if (previewing) {
             sampleMiddle = placeSample(line)
             line.alpha = 0f
-            line.animate().alpha(1f).setDuration(FOCUS_MS)
+            line.animate().alpha(1f).setDuration(FOCUS_MS).setStartDelay(0)
             return
         }
-        line.animate().alpha(1f).setDuration(FOCUS_MS) // already 1 between Size, Color and Background; from 0 after leaving Position
+        // Already 1 between Size, Color and Background. After leaving Position it waits for the menu's glide back (ENTER_MS), so the rows
+        // never pass through it; the delay scales with the animator setting, so it is instant with animations off.
+        line.animate().alpha(1f).setDuration(FOCUS_MS).setStartDelay(if (menuPanel?.translationY ?: 0f != 0f) ENTER_MS else 0)
         line.setPadding(0, 0, 0, 0)
         line.setFractionalTextSize(sampleFraction())
         line.setCues(listOf(Cue.Builder().setText(getString(R.string.appearance_sample)).build()))
@@ -3277,7 +3279,7 @@ class PlayerActivity : Screen() {
         val from = sampleMiddle + line.translationY
         sampleMiddle = placeSample(line)
         line.translationY = from - sampleMiddle
-        line.enter().translationY(0f)
+        line.enter().translationY(0f).setStartDelay(0)
     }
 
     /**
