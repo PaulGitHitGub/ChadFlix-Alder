@@ -48,7 +48,7 @@ object Http {
         if (code >= 400 && (strict || !text.trimStart().startsWith("{"))) throw HttpError(code)
         // A closed or moved add-on often sends its host's web page (a redirect followed to docs or a parking page).
         if (strict && text.trimStart().startsWith("<")) throw WebPageAnswer()
-        return text.also { if (keep && code < 400) keep(url, json, body) }
+        return text.also { if (keep && code < 400) keep(url, json, it) }
     }
 
     /** The last answer kept for this request, or null. Never touches the network. */
@@ -60,12 +60,10 @@ object Http {
         }?.let { runCatching { String(it.readBytes(), Charsets.UTF_8) }.getOrNull() }
 
     /** Keeps [body] as the answer to this request, for [savedAnswer] next time. */
-    fun keep(url: String, json: String?, body: String) = keep(url, json, body.toByteArray())
-
-    private fun keep(url: String, json: String?, body: ByteArray) {
+    fun keep(url: String, json: String?, body: String) {
         val f = file(url, json) ?: return
         // Each write has its own temporary file: two threads keeping the same answer must not mix their bytes.
-        runCatching { File.createTempFile(f.name, ".tmp", f.parentFile).apply { writeBytes(body); if (!renameTo(f)) delete() } }
+        runCatching { File.createTempFile(f.name, ".tmp", f.parentFile).apply { writeText(body); if (!renameTo(f)) delete() } }
     }
 
     /**
@@ -129,7 +127,7 @@ class HttpError(val code: Int) : IOException("HTTP $code")
 
 /**
  * Reads to the end, or fails past [max] bytes: a broken or hostile server can't fill the TV's memory.
- * [length]: the size the server announced, or -1. ChadFlix: an announced answer (every picture) is read into one buffer
+ * [length]: the size the server announced, or -1. ChadFlix: an announced answer (most pictures) is read into one buffer
  * of that size, which is handed back as it is: no growing by doubling and no final copy for the collector to clear.
  * Past 8 MB the announcement isn't trusted with memory up front, and the buffer grows with what really arrives.
  */
