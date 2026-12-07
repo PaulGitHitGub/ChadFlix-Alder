@@ -3240,7 +3240,7 @@ class PlayerActivity : Screen() {
             line.animate().alpha(1f).setDuration(FOCUS_MS)
             return
         }
-        line.alpha = 1f
+        line.animate().alpha(1f).setDuration(FOCUS_MS) // already 1 between Size, Color and Background; from 0 after leaving Position
         line.setPadding(0, 0, 0, 0)
         line.setFractionalTextSize(sampleFraction())
         line.setCues(listOf(Cue.Builder().setText(getString(R.string.appearance_sample)).build()))
@@ -3294,15 +3294,17 @@ class PlayerActivity : Screen() {
         val list = row.parent as? ViewGroup ?: return
         val column = list.parent as? ViewGroup ?: return
         val to = if (on) 0f else 1f
-        menuDim?.animate()?.alpha(to)?.setDuration(FOCUS_MS)
         pausedShade.animate().alpha(to).setDuration(FOCUS_MS) // the preview shows the real picture, paused or not
         if (!controlsGoing) fadeControls(to)
+        if (!menuOpen) return // the menu is closing: the docked row fades out with it, nothing in it comes back first
+        menuDim?.animate()?.alpha(to)?.setDuration(FOCUS_MS)
         for (i in 0 until panel.childCount) panel.getChildAt(i).takeIf { it !== column }?.animate()?.alpha(to)?.setDuration(FOCUS_MS)
         for (i in 0 until column.childCount) column.getChildAt(i).takeIf { it !== list }?.animate()?.alpha(to)?.setDuration(FOCUS_MS)
         for (i in 0 until list.childCount) list.getChildAt(i).takeIf { it !== row }?.animate()?.alpha(to)?.setDuration(FOCUS_MS)
         if (on) placeDock(animate = true) else {
             panel.enter().translationX(0f).translationY(0f)
             edgeLine?.animate()?.alpha(0f)?.setDuration(FOCUS_MS)
+            sample?.alpha = 0f // showSample fades the one-line sample in as the menu comes back, so the rows don't sweep over it
         }
     }
 
