@@ -167,6 +167,68 @@ internal fun menuHeightDp(rows: Int): Int = MENU_HEAD_H + rows * MENU_ROW_PITCH
 internal val SUBTITLE_SIZES = listOf(80, 100, 130, 160) // percent of Media3's default size: Small, Medium, Large, Extra Large
 internal val SUBTITLE_COLORS = listOf("white", "gray", "yellow", "cyan", "cream", "warm_white")
 internal val SUBTITLE_BACKGROUNDS = listOf(true, false) // On, Off
+internal val SUBTITLE_POSITIONS = listOf("bar", "low", "standard", "high", "highest") // bottom up: Black Bar, Low, Standard, High, Highest
+
+internal const val CONTROLS_CAPTION_PADDING = 0.28f // with the controls up, subtitles sit this much of the picture above its bottom
+internal const val CAPTION_BAR_MARGIN = 8 // dp Black Bar keeps clear above and below the subtitles
+internal const val CAPTION_MIN_BAR = 40 // dp: a thinner bar is no bar, and Black Bar acts as Standard
+
+/** How far above the picture's bottom a step sets subtitles, as a fraction of the picture's height. Black Bar's fallback is Standard. */
+internal fun positionFraction(position: String): Float = when (position) {
+    "low" -> 0.04f
+    "high" -> 0.16f
+    "highest" -> CONTROLS_CAPTION_PADDING
+    else -> 0.08f // Standard, Media3's own
+}
+
+/**
+ * How far the Appearance sample line rises above its place over the menu for [position], on a [screenPx] high screen. The menu covers the
+ * real places, so the sample shows the steps at half their height: Low, the default, is where it always sat, and Black Bar a little lower.
+ */
+internal fun sampleLiftPx(position: String, screenPx: Int): Int =
+    (((if (position == "bar") 0f else positionFraction(position)) - positionFraction("low")) * screenPx / 2).toInt()
+
+/** Lines the bar holds: [roomPx] inside its margins, a block of n lines being [firstLinePx] + (n − 1) × [lineStepPx] high. */
+internal fun barLineCount(roomPx: Int, firstLinePx: Int, lineStepPx: Int): Int =
+    if (lineStepPx <= 0 || roomPx < firstLinePx) 0 else 1 + (roomPx - firstLinePx) / lineStepPx
+
+/**
+ * The lines a cue shows on screen: each segment between line breaks takes ceil(its width / [availablePx]) lines. The caller passes a width
+ * 10% narrower than the painter's, the margin for word wrap breaking short of it. [measure] gives a segment's width from its start and end.
+ * Allocates nothing (inline, so [measure] is no object).
+ */
+internal inline fun shownLines(text: CharSequence, availablePx: Float, measure: (Int, Int) -> Float): Int {
+    if (availablePx <= 0f) return Int.MAX_VALUE
+    var lines = 0
+    var start = 0
+    for (i in 0..text.length) {
+        if (i < text.length && text[i] != '\n') continue
+        lines += Math.ceil((measure(start, i) / availablePx).toDouble()).toInt().coerceAtLeast(1)
+        start = i + 1
+    }
+    return lines
+}
+
+/**
+ * Where the subtitles go. A block is wholly in the bar or wholly in the picture, never across the edge between them (owner).
+ * [inBar]: they draw on the whole player, less a [CAPTION_BAR_MARGIN] at its bottom, and each cue's middle sits at [fraction] of that
+ * height, the middle of the bar. Otherwise they draw in the picture, [fraction] of its height above its bottom; that is never below 0,
+ * so the block never hangs into the bar. Black Bar uses the bar only when [twoLinesPx], two lines at the current size, fit it less both
+ * margins; if not, every cue of that video sits in the picture, a margin above the edge, so cues don't flip between the two.
+ * [picBottom] is the picture's bottom edge in the player, [playerH] the player's height, [picH] the picture's height; all sizes in px.
+ */
+internal data class CaptionPlace(val inBar: Boolean, val fraction: Float)
+
+internal fun captionPlace(position: String, controlsUp: Boolean, playerH: Int, picBottom: Int, picH: Int, twoLinesPx: Int,
+                          marginPx: Int, minBarPx: Int): CaptionPlace {
+    val bar = playerH - picBottom
+    return when {
+        controlsUp -> CaptionPlace(false, CONTROLS_CAPTION_PADDING)
+        position != "bar" || bar < minBarPx || picH <= 0 -> CaptionPlace(false, positionFraction(position))
+        twoLinesPx <= bar - 2 * marginPx -> CaptionPlace(true, (picBottom + bar / 2f) / (playerH - marginPx))
+        else -> CaptionPlace(false, marginPx.toFloat() / picH)
+    }
+}
 
 /** The place of [current] in [choices]; a value that is no choice (an old setting) counts as the first. */
 internal fun <T> choiceIndex(choices: List<T>, current: T): Int = choices.indexOf(current).coerceAtLeast(0)
@@ -198,7 +260,7 @@ internal fun appearanceKeyAction(code: Int, rtl: Boolean, index: Int, lastIndex:
 
 // Inside a row (the white pill when focused), in dp from the column's edge: [MENU_ROW_PAD] at both ends in every column. A column's title, a
 // check's glyph and an Appearance label start there; a track's name starts at 32, past the check and 8 dp. Appearance has no check: its
-// label starts at the pad and its "dot value ›" ends at the pad on the other side, so the values and arrows of the three rows line up.
+// label starts at the pad and its "dot value ›" ends at the pad on the other side, so the values and arrows of the four rows line up.
 internal const val MENU_ROW_PAD = 12
 internal const val MENU_CHECK_START = MENU_ROW_PAD - 2 // the check's box: its glyph has 2 dp of air at each side, so the glyph starts at the pad
 internal const val MENU_CHECK_SIZE = 16
@@ -215,7 +277,7 @@ internal const val APPEARANCE_MAX = 300 // the three columns must fit one screen
 
 /**
  * The width of the Appearance column in dp: [APPEARANCE_W], or wider when this language needs it, at most [APPEARANCE_MAX]. [widestRowDp]: the
- * widest of the three rows' label, [APPEARANCE_LABEL_GAP], (the Color row's dot and its gap) and the row's widest value. At the cap the label ellipsizes first.
+ * widest of the four rows' label, [APPEARANCE_LABEL_GAP], (the Color row's dot and its gap) and the row's widest value. At the cap the label ellipsizes first.
  */
 internal fun appearanceColumnDp(widestRowDp: Int): Int =
     (MENU_ROW_PAD + widestRowDp + APPEARANCE_CHEVRON_GAP + APPEARANCE_CHEVRON_GLYPH + MENU_ROW_PAD).coerceIn(APPEARANCE_W, APPEARANCE_MAX)

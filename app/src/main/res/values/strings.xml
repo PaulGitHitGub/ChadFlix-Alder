@@ -340,6 +340,14 @@
     <string name="subtitle_color_hint">The color of subtitle text.</string>
     <string name="subtitle_background">Subtitle Background</string>
     <string name="subtitle_background_hint">A dark box behind subtitles keeps them readable in bright scenes.</string>
+    <string name="subtitle_position">Subtitle Position</string>
+    <string name="subtitle_position_hint">Where subtitles sit. Black Bar puts them in the bar under a wide film.</string>
+    <string name="position">Position</string>
+    <string name="position_bar">Black Bar</string>
+    <string name="position_low">Low</string>
+    <string name="position_standard">Standard</string>
+    <string name="position_high">High</string>
+    <string name="position_highest">Highest</string>
     <string name="settings_profile_name">Profile %1$s</string>
     <string name="addons_installed">%1$d Installed</string>
     <string name="addons_unavailable">Unavailable</string>

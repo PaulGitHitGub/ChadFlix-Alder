@@ -181,6 +181,9 @@ object Settings {
     fun setSubtitleSize(c: Context, size: Int) = prefs(c).edit().putInt("subSize", size).apply()
     fun setSubtitleColor(c: Context, color: String) = prefs(c).edit().putString("subColor", color).apply()
     fun setSubtitleBackground(c: Context, on: Boolean) = prefs(c).edit().putBoolean("subBackground", on).apply()
+    /** One of [SUBTITLE_POSITIONS]; Low unless picked (the owner's choice). */
+    fun subtitlePosition(c: Context): String = prefs(c).getString("subPosition", "low").orEmpty().ifEmpty { "low" }
+    fun setSubtitlePosition(c: Context, position: String) = prefs(c).edit().putString("subPosition", position).apply()
 
     fun recentSubtitles(c: Context): List<String> = runCatching {
         val raw = prefs(c).getString(profileKey(c, "recentSubLangs"), null) ?: return emptyList()
@@ -348,6 +351,10 @@ class SettingsActivity : Screen() {
                 "cyan" to getString(R.string.color_cyan), "cream" to getString(R.string.color_cream),
                 "warm_white" to getString(R.string.color_warm_white))),
         Choice("subBackground", getString(R.string.subtitle_background), getString(R.string.subtitle_background_hint), onOff()),
+        Choice("subPosition", getString(R.string.subtitle_position), getString(R.string.subtitle_position_hint),
+            listOf("low" to getString(R.string.position_low), "standard" to getString(R.string.position_standard),
+                "high" to getString(R.string.position_high), "highest" to getString(R.string.position_highest),
+                "bar" to getString(R.string.position_bar))),
     ) }
 
     private lateinit var groups: LinearLayout

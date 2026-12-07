@@ -311,6 +311,14 @@
     <string name="subtitle_color_hint">El color del texto de los subtítulos.</string>
     <string name="subtitle_background">Fondo de subtítulos</string>
     <string name="subtitle_background_hint">Un fondo oscuro detrás de los subtítulos los mantiene legibles en escenas claras.</string>
+    <string name="subtitle_position">Posición de subtítulos</string>
+    <string name="subtitle_position_hint">Dónde se muestran los subtítulos. Barra negra los pone en la franja bajo una película panorámica.</string>
+    <string name="position">Posición</string>
+    <string name="position_bar">Barra negra</string>
+    <string name="position_low">Baja</string>
+    <string name="position_standard">Estándar</string>
+    <string name="position_high">Alta</string>
+    <string name="position_highest">Más alta</string>
     <string name="settings_profile_name">Perfil %1$s</string>
     <string name="addons_installed">%1$d instalados</string>
     <string name="addons_unavailable">No disponible</string>

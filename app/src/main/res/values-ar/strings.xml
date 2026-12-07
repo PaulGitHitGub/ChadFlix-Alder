@@ -331,6 +331,14 @@
     <string name="subtitle_color_hint">لون نص الترجمة.</string>
     <string name="subtitle_background">خلفية الترجمة</string>
     <string name="subtitle_background_hint">تحافظ الخلفية الداكنة على وضوح الترجمة في المشاهد الساطعة.</string>
+    <string name="subtitle_position">موضع الترجمة</string>
+    <string name="subtitle_position_hint">مكان ظهور الترجمة. الشريط الأسود يضعها في الشريط أسفل الفيلم العريض.</string>
+    <string name="position">الموضع</string>
+    <string name="position_bar">الشريط الأسود</string>
+    <string name="position_low">منخفض</string>
+    <string name="position_standard">قياسي</string>
+    <string name="position_high">مرتفع</string>
+    <string name="position_highest">الأعلى</string>
     <string name="settings_profile_name">الملف الشخصي %1$s</string>
     <string name="addons_installed">عدد الإضافات المثبّتة: %1$d</string>
     <string name="addons_unavailable">غير متاح</string>
