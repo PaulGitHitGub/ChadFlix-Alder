@@ -201,7 +201,7 @@ abstract class Screen : Activity() {
     override fun onResume() {
         super.onResume()
         resumedNow = true
-        if (this !is PlayerActivity) warmTicks.post(warmUploader)
+        if (this !is PlayerActivity && android.os.Build.VERSION.SDK_INT >= 29) warmTicks.post(warmUploader)
         if (Settings.uiScale(this) != builtScale) return recreate() // the size changed while this screen was behind
         val release = pendingInstall ?: return
         pendingInstall = null
