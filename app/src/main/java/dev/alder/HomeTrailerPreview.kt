@@ -205,9 +205,8 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         }
         return ExoPlayer.Builder(context, renderers).setTrackSelector(selector).setLoadControl(load)
             .setAudioAttributes(movieAudio, false) // Media3 automatic focus for USAGE_MEDIA always requests permanent gain.
-            // Detaching the texture must not wait for the playback thread: on a Shield it can sit in MediaCodec creation
-            // for seconds, and the wait (2 s by default) froze Home on the first key after a rest. The decoder keeps its
-            // own reference to the surface, and the playback thread still applies the detach in order after stop().
+            // Detaching the texture must not wait for the playback thread: on a Shield it can sit in MediaCodec creation for
+            // seconds, and the 2 s default wait froze Home. The detach still applies in order after stop().
             .setDetachSurfaceTimeoutMs(C.TIME_UNSET)
             .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF).build().apply { volume = 0f }
     }
@@ -366,9 +365,9 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     fun release() {
         stop()
         main.removeCallbacks(detach)
-        detachOutput()
-        player?.release()
+        player?.release() // before the texture goes: release waits for the decoder to stop drawing into it
         player = null
+        detachOutput()
         output = null
         scope.cancel()
     }
