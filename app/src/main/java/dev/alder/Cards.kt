@@ -902,6 +902,7 @@ internal class HorizontalCardRail(
     var onHoldEnd: ((selected: Int) -> Unit)? = null
 
     private var anim: ValueAnimator? = null
+    private var heldGlide = false // [anim] was started by a hold: its repeats aim it on instead of starting another
     val gliding get() = anim?.isRunning == true
 
     val strip = LinearLayout(screen).apply {
@@ -990,12 +991,25 @@ internal class HorizontalCardRail(
     // the row goes there now and again after its next layout, so the width change can't make it jump or clip.
     fun scrollToCard(index: Int, widenBy: Int = 0, pinAt: Int = index, snap: Boolean = false): Int {
         selected = index
-        anim?.cancel()
         val startScroll = scroller.scrollX
         val stripW = if (widenBy <= 0) strip.width else
             strip.paddingLeft + strip.paddingRight + cards.sumOf { it.widthPx } + cardGapPx * (cards.size - 1) + widenBy
         val targetScroll = railTargetScroll(pinAt, stepPx, stripW, scroller.width)
         if (cullLeft) showVisibleCards()
+        val glideTime = rowGlideDuration(held, wideMotion, ViewConfiguration.getKeyRepeatDelay().toLong())
+        // ChadFlix: a hold's glide in flight is aimed at the new card, from where and when it last drew, and lands just
+        // after the next repeat is due. A new glide per repeat drew its start value first: the row stood still one
+        // frame in three.
+        val glide = anim
+        if (heldGlide && held && !snap && glide != null && glide.isRunning) {
+            val sinceDrawn = (glide.currentPlayTime - (glide.animatedFraction * glide.duration).toLong()).coerceAtLeast(0L)
+            glide.setIntValues(startScroll, targetScroll)
+            glide.duration = sinceDrawn + glideTime + HELD_GLIDE_SLACK_MS
+            glide.currentPlayTime = sinceDrawn
+            return targetScroll
+        }
+        anim?.cancel()
+        heldGlide = held
         if (snap) {
             scroller.scrollTo(targetScroll, 0)
             strip.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
@@ -1010,7 +1024,6 @@ internal class HorizontalCardRail(
             })
             return targetScroll
         }
-        val glideTime = rowGlideDuration(held, wideMotion, ViewConfiguration.getKeyRepeatDelay().toLong())
         anim = ValueAnimator.ofInt(startScroll, targetScroll).setDuration(glideTime).apply {
             interpolator = if (held) LinearInterpolator() else DecelerateInterpolator()
             addUpdateListener { scroller.scrollTo(it.animatedValue as Int, 0) }

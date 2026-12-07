@@ -142,6 +142,9 @@ internal fun shouldSkipRepeat(held: Boolean, wide: Boolean, repeatCount: Int): B
 internal fun rowGlideDuration(held: Boolean, wide: Boolean, repeatDelay: Long): Long =
     if (held) repeatDelay * (if (wide) 2 else 1) else 200L
 
+/** ChadFlix: a hold's glide lands this long after the next repeat is due, so a repeat a frame late still finds it running. */
+internal const val HELD_GLIDE_SLACK_MS = 16L
+
 internal fun artDelay(held: Boolean, cached: Boolean, ready: Boolean): Long =
     if (ready) 0L else if (held) 280L else if (cached) 0L else 120L
 
