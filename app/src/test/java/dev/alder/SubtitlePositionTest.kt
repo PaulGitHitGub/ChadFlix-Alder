@@ -60,12 +60,21 @@ class SubtitlePositionTest {
         }
     }
 
-    @Test fun theSampleRisesWithTheStepsAndLowStaysPut() {
-        assertEquals(0, sampleLiftPx("low", 1080))
-        assertTrue(sampleLiftPx("bar", 1080) < 0)
-        val lifts = SUBTITLE_POSITIONS.map { sampleLiftPx(it, 1080) }
-        assertEquals(lifts.sorted(), lifts)
-        assertFalse(lifts.zipWithNext().any { (a, b) -> a == b })
+    /** The player's Position row: a Black Bar the video can't use shows where its subtitles really go, and stepping skips it. */
+    @Test fun withoutABarToUseTheRowShowsTheRealPlaceAndSkipsBlackBar() {
+        assertEquals("bar", positionShown("bar", place("bar", 942)))
+        assertEquals("standard", positionShown("bar", place("bar", 1080))) // 16:9: no bar
+        assertEquals("standard", positionShown("bar", place("bar", 1059))) // a bar under 40 dp
+        assertEquals("low", positionShown("bar", place("bar", 942, twoLines = 130))) // too big: 8 dp above the edge, nearest Low
+        assertEquals("high", positionShown("high", place("high", 1080)))
+        assertEquals(listOf("standard", "high", "highest", "low"), listOf("low", "standard", "high", "highest").map { nextPosition(it, false) })
+        assertEquals(listOf("low", "standard", "high", "highest", "bar"), SUBTITLE_POSITIONS.map { nextPosition(it, true) })
+    }
+
+    @Test fun theSampleBreaksInTwoLines() {
+        assertEquals("Your subtitles\nwill look like this.", twoLines("Your subtitles will look like this."))
+        assertEquals("So sehen deine\nUntertitel aus.", twoLines("So sehen deine Untertitel aus."))
+        assertEquals("字幕", twoLines("字幕"))
     }
 
     // Cues whose line the parser chose follow the setting; cues the file places keep their place.

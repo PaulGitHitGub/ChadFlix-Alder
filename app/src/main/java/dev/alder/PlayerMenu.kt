@@ -181,12 +181,27 @@ internal fun positionFraction(position: String): Float = when (position) {
     else -> 0.08f // Standard, Media3's own
 }
 
+internal const val POSITION_DOCK_TOP = 84 // dp: while Position has focus its row sits here, inside a 2.39:1 picture and clear of the 48 dp safe margin
+
 /**
- * How far the Appearance sample line rises above its place over the menu for [position], on a [screenPx] high screen. The menu covers the
- * real places, so the sample shows the steps at half their height: Low, the default, is where it always sat, and Black Bar a little lower.
+ * The step the Position row shows: the saved one, except a Black Bar this video can't use ([place], from [captionPlace] with the controls
+ * hidden, is not in the bar), which shows the step nearest to where its subtitles really go. Only picking a step saves one (owner).
  */
-internal fun sampleLiftPx(position: String, screenPx: Int): Int =
-    (((if (position == "bar") 0f else positionFraction(position)) - positionFraction("low")) * screenPx / 2).toInt()
+internal fun positionShown(saved: String, place: CaptionPlace): String =
+    if (saved != "bar" || place.inBar) saved
+    else SUBTITLE_POSITIONS.drop(1).minBy { kotlin.math.abs(positionFraction(it) - place.fraction) }
+
+/** The step after [shown], wrapping. Without a bar to use it skips Black Bar: Low, Standard, High, Highest, Low (owner). */
+internal fun nextPosition(shown: String, barUsable: Boolean): String {
+    val steps = if (barUsable) SUBTITLE_POSITIONS else SUBTITLE_POSITIONS.drop(1)
+    return steps[steppedIndex(choiceIndex(steps, shown), 1, steps.size)]
+}
+
+/** The sample in two lines, as Black Bar judges a fit: broken at the last space before its middle (or the first after it); no space, one line. */
+internal fun twoLines(text: String): String {
+    val at = text.lastIndexOf(' ', text.length / 2).takeIf { it > 0 } ?: text.indexOf(' ').takeIf { it > 0 } ?: return text
+    return text.substring(0, at) + "\n" + text.substring(at + 1)
+}
 
 /** Lines the bar holds: [roomPx] inside its margins, a block of n lines being [firstLinePx] + (n − 1) × [lineStepPx] high. */
 internal fun barLineCount(roomPx: Int, firstLinePx: Int, lineStepPx: Int): Int =
