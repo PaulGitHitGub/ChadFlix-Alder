@@ -226,6 +226,7 @@ class DetailsActivity : Screen() {
     private var watchTitle: WatchTitle? = null
     /** Kodi ChadFlix's layout: the focused icon button's words, beside the row. */
     private var rowWords: TextView? = null
+    private var upFrom = HeroControlFocus.PLAY // the word button the icons' Up goes back to, across rebuilds
     private var plot: TextView? = null
     // ChadFlix: the column fades in once (option A); later arrivals ease in where they belong instead of rebuilding it.
     private var revealed = false
@@ -755,11 +756,10 @@ class DetailsActivity : Screen() {
             val face = rounded(GLASS_HIGHLIGHT, BUTTON_H / 2).apply { setStroke(dp(1), TEXT and 0x8CFFFFFF.toInt()) }
             if (pastShade) android.graphics.drawable.LayerDrawable(arrayOf(rounded(VIDEO_GLASS_BASE, BUTTON_H / 2), face)) else face
         }
-        val play = titleAction(if (episode == null) playLabel else "$playLabel ${episodeLabel(episode)}", rest = lit).apply {
+        playButton = titleAction(if (episode == null) playLabel else "$playLabel ${episodeLabel(episode)}", rest = lit).apply {
             setOnClickListener { openSources(target?.first ?: metaId, startOver = false) }
             onCardHold { openSources(target?.first ?: metaId, startOver = false, pick = true) }
         }
-        playButton = play
         val startOver = if (resumeAt > 0) iconButton("↺", getString(R.string.action_start_over), onFocus = ::showRowWords) {
             openSources(target?.first ?: metaId, startOver = true)
         } else null
@@ -769,7 +769,8 @@ class DetailsActivity : Screen() {
         listButton = buildListButton()
         watchTitle = WatchTitle(metaId, type, m.name.ifEmpty { name }, m.poster ?: poster, m.background ?: initialArt).withMeta(m)
         watchlistButton = iconButton("", "", onFocus = ::showRowWords, action = ::toggleWatchlist).also(::showWatchlisted)
-        guideButton = if (episodic && videos.isNotEmpty()) titleAction(getString(R.string.details_more_episodes), rest = rest).apply {
+        // A caught-up show leads with More Episodes in Play's place, on Play's brighter glass.
+        guideButton = if (episodic && videos.isNotEmpty()) titleAction(getString(R.string.details_more_episodes), rest = if (unairedNext != null) lit else rest).apply {
             setOnClickListener { showGuide() }
         } else null
         similarButton = iconButton("layers", getString(R.string.details_more_like_this), onFocus = ::showRowWords) { showSimilar() }.apply {
@@ -780,7 +781,11 @@ class DetailsActivity : Screen() {
         val actions = listOfNotNull(playButton, guideButton, trailerButton).distinct()
         val icons = listOfNotNull(startOver, listButton, watchlistButton, similarButton)
         icons.forEach { it.id = View.generateViewId() }
-        rowWords = text("", SMALL, color = TEXT_2).onArt().apply { maxLines = 1 }
+        rowWords = text("", SMALL, color = TEXT_2).onArt().apply {
+            maxLines = 1
+            // While More Like This's kept place is empty, the words sit 12 dp from the icon before it.
+            if (similarButton?.visibility != View.VISIBLE) translationX = -dp(8 + ICON_BUTTON_H).toFloat()
+        }
         // One line each, never squeezed: the row takes the width its labels need, past the column if it must.
         val actionRow = object : LinearLayout(this) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
@@ -791,7 +796,7 @@ class DetailsActivity : Screen() {
             actions.forEach { addView(it, wrap().apply { if (childCount > 0) marginStart = dp(8) }) }
             // The labels' advance widths, not a measure pass: cheap enough for every build of the column.
             val natural = actions.sumOf { it.paint.measureText(it.text.toString()).toDouble() + it.paddingLeft + it.paddingRight } + dp(8) * (actions.size - 1)
-            if (natural > dp(HERO_W)) { pastShade = true; actions.forEach { it.background = if (it === play) lit() else rest() } }
+            if (natural > dp(HERO_W)) { pastShade = true; actions.forEach { it.background = if (it === playButton) lit() else rest() } }
         }
         stack.addView(actionRow, wrap().apply { topMargin = dp(if (episodic && unairedNext != null) 12 else 16) })
         buttonRow = LinearLayout(this).apply {
@@ -803,14 +808,21 @@ class DetailsActivity : Screen() {
         }
         stack.addView(buttonRow, wrap().apply { topMargin = dp(12) })
         // Down from any button goes to the icons (not past them to the cast), and Up from the icons back to the button
-        // it came from (Play until one has had the remote); the rows end at their ends: the app is left-to-right in
-        // every language (no supportsRtl).
+        // it came from, kept across rebuilds (Play until one has had the remote); the rows end at their ends: the app is
+        // left-to-right in every language (no supportsRtl).
         actions.forEach { button ->
             button.id = View.generateViewId(); button.nextFocusDownId = icons.first().id
             val style = button.onFocusChangeListener
-            button.setOnFocusChangeListener { v, has -> style.onFocusChange(v, has); if (has) icons.forEach { it.nextFocusUpId = v.id } }
+            button.setOnFocusChangeListener { v, has ->
+                style.onFocusChange(v, has)
+                if (has) {
+                    upFrom = when (v) { trailerButton -> HeroControlFocus.TRAILER; guideButton -> HeroControlFocus.GUIDE; else -> HeroControlFocus.PLAY }
+                    icons.forEach { it.nextFocusUpId = v.id }
+                }
+            }
         }
-        icons.forEach { it.nextFocusUpId = actions.first().id }
+        val up = heroFocusView(HeroFocusState(upFrom))?.takeIf { it in actions } ?: actions.first()
+        icons.forEach { it.nextFocusUpId = up.id }
         actions.first().nextFocusLeftId = actions.first().id
         actions.last().nextFocusRightId = actions.last().id
         icons.first().nextFocusLeftId = icons.first().id
@@ -1591,6 +1603,19 @@ class DetailsActivity : Screen() {
         button.alpha = 0f
         button.visibility = View.VISIBLE
         button.enter(FOCUS_MS).alpha(1f).start()
+        rowWords?.enter(FOCUS_MS)?.translationX(0f)?.start()
+        linkCast()
+    }
+
+    /**
+     * Up from a face goes to the shown icon above it (the row's last shown icon past its end), not over the icons to the
+     * buttons; Down from an icon goes to the face under it, so Up comes back. Again when More Like This appears.
+     */
+    private fun linkCast() {
+        val icons = if (::buttonRow.isInitialized) (0 until buttonRow.childCount).map(buttonRow::getChildAt)
+            .filter { it.isFocusable && it.visibility == View.VISIBLE } else emptyList()
+        if (icons.isNotEmpty()) castChips.forEachIndexed { i, chip -> chip.nextFocusUpId = icons[minOf(i, icons.size - 1)].id }
+        icons.zip(castChips) { icon, chip -> if (chip.id == View.NO_ID) chip.id = View.generateViewId(); icon.nextFocusDownId = chip.id }
     }
 
     /** Shared poster-row overlay for "More like this" and cast filmography. */
@@ -1828,11 +1853,7 @@ class DetailsActivity : Screen() {
             }, FrameLayout.LayoutParams(-1, -1))
             tile(more, null) { showInfo(focusCast = true) }.contentDescription = getString(R.string.cast_more, remainingCount)
         }
-        // Up from a face goes to the icon above it (the row's last icon past its end), not over the icons to the buttons;
-        // Down from an icon goes to the face under it, so Up comes back.
-        val icons = if (::buttonRow.isInitialized) (0 until buttonRow.childCount).map(buttonRow::getChildAt).filter { it.isFocusable } else emptyList()
-        if (icons.isNotEmpty()) castChips.forEachIndexed { i, chip -> chip.nextFocusUpId = icons[minOf(i, icons.size - 1)].id }
-        icons.zip(castChips) { icon, chip -> if (chip.id == View.NO_ID) chip.id = View.generateViewId(); icon.nextFocusDownId = chip.id }
+        linkCast()
 
         val room = dp(4)
         return HorizontalScrollView(this).apply {
