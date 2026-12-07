@@ -201,6 +201,7 @@ abstract class Screen : Activity() {
     override fun onResume() {
         super.onResume()
         resumedNow = true
+        if (this !is PlayerActivity) warmTicks.post(warmUploader)
         if (Settings.uiScale(this) != builtScale) return recreate() // the size changed while this screen was behind
         val release = pendingInstall ?: return
         pendingInstall = null
@@ -209,6 +210,7 @@ abstract class Screen : Activity() {
 
     override fun onPause() {
         resumedNow = false
+        warmTicks.removeCallbacks(warmUploader)
         focusLeaving() // left before Android ever gave this window the focus, it sends no "lost" to undo [focusBack]
         super.onPause()
     }
@@ -1501,6 +1503,16 @@ abstract class Screen : Activity() {
     }
 
     companion object {
+        // One tick for all screens, so moving between them never leaves the uploader idle long enough to lose its
+        // context (Images.keepUploaderWarm). Android drops it after 2 s without an upload; each upload costs the
+        // platform about 19 thread switches, so the tick runs as seldom as that allows.
+        private val warmTicks = Handler(Looper.getMainLooper())
+        private val warmUploader = object : Runnable {
+            override fun run() {
+                Images.keepUploaderWarm()
+                warmTicks.postDelayed(this, 1500L)
+            }
+        }
         private var loadedFonts: Fonts? = null // main thread only
         const val PAD = 48
         const val TILE_RADIUS = 8
