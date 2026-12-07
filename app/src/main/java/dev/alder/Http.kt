@@ -55,7 +55,9 @@ object Http {
     fun savedAnswer(url: String, json: String? = null, maxAgeMs: Long? = null): String? =
         file(url, json)?.takeIf {
             it.exists() && (maxAgeMs == null || System.currentTimeMillis() - it.lastModified() <= maxAgeMs)
-        }?.let { runCatching { it.readText() }.getOrNull() }
+        // ChadFlix: readBytes, not readText: one buffer of the file's size. readText grows a text buffer by doubling, so
+        // a 5 MB answer left some 40 MB of garbage, and a garbage collection in the middle of a move.
+        }?.let { runCatching { String(it.readBytes(), Charsets.UTF_8) }.getOrNull() }
 
     /** Keeps [body] as the answer to this request, for [savedAnswer] next time. */
     fun keep(url: String, json: String?, body: String) {
@@ -111,7 +113,7 @@ object Http {
         // Stremio's API puts its JSON error in the body of a failed response too, so read it either way.
         val code = c.responseCode
         val stream = (if (code < 400) c.inputStream else c.errorStream) ?: throw HttpError(code)
-        return code to stream.use { it.readLimited(maxBytes) }
+        return code to stream.use { it.readLimited(maxBytes, c.contentLength) }
     }
 
     private const val MAX_ANSWER = 64 * 1024 * 1024 // more than any catalog; a bigger answer is a fault, not data
@@ -123,13 +125,20 @@ class WebPageAnswer : IOException("web page, not JSON")
 /** A failed answer, with its status code: 401 and 403 from an add-on usually mean an expired key or account. */
 class HttpError(val code: Int) : IOException("HTTP $code")
 
-/** Reads to the end, or fails past [max] bytes: a broken or hostile server can't fill the TV's memory. */
-internal fun java.io.InputStream.readLimited(max: Int): ByteArray {
-    val out = java.io.ByteArrayOutputStream()
+/**
+ * Reads to the end, or fails past [max] bytes: a broken or hostile server can't fill the TV's memory.
+ * [length]: the size the server announced, or -1. ChadFlix: an announced answer (most pictures) is read into one buffer
+ * of that size, which is handed back as it is: no growing by doubling and no final copy for the collector to clear.
+ * Past 8 MB the announcement isn't trusted with memory up front, and the buffer grows with what really arrives.
+ */
+internal fun java.io.InputStream.readLimited(max: Int, length: Int = -1): ByteArray {
+    val out = object : java.io.ByteArrayOutputStream(if (length in 1..minOf(max, 8 * 1024 * 1024)) length else 32) {
+        fun bytes(): ByteArray = if (count == this.buf.size) this.buf else toByteArray()
+    }
     val buf = ByteArray(8192)
     while (true) {
         val n = read(buf)
-        if (n < 0) return out.toByteArray()
+        if (n < 0) return out.bytes()
         if (out.size() + n > max) throw IOException("answer larger than $max bytes")
         out.write(buf, 0, n)
     }

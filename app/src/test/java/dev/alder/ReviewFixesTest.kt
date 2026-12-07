@@ -39,6 +39,34 @@ class ReviewFixesTest {
         } catch (_: IOException) {}
     }
 
+    @Test fun readLimitedReadsTheSameBytesWhateverLengthWasAnnounced() {
+        val body = ByteArray(20_000) { (it % 251).toByte() }
+        // Right, missing, too short, too long, and past the limit (then ignored): the announced length is only a hint.
+        for (announced in listOf(body.size, -1, 0, 100, 25_000, Int.MAX_VALUE)) {
+            assertTrue("announced $announced", body.contentEquals(ByteArrayInputStream(body).readLimited(30_000, announced)))
+        }
+        try {
+            ByteArrayInputStream(body).readLimited(10_000, 5_000)
+            fail("read past the limit")
+        } catch (_: IOException) {}
+    }
+
+    @Test fun keptAnswerReadsBackAsItWasSent() {
+        val oldDirectory = Http.saved
+        val directory = java.nio.file.Files.createTempDirectory("kept").toFile()
+        val url = "https://fixture.invalid/meta/series/tt1.json"
+        val answer = """{"meta":{"id":"tt1","name":"Les Misérables · ★ 日本"}}"""
+        try {
+            Http.saved = directory
+            Http.keep(url, null, answer)
+            assertEquals(answer, Http.savedAnswer(url))
+            assertEquals(answer.toByteArray().size.toLong(), directory.listFiles()!!.single().length())
+        } finally {
+            Http.saved = oldDirectory
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun packedSubtitleCannotOpenPastTheLimit() {
         val big = java.io.ByteArrayOutputStream().also { out ->
             java.util.zip.GZIPOutputStream(out).use { it.write(ByteArray(17 * 1024 * 1024)) }
