@@ -17,6 +17,46 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.15
+
+### New
+<!-- Spotlight -->
+- **Your Own Quick Settings.** Hold **OK** on any setting to **Add to Quick Settings**. Press **Right** on an item to remove it, or open **Reorder** to move it. **Settings → Quick Settings**
+  ![Adding Confirm Before Exit to Quick Settings, then moving it up with Reorder](docs/whats-new/1.4-chadflix.15/15-quick-settings.gif)
+<!-- Spotlight -->
+- **A Clearer Sources List.** Sources are sorted by size and filtered by your audio language. Each row shows its quality, like **Full Blu-ray** or **Web**.
+  ![The Sources list sorted by size, with Full Blu-ray, Slow Start and format labels](docs/whats-new/1.4-chadflix.15/15-sources-list.jpg)
+<!-- Spotlight -->
+- **Confirm Before Exit.** Press **Back** in a movie or episode to see **Exit?** over the paused picture. Turn it off to leave with one press. **Settings → Advanced → Confirm Before Exit**
+  ![Back in a movie: Exit? appears over the paused, blurred picture, and No resumes](docs/whats-new/1.4-chadflix.15/15-exit-confirm.gif)
+- **Subtitle Position.** Pick where subtitles sit: **Black Bar**, **Low**, **Standard**, **High** or **Highest**. **Low** is the default. **Settings → Subtitles → Subtitle Position**
+  ![Stepping Subtitle Position from Low to Highest in the player's Appearance menu](docs/whats-new/1.4-chadflix.15/15-subtitle-position.gif)
+- **Up Next Sooner.** The next episode is offered in the last 30 seconds, and again if you rewind.
+- **Easier on the Eyes in HDR.** **Highlight Reduction** dims ChadFlix controls and subtitles during HDR and Dolby Vision. **Settings → Picture & Sound → Highlight Reduction**
+
+### Easier to use
+<!-- Spotlight -->
+- **Subtitles Follow Your Settings.** Your subtitle style is used every time. When a text track in the same language exists, it replaces a picture-based one, which is now labelled **Image**.
+<!-- Spotlight -->
+- **Time Left in the Corner.** Focused posters show the time left and **Ends At** in a shaded corner, on **Continue Watching** too. Titles you haven’t started show their runtime.
+  ![Continue Watching with the time left and Ends At in the poster corner](docs/whats-new/1.4-chadflix.15/15-poster-corner-times.jpg)
+- **Know What’s Loading.** While a stream starts, you’ll see its resolution, size and format instead of the source’s name.
+  ![The loading screen showing 4K, 66 GB, Dolby Vision and Atmos 7.1](docs/whats-new/1.4-chadflix.15/15-loading-page-facts.jpg)
+- **A Clearer Pause Screen.** Pausing no longer covers the picture with the title and year.
+- **Neater Scroll Markers.** Row markers turn from dots into a pill as you move, centred on each row. Search, Details, Settings and **Sources** have them too.
+  ![The scroll marker growing from a dot into a pill while scrolling Movies](docs/whats-new/1.4-chadflix.15/15-scroll-dots.gif)
+- **A Tidier Title Page.** **Details** has more even spacing and slimmer buttons, and every button fits on screen.
+  ![The Details page for Breaking Bad](docs/whats-new/1.4-chadflix.15/15-details-spacing.jpg)
+- **Watchlists Fill the Screen.** In **My Lists**, a watchlist opens in the full-screen poster grid.
+- **A Calmer Exit from HDR.** When you leave HDR or Dolby Vision, the title’s artwork fades in, blurred, behind **Exit?**.
+  ![Exit? over the title's blurred artwork when leaving an HDR movie](docs/whats-new/1.4-chadflix.15/15-hdr-exit-blur.jpg)
+
+### Fixes
+- **Small fixes for Letterboxd:** plots show again in expanded lists, list rows are tighter, and ranked lists no longer show the rank under the plot.
+  ![Letterboxd Lists with tighter rows](docs/whats-new/1.4-chadflix.15/15-letterboxd-rows.jpg)
+- **Small fixes for Details:** cast names no longer break in the middle of a word.
+- **OpenSubtitles fix:** subtitles from the OpenSubtitles add-on load again.
+
 ## 1.4-chadflix.14
 
 ### New
