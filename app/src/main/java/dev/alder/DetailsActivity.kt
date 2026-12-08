@@ -173,6 +173,14 @@ internal fun <T> rememberedPill(pills: List<T>, remembered: T?): T = remembered?
 internal fun <T> nearestAbove(mid: Int, iconMids: List<Pair<T, Int>>): T? = iconMids.minByOrNull { kotlin.math.abs(it.second - mid) }?.first
 
 /**
+ * An episode row's minutes: the episode's own runtime when known (TMDB's "42", or an add-on's "42 min"), else the length of the file
+ * last played of it ([durationMs]); 0 when neither. The runtime wins so a row reads the same on every visit: the saved length is only
+ * kept for the episode played last, and the file's length differs from it (41m against 43m).
+ */
+internal fun episodeMinutes(runtime: String?, durationMs: Long): Long =
+    (runtime?.trim()?.toLongOrNull() ?: (HomeStyle.runtimeMs(runtime) / 60_000)).takeIf { it > 0 } ?: (durationMs / 60_000)
+
+/**
  * An episode row's meta line in More Episodes ([runtime] is "42m" or null): "42m", "42m  ·  Watched", or for one partway through
  * "42m  ·  18 min left" ([left]), all in plain secondary text. A started episode shows its time left even when it was watched before
  * (a rewatch).
@@ -1215,10 +1223,7 @@ class DetailsActivity : Screen() {
                     val state = item?.optJSONObject("state")?.takeIf { it.text("video_id") == video.id }
                     val duration = state?.optLong("duration") ?: 0L
                     val length = video.runtime
-                    val minutes = when {
-                        duration > 0 -> duration / 60_000
-                        else -> length?.toLongOrNull() ?: HomeStyle.runtimeMs(length) / 60_000
-                    }
+                    val minutes = episodeMinutes(length, duration)
                     val resume = item?.let { Library.resumeAt(it, video.id) } ?: 0L
                     val started = resume in 1 until duration
                     val seen = video.id in watched

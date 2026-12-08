@@ -175,4 +175,14 @@ class DetailsFocusTest {
         assertEquals("more like this", nearestAbove(400, icons)) // More Episodes, past the last icon
         assertEquals(null, nearestAbove(40, emptyList<Pair<String, Int>>()))
     }
+
+    @Test
+    fun anEpisodeRowsMinutesAreItsRuntimeOnEveryVisit() {
+        // Criminal Minds S1 E2: TMDB says 43, the file played says 41. The runtime wins whether or not it was the last one played.
+        assertEquals(43L, episodeMinutes("43", durationMs = 41 * 60_000L + 30_000))
+        assertEquals(43L, episodeMinutes("43", durationMs = 0))
+        assertEquals(47L, episodeMinutes("47 min", durationMs = 0)) // an add-on's own
+        assertEquals(41L, episodeMinutes(null, durationMs = 41 * 60_000L + 30_000)) // no runtime: the file's length
+        assertEquals(0L, episodeMinutes(null, durationMs = 0))
+    }
 }
