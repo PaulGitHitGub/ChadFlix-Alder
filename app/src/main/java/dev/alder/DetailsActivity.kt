@@ -308,6 +308,7 @@ class DetailsActivity : Screen() {
     private var similarRequested = false
     private var imdbTrailers: List<Stream> = emptyList()
     private var trailerRequested = false
+    private var cinemaRequested = false
     private var certificate: String? = null
     private var certificateRequested = false
     private var mdbScores: Map<String, String> = emptyMap() // Rotten Tomatoes and Letterboxd, from one MDBList request
@@ -398,6 +399,16 @@ class DetailsActivity : Screen() {
                         mdbScores = scores
                         if (anyOverlayOpen()) heroNeedsRefresh = true else showHero(meta)
                     }
+                }
+            }
+            // ChadFlix: the page asks about its own film, so one no row has shown (typed in Search) says "In Cinemas" too.
+            if (!cinemaRequested && type == "movie" && m.id.startsWith("tt")) {
+                cinemaRequested = true
+                val shown = CinemaOnly.line(this, m.id)
+                val profileId = Profiles.active(this)?.takeIf { it.authKey == key }?.id
+                if (profileId != null) background({ CinemaOnly.lookup(this, key, profileId, m.id, m.year?.take(4)?.toIntOrNull()) },
+                    CinemaOnly.titlePage) { r ->
+                    if (r.getOrNull() != shown) { if (anyOverlayOpen()) heroNeedsRefresh = true else showHero(meta) }
                 }
             }
             if (!trailerRequested && m.id.startsWith("tt")) {

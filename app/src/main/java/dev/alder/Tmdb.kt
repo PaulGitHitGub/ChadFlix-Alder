@@ -279,7 +279,7 @@ object Tmdb {
 
     private const val ROW_WAIT = 8_000
 
-    /** ChadFlix: a film's release dates by country and kind, for [CinemaOnly]; [id] an IMDb or TMDB id. null: the request failed. */
+    /** ChadFlix: a film's release dates by country and kind, for [CinemaOnly]; [id] an IMDb id, or a TMDB id from Search's catalogue. null: the request failed. */
     internal fun releaseDates(id: String): JSONObject? =
         runCatching { JSONObject(Http.get("$BASE/movie/$id/release_dates?api_key=$KEY", timeoutMs = 6_000, strict = true)) }.getOrNull()
 

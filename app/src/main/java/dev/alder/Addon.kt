@@ -200,14 +200,15 @@ class Addon(val descriptor: JSONObject) {
     }
 
     /**
-     * Include P2P sources only for the manual source list on supported devices. A 404 means no sources.
+     * Include P2P sources only for the manual source list on supported devices. A 404 means no sources, unless
+     * [missingIsEmpty] is false: then it throws, as a moved or expired add-on answers 404 for everything ([CinemaOnly]).
      */
-    fun streams(type: String, videoId: String, allowTorrents: Boolean = false, timeoutMs: Int = STREAM_WAIT): Streams {
+    fun streams(type: String, videoId: String, allowTorrents: Boolean = false, timeoutMs: Int = STREAM_WAIT, missingIsEmpty: Boolean = true): Streams {
         val all = try {
             // Debrid add-ons searching uncached titles (Comet, MediaFusion, AIOStreams) can take longer than 20 s.
             JSONObject(Http.get(url(arrayOf("stream", type, videoId)), false, timeoutMs, strict = true)).optJSONArray("streams").objects()
         } catch (e: HttpError) {
-            if (e.code == 404) emptyList<JSONObject>() else throw e
+            if (e.code == 404 && missingIsEmpty) emptyList<JSONObject>() else throw e
         }
         val playable = all.mapNotNull { Stream.from(it, allowTorrents) }
         return Streams(playable,

@@ -918,11 +918,11 @@ class MainActivity : Screen() {
                 "discover" -> if (Settings.tabShown(this, "discover")) Page.DISCOVER else Page.HOME
                 else -> Page.HOME
             }
-        cacheReads.execute(CinemaOnly::load) // ChadFlix: before the rows' saved answers, on the same thread
+        cacheReads.execute { CinemaOnly.load(profile.id) } // ChadFlix: before the rows' saved answers, on the same thread
         showPage(initialPage)
         if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
         main.postDelayed(::warmPages, WARM_AFTER)
-        main.postDelayed({ if (!isDestroyed) CinemaOnly.start(this, profile.authKey) }, WARM_AFTER)
+        main.postDelayed({ if (!isDestroyed) CinemaOnly.start(this, profile.authKey, profile.id) }, WARM_AFTER)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -2950,9 +2950,11 @@ class MainActivity : Screen() {
                     else -> HomeStyle.rowGenreNames(listOf(title))
                 }
                 fun rowItem(meta: Meta) = metaItem(meta, rowGenres)
-                // ChadFlix: films only in cinemas are left out as the row is built ([CinemaOnly]), never from a row on screen.
-                fun catalogItems(metas: List<Meta>) = (if (letterboxd) metas.filterNot { Stremboxd.expired(it.id) } else metas)
-                    .also(CinemaOnly::note).filterNot { CinemaOnly.hides(it.id) }.map(::rowItem)
+                // ChadFlix: films only in cinemas are left out as the row is built ([CinemaOnly]), never from a row on screen;
+                // lists the owner or friends keep on Letterboxd show everything (their cards are marked instead: makeCard).
+                fun catalogItems(metas: List<Meta>) = metas.also(CinemaOnly::note).let { all ->
+                    if (letterboxd) all.filterNot { Stremboxd.expired(it.id) } else all.filterNot { CinemaOnly.hides(it.id) }
+                }.map(::rowItem)
                 val catalog = rowCatalogs.singleOrNull()
                 val coverItem = if (letterboxd) coverItems[catalog] else null
                 val friends = letterboxd && catalog?.id?.substringBefore("--") == Stremboxd.FRIENDS
@@ -3063,12 +3065,9 @@ class MainActivity : Screen() {
                     }
                     // The rest of the first page first, then the addon's next pages when it takes `skip`.
                     // shortcut: genre rows use each source's first page; add genre-aware paging if those rows feel short.
-                    val more: ((Int) -> List<Item>)? = if (rowCatalogs.size == 1) {
-                        val catalog = rowCatalogs[0]
-                        if (catalog.pages && picked == null) { from ->
-                            if (from < items.size) items.drop(from).take(PAGE)
-                            else catalogItems(catalog.addon.catalog(catalog, from).filterNot { isAddonMessage(it.name) })
-                        } else later(items)
+                    // One catalogue that pages goes the same way as several: `skip` counts what the add-on sent, not what shows.
+                    val more: ((Int) -> List<Item>)? = if (rowCatalogs.size == 1 && !(rowCatalogs[0].pages && picked == null)) {
+                        later(items)
                     } else {
                         val all = items.toMutableList()
                         val counts = results.map { it.first.size }.toMutableList()
@@ -3131,7 +3130,7 @@ class MainActivity : Screen() {
                             slot.removeView(old.view)
                             return
                         }
-                        if (old != null && reused != null && old.pendingUpdate == null && results == kept) return
+                        if (old != null && reused != null && old.pendingUpdate == null && results == kept && old.unhidden == CinemaOnly.unhidden) return
                         if (old?.view?.hasFocus() == true) { old.pendingUpdate = ::add; return }
                         old?.let { it.cards.forEach { card -> card.unload() }; rows.remove(it); slot.removeAllViews() }
                         val restoreIndex = if (focusedTag != null && title == focusedRow?.title &&
@@ -4285,6 +4284,7 @@ class MainActivity : Screen() {
         val items = first.toMutableList()
         private var fetching = false
         var pendingUpdate: (() -> Unit)? = null
+        val unhidden = CinemaOnly.unhidden // ChadFlix: a film shown again since this row was built rebuilds it
         var active = false
         var loaded = false
         private var posterBuffer = -1
@@ -4409,6 +4409,8 @@ class MainActivity : Screen() {
                 item.activity?.takeIf { it.name != null }?.let { friend ->
                     showFriendBadge(letterboxdText.pill(friend), friend.isNew(lastLetterboxdVisit))
                 }
+                // Not hidden from these lists, but marked when the film would be hidden everywhere else ([CinemaOnly]).
+                if (item.type == "movie" && CinemaOnly.hides(item.id)) markCorner(getString(R.string.in_cinemas))
             }
             logoUrl = item.logo
             // ChadFlix: a genre row's More tile looks like All Activity's ("More ›"), white while focused.

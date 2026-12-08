@@ -262,6 +262,13 @@ internal class MediaCardView(
     private val timeStack by timeStackMade
     private val endsTick = Runnable { stampEnds() }
 
+    /** ChadFlix: a word in the poster-corner time's place ("In Cinemas", [CinemaOnly]); under a friend's pill if there is one. */
+    fun markCorner(label: String) = cornerTime(if (hasFriendBadge) 88 else 64, showEnd = false).apply {
+        if (hasFriendBadge) setPadding(paddingLeft, paddingTop + screen.dp(24), paddingRight, 0)
+        (getChildAt(0) as TextView).text = label
+        visibility = View.VISIBLE
+    }
+
     var factsClock: ((Long) -> Long)? = null
         set(value) {
             if (field === value) return
