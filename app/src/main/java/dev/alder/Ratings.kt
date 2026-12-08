@@ -54,25 +54,57 @@ internal fun knownLetterboxd(imdbId: String): String? = knownRatings(imdbId)?.ge
 
 internal fun forgetLetterboxd() = ratingsCache.clear()
 
+private const val DAY_MS = 24L * 60 * 60 * 1000
+internal const val RATINGS_KEEP_MS = 7 * DAY_MS // a saved answer with scores, off the title page
+internal const val RATINGS_EMPTY_KEEP_MS = DAY_MS // a saved answer without any: MDBList may have them by now
+internal const val RATINGS_TITLE_PAGE_MS = DAY_MS // the title page asks again once its copy is a day old
+
+/**
+ * Whether a saved MDBList answer [ageMs] old (null: none saved) is asked again. The title page: after a day. Elsewhere a copy with
+ * scores after a week, one without any after a day, so a title first asked before MDBList had its scores doesn't stay empty.
+ */
+internal fun ratingsStale(ageMs: Long?, hasScores: Boolean, titlePage: Boolean): Boolean =
+    ageMs == null || ageMs >= if (titlePage) RATINGS_TITLE_PAGE_MS else if (hasScores) RATINGS_KEEP_MS else RATINGS_EMPTY_KEEP_MS
+
+/** A stale saved copy's refresh: one at a time, each title once, never waited on. */
+private val ratingsRefresher = java.util.concurrent.Executors.newSingleThreadExecutor()
+private val refreshing: MutableSet<String> = java.util.Collections.newSetFromMap(ConcurrentHashMap())
+
+private fun askMdbList(imdbId: String, url: String): String? =
+    runCatching { Http.get(url, keep = true, timeoutMs = 5_000, strict = true) }
+        .onFailure { android.util.Log.w("Alder", "MDBList ratings for $imdbId failed: ${it.javaClass.simpleName}${(it as? HttpError)?.let { e -> " ${e.code}" }.orEmpty()}") }
+        .getOrNull()
+
+/** MDBList's answer read, or null when [raw] is no answer (an error body). */
+private fun answeredRatings(raw: String?): Map<String, String>? =
+    raw?.let { runCatching { JSONObject(it) }.getOrNull() }?.takeIf { it.has("ratings") }?.let { runCatching { parseRatings(it) }.getOrNull().orEmpty() }
+
 /**
  * A title's Rotten Tomatoes and Letterboxd scores through MDBList, with the viewer's own API key (free, 1,000 requests
- * a day), one request for both. Answers are kept on disk, so Home asks once per film; [fresh] (the title page) asks
- * again to keep them current. [type] picks MDBList's movie or show endpoint.
+ * a day), one request for both. Answers are kept on disk ([ratingsStale] says when one is asked again). [fresh] (the title page,
+ * which asks after it shows) waits for a stale copy's answer; every other screen gets the saved copy at once and its refresh runs
+ * in the background, for the next draw. Only a title with nothing saved is asked while the caller waits, as before.
+ * [type] picks MDBList's movie or show endpoint.
  */
 internal fun mdbRatings(imdbId: String, apiKey: String, type: String = "movie", fresh: Boolean = false): Map<String, String>? {
     if (!imdbId.startsWith("tt") || apiKey.isBlank()) return null
     if (!fresh) ratingsCache[imdbId]?.let { return it.ifEmpty { null } }
     val kind = if (type == "movie") "movie" else "show"
     val url = "https://api.mdblist.com/imdb/$kind/$imdbId?apikey=${android.net.Uri.encode(apiKey)}"
-    val saved = Http.savedAnswer(url)
-    val raw = if (saved != null && !fresh) saved else runCatching { Http.get(url, keep = true, timeoutMs = 5_000, strict = true) }
-        .onFailure { android.util.Log.w("Alder", "MDBList ratings for $imdbId failed: ${it.javaClass.simpleName}") }
-        .getOrNull() ?: saved
-    val answered = raw?.let { runCatching { JSONObject(it) }.getOrNull() }?.takeIf { it.has("ratings") }
-    val found = answered?.let { runCatching { parseRatings(it) }.getOrNull() }.orEmpty()
+    val saved = Http.savedAnswerWithAge(url)
+    val savedFound = answeredRatings(saved?.first)
+    val stale = ratingsStale(saved?.second?.takeIf { savedFound != null }, !savedFound.isNullOrEmpty(), titlePage = fresh)
+    if (savedFound != null && (!stale || !fresh)) {
+        ratingsCache[imdbId] = savedFound
+        if (stale && refreshing.add(imdbId)) ratingsRefresher.execute {
+            try { answeredRatings(askMdbList(imdbId, url))?.let { ratingsCache[imdbId] = it } } finally { refreshing.remove(imdbId) }
+        }
+        return savedFound.ifEmpty { null }
+    }
+    val found = answeredRatings(askMdbList(imdbId, url)) ?: savedFound
     // ChadFlix: only a real answer is remembered; an error body (429, 404) must not hide a good saved one.
-    if (answered != null) ratingsCache[imdbId] = found
-    return found.ifEmpty { null }
+    if (found != null) ratingsCache[imdbId] = found
+    return found.orEmpty().ifEmpty { null }
 }
 
 internal fun letterboxd(imdbId: String, apiKey: String, fresh: Boolean = false): String? =

@@ -52,4 +52,24 @@ class RatingsTest {
         assertEquals(listOf("IMDb" to "7.9", ROTTEN to "92%"), shownRatings("both", "7.9", null, "92%"))
         assertEquals(listOf("IMDb" to "7.9"), shownRatings("imdb", "7.9", "3.9", "92%"))
     }
+
+    @Test
+    fun savedRatingsAreAskedAgainOnlyWhenStale() {
+        val hour = 60 * 60 * 1000L
+        // Nothing saved: asked.
+        org.junit.Assert.assertTrue(ratingsStale(null, hasScores = false, titlePage = false))
+        org.junit.Assert.assertTrue(ratingsStale(null, hasScores = true, titlePage = true))
+        // The title page skips the request while its copy is under a day old (fix B), and asks after.
+        org.junit.Assert.assertFalse(ratingsStale(23 * hour, hasScores = true, titlePage = true))
+        org.junit.Assert.assertFalse(ratingsStale(23 * hour, hasScores = false, titlePage = true))
+        org.junit.Assert.assertTrue(ratingsStale(24 * hour, hasScores = true, titlePage = true))
+        // Elsewhere a copy with scores lasts a week, an empty one a day (fix A).
+        org.junit.Assert.assertFalse(ratingsStale(6 * 24 * hour, hasScores = true, titlePage = false))
+        org.junit.Assert.assertTrue(ratingsStale(7 * 24 * hour, hasScores = true, titlePage = false))
+        org.junit.Assert.assertFalse(ratingsStale(23 * hour, hasScores = false, titlePage = false))
+        org.junit.Assert.assertTrue(ratingsStale(24 * hour, hasScores = false, titlePage = false))
+        assertEquals(7 * 24 * hour, RATINGS_KEEP_MS)
+        assertEquals(24 * hour, RATINGS_EMPTY_KEEP_MS)
+        assertEquals(24 * hour, RATINGS_TITLE_PAGE_MS)
+    }
 }

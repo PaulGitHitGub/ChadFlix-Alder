@@ -59,6 +59,13 @@ object Http {
         // a 5 MB answer left some 40 MB of garbage, and a garbage collection in the middle of a move.
         }?.let { runCatching { String(it.readBytes(), Charsets.UTF_8) }.getOrNull() }
 
+    /** [savedAnswer] with its age in ms, from the same file: one read. Never touches the network. */
+    fun savedAnswerWithAge(url: String): Pair<String, Long>? {
+        val f = file(url, null)?.takeIf { it.exists() } ?: return null
+        val age = System.currentTimeMillis() - f.lastModified()
+        return runCatching { String(f.readBytes(), Charsets.UTF_8) }.getOrNull()?.let { it to age }
+    }
+
     /** Keeps [body] as the answer to this request, for [savedAnswer] next time. */
     fun keep(url: String, json: String?, body: String) {
         val f = file(url, json) ?: return
