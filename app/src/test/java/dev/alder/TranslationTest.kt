@@ -128,4 +128,94 @@ class TranslationTest {
         assertEquals(listOf(1), collectWithin(listOf(done, never), late - 1))
         assertTrue((System.nanoTime() - late) / 1_000_000 < 50)
     }
+
+    // Criminal Minds' 19 seasons as TMDB answers them (1.27 MB in all, measured 2026-12-08): each episode with its crew and guest stars.
+    private val longShowCounts = listOf(22, 23, 20, 26, 23, 24, 24, 24, 24, 23, 22, 22, 22, 15, 10, 10, 10, 10, 10)
+
+    private fun fullSeason(count: Int) = JSONObject().put("episodes", JSONArray((1..count).map { n ->
+        fun person(i: Int) = JSONObject().put("id", 1_000_000 + i).put("name", "Person Name $i").put("original_name", "Person Name $i")
+            .put("credit_id", "52542282760ee313280017f9").put("profile_path", "/abcdefghijklmnopqrstuvwxyz.jpg").put("popularity", 3.5)
+            .put("gender", 2).put("adult", false).put("known_for_department", "Acting")
+        JSONObject().put("episode_number", n).put("name", "Episode $n").put("runtime", 42).put("overview", "x".repeat(300))
+            .put("crew", JSONArray((1..6).map { person(it).put("job", "Director").put("department", "Directing") }))
+            .put("guest_stars", JSONArray((1..7).map { person(it).put("character", "Character $it").put("order", it) }))
+    }))
+
+    /**
+     * The title page's first draw from disk reads the saved runtimes ([Tmdb.episodeRuntimes], offline) before it shows. Benchmark for a
+     * 19-season show: every season saved as TMDB sends it, one fresh pass done (as on the last open), then the saved pass timed.
+     */
+    @Test
+    fun savedRuntimesOfALongShowReadQuickly() {
+        val oldDirectory = Http.saved
+        val directory = java.nio.file.Files.createTempDirectory("runtimes").toFile()
+        // Cinemeta's moviedb_id is not used for runtimes (it can name another title): its seasons are not on disk.
+        fun show() = JSONObject().put("id", "tt0452046").put("type", "series").put("moviedb_id", 999).put("videos", JSONArray(
+            longShowCounts.flatMapIndexed { i, count -> (1..count).map { episode(i + 1, it, "Episode $it") } }))
+        try {
+            Http.saved = directory
+            Http.keep(Tmdb.findUrl("tt0452046"), null, JSONObject().put("tv_results", JSONArray().put(JSONObject().put("id", 4057))).toString())
+            var bytes = 0
+            longShowCounts.forEachIndexed { i, count -> fullSeason(count).toString().also { bytes += it.length; Http.keep(Tmdb.seasonUrl(4057, i + 1), null, it) } }
+            Tmdb.episodeRuntimes(show(), offline = false) // the last open's fresh pass, all from disk
+            val times = (1..15).map {
+                val json = show()
+                val start = System.nanoTime()
+                Tmdb.episodeRuntimes(json, offline = true)
+                ((System.nanoTime() - start) / 1_000) to json
+            }
+            val median = times.map { it.first }.sorted()[times.size / 2]
+            println("BENCH saved runtimes, 19 seasons, ${bytes / 1024} KB of season answers: median ${median / 1000.0} ms")
+            assertTrue(Meta(times.last().second).videos.all { it.runtime == "42" })
+        } finally {
+            Http.saved = oldDirectory
+            directory.deleteRecursively()
+        }
+    }
+
+    private fun withSaved(test: () -> Unit) {
+        val oldDirectory = Http.saved
+        val directory = java.nio.file.Files.createTempDirectory("tmdb").toFile()
+        try {
+            Http.saved = directory
+            test()
+        } finally {
+            Http.saved = oldDirectory
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aSeasonStillAiringIsReadAgainADayLater() = withSaved {
+        Http.keep(Tmdb.findUrl("tt2"), null, JSONObject().put("tv_results", JSONArray().put(JSONObject().put("id", 7))).toString())
+        fun show() = JSONObject().put("id", "tt2").put("type", "series")
+            .put("videos", JSONArray((1..3).map { JSONObject().put("id", "tt2:1:$it").put("season", 1).put("episode", it) }))
+        fun runtimes(json: JSONObject) = Meta(json).videos.map { it.runtime }
+        Http.keep(Tmdb.seasonUrl(7, 1), null, timedSeason(40, 41).toString()) // kept before the third episode was listed
+        assertEquals(listOf(null, null, null), runtimes(show().also { Tmdb.episodeRuntimes(it, offline = false) }))
+        Http.keep(Tmdb.seasonUrl(7, 1), null, timedSeason(40, 41, 42).toString()) // TMDB has it now
+        // The same day: the kept runtimes stand, nothing is read again.
+        assertEquals(listOf(null, null, null), runtimes(show().also { Tmdb.episodeRuntimes(it, offline = false) }))
+        // A day later the season is read again, and the title page's draw from disk then has all three.
+        val kept = JSONObject(Http.savedAnswer(Tmdb.runtimesKey("tt2"))!!)
+        kept.getJSONObject("1").put("at", System.currentTimeMillis() - 25 * 3_600_000L)
+        Http.keep(Tmdb.runtimesKey("tt2"), null, kept.toString())
+        Tmdb.episodeRuntimes(show(), offline = false)
+        assertEquals(listOf("40", "41", "42"), runtimes(show().also { Tmdb.episodeRuntimes(it, offline = true) }))
+    }
+
+    @Test
+    fun homeTranslatesAShowByItsMoviedbIdWithNoFind() = withSaved {
+        val language = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.FRANCE)
+            Http.keep(Tmdb.detailsUrl("tv", 1396), null, JSONObject().put("name", "Breaking Bad : Le Chimiste").put("original_name", "Breaking Bad")
+                .put("original_language", "en").toString())
+            val row = JSONObject().put("id", "tt0903747").put("type", "series").put("name", "Breaking Bad").put("moviedb_id", 1396)
+            Tmdb.translateAll(listOf(row), offline = true) // no /find on disk: Cinemeta's moviedb_id is enough, as before
+            assertEquals("Breaking Bad : Le Chimiste", row.getString("name"))
+        } finally {
+            java.util.Locale.setDefault(language)
+        }
+    }
 }

@@ -315,7 +315,8 @@ object Tmdb {
 
     // ---------- Titles in the viewer's language: Cinemeta speaks only English ----------
 
-    private const val MONTH_MS = 30L * 24 * 60 * 60 * 1000
+    private const val DAY_MS = 24L * 60 * 60 * 1000
+    private const val MONTH_MS = 30 * DAY_MS
     /** The owner: a show's first open waits at most this long for its episodes' runtimes, then shows without them. */
     internal const val RUNTIME_WAIT_MS = 1_500L
 
@@ -342,12 +343,13 @@ object Tmdb {
     private fun fetch(url: String) = runCatching { Http.get(url, keep = true, timeoutMs = 5_000, strict = true) }.getOrNull()
 
     /**
-     * TMDB's id for a Cinemeta title. A show's comes from /find by its IMDb id, never from Cinemeta's `moviedb_id`, which can name
-     * another title (The Last of Us: 502119, TMDB's show is 100088); /find is the answer the cast already keeps on disk.
+     * TMDB's id for a Cinemeta title: its `moviedb_id`, else /find by its IMDb id. [byImdb]: a show's from /find only, for episode
+     * runtimes, where a wrong id is a wrong runtime: `moviedb_id` can name another title (The Last of Us: 502119, TMDB's show is
+     * 100088). /find is the answer the cast already keeps on disk.
      */
-    private fun tmdbId(json: JSONObject, offline: Boolean, warm: Boolean = true): Int? {
+    private fun tmdbId(json: JSONObject, offline: Boolean, warm: Boolean = true, byImdb: Boolean = false): Int? {
         val series = json.optString("type") == "series"
-        if (!series) json.optInt("moviedb_id").takeIf { it > 0 }?.let { return it }
+        if (!byImdb || !series) json.optInt("moviedb_id").takeIf { it > 0 }?.let { return it }
         val imdb = json.text("imdb_id") ?: json.text("id")?.takeIf { it.startsWith("tt") } ?: return null
         return answer(findUrl(imdb), offline, warm)
             ?.optJSONArray(if (series) "tv_results" else "movie_results")?.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }
@@ -357,10 +359,11 @@ object Tmdb {
     private fun details(json: JSONObject, offline: Boolean): Pair<Int, JSONObject>? {
         val media = if (json.optString("type") == "series") "tv" else "movie"
         val id = tmdbId(json, offline) ?: return null
-        val url = "$BASE/$media/$id?api_key=$KEY&language=$language&append_to_response=images" +
-            "&include_image_language=${language.substringBefore('-')}"
-        return answer(url, offline)?.let { id to it }
+        return answer(detailsUrl(media, id), offline)?.let { id to it }
     }
+
+    internal fun detailsUrl(media: String, id: Int) = "$BASE/$media/$id?api_key=$KEY&language=$language&append_to_response=images" +
+        "&include_image_language=${language.substringBefore('-')}"
 
     /**
      * Cinemeta's English [json], a catalog entry or a title's details, in the app's language: name, description, poster,
@@ -379,29 +382,61 @@ object Tmdb {
         answers.forEach { (s, a) -> a?.let { applyEpisodes(videos, s, it) } }
     }
 
-    private fun seasonUrl(id: Int, season: Int) = "$BASE/tv/$id/season/$season?api_key=$KEY&language=$language"
+    internal fun seasonUrl(id: Int, season: Int) = "$BASE/tv/$id/season/$season?api_key=$KEY&language=$language"
+
+    /** Where a show's episode runtimes are kept ([episodeRuntimes]): a name for [Http.keep], not a request. */
+    internal fun runtimesKey(imdb: String) = "chadflix:runtimes/$imdb"
 
     /**
      * ChadFlix: each episode's runtime for a Cinemeta show in English ([translate] brings them in other languages), for the title page's
-     * episode list: Cinemeta sends none. One /find (usually on disk already) and one request per season, kept a month. [offline]: disk
-     * only, nothing asked (the title page's fresh details, which follow, ask). Otherwise waits at most [budgetMs] in all: the list then
-     * shows without the runtimes still missing, and late answers land on disk for the next open. Changes [json] in place.
+     * episode list: Cinemeta sends none. They are kept in one small answer per show, season by season (each episode's number and
+     * minutes), so [offline], the title page's draw from disk, reads only that: no request, and no season's full answer (crew and guest
+     * stars, about 1.3 MB for 19 seasons). Otherwise the seasons not kept yet, or kept with another number of episodes than Cinemeta
+     * lists (still airing), are read from TMDB's season answers, kept a month: one /find (usually on disk already) and one request per
+     * season, waiting at most [budgetMs] in all. The list then shows without the runtimes still missing, and late answers land on disk
+     * for the next open. Changes [json] in place.
      */
     fun episodeRuntimes(json: JSONObject, offline: Boolean, budgetMs: Long = RUNTIME_WAIT_MS) {
         if (json.optString("type") != "series") return
         val videos = json.optJSONArray("videos").objects()
         val seasons = videos.map { it.optInt("season") }.filter { it > 0 }.distinct()
         if (seasons.isEmpty()) return
-        if (offline) {
-            val id = runCatching { tmdbId(json, offline = true, warm = false) }.getOrNull() ?: return
-            seasons.forEach { s -> answer(seasonUrl(id, s), offline = true, warm = false)?.let { applyEpisodes(videos, s, it, names = false) } }
-            return
+        val imdb = json.text("imdb_id") ?: json.text("id")?.takeIf { it.startsWith("tt") } ?: return
+        val kept = Http.savedAnswer(runtimesKey(imdb))?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+        if (!offline) {
+            val now = System.currentTimeMillis()
+            val counts = seasons.associateWith { s -> videos.count { it.optInt("season") == s } }
+            // A season kept with Cinemeta's number of episodes is done; one kept with another number is read again once a day.
+            val wanted = seasons.filter { s ->
+                kept.optJSONObject("$s").let { it == null || it.optJSONArray("episodes")?.length() != counts[s] && now - it.optLong("at") > DAY_MS }
+            }
+            if (wanted.isNotEmpty()) {
+                val deadline = System.nanoTime() + budgetMs * 1_000_000
+                val id = collectWithin(listOf(pool.submit(java.util.concurrent.Callable { runCatching { tmdbId(json, false, byImdb = true) }.getOrNull() })), deadline)
+                    .firstOrNull()
+                val found = if (id == null) emptyList() else collectWithin(wanted.map { s ->
+                    pool.submit(java.util.concurrent.Callable { runCatching { seasonRuntimes(id, s, counts.getValue(s)) }.getOrNull()?.let { s to it } })
+                }, deadline)
+                found.forEach { (s, runtimes) -> kept.put("$s", runtimes) }
+                if (found.isNotEmpty()) Http.keep(runtimesKey(imdb), null, kept.toString())
+            }
         }
-        val deadline = System.nanoTime() + budgetMs * 1_000_000
-        val id = collectWithin(listOf(pool.submit(java.util.concurrent.Callable { runCatching { tmdbId(json, false) }.getOrNull() })), deadline)
-            .firstOrNull() ?: return
-        val answers = collectWithin(seasons.map { s -> pool.submit(java.util.concurrent.Callable { s to answer(seasonUrl(id, s), false) }) }, deadline)
-        answers.forEach { (s, a) -> a?.let { applyEpisodes(videos, s, it, names = false) } }
+        seasons.forEach { s -> kept.optJSONObject("$s")?.let { applyEpisodes(videos, s, it, names = false) } }
+    }
+
+    /**
+     * One season's runtimes from TMDB's answer, kept a month, as [episodeRuntimes] keeps them. A copy over a day old with another number
+     * of episodes than Cinemeta's [count] (a season still airing) is asked again behind; until then the copy is marked to be read again.
+     */
+    private fun seasonRuntimes(id: Int, season: Int, count: Int): JSONObject? {
+        val url = seasonUrl(id, season)
+        val saved = Http.savedAnswerWithAge(url)?.takeIf { it.second <= MONTH_MS }
+        val episodes = JSONObject(saved?.first ?: fetch(url) ?: return null).optJSONArray("episodes").objects()
+        val refresh = saved != null && saved.second > DAY_MS && episodes.size != count
+        if (refresh && warming.add(url)) warmer.execute { try { fetch(url) } finally { warming.remove(url) } }
+        return JSONObject().put("at", if (refresh) 0L else System.currentTimeMillis()).put("episodes", org.json.JSONArray(episodes.map { e ->
+            JSONObject().put("episode_number", e.optInt("episode_number")).apply { e.optInt("runtime").takeIf { it > 0 }?.let { put("runtime", it) } }
+        }))
     }
 
     /**
