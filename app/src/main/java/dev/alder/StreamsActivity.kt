@@ -399,7 +399,10 @@ class StreamsActivity : Screen() {
         play.removeExtra("message") // this page's, not the player's: its Change Stream list would show it over a source that plays
         failedLine?.let { (it.parent as? ViewGroup)?.removeView(it) } // a new pick: the last one's failure is old news
         failedLine = null
-        if (picked) startActivityForResult(play.putExtra("picked", true), PICKED_REQUEST) else startActivity(play)
+        if (picked) {
+            pickedFrom = java.lang.ref.WeakReference(this)
+            startActivityForResult(play.putExtra("picked", true), PICKED_REQUEST)
+        } else startActivity(play)
         // Clear initial resume flags so backing out and picking another source uses saved playback progress.
         intent.removeExtra("resumeAt")
         intent.removeExtra("startOver")
@@ -559,8 +562,20 @@ class StreamsActivity : Screen() {
         }
     } }
 
-    private companion object {
-        const val TRY = 3
+    companion object {
+        private const val TRY = 3
+        /** This page, while a source picked on it plays ([launchPlayer]). */
+        private var pickedFrom: java.lang.ref.WeakReference<StreamsActivity>? = null
+
+        /**
+         * Next Episode from a player whose source was picked here: this page lists the episode before, so it goes, and Back from the new
+         * episode's player reaches the title page (or, with Always Show Sources, the new episode's own Sources page). The player still
+         * covers it, so nothing flashes.
+         */
+        internal fun closeUnderPlayer() {
+            pickedFrom?.get()?.takeUnless { it.isFinishing }?.finish()
+            pickedFrom = null
+        }
     }
 }
 

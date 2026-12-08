@@ -88,6 +88,9 @@ internal fun pickFailed(movedOn: Boolean, placeholder: Boolean, listUnder: Boole
     else -> PickFailed.TRY_ANOTHER
 }
 
+/** Whether the screen that opened this player ([callingClass]) is a Sources page left under it: only a picked source opens one so. */
+internal fun sourcesPageUnder(callingClass: String?) = callingClass == StreamsActivity::class.java.name
+
 /**
  * Where Next Episode (the button, Up Next and auto-next) and Continue With a Lower Quality go: straight to a new player, as Play on the
  * title page and Home do since the player finds its own sources, so the sources page no longer flashes up. Always Show Sources still
@@ -1696,6 +1699,7 @@ class PlayerActivity : Screen() {
             .putExtra("logo", meta?.logo).putExtra("still", next.thumbnail).putExtra("runtime", next.runtime?.let(::runtime) ?: meta?.runtime)
             .putExtra("episode", "S${next.season} E${next.episode}  ·  ${next.title}")
             .putExtra("quiet", quietly))
+        if (sourcesPageUnder(callingActivity?.className)) StreamsActivity.closeUnderPlayer() // it lists the episode before
         finish()
     }
 

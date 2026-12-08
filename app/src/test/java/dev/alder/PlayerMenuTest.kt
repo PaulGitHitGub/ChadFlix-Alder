@@ -432,6 +432,12 @@ class PlayerMenuTest {
         assertEquals(PickFailed.TRY_ANOTHER, pickFailed(movedOn = true, placeholder = true, listUnder = false))
     }
 
+    @Test fun nextEpisodeClosesTheSourcesPageOfTheEpisodeBefore() {
+        assertTrue(sourcesPageUnder(StreamsActivity::class.java.name)) // a source picked there: the page is under the player
+        assertFalse(sourcesPageUnder(DetailsActivity::class.java.name))
+        assertFalse(sourcesPageUnder(null)) // Play, Home, or the player before: nothing to close
+    }
+
     @Test fun nextEpisodeAndLowerQualityStartThePlayerUnlessSourcesAreAlwaysListed() {
         assertEquals(PlayerActivity::class.java, newPlayerScreen(alwaysList = false))
         assertEquals(StreamsActivity::class.java, newPlayerScreen(alwaysList = true))
