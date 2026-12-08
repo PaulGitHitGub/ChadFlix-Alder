@@ -167,6 +167,7 @@ class TranslationTest {
             val median = times.map { it.first }.sorted()[times.size / 2]
             println("BENCH saved runtimes, 19 seasons, ${bytes / 1024} KB of season answers: median ${median / 1000.0} ms")
             assertTrue(Meta(times.last().second).videos.all { it.runtime == "42" })
+            assertTrue("median $median µs", median < 20_000) // the old pass parsed every season: 19.5 ms on the build Mac
         } finally {
             Http.saved = oldDirectory
             directory.deleteRecursively()
@@ -214,6 +215,59 @@ class TranslationTest {
             val row = JSONObject().put("id", "tt0903747").put("type", "series").put("name", "Breaking Bad").put("moviedb_id", 1396)
             Tmdb.translateAll(listOf(row), offline = true) // no /find on disk: Cinemeta's moviedb_id is enough, as before
             assertEquals("Breaking Bad : Le Chimiste", row.getString("name"))
+        } finally {
+            java.util.Locale.setDefault(language)
+        }
+    }
+
+    /** Moves a kept season's time back by [hours], as if it was kept that long ago. */
+    private fun ageKept(imdb: String, season: Int, hours: Long) {
+        val kept = JSONObject(Http.savedAnswer(Tmdb.runtimesKey(imdb))!!)
+        kept.getJSONObject("$season").put("at", System.currentTimeMillis() - hours * 3_600_000L)
+        Http.keep(Tmdb.runtimesKey(imdb), null, kept.toString())
+    }
+
+    @Test
+    fun theLatestSeasonMissingARuntimeIsReadAgainADayLaterOlderSeasonsAMonthLater() = withSaved {
+        Http.keep(Tmdb.findUrl("tt3"), null, JSONObject().put("tv_results", JSONArray().put(JSONObject().put("id", 8))).toString())
+        fun show() = JSONObject().put("id", "tt3").put("type", "series").put("videos", JSONArray(
+            (1..2).flatMap { s -> (1..3).map { JSONObject().put("id", "tt3:$s:$it").put("season", s).put("episode", it) } }))
+        fun runtimes(json: JSONObject) = Meta(json).videos.map { it.runtime }
+        fun fresh() = runtimes(show().also { Tmdb.episodeRuntimes(it, offline = false) })
+        Http.keep(Tmdb.seasonUrl(8, 1), null, timedSeason(50, 51).toString()) // numbered differently: never matches
+        Http.keep(Tmdb.seasonUrl(8, 2), null, timedSeason(40, 41, 0).toString()) // airing: the third has no runtime yet
+        assertEquals(listOf(null, null, null, "40", "41", null), fresh())
+        Http.keep(Tmdb.seasonUrl(8, 1), null, timedSeason(50, 51, 52).toString())
+        Http.keep(Tmdb.seasonUrl(8, 2), null, timedSeason(40, 41, 42).toString())
+        assertEquals(listOf(null, null, null, "40", "41", null), fresh()) // the same day: nothing is read again
+        ageKept("tt3", 1, 25)
+        ageKept("tt3", 2, 25)
+        // A day later the latest season is read again; an older one stays as kept for a month.
+        assertEquals(listOf(null, null, null, "40", "41", "42"), fresh())
+        ageKept("tt3", 1, 31 * 24)
+        assertEquals(listOf("50", "51", "52", "40", "41", "42"), fresh())
+        // Complete seasons are not read again: a changed answer on disk is not seen.
+        Http.keep(Tmdb.seasonUrl(8, 2), null, timedSeason(1, 1, 1).toString())
+        ageKept("tt3", 2, 25)
+        assertEquals(listOf("50", "51", "52", "40", "41", "42"), fresh())
+    }
+
+    @Test
+    fun anotherLanguageKeepsTheSmallRuntimesFileForThePlayer() = withSaved {
+        val language = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.FRANCE)
+            Http.keep(Tmdb.detailsUrl("tv", 9), null, JSONObject().put("name", "Série").put("original_name", "Show").toString())
+            Http.keep(Tmdb.seasonUrl(9, 1), null, timedSeason(30, 31).toString())
+            fun show() = JSONObject().put("id", "tt4").put("type", "series").put("moviedb_id", 9).put("name", "Show").put("videos", JSONArray(
+                (1..2).map { JSONObject().put("id", "tt4:1:$it").put("season", 1).put("episode", it).put("name", "Episode $it") }))
+            Tmdb.translate(show(), episodes = true) // the title page, from disk
+            // The player: the show translated without its seasons, and the runtimes from the small file only.
+            val playing = show()
+            Tmdb.translate(playing, episodes = false, offline = true)
+            Tmdb.episodeRuntimes(playing, offline = true)
+            assertEquals(listOf("30", "31"), Meta(playing).videos.map { it.runtime })
+            assertEquals("Série", playing.getString("name"))
         } finally {
             java.util.Locale.setDefault(language)
         }

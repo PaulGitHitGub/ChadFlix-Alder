@@ -169,19 +169,21 @@ class Addon(val descriptor: JSONObject) {
         return answers.sortedBy { it.first }.flatMap { it.second } to failure
     }
 
-    /** [episodes]: also each episode's name in the app's language, for the title page. */
-    fun meta(type: String, id: String, episodes: Boolean = false): Meta? =
-        get(true, "meta", type, id, strict = true).optJSONObject("meta")?.let { meta(it, id, episodes, offline = false) }
+    /** [episodes]: also each episode's name in the app's language, for the title page. [keptRuntimes]: without [episodes], each
+     *  episode's runtime from the small file the title page keeps, in any language, with nothing asked (the player). */
+    fun meta(type: String, id: String, episodes: Boolean = false, keptRuntimes: Boolean = false): Meta? =
+        get(true, "meta", type, id, strict = true).optJSONObject("meta")?.let { meta(it, id, episodes, offline = false, keptRuntimes) }
 
-    fun savedMeta(type: String, id: String, maxAgeMs: Long? = null, episodes: Boolean = false): Meta? =
-        saved("meta", type, id, maxAgeMs = maxAgeMs)?.optJSONObject("meta")?.let { meta(it, id, episodes, offline = true) }
+    fun savedMeta(type: String, id: String, maxAgeMs: Long? = null, episodes: Boolean = false, keptRuntimes: Boolean = false): Meta? =
+        saved("meta", type, id, maxAgeMs = maxAgeMs)?.optJSONObject("meta")?.let { meta(it, id, episodes, offline = true, keptRuntimes) }
 
     /** Some add-ons leave the title's own id out of its details: it's the one asked for. */
-    private fun meta(json: JSONObject, id: String, episodes: Boolean, offline: Boolean): Meta {
+    private fun meta(json: JSONObject, id: String, episodes: Boolean, offline: Boolean, keptRuntimes: Boolean = false): Meta {
         val full = if (json.text("id") == null) json.put("id", id) else json
         if (translated) Tmdb.translate(full, episodes, offline)
-        // ChadFlix: Cinemeta sends no episode runtimes; in English (translate brings them otherwise) TMDB's, for the title page only.
+        // ChadFlix: Cinemeta sends no episode runtimes; in English (translate brings them otherwise) TMDB's, for the title page.
         else if (episodes && this.id == CINEMETA) Tmdb.episodeRuntimes(full, offline)
+        if (keptRuntimes && !episodes && this.id == CINEMETA) Tmdb.episodeRuntimes(full, offline = true)
         return Meta(full)
     }
 
@@ -254,9 +256,10 @@ class Addon(val descriptor: JSONObject) {
  * that waits on the answer: a dead add-on then costs no more than its own wait. Otherwise one at a time, so Home's
  * cards don't ask every add-on for every title.
  */
-fun List<Addon>.meta(type: String, id: String, together: Boolean = false, reportFailure: Boolean = false, episodes: Boolean = false): Meta? {
+fun List<Addon>.meta(type: String, id: String, together: Boolean = false, reportFailure: Boolean = false, episodes: Boolean = false,
+                     keptRuntimes: Boolean = false): Meta? {
     val serving = filter { it.serves("meta", type, id) }
-    fun ask(a: Addon) = runCatching { a.meta(type, id, episodes) }
+    fun ask(a: Addon) = runCatching { a.meta(type, id, episodes, keptRuntimes) }
     val answers = if (!together || serving.size < 2) serving.asSequence().map(::ask)
         else serving.map { a -> metaPool.submit<Result<Meta?>> { ask(a) } }.asSequence().map { it.get() }
     var failure: Throwable? = null
@@ -269,8 +272,8 @@ fun List<Addon>.meta(type: String, id: String, together: Boolean = false, report
 }
 
 /** Last time's details from disk, from the first add-on in the account's order that kept some; no network. */
-fun List<Addon>.savedMeta(type: String, id: String, maxAgeMs: Long? = null, episodes: Boolean = false): Meta? =
-    filter { it.serves("meta", type, id) }.firstNotNullOfOrNull { runCatching { it.savedMeta(type, id, maxAgeMs, episodes) }.getOrNull() }
+fun List<Addon>.savedMeta(type: String, id: String, maxAgeMs: Long? = null, episodes: Boolean = false, keptRuntimes: Boolean = false): Meta? =
+    filter { it.serves("meta", type, id) }.firstNotNullOfOrNull { runCatching { it.savedMeta(type, id, maxAgeMs, episodes, keptRuntimes) }.getOrNull() }
 
 private val metaPool = java.util.concurrent.Executors.newCachedThreadPool { r ->
     Thread(r, "alder-meta").apply { isDaemon = true }
