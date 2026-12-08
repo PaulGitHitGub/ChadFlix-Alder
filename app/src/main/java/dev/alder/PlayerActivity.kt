@@ -2626,6 +2626,7 @@ class PlayerActivity : Screen() {
     private fun audioItems(): List<MenuItem> {
         val groups = audioGroups.filter { it.isTrackSupported(0) }
         val formats = groups.map { it.getTrackFormat(0) }
+    private var previewEnded = false // Back ended the focused Appearance row's sample (and Position's dock); focus on a row starts it again
         val preferred = preferredAudioFormats(formats, failedAudio, audioLossless(formats))
         return groups.mapIndexed { i, g ->
             val f = g.getTrackFormat(0)
@@ -2988,12 +2989,12 @@ class PlayerActivity : Screen() {
         focusRow(col, checkedIndex(col))
     }
 
-    /** Back in the menu, one level at a time ([menuBackAction]): the Position preview, Appearance, a column's More, then the menu. */
+    /** Back in the menu, one level at a time ([menuBackAction]): an Appearance row's preview, Appearance, a column's More, then the menu. */
     private fun backInMenu() {
         val col = listOf(audioColumn, subsColumn).firstOrNull { c -> c.rows.any { it.view.isFocused } }
-        when (menuBackAction(previewing, appearanceRows.any { it.view.isFocused }, col?.expanded == true)) {
-            // The menu comes back around Position, which keeps focus; OK or Right docks it again with the next step.
-            MenuBack.END_PREVIEW -> { dockPosition(false); showSample() }
+        when (menuBackAction(appearanceRows.any { it.view.isFocused }, !previewEnded, col?.expanded == true)) {
+            // The sample goes (and the menu comes back around a docked Position); the row keeps focus. OK or Right brings it back.
+            MenuBack.END_PREVIEW -> { previewEnded = true; dockPosition(false); hideSample(fade = true) }
             MenuBack.TO_SUBTITLES -> focusRow(subsColumn, checkedIndex(subsColumn))
             MenuBack.FOLD_MORE -> { foldMore(); col?.let { focusRow(it, checkedIndex(it)) } }
             MenuBack.CLOSE -> closeMenu(focusButton = true)
@@ -3163,7 +3164,7 @@ class PlayerActivity : Screen() {
             if (look == Look.POSITION) dockPosition(has)
             if (has) showSample() else view.post { if (appearanceRows.none { it.view.isFocused }) hideSample(fade = true) }
         }
-        view.setOnClickListener { stepLook(row, 1) } // a touch or a mouse click; OK on the remote is handled in appearanceKey
+        view.setOnClickListener { okOnLook(row) } // a touch or a mouse click; OK on the remote is handled in appearanceKey
         view.setOnKeyListener { _, code, ev -> appearanceKey(row, code, ev) }
         return row
     }
@@ -3204,14 +3205,11 @@ class PlayerActivity : Screen() {
     /** OK or Right (Left in right-to-left) steps the value; the other way goes back to the checked subtitle; Up and Down move between the rows. See [appearanceKeyAction]. */
     private fun appearanceKey(row: AppearanceRow, code: Int, ev: KeyEvent): Boolean {
         val index = appearanceRows.indexOf(row)
+            if (has) previewEnded = false
         val action = appearanceKeyAction(code, isRtl(), index, appearanceRows.lastIndex, ev.repeatCount) ?: return false
         if (ev.action != KeyEvent.ACTION_DOWN) return true
         when (action) {
-            AppearanceKey.NEXT_VALUE -> {
-                stepLook(row, 1)
-                // Position after Back ended its preview: the step shows at the real place again.
-                if (row.look == Look.POSITION && !previewing) { dockPosition(true); showSample() }
-            }
+            AppearanceKey.NEXT_VALUE -> okOnLook(row)
             AppearanceKey.TO_SUBTITLES -> focusRow(subsColumn, checkedIndex(subsColumn))
             AppearanceKey.UP -> focusAppearance(index - 1)
             AppearanceKey.DOWN -> focusAppearance(index + 1)
@@ -3245,6 +3243,14 @@ class PlayerActivity : Screen() {
         if ((menuPanel?.translationY ?: 0f) == 0f) { // between Size, Color and Background: it is already in place
             oneLineSample(line)
             line.animate().alpha(1f).setDuration(FOCUS_MS).setStartDelay(0)
+    /** OK on a row whose preview Back ended brings the preview back (Position docks again) without a step; then OK steps the value. */
+    private fun okOnLook(row: AppearanceRow) {
+        if (!previewEnded) { stepLook(row, 1); return }
+        previewEnded = false
+        if (row.look == Look.POSITION) dockPosition(true)
+        showSample()
+    }
+
             return
         }
         // Up from Position: the preview fades out where it is, then the one-line sample fades in above the menu as its glide back (ENTER_MS)
@@ -3446,7 +3452,9 @@ class PlayerActivity : Screen() {
             above = row
         }
         // ChadFlix (owner): a show's pop-up says which episode is playing, above the facts.
-        if (!isTrailer) infoEpisode(m?.videos?.firstOrNull { it.id == videoId }, intent.getStringExtra("episode"))?.let {
+        infoEpisode(m?.videos?.firstOrNull { it.id == videoId }, intent.getStringExtra("episode")) { season, episode ->
+            getString(R.string.guide_episode_label, season, episode)
+        }?.let {
             place(InfoRow.EPISODE, text(it, BODY, color = TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, dp(560))
         }
         if (facts.isNotEmpty()) place(InfoRow.FACTS, text(facts, BODY, color = soft).apply { maxLines = 1 })

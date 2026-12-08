@@ -143,4 +143,14 @@ class DetailsFocusTest {
         assertEquals("Play", rememberedPill(pills, null)) // nothing focused yet: Play
         assertEquals("Play", rememberedPill(pills, "Gone")) // a rebuild without that button: the first
     }
+
+    @Test
+    fun aLateTrailerKeepsFocusOnMoreEpisodes() {
+        // The rebuild that adds Trailer captures More Episodes and puts focus back on it, though it moved right.
+        val onGuide = HeroFocusState(HeroControlFocus.GUIDE)
+        assertEquals(onGuide, resolveHeroFocusTarget(onGuide, hasTrailer = true, hasStartOver = false, castCount = 3))
+        assertEquals(onGuide, resolveHeroFocusTarget(onGuide, hasTrailer = false, hasStartOver = false, castCount = 3))
+        // A caught-up show's More Episodes in Play's place is the remembered button too.
+        assertEquals("More Episodes", rememberedPill(titlePills("More Episodes", "Trailer", "More Episodes"), "More Episodes"))
+    }
 }

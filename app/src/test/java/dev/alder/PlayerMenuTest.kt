@@ -212,16 +212,24 @@ class PlayerMenuTest {
     }
 
     @Test fun infoEpisodeNamesThePlayingEpisode() {
+        val label = { season: Int, episode: Int -> "S$season: E$episode" } // guide_episode_label, English
         val pilot = Video("tt1:2:5", "Pilot", 2, 5, null, null, null)
-        assertEquals("S2 E5  ·  Pilot", infoEpisode(pilot, "S9 E9  ·  Old"))
-        assertEquals("S2 E5", infoEpisode(Video("tt1:2:5", " ", 2, 5, null, null, null), null))
-        // The show's episodes not loaded yet: the line the page sent, without a dangling dot when it had no title.
-        assertEquals("S1 E3  ·  Lost", infoEpisode(null, "S1 E3  ·  Lost"))
-        assertEquals("S1 E3", infoEpisode(null, "S1 E3  ·  "))
-        // A film: no line.
-        assertNull(infoEpisode(null, null))
-        assertNull(infoEpisode(null, " "))
-        assertNull(infoEpisode(Video("tt2", "Film", 0, 0, null, null, null), null))
+        assertEquals("S2: E5  ·  Pilot", infoEpisode(pilot, "S9 E9  ·  Old", label))
+        assertEquals("S2: E5", infoEpisode(Video("tt1:2:5", " ", 2, 5, null, null, null), null, label))
+        // The show's episodes not loaded yet: the line the title page or Home sent, without a dangling dot when it had no title.
+        assertEquals("S1: E3  ·  Lost", infoEpisode(null, "S1 E3  ·  Lost", label))
+        assertEquals("S1: E3", infoEpisode(null, "S1 E3  ·  ", label))
+        // A special reads as on the title page.
+        assertEquals("S0: E3  ·  Recap", infoEpisode(Video("tt1:0:3", "Recap", 0, 3, null, null, null), null, label))
+        // The translated label is used as given (German).
+        assertEquals("S2: F5  ·  Pilot", infoEpisode(pilot, null) { s, e -> "S$s: F$e" })
+        // A film or an unnumbered video: no line, whatever was sent with it.
+        assertNull(infoEpisode(null, null, label))
+        assertNull(infoEpisode(null, " ", label))
+        assertNull(infoEpisode(Video("tt2", "Film", 0, 0, null, null, null), null, label))
+        assertNull(infoEpisode(Video("tt2", "Film", 0, 0, null, null, null), "S0 E0  ·  Film", label)) // the title page's payload
+        assertNull(infoEpisode(null, "S0 E0  ·  Film", label))
+        assertNull(infoEpisode(null, "Film", label)) // Home's title-only payload
     }
 
     @Test fun infoEpisodeOpensTheTitleBlock() {
@@ -405,14 +413,15 @@ class PlayerMenuTest {
         assertEquals(2, SUBTITLE_BACKGROUNDS.size)
     }
 
-    @Test fun backFromPositionStaysOnPosition() {
-        // The docked Position preview: Back ends it, focus stays on Position (the owner); a second Back goes on to Subtitles.
-        assertEquals(MenuBack.END_PREVIEW, menuBackAction(previewing = true, inAppearance = true, moreOpen = false))
-        assertEquals(MenuBack.TO_SUBTITLES, menuBackAction(previewing = false, inAppearance = true, moreOpen = false))
-        // A More list open in the other column never takes Back from Appearance.
-        assertEquals(MenuBack.END_PREVIEW, menuBackAction(previewing = true, inAppearance = true, moreOpen = true))
-        assertEquals(MenuBack.FOLD_MORE, menuBackAction(previewing = false, inAppearance = false, moreOpen = true))
-        assertEquals(MenuBack.CLOSE, menuBackAction(previewing = false, inAppearance = false, moreOpen = false))
+    @Test fun backFromAnAppearanceRowStaysOnThatRow() {
+        // Size, Color, Background or a docked Position with its preview showing: Back ends the preview, focus stays (the owner).
+        assertEquals(MenuBack.END_PREVIEW, menuBackAction(inAppearance = true, previewShown = true, moreOpen = false))
+        // Back again goes on to Subtitles.
+        assertEquals(MenuBack.TO_SUBTITLES, menuBackAction(inAppearance = true, previewShown = false, moreOpen = false))
+        // In the language columns: More folds, then the menu closes; a stale preview flag means nothing there.
+        assertEquals(MenuBack.FOLD_MORE, menuBackAction(inAppearance = false, previewShown = true, moreOpen = true))
+        assertEquals(MenuBack.CLOSE, menuBackAction(inAppearance = false, previewShown = false, moreOpen = false))
+        assertEquals(MenuBack.CLOSE, menuBackAction(inAppearance = false, previewShown = true, moreOpen = false))
     }
 
     @Test fun okOrRightStepsTheValueAndLeftGoesBack() {

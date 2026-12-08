@@ -78,12 +78,19 @@ internal fun infoFacts(year: String?, certificate: String?, runtime: String?): S
     listOfNotNull(year, certificate, runtime).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" • ")
 
 /**
- * The Info pop-up's episode line, "S2 E5  ·  Pilot": the playing [video] from the show's episodes, else the line the title page
- * or Home [sent] with it (the show's episodes may not have loaded yet). Null for a film or a trailer.
+ * The Info pop-up's episode line, "S2: E5  ·  Pilot" in the title page's own translated [label] (guide_episode_label): the playing
+ * [video] from the show's episodes, else the line the title page or Home [sent] with it ("S2 E5  ·  Pilot"; the show's episodes may
+ * not have loaded yet). A special is "S0: E3", as on the title page. Null for a film, a trailer or a video without a number, whatever
+ * was sent for it ("S0 E0  ·  Film", or Home's bare "Film").
  */
-internal fun infoEpisode(video: Video?, sent: String?): String? =
-    video?.let { v -> episodeNumber(v.season, v.episode)?.let { listOfNotNull(it, v.title.trim().takeIf(String::isNotEmpty)).joinToString("  ·  ") } }
-        ?: sent?.trim(' ', '·')?.takeIf { it.isNotEmpty() }
+internal fun infoEpisode(video: Video?, sent: String?, label: (season: Int, episode: Int) -> String): String? {
+    val numbered = video?.takeIf { episodeNumber(it.season, it.episode) != null }
+    val (number, title) = if (numbered != null) (numbered.season to numbered.episode) to numbered.title else {
+        val line = sent?.trim(' ', '·').orEmpty()
+        (parseEpisodeLabel(line.substringBefore("  ·  ").trim()) ?: return null) to line.substringAfter("  ·  ", "")
+    }
+    return listOfNotNull(label(number.first, number.second), title.trim().takeIf(String::isNotEmpty)).joinToString("  ·  ")
+}
 
 /** The Info pop-up's rows, top to bottom: the logo (or name) is always there, the others only when there is something to show. */
 internal enum class InfoRow { LOGO, EPISODE, FACTS, PLOT, RATINGS, BADGES }
@@ -263,12 +270,12 @@ internal fun steppedIndex(index: Int, delta: Int, count: Int): Int = if (count <
 internal enum class MenuBack { END_PREVIEW, TO_SUBTITLES, FOLD_MORE, CLOSE }
 
 /**
- * Back steps out one level at a time: the Position preview ends with focus kept on Position (the owner: Back from Position stays on
- * Position), any other Appearance row goes back to the subtitle in use, a column showing More folds, then the menu closes.
+ * Back steps out one level at a time. On an Appearance row whose preview shows ([previewShown]: Size, Color and Background's sample
+ * line, Position's docked place) the preview ends and focus stays on that row (the owner); Back again goes on to the subtitle in use.
+ * In a language column showing More it folds; then the menu closes.
  */
-internal fun menuBackAction(previewing: Boolean, inAppearance: Boolean, moreOpen: Boolean): MenuBack = when {
-    previewing -> MenuBack.END_PREVIEW
-    inAppearance -> MenuBack.TO_SUBTITLES
+internal fun menuBackAction(inAppearance: Boolean, previewShown: Boolean, moreOpen: Boolean): MenuBack = when {
+    inAppearance -> if (previewShown) MenuBack.END_PREVIEW else MenuBack.TO_SUBTITLES
     moreOpen -> MenuBack.FOLD_MORE
     else -> MenuBack.CLOSE
 }

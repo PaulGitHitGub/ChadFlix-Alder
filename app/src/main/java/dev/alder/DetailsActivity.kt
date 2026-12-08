@@ -236,7 +236,6 @@ class DetailsActivity : Screen() {
     /** Kodi ChadFlix's layout: the focused icon button's words, beside the row. */
     private var rowWords: TextView? = null
     private var upFrom = HeroControlFocus.PLAY // the word button the icons' Down and the faces' Up go to, across rebuilds
-    private var pills = emptyList<View>() // the word buttons, for the faces' Up (linkCast)
     private var plot: TextView? = null
     // ChadFlix: the column fades in once (option A); later arrivals ease in where they belong instead of rebuilding it.
     private var revealed = false
@@ -745,14 +744,14 @@ class DetailsActivity : Screen() {
 
         val hasTrailer = m.trailerStreams.isNotEmpty() || m.trailerYtId != null || imdbTrailers.isNotEmpty()
 
-        if (episodic && unairedNext != null) {
+        // A caught-up show says when the next episode airs, right above More Episodes (the owner).
+        val caughtUp = if (episodic && unairedNext != null) {
             val airDate = airDay(unairedNext.released) ?: getString(R.string.details_airs_soon)
-            val caughtUp = getString(if (airedVideos.isEmpty()) R.string.details_premiere else R.string.details_up_to_date,
-                unairedNext.season, unairedNext.episode, airDate)
-            stack.addView(text(caughtUp, SMALL, bold = true).onArt().apply {
+            text(getString(if (airedVideos.isEmpty()) R.string.details_premiere else R.string.details_up_to_date,
+                unairedNext.season, unairedNext.episode, airDate), SMALL, bold = true).onArt().apply {
                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-            }.marginTop(16))
-        }
+            }
+        } else null
         val duration = item?.optJSONObject("state")?.optLong("duration") ?: 0L
         endsLeftMs = HomeStyle.endsLeftMs(m.runtime, duration, resumeAt)
         showEnds()
@@ -787,10 +786,9 @@ class DetailsActivity : Screen() {
             visibility = if (similarTitles.isEmpty()) View.INVISIBLE else View.VISIBLE // its place is kept: nothing moves when it arrives
         }
         // ChadFlix (owner): the icons first, then Play and the text buttons side by side 12 dp under them (a caught-up show leads with
-        // More Episodes), and the cast 16 dp under those.
+        // More Episodes, its Up to Date line between the two rows), and the cast 16 dp under those.
         if (unairedNext != null && episodic) guideButton?.let { playButton = it }
         val actions = titlePills(playButton, trailerButton, guideButton)
-        pills = actions
         val icons = listOfNotNull(startOver, listButton, watchlistButton, similarButton)
         icons.forEach { it.id = View.generateViewId() }
         rowWords = text("", SMALL, color = TEXT_2).onArt().apply {
@@ -817,11 +815,13 @@ class DetailsActivity : Screen() {
             icons.forEach { addView(it, LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H)).apply { if (childCount > 0) marginStart = dp(8) }) }
             addView(rowWords, wrap().apply { marginStart = dp(12) })
         }
-        stack.addView(buttonRow, wrap().apply { topMargin = dp(if (episodic && unairedNext != null) 12 else 16) })
+        // The same 16, 12 and 12 dp as before the Up to Date line moved: 16 to the icons, 12 to the line, 12 to the buttons.
+        stack.addView(buttonRow, wrap().apply { topMargin = dp(16) })
+        caughtUp?.let { stack.addView(it, wrap().apply { topMargin = dp(12) }) }
         stack.addView(actionRow, wrap().apply { topMargin = dp(12) })
         // Up from any button goes to the first icon; Down from the icons, and Up from the faces (linkCast), go back to the button
-        // last focused, kept across rebuilds (Play until one has had the remote); Down from any button goes to the first face. The
-        // rows end at their ends: the app is left-to-right in every language (no supportsRtl).
+        // last focused, kept across rebuilds (Play until one has had the remote); Down from a button goes to the face under it, or
+        // back to the face Up came from. The rows end at their ends: the app is left-to-right in every language (no supportsRtl).
         actions.forEach { button ->
             button.id = View.generateViewId(); button.nextFocusUpId = icons.first().id
             val style = button.onFocusChangeListener
@@ -831,6 +831,7 @@ class DetailsActivity : Screen() {
                     upFrom = when (v) { trailerButton -> HeroControlFocus.TRAILER; guideButton -> HeroControlFocus.GUIDE; else -> HeroControlFocus.PLAY }
                     icons.forEach { it.nextFocusDownId = v.id }
                     castChips.forEach { it.nextFocusUpId = v.id }
+                    actions.forEach { if (it !== v) it.nextFocusDownId = View.NO_ID } // only the way back from a face is remembered
                 }
             }
         }
@@ -1621,14 +1622,15 @@ class DetailsActivity : Screen() {
 
     /**
      * The faces sit under the word buttons: Up from a face goes back to the button last focused (Play until one has had the remote),
-     * and Down from any button to the first face. Again whenever the faces are rebuilt.
+     * and Down from that button back to the face it came from; until then Down finds the face under the button. Again whenever the
+     * faces are rebuilt.
      */
     private fun linkCast() {
-        if (pills.isEmpty() || castChips.isEmpty()) return
+        if (!::playButton.isInitialized || castChips.isEmpty()) return
+        val pills = titlePills(playButton, trailerButton, guideButton)
         val up = rememberedPill(pills, heroFocusView(HeroFocusState(upFrom)))
         castChips.forEach { it.nextFocusUpId = up.id }
-        val first = castChips.first().apply { if (id == View.NO_ID) id = View.generateViewId() }
-        pills.forEach { it.nextFocusDownId = first.id }
+        pills.forEach { it.nextFocusDownId = View.NO_ID }
     }
 
     /** Shared poster-row overlay for "More like this" and cast filmography. */
@@ -1819,9 +1821,12 @@ class DetailsActivity : Screen() {
                     }
                 }.also { v -> addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
             }
+            id = View.generateViewId()
             setOnFocusChangeListener { _, has ->
                 box.background = ring(has)
                 nameView?.setTextColor(if (has) TEXT else TEXT_2)
+                // Up from here goes to this button: Down from it comes back here, not to the face under the button.
+                if (has) heroFocusView(HeroFocusState(upFrom))?.nextFocusDownId = id
             }
             setOnClickListener { open() }
             castChips.add(this)
