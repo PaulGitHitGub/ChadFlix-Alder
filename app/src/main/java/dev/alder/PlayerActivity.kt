@@ -582,7 +582,7 @@ class PlayerActivity : Screen() {
         applyPictureFit()
         // A new video size moves the bars: Subtitle Position follows (posted, as it may re-parent the subtitles).
         view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)?.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-            if (top != oldTop || bottom != oldBottom) view.post { placeCaptions() }
+            if (top != oldTop || bottom != oldBottom) view.post { placeCaptions(); refreshPreview() }
         }
         pausedShade = View(this).apply { setBackgroundColor(0x4D000000); visibility = View.GONE }
         upNextPanel = FrameLayout(this).apply { visibility = View.GONE }
@@ -2430,6 +2430,7 @@ class PlayerActivity : Screen() {
         if (!shown) {
             shown = true
             placeCaptions() // keep captions above the seek bar and buttons
+            fadeControls(1f, animate = false) // left faded if they hid while Position was docked
             controls.visibility = View.VISIBLE
             controls.enter(FOCUS_MS).alpha(1f).start()
             updateProgress()
@@ -2440,7 +2441,7 @@ class PlayerActivity : Screen() {
 
     private fun hideControls(force: Boolean = false) {
         if (!force && (!player.playWhenReady || panelUp())) return // ChadFlix: an open menu or pop-up keeps the controls up
-        closeMenu(focusButton = false, restartHide = false)
+        closeMenu(focusButton = false, restartHide = false, controlsGoing = true)
         hideInfo(restartHide = false)
         setChapterSnapMode(false)
         chapterPill.visibility = View.INVISIBLE
@@ -2579,7 +2580,10 @@ class PlayerActivity : Screen() {
     private var menuRows = MENU_MAX_ROWS
     private var menuPanel: LinearLayout? = null
     private var menuDim: View? = null // the dim under the menu: stronger over HDR video
-    private var sample: SubtitleView? = null // the sample line above the menu, while an Appearance row has focus
+    private var sample: SubtitleView? = null // the sample line above the menu, while an Appearance row has focus; at the real place for Position
+    private var previewing = false // Position has focus: the rest of the menu and the controls are faded, its row docked at the top
+    private var sampleMiddle = 0f // there, the sample block's middle, for its slide to the next step
+    private var edgeLine: View? = null // there, a hairline at the picture's bottom edge, when it has a bar
     private val dwellMenu = Runnable { if (audioButton.isFocused && !menuOpen && shown && !paused) openMenu() }
     private val dwellInfo = Runnable { if (infoButton.isFocused && !infoOpen && shown && !paused) showInfo() }
 
@@ -2860,7 +2864,10 @@ class PlayerActivity : Screen() {
         panel.addView(columnView(subsColumn), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(MENU_COL_GAP - MENU_RAIL_ROOM) })
         panel.addView(appearanceColumn(), LinearLayout.LayoutParams(dp(appearanceWidthDp()), -2).apply { marginStart = dp(MENU_COL_GAP - MENU_RAIL_ROOM) })
         menuPanel = panel
+        // refreshMenu can resize and re-centre the panel while Position is docked: the dock follows.
+        panel.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB -> if (previewing && (l != oldL || t != oldT || r != oldR || b != oldB)) refreshPreview() }
         sample = null
+        edgeLine = null
         audioColumn.expanded = false; subsColumn.expanded = false
         audioColumn.scroll = 0; subsColumn.scroll = 0
         menuBusy = true
@@ -2997,10 +3004,12 @@ class PlayerActivity : Screen() {
     }
 
     /** [focusButton]: Back puts focus on the button, and the menu stays shut until focus lands there again. */
-    private fun closeMenu(focusButton: Boolean = false, restartHide: Boolean = true) {
+    /** [controlsGoing]: the controls are hiding with it, so a docked Position doesn't bring their views back first ([dockPosition]). */
+    private fun closeMenu(focusButton: Boolean = false, restartHide: Boolean = true, controlsGoing: Boolean = false) {
         if (!menuOpen) return
         menuOpen = false
         main.removeCallbacks(dwellMenu)
+        dockPosition(false, controlsGoing)
         hideSample()
         placeCaptions()
         if (focusButton) focusAudioButton()
@@ -3013,7 +3022,8 @@ class PlayerActivity : Screen() {
 
     // ----- Appearance -----
     // The third column: Size, Color, Background and Position, each "value ›". OK or Right steps the value, wrapping, and it applies at once, to the real
-    // subtitles too; Left goes back to Subtitles. While a row has focus the sample line shows above the menu.
+    // subtitles too; Left goes back to Subtitles. While a row has focus the sample line shows above the menu; while Position has focus the
+    // rest of the menu and the controls fade, its row docks at the top, and the sample shows where the subtitles really go (design C).
 
     private enum class Look { SIZE, COLOR, BACKGROUND, POSITION }
     private class AppearanceRow(val look: Look, val view: LinearLayout, val label: TextView, val value: TextView,
@@ -3041,7 +3051,14 @@ class PlayerActivity : Screen() {
     private fun applySubtitleSize() {
         val fraction = subtitleSizeFraction()
         view.subtitleView?.setFractionalTextSize(fraction * barPicScale) // in the bar the size still follows the picture, not the whole player
-        sample?.setFractionalTextSize(fraction)
+        sample?.takeIf { !previewing }?.setFractionalTextSize(sampleFraction())
+    }
+
+    /** The sample's size as a fraction of the player less [margin]: the live captions' picture-relative size, so every row shows the true size. */
+    private fun sampleFraction(margin: Int = 0): Float {
+        val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
+        val h = view.height - margin
+        return if (frame == null || frame.height <= 0 || h <= 0) subtitleSizeFraction() else subtitleSizeFraction() * frame.height / h
     }
 
     private fun lookNames(look: Look) = when (look) {
@@ -3055,7 +3072,13 @@ class PlayerActivity : Screen() {
         Look.SIZE -> choiceIndex(SUBTITLE_SIZES, Settings.subtitleSize(this))
         Look.COLOR -> choiceIndex(SUBTITLE_COLORS, Settings.subtitleColorName(this))
         Look.BACKGROUND -> choiceIndex(SUBTITLE_BACKGROUNDS, Settings.subtitleBackground(this))
-        Look.POSITION -> choiceIndex(SUBTITLE_POSITIONS, Settings.subtitlePosition(this))
+        Look.POSITION -> choiceIndex(SUBTITLE_POSITIONS, shownPosition())
+    }
+
+    /** The saved step, or for a Black Bar this video can't use, the step its subtitles take ([positionShown]). */
+    private fun shownPosition(): String {
+        val saved = Settings.subtitlePosition(this)
+        return placeFor(saved, controlsUp = false)?.let { positionShown(saved, it) } ?: saved
     }
 
     /** Alder's own setters, as the old Appearance screen called them. */
@@ -3064,13 +3087,16 @@ class PlayerActivity : Screen() {
             Look.SIZE -> { Settings.setSubtitleSize(this, SUBTITLE_SIZES[index]); applySubtitleSize() }
             Look.COLOR -> { Settings.setSubtitleColor(this, SUBTITLE_COLORS[index]); applySubtitleStyle() }
             Look.BACKGROUND -> { Settings.setSubtitleBackground(this, SUBTITLE_BACKGROUNDS[index]); applySubtitleStyle() }
-            Look.POSITION -> { Settings.setSubtitlePosition(this, SUBTITLE_POSITIONS[index]); placeMenuCaptions() } // the subtitles take it when the controls go
+            Look.POSITION -> { Settings.setSubtitlePosition(this, SUBTITLE_POSITIONS[index]); slideSample() } // the subtitles take it when the controls go
         }
     }
 
     private fun stepLook(row: AppearanceRow, delta: Int) {
-        applyLook(row.look, steppedIndex(lookIndex(row.look), delta, row.names.size))
+        val index = if (row.look == Look.POSITION) SUBTITLE_POSITIONS.indexOf(nextPosition(shownPosition(), placeFor("bar", controlsUp = false)?.inBar == true))
+            else steppedIndex(lookIndex(row.look), delta, row.names.size)
+        applyLook(row.look, index)
         paintAppearance(row)
+        if (row.look == Look.SIZE) appearanceRows.firstOrNull { it.look == Look.POSITION }?.let { paintAppearance(it) } // a bigger size can leave no room in the bar
     }
 
     private fun paintAppearance(row: AppearanceRow) {
@@ -3137,7 +3163,8 @@ class PlayerActivity : Screen() {
         paintAppearance(row)
         view.setOnFocusChangeListener { _, has ->
             appearanceStyle(row, has)
-            if (has) showSample() else view.post { if (appearanceRows.none { it.view.isFocused }) hideSample() }
+            if (look == Look.POSITION) dockPosition(has)
+            if (has) showSample() else view.post { if (appearanceRows.none { it.view.isFocused }) hideSample(fade = true) }
         }
         view.setOnClickListener { stepLook(row, 1) } // a touch or a mouse click; OK on the remote is handled in appearanceKey
         view.setOnKeyListener { _, code, ev -> appearanceKey(row, code, ev) }
@@ -3193,17 +3220,150 @@ class PlayerActivity : Screen() {
         return true
     }
 
-    /** The sample line, drawn as Alder draws subtitles, centred above the menu. The real subtitles hide while it shows, as they did on the old screen. */
+    /**
+     * The sample line, drawn as Alder draws subtitles, centred above the menu; for Position, in two lines at the real place ([placeSample]).
+     * The real subtitles hide while it shows, as they did on the old screen.
+     */
     private fun showSample() {
         val line = sample ?: SubtitleView(this).also {
             sample = it
             it.useSubtitleAppearance()
-            it.setCues(listOf(androidx.media3.common.text.Cue.Builder().setText(getString(R.string.appearance_sample)).build()))
             menuLayer.addView(it, 1, FrameLayout.LayoutParams(-1, -1)) // above the dim, under the menu
         }
         line.visibility = View.VISIBLE
         view.subtitleView?.visibility = View.INVISIBLE
+        line.animate().cancel() // a pending fade's end action is dropped with it, so a quick Up and Down ends in the right state
+        if (previewing) {
+            line.translationY = 0f
+            sampleMiddle = placeSample(line)
+            line.alpha = 0f
+            // Half the fade in, when the seek bar and buttons are mostly gone, so the two lines never cross the button row.
+            line.animate().alpha(1f).setDuration(FOCUS_MS).setStartDelay(FOCUS_MS / 2)
+            return
+        }
+        if ((menuPanel?.translationY ?: 0f) == 0f) { // between Size, Color and Background: it is already in place
+            oneLineSample(line)
+            line.animate().alpha(1f).setDuration(FOCUS_MS).setStartDelay(0)
+            return
+        }
+        // Up from Position: the preview fades out where it is, then the one-line sample fades in above the menu as its glide back (ENTER_MS)
+        // ends, so the rows never pass through it. Delays scale with the animator setting: instant with animations off.
+        line.animate().alpha(0f).setDuration(FOCUS_MS).setStartDelay(0).withEndAction {
+            if (sample !== line) return@withEndAction // the menu closed meanwhile
+            oneLineSample(line)
+            line.animate().alpha(1f).setDuration(FOCUS_MS).setStartDelay(ENTER_MS - FOCUS_MS)
+        }
+    }
+
+    /** The Size, Color and Background sample: one line, centred above the menu. */
+    private fun oneLineSample(line: SubtitleView) {
+        line.translationY = 0f
+        line.setPadding(0, 0, 0, 0)
+        line.setFractionalTextSize(sampleFraction())
+        line.setCues(listOf(Cue.Builder().setText(getString(R.string.appearance_sample)).build()))
         placeMenuCaptions()
+    }
+
+    /**
+     * Position: the sample where the subtitles will be once the controls go, by the live captions' own [captionPlace] (controls hidden) and
+     * [barCues], so the preview is the real place. The sample spans the whole player; the live captions' picture-relative size and place are
+     * turned into its terms. Returns the block's middle.
+     */
+    private fun placeSample(line: SubtitleView): Float {
+        val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return 0f
+        val place = placeFor(Settings.subtitlePosition(this), controlsUp = false) ?: return 0f
+        val h = view.height.toFloat()
+        val margin = if (place.inBar) dp(CAPTION_BAR_MARGIN) else 0
+        val cues = listOf(Cue.Builder().setText(twoLines(getString(R.string.appearance_sample))).build())
+        line.setPadding(0, 0, 0, margin)
+        line.setFractionalTextSize(sampleFraction(margin))
+        if (place.inBar) {
+            line.setCues(barCues(cues))
+            return barLine * (h - margin)
+        }
+        val bottom = frame.bottom - place.fraction * frame.height
+        line.setBottomPaddingFraction((h - bottom) / h)
+        line.setCues(cues)
+        val metrics = captionPaint.fontMetricsInt // placeFor sized it: two lines as Media3 lays them out
+        return bottom - (metrics.bottom - metrics.top + metrics.descent - metrics.ascent) / 2f
+    }
+
+    /** A Position step while it has focus: the sample slides from where it was to the new place. */
+    private fun slideSample() {
+        val line = sample?.takeIf { previewing } ?: return
+        val from = sampleMiddle + line.translationY
+        sampleMiddle = placeSample(line)
+        line.translationY = from - sampleMiddle
+        line.enter().translationY(0f).setStartDelay(0)
+    }
+
+    /**
+     * Position gains or loses focus: the dim, the paused shade, the controls (scrim, seek bar, buttons) and the menu but this row fade, and
+     * the row glides to a dock at the top centre, in the picture ([placeDock]). Every view animates from where it is, so a quick Up and Down
+     * never leaves the menu half faded. [controlsGoing]: the controls are hiding (Up Next, Still Watching), so their views stay faded instead
+     * of rising while their parent fades out; [showControls] restores them.
+     */
+    private fun dockPosition(on: Boolean, controlsGoing: Boolean = false) {
+        if (previewing == on) return
+        previewing = on
+        val panel = menuPanel ?: return
+        val row = appearanceRows.firstOrNull { it.look == Look.POSITION }?.view ?: return
+        val list = row.parent as? ViewGroup ?: return
+        val column = list.parent as? ViewGroup ?: return
+        val to = if (on) 0f else 1f
+        pausedShade.animate().alpha(to).setDuration(FOCUS_MS) // the preview shows the real picture, paused or not
+        if (!controlsGoing) fadeControls(to)
+        if (!menuOpen) return // the menu is closing: the docked row fades out with it, nothing in it comes back first
+        menuDim?.animate()?.alpha(to)?.setDuration(FOCUS_MS)
+        for (i in 0 until panel.childCount) panel.getChildAt(i).takeIf { it !== column }?.animate()?.alpha(to)?.setDuration(FOCUS_MS)
+        for (i in 0 until column.childCount) column.getChildAt(i).takeIf { it !== list }?.animate()?.alpha(to)?.setDuration(FOCUS_MS)
+        for (i in 0 until list.childCount) list.getChildAt(i).takeIf { it !== row }?.animate()?.alpha(to)?.setDuration(FOCUS_MS)
+        if (on) placeDock(animate = true) else {
+            panel.enter().translationX(0f).translationY(0f)
+            edgeLine?.animate()?.alpha(0f)?.setDuration(FOCUS_MS)
+        }
+    }
+
+    /** The controls' own views (scrims, seek bar, buttons) to [alpha]; the menu and pop-up layers keep theirs. [animate] false sets it at once. */
+    private fun fadeControls(alpha: Float, animate: Boolean = true) {
+        for (i in 0 until controls.childCount) controls.getChildAt(i).takeIf { it !== menuLayer && it !== infoLayer }?.let {
+            if (animate) it.animate().alpha(alpha).setDuration(FOCUS_MS) else { it.animate().cancel(); it.alpha = alpha }
+        }
+    }
+
+    /**
+     * The docked row's place, the top centre in the picture, from the panel's and the picture's layout now; and the hairline at the picture's
+     * bottom edge, when it has a bar ([CAPTION_MIN_BAR] or more). [animate] false: set at once, for a re-layout while docked.
+     */
+    private fun placeDock(animate: Boolean) {
+        val panel = menuPanel ?: return
+        val row = appearanceRows.firstOrNull { it.look == Look.POSITION }?.view ?: return
+        val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return
+        var x = 0
+        var y = 0
+        var v: View = row
+        while (v !== panel) { x += v.left; y += v.top; v = v.parent as? View ?: return }
+        val top = maxOf(dp(POSITION_DOCK_TOP), frame.top + dp(MENU_ROW_PAD))
+        val tx = (menuLayer.width - row.width) / 2f - panel.left - x
+        val ty = (top - panel.top - y).toFloat()
+        if (animate) panel.enter().translationX(tx).translationY(ty)
+        else { panel.animate().cancel(); panel.translationX = tx; panel.translationY = ty }
+        val bar = view.height - frame.bottom >= dp(CAPTION_MIN_BAR)
+        if (!bar && edgeLine == null) return
+        val edge = edgeLine ?: View(this).apply { setBackgroundColor(0x59FFFFFF); alpha = 0f }.also {
+            edgeLine = it
+            menuLayer.addView(it, 1, FrameLayout.LayoutParams(-1, dp(1), Gravity.TOP)) // above the dim, under the menu
+        }
+        edge.translationY = (frame.bottom - dp(1) / 2).toFloat() // whole pixels: crisp at 1 dp = 1 px too
+        edge.animate().alpha(if (bar) 1f else 0f).setDuration(FOCUS_MS)
+    }
+
+    /** The picture or the panel changed while Position is docked: the dock, the hairline, the sample and the row's step follow. */
+    private fun refreshPreview() {
+        if (!previewing) return
+        placeDock(animate = false)
+        sample?.let { sampleMiddle = placeSample(it) }
+        appearanceRows.firstOrNull { it.look == Look.POSITION }?.let { paintAppearance(it) }
     }
 
     private fun placeMenuCaptions() {
@@ -3211,8 +3371,8 @@ class PlayerActivity : Screen() {
         if (screen <= 0) return
         val panel = menuPanel?.layoutParams as? FrameLayout.LayoutParams ?: return
         val top = screen - panel.bottomMargin - panel.height
-        sample?.let { line ->
-            val bottom = menuCaptionBottomPx(top, dp(MENU_SAMPLE_GAP)) - sampleLiftPx(Settings.subtitlePosition(this), screen)
+        sample?.takeIf { !previewing }?.let { line ->
+            val bottom = menuCaptionBottomPx(top, dp(MENU_SAMPLE_GAP))
             line.setBottomPaddingFraction((screen - bottom).toFloat() / screen)
         }
         // Live captions are inside the centred video frame, which can be letterboxed.
@@ -3224,8 +3384,13 @@ class PlayerActivity : Screen() {
     }
 
     /** Focus left Appearance or the menu closed: the sample goes and the real subtitles come back. */
-    private fun hideSample() {
-        sample?.let { menuLayer.removeView(it) }
+    private fun hideSample(fade: Boolean = false) {
+        val line = sample
+        if (fade && line != null) { // focus left Appearance (Left, Back, Down): it fades out where it is, then goes
+            line.animate().alpha(0f).setDuration(FOCUS_MS).setStartDelay(0).withEndAction { if (sample === line) hideSample() }
+            return
+        }
+        sample?.let { it.animate().cancel(); menuLayer.removeView(it) } // cancelling drops a pending fade's end action with it
         sample = null
         view.subtitleView?.visibility = View.VISIBLE
     }
@@ -3421,22 +3586,11 @@ class PlayerActivity : Screen() {
         val subs = view.subtitleView ?: return
         val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return
         val margin = dp(CAPTION_BAR_MARGIN)
-        captionPaint.textSize = subtitleSizeFraction() * frame.height
-        val metrics = captionPaint.fontMetricsInt
-        val firstLine = metrics.bottom - metrics.top // as Media3 lays a cue out: StaticLayout with its font padding, the default face
-        val lineStep = metrics.descent - metrics.ascent
-        val place = captionPlace(Settings.subtitlePosition(this), shown, view.height, frame.bottom, frame.height,
-            firstLine + lineStep, margin, dp(CAPTION_MIN_BAR))
+        val place = placeFor(Settings.subtitlePosition(this), shown) ?: return
         val wasInBar = captionsInBar
         captionsInBar = place.inBar
         if (place.inBar) {
-            val height = (view.height - margin).toFloat()
-            barLine = place.fraction
-            barPicTop = frame.top / height
-            barPicScale = frame.height / height
-            barLines = barLineCount(view.height - frame.bottom - 2 * margin, firstLine, lineStep)
-            barPicLine = (frame.bottom - margin) / height
-            barTextWidth = 0.9f * (view.width - 2 * (captionPaint.textSize * 0.125f + 0.5f).toInt()) // the painter's padding each side
+            barPicScale = frame.height / (view.height - margin).toFloat()
         } else {
             barPicScale = 1f
             if (!menuOpen) subs.setBottomPaddingFraction(place.fraction) // an open menu puts them above itself (placeMenuCaptions)
@@ -3446,6 +3600,30 @@ class PlayerActivity : Screen() {
         applySubtitleSize()
         if (place.inBar) subs.setCues(barCues(player.currentCues.cues))
         else if (wasInBar) subs.setCues(player.currentCues.cues)
+    }
+
+    /**
+     * [captionPlace] for [position] on this video at the current size; in the bar it also sets what [barCues] needs. With [controlsUp] false
+     * it is where the subtitles go once the controls hide: the Position preview asks that while the menu is open (the live captions, under
+     * the controls then, don't use the bar's fields).
+     */
+    private fun placeFor(position: String, controlsUp: Boolean): CaptionPlace? {
+        val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return null
+        val margin = dp(CAPTION_BAR_MARGIN)
+        captionPaint.textSize = subtitleSizeFraction() * frame.height
+        val metrics = captionPaint.fontMetricsInt
+        val firstLine = metrics.bottom - metrics.top // as Media3 lays a cue out: StaticLayout with its font padding, the default face
+        val lineStep = metrics.descent - metrics.ascent
+        val place = captionPlace(position, controlsUp, view.height, frame.bottom, frame.height, firstLine + lineStep, margin, dp(CAPTION_MIN_BAR))
+        if (place.inBar) {
+            val height = (view.height - margin).toFloat()
+            barLine = place.fraction
+            barPicTop = frame.top / height
+            barLines = barLineCount(view.height - frame.bottom - 2 * margin, firstLine, lineStep)
+            barPicLine = (frame.bottom - margin) / height
+            barTextWidth = 0.9f * (view.width - 2 * (captionPaint.textSize * 0.125f + 0.5f).toInt()) // the painter's padding each side
+        }
+        return place
     }
 
     /**
