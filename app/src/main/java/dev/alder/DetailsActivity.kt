@@ -1092,7 +1092,11 @@ class DetailsActivity : Screen() {
         guide.addView(guideHeading, FrameLayout.LayoutParams(-2, -2).apply {
             marginStart = rightX; topMargin = dp(28)
         })
-        guideRows = ListView(this).apply {
+        // A row is scrolled fully into view in one key press. ListView scrolls at most a third of its height per press, less than a
+        // row and its gap at Large text, so the row it moved to stayed cut off at the top or bottom; at Normal a row fits anyway.
+        guideRows = object : ListView(this) {
+            override fun getMaxScrollAmount() = height
+        }.apply {
             divider = null
             dividerHeight = dp(12)
             isVerticalScrollBarEnabled = false
