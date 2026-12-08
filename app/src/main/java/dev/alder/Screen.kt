@@ -1645,7 +1645,7 @@ internal class Change(
 
 internal data class PlayerExample(val name: String, val icon: String)
 
-private val changeSettingsPath = Regex("""(?:^|(?<=\.)\s+)\*\*((?:Settings|Audio & subtitles) → [^*]+)\*\*\.?$""")
+private val changeSettingsPath = Regex("""(?:^|(?<=\.)\s+)\*\*((?:Settings|Audio & [Ss]ubtitles) → [^*]+)\*\*\.?$""")
 
 /** Spotlight markers set the short first view. Older changelogs fall back to their first seven entries. */
 internal fun showcaseHighlights(changes: List<Change>): List<Change> =

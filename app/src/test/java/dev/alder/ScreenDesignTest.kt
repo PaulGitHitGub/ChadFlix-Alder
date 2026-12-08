@@ -135,6 +135,9 @@ class ScreenDesignTest {
             changes.map { it.settingsPath })
         assertEquals(listOf("Choose an installed player.", "Find more sources.", "Choose **Zoom**.",
             "Select **Settings → Profile** to change it."), changes.map { it.summary })
+        val titleCase = changesFor("## 2.0\n- **Preview.** See it. **Audio & Subtitles → Appearance → Position**", "2.0").single()
+        assertEquals("Audio & Subtitles → Appearance → Position", titleCase.settingsPath)
+        assertEquals("See it.", titleCase.summary)
     }
 
     @Test fun whatsNewSmallFixesReadAsATitleAndASentence() {

@@ -17,6 +17,24 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.16
+
+### New
+<!-- Spotlight -->
+- **See Where Subtitles Will Sit.** When you choose **Subtitle Position**, a sample line appears on the picture exactly where subtitles will go, with the picture's edge marked. **Black Bar** is skipped when a film has none. **Audio & Subtitles → Appearance → Position**
+  ![The subtitle sample on the paused picture at Low, just above the marked edge of the picture](docs/whats-new/1.4-chadflix.16/16-subtitle-position-preview.jpg)
+
+### Easier to use
+<!-- Spotlight -->
+- **A Roomier Title Page.** **Play** and **Trailer** sit side by side, **More Like This** joins **Like** and **Watchlist**, and the plot gets more room.
+  ![The Details page for The Dog Stars with Play and Trailer side by side](docs/whats-new/1.4-chadflix.16/16-title-page-play.jpg)
+  ![More Like This focused beside Like and Watchlist on the Details page](docs/whats-new/1.4-chadflix.16/16-title-page-more-like-this.jpg)
+
+### Fixes
+<!-- Spotlight -->
+- **Smoother Browsing.** Moving around Home, **Movies** and **Shows** is much smoother. Holding Left or Right keeps the row moving, and the pause after leaving the remote alone is gone.
+  ![Movies with Continue Watching](docs/whats-new/1.4-chadflix.16/16-smoother-browsing.jpg)
+
 ## 1.4-chadflix.15
 
 ### New
