@@ -211,6 +211,25 @@ class PlayerMenuTest {
         assertEquals(listOf(12, 8, 16, 8), infoGaps(InfoRow.FACTS, InfoRow.PLOT, InfoRow.RATINGS, InfoRow.BADGES))
     }
 
+    @Test fun infoEpisodeNamesThePlayingEpisode() {
+        val pilot = Video("tt1:2:5", "Pilot", 2, 5, null, null, null)
+        assertEquals("S2 E5  ·  Pilot", infoEpisode(pilot, "S9 E9  ·  Old"))
+        assertEquals("S2 E5", infoEpisode(Video("tt1:2:5", " ", 2, 5, null, null, null), null))
+        // The show's episodes not loaded yet: the line the page sent, without a dangling dot when it had no title.
+        assertEquals("S1 E3  ·  Lost", infoEpisode(null, "S1 E3  ·  Lost"))
+        assertEquals("S1 E3", infoEpisode(null, "S1 E3  ·  "))
+        // A film: no line.
+        assertNull(infoEpisode(null, null))
+        assertNull(infoEpisode(null, " "))
+        assertNull(infoEpisode(Video("tt2", "Film", 0, 0, null, null, null), null))
+    }
+
+    @Test fun infoEpisodeOpensTheTitleBlock() {
+        // logo 12 episode 8 facts 8 plot 16 ratings 8 badges
+        assertEquals(listOf(12, 8, 8, 16, 8), infoGaps(InfoRow.EPISODE, InfoRow.FACTS, InfoRow.PLOT, InfoRow.RATINGS, InfoRow.BADGES))
+        assertEquals(listOf(12, 8), infoGaps(InfoRow.EPISODE, InfoRow.PLOT))
+    }
+
     @Test fun infoRowsThatAreMissingLeaveNoGap() {
         // No ratings: the badges take the ratings' 16 under the plot, not the 8 that sits between the two tag rows.
         assertEquals(listOf(12, 8, 16), infoGaps(InfoRow.FACTS, InfoRow.PLOT, InfoRow.BADGES))

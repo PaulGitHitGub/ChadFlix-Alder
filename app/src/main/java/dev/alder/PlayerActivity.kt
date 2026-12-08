@@ -3444,6 +3444,10 @@ class PlayerActivity : Screen() {
             stack.addView(view, LinearLayout.LayoutParams(width, -2).apply { topMargin = dp(infoGap(above, row)) })
             above = row
         }
+        // ChadFlix (owner): a show's pop-up says which episode is playing, above the facts.
+        if (!isTrailer) infoEpisode(m?.videos?.firstOrNull { it.id == videoId }, intent.getStringExtra("episode"))?.let {
+            place(InfoRow.EPISODE, text(it, BODY, color = TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, dp(560))
+        }
         if (facts.isNotEmpty()) place(InfoRow.FACTS, text(facts, BODY, color = soft).apply { maxLines = 1 })
         m?.description?.takeIf { it.isNotBlank() }?.let { plot ->
             place(InfoRow.PLOT, text(plot, BODY, color = soft).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, dp(560))
