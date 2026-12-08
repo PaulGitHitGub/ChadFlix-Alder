@@ -160,6 +160,15 @@ internal fun resolveHeroFocusTarget(
     HeroControlFocus.INFO -> saved
 }
 
+/**
+ * The title page's word buttons, left to right: Play (or Resume), Trailer, then More Episodes (the owner's order). A caught-up show leads
+ * with More Episodes in Play's place ([play] is then [guide]), so it stays first.
+ */
+internal fun <T : Any> titlePills(play: T, trailer: T?, guide: T?): List<T> = listOfNotNull(play, trailer, guide).distinct()
+
+/** The word button Down from the icons and Up from the faces go to: the one last focused while it is still shown, else the first. */
+internal fun <T> rememberedPill(pills: List<T>, remembered: T?): T = remembered?.takeIf { it in pills } ?: pills.first()
+
 internal fun resolveFilmographyReturnTarget(
     actorAttached: Boolean,
     infoOpen: Boolean,
@@ -226,7 +235,8 @@ class DetailsActivity : Screen() {
     private var watchTitle: WatchTitle? = null
     /** Kodi ChadFlix's layout: the focused icon button's words, beside the row. */
     private var rowWords: TextView? = null
-    private var upFrom = HeroControlFocus.PLAY // the word button the icons' Up goes back to, across rebuilds
+    private var upFrom = HeroControlFocus.PLAY // the word button the icons' Down and the faces' Up go to, across rebuilds
+    private var pills = emptyList<View>() // the word buttons, for the faces' Up (linkCast)
     private var plot: TextView? = null
     // ChadFlix: the column fades in once (option A); later arrivals ease in where they belong instead of rebuilding it.
     private var revealed = false
@@ -710,7 +720,7 @@ class DetailsActivity : Screen() {
         }.also { hero.viewTreeObserver.addOnPreDrawListener(it) }
     }
 
-    /** Where you are, then Play and the text buttons beside it, and the small glass icons under them. */
+    /** Where you are, then the small glass icons, and Play and the text buttons beside it under them, just above the cast. */
     private fun addWatch(m: Meta, stack: LinearLayout) {
         val target = playTarget(m)
         val episode = target?.second
@@ -763,7 +773,7 @@ class DetailsActivity : Screen() {
         val startOver = if (resumeAt > 0) iconButton("↺", getString(R.string.action_start_over), onFocus = ::showRowWords) {
             openSources(target?.first ?: metaId, startOver = true)
         } else null
-        // ChadFlix: Trailer is a word button after Play (and More Episodes); a title without one leaves it out.
+        // ChadFlix: Trailer is a word button after Play (before More Episodes); a title without one leaves it out.
         trailerButton = if (hasTrailer) titleAction(getString(R.string.action_trailer), rest = rest).apply { setOnClickListener { playTrailer(m) } } else null
         startOverButton = startOver
         listButton = buildListButton()
@@ -776,9 +786,11 @@ class DetailsActivity : Screen() {
         similarButton = iconButton("layers", getString(R.string.details_more_like_this), onFocus = ::showRowWords) { showSimilar() }.apply {
             visibility = if (similarTitles.isEmpty()) View.INVISIBLE else View.VISIBLE // its place is kept: nothing moves when it arrives
         }
-        // ChadFlix: Play and the text buttons side by side (a caught-up show leads with More Episodes), the icons 12 dp under them.
+        // ChadFlix (owner): the icons first, then Play and the text buttons side by side 12 dp under them (a caught-up show leads with
+        // More Episodes), and the cast 16 dp under those.
         if (unairedNext != null && episodic) guideButton?.let { playButton = it }
-        val actions = listOfNotNull(playButton, guideButton, trailerButton).distinct()
+        val actions = titlePills(playButton, trailerButton, guideButton)
+        pills = actions
         val icons = listOfNotNull(startOver, listButton, watchlistButton, similarButton)
         icons.forEach { it.id = View.generateViewId() }
         rowWords = text("", SMALL, color = TEXT_2).onArt().apply {
@@ -798,7 +810,6 @@ class DetailsActivity : Screen() {
             val natural = actions.sumOf { it.paint.measureText(it.text.toString()).toDouble() + it.paddingLeft + it.paddingRight } + dp(8) * (actions.size - 1)
             if (natural > dp(HERO_W)) { pastShade = true; actions.forEach { it.background = if (it === playButton) lit() else rest() } }
         }
-        stack.addView(actionRow, wrap().apply { topMargin = dp(if (episodic && unairedNext != null) 12 else 16) })
         buttonRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
@@ -806,23 +817,25 @@ class DetailsActivity : Screen() {
             icons.forEach { addView(it, LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H)).apply { if (childCount > 0) marginStart = dp(8) }) }
             addView(rowWords, wrap().apply { marginStart = dp(12) })
         }
-        stack.addView(buttonRow, wrap().apply { topMargin = dp(12) })
-        // Down from any button goes to the icons (not past them to the cast), and Up from the icons back to the button
-        // it came from, kept across rebuilds (Play until one has had the remote); the rows end at their ends: the app is
-        // left-to-right in every language (no supportsRtl).
+        stack.addView(buttonRow, wrap().apply { topMargin = dp(if (episodic && unairedNext != null) 12 else 16) })
+        stack.addView(actionRow, wrap().apply { topMargin = dp(12) })
+        // Up from any button goes to the first icon; Down from the icons, and Up from the faces (linkCast), go back to the button
+        // last focused, kept across rebuilds (Play until one has had the remote); Down from any button goes to the first face. The
+        // rows end at their ends: the app is left-to-right in every language (no supportsRtl).
         actions.forEach { button ->
-            button.id = View.generateViewId(); button.nextFocusDownId = icons.first().id
+            button.id = View.generateViewId(); button.nextFocusUpId = icons.first().id
             val style = button.onFocusChangeListener
             button.setOnFocusChangeListener { v, has ->
                 style.onFocusChange(v, has)
                 if (has) {
                     upFrom = when (v) { trailerButton -> HeroControlFocus.TRAILER; guideButton -> HeroControlFocus.GUIDE; else -> HeroControlFocus.PLAY }
-                    icons.forEach { it.nextFocusUpId = v.id }
+                    icons.forEach { it.nextFocusDownId = v.id }
+                    castChips.forEach { it.nextFocusUpId = v.id }
                 }
             }
         }
-        val up = heroFocusView(HeroFocusState(upFrom))?.takeIf { it in actions } ?: actions.first()
-        icons.forEach { it.nextFocusUpId = up.id }
+        val down = rememberedPill(actions, heroFocusView(HeroFocusState(upFrom)))
+        icons.forEach { it.nextFocusDownId = down.id }
         actions.first().nextFocusLeftId = actions.first().id
         actions.last().nextFocusRightId = actions.last().id
         icons.first().nextFocusLeftId = icons.first().id
@@ -1604,18 +1617,18 @@ class DetailsActivity : Screen() {
         button.visibility = View.VISIBLE
         button.enter(FOCUS_MS).alpha(1f).start()
         rowWords?.enter(FOCUS_MS)?.translationX(0f)?.start()
-        linkCast()
     }
 
     /**
-     * Up from a face goes to the shown icon above it (the row's last shown icon past its end), not over the icons to the
-     * buttons; Down from an icon goes to the face under it, so Up comes back. Again when More Like This appears.
+     * The faces sit under the word buttons: Up from a face goes back to the button last focused (Play until one has had the remote),
+     * and Down from any button to the first face. Again whenever the faces are rebuilt.
      */
     private fun linkCast() {
-        val icons = if (::buttonRow.isInitialized) (0 until buttonRow.childCount).map(buttonRow::getChildAt)
-            .filter { it.isFocusable && it.visibility == View.VISIBLE } else emptyList()
-        if (icons.isNotEmpty()) castChips.forEachIndexed { i, chip -> chip.nextFocusUpId = icons[minOf(i, icons.size - 1)].id }
-        icons.zip(castChips) { icon, chip -> if (chip.id == View.NO_ID) chip.id = View.generateViewId(); icon.nextFocusDownId = chip.id }
+        if (pills.isEmpty() || castChips.isEmpty()) return
+        val up = rememberedPill(pills, heroFocusView(HeroFocusState(upFrom)))
+        castChips.forEach { it.nextFocusUpId = up.id }
+        val first = castChips.first().apply { if (id == View.NO_ID) id = View.generateViewId() }
+        pills.forEach { it.nextFocusDownId = first.id }
     }
 
     /** Shared poster-row overlay for "More like this" and cast filmography. */

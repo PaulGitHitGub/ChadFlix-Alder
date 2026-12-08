@@ -126,4 +126,21 @@ class DetailsFocusTest {
             resolveFilmographyHeroFocus(actorAttached = true, castIndex = -1),
         )
     }
+
+    @Test
+    fun titlePillsPutTrailerBeforeMoreEpisodes() {
+        assertEquals(listOf("Play", "Trailer", "More Episodes"), titlePills("Play", "Trailer", "More Episodes"))
+        assertEquals(listOf("Play", "More Episodes"), titlePills("Play", null, "More Episodes"))
+        assertEquals(listOf("Play", "Trailer"), titlePills("Play", "Trailer", null)) // a film
+        // A caught-up show leads with More Episodes in Play's place, the Trailer after it.
+        assertEquals(listOf("More Episodes", "Trailer"), titlePills("More Episodes", "Trailer", "More Episodes"))
+    }
+
+    @Test
+    fun iconsDownAndFacesUpGoBackToTheButtonLastFocused() {
+        val pills = listOf("Play", "Trailer", "More Episodes")
+        assertEquals("Trailer", rememberedPill(pills, "Trailer"))
+        assertEquals("Play", rememberedPill(pills, null)) // nothing focused yet: Play
+        assertEquals("Play", rememberedPill(pills, "Gone")) // a rebuild without that button: the first
+    }
 }
