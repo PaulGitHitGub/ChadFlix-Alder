@@ -1141,7 +1141,7 @@ class DetailsActivity : Screen() {
     /**
      * ChadFlix (design A, Progress Line): the still with its S/E badge and, for a watched or started episode, Home's Continue Watching
      * bar inside it (clear of the focus ring); then the title, a line with the runtime and the state ("42m  ·  Watched", or
-     * "42m  ·  18 min left" with the time left in tungsten), and the story.
+     * "42m  ·  18 min left", all plain), and the story.
      */
     private inner class EpisodeCard : LinearLayout(this@DetailsActivity) {
         val frame = FrameLayout(context).apply { background = rounded(BASE, 8); clipToOutline = true }
@@ -1150,7 +1150,7 @@ class DetailsActivity : Screen() {
             background = rounded(0xB0000000.toInt(), 4); setPadding(dp(4), 0, dp(4), 0)
         }
         val title = text("", BODY, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
-        val runtime = text("", SMALL, color = TEXT_2).apply { maxLines = 1 }
+        val runtime = text("", SMALL, color = TEXT_2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         // Large text gives the story a line, so a two-line title still fits beside the still.
         val story = text("", SMALL, color = TEXT_2).apply {
             maxLines = if (resources.configuration.fontScale > 1f) 2 else 3; ellipsize = TextUtils.TruncateAt.END
