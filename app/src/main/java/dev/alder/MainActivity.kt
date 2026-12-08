@@ -918,7 +918,7 @@ class MainActivity : Screen() {
                 "discover" -> if (Settings.tabShown(this, "discover")) Page.DISCOVER else Page.HOME
                 else -> Page.HOME
             }
-        cacheReads.execute { CinemaOnly.load(profile.id) } // ChadFlix: before the rows' saved answers, on the same thread
+        cacheReads.execute { CinemaOnly.load(profile.id, profile.authKey) } // ChadFlix: before the rows' saved answers, on the same thread
         showPage(initialPage)
         if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
         main.postDelayed(::warmPages, WARM_AFTER)
@@ -4409,8 +4409,8 @@ class MainActivity : Screen() {
                 item.activity?.takeIf { it.name != null }?.let { friend ->
                     showFriendBadge(letterboxdText.pill(friend), friend.isNew(lastLetterboxdVisit))
                 }
-                // Not hidden from these lists, but marked when the film would be hidden everywhere else ([CinemaOnly]).
-                if (item.type == "movie" && CinemaOnly.hides(item.id)) markCorner(getString(R.string.in_cinemas))
+                // Not hidden from these lists, but marked when the title page says "In Cinemas" ([CinemaOnly]).
+                CinemaOnly.mark(this, item.type, item.id)
             }
             logoUrl = item.logo
             // ChadFlix: a genre row's More tile looks like All Activity's ("More ›"), white while focused.

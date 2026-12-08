@@ -1215,6 +1215,7 @@ class SearchActivity : ExploreScreen() {
                     }
                 }
             }
+            CinemaOnly.note(list) // ChadFlix: typed results are never hidden, but can be marked "In Cinemas" on a later search
             list.forEachIndexed { index, meta ->
                 rail.appendCard(card(meta, caption, rail, index, index == 0, posters))
             }
@@ -1265,6 +1266,7 @@ class SearchActivity : ExploreScreen() {
                 else false
             }
         }
+        CinemaOnly.mark(card, meta.type, meta.id)
         cards += card
         if (firstResult == null) firstResult = card
         posters += { card.load() }

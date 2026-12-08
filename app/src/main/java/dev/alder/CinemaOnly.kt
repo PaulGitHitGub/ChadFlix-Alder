@@ -62,17 +62,24 @@ object CinemaOnly {
         java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "chadflix-cinema-page").apply { isDaemon = true } }
     }
 
-    internal fun file(profileId: String) = "chadflix:cinema-only:$profileId" // a name for [Http.keep], not a request
+    /**
+     * A profile's verdicts are its sign-in's: a profile number removed and taken again by another account (or signed in
+     * again) starts afresh. Hashed, so the key never lands in a file name.
+     */
+    internal fun owner(profileId: String, authKey: String) = "$profileId:${Integer.toHexString(authKey.hashCode())}"
+
+    internal fun file(owner: String) = "chadflix:cinema-only:$owner" // a name for [Http.keep], not a request
 
     /** This profile's verdicts from disk, once; off the main thread, before the first row is built from disk. */
-    fun load(profileId: String) {
-        if (profileId == profile) return
-        val kept = runCatching { JSONObject(Http.savedAnswer(file(profileId)) ?: "{}") }.getOrDefault(JSONObject())
+    fun load(profileId: String, authKey: String) {
+        val who = owner(profileId, authKey)
+        if (who == profile) return
+        val kept = runCatching { JSONObject(Http.savedAnswer(file(who)) ?: "{}") }.getOrDefault(JSONObject())
         val now = System.currentTimeMillis()
         synchronized(this) {
-            if (profileId == profile) return
+            if (who == profile) return
             // Another profile: its own add-ons made its verdicts, so none carry over; a check still running for the last one is dropped.
-            profile = profileId
+            profile = who
             sources = null
             timers.values.forEach { it.cancel(false) }
             timers.clear(); checks.clear(); byTmdb.clear(); asked.clear(); pending.clear()
@@ -91,9 +98,23 @@ object CinemaOnly {
     fun hides(id: String) = checks[id]?.let { hidden(it, System.currentTimeMillis()) } == true
     fun hidesTmdb(id: Int) = byTmdb[id]?.let(::hides) == true
 
-    /** The title page's words for a hidden film: "In Cinemas", or "In Cinemas · Streaming From 12 Jan" when TMDB has a date. */
+    /**
+     * Whether the title page says "In Cinemas", and the film's poster cards are marked: from the first empty answer
+     * ([marked]), a step before rows hide it. [id] an IMDb id or Search's catalogue's "tmdb:<id>". Memory only.
+     */
+    fun marks(id: String): Boolean {
+        val key = id.removePrefix("tmdb:").takeIf { it != id }?.toIntOrNull()?.let { byTmdb[it] ?: id } ?: id
+        return checks[key]?.let { marked(it, System.currentTimeMillis()) } == true
+    }
+
+    /** Marks [card] when its film [marks]: the one place a card gets the mark ([MediaCardView.markCorner] draws it). */
+    internal fun mark(card: MediaCardView, type: String, id: String) {
+        if (type == "movie" && marks(id)) card.markCorner(card.context.getString(R.string.in_cinemas))
+    }
+
+    /** The title page's words for a film it [marks]: "In Cinemas", or "In Cinemas · Streaming From 12 Jan" when TMDB has a date. */
     fun line(context: Context, id: String): String? {
-        val check = checks[id]?.takeIf { hidden(it, System.currentTimeMillis()) } ?: return null
+        val check = checks[id]?.takeIf { marked(it, System.currentTimeMillis()) } ?: return null
         val cinemas = context.getString(R.string.in_cinemas)
         val day = check.digitalDay ?: return cinemas
         val locale = java.util.Locale.getDefault()
@@ -139,10 +160,10 @@ object CinemaOnly {
 
     /** Once Home has drawn: the checks may start, with the add-ons the source list would ask for this profile. */
     fun start(context: Context, authKey: String, profileId: String) {
-        load(profileId)
+        load(profileId, authKey)
         val app = context.applicationContext
         val waiting = synchronized(this) {
-            if (sources != null || profileId != profile) return
+            if (sources != null || owner(profileId, authKey) != profile) return
             // Any list that can't be read makes the film unknown, so it shows. Stremio's own add-ons (Local Files) and
             // anything on this TV can't answer here.
             sources = { imdb ->
@@ -159,8 +180,7 @@ object CinemaOnly {
         val due = mutableListOf<Pair<String, Int>>()
         checks.forEach { (id, c) ->
             if (c.state != HIDDEN) return@forEach
-            val wait = c.at + nextIn(c, c.at) - now
-            if (wait > 0) later(id, c.year, wait) else due += id to c.year
+            if (due(c, now)) due += id to c.year else later(id, c.year, c.at + nextIn(c, c.at) - now)
         }
         val waitingIds = waiting.mapTo(HashSet()) { it.first }
         val dueIds = due.mapTo(HashSet()) { it.first }
@@ -257,8 +277,15 @@ object CinemaOnly {
 /** Whether a film from [year] is recent enough to be checked at all. */
 internal fun recent(year: Int?, thisYear: Int) = year != null && year >= thisYear - CinemaOnly.RECENT_YEARS
 
-/** Whether a verdict hides its film at [now]: hidden, and checked within [CinemaOnly.STALE_MS]. */
-internal fun hidden(check: CinemaOnly.Check, now: Long) = check.state == CinemaOnly.HIDDEN && now - check.at < CinemaOnly.STALE_MS
+/** Whether a verdict is fresh at [now]: checked within [CinemaOnly.STALE_MS], and not by a clock that was ahead. */
+internal fun fresh(check: CinemaOnly.Check, now: Long) = check.at <= now && now - check.at < CinemaOnly.STALE_MS
+
+/** Whether a verdict hides its film at [now]: hidden, and [fresh]. */
+internal fun hidden(check: CinemaOnly.Check, now: Long) = check.state == CinemaOnly.HIDDEN && fresh(check, now)
+
+/** Whether a verdict marks its film at [now] ([CinemaOnly.marks]): one empty answer or more, and [fresh]. */
+internal fun marked(check: CinemaOnly.Check, now: Long) =
+    (check.state == CinemaOnly.HIDDEN || check.state == CinemaOnly.EMPTY) && fresh(check, now)
 
 /** Whether the add-ons already had nothing for this film at least [CinemaOnly.SECOND_ASK_MS] before [now]. */
 internal fun emptyBefore(check: CinemaOnly.Check?, now: Long) =
@@ -337,7 +364,9 @@ internal fun nextIn(check: CinemaOnly.Check, now: Long): Long {
     return minOf(every, flip - now)
 }
 
-internal fun due(check: CinemaOnly.Check, now: Long) = check.state != CinemaOnly.OUT && now >= check.at + nextIn(check, check.at)
+/** Whether a verdict is checked again at [now]; one dated after [now] (the clock was ahead) is. */
+internal fun due(check: CinemaOnly.Check, now: Long) =
+    check.state != CinemaOnly.OUT && (check.at > now || now >= check.at + nextIn(check, check.at))
 
 /** "2026-01-12T00:00:00.000Z" as a UTC epoch day, or null. */
 internal fun epochDay(date: String): Long? = runCatching {

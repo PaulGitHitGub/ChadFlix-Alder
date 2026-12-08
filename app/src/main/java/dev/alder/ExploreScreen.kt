@@ -733,6 +733,7 @@ abstract class ExploreScreen : Screen() {
                             dimAlpha = 0f,fadeIn = false,home = true).apply {
                             posterFallback = meta.letterboxdPoster?.wrapper
                             if (watchlist != null) bindWatchState(this, meta)
+                            if (letterboxdList) CinemaOnly.mark(this, meta.type, meta.id) // ChadFlix: "In Cinemas" on a list's film
                         }
                         val bandIndex = catalogueCards.size / cols
                         if (wall) { // the list-page layout
@@ -809,6 +810,7 @@ abstract class ExploreScreen : Screen() {
                         }
                         if (kotlin.math.abs(bandIndex - (loadedBand.takeIf { it >= 0 } ?: (focusIndex / cols))) <= 2) card.load()
                     }
+                    if (letterboxdList) page.metas?.let(CinemaOnly::note) // ChadFlix: so a list's films can be marked on a later visit
                     page.metas?.forEach(::addFilm) ?: page.titles.forEach { json ->
                         addFilm(discoverMeta(json,"tmdb:${json.getInt("id")}",q.movie,names))
                     }

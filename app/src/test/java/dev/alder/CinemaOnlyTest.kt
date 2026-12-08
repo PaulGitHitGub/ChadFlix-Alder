@@ -166,27 +166,64 @@ class CinemaOnlyTest {
         val thisYear = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).get(java.util.Calendar.YEAR)
         val a = profile()
         val b = profile()
-        Http.keep(CinemaOnly.file(a), null, saved("tt1" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now - 3600_000L, 77, thisYear),
+        Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "key")), null, saved("tt1" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now - 3600_000L, 77, thisYear),
             "tt2" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now - 49 * 3600_000L, 0, thisYear)))
-        CinemaOnly.load(a)
+        CinemaOnly.load(a, "key")
         assertTrue(CinemaOnly.hides("tt1"))
         assertTrue(CinemaOnly.hidesTmdb(77))
+        assertTrue(CinemaOnly.marks("tmdb:77"))
         assertFalse(CinemaOnly.hides("tt2")) // 49 hours old: shown until checked again
+        assertFalse(CinemaOnly.marks("tt2"))
         // Saved and read back: the file is rewritten from memory.
-        Http.keep(CinemaOnly.file(a), null, "{}")
+        Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "key")), null, "{}")
         CinemaOnly.save()
-        CinemaOnly.load(b)
+        CinemaOnly.load(b, "key")
         assertFalse(CinemaOnly.hides("tt1")) // the other profile's add-ons never said so
-        CinemaOnly.load(a)
+        CinemaOnly.load(a, "key")
         assertTrue(CinemaOnly.hides("tt1"))
+    }
+
+    @Test fun aProfileNumberTakenByAnotherSignInStartsAfresh() = withSaved {
+        val now = System.currentTimeMillis()
+        val thisYear = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).get(java.util.Calendar.YEAR)
+        val a = profile()
+        Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "old")), null, saved("tt4" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now, 0, thisYear)))
+        CinemaOnly.load(a, "old")
+        assertTrue(CinemaOnly.hides("tt4"))
+        CinemaOnly.load(a, "new") // the profile was removed and another account took its number, in the same session
+        assertFalse(CinemaOnly.hides("tt4"))
+        CinemaOnly.save()
+        CinemaOnly.load(profile(), "x")
+        CinemaOnly.load(a, "new") // and read again (as after a restart), from its own file
+        assertFalse(CinemaOnly.hides("tt4"))
+    }
+
+    @Test fun aVerdictFromAClockThatWasAheadIsStaleAndDue() {
+        val now = today * CinemaOnly.DAY_MS
+        val ahead = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now + 7 * CinemaOnly.DAY_MS)
+        assertFalse(hidden(ahead, now))
+        assertFalse(marked(ahead, now))
+        assertTrue(due(ahead, now))
+        assertFalse(due(CinemaOnly.Check(CinemaOnly.OUT, null, now + CinemaOnly.DAY_MS), now))
+    }
+
+    @Test fun theTitlePageAndPostersSayInCinemasFromTheFirstEmptyAnswer() {
+        val now = today * CinemaOnly.DAY_MS
+        val first = CinemaOnly.Check(CinemaOnly.EMPTY, null, now)
+        assertTrue(marked(first, now))
+        assertFalse(hidden(first, now)) // rows still wait for the second
+        assertFalse(marked(first, now + CinemaOnly.STALE_MS))
+        assertFalse(marked(CinemaOnly.Check(CinemaOnly.OPEN, null, now), now))
+        assertFalse(marked(CinemaOnly.Check(CinemaOnly.OUT, null, now), now))
+        assertTrue(marked(CinemaOnly.Check(CinemaOnly.HIDDEN, null, now), now))
     }
 
     @Test fun aHiddenFilmThatIsNoLongerRecentIsShownAtNewYear() = withSaved {
         val now = System.currentTimeMillis()
         val thisYear = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).get(java.util.Calendar.YEAR)
         val a = profile()
-        Http.keep(CinemaOnly.file(a), null, saved("tt3" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now, 0, thisYear - 2)))
-        CinemaOnly.load(a)
+        Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "key")), null, saved("tt3" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now, 0, thisYear - 2)))
+        CinemaOnly.load(a, "key")
         assertTrue(CinemaOnly.hides("tt3"))
         val before = CinemaOnly.unhidden
         CinemaOnly.note(listOf(film("tt3", thisYear - 2)))
