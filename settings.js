@@ -148,7 +148,7 @@ const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Press Ri
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.15', DEMO_UPDATE = '1.4-chadflix.16';
+const VERSION = '1.4-chadflix.16', DEMO_UPDATE = '1.4-chadflix.17';
 let updateReady = new URLSearchParams(location.hash.slice(1)).has('update');
 const updateDot = () => updateReady ? '<i class="update-dot"></i>' : '';
 function groupRows(g) {
@@ -237,14 +237,12 @@ function confirmDemoClear() {
   animateSettings();
 }
 
+// CHANGELOG.md's 1.4-chadflix.16 entries, each with its picture from docs/whats-new and its settings path
+const WN = 'whats-new/1.4-chadflix.16/';
 const RELEASE_NOTES = [
-  ['Highlights', 'Watchlist Covers in My Lists', 'Spot your watchlists by their poster collages. <b>My Lists</b> now uses the same layout as <b>Letterboxd</b>.'],
-  ['', 'Find Your Place on Home', 'A slim scroll rail at the left edge of <b>Home</b> shows where you are as you move between rows.'],
-  ['', 'See How Much Is Left', 'When you’re partway through a title, its remaining time replaces the full runtime.'],
-  ['Easier to Use', 'Switch Profiles from Home', 'Select the profile icon to open <b>Switch Profile</b> directly.'],
-  ['', 'Choose Which Rows You See', 'On <b>Movies</b>, <b>Shows</b> and <b>Services</b>, <b>Hide Row</b> turns off that tab’s row toggle. Turn it back on to restore the row.'],
-  ['', 'A Shorter Continue Watching Menu', 'Hold <b>OK</b> on a <b>Continue Watching</b> poster for its actions. <b>Info</b> has been removed from this menu.'],
-  ['', 'Smoother Scrolling and Tab Switches', 'After a pause on the home screen, more artwork is ready for your first scroll on <b>Movies</b> and <b>Shows</b>. Switching tabs is smoother too.'],
+  ['New', 'See Where Subtitles Will Sit', 'When you choose <b>Subtitle Position</b>, a sample line appears on the picture exactly where subtitles will go, with the picture’s edge marked. <b>Black Bar</b> is skipped when a film has none.', WN + '16-subtitle-position-preview.jpg', 'Audio & Subtitles → Appearance → Position'],
+  ['Easier to Use', 'A Roomier Title Page', '<b>Play</b> and <b>Trailer</b> sit side by side, <b>More Like This</b> joins <b>Like</b> and <b>Watchlist</b>, and the plot gets more room.', WN + '16-title-page-play.jpg'],
+  ['Fixes', 'Smoother Browsing', 'Moving around Home, <b>Movies</b> and <b>Shows</b> is much smoother. Holding Left or Right keeps the row moving, and the pause after leaving the remote alone is gone.', WN + '16-smoother-browsing.jpg'],
 ];
 let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false;
 function openWhatsNew() {
@@ -254,9 +252,9 @@ function openWhatsNew() {
 }
 function renderWhatsNew() {
   const el = $('#release'), offset = el.querySelector('.release-list')?.scrollTop || 0;
-  const [, title, summary] = RELEASE_NOTES[releaseNote];
+  const [, title, summary, picture, path] = RELEASE_NOTES[releaseNote];
   el.innerHTML = `<header><img src="wordmark.png" alt="ChadFlix"><strong>What’s New</strong><span>Version ${VERSION}</span></header>
-    <div class="release-page"><section class="release-detail"><h1>${title}</h1><p>${summary}</p></section>
+    <div class="release-page"><section class="release-detail${picture ? ' pictured' : ''}"><h1>${title}</h1><p>${summary}</p>${picture ? `<img class="release-picture" src="${picture}" alt="">` : ''}${path ? `<div class="release-path">${path}</div>` : ''}</section>
     <aside><div class="release-listbox"><div class="release-list">${RELEASE_NOTES.map(([group, name], i) => `${group ? `<h2>${group}</h2>` : ''}<div class="release-item${i < 3 ? ' highlight' : ''}${i === releaseNote ? ' selected' : ''}" data-go="release:${i}">${name}</div>`).join('')}</div>${scrollPill}</div>
     <footer><button class="settings-pill${releaseFocus === RELEASE_NOTES.length ? ' focus' : ''}" data-go="release:${RELEASE_NOTES.length}">Got It</button></footer></aside></div>`;
   const list = el.querySelector('.release-list'), row = list.querySelector('.selected'), pill = list.nextElementSibling;

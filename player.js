@@ -45,6 +45,8 @@ const LOOK = { size: ['Small', 'Medium', 'Large', 'Extra Large'], sizeV: [80, 10
   pos: ['Black Bar', 'Low', 'Standard', 'High', 'Highest'], posV: ['bar', 'low', 'standard', 'high', 'highest'] };
 // Subtitle Position: the share of the picture's height above its bottom (positionFraction). The demo's picture is 16:9, so Black Bar acts as Standard.
 const subLift = pos => ({ low: .04, high: .16, highest: .28 })[pos] ?? .08;
+// positionShown and nextPosition: with no bar to use, the Position row shows the step its subtitles take (Black Bar → Standard), and stepping skips Black Bar
+const shownPos = () => { const s = sv('subPosition', 'low'); return s === 'bar' ? 'standard' : s; };
 const sv = (k, d) => typeof settingValue === 'function' ? settingValue(k) : d; // Settings' value (settings.js), shared with the player's Appearance
 const setSv = (k, v) => { if (typeof setSetting === 'function') setSetting(k, v); };
 
@@ -592,19 +594,19 @@ const lookRows = () => [['Size', 'size'], ['Color', 'color'], ['Background', 'bg
 function lookIndex(k) {
   if (k === 'size') return Math.max(0, LOOK.sizeV.indexOf(sv('subSize', 100)));
   if (k === 'color') return Math.max(0, LOOK.colorV.indexOf(sv('subColor', 'white')));
-  if (k === 'pos') return Math.max(0, LOOK.posV.indexOf(sv('subPosition', 'low')));
+  if (k === 'pos') return Math.max(0, LOOK.posV.indexOf(shownPos()));
   return sv('subBackground', false) ? 0 : 1;
 }
 function stepLook(k) {
   const i = lookIndex(k);
   if (k === 'size') setSv('subSize', LOOK.sizeV[(i + 1) % 4]);
   else if (k === 'color') setSv('subColor', LOOK.colorV[(i + 1) % 6]);
-  else if (k === 'pos') setSv('subPosition', LOOK.posV[(i + 1) % 5]);
+  else if (k === 'pos') setSv('subPosition', LOOK.posV[i % 4 + 1]); // Low, Standard, High, Highest, Low: only a pick saves a step
   else setSv('subBackground', i !== 0);
 }
 function renderMenu() {
   const p = PL, el = $('#player .pmenu'); if (!el) return;
-  if (!p.menu) { el.classList.remove('on'); renderSample(); return; }
+  if (!p.menu) { el.classList.remove('on', 'dock'); $('#player').classList.remove('docked'); renderSample(); return; }
   const m = p.menu, col = (name, title) => {
     const rows = colRows(name), chosen = name === 'audio' ? p.audio : p.sub;
     const off = m.off[name] || 0;
@@ -621,6 +623,13 @@ function renderMenu() {
   if (m.left == null || (!p.exp.audio && !p.exp.subs)) m.left = spare / 2;
   panel.style.left = (spare < 192 ? spare / 2 : Math.min(m.left, spare - 96)) + 'px';
   el.classList.add('on');
+  // Position has the remote (design C): the dim, the controls and the rest of the menu fade, and its row docks at the top centre of the picture (POSITION_DOCK_TOP)
+  const dock = m.col === 'look' && lookRows()[m.i][1] === 'pos';
+  el.classList.toggle('dock', dock); $('#player').classList.toggle('docked', dock);
+  if (dock) {
+    const row = el.querySelector('.mrow.focus'), pr = panel.getBoundingClientRect(), rr = row.getBoundingClientRect(), scale = pr.width / panel.offsetWidth;
+    panel.style.transform = `translate(${(1920 - row.offsetWidth) / 2 - panel.offsetLeft - (rr.left - pr.left) / scale}px, ${168 - panel.offsetTop - (rr.top - pr.top) / scale}px)`;
+  }
   renderSample();
 }
 /* The sample line above the menu while an Appearance row has the remote, in the chosen size, colour and background */
@@ -633,9 +642,11 @@ function renderSample() {
   s.style.fontSize = Math.round(54 * size / 100) + 'px';
   s.style.color = LOOK.ink[sv('subColor', 'white')];
   s.style.background = sv('subBackground', false) ? 'rgba(0,0,0,.7)' : 'transparent';
-  // The menu covers the real places, so the sample rises by half the step from Low; Black Bar sits a little lower (sampleLiftPx)
-  const pos = sv('subPosition', 'low');
-  el.style.bottom = (panel ? 1080 - panel.offsetTop + 48 : 600) + ((pos === 'bar' ? 0 : subLift(pos)) - .04) * 540 + 'px';
+  // Position: two lines where the subtitles really go once the controls hide (placeSample); the other rows: one line above the menu
+  const docked = $('#player .pmenu.dock');
+  s.textContent = docked ? 'Your subtitles\nwill look like this.' : 'Your subtitles will look like this.';
+  el.classList.toggle('real', !!docked);
+  el.style.bottom = (docked ? 1080 * subLift(shownPos()) : panel ? 1080 - panel.offsetTop + 48 : 600) + 'px';
 }
 function menuScroll(name) { const m = PL.menu, n = colRows(name).length, vis = Math.min(n, MENU_ROWS); let at = m.off[name] || 0; if (m.i < at) at = m.i; else if (m.i > at + vis - 1) at = m.i - vis + 1; m.off[name] = clamp(at, 0, Math.max(0, n - vis)); }
 function openMenu() {
