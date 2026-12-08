@@ -73,6 +73,12 @@ internal fun lowerSourceHeight(height: Int): Int? = listOf(1080, 720, 480).first
 private const val EXIT_FADE_MS = 150L
 private const val UP_NEXT_MS = 30_000L
 internal fun plausibleEpisode(durationMs: Long) = durationMs >= 2 * 60_000L
+
+/**
+ * A debrid add-on's placeholder clip ("downloading, try again later"), known as soon as the file is ready: a debrid link under two
+ * minutes, film or episode. Only debrid links, so a real short video from elsewhere still plays.
+ */
+internal fun debridPlaceholder(debrid: Boolean, durationMs: Long, live: Boolean) = debrid && !live && durationMs > 0 && !plausibleEpisode(durationMs)
 internal fun inUpNextWindow(durationMs: Long, positionMs: Long) =
     plausibleEpisode(durationMs) && durationMs - positionMs in 0L..UP_NEXT_MS
 internal fun rearmUpNextAfterSeek(durationMs: Long, fromMs: Long, toMs: Long) =
@@ -674,6 +680,7 @@ class PlayerActivity : Screen() {
 
             override fun onRenderedFirstFrame() {
                 traceExit("firstFrame")
+                if (skipPlaceholder()) return
                 lastSourceFailure?.let { FailureLog.record(FailureLog.Operation.PLAYBACK, it, recovered = true) }
                 lastSourceFailure = null
                 if (started) return
@@ -725,6 +732,7 @@ class PlayerActivity : Screen() {
                 lastState = state
                 if (state == Player.STATE_BUFFERING) showLoading(if (started) getString(R.string.player_loading) else startMessage)
                 if (state == Player.STATE_READY) {
+                    if (skipPlaceholder()) return
                     if (started) {
                         retries = 0 // the source recovered: the next network drop gets its own two retries
                         hideLoading()
@@ -1275,6 +1283,38 @@ class PlayerActivity : Screen() {
         failedAudio.clear()
     }
 
+    private var skippingPlaceholder = false // the source was a placeholder clip: the next one starts without a message
+
+    /**
+     * ChadFlix: an uncached debrid source's placeholder clip, caught when the file is ready, before its picture or sound: on to the
+     * next source with no message, for films and series, and before anything is saved (the release, the progress, Continue
+     * Watching). A source picked by hand moves on the same way ([moveOnFromPicked]).
+     */
+    private fun skipPlaceholder(): Boolean {
+        if (started || isTrailer || !debridPlaceholder(currentSource?.stream?.debrid != null, player.duration, isLive())) return false
+        android.util.Log.i("Alder", "source ${at + 1}/${sources.size} is a ${player.duration / 1000} s placeholder: next")
+        skippingPlaceholder = true
+        player.stop()
+        next(Failure.MISSING)
+        return true
+    }
+
+    /** A source picked by hand was a placeholder: the automatic ones are found, as for Play, and the next of them starts. */
+    private fun moveOnFromPicked(reason: Failure) {
+        intent.removeExtra("picked")
+        val found = { best: List<PlaybackSource> ->
+            if (!isFinishing && !isDestroyed) {
+                sources = sources + best.filterNot { b -> sources.any { it.stream.url == b.stream.url } }
+                failureWhileFindingSources?.let { failureWhileFindingSources = null; next(it) }
+            }
+        }
+        resolvingStreams = StreamsResolver.resolve(context = this, type = type, videoId = videoId, metaId = metaId, authKey = authKey,
+            maxHeight = intent.getIntExtra("maxHeight", 0), onPreferredReady = found,
+            onReady = { resolvingStreams = null; found(it) },
+            onFallback = { resolvingStreams = null; failureWhileFindingSources?.let { failureWhileFindingSources = null; next(it) } })
+        next(reason) // waits on "Finding Sources…" until they are in
+    }
+
     /** This source failed: the next one from the same second or, with none left, the list to choose from. */
     private fun next(reason: Failure) {
         if (isFinishing || isDestroyed) return
@@ -1300,7 +1340,9 @@ class PlayerActivity : Screen() {
         if (at + 1 < sources.size) {
             at++
             resetSourceState()
-            return load(position, failureMessage(R.string.player_source_failed_next, reason, advice = false))
+            val quiet = skippingPlaceholder
+            skippingPlaceholder = false
+            return load(position, if (quiet) null else failureMessage(R.string.player_source_failed_next, reason, advice = false))
         }
         if (isTrailer) {
             intent.getStringExtra("trailerYtId")?.takeIf { it.isNotBlank() }?.let { ytId ->
@@ -1315,6 +1357,7 @@ class PlayerActivity : Screen() {
             return
         }
         if (intent.getBooleanExtra("picked", false)) {
+            if (skippingPlaceholder && authKey != null) return moveOnFromPicked(reason)
             if (started) record()
             startAt = position
             started = false
@@ -2583,6 +2626,7 @@ class PlayerActivity : Screen() {
     private var menuDim: View? = null // the dim under the menu: stronger over HDR video
     private var sample: SubtitleView? = null // the sample line above the menu, while an Appearance row has focus; at the real place for Position
     private var previewing = false // Position has focus (until Back ends it): the rest of the menu and the controls are faded, its row docked at the top
+    private var previewEnded = false // Back ended the focused Appearance row's sample (and Position's dock); focus on a row starts it again
     private var sampleMiddle = 0f // there, the sample block's middle, for its slide to the next step
     private var edgeLine: View? = null // there, a hairline at the picture's bottom edge, when it has a bar
     private val dwellMenu = Runnable { if (audioButton.isFocused && !menuOpen && shown && !paused) openMenu() }
@@ -2627,7 +2671,6 @@ class PlayerActivity : Screen() {
     private fun audioItems(): List<MenuItem> {
         val groups = audioGroups.filter { it.isTrackSupported(0) }
         val formats = groups.map { it.getTrackFormat(0) }
-    private var previewEnded = false // Back ended the focused Appearance row's sample (and Position's dock); focus on a row starts it again
         val preferred = preferredAudioFormats(formats, failedAudio, audioLossless(formats))
         return groups.mapIndexed { i, g ->
             val f = g.getTrackFormat(0)
@@ -3162,6 +3205,7 @@ class PlayerActivity : Screen() {
         paintAppearance(row)
         view.setOnFocusChangeListener { _, has ->
             appearanceStyle(row, has)
+            if (has) previewEnded = false
             if (look == Look.POSITION) dockPosition(has)
             if (has) showSample() else view.post { if (appearanceRows.none { it.view.isFocused }) hideSample(fade = true) }
         }
@@ -3203,10 +3247,17 @@ class PlayerActivity : Screen() {
         menuMoving = false
     }
 
+    /** OK on a row whose preview Back ended brings the preview back (Position docks again) without a step; then OK steps the value. */
+    private fun okOnLook(row: AppearanceRow) {
+        if (!previewEnded) { stepLook(row, 1); return }
+        previewEnded = false
+        if (row.look == Look.POSITION) dockPosition(true)
+        showSample()
+    }
+
     /** OK or Right (Left in right-to-left) steps the value; the other way goes back to the checked subtitle; Up and Down move between the rows. See [appearanceKeyAction]. */
     private fun appearanceKey(row: AppearanceRow, code: Int, ev: KeyEvent): Boolean {
         val index = appearanceRows.indexOf(row)
-            if (has) previewEnded = false
         val action = appearanceKeyAction(code, isRtl(), index, appearanceRows.lastIndex, ev.repeatCount) ?: return false
         if (ev.action != KeyEvent.ACTION_DOWN) return true
         when (action) {
@@ -3244,14 +3295,6 @@ class PlayerActivity : Screen() {
         if ((menuPanel?.translationY ?: 0f) == 0f) { // between Size, Color and Background: it is already in place
             oneLineSample(line)
             line.animate().alpha(1f).setDuration(FOCUS_MS).setStartDelay(0)
-    /** OK on a row whose preview Back ended brings the preview back (Position docks again) without a step; then OK steps the value. */
-    private fun okOnLook(row: AppearanceRow) {
-        if (!previewEnded) { stepLook(row, 1); return }
-        previewEnded = false
-        if (row.look == Look.POSITION) dockPosition(true)
-        showSample()
-    }
-
             return
         }
         // Up from Position: the preview fades out where it is, then the one-line sample fades in above the menu as its glide back (ENTER_MS)

@@ -139,4 +139,26 @@ class StreamsResolverTest {
 
         assertEquals(listOf(ownTorrentio, ownAio, lenderComet), merged)
     }
+
+    @Test
+    fun automaticPlaySkipsSourcesTaggedUncached() {
+        assertFalse(StreamsResolver.notUncached(stream("[RD download] Torrentio\n4k")))
+        assertFalse(StreamsResolver.notUncached(stream("[TB⏳] AIOStreams")))
+        assertTrue(StreamsResolver.notUncached(stream("[RD+] Torrentio\n4k")))
+        assertTrue(StreamsResolver.notUncached(stream("[RD⚡] Comet")))
+        // Untagged (cached unknown) and direct links still play; the placeholder check catches an untagged one.
+        assertTrue(StreamsResolver.notUncached(stream("Torrentio", url = "https://real-debrid.com/d/abc")))
+        assertTrue(StreamsResolver.notUncached(stream("Direct")))
+    }
+
+    @Test
+    fun aShortDebridClipIsAPlaceholderForFilmsAndSeries() {
+        assertTrue(debridPlaceholder(debrid = true, durationMs = 30_000L, live = false)) // the add-on's 30 s clip
+        assertTrue(debridPlaceholder(debrid = true, durationMs = 119_000L, live = false))
+        assertFalse(debridPlaceholder(debrid = true, durationMs = 2 * 60_000L, live = false)) // a real short episode
+        assertFalse(debridPlaceholder(debrid = true, durationMs = 7_200_000L, live = false)) // a film
+        assertFalse(debridPlaceholder(debrid = false, durationMs = 30_000L, live = false)) // a short video from elsewhere plays
+        assertFalse(debridPlaceholder(debrid = true, durationMs = androidx.media3.common.C.TIME_UNSET, live = false)) // length not known yet
+        assertFalse(debridPlaceholder(debrid = true, durationMs = 30_000L, live = true))
+    }
 }
