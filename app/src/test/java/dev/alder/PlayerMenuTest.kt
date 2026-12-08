@@ -232,6 +232,15 @@ class PlayerMenuTest {
         assertNull(infoEpisode(null, "Film", label)) // Home's title-only payload
     }
 
+    @Test fun infoPlotIsTheEpisodesOwn() {
+        assertEquals("Walter cooks.", infoPlot("Walter cooks.", "A chemistry teacher turns to crime."))
+        // An episode without an overview: the show's plot.
+        assertEquals("A chemistry teacher turns to crime.", infoPlot(" ", "A chemistry teacher turns to crime."))
+        assertEquals("A chemistry teacher turns to crime.", infoPlot(null, "A chemistry teacher turns to crime."))
+        assertEquals("A film's plot.", infoPlot(null, "A film's plot.")) // a film has no episode
+        assertNull(infoPlot(null, ""))
+    }
+
     @Test fun infoEpisodeOpensTheTitleBlock() {
         // logo 12 episode 8 facts 8 plot 16 ratings 8 badges
         assertEquals(listOf(12, 8, 8, 16, 8), infoGaps(InfoRow.EPISODE, InfoRow.FACTS, InfoRow.PLOT, InfoRow.RATINGS, InfoRow.BADGES))

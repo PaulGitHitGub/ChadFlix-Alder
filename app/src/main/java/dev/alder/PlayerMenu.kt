@@ -92,6 +92,13 @@ internal fun infoEpisode(video: Video?, sent: String?, label: (season: Int, epis
     return listOfNotNull(label(number.first, number.second), title.trim().takeIf(String::isNotEmpty)).joinToString("  ·  ")
 }
 
+/**
+ * The Info pop-up's plot: for an episode its own overview, from the show's episodes the player already has (what More Episodes
+ * shows), else the show's plot ([showPlot]); a film's plot. Null when there is none.
+ */
+internal fun infoPlot(episodeOverview: String?, showPlot: String?): String? =
+    episodeOverview?.trim()?.takeIf { it.isNotEmpty() } ?: showPlot?.trim()?.takeIf { it.isNotEmpty() }
+
 /** The Info pop-up's rows, top to bottom: the logo (or name) is always there, the others only when there is something to show. */
 internal enum class InfoRow { LOGO, EPISODE, FACTS, PLOT, RATINGS, BADGES }
 

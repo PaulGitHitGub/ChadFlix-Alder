@@ -3496,13 +3496,14 @@ class PlayerActivity : Screen() {
             above = row
         }
         // ChadFlix (owner): a show's pop-up says which episode is playing, above the facts.
-        infoEpisode(m?.videos?.firstOrNull { it.id == videoId }, intent.getStringExtra("episode")) { season, episode ->
+        val playing = m?.videos?.firstOrNull { it.id == videoId }
+        infoEpisode(playing, intent.getStringExtra("episode")) { season, episode ->
             getString(R.string.guide_episode_label, season, episode)
         }?.let {
             place(InfoRow.EPISODE, text(it, BODY, color = TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, dp(560))
         }
         if (facts.isNotEmpty()) place(InfoRow.FACTS, text(facts, BODY, color = soft).apply { maxLines = 1 })
-        m?.description?.takeIf { it.isNotBlank() }?.let { plot ->
+        infoPlot(playing?.overview, m?.description)?.let { plot ->
             place(InfoRow.PLOT, text(plot, BODY, color = soft).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, dp(560))
         }
         val scores = knownRatings(metaId).orEmpty()
