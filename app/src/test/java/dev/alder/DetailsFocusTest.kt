@@ -2,6 +2,7 @@ package dev.alder
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -155,16 +156,13 @@ class DetailsFocusTest {
     }
 
     @Test
-    fun episodeRowsSayWatchedOrTimeLeftAfterTheRuntimeInOnePlainLine() {
-        assertEquals("42m", episodeMetaLine("42m", watched = false, left = null, watchedWord = "Watched"))
-        assertEquals("42m  ·  Watched", episodeMetaLine("42m", watched = true, left = null, watchedWord = "Watched"))
-        assertEquals("42m  ·  18 min left", episodeMetaLine("42m", watched = false, left = "18 min left", watchedWord = "Watched"))
+    fun episodeStillsSayWatchedOrTimeLeftInTheFilmsCorner() {
+        assertNull(episodeCorner(watched = false, left = null, watchedWord = "Watched"))
+        assertEquals("Watched", episodeCorner(watched = true, left = null, watchedWord = "Watched"))
+        assertEquals("47m Left", episodeCorner(watched = false, left = "47m Left", watchedWord = "Watched"))
         // A rewatch partway through shows where it is, not Watched.
-        assertEquals("42m  ·  18 min left", episodeMetaLine("42m", watched = true, left = "18 min left", watchedWord = "Watched"))
-        // No runtime known: the state alone, with no dangling dot.
-        assertEquals("Gesehen", episodeMetaLine(null, watched = true, left = null, watchedWord = "Gesehen"))
-        assertEquals("18 min left", episodeMetaLine(" ", watched = false, left = "18 min left", watchedWord = "Watched"))
-        assertEquals("", episodeMetaLine(null, watched = false, left = null, watchedWord = "Watched"))
+        assertEquals("47m Left", episodeCorner(watched = true, left = "47m Left", watchedWord = "Watched"))
+        assertEquals("Gesehen", episodeCorner(watched = true, left = null, watchedWord = "Gesehen"))
     }
 
     @Test

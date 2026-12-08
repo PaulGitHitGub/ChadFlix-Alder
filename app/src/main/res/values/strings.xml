@@ -102,7 +102,7 @@
     <string name="action_resume">Resume</string>
     <string name="time_left_hours">%1$dh %2$dm left</string>
     <string name="time_left_whole_hours">%1$dh left</string>
-    <string name="time_left_minutes">%1$d min left</string>
+    <string name="time_left_minutes">%1$dm left</string>
     <string name="time_left_under_minute">Under 1 min left</string>
     <string name="guide_episode_label">S%1$d: E%2$d</string>
     <string name="guide_minutes">%1$dm</string>

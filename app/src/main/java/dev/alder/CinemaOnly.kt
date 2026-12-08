@@ -106,6 +106,12 @@ object CinemaOnly {
      * verdict changes. [id] an IMDb id, or "tmdb:<id>".
      */
     internal fun mark(card: MediaCardView, type: String, id: String, fade: Boolean = false) {
+        if (type == "series") { // a finished show says "Watched" where its tick was, in colour
+            val word = markOf(false, card.finishedShow)
+            if (word != card.markWord) card.markCinema(word?.let { card.context.getString(it) }, null, fade, plain = true)
+            card.markWord = word
+            return
+        }
         if (type != "movie") return
         card.cinemaFilm = id
         (card.context as? Screen)?.cinemaCards = true

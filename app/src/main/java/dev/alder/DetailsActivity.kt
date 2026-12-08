@@ -181,12 +181,10 @@ internal fun episodeMinutes(runtime: String?, durationMs: Long): Long =
     (runtime?.trim()?.toLongOrNull() ?: (HomeStyle.runtimeMs(runtime) / 60_000)).takeIf { it > 0 } ?: (durationMs / 60_000)
 
 /**
- * An episode row's meta line in More Episodes ([runtime] is "42m" or null): "42m", "42m  ·  Watched", or for one partway through
- * "42m  ·  18 min left" ([left]), all in plain secondary text. A started episode shows its time left even when it was watched before
- * (a rewatch).
+ * ChadFlix: an episode's corner in More Episodes, as a film card's: its time left ([left]) for one partway through, even when it
+ * was watched before (a rewatch); else "Watched"; else nothing.
  */
-internal fun episodeMetaLine(runtime: String?, watched: Boolean, left: String?, watchedWord: String, dot: String = Screen.DOT): String =
-    listOfNotNull(runtime?.trim()?.takeIf { it.isNotEmpty() }, left ?: watchedWord.takeIf { watched }).joinToString(dot)
+internal fun episodeCorner(watched: Boolean, left: String?, watchedWord: String): String? = left ?: watchedWord.takeIf { watched }
 
 internal fun resolveFilmographyReturnTarget(
     actorAttached: Boolean,
@@ -1184,8 +1182,9 @@ class DetailsActivity : Screen() {
 
     /**
      * ChadFlix (design A, Progress Line): the still with its S/E badge and, for a watched or started episode, Home's Continue Watching
-     * bar inside it (clear of the focus ring); then the title, a line with the runtime and the state ("42m  ·  Watched", or
-     * "42m  ·  18 min left", all plain), and the story.
+     * bar inside it (clear of the focus ring) and the films' corner time ("Watched", or "47m Left"); then the title with its
+     * runtime ("Woe's Hollow  ·  54m": the title gives way, the runtime stays whole), and the story. No black and white for
+     * episodes: the still keeps its colour.
      */
     private inner class EpisodeCard : LinearLayout(this@DetailsActivity) {
         val frame = FrameLayout(context).apply { background = rounded(BASE, 8); clipToOutline = true }
@@ -1193,9 +1192,10 @@ class DetailsActivity : Screen() {
         val badge = text("", SMALL, bold = true).onArt().apply {
             background = rounded(0xB0000000.toInt(), 4); setPadding(dp(4), 0, dp(4), 0)
         }
-        val title = text("", BODY, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
-        val runtime = text("", SMALL, color = TEXT_2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-        // Large text gives the story a line, so a two-line title still fits beside the still.
+        val corner = dp(EPISODE_WIDTH * 9 / 16).let { h -> cornerTime(h, h - dp(16), 64, showEnd = false) }
+        val title = text("", BODY, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        val runtime = text("", SMALL, color = TEXT_2).apply { maxLines = 1 }
+        // Large text gives the story a line.
         val story = text("", SMALL, color = TEXT_2).apply {
             maxLines = if (resources.configuration.fontScale > 1f) 2 else 3; ellipsize = TextUtils.TruncateAt.END
         }
@@ -1203,24 +1203,29 @@ class DetailsActivity : Screen() {
         init {
             gravity = Gravity.CENTER_VERTICAL
             frame.addView(still, FrameLayout.LayoutParams(-1, -1))
+            frame.addView(corner, FrameLayout.LayoutParams(dp(EPISODE_WIDTH * 9 / 16), dp(64), Gravity.TOP or Gravity.END))
             frame.addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
                 marginStart = dp(8); bottomMargin = dp(12) // 4 dp above the bar, on every row
             })
             addView(frame, LayoutParams(dp(EPISODE_WIDTH), dp(EPISODE_WIDTH * 9 / 16)))
             addView(column(Gravity.START).apply {
-                addView(title, LayoutParams(-1, -2))
-                addView(runtime, wrap().apply { topMargin = dp(4) })
+                // A wrapping line whose title alone takes the weight: it shrinks (and ends in "…") before the runtime does.
+                addView(LinearLayout(context).apply {
+                    addView(title, LayoutParams(-2, -2, 1f))
+                    addView(runtime, LayoutParams(-2, -2))
+                }, LayoutParams(-2, -2))
                 addView(story, wrap().apply { topMargin = dp(8) })
             }, LayoutParams(0, -2, 1f).apply { marginStart = dp(24) })
         }
 
-        /** A watched episode's bar is full and its still dimmed (BASE at 60 %); a started one's bar shows how far. Set once per bind. */
-        fun mark(watched: Boolean, seen: Float) {
+        /** A watched episode's bar is full, a started one's shows how far; [said] goes in the still's corner. Set once per bind. */
+        fun mark(said: String?, seen: Float) {
             progress?.let(frame::removeView)
             progress = if (seen > 0f) HomeStyle.bar(context, seen).also {
                 frame.addView(it, FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM).apply { setMargins(dp(8), 0, dp(8), dp(4)) })
             } else null
-            if (watched) still.setColorFilter(WATCHED_DIM, android.graphics.PorterDuff.Mode.SRC_ATOP) else still.clearColorFilter()
+            (corner.getChildAt(0) as TextView).text = said
+            corner.visibility = if (said == null) View.INVISIBLE else View.VISIBLE
         }
     }
 
@@ -1245,13 +1250,13 @@ class DetailsActivity : Screen() {
                     val resume = item?.let { Library.resumeAt(it, video.id) } ?: 0L
                     val started = resume in 1 until duration
                     val seen = video.id in watched
-                    runtime.text = episodeMetaLine(if (minutes > 0) getString(R.string.guide_minutes, minutes) else length,
-                        seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched))
-                    runtime.visibility = if (runtime.text.isEmpty()) View.GONE else View.VISIBLE
+                    runtime.text = (if (minutes > 0) getString(R.string.guide_minutes, minutes) else length?.trim())
+                        ?.takeIf { it.isNotEmpty() }?.let { DOT + it }
                     story.text = video.overview
                     val airs = if (isEpisodeAired(video.released)) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
                     badge.text = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
-                    mark(seen && !started, if (started) resume.toFloat() / duration else if (seen) 1f else 0f)
+                    mark(episodeCorner(seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched)),
+                        if (started) resume.toFloat() / duration else if (seen) 1f else 0f)
                     Images.load(video.thumbnail, still, dp(EPISODE_WIDTH), orElse = meta?.background,
                         look = if (blur && video.id !in watched) Images.blurred else null)
                 }
@@ -2254,7 +2259,6 @@ class DetailsActivity : Screen() {
 
     private companion object {
         const val EPISODE_WIDTH = 216
-        const val WATCHED_DIM = 0x990E0C0A.toInt() // BASE at 60 %, over a watched episode's still only (not its badge)
         const val GUIDE_ART = 0.24f // the film's brightness behind the episode guide
         const val PLOT_W = 380
         const val CAST_WAIT_MS = 1500L // the longest the cast strip waits, unseen, for TMDb's cast with photos
