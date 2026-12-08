@@ -358,6 +358,8 @@
     <string name="tab_move_right">Mover para a direita</string>
     <string name="featured_home">Destaques no Início</string>
     <string name="featured_home_hint">Mostra as principais recomendações e tendências abaixo de Continuar assistindo.</string>
+    <string name="hide_watched">Ocultar filmes assistidos</string>
+    <string name="hide_watched_hint">Deixa de fora do Início, de Descobrir e do catálogo da Busca os filmes que você terminou. Assistido significa terminado no ChadFlix ou registrado no seu diário do Letterboxd. Suas listas, os resultados da busca e o Letterboxd ainda os mostram, marcados como Assistido.</string>
     <string name="blur_thumbnails">Desfocar miniaturas de episódios</string>
     <string name="blur_thumbnails_hint">Desfoca imagens de episódios não assistidos nos guias para evitar spoilers.</string>
     <string name="ratings_source">Avaliações</string>

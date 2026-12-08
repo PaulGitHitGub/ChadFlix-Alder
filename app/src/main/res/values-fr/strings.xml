@@ -358,6 +358,8 @@
     <string name="tab_move_right">Déplacer à droite</string>
     <string name="featured_home">À la une sur l’Accueil</string>
     <string name="featured_home_hint">Affiche les meilleures recommandations et tendances sous Reprendre.</string>
+    <string name="hide_watched">Masquer les films vus</string>
+    <string name="hide_watched_hint">Retire de l’Accueil, de Découvrir et du catalogue de la Recherche les films que vous avez finis. Vu signifie fini dans ChadFlix ou noté dans votre journal Letterboxd. Vos listes, les résultats de recherche et Letterboxd les montrent toujours, marqués Vu.</string>
     <string name="blur_thumbnails">Flouter les vignettes d’épisodes</string>
     <string name="blur_thumbnails_hint">Floute les images des épisodes non vus dans les guides pour éviter les spoilers.</string>
     <string name="ratings_source">Notes</string>

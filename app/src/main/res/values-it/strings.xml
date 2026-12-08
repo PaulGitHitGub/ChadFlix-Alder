@@ -358,6 +358,8 @@
     <string name="tab_move_right">Sposta a destra</string>
     <string name="featured_home">In evidenza nella Home</string>
     <string name="featured_home_hint">Mostra i migliori consigli e le tendenze sotto Continua a guardare.</string>
+    <string name="hide_watched">Nascondi film visti</string>
+    <string name="hide_watched_hint">Esclude dalla Home, da Scopri e dal catalogo di Cerca i film che hai finito. Visto significa finito su ChadFlix o registrato nel tuo diario Letterboxd. Le tue liste, i risultati della ricerca e Letterboxd li mostrano ancora, segnati come Visto.</string>
     <string name="blur_thumbnails">Sfoca le miniature degli episodi</string>
     <string name="blur_thumbnails_hint">Sfoca le immagini degli episodi non visti nelle guide per evitare spoiler.</string>
     <string name="ratings_source">Valutazioni</string>

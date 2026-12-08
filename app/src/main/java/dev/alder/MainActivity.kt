@@ -919,11 +919,13 @@ class MainActivity : Screen() {
                 "discover" -> if (Settings.tabShown(this, "discover")) Page.DISCOVER else Page.HOME
                 else -> Page.HOME
             }
-        cacheReads.execute { CinemaOnly.load(profile.id, profile.authKey) } // ChadFlix: before the rows' saved answers, on the same thread
+        // ChadFlix: before the rows' saved answers, on the same thread: the first rows already leave these films out.
+        Watched.hiding = Settings.hideWatched(this)
+        cacheReads.execute { CinemaOnly.load(profile.id, profile.authKey); Watched.load(profile.id, profile.authKey) }
         showPage(initialPage)
         if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
         main.postDelayed(::warmPages, WARM_AFTER)
-        main.postDelayed({ if (!isDestroyed) { CinemaOnly.start(this, profile.authKey, profile.id); Watched.start(profile.authKey, profile.id) } }, WARM_AFTER)
+        main.postDelayed({ if (!isDestroyed) { CinemaOnly.start(this, profile.authKey, profile.id); Watched.start(profile.authKey, profile.id, first = true) } }, WARM_AFTER)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1007,6 +1009,7 @@ class MainActivity : Screen() {
     }) {}
 
     private var lastFeaturedHome = false
+    private var lastHideWatched = true // ChadFlix: Settings › Hide Watched Movies as this page was built
     private var lastHiddenRows: Set<String> = emptySet()
     private var lastHomeRows = "" // ChadFlix: Customize Home's choices this page was built with
 
@@ -1036,8 +1039,12 @@ class MainActivity : Screen() {
             showPage(Page.HOME)
             return
         }
-        if (hiddenRowsChanged || (page == Page.HOME && featured != lastFeaturedHome)) {
+        val hideWatched = Settings.hideWatched(this)
+        if (hiddenRowsChanged || (page == Page.HOME && featured != lastFeaturedHome) || hideWatched != lastHideWatched) {
             lastFeaturedHome = featured
+            if (hideWatched != lastHideWatched) answers.clear() // a TMDb row's answer is picked without the films it hid
+            lastHideWatched = hideWatched
+            Watched.hiding = hideWatched // before the rows (onResume follows)
             showPage(page)
         } else {
             if (page == Page.LIBRARY && Settings.watchlists(this).all() != shownWatchlists) redrawLibrary()
@@ -1257,6 +1264,7 @@ class MainActivity : Screen() {
         if (!washOn && page.isBrowse) { main.removeCallbacks(artTask); resetArt() }
         val key = profile.authKey
         background({ syncWatchProgress(key) }) {}
+        Watched.start(key, profile.id) // ChadFlix: the Letterboxd diary again once its last read is an hour old (never before Home has drawn)
         // ponytail: idle dim and the cinema screensaver are off (2026-10-26, not wanted yet); post `idle` here to bring the cinema back.
         updateDot?.visibility = if (Updates.hasUpdate(this)) View.VISIBLE else View.GONE
         // Back from Settings: the hero shows the ratings picked there (Letterboxd needs a redraw to ask for its score).
@@ -2644,6 +2652,7 @@ class MainActivity : Screen() {
         lastHiddenRows = Settings.hiddenRows(this)
         lastHomeRows = HomeStyle.signature(this, p.label)
         if (p == Page.HOME) { lastFeaturedHome = Settings.featuredHome(this); cinema = emptyList() } // other pages keep Home's, so the screensaver works there too
+        lastHideWatched = Watched.hiding
         focusedSomething = false
         // The last page's title goes with it; an empty page (no library yet, no catalogs) shows none.
         heroItem = null
@@ -2952,9 +2961,11 @@ class MainActivity : Screen() {
                 }
                 fun rowItem(meta: Meta) = metaItem(meta, rowGenres)
                 // ChadFlix: films only in cinemas or watched are left out as the row is built ([leftOut]), never from a row on
-                // screen; lists the owner or friends keep on Letterboxd show everything (their cards are marked instead: makeCard).
+                // screen; lists the owner or friends keep on Letterboxd, and personal add-ons' lists (Trakt History, Collection),
+                // show everything (their cards are marked instead: makeCard).
+                val ownLists = letterboxd || (rowCatalogs.isNotEmpty() && rowCatalogs.all { it.addon.personal })
                 fun catalogItems(metas: List<Meta>) = metas.also(CinemaOnly::note).let { all ->
-                    if (letterboxd) all.filterNot { Stremboxd.expired(it.id) } else all.filterNot { leftOut(it.id) }
+                    if (ownLists) all.filterNot { Stremboxd.expired(it.id) } else all.filterNot { leftOut(it.id) }
                 }.map(::rowItem)
                 val catalog = rowCatalogs.singleOrNull()
                 val coverItem = if (letterboxd) coverItems[catalog] else null
@@ -3199,7 +3210,16 @@ class MainActivity : Screen() {
                     val previous = if (letterboxd) sourceAnswers[index]?.first else null
                     background({
                         if (letterboxd && g != generation) return@background emptyList()
-                        val items = catalog.addon.catalog(catalog, option, if (letterboxd) 20_000 else CATALOG_WAIT)
+                        var items = catalog.addon.catalog(catalog, option, if (letterboxd) 20_000 else CATALOG_WAIT)
+                        // ChadFlix: a first page all left out ([leftOut]: all watched, say) asks for the next few, as the row's
+                        // paging does, so the row isn't dropped while its catalogue has films to show.
+                        var asked = 0
+                        if (!ownLists && option == null && catalog.pages && rowCatalogs.size == 1)
+                            while (items.isNotEmpty() && items.all { leftOut(it.id) || isAddonMessage(it.name) } && asked++ < 5) {
+                                val next = catalog.addon.catalog(catalog, items.size)
+                                if (next.isEmpty()) break
+                                items = items + next
+                            }
                         if (previous != null && (items.isEmpty() && previous.any { !Stremboxd.expired(it.id) } || previous.size == items.size &&
                                 items.indices.all { items[it].sameCatalogItem(previous[it]) }))
                             previous else items
@@ -3578,6 +3598,8 @@ class MainActivity : Screen() {
                     if (!done && chunks.lastOrNull()?.let { it.size < LIST_COLUMNS } == true) waiting += chunks.removeAt(chunks.lastIndex)
                     val first = rows.isEmpty()
                     chunks.forEach { column.addView(row("", it, grid = true).view) }
+                    // ChadFlix: a page all left out ([leftOut]) or still waiting for its row: the next, so the grid doesn't stop.
+                    if (chunks.isEmpty() && rows.isNotEmpty() && !done) return@fold more()
                     if (rows.isEmpty()) {
                         if (done) note(R.string.discover_empty) else more() // a page of titles without IMDb ids
                         return@fold

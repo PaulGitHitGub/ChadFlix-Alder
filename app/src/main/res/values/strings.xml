@@ -103,7 +103,7 @@
     <string name="time_left_hours">%1$dh %2$dm left</string>
     <string name="time_left_whole_hours">%1$dh left</string>
     <string name="time_left_minutes">%1$dm left</string>
-    <string name="time_left_under_minute">Under 1 min left</string>
+    <string name="time_left_under_minute">Under 1m left</string>
     <string name="guide_episode_label">S%1$d: E%2$d</string>
     <string name="guide_minutes">%1$dm</string>
     <plurals name="guide_episodes">
@@ -389,6 +389,8 @@
     <string name="tab_move_right">Move Right</string>
     <string name="featured_home">Featured on Home</string>
     <string name="featured_home_hint">Show top recommendations and trending rows below Continue Watching.</string>
+    <string name="hide_watched">Hide Watched Movies</string>
+    <string name="hide_watched_hint">Leaves out movies you\'ve finished from Home, Discover and Search\'s catalogue. Watched means finished in ChadFlix or logged in your Letterboxd diary. Your lists, Search results and Letterboxd still show them, marked Watched.</string>
     <string name="blur_thumbnails">Blur Episode Thumbnails</string>
     <string name="blur_thumbnails_hint">Blur pictures of unwatched episodes in show guides to avoid spoilers.</string>
     <string name="ratings_source">Ratings</string>

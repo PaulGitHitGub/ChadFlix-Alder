@@ -114,6 +114,12 @@ class Addon(val descriptor: JSONObject) {
         return page.objects().inLanguage().metas(c.stremboxdId) to (skip + page.length())
     }
 
+    /** ChadFlix: a page's ids only, every entry as sent (untranslated, unparsed), and the next skip ([Watched]'s diary). */
+    internal fun catalogIds(c: Catalog, skip: Int): Pair<List<String>, Int> {
+        val page = JSONObject(Http.get(catalogUrl(c, null, skip), strict = true)).getJSONArray("metas")
+        return page.objects().map { it.optString("id") } to (skip + page.length())
+    }
+
     fun savedCatalog(c: Catalog, genre: String? = null): List<Meta>? =
         Http.savedAnswer(catalogUrl(c, genre))?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONArray("metas")?.objects()?.inLanguage(offline = true)?.metas(c.stremboxdId)
 

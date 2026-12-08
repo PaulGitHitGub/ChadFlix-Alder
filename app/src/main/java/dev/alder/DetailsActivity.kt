@@ -919,9 +919,10 @@ class DetailsActivity : Screen() {
         val left = duration.left
         val length = left ?: duration.runtime
         val lengthParts = if (detailed || left != null) listOfNotNull(seasonCount, length) else listOfNotNull(seasonCount ?: length)
-        // ChadFlix: a film only in cinemas says so: "In Cinemas · Streaming From 12 Jan" ([CinemaOnly]); else one watched, "Watched".
+        // ChadFlix: a film only in cinemas says so: "In Cinemas · Streaming From 12 Jan" ([CinemaOnly]); else one watched, "Watched",
+        // unless it's being watched again (a time left).
         val said = CinemaOnly.line(this, m.id)
-            ?: getString(R.string.card_watched).takeIf { type == "movie" && (Watched.has(m.id) || Library.finished(item)) }
+            ?: getString(R.string.card_watched).takeIf { type == "movie" && left == null && (Watched.has(m.id) || Library.finished(item)) }
         val facts = (listOfNotNull(m.year, said, genreText) + lengthParts).joinToString(DOT)
         return LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -1224,7 +1225,7 @@ class DetailsActivity : Screen() {
             progress = if (seen > 0f) HomeStyle.bar(context, seen).also {
                 frame.addView(it, FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM).apply { setMargins(dp(8), 0, dp(8), dp(4)) })
             } else null
-            (corner.getChildAt(0) as TextView).text = said
+            cornerWords(corner.getChildAt(0) as TextView, said) // "47 min restantes" at Large: two lines, not cut
             corner.visibility = if (said == null) View.INVISIBLE else View.VISIBLE
         }
     }
@@ -1664,7 +1665,7 @@ class DetailsActivity : Screen() {
             fromAddons.ifEmpty { Tmdb.similar(metaId, type) }
         }) { result ->
             result.getOrNull()?.let { titles ->
-                titles.asSequence().filter { it.id != metaId && it.type == type && !Watched.has(it.id) } // ChadFlix: discovery skips watched films
+                titles.asSequence().filter { it.id != metaId && it.type == type && !Watched.hides(it.id) } // ChadFlix: discovery skips watched films
                     .distinctBy { it.id }.take(12).toList().takeIf { it.isNotEmpty() }
                     ?.let { similarTitles = it; similarButton?.apply { revealSimilar(this) } }
             }

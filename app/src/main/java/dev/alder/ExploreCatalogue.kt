@@ -217,7 +217,7 @@ internal object ExploreCatalogue {
         // filmography, where they're marked ([Watched]); typing a title still finds them.
         val titles = answer.optJSONArray("results").objects().let { found ->
             if (!q.movie) found else found.also(CinemaOnly::noteTmdb).filterNot {
-                it.optInt("id").let { id -> CinemaOnly.hidesTmdb(id) || (q.person == null && Watched.hasTmdb(id)) }
+                it.optInt("id").let { id -> CinemaOnly.hidesTmdb(id) || (q.person == null && Watched.hidesTmdb(id)) }
             }
         }
         if (q.movie && q.person?.role in listOf("director", "writer")) {

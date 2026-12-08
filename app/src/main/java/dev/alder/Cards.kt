@@ -64,6 +64,15 @@ internal fun Screen.cornerTime(radius: Int, lineWidth: Int, heightDp: Int, showE
     }
 }
 
+/** ChadFlix: a corner's first line ([cornerTime]): [words] on two balanced lines when one is too short ([wrap]; never cut), else one. */
+internal fun Screen.cornerWords(first: TextView, words: String?, wrap: Boolean = true) {
+    val lines = if (wrap && words != null && first.paint.measureText(words) > first.layoutParams.width) 2 else 1
+    if (lines == 2) { first.setSingleLine(false); first.maxLines = 2; first.breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED }
+    else first.setSingleLine()
+    first.text = words
+    first.layoutParams = first.layoutParams.apply { height = lines * posterCaptionLineHeight }
+}
+
 // ChadFlix: a film still only in cinemas, in black and white ([MediaCardView.markCinema]); one filter for every card.
 private val inCinemasFilter by lazy { ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }) }
 internal val Screen.posterCaptionLineHeight get() =
@@ -291,9 +300,14 @@ internal class MediaCardView(
     var markWord: Int? = null
     var cinemaDay: Long? = null
     private var dimmed = false // black and white under the veil (a film); a finished show's word is [plain]
-    /** A show's "Watched" stands where its tick did: a grid card, or one whose watch state is bound ([updateWatchState]). */
+    /**
+     * Finished as this card knows it: where the tick stood (a grid card, or one whose watch state is bound, [updateWatchState]),
+     * so a film finished from a watchlist grid says "Watched" at once. A show's only "Watched".
+     */
     private var tickable = grid
-    val finishedShow get() = finished && tickable
+    val finishedHere get() = finished && tickable
+    /** Started and not finished (watched again, say): its time and bar show, never a mark. */
+    val timeLeft get() = shownProgress > 0f && !finished
 
     /**
      * ChadFlix: a film still only in cinemas, or watched ([CinemaOnly.mark]): its picture and logo in black and white under a
@@ -328,12 +342,7 @@ internal class MediaCardView(
     // The label in a corner's first line, on two lines when one is too short (never cut); its date in the second line, as
     // wide as the corner. Without a label, the time's own single lines again.
     private fun cinemaLines(corner: LinearLayout, label: String?, date: String?) {
-        val first = corner.getChildAt(0) as TextView
-        val lines = if (label != null && first.paint.measureText(label) > first.layoutParams.width) 2 else 1
-        if (lines == 2) { first.setSingleLine(false); first.maxLines = 2; first.breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED }
-        else first.setSingleLine()
-        first.text = label ?: leftLabel.takeIf { corner === leftView }
-        first.layoutParams = first.layoutParams.apply { height = lines * screen.posterCaptionLineHeight }
+        screen.cornerWords(corner.getChildAt(0) as TextView, label ?: leftLabel.takeIf { corner === leftView }, wrap = label != null)
         (corner.getChildAt(1) as? TextView)?.let { second ->
             second.text = date
             if (label != null) second.visibility = View.VISIBLE

@@ -107,7 +107,7 @@ object CinemaOnly {
      */
     internal fun mark(card: MediaCardView, type: String, id: String, fade: Boolean = false) {
         if (type == "series") { // a finished show says "Watched" where its tick was, in colour
-            val word = markOf(false, card.finishedShow)
+            val word = markOf(false, card.finishedHere)
             if (word != card.markWord) card.markCinema(word?.let { card.context.getString(it) }, null, fade, plain = true)
             card.markWord = word
             return
@@ -118,7 +118,9 @@ object CinemaOnly {
         val tmdb = id.removePrefix("tmdb:").takeIf { it != id }?.toIntOrNull() // Search's catalogue and filmographies
         val imdb = if (tmdb == null) id else byTmdb[tmdb]
         val check = imdb?.let { checks[it] }?.takeIf { hidden(it, System.currentTimeMillis()) }
-        val word = markOf(check != null, imdb?.let(Watched::has) == true || (tmdb != null && Watched.hasTmdb(tmdb)))
+        // A film with a time left (watched again) shows as any started film: no "Watched".
+        val seen = !card.timeLeft && (card.finishedHere || imdb?.let(Watched::has) == true || (tmdb != null && Watched.hasTmdb(tmdb)))
+        val word = markOf(check != null, seen)
         // Nothing new: the date is formatted only when the verdict's day changed.
         if (word == card.markWord && check?.digitalDay == card.cinemaDay) return
         card.markWord = word

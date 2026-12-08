@@ -1170,7 +1170,7 @@ abstract class ExploreScreen : Screen() {
         val entry = libraryEntries[meta.id]?.takeIf { it.optString("type") == meta.type }
         val timing = HomeStyle.factsTiming(meta.type, meta, entry)
         card.updateWatchState(Library.progress(timing.total, timing.offset), Library.finished(entry))
-        CinemaOnly.mark(card, meta.type, meta.id) // ChadFlix: "Watched" follows a show finished since
+        CinemaOnly.mark(card, meta.type, meta.id) // ChadFlix: "Watched" follows a film or show finished since, and goes on a rewatch
     }
 
     private fun bindInfoFacts(meta: Meta, id: String?, length: String?, seasons: String? = null, year: String? = meta.year) {

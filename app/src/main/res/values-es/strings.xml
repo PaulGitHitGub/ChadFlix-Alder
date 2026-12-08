@@ -358,6 +358,8 @@
     <string name="tab_move_right">Mover a la derecha</string>
     <string name="featured_home">Destacados en Inicio</string>
     <string name="featured_home_hint">Muestra las mejores recomendaciones y tendencias debajo de Seguir viendo.</string>
+    <string name="hide_watched">Ocultar películas vistas</string>
+    <string name="hide_watched_hint">Deja fuera de Inicio, Descubrir y el catálogo de Buscar las películas que has terminado. Vista significa terminada en ChadFlix o registrada en tu diario de Letterboxd. Tus listas, los resultados de búsqueda y Letterboxd las siguen mostrando, marcadas como Visto.</string>
     <string name="blur_thumbnails">Difuminar miniaturas de episodios</string>
     <string name="blur_thumbnails_hint">Difumina las imágenes de episodios no vistos en las guías para evitar spoilers.</string>
     <string name="ratings_source">Valoraciones</string>

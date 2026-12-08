@@ -252,11 +252,7 @@ object Tmdb {
                     .put("items", org.json.JSONArray(pick.items)).toString())
             }
         }
-        // An Exclusives row that kept fewer than 10 asks for a second page.
-        for (page in 1..(if (only == null) 1 else 2)) {
-            val answer = if (daily != null) null else if (page == 1) pageAnswer(page)
-                else runCatching { pageAnswer(page) }.getOrNull() ?: break
-            val found = daily?.items ?: answer?.optJSONArray("results").objects()
+        fun add(found: List<JSONObject>) {
             val ids = pool.invokeAll(found.map { t ->
                 java.util.concurrent.Callable {
                     runCatching {
@@ -271,13 +267,32 @@ object Tmdb {
             titles += found.zip(ids).mapNotNull { (t, imdb) -> imdb?.takeIf { it != elsewhere }?.let { discoverMeta(t, it, movie, genreNames) } }
                 .filter { m -> titles.none { it.id == m.id } }
             counted += ids.count { it != elsewhere }
-            if (only == null || titles.size >= 10 || (answer?.optInt("total_pages") ?: 0) < 2) break
         }
-        val selected = rotation?.sample(titles.distinctBy { it.id }, 20) ?: titles
+        // ChadFlix: films only in cinemas or watched leave the row ([leftOut]); what's left is what counts as shown.
+        fun shown() = titles.filterNot { movie && leftOut(it.id) }
+        // An Exclusives row that kept fewer than 10 asks for a second page.
+        for (page in 1..(if (only == null) 1 else 2)) {
+            val answer = if (daily != null) null else if (page == 1) pageAnswer(page)
+                else runCatching { pageAnswer(page) }.getOrNull() ?: break
+            add(daily?.items ?: answer?.optJSONArray("results").objects())
+            if (only == null || shown().size >= THIN_ROW || (answer?.optInt("total_pages") ?: 0) < 2) break
+        }
+        // ChadFlix: a film row that watched films leave thin (under 10) tops up from TMDb's next pages, three at most (the
+        // row's own build thread; each page kept 12 h like the first).
+        if (movie && only == null) {
+            var next = if (daily != null) 1 else 2
+            while (shown().size < THIN_ROW && next <= (if (daily != null) 3 else 4)) {
+                val answer = runCatching { pageAnswer(next++) }.getOrNull() ?: break
+                add(answer.optJSONArray("results").objects()) // a film already in the row is added once
+                if (next > answer.optInt("total_pages")) break
+            }
+        }
+        val selected = rotation?.sample(shown().distinctBy { it.id }, 20) ?: shown()
         return selected to (daily?.complete != false && (rotation == null || !staleDiscovery) && titles.size * 2 >= counted && counted > 0)
     }
 
     private const val ROW_WAIT = 8_000
+    private const val THIN_ROW = 10
 
     /** ChadFlix: a film's release dates by country and kind, for [CinemaOnly]; [id] an IMDb id, or a TMDB id from Search's catalogue. null: the request failed. */
     internal fun releaseDates(id: String): JSONObject? =
@@ -289,12 +304,12 @@ object Tmdb {
         JSONObject(Http.savedAnswer(url) ?: Http.get(url, keep = true, timeoutMs = 6_000, strict = true)).text("imdb_id")
     }.getOrNull()?.takeIf { it.startsWith("tt") }
 
-    /** ChadFlix: a film's TMDB id by its IMDb id ([Watched]), from /find, kept on disk as the cast keeps it. */
+    /** ChadFlix: a film's TMDB id by its IMDb id ([Watched]), from /find, kept on disk as the cast keeps it: 0 when TMDB has no such film, null when it couldn't be asked. */
     internal fun movieTmdb(imdb: String): Int? = runCatching {
         val url = findUrl(imdb)
         JSONObject(Http.savedAnswer(url) ?: Http.get(url, keep = true, timeoutMs = 6_000, strict = true))
-            .optJSONArray("movie_results")?.optJSONObject(0)?.optInt("id")
-    }.getOrNull()?.takeIf { it > 0 }
+            .optJSONArray("movie_results")?.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 } ?: 0
+    }.getOrNull()
 
     /**
      * Fallback recommendations from TMDB when installed Stremio add-ons do not advertise a `similar` catalog.

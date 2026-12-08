@@ -378,6 +378,8 @@
     <string name="tab_move_right">نقل إلى اليمين</string>
     <string name="featured_home">المحتوى المميّز في الرئيسية</string>
     <string name="featured_home_hint">اعرض أفضل التوصيات والمحتوى الرائج أسفل متابعة المشاهدة.</string>
+    <string name="hide_watched">إخفاء الأفلام التي شاهدتها</string>
+    <string name="hide_watched_hint">يستبعد الأفلام التي أنهيتها من الرئيسية واكتشف وكتالوج البحث. تمت المشاهدة تعني أنك أنهيته في ChadFlix أو سجّلته في يومياتك على Letterboxd. قوائمك ونتائج البحث وLetterboxd تظل تعرضها، مع علامة تمت المشاهدة.</string>
     <string name="blur_thumbnails">تمويه صور الحلقات</string>
     <string name="blur_thumbnails_hint">أخفِ تفاصيل صور الحلقات التي لم تشاهدها لتجنّب كشف أحداثها.</string>
     <string name="ratings_source">التقييمات</string>

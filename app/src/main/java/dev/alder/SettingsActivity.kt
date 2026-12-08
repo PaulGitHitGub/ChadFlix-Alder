@@ -80,6 +80,8 @@ object Settings {
         runCatching { org.json.JSONArray(prefs(c).getString(profileKey(c, "tabOrder"), "[]")).strings() }.getOrDefault(emptyList())
     fun setTabOrder(c: Context, ids: List<String>) = prefs(c).edit().putString(profileKey(c, "tabOrder"), org.json.JSONArray(ids).toString()).apply()
     fun featuredHome(c: Context) = prefs(c).getBoolean(profileKey(c, "featuredHome"), false)
+    /** ChadFlix: discovery leaves out films this profile has watched ([Watched.hiding]); on unless turned off. */
+    fun hideWatched(c: Context) = prefs(c).getBoolean(profileKey(c, "hideWatched"), true)
     /** "imdb", "letterboxd" or "both"; Letterboxd needs [mdblistKey] and covers films only. */
     fun ratings(c: Context) = prefs(c).getString("ratings", "imdb").orEmpty().ifEmpty { "imdb" }
     /** Series badge rule for [Library.newEpisodeCount]: "aired", "season" or "off". */
@@ -96,7 +98,7 @@ object Settings {
         listOf(
             "release", "dub", "audioLang", "audioFallback", "subLang", "subPref", "hidden", "blurThumbnails",
             "hiddenRows", "hiddenRowsMoved", "startTab", "showMovies", "showShows", "showLive", "showLibrary",
-            "watchlists", "quickSettings", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs",
+            "watchlists", "quickSettings", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs", "hideWatched",
         ).forEach { remove("$it@$profileId") }
         prefs.all.keys.filter { (it.startsWith("title:") || it.startsWith("showTab:") || it.startsWith("rowOrder:") ||
             it.startsWith("rowsOn:") || it.startsWith("rowsKnown:") || it.startsWith("showing:") ||
@@ -747,6 +749,8 @@ class SettingsActivity : Screen() {
                 option(Choice("startTab", getString(R.string.default_tab), getString(R.string.default_tab_hint),
                     listOf("movies" to getString(R.string.tab_movies), "home" to getString(R.string.tab_home), // ChadFlix: Movies first, the default
                         "shows" to getString(R.string.tab_shows), "library" to getString(R.string.tab_my_list)), perProfile = true))
+                option(Choice("hideWatched", getString(R.string.hide_watched), getString(R.string.hide_watched_hint),
+                    listOf(true to on, false to off), perProfile = true)) // ChadFlix
                 add("tabs") {
                     lateinit var tabsValue: TextView
                     tabsValue = actionRow(getString(R.string.tabs), "…", getString(R.string.tabs_hint), perProfile = true) {
