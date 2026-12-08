@@ -21,9 +21,8 @@ class CinemaOnlyTest {
             }))
         }))
 
-    /** A second empty answer by default: the first only marks the film. */
-    private fun judgeWith(answer: JSONObject?, streams: Int?, emptyBefore: Boolean = true): Pair<String, Long?>? =
-        judge(year, year, answer, today, emptyBefore) { streams }
+    private fun judgeWith(answer: JSONObject?, streams: Int?): Pair<String, Long?>? =
+        judge(year, year, answer, today) { streams }
 
     @Test fun theatricalOnlyWithNoSourcesIsHidden() {
         val (state, digital) = judgeWith(dates(Triple("US", 3, "2026-11-20")), streams = 0)!!
@@ -31,18 +30,13 @@ class CinemaOnlyTest {
         assertNull(digital)
     }
 
-    @Test fun oneEmptyAnswerShowsTheFilmAndAsksAgainInAnHour() {
+    @Test fun theFirstEmptyAnswerHidesTheFilmAndItIsAskedAgainInFourHours() {
         val now = today * CinemaOnly.DAY_MS
-        assertEquals(CinemaOnly.EMPTY, judgeWith(dates(Triple("US", 3, "2026-11-20")), 0, emptyBefore = false)!!.first)
-        val first = CinemaOnly.Check(CinemaOnly.EMPTY, null, now)
-        assertFalse(hidden(first, now))
-        assertEquals(CinemaOnly.SECOND_ASK_MS, nextIn(first, now))
-        // The second empty answer hides it only when it's an hour or more after the first.
-        assertFalse(emptyBefore(first, now + CinemaOnly.SECOND_ASK_MS - 1))
-        assertTrue(emptyBefore(first, now + CinemaOnly.SECOND_ASK_MS))
-        assertTrue(emptyBefore(CinemaOnly.Check(CinemaOnly.HIDDEN, null, now), now + CinemaOnly.RECHECK_MS))
-        assertFalse(emptyBefore(CinemaOnly.Check(CinemaOnly.OPEN, null, now), now + CinemaOnly.RECHECK_MS))
-        assertFalse(emptyBefore(null, now))
+        assertEquals(CinemaOnly.HIDDEN, judgeWith(dates(Triple("US", 3, "2026-11-20")), 0)!!.first)
+        val first = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now)
+        assertTrue(hidden(first, now))
+        assertEquals(CinemaOnly.RECHECK_MS, nextIn(first, now))
+        assertFalse(due(first, now + 3600_000L)) // no second ask an hour later any more
     }
 
     @Test fun theatricalOnlyWithSourcesIsShownForGood() {
@@ -55,7 +49,7 @@ class CinemaOnlyTest {
 
     @Test fun aDigitalDateTodayShowsTheFilmWithoutAskingTheAddOns() {
         var asked = false
-        val r = judge(year, year, dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-08")), today, true) { asked = true; 0 }
+        val r = judge(year, year, dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-08")), today) { asked = true; 0 }
         assertEquals(CinemaOnly.OUT, r!!.first)
         assertFalse(asked)
     }
@@ -100,8 +94,8 @@ class CinemaOnlyTest {
 
     @Test fun anOldFilmSkipsEverything() {
         var asked = false
-        assertNull(judge(2019, year, dates(Triple("US", 3, "2026-11-20")), today, true) { asked = true; 0 })
-        assertNull(judge(null, year, dates(Triple("US", 3, "2026-11-20")), today, true) { asked = true; 0 })
+        assertNull(judge(2019, year, dates(Triple("US", 3, "2026-11-20")), today) { asked = true; 0 })
+        assertNull(judge(null, year, dates(Triple("US", 3, "2026-11-20")), today) { asked = true; 0 })
         assertFalse(asked)
         assertTrue(recent(2025, year))
         assertFalse(recent(2024, year))
@@ -171,9 +165,7 @@ class CinemaOnlyTest {
         CinemaOnly.load(a, "key")
         assertTrue(CinemaOnly.hides("tt1"))
         assertTrue(CinemaOnly.hidesTmdb(77))
-        assertTrue(CinemaOnly.marks("tmdb:77"))
         assertFalse(CinemaOnly.hides("tt2")) // 49 hours old: shown until checked again
-        assertFalse(CinemaOnly.marks("tt2"))
         // Saved and read back: the file is rewritten from memory.
         Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "key")), null, "{}")
         CinemaOnly.save()
@@ -202,20 +194,36 @@ class CinemaOnlyTest {
         val now = today * CinemaOnly.DAY_MS
         val ahead = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now + 7 * CinemaOnly.DAY_MS)
         assertFalse(hidden(ahead, now))
-        assertFalse(marked(ahead, now))
         assertTrue(due(ahead, now))
         assertFalse(due(CinemaOnly.Check(CinemaOnly.OUT, null, now + CinemaOnly.DAY_MS), now))
     }
 
-    @Test fun theTitlePageAndPostersSayInCinemasFromTheFirstEmptyAnswer() {
+    @Test fun onlyAFreshHiddenVerdictHidesAndMarks() {
         val now = today * CinemaOnly.DAY_MS
-        val first = CinemaOnly.Check(CinemaOnly.EMPTY, null, now)
-        assertTrue(marked(first, now))
-        assertFalse(hidden(first, now)) // rows still wait for the second
-        assertFalse(marked(first, now + CinemaOnly.STALE_MS))
-        assertFalse(marked(CinemaOnly.Check(CinemaOnly.OPEN, null, now), now))
-        assertFalse(marked(CinemaOnly.Check(CinemaOnly.OUT, null, now), now))
-        assertTrue(marked(CinemaOnly.Check(CinemaOnly.HIDDEN, null, now), now))
+        assertTrue(hidden(CinemaOnly.Check(CinemaOnly.HIDDEN, null, now), now))
+        assertFalse(hidden(CinemaOnly.Check(CinemaOnly.HIDDEN, null, now), now + CinemaOnly.STALE_MS))
+        assertFalse(hidden(CinemaOnly.Check(CinemaOnly.OPEN, null, now), now))
+        assertFalse(hidden(CinemaOnly.Check(CinemaOnly.OUT, null, now), now))
+        // A first empty answer kept by the cinema-3 test build: shown, and asked again like any other.
+        val kept = CinemaOnly.Check("empty", null, now)
+        assertFalse(hidden(kept, now))
+        assertTrue(due(kept, now + CinemaOnly.RECHECK_MS))
+    }
+
+    @Test fun aHiddenFilmLeavingCountsAsAChange() = withSaved {
+        val now = System.currentTimeMillis()
+        val thisYear = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).get(java.util.Calendar.YEAR)
+        val a = profile()
+        Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "key")), null, saved("tt5" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now, 0, thisYear - 2)))
+        CinemaOnly.load(a, "key")
+        var told = 0
+        CinemaOnly.onChange = { told++ }
+        try {
+            val before = CinemaOnly.changes
+            CinemaOnly.note(listOf(film("tt5", thisYear - 2))) // no longer recent: shown again, its cards lose the mark
+            assertEquals(before + 1, CinemaOnly.changes)
+            assertEquals(1, told)
+        } finally { CinemaOnly.onChange = null }
     }
 
     @Test fun aHiddenFilmThatIsNoLongerRecentIsShownAtNewYear() = withSaved {
