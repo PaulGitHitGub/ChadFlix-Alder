@@ -1650,6 +1650,7 @@ class PlayerActivity : Screen() {
         startActivity(Intent(this, newPlayerScreen(Settings.alwaysList(this))).putExtras(intent).apply {
             removeExtra("picked"); removeExtra("pick"); removeExtra("sources") // the new player finds its own
         }.putExtra("maxHeight", lower).putExtra("startOver", false).putExtra("resumeAt", resume))
+        if (sourcesPageUnder(callingActivity?.className)) StreamsActivity.closeUnderPlayer() // never two Sources pages for one episode
         finish()
     }
 

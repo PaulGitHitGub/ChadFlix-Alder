@@ -570,7 +570,8 @@ class StreamsActivity : Screen() {
         /**
          * Next Episode from a player whose source was picked here: this page lists the episode before, so it goes, and Back from the new
          * episode's player reaches the title page (or, with Always Show Sources, the new episode's own Sources page). The player still
-         * covers it, so nothing flashes.
+         * covers it, so nothing flashes. After the app's process was restored, or this page recreated, the reference is gone and the page
+         * stays, as before.
          */
         internal fun closeUnderPlayer() {
             pickedFrom?.get()?.takeUnless { it.isFinishing }?.finish()
