@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -35,7 +36,8 @@ class StreamsActivity : Screen() {
     private var audio: String? = null
     private var viewerPickedAudio = false
     private var rowsShown: LinearLayout? = null
-    private var messageLine: TextView? = null // the line above the sources saying why they are listed
+    private var messageLine: TextView? = null // the line at the top of the list saying why it is listed
+    private var failedLine: TextView? = null // above the list, never scrolled away: the source picked here failed ([onActivityResult])
     private val preferredAudio by lazy { Settings.preferredAudio(this, intent.getStringExtra("id")) }
     private val multiAudioLabel by lazy { getString(R.string.streams_tag_multi_audio) }
     private val qualityWidth by lazy {
@@ -211,7 +213,7 @@ class StreamsActivity : Screen() {
                 val shown = selectedAudio?.let { lang -> ordered.filter { streamSpeaks(it, lang, original) } } ?: ordered
                 rows.removeAllViews()
                 scroll.scrollTo(0, 0)
-                val message = intent.getStringExtra("message") ?: getString(R.string.streams_no_preferred_audio).takeIf {
+                val message = playbackMessage?.takeIf { failedLine == null } ?: getString(R.string.streams_no_preferred_audio).takeIf {
                     languages.isNotEmpty() && ordered.isNotEmpty() &&
                         eligible.none { stream -> languages.any { StreamsResolver.matchesAutomaticLanguage(stream, it) } }
                 }
@@ -394,6 +396,7 @@ class StreamsActivity : Screen() {
 
     private fun launchPlayer(sources: String, picked: Boolean = false) {
         val play = Intent(this, PlayerActivity::class.java).putExtras(intent).putExtra("sources", sources)
+        play.removeExtra("message") // this page's, not the player's: its Change Stream list would show it over a source that plays
         if (picked) startActivityForResult(play.putExtra("picked", true), PICKED_REQUEST) else startActivity(play)
         // Clear initial resume flags so backing out and picking another source uses saved playback progress.
         intent.removeExtra("resumeAt")
@@ -488,14 +491,22 @@ class StreamsActivity : Screen() {
         }
     }
 
-    /** Back from a picked source that failed, and the automatic ones after it: this list says so, with focus left where it was. */
+    /**
+     * Back from a picked source that failed, and the automatic ones after it: this page says so in a line above the list, which no
+     * scroll hides, with focus left on the row that was picked. The list's own message line goes, so it is not said twice.
+     */
     @Deprecated("Activity result API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         val message = data?.getStringExtra("message")?.takeIf { requestCode == PICKED_REQUEST && resultCode == RESULT_OK } ?: return
-        intent.putExtra("message", message) // kept when the list is drawn again
-        messageLine?.let { it.text = message; return }
-        messageLine = messageText(message).also { rowsShown?.addView(it, 0) }
+        messageLine?.let { rowsShown?.removeView(it) }
+        messageLine = null
+        failedLine?.let { it.text = message; return }
+        val scroll = rowsShown?.parent as? View ?: return
+        val panel = scroll.parent as? ViewGroup ?: return
+        failedLine = messageText(message).also {
+            panel.addView(it, panel.indexOfChild(scroll), LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(16); topMargin = dp(8) })
+        }
     }
 
     /** Settings › Source list › As the add-on writes it: the add-on's own lines, as Stremio shows them. */

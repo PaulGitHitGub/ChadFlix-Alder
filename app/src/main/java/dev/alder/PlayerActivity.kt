@@ -78,11 +78,12 @@ internal enum class PickFailed { BACK_TO_SOURCES, AUTOMATIC_SOURCES, TRY_ANOTHER
 
 /**
  * A source picked by hand failed with no other to try. A placeholder clip ([placeholder]) moves on to the automatic sources, once
- * ([movedOn]); when those fail too, the player closes back to the Sources page under it, which says so: never a second one on top.
- * Any other failure offers Try Another Source in the player.
+ * ([movedOn]); when those fail too, the player closes back to the Sources page under it ([listUnder]), which says so: never a
+ * second one on top. Any other failure, or one with no Sources page under (a pick from Change Stream), offers Try Another Source.
  */
-internal fun pickFailed(movedOn: Boolean, placeholder: Boolean) = when {
-    movedOn -> PickFailed.BACK_TO_SOURCES
+internal fun pickFailed(movedOn: Boolean, placeholder: Boolean, listUnder: Boolean) = when {
+    movedOn && listUnder -> PickFailed.BACK_TO_SOURCES
+    movedOn -> PickFailed.TRY_ANOTHER // picked in the player's own list (Change Stream): no Sources page is under it
     placeholder -> PickFailed.AUTOMATIC_SOURCES
     else -> PickFailed.TRY_ANOTHER
 }
@@ -100,6 +101,17 @@ internal fun newPlayerScreen(alwaysList: Boolean): Class<out android.app.Activit
  * title is expected to run five minutes or more ([expectedMs], 0 when unknown: then [orElse] decides). A real short video (a
  * minisode, a short film) keeps playing.
  */
+/**
+ * How long a title should run, for [placeholderClip]: an episode's [own] runtime ("42" minutes, as TMDB's are kept), else the one it
+ * was [opened] with, else the [title]'s; 0 when unknown. A season 0 [special] counts only its own, and null when it has none: no
+ * clip of it is taken for a placeholder.
+ */
+internal fun expectedRuntimeMs(own: String?, opened: String?, title: String?, special: Boolean): Long? {
+    val ms = { text: String? -> HomeStyle.runtimeMs(text?.let(::runtime)) }
+    if (special) return ms(own).takeIf { it > 0 }
+    return listOf(own, opened, title).map(ms).firstOrNull { it > 0 } ?: 0L
+}
+
 internal fun placeholderClip(durationMs: Long, live: Boolean, expectedMs: Long, orElse: Boolean) =
     !live && durationMs > 0 && !plausibleEpisode(durationMs) && (if (expectedMs > 0) expectedMs >= 5 * 60_000L else orElse)
 internal fun inUpNextWindow(durationMs: Long, positionMs: Long) =
@@ -639,7 +651,7 @@ class PlayerActivity : Screen() {
         }
         setContentView(screen)
         background({
-            Stremio.addons(key).let { it.savedMeta(type, metaId, episodes = true) ?: it.meta(type, metaId, episodes = true) }
+            Stremio.addons(key).let { it.savedMeta(type, metaId, keptRuntimes = true) ?: it.meta(type, metaId, keptRuntimes = true) }
         }) { r ->
             meta = r.getOrNull()
             val m = meta ?: return@background
@@ -742,6 +754,7 @@ class PlayerActivity : Screen() {
                     val upcoming = nextVideo()
                     // A placeholder caught only at its end, film or episode: never closes the player or counts as watched.
                     if (placeholderAtEnd(player.duration)) {
+                        getSharedPreferences("sources", MODE_PRIVATE).edit().remove("file:$videoId").remove("binge:$metaId").apply() // not this release next time
                         started = false // retry from the original resume point, not the placeholder's short ending
                         next(Failure.MISSING)
                     } else if (upcoming == null || upNextDismissed) finish()
@@ -1306,17 +1319,20 @@ class PlayerActivity : Screen() {
         failedAudio.clear()
     }
 
-    /** How long the playing title should run: its episode's own runtime, else the one it was opened with, else the title's; 0 unknown. */
-    private fun expectedMs(): Long =
-        listOf(meta?.videos?.firstOrNull { it.id == videoId }?.runtime, intent.getStringExtra("runtime"), meta?.runtime)
-            .map(HomeStyle::runtimeMs).firstOrNull { it > 0 } ?: 0L
+    /** How long the playing title should run ([expectedRuntimeMs]); null for a special of unknown length. */
+    private fun expectedMs(): Long? {
+        val playing = meta?.videos?.firstOrNull { it.id == videoId }
+        val special = (playing?.season ?: episodeNumbers(videoId)?.first) == 0
+        return expectedRuntimeMs(playing?.runtime, intent.getStringExtra("runtime"), meta?.runtime, special)
+    }
 
     private val debridSource get() = currentSource?.stream?.debrid != null
 
     /** A placeholder caught only at its end, or in what would be saved: when the title's length is unknown, any short episode
      *  (as before) or short debrid clip counts. */
     private fun placeholderAtEnd(durationMs: Long) = // checked on every progress tick: the runtimes are read only for a short clip
-        durationMs > 0 && !plausibleEpisode(durationMs) && placeholderClip(durationMs, isLive(), expectedMs(), episodic || debridSource)
+        durationMs > 0 && !plausibleEpisode(durationMs) &&
+            expectedMs()?.let { placeholderClip(durationMs, isLive(), it, episodic || debridSource) } == true
 
     /**
      * ChadFlix: an uncached source's placeholder clip, caught when the file is ready, before its picture or sound: on to the next
@@ -1324,7 +1340,8 @@ class PlayerActivity : Screen() {
      * When the title's length is unknown, only a debrid link counts. A source picked by hand moves on the same way ([moveOnFromPicked]).
      */
     private fun skipPlaceholder(): Boolean {
-        if (started || isTrailer || !placeholderClip(player.duration, isLive(), expectedMs(), debridSource)) return false
+        if (started || isTrailer) return false
+        if (expectedMs()?.let { placeholderClip(player.duration, isLive(), it, debridSource) } != true) return false
         android.util.Log.i("Alder", "source ${at + 1}/${sources.size} is a ${player.duration / 1000} s placeholder: next")
         player.stop()
         next(Failure.MISSING, quiet = true)
@@ -1391,13 +1408,12 @@ class PlayerActivity : Screen() {
             return
         }
         if (intent.getBooleanExtra("picked", false)) {
-            val key = authKey
-            when (pickFailed(movedOnFromPicked, quiet && key != null)) {
+            when (pickFailed(movedOnFromPicked, quiet, listUnder = callingActivity != null)) {
                 PickFailed.BACK_TO_SOURCES -> {
                     setResult(RESULT_OK, Intent().putExtra("message", failureMessage(R.string.player_source_failed_choose, reason, advice = false)))
                     return finish()
                 }
-                PickFailed.AUTOMATIC_SOURCES -> return moveOnFromPicked(reason, key!!)
+                PickFailed.AUTOMATIC_SOURCES -> return moveOnFromPicked(reason, authKey ?: return finish())
                 PickFailed.TRY_ANOTHER -> {}
             }
             if (started) record()
@@ -3551,7 +3567,8 @@ class PlayerActivity : Screen() {
             place(InfoRow.EPISODE, text(it, BODY, color = TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, dp(560))
         }
         if (facts.isNotEmpty()) place(InfoRow.FACTS, text(facts, BODY, color = soft).apply { maxLines = 1 })
-        infoPlot(playing?.overview, m?.description)?.let { plot ->
+        // In another language the show's plot: the player keeps the episodes' plots in English (it reads no season answers).
+        infoPlot(playing?.overview?.takeUnless { Tmdb.translates }, m?.description)?.let { plot ->
             place(InfoRow.PLOT, text(plot, BODY, color = soft).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, dp(560))
         }
         val scores = knownRatings(metaId).orEmpty()

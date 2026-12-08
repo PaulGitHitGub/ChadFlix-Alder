@@ -168,4 +168,16 @@ class StreamsResolverTest {
         assertFalse(placeholderClip(androidx.media3.common.C.TIME_UNSET, live = false, expectedMs = film, orElse = true)) // length not known yet
         assertFalse(placeholderClip(30_000L, live = true, expectedMs = film, orElse = true))
     }
+
+    @Test
+    fun theExpectedLengthIsTheEpisodesOwnFirstAndASpecialsOnlyItsOwn() {
+        assertEquals(42 * 60_000L, expectedRuntimeMs("42", "47 min", "50 min", special = false)) // TMDB's runtime, kept as minutes
+        assertEquals(60_000L, expectedRuntimeMs("1", "47 min", "50 min", special = false)) // a minisode in a normal-length show
+        assertEquals(127 * 60_000L, expectedRuntimeMs(null, "2h 07m", null, special = false))
+        assertEquals(50 * 60_000L, expectedRuntimeMs(null, null, "50 min", special = false))
+        assertEquals(0L, expectedRuntimeMs(null, null, null, special = false))
+        // A season 0 special: its own only, never the show's; unknown, it is never taken for a placeholder.
+        assertEquals(2 * 60_000L, expectedRuntimeMs("2", "47 min", "50 min", special = true))
+        assertEquals(null, expectedRuntimeMs(null, "47 min", "50 min", special = true))
+    }
 }

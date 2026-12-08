@@ -423,10 +423,13 @@ class PlayerMenuTest {
     }
 
     @Test fun aFailedHandPickGoesBackToItsSourcesPageNeverASecondOne() {
-        assertEquals(PickFailed.AUTOMATIC_SOURCES, pickFailed(movedOn = false, placeholder = true)) // a placeholder: Play's sources next
-        assertEquals(PickFailed.BACK_TO_SOURCES, pickFailed(movedOn = true, placeholder = true)) // they failed too
-        assertEquals(PickFailed.BACK_TO_SOURCES, pickFailed(movedOn = true, placeholder = false))
-        assertEquals(PickFailed.TRY_ANOTHER, pickFailed(movedOn = false, placeholder = false)) // a real failure: Try Another Source
+        assertEquals(PickFailed.AUTOMATIC_SOURCES, pickFailed(movedOn = false, placeholder = true, listUnder = true)) // Play's sources next
+        assertEquals(PickFailed.BACK_TO_SOURCES, pickFailed(movedOn = true, placeholder = true, listUnder = true)) // they failed too
+        assertEquals(PickFailed.BACK_TO_SOURCES, pickFailed(movedOn = true, placeholder = false, listUnder = true))
+        assertEquals(PickFailed.TRY_ANOTHER, pickFailed(movedOn = false, placeholder = false, listUnder = true)) // a real failure
+        // Picked in the player's Change Stream list: no Sources page under it, so the card, never a silent close.
+        assertEquals(PickFailed.AUTOMATIC_SOURCES, pickFailed(movedOn = false, placeholder = true, listUnder = false))
+        assertEquals(PickFailed.TRY_ANOTHER, pickFailed(movedOn = true, placeholder = true, listUnder = false))
     }
 
     @Test fun nextEpisodeAndLowerQualityStartThePlayerUnlessSourcesAreAlwaysListed() {
