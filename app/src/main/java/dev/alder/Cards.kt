@@ -286,16 +286,21 @@ internal class MediaCardView(
             .also { face.addView(it, face.indexOfChild(if (logoMade.isInitialized()) logoView else image) + 1, LayoutParams(-1, -1)) }
     }
     private val veil by veilMade
-    private val veilAlpha get() = (if (isFocused) Screen.GRID_DIM else Screen.CARD_DIM) * previewRatingAlpha
+    private val veilAlpha get() = (if (isFocused) Screen.GRID_DIM else Screen.CARD_DIM) * previewArtAlpha
+    /** The day [CinemaOnly.mark] last formatted this card's date for, so an unchanged verdict formats nothing. */
+    var cinemaDay: Long? = null
+    val cinemaMarked get() = cinemaLabel != null
 
     /**
      * ChadFlix: a film still only in cinemas ([CinemaOnly.mark]): its picture and logo in black and white under a black veil,
      * and [label] in the corner time's own view ("1h 25m Left"), under the watched tick if there is one. The widened card
      * crossfades it to the two-line corner with [date] under it, when there is one. A trailer plays in colour: the veil and
-     * words fade with the rating ([previewRatingAlpha]). null clears it all.
+     * words fade out with the picture ([previewArtAlpha]). [fade]: a new mark on a card showing its picture eases in over
+     * [Screen.FOCUS_MS], as focus does. null clears it all.
      */
-    fun markCinema(label: String?, date: String?) {
+    fun markCinema(label: String?, date: String?, fade: Boolean = false) {
         if (label == cinemaLabel && date == cinemaDate) return
+        val easeIn = fade && cinemaLabel == null && label != null && isShown && face.alpha == 1f && animationsOn()
         cinemaLabel = label
         cinemaDate = date
         val filter = if (label != null) inCinemasFilter else null
@@ -303,11 +308,17 @@ internal class MediaCardView(
         if (logoMade.isInitialized()) logoView.colorFilter = filter
         if (label != null) veil.run { animate().cancel(); visibility = View.VISIBLE; alpha = veilAlpha }
         else if (veilMade.isInitialized()) veil.run { animate().cancel(); visibility = View.GONE }
+        if (leftMade.isInitialized()) leftView.animate().cancel()
         if (label != null || leftMade.isInitialized()) cinemaLines(leftView, label, null)
         if ((label != null && date != null && wideW > 0) || timeStackMade.isInitialized()) cinemaLines(timeStack, label, date)
         placeCinemaCorner()
         describeProgress()
         placeTime()
+        if (easeIn) for (view in listOf(veil, leftView)) view.run {
+            val to = alpha
+            alpha = 0f
+            animate().alpha(to).setDuration(Screen.FOCUS_MS).start()
+        }
     }
 
     // The label in a corner's first line, on two lines when one is too short (never cut); its date in the second line, as
@@ -320,7 +331,8 @@ internal class MediaCardView(
         first.text = label ?: leftLabel.takeIf { corner === leftView }
         first.layoutParams = first.layoutParams.apply { height = lines * screen.posterCaptionLineHeight }
         (corner.getChildAt(1) as? TextView)?.let { second ->
-            if (label != null) { second.text = date; second.visibility = View.VISIBLE }
+            second.text = date
+            if (label != null) second.visibility = View.VISIBLE
             second.layoutParams = second.layoutParams.apply { width = (if (label != null) heightPx else widthPx) - screen.dp(16) }
         }
     }
@@ -345,6 +357,7 @@ internal class MediaCardView(
         set(value) {
             field = value
             image.alpha = value
+            if (cinemaLabel != null) { veil.animate().cancel(); veil.alpha = veilAlpha; setTimeFraction(timeWideFraction) }
             updatePreviewTitleAlpha()
         }
 
@@ -360,7 +373,6 @@ internal class MediaCardView(
             field = value
             ratingBadge?.alpha = value
             if (hasFriendBadge) badgeView?.alpha = value
-            if (cinemaLabel != null) { veil.animate().cancel(); veil.alpha = veilAlpha; setTimeFraction(timeWideFraction) }
             updatePreviewShade()
         }
 
@@ -460,6 +472,8 @@ internal class MediaCardView(
             if (ring != null) ring.visibility = if (has) View.VISIBLE else View.INVISIBLE
             else screen.run { lift(has, if (grid) Screen.GRID_GROW else Screen.CARD_GROW, shadow = liftShadow) }
             onFocusHandler?.invoke(has)
+            // A verdict that came while the remote was here marks the card as it leaves ([CinemaOnly.remark] skipped it).
+            if (!has) cinemaFilm?.let { CinemaOnly.mark(this, "movie", it, fade = true) }
             if (cinemaLabel != null) veil.animate().alpha(veilAlpha).setDuration(Screen.FOCUS_MS).start() // as [dim] does
             if (timeBound && !expanded) placeTime()
         }
@@ -558,10 +572,10 @@ internal class MediaCardView(
         cinemaLabel?.let {
             // "In Cinemas" alone, or crossfading to its two-line corner with the date as the card widens.
             val dated = cinemaDate != null && timeStackMade.isInitialized()
-            leftView.alpha = (if (dated) 1f - fraction else 1f) * previewRatingAlpha
+            leftView.alpha = (if (dated) 1f - fraction else 1f) * previewArtAlpha
             leftView.visibility = if (dated && fraction >= 1f) View.INVISIBLE else View.VISIBLE
             if (dated) {
-                timeStack.alpha = fraction * previewRatingAlpha
+                timeStack.alpha = fraction * previewArtAlpha
                 timeStack.visibility = if (fraction > 0f) View.VISIBLE else View.INVISIBLE
             } else if (timeStackMade.isInitialized()) timeStack.visibility = View.INVISIBLE
             if (wideMade.isInitialized()) wideTime.visibility = View.INVISIBLE

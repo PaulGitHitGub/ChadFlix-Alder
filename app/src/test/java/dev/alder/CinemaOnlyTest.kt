@@ -30,13 +30,20 @@ class CinemaOnlyTest {
         assertNull(digital)
     }
 
-    @Test fun theFirstEmptyAnswerHidesTheFilmAndItIsAskedAgainInFourHours() {
+    @Test fun theFirstEmptyAnswerHidesTheFilmAndItIsAskedAgainInAnHourThenEveryFour() {
         val now = today * CinemaOnly.DAY_MS
         assertEquals(CinemaOnly.HIDDEN, judgeWith(dates(Triple("US", 3, "2026-11-20")), 0)!!.first)
         val first = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now)
         assertTrue(hidden(first, now))
-        assertEquals(CinemaOnly.RECHECK_MS, nextIn(first, now))
-        assertFalse(due(first, now + 3600_000L)) // no second ask an hour later any more
+        // Just hidden (no verdict before, or one that showed it): asked again in an hour.
+        assertEquals(CinemaOnly.SECOND_ASK_MS, recheckIn(null, first, now))
+        assertEquals(CinemaOnly.SECOND_ASK_MS, recheckIn(CinemaOnly.Check(CinemaOnly.OPEN, null, now - 1), first, now))
+        // Still hidden at that ask: every four hours, as before.
+        assertEquals(CinemaOnly.RECHECK_MS, recheckIn(CinemaOnly.Check(CinemaOnly.HIDDEN, null, now - 1), first, now))
+        assertEquals(CinemaOnly.RECHECK_MS, recheckIn(null, CinemaOnly.Check(CinemaOnly.OPEN, null, now), now))
+        // The day before a digital date still comes first.
+        val soon = CinemaOnly.Check(CinemaOnly.HIDDEN, today + 2, now + 23 * 3600_000L + 1800_000L)
+        assertEquals(1800_000L, recheckIn(null, soon, soon.at))
     }
 
     @Test fun theatricalOnlyWithSourcesIsShownForGood() {
@@ -219,9 +226,7 @@ class CinemaOnlyTest {
         var told = 0
         CinemaOnly.onChange = { told++ }
         try {
-            val before = CinemaOnly.changes
             CinemaOnly.note(listOf(film("tt5", thisYear - 2))) // no longer recent: shown again, its cards lose the mark
-            assertEquals(before + 1, CinemaOnly.changes)
             assertEquals(1, told)
         } finally { CinemaOnly.onChange = null }
     }

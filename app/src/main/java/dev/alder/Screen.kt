@@ -198,20 +198,19 @@ abstract class Screen : Activity() {
     // An update waiting on the TV's permission to install apps: it goes on when the viewer comes back with it allowed.
     private var pendingInstall: Updates.Release? = null
 
-    /** ChadFlix: this screen has cards [CinemaOnly.mark]s; they follow a changed verdict now, or when the screen is back. */
+    /**
+     * ChadFlix: this screen has cards [CinemaOnly.mark]s; they follow a changed verdict at once, and when the screen is
+     * back, the focused one too (nothing moves then).
+     */
     internal var cinemaCards = false
-    private var cinemaSeen = CinemaOnly.changes
-    private val remark = Runnable {
-        cinemaSeen = CinemaOnly.changes
-        if (cinemaCards) CinemaOnly.remark(window.decorView)
-    }
+    private val remark = Runnable { if (cinemaCards) CinemaOnly.remark(window.decorView) }
     private val cinemaChanged = { main.removeCallbacks(remark); main.post(remark); Unit }
 
     override fun onResume() {
         super.onResume()
         resumedNow = true
         CinemaOnly.onChange = cinemaChanged
-        if (cinemaSeen != CinemaOnly.changes) remark.run()
+        if (cinemaCards) CinemaOnly.remark(window.decorView, focused = true)
         if (this !is PlayerActivity && android.os.Build.VERSION.SDK_INT >= 29) warmTicks.post(warmUploader)
         if (Settings.uiScale(this) != builtScale) return recreate() // the size changed while this screen was behind
         val release = pendingInstall ?: return
