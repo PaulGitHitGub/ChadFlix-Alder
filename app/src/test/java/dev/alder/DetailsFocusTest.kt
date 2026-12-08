@@ -155,15 +155,15 @@ class DetailsFocusTest {
     }
 
     @Test
-    fun episodeRowsSayWatchedOrTimeLeftAfterTheRuntime() {
-        assertEquals("42m" to null, episodeMetaLine("42m", watched = false, left = null, watchedWord = "Watched"))
-        assertEquals("42m  ·  Watched" to null, episodeMetaLine("42m", watched = true, left = null, watchedWord = "Watched"))
-        assertEquals("42m  ·  " to "18 min left", episodeMetaLine("42m", watched = false, left = "18 min left", watchedWord = "Watched"))
+    fun episodeRowsSayWatchedOrTimeLeftAfterTheRuntimeInOnePlainLine() {
+        assertEquals("42m", episodeMetaLine("42m", watched = false, left = null, watchedWord = "Watched"))
+        assertEquals("42m  ·  Watched", episodeMetaLine("42m", watched = true, left = null, watchedWord = "Watched"))
+        assertEquals("42m  ·  18 min left", episodeMetaLine("42m", watched = false, left = "18 min left", watchedWord = "Watched"))
         // A rewatch partway through shows where it is, not Watched.
-        assertEquals("42m  ·  " to "18 min left", episodeMetaLine("42m", watched = true, left = "18 min left", watchedWord = "Watched"))
+        assertEquals("42m  ·  18 min left", episodeMetaLine("42m", watched = true, left = "18 min left", watchedWord = "Watched"))
         // No runtime known: the state alone, with no dangling dot.
-        assertEquals("Gesehen" to null, episodeMetaLine(null, watched = true, left = null, watchedWord = "Gesehen"))
-        assertEquals("" to "18 min left", episodeMetaLine(" ", watched = false, left = "18 min left", watchedWord = "Watched"))
-        assertEquals("" to null, episodeMetaLine(null, watched = false, left = null, watchedWord = "Watched"))
+        assertEquals("Gesehen", episodeMetaLine(null, watched = true, left = null, watchedWord = "Gesehen"))
+        assertEquals("18 min left", episodeMetaLine(" ", watched = false, left = "18 min left", watchedWord = "Watched"))
+        assertEquals("", episodeMetaLine(null, watched = false, left = null, watchedWord = "Watched"))
     }
 }

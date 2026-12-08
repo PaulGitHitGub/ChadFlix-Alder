@@ -171,14 +171,11 @@ internal fun <T> rememberedPill(pills: List<T>, remembered: T?): T = remembered?
 
 /**
  * An episode row's meta line in More Episodes ([runtime] is "42m" or null): "42m", "42m  ·  Watched", or for one partway through
- * "42m  ·  " plus its time left ([left], "18 min left"), returned apart so it can be drawn in tungsten. A started episode shows its
- * time left even when it was watched before (a rewatch).
+ * "42m  ·  18 min left" ([left]), all in plain secondary text. A started episode shows its time left even when it was watched before
+ * (a rewatch).
  */
-internal fun episodeMetaLine(runtime: String?, watched: Boolean, left: String?, watchedWord: String, dot: String = Screen.DOT): Pair<String, String?> {
-    val time = runtime?.trim()?.takeIf { it.isNotEmpty() }
-    if (left != null) return (if (time != null) time + dot else "") to left
-    return listOfNotNull(time, watchedWord.takeIf { watched }).joinToString(dot) to null
-}
+internal fun episodeMetaLine(runtime: String?, watched: Boolean, left: String?, watchedWord: String, dot: String = Screen.DOT): String =
+    listOfNotNull(runtime?.trim()?.takeIf { it.isNotEmpty() }, left ?: watchedWord.takeIf { watched }).joinToString(dot)
 
 internal fun resolveFilmographyReturnTarget(
     actorAttached: Boolean,
@@ -1154,8 +1151,6 @@ class DetailsActivity : Screen() {
         }
         val title = text("", BODY, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
         val runtime = text("", SMALL, color = TEXT_2).apply { maxLines = 1 }
-        val leftWords = text("", SMALL, bold = true, color = TUNGSTEN).apply { maxLines = 1 }
-        val metaLine = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; addView(runtime); addView(leftWords) }
         // Large text gives the story a line, so a two-line title still fits beside the still.
         val story = text("", SMALL, color = TEXT_2).apply {
             maxLines = if (resources.configuration.fontScale > 1f) 2 else 3; ellipsize = TextUtils.TruncateAt.END
@@ -1170,7 +1165,7 @@ class DetailsActivity : Screen() {
             addView(frame, LayoutParams(dp(EPISODE_WIDTH), dp(EPISODE_WIDTH * 9 / 16)))
             addView(column(Gravity.START).apply {
                 addView(title, LayoutParams(-1, -2))
-                addView(metaLine, wrap().apply { topMargin = dp(4) })
+                addView(runtime, wrap().apply { topMargin = dp(4) })
                 addView(story, wrap().apply { topMargin = dp(8) })
             }, LayoutParams(0, -2, 1f).apply { marginStart = dp(24) })
         }
@@ -1209,12 +1204,9 @@ class DetailsActivity : Screen() {
                     val resume = item?.let { Library.resumeAt(it, video.id) } ?: 0L
                     val started = resume in 1 until duration
                     val seen = video.id in watched
-                    val line = episodeMetaLine(if (minutes > 0) getString(R.string.guide_minutes, minutes) else length,
+                    runtime.text = episodeMetaLine(if (minutes > 0) getString(R.string.guide_minutes, minutes) else length,
                         seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched))
-                    runtime.text = line.first
-                    leftWords.text = line.second
-                    leftWords.visibility = if (line.second == null) View.GONE else View.VISIBLE
-                    metaLine.visibility = if (line.first.isEmpty() && line.second == null) View.GONE else View.VISIBLE
+                    runtime.visibility = if (runtime.text.isEmpty()) View.GONE else View.VISIBLE
                     story.text = video.overview
                     val airs = if (isEpisodeAired(video.released)) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
                     badge.text = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
