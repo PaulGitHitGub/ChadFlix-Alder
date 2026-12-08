@@ -422,9 +422,16 @@ class PlayerMenuTest {
         assertEquals(2, SUBTITLE_BACKGROUNDS.size)
     }
 
-    @Test fun nextEpisodeStartsThePlayerUnlessSourcesAreAlwaysListed() {
-        assertEquals(PlayerActivity::class.java, nextEpisodeScreen(alwaysList = false))
-        assertEquals(StreamsActivity::class.java, nextEpisodeScreen(alwaysList = true))
+    @Test fun aFailedHandPickGoesBackToItsSourcesPageNeverASecondOne() {
+        assertEquals(PickFailed.AUTOMATIC_SOURCES, pickFailed(movedOn = false, placeholder = true)) // a placeholder: Play's sources next
+        assertEquals(PickFailed.BACK_TO_SOURCES, pickFailed(movedOn = true, placeholder = true)) // they failed too
+        assertEquals(PickFailed.BACK_TO_SOURCES, pickFailed(movedOn = true, placeholder = false))
+        assertEquals(PickFailed.TRY_ANOTHER, pickFailed(movedOn = false, placeholder = false)) // a real failure: Try Another Source
+    }
+
+    @Test fun nextEpisodeAndLowerQualityStartThePlayerUnlessSourcesAreAlwaysListed() {
+        assertEquals(PlayerActivity::class.java, newPlayerScreen(alwaysList = false))
+        assertEquals(StreamsActivity::class.java, newPlayerScreen(alwaysList = true))
     }
 
     @Test fun backFromAnAppearanceRowStaysOnThatRow() {

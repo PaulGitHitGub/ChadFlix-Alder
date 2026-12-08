@@ -273,13 +273,6 @@ internal fun <T> choiceIndex(choices: List<T>, current: T): Int = choices.indexO
 /** One step along [count] choices from [index], wrapping at both ends: after the last comes the first, so both arrows always work. */
 internal fun steppedIndex(index: Int, delta: Int, count: Int): Int = if (count <= 0) 0 else Math.floorMod(index + delta, count)
 
-/**
- * Where Next Episode (the button, Up Next and auto-next) goes: straight to a new player, as Play on the title page and Home have since
- * the player finds its own sources, so the sources page no longer flashes up between episodes. Always Show Sources still lists them.
- */
-internal fun nextEpisodeScreen(alwaysList: Boolean): Class<out android.app.Activity> =
-    if (alwaysList) StreamsActivity::class.java else PlayerActivity::class.java
-
 /** What Back does in the open Audio & Subtitles menu. */
 internal enum class MenuBack { END_PREVIEW, TO_SUBTITLES, FOLD_MORE, CLOSE }
 

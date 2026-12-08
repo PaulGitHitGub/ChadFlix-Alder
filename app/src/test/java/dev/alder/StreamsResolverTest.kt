@@ -152,13 +152,20 @@ class StreamsResolverTest {
     }
 
     @Test
-    fun aShortDebridClipIsAPlaceholderForFilmsAndSeries() {
-        assertTrue(debridPlaceholder(debrid = true, durationMs = 30_000L, live = false)) // the add-on's 30 s clip
-        assertTrue(debridPlaceholder(debrid = true, durationMs = 119_000L, live = false))
-        assertFalse(debridPlaceholder(debrid = true, durationMs = 2 * 60_000L, live = false)) // a real short episode
-        assertFalse(debridPlaceholder(debrid = true, durationMs = 7_200_000L, live = false)) // a film
-        assertFalse(debridPlaceholder(debrid = false, durationMs = 30_000L, live = false)) // a short video from elsewhere plays
-        assertFalse(debridPlaceholder(debrid = true, durationMs = androidx.media3.common.C.TIME_UNSET, live = false)) // length not known yet
-        assertFalse(debridPlaceholder(debrid = true, durationMs = 30_000L, live = true))
+    fun aShortClipIsAPlaceholderWhenTheTitleRunsFiveMinutesOrMore() {
+        val film = 7_200_000L
+        assertTrue(placeholderClip(30_000L, live = false, expectedMs = film, orElse = false)) // the add-on's 30 s clip, any add-on
+        assertTrue(placeholderClip(119_000L, live = false, expectedMs = 42 * 60_000L, orElse = false))
+        assertTrue(placeholderClip(30_000L, live = false, expectedMs = 5 * 60_000L, orElse = false))
+        assertFalse(placeholderClip(2 * 60_000L, live = false, expectedMs = film, orElse = true)) // a real short episode
+        assertFalse(placeholderClip(film, live = false, expectedMs = film, orElse = true)) // the film itself
+        // A real short video plays: a 1-minute minisode or a 3-minute short film, even from a debrid service.
+        assertFalse(placeholderClip(60_000L, live = false, expectedMs = 60_000L, orElse = true))
+        assertFalse(placeholderClip(100_000L, live = false, expectedMs = 3 * 60_000L, orElse = true))
+        // Length unknown: as before, a debrid link (at the start) or any episode (at its end) counts.
+        assertTrue(placeholderClip(30_000L, live = false, expectedMs = 0L, orElse = true))
+        assertFalse(placeholderClip(30_000L, live = false, expectedMs = 0L, orElse = false))
+        assertFalse(placeholderClip(androidx.media3.common.C.TIME_UNSET, live = false, expectedMs = film, orElse = true)) // length not known yet
+        assertFalse(placeholderClip(30_000L, live = true, expectedMs = film, orElse = true))
     }
 }

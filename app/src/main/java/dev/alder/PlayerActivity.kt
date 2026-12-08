@@ -74,11 +74,34 @@ private const val EXIT_FADE_MS = 150L
 private const val UP_NEXT_MS = 30_000L
 internal fun plausibleEpisode(durationMs: Long) = durationMs >= 2 * 60_000L
 
+internal enum class PickFailed { BACK_TO_SOURCES, AUTOMATIC_SOURCES, TRY_ANOTHER }
+
 /**
- * A debrid add-on's placeholder clip ("downloading, try again later"), known as soon as the file is ready: a debrid link under two
- * minutes, film or episode. Only debrid links, so a real short video from elsewhere still plays.
+ * A source picked by hand failed with no other to try. A placeholder clip ([placeholder]) moves on to the automatic sources, once
+ * ([movedOn]); when those fail too, the player closes back to the Sources page under it, which says so: never a second one on top.
+ * Any other failure offers Try Another Source in the player.
  */
-internal fun debridPlaceholder(debrid: Boolean, durationMs: Long, live: Boolean) = debrid && !live && durationMs > 0 && !plausibleEpisode(durationMs)
+internal fun pickFailed(movedOn: Boolean, placeholder: Boolean) = when {
+    movedOn -> PickFailed.BACK_TO_SOURCES
+    placeholder -> PickFailed.AUTOMATIC_SOURCES
+    else -> PickFailed.TRY_ANOTHER
+}
+
+/**
+ * Where Next Episode (the button, Up Next and auto-next) and Continue With a Lower Quality go: straight to a new player, as Play on the
+ * title page and Home do since the player finds its own sources, so the sources page no longer flashes up. Always Show Sources still
+ * lists them.
+ */
+internal fun newPlayerScreen(alwaysList: Boolean): Class<out android.app.Activity> =
+    if (alwaysList) StreamsActivity::class.java else PlayerActivity::class.java
+
+/**
+ * An add-on's placeholder clip ("downloading, try again later") rather than the title: under two minutes and not live, while the
+ * title is expected to run five minutes or more ([expectedMs], 0 when unknown: then [orElse] decides). A real short video (a
+ * minisode, a short film) keeps playing.
+ */
+internal fun placeholderClip(durationMs: Long, live: Boolean, expectedMs: Long, orElse: Boolean) =
+    !live && durationMs > 0 && !plausibleEpisode(durationMs) && (if (expectedMs > 0) expectedMs >= 5 * 60_000L else orElse)
 internal fun inUpNextWindow(durationMs: Long, positionMs: Long) =
     plausibleEpisode(durationMs) && durationMs - positionMs in 0L..UP_NEXT_MS
 internal fun rearmUpNextAfterSeek(durationMs: Long, fromMs: Long, toMs: Long) =
@@ -403,7 +426,7 @@ class PlayerActivity : Screen() {
     @Volatile private var sources: List<PlaybackSource> = emptyList()
     private val currentSource get() = sources.getOrNull(at)
     private var resolvingStreams: Cancellable? = null
-    private var failureWhileFindingSources: Failure? = null
+    private var failureWhileFindingSources: Pair<Failure, Boolean>? = null // and whether it was quiet ([next])
     private lateinit var backdropArt: ImageView
     private lateinit var backdropShade: FrameLayout
     @Volatile private var at = 0 // the source playing
@@ -616,7 +639,7 @@ class PlayerActivity : Screen() {
         }
         setContentView(screen)
         background({
-            Stremio.addons(key).let { it.savedMeta(type, metaId) ?: it.meta(type, metaId) }
+            Stremio.addons(key).let { it.savedMeta(type, metaId, episodes = true) ?: it.meta(type, metaId, episodes = true) }
         }) { r ->
             meta = r.getOrNull()
             val m = meta ?: return@background
@@ -717,8 +740,8 @@ class PlayerActivity : Screen() {
                         return
                     }
                     val upcoming = nextVideo()
-                    // shortcut: sub-two-minute series streams are treated as addon placeholders; revisit for short-form shows.
-                    if (episodic && !plausibleEpisode(player.duration)) {
+                    // A placeholder caught only at its end, film or episode: never closes the player or counts as watched.
+                    if (placeholderAtEnd(player.duration)) {
                         started = false // retry from the original resume point, not the placeholder's short ending
                         next(Failure.MISSING)
                     } else if (upcoming == null || upNextDismissed) finish()
@@ -895,9 +918,9 @@ class PlayerActivity : Screen() {
                 if (isFinishing || isDestroyed) return
                 if (sources.isNotEmpty()) {
                     sources = sources + best.filterNot(sources::contains)
-                    failureWhileFindingSources?.let { reason ->
+                    failureWhileFindingSources?.let { (reason, quiet) ->
                         failureWhileFindingSources = null
-                        next(reason)
+                        next(reason, quiet)
                     }
                     return
                 }
@@ -1249,7 +1272,7 @@ class PlayerActivity : Screen() {
         val item = item
         val duration = told.takeIf { it > 0 } ?: item?.optJSONObject("state")?.optLong("duration") ?: 0L
         android.util.Log.i("Alder", "other player stopped at $position of $duration")
-        val canCommit = item != null && position > 0 && duration > 0 && !isLiveType(type) && !(episodic && !plausibleEpisode(duration))
+        val canCommit = item != null && position > 0 && duration > 0 && !isLiveType(type) && !placeholderAtEnd(duration)
         checkpoint.commitExternal(canCommit) {
             val current = item!!
             val nextId = nextVideo(onlyAired = false)?.id ?: intent.getStringExtra("nextVideoId")
@@ -1283,49 +1306,62 @@ class PlayerActivity : Screen() {
         failedAudio.clear()
     }
 
-    private var skippingPlaceholder = false // the source was a placeholder clip: the next one starts without a message
+    /** How long the playing title should run: its episode's own runtime, else the one it was opened with, else the title's; 0 unknown. */
+    private fun expectedMs(): Long =
+        listOf(meta?.videos?.firstOrNull { it.id == videoId }?.runtime, intent.getStringExtra("runtime"), meta?.runtime)
+            .map(HomeStyle::runtimeMs).firstOrNull { it > 0 } ?: 0L
+
+    private val debridSource get() = currentSource?.stream?.debrid != null
+
+    /** A placeholder caught only at its end, or in what would be saved: when the title's length is unknown, any short episode
+     *  (as before) or short debrid clip counts. */
+    private fun placeholderAtEnd(durationMs: Long) = // checked on every progress tick: the runtimes are read only for a short clip
+        durationMs > 0 && !plausibleEpisode(durationMs) && placeholderClip(durationMs, isLive(), expectedMs(), episodic || debridSource)
 
     /**
-     * ChadFlix: an uncached debrid source's placeholder clip, caught when the file is ready, before its picture or sound: on to the
-     * next source with no message, for films and series, and before anything is saved (the release, the progress, Continue
-     * Watching). A source picked by hand moves on the same way ([moveOnFromPicked]).
+     * ChadFlix: an uncached source's placeholder clip, caught when the file is ready, before its picture or sound: on to the next
+     * source with no message, for films and series, and before anything is saved (the release, the progress, Continue Watching).
+     * When the title's length is unknown, only a debrid link counts. A source picked by hand moves on the same way ([moveOnFromPicked]).
      */
     private fun skipPlaceholder(): Boolean {
-        if (started || isTrailer || !debridPlaceholder(currentSource?.stream?.debrid != null, player.duration, isLive())) return false
+        if (started || isTrailer || !placeholderClip(player.duration, isLive(), expectedMs(), debridSource)) return false
         android.util.Log.i("Alder", "source ${at + 1}/${sources.size} is a ${player.duration / 1000} s placeholder: next")
-        skippingPlaceholder = true
         player.stop()
-        next(Failure.MISSING)
+        next(Failure.MISSING, quiet = true)
         return true
     }
 
-    /** A source picked by hand was a placeholder: the automatic ones are found, as for Play, and the next of them starts. */
-    private fun moveOnFromPicked(reason: Failure) {
-        intent.removeExtra("picked")
+    private var movedOnFromPicked = false // a hand pick was a placeholder and the automatic sources took over
+
+    /** A source picked by hand was a placeholder: the automatic ones are found, as for Play, and the next of them starts. If they
+     *  fail too, the player closes back to the Sources page that picked it, saying so ([next]). */
+    private fun moveOnFromPicked(reason: Failure, key: String) {
+        movedOnFromPicked = true
         val found = { best: List<PlaybackSource> ->
             if (!isFinishing && !isDestroyed) {
                 sources = sources + best.filterNot { b -> sources.any { it.stream.url == b.stream.url } }
-                failureWhileFindingSources?.let { failureWhileFindingSources = null; next(it) }
+                failureWhileFindingSources?.let { (r, quiet) -> failureWhileFindingSources = null; next(r, quiet) }
             }
         }
-        resolvingStreams = StreamsResolver.resolve(context = this, type = type, videoId = videoId, metaId = metaId, authKey = authKey,
+        resolvingStreams = StreamsResolver.resolve(context = this, type = type, videoId = videoId, metaId = metaId, authKey = key,
             maxHeight = intent.getIntExtra("maxHeight", 0), onPreferredReady = found,
             onReady = { resolvingStreams = null; found(it) },
-            onFallback = { resolvingStreams = null; failureWhileFindingSources?.let { failureWhileFindingSources = null; next(it) } })
-        next(reason) // waits on "Finding Sources…" until they are in
+            onFallback = { resolvingStreams = null; failureWhileFindingSources?.let { (r, quiet) -> failureWhileFindingSources = null; next(r, quiet) } })
+        next(reason, quiet = true) // waits on "Finding Sources…" until they are in
     }
 
-    /** This source failed: the next one from the same second or, with none left, the list to choose from. */
-    private fun next(reason: Failure) {
+    /** This source failed: the next one from the same second or, with none left, the list to choose from. [quiet]: it was a
+     *  placeholder clip, so the next source starts without a message. */
+    private fun next(reason: Failure, quiet: Boolean = false) {
         if (isFinishing || isDestroyed) return
         if (paused || stopped) {
-            pendingForegroundAction = { next(reason) }
+            pendingForegroundAction = { next(reason, quiet) }
             return
         }
         main.removeCallbacks(startTimeout)
         if (at + 1 == sources.size && resolvingStreams != null) {
             if (failureWhileFindingSources != null) return
-            failureWhileFindingSources = reason
+            failureWhileFindingSources = reason to quiet
             startAt = position()
             lastPosition = startAt
             started = false
@@ -1340,8 +1376,6 @@ class PlayerActivity : Screen() {
         if (at + 1 < sources.size) {
             at++
             resetSourceState()
-            val quiet = skippingPlaceholder
-            skippingPlaceholder = false
             return load(position, if (quiet) null else failureMessage(R.string.player_source_failed_next, reason, advice = false))
         }
         if (isTrailer) {
@@ -1357,7 +1391,15 @@ class PlayerActivity : Screen() {
             return
         }
         if (intent.getBooleanExtra("picked", false)) {
-            if (skippingPlaceholder && authKey != null) return moveOnFromPicked(reason)
+            val key = authKey
+            when (pickFailed(movedOnFromPicked, quiet && key != null)) {
+                PickFailed.BACK_TO_SOURCES -> {
+                    setResult(RESULT_OK, Intent().putExtra("message", failureMessage(R.string.player_source_failed_choose, reason, advice = false)))
+                    return finish()
+                }
+                PickFailed.AUTOMATIC_SOURCES -> return moveOnFromPicked(reason, key!!)
+                PickFailed.TRY_ANOTHER -> {}
+            }
             if (started) record()
             startAt = position
             started = false
@@ -1485,7 +1527,7 @@ class PlayerActivity : Screen() {
         // Nothing is saved until a picture shows: a source that never starts would otherwise reset the resume point.
         // Live TV has no progress to keep, nor does a channel or event whose stream doesn't say it's live.
         if (isTrailer || !started || player.isCurrentMediaItemLive || isLiveType(type)) return null
-        if (episodic && !plausibleEpisode(player.duration)) return null
+        if (placeholderAtEnd(player.duration)) return null
         val item = item ?: return null
         val position = player.currentPosition
         val duration = player.duration.takeIf { it > 0 } ?: return null
@@ -1581,9 +1623,11 @@ class PlayerActivity : Screen() {
     private fun lowerQuality() {
         val height = sources[at].stream.height
         val lower = lowerSourceHeight(height) ?: return
-        startActivity(Intent(this, StreamsActivity::class.java).putExtras(intent).apply {
-            removeExtra("picked"); removeExtra("pick")
-        }.putExtra("maxHeight", lower).putExtra("startOver", false).putExtra("resumeAt", player.currentPosition))
+        val resume = player.currentPosition
+        player.stop() // the decoders are free for the new player ([playNext])
+        startActivity(Intent(this, newPlayerScreen(Settings.alwaysList(this))).putExtras(intent).apply {
+            removeExtra("picked"); removeExtra("pick"); removeExtra("sources") // the new player finds its own
+        }.putExtra("maxHeight", lower).putExtra("startOver", false).putExtra("resumeAt", resume))
         finish()
     }
 
@@ -1615,14 +1659,17 @@ class PlayerActivity : Screen() {
     }
 
     /** Starts the next episode in a new player, which finds its sources itself (preferring this release's group), as Play on the
-     *  title page does; the sources page only with Always Show Sources ([nextEpisodeScreen]). Then finishes here.
+     *  title page does; the sources page only with Always Show Sources ([newPlayerScreen]). Then finishes here.
      *  [quietly]: episodes in a row that ended with no key pressed (0 when the viewer chose it). */
     private fun playNext(quietly: Int = 0) {
         val next = nextVideo() ?: return finish()
         val videos = meta!!.videos
         val after = videos.getOrNull(videos.indexOf(next) + 1)?.takeIf { it.season != 0 }
         val name = intent.getStringExtra("name") ?: ""
-        startActivity(Intent(this, nextEpisodeScreen(Settings.alwaysList(this)))
+        // This player's decoders go now, not when Android destroys it after the new one is up: a 4K or Dolby Vision decoder may
+        // be the only one. The position and length stay for the checkpoint saved when it pauses.
+        player.stop()
+        startActivity(Intent(this, newPlayerScreen(Settings.alwaysList(this)))
             .putExtra("type", type).putExtra("id", metaId).putExtra("name", name)
             .putExtra("poster", intent.getStringExtra("poster")).putExtra("background", intent.getStringExtra("background"))
             .putExtra("videoId", next.id).putExtra("nextVideoId", after?.id)
@@ -2597,6 +2644,7 @@ class PlayerActivity : Screen() {
         resolvingStreams?.cancel()
         resolvingStreams = null
         failureWhileFindingSources = null
+        movedOnFromPicked = false
         sources = JSONArray(picked).objects().map { PlaybackSource(Stream.read(it)) }
         at = 0
         resetSourceState()
@@ -3724,7 +3772,7 @@ class PlayerActivity : Screen() {
             player.pause()
             val durationMs = player.duration.takeIf { it > 0 } ?: item?.optJSONObject("state")?.optLong("duration") ?: 0L
             val canCommit = !isTrailer && watched && !player.isCurrentMediaItemLive && !isLiveType(type) &&
-                !(episodic && !plausibleEpisode(durationMs))
+                !placeholderAtEnd(durationMs)
             checkpoint.commitOnPause(canCommit, ::commitPauseCheckpoint)
         } else {
             checkpoint.captureResumeOnPause(playWhenReady = false, finishing = isFinishing)

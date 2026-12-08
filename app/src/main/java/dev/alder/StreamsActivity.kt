@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextClock
+import android.widget.TextView
 import org.json.JSONArray
 import java.util.Locale
 import kotlin.math.ceil
@@ -22,6 +23,8 @@ import kotlin.math.roundToLong
 internal fun readyStreams(answers: Array<List<Stream>?>, allowGaps: Boolean): List<Stream> =
     (if (allowGaps) answers.asList() else answers.takeWhile { it != null }).flatMap { it.orEmpty() }
 
+private const val PICKED_REQUEST = 1 // a source picked here plays; it comes back with a message if it and the automatic ones failed
+
 class StreamsActivity : Screen() {
     private val sourcesTint by lazy { intent.getIntExtra("highlightTint", 0) }
     private val pick by lazy { intent.getBooleanExtra("pick", false) || Settings.alwaysList(this) }
@@ -31,6 +34,8 @@ class StreamsActivity : Screen() {
     private var original: String? = null
     private var audio: String? = null
     private var viewerPickedAudio = false
+    private var rowsShown: LinearLayout? = null
+    private var messageLine: TextView? = null // the line above the sources saying why they are listed
     private val preferredAudio by lazy { Settings.preferredAudio(this, intent.getStringExtra("id")) }
     private val multiAudioLabel by lazy { getString(R.string.streams_tag_multi_audio) }
     private val qualityWidth by lazy {
@@ -91,6 +96,7 @@ class StreamsActivity : Screen() {
             addView(audioPill.view, wrap().apply { marginStart = dp(16) })
         }
         val rows = column(Gravity.START)
+        rowsShown = rows
         val playbackMessage = intent.getStringExtra("message")
         val status = text(playbackMessage ?: getString(R.string.finding_sources), BODY, color = TEXT_2).onArt()
         rows.addView(status, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(12); topMargin = dp(12) })
@@ -205,13 +211,11 @@ class StreamsActivity : Screen() {
                 val shown = selectedAudio?.let { lang -> ordered.filter { streamSpeaks(it, lang, original) } } ?: ordered
                 rows.removeAllViews()
                 scroll.scrollTo(0, 0)
-                val message = playbackMessage ?: getString(R.string.streams_no_preferred_audio).takeIf {
+                val message = intent.getStringExtra("message") ?: getString(R.string.streams_no_preferred_audio).takeIf {
                     languages.isNotEmpty() && ordered.isNotEmpty() &&
                         eligible.none { stream -> languages.any { StreamsResolver.matchesAutomaticLanguage(stream, it) } }
                 }
-                message?.let {
-                    rows.addView(text(it, SMALL, color = TEXT_2).onArt().apply { setPadding(dp(12), 0, 0, dp(8)) })
-                }
+                messageLine = message?.let { messageText(it).also(rows::addView) }
                 val names = addons.map { it.name }
                 // Torrents count only for add-ons that gave nothing playable: "found only torrents" must be true.
                 val torrents = IntArray(addons.size) { i ->
@@ -386,10 +390,11 @@ class StreamsActivity : Screen() {
     private fun wanted(s: Stream): Boolean =
         StreamsResolver.wanted(this, s, intent.getIntExtra("maxHeight", 0))
 
+    private fun messageText(message: String) = text(message, SMALL, color = TEXT_2).onArt().apply { setPadding(dp(12), 0, 0, dp(8)) }
+
     private fun launchPlayer(sources: String, picked: Boolean = false) {
-        startActivity(Intent(this, PlayerActivity::class.java).putExtras(intent)
-            .putExtra("sources", sources)
-            .apply { if (picked) putExtra("picked", true) })
+        val play = Intent(this, PlayerActivity::class.java).putExtras(intent).putExtra("sources", sources)
+        if (picked) startActivityForResult(play.putExtra("picked", true), PICKED_REQUEST) else startActivity(play)
         // Clear initial resume flags so backing out and picking another source uses saved playback progress.
         intent.removeExtra("resumeAt")
         intent.removeExtra("startOver")
@@ -481,6 +486,16 @@ class StreamsActivity : Screen() {
                 launchPlayer(chosen, picked = true)
             }
         }
+    }
+
+    /** Back from a picked source that failed, and the automatic ones after it: this list says so, with focus left where it was. */
+    @Deprecated("Activity result API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val message = data?.getStringExtra("message")?.takeIf { requestCode == PICKED_REQUEST && resultCode == RESULT_OK } ?: return
+        intent.putExtra("message", message) // kept when the list is drawn again
+        messageLine?.let { it.text = message; return }
+        messageLine = messageText(message).also { rowsShown?.addView(it, 0) }
     }
 
     /** Settings › Source list › As the add-on writes it: the add-on's own lines, as Stremio shows them. */
