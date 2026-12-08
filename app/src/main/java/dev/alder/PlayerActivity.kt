@@ -1571,14 +1571,15 @@ class PlayerActivity : Screen() {
         upNextPanel.visibility = View.GONE
     }
 
-    /** Hands the next episode to the sources page, which starts it (preferring this release's group) and finishes here.
+    /** Starts the next episode in a new player, which finds its sources itself (preferring this release's group), as Play on the
+     *  title page does; the sources page only with Always Show Sources ([nextEpisodeScreen]). Then finishes here.
      *  [quietly]: episodes in a row that ended with no key pressed (0 when the viewer chose it). */
     private fun playNext(quietly: Int = 0) {
         val next = nextVideo() ?: return finish()
         val videos = meta!!.videos
         val after = videos.getOrNull(videos.indexOf(next) + 1)?.takeIf { it.season != 0 }
         val name = intent.getStringExtra("name") ?: ""
-        startActivity(Intent(this, StreamsActivity::class.java)
+        startActivity(Intent(this, nextEpisodeScreen(Settings.alwaysList(this)))
             .putExtra("type", type).putExtra("id", metaId).putExtra("name", name)
             .putExtra("poster", intent.getStringExtra("poster")).putExtra("background", intent.getStringExtra("background"))
             .putExtra("videoId", next.id).putExtra("nextVideoId", after?.id)

@@ -413,6 +413,11 @@ class PlayerMenuTest {
         assertEquals(2, SUBTITLE_BACKGROUNDS.size)
     }
 
+    @Test fun nextEpisodeStartsThePlayerUnlessSourcesAreAlwaysListed() {
+        assertEquals(PlayerActivity::class.java, nextEpisodeScreen(alwaysList = false))
+        assertEquals(StreamsActivity::class.java, nextEpisodeScreen(alwaysList = true))
+    }
+
     @Test fun backFromAnAppearanceRowStaysOnThatRow() {
         // Size, Color, Background or a docked Position with its preview showing: Back ends the preview, focus stays (the owner).
         assertEquals(MenuBack.END_PREVIEW, menuBackAction(inAppearance = true, previewShown = true, moreOpen = false))
