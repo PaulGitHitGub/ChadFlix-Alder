@@ -397,6 +397,8 @@ class StreamsActivity : Screen() {
     private fun launchPlayer(sources: String, picked: Boolean = false) {
         val play = Intent(this, PlayerActivity::class.java).putExtras(intent).putExtra("sources", sources)
         play.removeExtra("message") // this page's, not the player's: its Change Stream list would show it over a source that plays
+        failedLine?.let { (it.parent as? ViewGroup)?.removeView(it) } // a new pick: the last one's failure is old news
+        failedLine = null
         if (picked) startActivityForResult(play.putExtra("picked", true), PICKED_REQUEST) else startActivity(play)
         // Clear initial resume flags so backing out and picking another source uses saved playback progress.
         intent.removeExtra("resumeAt")

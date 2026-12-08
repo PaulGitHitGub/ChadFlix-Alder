@@ -179,5 +179,11 @@ class StreamsResolverTest {
         // A season 0 special: its own only, never the show's; unknown, it is never taken for a placeholder.
         assertEquals(2 * 60_000L, expectedRuntimeMs("2", "47 min", "50 min", special = true))
         assertEquals(null, expectedRuntimeMs(null, "47 min", "50 min", special = true))
+        // Then, as for any unknown length, the debrid link decides: its 30 s clip is skipped, a real short special from elsewhere plays.
+        val unknownSpecial = expectedRuntimeMs(null, "47 min", "50 min", special = true) ?: 0L
+        assertTrue(placeholderClip(30_000L, live = false, expectedMs = unknownSpecial, orElse = true))
+        assertFalse(placeholderClip(90_000L, live = false, expectedMs = unknownSpecial, orElse = false))
+        // A special with its own short runtime plays from any source.
+        assertFalse(placeholderClip(90_000L, live = false, expectedMs = expectedRuntimeMs("2", null, "50 min", special = true)!!, orElse = true))
     }
 }

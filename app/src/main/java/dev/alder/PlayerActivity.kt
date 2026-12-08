@@ -97,14 +97,9 @@ internal fun newPlayerScreen(alwaysList: Boolean): Class<out android.app.Activit
     if (alwaysList) StreamsActivity::class.java else PlayerActivity::class.java
 
 /**
- * An add-on's placeholder clip ("downloading, try again later") rather than the title: under two minutes and not live, while the
- * title is expected to run five minutes or more ([expectedMs], 0 when unknown: then [orElse] decides). A real short video (a
- * minisode, a short film) keeps playing.
- */
-/**
  * How long a title should run, for [placeholderClip]: an episode's [own] runtime ("42" minutes, as TMDB's are kept), else the one it
- * was [opened] with, else the [title]'s; 0 when unknown. A season 0 [special] counts only its own, and null when it has none: no
- * clip of it is taken for a placeholder.
+ * was [opened] with, else the [title]'s; 0 when unknown. A season 0 [special] counts only its own, and null when it has none: then
+ * only a debrid link makes its short clip a placeholder, so a real short special from elsewhere plays.
  */
 internal fun expectedRuntimeMs(own: String?, opened: String?, title: String?, special: Boolean): Long? {
     val ms = { text: String? -> HomeStyle.runtimeMs(text?.let(::runtime)) }
@@ -112,6 +107,11 @@ internal fun expectedRuntimeMs(own: String?, opened: String?, title: String?, sp
     return listOf(own, opened, title).map(ms).firstOrNull { it > 0 } ?: 0L
 }
 
+/**
+ * An add-on's placeholder clip ("downloading, try again later") rather than the title: under two minutes and not live, while the
+ * title is expected to run five minutes or more ([expectedMs], 0 when unknown: then [orElse] decides). A real short video (a
+ * minisode, a short film) keeps playing.
+ */
 internal fun placeholderClip(durationMs: Long, live: Boolean, expectedMs: Long, orElse: Boolean) =
     !live && durationMs > 0 && !plausibleEpisode(durationMs) && (if (expectedMs > 0) expectedMs >= 5 * 60_000L else orElse)
 internal fun inUpNextWindow(durationMs: Long, positionMs: Long) =
@@ -1319,7 +1319,7 @@ class PlayerActivity : Screen() {
         failedAudio.clear()
     }
 
-    /** How long the playing title should run ([expectedRuntimeMs]); null for a special of unknown length. */
+    /** How long the playing title should run ([expectedRuntimeMs]); null for a special of unknown length (the debrid link decides). */
     private fun expectedMs(): Long? {
         val playing = meta?.videos?.firstOrNull { it.id == videoId }
         val special = (playing?.season ?: episodeNumbers(videoId)?.first) == 0
@@ -1332,7 +1332,7 @@ class PlayerActivity : Screen() {
      *  (as before) or short debrid clip counts. */
     private fun placeholderAtEnd(durationMs: Long) = // checked on every progress tick: the runtimes are read only for a short clip
         durationMs > 0 && !plausibleEpisode(durationMs) &&
-            expectedMs()?.let { placeholderClip(durationMs, isLive(), it, episodic || debridSource) } == true
+            expectedMs().let { placeholderClip(durationMs, isLive(), it ?: 0L, if (it == null) debridSource else episodic || debridSource) }
 
     /**
      * ChadFlix: an uncached source's placeholder clip, caught when the file is ready, before its picture or sound: on to the next
@@ -1341,7 +1341,7 @@ class PlayerActivity : Screen() {
      */
     private fun skipPlaceholder(): Boolean {
         if (started || isTrailer) return false
-        if (expectedMs()?.let { placeholderClip(player.duration, isLive(), it, debridSource) } != true) return false
+        if (!placeholderClip(player.duration, isLive(), expectedMs() ?: 0L, debridSource)) return false
         android.util.Log.i("Alder", "source ${at + 1}/${sources.size} is a ${player.duration / 1000} s placeholder: next")
         player.stop()
         next(Failure.MISSING, quiet = true)
