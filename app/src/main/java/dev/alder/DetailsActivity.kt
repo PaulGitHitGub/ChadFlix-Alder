@@ -169,6 +169,9 @@ internal fun <T : Any> titlePills(play: T, trailer: T?, guide: T?): List<T> = li
 /** The word button Down from the icons and Up from the faces go to: the one last focused while it is still shown, else the first. */
 internal fun <T> rememberedPill(pills: List<T>, remembered: T?): T = remembered?.takeIf { it in pills } ?: pills.first()
 
+/** The icon above a title button: of the icons' horizontal middles ([iconMids], by icon), the nearest to the button's [mid]. */
+internal fun <T> nearestAbove(mid: Int, iconMids: List<Pair<T, Int>>): T? = iconMids.minByOrNull { kotlin.math.abs(it.second - mid) }?.first
+
 /**
  * An episode row's meta line in More Episodes ([runtime] is "42m" or null): "42m", "42m  ·  Watched", or for one partway through
  * "42m  ·  18 min left" ([left]), all in plain secondary text. A started episode shows its time left even when it was watched before
@@ -827,11 +830,17 @@ class DetailsActivity : Screen() {
         stack.addView(buttonRow, wrap().apply { topMargin = dp(16) })
         caughtUp?.let { stack.addView(it, wrap().apply { topMargin = dp(12) }) }
         stack.addView(actionRow, wrap().apply { topMargin = dp(12) })
-        // Up from any button goes to the first icon; Down from the icons, and Up from the faces (linkCast), go back to the button
-        // last focused, kept across rebuilds (Play until one has had the remote); Down from a button goes to the face under it, or
-        // back to the face Up came from. The rows end at their ends: the app is left-to-right in every language (no supportsRtl).
+        // Up from a button goes to the icon nearest above it, or back to the icon Down came from; Down from the icons, and Up from the
+        // faces (linkCast), go back to the button last focused, kept across rebuilds (Play until one has had the remote); Down from a
+        // button goes to the face under it, or back to the face Up came from. The rows end at their ends: the app is left-to-right in
+        // every language (no supportsRtl).
+        fun mid(v: View) = IntArray(2).also(v::getLocationOnScreen)[0] + v.width / 2
+        fun pointUp(button: View) {
+            if (button.nextFocusUpId != View.NO_ID) return // the icon Down came from
+            button.nextFocusUpId = nearestAbove(mid(button), icons.filter { it.visibility == View.VISIBLE }.map { it.id to mid(it) }) ?: View.NO_ID
+        }
         actions.forEach { button ->
-            button.id = View.generateViewId(); button.nextFocusUpId = icons.first().id
+            button.id = View.generateViewId()
             val style = button.onFocusChangeListener
             button.setOnFocusChangeListener { v, has ->
                 style.onFocusChange(v, has)
@@ -839,8 +848,17 @@ class DetailsActivity : Screen() {
                     upFrom = when (v) { trailerButton -> HeroControlFocus.TRAILER; guideButton -> HeroControlFocus.GUIDE; else -> HeroControlFocus.PLAY }
                     icons.forEach { it.nextFocusDownId = v.id }
                     castChips.forEach { it.nextFocusUpId = v.id }
-                    actions.forEach { if (it !== v) it.nextFocusDownId = View.NO_ID } // only the way back from a face is remembered
+                    // Only the ways back are remembered: from a face to this button, from this button to its icon.
+                    actions.forEach { if (it !== v) { it.nextFocusDownId = View.NO_ID; it.nextFocusUpId = View.NO_ID } }
+                    if (v.isLaidOut) pointUp(v) else v.post { if (v.hasFocus()) pointUp(v) }
                 }
+            }
+        }
+        icons.forEach { icon ->
+            val words = icon.onFocusChangeListener
+            icon.setOnFocusChangeListener { v, has ->
+                words?.onFocusChange(v, has)
+                if (has) actions.forEach { it.nextFocusUpId = if (it.id == v.nextFocusDownId) v.id else View.NO_ID }
             }
         }
         val down = rememberedPill(actions, heroFocusView(HeroFocusState(upFrom)))

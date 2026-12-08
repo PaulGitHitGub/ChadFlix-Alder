@@ -166,4 +166,13 @@ class DetailsFocusTest {
         assertEquals("18 min left", episodeMetaLine(" ", watched = false, left = "18 min left", watchedWord = "Watched"))
         assertEquals("", episodeMetaLine(null, watched = false, left = null, watchedWord = "Watched"))
     }
+
+    @Test
+    fun upFromATitleButtonGoesToTheIconNearestAbove() {
+        val icons = listOf("start over" to 24, "list" to 80, "watchlist" to 136, "more like this" to 192)
+        assertEquals("start over", nearestAbove(40, icons)) // Play, under the first icon
+        assertEquals("watchlist", nearestAbove(150, icons)) // Trailer
+        assertEquals("more like this", nearestAbove(400, icons)) // More Episodes, past the last icon
+        assertEquals(null, nearestAbove(40, emptyList<Pair<String, Int>>()))
+    }
 }
