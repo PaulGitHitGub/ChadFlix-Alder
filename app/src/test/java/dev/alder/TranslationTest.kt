@@ -81,4 +81,51 @@ class TranslationTest {
         applyEpisodes(videos, 1, season("Un", "Deux", "Trois"))
         assertTrue(videos.map { it.getString("name") } == listOf("Pilot", "Second"))
     }
+
+    private fun timedSeason(vararg minutes: Int) = JSONObject().put("episodes", JSONArray(minutes.mapIndexed { i, m ->
+        JSONObject().put("episode_number", i + 1).put("name", "Épisode ${i + 1}").put("overview", "Résumé").put("runtime", m) }))
+
+    @Test
+    fun copiesTmdbRuntimesInEnglishWithoutTouchingNames() {
+        val videos = listOf(episode(1, 1, "Pilot"), episode(1, 2, "Cat's in the Bag"), episode(2, 1, "Seven Thirty-Seven"))
+        applyEpisodes(videos, 1, timedSeason(58, 0), names = false)
+        assertEquals("58", videos[0].getString("runtime"))
+        assertTrue(!videos[1].has("runtime")) // TMDB has none for it: none, no guess
+        assertEquals("Pilot", videos[0].getString("name")) // English stays Cinemeta's
+        assertEquals("English", videos[0].getString("overview"))
+        assertTrue(!videos[2].has("runtime")) // another season
+        assertEquals(58L, Meta(JSONObject().put("id", "tt1").put("videos", JSONArray(videos))).videos.first().runtime?.toLongOrNull())
+    }
+
+    @Test
+    fun keepsAnAddonsOwnRuntimeAndSkipsAMisnumberedSeason() {
+        val own = listOf(episode(1, 1, "Pilot").put("runtime", "47"))
+        applyEpisodes(own, 1, timedSeason(58), names = false)
+        assertEquals("47", own[0].getString("runtime"))
+        val split = listOf(episode(1, 1, "Pilot"), episode(1, 2, "Second"))
+        applyEpisodes(split, 1, timedSeason(58, 49, 50), names = false)
+        assertTrue(split.none { it.has("runtime") })
+        // Other languages get them with the names.
+        val french = listOf(episode(1, 1, "Pilot"))
+        applyEpisodes(french, 1, timedSeason(58))
+        assertEquals("58", french[0].getString("runtime"))
+        assertEquals("Résumé", french[0].getString("overview"))
+    }
+
+    @Test
+    fun runtimesWaitNoLongerThanTheBudget() {
+        assertEquals(1_500L, Tmdb.RUNTIME_WAIT_MS)
+        val done = java.util.concurrent.FutureTask<Int?> { 1 }.also { it.run() }
+        val never = java.util.concurrent.FutureTask<Int?> { 2 } // never run: a request that hangs
+        val failed = java.util.concurrent.FutureTask<Int?> { error("404") }.also { it.run() }
+        val start = System.nanoTime()
+        assertEquals(listOf(1), collectWithin(listOf(done, never, failed), start + 200_000_000))
+        val waitedMs = (System.nanoTime() - start) / 1_000_000
+        assertTrue("waited $waitedMs ms", waitedMs in 150..1_000)
+        assertTrue(!never.isCancelled) // a late answer still lands on disk for the next open
+        // Past the deadline, only what is already done counts, at once.
+        val late = System.nanoTime()
+        assertEquals(listOf(1), collectWithin(listOf(done, never), late - 1))
+        assertTrue((System.nanoTime() - late) / 1_000_000 < 50)
+    }
 }

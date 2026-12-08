@@ -9,6 +9,9 @@ import java.util.Locale
 import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.TimeUnit
 
+/** Cinemeta's add-on id: Stremio's own film and show details, in English and without episode runtimes. */
+internal const val CINEMETA = "com.linvo.cinemeta"
+
 /**
  * One installed addon, spoken to with the Stremio addon protocol: plain GETs for catalogs, metadata and streams.
  * [descriptor] is the account's entry for it as Stremio stores it, kept whole so it can be copied to another profile.
@@ -25,7 +28,7 @@ class Addon(val descriptor: JSONObject) {
     /** Stremio's own that can't be removed (Cinemeta, Local Files); they can still be moved. */
     val locked = descriptor.optJSONObject("flags")?.optBoolean("protected") == true
     /** Cinemeta speaks only English, so its titles come in the app's language from TMDB; other meta add-ons pick their own. */
-    private val translated get() = id == "com.linvo.cinemeta" && Tmdb.translates
+    private val translated get() = id == CINEMETA && Tmdb.translates
     private fun List<JSONObject>.inLanguage(offline: Boolean = false, budgetMs: Long = 3_000) =
         also { if (translated) Tmdb.translateAll(it, offline, budgetMs) }
     val providesStreams: Boolean = manifest.optJSONArray("resources").items().any {
@@ -177,6 +180,8 @@ class Addon(val descriptor: JSONObject) {
     private fun meta(json: JSONObject, id: String, episodes: Boolean, offline: Boolean): Meta {
         val full = if (json.text("id") == null) json.put("id", id) else json
         if (translated) Tmdb.translate(full, episodes, offline)
+        // ChadFlix: Cinemeta sends no episode runtimes; in English (translate brings them otherwise) TMDB's, for the title page only.
+        else if (episodes && this.id == CINEMETA) Tmdb.episodeRuntimes(full, offline)
         return Meta(full)
     }
 
