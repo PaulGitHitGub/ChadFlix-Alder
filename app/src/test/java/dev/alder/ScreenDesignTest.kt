@@ -140,6 +140,25 @@ class ScreenDesignTest {
         assertEquals("See it.", titleCase.summary)
     }
 
+    @Test fun newestChadFlixSpotlightsShowABundledPicture() {
+        // The app shows only the installed version's section; a plain Spotlight or a GitHub image shows no picture on the TV.
+        val root = listOf(java.io.File("."), java.io.File("..")).first { java.io.File(it, "CHANGELOG.md").isFile }
+        val log = java.io.File(root, "CHANGELOG.md").readText()
+        val gradle = java.io.File(root, "app/build.gradle.kts").readText()
+        val version = Regex("""versionName = "([^"]+)"""").find(gradle)!!.groupValues[1]
+        val spotlights = changesFor(log, version).filter { it.spotlight }
+        assertTrue("$version has no Spotlight", spotlights.isNotEmpty())
+        // Android assets are case-sensitive and this Mac's disk is not, so compare names as the folder lists them.
+        val assets = java.io.File(root, "app/src/main/assets/whats-new").list()!!.map { "whats-new/$it" }
+        spotlights.forEach { change ->
+            val image = change.image
+            assertTrue("$version: ${change.title} names no in-app picture", image != null)
+            assertTrue("$version: ${change.title} names a missing $image", image in assets)
+            // Under a full picture a trailing settings path falls below the screen; name the place in the sentence.
+            assertNull("$version: ${change.title} has a trailing settings path", change.settingsPath)
+        }
+    }
+
     @Test fun whatsNewSmallFixesReadAsATitleAndASentence() {
         val changes = changesFor("""## 1.0
             |### Fixes
