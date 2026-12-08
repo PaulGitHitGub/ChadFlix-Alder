@@ -259,6 +259,20 @@ internal fun <T> choiceIndex(choices: List<T>, current: T): Int = choices.indexO
 /** One step along [count] choices from [index], wrapping at both ends: after the last comes the first, so both arrows always work. */
 internal fun steppedIndex(index: Int, delta: Int, count: Int): Int = if (count <= 0) 0 else Math.floorMod(index + delta, count)
 
+/** What Back does in the open Audio & Subtitles menu. */
+internal enum class MenuBack { END_PREVIEW, TO_SUBTITLES, FOLD_MORE, CLOSE }
+
+/**
+ * Back steps out one level at a time: the Position preview ends with focus kept on Position (the owner: Back from Position stays on
+ * Position), any other Appearance row goes back to the subtitle in use, a column showing More folds, then the menu closes.
+ */
+internal fun menuBackAction(previewing: Boolean, inAppearance: Boolean, moreOpen: Boolean): MenuBack = when {
+    previewing -> MenuBack.END_PREVIEW
+    inAppearance -> MenuBack.TO_SUBTITLES
+    moreOpen -> MenuBack.FOLD_MORE
+    else -> MenuBack.CLOSE
+}
+
 /** What a key does on an Appearance row. */
 internal enum class AppearanceKey { NEXT_VALUE, TO_SUBTITLES, UP, DOWN, TO_BUTTON, NOTHING }
 

@@ -2581,7 +2581,7 @@ class PlayerActivity : Screen() {
     private var menuPanel: LinearLayout? = null
     private var menuDim: View? = null // the dim under the menu: stronger over HDR video
     private var sample: SubtitleView? = null // the sample line above the menu, while an Appearance row has focus; at the real place for Position
-    private var previewing = false // Position has focus: the rest of the menu and the controls are faded, its row docked at the top
+    private var previewing = false // Position has focus (until Back ends it): the rest of the menu and the controls are faded, its row docked at the top
     private var sampleMiddle = 0f // there, the sample block's middle, for its slide to the next step
     private var edgeLine: View? = null // there, a hairline at the picture's bottom edge, when it has a bar
     private val dwellMenu = Runnable { if (audioButton.isFocused && !menuOpen && shown && !paused) openMenu() }
@@ -2988,19 +2988,16 @@ class PlayerActivity : Screen() {
         focusRow(col, checkedIndex(col))
     }
 
-    /** Back in the menu: Appearance gives focus back to Subtitles; a column that is showing More folds; then the menu closes. */
+    /** Back in the menu, one level at a time ([menuBackAction]): the Position preview, Appearance, a column's More, then the menu. */
     private fun backInMenu() {
-        if (appearanceRows.any { it.view.isFocused }) { // Back from Appearance: on to the subtitle in use
-            focusRow(subsColumn, checkedIndex(subsColumn))
-            return
-        }
         val col = listOf(audioColumn, subsColumn).firstOrNull { c -> c.rows.any { it.view.isFocused } }
-        if (col != null && col.expanded) {
-            foldMore()
-            focusRow(col, checkedIndex(col))
-            return
+        when (menuBackAction(previewing, appearanceRows.any { it.view.isFocused }, col?.expanded == true)) {
+            // The menu comes back around Position, which keeps focus; OK or Right docks it again with the next step.
+            MenuBack.END_PREVIEW -> { dockPosition(false); showSample() }
+            MenuBack.TO_SUBTITLES -> focusRow(subsColumn, checkedIndex(subsColumn))
+            MenuBack.FOLD_MORE -> { foldMore(); col?.let { focusRow(it, checkedIndex(it)) } }
+            MenuBack.CLOSE -> closeMenu(focusButton = true)
         }
-        closeMenu(focusButton = true)
     }
 
     /** [focusButton]: Back puts focus on the button, and the menu stays shut until focus lands there again. */
@@ -3210,7 +3207,11 @@ class PlayerActivity : Screen() {
         val action = appearanceKeyAction(code, isRtl(), index, appearanceRows.lastIndex, ev.repeatCount) ?: return false
         if (ev.action != KeyEvent.ACTION_DOWN) return true
         when (action) {
-            AppearanceKey.NEXT_VALUE -> stepLook(row, 1)
+            AppearanceKey.NEXT_VALUE -> {
+                stepLook(row, 1)
+                // Position after Back ended its preview: the step shows at the real place again.
+                if (row.look == Look.POSITION && !previewing) { dockPosition(true); showSample() }
+            }
             AppearanceKey.TO_SUBTITLES -> focusRow(subsColumn, checkedIndex(subsColumn))
             AppearanceKey.UP -> focusAppearance(index - 1)
             AppearanceKey.DOWN -> focusAppearance(index + 1)

@@ -405,6 +405,16 @@ class PlayerMenuTest {
         assertEquals(2, SUBTITLE_BACKGROUNDS.size)
     }
 
+    @Test fun backFromPositionStaysOnPosition() {
+        // The docked Position preview: Back ends it, focus stays on Position (the owner); a second Back goes on to Subtitles.
+        assertEquals(MenuBack.END_PREVIEW, menuBackAction(previewing = true, inAppearance = true, moreOpen = false))
+        assertEquals(MenuBack.TO_SUBTITLES, menuBackAction(previewing = false, inAppearance = true, moreOpen = false))
+        // A More list open in the other column never takes Back from Appearance.
+        assertEquals(MenuBack.END_PREVIEW, menuBackAction(previewing = true, inAppearance = true, moreOpen = true))
+        assertEquals(MenuBack.FOLD_MORE, menuBackAction(previewing = false, inAppearance = false, moreOpen = true))
+        assertEquals(MenuBack.CLOSE, menuBackAction(previewing = false, inAppearance = false, moreOpen = false))
+    }
+
     @Test fun okOrRightStepsTheValueAndLeftGoesBack() {
         val ok = listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
         ok.forEach { assertEquals(AppearanceKey.NEXT_VALUE, appearanceKeyAction(it, false, 1, 2, 0)) }
