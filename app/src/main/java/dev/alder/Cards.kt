@@ -306,8 +306,6 @@ internal class MediaCardView(
      */
     private var tickable = grid
     val finishedHere get() = finished && tickable
-    /** Started and not finished (watched again, say): its time and bar show, never a mark. */
-    val timeLeft get() = shownProgress > 0f && !finished
 
     /**
      * ChadFlix: a film still only in cinemas, or watched ([CinemaOnly.mark]): its picture and logo in black and white under a

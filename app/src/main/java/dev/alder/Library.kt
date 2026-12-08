@@ -54,6 +54,21 @@ object Library {
         return state.optInt("timesWatched") > 0 && state.optLong("timeOffset") == 0L
     }
 
+    /**
+     * ChadFlix: a film being watched again ([Watched]): at least 5 min in and played in the last 30 days. A shorter or older
+     * start leaves a film once finished "Watched".
+     */
+    fun rewatching(item: JSONObject?, now: Long = System.currentTimeMillis()): Boolean {
+        val state = item?.optJSONObject("state") ?: return false
+        return state.optLong("timeOffset") >= REWATCH_MIN_MS && now - WatchNext.lastWatched(state) <= REWATCH_WITHIN_MS
+    }
+    private const val REWATCH_MIN_MS = 5 * 60_000L
+    private const val REWATCH_WITHIN_MS = 30 * 24 * 3600_000L
+
+    /** ChadFlix: finished at least once and not being watched again ([rewatching]): what says "Watched". */
+    fun watched(item: JSONObject?, now: Long = System.currentTimeMillis()) =
+        (item?.optJSONObject("state")?.optInt("timesWatched") ?: 0) > 0 && !rewatching(item, now)
+
     /** Adds the title to the library or takes it out; its watch history stays either way. */
     fun setInList(item: JSONObject, on: Boolean) {
         val keepProgress = !on && (item.optJSONObject("state")?.optLong("timeOffset") ?: 0L) > 0

@@ -32,8 +32,16 @@ class WatchedTest {
         assertTrue(Watched.has("tt1")) // finished here
         assertFalse(Watched.has("tt2")) // started, not finished
         assertFalse(Watched.has("tt3")) // shows never
-        assertFalse(Watched.has("tt5")) // a time left: shown as any started film, not marked or left out
+        assertFalse(Watched.has("tt5")) // 40 min into it today: shown as any started film, not marked or left out
         assertTrue(leftOut("tt1"))
+        // Under 5 min in, or last played over 30 days ago: a film once finished stays Watched.
+        val peek = entry("tt6").also { it.getJSONObject("state").put("timeOffset", 40_000) }
+        val old = entry("tt7").also { it.getJSONObject("state").put("timeOffset", 2_400_000).put("lastWatched", "2024-03-01T20:00:00.000Z") }
+        Watched.library(listOf(peek, old))
+        assertTrue(Watched.has("tt6"))
+        assertTrue(Watched.has("tt7"))
+        assertFalse(Library.rewatching(peek))
+        assertFalse(Library.rewatching(old))
         assertFalse(leftOut("tt4"))
         Watched.library(emptyList())
         assertFalse(Watched.has("tt1"))
@@ -65,14 +73,52 @@ class WatchedTest {
         val asked = mutableListOf<Int>()
         val full = Watched.diaryIds(true, emptySet(), pages(listOf("tt1", "tt2", "tt1", "tt3", "tt4", "tt5", "tt6"), asked = asked))!!
         assertEquals(setOf("tt1", "tt2", "tt3", "tt4", "tt5", "tt6"), full.ids)
-        assertTrue(full.complete) // the short last page is the end
-        assertEquals(listOf(0, 3, 6), asked) // a rewatch on page 1 still skips 3: the entries sent, not the films
+        assertTrue(full.complete) // an empty page right after a short one: a clear end
+        assertEquals(listOf(0, 3, 6, 7), asked) // a rewatch on page 1 still skips 3: the entries sent, not the films
         // The next launch: a page with nothing new stops the read; the caller keeps what it had.
         asked.clear()
         val next = Watched.diaryIds(true, full.ids, pages(listOf("tt7", "tt1", "tt2", "tt3", "tt4", "tt5"), asked = asked))!!
         assertEquals(setOf("tt7", "tt1", "tt2"), next.ids)
         assertFalse(next.complete)
         assertEquals(listOf(0, 3), asked)
+    }
+
+    @Test fun onlyAClearEndReplacesTheList() {
+        // A short page mid-diary (an entry dropped) isn't the end: the read goes on to the films after it.
+        val sizes = listOf(listOf("tt1", "tt2", "tt3"), listOf("tt4", "tt5"), listOf("tt6", "tt7", "tt8"), listOf("tt9"))
+        val ends = mutableMapOf<Int, List<String>>().also { m -> var at = 0; sizes.forEach { m[at] = it; at += it.size } }
+        val read = Watched.diaryIds(true, emptySet()) { skip -> (ends[skip] ?: emptyList()).let { it to skip + it.size } }!!
+        assertEquals((1..9).map { "tt$it" }.toSet(), read.ids)
+        assertTrue(read.complete)
+        // A diary that ends on a full page ends on an empty page after a full one: maybe a cold page, so not complete (merged).
+        val even = Watched.diaryIds(true, emptySet(), pages(listOf("tt1", "tt2", "tt3", "tt4", "tt5", "tt6")))!!
+        assertEquals(6, even.ids.size)
+        assertFalse(even.complete)
+        // A first page with nothing new is the only request.
+        val asked = mutableListOf<Int>()
+        assertFalse(Watched.diaryIds(true, setOf("tt1", "tt2", "tt3"), pages(listOf("tt1", "tt2", "tt3", "tt4"), asked = asked))!!.complete)
+        assertEquals(listOf(0), asked)
+    }
+
+    @Test fun aDayKeptRowAnswerHoldsItsLeftOutFilmsAtTheEnd() {
+        val all = listOf("a", "watched", "b", "cinema", "c")
+        val out = setOf("watched", "cinema")
+        val kept = withLeftOut(all, { it in out }) { shown -> shown.take(2) }
+        assertEquals(listOf("a", "b", "watched", "cinema"), kept) // the pick from the films shown, then the left-out ones
+        // Shown again later (a cinema recheck, a rewatch, the setting Off): the next build keeps it, no new answer needed.
+        val stillOut = setOf("cinema") // "watched" is being watched again
+        assertEquals(listOf("a", "b", "watched"), kept.filterNot { it in stillOut })
+    }
+
+    @Test fun onlyAPersonalAddOnsOwnListsShowEverything() {
+        assertTrue(ownList(true, "trakt.addon", 3, "trakt_history_movies", "History"))
+        assertTrue(ownList(true, "trakt.addon", 3, "trakt_collection", "Collection"))
+        assertTrue(ownList(true, "aiolists", 3, "list_123", "Date Night"))
+        assertFalse(ownList(true, "trakt.addon", 1, "recommendations", "Recommended for You")) // picks
+        assertFalse(ownList(true, "trakt.addon", 2, "trending", "Trending Now"))
+        assertFalse(ownList(true, "community.watchly", 3, "watchly.loved", "Because You Loved")) // Watchly: all picks
+        assertFalse(ownList(true, "aiolists", 3, "imdb_top", "IMDb Top 250")) // a discovery catalogue through AIOLists
+        assertFalse(ownList(false, "cinemeta", 3, "my_list", "My List")) // not a personal add-on
     }
 
     @Test fun anAnswerThatIsntOneKeepsTheLastList() {

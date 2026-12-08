@@ -24,8 +24,8 @@ class ContinueWatchingTest {
 
     @Test
     fun factsUseRemainingTimeOrFullRuntimeAndRespectTheCardLabel() {
-        val left = localizedLeft("15 min left", java.util.Locale.ENGLISH)
-        assertEquals(FactsDuration(null, "15 Min Left"), selectFactsDuration(FactsTiming(2_700_000, 1_800_000), "45", null) { left })
+        val left = localizedLeft("15m left", java.util.Locale.ENGLISH)
+        assertEquals(FactsDuration(null, "15m Left"),selectFactsDuration(FactsTiming(2_700_000, 1_800_000), "45", null) { left })
         assertEquals("15 min restantes", localizedLeft("15 min restantes", java.util.Locale.FRENCH))
         val untimed = FactsTiming(0, 0)
         assertEquals(FactsDuration(null, null), selectFactsDuration(untimed, "45", left) { error("untimed") })

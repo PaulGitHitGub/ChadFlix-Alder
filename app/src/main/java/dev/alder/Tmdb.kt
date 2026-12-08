@@ -264,9 +264,10 @@ object Tmdb {
                     }.getOrNull()?.takeIf { it.startsWith("tt") || it == elsewhere }
                 }
             }).map { runCatching { it.get() }.getOrNull() }
+            val had = titles.mapTo(HashSet()) { it.id }
             titles += found.zip(ids).mapNotNull { (t, imdb) -> imdb?.takeIf { it != elsewhere }?.let { discoverMeta(t, it, movie, genreNames) } }
-                .filter { m -> titles.none { it.id == m.id } }
-            counted += ids.count { it != elsewhere }
+                .filter { m -> m.id !in had }
+            counted += ids.count { it != elsewhere && it !in had } // a film a top-up page repeats counts once
         }
         // ChadFlix: films only in cinemas or watched leave the row ([leftOut]); what's left is what counts as shown.
         fun shown() = titles.filterNot { movie && leftOut(it.id) }
@@ -287,7 +288,9 @@ object Tmdb {
                 if (next > answer.optInt("total_pages")) break
             }
         }
-        val selected = rotation?.sample(shown().distinctBy { it.id }, 20) ?: shown()
+        // The day's 20 are picked from the films shown; the ones left out follow, so the answer kept for the day doesn't
+        // bake them out ([withLeftOut]): the row's build drops them while hidden, and one shown again comes back.
+        val selected = withLeftOut(titles.distinctBy { it.id }, { movie && leftOut(it.id) }) { shown -> rotation?.sample(shown, 20) ?: shown }
         return selected to (daily?.complete != false && (rotation == null || !staleDiscovery) && titles.size * 2 >= counted && counted > 0)
     }
 

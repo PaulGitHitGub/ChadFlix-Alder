@@ -40,11 +40,12 @@ internal object Watched {
     fun hides(id: String) = leftOut(false, has(id), hiding)
     fun hidesTmdb(id: Int) = leftOut(false, hasTmdb(id), hiding)
 
-    /** Home's library for this profile: its finished films, and those being watched (again). */
+    /** Home's library for this profile: its finished films, and those being watched again ([Library.rewatching]). */
     fun library(items: List<JSONObject>) {
+        val now = System.currentTimeMillis()
         val films = items.filter { it.optString("type") == "movie" }
-        val finished = films.filter(Library::finished).mapTo(HashSet()) { it.optString("_id") }
-        val going = films.filter { (it.optJSONObject("state")?.optLong("timeOffset") ?: 0L) > 0 }.mapTo(HashSet()) { it.optString("_id") }
+        val finished = films.filter { Library.watched(it, now) }.mapTo(HashSet()) { it.optString("_id") }
+        val going = films.filter { Library.rewatching(it, now) }.mapTo(HashSet()) { it.optString("_id") }
         if (finished == here && going == started) return
         here = finished
         started = going
@@ -63,8 +64,8 @@ internal object Watched {
         val kept = saved(Http.savedAnswer(file(who)))
         synchronized(this) {
             if (who == owner) return
+            if (owner != null) { here = emptySet(); started = emptySet() } // the last profile's; a first load keeps a library set already
             owner = who
-            here = emptySet(); started = emptySet()
             logged = kept.ids
             readAt = 0L
             fullAt = kept.full
@@ -85,20 +86,23 @@ internal object Watched {
     }
 
     private fun read(who: String, profileId: String, authKey: String) {
-        load(profileId, authKey)
+        if (owner != null && owner != who) return // a late job for the last profile never makes it current again
+        load(profileId, authKey) // only when the cache read hasn't run yet
         if (owner != who) return
         // The add-on list failed: the last list stays. No diary in it (Stremboxd removed, Letterboxd not connected): none.
         val addons = runCatching { Stremio.savedAddons(authKey) ?: Stremio.addons(authKey) }.getOrNull() ?: return
         val diary = addons.flatMap { it.catalogs }.firstOrNull { it.stremboxdId == Stremboxd.DIARY }
         val now = System.currentTimeMillis()
-        val known = if (now - fullAt > CinemaOnly.DAY_MS) emptySet() else logged // once a day to its end: a film taken out goes
+        val full = now - fullAt > CinemaOnly.DAY_MS // once a day to its end: a film taken out goes
+        val known = if (full) emptySet() else logged
         val read = if (diary == null) Diary(emptySet(), true)
             else runCatching { diaryIds(diary.pages, known) { skip -> diary.addon.catalogIds(diary, skip) } }.getOrNull() ?: return
         synchronized(this) {
             if (owner != who) return
-            logged = if (read.complete) read.ids else logged + read.ids
+            logged = if (read.complete) read.ids else logged + read.ids // a read that may be partial only adds
             readAt = now
-            if (read.complete) fullAt = now
+            // Tried once a day, finished or not: a diary past the page cap, or one whose end is unclear, isn't read in full hourly.
+            if (full || read.complete) fullAt = now
         }
         save(who)
         changed()
@@ -128,26 +132,29 @@ internal object Watched {
     /**
      * The diary's films, newest first, page by [page] (its ids as sent and the next skip): null for an answer that isn't one
      * (empty, or Letterboxd's session expired), so the last list stays. Stops at a page that adds nothing new to [known] (one
-     * request on most launches) or that comes back empty (a cold page, not the end): not [complete][Diary.complete], so the
-     * caller keeps what it had too. A short page is the diary's end.
+     * request on most launches): not [complete][Diary.complete], so the caller keeps what it had too. Complete only at a clear
+     * end: an empty page right after a short one. A short page alone may be one with entries dropped, and an empty page after
+     * a full one may be a cold page.
      */
     internal fun diaryIds(pages: Boolean, known: Set<String>, page: (Int) -> Pair<List<String>, Int>): Diary? {
         val (first, firstNext) = page(0)
         if (first.isEmpty() || first.any(Stremboxd::expired)) return null
         val read = LinkedHashSet(first)
         fun films(complete: Boolean) = Diary(read.filterTo(HashSet()) { it.startsWith("tt") }, complete)
+        if (!pages) return films(true) // one page is the whole catalogue
+        if (first.none { it !in known }) return films(false)
         var last = first
         var skip = firstNext
         var asked = 1
-        while (pages && last.size >= first.size) {
-            if (asked++ >= MAX_PAGES) return films(false)
+        while (asked++ < MAX_PAGES) {
             val (more, next) = page(skip)
-            if (more.isEmpty() || more.any(Stremboxd::expired) || more.none { it !in read && it !in known }) return films(false)
+            if (more.isEmpty()) return films(last.size < first.size)
+            if (more.any(Stremboxd::expired) || more.none { it !in read && it !in known }) return films(false)
             read.addAll(more)
             last = more
             skip = next
         }
-        return films(true)
+        return films(false)
     }
     private const val MAX_PAGES = 50
     private const val HOUR_MS = 3600_000L
@@ -197,3 +204,20 @@ internal fun leftOut(id: String) = leftOut(CinemaOnly.hides(id), Watched.has(id)
 
 /** The rule: a film only in cinemas always, a watched one only while Settings › Hide Watched Movies is on ([hiding]). */
 internal fun leftOut(inCinemas: Boolean, watched: Boolean, hiding: Boolean) = inCinemas || (hiding && watched)
+
+/**
+ * A row answer kept for the day ([Tmdb.discoverRow]): [pick] made from the films shown, then the ones left out now at the end,
+ * so a film shown again later (a cinema recheck, a rewatch, the setting turned Off) comes back at the next build; the row's
+ * build drops them while they're left out ([leftOut]).
+ */
+internal fun <T> withLeftOut(all: List<T>, out: (T) -> Boolean, pick: (List<T>) -> List<T>): List<T> =
+    all.partition(out).let { (gone, shown) -> pick(shown) + gone }
+
+/**
+ * A personal add-on's own list, shown in full with its cards marked: Trakt History, Collection, Watchlist, Liked, the owner's
+ * named lists (shelf rank 3 in MainActivity). Its picks, recommendations, trending and other discovery catalogues are discovery rows, and
+ * Watchly's are all picks.
+ */
+internal fun ownList(personal: Boolean, addonId: String, rank: Int?, id: String, name: String) =
+    personal && rank == 3 && !addonId.contains("watchly", true) && PICKS.none { id.contains(it, true) || name.contains(it, true) }
+private val PICKS = listOf("trend", "popular", "recommend", "top", "pick", "discover", "for you", "similar", "anticipated", "box office", "boxoffice")

@@ -118,8 +118,8 @@ object CinemaOnly {
         val tmdb = id.removePrefix("tmdb:").takeIf { it != id }?.toIntOrNull() // Search's catalogue and filmographies
         val imdb = if (tmdb == null) id else byTmdb[tmdb]
         val check = imdb?.let { checks[it] }?.takeIf { hidden(it, System.currentTimeMillis()) }
-        // A film with a time left (watched again) shows as any started film: no "Watched".
-        val seen = !card.timeLeft && (card.finishedHere || imdb?.let(Watched::has) == true || (tmdb != null && Watched.hasTmdb(tmdb)))
+        // A film being watched again ([Library.rewatching]) shows as any started film: [Watched.has] leaves it out.
+        val seen = card.finishedHere || imdb?.let(Watched::has) == true || (tmdb != null && Watched.hasTmdb(tmdb))
         val word = markOf(check != null, seen)
         // Nothing new: the date is formatted only when the verdict's day changed.
         if (word == card.markWord && check?.digitalDay == card.cinemaDay) return

@@ -1017,6 +1017,7 @@ class MainActivity : Screen() {
     // the library's rows are redrawn, so the remote stays where it was on the rest of the page.
     override fun onRestart() {
         super.onRestart()
+        Watched.hiding = Settings.hideWatched(this) // ChadFlix: before any page below is built (onResume sets it again)
         if (refreshLibrary == null) {
             val g = generation
             val key = profile.authKey
@@ -1039,12 +1040,9 @@ class MainActivity : Screen() {
             showPage(Page.HOME)
             return
         }
-        val hideWatched = Settings.hideWatched(this)
-        if (hiddenRowsChanged || (page == Page.HOME && featured != lastFeaturedHome) || hideWatched != lastHideWatched) {
+        // Kept answers hold the films left out too ([withLeftOut]): the rebuild alone brings them back or leaves them out.
+        if (hiddenRowsChanged || (page == Page.HOME && featured != lastFeaturedHome) || Watched.hiding != lastHideWatched) {
             lastFeaturedHome = featured
-            if (hideWatched != lastHideWatched) answers.clear() // a TMDb row's answer is picked without the films it hid
-            lastHideWatched = hideWatched
-            Watched.hiding = hideWatched // before the rows (onResume follows)
             showPage(page)
         } else {
             if (page == Page.LIBRARY && Settings.watchlists(this).all() != shownWatchlists) redrawLibrary()
@@ -2961,9 +2959,9 @@ class MainActivity : Screen() {
                 }
                 fun rowItem(meta: Meta) = metaItem(meta, rowGenres)
                 // ChadFlix: films only in cinemas or watched are left out as the row is built ([leftOut]), never from a row on
-                // screen; lists the owner or friends keep on Letterboxd, and personal add-ons' lists (Trakt History, Collection),
-                // show everything (their cards are marked instead: makeCard).
-                val ownLists = letterboxd || (rowCatalogs.isNotEmpty() && rowCatalogs.all { it.addon.personal })
+                // screen; lists the owner or friends keep on Letterboxd, and personal add-ons' own lists (Trakt History,
+                // Collection; not their picks or trending: [ownList]), show everything (their cards are marked instead: makeCard).
+                val ownLists = letterboxd || (rowCatalogs.isNotEmpty() && rowCatalogs.all { ownList(it.addon.personal, it.addon.id, shelf(it)?.rank, it.id, it.name) })
                 fun catalogItems(metas: List<Meta>) = metas.also(CinemaOnly::note).let { all ->
                     if (ownLists) all.filterNot { Stremboxd.expired(it.id) } else all.filterNot { leftOut(it.id) }
                 }.map(::rowItem)
@@ -3212,12 +3210,13 @@ class MainActivity : Screen() {
                         if (letterboxd && g != generation) return@background emptyList()
                         var items = catalog.addon.catalog(catalog, option, if (letterboxd) 20_000 else CATALOG_WAIT)
                         // ChadFlix: a first page all left out ([leftOut]: all watched, say) asks for the next few, as the row's
-                        // paging does, so the row isn't dropped while its catalogue has films to show.
+                        // paging does, so the row isn't dropped while its catalogue has films to show. Only when a real film was
+                        // left out (a page of add-on messages asks nothing more); a failed page keeps what arrived.
                         var asked = 0
                         if (!ownLists && option == null && catalog.pages && rowCatalogs.size == 1)
-                            while (items.isNotEmpty() && items.all { leftOut(it.id) || isAddonMessage(it.name) } && asked++ < 5) {
-                                val next = catalog.addon.catalog(catalog, items.size)
-                                if (next.isEmpty()) break
+                            while (items.any { !isAddonMessage(it.name) } && items.all { leftOut(it.id) || isAddonMessage(it.name) } && asked++ < 5) {
+                                val next = runCatching { catalog.addon.catalog(catalog, items.size) }.getOrNull()
+                                if (next.isNullOrEmpty()) break
                                 items = items + next
                             }
                         if (previous != null && (items.isEmpty() && previous.any { !Stremboxd.expired(it.id) } || previous.size == items.size &&
