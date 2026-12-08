@@ -733,7 +733,8 @@ abstract class ExploreScreen : Screen() {
                             dimAlpha = 0f,fadeIn = false,home = true).apply {
                             posterFallback = meta.letterboxdPoster?.wrapper
                             if (watchlist != null) bindWatchState(this, meta)
-                            if (letterboxdList) CinemaOnly.mark(this, meta.type, meta.id) // ChadFlix: "In Cinemas" in a Letterboxd list or a named watchlist
+                            // ChadFlix: "In Cinemas" or "Watched" (a Letterboxd list, a watchlist, a filmography)
+                            CinemaOnly.mark(this, meta.type, meta.id)
                         }
                         val bandIndex = catalogueCards.size / cols
                         if (wall) { // the list-page layout

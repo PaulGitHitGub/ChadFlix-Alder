@@ -921,8 +921,10 @@ class DetailsActivity : Screen() {
         val left = duration.left
         val length = left ?: duration.runtime
         val lengthParts = if (detailed || left != null) listOfNotNull(seasonCount, length) else listOfNotNull(seasonCount ?: length)
-        // ChadFlix: a film only in cinemas says so: "In Cinemas · Streaming From 12 Jan" ([CinemaOnly]).
-        val facts = (listOfNotNull(m.year, CinemaOnly.line(this, m.id), genreText) + lengthParts).joinToString(DOT)
+        // ChadFlix: a film only in cinemas says so: "In Cinemas · Streaming From 12 Jan" ([CinemaOnly]); else one watched, "Watched".
+        val said = CinemaOnly.line(this, m.id)
+            ?: getString(R.string.card_watched).takeIf { type == "movie" && (Watched.has(m.id) || Library.finished(item)) }
+        val facts = (listOfNotNull(m.year, said, genreText) + lengthParts).joinToString(DOT)
         return LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             if (!detailed) minimumHeight = dp(17) // ChadFlix: a missing certificate or facts doesn't shift the rows below
@@ -1657,7 +1659,7 @@ class DetailsActivity : Screen() {
             fromAddons.ifEmpty { Tmdb.similar(metaId, type) }
         }) { result ->
             result.getOrNull()?.let { titles ->
-                titles.asSequence().filter { it.id != metaId && it.type == type }
+                titles.asSequence().filter { it.id != metaId && it.type == type && !Watched.has(it.id) } // ChadFlix: discovery skips watched films
                     .distinctBy { it.id }.take(12).toList().takeIf { it.isNotEmpty() }
                     ?.let { similarTitles = it; similarButton?.apply { revealSimilar(this) } }
             }
@@ -1732,6 +1734,7 @@ class DetailsActivity : Screen() {
         var firstCard: View? = null
         titles.forEachIndexed { index, title ->
             val card = MediaCardView(this, title.name, title.poster, title.background, fadeIn = false).apply {
+                CinemaOnly.mark(this, title.type, title.id) // ChadFlix: a filmography's watched films say so
                 dim(true, animate = false)
                 setOnFocusChanged { has ->
                     dim(!has)

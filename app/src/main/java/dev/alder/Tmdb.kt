@@ -289,6 +289,13 @@ object Tmdb {
         JSONObject(Http.savedAnswer(url) ?: Http.get(url, keep = true, timeoutMs = 6_000, strict = true)).text("imdb_id")
     }.getOrNull()?.takeIf { it.startsWith("tt") }
 
+    /** ChadFlix: a film's TMDB id by its IMDb id ([Watched]), from /find, kept on disk as the cast keeps it. */
+    internal fun movieTmdb(imdb: String): Int? = runCatching {
+        val url = findUrl(imdb)
+        JSONObject(Http.savedAnswer(url) ?: Http.get(url, keep = true, timeoutMs = 6_000, strict = true))
+            .optJSONArray("movie_results")?.optJSONObject(0)?.optInt("id")
+    }.getOrNull()?.takeIf { it > 0 }
+
     /**
      * Fallback recommendations from TMDB when installed Stremio add-ons do not advertise a `similar` catalog.
      */

@@ -101,18 +101,23 @@ object CinemaOnly {
 
     /**
      * Marks [card] "In Cinemas" when its film [hides] (the poster cards where a hidden film still shows: typed Search,
-     * Letterboxd, lists), with the widened card's "Streaming From 12 Jan"; else clears it. The one place a card is marked
-     * ([MediaCardView.markCinema] draws it), and again by [remark] once its verdict changes.
+     * Letterboxd, lists), with the widened card's "Streaming From 12 Jan", else "Watched" when it's [Watched] ([markOf]);
+     * else clears it. The one place a card is marked ([MediaCardView.markCinema] draws it), and again by [remark] once a
+     * verdict changes. [id] an IMDb id, or "tmdb:<id>".
      */
     internal fun mark(card: MediaCardView, type: String, id: String, fade: Boolean = false) {
         if (type != "movie") return
         card.cinemaFilm = id
         (card.context as? Screen)?.cinemaCards = true
-        val check = checks[id]?.takeIf { hidden(it, System.currentTimeMillis()) }
+        val tmdb = id.removePrefix("tmdb:").takeIf { it != id }?.toIntOrNull() // Search's catalogue and filmographies
+        val imdb = if (tmdb == null) id else byTmdb[tmdb]
+        val check = imdb?.let { checks[it] }?.takeIf { hidden(it, System.currentTimeMillis()) }
+        val word = markOf(check != null, imdb?.let(Watched::has) == true || (tmdb != null && Watched.hasTmdb(tmdb)))
         // Nothing new: the date is formatted only when the verdict's day changed.
-        if (if (check == null) !card.cinemaMarked else card.cinemaMarked && card.cinemaDay == check.digitalDay) return
+        if (word == card.markWord && check?.digitalDay == card.cinemaDay) return
+        card.markWord = word
         card.cinemaDay = check?.digitalDay
-        card.markCinema(check?.let { card.context.getString(R.string.in_cinemas) }, check?.let { streaming(card.context, it) }, fade)
+        card.markCinema(word?.let { card.context.getString(it) }, check?.let { streaming(card.context, it) }, fade)
     }
 
     /**

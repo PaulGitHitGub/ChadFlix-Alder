@@ -512,6 +512,7 @@ class MainActivity : Screen() {
         set(value) {
             field = value
             libraryById = value.associateBy { it.optString("_id") }
+            Watched.library(value) // ChadFlix: its finished films leave discovery and say "Watched" elsewhere
         }
     // ponytail: row answers this session, including their catalogs; unbounded, but a few hundred titles per page.
     private val answers = java.util.concurrent.ConcurrentHashMap<String, List<Pair<List<Meta>, Boolean>>>()
@@ -922,7 +923,7 @@ class MainActivity : Screen() {
         showPage(initialPage)
         if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
         main.postDelayed(::warmPages, WARM_AFTER)
-        main.postDelayed({ if (!isDestroyed) CinemaOnly.start(this, profile.authKey, profile.id) }, WARM_AFTER)
+        main.postDelayed({ if (!isDestroyed) { CinemaOnly.start(this, profile.authKey, profile.id); Watched.start(profile.authKey, profile.id) } }, WARM_AFTER)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -2950,10 +2951,10 @@ class MainActivity : Screen() {
                     else -> HomeStyle.rowGenreNames(listOf(title))
                 }
                 fun rowItem(meta: Meta) = metaItem(meta, rowGenres)
-                // ChadFlix: films only in cinemas are left out as the row is built ([CinemaOnly]), never from a row on screen;
-                // lists the owner or friends keep on Letterboxd show everything (their cards are marked instead: makeCard).
+                // ChadFlix: films only in cinemas or watched are left out as the row is built ([leftOut]), never from a row on
+                // screen; lists the owner or friends keep on Letterboxd show everything (their cards are marked instead: makeCard).
                 fun catalogItems(metas: List<Meta>) = metas.also(CinemaOnly::note).let { all ->
-                    if (letterboxd) all.filterNot { Stremboxd.expired(it.id) } else all.filterNot { CinemaOnly.hides(it.id) }
+                    if (letterboxd) all.filterNot { Stremboxd.expired(it.id) } else all.filterNot { leftOut(it.id) }
                 }.map(::rowItem)
                 val catalog = rowCatalogs.singleOrNull()
                 val coverItem = if (letterboxd) coverItems[catalog] else null
@@ -3075,12 +3076,15 @@ class MainActivity : Screen() {
                         val nextPage: (Int) -> List<Item> = { from ->
                             if (from >= all.size && picked == null) for (j in rowCatalogs.indices) {
                                 val catalog = rowCatalogs[j]
-                                if (!catalog.pages || exhausted[j]) continue
-                                val next = catalog.addon.catalog(catalog, counts[j])
-                                counts[j] += next.size
-                                exhausted[j] = next.isEmpty()
-                                val known = all.map { it.id }.toSet()
-                                all += catalogItems(next.filter { it.id !in known && !isAddonMessage(it.name) }.distinctBy { it.id })
+                                // A page left empty by [leftOut] (all watched, say) asks for the next, a few at most.
+                                var asked = 0
+                                while (catalog.pages && !exhausted[j] && all.size <= from && asked++ < 5) {
+                                    val next = catalog.addon.catalog(catalog, counts[j])
+                                    counts[j] += next.size
+                                    exhausted[j] = next.isEmpty()
+                                    val known = all.map { it.id }.toSet()
+                                    all += catalogItems(next.filter { it.id !in known && !isAddonMessage(it.name) }.distinctBy { it.id })
+                                }
                                 if (all.size > from) break
                             }
                             all.drop(from).take(PAGE)
@@ -3568,7 +3572,7 @@ class MainActivity : Screen() {
                 r.fold({ answer ->
                     next = at + 1
                     done = answer.last
-                    val fresh = answer.titles.also(CinemaOnly::note).filter { !CinemaOnly.hides(it.id) && known.add(it.id) }.map(::metaItem)
+                    val fresh = answer.titles.also(CinemaOnly::note).filter { !leftOut(it.id) && known.add(it.id) }.map(::metaItem)
                     val chunks = (waiting + fresh).chunked(LIST_COLUMNS).toMutableList()
                     waiting.clear()
                     if (!done && chunks.lastOrNull()?.let { it.size < LIST_COLUMNS } == true) waiting += chunks.removeAt(chunks.lastIndex)
@@ -4409,9 +4413,10 @@ class MainActivity : Screen() {
                 item.activity?.takeIf { it.name != null }?.let { friend ->
                     showFriendBadge(letterboxdText.pill(friend), friend.isNew(lastLetterboxdVisit))
                 }
-                // Not hidden from these lists, but marked when the title page says "In Cinemas" ([CinemaOnly]).
-                CinemaOnly.mark(this, item.type, item.id)
             }
+            // ChadFlix: "In Cinemas" or "Watched" where such a film still shows (My Lists, Letterboxd); discovery rows leave
+            // them out ([leftOut]). Continue Watching keeps its time: a film rewatched part-way isn't marked.
+            if (!continueRow) CinemaOnly.mark(this, item.type, item.id)
             logoUrl = item.logo
             // ChadFlix: a genre row's More tile looks like All Activity's ("More ›"), white while focused.
             val more = HomeStyle.isMore(item.id)
