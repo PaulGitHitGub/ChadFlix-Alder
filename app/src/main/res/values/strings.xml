@@ -303,6 +303,8 @@
     <string name="no_limit">No Limit</string>
     <string name="max_size">Largest File</string>
     <string name="max_size_hint">For slow connections: big files take longer to start.</string>
+    <string name="in_cinemas">In Cinemas</string>
+    <string name="streaming_from">Streaming From %s</string>
     <string name="release_type">Release Type</string>
     <string name="release_type_hint">Which kind of file is tried first for this profile. REMUX is the full Blu-ray.</string>
     <string name="no_preference">No Preference</string>

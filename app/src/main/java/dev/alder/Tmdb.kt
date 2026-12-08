@@ -279,6 +279,16 @@ object Tmdb {
 
     private const val ROW_WAIT = 8_000
 
+    /** ChadFlix: a film's release dates by country and kind, for [CinemaOnly]; [id] an IMDb or TMDB id. null: the request failed. */
+    internal fun releaseDates(id: String): JSONObject? =
+        runCatching { JSONObject(Http.get("$BASE/movie/$id/release_dates?api_key=$KEY", timeoutMs = 6_000, strict = true)) }.getOrNull()
+
+    /** A film's IMDb id by its TMDB id, from the answer Discover keeps on disk. */
+    internal fun movieImdb(id: Int): String? = runCatching {
+        val url = "$BASE/movie/$id/external_ids?api_key=$KEY"
+        JSONObject(Http.savedAnswer(url) ?: Http.get(url, keep = true, timeoutMs = 6_000, strict = true)).text("imdb_id")
+    }.getOrNull()?.takeIf { it.startsWith("tt") }
+
     /**
      * Fallback recommendations from TMDB when installed Stremio add-ons do not advertise a `similar` catalog.
      */

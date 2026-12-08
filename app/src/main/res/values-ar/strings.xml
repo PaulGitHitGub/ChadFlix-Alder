@@ -294,6 +294,8 @@
     <string name="no_limit">بلا حد</string>
     <string name="max_size">أقصى حجم للملف</string>
     <string name="max_size_hint">للاتصالات البطيئة، تستغرق الملفات الكبيرة وقتًا أطول لبدء التشغيل.</string>
+    <string name="in_cinemas">في دور السينما</string>
+    <string name="streaming_from">للبث من %s</string>
     <string name="release_type">نوع الإصدار</string>
     <string name="release_type_hint">نوع الملف الذي تُجرّب مصادره أولًا لهذا الملف الشخصي. يحتفظ REMUX بجودة Blu-ray الكاملة.</string>
     <string name="no_preference">بلا تفضيل</string>

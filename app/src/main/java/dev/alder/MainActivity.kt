@@ -918,9 +918,11 @@ class MainActivity : Screen() {
                 "discover" -> if (Settings.tabShown(this, "discover")) Page.DISCOVER else Page.HOME
                 else -> Page.HOME
             }
+        cacheReads.execute(CinemaOnly::load) // ChadFlix: before the rows' saved answers, on the same thread
         showPage(initialPage)
         if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
         main.postDelayed(::warmPages, WARM_AFTER)
+        main.postDelayed({ if (!isDestroyed) CinemaOnly.start(this, profile.authKey) }, WARM_AFTER)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -2948,7 +2950,9 @@ class MainActivity : Screen() {
                     else -> HomeStyle.rowGenreNames(listOf(title))
                 }
                 fun rowItem(meta: Meta) = metaItem(meta, rowGenres)
-                fun catalogItems(metas: List<Meta>) = (if (letterboxd) metas.filterNot { Stremboxd.expired(it.id) } else metas).map(::rowItem)
+                // ChadFlix: films only in cinemas are left out as the row is built ([CinemaOnly]), never from a row on screen.
+                fun catalogItems(metas: List<Meta>) = (if (letterboxd) metas.filterNot { Stremboxd.expired(it.id) } else metas)
+                    .also(CinemaOnly::note).filterNot { CinemaOnly.hides(it.id) }.map(::rowItem)
                 val catalog = rowCatalogs.singleOrNull()
                 val coverItem = if (letterboxd) coverItems[catalog] else null
                 val friends = letterboxd && catalog?.id?.substringBefore("--") == Stremboxd.FRIENDS
@@ -3077,7 +3081,7 @@ class MainActivity : Screen() {
                                 counts[j] += next.size
                                 exhausted[j] = next.isEmpty()
                                 val known = all.map { it.id }.toSet()
-                                all += next.filter { it.id !in known && !isAddonMessage(it.name) }.distinctBy { it.id }.map(::rowItem)
+                                all += catalogItems(next.filter { it.id !in known && !isAddonMessage(it.name) }.distinctBy { it.id })
                                 if (all.size > from) break
                             }
                             all.drop(from).take(PAGE)
@@ -3565,7 +3569,7 @@ class MainActivity : Screen() {
                 r.fold({ answer ->
                     next = at + 1
                     done = answer.last
-                    val fresh = answer.titles.filter { known.add(it.id) }.map(::metaItem)
+                    val fresh = answer.titles.also(CinemaOnly::note).filter { !CinemaOnly.hides(it.id) && known.add(it.id) }.map(::metaItem)
                     val chunks = (waiting + fresh).chunked(LIST_COLUMNS).toMutableList()
                     waiting.clear()
                     if (!done && chunks.lastOrNull()?.let { it.size < LIST_COLUMNS } == true) waiting += chunks.removeAt(chunks.lastIndex)

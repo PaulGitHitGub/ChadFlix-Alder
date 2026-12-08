@@ -273,6 +273,8 @@
     <string name="no_limit">कोई सीमा नहीं</string>
     <string name="max_size">सबसे बड़ी फ़ाइल</string>
     <string name="max_size_hint">धीमे कनेक्शन के लिए: बड़ी फ़ाइलें शुरू होने में ज़्यादा समय लेती हैं।</string>
+    <string name="in_cinemas">सिनेमाघरों में</string>
+    <string name="streaming_from">%s से स्ट्रीमिंग</string>
     <string name="release_type">रिलीज़ का प्रकार</string>
     <string name="release_type_hint">इस प्रोफ़ाइल के लिए पहले किस तरह की फ़ाइल आज़माई जाए। REMUX पूरा Blu-ray है।</string>
     <string name="no_preference">कोई पसंद नहीं</string>

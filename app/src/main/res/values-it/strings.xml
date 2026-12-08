@@ -274,6 +274,8 @@
     <string name="no_limit">Nessun limite</string>
     <string name="max_size">File più grande</string>
     <string name="max_size_hint">Per connessioni lente: i file grandi impiegano di più a partire.</string>
+    <string name="in_cinemas">Al cinema</string>
+    <string name="streaming_from">In streaming dal %s</string>
     <string name="release_type">Tipo di versione</string>
     <string name="release_type_hint">Il tipo di file provato per primo in questo profilo. REMUX è il Blu-ray completo.</string>
     <string name="no_preference">Nessuna preferenza</string>

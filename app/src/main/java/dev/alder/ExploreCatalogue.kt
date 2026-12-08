@@ -213,7 +213,10 @@ internal object ExploreCatalogue {
             return Page(sorted.drop((page-1)*20).take(20), sorted.size, page*20 >= sorted.size)
         }
         val answer = Tmdb.discoverPage(q.discover(), page)
-        val titles = answer.optJSONArray("results").objects()
+        // ChadFlix: films only in cinemas stay out of the catalogue ([CinemaOnly]); typing a title still finds them.
+        val titles = answer.optJSONArray("results").objects().let { found ->
+            if (!q.movie) found else found.also(CinemaOnly::noteTmdb).filterNot { CinemaOnly.hidesTmdb(it.optInt("id")) }
+        }
         if (q.movie && q.person?.role in listOf("director", "writer")) {
             val ids = credits(q).map { it.getInt("id") }.toSet()
             return Page(titles.filter { it.getInt("id") in ids }, -1, page >= minOf(500, answer.optInt("total_pages")))
