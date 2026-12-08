@@ -72,6 +72,7 @@ import kotlin.math.roundToInt
 internal fun lowerSourceHeight(height: Int): Int? = listOf(1080, 720, 480).firstOrNull { it < height }
 private const val EXIT_FADE_MS = 150L
 private const val UP_NEXT_MS = 30_000L
+private const val UP_NEXT_RISE = 8 // dp Next Episode rises as it fades in, and sinks as it fades out
 internal fun plausibleEpisode(durationMs: Long) = durationMs >= 2 * 60_000L
 
 internal enum class PickFailed { BACK_TO_SOURCES, AUTOMATIC_SOURCES, TRY_ANOTHER }
@@ -792,10 +793,13 @@ class PlayerActivity : Screen() {
                 buttonLabels[playPause]?.text = getString(if (playWhenReady) R.string.player_pause else R.string.action_play)
                 // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
                 pausedShade.visibility = if (playWhenReady || !started || exitPanel != null) View.GONE else View.VISIBLE
-                (upNextPanel.getChildAt(0) as? DrainButton)?.running = playWhenReady
                 if (playWhenReady) { if (shown) showControls(null) }
                 else if (started && !panelUp() && upNextPanel.visibility != View.VISIBLE &&
                     stallPanel.visibility != View.VISIBLE && stillPanel.visibility != View.VISIBLE) showControls(playPause)
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                (upNextPanel.getChildAt(0) as? DrainButton)?.running = isPlaying // a stall holds the fill too
             }
 
             override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
@@ -1664,21 +1668,32 @@ class PlayerActivity : Screen() {
         skip.visibility = View.GONE // the two sit in one place: Next Episode wins
         upNextPanel.removeAllViews()
         // ChadFlix: one button, "Next Episode · S1 E2", whose cream fills it until this episode ends and the
-        // next one starts by itself. A slow fill: redrawn five times a second, and not at all while paused.
+        // next one starts by itself. Read from the player's position on every frame, so a seek or a stall never puts it
+        // out of step; nothing is redrawn while playback is not running. It fades in, rising a little.
         val playNext = DrainButton(this, getString(R.string.player_next_episode), "S${next.season} E${next.episode}",
-            heavyFace, mediumFace, stepMs = 200) {
+            heavyFace, mediumFace) {
             1f - (player.duration - player.currentPosition) / UP_NEXT_MS.toFloat()
-        }.apply { running = player.playWhenReady; setOnClickListener { playNext() } }
+        }.apply { running = player.isPlaying; setOnClickListener { playNext() }; alpha = 0f; translationY = dp(UP_NEXT_RISE).toFloat() }
         upNextPanel.addView(playNext, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
             rightMargin = dp(PAD); bottomMargin = dp(PAD + 40) // where Skip Intro sits
         })
         upNextPanel.visibility = View.VISIBLE
+        playNext.enter(FOCUS_MS).alpha(1f).translationY(0f).start()
         playNext.requestFocus()
     }
 
     private fun dismissUpNext() {
         upNextDismissed = true
+        hideUpNext()
+    }
+
+    /** Next Episode goes at once (keys, focus and every check see it gone) while its button fades out, sinking a little,
+     *  in the screen's overlay, from wherever its fade in had got to. */
+    private fun hideUpNext() {
         upNextPanel.visibility = View.GONE
+        val button = upNextPanel.getChildAt(0) ?: return
+        screen.overlay.add(button) // out of the panel, in the same place
+        button.exit(FOCUS_MS).alpha(0f).translationY(dp(UP_NEXT_RISE).toFloat()).withEndAction { screen.overlay.remove(button) }.start()
     }
 
     /** Starts the next episode in a new player, which finds its sources itself (preferring this release's group), as Play on the
@@ -2144,7 +2159,7 @@ class PlayerActivity : Screen() {
             // ChadFlix: the button's cream fills it over the SKIP_SHOWN window it stays for.
             skip.removeAllViews()
             skip.addView(DrainButton(this, getString(if (now.label.contains("recap", ignoreCase = true)) R.string.skip_recap else R.string.skip_intro),
-                null, heavyFace, mediumFace, stepMs = 0) {
+                null, heavyFace, mediumFace) {
                 (System.currentTimeMillis() - skipShownAt) / SKIP_SHOWN.toFloat()
             }.apply { isFocusable = false })
             skip.visibility = View.VISIBLE
@@ -2152,7 +2167,7 @@ class PlayerActivity : Screen() {
         if (now != null && skip.tag === now && System.currentTimeMillis() - skipShownAt > SKIP_SHOWN) { skipped += now; skip.visibility = View.GONE }
         if (inUpNextWindow(player.duration, position)) {
             if (!upNextDismissed && upNextPanel.visibility != View.VISIBLE) showUpNext()
-        } else if (upNextPanel.visibility == View.VISIBLE) upNextPanel.visibility = View.GONE
+        } else if (upNextPanel.visibility == View.VISIBLE) hideUpNext()
         main.postDelayed(skipTask, 500)
     }
 

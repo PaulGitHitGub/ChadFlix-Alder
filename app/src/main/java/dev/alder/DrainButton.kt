@@ -2,9 +2,10 @@ package dev.alder
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.TextDirectionHeuristics
 import android.view.View
@@ -13,8 +14,10 @@ import dev.alder.Screen.Companion.TEXT
 
 /**
  * ChadFlix: the player's Skip Intro and Next Episode buttons. The button's own cream fill is its timer: it fills
- * from the left over the dark base as time runs out ([full], 0 to 1), full when the time is up. The label is drawn twice and
- * clipped, black on the cream part and cream on the dark part, so it stays readable as the edge passes under it.
+ * from the left over the dark base as time runs out ([full], 0 to 1), full when the time is up. The label is black on the cream
+ * part and cream on the dark part, so it stays readable as the edge passes under it. The fill and the label each take both
+ * colours from one shader whose edge is one pixel wide (as an anti-aliased edge), moved to the split: no clips, and the
+ * edge glides between pixels as it moves. It is redrawn every frame while it runs, a second at a time with animations off.
  * [detail] follows the label in a lighter weight ("S1 E2"), before it in a right-to-left label.
  */
 internal class DrainButton(
@@ -23,8 +26,6 @@ internal class DrainButton(
     detail: String?,
     bold: Typeface,
     medium: Typeface,
-    /** Milliseconds between redraws. Skip Intro redraws every frame (0), Next Episode in steps over the final 30 s. */
-    stepMs: Long,
     /** The share of the timer gone, 0 to 1, read on each redraw while the button shows. */
     private val full: LoadingType.Readiness,
 ) : View(context) {
@@ -32,9 +33,11 @@ internal class DrainButton(
     private fun dp(v: Float) = v * d
 
     @Suppress("DEPRECATION") // as LoadingType: text follows the font scale
-    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = bold; textSize = 15f * resources.displayMetrics.scaledDensity }
-    private val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = labelPaint.textSize }
-    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = bold; textSize = 15f * resources.displayMetrics.scaledDensity; shader = edge(BASE, TEXT)
+    }
+    private val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = labelPaint.textSize; shader = edge(INK_DETAIL, TEXT_DETAIL) }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = edge(TEXT, DARK) }
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1f); color = EDGE }
     private val radius = dp(12f)
     private val padding = dp(22f)
@@ -42,10 +45,9 @@ internal class DrainButton(
     private val detailText = detail?.let { if (rtl) "$it · " else " · $it" }
     private val labelWidth = labelPaint.measureText(label)
     private val detailWidth = detailText?.let(detailPaint::measureText) ?: 0f
-    private val shape = Path()
     private val box = RectF()
     // With animations off the fill still tells the time, in one-second steps.
-    private val step = if (animationsOn()) stepMs else 1_000L
+    private val step = if (animationsOn()) 0L else 1_000L
     private val redraw = Runnable { invalidate() }
 
     /** False while playback is paused: the fill holds and nothing is redrawn until it runs again. */
@@ -72,39 +74,31 @@ internal class DrainButton(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val inset = edgePaint.strokeWidth / 2
         box.set(inset, inset, w - inset, h - inset)
-        shape.reset()
-        shape.addRoundRect(box, radius, radius, Path.Direction.CW)
     }
 
     override fun onDraw(canvas: Canvas) {
         val gone = full.ready().coerceIn(0f, 1f)
         val split = width * gone // the cream fills from the left as time passes
+        // The shaders' edge sits at x = 0: move it to the split, and draw everything that far to the left.
         canvas.save()
-        canvas.clipPath(shape)
-        fillPaint.color = DARK
-        canvas.drawRect(split, 0f, width.toFloat(), height.toFloat(), fillPaint)
-        fillPaint.color = TEXT
-        canvas.drawRect(0f, 0f, split, height.toFloat(), fillPaint)
-        // The label: black where the cream is, cream where it has not filled yet.
-        canvas.save(); canvas.clipRect(0f, 0f, split, height.toFloat()); drawContent(canvas, BASE, INK_DETAIL); canvas.restore()
-        canvas.save(); canvas.clipRect(split, 0f, width.toFloat(), height.toFloat()); drawContent(canvas, TEXT, TEXT_DETAIL); canvas.restore()
+        canvas.translate(split, 0f)
+        canvas.drawRoundRect(box.left - split, box.top, box.right - split, box.bottom, radius, radius, fillPaint)
+        val x = (width - labelWidth - detailWidth) / 2 - split
+        val y = height / 2f - (labelPaint.descent() + labelPaint.ascent()) / 2
+        canvas.drawText(label, if (rtl) x + detailWidth else x, y, labelPaint)
+        detailText?.let { canvas.drawText(it, if (rtl) x else x + labelWidth, y, detailPaint) }
         canvas.restore()
-        canvas.drawPath(shape, edgePaint)
+        canvas.drawRoundRect(box, radius, radius, edgePaint)
         if (running && isShown && gone < 1f) {
             if (step == 0L) postInvalidateOnAnimation()
             else { removeCallbacks(redraw); postDelayed(redraw, step) }
         }
     }
 
-    private fun drawContent(canvas: Canvas, color: Int, detailColor: Int) {
-        val x = (width - labelWidth - detailWidth) / 2
-        val baseline = height / 2f - (labelPaint.descent() + labelPaint.ascent()) / 2
-        labelPaint.color = color
-        canvas.drawText(label, if (rtl) x + detailWidth else x, baseline, labelPaint)
-        detailText?.let { detailPaint.color = detailColor; canvas.drawText(it, if (rtl) x else x + labelWidth, baseline, detailPaint) }
-    }
-
     companion object {
+        /** [filled] left of x = 0 and [empty] right of it, blended across the one pixel that the edge crosses. */
+        private fun edge(filled: Int, empty: Int) = LinearGradient(-0.5f, 0f, 0.5f, 0f, filled, empty, Shader.TileMode.CLAMP)
+
         const val DARK = (BASE and 0xFFFFFF) or (0xEB shl 24) // the near-black at 92%, shown where the cream has not filled yet
         const val EDGE = 0xFFE9C99A.toInt()
         const val INK_DETAIL = (BASE and 0xFFFFFF) or (0xC7 shl 24) // "S1 E2" at 78%
