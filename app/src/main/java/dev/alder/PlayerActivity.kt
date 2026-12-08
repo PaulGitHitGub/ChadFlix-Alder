@@ -782,6 +782,9 @@ class PlayerActivity : Screen() {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 traceExit("playIntent $playWhenReady reason=$reason")
                 bufferNeed = START_BUFFER_MS // a play or pause clears ExoPlayer's rebuffer, with no new state to decide again
+                // Leaving (Next Episode, Lower Quality, Back): onPause's pause must not flip the button to Play, or put up the shade
+                // and controls, on the last frame while the next screen comes in.
+                if (isFinishing) return
                 playPause.foreground = centred(if (playWhenReady) R.drawable.ic_pause else R.drawable.ic_play, 25, BASE)
                 buttonLabels[playPause]?.text = getString(if (playWhenReady) R.string.player_pause else R.string.action_play)
                 // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
