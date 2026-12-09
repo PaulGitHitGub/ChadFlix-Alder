@@ -56,6 +56,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
   ![More Episodes for Severance reading 2 Seasons and 9 Episodes](docs/whats-new/1.4-chadflix.17/17-title-case-counts.jpg)
 
 ### Fixes
+- **Back Where You Left Off.** If the TV closes ChadFlix in the background while you're watching, the episode or movie picks up where you left it.
 - **Pictures in What's New.** Highlights now show their pictures on the TV.
   ![What's New opening on Hold OK for More with its picture](docs/whats-new/1.4-chadflix.17/17-whats-new-pictures.jpg)
 - **Smoother Sources.** A source that isn't cached on your debrid service moves on to the next one, and **Sources** closes after **Next Episode** or **Lower Quality**.
