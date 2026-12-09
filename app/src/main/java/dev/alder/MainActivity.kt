@@ -569,6 +569,32 @@ class MainActivity : Screen() {
         metaFetchedAt[id] = fetchedAtMs
     }
 
+    // ChadFlix: waiting Continue Watching cards by title, and those whose kept runtimes were looked for since Home came back.
+    private val waitingItems = mutableMapOf<String, Item>()
+    private val keptChecked = mutableSetOf<String>()
+
+    /**
+     * ChadFlix: a waiting card whose next episode has no runtime of its own in Home's details (read before its title page kept
+     * them, or while it wasn't saved yet) reads them again from disk with the kept runtimes, off the main thread, once per return
+     * to Home; a new length reaches the corner and the line through [Item.onFill].
+     */
+    private fun refreshKeptRuntimes(item: Item) {
+        val meta = metas[item.id] ?: return
+        val entry = libraryById[item.id]?.takeIf { Library.nextEpisodePending(it) } ?: return
+        if (!HomeStyle.nextEpisode(entry, meta.videos)?.runtime.isNullOrBlank() || !keptChecked.add(item.id)) return
+        val key = profile.authKey
+        metaPool.execute {
+            val fresh = runCatching { Stremio.savedAddons(key).orEmpty().savedMeta(item.type, item.id, keptRuntimes = true) }.getOrNull()
+            main.post {
+                if (isDestroyed || fresh == null || metas[item.id] !== meta) return@post
+                if (HomeStyle.nextUpMs(entry, fresh) == HomeStyle.nextUpMs(entry, meta)) return@post
+                cacheMeta(item.id, fresh, metaFetchedAt[item.id] ?: System.currentTimeMillis())
+                item.onFill.forEach { it() }
+                redrawIfShowing(item)
+            }
+        }
+    }
+
     // The art, at full strength and full bleed, over the previous title's art while it crossfades in.
     private lateinit var art: ImageView
     private lateinit var artBack: ImageView
@@ -1027,6 +1053,8 @@ class MainActivity : Screen() {
     override fun onRestart() {
         super.onRestart()
         Watched.hiding = Settings.hideWatched(this) // ChadFlix: before any page below is built (onResume sets it again)
+        keptChecked.clear() // the title page may have kept a waiting show's runtimes meanwhile
+        waitingItems.values.forEach(::refreshKeptRuntimes)
         if (refreshLibrary == null) {
             val g = generation
             val key = profile.authKey
@@ -3960,6 +3988,7 @@ class MainActivity : Screen() {
                 val media = title.optString("type")
                 resolveMetaWithOfflineFallback(
                     ttl = if (media != "movie") META_REFRESH_MS else null,
+                    // Kept runtimes too: these details join Home's cache, which Continue Watching's corner reads.
                     readSaved = { age -> saved.savedMeta(media, id, age, keptRuntimes = media != "movie") },
                     fetchRemote = { remote.getOrThrow().meta(media, id, keptRuntimes = media != "movie") },
                 )?.let { id to it }
@@ -4088,7 +4117,7 @@ class MainActivity : Screen() {
             background({
                 // A show's episodes are needed to mark it watched; without them only the title would be, so say why.
                 val videos = if (remove) emptyList() else (known ?: runCatching {
-                        Stremio.addons(key).let { it.savedMeta(item.type, item.id, keptRuntimes = true) ?: it.meta(item.type, item.id, keptRuntimes = true) }
+                        Stremio.addons(key).let { it.savedMeta(item.type, item.id) ?: it.meta(item.type, item.id) }
                     }.getOrElse { if (item.type == "movie") null else throw it })?.videos.orEmpty()
                 val dates = if (remove) Library.listDates(this, profile.id) else null
                 Stremio.editLibrary(key, item.id, JSONObject(original.toString()), dates) { updated ->
@@ -4712,7 +4741,9 @@ class MainActivity : Screen() {
                 val nextUp = {
                     val ms = HomeStyle.nextUpMs(libraryById[item.id], metas[item.id])
                     if (ms > 0) setTimeLeft(timeLeft(ms, 0, unstarted = true), ms, wholeLength = true)
+                    refreshKeptRuntimes(item)
                 }
+                waitingItems[item.id] = item
                 nextUp()
                 item.onFill += nextUp
                 // Through the held-scroll guard: a card bound mid-hold asks again when it loads after the hold.
