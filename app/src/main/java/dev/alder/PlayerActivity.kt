@@ -118,10 +118,19 @@ internal fun expectedRuntimeMs(own: String?, opened: String?, title: String?, sp
  */
 internal fun placeholderClip(durationMs: Long, live: Boolean, expectedMs: Long, orElse: Boolean) =
     !live && durationMs > 0 && !plausibleEpisode(durationMs) && (if (expectedMs > 0) expectedMs >= 5 * 60_000L else orElse)
-internal fun inUpNextWindow(durationMs: Long, positionMs: Long) =
-    plausibleEpisode(durationMs) && durationMs - positionMs in 0L..UP_NEXT_MS
-internal fun rearmUpNextAfterSeek(durationMs: Long, fromMs: Long, toMs: Long) =
-    plausibleEpisode(durationMs) && toMs < fromMs && toMs in 0L until (durationMs - UP_NEXT_MS)
+/** The longest credits Next Episode opens for: an earlier "credits" start (a wrong IntroDB match, a chapter named "Ending"
+ *  for the last act) falls back to the last 30 seconds. */
+private const val CREDITS_MAX_MS = 5 * 60_000L
+/** Where Next Episode opens: at the credits ([creditsAtMs], 0 when not known) when they start in the last five minutes,
+ *  in the second half, and before the last 30 seconds; otherwise 30 seconds before the end. */
+internal fun upNextFrom(durationMs: Long, creditsAtMs: Long): Long {
+    val last = durationMs - UP_NEXT_MS
+    return if (creditsAtMs in maxOf(durationMs - CREDITS_MAX_MS, durationMs / 2) until last) creditsAtMs else last
+}
+internal fun inUpNextWindow(durationMs: Long, positionMs: Long, creditsAtMs: Long = 0L) =
+    plausibleEpisode(durationMs) && positionMs in upNextFrom(durationMs, creditsAtMs)..durationMs
+internal fun rearmUpNextAfterSeek(durationMs: Long, fromMs: Long, toMs: Long, creditsAtMs: Long = 0L) =
+    plausibleEpisode(durationMs) && toMs < fromMs && toMs in 0L until upNextFrom(durationMs, creditsAtMs)
 
 // Fall-asleep protection: episodes that end in a row with no remote key pressed are counted, and the next one waits
 // behind "Still watching?" instead of streaming all night (debrid traffic, and Stremio's watched ticks).
@@ -820,7 +829,7 @@ class PlayerActivity : Screen() {
                     seekedAt = System.currentTimeMillis()
                     bufferNeed = START_BUFFER_MS // a seek during a stall stays BUFFERING but waits only 2 s
                     lastPosition = new.positionMs // a jump is not watched time
-                    if (upNextDismissed && rearmUpNextAfterSeek(player.duration, old.positionMs, new.positionMs)) {
+                    if (upNextDismissed && rearmUpNextAfterSeek(player.duration, old.positionMs, new.positionMs, creditsAt)) {
                         upNextDismissed = false
                     }
                     skipped.clear() // back into an intro: offer it again
@@ -1672,12 +1681,13 @@ class PlayerActivity : Screen() {
         hideLoading()
         sinkOut(skip) // the two sit in one place: Next Episode wins
         upNextPanel.removeAllViews()
-        // ChadFlix: one button, "Next Episode · S1 E2", whose cream fills it until this episode ends and the
-        // next one starts by itself. Read from the player's position on every frame, so a seek or a stall never puts it
-        // out of step; nothing is redrawn while playback is not running.
+        // ChadFlix: one button, "Next Episode · S1 E2", whose cream fills it, from where it opened (the credits or the last
+        // 30 seconds), until this episode ends and the next one starts by itself. Read from the player's position on every
+        // frame, so a seek or a stall never puts it out of step; nothing is redrawn while playback is not running.
         val playNext = DrainButton(this, getString(R.string.player_next_episode), "S${next.season} E${next.episode}",
             heavyFace, mediumFace) {
-            1f - (player.duration - player.currentPosition) / UP_NEXT_MS.toFloat()
+            val duration = player.duration
+            1f - (duration - player.currentPosition) / (duration - upNextFrom(duration, creditsAt)).toFloat()
         }.apply { running = player.isPlaying; setOnClickListener { playNext() } }
         upNextButton = playNext
         // Under it, centred on its width, the poster cards' tungsten "Ends at" time, for the next episode; none for a length
@@ -2135,6 +2145,8 @@ class PlayerActivity : Screen() {
     private var segments = emptyList<IntroSegment>()
     private var introDbSegments = emptyList<IntroSegment>()
     private var outroAt = 0L
+    // Where the credits start (IntroDB's outro, else a chapter named for them), 0 when not known: Next Episode opens there.
+    private var creditsAt = 0L
     private var skipShownAt = 0L
     private val skipped = mutableSetOf<IntroSegment>() // shown once and left alone, or skipped: not offered again this time
     private val skipTask = Runnable { checkSegments() }
@@ -2186,6 +2198,7 @@ class PlayerActivity : Screen() {
     private fun updateMarkers() {
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
         markers = TimelineMarkers.merge(mkvChapters, segments, outroAt, duration)
+        creditsAt = outroAt.takeIf { it > 0 } ?: MkvChapters.findCreditsStart(mkvChapters)
         bar.setMarkers(markers)
         if (shown) updateProgress()
     }
@@ -2210,7 +2223,7 @@ class PlayerActivity : Screen() {
             riseIn(skip.getChildAt(0))
         }
         if (now != null && skip.tag === now && System.currentTimeMillis() - skipShownAt > SKIP_SHOWN) { skipped += now; sinkOut(skip) }
-        if (inUpNextWindow(player.duration, position)) {
+        if (inUpNextWindow(player.duration, position, creditsAt)) {
             if (!upNextDismissed && upNextPanel.visibility != View.VISIBLE) showUpNext() else stampNextEnds()
         } else sinkOut(upNextPanel)
         main.postDelayed(skipTask, 500)

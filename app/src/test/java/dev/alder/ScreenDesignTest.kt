@@ -460,6 +460,29 @@ class ScreenDesignTest {
         assertEquals(false, rearmUpNextAfterSeek(0L, 115_000, 0))
     }
 
+    @Test fun upNextOpensWhenTheCreditsStart() {
+        // Severance S1 E3: 56:39 long, credits at 55:33 (A-817).
+        val duration = 3_399_000L
+        val credits = 3_333_000L
+        assertEquals(false, inUpNextWindow(duration, credits - 1, credits))
+        assertEquals(true, inUpNextWindow(duration, credits, credits))
+        assertEquals(true, inUpNextWindow(duration, duration - 1, credits))
+        assertEquals(true, rearmUpNextAfterSeek(duration, credits + 10_000, credits - 1, credits))
+        assertEquals(false, rearmUpNextAfterSeek(duration, credits + 20_000, credits + 10_000, credits))
+        // Credits too early (over five minutes, or in the first half) or inside the last 30 s: the last 30 s as before.
+        assertEquals(duration - 30_000, upNextFrom(duration, duration - 5 * 60_000L - 1))
+        assertEquals(duration - 5 * 60_000L, upNextFrom(duration, duration - 5 * 60_000L))
+        assertEquals(170_000L, upNextFrom(200_000L, 90_000L))
+        assertEquals(duration - 30_000, upNextFrom(duration, duration - 10_000))
+        assertEquals(duration - 30_000, upNextFrom(duration, 0L))
+    }
+
+    @Test fun creditsChapterIsFoundByName() {
+        val chapters = listOf(MkvChapter(0, "Intro"), MkvChapter(60_000, "Ending of the Story Arc"), MkvChapter(1_300_000, "End Credits"))
+        assertEquals(1_300_000L, MkvChapters.findCreditsStart(chapters))
+        assertEquals(0L, MkvChapters.findCreditsStart(listOf(MkvChapter(0, "Chapter 1"), MkvChapter(60_000, "Chapter 2"))))
+    }
+
     @Test fun upNextDoesNotOfferAnEpisodeForPlaceholderOrUnknownDurations() {
         assertEquals(false, inUpNextWindow(119_999L, 119_998L))
         assertEquals(false, inUpNextWindow(0L, 0L))

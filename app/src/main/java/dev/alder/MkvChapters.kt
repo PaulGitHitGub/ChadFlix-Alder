@@ -68,6 +68,12 @@ object MkvChapters {
         return segments
     }
 
+    private val CREDITS_PATTERN = Regex("(?i)\\b(credits|outro|ending)\\b")
+
+    /** Where the last chapter named for the credits ("Credits", "End Credits", "Outro", "Ending") starts, or 0 for none. */
+    fun findCreditsStart(chapters: List<MkvChapter>): Long =
+        chapters.lastOrNull { it.startMs > 0 && CREDITS_PATTERN.containsMatchIn(it.title) }?.startMs ?: 0L
+
     /**
      * Fetches and parses chapters from a video URL using a two-step HTTP range request:
      * 1. Reads the first 64 KB. If chapters sit in the header, parses immediately.
