@@ -142,10 +142,16 @@ internal fun upNextFill(durationMs: Long, positionMs: Long, fromMs: Long) =
     if (durationMs <= fromMs) 1f else ((positionMs - fromMs) / (durationMs - fromMs).toFloat()).coerceIn(0f, 1f)
 internal fun inUpNextWindow(durationMs: Long, positionMs: Long, creditsAtMs: Long = 0L) =
     plausibleEpisode(durationMs) && positionMs in upNextFrom(durationMs, creditsAtMs)..durationMs
-/** Back hides Next Episode only once the viewer can see it: its panel shown and its button laid out, on screen and drawn
- *  ([alpha] above 0). Before that (marked shown but not yet drawn) Back does what it always does, and the button still comes. */
-internal fun backHidesUpNext(panelShown: Boolean, laidOut: Boolean, onScreen: Boolean, alpha: Float) =
+/** Back, Left, Right and the seek keys hide Next Episode only once the viewer can see it: its panel shown and its button
+ *  laid out, on screen and drawn ([alpha] above 0). Before that (marked shown but not yet drawn) the key does what it always
+ *  does, and the button still comes. */
+internal fun keyHidesUpNext(panelShown: Boolean, laidOut: Boolean, onScreen: Boolean, alpha: Float) =
     panelShown && laidOut && onScreen && alpha > 0f
+
+/** Next Episode after Left, Right or a seek key: gone for this episode once seen ([keyHidesUpNext]); else out of the way
+ *  for the seek and back on the next check, as for a press just before it was made (Shield check, 2026-12-09). */
+internal enum class UpNextAfterSeek { DISMISSED, COMES_AGAIN }
+internal fun upNextAfterSeek(seen: Boolean) = if (seen) UpNextAfterSeek.DISMISSED else UpNextAfterSeek.COMES_AGAIN
 internal fun rearmUpNextAfterSeek(durationMs: Long, fromMs: Long, toMs: Long, creditsAtMs: Long = 0L) =
     plausibleEpisode(durationMs) && toMs < fromMs && toMs in 0L until upNextFrom(durationMs, creditsAtMs)
 
@@ -2060,7 +2066,8 @@ class PlayerActivity : Screen() {
         }
         // Next Episode up: Back hides it (the next episode still starts at the end); Play/Pause pauses and resumes under it,
         // the fill holding; Left, Right and the seek keys hide it and do what they do with the controls down. OK plays next.
-        // Back hides it only when the viewer can see it (decided on the press); otherwise Back goes on as normal below.
+        // Back, Left, Right and the seek keys hide it only when the viewer can see it (decided on the press); otherwise they
+        // go on as normal below and the button still comes.
         if (upNextPanel.visibility == View.VISIBLE) when (event.keyCode) {
             KeyEvent.KEYCODE_BACK -> if (firstDown && upNextSeen()) {
                 traceBack("hideNextEpisode")
@@ -2073,7 +2080,10 @@ class PlayerActivity : Screen() {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
                 if (event.action != KeyEvent.ACTION_DOWN) return true
-                dismissUpNext()
+                when (upNextAfterSeek(upNextSeen())) {
+                    UpNextAfterSeek.DISMISSED -> dismissUpNext()
+                    UpNextAfterSeek.COMES_AGAIN -> upNextPanel.visibility = View.GONE // not dismissed: the next check brings it
+                }
             }
             else -> return super.dispatchKeyEvent(event)
         }
@@ -2181,10 +2191,10 @@ class PlayerActivity : Screen() {
         return super.dispatchKeyEvent(event)
     }
 
-    /** Whether the viewer can see Next Episode now (see [backHidesUpNext]). */
+    /** Whether the viewer can see Next Episode now (see [keyHidesUpNext]). */
     private fun upNextSeen(): Boolean {
         val button = upNextPanel.getChildAt(0) ?: return false
-        return backHidesUpNext(upNextPanel.visibility == View.VISIBLE, button.isLaidOut, button.isShown, button.alpha)
+        return keyHidesUpNext(upNextPanel.visibility == View.VISIBLE, button.isLaidOut, button.isShown, button.alpha)
     }
 
     /** One AlderExit line per Back press: the path it took and Next Episode's state then (for the TV check). */

@@ -480,13 +480,22 @@ class ScreenDesignTest {
     }
 
     @Test fun backHidesNextEpisodeOnlyOnceTheViewerCanSeeIt() {
-        assertEquals(true, backHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 0.05f))
-        assertEquals(true, backHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 1f))
+        assertEquals(true, keyHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 0.05f))
+        assertEquals(true, keyHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 1f))
         // Before it appears, or marked shown but not yet drawn: Back acts as normal (Exit prompt), the button still comes.
-        assertEquals(false, backHidesUpNext(panelShown = false, laidOut = true, onScreen = true, alpha = 1f))
-        assertEquals(false, backHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 0f))
-        assertEquals(false, backHidesUpNext(panelShown = true, laidOut = false, onScreen = true, alpha = 1f))
-        assertEquals(false, backHidesUpNext(panelShown = true, laidOut = true, onScreen = false, alpha = 1f))
+        assertEquals(false, keyHidesUpNext(panelShown = false, laidOut = true, onScreen = true, alpha = 1f))
+        assertEquals(false, keyHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 0f))
+        assertEquals(false, keyHidesUpNext(panelShown = true, laidOut = false, onScreen = true, alpha = 1f))
+        assertEquals(false, keyHidesUpNext(panelShown = true, laidOut = true, onScreen = false, alpha = 1f))
+    }
+
+    @Test fun seekKeysHideNextEpisodeOnlyOnceTheViewerCanSeeIt() {
+        // Right at about 55:34.1 in Severance S1 E3, as the button was made: not yet drawn, so the seek goes on and it comes.
+        val seen = keyHidesUpNext(panelShown = true, laidOut = false, onScreen = true, alpha = 0f)
+        assertEquals(UpNextAfterSeek.COMES_AGAIN, upNextAfterSeek(seen))
+        assertEquals(UpNextAfterSeek.COMES_AGAIN, upNextAfterSeek(keyHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 0f)))
+        // On screen, even just starting to fade in: gone for the rest of the episode, as before.
+        assertEquals(UpNextAfterSeek.DISMISSED, upNextAfterSeek(keyHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 0.05f)))
     }
 
     @Test fun upNextOpensWhenTheCreditsStart() {

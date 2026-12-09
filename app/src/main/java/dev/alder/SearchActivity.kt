@@ -445,7 +445,7 @@ class SearchActivity : ExploreScreen() {
         // ChadFlix (owner): Movies, Shows and the rest never move, and the capsule never runs onto them. When Keyboard | Voice
         // doesn't fit between the avatar and the magnifier's end (Large text, "Listening…"), Keyboard is its magnifier alone
         // (TalkBack still says its name); then, still short of room (many pages' names), Voice is its microphone alone too (red
-        // while listening); then, as a last resort, the two icons' sides narrow (to 2 dp) so they fit. Sides and words keep
+        // while listening); then, as a last resort, the two icons' sides narrow (to 4 dp) so they fit. Sides and words keep
         // their size while they fit. Decided from the words' widths, so it changes only when they or the room do.
         val items = listOfNotNull(keyboardButton, voice as? LinearLayout)
         val fit = {
@@ -463,7 +463,7 @@ class SearchActivity : ExploreScreen() {
             val keyWordsShown = whole <= room
             val voiceWordsShown = keyWordsShown || keyOnly <= room
             val pad = if (voiceWordsShown || icons <= room) dp(ACTION_PAD)
-                else ((room - items.size * dp(13)) / (2 * items.size)).coerceIn(dp(2), dp(ACTION_PAD))
+                else ((room - items.size * dp(13)) / (2 * items.size)).coerceIn(dp(4), dp(ACTION_PAD))
             for (item in items) {
                 val words = item.getChildAt(1) as TextView
                 val shown = if (if (item === keyboardButton) keyWordsShown else voiceWordsShown) View.VISIBLE else View.GONE
@@ -471,7 +471,7 @@ class SearchActivity : ExploreScreen() {
                 if (item.paddingLeft != pad) item.setPadding(pad, 0, pad, 0)
             }
         }
-        // Never over the avatar: with the names already against it (no room even for two icons at 2 dp sides) the capsule
+        // Never over the avatar: with the names already against it (no room even for two icons at 4 dp sides) the capsule
         // stops 8 dp after the avatar, and only then can its right end reach the first name.
         val place = {
             if (capsule.width > 0) fit()
