@@ -295,6 +295,14 @@ internal object HomeStyle {
     internal fun nextUpMs(entry: JSONObject?, meta: Meta?): Long =
         if (entry != null && Library.nextEpisodePending(entry)) episodeRuntime(entry, meta) else 0
 
+    /** Continue Watching's poster corner time: a waiting show ([wholeLength]) with new episodes keeps "3 New" there
+     *  instead; the widened card shows both ("3 New · 55m Left"). */
+    internal fun posterTime(time: String?, wholeLength: Boolean, newEpisodes: Int) = time.takeUnless { wholeLength && newEpisodes > 0 }
+
+    /** A show's hero line with no episode named and nothing in progress ends at its age rating: no length or "Ends at". */
+    internal fun untimedShowLine(episodeNamed: Boolean, episodic: Boolean, timing: FactsTiming) =
+        !episodeNamed && episodic && timing.offset <= 0
+
     /** Follow saved progress or the next episode in play order, using the pilot only for a new show. */
     internal fun nextEpisode(entry: JSONObject?, videos: List<Video>): Video? {
         val saved = entry?.optJSONObject("state")?.text("video_id")

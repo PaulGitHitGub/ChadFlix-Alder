@@ -90,6 +90,20 @@ class HomeStyleTest {
         assertEquals(0L, HomeStyle.nextUpMs(null, Meta(json)))
     }
 
+    @Test fun waitingShowWithNewEpisodesKeepsItsCountOnThePoster() {
+        assertEquals(null, HomeStyle.posterTime("55m Left", wholeLength = true, newEpisodes = 3)) // "3 New" stays
+        assertEquals("55m Left", HomeStyle.posterTime("55m Left", wholeLength = true, newEpisodes = 0))
+        assertEquals("20m Left", HomeStyle.posterTime("20m Left", wholeLength = false, newEpisodes = 3)) // started: time wins, as before
+        assertEquals(null, HomeStyle.posterTime(null, wholeLength = false, newEpisodes = 3))
+    }
+
+    @Test fun aShowWithNothingInProgressEndsAtItsAgeRating() {
+        assertTrue(HomeStyle.untimedShowLine(false, true, FactsTiming(55 * 60_000L, 0))) // next to watch: no S1 E1, length or Ends at
+        assertFalse(HomeStyle.untimedShowLine(false, true, FactsTiming(55 * 60_000L, 600_000))) // an episode in progress keeps them
+        assertFalse(HomeStyle.untimedShowLine(true, true, FactsTiming(0, 0))) // Continue Watching names its episode: unchanged
+        assertFalse(HomeStyle.untimedShowLine(false, false, FactsTiming(120 * 60_000L, 0))) // movies unchanged
+    }
+
     @Test fun nextUpContinuesAfterTheSavedSeasonAndAnimeUsesEpisodeRuntime() {
         val meta = Meta(org.json.JSONObject("""{"id":"anime","runtime":"24 min","videos":[
             {"id":"pilot","season":1,"episode":1,"runtime":"60"},

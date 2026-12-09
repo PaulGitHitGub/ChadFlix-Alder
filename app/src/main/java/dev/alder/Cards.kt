@@ -235,6 +235,8 @@ internal class MediaCardView(
     private var fullTimeLabel: String? = null // full count and time for the widened card
     private var timeBound = false
     private var leftMs = 0L // and in ms, for the widened card's "Ends at"
+    private var wholeLength = false // a next episode not started: [leftLabel] is its full length
+    private val posterTime get() = HomeStyle.posterTime(leftLabel, wholeLength, shownNewEpisodes)
 
     private fun footSpot(w: Int, last: TextView) = LayoutParams(w, -2, Gravity.BOTTOM or Gravity.START).apply {
         setMargins(screen.dp(8), 0, 0, screen.dp(14) - last.paint.fontMetricsInt.descent)
@@ -560,12 +562,14 @@ internal class MediaCardView(
         }
     }
 
-    /** ChadFlix: Continue Watching's time left ([label], from the strings) and its length in ms. */
-    fun setTimeLeft(label: String?, ms: Long) {
-        if (timeBound && label == leftLabel && ms == leftMs) return
+    /** ChadFlix: Continue Watching's time left ([label], from the strings) and its length in ms; [wholeLength]: nothing
+     *  played yet, so a "N New" count keeps the poster's corner. */
+    fun setTimeLeft(label: String?, ms: Long, wholeLength: Boolean = false) {
+        if (timeBound && label == leftLabel && ms == leftMs && wholeLength == this.wholeLength) return
         timeBound = true
         leftLabel = label
         leftMs = ms
+        this.wholeLength = wholeLength
         if (continueRow && leftLabel != null) {
             face.clipChildren = false // allow the widened stack's shadow to reach the rounded card clip
             // Keep the existing stand-in name baseline on the widened card.
@@ -584,9 +588,10 @@ internal class MediaCardView(
             if (!TextUtils.equals(it.text, fullTimeLabel.orEmpty())) it.text = fullTimeLabel
         }
 
-        if (time != null) {
+        val poster = posterTime
+        if (poster != null) {
             val first = leftView.getChildAt(0) as TextView
-            if (!TextUtils.equals(first.text, time)) first.text = time
+            if (!TextUtils.equals(first.text, poster)) first.text = poster
         } else if (count != null) countView.text = count
     }
 
@@ -639,10 +644,14 @@ internal class MediaCardView(
         }
         if (leftMade.isInitialized()) {
             leftView.alpha = 1f - fraction
-            leftView.visibility = if (!showsPosterTime && leftLabel != null && fraction < 1f) View.VISIBLE else View.INVISIBLE
+            leftView.visibility = if (!showsPosterTime && posterTime != null && fraction < 1f) View.VISIBLE else View.INVISIBLE
         }
-        if (countMade.isInitialized()) countView.visibility =
-            if (leftLabel == null && shownNewEpisodes > 0) View.VISIBLE else View.INVISIBLE
+        if (countMade.isInitialized()) {
+            // Beside a time ("3 New · 55m Left" on the widened card) the poster's count fades out as the card widens.
+            val fades = leftLabel != null
+            countView.alpha = if (fades) 1f - fraction else 1f
+            countView.visibility = if (posterTime == null && shownNewEpisodes > 0 && (!fades || fraction < 1f)) View.VISIBLE else View.INVISIBLE
+        }
         if (wideMade.isInitialized()) {
             wideTime.alpha = fraction * previewArtAlpha
             wideTime.visibility = if (fraction > 0f && leftLabel != null) View.VISIBLE else View.INVISIBLE

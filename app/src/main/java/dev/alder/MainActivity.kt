@@ -2319,7 +2319,7 @@ class MainActivity : Screen() {
         // A My Lists card shows its own runtime, so its label must not stand in for a saved time left.
         // A next episode not started keeps its runtime here: the card's "55m Left" is its whole length, not a saved spot.
         val durationFacts = factsDuration(timing, episode?.runtime ?: meta?.runtime,
-            card?.takeIf { listCaption == null && (!it.continueRow || timing.offset > 0) }?.leftLabel ?: item.timeLeft)
+            card?.takeIf { listCaption == null && !(it.continueRow && item.nextEpisodePending) }?.leftLabel ?: item.timeLeft)
         val length = if (episodic) seasonCount(item, meta) else durationFacts.runtime
         // A show in progress describes its next episode, so the line names that episode rather than the show.
         val continuing = item.resumeAt > 0 || (item.nextEpisodePending && isEpisodeAired(episode?.released))
@@ -2340,11 +2340,14 @@ class MainActivity : Screen() {
             factsList += listOfNotNull(code, episode?.title?.takeIf { it.isNotEmpty() }, untimedLength)
         }
         else {
-            // A show with no episode named says which one "Ends at" is about, right before it.
+            // A show with an episode in progress says which one "Ends at" is about, right before it.
             factsList += listOfNotNull(genre, year, length, meta?.certification,
-                item.nextCode.takeIf { episodic && timing.total > 0 })
+                item.nextCode.takeIf { episodic && timing.total > 0 && timing.offset > 0 })
         }
-        bindFacts(item, factsList, timing, if (code == null) listOfNotNull(meta?.certification, year) else emptyList(), durationFacts)
+        val untimed = HomeStyle.untimedShowLine(code != null, episodic, timing)
+        bindFacts(item, factsList, if (untimed) FactsTiming(0, 0) else timing,
+            if (code == null) listOfNotNull(meta?.certification, year) else emptyList(),
+            if (untimed) FactsDuration(null, null) else durationFacts)
         return episode?.overview?.takeIf { code != null && it.isNotBlank() }
     }
 
@@ -4703,11 +4706,12 @@ class MainActivity : Screen() {
                 }
                 fill(item)
             }
-            // ChadFlix: the next episode isn't started yet: the corner shows its full length ("55m Left"), with no bar.
+            // ChadFlix: the next episode isn't started yet: the corner shows its full length ("55m Left"), with no bar; with
+            // new episodes the poster keeps "3 New" and only the widened card adds the length.
             if (continueRow && item.nextEpisodePending) {
                 val nextUp = {
                     val ms = HomeStyle.nextUpMs(libraryById[item.id], metas[item.id])
-                    if (ms > 0) setTimeLeft(timeLeft(ms, 0, unstarted = true), ms)
+                    if (ms > 0) setTimeLeft(timeLeft(ms, 0, unstarted = true), ms, wholeLength = true)
                 }
                 nextUp()
                 item.onFill += nextUp
