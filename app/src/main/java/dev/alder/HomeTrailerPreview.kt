@@ -74,8 +74,10 @@ internal fun addonPreviewUrl(streams: List<Stream>): String? = streams.firstOrNu
 private const val PREVIEW_LONGER_THAN_MS = 60_000L
 private const val PREVIEW_SKIP_MS = 6_000L
 private const val BAR_MAX_ZOOM = 1.5f
-private const val BAR_MAX = 0.15f // more per edge than a 2.76:1 film in 16:9 (14%): a dark scene, not bars
+// Per edge of what the card shows: a 2.76:1 film in 16:9 is 17.8% (2.39:1 is 12.6%); more is a dark scene, not bars.
+private const val BAR_MAX = 0.19f
 private const val BAR_MIN = 0.01f
+private const val BAR_SKEW = 2 // lines: burned-in bars match within this; a dark scene's edges don't
 private const val BAR_W = 256
 private const val BAR_H = 144
 
@@ -89,34 +91,52 @@ internal fun previewCrop(videoW: Int, videoH: Int, pixelAspect: Float, cardW: In
     return maxOf(1f, ratio) to maxOf(1f, 1f / ratio)
 }
 
-/**
- * ChadFlix: black bars burned into a trailer frame ([argb], [w] x [h]): the share of its height under the bars at top and
- * bottom, and of its width at the sides (the smaller edge of each, as the crop is centred), one line over for the blend at
- * their edge. A line is black when 98% of its middle 80% has no channel above 24 (as the Shield checks measured them).
- * null for a frame that isn't bars: mostly black (a fade, a title card, a frame not drawn yet) or a dark scene's edges.
- */
-internal fun blackBars(argb: IntArray, w: Int, h: Int): Pair<Float, Float>? {
-    fun dark(p: Int) = maxOf(p shr 16 and 0xff, p shr 8 and 0xff, p and 0xff) < 24
-    fun black(count: Int, at: (Int) -> Int): Boolean {
-        val from = count / 10
-        var lit = 0
-        for (i in from until count - from) if (!dark(at(i)) && ++lit > (count - 2 * from) / 50) return false
-        return true
+/** One line of [count] pixels from [start], [step] apart: black when 98% of its middle 80% has no channel above 24. */
+private fun blackLine(argb: IntArray, start: Int, step: Int, count: Int): Boolean {
+    val from = count / 10
+    val allowed = (count - 2 * from) / 50
+    var lit = 0
+    var i = start + from * step
+    for (n in from until count - from) {
+        val p = argb[i]
+        if (maxOf(p shr 16 and 0xff, p shr 8 and 0xff, p and 0xff) >= 24 && ++lit > allowed) return false
+        i += step
     }
-    fun edge(lines: Int, black: (Int) -> Boolean): Int { var n = 0; while (n < lines && black(n)) n++; return n }
-    val top = edge(h) { y -> black(w) { argb[y * w + it] } }
-    val bottom = edge(h) { y -> black(w) { argb[(h - 1 - y) * w + it] } }
-    val left = edge(w) { x -> black(h) { argb[it * w + x] } }
-    val right = edge(w) { x -> black(h) { argb[it * w + w - 1 - x] } }
-    fun share(a: Int, b: Int, lines: Int) = if (minOf(a, b) == 0) 0f else (minOf(a, b) + 1f) / lines
-    val vertical = share(top, bottom, h)
-    val sides = share(left, right, w)
-    return if (vertical > BAR_MAX || sides > BAR_MAX) null else vertical to sides
+    return true
 }
 
-/** ChadFlix: how much more than the centre [crop] hides [bars] (from [blackBars]), at most [BAR_MAX_ZOOM]; 1 for none. */
-internal fun barZoom(crop: Pair<Float, Float>, bars: Pair<Float, Float>): Float {
-    fun need(bar: Float, scale: Float) = if (bar < BAR_MIN) 1f else 1f / (1f - 2f * bar) / scale
+/** How many black lines in from one edge: [lines] of [count] pixels, the first at [first], [lineStep] apart. */
+private fun blackEdge(argb: IntArray, lines: Int, count: Int, first: Int, lineStep: Int, step: Int): Int {
+    var n = 0
+    while (n < lines && blackLine(argb, first + n * lineStep, step, count)) n++
+    return n
+}
+
+/**
+ * ChadFlix: black bars burned into a trailer frame ([argb], [w] x [h], the whole decoded picture): the share of its height
+ * under the bars at top and bottom, and of its width at the sides, one line over for the blend at their edge (as the Shield
+ * checks measured them). An edge with no black line has no bars. null when it can't tell: a mostly black frame (a fade, a
+ * title card, a frame not drawn yet) or two dark edges that don't match (a dark scene, not bars).
+ */
+internal fun blackBars(argb: IntArray, w: Int, h: Int): Pair<Float, Float>? {
+    val top = blackEdge(argb, h, w, 0, w, 1)
+    val bottom = blackEdge(argb, h, w, (h - 1) * w, -w, 1)
+    val left = blackEdge(argb, w, h, 0, 1, w)
+    val right = blackEdge(argb, w, h, w - 1, -1, w)
+    if (top + bottom > h * 0.8f || left + right > w * 0.8f) return null
+    if ((minOf(top, bottom) > 0 && Math.abs(top - bottom) > BAR_SKEW) || (minOf(left, right) > 0 && Math.abs(left - right) > BAR_SKEW)) return null
+    fun share(a: Int, b: Int, lines: Int) = if (minOf(a, b) == 0) 0f else (minOf(a, b) + 1f) / lines
+    return share(top, bottom, h) to share(left, right, w)
+}
+
+/**
+ * ChadFlix: how much more than the file's centre [crop] hides [bars] (from [blackBars]), at most [BAR_MAX_ZOOM]; 1 for none.
+ * The bars are judged by what the card shows of them: null when that is more than [BAR_MAX] per edge (a dark scene).
+ */
+internal fun barZoom(crop: Pair<Float, Float>, bars: Pair<Float, Float>): Float? {
+    fun shown(bar: Float, scale: Float) = (bar - (1f - 1f / scale) / 2f) * scale
+    if (shown(bars.first, crop.second) > BAR_MAX || shown(bars.second, crop.first) > BAR_MAX) return null
+    fun need(bar: Float, scale: Float) = if (shown(bar, scale) < BAR_MIN) 1f else 1f / (1f - 2f * bar) / scale
     return minOf(BAR_MAX_ZOOM, maxOf(1f, need(bars.first, crop.second), need(bars.second, crop.first)))
 }
 
@@ -151,12 +171,17 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     private var focusRequest: AudioFocusRequestCompat? = null
     private var crop: Pair<Float, Float>? = null // the file's centre crop ([previewCrop])
     private var zoom = 1f // and over it, what hides burned-in bars ([fitBars])
+    private var barsRead = false // a read could tell: a later one may only zoom less (a dark scene taken for bars)
+    private var zoomEase: ValueAnimator? = null
+    private val cropMatrix = Matrix() // setTransform copies it
     private var barBitmap: Bitmap? = null
-    private val barPixels = IntArray(BAR_W * BAR_H)
-    // A frame just after the first, read before the picture fades in so the crop never moves in view.
+    private var barPixels: IntArray? = null
+    // A frame just after the first, read before the picture fades in so the crop doesn't move in view; read again a little
+    // in (after a black or title card first, or to undo a dark scene read as bars), easing to the new zoom.
     private val reveal = Runnable {
         val card = activeCard ?: return@Runnable
-        if (!fitBars()) main.postDelayed(fitLater, 2_000L) // a black or title card first: once more, a little in
+        fitBars(ease = false)
+        main.postDelayed(fitLater, 2_000L)
         if (animationsOn()) {
             fade = ValueAnimator.ofFloat(1f, 0f).apply {
                 duration = 400
@@ -165,7 +190,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
             }
         } else card.previewArtAlpha = 0f
     }
-    private val fitLater = Runnable { if (activeCard != null) fitBars() }
+    private val fitLater = Runnable { if (activeCard != null) fitBars(ease = true) }
     private var awaitingStart = false
     private var firstFrameShown = false
     private var triedFocus = false
@@ -222,6 +247,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
             card.attachPreview(texture)
             crop = null
             zoom = 1f
+            barsRead = false
             awaitingStart = true
             p.pause()
             p.addListener(this@HomeTrailerPreview)
@@ -299,25 +325,43 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         startSound()
     }
 
-    /** Reads one small copy of the frame and zooms past any black bars burned into it; false when it can't tell. */
-    private fun fitBars(): Boolean {
-        val texture = output ?: return false
-        val base = crop ?: return false
+    /** Reads one small copy of the frame and zooms past any black bars burned into it; nothing when it can't tell. */
+    private fun fitBars(ease: Boolean) {
+        val texture = output ?: return
+        val base = crop ?: return
         val bitmap = barBitmap ?: Bitmap.createBitmap(BAR_W, BAR_H, Bitmap.Config.ARGB_8888).also { barBitmap = it }
-        bitmap.eraseColor(Color.BLACK) // an unavailable texture leaves it as it was: black reads as "can't tell"
+        val pixels = barPixels ?: IntArray(BAR_W * BAR_H).also { barPixels = it }
+        // Black reads as "can't tell": the erase stands when the texture isn't available or the copy fails.
+        bitmap.eraseColor(Color.BLACK)
         runCatching { texture.getBitmap(bitmap) }
-        bitmap.getPixels(barPixels, 0, BAR_W, 0, 0, BAR_W, BAR_H)
-        val bars = blackBars(barPixels, BAR_W, BAR_H) ?: return false
-        zoom = barZoom(base, bars)
-        applyCrop()
-        return true
+        bitmap.getPixels(pixels, 0, BAR_W, 0, 0, BAR_W, BAR_H)
+        val bars = blackBars(pixels, BAR_W, BAR_H)
+        val found = bars?.let { barZoom(base, it) }
+        android.util.Log.d("Alder", "trailer bars $bars zoom $found (was $zoom)")
+        if (found == null) return
+        val to = if (barsRead) minOf(zoom, found) else found
+        barsRead = true
+        if (to == zoom) return
+        zoomEase?.cancel()
+        if (!ease || !animationsOn()) {
+            zoom = to
+            applyCrop()
+            return
+        }
+        val from = zoom
+        zoomEase = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 300
+            addUpdateListener { zoom = from + (to - from) * it.animatedFraction; applyCrop() }
+            start()
+        }
     }
 
     private fun applyCrop() {
         val texture = output ?: return
         val face = texture.parent as? View ?: return
         val (sx, sy) = crop ?: return
-        texture.setTransform(Matrix().apply { setScale(sx * zoom, sy * zoom, face.width / 2f, face.height / 2f) })
+        cropMatrix.setScale(sx * zoom, sy * zoom, face.width / 2f, face.height / 2f)
+        texture.setTransform(cropMatrix)
     }
 
     private fun startSound() {
@@ -412,6 +456,8 @@ internal class HomeTrailerPreview(private val context: Context, private val held
             main.removeCallbacks(hideRating)
             main.removeCallbacks(reveal)
             main.removeCallbacks(fitLater)
+            zoomEase?.cancel()
+            zoomEase = null
             ratingFade?.cancel()
             ratingFade = null
             card.previewRatingAlpha = 1f
@@ -437,6 +483,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         detachOutput()
         output = null
         barBitmap = null
+        barPixels = null
         scope.cancel()
     }
 

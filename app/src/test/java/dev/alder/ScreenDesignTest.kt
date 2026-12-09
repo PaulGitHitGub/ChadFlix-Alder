@@ -820,9 +820,14 @@ class ScreenDesignTest {
         assertEquals(0f to 0f, blackBars(frame(256, 144), 256, 144))
         // The Boys: a 2.39:1 film in 16:9, 18 rows each of 144 (12.5%), one line over for the blended edge.
         assertEquals(19f / 144 to 0f, blackBars(frame(256, 144, top = 18, bottom = 18), 256, 144))
-        // Reacher: 5% each; uneven bars (a dark scene on one edge) take the smaller.
-        assertEquals(8f / 144, blackBars(frame(256, 144, top = 7, bottom = 12), 256, 144)!!.first, 0.0001f)
+        // Reacher: 5% each; a line apart still matches, and takes the smaller.
+        assertEquals(8f / 144, blackBars(frame(256, 144, top = 7, bottom = 8), 256, 144)!!.first, 0.0001f)
         assertEquals(0f, blackBars(frame(256, 144, top = 30), 256, 144)!!.first, 0.0001f) // one dark edge alone: no bars
+        // Two dark edges that don't match: a dark scene (dark sky, dark ground; Detective Conan's 5% and 14% sides).
+        assertNull(blackBars(frame(256, 144, top = 8, bottom = 20), 256, 144))
+        assertNull(blackBars(frame(256, 144, left = 13, right = 35), 256, 144))
+        // A 640x480 trailer of a scope film, stretched to the copy: 22% of the file each, found as they are.
+        assertEquals(33f / 144, blackBars(frame(256, 144, top = 32, bottom = 32), 256, 144)!!.first, 0.0001f)
         // Pillarbox sides.
         assertEquals(17f / 256, blackBars(frame(256, 144, left = 16, right = 16), 256, 144)!!.second, 0.0001f)
         // A few bright pixels (2%) in a black line still count as black; more do not.
@@ -830,18 +835,24 @@ class ScreenDesignTest {
         assertEquals(11f / 144, blackBars(speck, 256, 144)!!.first, 0.0001f)
         // Mostly black (a fade, a title card, a frame not drawn yet) or a dark scene's wide edges: can't tell.
         assertNull(blackBars(IntArray(256 * 144) { 0xFF000000.toInt() }, 256, 144))
-        assertNull(blackBars(frame(256, 144, top = 40, bottom = 40), 256, 144))
+        assertNull(blackBars(frame(256, 144, top = 60, bottom = 60), 256, 144))
         assertNull(blackBars(frame(256, 144, grey = 0xFF101010.toInt()), 256, 144))
     }
 
     @Test fun barZoomHidesTheBarsUpToItsCap() {
-        assertEquals(1f, barZoom(1f to 1f, 0f to 0f), 0.0001f)
-        assertEquals(1f, barZoom(1f to 1f, 0.005f to 0f), 0.0001f) // under 1%: left alone
-        assertEquals(1f / 0.75f, barZoom(1f to 1f, 0.125f to 0f), 0.0001f)
-        assertEquals(1f / 0.9f, barZoom(1f to 1f, 0.05f to 0.02f), 0.0001f)
+        assertEquals(1f, barZoom(1f to 1f, 0f to 0f)!!, 0.0001f)
+        assertEquals(1f, barZoom(1f to 1f, 0.005f to 0f)!!, 0.0001f) // under 1%: left alone
+        assertEquals(1f / 0.75f, barZoom(1f to 1f, 0.125f to 0f)!!, 0.0001f)
+        assertEquals(1f / 0.9f, barZoom(1f to 1f, 0.05f to 0.02f)!!, 0.0001f)
         // A 4:3 file already cropped 1.33x top and bottom hides 12.5% bars itself.
-        assertEquals(1f, barZoom(1f to 4f / 3f, 0.125f to 0f), 0.0001f)
-        assertEquals(1.5f, barZoom(1f to 1f, 0.2f to 0f), 0.0001f)
+        assertEquals(1f, barZoom(1f to 4f / 3f, 0.125f to 0f)!!, 0.0001f)
+        // Judged by what the card shows: a scope film in a 640x480 file (22.1%) or a 1080x720 one (18.6%) needs about 1.34x.
+        assertEquals(1f / 0.558f / (4f / 3f), barZoom(1f to 4f / 3f, 0.221f to 0f)!!, 0.0001f)
+        assertEquals(1f / 0.628f / 1.185f, barZoom(1f to 1.185f, 0.186f to 0f)!!, 0.0001f)
+        // 2.76:1 in 16:9 (17.8%): capped at 1.5x; more than 19% on the card is a dark scene: can't tell.
+        assertEquals(1.5f, barZoom(1f to 1f, 0.178f to 0f)!!, 0.0001f)
+        assertNull(barZoom(1f to 1f, 0.2f to 0f))
+        assertNull(barZoom(1f to 1f, 41f / 144 to 0f))
     }
 
     @Test fun homeTrailerCacheDistinguishesMissesFromKnownEmptyResults() {
