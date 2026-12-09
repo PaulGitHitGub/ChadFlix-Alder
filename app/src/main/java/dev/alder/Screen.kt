@@ -247,6 +247,11 @@ abstract class Screen : Activity() {
             }
         }
 
+    /** One line of small text over a picture (a card's foot, the time under Next Episode): shadowed, ending in an ellipsis. */
+    internal fun footText(sp: Float, bold: Boolean, color: Int) = text("", sp, bold, color).onArt().apply {
+        setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; includeFontPadding = false; setLineSpacing(0f, 1f)
+    }
+
     internal fun text(words: Int, sp: Float, bold: Boolean = false, color: Int = TEXT, serif: Boolean = false) =
         text(getString(words), sp, bold, color, serif)
 

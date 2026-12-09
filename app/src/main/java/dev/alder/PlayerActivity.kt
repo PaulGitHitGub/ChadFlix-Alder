@@ -511,6 +511,8 @@ class PlayerActivity : Screen() {
     private var tickedWatched = false
     // Offer the next episode during the final 30 seconds of playback.
     private lateinit var upNextPanel: FrameLayout
+    private var upNextButton: DrainButton? = null
+    private var nextEnds: TextView? = null // "Ends at 4:31 PM" under Next Episode
     private var upNextDismissed = false
     // "Still watching?": episodes before this one that ended with no key pressed (carried in the intent from one
     // episode to the next, and to another source).
@@ -802,7 +804,7 @@ class PlayerActivity : Screen() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                (upNextPanel.getChildAt(0) as? DrainButton)?.running = isPlaying // a stall holds the fill too
+                upNextButton?.running = isPlaying // a stall holds the fill too
             }
 
             override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
@@ -1677,12 +1679,41 @@ class PlayerActivity : Screen() {
             heavyFace, mediumFace) {
             1f - (player.duration - player.currentPosition) / UP_NEXT_MS.toFloat()
         }.apply { running = player.isPlaying; setOnClickListener { playNext() } }
-        upNextPanel.addView(playNext, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
-            rightMargin = dp(PAD); bottomMargin = dp(PAD + 40) // where Skip Intro sits
+        upNextButton = playNext
+        // Under it, centred on its width, the poster cards' tungsten "Ends at" time, for the next episode; none for a length
+        // not known. One corner moves both, so they fade and rise as one.
+        val ends = footText(15f, true, TUNGSTEN).apply { fontFeatureSettings = "tnum"; gravity = Gravity.CENTER_HORIZONTAL; text = nextEndsAt(next) }
+        playNext.measure(0, 0)
+        val corner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(playNext)
+            if (ends.text.isNotEmpty()) addView(ends, LinearLayout.LayoutParams(playNext.measuredWidth, -2).apply { topMargin = dp(8) })
+            measure(0, 0)
+        }
+        nextEnds = ends.takeIf { it.parent != null }
+        upNextPanel.addView(corner, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
+            rightMargin = dp(PAD)
+            bottomMargin = dp(PAD + 40) - (corner.measuredHeight - playNext.measuredHeight) // the button where Skip Intro sits
         })
         upNextPanel.visibility = View.VISIBLE
-        riseIn(playNext)
+        riseIn(corner)
         playNext.requestFocus()
+    }
+
+    /** When the [next] episode would end if watching goes on: now, the rest of this one, then its length. Null for a length
+     *  not known. In the clock's own 12 or 24 hours, as the top-left line. */
+    private fun nextEndsAt(next: Video): String? {
+        val length = HomeStyle.runtimeMs(next.runtime?.let(::runtime)).takeIf { it > 0 } ?: return null
+        val end = endsAtTime(System.currentTimeMillis(), player.duration, player.currentPosition, player.playbackParameters.speed,
+            trailer = false, live = false) ?: return null
+        return HomeStyle.endsAt(this, end + length)
+    }
+
+    /** Keeps the time under Next Episode true (it moves on while paused); the text changes only when the words do. */
+    private fun stampNextEnds() {
+        val ends = nextEnds?.takeIf { upNextPanel.visibility == View.VISIBLE } ?: return
+        val words = nextVideo()?.let(::nextEndsAt) ?: return
+        if (!TextUtils.equals(ends.text, words)) ends.text = words
     }
 
     private fun dismissUpNext() {
@@ -1690,7 +1721,7 @@ class PlayerActivity : Screen() {
         sinkOut(upNextPanel)
     }
 
-    /** Next Episode or Skip Intro arrives: [button] fades in, rising a little. */
+    /** Next Episode (with its time) or Skip Intro arrives: [button] fades in, rising a little. */
     private fun riseIn(button: View) {
         button.alpha = 0f
         button.translationY = dp(BUTTON_RISE).toFloat()
@@ -2178,7 +2209,7 @@ class PlayerActivity : Screen() {
         }
         if (now != null && skip.tag === now && System.currentTimeMillis() - skipShownAt > SKIP_SHOWN) { skipped += now; sinkOut(skip) }
         if (inUpNextWindow(player.duration, position)) {
-            if (!upNextDismissed && upNextPanel.visibility != View.VISIBLE) showUpNext()
+            if (!upNextDismissed && upNextPanel.visibility != View.VISIBLE) showUpNext() else stampNextEnds()
         } else sinkOut(upNextPanel)
         main.postDelayed(skipTask, 500)
     }
