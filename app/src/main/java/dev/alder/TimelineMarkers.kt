@@ -68,6 +68,27 @@ object TimelineMarkers {
         return result
     }
 
+    /**
+     * The intros and recaps Skip Intro offers: the file's own chapters, then IntroDB's for any kind (intro, recap) the
+     * chapters don't name. An IntroDB segment from 0:00 is dropped when a chapter in the first 2 minutes marks a cold open.
+     */
+    fun skipSegments(chapters: List<MkvChapter>, introDb: List<IntroSegment>): List<IntroSegment> {
+        val own = MkvChapters.findIntroSegments(chapters).map { IntroSegment(it.label, it.startMs, it.endMs) }
+        val coldOpen = chapters.any { it.startMs in 1L..120_000L }
+        return own + introDb.filter { seg -> own.none { it.label == seg.label } && !(seg.startMs == 0L && coldOpen) }
+    }
+
+    /** The intro or recap the Skip pill offers at [timeMs]: inside it, short of its last second, and not passed on. */
+    fun skippable(segments: List<IntroSegment>, timeMs: Long, skipped: Set<IntroSegment>): IntroSegment? =
+        segments.firstOrNull { timeMs >= it.startMs && timeMs < it.endMs - 1_000 && it !in skipped }
+
+    /** A pill hidden with Back comes back after a seek that lands before its intro (playing into it offers it again),
+     *  at 0:00 (an intro that starts there has no before), or inside it from outside it; not after a skip within it or past it. */
+    fun seekReoffers(segment: IntroSegment, fromMs: Long, toMs: Long): Boolean {
+        val inside = segment.startMs until segment.endMs
+        return toMs < segment.startMs || toMs == 0L || (toMs in inside && fromMs !in inside)
+    }
+
     /** Finds the marker currently spanning [timeMs]. */
     fun findCurrent(markers: List<Marker>, timeMs: Long): Marker? {
         if (markers.isEmpty()) return null

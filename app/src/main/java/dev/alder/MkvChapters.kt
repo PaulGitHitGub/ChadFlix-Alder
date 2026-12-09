@@ -33,13 +33,17 @@ object MkvChapters {
 
     private const val BUFFER_SIZE = 65536 // 64 KB
 
-    private val INTRO_PATTERN = Regex("(?i)\\b(intro|opening|op|recap|previously on|prologue)\\b")
+    // ChadFlix (owner): Intro, OP, Title Sequence, Main Title(s), Recap, Previously On; Opening only as the whole name or
+    // with Credits, Title(s) or Theme (not "Opening Scene", a story chapter). Not Prologue: that is a cold open.
+    private val INTRO_PATTERN = Regex(
+        "(?i)\\b(intro|op|title sequence|main titles?|recap|previously on)\\b|\\bopening(\\s+(credits|titles?|theme))?\\s*$")
 
     /**
      * Finds intro or recap segments from parsed MKV chapters.
-     * The segment spans from the intro chapter start until the next chapter start.
+     * The segment spans from the intro chapter start until the next chapter start. An intro chapter with no chapter
+     * after it is left alone: skipping it would jump to the end of the file.
      */
-    fun findIntroSegments(chapters: List<MkvChapter>, durationMs: Long = 0L): List<MkvIntroSegment> {
+    fun findIntroSegments(chapters: List<MkvChapter>): List<MkvIntroSegment> {
         if (chapters.isEmpty()) return emptyList()
         val sorted = chapters.sortedBy { it.startMs }
         val segments = mutableListOf<MkvIntroSegment>()
@@ -52,12 +56,7 @@ object MkvChapters {
             val isRecap = title.contains("recap", ignoreCase = true) || title.contains("previously", ignoreCase = true)
             val label = if (isRecap) "Skip recap" else "Skip intro"
 
-            val nextStart = sorted.getOrNull(i + 1)?.startMs
-            val endMs = when {
-                nextStart != null && nextStart > curr.startMs -> nextStart
-                durationMs > curr.startMs -> durationMs
-                else -> curr.startMs + 90_000L // 90 s default if final or unknown
-            }
+            val endMs = sorted.getOrNull(i + 1)?.startMs?.takeIf { it > curr.startMs } ?: continue
 
             // Only consider reasonable intro lengths (between 5 seconds and 10 minutes)
             val lengthMs = endMs - curr.startMs

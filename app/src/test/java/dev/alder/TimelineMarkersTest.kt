@@ -1,8 +1,10 @@
 package dev.alder
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TimelineMarkersTest {
@@ -101,5 +103,58 @@ class TimelineMarkersTest {
         // If within 1.5s of current chapter start, snaps to previous chapter
         assertEquals(0L, TimelineMarkers.findPrev(markers, 100_500L)?.timeMs)
         assertEquals(0L, TimelineMarkers.findPrev(markers, 0L)?.timeMs)
+    }
+
+    // A chapter named Intro is offered inside it, short of its last second, and the skip lands on the next chapter's start.
+    @Test
+    fun introChapterOffersSkipToTheNextChapter() {
+        val chapters = listOf(MkvChapter(0L, "Start"), MkvChapter(160_000L, "Intro"), MkvChapter(220_000L, "Episode"),
+            MkvChapter(3_100_000L, "Credits"))
+        val segments = MkvChapters.findIntroSegments(chapters).map { IntroSegment(it.label, it.startMs, it.endMs) }
+        assertNull(TimelineMarkers.skippable(segments, 159_000L, emptySet())) // the cold open
+        for (at in listOf(160_000L, 174_000L, 200_000L, 218_000L)) {
+            val offered = TimelineMarkers.skippable(segments, at, emptySet())
+            assertEquals("Skip intro", offered?.label)
+            assertEquals(220_000L, offered?.endMs)
+        }
+        assertNull(TimelineMarkers.skippable(segments, 219_500L, emptySet())) // its last second: nothing left to skip
+        assertNull(TimelineMarkers.skippable(segments, 220_000L, emptySet()))
+        assertNull(TimelineMarkers.skippable(segments, 200_000L, segments.toSet())) // passed on with Back: not offered again
+    }
+
+    // An Intro chapter with no chapter after it offers nothing: skipping it would jump to the end of the file.
+    @Test
+    fun lastIntroChapterOffersNoSkip() {
+        assertEquals(emptyList<MkvIntroSegment>(),
+            MkvChapters.findIntroSegments(listOf(MkvChapter(0L, "Start"), MkvChapter(3_000_000L, "Intro"))))
+    }
+
+    // The file's chapters win for the kinds they name; IntroDB fills in the rest (it used to be dropped altogether).
+    @Test
+    fun introDbFillsTheKindTheChaptersDoNotName() {
+        val chapters = listOf(MkvChapter(0L, "Recap"), MkvChapter(40_000L, "Cold Open"), MkvChapter(130_000L, "Part 1"))
+        val introDb = listOf(IntroSegment("Skip recap", 0L, 38_000L), IntroSegment("Skip intro", 134_000L, 212_000L))
+        assertEquals(listOf(IntroSegment("Skip recap", 0L, 40_000L), IntroSegment("Skip intro", 134_000L, 212_000L)),
+            TimelineMarkers.skipSegments(chapters, introDb))
+        // With no matching chapters IntroDB is used whole, less a 0:00 start when a chapter marks a cold open.
+        assertEquals(listOf(IntroSegment("Skip intro", 134_000L, 212_000L)),
+            TimelineMarkers.skipSegments(listOf(MkvChapter(0L, "Chapter 1"), MkvChapter(90_000L, "Chapter 2")),
+                introDb.map { if (it.label == "Skip recap") it.copy(startMs = 0L) else it }))
+        assertEquals(introDb, TimelineMarkers.skipSegments(emptyList(), introDb))
+    }
+
+    // A pill hidden with Back comes back when a seek lands before its intro or inside it from outside it.
+    @Test
+    fun seekReoffersBeforeOrIntoTheIntro() {
+        val intro = IntroSegment("Skip intro", 134_000L, 212_000L)
+        assertTrue(TimelineMarkers.seekReoffers(intro, 100_000L, 140_000L)) // from the cold open
+        assertTrue(TimelineMarkers.seekReoffers(intro, 600_000L, 200_000L)) // back from the episode
+        assertTrue(TimelineMarkers.seekReoffers(intro, 150_000L, 120_000L)) // rewound to before it: playing in offers it (TV step 8b)
+        assertTrue(TimelineMarkers.seekReoffers(intro, 600_000L, 0L)) // back to the start
+        assertFalse(TimelineMarkers.seekReoffers(intro, 150_000L, 160_000L)) // a 10 s skip inside it
+        assertFalse(TimelineMarkers.seekReoffers(intro, 150_000L, 300_000L)) // out of it
+        val atStart = IntroSegment("Skip intro", 0L, 90_000L)
+        assertTrue(TimelineMarkers.seekReoffers(atStart, 20_000L, 0L)) // rewound to 0:00 inside an intro that starts there
+        assertFalse(TimelineMarkers.seekReoffers(atStart, 20_000L, 10_000L)) // a rewind inside it, short of 0:00
     }
 }
