@@ -174,6 +174,33 @@ internal object HomeStyle {
     fun pill(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = 999f }
 
     /**
+     * ChadFlix: More Episodes' hidden story (Blur Episode Thumbnails) drawn behind [text] with no words in it: soft blank lines
+     * on its line spacing, one fewer than its line limit, the last one short. [width] keeps the empty text as wide as a story.
+     */
+    fun hiddenStory(text: android.widget.TextView, width: Int, color: Int): android.graphics.drawable.Drawable =
+        object : android.graphics.drawable.Drawable() {
+            private val bar = pill(color)
+            override fun getIntrinsicWidth() = width
+            override fun draw(canvas: android.graphics.Canvas) {
+                val thick = android.util.TypedValue.applyDimension(
+                    android.util.TypedValue.COMPLEX_UNIT_SP, 8f, text.resources.displayMetrics).toInt()
+                val last = text.maxLines - 2
+                val line = text.lineHeight
+                for (i in 0..last) {
+                    val top = bounds.top + text.paddingTop + i * line + (line - thick) / 2
+                    val share = if (i == last) 0.54f else if (i == 0) 1f else 0.91f
+                    val left = bounds.left + text.paddingLeft
+                    bar.setBounds(left, top, left + ((bounds.width() - text.paddingLeft - text.paddingRight) * share).toInt(), top + thick)
+                    bar.draw(canvas)
+                }
+            }
+            override fun setAlpha(alpha: Int) = Unit
+            override fun setColorFilter(filter: android.graphics.ColorFilter?) = Unit
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+        }
+
+    /**
      * A home card: a rounded placeholder until the picture comes, and the picture rounded on its own, so the card can
      * widen ([MediaCardView.expand]) without a clip of its own.
      */

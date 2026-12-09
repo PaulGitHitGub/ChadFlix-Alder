@@ -11,6 +11,114 @@ import org.junit.Test
 /** Films only in cinemas: hidden only when TMDB and the add-ons agree; anything unknown shows the film. */
 class CinemaOnlyTest {
     private val today = epochDay("2026-12-08")!!
+
+    /** Runs [block] with the TV in Los Angeles: eight hours behind UTC in December, so a UTC day would give other answers. */
+    private fun inLosAngeles(block: () -> Unit) {
+        val was = java.util.TimeZone.getDefault()
+        try { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Los_Angeles")); block() }
+        finally { java.util.TimeZone.setDefault(was) }
+    }
+
+    @Test fun theDateLineCountsDownTheLastTwoWeeks() {
+        // 0: Today (a date just gone, until the recheck shows the film), 1: Tomorrow, 2 to 14: In N Days, then the date (null).
+        assertEquals(0L, countdownDays(today, today))
+        assertEquals(0L, countdownDays(today - 1, today))
+        assertEquals(0L, countdownDays(today - 400, today))
+        assertEquals(1L, countdownDays(today + 1, today))
+        assertEquals(2L, countdownDays(today + 2, today))
+        assertEquals(5L, countdownDays(today + 5, today))
+        assertEquals(14L, countdownDays(today + 14, today)) // the last day of the countdown
+        assertNull(countdownDays(today + 15, today)) // a day past it: the date
+        // The TV's own calendar days: 23:30 on 7 Dec in Los Angeles (07:30 UTC on the 8th) is a day away; an hour later
+        // it's the 8th there too. The UTC day is the 8th both times.
+        inLosAngeles {
+            val lateNight = today * CinemaOnly.DAY_MS + 7 * 3_600_000L + 30 * 60_000L
+            assertEquals(1L, countdownDays(today, localEpochDay(lateNight)))
+            assertEquals(0L, countdownDays(today, localEpochDay(lateNight + 3_600_000L)))
+        }
+    }
+
+    /** The delay a screen coming back works out for a hidden film not yet due, as [CinemaOnly.recheck]'s loop does. */
+    private fun resumeDelay(c: CinemaOnly.Check, now: Long) = c.at + nextIn(c, c.at) - now
+
+    @Test fun aScreenComingBackNeverPutsATimerLater() {
+        val minute = 60_000L
+        val at = today * CinemaOnly.DAY_MS
+        // Hidden by a first empty answer: its timer asks again in an hour. A Back press half an hour on works out the
+        // four-hourly check (3½ hours away) and keeps the timer's half hour left.
+        val first = CinemaOnly.Check(CinemaOnly.HIDDEN, null, at)
+        assertEquals(CinemaOnly.SECOND_ASK_MS, recheckIn(null, first, at))
+        val left = CinemaOnly.SECOND_ASK_MS - 30 * minute
+        assertEquals(CinemaOnly.RECHECK_MS - 30 * minute, resumeDelay(first, at + 30 * minute))
+        assertFalse(rearms(left, resumeDelay(first, at + 30 * minute)))
+        // An ordinary Back press with the timer on time: the same moment a few ms on, so no new timer.
+        val plain = CinemaOnly.Check(CinemaOnly.HIDDEN, null, at)
+        assertFalse(rearms(CinemaOnly.RECHECK_MS - 10 * minute - 5, resumeDelay(plain, at + 10 * minute)))
+        // A timer behind the clock after a sleep (it counts awake time only): checked at 21:00 with the streaming date's
+        // midnight three hours on, asleep 21:10 to 23:40. The timer still has 2 h 50 left; the clock says 20 minutes.
+        inLosAngeles {
+            val midnight = localMidnight(today + 1)
+            val evening = CinemaOnly.Check(CinemaOnly.HIDDEN, today + 1, midnight - 180 * minute)
+            assertEquals(180 * minute, nextIn(evening, evening.at))
+            assertEquals(20 * minute, resumeDelay(evening, midnight - 20 * minute))
+            assertTrue(rearms(170 * minute, resumeDelay(evening, midnight - 20 * minute)))
+        }
+        // No timer, or one that has fired: set.
+        assertTrue(rearms(null, resumeDelay(first, at + 30 * minute)))
+    }
+
+    @Test fun everyDayStartsAtItsFirstMomentWhereverClocksChange() {
+        // Where clocks skip midnight (Santiago, Havana, Beirut, Cairo) or change at 02:00 (Los Angeles, Berlin), every day
+        // of two years starts on that day, a moment after the day before ends: no midnight lands on the evening before.
+        for (name in listOf("America/Santiago", "America/Havana", "Asia/Beirut", "Africa/Cairo", "America/Los_Angeles", "Europe/Berlin")) {
+            val zone = java.util.TimeZone.getTimeZone(name)
+            fun dayOf(t: Long) = (t + zone.getOffset(t)).floorDiv(CinemaOnly.DAY_MS)
+            for (day in today - 365..today + 365) {
+                val start = localMidnight(day, zone)
+                assertEquals("$name ${day - today}", day, dayOf(start))
+                assertEquals("$name ${day - today}", day - 1, dayOf(start - 1))
+            }
+        }
+    }
+
+    @Test fun aCheckIsNeverDueAgainAtOnce() {
+        val now = today * CinemaOnly.DAY_MS
+        // A digital date whose midnight has already gone (a clock change, a late check): a minute, not a loop of asks.
+        inLosAngeles { assertEquals(60_000L, nextIn(CinemaOnly.Check(CinemaOnly.HIDDEN, today - 1, now), now)) }
+    }
+
+    @Test fun aFilmStaysInTheatersUntilTheTvsMidnightOnItsDate() {
+        // TMDB's date is the TV's calendar day: in theaters the day before ("Streaming Tomorrow"), out on the day.
+        assertEquals(CinemaOnly.HIDDEN, judgeWith(dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-09")), 0)!!.first)
+        assertEquals(CinemaOnly.OUT, judgeWith(dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-08")), 0)!!.first)
+        inLosAngeles {
+            // The recheck lands at midnight in Los Angeles starting the date (08:00 UTC), not at a UTC midnight.
+            val start = localMidnight(today + 2)
+            assertEquals((today + 2) * CinemaOnly.DAY_MS + 8 * 3_600_000L, start)
+            val dated = CinemaOnly.Check(CinemaOnly.HIDDEN, today + 2, start - 2 * 3_600_000L)
+            assertEquals(2 * 3_600_000L, nextIn(dated, dated.at))
+            assertEquals(today + 2, localEpochDay(start))
+            assertEquals(today + 1, localEpochDay(start - 1))
+        }
+    }
+
+    @Test fun aCardFormatsItsDateLineOnlyWhenItsWordsChange() {
+        // Far off: the key is the date, the same every day until the countdown starts.
+        assertEquals(streamingKey(today + 40, today), streamingKey(today + 40, today + 1))
+        assertEquals(streamingKey(today + 16, today), streamingKey(today + 16, today + 1)) // still the date at 15 days
+        // In the countdown: a new key each day, and never one that a date's key could be.
+        assertFalse(streamingKey(today + 15, today) == streamingKey(today + 15, today + 1)) // the date, then In 14 Days
+        assertFalse(streamingKey(today + 5, today) == streamingKey(today + 5, today + 1))
+        assertTrue(streamingKey(today + 5, today) < 0)
+    }
+
+    @Test fun theDateLineReadsAsTheOwnerAskedInEnglish() {
+        val strings = (java.io.File("src/main/res").takeIf { it.exists() } ?: java.io.File("app/src/main/res")).resolve("values/strings.xml").readText()
+        assertTrue(strings.contains("<string name=\"streaming_from\">Streaming %s</string>"))
+        assertTrue(strings.contains("<string name=\"streaming_today\">Streaming Today</string>"))
+        assertTrue(strings.contains("<string name=\"streaming_tomorrow\">Streaming Tomorrow</string>"))
+        assertTrue(strings.contains("<item quantity=\"other\">Streaming in %1\$d Days</item>"))
+    }
     private val year = 2026
 
     /** TMDB's release_dates answer: (country, type, date) each. */
@@ -41,9 +149,11 @@ class CinemaOnlyTest {
         // Still hidden at that ask: every four hours, as before.
         assertEquals(CinemaOnly.RECHECK_MS, recheckIn(CinemaOnly.Check(CinemaOnly.HIDDEN, null, now - 1), first, now))
         assertEquals(CinemaOnly.RECHECK_MS, recheckIn(null, CinemaOnly.Check(CinemaOnly.OPEN, null, now), now))
-        // The day before a digital date still comes first.
-        val soon = CinemaOnly.Check(CinemaOnly.HIDDEN, today + 2, now + 23 * 3600_000L + 1800_000L)
-        assertEquals(1800_000L, recheckIn(null, soon, soon.at))
+        // The midnight starting a digital date still comes first.
+        inLosAngeles {
+            val soon = CinemaOnly.Check(CinemaOnly.HIDDEN, today + 2, localMidnight(today + 2) - 1800_000L)
+            assertEquals(1800_000L, recheckIn(null, soon, soon.at))
+        }
     }
 
     @Test fun theatricalOnlyWithSourcesIsShownForGood() {
@@ -59,10 +169,6 @@ class CinemaOnlyTest {
         val r = judge(year, year, dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-08")), today) { asked = true; 0 }
         assertEquals(CinemaOnly.OUT, r!!.first)
         assertFalse(asked)
-    }
-
-    @Test fun aDigitalDateTomorrowIsWithinTheSlack() {
-        assertEquals(CinemaOnly.OUT, judgeWith(dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-09")), 0)!!.first)
     }
 
     @Test fun aDigitalDateInAnotherCountryOnlyCounts() {
@@ -99,6 +205,24 @@ class CinemaOnlyTest {
         assertEquals(CinemaOnly.HIDDEN, judgeWith(dates(Triple("US", 3, "2026-12-25")), 0)!!.first)
     }
 
+    @Test fun aFilmSaysInTheatersOnlyOnceItOpens() {
+        // Jumanji: Open World on 8 Dec: a French premiere on the 11th, theaters in Britain on the 23rd and the US on the 25th.
+        val answer = dates(Triple("FR", 1, "2026-12-11"), Triple("GB", 3, "2026-12-23"), Triple("US", 3, "2026-12-25"))
+        assertEquals(CinemaOnly.HIDDEN, judgeWith(answer, 0)!!.first) // nothing to stream: still out of the rows
+        val christmas = epochDay("2026-12-25")!!
+        assertEquals(christmas, opensOn(answer, "US"))
+        assertEquals(epochDay("2026-12-23"), opensOn(answer, "KR")) // no date of its own: the first anywhere, not the premiere
+        assertNull(opensOn(dates(Triple("US", 1, "2026-12-01")), "US"))
+        assertEquals(epochDay("2026-12-04"), opensOn(dates(Triple("US", 3, "2026-12-11"), Triple("US", 2, "2026-12-04")), "US"))
+        val now = today * CinemaOnly.DAY_MS
+        val upcoming = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now, opens = christmas)
+        assertFalse(saysInTheaters(upcoming, now, today))
+        assertFalse(saysInTheaters(upcoming, now, christmas - 1))
+        assertTrue(saysInTheaters(upcoming, now, christmas))
+        assertFalse(saysInTheaters(CinemaOnly.Check(CinemaOnly.HIDDEN, null, now), now, today))
+        assertFalse(saysInTheaters(CinemaOnly.Check(CinemaOnly.OUT, null, now, opens = today), now, today))
+    }
+
     @Test fun anOldFilmSkipsEverything() {
         var asked = false
         assertNull(judge(2019, year, dates(Triple("US", 3, "2026-11-20")), today) { asked = true; 0 })
@@ -108,15 +232,14 @@ class CinemaOnlyTest {
         assertFalse(recent(2024, year))
     }
 
-    @Test fun hiddenFilmsAreCheckedAgainEveryFewHoursAndOnTheDayBeforeTheirDigitalDate() {
+    @Test fun hiddenFilmsAreCheckedAgainEveryFewHoursAndAtTheMidnightStartingTheirDigitalDate() {
         val now = today * CinemaOnly.DAY_MS
         val hidden = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now)
         assertEquals(CinemaOnly.RECHECK_MS, nextIn(hidden, now))
         assertFalse(due(hidden, now + CinemaOnly.RECHECK_MS - 1))
         assertTrue(due(hidden, now + CinemaOnly.RECHECK_MS))
-        // The digital date is two days away: the check lands at 00:00 UTC the day before, when TMDB's rule turns it out.
-        val dated = CinemaOnly.Check(CinemaOnly.HIDDEN, today + 2, now + 22 * 3600_000L)
-        assertEquals(2 * 3600_000L, nextIn(dated, dated.at))
+        // The digital date is two days away: the four-hourly checks come first (its own midnight: aFilmStaysInTheaters… above).
+        assertEquals(CinemaOnly.RECHECK_MS, nextIn(CinemaOnly.Check(CinemaOnly.HIDDEN, today + 2, now), now))
         assertFalse(due(CinemaOnly.Check(CinemaOnly.OUT, null, 0), now))
     }
 

@@ -178,6 +178,24 @@ class DetailsFocusTest {
     }
 
     @Test
+    fun onlyAnUntouchedEpisodeIsBlurred() {
+        assertTrue(episodeSpoils(blur = true, watched = false, resume = 0, duration = 0))
+        assertFalse(episodeSpoils(blur = true, watched = false, resume = 300_000, duration = 3_000_000)) // started
+        assertFalse(episodeSpoils(blur = true, watched = true, resume = 0, duration = 0))
+        assertFalse(episodeSpoils(blur = false, watched = false, resume = 0, duration = 0))
+        // The source list's picture, from the library (Home's Continue Watching, the next episode, the title page).
+        val videos = listOf(1, 2).map { Video("tt1:1:$it", "", 1, it, null, null, null) }
+        val entry = org.json.JSONObject().put("type", "series")
+            .put("state", org.json.JSONObject().put("video_id", "tt1:1:1").put("timeOffset", 300_000).put("duration", 3_000_000))
+        assertFalse(stillSpoils(true, entry, videos, "tt1:1:1")) // started
+        assertTrue(stillSpoils(true, entry, videos, "tt1:1:2")) // not started
+        assertTrue(stillSpoils(true, null, videos, "tt1:1:2")) // never played
+        assertFalse(stillSpoils(true, entry, emptyList(), "tt2")) // a film
+        Library.markWatched(entry, videos, "tt1:1:2")
+        assertFalse(stillSpoils(true, entry, videos, "tt1:1:2"))
+    }
+
+    @Test
     fun upFromATitleButtonGoesToTheIconNearestAbove() {
         val icons = listOf("start over" to 24, "list" to 80, "watchlist" to 136, "more like this" to 192)
         assertEquals("start over", nearestAbove(40, icons)) // Play, under the first icon

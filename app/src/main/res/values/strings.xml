@@ -195,6 +195,7 @@
     <string name="season_specials">Specials</string>
     <string name="season_number">Season %1$d</string>
     <string name="episode_number">Episode %1$d</string>
+    <string name="story_hidden">Story hidden</string>
     <string name="action_mark_unwatched">Mark as Unwatched</string>
     <string name="action_mark_previous_watched">Mark Previous Episodes Watched</string>
     <string name="mark_season_watched">Mark %1$s as Watched</string>
@@ -306,8 +307,14 @@
     <string name="no_limit">No Limit</string>
     <string name="max_size">Largest File</string>
     <string name="max_size_hint">For slow connections: big files take longer to start.</string>
-    <string name="in_cinemas">In Cinemas</string>
-    <string name="streaming_from">Streaming From %s</string>
+    <string name="in_cinemas">In Theaters</string>
+    <string name="streaming_from">Streaming %s</string>
+    <string name="streaming_today">Streaming Today</string>
+    <string name="streaming_tomorrow">Streaming Tomorrow</string>
+    <plurals name="streaming_in_days">
+        <item quantity="one">Streaming in %1$d Day</item>
+        <item quantity="other">Streaming in %1$d Days</item>
+    </plurals>
     <string name="release_type">Release Type</string>
     <string name="release_type_hint">Which kind of file is tried first for this profile. REMUX is the full Blu-ray.</string>
     <string name="no_preference">No Preference</string>
@@ -395,7 +402,7 @@
     <string name="hide_watched">Hide Watched Movies</string>
     <string name="hide_watched_hint">Leaves out movies you\'ve finished from Home, Discover and Search\'s catalogue. Watched means finished in ChadFlix or logged in your Letterboxd diary. Your lists, Search results and Letterboxd still show them, marked Watched.</string>
     <string name="blur_thumbnails">Blur Episode Thumbnails</string>
-    <string name="blur_thumbnails_hint">Blur pictures of unwatched episodes in show guides to avoid spoilers.</string>
+    <string name="blur_thumbnails_hint">Blur pictures and hide stories of episodes you haven\'t started, to avoid spoilers.</string>
     <string name="ratings_source">Ratings</string>
     <string name="ratings_source_hint">Choose the ratings on title pages and Home. Letterboxd is for films only and needs an MDBList key. Shows always use IMDb.</string>
     <string name="ratings_both">Both</string>

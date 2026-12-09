@@ -172,6 +172,7 @@
     <string name="season_specials">Specials</string>
     <string name="season_number">Staffel %1$d</string>
     <string name="episode_number">Folge %1$d</string>
+    <string name="story_hidden">Handlung ausgeblendet</string>
     <string name="action_mark_unwatched">Als ungesehen markieren</string>
     <string name="action_mark_previous_watched">Vorherige Folgen als gesehen markieren</string>
     <string name="mark_season_watched">%1$s als gesehen markieren</string>
@@ -280,6 +281,12 @@
     <string name="max_size_hint">Für langsame Verbindungen: Große Dateien brauchen länger zum Starten.</string>
     <string name="in_cinemas">Im Kino</string>
     <string name="streaming_from">Streaming ab %s</string>
+    <string name="streaming_today">Streaming ab heute</string>
+    <string name="streaming_tomorrow">Streaming ab morgen</string>
+    <plurals name="streaming_in_days">
+        <item quantity="one">Streaming in %1$d Tag</item>
+        <item quantity="other">Streaming in %1$d Tagen</item>
+    </plurals>
     <string name="release_type">Versionstyp</string>
     <string name="release_type_hint">Welche Art Datei für dieses Profil zuerst versucht wird. REMUX ist die vollständige Blu-ray.</string>
     <string name="no_preference">Keine Präferenz</string>
@@ -365,7 +372,7 @@
     <string name="hide_watched">Angesehene Filme ausblenden</string>
     <string name="hide_watched_hint">Lässt Filme, die du zu Ende gesehen hast, aus Start, Entdecken und dem Katalog der Suche weg. Angesehen heißt: in ChadFlix zu Ende geschaut oder in deinem Letterboxd-Tagebuch eingetragen. Deine Listen, Suchergebnisse und Letterboxd zeigen sie weiter, als Angesehen markiert.</string>
     <string name="blur_thumbnails">Folgenbilder unscharf machen</string>
-    <string name="blur_thumbnails_hint">Macht Bilder ungesehener Folgen in Serienübersichten unscharf, um Spoiler zu vermeiden.</string>
+    <string name="blur_thumbnails_hint">Macht Bilder nicht begonnener Folgen unscharf und blendet ihre Handlung aus, um Spoiler zu vermeiden.</string>
     <string name="ratings_source">Bewertungen</string>
     <string name="ratings_source_hint">Wählt die Bewertungen auf Titelseiten und der Startseite. Letterboxd gilt nur für Filme und braucht einen MDBList-Schlüssel. Serien zeigen immer IMDb.</string>
     <string name="ratings_both">Beide</string>

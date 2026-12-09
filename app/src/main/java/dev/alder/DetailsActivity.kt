@@ -210,6 +210,21 @@ internal fun titlePlotLines(large: Boolean) = if (large) 6 else 7
 /** ChadFlix: an episode's plot in More Episodes (owner: 4 lines, 3 at Large). */
 internal fun episodeStoryLines(large: Boolean) = if (large) 3 else 4
 
+/** ChadFlix: Blur Episode Thumbnails covers only an episode neither [watched] nor started (a place to [resume] before its end). */
+internal fun episodeSpoils(blur: Boolean, watched: Boolean, resume: Long, duration: Long) =
+    blur && !watched && resume !in 1 until duration
+
+/**
+ * ChadFlix: [episodeSpoils] for the source list's picture, from the show's library [entry]; a film is never one of [videos].
+ * Blur Off, or a started episode, never decodes the watch history.
+ */
+internal fun stillSpoils(blur: Boolean, entry: JSONObject?, videos: List<Video>, videoId: String): Boolean {
+    if (!blur || videos.none { it.id == videoId }) return false
+    val resume = entry?.let { Library.resumeAt(it, videoId) } ?: 0L
+    val duration = entry?.optJSONObject("state")?.optLong("duration") ?: 0L
+    return episodeSpoils(true, false, resume, duration) && videoId !in Library.watched(entry, videos)
+}
+
 internal fun resolveFilmographyReturnTarget(
     actorAttached: Boolean,
     infoOpen: Boolean,
@@ -946,7 +961,7 @@ class DetailsActivity : Screen() {
         val left = duration.left
         val length = left ?: duration.runtime
         val lengthParts = if (detailed || left != null) listOfNotNull(seasonCount, length) else listOfNotNull(seasonCount ?: length)
-        // ChadFlix: a film only in cinemas says so: "In Cinemas · Streaming From 12 Jan" ([CinemaOnly]); else one watched, "Watched",
+        // ChadFlix: a film only in cinemas says so: "In Theaters · Streaming in 5 Days" ([CinemaOnly]); else one watched, "Watched",
         // unless it's being watched again (5 min in, played in the last 30 days: [Library.rewatching]).
         val said = CinemaOnly.line(this, m.id)
             ?: getString(R.string.card_watched).takeIf { type == "movie" && !Library.rewatching(item) && (Watched.has(m.id) || Library.watched(item)) }
@@ -1136,6 +1151,44 @@ class DetailsActivity : Screen() {
         // row and its gap at Large text, so the row it moved to stayed cut off at the top or bottom; at Normal a row fits anyway.
         guideRows = object : ListView(this) {
             override fun getMaxScrollAmount() = height
+            // ChadFlix: a row cut by the list's top edge isn't drawn until it's back in full view (the owner's pick over a fade).
+            // The selected row is always whole, and the focus ring is drawn after the rows.
+            override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long) =
+                child.top >= 0 && super.drawChild(canvas, child, drawingTime)
+            // ChadFlix (owner): the episode above the chosen one is always whole (when both fit), and no cut row leaves blank
+            // space at the top: the next row comes up to the edge instead, and the last row is cut at the bottom as rows are
+            // mid-list. At the end of the list, where it can't scroll further, the rows are drawn that much higher.
+            /** Where the chosen row's top should be for that, or null where it is. */
+            fun wantedTop(): Int? {
+                val chosen = selectedView ?: return null
+                val first = getChildAt(0) ?: return null
+                val at = selectedItemPosition
+                if (at > 0) {
+                    // Not laid out yet (above the list): as tall as the chosen row; the next pass corrects it.
+                    val aboveTop = getChildAt(at - firstVisiblePosition - 1)?.top ?: (chosen.top - dividerHeight - chosen.height)
+                    val shift = paddingTop - aboveTop
+                    if (shift > 0 && chosen.bottom + shift <= height - paddingBottom) return chosen.top + shift
+                }
+                return if (first.top < paddingTop && first !== chosen) chosen.top - (first.bottom + dividerHeight - paddingTop) else null
+            }
+            override fun layoutChildren() {
+                super.layoutChildren()
+                translationY = 0f
+                for (pass in 0 until 2) {
+                    val top = wantedTop() ?: break
+                    // Laid out again at once (its request is ignored mid-layout), so the focus ring moves with the row.
+                    setSelectionFromTop(selectedItemPosition, top - paddingTop)
+                    super.layoutChildren()
+                    if (selectedView?.top != top) break // the list's end holds it
+                }
+                val first = getChildAt(0) ?: return
+                if (first.top < paddingTop && first !== selectedView) translationY = (paddingTop - first.bottom - dividerHeight).toFloat()
+            }
+            // Up and Down move the rows themselves, without a layout: one is asked for, set before the frame is drawn.
+            override fun onKeyDown(keyCode: Int, event: KeyEvent) = super.onKeyDown(keyCode, event).also {
+                if (it && (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) &&
+                    (translationY != 0f || wantedTop() != null)) requestLayout()
+            }
         }.apply {
             divider = null
             dividerHeight = dp(12)
@@ -1211,7 +1264,8 @@ class DetailsActivity : Screen() {
      * ChadFlix (design A, Progress Line): the still with its S/E badge and, for a watched or started episode, Home's Continue Watching
      * bar inside it (clear of the focus ring) and the films' corner time ("Watched", or "47m Left"); then the title with its
      * runtime ("Woe's Hollow  ·  54m": the title gives way, the runtime stays whole), and the story. No black and white for
-     * episodes: the still keeps its colour.
+     * episodes: the still keeps its colour. With Blur Episode Thumbnails on, an untouched episode's still is blurred and its
+     * story gives way to blank [hidden] lines.
      */
     private inner class EpisodeCard : LinearLayout(this@DetailsActivity) {
         val frame = FrameLayout(context).apply { background = rounded(BASE, 8); clipToOutline = true }
@@ -1225,6 +1279,20 @@ class DetailsActivity : Screen() {
         // Large text (the TV's or the app's) gives up a line.
         val story = plotText("", SMALL).apply {
             maxLines = episodeStoryLines(largeText); ellipsize = TextUtils.TruncateAt.END
+        }
+        // A hidden story (design B, Hidden Story Lines): blank lines on the story's line spacing, one fewer than its limit, the
+        // last one short, the same on every row so they don't tell its length. Focus doesn't reveal it, and TalkBack never hears it.
+        val hidden = column(Gravity.START).apply {
+            contentDescription = getString(R.string.story_hidden)
+            val thick = android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_SP, 8f, resources.displayMetrics).toInt()
+            val last = story.maxLines - 2
+            for (line in 0..last) addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                weightSum = 1f
+                addView(View(context).apply { background = HomeStyle.pill(GLASS_EDGE) },
+                    LayoutParams(0, thick, if (line == last) 0.54f else if (line == 0) 1f else 0.91f))
+            }, LayoutParams(-1, story.lineHeight))
         }
         var progress: View? = null
         init {
@@ -1242,6 +1310,7 @@ class DetailsActivity : Screen() {
                     addView(runtime, LayoutParams(-2, -2))
                 }, LayoutParams(-2, -2))
                 addView(story, wrap().apply { topMargin = dp(8) })
+                addView(hidden, LayoutParams(-1, -2).apply { topMargin = dp(8) })
             }, LayoutParams(0, -2, 1f).apply { marginStart = dp(24) })
         }
 
@@ -1279,13 +1348,17 @@ class DetailsActivity : Screen() {
                     val seen = video.id in watched
                     runtime.text = (if (minutes > 0) getString(R.string.guide_minutes, minutes) else length?.trim())
                         ?.takeIf { it.isNotEmpty() }?.let { DOT + it }
-                    story.text = video.overview
+                    val spoils = episodeSpoils(blur, seen, resume, duration)
+                    val hide = spoils && !video.overview.isNullOrBlank()
+                    story.text = if (hide) null else video.overview
+                    story.visibility = if (hide) View.GONE else View.VISIBLE
+                    hidden.visibility = if (hide) View.VISIBLE else View.GONE
                     val airs = if (isEpisodeAired(video.released)) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
                     badge.text = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
                     mark(episodeCorner(seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched)),
                         if (started) resume.toFloat() / duration else if (seen) 1f else 0f)
                     Images.load(video.thumbnail, still, dp(EPISODE_WIDTH), orElse = meta?.background,
-                        look = if (blur && video.id !in watched) Images.blurred else null)
+                        look = if (spoils) Images.blurred else null)
                 }
             }
         }
@@ -2154,7 +2227,7 @@ class DetailsActivity : Screen() {
             .putExtra("label", listOfNotNull(m?.name ?: name, short).joinToString("  ·  "))
             // For the sources page: the title's logo, the episode's still and "S1 E3 · OutKast".
             .putExtra("logo", m?.logo).putExtra("still", video?.thumbnail).putExtra("runtime", video?.runtime?.let(::runtime) ?: m?.runtime)
-            .putExtra("blurStill", Settings.blurThumbnails(this) && video != null && video.id !in Library.watched(item, m?.videos.orEmpty()))
+            .putExtra("blurStill", stillSpoils(Settings.blurThumbnails(this), item, m?.videos.orEmpty(), videoId))
             .putExtra("episode", video?.let { v -> listOfNotNull(episodeLabel(v), v.title.takeIf { it.isNotBlank() }).joinToString("  ·  ") })
             .apply { if (shouldIncludeResumeAtExtra(resumeAt, startOver)) putExtra("resumeAt", resumeAt) }
 

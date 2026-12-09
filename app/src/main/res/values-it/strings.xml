@@ -173,6 +173,7 @@
     <string name="season_specials">Speciali</string>
     <string name="season_number">Stagione %1$d</string>
     <string name="episode_number">Episodio %1$d</string>
+    <string name="story_hidden">Trama nascosta</string>
     <string name="action_mark_unwatched">Segna come non visto</string>
     <string name="action_mark_previous_watched">Segna gli episodi precedenti come visti</string>
     <string name="mark_season_watched">Segna %1$s come vista</string>
@@ -281,6 +282,13 @@
     <string name="max_size_hint">Per connessioni lente: i file grandi impiegano di più a partire.</string>
     <string name="in_cinemas">Al cinema</string>
     <string name="streaming_from">In streaming dal %s</string>
+    <string name="streaming_today">In streaming da oggi</string>
+    <string name="streaming_tomorrow">In streaming da domani</string>
+    <plurals name="streaming_in_days">
+        <item quantity="one">In streaming tra %1$d giorno</item>
+        <item quantity="many">In streaming tra %1$d giorni</item>
+        <item quantity="other">In streaming tra %1$d giorni</item>
+    </plurals>
     <string name="release_type">Tipo di versione</string>
     <string name="release_type_hint">Il tipo di file provato per primo in questo profilo. REMUX è il Blu-ray completo.</string>
     <string name="no_preference">Nessuna preferenza</string>
@@ -366,7 +374,7 @@
     <string name="hide_watched">Nascondi film visti</string>
     <string name="hide_watched_hint">Esclude dalla Home, da Scopri e dal catalogo di Cerca i film che hai finito. Visto significa finito su ChadFlix o registrato nel tuo diario Letterboxd. Le tue liste, i risultati della ricerca e Letterboxd li mostrano ancora, segnati come Visto.</string>
     <string name="blur_thumbnails">Sfoca le miniature degli episodi</string>
-    <string name="blur_thumbnails_hint">Sfoca le immagini degli episodi non visti nelle guide per evitare spoiler.</string>
+    <string name="blur_thumbnails_hint">Sfoca le immagini e nasconde le trame degli episodi che non hai iniziato, per evitare spoiler.</string>
     <string name="ratings_source">Valutazioni</string>
     <string name="ratings_source_hint">Sceglie le valutazioni nelle pagine dei titoli e nella Home. Letterboxd vale solo per i film e richiede una chiave MDBList. Le serie usano sempre IMDb.</string>
     <string name="ratings_both">Entrambe</string>

@@ -422,8 +422,8 @@ class SearchActivity : ExploreScreen() {
 
     /**
      * The top bar's Search tab, on this page one white capsule holding Keyboard | Voice (owner's placement B). Its
-     * right edge stays where the magnifier's ended, so Movies, Shows and the rest don't move while it fits; [tabSlot]
-     * keeps the magnifier's room in the bar. Focus is a black pill inside it. Voice has the remote on arrival, Up from
+     * right edge stays where the magnifier's ended, so Movies, Shows and the rest don't move; [tabSlot] keeps the
+     * magnifier's room in the bar, and a capsule too wide for it narrows instead. Focus is a black pill inside it. Voice has the remote on arrival, Up from
      * Filters comes back to it, Right from Voice is the first page's name, Left from Keyboard the avatar.
      * The capsule's views are invisible focus targets: [SearchPill], behind the names, draws the pills and Keyboard |
      * Voice, already at rest on the first frame (Home's pill has landed on the magnifier before Search opens).
@@ -442,9 +442,28 @@ class SearchActivity : ExploreScreen() {
         }
         val bar = headerBar as FrameLayout
         bar.addView(topPill, 0, FrameLayout.LayoutParams(-1, -1))
-        // Never over the avatar (many pages' names, Large text, or "Listening…"): then it grows right, and the names move
-        // along to stay after it (A-730).
+        // ChadFlix (owner): Movies, Shows and the rest never move. A capsule too wide for the room between the avatar and the
+        // magnifier's end (Large text, "Listening…") narrows its sides, then its words a little, so it fits; with room
+        // again it's its own size. Worked out on a real width change only, from the words' widths at their own size.
+        val items = listOfNotNull(keyboardButton, voice).map { it as LinearLayout }
+        val tabPx = (keyboardButton.getChildAt(1) as TextView).textSize
+        val fit = {
+            val room = nav.left + tabSlot.right - (avatar.parent as View).right - dp(8) - capsule.paddingLeft - capsule.paddingRight
+            var words = 0f
+            for (item in items) (item.getChildAt(1) as TextView).let { words += it.paint.measureText(it.text, 0, it.text.length) * tabPx / it.textSize }
+            val fixed = items.size * dp(13 + 8) // each icon and its gap to the words
+            val pad = ((room - fixed - words) / (2 * items.size)).toInt().coerceIn(dp(4), dp(ACTION_PAD))
+            val size = if (fixed + words + 2 * items.size * pad <= room) tabPx
+                else maxOf(tabPx * 0.8f, tabPx * (room - fixed - 2 * items.size * pad) / words * 0.98f)
+            for (item in items) {
+                if (item.paddingLeft != pad) item.setPadding(pad, 0, pad, 0)
+                (item.getChildAt(1) as TextView).let { if (it.textSize != size) it.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size) }
+            }
+        }
+        // Never over the avatar, even when it can't narrow enough (many pages' names): then it grows right, and the names
+        // move along to stay after it (A-730).
         val place = {
+            if (capsule.width > 0) fit()
             val room = nav.left + tabSlot.right // where the capsule ends when it fits
             val x = maxOf(room - capsule.width, (avatar.parent as View).right + dp(8))
             capsule.x = x.toFloat()

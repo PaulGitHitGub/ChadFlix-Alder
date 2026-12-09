@@ -2228,8 +2228,16 @@ class MainActivity : Screen() {
         }
     }
 
+    private var spoilEntry: JSONObject? = null // the last [renderHero] episode's spoil check: its library entry, id and answer
+    private var spoilVideos: List<Video>? = null
+    private var spoilVideo: String? = null
+    private var spoilHidden = false
+    private var hiddenStory: android.graphics.drawable.Drawable? = null // the bars over a hidden story, made once per width
+
     private fun renderHero(item: Item) {
         showArt(item) // ChadFlix: no art, title or logo on the home pages, only the info line under the row
+        heroAbout.background = null
+        heroAbout.contentDescription = null
         item.cover?.let { renderCover(item, it); return }
         val meta = metas[item.id]
         val name = item.activity?.name
@@ -2254,8 +2262,25 @@ class MainActivity : Screen() {
         val showResume = false // ChadFlix: OK on the card opens the title page; no Resume between the rows
         heroActions.visibility = if (showResume) View.VISIBLE else View.GONE
         // ChadFlix: only the words change; the plot's box is a fixed 3 lines (4 on Movies and Shows: sizeRows), ending in "…".
-        heroAbout.text = item.activity?.review?.let { letterboxdText.review(it, item.about, heroAbout, dp(HERO_W)) }
+        // ChadFlix: with Blur Episode Thumbnails on, an episode not started or watched keeps its story hidden, as in More Episodes.
+        val hideStory = overview != null && Settings.blurThumbnails(this) && episode(item)?.let { ep ->
+            val entry = libraryById[item.id]
+            val videos = meta?.videos.orEmpty()
+            // Worked out once per episode, watch history and episode list, not again on every focus move onto the card.
+            if (spoilEntry !== entry || spoilVideos !== videos || spoilVideo != ep.id) {
+                spoilEntry = entry; spoilVideos = videos; spoilVideo = ep.id
+                spoilHidden = stillSpoils(true, entry, videos, ep.id)
+            }
+            spoilHidden
+        } == true
+        heroAbout.text = if (hideStory) null else item.activity?.review?.let { letterboxdText.review(it, item.about, heroAbout, dp(HERO_W)) }
             ?: overview ?: (if (item.canSave && item.activity == null) Plots.best(item.id, item.about) else null) ?: item.about
+        if (hideStory) {
+            val width = minOf(heroAbout.maxWidth, dp(HERO_W))
+            heroAbout.background = hiddenStory?.takeIf { it.intrinsicWidth == width }
+                ?: HomeStyle.hiddenStory(heroAbout, width, GLASS_EDGE).also { hiddenStory = it }
+            heroAbout.contentDescription = getString(R.string.story_hidden)
+        }
         if (mode == Mode.BROWSE && !page.isBrowse) browseInfo.enter(if (page.polishedRail) HOME_ART_MS else FOCUS_MS) // ChadFlix: showHero fades home's
             .alpha(if (homeDimmed && (page.isBrowse || page.isGrid)) 0.3f else 1f).start()
     }
@@ -5066,6 +5091,7 @@ class MainActivity : Screen() {
             .putExtra("background", metas[item.id]?.background ?: item.art)
             .putExtra("logo", metas[item.id]?.logo ?: item.logo)
             .putExtra("still", videos.firstOrNull { it.id == videoId }?.thumbnail)
+            .putExtra("blurStill", stillSpoils(Settings.blurThumbnails(this), libraryById[item.id], videos, videoId))
             .putExtra("runtime", episode(item)?.runtime?.let(::runtime) ?: metas[item.id]?.runtime)
             .putExtra("episode", listOfNotNull(episode, episode(item)?.title?.takeIf { it.isNotBlank() }).joinToString(DOT).ifEmpty { null })
             .putExtra("label", listOfNotNull(item.name, episode).joinToString("  ·  "))

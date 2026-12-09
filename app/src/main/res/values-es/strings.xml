@@ -173,6 +173,7 @@
     <string name="season_specials">Especiales</string>
     <string name="season_number">Temporada %1$d</string>
     <string name="episode_number">Episodio %1$d</string>
+    <string name="story_hidden">Sinopsis oculta</string>
     <string name="action_mark_unwatched">Marcar como no visto</string>
     <string name="action_mark_previous_watched">Marcar episodios anteriores como vistos</string>
     <string name="mark_season_watched">Marcar %1$s como vista</string>
@@ -281,6 +282,13 @@
     <string name="max_size_hint">Para conexiones lentas: los archivos grandes tardan más en empezar.</string>
     <string name="in_cinemas">En cines</string>
     <string name="streaming_from">En streaming desde el %s</string>
+    <string name="streaming_today">En streaming desde hoy</string>
+    <string name="streaming_tomorrow">En streaming desde mañana</string>
+    <plurals name="streaming_in_days">
+        <item quantity="one">En streaming dentro de %1$d día</item>
+        <item quantity="many">En streaming dentro de %1$d días</item>
+        <item quantity="other">En streaming dentro de %1$d días</item>
+    </plurals>
     <string name="release_type">Tipo de versión</string>
     <string name="release_type_hint">Qué tipo de archivo se prueba primero en este perfil. REMUX es el Blu-ray completo.</string>
     <string name="no_preference">Sin preferencia</string>
@@ -366,7 +374,7 @@
     <string name="hide_watched">Ocultar películas vistas</string>
     <string name="hide_watched_hint">Deja fuera de Inicio, Descubrir y el catálogo de Buscar las películas que has terminado. Vista significa terminada en ChadFlix o registrada en tu diario de Letterboxd. Tus listas, los resultados de búsqueda y Letterboxd las siguen mostrando, marcadas como Visto.</string>
     <string name="blur_thumbnails">Difuminar miniaturas de episodios</string>
-    <string name="blur_thumbnails_hint">Difumina las imágenes de episodios no vistos en las guías para evitar spoilers.</string>
+    <string name="blur_thumbnails_hint">Difumina las imágenes y oculta las sinopsis de los episodios que no has empezado, para evitar spoilers.</string>
     <string name="ratings_source">Valoraciones</string>
     <string name="ratings_source_hint">Elige las valoraciones de las páginas de títulos y el inicio. Letterboxd es solo para películas y necesita una clave de MDBList. Las series siempre usan IMDb.</string>
     <string name="ratings_both">Ambas</string>

@@ -197,6 +197,7 @@
     <string name="season_specials">حلقات خاصة</string>
     <string name="season_number">الموسم %1$d</string>
     <string name="episode_number">الحلقة %1$d</string>
+    <string name="story_hidden">القصة مخفية</string>
     <string name="action_mark_unwatched">وضع علامة لم تتم المشاهدة</string>
     <string name="action_mark_previous_watched">وضع علامة تمت المشاهدة على الحلقات السابقة</string>
     <string name="mark_season_watched">وضع علامة تمت المشاهدة على %1$s</string>
@@ -305,6 +306,16 @@
     <string name="max_size_hint">للاتصالات البطيئة، تستغرق الملفات الكبيرة وقتًا أطول لبدء التشغيل.</string>
     <string name="in_cinemas">في دور السينما</string>
     <string name="streaming_from">للبث من %s</string>
+    <string name="streaming_today">للبث من اليوم</string>
+    <string name="streaming_tomorrow">للبث من الغد</string>
+    <plurals name="streaming_in_days">
+        <item quantity="zero">للبث من اليوم</item>
+        <item quantity="one">للبث بعد يوم واحد</item>
+        <item quantity="two">للبث بعد يومين</item>
+        <item quantity="few">للبث بعد %1$d أيام</item>
+        <item quantity="many">للبث بعد %1$d يومًا</item>
+        <item quantity="other">للبث بعد %1$d يوم</item>
+    </plurals>
     <string name="release_type">نوع الإصدار</string>
     <string name="release_type_hint">نوع الملف الذي تُجرّب مصادره أولًا لهذا الملف الشخصي. يحتفظ REMUX بجودة Blu-ray الكاملة.</string>
     <string name="no_preference">بلا تفضيل</string>
@@ -390,7 +401,7 @@
     <string name="hide_watched">إخفاء الأفلام التي شاهدتها</string>
     <string name="hide_watched_hint">يستبعد الأفلام التي أنهيتها من الرئيسية واكتشف وكتالوج البحث. تمت المشاهدة تعني أنك أنهيته في ChadFlix أو سجّلته في يومياتك على Letterboxd. قوائمك ونتائج البحث وLetterboxd تظل تعرضها، مع علامة تمت المشاهدة.</string>
     <string name="blur_thumbnails">تمويه صور الحلقات</string>
-    <string name="blur_thumbnails_hint">أخفِ تفاصيل صور الحلقات التي لم تشاهدها لتجنّب كشف أحداثها.</string>
+    <string name="blur_thumbnails_hint">موّه صور الحلقات التي لم تبدأها وأخفِ قصصها لتجنّب كشف أحداثها.</string>
     <string name="ratings_source">التقييمات</string>
     <string name="ratings_source_hint">اختر التقييمات التي تظهر في صفحات العناوين وفي الرئيسية. يتوفّر Letterboxd للأفلام فقط ويتطلّب مفتاح MDBList. تستخدم المسلسلات IMDb دائمًا.</string>
     <string name="ratings_both">كلاهما</string>

@@ -17,9 +17,9 @@ object CinemaOnly {
     // ---------- The tunables, all here ----------
     /** A theatrical date (TMDB types 1–3) this many days back, or later, puts a film in cinemas. */
     internal const val THEATRICAL_DAYS = 150L
-    /** A digital, physical or TV date (types 4–6) up to this many days ahead (UTC) already counts as out. */
-    internal const val HOME_SLACK_DAYS = 1L
-    /** A hidden film, or one not known yet, is checked again after this long, and on the day before TMDB's digital date. */
+    /** How far the countdown on a film's date line goes ("Streaming in 14 Days"); past it, the line gives the date. */
+    internal const val COUNTDOWN_DAYS = 14L
+    /** A hidden film, or one not known yet, is checked again after this long, and at the TV's midnight starting TMDB's digital date. */
     internal const val RECHECK_MS = 4 * 3600_000L
     /** A film just hidden by a first empty answer is asked again this soon, so one wrong answer hides it for about an hour. */
     internal const val SECOND_ASK_MS = 3600_000L
@@ -35,8 +35,12 @@ object CinemaOnly {
     internal const val OPEN = "open" // shown, and checked again later
     internal const val DAY_MS = 24 * 3600_000L
 
-    /** One film's verdict: [state], TMDB's first digital date still to come (UTC epoch day), when it was checked. */
-    internal class Check(val state: String, val digitalDay: Long?, val at: Long, val tmdb: Int = 0, val year: Int = 0)
+    /**
+     * One film's verdict: [state], TMDB's first digital date still to come (UTC epoch day), when it was checked, and the day
+     * it's in theaters from ([opensOn]; null: none listed).
+     */
+    internal class Check(val state: String, val digitalDay: Long?, val at: Long, val tmdb: Int = 0, val year: Int = 0,
+                         val opens: Long? = null)
 
     private val checks = ConcurrentHashMap<String, Check>()
     private val byTmdb = ConcurrentHashMap<Int, String>()
@@ -87,7 +91,10 @@ object CinemaOnly {
             dirty = false
             kept.keys().forEach { id ->
                 val c = kept.optJSONObject(id) ?: return@forEach
-                val check = Check(c.optString("s"), c.optLong("d").takeIf { it > 0 }, c.optLong("at"), c.optInt("t"), c.optInt("y"))
+                // A hidden verdict kept without its opening day (an earlier build's) is checked again at once.
+                val at = if (c.optString("s") == HIDDEN && !c.has("o")) minOf(c.optLong("at"), now - RECHECK_MS) else c.optLong("at")
+                val check = Check(c.optString("s"), c.optLong("d").takeIf { it > 0 }, at, c.optInt("t"), c.optInt("y"),
+                    c.optLong("o").takeIf { it > 0 })
                 if (now - check.at > 365 * DAY_MS) return@forEach
                 checks[id] = check
                 if (check.tmdb > 0 && id.startsWith("tt")) byTmdb[check.tmdb] = id
@@ -100,10 +107,10 @@ object CinemaOnly {
     fun hidesTmdb(id: Int) = byTmdb[id]?.let(::hides) == true
 
     /**
-     * Marks [card] "In Cinemas" when its film [hides] (the poster cards where a hidden film still shows: typed Search,
-     * Letterboxd, lists), with the widened card's "Streaming From 12 Jan", else "Watched" when it's [Watched] ([markOf]);
-     * else clears it. The one place a card is marked ([MediaCardView.markCinema] draws it), and again by [remark] once a
-     * verdict changes. [id] an IMDb id, or "tmdb:<id>".
+     * Marks [card] "In Cinemas" when its film [hides] and is in theaters by now ([saysInTheaters]; the poster cards where a
+     * hidden film still shows: typed Search, Letterboxd, lists), with the widened card's "Streaming in 5 Days", else
+     * "Watched" when it's [Watched] ([markOf]); else clears it. The one place a card is marked
+     * ([MediaCardView.markCinema] draws it), and again by [remark] once a verdict changes. [id] an IMDb id, or "tmdb:<id>".
      */
     internal fun mark(card: MediaCardView, type: String, id: String, fade: Boolean = false) {
         if (type == "series") { // a finished show says "Watched" where its tick was, in colour
@@ -117,14 +124,16 @@ object CinemaOnly {
         (card.context as? Screen)?.cinemaCards = true
         val tmdb = id.removePrefix("tmdb:").takeIf { it != id }?.toIntOrNull() // Search's catalogue and filmographies
         val imdb = if (tmdb == null) id else byTmdb[tmdb]
-        val check = imdb?.let { checks[it] }?.takeIf { hidden(it, System.currentTimeMillis()) }
+        val check = imdb?.let { checks[it] }?.takeIf { saysInTheaters(it, System.currentTimeMillis(), today()) }
         // A film being watched again ([Library.rewatching]) shows as any started film: [Watched.has] leaves it out.
         val seen = card.finishedHere || imdb?.let(Watched::has) == true || (tmdb != null && Watched.hasTmdb(tmdb))
         val word = markOf(check != null, seen)
-        // Nothing new: the date is formatted only when the verdict's day changed.
-        if (word == card.markWord && check?.digitalDay == card.cinemaDay) return
+        // Nothing new: the line is formatted only when the verdict's day, or today's countdown, changed.
+        val digital = check?.digitalDay
+        val day = if (digital == null) NO_DAY else streamingKey(digital, today())
+        if (word == card.markWord && day == card.cinemaDay) return
         card.markWord = word
-        card.cinemaDay = check?.digitalDay
+        card.cinemaDay = day
         card.markCinema(word?.let { card.context.getString(it) }, check?.let { streaming(card.context, it) }, fade)
     }
 
@@ -137,16 +146,48 @@ object CinemaOnly {
         else if (root is android.view.ViewGroup) for (i in 0 until root.childCount) remark(root.getChildAt(i), focused)
     }
 
-    /** The title page's words for a hidden film: "In Cinemas", or "In Cinemas · Streaming From 12 Jan" when TMDB has a date. */
+    /** The title page's words for a hidden film in theaters: "In Theaters", or "In Theaters · Streaming in 5 Days" with a date. */
     fun line(context: Context, id: String): String? {
-        val check = checks[id]?.takeIf { hidden(it, System.currentTimeMillis()) } ?: return null
+        val check = checks[id]?.takeIf { saysInTheaters(it, System.currentTimeMillis(), today()) } ?: return null
         val cinemas = context.getString(R.string.in_cinemas)
         return streaming(context, check)?.let { cinemas + Screen.DOT + it } ?: cinemas
     }
 
-    /** "Streaming From 12 Jan", when TMDB has a digital date. */
+    /**
+     * When TMDB has a digital date: "Streaming Tomorrow", "Streaming in 5 Days" up to [COUNTDOWN_DAYS] away (the TV's own
+     * calendar days, [countdownDays]), else "Streaming 12 Jan". "Streaming Today" only for a date just gone, until the
+     * recheck at its midnight ([nextIn]) shows the film.
+     */
     private fun streaming(context: Context, check: Check): String? {
         val day = check.digitalDay ?: return null
+        return when (val left = countdownDays(day, today())) {
+            null -> date(context, day)
+            0L -> context.getString(R.string.streaming_today)
+            1L -> context.getString(R.string.streaming_tomorrow)
+            else -> left.toInt().let { context.resources.getQuantityString(R.plurals.streaming_in_days, it, it) }
+        }
+    }
+
+    /** A card's date line key ([MediaCardView.cinemaDay]) when it has no date. */
+    internal const val NO_DAY = Long.MIN_VALUE
+
+    @Volatile private var day = 0L
+    @Volatile private var dayFrom = 0L
+    @Volatile private var dayTo = 0L
+
+    /** The TV's calendar day ([localEpochDay]), worked out again only past its midnight: [mark] runs on every card bind. */
+    private fun today(now: Long = System.currentTimeMillis()): Long {
+        if (now < dayFrom || now >= dayTo) {
+            val d = localEpochDay(now)
+            day = d // first: a reader between these writes then gets the new day, never yesterday's
+            dayFrom = localMidnight(d)
+            dayTo = localMidnight(d + 1)
+        }
+        return day
+    }
+
+    /** "Streaming 12 Jan": the date, as the TV's language writes a day and month. */
+    private fun date(context: Context, day: Long): String {
         val locale = java.util.Locale.getDefault()
         val utc = java.util.TimeZone.getTimeZone("UTC")
         val date = java.util.Date(day * DAY_MS)
@@ -205,16 +246,35 @@ object CinemaOnly {
             pending.toList().also { pending.clear() }
         }
         // Hidden films first, so one that can be streamed now is back before anything else is asked; the rest when due.
+        val waitingIds = waiting.mapTo(HashSet()) { it.first }
+        val dueIds = askDue { it in waitingIds }
+        waiting.forEach { (id, year) -> if (id !in dueIds) queue(id, year) }
+    }
+
+    /**
+     * The hidden films whose check is due, asked now; the others' timers set, but never later than one already set
+     * ([rearms]). [queued]: already queued by the caller. Also as a screen comes back ([recheck]): a just-hidden film keeps
+     * its one-hour second ask ([recheckIn]), a timer that fell behind in sleep is pulled forward, and an ordinary Back
+     * press makes no timer.
+     */
+    private fun askDue(queued: (String) -> Boolean = { false }): Set<String> {
         val now = System.currentTimeMillis()
-        val due = mutableListOf<Pair<String, Int>>()
+        val due = HashSet<String>()
         checks.forEach { (id, c) ->
             if (c.state != HIDDEN) return@forEach
-            if (due(c, now)) due += id to c.year else later(id, c.year, c.at + nextIn(c, c.at) - now)
+            if (!due(c, now)) return@forEach later(id, c.year, c.at + nextIn(c, c.at) - now, sooner = true)
+            due += id
+            if (queued(id) || asked.add(id)) queue(id, c.year)
         }
-        val waitingIds = waiting.mapTo(HashSet()) { it.first }
-        val dueIds = due.mapTo(HashSet()) { it.first }
-        due.forEach { (id, year) -> if (id in waitingIds || asked.add(id)) queue(id, year) }
-        waiting.forEach { (id, year) -> if (id !in dueIds) queue(id, year) }
+        return due
+    }
+
+    /**
+     * A screen back on (resumed, or the TV woken): hidden films due by now are asked at once. A timer counts only the time
+     * the TV is awake, so one slept across a film's streaming date would still say "In Theaters" until its timer caught up.
+     */
+    fun recheck() {
+        if (sources != null) askDue()
     }
 
     /**
@@ -244,8 +304,9 @@ object CinemaOnly {
 
     private fun queue(id: String, year: Int) = onWorker { try { check(id, year) } finally { asked.remove(id) } }
 
-    /** [id]'s next check, after [delayMs]: a timer that replaces any earlier one, so each film has one. */
-    private fun later(id: String, year: Int, delayMs: Long) {
+    /** [id]'s next check, after [delayMs]: a timer that replaces any earlier one, so each film has one; with [sooner], only one that fires later. */
+    private fun later(id: String, year: Int, delayMs: Long, sooner: Boolean = false) {
+        if (sooner && !rearms(timers[id]?.takeIf { !it.isDone }?.getDelay(TimeUnit.MILLISECONDS), delayMs)) return
         timers.put(id, worker.schedule({ if (asked.add(id)) queue(id, year) }, delayMs, TimeUnit.MILLISECONDS))?.cancel(false)
     }
 
@@ -266,12 +327,12 @@ object CinemaOnly {
         val tmdbId = asked.removePrefix("tmdb:").takeIf { it != asked }
         var imdb = if (tmdbId == null) asked else null
         val answer = Tmdb.releaseDates(tmdbId ?: asked)
-        val (state, digital) = judge(year, thisYear(), answer, now / DAY_MS) {
+        val (state, digital) = judge(year, thisYear(), answer, localEpochDay(now)) {
             imdb = imdb ?: Tmdb.movieImdb(tmdbId!!.toInt())
             imdb?.let { countStreams(it) }
         } ?: return
         val key = imdb ?: asked
-        val check = Check(state, digital, now, answer?.optInt("id") ?: 0, year)
+        val check = Check(state, digital, now, answer?.optInt("id") ?: 0, year, opensOn(answer, Tmdb.region))
         synchronized(this) {
             if (profile != mine) return // the profile changed while this was asked
             val was = checks[key]
@@ -279,7 +340,7 @@ object CinemaOnly {
             checks[key] = check
             // A card's mark follows: it comes, goes, or its date moves.
             val before = was != null && hidden(was, now)
-            if (before != (state == HIDDEN) || (before && was?.digitalDay != digital)) changed()
+            if (before != (state == HIDDEN) || (before && (was?.digitalDay != digital || was?.opens != check.opens))) changed()
             if (key != asked) checks.remove(asked)
             if (check.tmdb > 0 && key.startsWith("tt")) byTmdb[check.tmdb] = key
             dirty = true
@@ -301,7 +362,7 @@ object CinemaOnly {
         val all = JSONObject()
         checks.forEach { (id, c) ->
             all.put(id, JSONObject().put("s", c.state).put("at", c.at).put("y", c.year).putOpt("d", c.digitalDay)
-                .apply { if (c.tmdb > 0) put("t", c.tmdb) })
+                .put("o", c.opens ?: 0L).apply { if (c.tmdb > 0) put("t", c.tmdb) })
         }
         if (profile == profileId) Http.keep(file(profileId), null, all.toString())
     }
@@ -317,6 +378,49 @@ internal fun fresh(check: CinemaOnly.Check, now: Long) = check.at <= now && now 
 
 /** Whether a verdict hides its film at [now]: hidden, and [fresh]. */
 internal fun hidden(check: CinemaOnly.Check, now: Long) = check.state == CinemaOnly.HIDDEN && fresh(check, now)
+
+/**
+ * Whether a film says "In Theaters" at [now]: [hidden], and its opening day has come ([today], the TV's calendar day). One
+ * still to open stays out of the rows without the words.
+ */
+internal fun saysInTheaters(check: CinemaOnly.Check, now: Long, today: Long) =
+    hidden(check, now) && check.opens.let { it != null && it <= today }
+
+/**
+ * The first day TMDB's `release_dates` [answer] has the film in theaters (types 2 and 3; a premiere, type 1, isn't): in
+ * [region], else anywhere. null: none listed.
+ */
+internal fun opensOn(answer: JSONObject?, region: String): Long? {
+    val days = answer?.optJSONArray("results").objects().flatMap { country ->
+        country.optJSONArray("release_dates").objects().filter { it.optInt("type") in 2..3 }
+            .mapNotNull { r -> epochDay(r.optString("release_date"))?.let { country.optString("iso_3166_1") to it } }
+    }
+    return days.filter { it.first == region }.ifEmpty { days }.minOfOrNull { it.second }
+}
+
+/** Calendar days from [today] to [digitalDay] (both days since 1970, today the TV's own); null past [CinemaOnly.COUNTDOWN_DAYS]. */
+internal fun countdownDays(digitalDay: Long, today: Long): Long? =
+    maxOf(digitalDay - today, 0L).let { if (it <= CinemaOnly.COUNTDOWN_DAYS) it else null } // boxes 0..14 only: cached
+
+/**
+ * What a card compares to know its date line's words changed: the countdown's days left (negative), else the date itself.
+ * A plain number: a card bound again with the same words allocates nothing.
+ */
+internal fun streamingKey(digitalDay: Long, today: Long): Long =
+    maxOf(digitalDay - today, 0L).let { if (it <= CinemaOnly.COUNTDOWN_DAYS) -1 - it else digitalDay }
+
+/**
+ * The first moment of the TV's calendar [day] (days since 1970) in its time zone: midnight under the clock's offset before
+ * or after a change near it, whichever is the earlier moment already on that day. Where clocks skip midnight (Chile, Cuba,
+ * Lebanon) the day starts at the change, 01:00; where they go back at midnight, at the second midnight.
+ */
+internal fun localMidnight(day: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): Long {
+    val utc = day * CinemaOnly.DAY_MS
+    val before = utc - zone.getOffset(utc - CinemaOnly.DAY_MS / 2)
+    val after = utc - zone.getOffset(utc + CinemaOnly.DAY_MS / 2)
+    val first = minOf(before, after)
+    return if ((first + zone.getOffset(first)).floorDiv(CinemaOnly.DAY_MS) >= day) first else maxOf(before, after)
+}
 
 /** An add-on served from this TV (a local server), which the checks don't ask. */
 internal fun onThisDevice(url: String) =
@@ -340,8 +444,8 @@ internal fun streamCount(answers: List<() -> Int>): Int? {
 internal enum class Release { CINEMAS, OUT, OTHER }
 
 /**
- * TMDB's `release_dates` [answer] on [today] (UTC epoch day): [Release.OUT] when a digital, physical or TV date (types 4–6) in
- * any country is on or before tomorrow; else [Release.CINEMAS] when a theatrical date (types 1–3) falls in the last
+ * TMDB's `release_dates` [answer] on [today] (the TV's calendar day): [Release.OUT] when a digital, physical or TV date (types
+ * 4–6) in any country is today or before; else [Release.CINEMAS] when a theatrical date (types 1–3) falls in the last
  * [CinemaOnly.THEATRICAL_DAYS] or later; else [Release.OTHER]. With the first digital date still to come. null: no data.
  */
 internal fun release(answer: JSONObject?, today: Long): Pair<Release, Long?>? {
@@ -354,9 +458,9 @@ internal fun release(answer: JSONObject?, today: Long): Pair<Release, Long?>? {
         }
     }
     if (theatrical.isEmpty() && home.isEmpty()) return null
-    val next = home.filter { it > today + CinemaOnly.HOME_SLACK_DAYS }.minOrNull()
+    val next = home.filter { it > today }.minOrNull()
     return when {
-        home.any { it <= today + CinemaOnly.HOME_SLACK_DAYS } -> Release.OUT
+        home.any { it <= today } -> Release.OUT
         theatrical.any { it >= today - CinemaOnly.THEATRICAL_DAYS } -> Release.CINEMAS
         else -> Release.OTHER
     } to next
@@ -381,18 +485,25 @@ internal fun judge(year: Int?, thisYear: Int, answer: JSONObject?, today: Long, 
 }
 
 /**
- * How long after [now] a verdict is checked again: every few hours, and never later than the day before TMDB's digital
- * date, when TMDB's rule turns the film out.
+ * How long after [now] a verdict is checked again: every few hours, and never later than the TV's midnight starting TMDB's
+ * digital date, when TMDB's rule turns the film out.
  */
 internal fun nextIn(check: CinemaOnly.Check, now: Long): Long {
-    val flip = check.digitalDay?.let { (it - CinemaOnly.HOME_SLACK_DAYS) * CinemaOnly.DAY_MS } ?: Long.MAX_VALUE
-    return minOf(CinemaOnly.RECHECK_MS, flip - now)
+    val flip = check.digitalDay?.let(::localMidnight) ?: Long.MAX_VALUE
+    return minOf(CinemaOnly.RECHECK_MS, flip - now).coerceAtLeast(60_000L) // never at once again: a minute at least
 }
 
 /** The timer after a check that replaced [was]: [nextIn], but within [CinemaOnly.SECOND_ASK_MS] when it just hid the film. */
 internal fun recheckIn(was: CinemaOnly.Check?, check: CinemaOnly.Check, now: Long) =
     if (check.state == CinemaOnly.HIDDEN && was?.state != CinemaOnly.HIDDEN) minOf(CinemaOnly.SECOND_ASK_MS, nextIn(check, now))
     else nextIn(check, now)
+
+/**
+ * Whether a re-arm ([CinemaOnly.recheck], a screen coming back) sets a new timer [delayMs] away, given what the film's timer
+ * has [left] (null: none, or it has fired): only when it would fire sooner. A just-hidden film's one-hour ask stays; a timer
+ * behind the clock after a sleep (it counts awake time only) is pulled forward to the streaming date's midnight.
+ */
+internal fun rearms(left: Long?, delayMs: Long) = left == null || delayMs < left
 
 /** Whether a verdict is checked again at [now]; one dated after [now] (the clock was ahead) is. */
 internal fun due(check: CinemaOnly.Check, now: Long) =

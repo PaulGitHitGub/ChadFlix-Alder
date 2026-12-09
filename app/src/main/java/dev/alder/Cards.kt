@@ -282,7 +282,7 @@ internal class MediaCardView(
     /** ChadFlix: the film [CinemaOnly.mark] looks up for this card, so it can mark it again ([CinemaOnly.remark]). */
     var cinemaFilm: String? = null
     private var cinemaLabel: String? = null // "In Cinemas" while marked ([markCinema])
-    private var cinemaDate: String? = null // "Streaming From 12 Jan", on the widened card
+    private var cinemaDate: String? = null // "Streaming in 5 Days" or "Streaming 12 Jan", on the widened card
     // Over the picture (and the logo), under the corner, the title, pills and ring: CARD_DIM at rest, GRID_DIM focused.
     private val veilMade: Lazy<View> = lazy {
         object : View(screen) { override fun hasOverlappingRendering() = false }.apply { setBackgroundColor(Color.BLACK) }
@@ -290,9 +290,9 @@ internal class MediaCardView(
     }
     private val veil by veilMade
     private val veilAlpha get() = (if (isFocused) Screen.GRID_DIM else Screen.CARD_DIM) * previewArtAlpha
-    /** What [CinemaOnly.mark] last put on this card ([markOf]), and the day it formatted the date for: an unchanged verdict formats nothing. */
+    /** What [CinemaOnly.mark] last put on this card ([markOf]), and the countdown day or date it formatted the line for ([streamingKey]): nothing changed formats nothing. */
     var markWord: Int? = null
-    var cinemaDay: Long? = null
+    var cinemaDay = CinemaOnly.NO_DAY
     private var dimmed = false // black and white under the veil (a film); a finished show's word is [plain]
     /**
      * Finished as this card knows it: where the tick stood (a grid card, or one whose watch state is bound, [updateWatchState]),
@@ -331,15 +331,31 @@ internal class MediaCardView(
         }
     }
 
-    // The label in a corner's first line, on two lines when one is too short (never cut); its date in the second line, as
-    // wide as the corner. Without a label, the time's own single lines again.
+    // The label in a corner's first line, on two lines when one is too short (never cut). With its date under it: one block
+    // as wide as the longer line (at most the corner's old line), the lines centred on each other, pinned at the corner,
+    // and the shade as wide as the block and 56 dp. Measured only here, when the words change ([markCinema]). Without a
+    // label, the time's own single lines and shade again.
     private fun cinemaLines(corner: LinearLayout, label: String?, date: String?) {
-        screen.cornerWords(corner.getChildAt(0) as TextView, label ?: leftLabel.takeIf { corner === leftView }, wrap = label != null)
-        (corner.getChildAt(1) as? TextView)?.let { second ->
-            second.text = date
-            if (label != null) second.visibility = View.VISIBLE
-            second.layoutParams = second.layoutParams.apply { width = (if (label != null) heightPx else widthPx) - screen.dp(16) }
+        val first = corner.getChildAt(0) as TextView
+        val second = corner.getChildAt(1) as? TextView
+        if (second != null) {
+            val block = if (label != null && date != null) minOf(heightPx - screen.dp(16),
+                kotlin.math.ceil(maxOf(first.paint.measureText(label), second.paint.measureText(date))).toInt()) else -1
+            val across = if (block > 0) Gravity.CENTER_HORIZONTAL else Gravity.RIGHT
+            first.gravity = across or Gravity.CENTER_VERTICAL
+            second.gravity = across or Gravity.CENTER_VERTICAL
+            first.layoutParams.width = if (block > 0) block else widthPx - screen.dp(16)
+            second.layoutParams = second.layoutParams.apply { width = if (block > 0) block else (if (label != null) heightPx else widthPx) - screen.dp(16) }
+            val radius = if (block > 0) block + screen.dp(56) else heightPx
+            if (corner.layoutParams.width != radius) {
+                corner.layoutParams = corner.layoutParams.apply { width = radius }
+                (corner.background as ShapeDrawable).paint.shader = cornerShade(radius, corner.layoutParams.height)
+                corner.invalidate()
+            }
         }
+        screen.cornerWords(first, label ?: leftLabel.takeIf { corner === leftView }, wrap = label != null)
+        second?.text = date
+        if (label != null) second?.visibility = View.VISIBLE
     }
 
     var factsClock: ((Long) -> Long)? = null
@@ -416,6 +432,12 @@ internal class MediaCardView(
             maxLines = if (wide) 1 else 2
             ellipsize = TextUtils.TruncateAt.END
             if (live) gravity = Gravity.CENTER
+            if (!wide) {
+                hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE // words only, never "Sever-ance"
+                namePx = textSize
+                // Grids and other cards settle once at their width; a widening home card was fitted for where it ends ([widen]).
+                addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> if (!resizing) fitName(v.width - v.paddingLeft - v.paddingRight) }
+            }
         }.also {
             face.addView(it, LayoutParams(
                 if (live) -2 else -1,
@@ -428,6 +450,37 @@ internal class MediaCardView(
         }
     }
     private val nameView by nameMade
+
+    private var namePx = 0f // the name's own size, before any shrink ([fitName])
+    private var widestPx = -1f // its widest word at [namePx]; -1 until measured
+    private var fittedLine = -1
+
+    private fun sizeName(sp: Float) {
+        nameView.textSize = sp
+        if (nameView.textSize != namePx) { namePx = nameView.textSize; widestPx = -1f }
+        fittedLine = -1 // a shrunk name is its own size again: fitted anew
+    }
+
+    /**
+     * ChadFlix: the name breaks between words only. Its widest word is measured once per size; a width it fits does
+     * nothing more. At Large text a word wider than the line ("Processing" on a poster) shrinks the name a little (to
+     * 0.8) so it stays whole, as the title page's cast names do; only a word still too wide ends in "…" on its own line.
+     */
+    private fun fitName(line: Int) {
+        if (wide || line <= 0 || line == fittedLine) return
+        fittedLine = line
+        val v = nameView
+        if (widestPx < 0f) {
+            if (v.textSize != namePx) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, namePx)
+            widestPx = titleName.split(' ').maxOf { v.paint.measureText(it) }
+        }
+        val size = if (widestPx <= line || !screen.largeText) namePx else maxOf(namePx * 0.8f, namePx * line / widestPx * 0.98f)
+        if (v.textSize != size) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+        val fit = if (widestPx * size / namePx <= line) titleName else titleName.split(' ').joinToString(" ") {
+            if (v.paint.measureText(it) <= line) it else TextUtils.ellipsize(it, v.paint, line.toFloat(), TextUtils.TruncateAt.END)
+        }
+        if (!TextUtils.equals(fit, v.text)) v.text = fit
+    }
 
     private var shownUrl: String? = null
     private var wanted = false
@@ -571,11 +624,15 @@ internal class MediaCardView(
         cinemaLabel?.let {
             // "In Cinemas" alone, or crossfading to its two-line corner with the date as the card widens.
             val dated = cinemaDate != null && timeStackMade.isInitialized()
-            leftView.alpha = (if (dated) 1f - fraction else 1f) * previewArtAlpha
-            leftView.visibility = if (dated && fraction >= 1f) View.INVISIBLE else View.VISIBLE
+            // One after the other, never both: the block's label is centred over its date, not where the poster's sits, so
+            // the poster's fades out over the first half of the widen and the block fades in over the second.
+            val out = if (dated) (1f - 2f * fraction).coerceAtLeast(0f) else 1f
+            leftView.alpha = out * previewArtAlpha
+            leftView.visibility = if (out > 0f) View.VISIBLE else View.INVISIBLE
             if (dated) {
-                timeStack.alpha = fraction * previewArtAlpha
-                timeStack.visibility = if (fraction > 0f) View.VISIBLE else View.INVISIBLE
+                val into = (2f * fraction - 1f).coerceAtLeast(0f)
+                timeStack.alpha = into * previewArtAlpha
+                timeStack.visibility = if (into > 0f) View.VISIBLE else View.INVISIBLE
             } else if (timeStackMade.isInitialized()) timeStack.visibility = View.INVISIBLE
             if (wideMade.isInitialized()) wideTime.visibility = View.INVISIBLE
             return
@@ -637,15 +694,17 @@ internal class MediaCardView(
 
     /** A title with no backdrop yet stays a poster until one comes ([refresh]). */
     private fun widen(animate: Boolean = true) {
-        if (expanded || nameMade.isInitialized()) nameView.textSize = if (expanded) 19f else Screen.SMALL
+        if (expanded || nameMade.isInitialized()) sizeName(if (expanded) 19f else Screen.SMALL)
+        val to = if (expanded) wideW else widthPx
         // ChadFlix: on the widened card the name stops short of the rating badge in the corner, or of the time left.
         if (nameMade.isInitialized()) (nameView.layoutParams as? MarginLayoutParams)?.let { lp ->
             val end = screen.dp(if (!expanded) insetDp else if (leftLabel != null) 150 else 96)
             if (lp.rightMargin != end) { lp.rightMargin = end; nameView.layoutParams = lp }
+            // Fitted once for the width it ends at, so nothing is measured or set while the card widens.
+            fitName(to - paddingLeft - paddingRight - lp.leftMargin - lp.rightMargin - nameView.paddingLeft - nameView.paddingRight)
         }
         placeTime()
         val lp = layoutParams ?: return
-        val to = if (expanded) wideW else widthPx
         widthAnim?.cancel()
         if (!animate || lp.width == to || (continueRow && !animationsOn())) {
             if (continueRow || cinemaLabel != null) setTimeFraction(if (expanded) 1f else 0f)
