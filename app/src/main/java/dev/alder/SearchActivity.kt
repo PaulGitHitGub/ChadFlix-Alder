@@ -120,9 +120,8 @@ class SearchActivity : ExploreScreen() {
     // (from the add-ons answered so far), then the two swap in one frame ([SwapHold], as Home's pages): no loading ring
     // or empty tiles between. Never later than ANSWER_WAIT after the first add-on that finds titles; later add-ons then
     // only add titles at the rows' ends ([render]), so nothing on screen moves, except a late Movies row, which goes in
-    // on top (owner 2026-12-08). The hold lasts as long as the rows wait for posters (POSTER_WAIT), so slow posters keep
-    // the old results up rather than a loading ring; ready results still swap in at once (lead 2026-12-08).
-    private val resultsHold by lazy { SwapHold(resultsScroll, results, ::resultsReady, ::resultsSwapped, POSTER_WAIT) }
+    // on top (owner 2026-12-08).
+    private val resultsHold by lazy { SwapHold(resultsScroll, results, ::resultsReady, ::resultsSwapped) }
     private var heldCards: List<MediaCardView> = emptyList()
     private var searchSettled = false // every add-on has answered (or the wait ran out): the set is complete
     private var typedAt = 0L // the last key typed, for the swap's log
@@ -443,19 +442,37 @@ class SearchActivity : ExploreScreen() {
         }
         val bar = headerBar as FrameLayout
         bar.addView(topPill, 0, FrameLayout.LayoutParams(-1, -1))
-        // ChadFlix (owner): Movies, Shows and the rest never move. When Keyboard | Voice doesn't fit between the avatar and the
-        // magnifier's end (Large text, "Listening…"), Keyboard is its magnifier alone (TalkBack still says its name); sides
-        // and words keep their size. Decided from the words' widths, so it changes only when they or the room do.
-        val keyWords = keyboardButton.getChildAt(1) as TextView
+        // ChadFlix (owner): Movies, Shows and the rest never move, and the capsule never runs onto them. When Keyboard | Voice
+        // doesn't fit between the avatar and the magnifier's end (Large text, "Listening…"), Keyboard is its magnifier alone
+        // (TalkBack still says its name); then, still short of room (many pages' names), Voice is its microphone alone too (red
+        // while listening); then, as a last resort, the two icons' sides narrow (to 2 dp) so they fit. Sides and words keep
+        // their size while they fit. Decided from the words' widths, so it changes only when they or the room do.
+        val items = listOfNotNull(keyboardButton, voice as? LinearLayout)
         val fit = {
             val room = nav.left + tabSlot.right - (avatar.parent as View).right - dp(8) - capsule.paddingLeft - capsule.paddingRight
+            val icon = dp(13 + 8) // an icon and its gap to the words
             var whole = 0f
-            for (item in listOfNotNull(keyboardButton, voice as? LinearLayout))
-                (item.getChildAt(1) as TextView).let { whole += dp(2 * ACTION_PAD + 13 + 8) + it.paint.measureText(it.text, 0, it.text.length) }
-            val shown = if (whole <= room) View.VISIBLE else View.GONE
-            if (keyWords.visibility != shown) keyWords.visibility = shown
+            var voiceWhole = 0f
+            for (item in items) (item.getChildAt(1) as TextView).let {
+                val w = dp(2 * ACTION_PAD) + icon + it.paint.measureText(it.text, 0, it.text.length)
+                whole += w
+                if (item !== keyboardButton) voiceWhole = w
+            }
+            val icons = items.size * (dp(2 * ACTION_PAD) + dp(13)) // each item its icon alone
+            val keyOnly = icons - (if (voiceWhole > 0f) dp(2 * ACTION_PAD) + dp(13) else 0) + voiceWhole
+            val keyWordsShown = whole <= room
+            val voiceWordsShown = keyWordsShown || keyOnly <= room
+            val pad = if (voiceWordsShown || icons <= room) dp(ACTION_PAD)
+                else ((room - items.size * dp(13)) / (2 * items.size)).coerceIn(dp(2), dp(ACTION_PAD))
+            for (item in items) {
+                val words = item.getChildAt(1) as TextView
+                val shown = if (if (item === keyboardButton) keyWordsShown else voiceWordsShown) View.VISIBLE else View.GONE
+                if (words.visibility != shown) words.visibility = shown
+                if (item.paddingLeft != pad) item.setPadding(pad, 0, pad, 0)
+            }
         }
-        // Never over the avatar, even with Keyboard as its magnifier (many pages' names): then it covers the magnifier's room.
+        // Never over the avatar: with the names already against it (no room even for two icons at 2 dp sides) the capsule
+        // stops 8 dp after the avatar, and only then can its right end reach the first name.
         val place = {
             if (capsule.width > 0) fit()
             capsule.x = maxOf(nav.left + tabSlot.right - capsule.width, (avatar.parent as View).right + dp(8)).toFloat()
