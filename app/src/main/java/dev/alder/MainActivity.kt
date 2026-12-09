@@ -708,7 +708,7 @@ class MainActivity : Screen() {
         val showRowRating: Boolean = true,
         val letterboxdPoster: Stremboxd.Poster? = null,
         val activity: Stremboxd.Activity? = null,
-        val rowGenre: String? = null,
+        val rowGenres: Set<String> = emptySet(),
     ) {
         var nextCode: String? = null // the episode a show's "Ends at" is about, set with [timing]
         var timingMeta: Meta? = null
@@ -2251,13 +2251,15 @@ class MainActivity : Screen() {
         heroActions.visibility = if (showResume) View.VISIBLE else View.GONE
         // ChadFlix: only the words change; the plot's box is a fixed 3 lines (4 on Movies and Shows: sizeRows), ending in "…".
         heroAbout.text = item.activity?.review?.let { letterboxdText.review(it, item.about, heroAbout, dp(HERO_W)) }
-            ?: overview ?: (if (item.canSave) Plots.best(item.id, item.about) else null) ?: item.about
+            ?: overview ?: (if (item.canSave && item.activity == null) Plots.best(item.id, item.about) else null) ?: item.about
         if (mode == Mode.BROWSE && !page.isBrowse) browseInfo.enter(if (page.polishedRail) HOME_ART_MS else FOCUS_MS) // ChadFlix: showHero fades home's
             .alpha(if (homeDimmed && (page.isBrowse || page.isGrid)) 0.3f else 1f).start()
     }
 
     private fun factsTiming(item: Item, meta: Meta?): FactsTiming {
-        if (HomeStyle.isTile(item.id) || item.live || !page.polishedRail) return FactsTiming(0, 0)
+        // A Continue Watching card says its own time left and end: the line above it never repeats them (owner).
+        if (HomeStyle.isTile(item.id) || item.live || !page.polishedRail || (currentFocus as? MediaCardView)?.continueRow == true)
+            return FactsTiming(0, 0)
         val entry = libraryById[item.id]
         val modified = entry?.text("_mtime")
         // The next aired episode can change at midnight even with identical metadata and history.
@@ -2279,7 +2281,9 @@ class MainActivity : Screen() {
     private fun renderFilmFacts(item: Item, meta: Meta?, listCaption: TextView? = null): String? {
         val timing = factsTiming(item, meta)
         val year = meta?.year ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
-        val genre = meta?.genres?.firstOrNull() ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
+        // In a genre row the line names the title's other genre, never the row's own (owner).
+        val genre = HomeStyle.visibleGenre(item.rowGenres, meta?.genres?.takeIf { it.isNotEmpty() }
+            ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.split(", ").orEmpty())
         val episodic = hasEpisodes(item.type, meta?.videos)
         val episode = episode(item)
         val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item }
@@ -2290,7 +2294,7 @@ class MainActivity : Screen() {
         val continuing = item.resumeAt > 0 || (item.nextEpisodePending && isEpisodeAired(episode?.released))
         val code = if (page == Page.LIBRARY && (!continuing || item.type == "other")) null else episodeLabel(item)
         if (listCaption != null) {
-            val first = if (code != null) listOfNotNull(code, episode?.title?.takeIf { it.isNotBlank() && !it.equals("Episode ${episode.episode}", ignoreCase = true) }) else listOfNotNull(genre ?: item.rowGenre, year)
+            val first = if (code != null) listOfNotNull(code, episode?.title?.takeIf { it.isNotBlank() && !it.equals("Episode ${episode.episode}", ignoreCase = true) }) else listOfNotNull(genre, year)
             listCaption.text = first.joinToString(DOT)
             listCaption.visibility = View.VISIBLE
             // Partly watched: the time left. Unstarted: the runtime. Either ends now plus what remains.
@@ -2306,7 +2310,7 @@ class MainActivity : Screen() {
         }
         else {
             // A show with no episode named says which one "Ends at" is about, right before it.
-            factsList += listOfNotNull(genre ?: item.rowGenre, year, length, meta?.certification,
+            factsList += listOfNotNull(genre, year, length, meta?.certification,
                 item.nextCode.takeIf { episodic && timing.total > 0 })
         }
         bindFacts(item, factsList, timing, if (code == null) listOfNotNull(meta?.certification, year) else emptyList(), durationFacts)
@@ -2967,13 +2971,13 @@ class MainActivity : Screen() {
                 val (title, sources, picked) = section
                 if (p.isCatalog && genres.any { it.equals(title, true) } && title !in genreNames) genreNames += title
                 val rowCatalogs = sources.map { it.first }
-                val rowGenre = when {
-                    letterboxd -> null
-                    picked?.startsWith(HomeStyle.TMDB) == true -> HomeStyle.rowGenre(movie, picked)
-                    services -> null
-                    else -> title.takeIf { t -> (HomeStyle.genres(true) + HomeStyle.genres(false)).any { it.second.equals(t, true) } }
+                val rowGenres = when {
+                    letterboxd -> emptySet()
+                    picked?.startsWith(HomeStyle.TMDB) == true -> HomeStyle.rowGenres(movie, picked)
+                    services -> emptySet()
+                    else -> HomeStyle.rowGenreNames(listOf(title))
                 }
-                fun rowItem(meta: Meta) = metaItem(meta, rowGenre)
+                fun rowItem(meta: Meta) = metaItem(meta, rowGenres)
                 // ChadFlix: films only in cinemas or watched are left out as the row is built ([leftOut]), never from a row on
                 // screen; lists the owner or friends keep on Letterboxd, and personal add-ons' own lists (Trakt History,
                 // Collection; not their picks or trending: [ownList]), show everything (their cards are marked instead: makeCard).
@@ -3987,15 +3991,20 @@ class MainActivity : Screen() {
         }
         val original = library.firstOrNull { it.optString("_id") == item.id } ?: return
         val removeLabel = getString(if (item.type == "movie") R.string.remove_liked_movies else R.string.remove_liked_shows)
-        // A show names the episode it marks (A-509), until the whole show is finished.
+        // A show also names the one episode it can mark (A-509), until the whole show is finished. Only an episode the
+        // details list, by id or else by its numbers (add-on ids can differ), so marking it can't fail on a missing one.
         val code = episodeLabel(item)?.takeUnless {
             val s = original.optJSONObject("state")
             s?.optInt("flaggedWatched") == 1 && s.optLong("timeOffset") == 0L
         }
-        val mark = code?.let { getString(R.string.mark_season_watched, it) }
-            ?: getString(R.string.action_mark_watched).takeUnless { item.finished }
-        val options = listOfNotNull(mark) + removeLabel
-        fun save(remove: Boolean, previous: Failure? = null) {
+        val next = code?.let {
+            episode(item) ?: episodeNumbers(item.videoId)?.let { (season, number) ->
+                metas[item.id]?.videos?.firstOrNull { it.season == season && it.episode == number }
+            }
+        }
+        val options = listOfNotNull(next?.let { getString(R.string.mark_season_watched, code) },
+            getString(R.string.action_mark_watched).takeUnless { item.finished }, removeLabel)
+        fun save(remove: Boolean, one: Video? = null, previous: Failure? = null) {
             val key = profile.authKey
             val known = metas[item.id]
             background({
@@ -4006,9 +4015,9 @@ class MainActivity : Screen() {
                 val dates = if (remove) Library.listDates(this, profile.id) else null
                 Stremio.editLibrary(key, item.id, JSONObject(original.toString()), dates) { updated ->
                     if (remove) Library.setInList(updated, false)
-                    else if (code == null) Library.markTitleWatched(updated, videos)
+                    else if (one == null) Library.markTitleWatched(updated, videos)
                     // Never the whole show for a row that named one episode.
-                    else Library.markEpisode(updated, videos, videos.first { it.id == item.videoId })
+                    else Library.markEpisode(updated, videos, one)
                 }
             }) { result ->
                 result.fold({ updated ->
@@ -4027,18 +4036,18 @@ class MainActivity : Screen() {
                         choose(getString(if (remove) R.string.list_update_failed else R.string.library_edit_failed),
                             listOf(getString(R.string.action_try_again), getString(R.string.action_cancel)),
                             "${getString(reason.message)}\n${getString(reason.advice)}") {
-                            if (it == 0) save(remove, reason)
+                            if (it == 0) save(remove, one, reason)
                         }
                     }
                 }
             }
         }
         val lists = if (item.canSave) watchlistRows(item) else emptyList()
-        // Opens on Add to a Watchlist, the last of its rows.
+        // Opens on Add to a Watchlist, the last of its rows; without one, on the first row, not on Remove.
         choose(item.name, options + lists.map { it.first },
-            focus = if (lists.isEmpty()) options.lastIndex else options.size + lists.lastIndex) { selected ->
+            focus = if (lists.isEmpty()) 0 else options.size + lists.lastIndex) { selected ->
             if (selected >= options.size) return@choose lists[selected - options.size].second()
-            if (selected != options.lastIndex) save(false)
+            if (selected != options.lastIndex) save(false, next.takeIf { selected == 0 })
             else choose(removeLabel, listOf(getString(R.string.action_cancel), removeLabel), item.name) {
                 if (it == 1) save(true)
             }
@@ -4819,11 +4828,11 @@ class MainActivity : Screen() {
     )
 
     // A channel's square or wide picture is its logo, and stands in for the title's logo above the cards.
-    private fun metaItem(m: Meta, rowGenre: String? = null) = Item(
+    private fun metaItem(m: Meta, rowGenres: Set<String> = emptySet()) = Item(
         m.id, m.type, m.name, m.letterboxdPoster?.picture ?: m.poster, m.background,
         m.logo ?: Images.logoFor(m.id) ?: m.poster?.takeIf { isLiveType(m.type) && m.posterShape in listOf("square", "landscape") },
         if (m.activity == null) m.description.orEmpty() else "", facts(m),
-        null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity, rowGenre = rowGenre,
+        null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity, rowGenres = rowGenres,
     ).apply { if (canSave) Plots.best(id, about) }
 
     private data class HomeLibrary(

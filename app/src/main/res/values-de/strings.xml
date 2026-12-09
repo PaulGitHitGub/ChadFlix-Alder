@@ -550,7 +550,6 @@
     <string name="profiles_rename_title">%1$s umbenennen</string>
     <string name="profiles_rename_desc">Verlauf und Add-ons bleiben, wie sie sind.</string>
     <string name="profiles_pin_wrong">Falsche PIN. Versuche es erneut.</string>
-    <string name="profiles_pin_keys">▲ ▼ Ziffer ändern    ◀ ▶ bewegen    OK zum Bestätigen</string>
     <string name="profiles_remove_title">%1$s entfernen?</string>
     <string name="profiles_remove_desc">Dadurch wird %1$s auf diesem Fernseher abgemeldet. Stremio-Konto, Verlauf und Add-ons bleiben, wie sie sind.</string>
     <string name="profiles_continue">Weiter</string>

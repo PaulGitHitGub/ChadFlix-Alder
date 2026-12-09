@@ -23,7 +23,7 @@ private const val TIP_IN_MS = 220L
 internal class HoldOkTip(
     private val screen: Screen, private val box: FrameLayout, private val plot: TextView, actions: List<String>,
 ) {
-    private val fill = View(screen).apply { background = screen.rounded(Screen.TUNGSTEN, 2); scaleX = 0f }
+    private val fill = View(screen).apply { background = screen.rounded(Screen.TUNGSTEN, 2); pivotX = 0f; scaleX = 0f }
     private val view = LinearLayout(screen).apply {
         orientation = LinearLayout.VERTICAL
         alpha = 0f
@@ -59,7 +59,6 @@ internal class HoldOkTip(
 
     /** OK is down: the bar fills in the time a hold takes (at once with animations off). */
     fun hold() {
-        fill.pivotX = if (fill.layoutDirection == View.LAYOUT_DIRECTION_RTL) fill.width.toFloat() else 0f
         fill.animate().scaleX(1f).setDuration(ViewConfiguration.getLongPressTimeout().toLong())
             .setInterpolator(LinearInterpolator()).start()
     }

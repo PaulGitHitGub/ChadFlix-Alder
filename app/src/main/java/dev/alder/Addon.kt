@@ -395,7 +395,8 @@ internal fun android.content.Context.episodeNumber(season: Int, episode: Int): S
     if (numbered(season, episode)) episodeCode(season, episode) else null
 
 // Reads an [episodeCode] back in any language ("S2 E5", "T2 E5", "S2 F5").
-private val episodeLabelPattern = Regex("""[^\d\s]+(\d+) [^\d\s]+(\d+)""")
+// \p{Nd}: Arabic writes the code in its own digits, which toInt reads too.
+private val episodeLabelPattern = Regex("""[^\p{Nd}\s]+(\p{Nd}+) [^\p{Nd}\s]+(\p{Nd}+)""")
 
 internal fun parseEpisodeLabel(label: String): Pair<Int, Int>? {
     val match = episodeLabelPattern.matchEntire(label) ?: return null

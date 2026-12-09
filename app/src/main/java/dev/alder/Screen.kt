@@ -861,19 +861,8 @@ abstract class Screen : Activity() {
 
     private fun toast(words: String) = android.widget.Toast.makeText(this, words, android.widget.Toast.LENGTH_SHORT).show()
 
-    /**
-     * A catalogue's hold (D15): the watchlist picker at once, with Home's Like row under it. Whether it's liked comes from
-     * the library as last read.
-     */
-    internal fun holdSave(title: WatchTitle) {
-        val profile = Profiles.active(this) ?: return saveToWatchlist(title)
-        background({ Library.inList(Stremio.savedLibrary(profile.authKey)?.firstOrNull { it.optString("_id") == title.id }) }) { result ->
-            val liked = result.getOrDefault(false)
-            val words = if (title.type == "movie") { if (liked) R.string.remove_liked_movies else R.string.add_liked_movies }
-                else if (liked) R.string.remove_liked_shows else R.string.add_liked_shows
-            saveToWatchlist(title, like = getString(words) to { setLiked(profile, title, !liked) })
-        }
-    }
+    /** A catalogue's hold (D15): the watchlist picker at once, with Home's Like row under it. */
+    internal fun holdSave(title: WatchTitle) = saveToWatchlist(title, likeAs = Profiles.active(this))
 
     /** Likes or unlikes [title]: the toast says which list; a failure offers Try Again. */
     internal fun setLiked(profile: Profile, title: WatchTitle, liked: Boolean, failed: (Throwable) -> Unit = {},
@@ -905,9 +894,10 @@ abstract class Screen : Activity() {
     /**
      * The watchlists to tick (owner A-802): a list holding [title] says Added, and Remove from <list> once the remote comes
      * back to it; OK adds or removes in place (the row just added says Added), toasts which, and the picker stays open.
-     * + New Watchlist names one and closes it; [like] is a catalogue's Like row under that, which closes it too.
+     * + New Watchlist names one and closes it; [likeAs] adds a catalogue's Like row under that, which closes it too. It
+     * opens saying Add and turns to Remove once the saved library says the title is liked, so the picker never waits.
      */
-    internal fun saveToWatchlist(title: WatchTitle, like: Pair<String, () -> Unit>? = null, changed: () -> Unit = {}) {
+    internal fun saveToWatchlist(title: WatchTitle, likeAs: Profile? = null, changed: () -> Unit = {}) {
         val store = Settings.watchlists(this)
         val lists = store.all()
         val holds = lists.map { list -> list.items.any(title::matches) }.toBooleanArray()
@@ -919,23 +909,30 @@ abstract class Screen : Activity() {
         var rows = emptyList<TextView>()
         // The list is as wide as each row's longest words: its name, Remove from <list> or <list> · Added.
         val paint = text("", PICKER_ROW_SP).paint
+        var liked = false
+        val likeWords = likeAs?.let {
+            val movie = title.type == "movie"
+            listOf(getString(if (movie) R.string.add_liked_movies else R.string.add_liked_shows),
+                getString(if (movie) R.string.remove_liked_movies else R.string.remove_liked_shows))
+        }
         val labels = lists.map { list ->
             listOf(list.name, getString(R.string.remove_from_list, list.name), getString(R.string.watchlist_added, list.name))
                 .maxBy(paint::measureText)
-        } + ("+ " + getString(R.string.new_watchlist)) + listOfNotNull(like?.first)
+        } + ("+ " + getString(R.string.new_watchlist)) + listOfNotNull(likeWords?.maxBy(paint::measureText))
         choose(getString(R.string.add_to_a_watchlist), labels, stay = true, boxed = lists.indices,
             checkedRows = lists.indices.filter { holds[it] }.toSet(), shown = { r ->
                 rows = r
+                fun widest(row: TextView) { row.measure(0, 0); row.minWidth = row.measuredWidth } // before its words change
                 lists.indices.forEach { i ->
                     val row = r[i]
-                    row.measure(0, 0)
-                    row.minWidth = row.measuredWidth // its longest words, before they change
+                    widest(row)
                     val focus = row.onFocusChangeListener
                     row.setOnFocusChangeListener { v, has -> focus?.onFocusChange(v, has); row.text = label(i, has) }
                     row.text = label(i, row.hasFocus())
                 }
+                likeWords?.let { widest(r.last()); r.last().text = it[0] }
             }) { i ->
-            if (i > lists.size) { lastChoose?.dismiss(); like?.second?.invoke() }
+            if (i > lists.size) { lastChoose?.dismiss(); likeAs?.let { setLiked(it, title, !liked) } }
             else if (i == lists.size) {
                 lastChoose?.dismiss()
                 editWatchlistName(first = title) { name -> toast(getString(R.string.watchlist_added, name)); changed() }
@@ -947,6 +944,12 @@ abstract class Screen : Activity() {
                 toast(getString(if (holds[i]) R.string.watchlist_added else R.string.removed_from_liked_list, lists[i].name))
                 changed()
             }
+        }
+        if (likeAs != null) background({
+            Library.inList(Stremio.savedLibrary(likeAs.authKey)?.firstOrNull { it.optString("_id") == title.id })
+        }) { result ->
+            liked = result.getOrDefault(false)
+            if (liked) rows.last().text = likeWords!![1]
         }
     }
 
@@ -1926,6 +1929,8 @@ internal class PlotText(context: Context) : TextView(context) {
 
     override fun setText(text: CharSequence?, type: BufferType?) {
         if (cutting) return super.setText(text, type)
+        // The same plot bound again keeps the cut already shown (a new width or line count recuts it in onMeasure).
+        if (text is String && text == full) return
         full = text
         cutWidth = 0
         super.setText(text, type)

@@ -579,7 +579,6 @@
     <string name="profiles_rename_title">إعادة تسمية %1$s</string>
     <string name="profiles_rename_desc">يبقى السجل والإضافات كما هي.</string>
     <string name="profiles_pin_wrong">رقم PIN غير صحيح. حاول مرة أخرى.</string>
-    <string name="profiles_pin_keys">▲ ▼ لتغيير الرقم    ◀ ▶ للتنقّل    موافق للتأكيد</string>
     <string name="profiles_remove_title">هل تريد إزالة %1$s؟</string>
     <string name="profiles_remove_desc">يؤدي هذا إلى تسجيل خروج %1$s من هذا التلفزيون. يبقى حساب Stremio والسجل والإضافات كما هي.</string>
     <string name="profiles_continue">متابعة</string>

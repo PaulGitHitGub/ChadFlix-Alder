@@ -552,7 +552,6 @@
     <string name="profiles_rename_title">Renomear %1$s</string>
     <string name="profiles_rename_desc">O histórico e os complementos continuam como estão.</string>
     <string name="profiles_pin_wrong">PIN incorreto. Tente de novo.</string>
-    <string name="profiles_pin_keys">▲ ▼ mudar um dígito    ◀ ▶ mover    OK para confirmar</string>
     <string name="profiles_remove_title">Remover %1$s?</string>
     <string name="profiles_remove_desc">Isso desconecta %1$s nesta TV. A conta do Stremio, o histórico e os complementos continuam como estão.</string>
     <string name="profiles_continue">Continuar</string>

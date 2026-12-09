@@ -552,7 +552,6 @@
     <string name="profiles_rename_title">Renommer %1$s</string>
     <string name="profiles_rename_desc">L’historique et les extensions ne changent pas.</string>
     <string name="profiles_pin_wrong">Code PIN incorrect. Réessayez.</string>
-    <string name="profiles_pin_keys">▲ ▼ changer un chiffre    ◀ ▶ se déplacer    OK pour valider</string>
     <string name="profiles_remove_title">Retirer %1$s ?</string>
     <string name="profiles_remove_desc">Cela déconnecte %1$s sur ce téléviseur. Son compte Stremio, son historique et ses extensions ne changent pas.</string>
     <string name="profiles_continue">Continuer</string>

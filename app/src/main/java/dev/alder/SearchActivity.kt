@@ -415,7 +415,7 @@ class SearchActivity : ExploreScreen() {
             val room = nav.left + tabSlot.right // where the capsule ends when it fits
             val x = maxOf(room - capsule.width, (avatar.parent as View).right + dp(8))
             capsule.x = x.toFloat()
-            if (nav.layoutDirection == View.LAYOUT_DIRECTION_LTR) nav.translationX = (x + capsule.width - room).toFloat()
+            nav.translationX = (x + capsule.width - room).toFloat() // the layout is left-to-right in Arabic too
             topPill.relayout()
             // The first time everything has its place, in this same layout pass: the first frame drawn already has the
             // capsule at rest, Voice lit (owner: no opening animation, nothing to wait for).

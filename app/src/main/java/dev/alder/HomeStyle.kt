@@ -451,15 +451,38 @@ internal object HomeStyle {
 
     fun genres(movie: Boolean) = if (movie) movieGenres else showGenres
 
-    /** A TMDb genre row's own genre ([source]'s, or its filter's on an All Genres row), or null: a title with no genre
-     *  of its own takes it in its facts line. */
-    fun rowGenre(movie: Boolean, source: String): String? {
+    private val pairedGenres = mapOf(
+        "action & adventure" to setOf("action", "adventure"),
+        "sci-fi & fantasy" to setOf("sci-fi", "fantasy"),
+        "war & politics" to setOf("war", "politics"),
+    )
+
+    fun rowGenres(movie: Boolean, source: String): Set<String> {
         val key = slotSource(source).removePrefix(TMDB)
         val baseId = if (key == "a") 16 else key.toIntOrNull()
         val filterId = source.substringAfterLast('~', "").toIntOrNull()
-        val names = genres(movie)
-        return (names.firstOrNull { it.first == baseId } ?: names.firstOrNull { it.first == filterId })?.second
+        return rowGenreNames(genres(movie).filter { it.first == baseId || it.first == filterId }.map { it.second })
     }
+
+    private fun factsGenreName(name: String) = when (val label = genreLabel(name).lowercase()) {
+        "reality-tv" -> "reality"
+        "talk-show" -> "talk"
+        else -> label
+    }
+
+    /** Expand only direct equivalents: Action matches its TV pair, but never its sibling Adventure. */
+    fun rowGenreNames(rows: List<String>): Set<String> = buildSet {
+        for (row in rows) {
+            val name = factsGenreName(row)
+            add(name)
+            pairedGenres[name]?.let(::addAll)
+            for ((pair, halves) in pairedGenres) if (name in halves) add(pair)
+        }
+    }
+
+    /** The first of a title's [genres] that isn't the [row]'s own. */
+    fun visibleGenre(row: Set<String>, genres: List<String>): String? =
+        genres.firstOrNull { row.isEmpty() || factsGenreName(it) !in row }
 
     const val A24_COMPANY = 41077
     private const val A24 = "A24"

@@ -550,7 +550,6 @@
     <string name="profiles_rename_title">%1$s का नाम बदलें</string>
     <string name="profiles_rename_desc">इतिहास और ऐड-ऑन जैसे हैं वैसे रहते हैं।</string>
     <string name="profiles_pin_wrong">गलत PIN। फिर से कोशिश करें।</string>
-    <string name="profiles_pin_keys">▲ ▼ अंक बदलें    ◀ ▶ खिसकाएँ    OK से पुष्टि करें</string>
     <string name="profiles_remove_title">%1$s को हटाएँ?</string>
     <string name="profiles_remove_desc">इससे %1$s इस टीवी से साइन आउट हो जाते हैं। उनका Stremio खाता, इतिहास और ऐड-ऑन जैसे हैं वैसे रहते हैं।</string>
     <string name="profiles_continue">जारी रखें</string>

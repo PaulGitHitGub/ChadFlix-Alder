@@ -552,7 +552,6 @@
     <string name="profiles_rename_title">Rinomina %1$s</string>
     <string name="profiles_rename_desc">Cronologia e add-on restano come sono.</string>
     <string name="profiles_pin_wrong">PIN errato. Riprova.</string>
-    <string name="profiles_pin_keys">▲ ▼ cambia una cifra    ◀ ▶ spostati    OK per confermare</string>
     <string name="profiles_remove_title">Rimuovere %1$s?</string>
     <string name="profiles_remove_desc">Questo disconnette %1$s da questa TV. Account Stremio, cronologia e add-on restano come sono.</string>
     <string name="profiles_continue">Continua</string>

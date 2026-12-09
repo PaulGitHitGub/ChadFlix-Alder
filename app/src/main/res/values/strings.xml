@@ -586,7 +586,6 @@
     <string name="profiles_rename_title">Rename %1$s</string>
     <string name="profiles_rename_desc">History and add-ons stay as they are.</string>
     <string name="profiles_pin_wrong">Incorrect PIN. Try again.</string>
-    <string name="profiles_pin_keys">▲ ▼ Change a Digit    ◀ ▶ Move    OK to Confirm</string>
     <string name="profiles_remove_title">Remove %1$s?</string>
     <string name="profiles_remove_desc">This signs %1$s out on this TV. Their Stremio account, history and addons stay as they are.</string>
     <string name="profiles_continue">Continue</string>

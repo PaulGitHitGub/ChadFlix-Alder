@@ -217,12 +217,33 @@ class ScreenDesignTest {
         assertEquals(null, genreOption(listOf("Fantasy"), "Sci-Fi"))
     }
 
-    @Test fun aGenreRowNamesItsGenreForATitleWithoutOne() {
-        assertEquals("Animation", HomeStyle.rowGenre(true, "tmdb:a:trending"))
-        assertEquals("Animation", HomeStyle.rowGenre(true, "tmdb:a:trending~28"))
-        assertEquals("Drama", HomeStyle.rowGenre(false, "tmdb:18:trending"))
-        assertEquals("Comedy", HomeStyle.rowGenre(false, "tmdb:p0:trending!~35"))
-        assertEquals(null, HomeStyle.rowGenre(false, "tmdb:p0:trending"))
+    @Test fun genreFactsOmitEitherDirectionOfAPairedGenre() {
+        fun visible(row: Set<String>, genre: String) = HomeStyle.visibleGenre(row, listOf(genre))
+        val pairs = mapOf("Action & Adventure" to listOf("Action", "Adventure"),
+            "Sci-Fi & Fantasy" to listOf("Sci-Fi", "Science Fiction", "Fantasy"),
+            "War & Politics" to listOf("War", "POLITICS"))
+        pairs.forEach { (pair, halves) -> halves.forEach { half ->
+            assertEquals(null, visible(HomeStyle.rowGenreNames(listOf(pair)), half))
+            assertEquals(null, visible(HomeStyle.rowGenreNames(listOf(half)), pair))
+        } }
+        assertEquals(null, visible(HomeStyle.rowGenreNames(listOf("drama")), "Drama"))
+        assertEquals("Adventure", visible(HomeStyle.rowGenreNames(listOf("Action")), "Adventure"))
+        assertEquals("War", visible(HomeStyle.rowGenreNames(listOf("Action & Adventure")), "War"))
+        assertEquals("Drama", visible(emptySet(), "Drama"))
+        assertEquals("Thriller", HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf("Horror")), listOf("Horror", "Thriller")))
+    }
+
+    @Test fun cardFactsUseTheGenresNamedByTheRowAndItsFilter() {
+        fun visible(movie: Boolean, source: String, genre: String) =
+            HomeStyle.visibleGenre(HomeStyle.rowGenres(movie, source), listOf(genre))
+        assertEquals(null, visible(false, "tmdb:10764:trending", "Reality-TV"))
+        assertEquals(null, visible(false, "tmdb:10767:trending", "Talk-Show"))
+        assertEquals(null, visible(true, "tmdb:a:trending", "Animation"))
+        assertEquals(null, visible(true, "tmdb:a:trending~28", "Animation"))
+        assertEquals(null, visible(true, "tmdb:a:trending~28", "Action"))
+        assertEquals("Adventure", visible(true, "tmdb:a:trending~28", "Adventure"))
+        assertEquals(null, visible(false, "tmdb:p0:trending!~35", "Comedy"))
+        assertEquals("Comedy", visible(false, "tmdb:p0:trending", "Comedy"))
     }
 
     @Test fun aPlotIsTheLongestWholeOne() {

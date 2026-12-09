@@ -18,15 +18,11 @@ each entry that does not follow these rules. Then rename that heading to the ver
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
 <!-- .17 repeats the .16 highlights on purpose: the TV shows only the installed version's section, and .16 showed them without pictures. -->
-## 1.4-chadflix.18
+## 1.4-chadflix.17
 
 ### New
 <!-- Spotlight: whats-new/hold-ok.jpg -->
 - **Hold OK for More.** Hold **OK** on a poster, a season, a recent search or a profile to see more, like **Add to a Watchlist** or **Hide Row**.
-
-## 1.4-chadflix.17
-
-### New
 <!-- Spotlight: whats-new/16-subtitle-position.webp -->
 - **See Where Subtitles Will Sit.** In **Audio & Subtitles → Appearance → Position**, a sample line shows exactly where subtitles will go. **Black Bar** is skipped when a film has none.
   ![The subtitle sample on the paused picture at Low, just above the marked edge of the picture](docs/whats-new/1.4-chadflix.16/16-subtitle-position-preview.jpg)

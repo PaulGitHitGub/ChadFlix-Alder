@@ -112,6 +112,7 @@ class ContinueWatchingTest {
         assertNull(episodeNumbers("tt123:1:0"))
         assertFalse(numbered(-1, 4))
         assertEquals(2 to 5, parseEpisodeLabel("T2 E5")) // read back in any language's letters
+        assertEquals(1 to 3, parseEpisodeLabel("م١ ح٣")) // and Arabic's digits
     }
 
     @Test

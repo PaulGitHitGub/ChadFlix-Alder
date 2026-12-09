@@ -39,9 +39,11 @@ internal object Plots {
         return plot
     }
 
+    private val read = HashSet<String>() // titles whose saved answer was looked for: once a run, then from memory
+
     /** TMDb's own overview from an answer already saved: no request. Off the main thread. */
     fun readSaved(type: String, id: String) {
-        if (!id.startsWith("tt") || Tmdb.translates) return
+        if (!id.startsWith("tt") || Tmdb.translates || !synchronized(read) { read.add(id) }) return
         runCatching { Http.savedAnswer(Tmdb.findUrl(id))?.let { best(id, JSONObject(it).matchedTitle(type)?.text("overview")) } }
     }
 }
