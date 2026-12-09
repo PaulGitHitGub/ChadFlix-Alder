@@ -161,6 +161,13 @@ class ScreenDesignTest {
         }
     }
 
+    @Test fun whatsNewKeepsABoldNameOnOneLine() {
+        // changeLine's bold runs: a name has no ordinary space, a path breaks beside its arrows, a sentence wraps.
+        assertEquals("Add to a Watchlist", boldName("Add to a Watchlist"))
+        assertEquals("Audio & Subtitles → Appearance → Position", boldName("Audio & Subtitles → Appearance → Position"))
+        assertEquals("Hold OK for More.", boldName("Hold OK for More."))
+    }
+
     @Test fun whatsNewSmallFixesReadAsATitleAndASentence() {
         val changes = changesFor("""## 1.0
             |### Fixes

@@ -1967,6 +1967,11 @@ internal class PlotText(context: Context) : TextView(context) {
     }
 }
 
+private val nameSpace = Regex("""(?<![→›]) (?![→›])""")
+
+/** A bold run of [changeLine]: a name keeps its words together with no-break spaces; a sentence (ending in ".") wraps. */
+internal fun boldName(bold: String): String = if (bold.endsWith('.')) bold else bold.replace(nameSpace, "\u00a0")
+
 /**
  * A changelog entry as it reads on screen: **bold** in bold, `code` and the other marks left out. A bold name is a
  * control's name and stays on one line ("Add to a Watchlist", not "Add / to a Watchlist"); a path breaks only at its
@@ -1978,9 +1983,7 @@ internal fun changeLine(change: String): CharSequence {
         var at = 0
         marks.findAll(change).forEach { m ->
             out.append(change, at, m.range.first)
-            val bold = m.groupValues[1].let { b ->
-                if (b.endsWith('.')) b else b.replace(Regex("""(?<![→›]) (?![→›])"""), " ")
-            }
+            val bold = boldName(m.groupValues[1])
             if (bold.isNotEmpty()) {
                 val start = out.length
                 out.append(bold)

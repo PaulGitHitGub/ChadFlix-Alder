@@ -32,16 +32,17 @@ internal fun splitsWord(text: CharSequence, end: Int) =
 /**
  * Shows a cast name whole in [lines] lines, breaking between words: one too wide for its [width] px (Hemsworth,
  * Awkwafina, Özyağcılar) or too long shrinks a little, to 80% at most. The TextView's own lines decide, measured at
- * that width: a width scaled from Paint.measureText still split "Hemsworth" on the TV.
+ * that width: a width scaled from Paint.measureText still split "Hemsworth" on the TV. False when even 80% isn't whole.
  */
-internal fun TextView.shrinkToWhole(width: Int, lines: Int) {
+internal fun TextView.shrinkToWhole(width: Int, lines: Int): Boolean {
     val spec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
     val smallest = textSize * 0.8f
-    while (textSize * 0.95f >= smallest) {
+    while (true) {
         measure(spec, View.MeasureSpec.UNSPECIFIED)
-        val layout = layout ?: break
+        val layout = layout ?: return true
         val n = layout.lineCount
-        if (n <= lines && layout.getEllipsisCount(n - 1) == 0 && (0 until n - 1).none { splitsWord(text, layout.getLineEnd(it)) }) break
+        if (n <= lines && layout.getEllipsisCount(n - 1) == 0 && (0 until n - 1).none { splitsWord(text, layout.getLineEnd(it)) }) return true
+        if (textSize * 0.95f < smallest) return false
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize * 0.95f)
     }
 }

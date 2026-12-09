@@ -948,7 +948,8 @@ abstract class ExploreScreen : Screen() {
      * A face's name, its first word over the rest. A first word wider than the name's room ends in "…" instead of
      * wrapping its tail onto the next line ("Shinpach / i…"), as the filter tiles do ([HomeStyle]'s compact list tile).
      * The rest is the last line, which the view already ends in one "…". A name that doesn't fit first shrinks a
-     * little, as the title page's cast names do ([shrinkToWhole]), so "Erdal Özyağcılar" stays whole.
+     * little, as the title page's cast names do ([shrinkToWhole]), so "Erdal Özyağcılar" stays whole; one still cut
+     * at the smallest size ("Seymour Hoffman") goes back to full size with its "…", like its neighbours.
      */
     private fun faceName(view: TextView, name: String): String {
         val width = view.width.takeIf { it > 0 } ?: dp(LIST_FACE_STEP)
@@ -956,7 +957,7 @@ abstract class ExploreScreen : Screen() {
         val first = name.substringBefore(' ')
         view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, LIST_CAST_SP) // the slot's last name may have shrunk it
         view.text = first + name.substring(first.length).replaceFirst(' ', '\n')
-        view.shrinkToWhole(width, 2)
+        if (!view.shrinkToWhole(width, 2)) view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, LIST_CAST_SP)
         return "${TextUtils.ellipsize(first, view.paint, room, TextUtils.TruncateAt.END)}${name.substring(first.length).replaceFirst(' ', '\n')}"
     }
 
