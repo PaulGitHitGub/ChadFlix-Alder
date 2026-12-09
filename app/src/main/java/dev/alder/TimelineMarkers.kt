@@ -68,6 +68,10 @@ object TimelineMarkers {
         return result
     }
 
+    /** The intro or recap the Skip pill offers at [timeMs]: inside it, short of its last second, and not passed on. */
+    fun skippable(segments: List<IntroSegment>, timeMs: Long, skipped: Set<IntroSegment>): IntroSegment? =
+        segments.firstOrNull { timeMs >= it.startMs && timeMs < it.endMs - 1_000 && it !in skipped }
+
     /** Finds the marker currently spanning [timeMs]. */
     fun findCurrent(markers: List<Marker>, timeMs: Long): Marker? {
         if (markers.isEmpty()) return null

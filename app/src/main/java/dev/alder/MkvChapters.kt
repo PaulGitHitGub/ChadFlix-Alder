@@ -37,9 +37,10 @@ object MkvChapters {
 
     /**
      * Finds intro or recap segments from parsed MKV chapters.
-     * The segment spans from the intro chapter start until the next chapter start.
+     * The segment spans from the intro chapter start until the next chapter start. An intro chapter with no chapter
+     * after it is left alone: skipping it would jump to the end of the file.
      */
-    fun findIntroSegments(chapters: List<MkvChapter>, durationMs: Long = 0L): List<MkvIntroSegment> {
+    fun findIntroSegments(chapters: List<MkvChapter>): List<MkvIntroSegment> {
         if (chapters.isEmpty()) return emptyList()
         val sorted = chapters.sortedBy { it.startMs }
         val segments = mutableListOf<MkvIntroSegment>()
@@ -52,12 +53,7 @@ object MkvChapters {
             val isRecap = title.contains("recap", ignoreCase = true) || title.contains("previously", ignoreCase = true)
             val label = if (isRecap) "Skip recap" else "Skip intro"
 
-            val nextStart = sorted.getOrNull(i + 1)?.startMs
-            val endMs = when {
-                nextStart != null && nextStart > curr.startMs -> nextStart
-                durationMs > curr.startMs -> durationMs
-                else -> curr.startMs + 90_000L // 90 s default if final or unknown
-            }
+            val endMs = sorted.getOrNull(i + 1)?.startMs?.takeIf { it > curr.startMs } ?: continue
 
             // Only consider reasonable intro lengths (between 5 seconds and 10 minutes)
             val lengthMs = endMs - curr.startMs

@@ -157,7 +157,7 @@ class MkvChaptersTest {
             MkvChapter(1_320_000L, "Preview")
         )
 
-        val intros = MkvChapters.findIntroSegments(chapters, 1_400_000L)
+        val intros = MkvChapters.findIntroSegments(chapters)
         // Expect Prologue and Opening / Intro to be recognized
         assertEquals(2, intros.size)
         assertEquals("Skip intro", intros[0].label)
@@ -175,7 +175,7 @@ class MkvChaptersTest {
             MkvChapter(0L, "Previously on Breaking Bad"),
             MkvChapter(45_000L, "Scene 1")
         )
-        val intros = MkvChapters.findIntroSegments(chapters, 3_000_000L)
+        val intros = MkvChapters.findIntroSegments(chapters)
         assertEquals(1, intros.size)
         assertEquals("Skip recap", intros[0].label)
         assertEquals(0L, intros[0].startMs)

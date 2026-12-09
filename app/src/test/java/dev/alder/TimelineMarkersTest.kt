@@ -102,4 +102,27 @@ class TimelineMarkersTest {
         assertEquals(0L, TimelineMarkers.findPrev(markers, 100_500L)?.timeMs)
         assertEquals(0L, TimelineMarkers.findPrev(markers, 0L)?.timeMs)
     }
+    // A-816: a chapter named Intro offers Skip Intro anywhere inside it, and OK lands on the next chapter's start.
+    @Test
+    fun introChapterOffersSkipToTheNextChapter() {
+        val chapters = listOf(MkvChapter(0L, "Start"), MkvChapter(160_000L, "Intro"), MkvChapter(220_000L, "Episode"),
+            MkvChapter(3_100_000L, "Credits"))
+        val segments = MkvChapters.findIntroSegments(chapters).map { IntroSegment(it.label, it.startMs, it.endMs) }
+        assertNull(TimelineMarkers.skippable(segments, 159_000L, emptySet())) // the cold open
+        for (at in listOf(160_000L, 174_000L, 200_000L, 218_000L)) {
+            val offered = TimelineMarkers.skippable(segments, at, emptySet())
+            assertEquals("Skip intro", offered?.label)
+            assertEquals(220_000L, offered?.endMs)
+        }
+        assertNull(TimelineMarkers.skippable(segments, 219_500L, emptySet())) // its last second: nothing left to skip
+        assertNull(TimelineMarkers.skippable(segments, 220_000L, emptySet()))
+        assertNull(TimelineMarkers.skippable(segments, 200_000L, segments.toSet())) // left alone: not offered again
+    }
+
+    // An Intro chapter with no chapter after it offers nothing: skipping it would jump to the end of the file.
+    @Test
+    fun lastIntroChapterOffersNoSkip() {
+        assertEquals(emptyList<MkvIntroSegment>(),
+            MkvChapters.findIntroSegments(listOf(MkvChapter(0L, "Start"), MkvChapter(3_000_000L, "Intro"))))
+    }
 }

@@ -1962,7 +1962,7 @@ class PlayerActivity : Screen() {
     private var introDbSegments = emptyList<IntroSegment>()
     private var outroAt = 0L
     private var skipShownAt = 0L
-    private val skipped = mutableSetOf<IntroSegment>() // shown once and left alone, or skipped: not offered again this time
+    private val skipped = mutableSetOf<IntroSegment>() // shown and left alone: not offered again until a seek or the controls close
     private val skipTask = Runnable { checkSegments() }
 
     private var introDbAsked = false
@@ -1995,8 +1995,7 @@ class PlayerActivity : Screen() {
     }
 
     private fun reconcileSegments() {
-        val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
-        val mkvIntros = MkvChapters.findIntroSegments(mkvChapters, duration)
+        val mkvIntros = MkvChapters.findIntroSegments(mkvChapters)
         if (mkvIntros.isNotEmpty()) {
             segments = mkvIntros.map { IntroSegment(it.label, it.startMs, it.endMs) }
         } else {
@@ -2020,7 +2019,7 @@ class PlayerActivity : Screen() {
         main.removeCallbacks(skipTask)
         if (!started || player.isCurrentMediaItemLive) return run { main.postDelayed(skipTask, 500) }
         val position = player.currentPosition
-        val now = segments.firstOrNull { position >= it.startMs && position < it.endMs - 1_000 && it !in skipped }
+        val now = TimelineMarkers.skippable(segments, position, skipped)
         if (now == null || shown || upNextPanel.visibility == View.VISIBLE) skip.visibility = View.GONE
         else if (skip.tag !== now || skip.visibility != View.VISIBLE) {
             if (skip.tag !== now) skipShownAt = System.currentTimeMillis()
@@ -2445,6 +2444,8 @@ class PlayerActivity : Screen() {
         hideInfo(restartHide = false)
         setChapterSnapMode(false)
         chapterPill.visibility = View.INVISIBLE
+        // The controls hid Skip Intro while its 10 s ran on: back over the picture inside the intro, it gets a fresh 10 s.
+        if (shown) { skipped.clear(); skip.tag = null }
         shown = false
         main.removeCallbacks(hideTask)
         main.removeCallbacks(progressTask)
