@@ -10,8 +10,8 @@ const NEXT_EP = {}; // show id -> { s, e }: the episode after one watched to the
 const QUIET_EPISODES = 3; // episodes in a row that end with no key pressed: then "Still Watching?" waits before the next one
 // Demo only: #quiet=2 starts the count at two, so the next episode that ends with no key pressed asks
 let QUIET = +((location.hash.match(/quiet=(\d+)/) || [])[1] || 0);
-const SKIP = 10000, SEEK_SETTLE = 600, HIDE = 5000, SKIP_SHOWN = 10000, DWELL = 180;
-const UP_NEXT_MS = 30000, MIN_EPISODE_MS = 120000;
+const SKIP = 10000, SEEK_SETTLE = 600, HIDE = 5000, DWELL = 180;
+const MIN_EPISODE_MS = 120000;
 const SOURCES = [ // made-up sources; Settings → Streams → Highest Resolution skips the larger ones
   [2160, 'Blu-ray', 'HDR10', 'Dolby Digital+ 5.1', 18.4],
   [2160, 'Full Blu-ray', 'Dolby Vision', 'Dolby Atmos 7.1', 24.9],
@@ -40,8 +40,8 @@ const SOURCES = [ // made-up sources; Settings → Streams → Highest Resolutio
 }));
 const sourcesFor = ep => ep ? SOURCES.slice(0, 4) : SOURCES.slice(4);
 const LOOK = { size: ['Small', 'Medium', 'Large', 'Extra Large'], sizeV: [80, 100, 130, 160],
-  color: ['White', 'Gray', 'Yellow', 'Cyan', 'Cream', 'Warm White'], colorV: ['white', 'gray', 'yellow', 'cyan', 'cream', 'warm_white'],
-  ink: { white: '#FFFFFF', gray: '#BDBDBD', yellow: '#FFEB3B', cyan: '#4DE3EE', cream: '#F3E6C8', warm_white: '#FFF4E0' }, bg: ['On', 'Off'],
+  color: ['White', 'Gray', 'Yellow', 'Cyan', 'Cream'], colorV: ['white', 'gray', 'yellow', 'cyan', 'cream'],
+  ink: { white: '#FFFFFF', gray: '#BDBDBD', yellow: '#FFEB3B', cyan: '#4DE3EE', cream: '#F3E6C8' }, bg: ['On', 'Off'],
   pos: ['Black Bar', 'Low', 'Standard', 'High', 'Highest'], posV: ['bar', 'low', 'standard', 'high', 'highest'] };
 // Subtitle Position: the share of the picture's height above its bottom (positionFraction). The demo's picture is 16:9, so Black Bar acts as Standard.
 const subLift = pos => ({ low: .04, high: .16, highest: .28 })[pos] ?? .08;
@@ -98,34 +98,50 @@ function episodeBadge(f) {
   const count = newEpisodeCount(f);
   return count ? `<div class="episode-badge">+${count}</div>` : '';
 }
-const cwLeft = f => timeLeft(durOf(f) - resumeOf(f)).replace(/\b[a-z]/g, c => c.toUpperCase());
+const cwLeft = (f, ep) => timeLeft(durOf(f, ep) - resumeOf(f)).replace(/\b[a-z]/g, c => c.toUpperCase());
 const partlyWatched = f => resumeOf(f) > 0 && resumeOf(f) < durOf(f);
 const cwTime = f => partlyWatched(f) ? cwLeft(f) : runtimeLabel(durOf(f) / 60000);
 const cwTab = f => { const count = newEpisodeCount(f); return [count && `${count} New`, cwTime(f)].filter(Boolean).join(' · '); };
 const progressBar = f => `<div class="cwbar"><i style="width:${Math.max(2, resumeOf(f) / durOf(f) * 100)}%"></i></div>`;
 const cwBar = f => `<div class="corner cwtab"><b>${cwTime(f)}</b></div><div class="cwtime"><b>${cwTab(f)}</b><span></span></div>` + progressBar(f);
-function timeLeft(ms) { const m = Math.floor(ms / 60000); return m < 1 ? 'Under 1 min left' : `${runtimeLabel(m)} left`; }
+function timeLeft(ms) { const m = Math.floor(ms / 60000); return m < 1 ? 'Under 1m left' : `${m < 60 ? m + 'm' : runtimeLabel(m)} left`; } // "47m left", "2h 1m left"
+/* A hidden story (HomeStyle.hiddenStory): blank lines, one fewer than the box's [lines], the last one short, the same for every title */
+const hiddenStory = lines => `<div class="hid">${Array.from({ length: lines - 1 }, (_, i) => `<i${i === lines - 2 ? ' style="width:54%"' : i ? ' style="width:91%"' : ''}></i>`).join('')}</div>`;
+/* Blur Episode Thumbnails also hides the story of an episode neither watched nor started */
+const episodeSpoils = (f, ep) => f.show && sv('blurThumbnails', false) && !watchedEpisodes.has(episodeId(f, ep)) && !(RESUME[f.id]?.at > 0 && RESUME[f.id].s === ep.s && RESUME[f.id].e === ep.e);
 /* The card gives the time left, and the line underneath gives the episode or film facts. */
 function cwInfo(info, f, r) {
   const ep = epOf(f);
   const episode = f.show && f.seasons.find(group => group.s === ep.s)?.episodes.find(x => x.e === ep.e);
   info.querySelector('.meta').innerHTML = (f.show ? [`S${ep.s} E${ep.e}`, episode?.t || 'Episode ' + ep.e, r.cw ? null : partlyWatched(f) ? cwLeft(f) : runtimeLabel(durOf(f)/60000)] : [f.g[0], yearLabel(f), !partlyWatched(f) && f.rt, f.cert]).filter(Boolean).map(esc).join(SEP);
   if (!r.cw) info.querySelector('.meta').insertAdjacentHTML('beforeend', SEP + '<span class="ew">Ends at </span><b class="ec"></b>');
-  info.querySelector('.plot').textContent = episode?.plot || f.plot;
+  const plot = info.querySelector('.plot');
+  if (episodeSpoils(f, ep)) plot.innerHTML = hiddenStory(['movies', 'shows'].includes(H.tab) ? 4 : 3);
+  else plot.textContent = episode?.plot || f.plot;
 }
 const cwOpen = f => f.show ? openDetails(f) : playTitle(f, false); // OK: a movie resumes at once, a show opens its title page
 /* Hold OK (or right-click) on a title (MainActivity.rowMenu): Remove from Continue Watching first; then Add to a
    Watchlist and Add to (or Remove from) Liked Movies/Shows; a Home row's Hide Row last (not Continue Watching or Letterboxd). */
 function cardMenu(r, f) {
-  const kind = f.show ? 'Shows' : 'Movies', liked = LIKED.includes(f.id), acts = [];
+  usedHoldOk();
   if (myLists()) {
-    const remove = `Remove from Liked ${kind}`;
-    if (!libraryFinished(f)) acts.push(['Mark as Watched', () => {
-      WATCHED.add(f.id); delete RESUME[f.id]; delete NEXT_EP[f.id];
-      f.seasons?.forEach(s => s.episodes.forEach(e => watchedEpisodes.add(episodeId(f, {s: s.s, e: e.e}))));
+    const kind = f.show ? 'Shows' : 'Movies', acts = [];
+    const remove = `Remove from Liked ${kind}`, ep = f.show ? epOf(f) : null, shown = () => { // the card stays under the remote after the mark
       buildHome();
       const index = H.rows[H.row].items.indexOf(f);
       if (index >= 0) { H.cols[`mylists:${H.row}`] = index + 1; updateHome(); }
+    };
+    // A show names the one episode it can mark (never a missing one), then the whole show, until it is finished
+    if (ep && !libraryFinished(f) && f.seasons.find(g => g.s === ep.s)?.episodes.some(x => x.e === ep.e)) acts.push([`Mark S${ep.s} E${ep.e} as Watched`, () => {
+      const next = nextEp(f, ep);
+      watchedEpisodes.add(episodeId(f, ep)); delete RESUME[f.id];
+      if (next) NEXT_EP[f.id] = next; else { WATCHED.add(f.id); delete NEXT_EP[f.id]; }
+      shown();
+    }]);
+    if (!libraryFinished(f)) acts.push([f.show ? 'Mark Show as Watched' : 'Mark as Watched', () => {
+      WATCHED.add(f.id); delete RESUME[f.id]; delete NEXT_EP[f.id];
+      f.seasons?.forEach(s => s.episodes.forEach(e => watchedEpisodes.add(episodeId(f, {s: s.s, e: e.e}))));
+      shown();
     }]);
     acts.push([remove, () => choose({ title: remove, message: f.t, items: ['Cancel', remove], pick: i => {
       if (i !== 1) return;
@@ -135,26 +151,30 @@ function cardMenu(r, f) {
       buildHome();
     } })]);
     acts.push(['Add to a Watchlist', () => watchlistPicker(f)]);
-    return choose({ title: f.t, items: acts.map(a => a[0]), pick: i => acts[i][1]() });
+    return choose({ title: f.t, items: acts.map(a => a[0]), focus: acts.length - 1, pick: i => acts[i][1]() }); // opens on Add to a Watchlist
   }
-  if (r.cw) {
-    acts.push(['Remove from Continue Watching', () => { HIDDEN_CW.add(f); buildHome(); }]);
-  }
+  const acts2 = homeActs(r, f);
+  choose({ title: f.t, items: acts2.map(a => a[0]), focus: acts2.findIndex(a => a[0] === 'Add to a Watchlist'), pick: i => acts2[i][1]() });
+}
+/* What a Home card's menu offers (MainActivity.menuActions); the Hold OK tip names the same */
+function homeActs(r, f) {
+  const kind = f.show ? 'Shows' : 'Movies', liked = LIKED.includes(f.id), acts = [];
+  if (r.cw) acts.push(['Remove from Continue Watching', () => { HIDDEN_CW.add(f); buildHome(); }]);
   acts.push(['Add to a Watchlist', () => watchlistPicker(f)]);
   acts.push([`${liked ? 'Remove from' : 'Add to'} Liked ${kind}`, () => {
     if (liked) LIKED.splice(LIKED.indexOf(f.id), 1); else LIKED.unshift(f.id); // Liked rows show the newest first
     toast(`${liked ? 'Removed from' : 'Added to'} Liked ${kind}`);
   }]);
   if (!r.cw && (r.genre || r.title) && !H.feed && H.tab !== 'letterboxd') acts.push(['Hide Row', () => hideRow(r)]);
-  choose({ title: f.t, items: acts.map(a => a[0]), pick: i => acts[i][1]() });
+  return acts;
 }
 
 function resumeOf(f) { const r = RESUME[f.id]; return r ? r.at : 0; }
 function epOf(f) { return RESUME[f.id] || NEXT_EP[f.id] || { s: 1, e: 1, at: 0 }; }
-function playLabel(f) { // DetailsActivity: "Resume" once part-watched; a show adds its episode ("Play S1: E4")
+function playLabel(f) { // DetailsActivity: "Resume" once part-watched; a show adds its episode ("Play S1 E4")
   const base = resumeOf(f) ? 'Resume' : 'Play';
   if (!f.show) return base;
-  const ep = epOf(f); return `${base} S${ep.s}: E${ep.e}`;
+  const ep = epOf(f); return `${base} S${ep.s} E${ep.e}`;
 }
 function nextEp(f, ep) {
   const season = f.seasons.find(group => group.s === ep.s);
@@ -200,7 +220,7 @@ function showStreams() {
   const mins = episode?.mins;
   const runtime = ep ? mins && (mins < 60 ? `${mins}m` : runtimeLabel(mins)) : f.rt;
   const facts = [ep && f.t, ep && `S${ep.s} E${ep.e}`, runtime].filter(Boolean).join(' · ');
-  el.innerHTML = `<img class="start${art && sv('blurThumbnails', false) && !watchedEpisodes.has(episodeId(f, ep)) ? ' blur' : ''}" src="${art ? IMG('w780', art) : backdrop}" alt=""${art ? ` onerror="this.onerror=null;this.classList.remove('blur');this.src='${backdrop}'"` : ''}>
+  el.innerHTML = `<img class="start${art && ep && episodeSpoils(f, ep) ? ' blur' : ''}" src="${art ? IMG('w780', art) : backdrop}" alt=""${art ? ` onerror="this.onerror=null;this.classList.remove('blur');this.src='${backdrop}'"` : ''}>
     <div class="stscrim"></div><div class="stclock">${endsAt(0)}</div>
     <div class="stpanel">
       <div class="sthead"><div class="sttitle"><div>${esc(episode?.t || f.t)}</div><small>${esc(facts)}</small></div>
@@ -286,7 +306,7 @@ function openPlayer(f, ep, at, src, streams = null) {
     shown: false, focus: 'btn', bi: 0, menu: null, info: false, scrubTo: -1, snap: false, rep: 0, last: performance.now(),
     btns: show && ep && nextEp(f, ep) ? ['stream', 'audio', 'play', 'next', 'info'] : ['stream', 'audio', 'play', 'info'],
     chapters, segs: show ? [{ name: 'Skip Recap', start: 0, end: 8000, skipped: false }, { name: 'Skip Intro', start: 8000, end: 72000, skipped: false }] : [],
-    skipOf: null, skipAt: 0, upAt: dur - UP_NEXT_MS, upNext: false, upDismissed: false,
+    skipOf: null, upAt: dur - clamp(dur / 30, 40000, 90000), upNext: false, upDismissed: false, // the made-up credits start: Next Episode opens there and fills to the end
     audio: 'a0', sub: show ? 's1' : 'off', exp: { audio: false, subs: false } };
   PL.bi = PL.btns.indexOf('play');
   buildPlayer();
@@ -346,7 +366,7 @@ function started() {
 function ended() {
   const p = PL, n = p.f.show && nextEp(p.f, p.ep);
   p.pos = p.dur;
-  if (!n || p.upDismissed) return closePlayer();
+  if (!n) return closePlayer(); // Next Episode hidden with Back still plays on
   if (++QUIET >= QUIET_EPISODES) return showStill(n);
   playNext();
 }
@@ -388,7 +408,7 @@ const BAR_W = 1728;
 function buildPlayer() {
   const p = PL, f = p.f, el = $('#player');
   const markers = [...p.chapters.slice(1), ...p.segs.filter(g => g.start > 0).map(g => ({ t: g.start, accent: true }))];
-  if (p.btns.includes('next')) markers.push({ t: p.dur - clamp(p.dur / 60, 15000, 25000), accent: true }); // simulated credits start
+  if (p.btns.includes('next')) markers.push({ t: p.upAt, accent: true }); // the credits start
   const btn = (id, i) => `<div class="pcell${id === 'play' ? ' prim' : ''}" data-b="${id}"><div class="pbtn" data-go="pl:btn:${i}">${ico(BTN[id][1], id === 'play' ? 50 : 40)}</div><div class="plab">${BTN[id][0]}</div></div>`;
   const left = p.btns.slice(0, p.btns.indexOf('play')), right = p.btns.slice(p.btns.indexOf('play') + 1);
   el.innerHTML = `<img class="pv" src="${IMG('w1280', f.back)}" alt="" data-go="pl:wake">
@@ -489,8 +509,8 @@ function renderProgress() {
   el.querySelector('.pends').textContent = 'Ends at ' + new Date(Date.now() + p.dur - pos).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   // The chapter pill over the knob while the bar has the remote or a skip is waiting ("Chapter 3  ·  ▲ Chapters", "‹  Chapter 3  ›")
   const chap = el.querySelector('.pchap'), active = [...p.chapters].reverse().find(c => c.t <= pos);
-  if ((focused || p.scrubTo >= 0 || p.snap) && active) {
-    chap.textContent = p.snap ? `‹  ${active.title}  ›` : focused && p.scrubTo < 0 ? `${active.title}  ·  ▲ Chapters` : active.title;
+  if ((focused || p.scrubTo >= 0 || p.snap) && active && !p.skipOf) { // Skip Intro takes the chapter pill's place over the bar
+    chap.textContent = p.snap ? `‹  ${active.title}  ›` : focused && p.scrubTo < 0 ? `${active.title}  ·  Chapters` : active.title;
     chap.style.visibility = 'visible';
     chap.style.transform = `translateX(${clamp(x(pos) - chap.offsetWidth / 2, 0, BAR_W - chap.offsetWidth)}px)`;
     chap.classList.toggle('snap', p.snap);
@@ -514,7 +534,7 @@ function hideControls(force) {
   if (p.scrubTo >= 0) commitSeek(p.scrubTo);
   renderControls(); renderSample();
 }
-function togglePlay() { const p = PL; p.playing = !p.playing; showControls(null); }
+function togglePlay() { const p = PL; p.playing = !p.playing; if (!p.upNext) showControls(null); } // paused under Next Episode, the fill holds and no controls come up
 /* Moves the playing point; the seek itself waits until the presses stop (SEEK_SETTLE) */
 function scrub(by) {
   const p = PL;
@@ -527,8 +547,10 @@ function commitSeek(to) {
   clearTimeout(p.seekT);
   const far = Math.abs(to - p.pos) > 180000;
   if (p.upDismissed && p.dur >= MIN_EPISODE_MS && to < p.pos && to < p.upAt) p.upDismissed = false;
+  const from = p.pos;
   p.pos = to; p.scrubTo = -1;
-  p.segs.forEach(g => { if (to < g.start) g.skipped = false; });
+  // A pill passed on with Back comes back after a seek before its intro, to 0:00, or into it from outside (TimelineMarkers.seekReoffers)
+  p.segs.forEach(g => { if (to < g.start || to === 0 || (to >= g.start && to < g.end && !(from >= g.start && from < g.end))) g.skipped = false; });
   if (far) { p.phase = 'buf'; p.phaseAt = performance.now(); p.pct = -1; renderLoading(); } // a long jump buffers a moment
   renderProgress();
 }
@@ -538,32 +560,50 @@ function drain(label, detail, frac) {
   const words = `${esc(label)}${detail ? `<span class="dd"> · ${esc(detail)}</span>` : ''}`;
   return `<div class="drain" data-go="pl:drain"><div class="dw">${words}</div><div class="dfill" style="clip-path:inset(0 ${100 - frac * 100}% 0 0)"><div class="dw">${words}</div></div></div>`;
 }
+/* The pill is built once per button and only its fill moves, so it rises in once (BUTTON_RISE) and never restarts */
+function showPill(el, key, cls, frac, build) {
+  if (el.dataset.key !== key) { el.dataset.key = key; el.innerHTML = build(); }
+  el.className = cls;
+  el.querySelector('.dfill').style.clipPath = `inset(0 ${100 - clamp(frac, 0, 1) * 100}% 0 0)`;
+}
+function hidePill(el) { el.className = 'pskip'; el.innerHTML = ''; delete el.dataset.key; }
+/* Next Episode: Back hides it for the rest of this episode (the next one still starts at the end); a seek back before it brings it back */
+function dismissUpNext() { const p = PL; p.upDismissed = true; p.upNext = false; checkSegments(); }
 function checkSegments() {
   const p = PL, el = $('#player .pskip'); if (!el) return;
-  const now = Date.now();
+  // Next Episode: from the credits start, filling to the end, with the next episode's "Ends at" under it
   if (p.btns.includes('next') && p.dur >= MIN_EPISODE_MS && !p.upDismissed && p.pos >= p.upAt && p.pos <= p.dur && p.phase === 'play') {
     if (!p.upNext && p.shown) {
       hideControls(true); // may commit a pending seek
       if (p.phase !== 'play' || p.pos < p.upAt) return;
     }
-    p.upNext = true;
+    p.upNext = true; p.skipOf = null;
     const n = nextEp(p.f, p.ep);
-    el.innerHTML = drain('Next Episode', `S${n.s} E${n.e}`, (p.pos - p.upAt) / UP_NEXT_MS);
-    el.className = 'pskip on up';
+    showPill(el, 'next', 'pskip on up', (p.pos - p.upAt) / (p.dur - p.upAt), () => `${drain('Next Episode', `S${n.s} E${n.e}`, 0)}<div class="nends"></div>`);
+    el.querySelector('.nends').textContent = 'Ends at ' + new Date(Date.now() + p.dur - p.pos + durOf(p.f, n)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
     return;
   }
-  if (p.upNext) { p.upNext = false; }
-  // Skip Recap, then Skip Intro: inside the segment, while the controls are down, for 10 s
+  p.upNext = false;
+  // Skip Recap, then Skip Intro: the whole segment, over the picture or (raised, focusable) above the bar with the controls up. A menu, the Info
+  // pop-up, the exit prompt, the chapter picker and the loading screen hide it; a scrub out of the segment hides it at once
   const seg = p.segs.find(g => p.pos >= g.start && p.pos < g.end - 1000 && !g.skipped);
-  if (seg && !p.shown) {
-    if (p.skipOf !== seg) { p.skipOf = seg; p.skipAt = now; }
-    const t = (now - p.skipAt) / SKIP_SHOWN;
-    if (t >= 1) { seg.skipped = true; el.className = 'pskip'; el.innerHTML = ''; return; }
-    el.innerHTML = drain(seg.name, '', t); el.className = 'pskip on';
+  const covered = p.menu || p.info || p.exit || p.snap || p.phase !== 'play' || (p.scrubTo >= 0 && !(seg && p.scrubTo >= seg.start && p.scrubTo < seg.end - 1000));
+  if (seg && !covered) {
+    p.skipOf = seg;
+    showPill(el, seg.name, `pskip on${p.shown ? ' raise' : ''}${p.shown && p.focus === 'skip' ? ' focus' : ''}`, (p.pos - seg.start) / (seg.end - seg.start), () => drain(seg.name, '', 0));
     return;
   }
-  p.skipOf = null; p.skipAt = 0;
-  el.className = 'pskip'; el.innerHTML = '';
+  if (p.focus === 'skip') p.focus = 'bar';
+  p.skipOf = null;
+  hidePill(el);
+}
+/* OK jumps past the segment; Back passes it on for the rest of this intro */
+function closeSkip(jump) {
+  const p = PL, g = p.skipOf; if (!g) return;
+  if (jump) { p.scrubTo = -1; clearTimeout(p.seekT); p.pos = g.end; }
+  g.skipped = true; p.skipOf = null;
+  if (p.focus === 'skip') p.focus = 'bar';
+  checkSegments(); renderControls();
 }
 
 /* ===== Audio & Subtitles: Audio | Subtitles | Appearance over the picture dimmed black at 0.6 ===== */
@@ -600,7 +640,7 @@ function lookIndex(k) {
 function stepLook(k) {
   const i = lookIndex(k);
   if (k === 'size') setSv('subSize', LOOK.sizeV[(i + 1) % 4]);
-  else if (k === 'color') setSv('subColor', LOOK.colorV[(i + 1) % 6]);
+  else if (k === 'color') setSv('subColor', LOOK.colorV[(i + 1) % 5]);
   else if (k === 'pos') setSv('subPosition', LOOK.posV[i % 4 + 1]); // Low, Standard, High, Highest, Low: only a pick saves a step
   else setSv('subBackground', i !== 0);
 }
@@ -778,14 +818,20 @@ function playerKey(k, o) {
   if (p.still) return stillKey(k);
   if (p.phase === 'start') { if (k === 'Back') closePlayer(); return; } // only Back works before the picture
   if (k === 'PlayPause') return togglePlay();
-  if (k === 'FF' || k === 'RW') { showControls('bar'); return scrub(k === 'FF' ? SKIP : -SKIP); }
-  const skip = $('#player .pskip');
-  if (p.upNext) { // Next Episode has the remote
+  if (k === 'FF' || k === 'RW') { if (p.upNext) dismissUpNext(); showControls('bar'); return scrub(k === 'FF' ? SKIP : -SKIP); }
+  // Next Episode up: OK plays it, Back hides it (paused under it: the usual paused screen), Play/Pause holds the fill; Left and Right hide it and act below
+  if (p.upNext) {
     if (k === 'OK') return playNext();
-    if (k === 'Back') { p.upDismissed = true; p.upNext = false; checkSegments(); }
-    return;
+    if (k === 'Back') { if (!o.rep) { dismissUpNext(); if (!p.playing) showControls('play'); } return; }
+    if (k !== 'Left' && k !== 'Right') return;
+    dismissUpNext();
   }
-  if (skip.classList.contains('on') && !p.shown && k === 'OK') { p.pos = p.skipOf.end; p.skipOf.skipped = true; p.skipOf = null; p.skipAt = 0; checkSegments(); return; } // Skip Recap / Skip Intro
+  if (p.skipOf) { // Skip Recap / Skip Intro: OK jumps past it, Back passes it on; with the controls up, Up from the bar reaches it and Down returns
+    if (k === 'OK' && (!p.shown || p.focus === 'skip')) return closeSkip(true);
+    if (k === 'Back' && (!p.shown || p.focus === 'skip')) { if (!o.rep) closeSkip(false); return; }
+    if (p.shown && p.focus === 'skip') { if (k === 'Down') { p.focus = 'bar'; showControls(null); checkSegments(); } return; }
+    if (p.shown && p.focus === 'bar' && k === 'Up' && !p.snap) { p.focus = 'skip'; showControls(null); renderProgress(); return checkSegments(); }
+  }
   if (k === 'Back') { // closes the menu, then chapters, then the controls; with the picture alone, asks to exit (Confirm Before Exit) or leaves
     if (!p.shown) { if (!o.rep) settingValue('confirmBeforeExit') ? setExitConfirm(true) : closePlayer(); return; }
     if (p.menu && p.menu.col) return backInMenu();
@@ -849,7 +895,7 @@ function playerClick(g, a, b) {
   }
   if (g === 'pl' && a === 'wake') { if (p.phase !== 'start') { if (p.shown) hideControls(true); else showControls('play'); } return; }
   if (p.phase === 'start') return;
-  if (g === 'pl' && a === 'drain') return press('OK');
+  if (g === 'pl' && a === 'drain') return p.upNext ? playNext() : closeSkip(true);
   if (g === 'pl' && a === 'still') { QUIET = 0; p.still.i = +b; return stillKey('OK'); }
   if (g === 'pl' && a === 'btn') { if (!p.shown) showControls(null); p.focus = 'btn'; p.menu = p.btns[+b] === 'audio' ? p.menu : null; p.bi = +b; landed(); renderControls(); return press('OK'); }
   if (g === 'pm') {

@@ -155,8 +155,11 @@ img.broken { visibility: hidden; }
 .btn.focus { background: #fff; box-shadow: none; }
 .btn.focus .k, .btn.focus .dot, .btn.focus svg { color: var(--focus-value); }
 .btn.focus .v { color: #000; }
-.count { left: 644px; top: 412px; width: 280px; height: 32px; line-height: 32px; text-align: center; font-size: 26px; color: var(--grey); }
-.count .list-name { position: absolute; inset: -32px 0 auto; color: #fff; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lhead { left: 72px; right: 72px; top: 24px; height: 48px; display: flex; align-items: center; gap: 24px; } /* a list names itself on one line: its name, then its owner and film count (A-915) */
+.lhead b { flex: 0 1 auto; min-width: 0; font-size: 38px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: scaleX(.96); transform-origin: left; }
+.lhead span { flex: none; font-size: 26px; color: var(--plot); }
+#explore.list :is(#hero, #ctrl, #pic) > .a { margin-top: 64px; } /* the hero and the posters sit 32 dp lower */
+#explore.list #gridclip { top: 600px; height: 480px; }
 .picture { left: 966px; top: 32px; width: 882px; height: 496px; border-radius: 13px; overflow: hidden; }
 #gridclip { position: absolute; left: 0; top: 536px; width: 1920px; height: 544px; overflow: hidden; }
 #grid { position: absolute; left: 0; top: 0; width: 1920px; transition: transform .28s var(--ease); }
@@ -390,7 +393,7 @@ const likedListCovers = [
   { name: 'Animated Afternoons', films: uniq([...byGenre(FILMS, ['Animation', 'Family']), ...byGenre(SHOWS, ['Animation', 'Kids'])]).slice(0, 13) },
 ];
 const LISTS = { // in the app's group order: Yours, Friends' Watchlists, Lists, Popular on Letterboxd (Friends Activity comes first: friends.js)
-  'Yours': [['Watchlist', [3,8,12,17,21,26,30,34]], ['Recent Diary', [2,9,22,6]],
+  'Yours': [['Letterboxd Watchlist', [3,8,12,17,21,26,30,34]], ['Recent Diary', [2,9,22,6]],
     ['Liked Films', [16,7,27,34,21,5,30,14]], ['Recommended', [0,1,10,20,23,33]]]
     .map(([name, ids]) => ({ name, films: pick(FILMS, ids) })),
   'Friends’ Watchlists': [['Mike’s Watchlist', [5,14,21,30,8,19,27,2,12,33]], ['Katie’s Watchlist', [16,3,9,25,28,1,22,31,6,17]]]
@@ -435,7 +438,25 @@ const MENU_ICON = svg(26, 26, '0 0 24 24', '<path d="M4,7H20M4,12H20M4,17H20" st
 const BOOKMARK = stroke(30, 'M6.5,3.5h11V20.5l-5.5,-4 -5.5,4Z', 1.9);
 const LAYERS = svg(30, 30, '0 0 24 24', '<path d="M11.99,18.54l-7.37,-5.73L3,14.07l9,7 9,-7 -1.63,-1.27zM12,16l7.36,-5.73L21,9l-9,-7 -9,7 1.63,1.27L12,16zM12,4.53L17.74,9 12,13.47 6.26,9 12,4.53z"/>'); // ic_layers
 const initials = n => n.split(' ').filter(Boolean).map(w => w[0]).slice(0, 2).join('');
-const posterArt = f => `<div class="art"><div class="pt">${esc(f.t)}</div><img src="${IMG('w342', f.poster)}" alt="" loading="lazy"></div>`;
+/* A film only in cinemas, or watched (CinemaOnly.mark): black and white under a black veil, with its word in the corner ("In Theaters", "Watched"); the
+   widened card crossfades it to a two-line corner with "Streaming in 5 Days" under it. A finished show says "Watched" in colour. Both are left out of
+   discovery (Home's rows, Search's catalogue, More Like This) and marked wherever else they show: lists, watchlists, My Lists. Made-up: the catalogue
+   has no film in cinemas, and the diary is an example Letterboxd's. */
+const IN_THEATERS = new Map([[FILMS[0].id, 5], [FILMS[20].id, 1]]); // film id -> days until it streams
+const DIARY = new Set(pick(FILMS, [2, 9, 22, 6]).map(f => f.id)); // the Letterboxd diary's films: watched
+const streamingIn = d => d < 1 ? 'Streaming Today' : d < 2 ? 'Streaming Tomorrow' : d <= 14 ? `Streaming in ${d} Days` : 'Streaming ' + airDay(new Date(Date.now() + d * 864e5).toLocaleDateString('en-CA'));
+const watchedTitle = f => (f.show ? libraryFinished(f) : (DIARY.has(f.id) || libraryFinished(f)) && !resumeOf(f));
+function markOf(f) {
+  if (IN_THEATERS.has(f.id)) return { word: 'In Theaters', date: streamingIn(IN_THEATERS.get(f.id)) };
+  return watchedTitle(f) ? { word: 'Watched', plain: f.show } : null;
+}
+const leftOut = f => !f.show && (IN_THEATERS.has(f.id) || (settingValue('hideWatched') && watchedTitle(f)));
+const markCls = f => { const m = markOf(f); return m && !m.plain ? ' marked' : ''; };
+const posterArt = (f, mark = true) => {
+  const m = mark && markOf(f);
+  return `<div class="art${mark ? markCls(f) : ''}"><div class="pt">${esc(f.t)}</div><img src="${IMG('w342', f.poster)}" alt="" loading="lazy">${m && !m.plain ? '<i class="veil"></i>' : ''}${m ? `<div class="corner mk"><b>${m.word}</b></div>` : ''}</div>`;
+};
+const stillMark = f => { const m = markOf(f); return m ? `${m.plain ? '' : '<i class="veil"></i>'}<div class="corner mk2${m.date ? ' dated' : ''}"><b>${m.word}</b>${m.date ? `<span>${m.date}</span>` : ''}</div>` : ''; };
 // Lazy pictures (the wide card's still and logo) carry data-src until they're shown.
 const lazyImg = (cls, src) => `<img class="${cls}" data-src="${src}" alt="">`;
 function loadLazy(el) { el.querySelectorAll('img[data-src]').forEach(i => { i.src = i.dataset.src; i.removeAttribute('data-src'); }); }
@@ -544,11 +565,11 @@ function tabRows(tab) {
     const cw = cwRow(tab);
     const featured = [['Top Movies', FILMS], ['Top Shows', SHOWS], ['Trending Movies', FILMS], ['Trending Shows', SHOWS]];
     return [...(cw ? [cw] : []), ...(settingValue('featuredHome') ? featured.map(([title, items], i) =>
-      ({ kind: 'media', title, items: i < 2 ? ordered(items, 4).slice(0, 20) : items.slice(0, 20) })) : [])];
+      ({ kind: 'media', title, items: i < 2 ? ordered(items.filter(f => !leftOut(f)), 4).slice(0, 20) : items.filter(f => !leftOut(f)).slice(0, 20) })) : [])];
   }
   if (tab === 'services') return serviceRows();
   if (tab === 'discover') return [
-    { kind: 'media', title: 'Movies', items: FILMS.slice(0, 20) },
+    { kind: 'media', title: 'Movies', items: FILMS.filter(f => !leftOut(f)).slice(0, 20) },
     { kind: 'media', title: 'Shows', items: SHOWS.slice(0, 20) }
   ];
   if (tab === 'movies' || tab === 'shows') {
@@ -559,7 +580,7 @@ function tabRows(tab) {
     return [...(cw ? [cw] : []), ...gs.map((g, place) => {
       const key = tab + ':' + g, o = H.showing[key] || 0;
       const anime = g === 'Anime', genre = anime && animeGenre[tab];
-      const ranked = ordered(src.filter(f => genreMatches(f, g) && (!genre || f.g.includes(genre)) && (tab !== 'shows' || (anime ? (o !== 4 || !f.complete) && (o !== 5 || f.complete) : o !== 4 || f.complete))), anime ? [0,1,4,3,tab === 'movies' ? 2 : 0,0][o] : tab === 'shows' ? [0,1,3,4,0][o] : o);
+      const ranked = ordered(src.filter(f => !leftOut(f) && genreMatches(f, g) && (!genre || f.g.includes(genre)) && (tab !== 'shows' || (anime ? (o !== 4 || !f.complete) && (o !== 5 || f.complete) : o !== 4 || f.complete))), anime ? [0,1,4,3,tab === 'movies' ? 2 : 0,0][o] : tab === 'shows' ? [0,1,3,4,0][o] : o);
       const year = new Date(day * 864e5).getUTCFullYear();
       const recent = o === 1 ? ranked.filter(f => f.y === year) : ranked;
       const items = o === 1 && recent.length < 20 ? ranked.slice(0, 20) : turned(recent, place, day);
@@ -634,7 +655,7 @@ function watchlistCard(l, ri, i) {
   if (l.create) return `<div class="lcard newlist" data-go="c:${ri}:${i}">+<br>New Watchlist</div>`;
   const films = l.films.filter(f => f.poster?.trim()).slice(0, 4);
   if (films.length === 3) films.pop();
-  return `<div class="lcard" data-go="c:${ri}:${i}"><div class="mos">${films.map(f => `<div>${posterArt(f)}</div>`).join('')}</div><div class="listfoot"><strong>${esc(l.name)}</strong><span>${l.films.length.toLocaleString()}</span></div></div>`;
+  return `<div class="lcard" data-go="c:${ri}:${i}"><div class="mos">${films.map(f => `<div>${posterArt(f, false)}</div>`).join('')}</div><div class="listfoot"><strong>${esc(l.name)}</strong><span>${l.films.length.toLocaleString()}</span></div></div>`;
 }
 // My Lists: one caption line under the poster; the focused poster's top-right corner shows the time and Ends at (stampHomeEnds)
 function listFacts(info, card, f) {
@@ -682,11 +703,11 @@ function buildHome() {
     if (r.kind !== 'lists') {
       if (r.tile) cards += r.tile(ri);
       else if (sh) cards += `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v">${esc(subtitle)}</div><div class="menu">${MENU_ICON}</div></div>`;
-      cards += r.items.map((f, i) => `<div class="card" data-go="c:${ri}:${i + sh}"><div class="clip">${posterArt(f)}<div class="art still">${lazyImg('', IMG('w1280', f.back))}${f.logo ? lazyImg('logo', IMG('w500', f.logo)) : ''}${r.cw || myLists() ? '' : cardBadge(f, !!f.act)}</div>${f.act ? friendBadge(f.act) : ''}${r.cw ? cwBar(f) : episodeBadge(f) + (myLists() ? (partlyWatched(f) ? progressBar(f) : '') + '<div class="corner ptime"><b></b><span></span></div>' : '')}</div></div>`).join('');
+      cards += r.items.map((f, i) => `<div class="card" data-go="c:${ri}:${i + sh}"><div class="clip">${posterArt(f)}<div class="art still${markCls(f)}">${lazyImg('', IMG('w1280', f.back))}${f.logo ? lazyImg('logo', IMG('w500', f.logo)) : ''}${r.cw || myLists() ? '' : cardBadge(f, !!f.act)}${stillMark(f)}</div>${f.act ? friendBadge(f.act) : ''}${r.cw ? cwBar(f) : episodeBadge(f) + (myLists() ? (partlyWatched(f) ? progressBar(f) : '') + '<div class="corner ptime"><b></b><span></span></div>' : '')}</div></div>`).join('');
       if (r.more) cards += `<div class="card showing lbtile" data-go="c:${ri}:${r.items.length + sh}"><div class="lt">More${chevEnd(22)}</div></div>`;
       if (r.empty) cards += feedEmpty();
     } else {
-      cards += r.items.map((l, i) => myLists() ? watchlistCard(l, ri, i) : `<div class="lcard" data-go="c:${ri}:${i}"><div class="mos">${l.films.slice(0, 4).map(f => `<div>${posterArt(f)}</div>`).join('')}</div><div class="name">${esc(l.name)}</div></div>`).join('');
+      cards += r.items.map((l, i) => myLists() ? watchlistCard(l, ri, i) : `<div class="lcard" data-go="c:${ri}:${i}"><div class="mos">${l.films.slice(0, 4).map(f => `<div>${posterArt(f, false)}</div>`).join('')}</div><div class="name">${esc(l.name)}</div></div>`).join('');
     }
     return `<div class="row" data-r="${ri}"><div class="rtitle">${title}</div><div class="track">${cards}</div><div class="info"><div class="meta"></div><div class="plot"></div></div></div>`;
   }).join('');
@@ -845,6 +866,7 @@ function updateHome() {
   const fr = H.zone === 'rows' && H.rows[H.row], fi = fr && fr.kind !== 'lists' && !fr.cw && fr.items[colOf(H.row) - (hasShowing(fr) ? 1 : 0)];
   Trailer.onFocus(fi ? L.querySelector('.row.on .card.wide.focus') : null, fi && fi.id);
   stampHomeEnds();
+  armTip();
 }
 let homeEndsTimer;
 function stampHomeEnds() {
@@ -862,7 +884,7 @@ function stampHomeEnds() {
 }
 document.addEventListener('visibilitychange', stampHomeEnds);
 /* The facts line under the row (MainActivity.renderFilmFacts/bindFacts, HomeStyle.factsClock): white SemiBold fields between grey
-   dividers, then "Ends at 9:18 PM" in tungsten from the clock. The row's own genre is left out (HomeStyle.visibleGenre). A started
+   dividers, then "Ends at 9:18 PM" in tungsten from the clock. A genre row names the title's other genre, never the row's own (HomeStyle.visibleGenre). A started
    title shows only the time left. An unstarted episode shows its runtime. Continue Watching keeps its card's own clock. */
 const PAIRED = { 'action & adventure': ['action', 'adventure'], 'sci-fi & fantasy': ['sci-fi', 'fantasy'], 'war & politics': ['war', 'politics'] };
 const genreKey = g => /^(science fiction|sci-fi)$/i.test(g.trim()) ? 'sci-fi' : g.trim().toLowerCase();
@@ -876,7 +898,7 @@ const summaryLength = f => partlyWatched(f) ? [f.show && f.rt, cwLeft(f)].filter
 const SEP = '<i class="sep">  •  </i>';
 function titleFacts(r, f, lead = null) {
   const ep = f.show && (RESUME[f.id] || NEXT_EP[f.id]), at = resumeOf(f), total = f.show || f.mins ? durOf(f) : 0;
-  const started = at > 0 && at < total, genre = r.genre && rowGenreNames(r.genre).has(genreKey(f.g[0] || '')) ? null : f.g[0];
+  const names = r.genre && rowGenreNames(r.genre), started = at > 0 && at < total, genre = names ? f.g.find(g => !names.has(genreKey(g))) : f.g[0]; // the title's other genre, never the row's own (HomeStyle.visibleGenre)
   const fields = lead || (ep ? [`S${ep.s} E${ep.e}`] : [genre, yearLabel(f), f.show || !started ? f.rt : null]);
   const duration = started ? cwLeft(f) : total && f.show ? runtimeLabel(Math.round(total / 60000)) : null;
   const head = [...fields, ...(!r.cw && !lead ? [f.cert] : []), duration].filter(Boolean).map(esc).join(SEP);
@@ -922,7 +944,7 @@ function homeKey(k, o = {}) {
       const list = r.items[col];
       return holdOK(o, () => openExplore({ mode: 'list', name: list.name, watchlist: list }), () => watchlistMenu(list));
     }
-    if (r.kind === 'lists') { const l = r.items[col]; return openExplore({ mode: 'list', name: l.name, films: l.films }); }
+    if (r.kind === 'lists') { const l = r.items[col]; return openExplore({ mode: 'list', name: l.name, films: l.films, owner: { Yours: 'Yours', 'Popular on Letterboxd': 'Letterboxd' }[r.title] }); } // a friend's or a custom list names no owner
     // A title: Continue Watching's movie resumes at once and its show opens the title page, others open it; held, the card's
     // menu (player.js cardMenu). The keyboard's OK acts on release.
     const f = r.items[col - (hasShowing(r) ? 1 : 0)], act = () => r.cw ? cwOpen(f) : openDetails(f);
@@ -1023,7 +1045,7 @@ function results(q = X.q) {
   const g = f => !q.genres.length || (q.any ? q.genres.some(x => f.g.includes(x)) : q.genres.every(x => f.g.includes(x)));
   const ids = q.studio ? optIds(q.movie ? STUDIOS : NETWORKS, q.studio) : null;
   const lang = q.lang ? LANGS.find(l => l[1] === q.lang)[0] : null;
-  return sortItems(src.filter(f => g(f) && inYear(f.y, q.year) && (!ids || f.co.some(c => ids.includes(c))) && (!lang || f.lang === lang) && (!q.exclude || !f.g.some(genre => ['News', 'Soap', 'Talk'].includes(genre)))), X.sort);
+  return sortItems(src.filter(f => !leftOut(f) && g(f) && inYear(f.y, q.year) && (!ids || f.co.some(c => ids.includes(c))) && (!lang || f.lang === lang) && (!q.exclude || !f.g.some(genre => ['News', 'Soap', 'Talk'].includes(genre)))), X.sort);
 }
 function emptySuggestions(q) {
   const alts = [];
@@ -1056,7 +1078,7 @@ function renderGrid() {
   X.heroId = null; // the hero follows the new results
   $('#grid').innerHTML = X.items.length ? X.items.map((f, i) =>
     `<div class="poster" data-go="g:${i}" style="left:${72 / uiFactor() + (i % posterColumns()) * 199}px;top:${16 + Math.floor(i / posterColumns()) * 290}px"><div class="clip">${posterArt(f)}${episodeBadge(f)}</div></div>`).join('')
-    : `<div class="noresults"><div class="nrmsg">${X.watchlist ? 'Hold OK on a movie or show to add it to this watchlist.' : X.mode === 'list' ? 'No Films to Show' : 'Nothing matches these choices. Try fewer of them.'}</div>${X.sugs.map((s, i) =>
+    : `<div class="noresults"><div class="nrmsg">${X.watchlist ? 'Hold OK on any poster to add it here.' : X.mode === 'list' ? 'No films to show.' : 'Nothing matches these choices. Try fewer of them.'}</div>${X.sugs.map((s, i) =>
       `<div class="sug" data-go="sug:${i}"><span>${esc(s.label)}</span><b>${s.count.toLocaleString()}</b></div>`).join('')}</div>`;
 }
 const catalogueHeading = () => `${X.sort} ${X.q.movie ? 'Movies' : 'Shows'}`;
@@ -1065,7 +1087,7 @@ function renderExplore(full) {
   E.classList.toggle('list', X.mode === 'list');
   if (full) {
     if (X.mode === 'list') E.classList.remove('inbar');
-    E.innerHTML = `<div id="xpage"><div id="hero"></div><div id="ctrl"></div><div id="pic"></div><div id="gridclip"><div id="grid"></div><div class="scrollrail" aria-hidden="true"></div></div></div>${X.mode === 'search' ? searchBarHtml() : ''}`;
+    E.innerHTML = `<div id="xpage">${X.mode === 'list' ? '<div class="a lhead"></div>' : ''}<div id="hero"></div><div id="ctrl"></div><div id="pic"></div><div id="gridclip"><div id="grid"></div><div class="scrollrail" aria-hidden="true"></div></div></div>${X.mode === 'search' ? searchBarHtml() : ''}`;
     renderGrid();
   }
   if (X.mode === 'search') styleSearchBar(full); // pill.js: the capsule, the pill and the page under the bar
@@ -1078,12 +1100,13 @@ function renderExplore(full) {
       <div class="a facts"><span>${[yearLabel(f), summaryLength(f)].filter(Boolean).join('  ·  ')}</span><span class="g">${esc(f.g.slice(0, X.mode === 'list' ? 2 : 1).join('  ·  '))}</span>${ratingHtml('score', f, X.mode === 'list' ? 'letterboxd-only' : 'both')}</div>
       <div class="a xplot">${esc(f.plot)}</div>` +
       people.slice(0, 5).map((c, i) => { const [a, ...b] = c.n.split(' '); return `<div class="a face" style="left:${72 + i * 112}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + i * 112}px"><div>${esc(a)}</div><div>${esc(b.join(' '))}</div></div>`; }).join('');
+    fitFaceNames();
     $('#pic').innerHTML = `<div class="a picture"><div class="art still"><img src="${IMG('w1280', f.back)}" alt=""></div></div>`;
     setWash(f);
   }
   if (!f) {
     X.heroId = null;
-    $('#hero').innerHTML = `<div class="a band">${esc(X.mode === 'list' ? X.name : catalogueHeading())}</div>`;
+    $('#hero').innerHTML = `<div class="a band">${X.mode === 'list' ? '' : esc(catalogueHeading())}</div>`;
     $('#pic').innerHTML = ''; setWash(null);
   }
   // Buttons
@@ -1092,7 +1115,10 @@ function renderExplore(full) {
   if (X.mode === 'search') {
     const cls = X.focus === 'filters' && !X.panel ? 'focus' : n ? 'chosen' : '';
     ctrl += `<div class="a btn ${cls}" data-go="b:filters" style="top:392px">${n ? `<span class="k">Filters</span><span class="dot">·</span><span class="v">${n}</span>` : `<span class="v">Filters</span>`}${chevEnd()}</div>`;
-  } else ctrl += `<div class="a count">${X.watchlist && f ? `<div class="list-name">${esc(X.name)}</div>` : ''}${listCount(X.items, X.watchlist ? 'title' : 'film')}</div>`;
+  } else {
+    const count = listCount(X.items, X.watchlist ? 'title' : 'film').replace(/\b[a-z]/g, c => c.toUpperCase()); // "120 Films", as the card's "Left" is
+    $('#xpage .lhead').innerHTML = `<b>${esc(X.name)}</b><span>${esc([X.owner, count].filter(Boolean).join('  ·  '))}</span>`;
+  }
   ctrl += `<div class="a btn sort ${X.focus === 'sort' && !X.panel ? 'focus' : ''}" data-go="b:sort" style="top:468px"><span class="k">Sort</span><span class="v">${X.sort}</span>${chevDown()}</div>`;
   $('#ctrl').innerHTML = ctrl;
   const sort = $('#ctrl .sort'), value = sort.querySelector('.v');
@@ -1100,7 +1126,7 @@ function renderExplore(full) {
   // Grid focus + scroll (the hero stays put)
   const r = X.items.length ? Math.floor(X.idx / posterColumns()) : 0, step = 290 * uiFactor();
   const rail = $('#gridclip .scrollrail'), page = $('#xpage');
-  const room = 544 - (E.classList.contains('inbar') ? 80 : 0);
+  const room = 544 - (X.mode === 'list' ? 64 : 0) - (E.classList.contains('inbar') ? 80 : 0);
   const lines = Math.ceil(X.items.length / posterColumns()), height = Math.min(room, 496);
   Object.assign(rail.style, {left: '24px', top: (room - height) / 2 + 'px', height: height + 'px'});
   updateRail(rail, !fp && lines * step > room ? lines : 0, r, X.focus !== 'grid');
@@ -1476,15 +1502,23 @@ function openDetails(f) {
 }
 /* DetailsActivity cast names: a word too wide for the tile (Hemsworth) shrinks to fit, to 80% at least; one still too wide
    ends in "…" on one line. Never split mid-word. 1 px of slack, as the app keeps. */
+const textMeasure = document.createElement('canvas').getContext('2d');
+function widest(el, words) { const cs = getComputedStyle(el); textMeasure.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; return Math.max(...words.map(w => textMeasure.measureText(w).width)); }
 function fitCastNames() {
-  const ctx = document.createElement('canvas').getContext('2d');
   $('#details').querySelectorAll('.dperson .nm').forEach(nm => {
-    const cs = getComputedStyle(nm); ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-    const widest = Math.max(...nm.textContent.replace(/-/g, '- ').split(' ').map(w => ctx.measureText(w).width)), room = nm.clientWidth - 1;
-    if (widest <= room) return;
-    const scale = Math.max(.8, room / widest);
-    nm.style.fontSize = parseFloat(cs.fontSize) * scale + 'px';
-    nm.classList.toggle('one', widest * scale > room);
+    const wide = widest(nm, nm.textContent.replace(/-/g, '- ').split(' ')), room = nm.clientWidth - 1;
+    if (wide <= room) return;
+    const scale = Math.max(.8, room / wide);
+    nm.style.fontSize = parseFloat(getComputedStyle(nm).fontSize) * scale + 'px';
+    nm.classList.toggle('one', wide * scale > room);
+  });
+}
+/* Search's cast names (ExploreScreen.faceName): a name that doesn't fit shrinks a little to stay whole ("Erdal Özyağcılar"); one still cut at the
+   smallest size goes back to full size with its "…", like its neighbours */
+function fitFaceNames() {
+  $('#hero').querySelectorAll('.who').forEach(who => {
+    const wide = widest(who, [...who.children].map(d => d.textContent)), room = who.clientWidth - 1;
+    if (wide > room && wide * .8 <= room) who.style.fontSize = parseFloat(getComputedStyle(who).fontSize) * room / wide + 'px';
   });
 }
 /* DetailsActivity.fitPlot: the plot runs to seven lines (six at Large), and gives up lines (to two) while the cast runs past 16 dp above the screen's foot */
@@ -1497,7 +1531,7 @@ function fitPlot() {
 }
 function moreLikeThis(f) {
   const overlap = t => t.g.filter(g => f.g.includes(g)).length;
-  posterRow('More Like This',(f.show ? SHOWS : FILMS).filter(t => t.id !== f.id && overlap(t)).sort((p,q) => overlap(q)-overlap(p)).slice(0,12));
+  posterRow('More Like This',(f.show ? SHOWS : FILMS).filter(t => t.id !== f.id && !leftOut(t) && overlap(t)).sort((p,q) => overlap(q)-overlap(p)).slice(0,12));
 }
 function updateDetails() {
   const el = $('#details');
@@ -1597,8 +1631,39 @@ function holdOK(o, tap, hold) {
   } else if (o.kb) H.okDown = tap;
   else tap();
 }
+/* The Hold OK tip (HoldOkTip, MainActivity.showTip): once per profile, 0.8 s after a poster settles on Home, Movies or Shows, "Hold OK" beside a bar that fills
+   while OK is held takes the plot's place and names what the card's menu offers (cardMenu); the plot is back after 10 s. Back closes only the tip, any other press
+   ends it, holding OK uses it up. It waits for What's New. #notip leaves it out of scripted shots. */
+let tipT = 0, tipOff = 0, tipEl = null;
+const tipDone = () => !!profileSettings().holdOkTip || location.hash.includes('notip');
+function seeTip() { if (profileSettings().holdOkTip) return; profileSettings().holdOkTip = true; saveProfiles(); }
+function armTip() {
+  clearTimeout(tipT);
+  if (!tipDone() && !tipEl) tipT = setTimeout(showTip, 800);
+}
+function showTip() {
+  const r = H.rows[H.row], f = r && H.zone === 'rows' && r.kind === 'media' && r.items[colOf(H.row) - (hasShowing(r) ? 1 : 0)], info = $('.row.on .info');
+  if (!f || !info || tipEl || tipDone() || releaseDue || H.feed || !['home', 'movies', 'shows', 'services'].includes(H.tab) || !Trailer.home() || document.hidden) return;
+  seeTip();
+  info.querySelector('.plot').classList.add('tipped');
+  info.insertAdjacentHTML('beforeend', `<div class="holdtip"><div class="l1">Hold OK<span class="meter"><i></i></span></div><div class="l2">${homeActs(r, f).map(a => esc(a[0].replace(/ /g, '\u00a0'))).join('<i class="sep"> · </i>')}</div></div>`);
+  tipEl = info.lastElementChild;
+  tipOff = setTimeout(() => closeTip(true), 10000);
+}
+function closeTip(fade = false) {
+  clearTimeout(tipT); clearTimeout(tipOff);
+  const tip = tipEl; tipEl = null;
+  if (!tip) return;
+  tip.parentElement?.querySelector('.plot')?.classList.remove('tipped');
+  if (!fade) return tip.remove();
+  tip.classList.add('out'); setTimeout(() => tip.remove(), 220);
+}
+const usedHoldOk = () => { seeTip(); closeTip(); };
 // o.rep: a held key's repeat (the player's held seek, Customize Home's hold OK); o.kb: from the keyboard (its release follows)
 function press(k, o = {}) {
+  if (tipEl) { // OK fills the bar and goes on to the card; Back closes only the tip; any other press ends it
+    if (k === 'OK') { if (!o.rep) tipEl.classList.add('fill'); } else { closeTip(k === 'Back'); if (k === 'Back') return; }
+  }
   if (CH) return chooseKey(k, o);
   if (releaseFocus >= 0) return releaseKey(k, o.rep);
   if (SET) return settingsKey(k, o);
@@ -1630,6 +1695,7 @@ document.addEventListener('keyup', e => {
     if (!DT.guide.held && !CH) act();
     return;
   }
+  if (tipEl && !CH) closeTip(); // released before the hold took
   const act = H.okDown; H.okDown = null; // a card's OK, released before it was held
   if (act && !CH && !SET && !PL && !DT && !POP) act();
 });

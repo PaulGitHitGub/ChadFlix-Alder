@@ -16,7 +16,7 @@ const SETTINGS = {
   matchFrameRate: C_('matchFrameRate', 'Match Frame Rate', 'The TV switches to the film’s rate so pans don’t judder.', onOff),
   decodeAudio: C_('decodeAudio', 'Audio Output', 'Auto sends supported formats to your audio device. PCM decodes the sound in ChadFlix.', [[false, 'Auto'], [true, 'PCM']]),
   showFps: C_('showFps', 'Show FPS', 'A frames-per-second counter in the top-left corner of the home pages.', [[false, OFF], [true, ON]]),
-  displayHeight: C_('displayHeight', 'Display Resolution', 'Choose the TV resolution ChadFlix uses to pick a source. Use 4K if your box reports 1080p but outputs 4K.', [[0, 'Auto'], [1080, '1080p'], [2160, '4K']]),
+  displayHeight: C_('displayHeight', 'My TV’s Resolution', 'Choose the TV resolution ChadFlix uses to pick a source. Use 4K if your box reports 1080p but outputs 4K.', [[0, 'Auto'], [1080, '1080p'], [2160, '4K']]),
   uiScale: C_('uiScale', 'Text and Poster Size', 'Makes text, posters and buttons bigger on every screen, for a TV far from your seat.', [[100, 'Normal'], [115, 'Large']]),
   clearDialogue: C_('clearDialogue', 'Clear Dialogue', 'Lifts voices above music and loud effects when using TV speakers.', [[false, OFF], [true, ON]]),
   wash: C_('wash', 'Blurred Background', 'A soft, dimmed blur of the focused title behind the home rows. Off: plain black.', [[true, ON], [false, OFF]]),
@@ -24,14 +24,15 @@ const SETTINGS = {
   dub: C_('dub', 'Dubbed Releases', 'Original first puts dubbed releases last. My language first uses ChadFlix’s player to check the audio before automatic playback. You can still choose any source.', [['', 'No Preference'], ['original', 'Original First'], ['mine', 'My Language First']], true),
   subPref: C_('subPref', 'Subtitles by Default', 'Subtitles in your subtitle language start with the video when available.', [['on', 'Always On'], ['foreign', 'Foreign Audio Only'], ['off', OFF]], true),
   subSize: C_('subSize', 'Subtitle Size', 'How big subtitles are on screen.', [[100, 'Medium'], [130, 'Large'], [160, 'Extra Large'], [80, 'Small']]),
-  subColor: C_('subColor', 'Subtitle Color', 'The color of subtitle text.', [['white', 'White'], ['gray', 'Gray'], ['yellow', 'Yellow'], ['cyan', 'Cyan'], ['cream', 'Cream'], ['warm_white', 'Warm White']]),
+  subColor: C_('subColor', 'Subtitle Color', 'The color of subtitle text.', [['white', 'White'], ['gray', 'Gray'], ['yellow', 'Yellow'], ['cyan', 'Cyan'], ['cream', 'Cream']]),
   subBackground: C_('subBackground', 'Subtitle Background', 'A dark box behind subtitles keeps them readable in bright scenes.', onOff),
   subPosition: C_('subPosition', 'Subtitle Position', 'Where subtitles sit. Black Bar puts them in the bar under a wide film.', [['low', 'Low'], ['standard', 'Standard'], ['high', 'High'], ['highest', 'Highest'], ['bar', 'Black Bar']]),
   startTab: C_('startTab', 'Default Tab', 'Which tab opens when starting the app.', [['movies', 'Movies'], ['home', 'Home'], ['shows', 'Shows'], ['library', 'My Lists']], true),
   featuredHome: C_('featuredHome', 'Featured on Home', 'Show top recommendations and trending rows below Continue Watching.', [[false, OFF], [true, ON]], true),
   ratings: C_('ratings', 'Ratings', 'Choose the ratings on title pages and Home. Letterboxd is for films only and needs an MDBList key. Shows always use IMDb.', [['imdb', 'IMDb'], ['letterboxd', 'Letterboxd'], ['both', 'Both']]),
   episodeBadges: C_('episodeBadges', 'New Episode Badges', 'Choose the number on series posters. Newly aired counts episodes that came out after you last watched. Current season counts the episodes left in the season you watch.', [['aired', 'Newly Aired'], ['season', 'Current Season'], ['off', OFF]]),
-  blurThumbnails: C_('blurThumbnails', 'Blur Episode Thumbnails', 'Blur pictures of unwatched episodes in show guides to avoid spoilers.', [[false, OFF], [true, ON]], true),
+  hideWatched: C_('hideWatched', 'Hide Watched Movies', 'Leaves out movies you’ve finished from Home, Discover and Search’s catalogue. Watched means finished in ChadFlix or logged in your Letterboxd diary. Your lists, Search results and Letterboxd still show them, marked Watched.', [[true, ON], [false, OFF]], true),
+  blurThumbnails: C_('blurThumbnails', 'Blur Episode Thumbnails', 'Blur pictures and hide stories of episodes you haven’t started, to avoid spoilers.', [[false, OFF], [true, ON]], true),
 };
 const SV = {};
 const profileSettings = () => PROFILES[PROFILE].settings ??= {};
@@ -148,7 +149,7 @@ const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Press Ri
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.16', DEMO_UPDATE = '1.4-chadflix.17';
+const VERSION = '1.4-chadflix.17', DEMO_UPDATE = '1.4-chadflix.18';
 let updateReady = new URLSearchParams(location.hash.slice(1)).has('update');
 const updateDot = () => updateReady ? '<i class="update-dot"></i>' : '';
 function groupRows(g) {
@@ -156,8 +157,8 @@ function groupRows(g) {
   switch (g) {
     case 0: return [QUICK_REORDER, ...quickIds().map(quickRow)];
     case 1: return [{ kind: 'preset', label: 'Source Choice', hint: 'Best picture: full Blu-ray and Dolby Vision first. Balanced: smaller files. Fast start: web releases. Any release: the sharpest copy, whatever the release.' },
-      S.alwaysList, S.maxHeight, S.maxSizeGb];
-    case 2: return [S.highlightReduction, S.displayHeight, S.uiScale, S.clearDialogue, S.wash, S.trailerPreviews];
+      S.alwaysList, S.maxHeight, S.maxSizeGb, S.displayHeight];
+    case 2: return [S.highlightReduction, S.uiScale, S.clearDialogue, S.wash, S.trailerPreviews];
     case 3: return [S.subPref, lang('subLang', 'Subtitle Language', 'Which subtitles start with the video, and which come first in the list while watching.'), S.subSize, S.subColor, S.subBackground, S.subPosition];
     case 4: return [act('App Language', () => APP_LANGUAGES[SV.appLang || 0], 'Menus, buttons and settings show in this language. Titles and descriptions come from your add-ons.',
         () => choose({ title: 'App Language', items: APP_LANGUAGES, checked: SV.appLang || 0, pick: i => { SV.appLang = i; if (i > 1) toast('The demo stays in English.'); renderSettings(); } }), { right: true }),
@@ -237,14 +238,13 @@ function confirmDemoClear() {
   animateSettings();
 }
 
-// CHANGELOG.md's 1.4-chadflix.16 entries, each with its picture from docs/whats-new and its settings path
-const WN = 'whats-new/1.4-chadflix.16/';
+// CHANGELOG.md's 1.4-chadflix.17 entries; a Spotlight (the first) has its picture. Only this release's own entries are listed
+const WN = 'whats-new/1.4-chadflix.17/';
 const RELEASE_NOTES = [
-  ['New', 'See Where Subtitles Will Sit', 'When you choose <b>Subtitle Position</b>, a sample line appears on the picture exactly where subtitles will go, with the picture’s edge marked. <b>Black Bar</b> is skipped when a film has none.', WN + '16-subtitle-position-preview.jpg', 'Audio & Subtitles → Appearance → Position'],
-  ['Easier to Use', 'A Roomier Title Page', '<b>Play</b> and <b>Trailer</b> sit side by side, <b>More Like This</b> joins <b>Like</b> and <b>Watchlist</b>, and the plot gets more room.', WN + '16-title-page-play.jpg'],
-  ['Fixes', 'Smoother Browsing', 'Moving around Home, <b>Movies</b> and <b>Shows</b> is much smoother. Holding Left or Right keeps the row moving, and the pause after leaving the remote alone is gone.', WN + '16-smoother-browsing.jpg'],
+  ['New', 'Hold OK for More', 'Hold <b>OK</b> on a poster, a season, a recent search or a profile to see more, like <b>Add to a Watchlist</b> or <b>Hide Row</b>.', WN + '17-hold-ok.jpg'],
+  ['Fixes', 'Pictures in What’s New', 'Highlights now show their pictures on the TV.'],
 ];
-let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false;
+let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false, releaseDue = false; // releaseDue: What's New is about to open (the Hold OK tip waits)
 function openWhatsNew() {
   releaseFocus = releaseNote = 0;
   $('#release').classList.remove('hidden');
@@ -255,7 +255,7 @@ function renderWhatsNew() {
   const [, title, summary, picture, path] = RELEASE_NOTES[releaseNote];
   el.innerHTML = `<header><img src="wordmark.png" alt="ChadFlix"><strong>What’s New</strong><span>Version ${VERSION}</span></header>
     <div class="release-page"><section class="release-detail${picture ? ' pictured' : ''}"><h1>${title}</h1><p>${summary}</p>${picture ? `<img class="release-picture" src="${picture}" alt="">` : ''}${path ? `<div class="release-path">${path}</div>` : ''}</section>
-    <aside><div class="release-listbox"><div class="release-list">${RELEASE_NOTES.map(([group, name], i) => `${group ? `<h2>${group}</h2>` : ''}<div class="release-item${i < 3 ? ' highlight' : ''}${i === releaseNote ? ' selected' : ''}" data-go="release:${i}">${name}</div>`).join('')}</div>${scrollPill}</div>
+    <aside><div class="release-listbox"><div class="release-list">${RELEASE_NOTES.map(([group, name], i) => `${group ? `<h2>${group}</h2>` : ''}<div class="release-item${RELEASE_NOTES[i][3] ? ' highlight' : ''}${i === releaseNote ? ' selected' : ''}" data-go="release:${i}">${name}</div>`).join('')}</div>${scrollPill}</div>
     <footer><button class="settings-pill${releaseFocus === RELEASE_NOTES.length ? ' focus' : ''}" data-go="release:${RELEASE_NOTES.length}">Got It</button></footer></aside></div>`;
   const list = el.querySelector('.release-list'), row = list.querySelector('.selected'), pill = list.nextElementSibling;
   list.scrollTop = scrollRow(offset, row.offsetTop, row.offsetHeight, list.clientHeight, list.scrollHeight);
@@ -275,10 +275,11 @@ function releaseKey(k, repeat) {
   renderWhatsNew();
 }
 function closeWhatsNew() {
-  releaseFocus = -1;
+  releaseFocus = -1; releaseDue = false;
   const el = $('#release');
   el.classList.add('hidden'); el.innerHTML = '';
   if (releaseThenUpdate) { releaseThenUpdate = false; offerUpdate(); }
+  else armTip();
 }
 function showReleaseOnStart() {
   // The scripted screenshot entry points go straight to their requested screens.
@@ -296,6 +297,7 @@ function showReleaseOnStart() {
     }
   } catch {}
   if (offerPending && !releasePending) offerUpdate();
+  releaseDue = releasePending;
   if (releasePending) setTimeout(() => {
     if (!Trailer.home()) return;
     try { localStorage.setItem('chadflix-seen-release', VERSION); } catch {}
@@ -305,8 +307,8 @@ function showReleaseOnStart() {
 }
 function generalRows() {
   const S = SETTINGS;
-  return [S.startTab, act('Tabs', () => `${TABS.filter(t => t[1]).length} of ${TABS.length} Shown`, 'Choose which tabs the top bar shows, and in what order. Home always comes first.', tabsMenu, { perProfile: true }),
-    S.featuredHome, S.ratings, S.episodeBadges, S.blurThumbnails,
+  return [S.startTab, act('Tabs', () => `${TABS.filter(t => t[1]).length} of ${TABS.length} Shown`, 'Choose which tabs the top bar shows, and in what order.', tabsMenu, { perProfile: true }),
+    S.featuredHome, S.hideWatched, S.ratings, S.episodeBadges, S.blurThumbnails,
     ...(HIDDEN_ROWS.size ? [act('Hidden Rows', () => String(HIDDEN_ROWS.size), 'Put back a catalog row you hid.', () => {
       const rows = [...HIDDEN_ROWS].sort();
       choose({ title: 'Hidden Rows', message: 'Select a row to put it back.', items: rows, pick: i => {

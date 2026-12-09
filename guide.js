@@ -30,15 +30,20 @@ function selectSeason(s) {
   g.i = ep.s === s ? Math.max(0, DT.f.seasons.find(x => x.s === s).episodes.findIndex(x => x.e === ep.e)) : 0;
   renderEpisodes();
 }
+/* More Episodes (DetailsActivity.EpisodeCard): the still with its S E badge, Home's bar and the corner's "Watched" or time left; the title with its
+   runtime after it, then the story. With Blur Episode Thumbnails on, an episode neither watched nor started keeps its still blurred and its story
+   hidden: soft blank lines, one fewer than the story's four, the last one short, the same on every row. */
 function renderEpisodes() {
-  const f = DT.f, g = DT.guide, saved = RESUME[f.id];
+  const f = DT.f, g = DT.guide, saved = RESUME[f.id], blur = !!sv('blurThumbnails', false);
   $('#guide .gheading').textContent = seasonLabel(g.s);
-  $('#guide .episodes').classList.toggle('blur', !!sv('blurThumbnails', false));
   $('#guide .episodes').innerHTML = f.seasons.find(x => x.s === g.s).episodes.map((ep, i) => {
     const progress = saved?.s === g.s && saved.e === ep.e ? saved.at / durOf(f, saved) : 0;
     const watched = watchedEpisodes.has(episodeId(f, {s: g.s, e: ep.e}));
-    const badge = !episodeAired(ep) ? '  ·  Airs ' + new Date(ep.date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : watched ? '  ·  ✓' : '';
-    return `<div class="episode${watched ? ' watched' : ''}" data-go="episode:${i}"><div class="ethumb"><img loading="lazy" src="${IMG('w500', ep.still || f.back)}" alt=""><b>S${g.s}: E${ep.e}${esc(badge)}</b>${progress ? `<div class="cwbar"><i style="width:${100 * progress}%"></i></div>` : ''}</div><div class="estory"><strong>${esc(ep.t || 'Episode ' + ep.e)}</strong><small>${ep.mins ? ep.mins + 'm' : ''}</small><p>${esc(ep.plot)}</p></div></div>`;
+    const spoils = blur && !watched && !progress;
+    const corner = progress ? cwLeft(f, saved) : watched ? 'Watched' : '';
+    const label = (g.s > 0 ? `S${g.s} E${ep.e}` : `E${ep.e}`) + (episodeAired(ep) ? '' : '  ·  Airs ' + airDay(ep.date));
+    const story = spoils && ep.plot ? hiddenStory(4) : `<p>${esc(ep.plot)}</p>`;
+    return `<div class="episode${watched ? ' watched' : ''}${spoils ? ' spoils' : ''}" data-go="episode:${i}"><div class="ethumb"><img loading="lazy" src="${IMG('w500', ep.still || f.back)}" alt="">${corner ? `<div class="ecorner">${corner}</div>` : ''}<b>${esc(label)}</b>${progress || watched ? `<div class="cwbar"><i style="width:${100 * (progress || 1)}%"></i></div>` : ''}</div><div class="estory"><strong>${esc(ep.t || 'Episode ' + ep.e)}</strong>${ep.mins ? `<small>·  ${ep.mins}m</small>` : ''}${story}</div></div>`;
   }).join('');
   updateGuide();
 }

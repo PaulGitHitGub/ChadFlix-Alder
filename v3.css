@@ -38,7 +38,7 @@
 #menu > * { pointer-events: auto; }
 .chdim { position: absolute; inset: 0; background: rgba(0,0,0,.16); }
 .chdim.deep { background: rgba(0,0,0,.6); }
-.choose { border-radius: 28px; background: rgba(30,26,22,.94); box-shadow: inset 0 0 0 2px var(--edge), 0 20px 60px rgba(0,0,0,.45); padding: 20px 16px; }
+.choose { border-radius: 28px; background: rgb(30,26,22); box-shadow: inset 0 0 0 2px var(--edge), 0 20px 60px rgba(0,0,0,.45); padding: 20px 16px; }
 .chtitle { padding: 0 24px 12px; font-size: 28px; font-weight: 600; color: var(--text); }
 .chtitle.header { text-align: center; font-size: 30px; color: #fff; padding: 4px 24px 16px; }
 .chmsg { margin-top: 8px; font-size: 25px; line-height: 36px; font-weight: 500; color: var(--text2); text-align: left; }
@@ -267,8 +267,13 @@
 .ibadges span { height: 40px; line-height: 40px; padding: 0 12px; border-radius: 8px; background: rgba(14,12,10,.92); box-shadow: inset 0 0 0 2px rgba(255,240,220,.4); font-size: 19px; font-weight: 600; letter-spacing: .05em; color: var(--text2); }
 .ibadges .dl { display: flex; align-items: center; gap: 8px; white-space: nowrap; color: var(--text); } .ibadges svg { flex: none; } .ibadges .acc { color: var(--tungsten); box-shadow: inset 0 0 0 2px rgba(243,217,177,.5); }
 /* Skip Intro / Next Episode (DrainButton): the cream fill is the timer; the words black over it, cream over the dark */
-.pskip { position: absolute; right: 96px; bottom: 176px; display: none; }
+.pskip { position: absolute; right: 96px; bottom: 176px; display: none; transition: transform .2s ease; }
 .pskip.on { display: block; }
+.pskip.raise { transform: translateY(-98px); } /* Skip Intro with the controls up: its foot level with the chapter pill's, above the bar (SKIP_RAISE 49 dp) */
+.pskip.on > * { animation: pillIn .2s ease-out; } /* Next Episode and Skip Intro fade in, rising 8 dp (BUTTON_RISE) */
+@keyframes pillIn { from { opacity: 0; transform: translateY(16px); } }
+.pskip.focus .drain::after { border-width: 4px; border-color: #fff; } /* focused with the controls up: a white edge */
+.nends { position: absolute; left: 0; right: 0; top: 100%; padding-top: 16px; text-align: center; font-size: 30px; font-weight: 600; color: var(--tungsten); font-variant-numeric: tabular-nums; text-shadow: 0 2px 16px rgba(0,0,0,.8); } /* Next Episode's "Ends at" for the next episode, centred under the button */
 .drain { position: relative; height: 88px; padding: 0 44px; border-radius: 24px; background: rgba(14,12,10,.92); overflow: hidden; cursor: pointer; }
 .drain::after { content: ''; position: absolute; inset: 0; border: 2px solid #E9C99A; border-radius: inherit; pointer-events: none; }
 .drain .dw { height: 88px; display: flex; align-items: center; font-size: 30px; font-weight: 700; color: var(--text); white-space: pre; }
@@ -559,7 +564,7 @@
 .seasons, .episodes { overflow: hidden; bottom: 48px; }
 .seasons { left: 96px; top: 224px; width: 576px; }
 .seasons .dact { border-radius: 34px; font-weight: 600; padding-right: 32px; }
-.seasons small, .estory small { margin-left: auto; font-size: 25px; font-weight: 500; color: var(--text2); }
+.seasons small { margin-left: auto; font-size: 25px; font-weight: 500; color: var(--text2); }
 .seasons .focus small { color: var(--base); }
 .seasons .selected:not(.focus) { background: var(--edge); }
 .gheading { left: 720px; top: 56px; font-size: 44px; font-weight: 600; }
@@ -568,12 +573,21 @@
 .episode + .episode { margin-top: 24px; }
 .ethumb { position: relative; flex: 0 0 432px; height: 242px; overflow: hidden; border-radius: 16px; }
 .ethumb img { width: 100%; height: 100%; object-fit: cover; }
-.episodes.blur .episode:not(.watched) img { filter: blur(14px); }
+.episode.spoils img { filter: blur(14px); } /* an untouched episode's still: neither watched nor started */
 .episode.focus .ethumb { outline: 4px solid var(--text); outline-offset: -4px; }
-.ethumb b { position: absolute; bottom: 16px; left: 16px; background: rgba(0,0,0,.7); border-radius: 8px; padding: 0 8px; font-size: 25px; font-weight: 600; white-space: pre; text-shadow: 0 2px 16px rgba(0,0,0,.8); }
+.ethumb b { position: absolute; bottom: 24px; left: 16px; background: rgba(0,0,0,.7); border-radius: 8px; padding: 0 8px; font-size: 25px; font-weight: 600; white-space: pre; text-shadow: 0 2px 16px rgba(0,0,0,.8); }
 .estory { flex: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 16px; }
-.estory strong { flex: 1; font-size: 29px; font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.estory p { width: 100%; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--text2); font-size: 25px; }
+.estory strong { flex: 0 1 auto; min-width: 0; font-size: 29px; font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.estory small { font-size: 25px; font-weight: 500; color: var(--text2); white-space: pre; }
+.estory p { width: 100%; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; color: var(--text2); font-size: 25px; line-height: 34px; }
+.ethumb .cwbar { bottom: 8px; }
+.ecorner { position: absolute; right: 0; top: 0; width: 242px; height: 128px; box-sizing: border-box; padding: 16px 16px 0; text-align: right; white-space: nowrap; font-size: 25px; font-weight: 600; line-height: 32px; color: #fff;
+  background: radial-gradient(242px 128px at 100% 0, rgba(0,0,0,.9) 25%, rgba(0,0,0,.4) 55%, transparent 80%); }
+.estory .hid { width: 100%; }
+.hid { --ln: 34px; }
+.info .plot .hid { --ln: 40px; }
+.hid i { display: block; position: relative; height: var(--ln); }
+.hid i::before { content: ''; position: absolute; inset: calc((var(--ln) - 16px) / 2) 0; border-radius: 8px; background: rgba(255,240,220,.14); } /* a blank story line: a soft 16 px bar on the story's 34 px line */
 #guide .scrollrail { left: 684px; top: 340px; }
 #entry { position: absolute; inset: 0; background: #000; color: var(--text); overflow: hidden; pointer-events: auto; }
 #explore:has(#entry) #xbar { z-index: 1; }
@@ -616,3 +630,32 @@
 .listening .v .cico, .listening .entryvoice svg { color: var(--listred); animation: listen .9s ease-in-out infinite alternate; }
 @keyframes listen { to { opacity: .62; } }
 @media (prefers-reduced-motion: reduce) { .entrycards i::after { display: none; } .listening .v .cico, .listening .entryvoice svg { animation: none; } }
+
+/* ---------- The Hold OK tip (HoldOkTip): over the plot's box; "Hold OK" and a bar that fills over the hold, then what the menu offers ---------- */
+.info .plot { transition: opacity .15s ease; }
+.info .plot.tipped { opacity: 0; }
+.holdtip { position: absolute; left: 0; top: 44px; width: 1040px; animation: tipIn .22s ease; }
+.holdtip.out { opacity: 0; transition: opacity .22s ease; }
+@keyframes tipIn { from { opacity: 0; } }
+.holdtip .l1 { display: flex; align-items: center; height: 40px; font-size: 29px; font-weight: 700; color: var(--tungsten); }
+.holdtip .meter { width: 112px; height: 6px; margin-left: 20px; border-radius: 3px; background: #4A4A4A; overflow: hidden; }
+.holdtip .meter i { display: block; height: 100%; background: var(--tungsten); transform: scaleX(0); transform-origin: left; }
+.holdtip.fill .meter i { transform: scaleX(1); transition: transform .5s linear; }
+.holdtip .l2 { font-size: 29px; line-height: 40px; color: #fff; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#layer.four .holdtip .l2 { -webkit-line-clamp: 3; }
+.holdtip .sep { font-style: normal; color: var(--text3); }
+
+/* ---------- A film only in cinemas, or watched (MediaCardView.markCinema): black and white under a black veil, its word in the corner ---------- */
+.marked img { filter: grayscale(1); }
+.veil { position: absolute; inset: 0; z-index: 2; background: #000; opacity: .45; pointer-events: none; transition: opacity .24s ease; } /* CARD_DIM at rest */
+.card.focus .veil, .poster.focus .veil { opacity: .25; } /* GRID_DIM under the remote */
+.mk, .mk2 { height: 128px; z-index: 3; }
+.mk2 { opacity: 0; }
+.mk2.dated { width: 360px; } /* one block as wide as the longer line, the lines centred on each other */
+.mk2.dated b, .mk2.dated span { text-align: center; }
+.mk2 span { font-size: 22px; color: #fff; font-weight: 600; }
+.card.wide .mk { opacity: 0; }
+.card.wide .mk2 { opacity: 1; }
+.card:not(.wide) .mk2 { opacity: 0; }
+.poster .mk { width: 100%; padding: 12px 8px 0; }
+.poster .mk b { font-size: 21px; }
