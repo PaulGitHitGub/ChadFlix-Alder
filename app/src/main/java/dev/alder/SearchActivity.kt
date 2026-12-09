@@ -70,10 +70,6 @@ internal fun voiceErrorName(code: Int): String = when (code) {
 
 internal fun <T> searchAnswersInAddonOrder(answers: Array<List<T>?>): List<T> = answers.filterNotNull().flatten()
 
-/**
- * ChadFlix search: the catalogue under the focused title's hero ([ExploreScreen]); typing, the keys under Voice at the
- * left and Alder's Movies and Shows rows of home posters on the right.
- */
 /** Search's Keyboard | Voice capsule in [room] px: which words show and the items' sides. Whole while it fits; else Keyboard is its
  *  icon alone, then Voice too; then the two icons' sides narrow from [pad] to [minPad] at least. An item is its sides, its
  *  [icon] and, with its words, a [gap] and the words ([keyWords], [voiceWords] px; no Voice: null). */
@@ -89,6 +85,10 @@ internal fun capsuleFit(room: Int, keyWords: Float, voiceWords: Float?, icon: In
     return CapsuleFit(false, false, ((room - n * icon) / (2 * n)).coerceIn(minPad, pad))
 }
 
+/**
+ * ChadFlix search: the catalogue under the focused title's hero ([ExploreScreen]); typing, the keys under Voice at the
+ * left and Alder's Movies and Shows rows of home posters on the right.
+ */
 class SearchActivity : ExploreScreen() {
     private lateinit var input: EditText // the header's words: the typed query, or the catalogue's name as a hint
     private lateinit var recentBox: LinearLayout
@@ -435,6 +435,8 @@ class SearchActivity : ExploreScreen() {
         addMenu(root) // the Filters pop-up, over all of it
     }
 
+    private var capsuleFitDue = true // the capsule's words and sides are checked before the next frame
+
     /**
      * The top bar's Search tab, on this page one white capsule holding Keyboard | Voice (owner's placement B). Its
      * right edge stays where the magnifier's ended, so Movies, Shows and the rest don't move; [tabSlot] keeps the
@@ -443,8 +445,6 @@ class SearchActivity : ExploreScreen() {
      * The capsule's views are invisible focus targets: [SearchPill], behind the names, draws the pills and Keyboard |
      * Voice, already at rest on the first frame (Home's pill has landed on the magnifier before Search opens).
      */
-    private var capsuleFitDue = true // the capsule's words and sides are checked before the next frame
-
     private fun attachCapsule() {
         capsule = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
