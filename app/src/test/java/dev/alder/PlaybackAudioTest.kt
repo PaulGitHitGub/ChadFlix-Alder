@@ -79,6 +79,17 @@ class PlaybackAudioTest {
         assertEquals(0L, startPosition(trailer = true, startOver = false, asked = 184_000L, restored = 9_000L))
     }
 
+    @Test fun keptSecondCoversReloadsButNotTrailersLiveOrPlaceholders() {
+        // Playing at 42:51, or reloading (a subtitle pick, a failed source) from 40:00 after a picture has shown.
+        assertEquals(2_571_000L, secondToKeep(trailer = false, live = false, watched = true, placeholder = false, position = 2_571_000L))
+        assertEquals(2_400_000L, secondToKeep(trailer = false, live = false, watched = true, placeholder = false, position = 2_400_000L))
+        // No picture yet this time: the request's own second stands.
+        assertNull(secondToKeep(trailer = false, live = false, watched = false, placeholder = false, position = 184_000L))
+        assertNull(secondToKeep(trailer = true, live = false, watched = true, placeholder = false, position = 9_000L))
+        assertNull(secondToKeep(trailer = false, live = true, watched = true, placeholder = false, position = 9_000L))
+        assertNull(secondToKeep(trailer = false, live = false, watched = true, placeholder = true, position = 20_000L))
+    }
+
     @Test fun pauseCheckpointCommitsInOrderAndSkipsDuplicates() {
         val item = Library.newItem("tt1", "series", "Show", null)
         val events = mutableListOf<String>()

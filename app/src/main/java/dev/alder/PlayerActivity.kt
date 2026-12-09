@@ -369,6 +369,13 @@ internal fun startPosition(trailer: Boolean, startOver: Boolean, asked: Long, re
     else -> asked.takeIf { it >= 0 }
 }
 
+/**
+ * The second kept for a player Android may bring back: where it was, or the second a reload is starting from, once any
+ * picture has shown this time ([watched]). Nothing for a trailer, live TV or a placeholder clip, as with saved progress.
+ */
+internal fun secondToKeep(trailer: Boolean, live: Boolean, watched: Boolean, placeholder: Boolean, position: Long): Long? =
+    if (trailer || live || !watched || placeholder) null else position
+
 internal fun commitStopCheckpoint(
     record: () -> JSONObject?,
     nextVideoId: String?,
@@ -936,6 +943,7 @@ class PlayerActivity : Screen() {
         // "Start Over" plays from the beginning; a switch to a lower quality carries its own second.
         val known = startPosition(isTrailer, intent.getBooleanExtra("startOver", false), intent.getLongExtra("resumeAt", -1L),
             savedInstanceState?.getLong(LEFT_AT, -1L) ?: -1L)
+        val restoredPlaying = savedInstanceState?.takeIf { it.containsKey(LEFT_PLAYING) }?.getBoolean(LEFT_PLAYING)
         // The addon's subtitles are waited for (SUB_WAIT at most) so a file in the profile's language is attached from
         // the start: attaching one later means loading the source again. The latest resume point asked for wins.
         var subsAnswered = isTrailer || !subsOn
@@ -956,7 +964,7 @@ class PlayerActivity : Screen() {
             }
             beginStarted = true
             lastPosition = resume
-            load(resume)
+            load(resume, play = restoredPlaying ?: playBeforeExit ?: true)
         }
         if (isTrailer) {
             begin(0L)
@@ -4068,7 +4076,11 @@ class PlayerActivity : Screen() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        if (::loadingType.isInitialized && !isTrailer && started && !isLive()) outState.putLong(LEFT_AT, player.currentPosition)
+        if (!::loadingType.isInitialized) return
+        val second = secondToKeep(isTrailer, isLive(), watched, placeholderAtEnd(player.duration), position()) ?: return
+        outState.putLong(LEFT_AT, second)
+        // Paused before HOME comes back paused, as it does while ChadFlix is still open (onPause has paused the player by now).
+        outState.putBoolean(LEFT_PLAYING, checkpoint.resumeOnReturn)
     }
 
     override fun onStop() {
@@ -4111,6 +4123,7 @@ class PlayerActivity : Screen() {
     private companion object {
         const val SOURCES_REQUEST = 42
         const val LEFT_AT = "leftAt" // the second playback reached, kept for a player Android brings back
+        const val LEFT_PLAYING = "leftPlaying" // whether it was playing then
         const val TICK = 10_000L
         const val RESUME_SLACK = 10_000L // how far apart the saved and fresh resume points may be before it jumps
         const val SKIP = 10_000L // ms a Left/Right press on the bar moves
