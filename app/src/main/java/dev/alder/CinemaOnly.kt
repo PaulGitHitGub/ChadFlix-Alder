@@ -240,20 +240,21 @@ object CinemaOnly {
         }
         // Hidden films first, so one that can be streamed now is back before anything else is asked; the rest when due.
         val waitingIds = waiting.mapTo(HashSet()) { it.first }
-        val dueIds = askDue { it in waitingIds }
+        val dueIds = askDue(arm = true) { it in waitingIds }
         waiting.forEach { (id, year) -> if (id !in dueIds) queue(id, year) }
     }
 
     /**
-     * The hidden films whose check is due, asked now; the others' timers set again. [queued]: already queued by the caller.
-     * Also as a screen comes back ([recheck]).
+     * The hidden films whose check is due, asked now; with [arm] (the checks starting), the others' timers set. [queued]:
+     * already queued by the caller. Also as a screen comes back ([recheck]), which leaves timers alone: a just-hidden film
+     * keeps its one-hour second ask ([recheckIn]), and no timer is replaced on every Back press.
      */
-    private fun askDue(queued: (String) -> Boolean = { false }): Set<String> {
+    private fun askDue(arm: Boolean, queued: (String) -> Boolean = { false }): Set<String> {
         val now = System.currentTimeMillis()
         val due = HashSet<String>()
         checks.forEach { (id, c) ->
             if (c.state != HIDDEN) return@forEach
-            if (!due(c, now)) return@forEach later(id, c.year, c.at + nextIn(c, c.at) - now)
+            if (!due(c, now)) { if (arm) later(id, c.year, c.at + nextIn(c, c.at) - now); return@forEach }
             due += id
             if (queued(id) || asked.add(id)) queue(id, c.year)
         }
@@ -265,7 +266,7 @@ object CinemaOnly {
      * the TV is awake, so one slept across a film's streaming date would still say "In Theaters" until its timer caught up.
      */
     fun recheck() {
-        if (sources != null) askDue()
+        if (sources != null) askDue(arm = false)
     }
 
     /**

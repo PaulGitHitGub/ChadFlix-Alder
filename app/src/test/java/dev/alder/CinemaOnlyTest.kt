@@ -38,6 +38,17 @@ class CinemaOnlyTest {
         }
     }
 
+    @Test fun aScreenComingBackLeavesAJustHiddenFilmsHourAlone() {
+        // Hidden by a first empty answer: its timer asks again in an hour. A Back press half an hour on finds it not due
+        // ([CinemaOnly.recheck] asks only due films and sets no timer), so that hour stands, not the four-hourly check.
+        val now = today * CinemaOnly.DAY_MS
+        val first = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now)
+        assertEquals(CinemaOnly.SECOND_ASK_MS, recheckIn(null, first, now))
+        assertFalse(due(first, now + 30 * 60_000L))
+        assertFalse(due(first, now + CinemaOnly.SECOND_ASK_MS)) // the hour is the timer's alone: a re-arm would lose it
+        assertTrue(due(first, now + CinemaOnly.RECHECK_MS))
+    }
+
     @Test fun everyDayStartsAtItsFirstMomentWhereverClocksChange() {
         // Where clocks skip midnight (Santiago, Havana, Beirut, Cairo) or change at 02:00 (Los Angeles, Berlin), every day
         // of two years starts on that day, a moment after the day before ends: no midnight lands on the evening before.
