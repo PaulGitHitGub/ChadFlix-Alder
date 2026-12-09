@@ -199,7 +199,7 @@ internal class SearchPill(
         val label = item.getChildAt(1) as TextView
         if (iconA > 0.01f) icon(canvas, icon, r.left + image.left + image.width / 2f, r.top + image.top + image.height / 2f,
             image.width.toFloat(), image.height.toFloat(), iconA, iconS)
-        if (wordsA > 0.01f) {
+        if (wordsA > 0.01f && label.visibility == View.VISIBLE) { // Keyboard may be its icon alone (no room)
             words.color = color
             words.alpha = (wordsA * 255).toInt()
             val text = label.text
