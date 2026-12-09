@@ -2,6 +2,7 @@ package dev.alder
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -125,5 +126,73 @@ class DetailsFocusTest {
             HeroFocusState(HeroControlFocus.PLAY),
             resolveFilmographyHeroFocus(actorAttached = true, castIndex = -1),
         )
+    }
+
+    @Test
+    fun titlePillsPutTrailerBeforeMoreEpisodes() {
+        assertEquals(listOf("Play", "Trailer", "More Episodes"), titlePills("Play", "Trailer", "More Episodes"))
+        assertEquals(listOf("Play", "More Episodes"), titlePills("Play", null, "More Episodes"))
+        assertEquals(listOf("Play", "Trailer"), titlePills("Play", "Trailer", null)) // a film
+        // A caught-up show leads with More Episodes in Play's place, the Trailer after it.
+        assertEquals(listOf("More Episodes", "Trailer"), titlePills("More Episodes", "Trailer", "More Episodes"))
+    }
+
+    @Test
+    fun iconsDownAndFacesUpGoBackToTheButtonLastFocused() {
+        val pills = listOf("Play", "Trailer", "More Episodes")
+        assertEquals("Trailer", rememberedPill(pills, "Trailer"))
+        assertEquals("Play", rememberedPill(pills, null)) // nothing focused yet: Play
+        assertEquals("Play", rememberedPill(pills, "Gone")) // a rebuild without that button: the first
+    }
+
+    @Test
+    fun aLateTrailerKeepsFocusOnMoreEpisodes() {
+        // The rebuild that adds Trailer captures More Episodes and puts focus back on it, though it moved right.
+        val onGuide = HeroFocusState(HeroControlFocus.GUIDE)
+        assertEquals(onGuide, resolveHeroFocusTarget(onGuide, hasTrailer = true, hasStartOver = false, castCount = 3))
+        assertEquals(onGuide, resolveHeroFocusTarget(onGuide, hasTrailer = false, hasStartOver = false, castCount = 3))
+        // A caught-up show's More Episodes in Play's place is the remembered button too.
+        assertEquals("More Episodes", rememberedPill(titlePills("More Episodes", "Trailer", "More Episodes"), "More Episodes"))
+    }
+
+    @Test
+    fun theAppsOwnLargeSizeCountsAsLargeText() {
+        assertFalse(isLargeText(fontScale = 1f, uiScale = 1f)) // Normal
+        assertTrue(isLargeText(fontScale = 1f, uiScale = 1.15f)) // Settings › Text and Poster Size: Large (b18 TV run 4)
+        assertTrue(isLargeText(fontScale = 1.15f, uiScale = 1f)) // the TV's Large
+        assertTrue(isLargeText(fontScale = 1.3f, uiScale = 1.15f))
+        assertEquals(7, titlePlotLines(large = false))
+        assertEquals(6, titlePlotLines(large = true))
+        assertEquals(4, episodeStoryLines(large = false)) // owner: 4 lines, 3 at Large
+        assertEquals(3, episodeStoryLines(large = true))
+    }
+
+    @Test
+    fun episodeStillsSayWatchedOrTimeLeftInTheFilmsCorner() {
+        assertNull(episodeCorner(watched = false, left = null, watchedWord = "Watched"))
+        assertEquals("Watched", episodeCorner(watched = true, left = null, watchedWord = "Watched"))
+        assertEquals("47m Left", episodeCorner(watched = false, left = "47m Left", watchedWord = "Watched"))
+        // A rewatch partway through shows where it is, not Watched.
+        assertEquals("47m Left", episodeCorner(watched = true, left = "47m Left", watchedWord = "Watched"))
+        assertEquals("Gesehen", episodeCorner(watched = true, left = null, watchedWord = "Gesehen"))
+    }
+
+    @Test
+    fun upFromATitleButtonGoesToTheIconNearestAbove() {
+        val icons = listOf("start over" to 24, "list" to 80, "watchlist" to 136, "more like this" to 192)
+        assertEquals("start over", nearestAbove(40, icons)) // Play, under the first icon
+        assertEquals("watchlist", nearestAbove(150, icons)) // Trailer
+        assertEquals("more like this", nearestAbove(400, icons)) // More Episodes, past the last icon
+        assertEquals(null, nearestAbove(40, emptyList<Pair<String, Int>>()))
+    }
+
+    @Test
+    fun anEpisodeRowsMinutesAreItsRuntimeOnEveryVisit() {
+        // Criminal Minds S1 E2: TMDB says 43, the file played says 41. The runtime wins whether or not it was the last one played.
+        assertEquals(43L, episodeMinutes("43", durationMs = 41 * 60_000L + 30_000))
+        assertEquals(43L, episodeMinutes("43", durationMs = 0))
+        assertEquals(47L, episodeMinutes("47 min", durationMs = 0)) // an add-on's own
+        assertEquals(41L, episodeMinutes(null, durationMs = 41 * 60_000L + 30_000)) // no runtime: the file's length
+        assertEquals(0L, episodeMinutes(null, durationMs = 0))
     }
 }

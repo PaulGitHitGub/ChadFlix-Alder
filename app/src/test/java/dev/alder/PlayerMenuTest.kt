@@ -211,6 +211,42 @@ class PlayerMenuTest {
         assertEquals(listOf(12, 8, 16, 8), infoGaps(InfoRow.FACTS, InfoRow.PLOT, InfoRow.RATINGS, InfoRow.BADGES))
     }
 
+    @Test fun infoEpisodeNamesThePlayingEpisode() {
+        val label = { season: Int, episode: Int -> "S$season: E$episode" } // any label; the app's is episode_code
+        val pilot = Video("tt1:2:5", "Pilot", 2, 5, null, null, null)
+        assertEquals("S2: E5  ·  Pilot", infoEpisode(pilot, "S9 E9  ·  Old", label))
+        assertEquals("S2: E5", infoEpisode(Video("tt1:2:5", " ", 2, 5, null, null, null), null, label))
+        // The show's episodes not loaded yet: the line the title page or Home sent, without a dangling dot when it had no title.
+        assertEquals("S1: E3  ·  Lost", infoEpisode(null, "S1 E3  ·  Lost", label))
+        assertEquals("S1: E3", infoEpisode(null, "S1 E3  ·  ", label))
+        // A special reads as on the title page.
+        assertEquals("S0: E3  ·  Recap", infoEpisode(Video("tt1:0:3", "Recap", 0, 3, null, null, null), null, label))
+        // The translated label is used as given (German).
+        assertEquals("S2: F5  ·  Pilot", infoEpisode(pilot, null) { s, e -> "S$s: F$e" })
+        // A film or an unnumbered video: no line, whatever was sent with it.
+        assertNull(infoEpisode(null, null, label))
+        assertNull(infoEpisode(null, " ", label))
+        assertNull(infoEpisode(Video("tt2", "Film", 0, 0, null, null, null), null, label))
+        assertNull(infoEpisode(Video("tt2", "Film", 0, 0, null, null, null), "S0 E0  ·  Film", label)) // the title page's payload
+        assertNull(infoEpisode(null, "S0 E0  ·  Film", label))
+        assertNull(infoEpisode(null, "Film", label)) // Home's title-only payload
+    }
+
+    @Test fun infoPlotIsTheEpisodesOwn() {
+        assertEquals("Walter cooks.", infoPlot("Walter cooks.", "A chemistry teacher turns to crime."))
+        // An episode without an overview: the show's plot.
+        assertEquals("A chemistry teacher turns to crime.", infoPlot(" ", "A chemistry teacher turns to crime."))
+        assertEquals("A chemistry teacher turns to crime.", infoPlot(null, "A chemistry teacher turns to crime."))
+        assertEquals("A film's plot.", infoPlot(null, "A film's plot.")) // a film has no episode
+        assertNull(infoPlot(null, ""))
+    }
+
+    @Test fun infoEpisodeOpensTheTitleBlock() {
+        // logo 12 episode 8 facts 8 plot 16 ratings 8 badges
+        assertEquals(listOf(12, 8, 8, 16, 8), infoGaps(InfoRow.EPISODE, InfoRow.FACTS, InfoRow.PLOT, InfoRow.RATINGS, InfoRow.BADGES))
+        assertEquals(listOf(12, 8), infoGaps(InfoRow.EPISODE, InfoRow.PLOT))
+    }
+
     @Test fun infoRowsThatAreMissingLeaveNoGap() {
         // No ratings: the badges take the ratings' 16 under the plot, not the 8 that sits between the two tag rows.
         assertEquals(listOf(12, 8, 16), infoGaps(InfoRow.FACTS, InfoRow.PLOT, InfoRow.BADGES))
@@ -224,8 +260,8 @@ class PlayerMenuTest {
     }
 
     @Test fun runtimeWordsReadHoursAndMinutes() {
-        fun left(minutes: Int) = runtimeWords(minutes * 60_000L, "%1\$dh %2\$dm left", "%1\$dh left", "%1\$d min left")
-        assertEquals("59 min left", left(59))
+        fun left(minutes: Int) = runtimeWords(minutes * 60_000L, "%1\$dh %2\$dm left", "%1\$dh left", "%1\$dm left") // English's own forms
+        assertEquals("59m left", left(59))
         assertEquals("1h left", left(60))
         assertEquals("1h 1m left", left(61))
         assertEquals("2h left", left(120))
@@ -374,16 +410,48 @@ class PlayerMenuTest {
         assertEquals(1, choiceIndex(SUBTITLE_SIZES, 100)) // the default is Medium
         assertEquals(3, choiceIndex(SUBTITLE_SIZES, 160)) // Extra Large
         assertEquals(0, choiceIndex(SUBTITLE_COLORS, "white"))
-        assertEquals(5, choiceIndex(SUBTITLE_COLORS, "warm_white"))
+        assertEquals(4, choiceIndex(SUBTITLE_COLORS, "cream"))
         assertEquals(0, choiceIndex(SUBTITLE_BACKGROUNDS, true)) // the default is On
         assertEquals(1, choiceIndex(SUBTITLE_BACKGROUNDS, false))
         assertEquals(0, choiceIndex(SUBTITLE_SIZES, 115)) // a value that is no choice counts as the first
         assertEquals(0, choiceIndex(SUBTITLE_COLORS, "pink"))
-        // the six names are the six colours Alder draws
-        assertEquals(listOf(0xFFFFFFFF, 0xFFBFBFBF, 0xFFFFE600, 0xFF00FFFF, 0xFFFFF5C0, 0xFFF3EEE6).map { it.toInt() },
+        // the five names are the five colours Alder draws
+        assertEquals(listOf(0xFFFFFFFF, 0xFFBFBFBF, 0xFFFFE600, 0xFF00FFFF, 0xFFFFF5C0).map { it.toInt() },
             SUBTITLE_COLORS.map { subtitleColorValue(it) })
         assertEquals(4, SUBTITLE_SIZES.size)
         assertEquals(2, SUBTITLE_BACKGROUNDS.size)
+    }
+
+    @Test fun aFailedHandPickGoesBackToItsSourcesPageNeverASecondOne() {
+        assertEquals(PickFailed.AUTOMATIC_SOURCES, pickFailed(movedOn = false, placeholder = true, listUnder = true)) // Play's sources next
+        assertEquals(PickFailed.BACK_TO_SOURCES, pickFailed(movedOn = true, placeholder = true, listUnder = true)) // they failed too
+        assertEquals(PickFailed.BACK_TO_SOURCES, pickFailed(movedOn = true, placeholder = false, listUnder = true))
+        assertEquals(PickFailed.TRY_ANOTHER, pickFailed(movedOn = false, placeholder = false, listUnder = true)) // a real failure
+        // Picked in the player's Change Stream list: no Sources page under it, so the card, never a silent close.
+        assertEquals(PickFailed.AUTOMATIC_SOURCES, pickFailed(movedOn = false, placeholder = true, listUnder = false))
+        assertEquals(PickFailed.TRY_ANOTHER, pickFailed(movedOn = true, placeholder = true, listUnder = false))
+    }
+
+    @Test fun nextEpisodeClosesTheSourcesPageOfTheEpisodeBefore() {
+        assertTrue(sourcesPageUnder(StreamsActivity::class.java.name)) // a source picked there: the page is under the player
+        assertFalse(sourcesPageUnder(DetailsActivity::class.java.name))
+        assertFalse(sourcesPageUnder(null)) // Play, Home, or the player before: nothing to close
+    }
+
+    @Test fun nextEpisodeAndLowerQualityStartThePlayerUnlessSourcesAreAlwaysListed() {
+        assertEquals(PlayerActivity::class.java, newPlayerScreen(alwaysList = false))
+        assertEquals(StreamsActivity::class.java, newPlayerScreen(alwaysList = true))
+    }
+
+    @Test fun backFromAnAppearanceRowStaysOnThatRow() {
+        // Size, Color, Background or a docked Position with its preview showing: Back ends the preview, focus stays (the owner).
+        assertEquals(MenuBack.END_PREVIEW, menuBackAction(inAppearance = true, previewShown = true, moreOpen = false))
+        // Back again goes on to Subtitles.
+        assertEquals(MenuBack.TO_SUBTITLES, menuBackAction(inAppearance = true, previewShown = false, moreOpen = false))
+        // In the language columns: More folds, then the menu closes; a stale preview flag means nothing there.
+        assertEquals(MenuBack.FOLD_MORE, menuBackAction(inAppearance = false, previewShown = true, moreOpen = true))
+        assertEquals(MenuBack.CLOSE, menuBackAction(inAppearance = false, previewShown = false, moreOpen = false))
+        assertEquals(MenuBack.CLOSE, menuBackAction(inAppearance = false, previewShown = true, moreOpen = false))
     }
 
     @Test fun okOrRightStepsTheValueAndLeftGoesBack() {

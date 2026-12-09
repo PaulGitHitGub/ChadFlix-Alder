@@ -17,41 +17,30 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
-<!-- .17 repeats the .16 highlights on purpose: the TV shows only the installed version's section, and .16 showed them without pictures. -->
 ## 1.4-chadflix.17
 
 ### New
-<!-- Spotlight: whats-new/16-subtitle-position.webp -->
-- **See Where Subtitles Will Sit.** In **Audio & Subtitles → Appearance → Position**, a sample line shows exactly where subtitles will go. **Black Bar** is skipped when a film has none.
-  ![The subtitle sample on the paused picture at Low, just above the marked edge of the picture](docs/whats-new/1.4-chadflix.16/16-subtitle-position-preview.jpg)
-
-### Easier to use
-<!-- Spotlight: whats-new/16-title-page.webp -->
-- **A Roomier Title Page.** **Play** and **Trailer** sit side by side, **More Like This** joins **Like** and **Watchlist**, and the plot gets more room.
-  ![The Details page for The Dog Stars with Play and Trailer side by side](docs/whats-new/1.4-chadflix.16/16-title-page-play.jpg)
-  ![More Like This focused beside Like and Watchlist on the Details page](docs/whats-new/1.4-chadflix.16/16-title-page-more-like-this.jpg)
+<!-- Spotlight: whats-new/hold-ok.jpg -->
+- **Hold OK for More.** Hold **OK** on a poster, a season, a recent search or a profile to see more, like **Add to a Watchlist** or **Hide Row**.
 
 ### Fixes
 - **Pictures in What's New.** Highlights now show their pictures on the TV.
-<!-- Spotlight: whats-new/16-smoother-browsing.webp -->
-- **Smoother Browsing.** Home, **Movies** and **Shows** move much more smoothly. Holding Left or Right keeps the row moving, and the pause after you stop is gone.
-  ![Movies with Continue Watching](docs/whats-new/1.4-chadflix.16/16-smoother-browsing.jpg)
 
 ## 1.4-chadflix.16
 
 ### New
-<!-- Spotlight: whats-new/16-subtitle-position.webp -->
+<!-- Spotlight -->
 - **See Where Subtitles Will Sit.** When you choose **Subtitle Position**, a sample line appears on the picture exactly where subtitles will go, with the picture's edge marked. **Black Bar** is skipped when a film has none. **Audio & Subtitles → Appearance → Position**
   ![The subtitle sample on the paused picture at Low, just above the marked edge of the picture](docs/whats-new/1.4-chadflix.16/16-subtitle-position-preview.jpg)
 
 ### Easier to use
-<!-- Spotlight: whats-new/16-title-page.webp -->
+<!-- Spotlight -->
 - **A Roomier Title Page.** **Play** and **Trailer** sit side by side, **More Like This** joins **Like** and **Watchlist**, and the plot gets more room.
   ![The Details page for The Dog Stars with Play and Trailer side by side](docs/whats-new/1.4-chadflix.16/16-title-page-play.jpg)
   ![More Like This focused beside Like and Watchlist on the Details page](docs/whats-new/1.4-chadflix.16/16-title-page-more-like-this.jpg)
 
 ### Fixes
-<!-- Spotlight: whats-new/16-smoother-browsing.webp -->
+<!-- Spotlight -->
 - **Smoother Browsing.** Moving around Home, **Movies** and **Shows** is much smoother. Holding Left or Right keeps the row moving, and the pause after leaving the remote alone is gone.
   ![Movies with Continue Watching](docs/whats-new/1.4-chadflix.16/16-smoother-browsing.jpg)
 

@@ -88,6 +88,8 @@ class ScreenDesignTest {
         assertEquals(listOf("New", "Fixes"), changesFor(log, "1.2").map { it.group })
         assertEquals(listOf(null), changesFor(log, "Unreleased").map { it.group })
         assertEquals(0, changesFor(log, "1.3").size)
+        assertEquals(2, changesFor(log, "1.2-audit7").size)
+        assertEquals(2, changesFor(log, "1.2-rc1").size)
     }
 
     @Test fun whatsNewHighlightsFollowEditorialOrderAcrossGroups() {
@@ -159,6 +161,13 @@ class ScreenDesignTest {
         }
     }
 
+    @Test fun whatsNewKeepsABoldNameOnOneLine() {
+        // changeLine's bold runs: a name has no ordinary space, a path breaks beside its arrows, a sentence wraps.
+        assertEquals("Add to a Watchlist", boldName("Add to a Watchlist"))
+        assertEquals("Audio & Subtitles → Appearance → Position", boldName("Audio & Subtitles → Appearance → Position"))
+        assertEquals("Hold OK for More.", boldName("Hold OK for More."))
+    }
+
     @Test fun whatsNewSmallFixesReadAsATitleAndASentence() {
         val changes = changesFor("""## 1.0
             |### Fixes
@@ -218,22 +227,24 @@ class ScreenDesignTest {
     }
 
     @Test fun genreFactsOmitEitherDirectionOfAPairedGenre() {
+        fun visible(row: Set<String>, genre: String) = HomeStyle.visibleGenre(row, listOf(genre))
         val pairs = mapOf("Action & Adventure" to listOf("Action", "Adventure"),
             "Sci-Fi & Fantasy" to listOf("Sci-Fi", "Science Fiction", "Fantasy"),
             "War & Politics" to listOf("War", "POLITICS"))
         pairs.forEach { (pair, halves) -> halves.forEach { half ->
-            assertEquals(null, HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf(pair)), half))
-            assertEquals(null, HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf(half)), pair))
+            assertEquals(null, visible(HomeStyle.rowGenreNames(listOf(pair)), half))
+            assertEquals(null, visible(HomeStyle.rowGenreNames(listOf(half)), pair))
         } }
-        assertEquals(null, HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf("drama")), "Drama"))
-        assertEquals("Adventure", HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf("Action")), "Adventure"))
-        assertEquals("War", HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf("Action & Adventure")), "War"))
-        assertEquals("Drama", HomeStyle.visibleGenre(emptySet(), "Drama"))
+        assertEquals(null, visible(HomeStyle.rowGenreNames(listOf("drama")), "Drama"))
+        assertEquals("Adventure", visible(HomeStyle.rowGenreNames(listOf("Action")), "Adventure"))
+        assertEquals("War", visible(HomeStyle.rowGenreNames(listOf("Action & Adventure")), "War"))
+        assertEquals("Drama", visible(emptySet(), "Drama"))
+        assertEquals("Thriller", HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf("Horror")), listOf("Horror", "Thriller")))
     }
 
     @Test fun cardFactsUseTheGenresNamedByTheRowAndItsFilter() {
         fun visible(movie: Boolean, source: String, genre: String) =
-            HomeStyle.visibleGenre(HomeStyle.rowGenres(movie, source), genre)
+            HomeStyle.visibleGenre(HomeStyle.rowGenres(movie, source), listOf(genre))
         assertEquals(null, visible(false, "tmdb:10764:trending", "Reality-TV"))
         assertEquals(null, visible(false, "tmdb:10767:trending", "Talk-Show"))
         assertEquals(null, visible(true, "tmdb:a:trending", "Animation"))
@@ -242,6 +253,13 @@ class ScreenDesignTest {
         assertEquals("Adventure", visible(true, "tmdb:a:trending~28", "Adventure"))
         assertEquals(null, visible(false, "tmdb:p0:trending!~35", "Comedy"))
         assertEquals("Comedy", visible(false, "tmdb:p0:trending", "Comedy"))
+    }
+
+    @Test fun aPlotIsTheLongestWholeOne() {
+        Plots.best("tt-plots", "Short.")
+        assertEquals("A much longer plot than that.", Plots.best("tt-plots", "A much longer plot than that."))
+        assertEquals("A much longer plot than that.", Plots.best("tt-plots", "Cut short, and longer than every one of the others, but still cut…"))
+        assertEquals("A much longer plot than that.", Plots.best("tt-plots", ""))
     }
 
     @Test fun catalogRowsHaveShortNames() {
@@ -813,8 +831,8 @@ class ScreenDesignTest {
         assertEquals(0xFFFFE600.toInt(), subtitleColorValue("yellow"))
         assertEquals(0xFF00FFFF.toInt(), subtitleColorValue("cyan"))
         assertEquals(0xFFFFF5C0.toInt(), subtitleColorValue("cream"))
-        assertEquals(0xFFF3EEE6.toInt(), subtitleColorValue("warm_white"))
-        assertEquals(0xFFF3EEE6.toInt(), subtitleColorValue("warm white"))
+        assertEquals(0xFFFFF5C0.toInt(), subtitleColorValue("warm_white")) // dropped: a saved Warm White is Cream
+        assertEquals(0xFFFFF5C0.toInt(), subtitleColorValue("warm white"))
         assertEquals(0xFFFFFFFF.toInt(), subtitleColorValue("unknown"))
         assertEquals(0xFFFFFFFF.toInt(), subtitleColorValue(""))
     }
@@ -858,5 +876,32 @@ class ScreenDesignTest {
         assertEquals(0f, leftShadeStrength(intArrayOf(0xFF202020.toInt(), 0xFFFFFFFF.toInt()), 2), 0.001f)
         assertEquals(0xEB0E0C0A.toInt(), leftShadeColors(0f)[0])
         assertEquals(0xF00E0C0A.toInt(), leftShadeColors(1f)[0])
+    }
+
+    @Test fun busyArtGetsTheFullShadeButDarkArtStaysAsToday() {
+        val w = 0xFF000000.toInt()
+        fun grey(v: Int) = w or (v shl 16) or (v shl 8) or v
+        // Left half (two columns) a checkerboard; the right half doesn't count.
+        fun art(a: Int, b: Int) = intArrayOf(grey(a), grey(b), w, w, grey(b), grey(a), w, w)
+        assertEquals(1f, leftShadeStrength(art(200, 40), 4), 0.001f) // mid and busy: lettering, faces
+        assertEquals(0f, leftShadeStrength(art(100, 0), 4), 0.001f) // dark and busy: as today
+        assertEquals((96 / 255f - 0.25f) / 0.45f, leftShadeStrength(art(96, 96), 4), 0.001f) // flat: brightness only
+        // Just over the dark line, busy art eases in (no jump from none to full): mean 0.26, busy, about a tenth.
+        assertEquals(true, leftShadeStrength(art(113, 20), 4) < 0.2f)
+    }
+
+    @Test fun aWatchlistKnowsATitleByIdOrByNameAndYear() {
+        val saved = WatchTitle("tt0816692", "movie", "Interstellar", null, null, year = "2014")
+        assertEquals(true, WatchTitle("tmdb:157336", "movie", "interstellar", null, null, year = "2014").matches(saved))
+        assertEquals(false, WatchTitle("tmdb:157336", "movie", "Interstellar", null, null, year = "1980").matches(saved))
+        assertEquals(false, WatchTitle("tmdb:157336", "movie", "Interstellar", null, null).matches(saved)) // no year: id only
+        assertEquals(false, WatchTitle("tt0816692", "series", "Interstellar", null, null, year = "2014").matches(saved))
+        assertEquals(false, WatchTitle("tt9999999", "movie", "Interstellar", null, null, year = "2014").matches(saved)) // two IMDb ids
+    }
+
+    @Test fun onlyADarkLogoIsDark() {
+        assertEquals(true, darkInk(intArrayOf(0xFF101010.toInt(), 0x00FFFFFF))) // black ink; the clear pixel doesn't count
+        assertEquals(false, darkInk(intArrayOf(0xFFE0103A.toInt(), 0xFF101010.toInt()))) // a red logo reads
+        assertEquals(false, darkInk(intArrayOf(0x00000000))) // no ink: nothing to judge
     }
 }

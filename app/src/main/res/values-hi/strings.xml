@@ -51,9 +51,9 @@
     <string name="tab_anime">एनीमे</string>
     <string name="tab_my_list">मेरी सूचियाँ</string>
     <string name="lbx_unavailable">%1$s उपलब्ध नहीं है · बाद में फिर कोशिश करें</string>
-    <string name="lbx_empty">कोई Letterboxd सूची चालू नहीं है</string>
+    <string name="lbx_empty">कोई Letterboxd सूची चालू नहीं है।</string>
     <string name="lbx_catalog_expired">%1$s से साइन आउट है · stremboxd.com/configure पर फिर से जुड़ें</string>
-    <string name="lbx_no_films">दिखाने के लिए कोई फ़िल्म नहीं है</string>
+    <string name="lbx_no_films">दिखाने के लिए कोई फ़िल्म नहीं है।</string>
     <string name="lbx_rated">रेटिंग दी</string>
     <string name="lbx_liked">पसंद किया</string>
     <string name="lbx_watchlisted">वॉचलिस्ट में जोड़ा</string>
@@ -67,7 +67,7 @@
     <string name="lbx_friends_watchlists">दोस्तों की वॉचलिस्ट</string>
     <string name="lbx_lists">सूचियाँ</string>
     <string name="lbx_popular_group">Letterboxd पर लोकप्रिय</string>
-    <string name="lbx_watchlist">वॉचलिस्ट</string>
+    <string name="lbx_watchlist">Letterboxd वॉचलिस्ट</string>
     <string name="lbx_diary">हाल की डायरी</string>
     <string name="lbx_liked_films">पसंदीदा फ़िल्में</string>
     <string name="lbx_recommended">सुझाई गईं</string>
@@ -78,8 +78,6 @@
     <string name="lbx_page_count">100+ फ़िल्में</string>
     <string name="lbx_list_order">सूची का क्रम</string>
     <string name="lbx_reviewed">समीक्षा की</string>
-    <string name="lbx_no_matches">इन विकल्पों से कुछ मेल नहीं खाता</string>
-    <string name="lbx_try_fewer">कम विकल्प चुनें</string>
     <plurals name="lbx_films">
         <item quantity="one">%1$d फ़िल्म</item>
         <item quantity="other">%1$d फ़िल्में</item>
@@ -101,7 +99,7 @@
     <string name="time_left_hours">%1$d घं %2$d मि बाकी</string>
     <string name="time_left_whole_hours">%1$d घं बाकी</string>
     <string name="time_left_minutes">%1$d मि बाकी</string>
-    <string name="guide_episode_label">सी%1$d: ए%2$d</string>
+    <string name="episode_code">S%1$d E%2$d</string>
     <string name="guide_minutes">%1$d मि॰</string>
     <plurals name="guide_episodes">
         <item quantity="one">%1$d एपिसोड</item>
@@ -111,7 +109,7 @@
         <item quantity="one">%1$d सीज़न</item>
         <item quantity="other">%1$d सीज़न</item>
     </plurals>
-    <string name="home_unreachable">Stremio से संपर्क नहीं हो सका। टीवी का कनेक्शन जाँचें।</string>
+    <string name="home_unreachable">Stremio से संपर्क नहीं हो सका</string>
     <string name="row_continue">देखना जारी रखें</string>
     <string name="row_all_genres">सभी शैलियाँ</string>
     <string name="home_no_picks">इस प्रोफ़ाइल के Stremio खाते पर Watchly इंस्टॉल होते ही आपके लिए सुझाव यहाँ दिखेंगे। शो और फ़िल्में में देखने को और भी है।</string>
@@ -127,10 +125,15 @@
     <string name="saved_shows">पसंद किए गए शो</string>
     <string name="watchlists">वॉचलिस्ट</string>
     <string name="new_watchlist">नई वॉचलिस्ट</string>
-    <string name="save_to_watchlist">वॉचलिस्ट में सहेजें</string>
-    <string name="remove_from_watchlist">वॉचलिस्ट से हटाएँ</string>
     <string name="watchlist_invalid_name">एक अलग नाम दर्ज करें। नाम खाली नहीं हो सकता।</string>
-    <string name="watchlist_empty">इस वॉचलिस्ट में जोड़ने के लिए फ़िल्म या शो पर OK दबाए रखें।</string>
+    <string name="watchlist_empty">यहाँ जोड़ने के लिए किसी भी पोस्टर पर OK दबाए रखें।</string>
+    <string name="open_search">खोज खोलें</string>
+    <string name="watchlist_default_name">मेरी वॉचलिस्ट</string>
+    <string name="watchlist_create">बनाएँ</string>
+    <plurals name="delete_watchlist_note">
+        <item quantity="one">%1$d टाइटल · इसे वापस नहीं किया जा सकता</item>
+        <item quantity="other">%1$d टाइटल · इसे वापस नहीं किया जा सकता</item>
+    </plurals>
     <plurals name="watchlist_count">
         <item quantity="one">%1$d सूची</item>
         <item quantity="other">%1$d सूचियाँ</item>
@@ -140,12 +143,15 @@
         <item quantity="other">%1$d शीर्षक</item>
     </plurals>
     <string name="action_mark_watched">देखा गया मार्क करें</string>
+    <string name="mark_show_watched">सीरीज़ को देखा गया मार्क करें</string>
     <string name="list_update_failed">My Alder अपडेट नहीं हो सकी</string>
     <string name="check_connection">कनेक्शन जाँचें और फिर से कोशिश करें।</string>
     <string name="action_choose_source">स्रोत चुनें</string>
     <string name="action_remove_from_continue">देखना जारी रखें से हटाएँ</string>
     <string name="remove_failed">हटाया नहीं जा सका</string>
     <string name="add_to_a_watchlist">किसी वॉचलिस्ट में जोड़ें</string>
+    <string name="remove_from_list">%1$s से हटाएँ</string>
+    <string name="watchlist_added">%1$s · जोड़ा गया</string>
     <string name="added_to_liked_list">«%1$s» में जोड़ा गया</string>
     <string name="removed_from_liked_list">«%1$s» से हटाया गया</string>
     <string name="add_liked_movies">पसंद की गई फ़िल्मों में जोड़ें</string>
@@ -155,9 +161,9 @@
     <string name="action_hide_row">पंक्ति छिपाएँ</string>
 
     <!-- Title page -->
-    <string name="details_load_failed">इस टाइटल की जानकारी लोड नहीं हो सकी।</string>
-    <string name="details_premiere">प्रीमियर  ·  S%1$d E%2$d %3$s को आएगा</string>
-    <string name="details_up_to_date">सब देख लिया  ·  S%1$d E%2$d %3$s को आएगा</string>
+    <string name="details_load_failed">यह टाइटल लोड नहीं हो सका</string>
+    <string name="details_premiere">प्रीमियर  ·  %1$s %2$s को आएगा</string>
+    <string name="details_up_to_date">सब देख लिया  ·  %1$s %2$s को आएगा</string>
     <string name="details_airs_soon">जल्द</string>
     <string name="airs_on">%1$s को आएगा</string>
     <string name="details_more_episodes">और एपिसोड</string>
@@ -185,7 +191,7 @@
     <string name="timing_earlier">%1$+.2f s  पहले</string>
     <string name="timing_later">%1$+.2f s  बाद में</string>
     <string name="player_loading">लोड हो रहा है</string>
-    <string name="player_source_failed_next">वह स्रोत नहीं चला · अगला आज़माया जा रहा है</string>
+    <string name="player_source_failed_next">वह स्रोत नहीं चला, अगला आज़माया जा रहा है</string>
     <string name="player_source_failed_choose">वह स्रोत नहीं चला · कोई दूसरा स्रोत चुनें</string>
     <string name="player_switch_prompt">%1$dp पर जाएँ?</string>
     <string name="player_switch_desc">यह %1$dp स्रोत एक मिनट में 3 बार रुका। छोटी फ़ाइल %2$s से ज़्यादा आसानी से चल सकती है।</string>
@@ -195,7 +201,7 @@
     <string name="player_source_failed">स्रोत नहीं चला</string>
     <string name="player_try_another">कोई दूसरा स्रोत आज़माएँ</string>
     <string name="player_next_episode">अगला एपिसोड</string>
-    <string name="player_play_episode">S%1$d E%2$d चलाएँ</string>
+    <string name="player_play_episode">%1$s चलाएँ</string>
     <string name="player_exit_home">होम पर जाएँ</string>
     <string name="player_still_watching">अभी भी देख रहे हैं?</string>
     <string name="player_exit_confirm">बाहर निकलें?</string>
@@ -217,7 +223,7 @@
     <string name="info_runtime_hours">%1$d घंटे</string>
     <string name="info_runtime_minutes">%1$d मिनट</string>
     <string name="player_live">लाइव</string>
-    <string name="player_chapters">%1$s  ·  ▲ चैप्टर</string>
+    <string name="player_chapters">%1$s  ·  चैप्टर</string>
     <string name="player_cannot_seek">यह स्रोत आगे नहीं बढ़ सकता · दूसरा आज़माने के लिए स्रोत बदलें</string>
     <string name="tab_subtitles">सबटाइटल</string>
     <string name="tab_audio">ऑडियो</string>
@@ -226,7 +232,6 @@
     <string name="color_yellow">पीला</string>
     <string name="color_cyan">सियान</string>
     <string name="color_cream">क्रीम</string>
-    <string name="color_warm_white">गर्म सफ़ेद</string>
     <string name="subtitle_color">सबटाइटल का रंग</string>
     <string name="clear_dialogue">साफ़ संवाद</string>
     <string name="subtitle_size">आकार</string>
@@ -273,6 +278,8 @@
     <string name="no_limit">कोई सीमा नहीं</string>
     <string name="max_size">सबसे बड़ी फ़ाइल</string>
     <string name="max_size_hint">धीमे कनेक्शन के लिए: बड़ी फ़ाइलें शुरू होने में ज़्यादा समय लेती हैं।</string>
+    <string name="in_cinemas">सिनेमाघरों में</string>
+    <string name="streaming_from">%s से स्ट्रीमिंग</string>
     <string name="release_type">रिलीज़ का प्रकार</string>
     <string name="release_type_hint">इस प्रोफ़ाइल के लिए पहले किस तरह की फ़ाइल आज़माई जाए। REMUX पूरा Blu-ray है।</string>
     <string name="no_preference">कोई पसंद नहीं</string>
@@ -346,7 +353,7 @@
     <string name="default_tab">शुरुआती टैब</string>
     <string name="default_tab_hint">ऐप शुरू होने पर कौन सा टैब खुले।</string>
     <string name="tabs">टैब</string>
-    <string name="tabs_hint">चुनें कि ऊपर की बार में कौन-से टैब दिखें और किस क्रम में। होम हमेशा पहले रहता है।</string>
+    <string name="tabs_hint">चुनें कि ऊपर की बार में कौन-से टैब दिखें और किस क्रम में।</string>
     <string name="tabs_desc">ऊपर की बार की तरह बाएँ से दाएँ। किसी टैब को दिखाने, छिपाने या खिसकाने के लिए उसे चुनें।</string>
     <string name="tabs_count">%2$d में से %1$d दिख रहे हैं</string>
     <string name="tab_show">दिखाएँ</string>
@@ -355,11 +362,14 @@
     <string name="tab_move_right">दाएँ ले जाएँ</string>
     <string name="featured_home">होम पर खास</string>
     <string name="featured_home_hint">देखना जारी रखें के नीचे टॉप सुझाव और ट्रेंडिंग पंक्तियाँ दिखाएँ।</string>
+    <string name="hide_watched">देखी गई फ़िल्में छिपाएँ</string>
+    <string name="hide_watched_hint">जो फ़िल्में आप पूरी देख चुके हैं, उन्हें होम, खोजें और सर्च के कैटलॉग से हटा देता है। देखा गया यानी ChadFlix में पूरी देखी गई या आपकी Letterboxd डायरी में दर्ज। आपकी सूचियाँ, सर्च के नतीजे और Letterboxd उन्हें अब भी दिखाते हैं, देखा गया लिखकर।</string>
     <string name="blur_thumbnails">एपिसोड थंबनेल धुंधले करें</string>
     <string name="blur_thumbnails_hint">स्पॉइलर से बचने के लिए बिना देखे एपिसोड की तस्वीरें धुंधली करें।</string>
     <string name="ratings_source">रेटिंग</string>
     <string name="ratings_source_hint">टाइटल पेज और होम पर रेटिंग चुनें। Letterboxd केवल फ़िल्मों के लिए है और इसके लिए MDBList कुंजी चाहिए। शो हमेशा IMDb दिखाते हैं।</string>
     <string name="ratings_both">दोनों</string>
+    <string name="ratings_needs_key">%1$s · की चाहिए</string>
     <string name="episode_badges">नए एपिसोड बैज</string>
     <string name="episode_badges_hint">सीरीज़ पोस्टर पर दिखने वाली संख्या चुनें। नए प्रसारित पिछली बार देखने के बाद आए एपिसोड गिनता है। मौजूदा सीज़न आपके देखे जा रहे सीज़न के बाकी एपिसोड गिनता है।</string>
     <string name="episode_badges_aired">नए प्रसारित</string>
@@ -389,8 +399,8 @@
     <string name="updates">अपडेट</string>
     <string name="updates_checking">जाँच हो रही है…</string>
     <string name="updates_hint">नए वर्शन GitHub पर ChadFlix की रिलीज़ से आते हैं।</string>
-    <string name="updates_install">%1$s इंस्टॉल करें  ›</string>
-    <string name="updates_check_failed">जाँच नहीं हो सकी · फिर से कोशिश करें  ›</string>
+    <string name="updates_install">%1$s इंस्टॉल करें</string>
+    <string name="updates_check_failed">जाँच नहीं हो सकी · फिर से कोशिश करें</string>
     <string name="updates_up_to_date">अप टू डेट</string>
     <string name="report_send">रिपोर्ट भेजें</string>
     <string name="report_no">नहीं</string>
@@ -422,18 +432,18 @@
     <string name="search_recent_hint">%1$s. हाल की खोजों से हटाने के लिए OK दबाकर रखें</string>
     <string name="search_remove_recent">हाल की खोज हटाएँ?</string>
     <string name="search_remove_query">%1$s हटाएँ</string>
-    <string name="search_popular_unavailable">लोकप्रिय टाइटल उपलब्ध नहीं हैं।</string>
+    <string name="search_popular_unavailable">लोकप्रिय टाइटल उपलब्ध नहीं हैं</string>
     <string name="search_voice">वॉइस</string>
     <string name="search_voice_long">आवाज़ से खोजें</string>
     <string name="search_listening">सुन रहे हैं…</string>
     <string name="search_voice_missed">समझ नहीं आया</string>
     <string name="search_delete">मिटाएं</string>
-    <string name="search_unavailable">अभी खोज उपलब्ध नहीं है।</string>
-    <string name="search_no_matches">कोई नतीजा नहीं · छोटा टाइटल आज़माएँ</string>
+    <string name="search_unavailable">खोज उपलब्ध नहीं है</string>
+    <string name="search_no_matches">कोई नतीजा नहीं। छोटा टाइटल आज़माएँ।</string>
 
     <!-- Sources -->
     <string name="streams_size">आकार</string>
-    <string name="streams_load_failed">स्रोत लोड नहीं हो सके। अपना कनेक्शन जाँचें और फिर से कोशिश करें।</string>
+    <string name="streams_load_failed">स्रोत लोड नहीं हो सके</string>
     <string name="streams_none_for_kind">आपके किसी भी ऐड-ऑन में इस तरह के टाइटल के स्रोत नहीं हैं। Stremio में ऐसा ऐड-ऑन जोड़ें।</string>
     <string name="streams_no_addons">कोई स्ट्रीम ऐड-ऑन जुड़ा नहीं है। स्रोत ढूँढने के लिए Stremio में एक जोड़ें।</string>
     <string name="streams_none_playable">चलाने लायक कोई स्रोत नहीं मिला।</string>
@@ -443,6 +453,7 @@
     <string name="streams_scan_key">वहाँ नई की डालें या फिर से साइन इन करें, और इसे फिर से इंस्टॉल करें। फिर फिर से कोशिश करें चुनें।</string>
     <string name="streams_auto">ऑटो</string>
     <string name="streams_best_match">सबसे सही मेल</string>
+    <string name="streams_playing">चल रहा है</string>
     <string name="streams_full_bluray">पूरा Blu-ray</string>
     <string name="streams_bluray">Blu-ray</string>
     <string name="streams_web">वेब</string>
@@ -451,7 +462,7 @@
     <string name="streams_slow_start">धीमी शुरुआत</string>
     <string name="streams_original">%1$s (मूल भाषा)</string>
     <string name="streams_tag_multi_audio">मल्टी ऑडियो</string>
-    <string name="no_sources_failed">%1$s से स्रोत नहीं मिल सके। फिर से कोशिश करें, या Stremio में ऐड-ऑन जाँचें।</string>
+    <string name="no_sources_failed">स्रोत नहीं मिल सके · %1$s\nफिर से कोशिश करें, या Stremio में ऐड-ऑन जाँचें।</string>
     <string name="no_sources_torrents">%1$s को सिर्फ़ टॉरेंट मिले। टीवी टॉरेंट को Real-Debrid जैसी debrid सेवा से चलाता है, जो ऐड-ऑन की सेटिंग में जुड़ी हो।</string>
     <string name="no_sources_links">%1$s में सिर्फ़ ऐसे लिंक हैं जो ब्राउज़र या YouTube में खुलते हैं, जिन्हें Alder नहीं चला सकता।</string>
     <plurals name="no_sources_unplayable">
@@ -471,7 +482,7 @@
 
     <!-- Add-ons -->
     <string name="addons_move_or_remove">खिसकाएँ या हटाएँ</string>
-    <string name="addons_unreachable">Stremio से संपर्क नहीं हो सका। टीवी का इंटरनेट जाँचें।</string>
+    <string name="addons_unreachable">Stremio से संपर्क नहीं हो सका</string>
     <string name="addons_guidance">जिस पहले ऐड-ऑन के पास कुछ होता है, वही पहले जवाब देता है।</string>
     <string name="addons_guidance_sync">बदलाव आपके सभी डिवाइस पर Stremio में लागू होते हैं।</string>
     <string name="addons_none">अभी कोई ऐड-ऑन नहीं। उन्हें Stremio ऐप में जोड़ें, फिर यहाँ फिर से लोड करें।</string>
@@ -487,8 +498,8 @@
     <string name="addons_add_title">ऐड-ऑन जोड़ें</string>
     <string name="action_add">जोड़ें</string>
     <string name="addons_already">पहले से इंस्टॉल है।</string>
-    <string name="addons_add_failed">ऐड-ऑन नहीं जोड़ा जा सका। उसका पता जाँचें और फिर से कोशिश करें।</string>
-    <string name="addons_save_failed">Stremio में बदलाव सहेजा नहीं जा सका।</string>
+    <string name="addons_add_failed">ऐड-ऑन नहीं जोड़ा जा सका</string>
+    <string name="addons_save_failed">Stremio में सहेजा नहीं जा सका</string>
     <string name="addon_role_local">इस नेटवर्क की फ़ाइलें</string>
     <string name="addon_role_recommendations">सुझाव</string>
     <string name="addon_role_top_picks">होम पर टॉप पिक्स</string>
@@ -540,10 +551,9 @@
     <string name="profiles_rename_title">%1$s का नाम बदलें</string>
     <string name="profiles_rename_desc">इतिहास और ऐड-ऑन जैसे हैं वैसे रहते हैं।</string>
     <string name="profiles_pin_wrong">गलत PIN। फिर से कोशिश करें।</string>
-    <string name="profiles_pin_keys">▲ ▼ अंक बदलें    ◀ ▶ खिसकाएँ    OK से पुष्टि करें</string>
     <string name="profiles_remove_title">%1$s को हटाएँ?</string>
     <string name="profiles_remove_desc">इससे %1$s इस टीवी से साइन आउट हो जाते हैं। उनका Stremio खाता, इतिहास और ऐड-ऑन जैसे हैं वैसे रहते हैं।</string>
-    <string name="profiles_continue">जारी रखें    →</string>
+    <string name="profiles_continue">जारी रखें</string>
     <string name="profiles_name_to_continue">जारी रखने के लिए नाम डालें।</string>
     <string name="profiles_welcome">Alder में आपका स्वागत है</string>
     <string name="profiles_new">नई प्रोफ़ाइल</string>
@@ -551,7 +561,7 @@
     <string name="profiles_portrait_colour">पोर्ट्रेट का रंग</string>
     <string name="profiles_your_name">आपका नाम</string>
     <string name="profiles_getting_code">साइन-इन कोड लिया जा रहा है…</string>
-    <string name="profiles_back">← वापस</string>
+    <string name="profiles_back">वापस</string>
     <string name="profiles_connect">Stremio कनेक्ट करें</string>
     <string name="profiles_signed_out">Stremio ने %1$s को इस टीवी से साइन आउट कर दिया। फिर से कनेक्ट करने के लिए %1$s के फ़ोन से स्कैन करें। %1$s की सेटिंग और PIN बने रहते हैं।</string>
     <string name="profiles_scan">%1$s के फ़ोन से स्कैन करें। Stremio खुलेगा और इस टीवी को साइन इन करने के लिए पूछेगा।</string>
@@ -563,7 +573,7 @@
     <string name="profiles_step_new">नई प्रोफ़ाइल · %1$s</string>
     <string name="profiles_step_welcome">स्वागत है · %1$s</string>
     <string name="profiles_waiting">आपके फ़ोन का इंतज़ार · नया कोड %1$s में</string>
-    <string name="profiles_unreachable">Stremio से संपर्क नहीं हो पा रहा। फिर से कोशिश हो रही है…</string>
+    <string name="profiles_unreachable">Stremio से संपर्क नहीं हो पा रहा, फिर से कोशिश हो रही है</string>
     <string name="profiles_same_account">यह %1$s का Stremio खाता है</string>
     <string name="profiles_other_account">दूसरा खाता इस्तेमाल करें</string>
     <string name="profiles_continue_anyway">फिर भी जारी रखें</string>
@@ -573,8 +583,8 @@
     <string name="profiles_watchly_steps">"1.  Watchly खोलने के लिए %1$s के फ़ोन से स्कैन करें\n2.  वहाँ %1$s का Stremio खाता कनेक्ट करें\n3.  इसे %1$s के Stremio खाते में इंस्टॉल करें\n\nइसके बाद %1$s के अपने टॉप पिक्स होम पर दिखेंगे। आप इसे बाद में भी पूरा कर सकते हैं।"</string>
     <string name="profiles_all_set">सब तैयार है</string>
     <string name="profiles_ready">%1$s की प्रोफ़ाइल तैयार है। आप बाद में सेटिंग में और ऐड-ऑन जोड़ सकते हैं।</string>
-    <string name="time_left_under_minute">1 मिनट से कम बाकी</string>
-    <string name="display_resolution">स्क्रीन का रिज़ॉल्यूशन</string>
+    <string name="time_left_under_minute">1 मि से कम बाकी</string>
+    <string name="display_resolution">मेरे टीवी का रिज़ॉल्यूशन</string>
     <string name="display_resolution_hint">वह टीवी रिज़ॉल्यूशन चुनें जिसके आधार पर Alder स्रोत चुनता है। अगर आपका बॉक्स 1080p बताता है लेकिन 4K आउटपुट देता है, तो 4K चुनें।</string>
     <string name="error_sign_in">Stremio में फिर से साइन इन करें</string>
     <string name="error_response">अमान्य जवाब</string>
@@ -602,7 +612,7 @@
     <string name="filmography_failed">इस व्यक्ति के शीर्षक नहीं मिल सके</string>
     <string name="trailer_no_app">इस टीवी पर कोई ऐप ट्रेलर नहीं चला सकता। इसे देखने के लिए YouTube इंस्टॉल करें।</string>
     <string name="catalog_incomplete">कुछ कैटलॉग लोड नहीं हो सके</string>
-    <string name="progress_saved_on_tv">प्रगति इस टीवी पर सेव है। Alder इसे फिर से सिंक करने की कोशिश करेगा।</string>
+    <string name="progress_saved_on_tv">प्रगति इस टीवी पर सेव है, बाद में सिंक होगी</string>
     <string name="library_load_failed">आपकी Stremio लाइब्रेरी लोड नहीं हो सकी</string>
     <string name="filmography_loading">शीर्षक खोजे जा रहे हैं…</string>
     <string name="filmography_empty">आपके कैटलॉग में कोई अन्य शीर्षक नहीं मिला।</string>
@@ -635,10 +645,6 @@
     <string name="ex_unavailable">यह शीर्षक उपलब्ध नहीं है</string>
     <string name="ex_clear_filters">सभी फ़िल्टर हटाएँ</string>
     <string name="ex_filters">फ़िल्टर</string>
-    <string name="ex_open">खोलें</string>
-    <string name="ex_close">बंद करें</string>
-    <string name="ex_toggle">टॉगल करें</string>
-    <string name="ex_select">चुनें</string>
     <string name="ex_active">%1$d सक्रिय</string>
     <string name="ex_selected">%1$d चुने गए: %2$s</string>
     <string name="ex_keyboard_voice">कीबोर्ड और वॉइस</string>
@@ -646,7 +652,6 @@
     <string name="showing_blockbusters">ब्लॉकबस्टर</string>
     <string name="like_add">पसंद करें</string>
     <string name="like_added">पसंद किया</string>
-    <string name="watchlist_add">वॉचलिस्ट में जोड़ें</string>
     <string name="watchlist_in">वॉचलिस्ट · %1$s में</string>
     <string name="trailer_previews">ट्रेलर प्रीव्यू</string>
     <string name="trailer_previews_hint">किसी टाइटल पर रुकने पर आवाज़ के साथ ट्रेलर चलाता है।</string>

@@ -131,8 +131,13 @@ object Images {
      */
     val cardLogo = Look("card-trimmed") { src ->
         val cut = trimToInk(src)
-        if (cut.config == GPU_BITMAP) cut else cut.copy(GPU_BITMAP, false)?.also { cut.recycle() } ?: cut
+        val dark = samplePixels(cut, 48, 16)?.let(::darkInk) == true // read here, before it leaves software
+        val shown = if (cut.config == GPU_BITMAP) cut else cut.copy(GPU_BITMAP, false)?.also { cut.recycle() } ?: cut
+        shown.also { if (dark) darkLogos[it] = true }
     }
+    private val darkLogos = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Bitmap, Boolean>())
+    /** A [cardLogo] too dark to read on its card: the white name stands in, as in the player's Info. */
+    fun darkLogo(logo: Bitmap) = darkLogos.containsKey(logo)
     private fun trimToInk(src: Bitmap): Bitmap {
         val w = src.width; val h = src.height
         // Read a row at a time: one small buffer instead of the whole picture's pixels per logo.
@@ -145,6 +150,14 @@ object Images {
 
     private val inFlight = ConcurrentHashMap<String, FutureTask<Bitmap?>>()
 
+    // ChadFlix: pictures a server said it hasn't got (404, 410, or an answer that isn't a picture). A lost connection or a
+    // server's bad day isn't one.
+    private val gone = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    fun missing(url: String) = url in gone
+
+    /** ChadFlix: fetches [url] ahead of the card that will show it, then [done]; [missing] then tells a broken link. */
+    fun fetch(url: String, widthPx: Int, done: () -> Unit) = pool.execute { bitmap(url, widthPx); main.post(done) }
+
     /**
      * The picture at this size: from memory, or downloaded and decoded once however many ask at the same time (a
      * prefetch and then the view it was for wait on the same work instead of doing it twice).
@@ -154,9 +167,12 @@ object Images {
         cache(widthPx, wide).get(key)?.let { return it }
         val mine = FutureTask {
             runCatching {
-                val bytes = Http.bytes(sized(url, look?.fetchPx?.takeIf { it > 0 } ?: widthPx))
-                if (look == null) decode(bytes, widthPx) else decode(bytes, widthPx, Bitmap.Config.ARGB_8888)?.let(look.paint)
-            }.getOrNull()?.also { cache(widthPx, wide).put(key, it) }
+                val bytes = Http.bytes(sized(url, look?.fetchPx?.takeIf { it > 0 } ?: widthPx), strict = true)
+                val picture = if (look == null) decode(bytes, widthPx) else decode(bytes, widthPx, Bitmap.Config.ARGB_8888)
+                if (picture == null) gone.add(url)
+                if (look == null) picture else picture?.let(look.paint)
+            }.onFailure { if (it is HttpError && (it.code == 404 || it.code == 410)) gone.add(url) }
+                .getOrNull()?.also { cache(widthPx, wide).put(key, it) }
         }
         val task = inFlight.putIfAbsent(key, mine) ?: mine
         if (task === mine) try { mine.run() } finally { inFlight.remove(key) }

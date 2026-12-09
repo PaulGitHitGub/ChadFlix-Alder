@@ -1,5 +1,6 @@
 package dev.alder
 
+import android.content.Intent
 import android.graphics.Rect
 import android.os.Bundle
 import android.view.Gravity
@@ -8,13 +9,14 @@ import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import java.util.Locale
 
 /**
- * A Letterboxd list opened from its cover (design 5A): Search's Marquee with no top bar. The focused film's title along
- * the top (the list's name until a film is shown), its hero under it with its picture at the top right, where the trailer plays after Home's rest, its
- * count over Sort beside the cast (design A), and the list's films in Search's nine-column grid, 100 at a
- * time from the add-on. Back closes it. The hero stays at 100% whatever the Text and Poster Size; the grid keeps its
- * nine columns, its sides and gaps growing (so its posters get a little narrower, as in release).
+ * A Letterboxd list opened from its cover (design 5A): Search's Marquee with no top bar. The list's name, owner and
+ * count on a line at the top (A-915), then the focused film's title, its hero under it with its picture at the top
+ * right, where the trailer plays after Home's rest, Sort beside the cast, and the list's films in Search's nine-column
+ * grid, 100 at a time from the add-on. Back closes it. The hero stays at 100% whatever the Text and Poster Size; the
+ * grid keeps its nine columns, its sides and gaps growing (so its posters get a little narrower, as in release).
  */
 class LetterboxdListActivity : ExploreScreen() {
     override lateinit var results: LinearLayout
@@ -30,7 +32,8 @@ class LetterboxdListActivity : ExploreScreen() {
     override fun refreshCatalogue() {
         val name = watchlistName ?: intent.getStringExtra(NAME).orEmpty()
         val watchlist = watchlistName?.let { name ->
-            Settings.watchlists(this).all().firstOrNull { it.name == name } ?: return finish()
+            val saved = Settings.watchlists(this).all().firstOrNull { it.name == name } ?: return finish()
+            saved.copy(items = sortedTitles(saved.items, watchSort())) // in the order shown, so paging and removal agree
         }
         if (watchlist != null && watchlist == shownWatchlist) return
         val focused = results.findFocus()?.tag as? Meta
@@ -38,12 +41,19 @@ class LetterboxdListActivity : ExploreScreen() {
         val previousIndex = previous?.items?.indexOfFirst { it.id == focused?.id && it.type == focused.type } ?: 0
         shownWatchlist = watchlist
         if (watchlist != null) {
-            if (previous == null || watchlist.items.isEmpty()) clearListHero(name)
-            count.text = plural(R.plurals.saved_titles, watchlist.items.size)
+            if (previous == null || watchlist.items.isEmpty()) clearListHero("")
+            headingCount(plural(R.plurals.saved_titles, watchlist.items.size))
+            sortButton.view.visibility = if (watchlist.items.isEmpty()) View.GONE else View.VISIBLE
+            styleSort()
             if (watchlist.items.isEmpty()) {
                 clearGrid()
                 results.removeAllViews()
-                results.addView(text(R.string.watchlist_empty, BODY))
+                results.addView(emptyState(R.string.watchlist_empty))
+                val search = pill(R.string.open_search).apply {
+                    setOnClickListener { startActivity(Intent(this@LetterboxdListActivity, SearchActivity::class.java)) }
+                }
+                results.addView(search, wrap().apply { topMargin = dp(16) })
+                search.requestFocus()
                 return
             }
             val removed = previous?.removedIndex(watchlist)
@@ -55,10 +65,24 @@ class LetterboxdListActivity : ExploreScreen() {
         clearGrid()
         resultsScroll.scrollTo(0, 0)
         results.removeAllViews()
-        clearListHero(name)
+        clearListHero("")
         catalogue(name) { size, last ->
-            count.text = if (size == 0) "" else if (last) plural(R.plurals.lbx_films, size) else getString(R.string.lbx_page_count)
+            headingCount(if (size == 0) null else if (last) plural(R.plurals.lbx_films, size) else getString(R.string.lbx_page_count))
         }
+    }
+
+    /** Whose list it is, when the app knows: a local watchlist, a friend's (its name says who) and a custom list say none. */
+    private val owner by lazy {
+        if (watchlistName != null) null else when (LetterboxdLanding.group(intent.getStringExtra(CATALOG).orEmpty())) {
+            R.string.lbx_yours -> getString(R.string.lbx_yours)
+            R.string.lbx_popular_group -> getString(R.string.tab_letterboxd)
+            else -> null
+        }
+    }
+
+    /** The heading after the list's name: owner and [films], "Films" capitalised in English as the card's "Left" is. */
+    private fun headingCount(films: String?) {
+        count.text = listOfNotNull(owner, films?.let { localizedLeft(it, Locale.getDefault()) }).joinToString(DOT)
     }
 
     /** Page one uses Home’s saved answer. Subsequent requests use the add-on’s skip offset. */
@@ -106,6 +130,7 @@ class LetterboxdListActivity : ExploreScreen() {
         wide = true
         val root = FrameLayout(this).apply { setBackgroundColor(HomeStyle.BLACK) }
         listHero(root, watchlistName ?: intent.getStringExtra(NAME).orEmpty()) { pickSort() }
+        headingCount(null) // the owner at once; the count with the first page
         sortButton.view.visibility = View.GONE
         heroButton = sortButton.view // where a failed first page's Try Again leaves the remote
         results = column(Gravity.START).apply {
@@ -122,7 +147,8 @@ class LetterboxdListActivity : ExploreScreen() {
         // The posters' first column keeps 2 dp at its left for its ring, and the first row 4 dp above it, as in Search.
         val x = dp(SearchLayout.SIDE - 2)
         root.addView(resultsScroll, FrameLayout.LayoutParams(resources.displayMetrics.widthPixels - x, -1).apply {
-            leftMargin = x; topMargin = (dp(SearchLayout.LIST_GRID_TOP) / grow).toInt() - dp(4) // under the 100% hero
+            leftMargin = x
+            topMargin = (dp(SearchLayout.LIST_GRID_TOP + SearchLayout.LIST_HEADING) / grow).toInt() - dp(4) // under the 100% hero
         })
         addResultsRail(root)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(HomeStyle.BLACK))
@@ -148,10 +174,20 @@ class LetterboxdListActivity : ExploreScreen() {
     }
 
     /** "Sort List Order ⌄": the quiet pill, white while focused ([fitSort]). */
-    private fun styleSort() = fitSort(sort?.let(HomeStyle::titleCase) ?: getString(R.string.lbx_list_order))
+    private fun styleSort() = fitSort(if (watchlistName != null) getString(WATCH_SORTS.first { it.first == watchSort() }.second)
+        else sort?.let(HomeStyle::titleCase) ?: getString(R.string.lbx_list_order))
+
+    /** A watchlist's order (A-808), kept per list for this profile. */
+    private fun watchSort() = HomeStyle.showing(this, WATCHLIST, watchlistName.orEmpty(), WATCH_SORTS[0].first)
 
     /** Sort's list beside it: the list's own order, then the add-on's. A pick reloads from page one. */
     private fun pickSort() {
+        watchlistName?.let { name ->
+            return chooseSort(WATCH_SORTS.map { getString(it.second) }, WATCH_SORTS.indexOfFirst { it.first == watchSort() }) { i ->
+                HomeStyle.setShowing(this, WATCHLIST, name, WATCH_SORTS[i].first)
+                refreshCatalogue()
+            }
+        }
         val offered = sorts // a sort can leave [sorts] while this list is open ([listOrderInstead])
         chooseSort(listOf(getString(R.string.lbx_list_order)) + offered.map(HomeStyle::titleCase), checked = sort?.let { offered.indexOf(it) + 1 } ?: 0) { i ->
             val picked = if (i == 0) null else offered[i - 1]
@@ -169,6 +205,8 @@ class LetterboxdListActivity : ExploreScreen() {
         const val TYPE = "type"
         const val NAME = "name" // the list's name, as its cover shows it
         private const val PAGE = 100 // films in one of the add-on's pages
+        private val WATCH_SORTS = listOf("recent" to R.string.list_sort_recent, "name" to R.string.list_sort_name,
+            "year" to R.string.discover_year)
         private val unsupported = mutableSetOf<String>() // "add-on list sort" the add-on can't sort by, while the app runs
     }
 }

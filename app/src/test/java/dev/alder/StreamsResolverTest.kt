@@ -139,4 +139,51 @@ class StreamsResolverTest {
 
         assertEquals(listOf(ownTorrentio, ownAio, lenderComet), merged)
     }
+
+    @Test
+    fun automaticPlaySkipsSourcesTaggedUncached() {
+        assertFalse(StreamsResolver.notUncached(stream("[RD download] Torrentio\n4k")))
+        assertFalse(StreamsResolver.notUncached(stream("[TB⏳] AIOStreams")))
+        assertTrue(StreamsResolver.notUncached(stream("[RD+] Torrentio\n4k")))
+        assertTrue(StreamsResolver.notUncached(stream("[RD⚡] Comet")))
+        // Untagged (cached unknown) and direct links still play; the placeholder check catches an untagged one.
+        assertTrue(StreamsResolver.notUncached(stream("Torrentio", url = "https://real-debrid.com/d/abc")))
+        assertTrue(StreamsResolver.notUncached(stream("Direct")))
+    }
+
+    @Test
+    fun aShortClipIsAPlaceholderWhenTheTitleRunsFiveMinutesOrMore() {
+        val film = 7_200_000L
+        assertTrue(placeholderClip(30_000L, live = false, expectedMs = film, orElse = false)) // the add-on's 30 s clip, any add-on
+        assertTrue(placeholderClip(119_000L, live = false, expectedMs = 42 * 60_000L, orElse = false))
+        assertTrue(placeholderClip(30_000L, live = false, expectedMs = 5 * 60_000L, orElse = false))
+        assertFalse(placeholderClip(2 * 60_000L, live = false, expectedMs = film, orElse = true)) // a real short episode
+        assertFalse(placeholderClip(film, live = false, expectedMs = film, orElse = true)) // the film itself
+        // A real short video plays: a 1-minute minisode or a 3-minute short film, even from a debrid service.
+        assertFalse(placeholderClip(60_000L, live = false, expectedMs = 60_000L, orElse = true))
+        assertFalse(placeholderClip(100_000L, live = false, expectedMs = 3 * 60_000L, orElse = true))
+        // Length unknown: as before, a debrid link (at the start) or any episode (at its end) counts.
+        assertTrue(placeholderClip(30_000L, live = false, expectedMs = 0L, orElse = true))
+        assertFalse(placeholderClip(30_000L, live = false, expectedMs = 0L, orElse = false))
+        assertFalse(placeholderClip(androidx.media3.common.C.TIME_UNSET, live = false, expectedMs = film, orElse = true)) // length not known yet
+        assertFalse(placeholderClip(30_000L, live = true, expectedMs = film, orElse = true))
+    }
+
+    @Test
+    fun theExpectedLengthIsTheEpisodesOwnFirstAndASpecialsOnlyItsOwn() {
+        assertEquals(42 * 60_000L, expectedRuntimeMs("42", "47 min", "50 min", special = false)) // TMDB's runtime, kept as minutes
+        assertEquals(60_000L, expectedRuntimeMs("1", "47 min", "50 min", special = false)) // a minisode in a normal-length show
+        assertEquals(127 * 60_000L, expectedRuntimeMs(null, "2h 07m", null, special = false))
+        assertEquals(50 * 60_000L, expectedRuntimeMs(null, null, "50 min", special = false))
+        assertEquals(0L, expectedRuntimeMs(null, null, null, special = false))
+        // A season 0 special: its own only, never the show's; unknown, it is never taken for a placeholder.
+        assertEquals(2 * 60_000L, expectedRuntimeMs("2", "47 min", "50 min", special = true))
+        assertEquals(null, expectedRuntimeMs(null, "47 min", "50 min", special = true))
+        // Then, as for any unknown length, the debrid link decides: its 30 s clip is skipped, a real short special from elsewhere plays.
+        val unknownSpecial = expectedRuntimeMs(null, "47 min", "50 min", special = true) ?: 0L
+        assertTrue(placeholderClip(30_000L, live = false, expectedMs = unknownSpecial, orElse = true))
+        assertFalse(placeholderClip(90_000L, live = false, expectedMs = unknownSpecial, orElse = false))
+        // A special with its own short runtime plays from any source.
+        assertFalse(placeholderClip(90_000L, live = false, expectedMs = expectedRuntimeMs("2", null, "50 min", special = true)!!, orElse = true))
+    }
 }

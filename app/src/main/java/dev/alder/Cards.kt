@@ -2,6 +2,8 @@ package dev.alder
 
 import android.animation.ValueAnimator
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.RadialGradient
@@ -34,6 +36,45 @@ private fun cornerShade(radius: Int, height: Int) = cornerShades.getOrPut(radius
         setLocalMatrix(Matrix().apply { setScale(1f, height.toFloat() / radius) })
     }
 }
+/** ChadFlix: shared single-line typography for the poster tab, the widened stack and the corner time. */
+internal fun Screen.footText(sp: Float, bold: Boolean, color: Int) = text("", sp, bold, color).onArt().apply {
+    setSingleLine(); ellipsize = TextUtils.TruncateAt.END; includeFontPadding = false; setLineSpacing(0f, 1f)
+}
+
+/**
+ * ChadFlix: the corner time ("1h 25m Left", "Watched", "In Cinemas") at the top right of a picture [radius] tall (the box is
+ * that wide, the shared radial shade across it), [heightDp] tall, its lines [lineWidth] wide; hidden until shown. A poster
+ * card's ([MediaCardView]) and an episode's still in More Episodes.
+ */
+internal fun Screen.cornerTime(radius: Int, lineWidth: Int, heightDp: Int, showEnd: Boolean): LinearLayout {
+    val height = dp(heightDp)
+    val inset = dp(8)
+    // Fading pushes alpha into the shade and lettering draws instead of a layer of this 248 dp corner each frame.
+    // The lettering over the shade blends a little lighter only mid-fade, as the card face itself does.
+    return object : LinearLayout(this) { override fun hasOverlappingRendering() = false }.apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.TOP or Gravity.RIGHT
+        background = ShapeDrawable().apply { paint.shader = cornerShade(radius, height) }
+        setPadding(inset, inset, inset, 0)
+        visibility = View.INVISIBLE
+        // Fixed lines, words at the end: a new time or minute then redraws without a layout.
+        fun line(sp: Float, color: Int) = footText(sp, true, color).apply { gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL }
+        addView(line(Screen.SMALL, HomeStyle.WHITE), lineWidth, posterCaptionLineHeight)
+        if (showEnd) addView(line(12f, Screen.TUNGSTEN).apply { fontFeatureSettings = "tnum" }, lineWidth, posterCaptionLineHeight)
+    }
+}
+
+/** ChadFlix: a corner's first line ([cornerTime]): [words] on two balanced lines when one is too short ([wrap]; never cut), else one. */
+internal fun Screen.cornerWords(first: TextView, words: String?, wrap: Boolean = true) {
+    val lines = if (wrap && words != null && first.paint.measureText(words) > first.layoutParams.width) 2 else 1
+    if (lines == 2) { first.setSingleLine(false); first.maxLines = 2; first.breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED }
+    else first.setSingleLine()
+    first.text = words
+    first.layoutParams = first.layoutParams.apply { height = lines * posterCaptionLineHeight }
+}
+
+// ChadFlix: a film still only in cinemas, in black and white ([MediaCardView.markCinema]); one filter for every card.
+private val inCinemasFilter by lazy { ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }) }
 internal val Screen.posterCaptionLineHeight get() =
     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics).toInt()
 
@@ -122,11 +163,8 @@ internal fun isCardVisibleInRail(
     cullLeft: Boolean,
 ): Boolean = !cullLeft || isFocused || (cardRightPx - scrollXPx > paddingStartPx && cardLeftPx - scrollXPx < scrollerWidthPx)
 
-internal fun cardBadgeLabel(grid: Boolean, finished: Boolean, newEpisodes: Int): String? = when {
-    newEpisodes > 0 -> "+$newEpisodes"
-    grid && finished -> "✓"
-    else -> null
-}
+// ChadFlix: a watched film says "Watched" in the corner ([CinemaOnly.mark]); the badge is a show's new episodes only.
+internal fun cardBadgeLabel(newEpisodes: Int): String? = if (newEpisodes > 0) "+$newEpisodes" else null
 
 /**
  * Shared media card across Home, Movies, Shows, My Lists, Discover, Details, Search, and Live TV.
@@ -184,13 +222,15 @@ internal class MediaCardView(
     /** How much wider than a poster this card is about to be (its row scrolls for that). */
     val widensBy: Int get() = if (expanded) wideW - widthPx else 0
     private var widthAnim: ValueAnimator? = null
-    private val logoMade = lazy {
+    private val logoMade: Lazy<ImageView> = lazy {
         // Sized to each trimmed logo as it arrives, before it shows (see load), so the ink sits flush in the corner and
         // a reused card never shows the last title's box.
         ImageView(screen).apply {
             scaleType = ImageView.ScaleType.FIT_START
             visibility = View.GONE
-        }.also { face.addView(it, LayoutParams(0, 0, Gravity.BOTTOM or Gravity.START).apply { setMargins(screen.dp(14), 0, 0, screen.dp(14)) }) }
+            if (dimmed) colorFilter = inCinemasFilter
+        }.also { face.addView(it, if (veilMade.isInitialized()) face.indexOfChild(veil) else -1, // under an "In Cinemas" veil
+            LayoutParams(0, 0, Gravity.BOTTOM or Gravity.START).apply { setMargins(screen.dp(14), 0, 0, screen.dp(14)) }) }
     }
     private val logoView by logoMade
 
@@ -201,9 +241,7 @@ internal class MediaCardView(
     private var leftMs = 0L // and in ms, for the widened card's "Ends at"
 
     /** ChadFlix: shared single-line typography for the poster tab and widened stack. */
-    private fun footText(sp: Float, bold: Boolean, color: Int) = screen.text("", sp, bold, color).onArt().apply {
-        setSingleLine(); ellipsize = TextUtils.TruncateAt.END; includeFontPadding = false; setLineSpacing(0f, 1f)
-    }
+    private fun footText(sp: Float, bold: Boolean, color: Int) = screen.footText(sp, bold, color)
     private fun footSpot(w: Int, last: TextView) = LayoutParams(w, -2, Gravity.BOTTOM or Gravity.START).apply {
         setMargins(screen.dp(8), 0, 0, screen.dp(14) - last.paint.fontMetricsInt.descent)
     }
@@ -237,30 +275,78 @@ internal class MediaCardView(
     }
     private val wideTime by wideMade
     // Stretch the shared radial fade across the bright corner. Built only when this card first shows a time.
-    private fun cornerTime(heightDp: Int, showEnd: Boolean): LinearLayout {
-        val height = screen.dp(heightDp)
-        val radius = heightPx
-        val inset = screen.dp(8)
-        // Fading pushes alpha into the shade and lettering draws instead of a layer of this 248 dp corner each frame.
-        // The lettering over the shade blends a little lighter only mid-fade, as the card face itself does.
-        return object : LinearLayout(screen) { override fun hasOverlappingRendering() = false }.apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.TOP or Gravity.RIGHT
-            background = ShapeDrawable().apply { paint.shader = cornerShade(radius, height) }
-            setPadding(inset, inset, inset, 0)
-            visibility = View.INVISIBLE
-            // Fixed lines, words at the end: a new time or minute then redraws without a layout.
-            fun line(sp: Float, color: Int) = footText(sp, true, color).apply { gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL }
-            val lineWidth = widthPx - 2 * inset
-            addView(line(Screen.SMALL, HomeStyle.WHITE), lineWidth, screen.posterCaptionLineHeight)
-            if (showEnd) addView(line(12f, Screen.TUNGSTEN).apply { fontFeatureSettings = "tnum" }, lineWidth, screen.posterCaptionLineHeight)
-        }.also { face.addView(it, LayoutParams(radius, height, Gravity.TOP or Gravity.RIGHT)) }
-    }
+    private fun cornerTime(heightDp: Int, showEnd: Boolean): LinearLayout =
+        screen.cornerTime(heightPx, widthPx - screen.dp(16), heightDp, showEnd).also {
+            face.addView(it, LayoutParams(heightPx, screen.dp(heightDp), Gravity.TOP or Gravity.RIGHT))
+        }
     private val leftMade = lazy { cornerTime(64, showEnd = false) }
     private val leftView by leftMade
     private val timeStackMade = lazy { cornerTime(88, showEnd = true) }
     private val timeStack by timeStackMade
     private val endsTick = Runnable { stampEnds() }
+
+    /** ChadFlix: the film [CinemaOnly.mark] looks up for this card, so it can mark it again ([CinemaOnly.remark]). */
+    var cinemaFilm: String? = null
+    private var cinemaLabel: String? = null // "In Cinemas" while marked ([markCinema])
+    private var cinemaDate: String? = null // "Streaming From 12 Jan", on the widened card
+    // Over the picture (and the logo), under the corner, the title, pills and ring: CARD_DIM at rest, GRID_DIM focused.
+    private val veilMade: Lazy<View> = lazy {
+        object : View(screen) { override fun hasOverlappingRendering() = false }.apply { setBackgroundColor(Color.BLACK) }
+            .also { face.addView(it, face.indexOfChild(if (logoMade.isInitialized()) logoView else image) + 1, LayoutParams(-1, -1)) }
+    }
+    private val veil by veilMade
+    private val veilAlpha get() = (if (isFocused) Screen.GRID_DIM else Screen.CARD_DIM) * previewArtAlpha
+    /** What [CinemaOnly.mark] last put on this card ([markOf]), and the day it formatted the date for: an unchanged verdict formats nothing. */
+    var markWord: Int? = null
+    var cinemaDay: Long? = null
+    private var dimmed = false // black and white under the veil (a film); a finished show's word is [plain]
+    /**
+     * Finished as this card knows it: where the tick stood (a grid card, or one whose watch state is bound, [updateWatchState]),
+     * so a film finished from a watchlist grid says "Watched" at once. A show's only "Watched".
+     */
+    private var tickable = grid
+    val finishedHere get() = finished && tickable
+
+    /**
+     * ChadFlix: a film still only in cinemas, or watched ([CinemaOnly.mark]): its picture and logo in black and white under a
+     * black veil, and [label] ("In Cinemas", "Watched") in the corner time's own view ("1h 25m Left"). The widened card
+     * crossfades it to the two-line corner with [date] under it, when there is one. A trailer plays in colour: the veil and
+     * words fade out with the picture ([previewArtAlpha]). [fade]: a new mark on a card showing its picture eases in over
+     * [Screen.FOCUS_MS], as focus does. [plain]: the words only, in colour (a finished show). null clears it all.
+     */
+    fun markCinema(label: String?, date: String?, fade: Boolean = false, plain: Boolean = false) {
+        if (label == cinemaLabel && date == cinemaDate && plain == !dimmed) return
+        val easeIn = fade && cinemaLabel == null && label != null && isShown && face.alpha == 1f && animationsOn()
+        cinemaLabel = label
+        cinemaDate = date
+        dimmed = label != null && !plain
+        val filter = if (dimmed) inCinemasFilter else null
+        image.colorFilter = filter
+        if (logoMade.isInitialized()) logoView.colorFilter = filter
+        if (dimmed) veil.run { animate().cancel(); visibility = View.VISIBLE; alpha = veilAlpha }
+        else if (veilMade.isInitialized()) veil.run { animate().cancel(); visibility = View.GONE }
+        if (leftMade.isInitialized()) leftView.animate().cancel()
+        if (label != null || leftMade.isInitialized()) cinemaLines(leftView, label, null)
+        if ((label != null && date != null && wideW > 0) || timeStackMade.isInitialized()) cinemaLines(timeStack, label, date)
+        describeProgress()
+        placeTime()
+        if (easeIn) for (view in if (dimmed) listOf(veil, leftView) else listOf(leftView)) view.run {
+            val to = alpha
+            alpha = 0f
+            animate().alpha(to).setDuration(Screen.FOCUS_MS).start()
+        }
+    }
+
+    // The label in a corner's first line, on two lines when one is too short (never cut); its date in the second line, as
+    // wide as the corner. Without a label, the time's own single lines again.
+    private fun cinemaLines(corner: LinearLayout, label: String?, date: String?) {
+        screen.cornerWords(corner.getChildAt(0) as TextView, label ?: leftLabel.takeIf { corner === leftView }, wrap = label != null)
+        (corner.getChildAt(1) as? TextView)?.let { second ->
+            second.text = date
+            if (label != null) second.visibility = View.VISIBLE
+            second.layoutParams = second.layoutParams.apply { width = (if (label != null) heightPx else widthPx) - screen.dp(16) }
+        }
+    }
 
     var factsClock: ((Long) -> Long)? = null
         set(value) {
@@ -277,6 +363,8 @@ internal class MediaCardView(
         set(value) {
             field = value
             image.alpha = value
+            if (dimmed) { veil.animate().cancel(); veil.alpha = veilAlpha }
+            if (cinemaLabel != null) setTimeFraction(timeWideFraction)
             updatePreviewTitleAlpha()
         }
 
@@ -391,26 +479,27 @@ internal class MediaCardView(
             if (ring != null) ring.visibility = if (has) View.VISIBLE else View.INVISIBLE
             else screen.run { lift(has, if (grid) Screen.GRID_GROW else Screen.CARD_GROW, shadow = liftShadow) }
             onFocusHandler?.invoke(has)
+            // A verdict that came while the remote was here marks the card as it leaves ([CinemaOnly.remark] skipped it).
+            if (!has) cinemaFilm?.let { CinemaOnly.mark(this, "movie", it, fade = true) }
+            if (dimmed) veil.animate().alpha(veilAlpha).setDuration(Screen.FOCUS_MS).start() // as [dim] does
             if (timeBound && !expanded) placeTime()
         }
     }
 
     private fun describeProgress() {
         contentDescription = listOfNotNull(
-            titleName, if (finished) screen.getString(R.string.card_watched) else null,
+            titleName, cinemaLabel, if (finished) screen.getString(R.string.card_watched) else null,
             if (shownProgress > 0f && !finished) screen.getString(R.string.card_progress, (shownProgress.coerceIn(0f, 1f) * 100).toInt()) else null,
             if (live) screen.getString(R.string.player_live) else null,
-        ).joinToString(", ")
+        ).distinct().joinToString(", ") // "Watched" once, from the mark or the library
     }
 
     fun updateWatchState(progress: Float, watched: Boolean) {
+        tickable = true
         if (progress == shownProgress && finished == watched) return
         if (progress != shownProgress) setProgress(progress)
         shownProgress = progress
-        if (finished != watched) {
-            finished = watched
-            renderBadge(cardBadgeLabel(true, watched, shownNewEpisodes))
-        }
+        finished = watched
         describeProgress()
     }
 
@@ -455,10 +544,11 @@ internal class MediaCardView(
     }
 
     // Continue Watching keeps its one-line corner until the card widens, so a held scroll builds nothing.
-    private val showsPosterTime get() = !continueRow && isFocused && !expanded && leftLabel != null && leftMs > 0
+    private val showsPosterTime get() = !continueRow && cinemaLabel == null && isFocused && !expanded && leftLabel != null && leftMs > 0
 
     /** Bind the focused poster on focus or metadata changes, outside the width animation. */
     private fun placeTime() {
+        if (cinemaLabel != null) return setTimeFraction(timeWideFraction) // the label wins over a time left
         if (expanded && leftLabel != null) wideTime
         if (showsPosterTime) {
             val first = timeStack.getChildAt(0) as TextView
@@ -484,6 +574,18 @@ internal class MediaCardView(
     /** ChadFlix: crossfade the bound labels as the card widens. */
     private fun setTimeFraction(fraction: Float) {
         timeWideFraction = fraction
+        cinemaLabel?.let {
+            // "In Cinemas" alone, or crossfading to its two-line corner with the date as the card widens.
+            val dated = cinemaDate != null && timeStackMade.isInitialized()
+            leftView.alpha = (if (dated) 1f - fraction else 1f) * previewArtAlpha
+            leftView.visibility = if (dated && fraction >= 1f) View.INVISIBLE else View.VISIBLE
+            if (dated) {
+                timeStack.alpha = fraction * previewArtAlpha
+                timeStack.visibility = if (fraction > 0f) View.VISIBLE else View.INVISIBLE
+            } else if (timeStackMade.isInitialized()) timeStack.visibility = View.INVISIBLE
+            if (wideMade.isInitialized()) wideTime.visibility = View.INVISIBLE
+            return
+        }
         if (leftMade.isInitialized()) {
             leftView.alpha = 1f - fraction
             leftView.visibility = if (!showsPosterTime && leftLabel != null && fraction < 1f) View.VISIBLE else View.INVISIBLE
@@ -552,7 +654,7 @@ internal class MediaCardView(
         val to = if (expanded) wideW else widthPx
         widthAnim?.cancel()
         if (!animate || lp.width == to || (continueRow && !animationsOn())) {
-            if (continueRow) setTimeFraction(if (expanded) 1f else 0f)
+            if (continueRow || cinemaLabel != null) setTimeFraction(if (expanded) 1f else 0f)
             if (lp.width != to) { lp.width = to; requestLayout() }
             return
         }
@@ -560,7 +662,7 @@ internal class MediaCardView(
             interpolator = DecelerateInterpolator()
             addUpdateListener {
                 lp.width = it.animatedValue as Int
-                if (continueRow) setTimeFraction((lp.width - widthPx).toFloat() / (wideW - widthPx))
+                if (continueRow || cinemaLabel != null) setTimeFraction((lp.width - widthPx).toFloat() / (wideW - widthPx))
                 requestLayout()
             }
             start()
@@ -588,7 +690,7 @@ internal class MediaCardView(
         } else renderBadge()
     }
 
-    private fun renderBadge(label: CharSequence? = cardBadgeLabel(grid, finished, shownNewEpisodes), friend: Boolean = false) {
+    private fun renderBadge(label: CharSequence? = cardBadgeLabel(shownNewEpisodes), friend: Boolean = false) {
         hasFriendBadge = friend
         if (label == null) {
             badgeView?.let { removeView(it); badgeView = null }
@@ -821,7 +923,8 @@ internal class MediaCardView(
             if (expanded) logoUrl?.let { logo ->
                 Images.load(logo, logoView, wideW / 2, look = Images.cardLogo) {
                     val b = (logoView.drawable as? BitmapDrawable)?.bitmap
-                    if (expanded && b != null) {
+                    if (expanded && b != null && Images.darkLogo(b)) nameView.visibility = View.VISIBLE
+                    else if (expanded && b != null) {
                         // The title page's constant-area rule scaled to the card: at most 56 dp tall, never upscaled.
                         val (w, h) = logoSizePx(b.width, b.height, screen.resources.displayMetrics.density * 56f / 68f)
                         val lp = logoView.layoutParams

@@ -84,12 +84,18 @@ object StreamsResolver {
         }
     }
 
+    /**
+     * ChadFlix: automatic play never starts a source its debrid service has still to download ("[RD download]", "[RD⏳]"): the add-on
+     * answers it with a short placeholder clip. It stays in the source list, with its Slow Start label, for a pick by hand.
+     */
+    internal fun notUncached(s: Stream) = s.debrid?.cached != false
+
     fun wanted(context: Context, s: Stream, maxHeight: Int = 0): Boolean {
         val limitHeight = maxHeight.takeIf { it > 0 } ?: Settings.maxHeight(context)
         val maxBytes = Settings.maxSizeGb(context) * 1_073_741_824L
         return (limitHeight == 0 || s.height == 0 || s.height <= limitHeight) &&
             (maxBytes == 0L || s.size == 0L || s.size <= maxBytes) &&
-            (Settings.hdr(context) || !s.isHdr) && !s.cam
+            (Settings.hdr(context) || !s.isHdr) && !s.cam && notUncached(s)
     }
 
     internal fun automaticLanguages(context: Context, metaId: String?): List<String> =

@@ -7,7 +7,11 @@ import org.json.JSONObject
 internal data class WatchTitle(val id: String, val type: String, val name: String, val poster: String?, val background: String?,
                               val year: String? = null, val runtime: String? = null, val genres: List<String> = emptyList(),
                               val description: String? = null, val score: String? = null, val imdb: String? = null) {
-    fun matches(other: WatchTitle) = id == other.id && type == other.type
+    /** The same title: its id, or (a catalogue's TMDb id against the IMDb id a list keeps, A-801) its name and year.
+     *  Two IMDb ids never match by name: the two 2023 films called Monster are two films. */
+    fun matches(other: WatchTitle) = type == other.type && (id == other.id ||
+        (id.startsWith("tt") != other.id.startsWith("tt") && name.equals(other.name, ignoreCase = true) &&
+            year?.take(4)?.takeIf { it.length == 4 }?.let { it == other.year?.take(4) } == true))
 
     fun json(): JSONObject = JSONObject().put("id", id).put("type", type).put("name", name)
         .put("poster", poster ?: JSONObject.NULL).put("background", background ?: JSONObject.NULL)
@@ -18,6 +22,13 @@ internal data class WatchTitle(val id: String, val type: String, val name: Strin
         year = year ?: meta.year, runtime = runtime ?: meta.runtime, genres = genres.ifEmpty { meta.genres },
         description = description ?: meta.description.takeIf { meta.activity == null }, score = score ?: meta.listScore, imdb = imdb ?: meta.rating,
     )
+}
+
+/** A watchlist's [items] (saved oldest first) in order [sort]: "recent" newest first, "name" A–Z, "year" latest release first. */
+internal fun sortedTitles(items: List<WatchTitle>, sort: String): List<WatchTitle> = when (sort) {
+    "name" -> items.sortedBy { it.name.lowercase() }
+    "year" -> items.asReversed().sortedByDescending { it.year?.take(4)?.toIntOrNull() ?: 0 }
+    else -> items.reversed()
 }
 
 internal data class Watchlist(val name: String, val items: List<WatchTitle>) {

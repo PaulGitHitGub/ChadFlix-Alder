@@ -8,10 +8,12 @@ import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextClock
+import android.widget.TextView
 import org.json.JSONArray
 import java.util.Locale
 import kotlin.math.ceil
@@ -22,6 +24,8 @@ import kotlin.math.roundToLong
 internal fun readyStreams(answers: Array<List<Stream>?>, allowGaps: Boolean): List<Stream> =
     (if (allowGaps) answers.asList() else answers.takeWhile { it != null }).flatMap { it.orEmpty() }
 
+private const val PICKED_REQUEST = 1 // a source picked here plays; it comes back with a message if it and the automatic ones failed
+
 class StreamsActivity : Screen() {
     private val sourcesTint by lazy { intent.getIntExtra("highlightTint", 0) }
     private val pick by lazy { intent.getBooleanExtra("pick", false) || Settings.alwaysList(this) }
@@ -31,6 +35,15 @@ class StreamsActivity : Screen() {
     private var original: String? = null
     private var audio: String? = null
     private var viewerPickedAudio = false
+    private var rowsShown: LinearLayout? = null
+    private var messageLine: TextView? = null // the line at the top of the list saying why it is listed
+    private var failedLine: TextView? = null // above the list, never scrolled away: the source picked here failed ([onActivityResult])
+    private val playing by lazy { intent.getStringExtra("playing")?.takeIf { it.isNotEmpty() } } // Change Stream's source now
+    private val playingFile by lazy { intent.getStringExtra("playingFile")?.takeIf { it.isNotEmpty() } }
+
+    /** The one source the player has open: the row with its link, else (a link signed per request) its file name and size. */
+    private fun playingOf(shown: List<Stream>) = shown.firstOrNull { playing != null && it.playKey() == playing }
+        ?: shown.firstOrNull { playingFile != null && it.fileKey() == playingFile }
     private val preferredAudio by lazy { Settings.preferredAudio(this, intent.getStringExtra("id")) }
     private val multiAudioLabel by lazy { getString(R.string.streams_tag_multi_audio) }
     private val qualityWidth by lazy {
@@ -91,6 +104,7 @@ class StreamsActivity : Screen() {
             addView(audioPill.view, wrap().apply { marginStart = dp(16) })
         }
         val rows = column(Gravity.START)
+        rowsShown = rows
         val playbackMessage = intent.getStringExtra("message")
         val status = text(playbackMessage ?: getString(R.string.finding_sources), BODY, color = TEXT_2).onArt()
         rows.addView(status, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(12); topMargin = dp(12) })
@@ -122,10 +136,11 @@ class StreamsActivity : Screen() {
                 orientation = LinearLayout.VERTICAL
                 background = pickerSurface()
                 elevation = dp(10).toFloat()
-                setPadding(dp(8), dp(14), dp(16), dp(12))
-                addView(header, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(8) })
+                // D33: 24 dp inside the panel; the rows' highlight starts there and their words 12 dp further in.
+                setPadding(dp(8), dp(24), dp(24), dp(24))
+                addView(header, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(28) })
                 addView(View(context).apply { setBackgroundColor(GLASS_EDGE) },
-                    LinearLayout.LayoutParams(-1, dp(1)).apply { leftMargin = dp(8) })
+                    LinearLayout.LayoutParams(-1, dp(1)).apply { leftMargin = dp(16) })
                 addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             }
             // The app's Large setting already scales dp. These are the mock's widths at the normal density.
@@ -180,12 +195,12 @@ class StreamsActivity : Screen() {
                 (own.any { !it.official } || lent.isNotEmpty())
         }) { result ->
             val (addons, anyStreams) = result.getOrElse {
-                status.text = failureMessage(R.string.streams_load_failed, failureOf(it), source = "Stremio", advice = false)
+                status.text = failureMessage(R.string.streams_load_failed, failureOf(it), source = "Stremio")
                 return@background tryAgain()
             }
             if (addons.isEmpty()) {
                 // A shared profile's add-ons that couldn't be read: say that, not "no add-ons".
-                status.text = lenderFailure?.let { failureMessage(R.string.streams_load_failed, it, source = "Stremio", advice = false) }
+                status.text = lenderFailure?.let { failureMessage(R.string.streams_load_failed, it, source = "Stremio") }
                     ?: getString(if (anyStreams) R.string.streams_none_for_kind else R.string.streams_no_addons)
                 return@background tryAgain()
             }
@@ -198,6 +213,7 @@ class StreamsActivity : Screen() {
             var listed = false
             var waitingForEarlier = false
             var eligible = emptyList<Stream>()
+            var badged = emptyList<Stream>() // ranked without the last pick, so Best match stays put (A-035)
             var ordered = emptyList<Stream>()
             /** The list in the chosen audio language; Best match is the first within Settings' limits that's in it. */
             fun drawRows() {
@@ -205,19 +221,19 @@ class StreamsActivity : Screen() {
                 val shown = selectedAudio?.let { lang -> ordered.filter { streamSpeaks(it, lang, original) } } ?: ordered
                 rows.removeAllViews()
                 scroll.scrollTo(0, 0)
-                val message = playbackMessage ?: getString(R.string.streams_no_preferred_audio).takeIf {
+                val message = playbackMessage?.takeIf { failedLine == null } ?: getString(R.string.streams_no_preferred_audio).takeIf {
                     languages.isNotEmpty() && ordered.isNotEmpty() &&
                         eligible.none { stream -> languages.any { StreamsResolver.matchesAutomaticLanguage(stream, it) } }
                 }
-                message?.let {
-                    rows.addView(text(it, SMALL, color = TEXT_2).onArt().apply { setPadding(dp(12), 0, 0, dp(8)) })
-                }
+                messageLine = message?.let { messageText(it).also(rows::addView) }
                 val names = addons.map { it.name }
                 // Torrents count only for add-ons that gave nothing playable: "found only torrents" must be true.
                 val torrents = IntArray(addons.size) { i ->
                     if (answers[i].orEmpty().any { it.isVideo && it.playableOn(tv) }) 0 else torrents[i]
                 }
-                val best = eligible.firstOrNull { selectedAudio == null || streamSpeaks(it, selectedAudio, original) }
+                fun speaks(s: Stream) = selectedAudio == null || streamSpeaks(s, selectedAudio, original)
+                val best = badged.firstOrNull(::speaks)
+                val resume = eligible.firstOrNull(::speaks) // the last pick, or its release, first: where the remote lands
                 var focusTarget: View? = null
                 val reasons = if (shown.isEmpty()) {
                     rows.addView(text(R.string.streams_none_playable, BODY, color = TEXT_2).onArt().apply {
@@ -226,11 +242,16 @@ class StreamsActivity : Screen() {
                     val unplayable = answers.sumOf { a -> a.orEmpty().count { it.isVideo && !it.playableOn(tv) } }
                     noSourceReasons(names, failures, torrents, links, unplayable, sourceWords)
                 } else {
+                    var playingRow: View? = null
+                    val nowPlaying = playingOf(shown)
                     shown.forEach { stream ->
-                        val row = streamRow(stream, stream === best)
+                        val now = stream === nowPlaying
+                        val row = streamRow(stream, stream === best, now)
                         rows.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
-                        if (focusTarget == null || stream === best) focusTarget = row
+                        if (focusTarget == null || stream === resume) focusTarget = row
+                        if (now) playingRow = row
                     }
+                    playingRow?.let { focusTarget = it } // Change Stream opens on the source playing
                     // Other add-ons can still give nothing (torrents without a debrid service, a refused key): say so
                     // under the list, or the viewer only sees that those add-ons are missing.
                     hiddenSourceReasons(names, failures, torrents, sourceWords)
@@ -249,6 +270,8 @@ class StreamsActivity : Screen() {
                 listed = true
                 val available = answers.flatMap { it.orEmpty() }.filter { it.isVideo && it.playableOn(tv) }
                 eligible = rank(available, videoId).filter(::wanted)
+                badged = StreamsResolver.rank(available, tv, Settings.displayHeight(this@StreamsActivity), null, null,
+                    intent.getIntExtra("maxHeight", 0) > 0, StreamsResolver.preference(this@StreamsActivity)).filter(::wanted)
                 ordered = sourcesBySize(available)
                 fun display(keepRows: Boolean = false) {
                     if (isFinishing || isDestroyed) return
@@ -339,7 +362,7 @@ class StreamsActivity : Screen() {
         pill.view.visibility = View.VISIBLE
         pill.view.setOnFocusChangeListener { _, _ -> update() }
         pill.view.setOnClickListener {
-            choose(getString(R.string.tab_audio), options, checked = codes.indexOf(audio) + 1, compact = true, contentTint = sourcesTint) {
+            choose(getString(R.string.tab_audio), options, checked = codes.indexOf(audio) + 1, contentTint = sourcesTint) {
                 audio = codes.getOrNull(it - 1)
                 viewerPickedAudio = true
                 label()
@@ -386,22 +409,29 @@ class StreamsActivity : Screen() {
     private fun wanted(s: Stream): Boolean =
         StreamsResolver.wanted(this, s, intent.getIntExtra("maxHeight", 0))
 
+    private fun messageText(message: String) = text(message, SMALL, color = TEXT_2).onArt().apply { setPadding(dp(12), 0, 0, dp(8)) }
+
     private fun launchPlayer(sources: String, picked: Boolean = false) {
-        startActivity(Intent(this, PlayerActivity::class.java).putExtras(intent)
-            .putExtra("sources", sources)
-            .apply { if (picked) putExtra("picked", true) })
+        val play = Intent(this, PlayerActivity::class.java).putExtras(intent).putExtra("sources", sources)
+        play.removeExtra("message") // this page's, not the player's: its Change Stream list would show it over a source that plays
+        failedLine?.let { (it.parent as? ViewGroup)?.removeView(it) } // a new pick: the last one's failure is old news
+        failedLine = null
+        if (picked) {
+            pickedFrom = java.lang.ref.WeakReference(this)
+            startActivityForResult(play.putExtra("picked", true), PICKED_REQUEST)
+        } else startActivity(play)
         // Clear initial resume flags so backing out and picking another source uses saved playback progress.
         intent.removeExtra("resumeAt")
         intent.removeExtra("startOver")
     }
 
-    private fun streamRow(s: Stream, best: Boolean): View {
+    private fun streamRow(s: Stream, best: Boolean, now: Boolean): View {
         val row = column(Gravity.CENTER_VERTICAL)
         val quality = heightLabel(s.height) ?: getString(R.string.streams_auto)
         val release = if (asAddonWrites) null else s.releaseType?.let {
             text(it, BODY, color = TEXT_2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         }
-        val badge = if (best && !asAddonWrites) bestTag() else null
+        val badge = if (asAddonWrites) null else if (now) tag(R.string.streams_playing) else if (best) tag(R.string.streams_best_match) else null
         val warning = if (s.slowStart && !asAddonWrites) text(R.string.streams_slow_start, 11f, bold = true, color = TEXT_3) else null
         val size = text(sourceSize(s.size), BODY, bold = true, color = TEXT_2).apply {
             gravity = Gravity.END; minWidth = dp(46)
@@ -424,7 +454,7 @@ class StreamsActivity : Screen() {
         line.minimumHeight = dp(20)
         line.addView(text(quality, BODY, bold = true).apply { maxLines = 1 }, LinearLayout.LayoutParams(qualityWidth, -2))
         val detail = when {
-            asAddonWrites -> addonRowText(s, best)
+            asAddonWrites -> addonRowText(s, best, now)
             badge == null -> release ?: View(this)
             else -> FrameLayout(this).apply {
                 // Keep the badge beside a short release. Only the release shrinks when the pair is too wide.
@@ -483,10 +513,28 @@ class StreamsActivity : Screen() {
         }
     }
 
+    /**
+     * Back from a picked source that failed, and the automatic ones after it: this page says so in a line above the list, which no
+     * scroll hides, with focus left on the row that was picked. The list's own message line goes, so it is not said twice.
+     */
+    @Deprecated("Activity result API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val message = data?.getStringExtra("message")?.takeIf { requestCode == PICKED_REQUEST && resultCode == RESULT_OK } ?: return
+        messageLine?.let { rowsShown?.removeView(it) }
+        messageLine = null
+        failedLine?.let { it.text = message; return }
+        val scroll = rowsShown?.parent as? View ?: return
+        val panel = scroll.parent as? ViewGroup ?: return
+        failedLine = messageText(message).also {
+            panel.addView(it, panel.indexOfChild(scroll), LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(16); topMargin = dp(8) })
+        }
+    }
+
     /** Settings › Source list › As the add-on writes it: the add-on's own lines, as Stremio shows them. */
-    private fun addonRowText(s: Stream, best: Boolean) = column(Gravity.START).apply {
+    private fun addonRowText(s: Stream, best: Boolean, now: Boolean) = column(Gravity.START).apply {
         val name = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        if (best) name.addView(bestTag(), wrap().apply { marginEnd = dp(7) })
+        if (now || best) name.addView(tag(if (now) R.string.streams_playing else R.string.streams_best_match), wrap().apply { marginEnd = dp(7) })
         name.addView(text(s.title.lines().map(String::trim).filter(String::isNotEmpty).joinToString(" "), SMALL, bold = true, color = TEXT_2)
             .onArt().apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         addView(name)
@@ -503,15 +551,17 @@ class StreamsActivity : Screen() {
         setPadding(dp(FormatCard.PAD_X), dp(FormatCard.PAD_Y), dp(FormatCard.PAD_X), dp(FormatCard.PAD_Y))
     }
 
-    private fun bestTag() = card(getString(R.string.streams_best_match).uppercase(), BASE).apply {
-        letterSpacing = .04f
+    /** BEST MATCH, or on the source the player has open (Change Stream) PLAYING in its place (owner A-032). */
+    private fun tag(words: Int) = card(getString(words).uppercase(), BASE).apply {
+        textSize = TAG_SP
+        letterSpacing = TAG_TRACK
         typeface = heavyFace
         background = rounded(TUNGSTEN, 4)
         setPadding(dp(6), dp(2), dp(6), dp(2))
     }
 
     /** [noSourceReasons] in the viewer's language. */
-    private val sourceWords by lazy { object : SourceWords() {
+    private val sourceWords by lazy { object : SourceWords {
         override fun failed(names: String) = getString(R.string.no_sources_failed, names)
         override fun torrentsOnly(names: String) = getString(R.string.no_sources_torrents, names)
         override fun linksOnly(names: String) = getString(R.string.no_sources_links, names)
@@ -531,8 +581,21 @@ class StreamsActivity : Screen() {
         }
     } }
 
-    private companion object {
-        const val TRY = 3
+    companion object {
+        private const val TRY = 3
+        /** This page, while a source picked on it plays ([launchPlayer]). */
+        private var pickedFrom: java.lang.ref.WeakReference<StreamsActivity>? = null
+
+        /**
+         * Next Episode from a player whose source was picked here: this page lists the episode before, so it goes, and Back from the new
+         * episode's player reaches the title page (or, with Always Show Sources, the new episode's own Sources page). The player still
+         * covers it, so nothing flashes. After the app's process was restored, or this page recreated, the reference is gone and the page
+         * stays, as before.
+         */
+        internal fun closeUnderPlayer() {
+            pickedFrom?.get()?.takeUnless { it.isFinishing }?.finish()
+            pickedFrom = null
+        }
     }
 }
 
@@ -593,7 +656,7 @@ internal fun sourceSize(size: Long): String = when {
  * decode.
  */
 internal fun noSourceReasons(names: List<String>, failures: Array<Throwable?>, torrents: IntArray, links: IntArray, unplayable: Int,
-                             words: SourceWords = SourceWords()): List<String> {
+                             words: SourceWords): List<String> {
     val linkOnly = names.indices.filter { failures[it] == null && torrents[it] == 0 && links[it] > 0 }.map { names[it] }
     return (hiddenSourceReasons(names, failures, torrents, words) + listOfNotNull(
         linkOnly.takeIf { it.isNotEmpty() }?.let { words.linksOnly(it.joinToString(", ")) },
@@ -607,8 +670,8 @@ internal fun noSourceReasons(names: List<String>, failures: Array<Throwable?>, t
  * trailer add-on or one 10-bit release would put a line under every list.
  */
 internal fun hiddenSourceReasons(names: List<String>, failures: Array<Throwable?>, torrents: IntArray,
-                                 words: SourceWords = SourceWords()): List<String> {
-    val failed = names.indices.filter { failures[it] != null }.map { "${names[it]} (${words.reason(failures[it]!!)})" }
+                                 words: SourceWords): List<String> {
+    val failed = names.indices.filter { failures[it] != null }.map { "${names[it]}: ${words.reason(failures[it]!!)}" }
     val torrentOnly = names.indices.filter { failures[it] == null && torrents[it] > 0 }.map { names[it] }
     return listOfNotNull(
         failed.takeIf { it.isNotEmpty() }?.let { words.failed(it.joinToString(", ")) },
@@ -616,16 +679,21 @@ internal fun hiddenSourceReasons(names: List<String>, failures: Array<Throwable?
     )
 }
 
-/** The lines of [noSourceReasons]: English here, the viewer's language from StreamsActivity. */
-internal open class SourceWords {
-    open fun failed(names: String) = "Couldn't get sources from $names. Try again, or check the add-on in Stremio."
-    open fun torrentsOnly(names: String) =
-        "$names found only torrents. A TV plays torrents through a debrid service, such as Real-Debrid, connected in the add-on's settings."
-    open fun linksOnly(names: String) = "$names only has links that open in a browser or on YouTube, which Alder can't play."
-    open fun unplayable(count: Int) = "$count ${if (count == 1) "source needs" else "sources need"} a video format this TV can't decode."
-    open fun none() = "Your add-ons have no sources for this title."
-    open fun reason(e: Throwable) = failureReason(e)
+/** The lines of [noSourceReasons], in the viewer's language from StreamsActivity. */
+internal interface SourceWords {
+    fun failed(names: String): String
+    fun torrentsOnly(names: String): String
+    fun linksOnly(names: String): String
+    fun unplayable(count: Int): String
+    fun none(): String
+    fun reason(e: Throwable): String
 }
+
+/** The same source across two fetches of the list: its link, or a torrent's hash and file. */
+internal fun Stream.playKey() = url.ifEmpty { torrent?.let { "${it.infoHash}/${it.fileIndex}" }.orEmpty() }
+
+/** A source's file, by name and size: the same file behind a link an add-on signs anew on every fetch. */
+internal fun Stream.fileKey() = filename?.takeIf { it.isNotBlank() }?.let { "$it/$size" }
 
 /** An add-on refused the request: its key or account expired, or was never set up. */
 internal fun refusedKey(e: Throwable) = e is HttpError && (e.code == 401 || e.code == 403)

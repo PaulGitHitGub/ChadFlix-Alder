@@ -77,16 +77,38 @@ internal fun runtimeWords(ms: Long, hoursMinutes: String = "%1\$d hr %2\$d mins"
 internal fun infoFacts(year: String?, certificate: String?, runtime: String?): String =
     listOfNotNull(year, certificate, runtime).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" • ")
 
+/**
+ * The Info pop-up's episode line, "S2 E5  ·  Pilot" in the app's one translated [label] ([episodeCode]): the playing
+ * [video] from the show's episodes, else the line the title page or Home [sent] with it (the show's episodes may
+ * not have loaded yet). A special is "S0 E3", as on the title page. Null for a film, a trailer or a video without a number, whatever
+ * was sent for it ("S0 E0  ·  Film", or Home's bare "Film").
+ */
+internal fun infoEpisode(video: Video?, sent: String?, label: (season: Int, episode: Int) -> String): String? {
+    val numbered = video?.takeIf { numbered(it.season, it.episode) }
+    val (number, title) = if (numbered != null) (numbered.season to numbered.episode) to numbered.title else {
+        val line = sent?.trim(' ', '·').orEmpty()
+        (parseEpisodeLabel(line.substringBefore("  ·  ").trim()) ?: return null) to line.substringAfter("  ·  ", "")
+    }
+    return listOfNotNull(label(number.first, number.second), title.trim().takeIf(String::isNotEmpty)).joinToString("  ·  ")
+}
+
+/**
+ * The Info pop-up's plot: for an episode its own overview, from the show's episodes the player already has (what More Episodes
+ * shows), else the show's plot ([showPlot]); a film's plot. Null when there is none.
+ */
+internal fun infoPlot(episodeOverview: String?, showPlot: String?): String? =
+    episodeOverview?.trim()?.takeIf { it.isNotEmpty() } ?: showPlot?.trim()?.takeIf { it.isNotEmpty() }
+
 /** The Info pop-up's rows, top to bottom: the logo (or name) is always there, the others only when there is something to show. */
-internal enum class InfoRow { LOGO, FACTS, PLOT, RATINGS, BADGES }
+internal enum class InfoRow { LOGO, EPISODE, FACTS, PLOT, RATINGS, BADGES }
 
 internal const val INFO_META_H = 20 // dp, a ratings or badges row
 internal const val INFO_BADGE_GAP = 8 // dp between badges
 internal const val INFO_BOTTOM = 183 // dp from the screen's bottom: 48 above the seek bar's top (SEEK_BAR_BOTTOM + SEEK_BAR_H)
 
 /**
- * dp between a row and the row above it that is showing, on a 4 / 8 / 12 / 16 dp scale: the logo then the facts 12, the facts
- * and plot one block 8, a 16 break before the ratings and badges, which sit 8 apart as one group. Asked of the row above that
+ * dp between a row and the row above it that is showing, on a 4 / 8 / 12 / 16 dp scale: the logo then the episode or facts 12, the
+ * episode, facts and plot one block 8, a 16 break before the ratings and badges, which sit 8 apart as one group. Asked of the row above that
  * is actually there, so a missing row (no ratings, no plot) leaves no gap behind it.
  */
 internal fun infoGap(above: InfoRow, row: InfoRow): Int = when {
@@ -165,7 +187,7 @@ internal fun menuHeightDp(rows: Int): Int = MENU_HEAD_H + rows * MENU_ROW_PITCH
 
 /** Alder's own choices for the subtitle look, in the order the Appearance column steps through them. */
 internal val SUBTITLE_SIZES = listOf(80, 100, 130, 160) // percent of Media3's default size: Small, Medium, Large, Extra Large
-internal val SUBTITLE_COLORS = listOf("white", "gray", "yellow", "cyan", "cream", "warm_white")
+internal val SUBTITLE_COLORS = listOf("white", "gray", "yellow", "cyan", "cream")
 internal val SUBTITLE_BACKGROUNDS = listOf(true, false) // On, Off
 internal val SUBTITLE_POSITIONS = listOf("bar", "low", "standard", "high", "highest") // bottom up: Black Bar, Low, Standard, High, Highest
 
@@ -250,6 +272,20 @@ internal fun <T> choiceIndex(choices: List<T>, current: T): Int = choices.indexO
 
 /** One step along [count] choices from [index], wrapping at both ends: after the last comes the first, so both arrows always work. */
 internal fun steppedIndex(index: Int, delta: Int, count: Int): Int = if (count <= 0) 0 else Math.floorMod(index + delta, count)
+
+/** What Back does in the open Audio & Subtitles menu. */
+internal enum class MenuBack { END_PREVIEW, TO_SUBTITLES, FOLD_MORE, CLOSE }
+
+/**
+ * Back steps out one level at a time. On an Appearance row whose preview shows ([previewShown]: Size, Color and Background's sample
+ * line, Position's docked place) the preview ends and focus stays on that row (the owner); Back again goes on to the subtitle in use.
+ * In a language column showing More it folds; then the menu closes.
+ */
+internal fun menuBackAction(inAppearance: Boolean, previewShown: Boolean, moreOpen: Boolean): MenuBack = when {
+    inAppearance -> if (previewShown) MenuBack.END_PREVIEW else MenuBack.TO_SUBTITLES
+    moreOpen -> MenuBack.FOLD_MORE
+    else -> MenuBack.CLOSE
+}
 
 /** What a key does on an Appearance row. */
 internal enum class AppearanceKey { NEXT_VALUE, TO_SUBTITLES, UP, DOWN, TO_BUTTON, NOTHING }

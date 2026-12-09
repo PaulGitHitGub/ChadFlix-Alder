@@ -69,10 +69,58 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** How far one repeat of a held Right or Left moves: 10 s of video a second at first, ramping to 3 min a second by 4 s held. */
+internal fun holdScrubMs(heldMs: Long, sinceLastMs: Long): Long =
+    (10_000 + 170_000 * heldMs.coerceIn(0, 4_000) / 4_000) * sinceLastMs.coerceIn(0, 500) / 1_000
+
 internal fun lowerSourceHeight(height: Int): Int? = listOf(1080, 720, 480).firstOrNull { it < height }
 private const val EXIT_FADE_MS = 150L
 private const val UP_NEXT_MS = 30_000L
 internal fun plausibleEpisode(durationMs: Long) = durationMs >= 2 * 60_000L
+
+internal enum class PickFailed { BACK_TO_SOURCES, AUTOMATIC_SOURCES, TRY_ANOTHER }
+
+/**
+ * A source picked by hand failed with no other to try. A placeholder clip ([placeholder]) moves on to the automatic sources, once
+ * ([movedOn]); when those fail too, the player closes back to the Sources page under it ([listUnder]), which says so: never a
+ * second one on top. Any other failure, or one with no Sources page under (a pick from Change Stream), offers Try Another Source.
+ */
+internal fun pickFailed(movedOn: Boolean, placeholder: Boolean, listUnder: Boolean) = when {
+    movedOn && listUnder -> PickFailed.BACK_TO_SOURCES
+    movedOn -> PickFailed.TRY_ANOTHER // picked in the player's own list (Change Stream): no Sources page is under it
+    placeholder -> PickFailed.AUTOMATIC_SOURCES
+    else -> PickFailed.TRY_ANOTHER
+}
+
+/** Whether the screen that opened this player ([callingClass]) is a Sources page left under it: only a picked source opens one so. */
+internal fun sourcesPageUnder(callingClass: String?) = callingClass == StreamsActivity::class.java.name
+
+/**
+ * Where Next Episode (the button, Up Next and auto-next) and Continue With a Lower Quality go: straight to a new player, as Play on the
+ * title page and Home do since the player finds its own sources, so the sources page no longer flashes up. Always Show Sources still
+ * lists them.
+ */
+internal fun newPlayerScreen(alwaysList: Boolean): Class<out android.app.Activity> =
+    if (alwaysList) StreamsActivity::class.java else PlayerActivity::class.java
+
+/**
+ * How long a title should run, for [placeholderClip]: an episode's [own] runtime ("42" minutes, as TMDB's are kept), else the one it
+ * was [opened] with, else the [title]'s; 0 when unknown. A season 0 [special] counts only its own, and null when it has none: then
+ * only a debrid link makes its short clip a placeholder, so a real short special from elsewhere plays.
+ */
+internal fun expectedRuntimeMs(own: String?, opened: String?, title: String?, special: Boolean): Long? {
+    val ms = { text: String? -> HomeStyle.runtimeMs(text?.let(::runtime)) }
+    if (special) return ms(own).takeIf { it > 0 }
+    return listOf(own, opened, title).map(ms).firstOrNull { it > 0 } ?: 0L
+}
+
+/**
+ * An add-on's placeholder clip ("downloading, try again later") rather than the title: under two minutes and not live, while the
+ * title is expected to run five minutes or more ([expectedMs], 0 when unknown: then [orElse] decides). A real short video (a
+ * minisode, a short film) keeps playing.
+ */
+internal fun placeholderClip(durationMs: Long, live: Boolean, expectedMs: Long, orElse: Boolean) =
+    !live && durationMs > 0 && !plausibleEpisode(durationMs) && (if (expectedMs > 0) expectedMs >= 5 * 60_000L else orElse)
 internal fun inUpNextWindow(durationMs: Long, positionMs: Long) =
     plausibleEpisode(durationMs) && durationMs - positionMs in 0L..UP_NEXT_MS
 internal fun rearmUpNextAfterSeek(durationMs: Long, fromMs: Long, toMs: Long) =
@@ -397,7 +445,7 @@ class PlayerActivity : Screen() {
     @Volatile private var sources: List<PlaybackSource> = emptyList()
     private val currentSource get() = sources.getOrNull(at)
     private var resolvingStreams: Cancellable? = null
-    private var failureWhileFindingSources: Failure? = null
+    private var failureWhileFindingSources: Pair<Failure, Boolean>? = null // and whether it was quiet ([next])
     private lateinit var backdropArt: ImageView
     private lateinit var backdropShade: FrameLayout
     @Volatile private var at = 0 // the source playing
@@ -610,14 +658,15 @@ class PlayerActivity : Screen() {
         }
         setContentView(screen)
         background({
-            Stremio.addons(key).let { it.savedMeta(type, metaId) ?: it.meta(type, metaId) }
+            Stremio.addons(key).let { it.savedMeta(type, metaId, keptRuntimes = true) ?: it.meta(type, metaId, keptRuntimes = true) }
         }) { r ->
             meta = r.getOrNull()
             val m = meta ?: return@background
             if (!isTrailer) fetchSegments() // anime episode ids get their IntroDB season and number from the meta
             val episode = if (isTrailer) null else m.videos.firstOrNull { it.id == videoId }
             videoTitle = episode?.title?.takeIf { it.isNotBlank() } ?: m.name
-            loadingType.retitle(videoTitle)
+            if (episode != null) episodeNumber(episode.season, episode.episode)?.let { videoOver = loadingOver(m.name, it) }
+            loadingType.retitle(videoTitle, videoOver)
             if (infoOpen) showInfo()
             nextCell.visibility = if (isTrailer || nextVideo() == null) View.GONE else View.VISIBLE
         }
@@ -674,6 +723,7 @@ class PlayerActivity : Screen() {
 
             override fun onRenderedFirstFrame() {
                 traceExit("firstFrame")
+                if (skipPlaceholder()) return
                 lastSourceFailure?.let { FailureLog.record(FailureLog.Operation.PLAYBACK, it, recovered = true) }
                 lastSourceFailure = null
                 if (started) return
@@ -710,8 +760,9 @@ class PlayerActivity : Screen() {
                         return
                     }
                     val upcoming = nextVideo()
-                    // shortcut: sub-two-minute series streams are treated as addon placeholders; revisit for short-form shows.
-                    if (episodic && !plausibleEpisode(player.duration)) {
+                    // A placeholder caught only at its end, film or episode: never closes the player or counts as watched.
+                    if (placeholderAtEnd(player.duration)) {
+                        getSharedPreferences("sources", MODE_PRIVATE).edit().remove("file:$videoId").remove("binge:$metaId").apply() // not this release next time
                         started = false // retry from the original resume point, not the placeholder's short ending
                         next(Failure.MISSING)
                     } else if (upcoming == null || upNextDismissed) finish()
@@ -725,6 +776,7 @@ class PlayerActivity : Screen() {
                 lastState = state
                 if (state == Player.STATE_BUFFERING) showLoading(if (started) getString(R.string.player_loading) else startMessage)
                 if (state == Player.STATE_READY) {
+                    if (skipPlaceholder()) return
                     if (started) {
                         retries = 0 // the source recovered: the next network drop gets its own two retries
                         hideLoading()
@@ -738,6 +790,9 @@ class PlayerActivity : Screen() {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 traceExit("playIntent $playWhenReady reason=$reason")
                 bufferNeed = START_BUFFER_MS // a play or pause clears ExoPlayer's rebuffer, with no new state to decide again
+                // Leaving (Next Episode, Lower Quality, Back): onPause's pause must not flip the button to Play, or put up the shade
+                // and controls, on the last frame while the next screen comes in.
+                if (isFinishing) return
                 playPause.foreground = centred(if (playWhenReady) R.drawable.ic_pause else R.drawable.ic_play, 25, BASE)
                 buttonLabels[playPause]?.text = getString(if (playWhenReady) R.string.player_pause else R.string.action_play)
                 // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
@@ -887,9 +942,9 @@ class PlayerActivity : Screen() {
                 if (isFinishing || isDestroyed) return
                 if (sources.isNotEmpty()) {
                     sources = sources + best.filterNot(sources::contains)
-                    failureWhileFindingSources?.let { reason ->
+                    failureWhileFindingSources?.let { (reason, quiet) ->
                         failureWhileFindingSources = null
-                        next(reason)
+                        next(reason, quiet)
                     }
                     return
                 }
@@ -1031,7 +1086,7 @@ class PlayerActivity : Screen() {
         }
         if (!started && shown) hideControls(force = true)
         loading.visibility = View.VISIBLE // first: the wait's animation starts only while it shows
-        loadingType.show(started, videoTitle, message, if (started) clock(player.currentPosition) else "", currentSource?.stream?.takeUnless { isTrailer })
+        loadingType.show(started, videoTitle, videoOver, message, if (started) clock(player.currentPosition) else "", currentSource?.stream?.takeUnless { isTrailer })
         main.removeCallbacks(loadingTask)
         if (player.playbackState == Player.STATE_BUFFERING) main.postDelayed(loadingTask, 500)
     }
@@ -1241,7 +1296,7 @@ class PlayerActivity : Screen() {
         val item = item
         val duration = told.takeIf { it > 0 } ?: item?.optJSONObject("state")?.optLong("duration") ?: 0L
         android.util.Log.i("Alder", "other player stopped at $position of $duration")
-        val canCommit = item != null && position > 0 && duration > 0 && !isLiveType(type) && !(episodic && !plausibleEpisode(duration))
+        val canCommit = item != null && position > 0 && duration > 0 && !isLiveType(type) && !placeholderAtEnd(duration)
         checkpoint.commitExternal(canCommit) {
             val current = item!!
             val nextId = nextVideo(onlyAired = false)?.id ?: intent.getStringExtra("nextVideoId")
@@ -1275,17 +1330,66 @@ class PlayerActivity : Screen() {
         failedAudio.clear()
     }
 
-    /** This source failed: the next one from the same second or, with none left, the list to choose from. */
-    private fun next(reason: Failure) {
+    /** How long the playing title should run ([expectedRuntimeMs]); null for a special of unknown length (the debrid link decides). */
+    private fun expectedMs(): Long? {
+        val playing = meta?.videos?.firstOrNull { it.id == videoId }
+        val special = (playing?.season ?: episodeNumbers(videoId)?.first) == 0
+        return expectedRuntimeMs(playing?.runtime, intent.getStringExtra("runtime"), meta?.runtime, special)
+    }
+
+    private val debridSource get() = currentSource?.stream?.debrid != null
+
+    /** A placeholder caught only at its end, or in what would be saved: when the title's length is unknown, any short episode
+     *  (as before) or short debrid clip counts. */
+    private fun placeholderAtEnd(durationMs: Long) = // checked on every progress tick: the runtimes are read only for a short clip
+        durationMs > 0 && !plausibleEpisode(durationMs) &&
+            expectedMs().let { placeholderClip(durationMs, isLive(), it ?: 0L, if (it == null) debridSource else episodic || debridSource) }
+
+    /**
+     * ChadFlix: an uncached source's placeholder clip, caught when the file is ready, before its picture or sound: on to the next
+     * source with no message, for films and series, and before anything is saved (the release, the progress, Continue Watching).
+     * When the title's length is unknown, only a debrid link counts. A source picked by hand moves on the same way ([moveOnFromPicked]).
+     */
+    private fun skipPlaceholder(): Boolean {
+        if (started || isTrailer) return false
+        if (!placeholderClip(player.duration, isLive(), expectedMs() ?: 0L, debridSource)) return false
+        android.util.Log.i("Alder", "source ${at + 1}/${sources.size} is a ${player.duration / 1000} s placeholder: next")
+        player.stop()
+        next(Failure.MISSING, quiet = true)
+        return true
+    }
+
+    private var movedOnFromPicked = false // a hand pick was a placeholder and the automatic sources took over
+
+    /** A source picked by hand was a placeholder: the automatic ones are found, as for Play, and the next of them starts. If they
+     *  fail too, the player closes back to the Sources page that picked it, saying so ([next]). */
+    private fun moveOnFromPicked(reason: Failure, key: String) {
+        movedOnFromPicked = true
+        val found = { best: List<PlaybackSource> ->
+            if (!isFinishing && !isDestroyed) {
+                sources = sources + best.filterNot { b -> sources.any { it.stream.url == b.stream.url } }
+                failureWhileFindingSources?.let { (r, quiet) -> failureWhileFindingSources = null; next(r, quiet) }
+            }
+        }
+        resolvingStreams = StreamsResolver.resolve(context = this, type = type, videoId = videoId, metaId = metaId, authKey = key,
+            maxHeight = intent.getIntExtra("maxHeight", 0), onPreferredReady = found,
+            onReady = { resolvingStreams = null; found(it) },
+            onFallback = { resolvingStreams = null; failureWhileFindingSources?.let { (r, quiet) -> failureWhileFindingSources = null; next(r, quiet) } })
+        next(reason, quiet = true) // waits on "Finding Sources…" until they are in
+    }
+
+    /** This source failed: the next one from the same second or, with none left, the list to choose from. [quiet]: it was a
+     *  placeholder clip, so the next source starts without a message. */
+    private fun next(reason: Failure, quiet: Boolean = false) {
         if (isFinishing || isDestroyed) return
         if (paused || stopped) {
-            pendingForegroundAction = { next(reason) }
+            pendingForegroundAction = { next(reason, quiet) }
             return
         }
         main.removeCallbacks(startTimeout)
         if (at + 1 == sources.size && resolvingStreams != null) {
             if (failureWhileFindingSources != null) return
-            failureWhileFindingSources = reason
+            failureWhileFindingSources = reason to quiet
             startAt = position()
             lastPosition = startAt
             started = false
@@ -1300,7 +1404,7 @@ class PlayerActivity : Screen() {
         if (at + 1 < sources.size) {
             at++
             resetSourceState()
-            return load(position, failureMessage(R.string.player_source_failed_next, reason, advice = false))
+            return load(position, if (quiet) null else failureMessage(R.string.player_source_failed_next, reason, advice = false))
         }
         if (isTrailer) {
             intent.getStringExtra("trailerYtId")?.takeIf { it.isNotBlank() }?.let { ytId ->
@@ -1315,6 +1419,14 @@ class PlayerActivity : Screen() {
             return
         }
         if (intent.getBooleanExtra("picked", false)) {
+            when (pickFailed(movedOnFromPicked, quiet, listUnder = callingActivity != null)) {
+                PickFailed.BACK_TO_SOURCES -> {
+                    setResult(RESULT_OK, Intent().putExtra("message", failureMessage(R.string.player_source_failed_choose, reason, advice = false)))
+                    return finish()
+                }
+                PickFailed.AUTOMATIC_SOURCES -> return moveOnFromPicked(reason, authKey ?: return finish())
+                PickFailed.TRY_ANOTHER -> {}
+            }
             if (started) record()
             startAt = position
             started = false
@@ -1442,7 +1554,7 @@ class PlayerActivity : Screen() {
         // Nothing is saved until a picture shows: a source that never starts would otherwise reset the resume point.
         // Live TV has no progress to keep, nor does a channel or event whose stream doesn't say it's live.
         if (isTrailer || !started || player.isCurrentMediaItemLive || isLiveType(type)) return null
-        if (episodic && !plausibleEpisode(player.duration)) return null
+        if (placeholderAtEnd(player.duration)) return null
         val item = item ?: return null
         val position = player.currentPosition
         val duration = player.duration.takeIf { it > 0 } ?: return null
@@ -1538,9 +1650,12 @@ class PlayerActivity : Screen() {
     private fun lowerQuality() {
         val height = sources[at].stream.height
         val lower = lowerSourceHeight(height) ?: return
-        startActivity(Intent(this, StreamsActivity::class.java).putExtras(intent).apply {
-            removeExtra("picked"); removeExtra("pick")
-        }.putExtra("maxHeight", lower).putExtra("startOver", false).putExtra("resumeAt", player.currentPosition))
+        val resume = player.currentPosition
+        player.stop() // the decoders are free for the new player ([playNext])
+        startActivity(Intent(this, newPlayerScreen(Settings.alwaysList(this))).putExtras(intent).apply {
+            removeExtra("picked"); removeExtra("pick"); removeExtra("sources") // the new player finds its own
+        }.putExtra("maxHeight", lower).putExtra("startOver", false).putExtra("resumeAt", resume))
+        if (sourcesPageUnder(callingActivity?.className)) StreamsActivity.closeUnderPlayer() // never two Sources pages for one episode
         finish()
     }
 
@@ -1555,7 +1670,7 @@ class PlayerActivity : Screen() {
         upNextPanel.removeAllViews()
         // ChadFlix: one button, "Next Episode · S1 E2", whose cream fills it until this episode ends and the
         // next one starts by itself. A slow fill: redrawn five times a second, and not at all while paused.
-        val playNext = DrainButton(this, getString(R.string.player_next_episode), "S${next.season} E${next.episode}",
+        val playNext = DrainButton(this, getString(R.string.player_next_episode), episodeCode(next.season, next.episode),
             heavyFace, mediumFace, stepMs = 200) {
             1f - (player.duration - player.currentPosition) / UP_NEXT_MS.toFloat()
         }.apply { running = player.playWhenReady; setOnClickListener { playNext() } }
@@ -1571,21 +1686,26 @@ class PlayerActivity : Screen() {
         upNextPanel.visibility = View.GONE
     }
 
-    /** Hands the next episode to the sources page, which starts it (preferring this release's group) and finishes here.
+    /** Starts the next episode in a new player, which finds its sources itself (preferring this release's group), as Play on the
+     *  title page does; the sources page only with Always Show Sources ([newPlayerScreen]). Then finishes here.
      *  [quietly]: episodes in a row that ended with no key pressed (0 when the viewer chose it). */
     private fun playNext(quietly: Int = 0) {
         val next = nextVideo() ?: return finish()
         val videos = meta!!.videos
         val after = videos.getOrNull(videos.indexOf(next) + 1)?.takeIf { it.season != 0 }
         val name = intent.getStringExtra("name") ?: ""
-        startActivity(Intent(this, StreamsActivity::class.java)
+        // This player's decoders go now, not when Android destroys it after the new one is up: a 4K or Dolby Vision decoder may
+        // be the only one. The position and length stay for the checkpoint saved when it pauses.
+        player.stop()
+        startActivity(Intent(this, newPlayerScreen(Settings.alwaysList(this)))
             .putExtra("type", type).putExtra("id", metaId).putExtra("name", name)
             .putExtra("poster", intent.getStringExtra("poster")).putExtra("background", intent.getStringExtra("background"))
             .putExtra("videoId", next.id).putExtra("nextVideoId", after?.id)
-            .putExtra("label", "$name  ·  S${next.season} E${next.episode}")
+            .putExtra("label", "$name  ·  ${episodeCode(next.season, next.episode)}")
             .putExtra("logo", meta?.logo).putExtra("still", next.thumbnail).putExtra("runtime", next.runtime?.let(::runtime) ?: meta?.runtime)
-            .putExtra("episode", "S${next.season} E${next.episode}  ·  ${next.title}")
+            .putExtra("episode", "${episodeCode(next.season, next.episode)}  ·  ${next.title}")
             .putExtra("quiet", quietly))
+        if (sourcesPageUnder(callingActivity?.className)) StreamsActivity.closeUnderPlayer() // it lists the episode before
         finish()
     }
 
@@ -1604,7 +1724,7 @@ class PlayerActivity : Screen() {
         player.pause()
         pausedShade.visibility = View.VISIBLE
         view.keepScreenOn = false // nobody may be watching: let the TV's own screen saver and sleep take over
-        val play = pill(getString(R.string.player_play_episode, next.season, next.episode), R.drawable.ic_play).apply {
+        val play = pill(getString(R.string.player_play_episode, episodeCode(next.season, next.episode)), R.drawable.ic_play).apply {
             setOnClickListener { playNext() }
         }
         val actions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -2057,10 +2177,20 @@ class PlayerActivity : Screen() {
     private lateinit var playerLogo: ImageView // the Info pop-up's logo, or its name when there is none
     private lateinit var topName: TextView
     private var videoTitle = "" // the loading screen's: the episode's title, else the film's or show's name
+    private var videoOver = "" // the loading screen's line over an episode's title ([loadingOver])
+
+    /** "Severance  ·  S2 E6" over the episode's title on the loading screen (owner A-021); just "S3 E1" over an episode
+     *  with no title of its own (the title is then the show's name); none for a film. */
+    private fun loadingOver(show: String, code: String?) = when {
+        code.isNullOrBlank() || show.isBlank() -> ""
+        videoTitle == show -> code
+        else -> "$show$DOT$code"
+    }
     private val buttonLabels = mutableMapOf<View, TextView>()
     private var shown = false
     private var wakeKey = 0
     private var scrubTo = -1L
+    private var scrubKeyAt = 0L // when the held Right or Left last moved it
     private var chapterSnapMode = false
     private var markers = emptyList<Marker>()
     private var mkvChapters = emptyList<MkvChapter>()
@@ -2099,6 +2229,7 @@ class PlayerActivity : Screen() {
         }
         endsAt = text("", BODY, bold = true, color = 0xB3FFFFFF.toInt()).onArt().apply { maxLines = 1; visibility = View.GONE }
         videoTitle = intent.getStringExtra("episode")?.substringAfter("  ·  ", "")?.takeIf { it.isNotBlank() } ?: name
+        videoOver = loadingOver(name, intent.getStringExtra("episode")?.substringBefore("  ·  ")?.takeIf { parseEpisodeLabel(it) != null })
         refreshBadges()
 
         trackStatus = text("", SMALL, color = TEXT_2).onArt().apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
@@ -2183,15 +2314,18 @@ class PlayerActivity : Screen() {
                         }
                         else -> return@setOnKeyListener false
                     }
-                    if (event.action == KeyEvent.ACTION_DOWN)
-                        scrub(by * when { event.repeatCount < 10 -> SKIP; event.repeatCount < 30 -> 30_000L; else -> 60_000L })
+                    if (event.action == KeyEvent.ACTION_DOWN) {
+                        scrub(by * if (event.repeatCount == 0) SKIP
+                            else holdScrubMs(event.eventTime - event.downTime, event.eventTime - scrubKeyAt))
+                        scrubKeyAt = event.eventTime
+                    }
                     true
                 }
             }
         }
 
         audioButton = button(getString(R.string.player_audio_subtitles), R.drawable.ic_subtitles) { enterMenu() }
-        val streamButton = button(getString(R.string.player_change_stream), R.drawable.ic_layers) { changeStream() }
+        val streamButton = button(getString(R.string.player_change_stream), R.drawable.ic_sources) { changeStream() }
         playPause = button(getString(R.string.player_pause), R.drawable.ic_pause, primary = true) {
             if (player.playWhenReady) player.pause() else player.play()
         }
@@ -2312,9 +2446,9 @@ class PlayerActivity : Screen() {
                 background = frame
                 setPadding(dp(6), 0, dp(6), 0)
                 addView(dolbyIcon(if (b.accent) TUNGSTEN else TEXT), LinearLayout.LayoutParams(dp(13), dp(9)).apply { marginEnd = dp(5) })
-                addView(text("DOLBY ${b.label}", 9.5f, bold = true, color = if (b.accent) TUNGSTEN else TEXT).apply {
+                addView(text("DOLBY ${b.label}", TAG_SP, bold = true, color = if (b.accent) TUNGSTEN else TEXT).apply {
                     includeFontPadding = false
-                    letterSpacing = 0.06f
+                    letterSpacing = TAG_TRACK
                 }, wrap())
             }
             BadgeBrand.DTS -> LinearLayout(this).apply {
@@ -2323,15 +2457,15 @@ class PlayerActivity : Screen() {
                 setPadding(dp(6), 0, dp(6), 0)
                 addView(dtsIcon(if (b.accent) TUNGSTEN else TEXT), LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginEnd = dp(4) })
                 val suffix = when (b.label) { "HD" -> "-HD"; "X" -> ":X"; else -> "" }
-                addView(text("DTS$suffix", 9.5f, bold = true, color = if (b.accent) TUNGSTEN else TEXT).apply {
+                addView(text("DTS$suffix", TAG_SP, bold = true, color = if (b.accent) TUNGSTEN else TEXT).apply {
                     includeFontPadding = false
-                    letterSpacing = 0.06f
+                    letterSpacing = TAG_TRACK
                 }, wrap())
             }
-            BadgeBrand.NONE -> text(b.label, 9.5f, bold = true, color = if (b.accent) TUNGSTEN else TEXT_2).apply {
+            BadgeBrand.NONE -> text(b.label, TAG_SP, bold = true, color = if (b.accent) TUNGSTEN else TEXT_2).apply {
                 gravity = Gravity.CENTER
                 includeFontPadding = false
-                letterSpacing = 0.05f
+                letterSpacing = TAG_TRACK
                 background = frame
                 setPadding(dp(6), 0, dp(6), 0)
             }
@@ -2391,7 +2525,7 @@ class PlayerActivity : Screen() {
             if (res != 0) foreground = centred(res, if (primary) 25 else 20, if (primary) BASE else TEXT)
             if (primary) {
                 fun face(focused: Boolean) = GradientDrawable().apply {
-                    setColor(TEXT); cornerRadius = dp(radius).toFloat()
+                    setColor(if (focused) HomeStyle.WHITE else TEXT); cornerRadius = dp(radius).toFloat() // D10: one focus white
                 }
                 background = face(false)
                 setOnFocusChangeListener { view, focused ->
@@ -2536,6 +2670,7 @@ class PlayerActivity : Screen() {
         startActivityForResult(Intent(this, StreamsActivity::class.java).putExtras(intent).apply {
             removeExtra("picked"); removeExtra("maxHeight")
             putExtra("pick", true); putExtra("fromPlayer", true)
+            currentSource?.stream?.let { putExtra("playing", it.playKey()); putExtra("playingFile", it.fileKey()) }
             putExtra("highlightTint", screen.highlightTint)
             if (!player.isCurrentMediaItemLive) putExtra("resumeAt", position())
         }, SOURCES_REQUEST)
@@ -2553,6 +2688,7 @@ class PlayerActivity : Screen() {
         resolvingStreams?.cancel()
         resolvingStreams = null
         failureWhileFindingSources = null
+        movedOnFromPicked = false
         sources = JSONArray(picked).objects().map { PlaybackSource(Stream.read(it)) }
         at = 0
         resetSourceState()
@@ -2581,7 +2717,8 @@ class PlayerActivity : Screen() {
     private var menuPanel: LinearLayout? = null
     private var menuDim: View? = null // the dim under the menu: stronger over HDR video
     private var sample: SubtitleView? = null // the sample line above the menu, while an Appearance row has focus; at the real place for Position
-    private var previewing = false // Position has focus: the rest of the menu and the controls are faded, its row docked at the top
+    private var previewing = false // Position has focus (until Back ends it): the rest of the menu and the controls are faded, its row docked at the top
+    private var previewEnded = false // Back ended the focused Appearance row's sample (and Position's dock); focus on a row starts it again
     private var sampleMiddle = 0f // there, the sample block's middle, for its slide to the next step
     private var edgeLine: View? = null // there, a hairline at the picture's bottom edge, when it has a bar
     private val dwellMenu = Runnable { if (audioButton.isFocused && !menuOpen && shown && !paused) openMenu() }
@@ -2988,19 +3125,16 @@ class PlayerActivity : Screen() {
         focusRow(col, checkedIndex(col))
     }
 
-    /** Back in the menu: Appearance gives focus back to Subtitles; a column that is showing More folds; then the menu closes. */
+    /** Back in the menu, one level at a time ([menuBackAction]): an Appearance row's preview, Appearance, a column's More, then the menu. */
     private fun backInMenu() {
-        if (appearanceRows.any { it.view.isFocused }) { // Back from Appearance: on to the subtitle in use
-            focusRow(subsColumn, checkedIndex(subsColumn))
-            return
-        }
         val col = listOf(audioColumn, subsColumn).firstOrNull { c -> c.rows.any { it.view.isFocused } }
-        if (col != null && col.expanded) {
-            foldMore()
-            focusRow(col, checkedIndex(col))
-            return
+        when (menuBackAction(appearanceRows.any { it.view.isFocused }, !previewEnded, col?.expanded == true)) {
+            // The sample goes (and the menu comes back around a docked Position); the row keeps focus. OK or Right brings it back.
+            MenuBack.END_PREVIEW -> { previewEnded = true; dockPosition(false); hideSample(fade = true) }
+            MenuBack.TO_SUBTITLES -> focusRow(subsColumn, checkedIndex(subsColumn))
+            MenuBack.FOLD_MORE -> { foldMore(); col?.let { focusRow(it, checkedIndex(it)) } }
+            MenuBack.CLOSE -> closeMenu(focusButton = true)
         }
-        closeMenu(focusButton = true)
     }
 
     /** [focusButton]: Back puts focus on the button, and the menu stays shut until focus lands there again. */
@@ -3027,7 +3161,7 @@ class PlayerActivity : Screen() {
 
     private enum class Look { SIZE, COLOR, BACKGROUND, POSITION }
     private class AppearanceRow(val look: Look, val view: LinearLayout, val label: TextView, val value: TextView,
-                                val chevron: ImageView, val dot: View?, val names: List<String>)
+                                val chevron: ImageView?, val dot: View?, val names: List<String>, val switch: View?)
     private val appearanceRows = mutableListOf<AppearanceRow>()
     private val appearanceLooks = listOf(Look.SIZE to R.string.streams_size, Look.COLOR to R.string.color, Look.BACKGROUND to R.string.appearance_background,
         Look.POSITION to R.string.position)
@@ -3063,7 +3197,7 @@ class PlayerActivity : Screen() {
 
     private fun lookNames(look: Look) = when (look) {
         Look.SIZE -> listOf(R.string.size_small, R.string.size_medium, R.string.size_large, R.string.size_extra_large)
-        Look.COLOR -> listOf(R.string.color_white, R.string.color_gray, R.string.color_yellow, R.string.color_cyan, R.string.color_cream, R.string.color_warm_white)
+        Look.COLOR -> listOf(R.string.color_white, R.string.color_gray, R.string.color_yellow, R.string.color_cyan, R.string.color_cream)
         Look.BACKGROUND -> listOf(R.string.state_on, R.string.state_off)
         Look.POSITION -> listOf(R.string.position_bar, R.string.position_low, R.string.position_standard, R.string.position_high, R.string.position_highest)
     }.map { getString(it) }
@@ -3106,9 +3240,14 @@ class PlayerActivity : Screen() {
             setColor(subtitleColorValue(Settings.subtitleColorName(this@PlayerActivity)))
         }
         paintDotRing(row, row.view.isFocused)
+        paintSwitch(row, row.view.isFocused)
     }
 
-    /** The dot's ring: a hairline on the dark menu, dark on the white focused row, where a White, Cream or Warm White dot would vanish. */
+    private fun paintSwitch(row: AppearanceRow, focused: Boolean) {
+        row.switch?.background = switchFace(Settings.subtitleBackground(this), onWhite = focused)
+    }
+
+    /** The dot's ring: a hairline on the dark menu, dark on the white focused row, where a White or Cream dot would vanish. */
     private fun paintDotRing(row: AppearanceRow, focused: Boolean) {
         val dot = row.dot?.background as? GradientDrawable ?: return
         dot.setStroke(dp(1), if (focused) 0x73141414 else GLASS_EDGE)
@@ -3120,8 +3259,9 @@ class PlayerActivity : Screen() {
         val ink = if (focused) 0xFF141414.toInt() else 0xFFC4C4C8.toInt()
         row.label.setTextColor(ink)
         row.value.setTextColor(ink)
-        row.chevron.setColorFilter(ink)
+        row.chevron?.setColorFilter(ink)
         paintDotRing(row, focused)
+        paintSwitch(row, focused)
         listOf(row.label, row.value).forEach { it.menuShadow(!focused) }
     }
 
@@ -3132,14 +3272,18 @@ class PlayerActivity : Screen() {
         val paint = text("", BODY).paint
         val widestRow = appearanceLooks.maxOf { (look, label) ->
             toDp(paint.measureText(getString(label))) + APPEARANCE_LABEL_GAP + (if (look == Look.COLOR) APPEARANCE_DOT + APPEARANCE_DOT_GAP else 0) +
-                toDp(lookNames(look).maxOf { paint.measureText(it) })
+                toDp(lookNames(look).maxOf { paint.measureText(it) }) +
+                // Background's switch and its 8 dp stand where the others' arrow does.
+                (if (look == Look.BACKGROUND) 8 + 32 - APPEARANCE_CHEVRON_GAP - APPEARANCE_CHEVRON_GLYPH else 0)
         }
         return appearanceColumnDp(widestRow)
     }
 
     private fun appearanceRow(look: Look, label: Int): AppearanceRow {
         val names = lookNames(look)
-        val chevron = ImageView(this).apply { setImageResource(R.drawable.ic_chevron_end) } // the "press to change" cue; mirrors in a right-to-left layout
+        // The "press to change" cue (mirrors in a right-to-left layout); Background is on/off, so it's Settings' switch (D07).
+        val chevron = if (look == Look.BACKGROUND) null else ImageView(this).apply { setImageResource(R.drawable.ic_chevron_end) }
+        val switch = if (look == Look.BACKGROUND) View(this) else null
         val value = text("", BODY).apply { maxLines = 1 } // the size and weight of the language rows' names
         val dot = if (look == Look.COLOR) View(this) else null
         val name = text(label, BODY).apply {
@@ -3154,19 +3298,21 @@ class PlayerActivity : Screen() {
             addView(name, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(APPEARANCE_LABEL_GAP) })
             dot?.let { addView(it, LinearLayout.LayoutParams(dp(APPEARANCE_DOT), dp(APPEARANCE_DOT)).apply { marginEnd = dp(APPEARANCE_DOT_GAP) }) }
             addView(value, wrap())
-            addView(chevron, LinearLayout.LayoutParams(dp(APPEARANCE_CHEVRON), dp(APPEARANCE_CHEVRON)).apply {
+            chevron?.let { addView(it, LinearLayout.LayoutParams(dp(APPEARANCE_CHEVRON), dp(APPEARANCE_CHEVRON)).apply {
                 marginStart = dp(APPEARANCE_CHEVRON_GAP - APPEARANCE_CHEVRON_AIR_START); marginEnd = -dp(APPEARANCE_CHEVRON_AIR_END)
-            })
+            }) }
+            switch?.let { addView(it, LinearLayout.LayoutParams(dp(32), dp(17)).apply { marginStart = dp(8) }) }
         }
-        val row = AppearanceRow(look, view, name, value, chevron, dot, names)
+        val row = AppearanceRow(look, view, name, value, chevron, dot, names, switch)
         appearanceStyle(row, false)
         paintAppearance(row)
         view.setOnFocusChangeListener { _, has ->
             appearanceStyle(row, has)
+            if (has) previewEnded = false
             if (look == Look.POSITION) dockPosition(has)
             if (has) showSample() else view.post { if (appearanceRows.none { it.view.isFocused }) hideSample(fade = true) }
         }
-        view.setOnClickListener { stepLook(row, 1) } // a touch or a mouse click; OK on the remote is handled in appearanceKey
+        view.setOnClickListener { okOnLook(row) } // a touch or a mouse click; OK on the remote is handled in appearanceKey
         view.setOnKeyListener { _, code, ev -> appearanceKey(row, code, ev) }
         return row
     }
@@ -3204,13 +3350,21 @@ class PlayerActivity : Screen() {
         menuMoving = false
     }
 
+    /** OK on a row whose preview Back ended brings the preview back (Position docks again) without a step; then OK steps the value. */
+    private fun okOnLook(row: AppearanceRow) {
+        if (!previewEnded) { stepLook(row, 1); return }
+        previewEnded = false
+        if (row.look == Look.POSITION) dockPosition(true)
+        showSample()
+    }
+
     /** OK or Right (Left in right-to-left) steps the value; the other way goes back to the checked subtitle; Up and Down move between the rows. See [appearanceKeyAction]. */
     private fun appearanceKey(row: AppearanceRow, code: Int, ev: KeyEvent): Boolean {
         val index = appearanceRows.indexOf(row)
         val action = appearanceKeyAction(code, isRtl(), index, appearanceRows.lastIndex, ev.repeatCount) ?: return false
         if (ev.action != KeyEvent.ACTION_DOWN) return true
         when (action) {
-            AppearanceKey.NEXT_VALUE -> stepLook(row, 1)
+            AppearanceKey.NEXT_VALUE -> okOnLook(row)
             AppearanceKey.TO_SUBTITLES -> focusRow(subsColumn, checkedIndex(subsColumn))
             AppearanceKey.UP -> focusAppearance(index - 1)
             AppearanceKey.DOWN -> focusAppearance(index + 1)
@@ -3407,7 +3561,15 @@ class PlayerActivity : Screen() {
         look = Images.trimmedLogo, failed = {
             playerLogo.visibility = View.GONE; topName.visibility = View.VISIBLE
         }) {
-        playerLogo.visibility = View.VISIBLE; topName.visibility = View.GONE
+        // A logo too dark for the picture gives way to the white name (A-022). Sampled off the main thread: reading a
+        // hardware bitmap back from the GPU stalls it for several ms. The logo waits, unseen, for the answer.
+        val art = (playerLogo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@load
+        playerLogo.visibility = View.INVISIBLE; topName.visibility = View.GONE
+        background({ samplePixels(art, 48, 16)?.let(::darkInk) == true }) { r ->
+            if (playerLogo.tag != url) return@background // another title's logo since
+            val dark = r.getOrNull() == true
+            playerLogo.visibility = if (dark) View.GONE else View.VISIBLE; topName.visibility = if (dark) View.VISIBLE else View.GONE
+        }
     }
 
     /** The pop-up: logo, facts, plot, ratings and the technical chips, from what the player already has. Nothing is asked for. */
@@ -3444,9 +3606,15 @@ class PlayerActivity : Screen() {
             stack.addView(view, LinearLayout.LayoutParams(width, -2).apply { topMargin = dp(infoGap(above, row)) })
             above = row
         }
+        // ChadFlix (owner): a show's pop-up says which episode is playing, above the facts.
+        val playing = m?.videos?.firstOrNull { it.id == videoId }
+        infoEpisode(playing, intent.getStringExtra("episode"), this@PlayerActivity::episodeCode)?.let {
+            place(InfoRow.EPISODE, text(it, BODY, color = TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, dp(560))
+        }
         if (facts.isNotEmpty()) place(InfoRow.FACTS, text(facts, BODY, color = soft).apply { maxLines = 1 })
-        m?.description?.takeIf { it.isNotBlank() }?.let { plot ->
-            place(InfoRow.PLOT, text(plot, BODY, color = soft).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, dp(560))
+        // In another language the show's plot: the player keeps the episodes' plots in English (it reads no season answers).
+        infoPlot(playing?.overview?.takeUnless { Tmdb.translates }, m?.description)?.let { plot ->
+            place(InfoRow.PLOT, plotText(plot, BODY).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, dp(560))
         }
         val scores = knownRatings(metaId).orEmpty()
         val ratings = shownRatings("both", m?.rating, scores["letterboxd"], scores["tomatoes"])
@@ -3666,7 +3834,7 @@ class PlayerActivity : Screen() {
             player.pause()
             val durationMs = player.duration.takeIf { it > 0 } ?: item?.optJSONObject("state")?.optLong("duration") ?: 0L
             val canCommit = !isTrailer && watched && !player.isCurrentMediaItemLive && !isLiveType(type) &&
-                !(episodic && !plausibleEpisode(durationMs))
+                !placeholderAtEnd(durationMs)
             checkpoint.commitOnPause(canCommit, ::commitPauseCheckpoint)
         } else {
             checkpoint.captureResumeOnPause(playWhenReady = false, finishing = isFinishing)

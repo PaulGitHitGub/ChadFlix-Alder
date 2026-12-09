@@ -1,0 +1,252 @@
+package dev.alder
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Films only in cinemas: hidden only when TMDB and the add-ons agree; anything unknown shows the film. */
+class CinemaOnlyTest {
+    private val today = epochDay("2026-12-08")!!
+    private val year = 2026
+
+    /** TMDB's release_dates answer: (country, type, date) each. */
+    private fun dates(vararg r: Triple<String, Int, String>) = JSONObject().put("id", 42).put("results", JSONArray(
+        r.groupBy { it.first }.map { (country, list) ->
+            JSONObject().put("iso_3166_1", country).put("release_dates", JSONArray(list.map {
+                JSONObject().put("type", it.second).put("release_date", "${it.third}T00:00:00.000Z")
+            }))
+        }))
+
+    private fun judgeWith(answer: JSONObject?, streams: Int?): Pair<String, Long?>? =
+        judge(year, year, answer, today) { streams }
+
+    @Test fun theatricalOnlyWithNoSourcesIsHidden() {
+        val (state, digital) = judgeWith(dates(Triple("US", 3, "2026-11-20")), streams = 0)!!
+        assertEquals(CinemaOnly.HIDDEN, state)
+        assertNull(digital)
+    }
+
+    @Test fun theFirstEmptyAnswerHidesTheFilmAndItIsAskedAgainInAnHourThenEveryFour() {
+        val now = today * CinemaOnly.DAY_MS
+        assertEquals(CinemaOnly.HIDDEN, judgeWith(dates(Triple("US", 3, "2026-11-20")), 0)!!.first)
+        val first = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now)
+        assertTrue(hidden(first, now))
+        // Just hidden (no verdict before, or one that showed it): asked again in an hour.
+        assertEquals(CinemaOnly.SECOND_ASK_MS, recheckIn(null, first, now))
+        assertEquals(CinemaOnly.SECOND_ASK_MS, recheckIn(CinemaOnly.Check(CinemaOnly.OPEN, null, now - 1), first, now))
+        // Still hidden at that ask: every four hours, as before.
+        assertEquals(CinemaOnly.RECHECK_MS, recheckIn(CinemaOnly.Check(CinemaOnly.HIDDEN, null, now - 1), first, now))
+        assertEquals(CinemaOnly.RECHECK_MS, recheckIn(null, CinemaOnly.Check(CinemaOnly.OPEN, null, now), now))
+        // The day before a digital date still comes first.
+        val soon = CinemaOnly.Check(CinemaOnly.HIDDEN, today + 2, now + 23 * 3600_000L + 1800_000L)
+        assertEquals(1800_000L, recheckIn(null, soon, soon.at))
+    }
+
+    @Test fun theatricalOnlyWithSourcesIsShownForGood() {
+        assertEquals(CinemaOnly.OUT, judgeWith(dates(Triple("US", 3, "2026-11-20")), streams = 4)!!.first)
+    }
+
+    @Test fun aSourceTimeoutShowsTheFilm() {
+        assertEquals(CinemaOnly.OPEN, judgeWith(dates(Triple("US", 3, "2026-11-20")), streams = null)!!.first)
+    }
+
+    @Test fun aDigitalDateTodayShowsTheFilmWithoutAskingTheAddOns() {
+        var asked = false
+        val r = judge(year, year, dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-08")), today) { asked = true; 0 }
+        assertEquals(CinemaOnly.OUT, r!!.first)
+        assertFalse(asked)
+    }
+
+    @Test fun aDigitalDateTomorrowIsWithinTheSlack() {
+        assertEquals(CinemaOnly.OUT, judgeWith(dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-09")), 0)!!.first)
+    }
+
+    @Test fun aDigitalDateInAnotherCountryOnlyCounts() {
+        val answer = dates(Triple("US", 3, "2026-11-20"), Triple("GB", 3, "2026-11-21"), Triple("KR", 4, "2026-12-01"))
+        assertEquals(CinemaOnly.OUT, judgeWith(answer, 0)!!.first)
+    }
+
+    @Test fun aFutureDigitalDateIsKeptForTheTitlePage() {
+        val (state, digital) = judgeWith(dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2027-01-12")), 0)!!
+        assertEquals(CinemaOnly.HIDDEN, state)
+        assertEquals(epochDay("2027-01-12"), digital)
+    }
+
+    @Test fun noTmdbDataShowsTheFilm() {
+        assertEquals(CinemaOnly.OPEN, judgeWith(null, 0)!!.first)
+        assertEquals(CinemaOnly.OPEN, judgeWith(JSONObject().put("results", JSONArray()), 0)!!.first)
+    }
+
+    @Test fun aTheatricalDateLongAgoIsNotInCinemas() {
+        assertEquals(CinemaOnly.OPEN, judgeWith(dates(Triple("US", 3, "2026-06-01")), 0)!!.first)
+    }
+
+    @Test fun theTheatricalWindowIs150DaysToTheDay() {
+        val day150 = today - CinemaOnly.THEATRICAL_DAYS
+        fun on(day: Long) = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(day * CinemaOnly.DAY_MS))
+        assertEquals(CinemaOnly.HIDDEN, judgeWith(dates(Triple("US", 3, on(day150))), 0)!!.first)
+        assertEquals(CinemaOnly.OPEN, judgeWith(dates(Triple("US", 3, on(day150 - 1))), 0)!!.first)
+        // A date of a kind the rule doesn't know (premiere lists, typos) counts for nothing.
+        assertEquals(CinemaOnly.OPEN, judgeWith(dates(Triple("US", 7, "2026-12-01")), 0)!!.first)
+    }
+
+    @Test fun aFutureTheatricalDateWithNoSourcesIsHidden() {
+        assertEquals(CinemaOnly.HIDDEN, judgeWith(dates(Triple("US", 3, "2026-12-25")), 0)!!.first)
+    }
+
+    @Test fun anOldFilmSkipsEverything() {
+        var asked = false
+        assertNull(judge(2019, year, dates(Triple("US", 3, "2026-11-20")), today) { asked = true; 0 })
+        assertNull(judge(null, year, dates(Triple("US", 3, "2026-11-20")), today) { asked = true; 0 })
+        assertFalse(asked)
+        assertTrue(recent(2025, year))
+        assertFalse(recent(2024, year))
+    }
+
+    @Test fun hiddenFilmsAreCheckedAgainEveryFewHoursAndOnTheDayBeforeTheirDigitalDate() {
+        val now = today * CinemaOnly.DAY_MS
+        val hidden = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now)
+        assertEquals(CinemaOnly.RECHECK_MS, nextIn(hidden, now))
+        assertFalse(due(hidden, now + CinemaOnly.RECHECK_MS - 1))
+        assertTrue(due(hidden, now + CinemaOnly.RECHECK_MS))
+        // The digital date is two days away: the check lands at 00:00 UTC the day before, when TMDB's rule turns it out.
+        val dated = CinemaOnly.Check(CinemaOnly.HIDDEN, today + 2, now + 22 * 3600_000L)
+        assertEquals(2 * 3600_000L, nextIn(dated, dated.at))
+        assertFalse(due(CinemaOnly.Check(CinemaOnly.OUT, null, 0), now))
+    }
+
+    @Test fun aHiddenVerdictNotCheckedFor48HoursShowsTheFilm() {
+        val now = today * CinemaOnly.DAY_MS
+        assertTrue(hidden(CinemaOnly.Check(CinemaOnly.HIDDEN, null, now - CinemaOnly.STALE_MS + 1), now))
+        assertFalse(hidden(CinemaOnly.Check(CinemaOnly.HIDDEN, null, now - CinemaOnly.STALE_MS), now))
+    }
+
+    @Test fun anAddOnThatFailsOrAnswersNothingKnownMakesTheCountUnknown() {
+        val fails: () -> Int = { throw HttpError(500) }
+        val notFound: () -> Int = { throw HttpError(404) } // a moved or expired add-on (streams(missingIsEmpty = false))
+        assertNull(streamCount(emptyList()))
+        assertNull(streamCount(listOf(fails, { 0 })))
+        assertNull(streamCount(listOf({ 0 }, notFound)))
+        assertNull(streamCount(listOf(fails)))
+        assertEquals(0, streamCount(listOf({ 0 }, { 0 })))
+        assertEquals(3, streamCount(listOf(fails, { 3 })))
+        var later = false
+        assertEquals(2, streamCount(listOf({ 2 }, { later = true; 0 })))
+        assertFalse(later) // the first with streams settles it
+    }
+
+    @Test fun stremiosOwnAndLocalAddOnsAreNotAsked() {
+        assertTrue(onThisDevice("http://127.0.0.1:11470/local-addon/manifest.json"))
+        assertTrue(onThisDevice("http://localhost:11470/manifest.json"))
+        assertFalse(onThisDevice("https://torrentio.strem.fun/manifest.json"))
+        assertFalse(onThisDevice("not a url"))
+    }
+
+    /** Verdicts on disk for a new profile, read with [CinemaOnly.load]; each test has its own profile ids. */
+    private fun withSaved(test: (dir: java.io.File) -> Unit) {
+        val old = Http.saved
+        val dir = java.nio.file.Files.createTempDirectory("cinema").toFile()
+        try { Http.saved = dir; test(dir) } finally { Http.saved = old; dir.deleteRecursively() }
+    }
+
+    private fun profile() = java.util.UUID.randomUUID().toString()
+
+    private fun saved(vararg checks: Pair<String, CinemaOnly.Check>) = JSONObject().apply {
+        checks.forEach { (id, c) -> put(id, JSONObject().put("s", c.state).put("at", c.at).put("y", c.year).put("t", c.tmdb)) }
+    }.toString()
+
+    private fun film(id: String, year: Int) = Meta(JSONObject().put("id", id).put("type", "movie").put("releaseInfo", "$year"))
+
+    @Test fun verdictsAreKeptPerProfileAndSurviveARestart() = withSaved {
+        val now = System.currentTimeMillis()
+        val thisYear = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).get(java.util.Calendar.YEAR)
+        val a = profile()
+        val b = profile()
+        Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "key")), null, saved("tt1" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now - 3600_000L, 77, thisYear),
+            "tt2" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now - 49 * 3600_000L, 0, thisYear)))
+        CinemaOnly.load(a, "key")
+        assertTrue(CinemaOnly.hides("tt1"))
+        assertTrue(CinemaOnly.hidesTmdb(77))
+        assertFalse(CinemaOnly.hides("tt2")) // 49 hours old: shown until checked again
+        // Saved and read back: the file is rewritten from memory.
+        Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "key")), null, "{}")
+        CinemaOnly.save()
+        CinemaOnly.load(b, "key")
+        assertFalse(CinemaOnly.hides("tt1")) // the other profile's add-ons never said so
+        CinemaOnly.load(a, "key")
+        assertTrue(CinemaOnly.hides("tt1"))
+    }
+
+    @Test fun aProfileNumberTakenByAnotherSignInStartsAfresh() = withSaved {
+        val now = System.currentTimeMillis()
+        val thisYear = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).get(java.util.Calendar.YEAR)
+        val a = profile()
+        Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "old")), null, saved("tt4" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now, 0, thisYear)))
+        CinemaOnly.load(a, "old")
+        assertTrue(CinemaOnly.hides("tt4"))
+        CinemaOnly.load(a, "new") // the profile was removed and another account took its number, in the same session
+        assertFalse(CinemaOnly.hides("tt4"))
+        CinemaOnly.save()
+        CinemaOnly.load(profile(), "x")
+        CinemaOnly.load(a, "new") // and read again (as after a restart), from its own file
+        assertFalse(CinemaOnly.hides("tt4"))
+    }
+
+    @Test fun aVerdictFromAClockThatWasAheadIsStaleAndDue() {
+        val now = today * CinemaOnly.DAY_MS
+        val ahead = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now + 7 * CinemaOnly.DAY_MS)
+        assertFalse(hidden(ahead, now))
+        assertTrue(due(ahead, now))
+        assertFalse(due(CinemaOnly.Check(CinemaOnly.OUT, null, now + CinemaOnly.DAY_MS), now))
+    }
+
+    @Test fun onlyAFreshHiddenVerdictHidesAndMarks() {
+        val now = today * CinemaOnly.DAY_MS
+        assertTrue(hidden(CinemaOnly.Check(CinemaOnly.HIDDEN, null, now), now))
+        assertFalse(hidden(CinemaOnly.Check(CinemaOnly.HIDDEN, null, now), now + CinemaOnly.STALE_MS))
+        assertFalse(hidden(CinemaOnly.Check(CinemaOnly.OPEN, null, now), now))
+        assertFalse(hidden(CinemaOnly.Check(CinemaOnly.OUT, null, now), now))
+        // A first empty answer kept by the cinema-3 test build: shown, and asked again like any other.
+        val kept = CinemaOnly.Check("empty", null, now)
+        assertFalse(hidden(kept, now))
+        assertTrue(due(kept, now + CinemaOnly.RECHECK_MS))
+    }
+
+    @Test fun aHiddenFilmLeavingCountsAsAChange() = withSaved {
+        val now = System.currentTimeMillis()
+        val thisYear = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).get(java.util.Calendar.YEAR)
+        val a = profile()
+        Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "key")), null, saved("tt5" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now, 0, thisYear - 2)))
+        CinemaOnly.load(a, "key")
+        var told = 0
+        CinemaOnly.onChange = { told++ }
+        try {
+            CinemaOnly.note(listOf(film("tt5", thisYear - 2))) // no longer recent: shown again, its cards lose the mark
+            assertEquals(1, told)
+        } finally { CinemaOnly.onChange = null }
+    }
+
+    @Test fun aHiddenFilmThatIsNoLongerRecentIsShownAtNewYear() = withSaved {
+        val now = System.currentTimeMillis()
+        val thisYear = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).get(java.util.Calendar.YEAR)
+        val a = profile()
+        Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "key")), null, saved("tt3" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now, 0, thisYear - 2)))
+        CinemaOnly.load(a, "key")
+        assertTrue(CinemaOnly.hides("tt3"))
+        val before = CinemaOnly.unhidden
+        CinemaOnly.note(listOf(film("tt3", thisYear - 2)))
+        assertFalse(CinemaOnly.hides("tt3"))
+        assertEquals(before + 1, CinemaOnly.unhidden) // its row is built again, with it
+    }
+
+    @Test fun tmdbDatesAreReadAsUtcDays() {
+        assertEquals(epochDay("2026-12-08")!! + 1, epochDay("2026-12-09T00:00:00.000Z"))
+        assertNull(epochDay(""))
+        assertNull(epochDay("soon"))
+    }
+}

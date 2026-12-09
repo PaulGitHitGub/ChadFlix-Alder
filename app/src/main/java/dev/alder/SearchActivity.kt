@@ -389,8 +389,8 @@ class SearchActivity : ExploreScreen() {
 
     /**
      * The top bar's Search tab, on this page one white capsule holding Keyboard | Voice (owner's placement B). Its
-     * right edge stays where the magnifier's ended, so Movies, Shows and the rest don't move; [tabSlot] keeps the
-     * magnifier's room in the bar. Focus is a black pill inside it. Voice has the remote on arrival, Up from
+     * right edge stays where the magnifier's ended, so Movies, Shows and the rest don't move while it fits; [tabSlot]
+     * keeps the magnifier's room in the bar. Focus is a black pill inside it. Voice has the remote on arrival, Up from
      * Filters comes back to it, Right from Voice is the first page's name, Left from Keyboard the avatar.
      * The capsule's views are invisible focus targets: [SearchPill], behind the names, draws the pills and Keyboard |
      * Voice, already at rest on the first frame (Home's pill has landed on the magnifier before Search opens).
@@ -409,9 +409,13 @@ class SearchActivity : ExploreScreen() {
         }
         val bar = headerBar as FrameLayout
         bar.addView(topPill, 0, FrameLayout.LayoutParams(-1, -1))
-        // Never over the avatar (many pages' names, or "Listening…"): then it grows right over the magnifier's room.
+        // Never over the avatar (many pages' names, Large text, or "Listening…"): then it grows right, and the names move
+        // along to stay after it (A-730).
         val place = {
-            capsule.x = maxOf(nav.left + tabSlot.right - capsule.width, (avatar.parent as View).right + dp(8)).toFloat()
+            val room = nav.left + tabSlot.right // where the capsule ends when it fits
+            val x = maxOf(room - capsule.width, (avatar.parent as View).right + dp(8))
+            capsule.x = x.toFloat()
+            nav.translationX = (x + capsule.width - room).toFloat() // the layout is left-to-right in Arabic too
             topPill.relayout()
             // The first time everything has its place, in this same layout pass: the first frame drawn already has the
             // capsule at rest, Voice lit (owner: no opening animation, nothing to wait for).
@@ -995,6 +999,12 @@ class SearchActivity : ExploreScreen() {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     contentDescription = if (people != null) query else getString(R.string.search_recent_hint, query)
+                    val rest = background
+                    val ink = textColors
+                    setOnFocusChangeListener { v, has ->
+                        updateKeyStyle(v, has) // the keys' white pill (A-501)
+                        if (!has) { v.background = rest; setTextColor(ink) }
+                    }
                     setOnClickListener {
                         if (people != null) return@setOnClickListener selectPerson(people[i])
                         input.setText(query)
@@ -1055,7 +1065,7 @@ class SearchActivity : ExploreScreen() {
         }
         resultsAction = clearBtn
         results.addView(column(Gravity.START,
-            text(R.string.search_no_matches, BODY, color = HomeStyle.WHITE),
+            emptyState(R.string.search_no_matches),
             clearBtn.marginTop(14),
         ).apply { setPadding(dp(2), dp(16), dp(18), dp(16)) })
     }
@@ -1112,19 +1122,35 @@ class SearchActivity : ExploreScreen() {
             val answers = arrayOfNulls<List<Meta>>(addons.size)
             var completed = 0
             val failures = arrayOfNulls<Failure>(addons.size)
-            var finished = false
-            fun update(final: Boolean = false) {
-                if (token != request || finished) return
+            var finished = false // no more answers are taken
+            var drawn = false // this search's last drawing is up
+            val asked = HashSet<String>() // posters being fetched, then the ones fetched or no longer waited for
+            val answered = HashSet<String>()
+            fun update() {
+                if (isDestroyed || token != request || drawn) return
+                // A card with no poster, or a broken link to one, is a stub (an add-on's "Inception" that opened "Untitled
+                // Project", owner A-020): left out before the duplicates, so a title another add-on also names keeps the
+                // copy with its poster.
                 val found = searchAnswersInAddonOrder(answers)
-                    .filter { it.type == "movie" || it.type == "series" }
+                    .filter { (it.type == "movie" || it.type == "series") && !it.poster.isNullOrBlank() && !Images.missing(it.poster) }
                     .filterNot { isAddonMessage(it.name) }
                     .distinctBy { it.type to it.id }
                 val ranked = rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
                 val sections = linkedMapOf(getString(R.string.tab_movies) to ranked.filter { it.type == "movie" }.take(PER_TYPE),
                     getString(R.string.tab_shows) to ranked.filter { it.type == "series" }.take(PER_TYPE)).filterValues { it.isNotEmpty() }
-                val settled = final || completed == addons.size
+                // The posters come first, so a card never shows and then goes: the rows wait for them, though not for ever.
+                val width = posterH * 2 / 3
+                val unseen = sections.values.flatten().mapNotNull { it.poster }.filterNot { it in answered || Images.cached(it, width) }
+                if (unseen.isNotEmpty()) {
+                    val fresh = unseen.filter(asked::add)
+                    fresh.forEach { url -> Images.fetch(url, width) { answered.add(url); update() } }
+                    if (fresh.isNotEmpty()) main.postDelayed({ answered.addAll(fresh); update() }, POSTER_WAIT)
+                    return
+                }
+                val settled = finished || completed == addons.size
                 if (sections.isNotEmpty()) render(sections, query, moveFocus && settled && !userMovedFocus)
                 if (!settled) return
+                drawn = true
                 val failure = searchFailure(failures.filterNotNull(), completed, addons.size)
                 if (sections.isEmpty()) results.removeAllViews()
                 if (failure != null) {
@@ -1137,8 +1163,8 @@ class SearchActivity : ExploreScreen() {
                     if (sections.isEmpty()) showEmpty()
                 }
             }
-            if (addons.isEmpty()) { update(true); return@background }
-            main.postDelayed({ if (!isDestroyed && token == request) { update(true); finished = true } }, SEARCH_WAIT)
+            if (addons.isEmpty()) { update(); return@background }
+            main.postDelayed({ finished = true; update() }, SEARCH_WAIT)
             addons.forEachIndexed { index, addon ->
                 searchTasks += searchPool.submit {
                     val answer = runCatching { addon.searchCatalogs(query) }
@@ -1150,7 +1176,6 @@ class SearchActivity : ExploreScreen() {
                             failures[index] = error?.let(::failureOf)
                         }, { failures[index] = failureOf(it) })
                         update()
-                        if (completed == addons.size) finished = true
                     }
                 }
             }
@@ -1215,6 +1240,7 @@ class SearchActivity : ExploreScreen() {
                     }
                 }
             }
+            CinemaOnly.note(list) // ChadFlix: typed results are never hidden, but are marked "In Cinemas" once checked
             list.forEachIndexed { index, meta ->
                 rail.appendCard(card(meta, caption, rail, index, index == 0, posters))
             }
@@ -1254,9 +1280,7 @@ class SearchActivity : ExploreScreen() {
                     .putExtra("poster", meta.poster).putExtra("background", meta.background))
             }
             if (meta.type == "movie" || meta.type == "series") setOnLongClickListener {
-                choose(meta.name, listOf(getString(R.string.save_to_watchlist))) {
-                    saveToWatchlist(WatchTitle(meta.id, meta.type, meta.name, meta.poster, meta.background).withMeta(meta))
-                }
+                holdSave(WatchTitle(meta.id, meta.type, meta.name, meta.poster, meta.background).withMeta(meta))
                 true
             }
             if (firstInRow) setOnKeyListener { _, code, event ->
@@ -1265,6 +1289,7 @@ class SearchActivity : ExploreScreen() {
                 else false
             }
         }
+        CinemaOnly.mark(card, meta.type, meta.id)
         cards += card
         if (firstResult == null) firstResult = card
         posters += { card.load() }
@@ -1314,6 +1339,7 @@ class SearchActivity : ExploreScreen() {
         const val PER_TYPE = 12
         const val TYPING_PAUSE = 500L
         const val SEARCH_WAIT = 6000L
+        const val POSTER_WAIT = 3000L // the longest the rows wait for a slow poster
         const val MIC_REQUEST = 102
         const val MISSED_SHOWN = 2000L
         const val VOICE_TAG = "ChadFlixVoice"

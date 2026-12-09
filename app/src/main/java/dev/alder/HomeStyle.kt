@@ -260,9 +260,11 @@ internal object HomeStyle {
     /** Add-ons may send plain minutes as well as formatted runtime text. */
     private fun catalogRuntimeMs(value: String?) = value?.trim()?.toIntOrNull()?.takeIf { it > 0 }?.times(60_000L) ?: runtimeMs(value)
 
+    internal fun episodeRuntime(entry: JSONObject?, meta: Meta?): Long =
+        catalogRuntimeMs(nextEpisode(entry, meta?.videos.orEmpty())?.runtime).takeIf { it > 0 } ?: catalogRuntimeMs(meta?.runtime)
+
     /** Follow saved progress or the next episode in play order, using the pilot only for a new show. */
-    internal fun episodeRuntime(entry: JSONObject?, meta: Meta?): Long {
-        val videos = meta?.videos.orEmpty()
+    internal fun nextEpisode(entry: JSONObject?, videos: List<Video>): Video? {
         val saved = entry?.optJSONObject("state")?.text("video_id")
         val next = if (entry != null && saved != null && (Library.nextEpisodePending(entry) || Library.resumeAt(entry, saved) > 0)) {
             videos.firstOrNull { it.id == saved }
@@ -275,7 +277,7 @@ internal object HomeStyle {
                 else -> null
             }
         }
-        return catalogRuntimeMs(next?.runtime).takeIf { it > 0 } ?: catalogRuntimeMs(meta?.runtime)
+        return next
     }
 
     /** Total playable duration and the saved offset used for both the label and clock. */
@@ -478,8 +480,9 @@ internal object HomeStyle {
         }
     }
 
-    fun visibleGenre(row: Set<String>, genre: String?): String? =
-        genre?.takeUnless { row.isNotEmpty() && factsGenreName(it) in row }
+    /** The first of a title's [genres] that isn't the [row]'s own. */
+    fun visibleGenre(row: Set<String>, genres: List<String>): String? =
+        genres.firstOrNull { row.isEmpty() || factsGenreName(it) !in row }
 
     const val A24_COMPANY = 41077
     private const val A24 = "A24"
@@ -628,7 +631,7 @@ internal object HomeStyle {
      * A streaming service: its TMDb watch provider ids (what streams there), TV network ids and film company ids (what it
      * made: "Exclusives Only"). Checked against TMDb on 2026-11-22 through the app's key. No company makes a reliable
      * film filter for Disney+, Hulu, Paramount+ or Peacock (TMDb has no such company, or only a foreign one), so their
-     * film rows have no Exclusives switch.
+     * film rows show all it streams; every other service row keeps to its own (owner A-010: no switch).
      */
     /** [brand]: how TMDb's names for the service (and its channels elsewhere) begin, letters and digits only ([onlyOn]);
      *  [siblings]: services of the same owner whose shows it shares (Hulu's are on Disney+ too), not counted as elsewhere. */
@@ -658,16 +661,25 @@ internal object HomeStyle {
         if (!key.startsWith("p")) return list
         val i = key.drop(1).toInt()
         val genre = serviceGenre(c, page, i)
-        return list + (if (exclusive(c, page, i, movie)) "!" else "") + (if (genre > 0) "~$genre" else "")
+        return list + (if (canExclusive(i, movie)) "!" else "") + (if (genre > 0) "~$genre" else "")
     }
 
-    fun restoreChoice(c: Context, page: String, key: String, movie: Boolean, choice: String) {
+    /**
+     * Whether a TMDb row's [source] ("tmdb:<key>:<choice>") is a Showing the owner picked, not the row's default (Trending,
+     * All, Exclusives Only on for a service's shows): a row of these with nothing found keeps its Showing tile to re-point it.
+     */
+    fun ownerPicked(source: String, movie: Boolean): Boolean {
+        val key = source.removePrefix(TMDB).substringBefore(':')
+        val i = key.removePrefix("p").toIntOrNull()?.takeIf { key.startsWith("p") }
+        return source.removePrefix(TMDB).substringAfter(':') != "trending" + if (i != null && canExclusive(i, movie)) "!" else ""
+    }
+
+    fun restoreChoice(c: Context, page: String, key: String, choice: String) {
         val head = choice.substringBefore('~')
         setShowing(c, page, key, head.removeSuffix("!"))
         if (key == "a") return setAnimeGenre(c, page, choice.substringAfter('~', "0").toIntOrNull() ?: 0)
         if (!key.startsWith("p")) return
         val i = key.drop(1).toInt()
-        if (canExclusive(i, movie)) setExclusive(c, page, i, head.endsWith("!"))
         setServiceGenre(c, page, i, choice.substringAfter('~', "0").toIntOrNull() ?: 0)
     }
 
@@ -677,15 +689,9 @@ internal object HomeStyle {
     fun setServiceGenre(c: Context, page: String, i: Int, genre: Int) =
         prefs(c).edit().putInt(Settings.profileKey(c, "sgenre:$page:p$i"), genre).apply()
 
-    /** Whether platform row [i] has an Exclusives Only switch on this tab (films need a company to filter by). */
+    /** Whether platform row [i] keeps to the service's own titles on this tab: always where it can (films need a company
+     *  to filter by). Owner A-010: no switch; an Off saved by an older build is ignored. */
     fun canExclusive(i: Int, movie: Boolean) = !movie || platforms[i].companies != null
-
-    /** Platform row [i]'s Exclusives Only switch: on by default for shows, off for films (their "made by" data is thinner). */
-    fun exclusive(c: Context, page: String, i: Int, movie: Boolean) = canExclusive(i, movie) &&
-        prefs(c).getBoolean(Settings.profileKey(c, "excl:$page:p$i"), !movie)
-
-    fun setExclusive(c: Context, page: String, i: Int, on: Boolean) =
-        prefs(c).edit().putBoolean(Settings.profileKey(c, "excl:$page:p$i"), on).apply()
 
     /** A row's Showing key: its TMDb genre id, "p<n>" for a platform row, [ALL] for All Genres; null for any other row. */
     fun rowKey(movie: Boolean, title: String, page: String): String? =
@@ -754,7 +760,7 @@ internal object HomeStyle {
         // A service row: its genre first ("Comedy · Trending"), and "· All" when it isn't kept to the service's own shows.
         val i = key.drop(1).toInt()
         val genre = genres(movie).firstOrNull { it.first == serviceGenre(c, page, i) }?.second
-        val all = !exclusive(c, page, i, movie)
+        val all = !canExclusive(i, movie)
         return listOfNotNull(genre, list, c.getString(R.string.filter_all).takeIf { all }).joinToString(" · ")
     }
 
@@ -771,15 +777,15 @@ internal object HomeStyle {
      * Returns how to show the tile's state: 2 focused (grey label, white list, red mark), 1 its row in use and 0 another
      * row (both grey, no mark). A new tile starts as 0.
      */
-    fun dressTile(screen: Screen, card: MediaCardView, label: String, list: String, library: Boolean = false, activityTile: Boolean = false,
+    fun dressTile(screen: Screen, card: MediaCardView, label: String, list: String, activityTile: Boolean = false,
                   sub: String? = null): (Int) -> Unit {
         val pad = px(screen, 12f).toInt()
         card.contentDescription = listOfNotNull(label, list, sub).joinToString(" ").trim()
         // All Activity's tile (design 1B) is a way in, not a setting: its title and a chevron, then the grey count under it.
         val caption = if (activityTile) screen.text(label, 12f, color = LABEL_GREY).apply { if (label.isEmpty()) visibility = View.GONE }
-            else screen.text(label.uppercase(), if (library) 12f else 10.5f, bold = true, color = LABEL_GREY).apply { letterSpacing = 0.08f }
+            else screen.text(label.uppercase(), Screen.LABEL_SP, bold = true, color = LABEL_GREY).apply { letterSpacing = Screen.LABEL_TRACK }
         val chevron = if (!activityTile) null else screen.getDrawable(R.drawable.ic_chevron_end)?.mutate()?.apply {
-            px(screen, 11f).toInt().let { setBounds(0, 0, it, it) }
+            px(screen, 12f).toInt().let { setBounds(0, 0, it, it) }
             setTint(PLOT)
         }
         val words = LinearLayout(screen).apply {

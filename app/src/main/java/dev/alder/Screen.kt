@@ -108,14 +108,37 @@ internal fun brightLeft(pixels: IntArray, width: Int): Boolean {
 /**
  * ChadFlix: how much of [SHADE_FULL] a title's left side needs, 0 to 1. The mean of each sampled pixel's brightest
  * channel over the left half, so saturated art (Her's red) counts as bright, which luma didn't: 0.25 and under gets
- * today's light fade, 0.70 and over the full one.
+ * today's light fade, 0.70 and over the full one. Busy art (lettering, faces: owner A-018, "only on bright art") needs it
+ * too: the mean step between neighbouring samples, 0.07 and under none, 0.13 and over the full shade (16 x 24 samples),
+ * eased in as the art brightens from 0.25 to 0.35, so there is no jump from none to full at one brightness.
  */
 internal fun leftShadeStrength(pixels: IntArray, width: Int): Float {
     require(width > 0 && pixels.isNotEmpty() && pixels.size % width == 0)
     val left = maxOf(1, width / 2)
-    val vivid = pixels.indices.filter { it % width < left }.sumOf { val c = pixels[it]; maxOf(c ushr 16 and 255, c ushr 8 and 255, c and 255) }
-        .toFloat() / (left * (pixels.size / width) * 255)
-    return ((vivid - 0.25f) / 0.45f).coerceIn(0f, 1f)
+    val rows = pixels.size / width
+    fun v(x: Int, y: Int) = pixels[y * width + x].let { c -> maxOf(c ushr 16 and 255, c ushr 8 and 255, c and 255) }
+    var sum = 0L; var steps = 0L; var pairs = 0
+    for (y in 0 until rows) for (x in 0 until left) {
+        val here = v(x, y)
+        sum += here
+        if (x + 1 < left) { steps += kotlin.math.abs(here - v(x + 1, y)); pairs++ }
+        if (y + 1 < rows) { steps += kotlin.math.abs(here - v(x, y + 1)); pairs++ }
+    }
+    val vivid = sum.toFloat() / (left * rows * 255)
+    if (vivid <= 0.25f) return 0f // dark art keeps today's light fade
+    val busy = if (pairs == 0) 0f else steps.toFloat() / (pairs * 255)
+    val bright = ((vivid - 0.25f) / 0.10f).coerceIn(0f, 1f)
+    return maxOf((vivid - 0.25f) / 0.45f, ((busy - 0.07f) / 0.06f).coerceIn(0f, 1f) * bright).coerceIn(0f, 1f)
+}
+
+/**
+ * ChadFlix: a logo too dark to read on the player's picture (Severance's black art, owner A-022): the mean brightest
+ * channel of its inked pixels (over half opaque) is under 0.25, the same line [leftShadeStrength] calls dark art.
+ */
+internal fun darkInk(pixels: IntArray): Boolean {
+    var ink = 0; var vivid = 0L
+    for (c in pixels) if (c ushr 24 > 127) { ink++; vivid += maxOf(c ushr 16 and 255, c ushr 8 and 255, c and 255) }
+    return ink > 0 && vivid < ink * 255L / 4
 }
 
 /** The left shade's alpha every 10% across the screen: today's light fade, and the full one for bright art. */
@@ -125,6 +148,12 @@ internal val SHADE_FULL = intArrayOf(240, 235, 230, 224, 217, 184, 109, 34, 0, 0
 internal fun leftShadeColors(strength: Float) =
     IntArray(SHADE_LIGHT.size) { Math.round(SHADE_LIGHT[it] + strength * (SHADE_FULL[it] - SHADE_LIGHT[it])) shl 24 or 0x0E0C0A }
 
+/**
+ * ChadFlix: Large text: the TV's own font size (Android TV's Large is 1.15, Largest 1.3) or the app's Settings › Text and
+ * Poster Size: Large ([Settings.uiScale], which grows dp and sp together). Either takes a line from a long plot.
+ */
+internal fun isLargeText(fontScale: Float, uiScale: Float) = fontScale > 1f || uiScale > 1f
+
 /** What every screen shares: the signed-in account, background work, and the few view helpers the plain UI uses. */
 abstract class Screen : Activity() {
     protected val main = Handler(Looper.getMainLooper())
@@ -133,6 +162,8 @@ abstract class Screen : Activity() {
 
     /** The Settings › Text and poster size this screen was built with; a different one rebuilds it (see onResume). */
     private var builtScale = 1f
+    /** ChadFlix: Large text here, from the TV's font size or the app's own Text and Poster Size ([isLargeText]). */
+    internal val largeText get() = isLargeText(resources.configuration.fontScale, builtScale)
 
     /**
      * Settings › Language › App language, for TVs without Android 13's per-app language page (it applies it itself),
@@ -198,9 +229,20 @@ abstract class Screen : Activity() {
     // An update waiting on the TV's permission to install apps: it goes on when the viewer comes back with it allowed.
     private var pendingInstall: Updates.Release? = null
 
+    /**
+     * ChadFlix: this screen has cards [CinemaOnly.mark]s; they follow a changed verdict at once, and when the screen is
+     * back, the focused one too (nothing moves then).
+     */
+    internal var cinemaCards = false
+    private val remark = Runnable { if (cinemaCards) CinemaOnly.remark(window.decorView) }
+    private val cinemaChanged = { main.removeCallbacks(remark); main.post(remark); Unit }
+
     override fun onResume() {
         super.onResume()
         resumedNow = true
+        CinemaOnly.onChange = cinemaChanged
+        Watched.hiding = Settings.hideWatched(this) // ChadFlix: Settings › Hide Watched Movies, this profile's
+        if (cinemaCards) CinemaOnly.remark(window.decorView, focused = true)
         if (this !is PlayerActivity && android.os.Build.VERSION.SDK_INT >= 29) warmTicks.post(warmUploader)
         if (Settings.uiScale(this) != builtScale) return recreate() // the size changed while this screen was behind
         val release = pendingInstall ?: return
@@ -210,6 +252,8 @@ abstract class Screen : Activity() {
 
     override fun onPause() {
         resumedNow = false
+        if (CinemaOnly.onChange === cinemaChanged) CinemaOnly.onChange = null
+        main.removeCallbacks(remark)
         warmTicks.removeCallbacks(warmUploader)
         focusLeaving() // left before Android ever gave this window the focus, it sends no "lost" to undo [focusBack]
         super.onPause()
@@ -235,8 +279,12 @@ abstract class Screen : Activity() {
     internal val semiBoldFace get() = fonts.semiBold
 
     /** Shared House Lights typography. */
-    internal fun text(value: String, sp: Float, bold: Boolean = false, color: Int = TEXT, serif: Boolean = false) =
-        TextView(this).apply {
+    /** A plot: pure white (D13), and cut at a whole word when it doesn't fit ([PlotText]). */
+    internal fun plotText(value: String, sp: Float) = text(value, sp, color = HomeStyle.WHITE, view = PlotText(this))
+
+    internal fun text(value: String, sp: Float, bold: Boolean = false, color: Int = TEXT, serif: Boolean = false,
+                      view: TextView = TextView(this)) =
+        view.apply {
             text = value
             textSize = sp
             setTextColor(color)
@@ -250,8 +298,8 @@ abstract class Screen : Activity() {
     internal fun text(words: Int, sp: Float, bold: Boolean = false, color: Int = TEXT, serif: Boolean = false) =
         text(getString(words), sp, bold, color, serif)
 
-    protected fun caps(value: String, color: Int = TEXT_2) = text(value.uppercase(), CAPS, bold = true, color = color).apply {
-        letterSpacing = 0.12f
+    protected fun caps(value: String, color: Int = TEXT_2) = text(value.uppercase(), LABEL_SP, bold = true, color = color).apply {
+        letterSpacing = LABEL_TRACK
     }
 
     protected fun caps(words: Int, color: Int = TEXT_2) = caps(getString(words), color)
@@ -470,7 +518,7 @@ abstract class Screen : Activity() {
         isFocusable = true
         background = glass(ICON_BUTTON_H / 2)
         setOnFocusChangeListener { v, has ->
-            v.background = if (has) rounded(TEXT, ICON_BUTTON_H / 2) else glass(ICON_BUTTON_H / 2)
+            v.background = if (has) rounded(HomeStyle.WHITE, ICON_BUTTON_H / 2) else glass(ICON_BUTTON_H / 2)
             setTextColor(if (has) BASE else TEXT) // no grow: white is focus enough, and a grown first button was cut at the edge
             onFocus(has)
         }
@@ -491,14 +539,15 @@ abstract class Screen : Activity() {
         fun style(focused: Boolean) {
             val r = dp(BUTTON_H / 2).toFloat()
             background = object : Drawable() {
-                private val face = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXT }
+                private val face = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (focused) HomeStyle.WHITE else TEXT }
                 private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
                     strokeWidth = dp(1).toFloat()
                     color = TUNGSTEN
                 }
+                private val box = RectF() // one box, not one per draw
                 override fun draw(canvas: Canvas) {
-                    val box = RectF(bounds)
+                    box.set(bounds)
                     canvas.drawRoundRect(box, r, r, face)
                     if (focused) canvas.drawRoundRect(box, r, r, rim)
                 }
@@ -744,7 +793,9 @@ abstract class Screen : Activity() {
         }
 
     /** One line of typing (an addon address, an API key) on glass; OK on the keyboard or the button hands it over, trimmed. */
-    protected fun askText(title: Int, action: Int, hint: String? = null, initial: String = "", done: (String) -> Unit) {
+    protected fun askText(title: Int, action: Int, hint: String? = null, initial: String = "",
+                          focusAction: Boolean = false, // the words are already good: OK on [action] takes them
+                          done: (String) -> Unit) {
         val dialog = android.app.Dialog(this).apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
         val field = android.widget.EditText(this).apply {
             this.hint = hint
@@ -759,6 +810,7 @@ abstract class Screen : Activity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
         fun finish() { val typed = field.text.toString().trim(); dialog.dismiss(); done(typed) }
+        val go = pill(action).apply { setOnClickListener { finish() } }
         dialog.setContentView(column(Gravity.START).apply {
             setPadding(dp(20), dp(20), dp(20), dp(20))
             background = glassOver(this, 14)
@@ -767,34 +819,138 @@ abstract class Screen : Activity() {
             addView(LinearLayout(context).apply {
                 gravity = Gravity.END
                 addView(chip(R.string.action_cancel, tall = true).apply { setOnClickListener { dialog.dismiss() } })
-                addView(pill(action).apply { setOnClickListener { finish() } },
-                    LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
+                addView(go, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         })
         focusLeaving()
         dialog.show()
         dialog.window?.apply { setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0)); setLayout(dp(400), -2); setDimAmount(0.6f) }
         field.setOnEditorActionListener { _, _, _ -> finish(); true }
-        field.requestFocus()
+        (if (focusAction) go else field).requestFocus()
     }
 
+    /** A new list comes named "My Watchlist" (unless one is) with Create focused, so the first save is OK, OK (A-812). */
     internal fun editWatchlistName(old: String? = null, first: WatchTitle? = null, done: (String) -> Unit) {
         val store = Settings.watchlists(this)
-        askText(if (old == null) R.string.new_watchlist else R.string.profiles_rename, R.string.action_ok, initial = old.orEmpty()) { name ->
+        val suggested = old ?: getString(R.string.watchlist_default_name)
+            .takeIf { name -> store.all().none { it.name.equals(name, true) } }.orEmpty()
+        askText(if (old == null) R.string.new_watchlist else R.string.profiles_rename,
+            if (old == null) R.string.watchlist_create else R.string.action_ok, initial = suggested,
+            focusAction = old == null && suggested.isNotEmpty()) { name ->
             val success = if (old == null) store.create(name, first) else store.rename(old, name)
             if (success) done(name)
             else android.widget.Toast.makeText(this, R.string.watchlist_invalid_name, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
-    internal fun saveToWatchlist(title: WatchTitle, changed: () -> Unit = {}) {
+    /**
+     * A hold menu's watchlist rows (owner A-801): Remove from <list> for each list [title] is in ([first], the list on
+     * screen, leading), then always Add to a Watchlist (its picker ticks the lists and offers New Watchlist). A removal
+     * is at once and says "Removed from <list>", as Liked does.
+     */
+    internal fun watchlistActions(title: WatchTitle, first: String? = null,
+                                  changed: () -> Unit = {}): List<Pair<String, () -> Unit>> {
+        val store = Settings.watchlists(this)
+        val holding = store.all().filter { list -> list.items.any(title::matches) }.sortedBy { it.name != first }
+        return holding.map { list -> getString(R.string.remove_from_list, list.name) to {
+            store.toggle(list.name, title)
+            toast(getString(R.string.removed_from_liked_list, list.name))
+            changed()
+        } } + (getString(R.string.add_to_a_watchlist) to { saveToWatchlist(title, changed = changed) })
+    }
+
+    private fun toast(words: String) = android.widget.Toast.makeText(this, words, android.widget.Toast.LENGTH_SHORT).show()
+
+    /** A catalogue's hold (D15): the watchlist picker at once, with Home's Like row under it. */
+    internal fun holdSave(title: WatchTitle) = saveToWatchlist(title, likeAs = Profiles.active(this))
+
+    /** Likes or unlikes [title]: the toast says which list; a failure offers Try Again. */
+    internal fun setLiked(profile: Profile, title: WatchTitle, liked: Boolean, failed: (Throwable) -> Unit = {},
+                          done: (org.json.JSONObject) -> Unit = {}) {
+        val dates = Library.listDates(this, profile.id)
+        background({
+            val entry = Library.newItem(title.id, title.type, title.name, title.poster)
+            Stremio.editLibrary(profile.authKey, title.id, entry, dates) { Library.setInList(it, liked) }
+        }) { result ->
+            result.fold({ updated ->
+                confirmLike(title.type, liked)
+                done(updated)
+            }) { error ->
+                failed(error)
+                val reason = failureOf(error)
+                FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, reason)
+                if (!isFinishing) choose(getString(R.string.list_update_failed),
+                    listOf(getString(R.string.action_try_again), getString(R.string.action_cancel)),
+                    getString(reason.message)) { if (it == 0) setLiked(profile, title, liked, failed, done) }
+            }
+        }
+    }
+
+    internal fun confirmLike(type: String, liked: Boolean) {
+        val list = getString(if (type == "movie") R.string.saved_movies else R.string.saved_shows)
+        toast(getString(if (liked) R.string.added_to_liked_list else R.string.removed_from_liked_list, list))
+    }
+
+    /**
+     * The watchlists to tick (owner A-802): a list holding [title] says Added, and Remove from <list> once the remote comes
+     * back to it; OK adds or removes in place (the row just added says Added), toasts which, and the picker stays open.
+     * + New Watchlist names one and closes it; [likeAs] adds a catalogue's Like row under that, which closes it too. It
+     * opens saying Add and turns to Remove once the saved library says the title is liked, so the picker never waits.
+     */
+    internal fun saveToWatchlist(title: WatchTitle, likeAs: Profile? = null, changed: () -> Unit = {}) {
         val store = Settings.watchlists(this)
         val lists = store.all()
-        val labels = lists.map { it.name } + ("+ " + getString(R.string.new_watchlist))
-        choose(getString(R.string.save_to_watchlist), labels,
-            checkedRows = lists.indices.filter { lists[it].items.any(title::matches) }.toSet()) { i ->
-            if (i == lists.size) editWatchlistName(first = title) { changed() }
-            else { store.toggle(lists[i].name, title); changed() }
+        val holds = lists.map { list -> list.items.any(title::matches) }.toBooleanArray()
+        fun label(i: Int, focused: Boolean) = when {
+            !holds[i] -> lists[i].name
+            focused -> getString(R.string.remove_from_list, lists[i].name)
+            else -> getString(R.string.watchlist_added, lists[i].name)
+        }
+        var rows = emptyList<TextView>()
+        // The list is as wide as each row's longest words: its name, Remove from <list> or <list> · Added.
+        val paint = text("", PICKER_ROW_SP).paint
+        var liked: Boolean? = null // until the saved library answers, OK on the Like row waits
+        val likeWords = likeAs?.let {
+            val movie = title.type == "movie"
+            listOf(getString(if (movie) R.string.add_liked_movies else R.string.add_liked_shows),
+                getString(if (movie) R.string.remove_liked_movies else R.string.remove_liked_shows))
+        }
+        val labels = lists.map { list ->
+            listOf(list.name, getString(R.string.remove_from_list, list.name), getString(R.string.watchlist_added, list.name))
+                .maxBy(paint::measureText)
+        } + ("+ " + getString(R.string.new_watchlist)) + listOfNotNull(likeWords?.maxBy(paint::measureText))
+        choose(getString(R.string.add_to_a_watchlist), labels, stay = true, boxed = lists.indices,
+            checkedRows = lists.indices.filter { holds[it] }.toSet(), shown = { r ->
+                rows = r
+                fun widest(row: TextView) { row.measure(0, 0); row.minWidth = row.measuredWidth } // before its words change
+                lists.indices.forEach { i ->
+                    val row = r[i]
+                    widest(row)
+                    val focus = row.onFocusChangeListener
+                    row.setOnFocusChangeListener { v, has -> focus?.onFocusChange(v, has); row.text = label(i, has) }
+                    row.text = label(i, row.hasFocus())
+                }
+                likeWords?.let { widest(r.last()); r.last().text = it[0] }
+            }) { i ->
+            if (i > lists.size) liked?.let { was -> lastChoose?.dismiss(); likeAs?.let { setLiked(it, title, !was) } }
+            else if (i == lists.size) {
+                lastChoose?.dismiss()
+                editWatchlistName(first = title) { name -> toast(getString(R.string.watchlist_added, name)); changed() }
+            } else {
+                store.toggle(lists[i].name, title)
+                holds[i] = !holds[i]
+                rows[i].mark(holds[i])
+                rows[i].text = label(i, focused = false) // Added (or the name) until the remote comes back to it
+                toast(getString(if (holds[i]) R.string.watchlist_added else R.string.removed_from_liked_list, lists[i].name))
+                changed()
+            }
+        }
+        if (likeAs != null) background({
+            Library.inList(Stremio.savedLibrary(likeAs.authKey)?.firstOrNull { it.optString("_id") == title.id })
+        }) { result ->
+            val found = result.getOrDefault(false)
+            liked = found
+            if (found) rows.last().text = likeWords!![1]
         }
     }
 
@@ -1087,7 +1243,7 @@ abstract class Screen : Activity() {
     }
 
     protected fun choose(title: String, items: List<String>, message: String? = null, checked: Int = -1,
-                         focus: Int = maxOf(checked, 0), widthDp: Int = if (items.size > 8) 256 else 276,
+                         focus: Int = maxOf(checked, 0),
                          // ChadFlix, for a two-level list: [right] gives what Right does on a row (null: nothing), [left]
                          // what Left does, [back] what Back does instead of only closing.
                          right: ((Int) -> (() -> Unit)?)? = null, left: (() -> Unit)? = null, back: (() -> Unit)? = null,
@@ -1099,7 +1255,8 @@ abstract class Screen : Activity() {
                          // ChadFlix: [extra] sits under the title; [stay] keeps the list open on a pick (ticking several),
                          // and [shown] gets the rows to re-tick in place.
                          extra: View? = null, stay: Boolean = false, maxHeightFraction: Float = 0.64f, shown: (List<TextView>) -> Unit = {},
-                         compact: Boolean = false, contentTint: Int = 0, pick: (Int) -> Unit) {
+                         // ChadFlix (A-919): [boxed] rows are choices marked by the filters' tick box, not a check at the end.
+                         contentTint: Int = 0, boxed: IntRange = IntRange.EMPTY, pick: (Int) -> Unit) {
         val dialog = object : android.app.Dialog(this) {
             override fun dismiss() { // a pick, Back, or a screen closing it
                 // Only a list that held the focus hands it back: not one under another dialog or a system overlay.
@@ -1109,24 +1266,31 @@ abstract class Screen : Activity() {
             }
         }.apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
         val list = column(Gravity.START).apply { setPadding(dp(8), dp(10), dp(8), dp(10)) }
-        val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, text(title, if (header) PICKER_HEADING_SP else PICKER_TITLE_SP, bold = true).apply {
+        val heading = text(title, if (header) PICKER_HEADING_SP else PICKER_TITLE_SP, bold = true)
+        val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, heading.apply {
             includeFontPadding = false
+            maxWidth = dp(MESSAGE_W) // a long film name wraps, as the message does: the rows set the list's width
             if (header) { gravity = Gravity.CENTER; setTextColor(HomeStyle.WHITE) }
         }).apply { setPadding(dp(12), dp(if (header) 2 else 0), dp(12), dp(if (header) 8 else 6)) }
         message?.let { words.addView(text(it, SMALL, color = TEXT_2).apply {
             includeFontPadding = false
             if (header) gravity = Gravity.CENTER
+            maxWidth = dp(MESSAGE_W) // a message wraps; the rows set the list's width
         }.marginTop(4)) }
         list.addView(words, LinearLayout.LayoutParams(-1, -2))
         extra?.let { list.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+        val ticks = checked >= 0 || checkedRows.isNotEmpty() || stay // only a list that can tick keeps room for the check
         val rows = items.mapIndexed { i, label ->
             text(label, PICKER_ROW_SP).apply {
                 includeFontPadding = false
                 minHeight = dp(32)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(6), dp(12), dp(6))
-                if (i == checked || i in checkedRows) tick(true)
-                else if (compact) setPaddingRelative(dp(12), dp(6), dp(12) + dp(14) + dp(4), dp(6))
+                if (i in boxed) {
+                    setCompoundDrawablesRelative(tickBox(), null, null, null)
+                    compoundDrawablePadding = dp(10)
+                    mark(i == checked || i in checkedRows)
+                } else if (ticks && boxed.isEmpty()) tick(i == checked || i in checkedRows, keepRoom = true)
                 rowFocus(radiusDp = 6)
                 setOnClickListener { if (!stay) dialog.dismiss(); pick(i) }
                 if (right != null || left != null) setOnKeyListener { _, code, e ->
@@ -1148,21 +1312,24 @@ abstract class Screen : Activity() {
         }.apply {
             isVerticalFadingEdgeEnabled = true
             setFadingEdgeLength(dp(32))
-            background = if (compact) pickerSurface() else LayerDrawable(arrayOf(rounded(BASE, 14), glassOver(this, 14, shade = FROST_READING)))
+            // Solid: the page's words never show through a list.
+            background = LayerDrawable(arrayOf(rounded(BASE, 14), glassOver(this, 14, shade = FROST_READING)))
             addView(list)
         }
         dialog.setContentView(if (contentTint == 0) scroll else HighlightLayout(this).apply {
             highlightTint = contentTint
             addView(scroll)
         })
+        shown(rows) // first: what it adds to the rows (a friend's initials) counts in the width
+        // Rows wider than MESSAGE_W widen the list: a long title then wraps at their width, not in a narrow middle.
+        val rowsWidth = rows.maxOfOrNull { it.measure(0, 0); it.measuredWidth } ?: 0
+        heading.maxWidth = maxOf(dp(MESSAGE_W), rowsWidth - dp(24))
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
-            // A floating window with WRAP_CONTENT can inherit the theme's minimum width.
-            val width = if (compact) {
-                list.measure(0, 0)
-                minOf(list.measuredWidth, resources.displayMetrics.widthPixels - dp(2 * PAD))
-            } else dp(widthDp)
-            setLayout(width, -2)
+            // A floating window with WRAP_CONTENT can inherit the theme's minimum width: the list fits its widest row,
+            // up to LIST_MAX_W (a very long list name wraps).
+            list.measure(0, 0)
+            setLayout(minOf(list.measuredWidth, dp(LIST_MAX_W), resources.displayMetrics.widthPixels - dp(2 * PAD)), -2)
             setDimAmount(if (anchorStartDp == null) 0.6f else 0.16f)
             if (anchorStartDp != null) {
                 setGravity(Gravity.LEFT or if (anchorTopDp == null) Gravity.CENTER_VERTICAL else Gravity.TOP)
@@ -1174,17 +1341,69 @@ abstract class Screen : Activity() {
         dialog.show()
         rows.getOrNull(focus)?.requestFocus()
         lastChoose = dialog
-        shown(rows)
     }
 
-    /** A [choose] row's tick: the choice in use, in tungsten with a check at its end (a mark at its start stays). */
-    protected fun TextView.tick(on: Boolean) {
+    /**
+     * A row's tick: the choice in use, in tungsten with a check at its end. With [keepRoom] an unticked row keeps the
+     * check's room empty, so ticking in place never widens or wraps the row.
+     */
+    protected fun TextView.tick(on: Boolean, keepRoom: Boolean = false) {
         setTextColor(if (on) TUNGSTEN else TEXT)
-        val start = compoundDrawablesRelative[0] // a row's own start mark keeps its own gap (All Activity's friend initials)
-        if (start == null) compoundDrawablePadding = dp(4)
-        setCompoundDrawablesRelative(start, null, if (!on) null else getDrawable(R.drawable.ic_check)?.mutate()?.apply {
-            setTint(TUNGSTEN); setBounds(0, 0, dp(14), dp(14))
+        compoundDrawablePadding = dp(4)
+        val end = if (on) getDrawable(R.drawable.ic_check)?.mutate()?.apply { setTint(TUNGSTEN) }
+            else if (keepRoom) android.graphics.drawable.ColorDrawable(0) else null
+        setCompoundDrawablesRelative(null, null, end?.apply { setBounds(0, 0, dp(14), dp(14)) }, null)
+    }
+
+    /** The one "OK opens it" mark (D06): the chevron, 12 dp, grey, after a row's words. */
+    protected fun TextView.opens() {
+        setCompoundDrawablesRelative(null, null, getDrawable(R.drawable.ic_chevron_end)!!.mutate().apply {
+            setTint(TEXT_2); setBounds(0, 0, dp(12), dp(12))
         }, null)
+        compoundDrawablePadding = dp(8)
+    }
+
+    /**
+     * The On/Off switch (D07), 32 x 17 dp, for every on/off setting in Settings and the player. [onWhite]: on a row that
+     * focuses solid white, a dark ring and a dark track keep it visible.
+     */
+    protected fun switchFace(on: Boolean, onWhite: Boolean = false): Drawable {
+        val wide = dp(32)
+        val high = dp(17)
+        val knob = dp(13)
+        val top = (high - knob) / 2
+        val atRight = on != (resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL)
+        val left = if (atRight) wide - dp(2) - knob else dp(2)
+        val ink = 0x73141414
+        val track = rounded(if (on) TUNGSTEN else if (onWhite) ink else GLASS_EDGE, 9)
+        if (on && onWhite) track.setStroke(dp(1), ink)
+        return LayerDrawable(arrayOf(track, rounded(if (on) BASE else TEXT_2, 7))).apply {
+            setLayerInset(1, left, top, wide - knob - left, high - knob - top)
+            setBounds(0, 0, wide, high)
+        }
+    }
+
+    /** A boxed [choose] row's choice: its box ticked and its words tungsten. */
+    protected fun TextView.mark(on: Boolean) {
+        isSelected = on
+        setTextColor(if (on) TUNGSTEN else TEXT)
+    }
+
+    /**
+     * An option's tick box (design 1), 15 dp at its start: a grey outline, white with the remote on its option; ticked,
+     * tungsten with a black tick. The filters', Sort's, Showing's and the watchlist picker's one "chosen" mark.
+     */
+    protected fun tickBox(): Drawable {
+        val density = resources.displayMetrics.density
+        fun outline(color: Int) = GradientDrawable().apply { setStroke((1.5f * density).toInt(), color); cornerRadius = 4.5f * density }
+        val ticked = LayerDrawable(arrayOf(GradientDrawable().apply { setColor(TUNGSTEN); cornerRadius = 4.5f * density },
+            getDrawable(R.drawable.ic_check)!!.mutate().apply { setTint(HomeStyle.BLACK) })).apply { setLayerInset(1, dp(3), dp(3), dp(3), dp(3)) }
+        return android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_selected), ticked)
+            addState(intArrayOf(android.R.attr.state_focused), outline(HomeStyle.WHITE))
+            addState(intArrayOf(), outline(HomeStyle.LABEL_GREY))
+            setBounds(0, 0, dp(15), dp(15))
+        }
     }
 
     /** Highlights come from CHANGELOG.md; the full release notes remain one remote action away. */
@@ -1412,8 +1631,8 @@ abstract class Screen : Activity() {
         fun section(name: String) {
             if (list.childCount > 0) list.addView(View(this).apply { setBackgroundColor(0x40DFB886) },
                 LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(8); marginStart = dp(6); marginEnd = dp(6) })
-            list.addView(text(name.uppercase(), 10f, bold = true, color = TEXT_2).apply {
-                letterSpacing = 0.09f
+            list.addView(text(name.uppercase(), LABEL_SP, bold = true, color = TEXT_2).apply {
+                letterSpacing = LABEL_TRACK
                 setPadding(dp(7), dp(8), dp(7), dp(4))
             })
         }
@@ -1477,6 +1696,11 @@ abstract class Screen : Activity() {
         }
         first?.requestFocus()
     }
+
+    /** Nothing to show, on any page (D29): body grey, one voice. */
+    protected fun emptyState(message: CharSequence) = text(message.toString(), BODY, color = TEXT_2).onArt()
+
+    protected fun emptyState(words: Int) = emptyState(getString(words))
 
     /** One glass error card with a plain message and a next action. */
     protected fun failed(message: String, retry: () -> Unit) = column(Gravity.START,
@@ -1571,8 +1795,15 @@ abstract class Screen : Activity() {
         private const val PICKER_HEADING_SP = 15f
         private const val PICKER_TITLE_SP = 14f
         private const val PICKER_ROW_SP = 13.5f
+        private const val MESSAGE_W = 236 // a list's title and message wrap here: the old 276 dp list less its padding
+        private const val LIST_MAX_W = 480 // the widest a pick list gets
         const val SMALL = 12.5f
-        const val CAPS = SMALL
+        // D09: two all-capitals styles. A section label (THE STORY, CAST, SHOWING, What's New's groups), and a tag on
+        // a row or badge (THIS PROFILE, BEST MATCH, DOLBY); nothing in capitals is smaller than a tag.
+        const val LABEL_SP = 11f
+        const val LABEL_TRACK = 0.1f
+        const val TAG_SP = 9.5f
+        const val TAG_TRACK = 0.06f
         const val CODE = 36f
         val LEADING = mapOf(SERIF_HERO to 34f, SERIF_TITLE to 26f, SERIF_NAME to 20f, BODY to 20f, SMALL to 17f, CODE to 40f,
             13.5f to 17f) // ChadFlix: the hero's plot, the same ~1.36 leading as SMALL
@@ -1605,7 +1836,6 @@ abstract class Screen : Activity() {
         const val CHOSEN_NAME = 0xB8F3D9B1.toInt()
         const val VALUE_MIN = 40 // the shortest a pill's value is cut to so the bar fits
         const val KEY_MIN = 56 // the shortest a pill's name is cut to, after the values
-        const val PICKER_W = 196 // Sort's list, hanging under it
         const val DROP = 6 // between a pill and its list
         const val BAR_H = 28 // filter pills (Neon A's 54 px, Voice Search's height); All Activity's title
         const val LIST_BAND_H = 26 // 5A's band, and its Sort pill
@@ -1654,7 +1884,9 @@ internal fun showcaseHighlights(changes: List<Change>): List<Change> =
 /** The entries under "## [version]" in CHANGELOG.md, without their "- "; empty when that version has no section. */
 internal fun changesFor(changelog: String, version: String): List<Change> {
     val lines = changelog.lines()
-    val start = lines.indexOfFirst { it.trim() == "## $version" }.takeIf { it >= 0 } ?: return emptyList()
+    fun heading(of: String) = lines.indexOfFirst { it.trim() == "## $of" }.takeIf { it >= 0 }
+    // A test build (1.4-chadflix.17-audit7, -rc1) reads its release's section.
+    val start = heading(version) ?: heading(version.replace(Regex("-(rc|audit)\\w*$"), "")) ?: return emptyList()
     var group: String? = null
     var spotlight = false
     var image: String? = null
@@ -1683,14 +1915,75 @@ internal fun changesFor(changelog: String, version: String): List<Change> {
     }
 }
 
-/** A changelog entry as it reads on screen: **bold** in bold, `code` and the other marks left out. */
+/** [text] cut to the whole words before [fits] (where Android put its own "…"), the dots right after the last one. */
+internal fun wordCut(text: CharSequence, fits: Int): String {
+    var end = fits.coerceIn(0, text.length)
+    if (end < text.length && !text[end].isWhitespace()) while (end > 0 && !text[end - 1].isWhitespace()) end--
+    val kept = text.substring(0, end).trimEnd { it.isWhitespace() || it in ",;:.…-–—" }
+    return "${kept.ifEmpty { text.substring(0, fits.coerceIn(0, text.length)) }}…"
+}
+
+/** A plot whose cut falls between words: Android's own ellipsis cuts inside one. Needs maxLines and ellipsize END. */
+internal class PlotText(context: Context) : TextView(context) {
+    private var full: CharSequence? = null
+    private var cutting = false
+    private var measuredFor = 0 // the last width spec
+    private var cutWidth = 0 // the width spec and lines the shown cut was made for; 0 when the whole plot shows
+    private var cutLines = 0
+
+    override fun setText(text: CharSequence?, type: BufferType?) {
+        if (cutting) return super.setText(text, type)
+        // The same plot bound again keeps the cut already shown (a new width or line count recuts it in onMeasure).
+        if (text is String && text == full) return
+        full = text
+        cutWidth = 0
+        super.setText(text, type)
+        cut() // a box of fixed size lays new words out at once, without measuring again
+    }
+
+    private fun show(words: CharSequence?) {
+        cutting = true
+        text = words
+        cutting = false
+    }
+
+    private fun cut(): Boolean {
+        val shown = layout ?: return false
+        val last = minOf(shown.lineCount, maxLines) - 1
+        if (last < 0 || shown.getEllipsisCount(last) == 0) return false
+        val words = full ?: return false
+        cutWidth = measuredFor
+        cutLines = maxLines
+        show(wordCut(words, shown.getLineStart(last) + shown.getEllipsisStart(last)))
+        return true
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        measuredFor = widthMeasureSpec
+        // Another width or number of lines than the cut was made for: start again from the whole plot.
+        if (cutWidth != 0 && (cutWidth != widthMeasureSpec || cutLines != maxLines)) { cutWidth = 0; show(full) }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (cut()) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+}
+
+private val nameSpace = Regex("""(?<![→›]) (?![→›])""")
+
+/** A bold run of [changeLine]: a name keeps its words together with no-break spaces; a sentence (ending in ".") wraps. */
+internal fun boldName(bold: String): String = if (bold.endsWith('.')) bold else bold.replace(nameSpace, "\u00a0")
+
+/**
+ * A changelog entry as it reads on screen: **bold** in bold, `code` and the other marks left out. A bold name is a
+ * control's name and stays on one line ("Add to a Watchlist", not "Add / to a Watchlist"); a path breaks only at its
+ * arrows, and a bold sentence (ending in ".") wraps as usual.
+ */
 internal fun changeLine(change: String): CharSequence {
     val out = android.text.SpannableStringBuilder()
     Regex("""\*\*(.+?)\*\*|`(.+?)`""").let { marks ->
         var at = 0
         marks.findAll(change).forEach { m ->
             out.append(change, at, m.range.first)
-            val bold = m.groupValues[1]
+            val bold = boldName(m.groupValues[1])
             if (bold.isNotEmpty()) {
                 val start = out.length
                 out.append(bold)

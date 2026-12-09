@@ -24,8 +24,8 @@ class ContinueWatchingTest {
 
     @Test
     fun factsUseRemainingTimeOrFullRuntimeAndRespectTheCardLabel() {
-        val left = localizedLeft("15 min left", java.util.Locale.ENGLISH)
-        assertEquals(FactsDuration(null, "15 Min Left"), selectFactsDuration(FactsTiming(2_700_000, 1_800_000), "45", null) { left })
+        val left = localizedLeft("15m left", java.util.Locale.ENGLISH)
+        assertEquals(FactsDuration(null, "15m Left"),selectFactsDuration(FactsTiming(2_700_000, 1_800_000), "45", null) { left })
         assertEquals("15 min restantes", localizedLeft("15 min restantes", java.util.Locale.FRENCH))
         val untimed = FactsTiming(0, 0)
         assertEquals(FactsDuration(null, null), selectFactsDuration(untimed, "45", left) { error("untimed") })
@@ -110,7 +110,9 @@ class ContinueWatchingTest {
         assertEquals(0 to 2, episodeNumbers("tt123:0:2"))
         assertNull(episodeNumbers("addon:e:eyJzZXJpZXMi"))
         assertNull(episodeNumbers("tt123:1:0"))
-        assertNull(episodeNumber(-1, 4))
+        assertFalse(numbered(-1, 4))
+        assertEquals(2 to 5, parseEpisodeLabel("T2 E5")) // read back in any language's letters
+        assertEquals(1 to 3, parseEpisodeLabel("م١ ح٣")) // and Arabic's digits
     }
 
     @Test

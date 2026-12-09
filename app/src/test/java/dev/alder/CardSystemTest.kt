@@ -99,11 +99,7 @@ class CardSystemTest {
     @Test
     fun cardBadgeLabelShowsNewEpisodesOnContinueWatchingRowPosters() {
         // Continue Watching cards pass grid = false, wide = false, and must still render +N badges.
-        assertEquals("+2", cardBadgeLabel(grid = false, finished = false, newEpisodes = 2))
-        assertEquals("+2", cardBadgeLabel(grid = false, finished = true, newEpisodes = 2))
-        assertEquals("+3", cardBadgeLabel(grid = true, finished = true, newEpisodes = 3))
-        assertEquals("✓", cardBadgeLabel(grid = true, finished = true, newEpisodes = 0))
-        assertNull(cardBadgeLabel(grid = false, finished = true, newEpisodes = 0))
-        assertNull(cardBadgeLabel(grid = true, finished = false, newEpisodes = 0))
+        assertEquals("+2", cardBadgeLabel(newEpisodes = 2))
+        assertNull(cardBadgeLabel(newEpisodes = 0)) // a watched film's tick is gone: its card says "Watched" instead
     }
 }

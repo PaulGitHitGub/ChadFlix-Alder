@@ -9,6 +9,9 @@ import java.util.Locale
 import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.TimeUnit
 
+/** Cinemeta's add-on id: Stremio's own film and show details, in English and without episode runtimes. */
+internal const val CINEMETA = "com.linvo.cinemeta"
+
 /**
  * One installed addon, spoken to with the Stremio addon protocol: plain GETs for catalogs, metadata and streams.
  * [descriptor] is the account's entry for it as Stremio stores it, kept whole so it can be copied to another profile.
@@ -25,7 +28,7 @@ class Addon(val descriptor: JSONObject) {
     /** Stremio's own that can't be removed (Cinemeta, Local Files); they can still be moved. */
     val locked = descriptor.optJSONObject("flags")?.optBoolean("protected") == true
     /** Cinemeta speaks only English, so its titles come in the app's language from TMDB; other meta add-ons pick their own. */
-    private val translated get() = id == "com.linvo.cinemeta" && Tmdb.translates
+    private val translated get() = id == CINEMETA && Tmdb.translates
     private fun List<JSONObject>.inLanguage(offline: Boolean = false, budgetMs: Long = 3_000) =
         also { if (translated) Tmdb.translateAll(it, offline, budgetMs) }
     val providesStreams: Boolean = manifest.optJSONArray("resources").items().any {
@@ -111,6 +114,12 @@ class Addon(val descriptor: JSONObject) {
         return page.objects().inLanguage().metas(c.stremboxdId) to (skip + page.length())
     }
 
+    /** ChadFlix: a page's ids only, every entry as sent (untranslated, unparsed), and the next skip ([Watched]'s diary). */
+    internal fun catalogIds(c: Catalog, skip: Int): Pair<List<String>, Int> {
+        val page = JSONObject(Http.get(catalogUrl(c, null, skip), strict = true)).getJSONArray("metas")
+        return page.objects().map { it.optString("id") } to (skip + page.length())
+    }
+
     fun savedCatalog(c: Catalog, genre: String? = null): List<Meta>? =
         Http.savedAnswer(catalogUrl(c, genre))?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONArray("metas")?.objects()?.inLanguage(offline = true)?.metas(c.stremboxdId)
 
@@ -166,17 +175,21 @@ class Addon(val descriptor: JSONObject) {
         return answers.sortedBy { it.first }.flatMap { it.second } to failure
     }
 
-    /** [episodes]: also each episode's name in the app's language, for the title page. */
-    fun meta(type: String, id: String, episodes: Boolean = false): Meta? =
-        get(true, "meta", type, id, strict = true).optJSONObject("meta")?.let { meta(it, id, episodes, offline = false) }
+    /** [episodes]: also each episode's name in the app's language, for the title page. [keptRuntimes]: without [episodes], each
+     *  episode's runtime from the small file the title page keeps, in any language, with nothing asked (the player). */
+    fun meta(type: String, id: String, episodes: Boolean = false, keptRuntimes: Boolean = false): Meta? =
+        get(true, "meta", type, id, strict = true).optJSONObject("meta")?.let { meta(it, id, episodes, offline = false, keptRuntimes) }
 
-    fun savedMeta(type: String, id: String, maxAgeMs: Long? = null, episodes: Boolean = false): Meta? =
-        saved("meta", type, id, maxAgeMs = maxAgeMs)?.optJSONObject("meta")?.let { meta(it, id, episodes, offline = true) }
+    fun savedMeta(type: String, id: String, maxAgeMs: Long? = null, episodes: Boolean = false, keptRuntimes: Boolean = false): Meta? =
+        saved("meta", type, id, maxAgeMs = maxAgeMs)?.optJSONObject("meta")?.let { meta(it, id, episodes, offline = true, keptRuntimes) }
 
     /** Some add-ons leave the title's own id out of its details: it's the one asked for. */
-    private fun meta(json: JSONObject, id: String, episodes: Boolean, offline: Boolean): Meta {
+    private fun meta(json: JSONObject, id: String, episodes: Boolean, offline: Boolean, keptRuntimes: Boolean = false): Meta {
         val full = if (json.text("id") == null) json.put("id", id) else json
         if (translated) Tmdb.translate(full, episodes, offline)
+        // ChadFlix: Cinemeta sends no episode runtimes; in English (translate brings them otherwise) TMDB's, for the title page.
+        else if (episodes && this.id == CINEMETA) Tmdb.episodeRuntimes(full, offline)
+        if (keptRuntimes && !episodes && this.id == CINEMETA) Tmdb.episodeRuntimes(full, offline = true)
         return Meta(full)
     }
 
@@ -193,14 +206,15 @@ class Addon(val descriptor: JSONObject) {
     }
 
     /**
-     * Include P2P sources only for the manual source list on supported devices. A 404 means no sources.
+     * Include P2P sources only for the manual source list on supported devices. A 404 means no sources, unless
+     * [missingIsEmpty] is false: then it throws, as a moved or expired add-on answers 404 for everything ([CinemaOnly]).
      */
-    fun streams(type: String, videoId: String, allowTorrents: Boolean = false): Streams {
+    fun streams(type: String, videoId: String, allowTorrents: Boolean = false, timeoutMs: Int = STREAM_WAIT, missingIsEmpty: Boolean = true): Streams {
         val all = try {
             // Debrid add-ons searching uncached titles (Comet, MediaFusion, AIOStreams) can take longer than 20 s.
-            JSONObject(Http.get(url(arrayOf("stream", type, videoId)), false, STREAM_WAIT, strict = true)).optJSONArray("streams").objects()
+            JSONObject(Http.get(url(arrayOf("stream", type, videoId)), false, timeoutMs, strict = true)).optJSONArray("streams").objects()
         } catch (e: HttpError) {
-            if (e.code == 404) emptyList<JSONObject>() else throw e
+            if (e.code == 404 && missingIsEmpty) emptyList<JSONObject>() else throw e
         }
         val playable = all.mapNotNull { Stream.from(it, allowTorrents) }
         return Streams(playable,
@@ -249,9 +263,10 @@ class Addon(val descriptor: JSONObject) {
  * that waits on the answer: a dead add-on then costs no more than its own wait. Otherwise one at a time, so Home's
  * cards don't ask every add-on for every title.
  */
-fun List<Addon>.meta(type: String, id: String, together: Boolean = false, reportFailure: Boolean = false, episodes: Boolean = false): Meta? {
+fun List<Addon>.meta(type: String, id: String, together: Boolean = false, reportFailure: Boolean = false, episodes: Boolean = false,
+                     keptRuntimes: Boolean = false): Meta? {
     val serving = filter { it.serves("meta", type, id) }
-    fun ask(a: Addon) = runCatching { a.meta(type, id, episodes) }
+    fun ask(a: Addon) = runCatching { a.meta(type, id, episodes, keptRuntimes) }
     val answers = if (!together || serving.size < 2) serving.asSequence().map(::ask)
         else serving.map { a -> metaPool.submit<Result<Meta?>> { ask(a) } }.asSequence().map { it.get() }
     var failure: Throwable? = null
@@ -264,8 +279,8 @@ fun List<Addon>.meta(type: String, id: String, together: Boolean = false, report
 }
 
 /** Last time's details from disk, from the first add-on in the account's order that kept some; no network. */
-fun List<Addon>.savedMeta(type: String, id: String, maxAgeMs: Long? = null, episodes: Boolean = false): Meta? =
-    filter { it.serves("meta", type, id) }.firstNotNullOfOrNull { runCatching { it.savedMeta(type, id, maxAgeMs, episodes) }.getOrNull() }
+fun List<Addon>.savedMeta(type: String, id: String, maxAgeMs: Long? = null, episodes: Boolean = false, keptRuntimes: Boolean = false): Meta? =
+    filter { it.serves("meta", type, id) }.firstNotNullOfOrNull { runCatching { it.savedMeta(type, id, maxAgeMs, episodes, keptRuntimes) }.getOrNull() }
 
 private val metaPool = java.util.concurrent.Executors.newCachedThreadPool { r ->
     Thread(r, "alder-meta").apply { isDaemon = true }
@@ -371,10 +386,17 @@ class CastMember(
 class Video(val id: String, val title: String, val season: Int, val episode: Int, val thumbnail: String?,
             val overview: String?, val released: String?, val runtime: String? = null)
 
-internal fun episodeNumber(season: Int, episode: Int): String? =
-    if (season >= 0 && episode > 0) "S$season E$episode" else null
+/** "S1 E3" in the viewer's language: the one place episode codes are written (D02). A special is "S0 E3". */
+internal fun android.content.Context.episodeCode(season: Int, episode: Int): String = getString(R.string.episode_code, season, episode)
 
-private val episodeLabelPattern = Regex("""S(\d+) E(\d+)""")
+internal fun numbered(season: Int, episode: Int) = season >= 0 && episode > 0
+
+internal fun android.content.Context.episodeNumber(season: Int, episode: Int): String? =
+    if (numbered(season, episode)) episodeCode(season, episode) else null
+
+// Reads an [episodeCode] back in any language ("S2 E5", "T2 E5", "S2 F5").
+// \p{Nd}: Arabic writes the code in its own digits, which toInt reads too.
+private val episodeLabelPattern = Regex("""[^\p{Nd}\s]+(\p{Nd}+) [^\p{Nd}\s]+(\p{Nd}+)""")
 
 internal fun parseEpisodeLabel(label: String): Pair<Int, Int>? {
     val match = episodeLabelPattern.matchEntire(label) ?: return null

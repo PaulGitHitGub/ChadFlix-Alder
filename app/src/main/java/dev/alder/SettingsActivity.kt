@@ -80,6 +80,8 @@ object Settings {
         runCatching { org.json.JSONArray(prefs(c).getString(profileKey(c, "tabOrder"), "[]")).strings() }.getOrDefault(emptyList())
     fun setTabOrder(c: Context, ids: List<String>) = prefs(c).edit().putString(profileKey(c, "tabOrder"), org.json.JSONArray(ids).toString()).apply()
     fun featuredHome(c: Context) = prefs(c).getBoolean(profileKey(c, "featuredHome"), false)
+    /** ChadFlix: discovery leaves out films this profile has watched ([Watched.hiding]); on unless turned off. */
+    fun hideWatched(c: Context) = prefs(c).getBoolean(profileKey(c, "hideWatched"), true)
     /** "imdb", "letterboxd" or "both"; Letterboxd needs [mdblistKey] and covers films only. */
     fun ratings(c: Context) = prefs(c).getString("ratings", "imdb").orEmpty().ifEmpty { "imdb" }
     /** Series badge rule for [Library.newEpisodeCount]: "aired", "season" or "off". */
@@ -96,7 +98,7 @@ object Settings {
         listOf(
             "release", "dub", "audioLang", "audioFallback", "subLang", "subPref", "hidden", "blurThumbnails",
             "hiddenRows", "hiddenRowsMoved", "startTab", "showMovies", "showShows", "showLive", "showLibrary",
-            "watchlists", "quickSettings", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs",
+            "watchlists", "quickSettings", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs", "hideWatched",
         ).forEach { remove("$it@$profileId") }
         prefs.all.keys.filter { (it.startsWith("title:") || it.startsWith("showTab:") || it.startsWith("rowOrder:") ||
             it.startsWith("rowsOn:") || it.startsWith("rowsKnown:") || it.startsWith("showing:") ||
@@ -173,6 +175,7 @@ object Settings {
         .orEmpty().ifEmpty { Languages.code(Locale.getDefault().toLanguageTag()) ?: "en" }
     fun subtitleSize(c: Context) = prefs(c).getInt("subSize", 100) // percent of Media3's default size
     fun subtitleColorName(c: Context): String = prefs(c).getString("subColor", "white").orEmpty().ifEmpty { "white" }
+        .let { if (subtitleColorValue(it) == subtitleColorValue("cream")) "cream" else it } // a saved Warm White is Cream (A-030)
     fun subtitleColor(c: Context) = subtitleColorValue(subtitleColorName(c))
     /** The player's picture: "fit" (whole picture, bars), "zoom" (fills the screen, crops) or "stretch". */
     fun pictureFit(c: Context) = prefs(c).getString("pictureFit", "fit").orEmpty().ifEmpty { "fit" }
@@ -213,8 +216,7 @@ fun subtitleColorValue(name: String): Int = when (name.trim().lowercase()) {
     "gray" -> 0xFFBFBFBF.toInt()
     "yellow" -> 0xFFFFE600.toInt()
     "cyan" -> 0xFF00FFFF.toInt()
-    "cream" -> 0xFFFFF5C0.toInt()
-    "warm_white", "warm white", "warmwhite" -> 0xFFF3EEE6.toInt()
+    "cream", "warm_white", "warm white", "warmwhite" -> 0xFFFFF5C0.toInt() // Warm White, dropped (A-030), shows as Cream
     else -> 0xFFFFFFFF.toInt()
 }
 
@@ -268,14 +270,16 @@ object Languages {
     val all: List<String> by lazy { common + iso.filter { it !in common && name(it) != it }.sortedBy(::name) }
 }
 
-/** OK or Right steps a setting to its next value, wrapping; a value not in the list (custom) starts at the first. */
+/** OK steps a setting to its next value, wrapping; a value not in the list (custom) starts at the first. */
 internal fun nextSettingIndex(current: Int, size: Int): Int {
     require(size > 0)
     return if (current < 0) 0 else (current + 1) % size
 }
 
 class SettingsActivity : Screen() {
-    private class Choice(val key: String, val label: String, val hint: String, val values: List<Pair<Any, String>>, val perProfile: Boolean = false) {
+    /** [list]: OK opens a pick list of [values] (owner A-703) instead of stepping to the next one. */
+    private class Choice(val key: String, val label: String, val hint: String, val values: List<Pair<Any, String>>, val perProfile: Boolean = false,
+                         val list: Boolean = false) {
         init { require(values.isNotEmpty() && values.all { it.first.javaClass == values[0].first.javaClass }) }
     }
     private enum class Group(val words: Int, val icon: Int) {
@@ -298,15 +302,18 @@ class SettingsActivity : Screen() {
     private val streaming by lazy { listOf(
         Choice("alwaysList", getString(R.string.play_press), getString(R.string.play_press_hint),
             listOf(false to getString(R.string.play_best_source), true to getString(R.string.play_show_sources))),
+        // My TV's Resolution: which sources fit this TV, beside the limit it works with (owner A-707; its key carries over).
+        Choice("displayHeight", getString(R.string.display_resolution), getString(R.string.display_resolution_hint),
+            listOf(0 to getString(R.string.streams_auto), 2160 to "4K", 1080 to "1080p"), list = true),
         Choice("maxHeight", getString(R.string.max_quality), getString(R.string.max_quality_hint),
-            listOf(0 to getString(R.string.no_limit), 2160 to "4K", 1080 to "1080p", 720 to "720p")),
+            listOf(0 to getString(R.string.no_limit), 2160 to "4K", 1080 to "1080p", 720 to "720p"), list = true),
         Choice("maxSizeGb", getString(R.string.max_size), getString(R.string.max_size_hint),
-            listOf(0 to getString(R.string.no_limit), 40 to "40 GB", 30 to "30 GB", 20 to "20 GB", 10 to "10 GB", 5 to "5 GB")),
+            listOf(0 to getString(R.string.no_limit), 40 to "40 GB", 30 to "30 GB", 20 to "20 GB", 10 to "10 GB", 5 to "5 GB"), list = true),
     ) }
     // ChadFlix: Advanced. The Source Choice presets still set Release Type and HDR (see choice()).
     private val playerChoice by lazy {
         Choice("videoPlayer", getString(R.string.video_player), getString(R.string.video_player_hint),
-            listOf("" to getString(R.string.video_player_alder)) + ExternalPlayer.installed(this))
+            listOf("" to getString(R.string.video_player_alder)) + ExternalPlayer.installed(this), list = true)
     }
     private val advanced by lazy { listOf(
         Choice("confirmBeforeExit", getString(R.string.confirm_before_exit), getString(R.string.confirm_before_exit_hint), onOff()),
@@ -324,8 +331,6 @@ class SettingsActivity : Screen() {
     ) }
     private val pictureAndSound by lazy { listOf(
         Choice("highlightReduction", getString(R.string.highlight_reduction), getString(R.string.highlight_reduction_hint), onOff()),
-        Choice("displayHeight", getString(R.string.display_resolution), getString(R.string.display_resolution_hint),
-            listOf(0 to getString(R.string.streams_auto), 1080 to "1080p", 2160 to "4K")),
         Choice("uiScale", getString(R.string.ui_size), getString(R.string.ui_size_hint),
             // ponytail: two steps; 130% pushed Home's title logo into the top bar on a 1080p TV.
             listOf(100 to getString(R.string.ui_size_normal), 115 to getString(R.string.size_large))),
@@ -348,8 +353,7 @@ class SettingsActivity : Screen() {
         Choice("subColor", getString(R.string.subtitle_color), getString(R.string.subtitle_color_hint),
             listOf("white" to getString(R.string.color_white), "gray" to getString(R.string.color_gray),
                 "yellow" to getString(R.string.color_yellow),
-                "cyan" to getString(R.string.color_cyan), "cream" to getString(R.string.color_cream),
-                "warm_white" to getString(R.string.color_warm_white))),
+                "cyan" to getString(R.string.color_cyan), "cream" to getString(R.string.color_cream))),
         Choice("subBackground", getString(R.string.subtitle_background), getString(R.string.subtitle_background_hint), onOff()),
         Choice("subPosition", getString(R.string.subtitle_position), getString(R.string.subtitle_position_hint),
             listOf("low" to getString(R.string.position_low), "standard" to getString(R.string.position_standard),
@@ -497,7 +501,7 @@ class SettingsActivity : Screen() {
     }
 
     private fun installed(count: Int?, otherwise: Int) =
-        (count?.let { getString(R.string.addons_installed, it) } ?: getString(otherwise)) + "  ›"
+        count?.let { getString(R.string.addons_installed, it) } ?: getString(otherwise)
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         val row = currentFocus as? SettingView
@@ -507,12 +511,9 @@ class SettingsActivity : Screen() {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) removeQuick(id)
                 return true
             }
-            if (row.openOnRight) {
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                    row.performClick()
-                }
-                return true
-            }
+            // Right opens a row's list; on a step or switch row it does nothing: only OK changes a value (A-701).
+            if (row.openOnRight && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) row.performClick()
+            return true
         }
         if (row != null && pickedSetting === row && (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
@@ -631,7 +632,7 @@ class SettingsActivity : Screen() {
                 drawSettings(group)
                 Profiles.streamLenders(this).forEach { lender ->
                     val value = actionRow(getString(R.string.shared_by, lender.name), "…",
-                        getString(R.string.shared_by_hint, lender.name)) {}
+                        getString(R.string.shared_by_hint, lender.name), chevron = false) {}
                     background({ (Stremio.savedAddons(lender.authKey) ?: Stremio.addons(lender.authKey)).filter { it.shareable } }) { result ->
                         value.text = result.getOrNull()?.map { addonShortName(it.name) }?.ifEmpty { null }?.joinToString(", ")
                             ?: getString(if (result.isSuccess) R.string.no_stream_addons else R.string.load_failed)
@@ -664,7 +665,7 @@ class SettingsActivity : Screen() {
                 actionRow(getString(R.string.app_name), getString(R.string.version, Updates.mine(this)), getString(R.string.about_hint)) {
                     choose(getString(R.string.app_name), listOf(getString(R.string.action_ok)), getString(R.string.about_desc) + "\n\n" + getString(R.string.tmdb_notice)) {}
                 }
-                actionRow(getString(R.string.about_credit), "", getString(R.string.about_credit_desc)) {} // ChadFlix: GPL credit
+                actionRow(getString(R.string.about_credit), "", getString(R.string.about_credit_desc), chevron = false) {} // ChadFlix: GPL credit
                 actionRow(getString(R.string.whats_new), getString(R.string.version, Updates.mine(this)), getString(R.string.whats_new_hint)) { whatsNew() }
                 // Only while a crash waits to be sent: answered "No" on Home, or the send failed.
                 if (Crashes.sendable(this)) actionRow(getString(R.string.report_send), "", getString(R.string.report_send_hint)) {
@@ -672,7 +673,7 @@ class SettingsActivity : Screen() {
                 }
                 if (Updates.ENABLED) { // ChadFlix fork: the switch for self-updates is in Updates.kt
                 var found: Updates.Release? = null
-                val value = actionRow(getString(R.string.updates), getString(R.string.updates_checking), getString(R.string.updates_hint)) {
+                val value = actionRow(getString(R.string.updates), getString(R.string.updates_checking), getString(R.string.updates_hint), chevron = false) {
                     found?.let(::installUpdate) ?: showGroup(Group.ABOUT)
                 }
                 background({ Updates.latest(applicationContext) }) { r ->
@@ -684,6 +685,7 @@ class SettingsActivity : Screen() {
                         release == null -> getString(R.string.updates_check_failed)
                         else -> getString(R.string.updates_up_to_date)
                     }
+                    if (found != null || release == null) value.opens() // OK installs, or checks again
                 }
                 }
             }
@@ -719,13 +721,9 @@ class SettingsActivity : Screen() {
             }
             Group.PROFILE -> Profiles.active(this)?.let { me ->
                 add("shareStreams") {
-                    lateinit var value: TextView
-                    value = actionRow(getString(R.string.share_streams), if (Profiles.sharesStreams(this, me.id)) on else off,
-                        getString(R.string.share_streams_hint)) {
-                        val shares = !Profiles.sharesStreams(this, me.id)
-                        Profiles.setSharesStreams(this, me.id, shares)
-                        value.text = (if (shares) on else off) + "  ›"
-                    }
+                    choiceRow(Choice("shareStreams", getString(R.string.share_streams), getString(R.string.share_streams_hint),
+                        listOf(false to off, true to on)), read = { Profiles.sharesStreams(this, me.id) },
+                        write = { Profiles.setSharesStreams(this, me.id, it == true) })
                 }
             }
             Group.ADVANCED -> {
@@ -738,7 +736,7 @@ class SettingsActivity : Screen() {
                         askOnPhone(R.string.mdblist_key, initial = Settings.mdblistKey(this)) { typed ->
                             Settings.setMdblistKey(this, typed)
                             forgetLetterboxd()
-                            keyValue.text = keyState() + "  ›"
+                            keyValue.text = keyState()
                         }
                     }
                 }
@@ -747,20 +745,25 @@ class SettingsActivity : Screen() {
                 option(Choice("startTab", getString(R.string.default_tab), getString(R.string.default_tab_hint),
                     listOf("movies" to getString(R.string.tab_movies), "home" to getString(R.string.tab_home), // ChadFlix: Movies first, the default
                         "shows" to getString(R.string.tab_shows), "library" to getString(R.string.tab_my_list)), perProfile = true))
+                option(Choice("hideWatched", getString(R.string.hide_watched), getString(R.string.hide_watched_hint),
+                    listOf(true to on, false to off), perProfile = true)) // ChadFlix
                 add("tabs") {
                     lateinit var tabsValue: TextView
                     tabsValue = actionRow(getString(R.string.tabs), "…", getString(R.string.tabs_hint), perProfile = true) {
-                        tabsMenu { tabs -> tabsValue.text = tabsSummary(tabs) + "  ›" }
+                        tabsMenu { tabs -> tabsValue.text = tabsSummary(tabs) }
                     }
                     withAddons { addons ->
                         onAddons(addons)
-                        tabsValue.text = tabsSummary(orderTabs(Settings.tabOrder(this), addons.availableTabs())) + "  ›"
+                        tabsValue.text = tabsSummary(orderTabs(Settings.tabOrder(this), addons.availableTabs()))
                     }
                 }
                 option(Choice("featuredHome", getString(R.string.featured_home), getString(R.string.featured_home_hint),
                     listOf(false to off, true to on), perProfile = true))
-                option(Choice("ratings", getString(R.string.ratings_source), getString(R.string.ratings_source_hint),
-                    listOf("imdb" to "IMDb", "letterboxd" to LETTERBOXD, "both" to getString(R.string.ratings_both))))
+                add("ratings") { // built when drawn: without an MDBList key, the two that need it say so (A-718)
+                    fun needs(name: String) = if (Settings.mdblistKey(this).isEmpty()) getString(R.string.ratings_needs_key, name) else name
+                    choiceRow(Choice("ratings", getString(R.string.ratings_source), getString(R.string.ratings_source_hint),
+                        listOf("imdb" to "IMDb", "letterboxd" to needs(LETTERBOXD), "both" to needs(getString(R.string.ratings_both)))))
+                }
                 option(Choice("episodeBadges", getString(R.string.episode_badges), getString(R.string.episode_badges_hint),
                     listOf("aired" to getString(R.string.episode_badges_aired), "season" to getString(R.string.episode_badges_season), "off" to off)))
                 option(Choice("blurThumbnails", getString(R.string.blur_thumbnails), getString(R.string.blur_thumbnails_hint),
@@ -777,13 +780,13 @@ class SettingsActivity : Screen() {
                                 detailRows.removeAllViews()
                                 showGroup(Group.CUSTOMIZE)
                                 firstDetail?.requestFocus()
-                            } else value.text = "$count  ›"
+                            } else value.text = "$count"
                         }
                     }
                 }
                 add("hiddenContinue") {
                     var hiddenValue: TextView? = null
-                    fun count() { hiddenValue?.text = "${Settings.hidden(this).length()}  ›" }
+                    fun count() { hiddenValue?.text = "${Settings.hidden(this).length()}" }
                     hiddenValue = actionRow(getString(R.string.hidden_continue), "", getString(R.string.hidden_continue_hint)) {
                         unhideMenu(::count)
                     }
@@ -809,7 +812,7 @@ class SettingsActivity : Screen() {
     private fun quickMenu(id: String, label: String) {
         val remove = id in quick.ids
         val action = getString(if (remove) R.string.quick_remove else R.string.quick_add)
-        choose(label, listOf(action), compact = true) {
+        choose(label, listOf(action)) {
             if (selectedGroup == Group.QUICK) removeQuick(id)
             else {
                 if (remove) quick.remove(id) else quick.add(id)
@@ -856,7 +859,8 @@ class SettingsActivity : Screen() {
         val line = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(text(label, BODY, bold = true), LinearLayout.LayoutParams(-2, -2))
-            if (perProfile) addView(text(getString(R.string.this_profile).uppercase(), 8f, color = TUNGSTEN).apply {
+            if (perProfile) addView(text(getString(R.string.this_profile).uppercase(), TAG_SP, color = TUNGSTEN).apply {
+                letterSpacing = TAG_TRACK
                 setPadding(dp(5), dp(2), dp(5), dp(2))
                 background = glass(6)
             }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
@@ -866,7 +870,7 @@ class SettingsActivity : Screen() {
         }
         val row = SettingView(label, openOnRight).apply {
             addView(line, FrameLayout.LayoutParams(-1, -1))
-            rowFocus(9) { has ->
+            rowFocus { has ->
                 if (has) hint.text = if (selectedGroup == Group.QUICK && tag != null) {
                     if (reordering) getString(R.string.quick_reorder_hint) else getString(R.string.quick_item_hint, help)
                 } else help
@@ -878,7 +882,7 @@ class SettingsActivity : Screen() {
             setOnClickListener {
                 if (selectedGroup == Group.QUICK && reordering && tag != null) {
                     pickedSetting = if (pickedSetting === this) null else this
-                    foreground = if (pickedSetting === this) pickedOutline(9, 0) else null
+                    foreground = if (pickedSetting === this) pickedOutline(8, 0) else null
                 } else click()
             }
         }
@@ -939,8 +943,16 @@ class SettingsActivity : Screen() {
      * place; the list then opens again on that tab, so moving it several places is OK, OK, OK.
      */
     private fun tabsMenu(focus: Int = 0, done: (List<String>) -> Unit): Unit = withTabs { tabs ->
-        choose(getString(R.string.tabs), tabs.map { "${tabName(it)}  ·  ${if (Settings.tabShown(this, it)) on else off}" },
-            getString(R.string.tabs_desc), focus = focus.coerceIn(0, tabs.lastIndex), maxHeightFraction = 0.85f) { i ->
+        choose(getString(R.string.tabs), tabs.map(::tabName),
+            getString(R.string.tabs_desc), focus = focus.coerceIn(0, tabs.lastIndex), maxHeightFraction = 0.85f,
+            shown = { rows ->
+                rows.forEachIndexed { i, row -> // each tab's switch at its end (D07)
+                    val shows = Settings.tabShown(this, tabs[i])
+                    row.setCompoundDrawablesRelative(null, null, switchFace(shows), null)
+                    row.compoundDrawablePadding = dp(24)
+                    row.contentDescription = "${tabName(tabs[i])}, ${if (shows) on else off}"
+                }
+            }) { i ->
             val id = tabs[i]
             val shown = Settings.tabShown(this, id)
             fun move(to: Int) {
@@ -976,7 +988,17 @@ class SettingsActivity : Screen() {
         override fun dispatchDraw(canvas: android.graphics.Canvas) {
             if (clipRows) {
                 val saved = canvas.save()
-                canvas.clipRect(scrollX - dp(24), scrollY - dp(2), scrollX + width + dp(24), scrollY + height + dp(2)) // a picked-up row's outline
+                var top = scrollY - dp(2) // a picked-up row's outline
+                // A row cut by the top edge isn't drawn until it fits whole (A-002).
+                val list = getChildAt(0) as? android.view.ViewGroup
+                if (list != null) for (i in 0 until list.childCount) {
+                    val row = list.getChildAt(i)
+                    val y = list.top + row.top
+                    if (y + row.height <= scrollY) continue
+                    if (y < scrollY) top = y + row.height
+                    break
+                }
+                canvas.clipRect(scrollX - dp(24), top, scrollX + width + dp(24), scrollY + height + dp(2))
                 super.dispatchDraw(canvas)
                 canvas.restoreToCount(saved)
             } else super.dispatchDraw(canvas)
@@ -1004,9 +1026,12 @@ class SettingsActivity : Screen() {
         val jiggles = HashMap<View, android.animation.ValueAnimator>()
         val still = android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        // General, then one pill per page.
+        // General, then one pill per page; one line each, closer together at Large text (A-729).
+        val pad = dp(if (Settings.uiScale(this) > 1f) 12 else 18)
         val tabViews = listOf(R.string.customize_general, R.string.tab_movies, R.string.tab_shows, R.string.tab_services, R.string.tab_letterboxd).map { words ->
-            text(words, BODY, bold = true).apply { id = View.generateViewId(); gravity = Gravity.CENTER; isFocusable = true; setPadding(dp(18), 0, dp(18), 0) }
+            text(words, BODY, bold = true).apply {
+                id = View.generateViewId(); gravity = Gravity.CENTER; isFocusable = true; isSingleLine = true; setPadding(pad, 0, pad, 0)
+            }
         }
         val letterboxdTab = tabViews.last().apply { visibility = View.GONE }
         fun showLetterboxdTab(addons: List<Addon>) {
@@ -1098,12 +1123,12 @@ class SettingsActivity : Screen() {
                     isOn -> { // off: out of the order, into Off
                         HomeStyle.setRowOn(this, page(), title, false)
                         onRows.removeAt(index); offRows = (offRows + title).sortedBy { label(it).lowercase() }; save()
-                        render(true, index, true)
+                        render(false, offRows.indexOf(title), true) // the remote follows the row (A-714)
                     }
                     else -> { // on: at the bottom of On
                         HomeStyle.setRowOn(this, page(), title, true)
                         onRows.add(title); offRows = offRows - title; save()
-                        render(false, index, true)
+                        render(true, onRows.lastIndex, true)
                     }
                 }
             }
@@ -1216,7 +1241,9 @@ class SettingsActivity : Screen() {
             }
             tabs.addView(t, LinearLayout.LayoutParams(-2, dp(30)).apply { marginEnd = dp(8) })
         }
-        detailRows.addView(tabs, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12); bottomMargin = dp(8) })
+        // A language too long for the panel scrolls the pills rather than squeezing the last one.
+        detailRows.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tabs) },
+            LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12); bottomMargin = dp(8) })
         customOwnsLeft = { v -> (v in tabViews && v !== tabViews[0]) || v in offViews || (edit && v in onViews) }
         customBack = {
             when {
@@ -1239,15 +1266,18 @@ class SettingsActivity : Screen() {
         }
     }
 
+    /** [chevron] false for a row that changes in place (D24): the value alone. */
     private fun actionRow(label: String, value: String, help: String, perProfile: Boolean = false,
-                          openOnRight: Boolean = false, click: () -> Unit): TextView {
-        val display = text(if (value.isEmpty()) "›" else "$value  ›", BODY, color = TEXT_2)
+                          openOnRight: Boolean = false, chevron: Boolean = true, click: () -> Unit): TextView {
+        val display = text(value, BODY, color = TEXT_2)
+        if (chevron) display.opens()
         settingRow(label, display, help, perProfile, openOnRight, focus = { display.setTextColor(if (it) TUNGSTEN else TEXT_2) }, click = click)
         return display
     }
 
     private fun key(c: Choice) = if (c.perProfile) Settings.profileKey(this, c.key) else c.key
-    private fun stored(c: Choice): Any = when (val default = c.values[0].first) {
+    private fun stored(c: Choice): Any = if (c.key == "subColor") Settings.subtitleColorName(this) /* a saved Warm White reads Cream (A-030) */
+        else when (val default = c.values[0].first) {
         is Boolean -> prefs.getBoolean(key(c), default)
         is String -> prefs.getString(key(c), default).orEmpty()
         else -> prefs.getInt(key(c), default as Int)
@@ -1266,9 +1296,8 @@ class SettingsActivity : Screen() {
         // A switch only where the choice is On or Off; "Best source / Show sources" is a choice with words.
         val isSwitch = c.values.map { it.second }.toSet() == setOf(on, off)
         val words = text("", BODY, color = TEXT_2)
-        val track = FrameLayout(this).apply { background = rounded(GLASS_EDGE, 9) }
-        val knob = View(this)
-        if (isSwitch) track.addView(knob)
+        if (c.list) words.opens() // the chevron says OK opens a list (D24); a row that steps in place shows its value alone
+        val track = View(this)
         val value = if (isSwitch) LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(words, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
@@ -1283,15 +1312,8 @@ class SettingsActivity : Screen() {
                 isSwitch -> TEXT
                 else -> TUNGSTEN
             })
-            words.text = if (isSwitch) c.values[index].second else c.values[index].second + "  ›"
-            if (isSwitch) {
-                track.background = rounded(if (on) TUNGSTEN else GLASS_EDGE, 9)
-                knob.background = rounded(if (on) BASE else TEXT_2, 7)
-                knob.layoutParams = FrameLayout.LayoutParams(dp(13), dp(13),
-                    Gravity.CENTER_VERTICAL or (if (on) Gravity.END else Gravity.START)).apply {
-                    leftMargin = dp(2); rightMargin = dp(2)
-                }
-            }
+            words.text = c.values[index].second
+            if (isSwitch) track.background = switchFace(on)
         }
         fun select(index: Int) {
             val selected = c.values[index].first
@@ -1299,8 +1321,9 @@ class SettingsActivity : Screen() {
             write(selected)
             refresh.forEach { it() }
         }
-        settingRow(c.label, value, c.hint, c.perProfile, openOnRight = true, focus = { has -> focused = has; draw() }) {
-            select(nextSettingIndex(current(), c.values.size))
+        settingRow(c.label, value, c.hint, c.perProfile, openOnRight = c.list, focus = { has -> focused = has; draw() }) {
+            if (c.list) choose(c.label, c.values.map { it.second }, checked = current()) { select(it) }
+            else select(nextSettingIndex(current(), c.values.size))
         }
         refresh += ::draw
         draw()
@@ -1313,8 +1336,8 @@ class SettingsActivity : Screen() {
         fun current() = if (key == "audioFallback") Settings.fallbackAudio(this)
             else prefs.getString(Settings.profileKey(this, key), if (key == "audioLang") prefs.getString(key, "") else "").orEmpty()
         fun name(code: String) = if (code.isEmpty()) getString(emptyLabel) else Languages.name(code)
-        val value = text("", BODY, color = TEXT_2)
-        fun draw() { value.text = name(current()) + "  ›" }
+        val value = text("", BODY, color = TEXT_2).apply { opens() }
+        fun draw() { value.text = name(current()) }
         settingRow(label, value, help, perProfile = true, openOnRight = true, focus = { value.setTextColor(if (it) TUNGSTEN else TEXT_2) }) {
             choose(label, codes.map(::name), checked = codes.indexOf(current()).coerceAtLeast(0)) { i ->
                 prefs.edit().putString(Settings.profileKey(this, key), codes[i]).apply()
@@ -1328,9 +1351,9 @@ class SettingsActivity : Screen() {
     private fun presetRow() {
         val value = text("", BODY, color = TEXT_2)
         fun current() = PRESETS.indexOfFirst { (_, rows) -> rows.all { (key, v) -> stored(choice(key)) == v } }
-        fun draw() { value.text = getString(PRESETS.getOrNull(current())?.first ?: R.string.custom) + "  ›" }
+        fun draw() { value.text = getString(PRESETS.getOrNull(current())?.first ?: R.string.custom) } // steps in place: no chevron (D24)
         val label = getString(R.string.source_choice)
-        settingRow(label, value, getString(R.string.source_choice_hint), openOnRight = true,
+        settingRow(label, value, getString(R.string.source_choice_hint),
             focus = { value.setTextColor(if (it) TUNGSTEN else TEXT_2) }) {
             val next = nextSettingIndex(current(), PRESETS.size)
             PRESETS[next].second.forEach { (key, v) -> store(choice(key), v) }

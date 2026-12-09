@@ -54,6 +54,21 @@ object Library {
         return state.optInt("timesWatched") > 0 && state.optLong("timeOffset") == 0L
     }
 
+    /**
+     * ChadFlix: a film being watched again ([Watched]): at least 5 min in and played in the last 30 days. A shorter or older
+     * start leaves a film once finished "Watched".
+     */
+    fun rewatching(item: JSONObject?, now: Long = System.currentTimeMillis()): Boolean {
+        val state = item?.optJSONObject("state") ?: return false
+        return state.optLong("timeOffset") >= REWATCH_MIN_MS && now - WatchNext.lastWatched(state) <= REWATCH_WITHIN_MS
+    }
+    private const val REWATCH_MIN_MS = 5 * 60_000L
+    private const val REWATCH_WITHIN_MS = 30 * 24 * 3600_000L
+
+    /** ChadFlix: finished at least once and not being watched again ([rewatching]): what says "Watched". */
+    fun watched(item: JSONObject?, now: Long = System.currentTimeMillis()) =
+        (item?.optJSONObject("state")?.optInt("timesWatched") ?: 0) > 0 && !rewatching(item, now)
+
     /** Adds the title to the library or takes it out; its watch history stays either way. */
     fun setInList(item: JSONObject, on: Boolean) {
         val keepProgress = !on && (item.optJSONObject("state")?.optLong("timeOffset") ?: 0L) > 0
@@ -75,6 +90,16 @@ object Library {
         s.text("video_id")?.let { id -> if (videos.any { it.id == id }) markWatched(item, videos, id) }
         s.put("timesWatched", maxOf(1, s.optInt("timesWatched")))
         s.put("flaggedWatched", 1).put("timeOffset", 0)
+        item.put("_mtime", now())
+    }
+
+    /** Ticks one episode and moves the show on to the next (or, at the last, marks it finished). */
+    fun markEpisode(item: JSONObject, videos: List<Video>, video: Video) {
+        markWatched(item, videos, video.id)
+        val next = nextEpisode(videos, video)
+        val s = item.state
+        s.put("timesWatched", maxOf(1, s.optInt("timesWatched"))).put("video_id", next?.id ?: video.id)
+            .put("timeOffset", 0L).put("flaggedWatched", if (next == null) 1 else 0)
         item.put("_mtime", now())
     }
 
