@@ -196,10 +196,16 @@ internal fun episodeStoryLines(large: Boolean) = if (large) 3 else 4
 internal fun episodeSpoils(blur: Boolean, watched: Boolean, resume: Long, duration: Long) =
     blur && !watched && resume !in 1 until duration
 
-/** ChadFlix: [episodeSpoils] for the source list's picture, from the show's library [entry]; a film is never one of [videos]. */
-internal fun stillSpoils(blur: Boolean, entry: JSONObject?, videos: List<Video>, videoId: String) =
-    videos.any { it.id == videoId } && episodeSpoils(blur, videoId in Library.watched(entry, videos),
-        entry?.let { Library.resumeAt(it, videoId) } ?: 0L, entry?.optJSONObject("state")?.optLong("duration") ?: 0L)
+/**
+ * ChadFlix: [episodeSpoils] for the source list's picture, from the show's library [entry]; a film is never one of [videos].
+ * Blur Off, or a started episode, never decodes the watch history.
+ */
+internal fun stillSpoils(blur: Boolean, entry: JSONObject?, videos: List<Video>, videoId: String): Boolean {
+    if (!blur || videos.none { it.id == videoId }) return false
+    val resume = entry?.let { Library.resumeAt(it, videoId) } ?: 0L
+    val duration = entry?.optJSONObject("state")?.optLong("duration") ?: 0L
+    return episodeSpoils(true, false, resume, duration) && videoId !in Library.watched(entry, videos)
+}
 
 internal fun resolveFilmographyReturnTarget(
     actorAttached: Boolean,
@@ -250,7 +256,6 @@ class DetailsActivity : Screen() {
     private lateinit var heroArt: ImageView
     private lateinit var guide: FrameLayout
     private lateinit var guideRows: ListView
-    private var wholeTop = false // the guide's next layout brings a cut top row down whole ([guideRows])
     private lateinit var guideHeading: TextView
     private lateinit var seasonStrip: LinearLayout
     private var seasonButtons = emptyMap<Int, TextView>()
@@ -1131,19 +1136,39 @@ class DetailsActivity : Screen() {
             // The selected row is always whole, and the focus ring is drawn after the rows.
             override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long) =
                 child.top >= 0 && super.drawChild(canvas, child, drawingTime)
-            // ChadFlix: opened on one of the last episodes, the list ends at its bottom edge and the row above the chosen one
-            // is cut at the top, so it was blank space until Up. On opening it comes down whole while the chosen row stays
-            // whole too (the last row is then cut at the bottom, as rows are mid-list).
+            // ChadFlix (owner): the episode above the chosen one is always whole (when both fit), and no cut row leaves blank
+            // space at the top: the next row comes up to the edge instead, and the last row is cut at the bottom as rows are
+            // mid-list. At the end of the list, where it can't scroll further, the rows are drawn that much higher.
+            /** Where the chosen row's top should be for that, or null where it is. */
+            fun wantedTop(): Int? {
+                val chosen = selectedView ?: return null
+                val first = getChildAt(0) ?: return null
+                val at = selectedItemPosition
+                if (at > 0) {
+                    // Not laid out yet (above the list): as tall as the chosen row; the next pass corrects it.
+                    val aboveTop = getChildAt(at - firstVisiblePosition - 1)?.top ?: (chosen.top - dividerHeight - chosen.height)
+                    val shift = paddingTop - aboveTop
+                    if (shift > 0 && chosen.bottom + shift <= height - paddingBottom) return chosen.top + shift
+                }
+                return if (first.top < paddingTop && first !== chosen) chosen.top - (first.bottom + dividerHeight - paddingTop) else null
+            }
             override fun layoutChildren() {
                 super.layoutChildren()
-                if (!wholeTop || childCount == 0) return
-                wholeTop = false
-                val shift = -getChildAt(0).top
-                val chosen = selectedView ?: return
-                if (shift <= 0 || chosen.bottom + shift > height - paddingBottom) return
-                // Laid out again at once (its request is ignored mid-layout), so the focus ring moves with the row.
-                setSelectionFromTop(selectedItemPosition, chosen.top + shift - paddingTop)
-                super.layoutChildren()
+                translationY = 0f
+                for (pass in 0 until 2) {
+                    val top = wantedTop() ?: break
+                    // Laid out again at once (its request is ignored mid-layout), so the focus ring moves with the row.
+                    setSelectionFromTop(selectedItemPosition, top - paddingTop)
+                    super.layoutChildren()
+                    if (selectedView?.top != top) break // the list's end holds it
+                }
+                val first = getChildAt(0) ?: return
+                if (first.top < paddingTop && first !== selectedView) translationY = (paddingTop - first.bottom - dividerHeight).toFloat()
+            }
+            // Up and Down move the rows themselves, without a layout: one is asked for, set before the frame is drawn.
+            override fun onKeyDown(keyCode: Int, event: KeyEvent) = super.onKeyDown(keyCode, event).also {
+                if (it && (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) &&
+                    (translationY != 0f || wantedTop() != null)) requestLayout()
             }
         }.apply {
             divider = null
@@ -1320,7 +1345,6 @@ class DetailsActivity : Screen() {
             }
         }
         val targetId = playTarget(meta)?.first
-        wholeTop = true
         guideRows.setSelection(episodes.indexOfFirst { it.id == targetId }.coerceAtLeast(0))
     }
 

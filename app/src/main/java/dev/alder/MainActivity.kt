@@ -2211,6 +2211,12 @@ class MainActivity : Screen() {
         }
     }
 
+    private var spoilEntry: JSONObject? = null // the last [renderHero] episode's spoil check: its library entry, id and answer
+    private var spoilVideos: List<Video>? = null
+    private var spoilVideo: String? = null
+    private var spoilHidden = false
+    private var hiddenStory: android.graphics.drawable.Drawable? = null // the bars over a hidden story, made once per width
+
     private fun renderHero(item: Item) {
         showArt(item) // ChadFlix: no art, title or logo on the home pages, only the info line under the row
         heroAbout.background = null
@@ -2240,12 +2246,22 @@ class MainActivity : Screen() {
         heroActions.visibility = if (showResume) View.VISIBLE else View.GONE
         // ChadFlix: only the words change; the plot's box is a fixed 3 lines (4 on Movies and Shows: sizeRows), ending in "…".
         // ChadFlix: with Blur Episode Thumbnails on, an episode not started or watched keeps its story hidden, as in More Episodes.
-        val hideStory = overview != null && episode(item)?.let {
-            stillSpoils(Settings.blurThumbnails(this), libraryById[item.id], meta?.videos.orEmpty(), it.id) } == true
+        val hideStory = overview != null && Settings.blurThumbnails(this) && episode(item)?.let { ep ->
+            val entry = libraryById[item.id]
+            val videos = meta?.videos.orEmpty()
+            // Worked out once per episode, watch history and episode list, not again on every focus move onto the card.
+            if (spoilEntry !== entry || spoilVideos !== videos || spoilVideo != ep.id) {
+                spoilEntry = entry; spoilVideos = videos; spoilVideo = ep.id
+                spoilHidden = stillSpoils(true, entry, videos, ep.id)
+            }
+            spoilHidden
+        } == true
         heroAbout.text = if (hideStory) null else item.activity?.review?.let { letterboxdText.review(it, item.about, heroAbout, dp(HERO_W)) }
             ?: overview ?: item.about
         if (hideStory) {
-            heroAbout.background = HomeStyle.hiddenStory(heroAbout, minOf(heroAbout.maxWidth, dp(HERO_W)), GLASS_EDGE)
+            val width = minOf(heroAbout.maxWidth, dp(HERO_W))
+            heroAbout.background = hiddenStory?.takeIf { it.intrinsicWidth == width }
+                ?: HomeStyle.hiddenStory(heroAbout, width, GLASS_EDGE).also { hiddenStory = it }
             heroAbout.contentDescription = getString(R.string.story_hidden)
         }
         if (mode == Mode.BROWSE && !page.isBrowse) browseInfo.enter(if (page.polishedRail) HOME_ART_MS else FOCUS_MS) // ChadFlix: showHero fades home's

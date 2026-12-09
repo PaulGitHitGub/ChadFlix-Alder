@@ -64,23 +64,6 @@ internal fun Screen.cornerTime(radius: Int, lineWidth: Int, heightDp: Int, showE
     }
 }
 
-/**
- * ChadFlix: [view]'s [words] break between words only. A word wider than a line (a long name at Large text) ends in "…"
- * on its own line instead of running on mid-word ("Processi…" over "Severance", not "Proce" over "ssing Se…").
- */
-internal fun wholeWords(view: TextView, words: String) {
-    var fitted = -1f to -1
-    view.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-        val line = v.width - v.paddingLeft - v.paddingRight
-        if (line <= 0 || fitted == view.textSize to line) return@addOnLayoutChangeListener
-        fitted = view.textSize to line
-        val fit = words.split(' ').joinToString(" ") {
-            if (view.paint.measureText(it) <= line) it else TextUtils.ellipsize(it, view.paint, line.toFloat(), TextUtils.TruncateAt.END)
-        }
-        if (fit != view.text.toString()) view.text = fit
-    }
-}
-
 /** ChadFlix: a corner's first line ([cornerTime]): [words] on two balanced lines when one is too short ([wrap]; never cut), else one. */
 internal fun Screen.cornerWords(first: TextView, words: String?, wrap: Boolean = true) {
     val lines = if (wrap && words != null && first.paint.measureText(words) > first.layoutParams.width) 2 else 1
@@ -455,7 +438,12 @@ internal class MediaCardView(
             maxLines = if (wide) 1 else 2
             ellipsize = TextUtils.TruncateAt.END
             if (live) gravity = Gravity.CENTER
-            if (!wide) wholeWords(this, titleName)
+            if (!wide) {
+                hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE // words only, never "Sever-ance"
+                namePx = textSize
+                // Grids and other cards settle once at their width; a widening home card was fitted for where it ends ([widen]).
+                addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> if (!resizing) fitName(v.width - v.paddingLeft - v.paddingRight) }
+            }
         }.also {
             face.addView(it, LayoutParams(
                 if (live) -2 else -1,
@@ -468,6 +456,37 @@ internal class MediaCardView(
         }
     }
     private val nameView by nameMade
+
+    private var namePx = 0f // the name's own size, before any shrink ([fitName])
+    private var widestPx = -1f // its widest word at [namePx]; -1 until measured
+    private var fittedLine = -1
+
+    private fun sizeName(sp: Float) {
+        nameView.textSize = sp
+        if (nameView.textSize != namePx) { namePx = nameView.textSize; widestPx = -1f }
+        fittedLine = -1 // a shrunk name is its own size again: fitted anew
+    }
+
+    /**
+     * ChadFlix: the name breaks between words only. Its widest word is measured once per size; a width it fits does
+     * nothing more. At Large text a word wider than the line ("Processing" on a poster) shrinks the name a little (to
+     * 0.8) so it stays whole, as the title page's cast names do; only a word still too wide ends in "…" on its own line.
+     */
+    private fun fitName(line: Int) {
+        if (wide || line <= 0 || line == fittedLine) return
+        fittedLine = line
+        val v = nameView
+        if (widestPx < 0f) {
+            if (v.textSize != namePx) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, namePx)
+            widestPx = titleName.split(' ').maxOf { v.paint.measureText(it) }
+        }
+        val size = if (widestPx <= line || !screen.largeText) namePx else maxOf(namePx * 0.8f, namePx * line / widestPx * 0.98f)
+        if (v.textSize != size) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+        val fit = if (widestPx * size / namePx <= line) titleName else titleName.split(' ').joinToString(" ") {
+            if (v.paint.measureText(it) <= line) it else TextUtils.ellipsize(it, v.paint, line.toFloat(), TextUtils.TruncateAt.END)
+        }
+        if (!TextUtils.equals(fit, v.text)) v.text = fit
+    }
 
     private var shownUrl: String? = null
     private var wanted = false
@@ -681,15 +700,17 @@ internal class MediaCardView(
 
     /** A title with no backdrop yet stays a poster until one comes ([refresh]). */
     private fun widen(animate: Boolean = true) {
-        if (expanded || nameMade.isInitialized()) nameView.textSize = if (expanded) 19f else Screen.SMALL
+        if (expanded || nameMade.isInitialized()) sizeName(if (expanded) 19f else Screen.SMALL)
+        val to = if (expanded) wideW else widthPx
         // ChadFlix: on the widened card the name stops short of the rating badge in the corner, or of the time left.
         if (nameMade.isInitialized()) (nameView.layoutParams as? MarginLayoutParams)?.let { lp ->
             val end = screen.dp(if (!expanded) insetDp else if (leftLabel != null) 150 else 96)
             if (lp.rightMargin != end) { lp.rightMargin = end; nameView.layoutParams = lp }
+            // Fitted once for the width it ends at, so nothing is measured or set while the card widens.
+            fitName(to - paddingLeft - paddingRight - lp.leftMargin - lp.rightMargin - nameView.paddingLeft - nameView.paddingRight)
         }
         placeTime()
         val lp = layoutParams ?: return
-        val to = if (expanded) wideW else widthPx
         widthAnim?.cancel()
         if (!animate || lp.width == to || (continueRow && !animationsOn())) {
             if (continueRow || cinemaLabel != null) setTimeFraction(if (expanded) 1f else 0f)
