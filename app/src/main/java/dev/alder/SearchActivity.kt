@@ -74,6 +74,21 @@ internal fun <T> searchAnswersInAddonOrder(answers: Array<List<T>?>): List<T> = 
  * ChadFlix search: the catalogue under the focused title's hero ([ExploreScreen]); typing, the keys under Voice at the
  * left and Alder's Movies and Shows rows of home posters on the right.
  */
+/** Search's Keyboard | Voice capsule in [room] px: which words show and the items' sides. Whole while it fits; else Keyboard is its
+ *  icon alone, then Voice too; then the two icons' sides narrow from [pad] to [minPad] at least. An item is its sides, its
+ *  [icon] and, with its words, a [gap] and the words ([keyWords], [voiceWords] px; no Voice: null). */
+internal data class CapsuleFit(val keyWords: Boolean, val voiceWords: Boolean, val pad: Int)
+internal fun capsuleFit(room: Int, keyWords: Float, voiceWords: Float?, icon: Int, gap: Int, pad: Int, minPad: Int): CapsuleFit {
+    val n = if (voiceWords == null) 1 else 2
+    val bare = 2 * pad + icon
+    val key = bare + gap + keyWords
+    val voice = voiceWords?.let { bare + gap + it } ?: 0f
+    if (key + voice <= room) return CapsuleFit(true, true, pad)
+    if (voiceWords != null && bare + voice <= room) return CapsuleFit(false, true, pad)
+    if (n * bare <= room) return CapsuleFit(false, false, pad)
+    return CapsuleFit(false, false, ((room - n * icon) / (2 * n)).coerceIn(minPad, pad))
+}
+
 class SearchActivity : ExploreScreen() {
     private lateinit var input: EditText // the header's words: the typed query, or the catalogue's name as a hint
     private lateinit var recentBox: LinearLayout
@@ -428,6 +443,8 @@ class SearchActivity : ExploreScreen() {
      * The capsule's views are invisible focus targets: [SearchPill], behind the names, draws the pills and Keyboard |
      * Voice, already at rest on the first frame (Home's pill has landed on the magnifier before Search opens).
      */
+    private var capsuleFitDue = true // the capsule's words and sides are checked before the next frame
+
     private fun attachCapsule() {
         capsule = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -446,35 +463,39 @@ class SearchActivity : ExploreScreen() {
         // doesn't fit between the avatar and the magnifier's end (Large text, "Listening…"), Keyboard is its magnifier alone
         // (TalkBack still says its name); then, still short of room (many pages' names), Voice is its microphone alone too (red
         // while listening); then, as a last resort, the two icons' sides narrow (to 4 dp) so they fit. Sides and words keep
-        // their size while they fit. Decided from the words' widths, so it changes only when they or the room do.
+        // their size while they fit. Decided from the words' widths, so it changes only when they or the room do. The room
+        // ends 8 dp before the first name's letters (inside its focus pill's room, which the capsule leaves when focus goes
+        // there): at Normal text the whole Keyboard | Voice fits, as on .16.
+        // Run before a frame is drawn, never in the layout pass: a view hidden during layout isn't laid out again (Android
+        // drops a GONE view's request), so the capsule kept the hidden words' width and ran onto Movies (Shield, rc4).
         val items = listOfNotNull(keyboardButton, voice as? LinearLayout)
         val fit = {
-            val room = nav.left + tabSlot.right - (avatar.parent as View).right - dp(8) - capsule.paddingLeft - capsule.paddingRight
-            val icon = dp(13 + 8) // an icon and its gap to the words
-            var whole = 0f
-            var voiceWhole = 0f
-            for (item in items) (item.getChildAt(1) as TextView).let {
-                val w = dp(2 * ACTION_PAD) + icon + it.paint.measureText(it.text, 0, it.text.length)
-                whole += w
-                if (item !== keyboardButton) voiceWhole = w
+            val first = nav.getChildAt(1) as? TextView
+            val end = nav.left + (first?.let { it.left + it.paddingLeft - dp(8) } ?: tabSlot.right)
+            val room = end - (avatar.parent as View).right - dp(8) - capsule.paddingLeft - capsule.paddingRight
+            fun words(item: LinearLayout) = (item.getChildAt(1) as TextView).let {
+                it.paint.measureText(it.text, 0, it.text.length) + it.totalPaddingLeft + it.totalPaddingRight
             }
-            val icons = items.size * (dp(2 * ACTION_PAD) + dp(13)) // each item its icon alone
-            val keyOnly = icons - (if (voiceWhole > 0f) dp(2 * ACTION_PAD) + dp(13) else 0) + voiceWhole
-            val keyWordsShown = whole <= room
-            val voiceWordsShown = keyWordsShown || keyOnly <= room
-            val pad = if (voiceWordsShown || icons <= room) dp(ACTION_PAD)
-                else ((room - items.size * dp(13)) / (2 * items.size)).coerceIn(dp(4), dp(ACTION_PAD))
+            val (keyWordsShown, voiceWordsShown, pad) = capsuleFit(room, words(keyboardButton), (voice as? LinearLayout)?.let(::words),
+                icon = dp(13), gap = dp(8), pad = dp(ACTION_PAD), minPad = dp(4))
+            var changed = false
             for (item in items) {
                 val words = item.getChildAt(1) as TextView
                 val shown = if (if (item === keyboardButton) keyWordsShown else voiceWordsShown) View.VISIBLE else View.GONE
-                if (words.visibility != shown) words.visibility = shown
-                if (item.paddingLeft != pad) item.setPadding(pad, 0, pad, 0)
+                if (words.visibility != shown) { words.visibility = shown; changed = true }
+                if (item.paddingLeft != pad) { item.setPadding(pad, 0, pad, 0); changed = true }
             }
+            changed
+        }
+        capsule.viewTreeObserver.addOnPreDrawListener {
+            if (!capsuleFitDue || capsule.width == 0) return@addOnPreDrawListener true
+            capsuleFitDue = false
+            !fit() // changed: this frame waits for the new layout (place() then puts the capsule and the pill)
         }
         // Never over the avatar: with the names already against it (no room even for two icons at 4 dp sides) the capsule
         // stops 8 dp after the avatar, and only then can its right end reach the first name.
         val place = {
-            if (capsule.width > 0) fit()
+            capsuleFitDue = true
             capsule.x = maxOf(nav.left + tabSlot.right - capsule.width, (avatar.parent as View).right + dp(8)).toFloat()
             topPill.relayout()
             // The first time everything has its place, in this same layout pass: the first frame drawn already has the
@@ -736,6 +757,7 @@ class SearchActivity : ExploreScreen() {
             styleVoice = {
                 label.text = getString(if (listening) R.string.search_listening else R.string.search_voice)
                 (inPanel.getChildAt(1) as TextView).text = getString(if (listening) R.string.search_listening else R.string.search_voice_long)
+                capsuleFitDue = true // "Listening…" may not fit where "Voice" did, or fit again
                 if (::topPill.isInitialized) { topPill.listening = listening; topPill.invalidate() }
             }
             voice = view
@@ -1148,6 +1170,7 @@ class SearchActivity : ExploreScreen() {
         val query = input.text.toString().trim()
         searched = query
         val token = ++request
+        val startedAt = android.os.SystemClock.uptimeMillis() // the rows wait for posters until SwapHold.LIMIT_MS from here
         userMovedFocus = false
         searchTasks.forEach { it.cancel(true) }
         searchTasks.clear()
@@ -1209,13 +1232,16 @@ class SearchActivity : ExploreScreen() {
                 val ranked = rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
                 val sections = linkedMapOf(getString(R.string.tab_movies) to ranked.filter { it.type == "movie" }.take(PER_TYPE),
                     getString(R.string.tab_shows) to ranked.filter { it.type == "series" }.take(PER_TYPE)).filterValues { it.isNotEmpty() }
-                // The posters come first, so a card never shows and then goes: the rows wait for them, though not for ever.
+                // The posters come first, so a card never shows and then goes: the rows wait for them, though never past the
+                // hold's limit from the search's start (SwapHold.LIMIT_MS, as Home's pages). A longer wait kept the loading
+                // ring up to 1.9 s after the last key (Shield, rc4); later rows go in without waiting, their posters following.
                 val width = posterH * 2 / 3
                 val unseen = sections.values.flatten().mapNotNull { it.poster }.filterNot { it in answered || Images.cached(it, width) }
-                if (unseen.isNotEmpty()) {
+                val left = startedAt + SwapHold.LIMIT_MS - android.os.SystemClock.uptimeMillis()
+                if (unseen.isNotEmpty() && left > 0) {
                     val fresh = unseen.filter(asked::add)
                     fresh.forEach { url -> Images.fetch(url, width) { answered.add(url); update() } }
-                    if (fresh.isNotEmpty()) main.postDelayed({ answered.addAll(fresh); update() }, POSTER_WAIT)
+                    if (fresh.isNotEmpty()) main.postDelayed({ answered.addAll(fresh); update() }, left)
                     return
                 }
                 if (!titlesFound && sections.isNotEmpty()) { // the first titles with their posters: what's held goes soon
@@ -1456,7 +1482,6 @@ class SearchActivity : ExploreScreen() {
         const val TYPING_PAUSE = 500L
         const val ANSWER_WAIT = 300L // ms at most held results stay after the first add-on that finds titles ([resultsHold])
         const val SEARCH_WAIT = 6000L
-        const val POSTER_WAIT = 3000L // the longest the rows wait for a slow poster
         const val MIC_REQUEST = 102
         const val MISSED_SHOWN = 2000L
         const val VOICE_TAG = "ChadFlixVoice"
