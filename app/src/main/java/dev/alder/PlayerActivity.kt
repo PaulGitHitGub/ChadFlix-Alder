@@ -743,6 +743,7 @@ class PlayerActivity : Screen() {
                 // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
                 pausedShade.visibility = if (playWhenReady || !started || exitPanel != null) View.GONE else View.VISIBLE
                 (upNextPanel.getChildAt(0) as? DrainButton)?.running = playWhenReady
+                (skip.getChildAt(0) as? DrainButton)?.running = playWhenReady
                 if (playWhenReady) { if (shown) showControls(null) }
                 else if (started && !panelUp() && upNextPanel.visibility != View.VISIBLE &&
                     stallPanel.visibility != View.VISIBLE && stillPanel.visibility != View.VISIBLE) showControls(playPause)
@@ -1915,9 +1916,13 @@ class PlayerActivity : Screen() {
         // The OK that woke the controls: its repeats and release would otherwise press the button it focused.
         // Skip intro: OK jumps past it while the pill shows over the picture (the controls down).
         if (skip.visibility == View.VISIBLE && !shown && down && event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) {
-            (skip.tag as? IntroSegment)?.takeIf { canSeek() }?.let { player.seekTo(it.endMs) }
-            skip.visibility = View.GONE
+            closeSkip(passOn = false, jump = true)
             wakeKey = event.keyCode
+            return true
+        }
+        // Back passes Skip Intro on for the rest of this intro: over the picture, or while it has focus with the controls up.
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && skip.visibility == View.VISIBLE && (!shown || skip.hasFocus())) {
+            if (!down) closeSkip(passOn = true)
             return true
         }
         if (wakeKey != 0 && event.keyCode == wakeKey) {
@@ -1953,19 +1958,20 @@ class PlayerActivity : Screen() {
 
     // ---------- skip intro, as NuvioTV does it ----------
     // IntroDB (api.introdb.app, community timings by IMDb id, season and episode; no key, nothing personal sent) says where
-    // an episode's intro, recap and credits are. Inside an intro or recap a "Skip intro" pill shows for 10 s, and OK
-    // jumps to its end. The credits start, when known, is a marker on the timeline.
+    // an episode's intro, recap and credits are. ChadFlix (owner): inside an intro or recap a "Skip intro" pill shows until
+    // it ends, OK jumps to its end and Back passes it on. The credits start, when known, is a marker on the timeline.
     // ponytail: shows with IMDb ids only (anime episode ids under an IMDb show count); anime with no IMDb id
     // (AniSkip by MAL id) and films' credits aren't asked for.
     private lateinit var skip: FrameLayout
     private var segments = emptyList<IntroSegment>()
     private var introDbSegments = emptyList<IntroSegment>()
     private var outroAt = 0L
-    private var skipShownAt = 0L
-    private val skipped = mutableSetOf<IntroSegment>() // shown and left alone: not offered again until a seek or the controls close
+    private val skipped = mutableSetOf<IntroSegment>() // passed on with Back: not offered again until a seek
     private val skipTask = Runnable { checkSegments() }
 
     private var introDbAsked = false
+    private var introDbRetried = false // a failed IntroDB request is asked once more, later in the same playback
+    private val introDbRetry = Runnable { fetchSegments() }
 
     private fun fetchSegments() {
         if (!episodic || introDbAsked) return
@@ -1984,7 +1990,10 @@ class PlayerActivity : Screen() {
             }
             Triple(part("intro"), part("recap"), part("outro"))
         }) { r ->
-            val (intro, recap, outro) = r.getOrNull() ?: return@background
+            val (intro, recap, outro) = r.getOrNull() ?: run {
+                if (!introDbRetried && !destroyed) { introDbRetried = true; introDbAsked = false; main.postDelayed(introDbRetry, 30_000) }
+                return@background
+            }
             introDbSegments = listOfNotNull(
                 recap?.let { IntroSegment("Skip recap", it.first, it.second) },
                 intro?.let { IntroSegment("Skip intro", it.first, it.second) }
@@ -1995,16 +2004,7 @@ class PlayerActivity : Screen() {
     }
 
     private fun reconcileSegments() {
-        val mkvIntros = MkvChapters.findIntroSegments(mkvChapters)
-        if (mkvIntros.isNotEmpty()) {
-            segments = mkvIntros.map { IntroSegment(it.label, it.startMs, it.endMs) }
-        } else {
-            // Reject zero-second starts from IntroDB if file has chapters indicating a later start or cold open
-            val hasColdOpenChapter = mkvChapters.any { it.startMs in 1L..120_000L }
-            segments = introDbSegments.filterNot { seg ->
-                seg.startMs == 0L && hasColdOpenChapter
-            }
-        }
+        segments = TimelineMarkers.skipSegments(mkvChapters, introDbSegments)
         updateMarkers()
     }
 
@@ -2017,27 +2017,60 @@ class PlayerActivity : Screen() {
 
     private fun checkSegments() {
         main.removeCallbacks(skipTask)
-        if (!started || player.isCurrentMediaItemLive) return run { main.postDelayed(skipTask, 500) }
+        if (!started || player.isCurrentMediaItemLive) {
+            if (skip.visibility == View.VISIBLE) closeSkip(passOn = false) // never over a restarting source's loading screen
+            return run { main.postDelayed(skipTask, 500) }
+        }
         val position = player.currentPosition
         val now = TimelineMarkers.skippable(segments, position, skipped)
-        if (now == null || shown || upNextPanel.visibility == View.VISIBLE) skip.visibility = View.GONE
-        else if (skip.tag !== now || skip.visibility != View.VISIBLE) {
-            if (skip.tag !== now) skipShownAt = System.currentTimeMillis()
+        // An open menu, the Info pop-up or the exit panel hides it for as long as it is up.
+        if (now == null || upNextPanel.visibility == View.VISIBLE || panelUp()) {
+            if (skip.visibility == View.VISIBLE) closeSkip(passOn = false)
+        } else if (skip.tag !== now || skip.visibility != View.VISIBLE) {
             skip.tag = now
+            val hadFocus = skip.hasFocus() // rebuilt after a seek or new timings: it keeps the focus
             // The label names the kind ("Skip recap"); the words come from the viewer's language.
-            // ChadFlix: the button's cream fills it over the SKIP_SHOWN window it stays for.
+            // ChadFlix: the button's cream fills it as the intro plays, full as it ends; redrawn five times a second, not while paused.
             skip.removeAllViews()
             skip.addView(DrainButton(this, getString(if (now.label.contains("recap", ignoreCase = true)) R.string.skip_recap else R.string.skip_intro),
-                null, heavyFace, mediumFace, stepMs = 0) {
-                (System.currentTimeMillis() - skipShownAt) / SKIP_SHOWN.toFloat()
-            }.apply { isFocusable = false })
+                null, heavyFace, mediumFace, stepMs = 200) {
+                (player.currentPosition - now.startMs) / (now.endMs - now.startMs).toFloat()
+            }.apply {
+                running = player.playWhenReady
+                focusRing = true
+                setOnClickListener { closeSkip(passOn = false, jump = true) }
+                setOnKeyListener { _, code, event ->
+                    // Up from the bar lands here; Down goes back to it, Left and Right stay.
+                    if (code == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN) bar.requestFocus()
+                    code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_UP ||
+                        code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
+                }
+            })
             skip.visibility = View.VISIBLE
+            placeSkip()
+            if (hadFocus) skip.getChildAt(0)?.requestFocus()
         }
-        if (now != null && skip.tag === now && System.currentTimeMillis() - skipShownAt > SKIP_SHOWN) { skipped += now; skip.visibility = View.GONE }
         if (inUpNextWindow(player.duration, position)) {
             if (!upNextDismissed && upNextPanel.visibility != View.VISIBLE) showUpNext()
         } else if (upNextPanel.visibility == View.VISIBLE) upNextPanel.visibility = View.GONE
         main.postDelayed(skipTask, 500)
+    }
+
+    /** Skip Intro over the picture, or above the bar's right end while the controls are up (where Up from the bar
+     *  reaches it, clear of Next Episode's place); it takes focus only then: with the controls down OK goes to it directly. */
+    private fun placeSkip() {
+        skip.translationY = if (shown) -dp(SKIP_RAISE).toFloat() else 0f
+        skip.getChildAt(0)?.isFocusable = shown
+    }
+
+    /** Hides Skip Intro: [jump] past the intro (OK), or [passOn] it for the rest of this intro (Back). */
+    private fun closeSkip(passOn: Boolean, jump: Boolean = false) {
+        val segment = skip.tag as? IntroSegment
+        val focused = skip.hasFocus()
+        if (jump) segment?.takeIf { canSeek() }?.let { player.seekTo(it.endMs) }
+        if (passOn) segment?.let { skipped += it }
+        skip.visibility = View.GONE
+        if (focused && shown) bar.requestFocus()
     }
 
     // ---------- player controls ----------
@@ -2167,6 +2200,11 @@ class PlayerActivity : Screen() {
                         KeyEvent.KEYCODE_DPAD_LEFT -> -1
                         KeyEvent.KEYCODE_DPAD_RIGHT -> 1
                         KeyEvent.KEYCODE_DPAD_UP -> {
+                            // Inside an intro Up goes to Skip Intro, above the bar, rather than to the chapters.
+                            if (skip.visibility == View.VISIBLE) {
+                                if (event.action == KeyEvent.ACTION_DOWN) skip.getChildAt(0)?.requestFocus()
+                                return@setOnKeyListener true
+                            }
                             if (event.action == KeyEvent.ACTION_DOWN && markers.size > 1) {
                                 setChapterSnapMode(true)
                                 return@setOnKeyListener true
@@ -2428,6 +2466,7 @@ class PlayerActivity : Screen() {
         main.removeCallbacks(hideTask)
         if (!shown) {
             shown = true
+            placeSkip()
             placeCaptions() // keep captions above the seek bar and buttons
             fadeControls(1f, animate = false) // left faded if they hid while Position was docked
             controls.visibility = View.VISIBLE
@@ -2444,9 +2483,8 @@ class PlayerActivity : Screen() {
         hideInfo(restartHide = false)
         setChapterSnapMode(false)
         chapterPill.visibility = View.INVISIBLE
-        // The controls hid Skip Intro while its 10 s ran on: back over the picture inside the intro, it gets a fresh 10 s.
-        if (shown) { skipped.clear(); skip.tag = null }
         shown = false
+        placeSkip()
         main.removeCallbacks(hideTask)
         main.removeCallbacks(progressTask)
         controls.exit(ENTER_MS).alpha(0f).withEndAction {
@@ -2473,7 +2511,7 @@ class PlayerActivity : Screen() {
             if ((bar.isFocused || scrubTo >= 0 || chapterSnapMode) && active != null && !live) {
                 chapterPill.text = when {
                     chapterSnapMode -> "‹  ${active.title}  ›"
-                    bar.isFocused && scrubTo < 0 -> getString(R.string.player_chapters, active.title)
+                    bar.isFocused && scrubTo < 0 && skip.visibility != View.VISIBLE -> getString(R.string.player_chapters, active.title)
                     else -> active.title
                 }
                 chapterPill.visibility = View.VISIBLE
@@ -3704,6 +3742,7 @@ class PlayerActivity : Screen() {
         resolvingStreams = null
         closeInFlightOpened(markDestroyed = true)
         main.removeCallbacks(startTimeout)
+        main.removeCallbacks(introDbRetry)
         opened?.close()
         opened = null
         main.removeCallbacks(loadingTask)
@@ -3717,7 +3756,7 @@ class PlayerActivity : Screen() {
         const val RESUME_SLACK = 10_000L // how far apart the saved and fresh resume points may be before it jumps
         const val SKIP = 10_000L // ms a Left/Right press on the bar moves
         const val SEEK_SETTLE = 600L // ms after the last skip before seeking
-        const val SKIP_SHOWN = 10_000L // ms the Skip intro pill stays, as in NuvioTV
+        const val SKIP_RAISE = 49 // dp Skip Intro rises with the controls up: its foot level with the chapter pill's, above the bar
         const val HIDE = 5_000L // ms the controls stay up while playing
         const val START_WAIT = 12_000L // ms for a source to show a picture before the next is tried (4K DV from debrid took 6 s)
         const val ADDON_SUB = "addon-subtitle" // the id an addon subtitle file is attached under

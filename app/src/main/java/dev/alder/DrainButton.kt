@@ -23,7 +23,7 @@ internal class DrainButton(
     detail: String?,
     bold: Typeface,
     medium: Typeface,
-    /** Milliseconds between redraws. Skip Intro redraws every frame (0), Next Episode in steps over the final 30 s. */
+    /** Milliseconds between redraws (0: every frame). Both buttons redraw five times a second (200). */
     stepMs: Long,
     /** The share of the timer gone, 0 to 1, read on each redraw while the button shows. */
     private val full: LoadingType.Readiness,
@@ -56,6 +56,14 @@ internal class DrainButton(
             if (value) invalidate() else removeCallbacks(redraw)
         }
 
+    /** Skip Intro, focusable with the controls up: a white edge shows when it has focus. */
+    var focusRing = false
+
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        if (focusRing) invalidate()
+    }
+
     override fun onDetachedFromWindow() {
         removeCallbacks(redraw)
         super.onDetachedFromWindow()
@@ -70,7 +78,7 @@ internal class DrainButton(
         setMeasuredDimension(Math.ceil((labelWidth + detailWidth + 2 * padding).toDouble()).toInt(), dp(44f).toInt())
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        val inset = edgePaint.strokeWidth / 2
+        val inset = dp(0.5f) // half the 1 dp edge
         box.set(inset, inset, w - inset, h - inset)
         shape.reset()
         shape.addRoundRect(box, radius, radius, Path.Direction.CW)
@@ -89,6 +97,9 @@ internal class DrainButton(
         canvas.save(); canvas.clipRect(0f, 0f, split, height.toFloat()); drawContent(canvas, BASE, INK_DETAIL); canvas.restore()
         canvas.save(); canvas.clipRect(split, 0f, width.toFloat(), height.toFloat()); drawContent(canvas, TEXT, TEXT_DETAIL); canvas.restore()
         canvas.restore()
+        val ring = focusRing && isFocused
+        edgePaint.color = if (ring) HomeStyle.WHITE else EDGE
+        edgePaint.strokeWidth = dp(if (ring) 2f else 1f) // the outer half is clipped: 1.5 dp shows, as the poster ring
         canvas.drawPath(shape, edgePaint)
         if (running && isShown && gone < 1f) {
             if (step == 0L) postInvalidateOnAnimation()

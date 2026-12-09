@@ -102,7 +102,8 @@ class TimelineMarkersTest {
         assertEquals(0L, TimelineMarkers.findPrev(markers, 100_500L)?.timeMs)
         assertEquals(0L, TimelineMarkers.findPrev(markers, 0L)?.timeMs)
     }
-    // A-816: a chapter named Intro offers Skip Intro anywhere inside it, and OK lands on the next chapter's start.
+
+    // A chapter named Intro is offered inside it, short of its last second, and the skip lands on the next chapter's start.
     @Test
     fun introChapterOffersSkipToTheNextChapter() {
         val chapters = listOf(MkvChapter(0L, "Start"), MkvChapter(160_000L, "Intro"), MkvChapter(220_000L, "Episode"),
@@ -116,7 +117,7 @@ class TimelineMarkersTest {
         }
         assertNull(TimelineMarkers.skippable(segments, 219_500L, emptySet())) // its last second: nothing left to skip
         assertNull(TimelineMarkers.skippable(segments, 220_000L, emptySet()))
-        assertNull(TimelineMarkers.skippable(segments, 200_000L, segments.toSet())) // left alone: not offered again
+        assertNull(TimelineMarkers.skippable(segments, 200_000L, segments.toSet())) // passed on with Back: not offered again
     }
 
     // An Intro chapter with no chapter after it offers nothing: skipping it would jump to the end of the file.
@@ -124,5 +125,19 @@ class TimelineMarkersTest {
     fun lastIntroChapterOffersNoSkip() {
         assertEquals(emptyList<MkvIntroSegment>(),
             MkvChapters.findIntroSegments(listOf(MkvChapter(0L, "Start"), MkvChapter(3_000_000L, "Intro"))))
+    }
+
+    // The file's chapters win for the kinds they name; IntroDB fills in the rest (it used to be dropped altogether).
+    @Test
+    fun introDbFillsTheKindTheChaptersDoNotName() {
+        val chapters = listOf(MkvChapter(0L, "Recap"), MkvChapter(40_000L, "Cold Open"), MkvChapter(130_000L, "Part 1"))
+        val introDb = listOf(IntroSegment("Skip recap", 0L, 38_000L), IntroSegment("Skip intro", 134_000L, 212_000L))
+        assertEquals(listOf(IntroSegment("Skip recap", 0L, 40_000L), IntroSegment("Skip intro", 134_000L, 212_000L)),
+            TimelineMarkers.skipSegments(chapters, introDb))
+        // With no matching chapters IntroDB is used whole, less a 0:00 start when a chapter marks a cold open.
+        assertEquals(listOf(IntroSegment("Skip intro", 134_000L, 212_000L)),
+            TimelineMarkers.skipSegments(listOf(MkvChapter(0L, "Chapter 1"), MkvChapter(90_000L, "Chapter 2")),
+                introDb.map { if (it.label == "Skip recap") it.copy(startMs = 0L) else it }))
+        assertEquals(introDb, TimelineMarkers.skipSegments(emptyList(), introDb))
     }
 }

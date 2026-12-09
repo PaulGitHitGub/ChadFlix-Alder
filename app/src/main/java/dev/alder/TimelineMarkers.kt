@@ -68,6 +68,16 @@ object TimelineMarkers {
         return result
     }
 
+    /**
+     * The intros and recaps Skip Intro offers: the file's own chapters, then IntroDB's for any kind (intro, recap) the
+     * chapters don't name. An IntroDB segment from 0:00 is dropped when a chapter in the first 2 minutes marks a cold open.
+     */
+    fun skipSegments(chapters: List<MkvChapter>, introDb: List<IntroSegment>): List<IntroSegment> {
+        val own = MkvChapters.findIntroSegments(chapters).map { IntroSegment(it.label, it.startMs, it.endMs) }
+        val coldOpen = chapters.any { it.startMs in 1L..120_000L }
+        return own + introDb.filter { seg -> own.none { it.label == seg.label } && !(seg.startMs == 0L && coldOpen) }
+    }
+
     /** The intro or recap the Skip pill offers at [timeMs]: inside it, short of its last second, and not passed on. */
     fun skippable(segments: List<IntroSegment>, timeMs: Long, skipped: Set<IntroSegment>): IntroSegment? =
         segments.firstOrNull { timeMs >= it.startMs && timeMs < it.endMs - 1_000 && it !in skipped }

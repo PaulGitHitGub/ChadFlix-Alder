@@ -158,15 +158,21 @@ class MkvChaptersTest {
         )
 
         val intros = MkvChapters.findIntroSegments(chapters)
-        // Expect Prologue and Opening / Intro to be recognized
-        assertEquals(2, intros.size)
+        // Opening / Intro is recognized; Prologue (a cold open) is not
+        assertEquals(1, intros.size)
         assertEquals("Skip intro", intros[0].label)
-        assertEquals(0L, intros[0].startMs)
-        assertEquals(90_000L, intros[0].endMs)
+        assertEquals(90_000L, intros[0].startMs)
+        assertEquals(180_000L, intros[0].endMs)
+    }
 
-        assertEquals("Skip intro", intros[1].label)
-        assertEquals(90_000L, intros[1].startMs)
-        assertEquals(180_000L, intros[1].endMs)
+    @Test
+    fun ownersIntroNamesCountAndPrologueDoesNot() {
+        for (name in listOf("Intro", "Opening", "Opening Credits", "OP", "Title Sequence", "Main Titles", "Recap", "Previously On")) {
+            val intros = MkvChapters.findIntroSegments(listOf(MkvChapter(0L, "Start"), MkvChapter(60_000L, name), MkvChapter(120_000L, "Part 1")))
+            assertEquals(name, listOf(60_000L), intros.map { it.startMs })
+        }
+        assertEquals("Skip recap", MkvChapters.findIntroSegments(listOf(MkvChapter(0L, "Previously On"), MkvChapter(60_000L, "Part 1")))[0].label)
+        assertTrue(MkvChapters.findIntroSegments(listOf(MkvChapter(0L, "Prologue"), MkvChapter(60_000L, "Part 1"))).isEmpty())
     }
 
     @Test
