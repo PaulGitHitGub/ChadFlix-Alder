@@ -34,9 +34,9 @@ object MkvChapters {
     private const val BUFFER_SIZE = 65536 // 64 KB
 
     // ChadFlix (owner): Intro, OP, Title Sequence, Main Title(s), Recap, Previously On; Opening only as the whole name or
-    // with Credits, Titles or Theme (not "Opening Scene", a story chapter). Not Prologue: that is a cold open.
+    // with Credits, Title(s) or Theme (not "Opening Scene", a story chapter). Not Prologue: that is a cold open.
     private val INTRO_PATTERN = Regex(
-        "(?i)\\b(intro|op|title sequence|main titles?|recap|previously on)\\b|\\bopening(\\s+(credits|titles|theme))?\\s*$")
+        "(?i)\\b(intro|op|title sequence|main titles?|recap|previously on)\\b|\\bopening(\\s+(credits|titles?|theme))?\\s*$")
 
     /**
      * Finds intro or recap segments from parsed MKV chapters.

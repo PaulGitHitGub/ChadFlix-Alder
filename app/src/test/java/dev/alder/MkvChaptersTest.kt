@@ -167,7 +167,7 @@ class MkvChaptersTest {
 
     @Test
     fun ownersIntroNamesCountAndPrologueDoesNot() {
-        for (name in listOf("Intro", "Opening", "Opening Credits", "Opening Titles", "Opening Theme", "OP", "Title Sequence",
+        for (name in listOf("Intro", "Opening", "Opening Credits", "Opening Title", "Opening Titles", "Opening Theme", "OP", "Title Sequence",
             "Main Title", "Main Titles", "Recap", "Previously On")) {
             val intros = MkvChapters.findIntroSegments(listOf(MkvChapter(0L, "Start"), MkvChapter(60_000L, name), MkvChapter(120_000L, "Part 1")))
             assertEquals(name, listOf(60_000L), intros.map { it.startMs })

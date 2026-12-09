@@ -1967,7 +1967,7 @@ class PlayerActivity : Screen() {
     private var segments = emptyList<IntroSegment>()
     private var introDbSegments = emptyList<IntroSegment>()
     private var outroAt = 0L
-    private val skipped = mutableSetOf<IntroSegment>() // passed on with Back: not offered again until a seek
+    private val skipped = mutableSetOf<IntroSegment>() // passed on with Back: not offered again until a seek lands in its intro from outside it
     private val skipTask = Runnable { checkSegments() }
 
     private var introDbAsked = false
@@ -2493,6 +2493,8 @@ class PlayerActivity : Screen() {
             if (!shown) {
                 controls.visibility = View.GONE
                 placeCaptions()
+                // Skip Intro back over the picture as the fade ends, not up to half a second later.
+                if (!paused && !stopped && !isTrailer) { main.removeCallbacks(skipTask); main.post(skipTask) }
             }
         }.start()
     }
