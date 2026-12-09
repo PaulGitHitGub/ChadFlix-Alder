@@ -369,7 +369,7 @@
     <string name="hide_watched">Masquer les films vus</string>
     <string name="hide_watched_hint">Retire de l’Accueil, de Découvrir et du catalogue de la Recherche les films que vous avez finis. Vu signifie fini dans ChadFlix ou noté dans votre journal Letterboxd. Vos listes, les résultats de recherche et Letterboxd les montrent toujours, marqués Vu.</string>
     <string name="blur_thumbnails">Flouter les vignettes d’épisodes</string>
-    <string name="blur_thumbnails_hint">Floute les images des épisodes non vus dans les guides pour éviter les spoilers.</string>
+    <string name="blur_thumbnails_hint">Floute les images et masque les résumés des épisodes que vous n’avez pas commencés, pour éviter les spoilers.</string>
     <string name="ratings_source">Notes</string>
     <string name="ratings_source_hint">Choisit les notes des pages de titres et de l’accueil. Letterboxd ne couvre que les films et demande une clé MDBList. Les séries utilisent toujours IMDb.</string>
     <string name="ratings_both">Les deux</string>

@@ -192,6 +192,10 @@ internal fun titlePlotLines(large: Boolean) = if (large) 6 else 7
 /** ChadFlix: an episode's plot in More Episodes (owner: 4 lines, 3 at Large). */
 internal fun episodeStoryLines(large: Boolean) = if (large) 3 else 4
 
+/** ChadFlix: Blur Episode Thumbnails covers only an episode neither [watched] nor started (a place to [resume] before its end). */
+internal fun episodeSpoils(blur: Boolean, watched: Boolean, resume: Long, duration: Long) =
+    blur && !watched && resume !in 1 until duration
+
 internal fun resolveFilmographyReturnTarget(
     actorAttached: Boolean,
     infoOpen: Boolean,
@@ -1281,7 +1285,7 @@ class DetailsActivity : Screen() {
                     val seen = video.id in watched
                     runtime.text = (if (minutes > 0) getString(R.string.guide_minutes, minutes) else length?.trim())
                         ?.takeIf { it.isNotEmpty() }?.let { DOT + it }
-                    val spoils = blur && !seen && !started // neither watched nor started
+                    val spoils = episodeSpoils(blur, seen, resume, duration)
                     val hide = spoils && !video.overview.isNullOrBlank()
                     story.text = if (hide) null else video.overview
                     story.visibility = if (hide) View.GONE else View.VISIBLE
@@ -2179,7 +2183,8 @@ class DetailsActivity : Screen() {
         val nextId = next ?: m?.videos?.let { vs -> vs.getOrNull(vs.indexOfFirst { it.id == videoId } + 1)?.id }
         val video = m?.videos?.firstOrNull { it.id == videoId }
         val short = label ?: video?.let { "S${it.season} E${it.episode}" }
-        val resumeAt = if (startOver) 0L else item?.let { Library.resumeAt(it, videoId) } ?: 0L
+        val place = item?.let { Library.resumeAt(it, videoId) } ?: 0L
+        val resumeAt = if (startOver) 0L else place
         val intent = Intent(this, StreamsActivity::class.java)
             .putExtra("type", type).putExtra("id", metaId).putExtra("name", m?.name ?: name).putExtra("poster", m?.poster ?: poster)
             .putExtra("videoId", videoId).putExtra("nextVideoId", nextId).putExtra("startOver", startOver).putExtra("pick", pick)
@@ -2187,7 +2192,8 @@ class DetailsActivity : Screen() {
             .putExtra("label", listOfNotNull(m?.name ?: name, short).joinToString("  ·  "))
             // For the sources page: the title's logo, the episode's still and "S1 E3 · OutKast".
             .putExtra("logo", m?.logo).putExtra("still", video?.thumbnail).putExtra("runtime", video?.runtime?.let(::runtime) ?: m?.runtime)
-            .putExtra("blurStill", Settings.blurThumbnails(this) && video != null && video.id !in Library.watched(item, m?.videos.orEmpty()))
+            .putExtra("blurStill", video != null && episodeSpoils(Settings.blurThumbnails(this),
+                video.id in Library.watched(item, m?.videos.orEmpty()), place, item?.optJSONObject("state")?.optLong("duration") ?: 0L))
             .putExtra("episode", video?.let { v -> listOfNotNull("S${v.season} E${v.episode}", v.title.takeIf { it.isNotBlank() }).joinToString("  ·  ") })
             .apply { if (shouldIncludeResumeAtExtra(resumeAt, startOver)) putExtra("resumeAt", resumeAt) }
 

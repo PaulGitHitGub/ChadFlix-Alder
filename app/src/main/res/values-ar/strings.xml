@@ -392,7 +392,7 @@
     <string name="hide_watched">إخفاء الأفلام التي شاهدتها</string>
     <string name="hide_watched_hint">يستبعد الأفلام التي أنهيتها من الرئيسية واكتشف وكتالوج البحث. تمت المشاهدة تعني أنك أنهيته في ChadFlix أو سجّلته في يومياتك على Letterboxd. قوائمك ونتائج البحث وLetterboxd تظل تعرضها، مع علامة تمت المشاهدة.</string>
     <string name="blur_thumbnails">تمويه صور الحلقات</string>
-    <string name="blur_thumbnails_hint">أخفِ تفاصيل صور الحلقات التي لم تشاهدها لتجنّب كشف أحداثها.</string>
+    <string name="blur_thumbnails_hint">موّه صور الحلقات التي لم تبدأها وأخفِ قصصها لتجنّب كشف أحداثها.</string>
     <string name="ratings_source">التقييمات</string>
     <string name="ratings_source_hint">اختر التقييمات التي تظهر في صفحات العناوين وفي الرئيسية. يتوفّر Letterboxd للأفلام فقط ويتطلّب مفتاح MDBList. تستخدم المسلسلات IMDb دائمًا.</string>
     <string name="ratings_both">كلاهما</string>

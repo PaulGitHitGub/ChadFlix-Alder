@@ -367,7 +367,7 @@
     <string name="hide_watched">देखी गई फ़िल्में छिपाएँ</string>
     <string name="hide_watched_hint">जो फ़िल्में आप पूरी देख चुके हैं, उन्हें होम, खोजें और सर्च के कैटलॉग से हटा देता है। देखा गया यानी ChadFlix में पूरी देखी गई या आपकी Letterboxd डायरी में दर्ज। आपकी सूचियाँ, सर्च के नतीजे और Letterboxd उन्हें अब भी दिखाते हैं, देखा गया लिखकर।</string>
     <string name="blur_thumbnails">एपिसोड थंबनेल धुंधले करें</string>
-    <string name="blur_thumbnails_hint">स्पॉइलर से बचने के लिए बिना देखे एपिसोड की तस्वीरें धुंधली करें।</string>
+    <string name="blur_thumbnails_hint">स्पॉइलर से बचने के लिए, जो एपिसोड आपने शुरू नहीं किए हैं उनकी तस्वीरें धुंधली करें और कहानी छिपाएँ।</string>
     <string name="ratings_source">रेटिंग</string>
     <string name="ratings_source_hint">टाइटल पेज और होम पर रेटिंग चुनें। Letterboxd केवल फ़िल्मों के लिए है और इसके लिए MDBList कुंजी चाहिए। शो हमेशा IMDb दिखाते हैं।</string>
     <string name="ratings_both">दोनों</string>

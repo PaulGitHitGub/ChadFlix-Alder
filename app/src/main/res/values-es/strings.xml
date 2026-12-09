@@ -369,7 +369,7 @@
     <string name="hide_watched">Ocultar películas vistas</string>
     <string name="hide_watched_hint">Deja fuera de Inicio, Descubrir y el catálogo de Buscar las películas que has terminado. Vista significa terminada en ChadFlix o registrada en tu diario de Letterboxd. Tus listas, los resultados de búsqueda y Letterboxd las siguen mostrando, marcadas como Visto.</string>
     <string name="blur_thumbnails">Difuminar miniaturas de episodios</string>
-    <string name="blur_thumbnails_hint">Difumina las imágenes de episodios no vistos en las guías para evitar spoilers.</string>
+    <string name="blur_thumbnails_hint">Difumina las imágenes y oculta las sinopsis de los episodios que no has empezado, para evitar spoilers.</string>
     <string name="ratings_source">Valoraciones</string>
     <string name="ratings_source_hint">Elige las valoraciones de las páginas de títulos y el inicio. Letterboxd es solo para películas y necesita una clave de MDBList. Las series siempre usan IMDb.</string>
     <string name="ratings_both">Ambas</string>

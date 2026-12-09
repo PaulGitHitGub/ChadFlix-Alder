@@ -367,7 +367,7 @@
     <string name="hide_watched">Angesehene Filme ausblenden</string>
     <string name="hide_watched_hint">Lässt Filme, die du zu Ende gesehen hast, aus Start, Entdecken und dem Katalog der Suche weg. Angesehen heißt: in ChadFlix zu Ende geschaut oder in deinem Letterboxd-Tagebuch eingetragen. Deine Listen, Suchergebnisse und Letterboxd zeigen sie weiter, als Angesehen markiert.</string>
     <string name="blur_thumbnails">Folgenbilder unscharf machen</string>
-    <string name="blur_thumbnails_hint">Macht Bilder ungesehener Folgen in Serienübersichten unscharf, um Spoiler zu vermeiden.</string>
+    <string name="blur_thumbnails_hint">Macht Bilder nicht begonnener Folgen unscharf und blendet ihre Handlung aus, um Spoiler zu vermeiden.</string>
     <string name="ratings_source">Bewertungen</string>
     <string name="ratings_source_hint">Wählt die Bewertungen auf Titelseiten und der Startseite. Letterboxd gilt nur für Filme und braucht einen MDBList-Schlüssel. Serien zeigen immer IMDb.</string>
     <string name="ratings_both">Beide</string>

@@ -178,6 +178,14 @@ class DetailsFocusTest {
     }
 
     @Test
+    fun onlyAnUntouchedEpisodeIsBlurred() {
+        assertTrue(episodeSpoils(blur = true, watched = false, resume = 0, duration = 0))
+        assertFalse(episodeSpoils(blur = true, watched = false, resume = 300_000, duration = 3_000_000)) // started
+        assertFalse(episodeSpoils(blur = true, watched = true, resume = 0, duration = 0))
+        assertFalse(episodeSpoils(blur = false, watched = false, resume = 0, duration = 0))
+    }
+
+    @Test
     fun upFromATitleButtonGoesToTheIconNearestAbove() {
         val icons = listOf("start over" to 24, "list" to 80, "watchlist" to 136, "more like this" to 192)
         assertEquals("start over", nearestAbove(40, icons)) // Play, under the first icon

@@ -369,7 +369,7 @@
     <string name="hide_watched">Nascondi film visti</string>
     <string name="hide_watched_hint">Esclude dalla Home, da Scopri e dal catalogo di Cerca i film che hai finito. Visto significa finito su ChadFlix o registrato nel tuo diario Letterboxd. Le tue liste, i risultati della ricerca e Letterboxd li mostrano ancora, segnati come Visto.</string>
     <string name="blur_thumbnails">Sfoca le miniature degli episodi</string>
-    <string name="blur_thumbnails_hint">Sfoca le immagini degli episodi non visti nelle guide per evitare spoiler.</string>
+    <string name="blur_thumbnails_hint">Sfoca le immagini e nasconde le trame degli episodi che non hai iniziato, per evitare spoiler.</string>
     <string name="ratings_source">Valutazioni</string>
     <string name="ratings_source_hint">Sceglie le valutazioni nelle pagine dei titoli e nella Home. Letterboxd vale solo per i film e richiede una chiave MDBList. Le serie usano sempre IMDb.</string>
     <string name="ratings_both">Entrambe</string>
