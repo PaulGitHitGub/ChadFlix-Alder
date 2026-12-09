@@ -765,7 +765,7 @@ class PlayerActivity : Screen() {
                     if (upNextDismissed && rearmUpNextAfterSeek(player.duration, old.positionMs, new.positionMs)) {
                         upNextDismissed = false
                     }
-                    skipped.removeAll { TimelineMarkers.seekReoffers(it, old.positionMs, new.positionMs) } // before an intro or into it from outside: offer it again
+                    skipped.removeAll { TimelineMarkers.seekReoffers(it, old.positionMs, new.positionMs) } // before an intro, at 0:00, or into it from outside: offer it again
                     skip.getChildAt(0)?.invalidate() // the fill at the new place, also while paused
                     if (!paused && !stopped && !isTrailer) { main.removeCallbacks(skipTask); main.post(skipTask) } // offered or gone at the landing at once
                 }
@@ -1971,7 +1971,7 @@ class PlayerActivity : Screen() {
     private var segments = emptyList<IntroSegment>()
     private var introDbSegments = emptyList<IntroSegment>()
     private var outroAt = 0L
-    private val skipped = mutableSetOf<IntroSegment>() // passed on with Back: not offered again until a seek lands before its intro or in it from outside
+    private val skipped = mutableSetOf<IntroSegment>() // passed on with Back: not offered again until a seek lands before its intro, at 0:00, or in it from outside
     private val skipTask = Runnable { checkSegments() }
 
     private var introDbAsked = false
@@ -2498,10 +2498,10 @@ class PlayerActivity : Screen() {
         if (!force && (!player.playWhenReady || panelUp())) return // ChadFlix: an open menu or pop-up keeps the controls up
         closeMenu(focusButton = false, restartHide = false, controlsGoing = true)
         hideInfo(restartHide = false)
+        shown = false // first: the chapter label and Skip Intro refreshes below then leave the fading bar alone
         setChapterSnapMode(false)
         chapterPill.visibility = View.INVISIBLE
         if (skip.visibility == View.VISIBLE) closeSkip(passOn = false) // not over the fading bar: back over the picture once it has gone
-        shown = false
         placeSkip()
         main.removeCallbacks(hideTask)
         main.removeCallbacks(progressTask)
@@ -2567,7 +2567,7 @@ class PlayerActivity : Screen() {
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
         if (player.isCurrentMediaItemLive || !canSeek()) return
         scrubTo = ((if (scrubTo >= 0) scrubTo else player.currentPosition) + by).coerceIn(0, maxOf(0, duration - 1_000))
-        if (!isTrailer) checkSegments() // first: Skip Intro goes at once when the scrub leaves the intro, and the chapter label shows
+        if (!isTrailer) checkSegments() // Skip Intro goes at once when the scrub leaves the intro
         updateProgress()
         main.removeCallbacks(seekTask)
         main.postDelayed(seekTask, SEEK_SETTLE)
