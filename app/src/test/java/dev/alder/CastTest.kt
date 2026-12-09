@@ -86,4 +86,15 @@ class CastTest {
         assertFalse(splitsWord("Rosie Huntington-Whiteley", 17)) // "…Huntington-" / "Whiteley"
         assertFalse(splitsWord("Awkwafina", 9)) // one line
     }
+
+    @Test
+    fun castNameTooWideAtTheFloorIsCutNotSplit() {
+        // One "px" per letter, a 10 px line; the cut keeps 9 letters and "…" (TextUtils.ellipsize on the TV).
+        val cut = { w: String -> w.take(9) + "…" }
+        assertEquals("Arnold Schwarzen…", wordsCutToRoom("Arnold Schwarzenegger", 10f, { it.length.toFloat() }, cut))
+        // Words that fit are kept whole, so the lines still break only between them.
+        assertEquals("Adam Shankman", wordsCutToRoom("Adam Shankman", 10f, { it.length.toFloat() }, cut))
+        assertEquals("Michael Cyril Creighton", wordsCutToRoom("Michael Cyril Creighton", 10f, { it.length.toFloat() }, cut))
+        assertEquals("Rosie Huntingto…", wordsCutToRoom("Rosie Huntington-Whiteley", 10f, { it.length.toFloat() }, cut))
+    }
 }

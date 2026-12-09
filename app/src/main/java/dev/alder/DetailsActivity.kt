@@ -35,6 +35,9 @@ internal fun splitsWord(text: CharSequence, end: Int) =
  * that width: a width scaled from Paint.measureText still split "Hemsworth" on the TV. False when even 80% isn't whole.
  */
 internal fun TextView.shrinkToWhole(width: Int, lines: Int): Boolean {
+    // A TextView measured before it has layout params keeps a layout that its next text change relays out against them:
+    // a NullPointerException (title pages, 2026-12-08). Its own width until its parent's params replace these.
+    if (layoutParams == null) layoutParams = android.view.ViewGroup.LayoutParams(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
     val spec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
     val smallest = textSize * 0.8f
     while (true) {
@@ -44,6 +47,25 @@ internal fun TextView.shrinkToWhole(width: Int, lines: Int): Boolean {
         if (n <= lines && layout.getEllipsisCount(n - 1) == 0 && (0 until n - 1).none { splitsWord(text, layout.getLineEnd(it)) }) return true
         if (textSize * 0.95f < smallest) return false
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize * 0.95f)
+    }
+}
+
+/** [name] with each word wider than [room] cut to it with "…" ([cut]), so its lines break only between words. */
+internal fun wordsCutToRoom(name: String, room: Float, width: (String) -> Float, cut: (String) -> String): String =
+    name.split(' ').joinToString(" ") { if (width(it) <= room) it else cut(it) }
+
+/**
+ * A title page cast name: whole in [lines] lines, shrunk a little if it must be ([shrinkToWhole]); one still not whole at the
+ * smallest size goes back to full size, a word too wide for the line ending in "…" ("Arnold Schwarzene…"), never split.
+ */
+internal fun TextView.castName(width: Int, lines: Int) {
+    val full = textSize
+    if (shrinkToWhole(width, lines)) return
+    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, full)
+    val room = (width - totalPaddingLeft - totalPaddingRight).toFloat()
+    ellipsize = android.text.TextUtils.TruncateAt.END // more lines than [lines]: the last one ends in "…"
+    text = wordsCutToRoom(text.toString(), room, paint::measureText) {
+        android.text.TextUtils.ellipsize(it, paint, room, android.text.TextUtils.TruncateAt.END).toString()
     }
 }
 
@@ -1953,8 +1975,10 @@ class DetailsActivity : Screen() {
                     gravity = Gravity.CENTER_HORIZONTAL
                     setLines(3) // every strip is as tall: the full cast taking the first one's place moves nothing
                     includeFontPadding = false
-                    shrinkToWhole(dp(CAST_TILE), 3)
-                }.also { v -> addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
+                }.also { v ->
+                    addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) // params first: measured next
+                    v.castName(dp(CAST_TILE), 3)
+                }
             }
             id = View.generateViewId()
             setOnFocusChangeListener { _, has ->
