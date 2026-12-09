@@ -156,6 +156,18 @@ class DetailsFocusTest {
     }
 
     @Test
+    fun theAppsOwnLargeSizeCountsAsLargeText() {
+        assertFalse(isLargeText(fontScale = 1f, uiScale = 1f)) // Normal
+        assertTrue(isLargeText(fontScale = 1f, uiScale = 1.15f)) // Settings › Text and Poster Size: Large (b18 TV run 4)
+        assertTrue(isLargeText(fontScale = 1.15f, uiScale = 1f)) // the TV's Large
+        assertTrue(isLargeText(fontScale = 1.3f, uiScale = 1.15f))
+        assertEquals(7, titlePlotLines(large = false))
+        assertEquals(6, titlePlotLines(large = true))
+        assertEquals(4, episodeStoryLines(large = false)) // owner: 4 lines, 3 at Large
+        assertEquals(3, episodeStoryLines(large = true))
+    }
+
+    @Test
     fun episodeStillsSayWatchedOrTimeLeftInTheFilmsCorner() {
         assertNull(episodeCorner(watched = false, left = null, watchedWord = "Watched"))
         assertEquals("Watched", episodeCorner(watched = true, left = null, watchedWord = "Watched"))

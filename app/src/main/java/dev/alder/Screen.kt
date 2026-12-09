@@ -125,6 +125,12 @@ internal val SHADE_FULL = intArrayOf(240, 235, 230, 224, 217, 184, 109, 34, 0, 0
 internal fun leftShadeColors(strength: Float) =
     IntArray(SHADE_LIGHT.size) { Math.round(SHADE_LIGHT[it] + strength * (SHADE_FULL[it] - SHADE_LIGHT[it])) shl 24 or 0x0E0C0A }
 
+/**
+ * ChadFlix: Large text: the TV's own font size (Android TV's Large is 1.15, Largest 1.3) or the app's Settings › Text and
+ * Poster Size: Large ([Settings.uiScale], which grows dp and sp together). Either takes a line from a long plot.
+ */
+internal fun isLargeText(fontScale: Float, uiScale: Float) = fontScale > 1f || uiScale > 1f
+
 /** What every screen shares: the signed-in account, background work, and the few view helpers the plain UI uses. */
 abstract class Screen : Activity() {
     protected val main = Handler(Looper.getMainLooper())
@@ -133,6 +139,8 @@ abstract class Screen : Activity() {
 
     /** The Settings › Text and poster size this screen was built with; a different one rebuilds it (see onResume). */
     private var builtScale = 1f
+    /** ChadFlix: Large text here, from the TV's font size or the app's own Text and Poster Size ([isLargeText]). */
+    internal val largeText get() = isLargeText(resources.configuration.fontScale, builtScale)
 
     /**
      * Settings › Language › App language, for TVs without Android 13's per-app language page (it applies it itself),

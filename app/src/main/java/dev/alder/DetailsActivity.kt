@@ -186,6 +186,12 @@ internal fun episodeMinutes(runtime: String?, durationMs: Long): Long =
  */
 internal fun episodeCorner(watched: Boolean, left: String?, watchedWord: String): String? = left ?: watchedWord.takeIf { watched }
 
+/** ChadFlix: the most lines a title page's plot shows (fewer when the page must fit), Normal and Large text ([isLargeText]). */
+internal fun titlePlotLines(large: Boolean) = if (large) 6 else 7
+
+/** ChadFlix: an episode's plot in More Episodes (owner: 4 lines, 3 at Large). */
+internal fun episodeStoryLines(large: Boolean) = if (large) 3 else 4
+
 internal fun resolveFilmographyReturnTarget(
     actorAttached: Boolean,
     infoOpen: Boolean,
@@ -216,7 +222,7 @@ class DetailsActivity : Screen() {
     private val cardLogo by lazy { intent.getStringExtra("logo")?.takeIf { fromHome } }
     private var cardLogoFailed = false // ChadFlix: once the card's logo won't load, the page uses the details' logo from then on
     // ChadFlix: the title box's height, settled before the reveal (the logo's height, or -2 to wrap the text title) and
-    // kept on rebuilds, so the title starts at 50 dp and nothing moves once the page shows. 0 = unsettled: 68 dp.
+    // kept on rebuilds, so the title starts at 51 dp and nothing moves once the page shows. 0 = unsettled: 68 dp.
     private var titleBoxPx = 0
 
     private lateinit var key: String
@@ -548,7 +554,7 @@ class DetailsActivity : Screen() {
         showEnds()
         (endsAt.parent as? ViewGroup)?.removeView(endsAt) // the replaced column's
         val title = text(m?.name ?: name, SERIF_HERO, serif = true).onArt().apply {
-            // ChadFlix: top-pinned, so the text starts at 50 dp whether the box wrapped it or is still 68 dp.
+            // ChadFlix: top-pinned, so the text starts at 51 dp whether the box wrapped it or is still 68 dp.
             maxLines = 2; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.TOP or Gravity.START
             // In a fixed-height box, at large font sizes a two-line name shrinks to fit instead of clipping; a box that
             // wraps the name has nothing to clip. Android 8+ only; older TVs ellipsize the second line instead.
@@ -630,11 +636,14 @@ class DetailsActivity : Screen() {
         }
         // The first column with details waits (hidden) for its logo, at most REVEAL_WAIT_MS, then fades in once.
         val hidden = m != null && !revealed
-        // ChadFlix: top-pinned at 50 dp; 68 dp until settled, so a logo arriving after the reveal never moves what is below.
+        // ChadFlix: top-pinned at 51 dp; 68 dp until settled, so a logo arriving after the reveal never moves what is below.
         // Ends at scrolls with the column, so a scrolled title never runs over it; its 18 dp are kept when it's hidden.
+        // The title page's gaps, ink to ink at Normal and Large (spacing rules; b18 TV run 4 measured each margin's ink): 24 dp
+        // between sections (plot to icons, buttons to the cast), 12 or 16 within a group. Each margin adds what the ink
+        // inside the boxes leaves out: 12 here from Ends at to the logo, 12 from the logo to the facts.
         val stack = column(Gravity.START).apply {
             addView(endsAt, LinearLayout.LayoutParams(-2, dp(18)))
-            addView(titleArea, LinearLayout.LayoutParams(-1, if (titleBoxPx != 0) titleBoxPx else dp(68)).apply { topMargin = dp(8) })
+            addView(titleArea, LinearLayout.LayoutParams(-1, if (titleBoxPx != 0) titleBoxPx else dp(68)).apply { topMargin = dp(9) })
         }
         if (m == null) {
             val error = failed(failure?.let { failureMessage(R.string.details_load_failed, it) }
@@ -643,18 +652,18 @@ class DetailsActivity : Screen() {
             error.post { if (!anyOverlayOpen() && error.isAttachedToWindow) error.getChildAt(1).requestFocus() }
         } else {
             // A certificate or scores arriving later change the line in place: fading the whole line again blinked it.
-            stack.addView(buildMetadataRow(m, detailed = false), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            stack.addView(buildMetadataRow(m, detailed = false), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(11) })
             m.description?.takeIf { it.isNotBlank() }?.let {
                 val story = text(it, BODY, color = TEXT).onArt().apply {
                     maxLines = plotLines(); ellipsize = TextUtils.TruncateAt.END
                 }
                 plot = story
-                // 12 dp from the logos' bottom to the first line's caps, as from the facts' baseline to the logos' top.
+                // 13 dp from the logos' bottom to the first line's caps (12 ink to ink at Large).
                 if (inkKey != inkCacheKey() || inkPlotCap == 0) {
                     story.measure(View.MeasureSpec.makeMeasureSpec(dp(PLOT_W), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
                     inkPlotCap = story.baseline + android.graphics.Rect().also { r -> story.paint.getTextBounds("H", 0, 1, r) }.top
                 }
-                stack.addView(story, LinearLayout.LayoutParams(dp(PLOT_W), -2).apply { topMargin = dp(12) - inkPlotCap })
+                stack.addView(story, LinearLayout.LayoutParams(dp(PLOT_W), -2).apply { topMargin = dp(13) - inkPlotCap })
             }
             addWatch(m, stack)
             val initialCast = richCast.ifEmpty {
@@ -671,7 +680,7 @@ class DetailsActivity : Screen() {
                 // Until TMDb's cast (with photos) answers, the strip holds its space unseen: shown first as initials and
                 // then swapped, it appeared, vanished and came back (the owner's flicker).
                 if (!castSettled) castStrip.alpha = 0f
-                stack.addView(slot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+                stack.addView(slot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(23) }) // the faces' ink 24+ under the buttons
             }
         }
         val scroller = ScrollView(this).apply {
@@ -681,7 +690,7 @@ class DetailsActivity : Screen() {
             // Nor is the scrolled column cut at the padding: it runs to the screen's top. Hero doesn't clip it either.
             clipChildren = false
             clipToPadding = false
-            setPadding(0, dp(24), 0, 0) // Ends at at 24 dp, the title box at 50 dp
+            setPadding(0, dp(24), 0, 0) // Ends at at 24 dp, the title box at 51 dp
             addView(stack)
         }
         hero.addView(scroller, FrameLayout.LayoutParams(dp(HERO_W), -1, Gravity.TOP or Gravity.START).apply {
@@ -710,8 +719,7 @@ class DetailsActivity : Screen() {
         }
     }
 
-    // Android TV's Large text is 1.15 and Largest 1.3 (the app's own Text and poster size scales dp and sp together).
-    private fun plotLines() = if (resources.configuration.fontScale >= 1.15f) 6 else 7
+    private fun plotLines() = titlePlotLines(largeText)
     private var plotFit: android.view.ViewTreeObserver.OnPreDrawListener? = null
 
     // ChadFlix: a long plot with the buttons, icons and cast under it runs past the screen; the plot gives up lines (to two),
@@ -813,8 +821,8 @@ class DetailsActivity : Screen() {
         similarButton = iconButton("layers", getString(R.string.details_more_like_this), onFocus = ::showRowWords) { showSimilar() }.apply {
             visibility = if (similarTitles.isEmpty()) View.INVISIBLE else View.VISIBLE // its place is kept: nothing moves when it arrives
         }
-        // ChadFlix (owner): the icons first, then Play and the text buttons side by side 12 dp under them (a caught-up show leads with
-        // More Episodes, its Up to Date line between the two rows), and the cast 16 dp under those.
+        // ChadFlix (owner): the icons first, then Play and the text buttons side by side under them (a caught-up show leads with
+        // More Episodes, its Up to Date line between the two rows), and the cast under those.
         if (unairedNext != null && episodic) guideButton?.let { playButton = it }
         val actions = titlePills(playButton, trailerButton, guideButton)
         val icons = listOfNotNull(startOver, listButton, watchlistButton, similarButton)
@@ -843,10 +851,10 @@ class DetailsActivity : Screen() {
             icons.forEach { addView(it, LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H)).apply { if (childCount > 0) marginStart = dp(8) }) }
             addView(rowWords, wrap().apply { marginStart = dp(12) })
         }
-        // The same 16, 12 and 12 dp as before the Up to Date line moved: 16 to the icons, 12 to the line, 12 to the buttons.
-        stack.addView(buttonRow, wrap().apply { topMargin = dp(16) })
-        caughtUp?.let { stack.addView(it, wrap().apply { topMargin = dp(12) }) }
-        stack.addView(actionRow, wrap().apply { topMargin = dp(12) })
+        // Ink to ink at Normal and Large: 24 from the plot to the icons (a section), 16 to the Up to Date line and to the buttons.
+        stack.addView(buttonRow, wrap().apply { topMargin = dp(24) })
+        caughtUp?.let { stack.addView(it, wrap().apply { topMargin = dp(16) }) }
+        stack.addView(actionRow, wrap().apply { topMargin = dp(16) })
         // Up from a button goes to the icon nearest above it, or back to the icon Down came from; Down from the icons, and Up from the
         // faces (linkCast), go back to the button last focused, kept across rebuilds (Play until one has had the remote); Down from a
         // button goes to the face under it, or back to the face Up came from. The rows end at their ends: the app is left-to-right in
@@ -964,8 +972,8 @@ class DetailsActivity : Screen() {
     }
 
     /**
-     * ChadFlix: the meta line and the ratings are one group: the logos' top sits 12 dp under the facts' baseline, as the
-     * eye measures it, not the views' boxes. The bottom margin pulls the group's edge up to the logos' bottom (13 dp, taller
+     * ChadFlix: the meta line and the ratings are one group: the logos' top sits 16 dp under the facts' baseline (12 dp under
+     * their descenders' ink), as the eye measures it, not the views' boxes. The bottom margin pulls the group's edge up to the logos' bottom (13 dp, taller
      * than the scores' caps), so whatever comes next sets its gap from the ink.
      */
     private fun ratingsMargins(meta: LinearLayout, line: LinearLayout) = wrap().apply {
@@ -981,7 +989,7 @@ class DetailsActivity : Screen() {
             val logoTop = (line.measuredHeight - logo) / 2
             intArrayOf(meta.measuredHeight - baseline, logoTop, line.measuredHeight - logoTop - logo).also { if (facts != null) inkMeta = it }
         }
-        topMargin = dp(12) - ink[0] - ink[1]
+        topMargin = dp(16) - ink[0] - ink[1]
         bottomMargin = -ink[2]
     }
 
@@ -1196,9 +1204,9 @@ class DetailsActivity : Screen() {
         val corner = dp(EPISODE_WIDTH * 9 / 16).let { h -> cornerTime(h, h - dp(16), 64, showEnd = false) }
         val title = text("", BODY, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         val runtime = text("", SMALL, color = TEXT_2).apply { maxLines = 1 }
-        // Large text gives the story a line.
+        // Large text (the TV's or the app's) gives up a line.
         val story = text("", SMALL, color = TEXT_2).apply {
-            maxLines = if (resources.configuration.fontScale > 1f) 2 else 3; ellipsize = TextUtils.TruncateAt.END
+            maxLines = episodeStoryLines(largeText); ellipsize = TextUtils.TruncateAt.END
         }
         var progress: View? = null
         init {
