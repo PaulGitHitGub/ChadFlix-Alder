@@ -460,6 +460,16 @@ class ScreenDesignTest {
         assertEquals(false, rearmUpNextAfterSeek(0L, 115_000, 0))
     }
 
+    @Test fun backHidesNextEpisodeOnlyOnceTheViewerCanSeeIt() {
+        assertEquals(true, backHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 0.05f))
+        assertEquals(true, backHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 1f))
+        // Before it appears, or marked shown but not yet drawn: Back acts as normal (Exit prompt), the button still comes.
+        assertEquals(false, backHidesUpNext(panelShown = false, laidOut = true, onScreen = true, alpha = 1f))
+        assertEquals(false, backHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 0f))
+        assertEquals(false, backHidesUpNext(panelShown = true, laidOut = false, onScreen = true, alpha = 1f))
+        assertEquals(false, backHidesUpNext(panelShown = true, laidOut = true, onScreen = false, alpha = 1f))
+    }
+
     @Test fun upNextOpensWhenTheCreditsStart() {
         // Severance S1 E3: 56:39 long, credits at 55:33 (A-817).
         val duration = 3_399_000L

@@ -138,6 +138,10 @@ internal fun upNextFill(durationMs: Long, positionMs: Long, fromMs: Long) =
     if (durationMs <= fromMs) 1f else ((positionMs - fromMs) / (durationMs - fromMs).toFloat()).coerceIn(0f, 1f)
 internal fun inUpNextWindow(durationMs: Long, positionMs: Long, creditsAtMs: Long = 0L) =
     plausibleEpisode(durationMs) && positionMs in upNextFrom(durationMs, creditsAtMs)..durationMs
+/** Back hides Next Episode only once the viewer can see it: its panel shown and its button laid out, on screen and drawn
+ *  ([alpha] above 0). Before that (marked shown but not yet drawn) Back does what it always does, and the button still comes. */
+internal fun backHidesUpNext(panelShown: Boolean, laidOut: Boolean, onScreen: Boolean, alpha: Float) =
+    panelShown && laidOut && onScreen && alpha > 0f
 internal fun rearmUpNextAfterSeek(durationMs: Long, fromMs: Long, toMs: Long, creditsAtMs: Long = 0L) =
     plausibleEpisode(durationMs) && toMs < fromMs && toMs in 0L until upNextFrom(durationMs, creditsAtMs)
 
@@ -1875,6 +1879,7 @@ class PlayerActivity : Screen() {
     private fun showExitConfirm() {
         val panel = FrameLayout(this).apply { alpha = 0f; isClickable = true; tag = player.playWhenReady }
         exitPanel = panel // pause must not open the ordinary playback controls
+        upNextPanel.visibility = View.GONE // a Next Episode not yet seen (Back went on to here): it comes back after a No
         exitTraceTicks = 0
         val hdr = videoIsHdr()
         traceExit("open beforePause hdr=$hdr")
@@ -2031,10 +2036,12 @@ class PlayerActivity : Screen() {
         }
         val firstDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
         if (firstDown) exitKeyDown = KeyEvent.KEYCODE_UNKNOWN
+        fun back(path: String) { if (firstDown && event.keyCode == KeyEvent.KEYCODE_BACK) traceBack(path) }
         // Someone is awake: the count of episodes with no key pressed starts again (also for another source of this one).
         if (event.action == KeyEvent.ACTION_DOWN && quiet != 0) { quiet = 0; intent.removeExtra("quiet") }
         if (stillPanel.visibility == View.VISIBLE) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                back("stillWatching")
                 if (event.action == KeyEvent.ACTION_UP) leaveStillWatching(resume = false)
                 return true
             }
@@ -2042,13 +2049,13 @@ class PlayerActivity : Screen() {
         }
         // Next Episode up: Back hides it (the next episode still starts at the end); Play/Pause pauses and resumes under it,
         // the fill holding; Left, Right and the seek keys hide it and do what they do with the controls down. OK plays next.
+        // Back hides it only when the viewer can see it (decided on the press); otherwise Back goes on as normal below.
         if (upNextPanel.visibility == View.VISIBLE) when (event.keyCode) {
-            KeyEvent.KEYCODE_BACK -> {
-                if (event.action == KeyEvent.ACTION_DOWN) {
-                    wakeKey = KeyEvent.KEYCODE_BACK
-                    dismissUpNext()
-                    if (!player.playWhenReady) showControls(playPause) // paused under it: the usual paused screen, controls up
-                }
+            KeyEvent.KEYCODE_BACK -> if (firstDown && upNextSeen()) {
+                traceBack("hideNextEpisode")
+                wakeKey = KeyEvent.KEYCODE_BACK
+                dismissUpNext()
+                if (!player.playWhenReady) showControls(playPause) // paused under it: the usual paused screen, controls up
                 return true
             }
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {} // below
@@ -2061,6 +2068,7 @@ class PlayerActivity : Screen() {
         }
         if (stallPanel.visibility == View.VISIBLE) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                back("lowerQualityOffer")
                 if (event.action == KeyEvent.ACTION_UP) dismissStall()
                 return true
             }
@@ -2072,6 +2080,7 @@ class PlayerActivity : Screen() {
                 shouldConfirmExit(Settings.confirmBeforeExit(this), isTrailer, isLive()))) {
             val action = exitKeyAction(event.keyCode, panel != null, panel?.findFocus()?.tag as? Int)
             if (action != null) {
+                back(if (panel != null) "exitPromptClose" else "exitPrompt")
                 if (firstDown) exitKeyDown = event.keyCode
                 if (event.action == KeyEvent.ACTION_UP && exitKeyDown == event.keyCode) {
                     exitKeyDown = KeyEvent.KEYCODE_UNKNOWN
@@ -2096,6 +2105,7 @@ class PlayerActivity : Screen() {
         }
         if (!started) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                back("beforePicture")
                 if (down) {
                     resolvingStreams?.cancel()
                     resolvingStreams = null
@@ -2121,11 +2131,13 @@ class PlayerActivity : Screen() {
             return true
         }
         if (wakeKey != 0 && event.keyCode == wakeKey) {
+            back("wakeKeyHeld")
             if (!down) wakeKey = 0
             return true
         }
         // Back with the controls up closes them before offering to exit.
         if (shown && event.keyCode == KeyEvent.KEYCODE_BACK) {
+            back(if (menuOpen) "closeMenu" else if (chapterSnapMode) "chapterSnap" else "hideControls")
             if (menuOpen) { // ChadFlix: one press closes the menu (an expanded More folds first); the next hides the controls
                 if (!down) backInMenu()
                 return true
@@ -2148,7 +2160,21 @@ class PlayerActivity : Screen() {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> { showControls(); return true }
         }
         if (shown) showControls(null) // any key keeps them up a while longer
+        back("system")
         return super.dispatchKeyEvent(event)
+    }
+
+    /** Whether the viewer can see Next Episode now (see [backHidesUpNext]). */
+    private fun upNextSeen(): Boolean {
+        val button = upNextPanel.getChildAt(0) ?: return false
+        return backHidesUpNext(upNextPanel.visibility == View.VISIBLE, button.isLaidOut, button.isShown, button.alpha)
+    }
+
+    /** One AlderExit line per Back press: the path it took and Next Episode's state then (for the TV check). */
+    private fun traceBack(path: String) {
+        val button = upNextPanel.getChildAt(0)
+        traceExit("back path=$path upNextShown=${upNextPanel.visibility == View.VISIBLE} upNextSeen=${upNextSeen()} " +
+            "upNextAlpha=${button?.alpha} upNextDismissed=$upNextDismissed controls=$shown")
     }
 
     // ---------- skip intro, as NuvioTV does it ----------
