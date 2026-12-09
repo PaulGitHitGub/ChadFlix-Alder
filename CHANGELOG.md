@@ -27,7 +27,8 @@ each entry that does not follow these rules. Then rename that heading to the ver
 - **In Theaters.** Films only showing in cinemas stay out of your rows. Where they do show, the poster says **In Theaters** and counts down to **Streaming**.
 - **Hide Watched Movies.** Movies you've finished, or logged in your Letterboxd diary, can stay out of Home, Discover and Search's catalogue. Elsewhere they're marked **Watched**. **Settings → Customize Home → Hide Watched Movies**
 - **Spoiler-Free Episodes.** With **Blur Episode Thumbnails** on, an episode you haven't started also hides its story in **More Episodes** and on Home, and its picture stays blurred on **Sources**.
-- **Episode Runtimes.** **More Episodes** shows each episode's runtime, the time left and **Watched**. An episode counts as **Watched** once you reach the credits or it plays on into the next one, and its bar stays where you left off.
+- **Episode Runtimes.** **More Episodes** shows each episode's runtime, the time left and **Watched**. An episode counts as **Watched** once you reach the credits or it plays on into the next one, and its bar stays where you left off. Starting it again keeps it **Watched**.
+- **Trailers Without Black Bars.** Trailer previews fill the picture, leaving out black bars that are part of the trailer, for shows and movies alike.
 
 ### Easier to use
 - **Smoother Search.** Results stay on screen while you type, then the new ones swap in at once. Later results join the ends of the rows, so nothing jumps.
@@ -35,11 +36,14 @@ each entry that does not follow these rules. Then rename that heading to the ver
 - **A Tidier Title Page.** Icons sit above the buttons, and **Trailer** comes before **More Episodes**.
 - **Clearer Lists.** A list page names itself at the top, with its owner and film count.
 - **The Episode You're Watching.** The player's **Info** shows the playing episode and its own plot, and the loading screen names the show and episode.
-- **Tidier Menus.** Hold menus open on **Add to a Watchlist**, on/off settings use switches, and episodes read **S1 E3** everywhere.
+- **The Next Episode's Length.** In **Continue Watching**, a show waiting on an episode you haven't started shows that episode's full length, like **47m Left**. With new episodes, the poster keeps **3 New**.
+- **Simpler Show Lines.** On Home, a show's line ends at its seasons and age rating. Movies show their age rating once it's known.
+- **Tidier Menus.** Hold menus open on **Add to a Watchlist**, on/off settings use switches, episodes read **S1 E3** everywhere, and counts read **13 Episodes** and **2 Seasons**.
 
 ### Fixes
 - **Pictures in What's New.** Highlights now show their pictures on the TV.
 - **Smoother Sources.** A source that isn't cached on your debrid service moves on to the next one, and **Sources** closes after **Next Episode** or **Lower Quality**.
+- **Matching Episode Lengths.** An episode's minutes are the same on its **Continue Watching** card, its line on Home, **More Episodes** and the title page's **Ends at**.
 - **Small fixes for Search:** posterless and broken results are left out, and cast names are no longer cut.
 - **Small fixes for the player:** no Play icon on the last frame when leaving, and **Back** from **Subtitle Position** stays on **Position**.
 - **Fresher Ratings.** Saved ratings update in the background.
