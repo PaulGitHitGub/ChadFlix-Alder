@@ -946,6 +946,14 @@ internal class MediaCardView(
         now = false
     }
 
+    /** ChadFlix: its picture (or its name in place of one) is in, so a page swap can show this card. */
+    val pictureShown get() = face.alpha == 1f
+
+    /** ChadFlix: a picture still fading in shows whole at once (a page swapping in shows its posters complete). */
+    fun settleFade() {
+        if (image.alpha != 1f) { image.animate().cancel(); image.alpha = 1f }
+    }
+
     /** Far off screen: release decoded drawable. */
     fun unload() {
         watchlistPictures?.let { pictures ->
