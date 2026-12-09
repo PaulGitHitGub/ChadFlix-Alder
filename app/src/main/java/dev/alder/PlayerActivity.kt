@@ -850,8 +850,7 @@ class PlayerActivity : Screen() {
                 // Leaving (Next Episode, Lower Quality, Back): onPause's pause must not flip the button to Play, or put up the shade
                 // and controls, on the last frame while the next screen comes in.
                 if (isFinishing) return
-                playPause.foreground = centred(if (playWhenReady) R.drawable.ic_pause else R.drawable.ic_play, 25, BASE)
-                buttonLabels[playPause]?.text = getString(if (playWhenReady) R.string.player_pause else R.string.action_play)
+                showPlayIntent(playWhenReady)
                 // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
                 pausedShade.visibility = if (playWhenReady || !started || exitPanel != null) View.GONE else View.VISIBLE
                 (skip.getChildAt(0) as? DrainButton)?.running = playWhenReady
@@ -1274,6 +1273,8 @@ class PlayerActivity : Screen() {
         player.prepare()
         traceExit("load requestedPlay=$play")
         player.playWhenReady = play && !stopped && !paused && exitPanel?.isEnabled != true
+        // A new player starts paused, so a paused start (a player Android brought back paused) changes nothing to report.
+        if (!play) showPlayIntent(false)
         main.removeCallbacks(startTimeout)
         if (!stopped && !paused) main.postDelayed(startTimeout, startWait) // else onResume starts it
         if (!isTrailer && !stopped && !paused) {
@@ -2782,6 +2783,12 @@ class PlayerActivity : Screen() {
     }
 
     /** Brings the controls up with [focus] focused (null: leaves focus where it is) and restarts the time to hide. */
+    /** The Play/Pause button shows what OK would do: Pause while playing, Play while paused. */
+    private fun showPlayIntent(playing: Boolean) {
+        playPause.foreground = centred(if (playing) R.drawable.ic_pause else R.drawable.ic_play, 25, BASE)
+        buttonLabels[playPause]?.text = getString(if (playing) R.string.player_pause else R.string.action_play)
+    }
+
     private fun showControls(focus: View? = playPause) {
         main.removeCallbacks(hideTask)
         if (!shown) {
