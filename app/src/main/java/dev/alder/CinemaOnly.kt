@@ -172,9 +172,9 @@ object CinemaOnly {
     private fun today(now: Long = System.currentTimeMillis()): Long {
         if (now < dayFrom || now >= dayTo) {
             val d = localEpochDay(now)
+            day = d // first: a reader between these writes then gets the new day, never yesterday's
             dayFrom = localMidnight(d)
             dayTo = localMidnight(d + 1)
-            day = d
         }
         return day
     }
@@ -239,16 +239,33 @@ object CinemaOnly {
             pending.toList().also { pending.clear() }
         }
         // Hidden films first, so one that can be streamed now is back before anything else is asked; the rest when due.
+        val waitingIds = waiting.mapTo(HashSet()) { it.first }
+        val dueIds = askDue { it in waitingIds }
+        waiting.forEach { (id, year) -> if (id !in dueIds) queue(id, year) }
+    }
+
+    /**
+     * The hidden films whose check is due, asked now; the others' timers set again. [queued]: already queued by the caller.
+     * Also as a screen comes back ([recheck]).
+     */
+    private fun askDue(queued: (String) -> Boolean = { false }): Set<String> {
         val now = System.currentTimeMillis()
-        val due = mutableListOf<Pair<String, Int>>()
+        val due = HashSet<String>()
         checks.forEach { (id, c) ->
             if (c.state != HIDDEN) return@forEach
-            if (due(c, now)) due += id to c.year else later(id, c.year, c.at + nextIn(c, c.at) - now)
+            if (!due(c, now)) return@forEach later(id, c.year, c.at + nextIn(c, c.at) - now)
+            due += id
+            if (queued(id) || asked.add(id)) queue(id, c.year)
         }
-        val waitingIds = waiting.mapTo(HashSet()) { it.first }
-        val dueIds = due.mapTo(HashSet()) { it.first }
-        due.forEach { (id, year) -> if (id in waitingIds || asked.add(id)) queue(id, year) }
-        waiting.forEach { (id, year) -> if (id !in dueIds) queue(id, year) }
+        return due
+    }
+
+    /**
+     * A screen back on (resumed, or the TV woken): hidden films due by now are asked at once. A timer counts only the time
+     * the TV is awake, so one slept across a film's streaming date would still say "In Theaters" until its timer caught up.
+     */
+    fun recheck() {
+        if (sources != null) askDue()
     }
 
     /**
@@ -363,9 +380,18 @@ internal fun countdownDays(digitalDay: Long, today: Long): Long? =
 internal fun streamingKey(digitalDay: Long, today: Long): Long =
     maxOf(digitalDay - today, 0L).let { if (it <= CinemaOnly.COUNTDOWN_DAYS) -1 - it else digitalDay }
 
-/** The moment the TV's calendar [day] (days since 1970) begins, in its time zone. */
-internal fun localMidnight(day: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): Long =
-    (day * CinemaOnly.DAY_MS).let { it - zone.getOffset(it - zone.getOffset(it)) }
+/**
+ * The first moment of the TV's calendar [day] (days since 1970) in its time zone: midnight under the clock's offset before
+ * or after a change near it, whichever is the earlier moment already on that day. Where clocks skip midnight (Chile, Cuba,
+ * Lebanon) the day starts at the change, 01:00; where they go back at midnight, at the second midnight.
+ */
+internal fun localMidnight(day: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): Long {
+    val utc = day * CinemaOnly.DAY_MS
+    val before = utc - zone.getOffset(utc - CinemaOnly.DAY_MS / 2)
+    val after = utc - zone.getOffset(utc + CinemaOnly.DAY_MS / 2)
+    val first = minOf(before, after)
+    return if ((first + zone.getOffset(first)).floorDiv(CinemaOnly.DAY_MS) >= day) first else maxOf(before, after)
+}
 
 /** An add-on served from this TV (a local server), which the checks don't ask. */
 internal fun onThisDevice(url: String) =
@@ -435,7 +461,7 @@ internal fun judge(year: Int?, thisYear: Int, answer: JSONObject?, today: Long, 
  */
 internal fun nextIn(check: CinemaOnly.Check, now: Long): Long {
     val flip = check.digitalDay?.let(::localMidnight) ?: Long.MAX_VALUE
-    return minOf(CinemaOnly.RECHECK_MS, flip - now)
+    return minOf(CinemaOnly.RECHECK_MS, flip - now).coerceAtLeast(60_000L) // never at once again: a minute at least
 }
 
 /** The timer after a check that replaced [was]: [nextIn], but within [CinemaOnly.SECOND_ASK_MS] when it just hid the film. */

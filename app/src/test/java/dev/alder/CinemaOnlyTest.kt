@@ -38,6 +38,26 @@ class CinemaOnlyTest {
         }
     }
 
+    @Test fun everyDayStartsAtItsFirstMomentWhereverClocksChange() {
+        // Where clocks skip midnight (Santiago, Havana, Beirut, Cairo) or change at 02:00 (Los Angeles, Berlin), every day
+        // of two years starts on that day, a moment after the day before ends: no midnight lands on the evening before.
+        for (name in listOf("America/Santiago", "America/Havana", "Asia/Beirut", "Africa/Cairo", "America/Los_Angeles", "Europe/Berlin")) {
+            val zone = java.util.TimeZone.getTimeZone(name)
+            fun dayOf(t: Long) = (t + zone.getOffset(t)).floorDiv(CinemaOnly.DAY_MS)
+            for (day in today - 365..today + 365) {
+                val start = localMidnight(day, zone)
+                assertEquals("$name ${day - today}", day, dayOf(start))
+                assertEquals("$name ${day - today}", day - 1, dayOf(start - 1))
+            }
+        }
+    }
+
+    @Test fun aCheckIsNeverDueAgainAtOnce() {
+        val now = today * CinemaOnly.DAY_MS
+        // A digital date whose midnight has already gone (a clock change, a late check): a minute, not a loop of asks.
+        inLosAngeles { assertEquals(60_000L, nextIn(CinemaOnly.Check(CinemaOnly.HIDDEN, today - 1, now), now)) }
+    }
+
     @Test fun aFilmStaysInTheatersUntilTheTvsMidnightOnItsDate() {
         // TMDB's date is the TV's calendar day: in theaters the day before ("Streaming Tomorrow"), out on the day.
         assertEquals(CinemaOnly.HIDDEN, judgeWith(dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-09")), 0)!!.first)

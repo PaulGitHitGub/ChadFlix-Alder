@@ -220,6 +220,7 @@ abstract class Screen : Activity() {
         CinemaOnly.onChange = cinemaChanged
         Watched.hiding = Settings.hideWatched(this) // ChadFlix: Settings › Hide Watched Movies, this profile's
         if (cinemaCards) CinemaOnly.remark(window.decorView, focused = true)
+        CinemaOnly.recheck() // ChadFlix: a film whose check fell due while the TV slept (its streaming day) is asked now
         if (this !is PlayerActivity && android.os.Build.VERSION.SDK_INT >= 29) warmTicks.post(warmUploader)
         if (Settings.uiScale(this) != builtScale) return recreate() // the size changed while this screen was behind
         val release = pendingInstall ?: return

@@ -593,11 +593,15 @@ internal class MediaCardView(
         cinemaLabel?.let {
             // "In Cinemas" alone, or crossfading to its two-line corner with the date as the card widens.
             val dated = cinemaDate != null && timeStackMade.isInitialized()
-            leftView.alpha = (if (dated) 1f - fraction else 1f) * previewArtAlpha
-            leftView.visibility = if (dated && fraction >= 1f) View.INVISIBLE else View.VISIBLE
+            // One after the other, never both: the block's label is centred over its date, not where the poster's sits, so
+            // the poster's fades out over the first half of the widen and the block fades in over the second.
+            val out = if (dated) (1f - 2f * fraction).coerceAtLeast(0f) else 1f
+            leftView.alpha = out * previewArtAlpha
+            leftView.visibility = if (out > 0f) View.VISIBLE else View.INVISIBLE
             if (dated) {
-                timeStack.alpha = fraction * previewArtAlpha
-                timeStack.visibility = if (fraction > 0f) View.VISIBLE else View.INVISIBLE
+                val into = (2f * fraction - 1f).coerceAtLeast(0f)
+                timeStack.alpha = into * previewArtAlpha
+                timeStack.visibility = if (into > 0f) View.VISIBLE else View.INVISIBLE
             } else if (timeStackMade.isInitialized()) timeStack.visibility = View.INVISIBLE
             if (wideMade.isInitialized()) wideTime.visibility = View.INVISIBLE
             return
