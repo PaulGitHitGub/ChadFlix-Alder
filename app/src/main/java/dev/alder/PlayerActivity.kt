@@ -358,6 +358,17 @@ internal class PlaybackCheckpoint {
     }
 }
 
+/**
+ * Where playback starts. A player Android brings back after closing ChadFlix in the background ([restored] >= 0)
+ * carries on from its own last second: its intent still holds the second the title page asked for when it first opened.
+ */
+internal fun startPosition(trailer: Boolean, startOver: Boolean, asked: Long, restored: Long): Long? = when {
+    trailer -> 0L
+    restored >= 0 -> restored
+    startOver -> 0L
+    else -> asked.takeIf { it >= 0 }
+}
+
 internal fun commitStopCheckpoint(
     record: () -> JSONObject?,
     nextVideoId: String?,
@@ -923,7 +934,8 @@ class PlayerActivity : Screen() {
         })
 
         // "Start Over" plays from the beginning; a switch to a lower quality carries its own second.
-        val known = if (isTrailer || intent.getBooleanExtra("startOver", false)) 0L else intent.getLongExtra("resumeAt", -1L).takeIf { it >= 0 }
+        val known = startPosition(isTrailer, intent.getBooleanExtra("startOver", false), intent.getLongExtra("resumeAt", -1L),
+            savedInstanceState?.getLong(LEFT_AT, -1L) ?: -1L)
         // The addon's subtitles are waited for (SUB_WAIT at most) so a file in the profile's language is attached from
         // the start: attaching one later means loading the source again. The latest resume point asked for wins.
         var subsAnswered = isTrailer || !subsOn
@@ -4054,6 +4066,11 @@ class PlayerActivity : Screen() {
         super.onPause()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::loadingType.isInitialized && !isTrailer && started && !isLive()) outState.putLong(LEFT_AT, player.currentPosition)
+    }
+
     override fun onStop() {
         super.onStop()
         stopped = true
@@ -4093,6 +4110,7 @@ class PlayerActivity : Screen() {
 
     private companion object {
         const val SOURCES_REQUEST = 42
+        const val LEFT_AT = "leftAt" // the second playback reached, kept for a player Android brings back
         const val TICK = 10_000L
         const val RESUME_SLACK = 10_000L // how far apart the saved and fresh resume points may be before it jumps
         const val SKIP = 10_000L // ms a Left/Right press on the bar moves

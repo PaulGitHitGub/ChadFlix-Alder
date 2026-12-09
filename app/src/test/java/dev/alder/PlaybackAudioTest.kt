@@ -68,6 +68,17 @@ class PlaybackAudioTest {
         assertEquals(listOf("0.75×", "1×", "1.25×", "1.5×", "1.75×", "2×"), SPEEDS.map(::speedLabel))
     }
 
+    @Test fun playerBroughtBackCarriesOnFromItsOwnSecondNotTheTitlePages() {
+        // Severance S1 E5 opened at 3:04, left with HOME at 42:51, closed in the background and brought back.
+        assertEquals(2_571_000L, startPosition(trailer = false, startOver = false, asked = 184_000L, restored = 2_571_000L))
+        assertEquals(2_571_000L, startPosition(trailer = false, startOver = true, asked = -1L, restored = 2_571_000L))
+        // A fresh open still starts where the title page asked, or from the beginning.
+        assertEquals(184_000L, startPosition(trailer = false, startOver = false, asked = 184_000L, restored = -1L))
+        assertEquals(0L, startPosition(trailer = false, startOver = true, asked = 184_000L, restored = -1L))
+        assertNull(startPosition(trailer = false, startOver = false, asked = -1L, restored = -1L))
+        assertEquals(0L, startPosition(trailer = true, startOver = false, asked = 184_000L, restored = 9_000L))
+    }
+
     @Test fun pauseCheckpointCommitsInOrderAndSkipsDuplicates() {
         val item = Library.newItem("tt1", "series", "Show", null)
         val events = mutableListOf<String>()
