@@ -22,9 +22,27 @@ each entry that does not follow these rules. Then rename that heading to the ver
 ### New
 <!-- Spotlight: whats-new/hold-ok.jpg -->
 - **Hold OK for More.** Hold **OK** on a poster, a season, a recent search or a profile to see more, like **Add to a Watchlist** or **Hide Row**.
+- **Skip Intro Stays Up.** **Skip Intro** now stays for the whole intro, comes back after a rewind, and you can reach it with the controls up. **Back** hides it.
+- **Next Episode When the Credits Start.** **Next Episode** now appears as the credits begin, with the time the next episode ends under it. It starts the episode straight away.
+- **In Theaters.** Films only showing in cinemas stay out of your rows. Where they do show, the poster says **In Theaters** and counts down to **Streaming**.
+- **Hide Watched Movies.** Movies you've finished, or logged in your Letterboxd diary, can stay out of Home, Discover and Search. Elsewhere they're marked **Watched**. **Settings → Customize Home → Hide Watched Movies**
+- **Spoiler-Free Episodes.** With **Blur Episode Thumbnails** on, an episode you haven't started also hides its story, in **More Episodes**, on Home and on **Sources**.
+- **Episode Runtimes.** **More Episodes** shows each episode's runtime, the time left and **Watched**.
+
+### Easier to use
+- **Smoother Search.** Results stay on screen while you type, then the new ones swap in at once. Later results join the ends of the rows, so nothing jumps.
+- **Smoother Movies and Shows.** Switching between **Movies** and **Shows** swaps the page in one step.
+- **A Tidier Title Page.** Icons sit above the buttons, and **Trailer** comes before **More Episodes**.
+- **Clearer Lists.** A list page names itself at the top, with its owner and film count.
+- **The Episode You're Watching.** The player's **Info** shows the playing episode and its own plot, and the loading screen names the show and episode.
+- **Tidier Menus.** Hold menus open on **Add to a Watchlist**, on/off settings use switches, and episodes read **S1 E3** everywhere.
 
 ### Fixes
 - **Pictures in What's New.** Highlights now show their pictures on the TV.
+- **Smoother Sources.** A source that isn't cached on your debrid service moves on to the next one, and **Sources** closes after **Next Episode** or **Lower Quality**.
+- **Small fixes for Search:** posterless and broken results are left out, and cast names are no longer cut.
+- **Small fixes for the player:** no Play icon on the last frame when leaving, and **Back** from **Subtitle Position** stays on **Position**.
+- **Fresher Ratings.** Saved ratings update in the background.
 
 ## 1.4-chadflix.16
 
