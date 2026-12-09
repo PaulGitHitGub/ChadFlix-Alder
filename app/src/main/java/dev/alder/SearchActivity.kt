@@ -1231,7 +1231,8 @@ class SearchActivity : ExploreScreen() {
         rendered = key
         val posters = mutableListOf<() -> Unit>()
         // ChadFlix (A-902): results showing for these words never move: a later add-on's titles join the rows' ends
-        // (to PER_TYPE) and its new rows go below. Hidden under a hold, the set is still built afresh, in rank order.
+        // (to PER_TYPE) and a new Shows row goes below. Movies is always the top row: arriving late, it goes in above Shows
+        // (owner 2026-12-08). Hidden under a hold, the set is still built afresh, in rank order.
         val appendOnly = !resultsHold.holding && shownQuery == query && shownGroups.isNotEmpty()
         if (!appendOnly) {
             cards.forEach { it.unload() }
@@ -1243,7 +1244,11 @@ class SearchActivity : ExploreScreen() {
             shownQuery = query
         }
         sections.forEach { (label, list) ->
-            val shown = shownGroups.getOrPut(label) { resultGroup(label) }
+            val shown = shownGroups.getOrPut(label) {
+                val top = shownGroups.isNotEmpty() && label == sections.keys.first() // Movies, late: above Shows
+                if (top) firstResult = null // Right from the keys lands on the top row's first title
+                resultGroup(label, top)
+            }
             list.forEach { meta ->
                 val rail = shown.rail
                 if (rail.cards.size < PER_TYPE && shown.ids.add("${meta.type}:${meta.id}"))
@@ -1263,8 +1268,8 @@ class SearchActivity : ExploreScreen() {
     private val shownGroups = linkedMapOf<String, ResultGroup>()
     private var shownQuery: String? = null // the words [shownGroups] are for
 
-    /** A new row for [label], added under the others. */
-    private fun resultGroup(label: String): ResultGroup {
+    /** A new row for [label], added under the others, or above them when [top]. */
+    private fun resultGroup(label: String, top: Boolean = false): ResultGroup {
         val group = column(Gravity.START)
         group.addView(text(HomeStyle.titleCase(label), HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE),
             LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
@@ -1294,7 +1299,7 @@ class SearchActivity : ExploreScreen() {
         }
         group.addView(rail.scroller, LinearLayout.LayoutParams(-1, posterH + dp(10)))
         group.addView(caption, LinearLayout.LayoutParams(-2, -2))
-        results.addView(group, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ROW_GAP) })
+        results.addView(group, if (top) 0 else -1, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ROW_GAP) })
         return ResultGroup(rail, caption)
     }
 
