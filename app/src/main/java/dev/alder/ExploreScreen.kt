@@ -58,6 +58,7 @@ internal object SearchLayout {
     // The list-page layout (design 5A, Search's design 2): the film's picture at the top right, the posters from 276 dp.
     const val LIST_PICTURE_TOP = 16 // Home's widened card (HomeStyle.WIDE_W x CARD_H), 32 px from the top
     const val LIST_GRID_TOP = 276
+    const val LIST_HEADING = 32 // a list names itself on a line at the top (A-915): its hero and posters start this much lower
 }
 
 /**
@@ -114,10 +115,10 @@ abstract class ExploreScreen : Screen() {
     /** The Directors & Cast pop-up's filter: "director" or "actor" shows only that half; null shows both. */
     private var peopleShow: String? = null
     private var delayed = Runnable { refreshCatalogue() }
-    // The list-page layout ([listHero]): the band, the count over Sort, the film's picture at the top right (where its
-    // trailer plays after Home's rest) and Home's soft wash behind the page.
-    protected lateinit var band: TextView // the focused film's title; the page's own name until a film is shown
-    protected lateinit var count: TextView
+    // The list-page layout ([listHero]): the band, the film's picture at the top right (where its trailer plays after
+    // Home's rest) and Home's soft wash behind the page; a list also has its heading line.
+    protected lateinit var band: TextView // the focused film's title; Search's own name until a film is shown
+    protected lateinit var count: TextView // a list's owner and film count, after its name in the heading
     protected lateinit var sortButton: Pill
     private lateinit var picture: MediaCardView
     private lateinit var wash: ImageView // Home's soft wash of the focused film, crossfading over [washBack]
@@ -952,11 +953,11 @@ abstract class ExploreScreen : Screen() {
     /**
      * The focused film as the hero (design 5A): its [band] (the film's title along the top), then under it at the left
      * year · length · genre and its scores, the plot in up to five lines and the top-billed cast; its [picture] at the
-     * top right, where its trailer plays; and its [count] over [sort] beside the cast, shown even while the film's
-     * words are hidden. Search has Filters where the count is ([buildFilters]). It never moves or changes size; what the grid's answer holds shows at once, the rest after a
-     * rest on the poster, into fixed-size slots.
+     * top right, where its trailer plays; and [sort] beside the cast, shown even while the film's words are hidden, with
+     * Search's Filters over it ([buildFilters]). It never moves or changes size; what the grid's answer holds shows at
+     * once, the rest after a rest on the poster, into fixed-size slots.
      */
-    private fun buildHero(band: View, picture: View, sort: View, count: TextView): View {
+    private fun buildHero(band: View, picture: View, sort: View): FrameLayout {
         infoFacts = text("", SMALL, color = HomeStyle.PLOT).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
         infoGenres = text("", SMALL, color = HomeStyle.PLOT).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
         infoScores = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -1002,10 +1003,10 @@ abstract class ExploreScreen : Screen() {
             addView(band, FrameLayout.LayoutParams(-1, dp(LIST_BAND_H)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(HomeStyle.WIDE_W + SearchLayout.SIDE + 16); topMargin = dp(LIST_BAND_TOP) })
             addView(infoBody, FrameLayout.LayoutParams(textW, -2).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(LIST_BODY_TOP) })
             // One block between the fifth face and the picture (Neon's layout): Search's Filters on the cast faces' line,
-            // or a list's count, its words on that slot's foot; Sort 12 dp under it on the names' line, as wide.
+            // or nothing there on a list; Sort 12 dp under it on the names' line, as wide.
             val pillH = dp(LIST_BAND_H)
             addView(column(Gravity.START).apply {
-                addView(if (::filters.isInitialized) filters.view else count, LinearLayout.LayoutParams(-1, pillH))
+                addView(if (::filters.isInitialized) filters.view else View(this@ExploreScreen), LinearLayout.LayoutParams(-1, pillH))
                 addView(sort, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = dp(LIST_BLOCK_GAP) })
             }, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), -2).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = dp(LIST_BLOCK_TOP) })
         }
@@ -1014,11 +1015,12 @@ abstract class ExploreScreen : Screen() {
     }
 
     /**
-     * The list-page layout's hero (design 5A) at the bottom of [root]: Home's soft wash behind the page, then the band
-     * ([name] until a film is shown), the film's picture, and the count over Sort, which [onSort] opens. Sort's Down goes
-     * back to the last poster, its Up to [sortUp]; Left and Right stay. Text and Poster Size leaves the hero at 100%: it is
-     * laid out at the grown size, as wide as the screen would be, then drawn back down, so its words, faces, Sort and
-     * picture keep their places. Only the grid follows it.
+     * The list-page layout's hero (design 5A) at the bottom of [root]: Home's soft wash behind the page, then the band,
+     * the film's picture, and Sort, which [onSort] opens. Search's band says [name] until a film is shown; a list says its
+     * [name] and [count] on a heading line over all of it. Sort's Down goes back to the last poster, its Up to [sortUp];
+     * Left and Right stay. Text and Poster Size leaves the hero at 100%: it is laid out at the grown size, as wide as the
+     * screen would be, then drawn back down, so its words, faces, Sort and picture keep their places. Only the grid
+     * follows it.
      */
     protected fun listHero(root: FrameLayout, name: String, sortUp: View? = null, onSort: () -> Unit): View {
         fun washLayer(at: Int) = ImageView(this).apply {
@@ -1029,15 +1031,15 @@ abstract class ExploreScreen : Screen() {
         }
         washBack = washLayer(0)
         wash = washLayer(1)
-        band = text(name, HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE).apply {
+        fun title(words: String, sp: Float) = text(words, sp, bold = true, color = HomeStyle.WHITE).apply {
             typeface = heavyFace
             textScaleX = BAND_TEXT_SCALE
             setSingleLine(); ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
         }
-        count = text("", SORT_SP, color = HomeStyle.LABEL_GREY).apply {
+        band = title(if (letterboxdList) "" else name, HomeStyle.ROW_TITLE)
+        count = text("", SORT_SP, color = HomeStyle.PLOT).apply { // the facts line's grey: it reads on a bright wash
             setSingleLine(); textScaleX = BAND_TEXT_SCALE; includeFontPadding = false
-            gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM // on its slot's foot, 12 dp over Sort
         }
         sortButton = sortPill()
         sortButton.view.apply {
@@ -1060,22 +1062,32 @@ abstract class ExploreScreen : Screen() {
             isFocusable = false
             onImageFailed = { clearPicture(); clearWash() }
         }
-        val hero = buildHero(band, picture, sortButton.view, count).apply {
+        val hero = buildHero(band, picture, sortButton.view).apply {
             pivotX = 0f; pivotY = 0f; scaleX = 1 / grow; scaleY = 1 / grow
         }
-        root.addView(hero, 2, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * grow).toInt(), dp(SearchLayout.LIST_GRID_TOP)))
+        var height = SearchLayout.LIST_GRID_TOP
+        if (letterboxdList) {
+            height += SearchLayout.LIST_HEADING
+            for (i in 0 until hero.childCount) (hero.getChildAt(i).layoutParams as FrameLayout.LayoutParams).topMargin += dp(SearchLayout.LIST_HEADING)
+            // The name gives way (its weight), never the owner and count after it.
+            hero.addView(LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(title(name, POP_TITLE_SP).apply { includeFontPadding = false }, LinearLayout.LayoutParams(-2, -2, 1f))
+                addView(count, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
+            }, FrameLayout.LayoutParams(-2, dp(24)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(SearchLayout.SIDE); topMargin = dp(12) })
+        }
+        root.addView(hero, 2, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * grow).toInt(), dp(height)))
         picture.expand(true, animate = false)
         updatePanel() // Search's Filters and Sort, styled from the first frame
         return hero
     }
 
-    /** The list-page hero empty for a new grid: no film, no picture or wash, no count, [name] in the band. */
+    /** The list-page hero empty for a new grid: no film, no picture or wash, [name] in the band. A list's heading stays. */
     protected fun clearListHero(name: String) {
         clearInfo()
         lastPoster = null
         clearPicture()
         clearWash()
-        count.text = ""
         band.text = name
     }
 
@@ -1234,7 +1246,7 @@ abstract class ExploreScreen : Screen() {
         infoBody.visibility = View.VISIBLE
         // The band shows the hero's film, before a poster has the remote too. Its size is fixed (buildHero), so this
         // only redraws it.
-        band.text = watchlistName?.let { "$it$DOT${meta.name}" } ?: meta.name
+        band.text = meta.name
         for (i in 0 until infoFaces.childCount) infoFaces.getChildAt(i).visibility = View.INVISIBLE
         bindInfoFacts(meta, null, meta.runtime)
         // Search: only the first genre, so IMDb, Rotten Tomatoes and Letterboxd fit beside it.
