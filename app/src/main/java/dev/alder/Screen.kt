@@ -583,25 +583,15 @@ abstract class Screen : Activity() {
      * plain container can't cut the grown edge, rim and glow flat. It stops at the first scrolling view and leaves that
      * one alone: a scroller's clip is what hides rows and cards that have scrolled out, and unclipping it let Home's
      * rows slide over the title. Rows give their cards room to grow with their own padding.
-     * A scroller is clipped to its window by its parent's clipChildren, so a parent holding one stays clipped too: What's
-     * New's Got It unclipped the list's panel, and the list scrolled up out of it over the version label (Shield, rc5).
      */
     protected fun View.grow(on: Boolean, by: Float = CARD_GROW): android.view.ViewPropertyAnimator {
         var p = if (on) parent as? android.view.ViewGroup else null // a plain loop over the parents, no sequence
-        while (p != null && !p.isScroller()) {
-            if (!p.holdsScroller()) { p.clipChildren = false; p.clipToPadding = false }
+        while (p != null && p !is android.widget.ScrollView && p !is android.widget.HorizontalScrollView && p !is android.widget.AbsListView) {
+            p.clipChildren = false; p.clipToPadding = false
             p = p.parent as? android.view.ViewGroup
         }
         return animate().scaleX(if (on) by else 1f).scaleY(if (on) by else 1f).setDuration(FOCUS_MS)
             .setInterpolator(EASE_OUT)
-    }
-
-    private fun View.isScroller() =
-        this is android.widget.ScrollView || this is android.widget.HorizontalScrollView || this is android.widget.AbsListView
-
-    private fun android.view.ViewGroup.holdsScroller(): Boolean {
-        for (i in 0 until childCount) if (getChildAt(i).isScroller()) return true
-        return false
     }
 
     /** Something arrives (a panel, an overlay, a line of text): [ENTER_MS], easing out. Chain the target values. */
@@ -1533,6 +1523,10 @@ abstract class Screen : Activity() {
         val listScroll = PillScrollView(this, insetDp = 2).apply {
             isVerticalFadingEdgeEnabled = true
             setFadingEdgeLength(dp(12))
+            // Cut to its own bounds, as the Filters list: a ScrollView with no padding doesn't clip itself, and Got It's
+            // focus grow unclips the panel it sits in, so scrolled rows ran up over the version label (Shield, rc5).
+            outlineProvider = android.view.ViewOutlineProvider.BOUNDS
+            clipToOutline = true
         }
         val list = column(Gravity.START).apply {
             clipChildren = true
