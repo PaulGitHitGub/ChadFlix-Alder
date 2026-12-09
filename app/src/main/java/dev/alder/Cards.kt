@@ -337,15 +337,31 @@ internal class MediaCardView(
         }
     }
 
-    // The label in a corner's first line, on two lines when one is too short (never cut); its date in the second line, as
-    // wide as the corner. Without a label, the time's own single lines again.
+    // The label in a corner's first line, on two lines when one is too short (never cut). With its date under it: one block
+    // as wide as the longer line (at most the corner's old line), the lines centred on each other, pinned at the corner,
+    // and the shade as wide as the block and 56 dp. Measured only here, when the words change ([markCinema]). Without a
+    // label, the time's own single lines and shade again.
     private fun cinemaLines(corner: LinearLayout, label: String?, date: String?) {
-        screen.cornerWords(corner.getChildAt(0) as TextView, label ?: leftLabel.takeIf { corner === leftView }, wrap = label != null)
-        (corner.getChildAt(1) as? TextView)?.let { second ->
-            second.text = date
-            if (label != null) second.visibility = View.VISIBLE
-            second.layoutParams = second.layoutParams.apply { width = (if (label != null) heightPx else widthPx) - screen.dp(16) }
+        val first = corner.getChildAt(0) as TextView
+        val second = corner.getChildAt(1) as? TextView
+        if (second != null) {
+            val block = if (label != null && date != null) minOf(heightPx - screen.dp(16),
+                kotlin.math.ceil(maxOf(first.paint.measureText(label), second.paint.measureText(date))).toInt()) else -1
+            val across = if (block > 0) Gravity.CENTER_HORIZONTAL else Gravity.RIGHT
+            first.gravity = across or Gravity.CENTER_VERTICAL
+            second.gravity = across or Gravity.CENTER_VERTICAL
+            first.layoutParams.width = if (block > 0) block else widthPx - screen.dp(16)
+            second.layoutParams = second.layoutParams.apply { width = if (block > 0) block else (if (label != null) heightPx else widthPx) - screen.dp(16) }
+            val radius = if (block > 0) block + screen.dp(56) else heightPx
+            if (corner.layoutParams.width != radius) {
+                corner.layoutParams = corner.layoutParams.apply { width = radius }
+                (corner.background as ShapeDrawable).paint.shader = cornerShade(radius, corner.layoutParams.height)
+                corner.invalidate()
+            }
         }
+        screen.cornerWords(first, label ?: leftLabel.takeIf { corner === leftView }, wrap = label != null)
+        second?.text = date
+        if (label != null) second?.visibility = View.VISIBLE
     }
 
     var factsClock: ((Long) -> Long)? = null
