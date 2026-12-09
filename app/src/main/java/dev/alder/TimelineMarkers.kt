@@ -82,11 +82,11 @@ object TimelineMarkers {
     fun skippable(segments: List<IntroSegment>, timeMs: Long, skipped: Set<IntroSegment>): IntroSegment? =
         segments.firstOrNull { timeMs >= it.startMs && timeMs < it.endMs - 1_000 && it !in skipped }
 
-    /** A pill hidden with Back comes back after a seek that lands before its intro (playing into it offers it again)
-     *  or inside it from outside it; not after a skip within it or past it. */
+    /** A pill hidden with Back comes back after a seek that lands before its intro (playing into it offers it again),
+     *  at 0:00 (an intro that starts there has no before), or inside it from outside it; not after a skip within it or past it. */
     fun seekReoffers(segment: IntroSegment, fromMs: Long, toMs: Long): Boolean {
         val inside = segment.startMs until segment.endMs
-        return toMs < segment.startMs || (toMs in inside && fromMs !in inside)
+        return toMs < segment.startMs || toMs == 0L || (toMs in inside && fromMs !in inside)
     }
 
     /** Finds the marker currently spanning [timeMs]. */

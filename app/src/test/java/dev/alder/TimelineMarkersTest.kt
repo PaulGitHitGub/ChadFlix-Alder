@@ -153,5 +153,8 @@ class TimelineMarkersTest {
         assertTrue(TimelineMarkers.seekReoffers(intro, 600_000L, 0L)) // back to the start
         assertFalse(TimelineMarkers.seekReoffers(intro, 150_000L, 160_000L)) // a 10 s skip inside it
         assertFalse(TimelineMarkers.seekReoffers(intro, 150_000L, 300_000L)) // out of it
+        val atStart = IntroSegment("Skip intro", 0L, 90_000L)
+        assertTrue(TimelineMarkers.seekReoffers(atStart, 20_000L, 0L)) // rewound to 0:00 inside an intro that starts there
+        assertFalse(TimelineMarkers.seekReoffers(atStart, 20_000L, 10_000L)) // a rewind inside it, short of 0:00
     }
 }
