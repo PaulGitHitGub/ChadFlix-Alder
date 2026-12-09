@@ -127,6 +127,13 @@ internal fun upNextFrom(durationMs: Long, creditsAtMs: Long): Long {
     val last = durationMs - UP_NEXT_MS
     return if (creditsAtMs in maxOf(durationMs - CREDITS_MAX_MS, durationMs / 2) until last) creditsAtMs else last
 }
+/** The credits start: the file's own credits chapter (exact for this release) first, IntroDB's crowd timing ([outroAtMs])
+ *  only when the file has none; 0 when neither is known. */
+internal fun creditsStart(chapters: List<MkvChapter>, outroAtMs: Long) =
+    MkvChapters.findCreditsStart(chapters).takeIf { it > 0 } ?: outroAtMs
+/** How full Next Episode is: 0 where it opened ([fromMs]), 1 at the end. */
+internal fun upNextFill(durationMs: Long, positionMs: Long, fromMs: Long) =
+    if (durationMs <= fromMs) 1f else ((positionMs - fromMs) / (durationMs - fromMs).toFloat()).coerceIn(0f, 1f)
 internal fun inUpNextWindow(durationMs: Long, positionMs: Long, creditsAtMs: Long = 0L) =
     plausibleEpisode(durationMs) && positionMs in upNextFrom(durationMs, creditsAtMs)..durationMs
 internal fun rearmUpNextAfterSeek(durationMs: Long, fromMs: Long, toMs: Long, creditsAtMs: Long = 0L) =
@@ -518,11 +525,11 @@ class PlayerActivity : Screen() {
     private var meta: Meta? = null
     private val episodic get() = hasEpisodes(type, meta?.videos)
     private var tickedWatched = false
-    // Offer the next episode during the final 30 seconds of playback.
+    // Offer the next episode from the credits start, or during the final 30 seconds of playback.
     private lateinit var upNextPanel: FrameLayout
     private var upNextButton: DrainButton? = null
     private var nextEnds: TextView? = null // "Ends at 4:31 PM" under Next Episode
-    private var upNextDismissed = false
+    private var upNextDismissed = false // hidden for the rest of this episode (Back, Left, Right); autoplay still runs
     // "Still watching?": episodes before this one that ended with no key pressed (carried in the intent from one
     // episode to the next, and to another source).
     private lateinit var stillPanel: FrameLayout
@@ -762,7 +769,7 @@ class PlayerActivity : Screen() {
 
             override fun onPlaybackStateChanged(state: Int) {
                 traceExit("stateChanged $state")
-                // At the real end the next episode starts, unless the viewer chose to watch the credits,
+                // At the real end the next episode starts (also when Next Episode was hidden),
                 // or this is the third episode in a row with no key pressed: then "Still watching?" waits.
                 if (state == Player.STATE_ENDED) {
                     if (isTrailer) {
@@ -775,7 +782,7 @@ class PlayerActivity : Screen() {
                         getSharedPreferences("sources", MODE_PRIVATE).edit().remove("file:$videoId").remove("binge:$metaId").apply() // not this release next time
                         started = false // retry from the original resume point, not the placeholder's short ending
                         next(Failure.MISSING)
-                    } else if (upcoming == null || upNextDismissed) finish()
+                    } else if (upcoming == null) finish() // Next Episode hidden with Back still plays on: Back only hides it
                     else if (askStillWatching(quiet + 1)) showStillWatching(upcoming)
                     else playNext(quiet + 1)
                 }
@@ -1681,14 +1688,12 @@ class PlayerActivity : Screen() {
         hideLoading()
         sinkOut(skip) // the two sit in one place: Next Episode wins
         upNextPanel.removeAllViews()
-        // ChadFlix: one button, "Next Episode · S1 E2", whose cream fills it, from where it opened (the credits or the last
-        // 30 seconds), until this episode ends and the next one starts by itself. Read from the player's position on every
+        // ChadFlix: one button, "Next Episode · S1 E2", whose cream fills it, from the credits start (or the last 30
+        // seconds), until this episode ends and the next one starts by itself. Read from the player's position on every
         // frame, so a seek or a stall never puts it out of step; nothing is redrawn while playback is not running.
+        upNextAt = upNextFrom(player.duration, creditsAt)
         val playNext = DrainButton(this, getString(R.string.player_next_episode), "S${next.season} E${next.episode}",
-            heavyFace, mediumFace) {
-            val duration = player.duration
-            1f - (duration - player.currentPosition) / (duration - upNextFrom(duration, creditsAt)).toFloat()
-        }.apply { running = player.isPlaying; setOnClickListener { playNext() } }
+            heavyFace, mediumFace) { upNextFill(player.duration, player.currentPosition, upNextAt) }.apply { running = player.isPlaying; setOnClickListener { playNext() } }
         upNextButton = playNext
         // Under it, centred on its width, the poster cards' tungsten "Ends at" time, for the next episode; none for a length
         // not known. One corner moves both, so they fade and rise as one.
@@ -2033,15 +2038,23 @@ class PlayerActivity : Screen() {
             }
             return super.dispatchKeyEvent(event)
         }
-        if (upNextPanel.visibility == View.VISIBLE) {
-            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+        // Next Episode up: Back hides it (the next episode still starts at the end); Play/Pause pauses and resumes under it,
+        // the fill holding; Left, Right and the seek keys hide it and do what they do with the controls down. OK plays next.
+        if (upNextPanel.visibility == View.VISIBLE) when (event.keyCode) {
+            KeyEvent.KEYCODE_BACK -> {
                 if (event.action == KeyEvent.ACTION_DOWN) {
                     wakeKey = KeyEvent.KEYCODE_BACK
                     dismissUpNext()
                 }
                 return true
             }
-            return super.dispatchKeyEvent(event)
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {} // below
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                if (event.action != KeyEvent.ACTION_DOWN) return true
+                dismissUpNext()
+            }
+            else -> return super.dispatchKeyEvent(event)
         }
         if (stallPanel.visibility == View.VISIBLE) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
@@ -2145,8 +2158,10 @@ class PlayerActivity : Screen() {
     private var segments = emptyList<IntroSegment>()
     private var introDbSegments = emptyList<IntroSegment>()
     private var outroAt = 0L
-    // Where the credits start (IntroDB's outro, else a chapter named for them), 0 when not known: Next Episode opens there.
+    // Where the credits start (a chapter named for them, else IntroDB's outro), 0 when not known: Next Episode opens there.
     private var creditsAt = 0L
+    // Where the Next Episode button up now opened: it holds there (no out and back, no fill jump) if the credits time changes.
+    private var upNextAt = 0L
     private var skipShownAt = 0L
     private val skipped = mutableSetOf<IntroSegment>() // shown once and left alone, or skipped: not offered again this time
     private val skipTask = Runnable { checkSegments() }
@@ -2197,8 +2212,8 @@ class PlayerActivity : Screen() {
 
     private fun updateMarkers() {
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
-        markers = TimelineMarkers.merge(mkvChapters, segments, outroAt, duration)
-        creditsAt = outroAt.takeIf { it > 0 } ?: MkvChapters.findCreditsStart(mkvChapters)
+        creditsAt = creditsStart(mkvChapters, outroAt)
+        markers = TimelineMarkers.merge(mkvChapters, segments, creditsAt, duration) // the Credits mark is where Next Episode opens
         bar.setMarkers(markers)
         if (shown) updateProgress()
     }
@@ -2223,8 +2238,11 @@ class PlayerActivity : Screen() {
             riseIn(skip.getChildAt(0))
         }
         if (now != null && skip.tag === now && System.currentTimeMillis() - skipShownAt > SKIP_SHOWN) { skipped += now; sinkOut(skip) }
-        if (inUpNextWindow(player.duration, position, creditsAt)) {
-            if (!upNextDismissed && upNextPanel.visibility != View.VISIBLE) showUpNext() else stampNextEnds()
+        val duration = player.duration
+        val up = upNextPanel.visibility == View.VISIBLE
+        if (if (up) plausibleEpisode(duration) && position in upNextAt..duration else inUpNextWindow(duration, position, creditsAt)) {
+            // Not over an open menu or Info: it comes up on the tick after they close.
+            if (!upNextDismissed && !up && !panelUp()) showUpNext() else stampNextEnds()
         } else sinkOut(upNextPanel)
         main.postDelayed(skipTask, 500)
     }

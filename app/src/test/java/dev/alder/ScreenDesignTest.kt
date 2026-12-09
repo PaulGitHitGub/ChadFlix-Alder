@@ -481,6 +481,29 @@ class ScreenDesignTest {
         val chapters = listOf(MkvChapter(0, "Intro"), MkvChapter(60_000, "Ending of the Story Arc"), MkvChapter(1_300_000, "End Credits"))
         assertEquals(1_300_000L, MkvChapters.findCreditsStart(chapters))
         assertEquals(0L, MkvChapters.findCreditsStart(listOf(MkvChapter(0, "Chapter 1"), MkvChapter(60_000, "Chapter 2"))))
+        // The scene after the credits is not where they start; anime's "ED" is.
+        val withScene = listOf(MkvChapter(3_150_000, "End Credits"), MkvChapter(3_300_000, "Post-Credits Scene"),
+            MkvChapter(3_310_000, "Mid Credits"))
+        assertEquals(3_150_000L, MkvChapters.findCreditsStart(withScene))
+        assertEquals(1_300_000L, MkvChapters.findCreditsStart(listOf(MkvChapter(90_000, "OP"), MkvChapter(1_300_000, "ED"))))
+        assertEquals(0L, MkvChapters.findCreditsStart(listOf(MkvChapter(1_300_000, "Ed's Return"))))
+    }
+
+    @Test fun theFilesCreditsChapterWinsOverIntroDb() {
+        val chapters = listOf(MkvChapter(0, "Intro"), MkvChapter(3_333_000, "Credits"))
+        assertEquals(3_333_000L, creditsStart(chapters, 3_250_000L))
+        assertEquals(3_250_000L, creditsStart(listOf(MkvChapter(0, "Chapter 1")), 3_250_000L))
+        assertEquals(0L, creditsStart(emptyList(), 0L))
+    }
+
+    @Test fun nextEpisodeFillsFromWhereItOpensToTheEnd() {
+        val duration = 3_399_000L
+        val from = 3_333_000L
+        assertEquals(0f, upNextFill(duration, from, from))
+        assertEquals(0.5f, upNextFill(duration, from + 33_000, from))
+        assertEquals(1f, upNextFill(duration, duration, from))
+        assertEquals(0f, upNextFill(duration, from - 5_000, from)) // a rewind under it: empty, not negative
+        assertEquals(1f, upNextFill(from, from, from)) // no length left
     }
 
     @Test fun upNextDoesNotOfferAnEpisodeForPlaceholderOrUnknownDurations() {
