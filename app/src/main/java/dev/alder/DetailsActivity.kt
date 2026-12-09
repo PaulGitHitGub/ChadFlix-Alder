@@ -30,6 +30,23 @@ internal fun splitsWord(text: CharSequence, end: Int) =
     end in 1 until text.length && !text[end - 1].isWhitespace() && text[end - 1] != '-' && !text[end].isWhitespace()
 
 /**
+ * Shows a cast name whole in [lines] lines, breaking between words: one too wide for its [width] px (Hemsworth,
+ * Awkwafina, Özyağcılar) or too long shrinks a little, to 80% at most. The TextView's own lines decide, measured at
+ * that width: a width scaled from Paint.measureText still split "Hemsworth" on the TV.
+ */
+internal fun TextView.shrinkToWhole(width: Int, lines: Int) {
+    val spec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+    val smallest = textSize * 0.8f
+    while (textSize * 0.95f >= smallest) {
+        measure(spec, View.MeasureSpec.UNSPECIFIED)
+        val layout = layout ?: break
+        val n = layout.lineCount
+        if (n <= lines && layout.getEllipsisCount(n - 1) == 0 && (0 until n - 1).none { splitsWord(text, layout.getLineEnd(it)) }) break
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize * 0.95f)
+    }
+}
+
+/**
  * Selects the people shown on the title page's compact cast strip: at most one primary director plus lead actors,
  * capped so the strip fits inside the hero column without horizontal scrolling.
  */
@@ -1862,17 +1879,7 @@ class DetailsActivity : Screen() {
                     gravity = Gravity.CENTER_HORIZONTAL
                     setLines(3) // every strip is as tall: the full cast taking the first one's place moves nothing
                     includeFontPadding = false
-                    // Names are shown whole, up to three lines, breaking between words: one too wide for the tile
-                    // (Hemsworth, Awkwafina) or too long shrinks a little to fit. The TextView's own lines decide, measured
-                    // here at the tile's width: a width scaled from Paint.measureText still split "Hemsworth" on the TV.
-                    val tileWidth = View.MeasureSpec.makeMeasureSpec(dp(CAST_TILE), View.MeasureSpec.EXACTLY)
-                    val smallest = textSize * 0.8f
-                    while (textSize * 0.95f >= smallest) {
-                        measure(tileWidth, View.MeasureSpec.UNSPECIFIED)
-                        val lines = layout ?: break
-                        if (lines.lineCount <= 3 && (0 until lines.lineCount - 1).none { splitsWord(text, lines.getLineEnd(it)) }) break
-                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize * 0.95f)
-                    }
+                    shrinkToWhole(dp(CAST_TILE), 3)
                 }.also { v -> addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
             }
             id = View.generateViewId()

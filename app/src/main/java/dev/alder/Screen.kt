@@ -1967,14 +1967,20 @@ internal class PlotText(context: Context) : TextView(context) {
     }
 }
 
-/** A changelog entry as it reads on screen: **bold** in bold, `code` and the other marks left out. */
+/**
+ * A changelog entry as it reads on screen: **bold** in bold, `code` and the other marks left out. A bold name is a
+ * control's name and stays on one line ("Add to a Watchlist", not "Add / to a Watchlist"); a path breaks only at its
+ * arrows, and a bold sentence (ending in ".") wraps as usual.
+ */
 internal fun changeLine(change: String): CharSequence {
     val out = android.text.SpannableStringBuilder()
     Regex("""\*\*(.+?)\*\*|`(.+?)`""").let { marks ->
         var at = 0
         marks.findAll(change).forEach { m ->
             out.append(change, at, m.range.first)
-            val bold = m.groupValues[1]
+            val bold = m.groupValues[1].let { b ->
+                if (b.endsWith('.')) b else b.replace(Regex("""(?<![→›]) (?![→›])"""), " ")
+            }
             if (bold.isNotEmpty()) {
                 val start = out.length
                 out.append(bold)
