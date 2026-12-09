@@ -192,6 +192,7 @@ internal class MediaCardView(
     var posterFallback: String? = null
     var payload: Any? = null
     var onRequestMeta: (() -> Unit)? = null
+    var wantsMeta = false // ChadFlix: asks for its details on [load] even with its pictures in (a waiting show's corner)
 
     private val insetDp = if (wide) 14 else 12
 
@@ -355,7 +356,7 @@ internal class MediaCardView(
                 corner.invalidate()
             }
         }
-        screen.cornerWords(first, label ?: leftLabel.takeIf { corner === leftView }, wrap = label != null)
+        screen.cornerWords(first, label ?: posterTime.takeIf { corner === leftView }, wrap = label != null)
         second?.text = date
         if (label != null) second?.visibility = View.VISIBLE
     }
@@ -921,7 +922,7 @@ internal class MediaCardView(
             return
         }
         wanted = true
-        if (needsCardMeta(live, wide, posterUrl, artUrl)) {
+        if (wantsMeta || needsCardMeta(live, wide, posterUrl, artUrl)) {
             onRequestMeta?.invoke()
         }
         val url = artUrl.takeIf { expanded } ?: pickCardImageUrl(live, wide, settled, posterUrl, artUrl) ?: run {

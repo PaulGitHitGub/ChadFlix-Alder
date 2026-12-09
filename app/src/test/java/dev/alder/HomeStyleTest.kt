@@ -90,6 +90,15 @@ class HomeStyleTest {
         assertEquals(0L, HomeStyle.nextUpMs(null, Meta(json)))
     }
 
+    @Test fun aFresherCopyWithTheWaitingEpisodesOwnLengthChangesTheCorner() {
+        val entry = org.json.JSONObject("""{"type":"series","state":{"video_id":"next","timeOffset":1}}""")
+        val stale = Meta(org.json.JSONObject("""{"id":"show","runtime":"47 min","videos":[{"id":"next","season":1,"episode":2}]}"""))
+        val fresh = Meta(org.json.JSONObject("""{"id":"show","runtime":"47 min","videos":[{"id":"next","season":1,"episode":2,"runtime":"58 min"}]}"""))
+        // The refresh compares these: a change runs the card's onFill even with the same new-episode count.
+        assertNotEquals(HomeStyle.nextUpMs(entry, stale), HomeStyle.nextUpMs(entry, fresh))
+        assertEquals(58 * 60_000L, HomeStyle.nextUpMs(entry, fresh))
+    }
+
     @Test fun waitingShowWithNewEpisodesKeepsItsCountOnThePoster() {
         assertEquals(null, HomeStyle.posterTime("55m Left", wholeLength = true, newEpisodes = 3)) // "3 New" stays
         assertEquals("55m Left", HomeStyle.posterTime("55m Left", wholeLength = true, newEpisodes = 0))

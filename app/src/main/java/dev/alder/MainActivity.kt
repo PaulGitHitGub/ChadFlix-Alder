@@ -2335,6 +2335,7 @@ class MainActivity : Screen() {
             return null
         }
         val factsList = mutableListOf<String>()
+        val untimed = HomeStyle.untimedShowLine(code != null, episodic, timing)
         if (code != null) {
             val untimedLength = durationFacts.runtime.takeIf { timing.total == 0L }
             factsList += listOfNotNull(code, episode?.title?.takeIf { it.isNotEmpty() }, untimedLength)
@@ -2342,9 +2343,8 @@ class MainActivity : Screen() {
         else {
             // A show with an episode in progress says which one "Ends at" is about, right before it.
             factsList += listOfNotNull(genre, year, length, meta?.certification,
-                item.nextCode.takeIf { episodic && timing.total > 0 && timing.offset > 0 })
+                item.nextCode.takeIf { episodic && !untimed && timing.total > 0 })
         }
-        val untimed = HomeStyle.untimedShowLine(code != null, episodic, timing)
         bindFacts(item, factsList, if (untimed) FactsTiming(0, 0) else timing,
             if (code == null) listOfNotNull(meta?.certification, year) else emptyList(),
             if (untimed) FactsDuration(null, null) else durationFacts)
@@ -4715,7 +4715,9 @@ class MainActivity : Screen() {
                 }
                 nextUp()
                 item.onFill += nextUp
-                fill(item)
+                // Through the held-scroll guard: a card bound mid-hold asks again when it loads after the hold.
+                wantsMeta = true
+                onRequestMeta?.invoke()
             }
             setOnFocusChanged { has ->
                 if (has) {
@@ -4983,11 +4985,14 @@ class MainActivity : Screen() {
                 if (resolved == null) return@post if (stale != null) Unit else metas[item.id]?.let { applyMeta(item, it) } ?: settle(item)
                 cacheMeta(item.id, resolved.meta, preservedMetaTimestamp(resolved.fresh, metaFetchedAt[item.id]))
                 if (stale == null) return@post applyMeta(item, resolved.meta)
-                // Already showing: only what a newer copy changes (new episodes), without settling the card again.
+                // Already showing: only what a newer copy changes (new episodes, a waiting episode's length), without settling
+                // the card again.
                 val count = newEpisodeCount(item.id, resolved.meta)
                 item.facts = facts(resolved.meta)
                 if (item.art == null) item.art = resolved.meta.background
-                if (count != item.newEpisodeCount) { item.newEpisodeCount = count; item.onFill.forEach { it() } }
+                val entry = libraryById[item.id]
+                val nextUpChanged = item.nextEpisodePending && HomeStyle.nextUpMs(entry, stale) != HomeStyle.nextUpMs(entry, resolved.meta)
+                if (count != item.newEpisodeCount || nextUpChanged) { item.newEpisodeCount = count; item.onFill.forEach { it() } }
                 redrawIfShowing(item)
             }
         }
