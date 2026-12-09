@@ -237,7 +237,7 @@ internal class LoadingType(
         titlePaint.tone(TEXT, if (still) 1f else 0.6f * easeOut(t / 0.6f))
         canvas.drawText(title, x, base, titlePaint)
         if (over.isNotEmpty()) {
-            statusPaint.tone(TEXT, 0.84f * intro)
+            statusPaint.tone(TEXT, 0.46f * intro) // quieter than the title under it, which rests at 60%
             canvas.drawText(over, x, base + titlePaint.ascent() - dp(12f), statusPaint)
         }
         if (!g.isNaN()) {

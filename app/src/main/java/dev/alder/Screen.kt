@@ -108,8 +108,9 @@ internal fun brightLeft(pixels: IntArray, width: Int): Boolean {
 /**
  * ChadFlix: how much of [SHADE_FULL] a title's left side needs, 0 to 1. The mean of each sampled pixel's brightest
  * channel over the left half, so saturated art (Her's red) counts as bright, which luma didn't: 0.25 and under gets
- * today's light fade, 0.70 and over the full one. Busy art over that line (lettering, faces: owner A-018) needs it too:
- * the mean step between neighbouring samples, 0.07 and under none, 0.13 and over the full shade (16 x 24 samples).
+ * today's light fade, 0.70 and over the full one. Busy art (lettering, faces: owner A-018, "only on bright art") needs it
+ * too: the mean step between neighbouring samples, 0.07 and under none, 0.13 and over the full shade (16 x 24 samples),
+ * eased in as the art brightens from 0.25 to 0.35, so there is no jump from none to full at one brightness.
  */
 internal fun leftShadeStrength(pixels: IntArray, width: Int): Float {
     require(width > 0 && pixels.isNotEmpty() && pixels.size % width == 0)
@@ -126,7 +127,8 @@ internal fun leftShadeStrength(pixels: IntArray, width: Int): Float {
     val vivid = sum.toFloat() / (left * rows * 255)
     if (vivid <= 0.25f) return 0f // dark art keeps today's light fade
     val busy = if (pairs == 0) 0f else steps.toFloat() / (pairs * 255)
-    return maxOf((vivid - 0.25f) / 0.45f, (busy - 0.07f) / 0.06f).coerceIn(0f, 1f)
+    val bright = ((vivid - 0.25f) / 0.10f).coerceIn(0f, 1f)
+    return maxOf((vivid - 0.25f) / 0.45f, ((busy - 0.07f) / 0.06f).coerceIn(0f, 1f) * bright).coerceIn(0f, 1f)
 }
 
 /**
@@ -292,8 +294,8 @@ abstract class Screen : Activity() {
     internal fun text(words: Int, sp: Float, bold: Boolean = false, color: Int = TEXT, serif: Boolean = false) =
         text(getString(words), sp, bold, color, serif)
 
-    protected fun caps(value: String, color: Int = TEXT_2) = text(value.uppercase(), CAPS, bold = true, color = color).apply {
-        letterSpacing = 0.12f
+    protected fun caps(value: String, color: Int = TEXT_2) = text(value.uppercase(), LABEL_SP, bold = true, color = color).apply {
+        letterSpacing = LABEL_TRACK
     }
 
     protected fun caps(words: Int, color: Int = TEXT_2) = caps(getString(words), color)
@@ -539,8 +541,9 @@ abstract class Screen : Activity() {
                     strokeWidth = dp(1).toFloat()
                     color = TUNGSTEN
                 }
+                private val box = RectF() // one box, not one per draw
                 override fun draw(canvas: Canvas) {
-                    val box = RectF(bounds)
+                    box.set(bounds)
                     canvas.drawRoundRect(box, r, r, face)
                     if (focused) canvas.drawRoundRect(box, r, r, rim)
                 }
@@ -830,21 +833,25 @@ abstract class Screen : Activity() {
     }
 
     /**
-     * A hold menu's watchlist rows (owner A-801): Remove from <list> for each list [title] is in, then Add to a Watchlist
-     * while a list doesn't have it yet (or there is none). [add] stands in for the picker (Search finds the IMDb id first).
+     * A hold menu's watchlist rows (owner A-801): Remove from <list> for each list [title] is in ([first], the list on
+     * screen, leading), then always Add to a Watchlist (its picker ticks the lists and offers New Watchlist). A removal
+     * is at once and says "Removed from <list>", as Liked does. [add] stands in for the picker (a catalogue finds the IMDb id first).
      */
-    internal fun watchlistActions(title: WatchTitle, add: (() -> Unit)? = null, changed: () -> Unit = {}): List<Pair<String, () -> Unit>> {
+    internal fun watchlistActions(title: WatchTitle, add: (() -> Unit)? = null, first: String? = null,
+                                  changed: () -> Unit = {}): List<Pair<String, () -> Unit>> {
         val store = Settings.watchlists(this)
-        val lists = store.all()
-        val holding = lists.filter { list -> list.items.any(title::matches) }
-        return holding.map { list -> getString(R.string.remove_from_list, list.name) to { store.toggle(list.name, title); changed() } } +
-            listOfNotNull((getString(R.string.add_to_a_watchlist) to (add ?: { saveToWatchlist(title, changed) }))
-                .takeIf { holding.size < lists.size || lists.isEmpty() })
+        val holding = store.all().filter { list -> list.items.any(title::matches) }.sortedBy { it.name != first }
+        return holding.map { list -> getString(R.string.remove_from_list, list.name) to {
+            store.toggle(list.name, title)
+            android.widget.Toast.makeText(this, getString(R.string.removed_from_liked_list, list.name), android.widget.Toast.LENGTH_SHORT).show()
+            changed()
+        } } + (getString(R.string.add_to_a_watchlist) to (add ?: { saveToWatchlist(title, changed) }))
     }
 
     /**
-     * The watchlists to tick (owner A-802): a list holding [title] says Added, and Remove from <list> while focused; OK
-     * adds or removes in place and the picker stays open. + New Watchlist names one and closes it.
+     * The watchlists to tick (owner A-802): a list holding [title] says Added, and Remove from <list> once the remote comes
+     * back to it; OK adds or removes in place (the row just added says Added) and the picker stays open. + New Watchlist
+     * names one and closes it.
      */
     internal fun saveToWatchlist(title: WatchTitle, changed: () -> Unit = {}) {
         val store = Settings.watchlists(this)
@@ -856,13 +863,19 @@ abstract class Screen : Activity() {
             else -> getString(R.string.watchlist_added, lists[i].name)
         }
         var rows = emptyList<TextView>()
-        // The list is as wide as its longest words, the focused Remove from <list> included.
-        val labels = lists.indices.map { label(it, true) } + ("+ " + getString(R.string.new_watchlist))
-        choose(getString(R.string.save_to_watchlist), labels, stay = true,
+        // The list is as wide as each row's longest words: its name, Remove from <list> or <list> · Added.
+        val paint = text("", PICKER_ROW_SP).paint
+        val labels = lists.map { list ->
+            listOf(list.name, getString(R.string.remove_from_list, list.name), getString(R.string.watchlist_added, list.name))
+                .maxBy(paint::measureText)
+        } + ("+ " + getString(R.string.new_watchlist))
+        choose(getString(R.string.add_to_a_watchlist), labels, stay = true,
             checkedRows = lists.indices.filter { holds[it] }.toSet(), shown = { r ->
                 rows = r
                 lists.indices.forEach { i ->
                     val row = r[i]
+                    row.measure(0, 0)
+                    row.minWidth = row.measuredWidth // its longest words, before they change
                     val focus = row.onFocusChangeListener
                     row.setOnFocusChangeListener { v, has -> focus?.onFocusChange(v, has); row.text = label(i, has) }
                     row.text = label(i, row.hasFocus())
@@ -872,8 +885,8 @@ abstract class Screen : Activity() {
             else {
                 store.toggle(lists[i].name, title)
                 holds[i] = !holds[i]
-                rows[i].tick(holds[i])
-                rows[i].text = label(i, rows[i].hasFocus())
+                rows[i].tick(holds[i], keepRoom = true)
+                rows[i].text = label(i, focused = false) // Added (or the name) until the remote comes back to it
                 changed()
             }
         }
@@ -1192,6 +1205,7 @@ abstract class Screen : Activity() {
         val list = column(Gravity.START).apply { setPadding(dp(8), dp(10), dp(8), dp(10)) }
         val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, text(title, if (header) PICKER_HEADING_SP else PICKER_TITLE_SP, bold = true).apply {
             includeFontPadding = false
+            maxWidth = dp(MESSAGE_W) // a long film name wraps, as the message does: the rows set the list's width
             if (header) { gravity = Gravity.CENTER; setTextColor(HomeStyle.WHITE) }
         }).apply { setPadding(dp(12), dp(if (header) 2 else 0), dp(12), dp(if (header) 8 else 6)) }
         message?.let { words.addView(text(it, SMALL, color = TEXT_2).apply {
@@ -1201,14 +1215,14 @@ abstract class Screen : Activity() {
         }.marginTop(4)) }
         list.addView(words, LinearLayout.LayoutParams(-1, -2))
         extra?.let { list.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+        val ticks = checked >= 0 || checkedRows.isNotEmpty() || stay // only a list that can tick keeps room for the check
         val rows = items.mapIndexed { i, label ->
             text(label, PICKER_ROW_SP).apply {
                 includeFontPadding = false
                 minHeight = dp(32)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(6), dp(12), dp(6))
-                if (i == checked || i in checkedRows) tick(true)
-                else setPaddingRelative(dp(12), dp(6), dp(12) + dp(14) + dp(4), dp(6))
+                if (ticks) tick(i == checked || i in checkedRows, keepRoom = true)
                 rowFocus(radiusDp = 6)
                 setOnClickListener { if (!stay) dialog.dismiss(); pick(i) }
                 if (right != null || left != null) setOnKeyListener { _, code, e ->
@@ -1237,11 +1251,13 @@ abstract class Screen : Activity() {
             highlightTint = contentTint
             addView(scroll)
         })
+        shown(rows) // first: what it adds to the rows (a friend's initials) counts in the width
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
-            // A floating window with WRAP_CONTENT can inherit the theme's minimum width: the list fits its widest row.
+            // A floating window with WRAP_CONTENT can inherit the theme's minimum width: the list fits its widest row,
+            // up to LIST_MAX_W (a very long list name wraps).
             list.measure(0, 0)
-            setLayout(minOf(list.measuredWidth, resources.displayMetrics.widthPixels - dp(2 * PAD)), -2)
+            setLayout(minOf(list.measuredWidth, dp(LIST_MAX_W), resources.displayMetrics.widthPixels - dp(2 * PAD)), -2)
             setDimAmount(if (anchorStartDp == null) 0.6f else 0.16f)
             if (anchorStartDp != null) {
                 setGravity(Gravity.LEFT or if (anchorTopDp == null) Gravity.CENTER_VERTICAL else Gravity.TOP)
@@ -1253,17 +1269,19 @@ abstract class Screen : Activity() {
         dialog.show()
         rows.getOrNull(focus)?.requestFocus()
         lastChoose = dialog
-        shown(rows)
     }
 
-    /** A [choose] row's tick: the choice in use, in tungsten with a check at its end (a mark at its start stays). */
-    protected fun TextView.tick(on: Boolean) {
+    /**
+     * A [choose] row's tick: the choice in use, in tungsten with a check at its end (a mark at its start stays). With
+     * [keepRoom] an unticked row keeps the check's room empty, so ticking in place never widens or wraps the row.
+     */
+    protected fun TextView.tick(on: Boolean, keepRoom: Boolean = false) {
         setTextColor(if (on) TUNGSTEN else TEXT)
         val start = compoundDrawablesRelative[0] // a row's own start mark keeps its own gap (All Activity's friend initials)
         if (start == null) compoundDrawablePadding = dp(4)
-        setCompoundDrawablesRelative(start, null, if (!on) null else getDrawable(R.drawable.ic_check)?.mutate()?.apply {
-            setTint(TUNGSTEN); setBounds(0, 0, dp(14), dp(14))
-        }, null)
+        val end = if (on) getDrawable(R.drawable.ic_check)?.mutate()?.apply { setTint(TUNGSTEN) }
+            else if (keepRoom) android.graphics.drawable.ColorDrawable(0) else null
+        setCompoundDrawablesRelative(start, null, end?.apply { setBounds(0, 0, dp(14), dp(14)) }, null)
     }
 
     /** Highlights come from CHANGELOG.md; the full release notes remain one remote action away. */
@@ -1491,8 +1509,8 @@ abstract class Screen : Activity() {
         fun section(name: String) {
             if (list.childCount > 0) list.addView(View(this).apply { setBackgroundColor(0x40DFB886) },
                 LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(8); marginStart = dp(6); marginEnd = dp(6) })
-            list.addView(text(name.uppercase(), 10f, bold = true, color = TEXT_2).apply {
-                letterSpacing = 0.09f
+            list.addView(text(name.uppercase(), LABEL_SP, bold = true, color = TEXT_2).apply {
+                letterSpacing = LABEL_TRACK
                 setPadding(dp(7), dp(8), dp(7), dp(4))
             })
         }
@@ -1650,9 +1668,15 @@ abstract class Screen : Activity() {
         private const val PICKER_HEADING_SP = 15f
         private const val PICKER_TITLE_SP = 14f
         private const val PICKER_ROW_SP = 13.5f
-        private const val MESSAGE_W = 236 // a list's message wraps here: the old 276 dp list less its padding
+        private const val MESSAGE_W = 236 // a list's title and message wrap here: the old 276 dp list less its padding
+        private const val LIST_MAX_W = 480 // the widest a pick list gets
         const val SMALL = 12.5f
-        const val CAPS = SMALL
+        // D09: two all-capitals styles. A section label (THE STORY, CAST, SHOWING, What's New's groups), and a tag on
+        // a row or badge (THIS PROFILE, BEST MATCH, DOLBY); nothing in capitals is smaller than a tag.
+        const val LABEL_SP = 11f
+        const val LABEL_TRACK = 0.1f
+        const val TAG_SP = 9.5f
+        const val TAG_TRACK = 0.06f
         const val CODE = 36f
         val LEADING = mapOf(SERIF_HERO to 34f, SERIF_TITLE to 26f, SERIF_NAME to 20f, BODY to 20f, SMALL to 17f, CODE to 40f,
             13.5f to 17f) // ChadFlix: the hero's plot, the same ~1.36 leading as SMALL

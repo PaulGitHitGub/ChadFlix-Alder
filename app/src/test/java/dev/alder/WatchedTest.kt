@@ -176,8 +176,8 @@ class WatchedTest {
         assertFalse(HomeStyle.ownerPicked("tmdb:p0:trending!", false)) // Netflix shows: Exclusives Only by default
         assertTrue(HomeStyle.ownerPicked("tmdb:p0:trending", false))
         assertTrue(HomeStyle.ownerPicked("tmdb:p0:new!~35", false))
-        assertFalse(HomeStyle.ownerPicked("tmdb:p0:trending", true)) // Netflix films: Exclusives off by default
-        assertTrue(HomeStyle.ownerPicked("tmdb:p0:trending!", true))
+        assertFalse(HomeStyle.ownerPicked("tmdb:p0:trending!", true)) // Netflix films: Exclusives Only too (A-010)
+        assertFalse(HomeStyle.ownerPicked("tmdb:p2:trending", true)) // Disney+ films: no company to keep to
         assertTrue(HomeStyle.ownerPicked("tmdb:a:trending~16", false))
     }
 

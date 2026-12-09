@@ -187,7 +187,7 @@ internal fun menuHeightDp(rows: Int): Int = MENU_HEAD_H + rows * MENU_ROW_PITCH
 
 /** Alder's own choices for the subtitle look, in the order the Appearance column steps through them. */
 internal val SUBTITLE_SIZES = listOf(80, 100, 130, 160) // percent of Media3's default size: Small, Medium, Large, Extra Large
-internal val SUBTITLE_COLORS = listOf("white", "gray", "yellow", "cyan", "cream", "warm_white")
+internal val SUBTITLE_COLORS = listOf("white", "gray", "yellow", "cyan", "cream")
 internal val SUBTITLE_BACKGROUNDS = listOf(true, false) // On, Off
 internal val SUBTITLE_POSITIONS = listOf("bar", "low", "standard", "high", "highest") // bottom up: Black Bar, Low, Standard, High, Highest
 

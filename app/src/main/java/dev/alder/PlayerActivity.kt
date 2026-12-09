@@ -661,7 +661,7 @@ class PlayerActivity : Screen() {
             if (!isTrailer) fetchSegments() // anime episode ids get their IntroDB season and number from the meta
             val episode = if (isTrailer) null else m.videos.firstOrNull { it.id == videoId }
             videoTitle = episode?.title?.takeIf { it.isNotBlank() } ?: m.name
-            if (episode != null && episode.episode > 0) videoOver = loadingOver(m.name, "S${episode.season} E${episode.episode}")
+            if (episode != null) episodeNumber(episode.season, episode.episode)?.let { videoOver = loadingOver(m.name, it) }
             loadingType.retitle(videoTitle, videoOver)
             if (infoOpen) showInfo()
             nextCell.visibility = if (isTrailer || nextVideo() == null) View.GONE else View.VISIBLE
@@ -2175,9 +2175,13 @@ class PlayerActivity : Screen() {
     private var videoTitle = "" // the loading screen's: the episode's title, else the film's or show's name
     private var videoOver = "" // the loading screen's line over an episode's title ([loadingOver])
 
-    /** "Severance · S2 E6" over the episode's title on the loading screen (owner A-021); none for a film. */
-    private fun loadingOver(show: String, code: String?) =
-        if (code.isNullOrBlank() || show.isBlank() || videoTitle == show) "" else "$show · $code"
+    /** "Severance  ·  S2 E6" over the episode's title on the loading screen (owner A-021); just "S3 E1" over an episode
+     *  with no title of its own (the title is then the show's name); none for a film. */
+    private fun loadingOver(show: String, code: String?) = when {
+        code.isNullOrBlank() || show.isBlank() -> ""
+        videoTitle == show -> code
+        else -> "$show$DOT$code"
+    }
     private val buttonLabels = mutableMapOf<View, TextView>()
     private var shown = false
     private var wakeKey = 0
@@ -2434,9 +2438,9 @@ class PlayerActivity : Screen() {
                 background = frame
                 setPadding(dp(6), 0, dp(6), 0)
                 addView(dolbyIcon(if (b.accent) TUNGSTEN else TEXT), LinearLayout.LayoutParams(dp(13), dp(9)).apply { marginEnd = dp(5) })
-                addView(text("DOLBY ${b.label}", 9.5f, bold = true, color = if (b.accent) TUNGSTEN else TEXT).apply {
+                addView(text("DOLBY ${b.label}", TAG_SP, bold = true, color = if (b.accent) TUNGSTEN else TEXT).apply {
                     includeFontPadding = false
-                    letterSpacing = 0.06f
+                    letterSpacing = TAG_TRACK
                 }, wrap())
             }
             BadgeBrand.DTS -> LinearLayout(this).apply {
@@ -2445,15 +2449,15 @@ class PlayerActivity : Screen() {
                 setPadding(dp(6), 0, dp(6), 0)
                 addView(dtsIcon(if (b.accent) TUNGSTEN else TEXT), LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginEnd = dp(4) })
                 val suffix = when (b.label) { "HD" -> "-HD"; "X" -> ":X"; else -> "" }
-                addView(text("DTS$suffix", 9.5f, bold = true, color = if (b.accent) TUNGSTEN else TEXT).apply {
+                addView(text("DTS$suffix", TAG_SP, bold = true, color = if (b.accent) TUNGSTEN else TEXT).apply {
                     includeFontPadding = false
-                    letterSpacing = 0.06f
+                    letterSpacing = TAG_TRACK
                 }, wrap())
             }
-            BadgeBrand.NONE -> text(b.label, 9.5f, bold = true, color = if (b.accent) TUNGSTEN else TEXT_2).apply {
+            BadgeBrand.NONE -> text(b.label, TAG_SP, bold = true, color = if (b.accent) TUNGSTEN else TEXT_2).apply {
                 gravity = Gravity.CENTER
                 includeFontPadding = false
-                letterSpacing = 0.05f
+                letterSpacing = TAG_TRACK
                 background = frame
                 setPadding(dp(6), 0, dp(6), 0)
             }
@@ -2513,7 +2517,7 @@ class PlayerActivity : Screen() {
             if (res != 0) foreground = centred(res, if (primary) 25 else 20, if (primary) BASE else TEXT)
             if (primary) {
                 fun face(focused: Boolean) = GradientDrawable().apply {
-                    setColor(TEXT); cornerRadius = dp(radius).toFloat()
+                    setColor(if (focused) HomeStyle.WHITE else TEXT); cornerRadius = dp(radius).toFloat() // D10: one focus white
                 }
                 background = face(false)
                 setOnFocusChangeListener { view, focused ->
@@ -2658,7 +2662,7 @@ class PlayerActivity : Screen() {
         startActivityForResult(Intent(this, StreamsActivity::class.java).putExtras(intent).apply {
             removeExtra("picked"); removeExtra("maxHeight")
             putExtra("pick", true); putExtra("fromPlayer", true)
-            currentSource?.stream?.let { putExtra("playing", it.playKey()) }
+            currentSource?.stream?.let { putExtra("playing", it.playKey()); putExtra("playingFile", it.fileKey()) }
             putExtra("highlightTint", screen.highlightTint)
             if (!player.isCurrentMediaItemLive) putExtra("resumeAt", position())
         }, SOURCES_REQUEST)
@@ -3185,7 +3189,7 @@ class PlayerActivity : Screen() {
 
     private fun lookNames(look: Look) = when (look) {
         Look.SIZE -> listOf(R.string.size_small, R.string.size_medium, R.string.size_large, R.string.size_extra_large)
-        Look.COLOR -> listOf(R.string.color_white, R.string.color_gray, R.string.color_yellow, R.string.color_cyan, R.string.color_cream, R.string.color_warm_white)
+        Look.COLOR -> listOf(R.string.color_white, R.string.color_gray, R.string.color_yellow, R.string.color_cyan, R.string.color_cream)
         Look.BACKGROUND -> listOf(R.string.state_on, R.string.state_off)
         Look.POSITION -> listOf(R.string.position_bar, R.string.position_low, R.string.position_standard, R.string.position_high, R.string.position_highest)
     }.map { getString(it) }
@@ -3230,7 +3234,7 @@ class PlayerActivity : Screen() {
         paintDotRing(row, row.view.isFocused)
     }
 
-    /** The dot's ring: a hairline on the dark menu, dark on the white focused row, where a White, Cream or Warm White dot would vanish. */
+    /** The dot's ring: a hairline on the dark menu, dark on the white focused row, where a White or Cream dot would vanish. */
     private fun paintDotRing(row: AppearanceRow, focused: Boolean) {
         val dot = row.dot?.background as? GradientDrawable ?: return
         dot.setStroke(dp(1), if (focused) 0x73141414 else GLASS_EDGE)
@@ -3538,10 +3542,15 @@ class PlayerActivity : Screen() {
         look = Images.trimmedLogo, failed = {
             playerLogo.visibility = View.GONE; topName.visibility = View.VISIBLE
         }) {
-        // A logo too dark for the picture gives way to the white name (A-022).
-        val dark = (playerLogo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
-            ?.let { samplePixels(it, 48, 16) }?.let(::darkInk) == true
-        playerLogo.visibility = if (dark) View.GONE else View.VISIBLE; topName.visibility = if (dark) View.VISIBLE else View.GONE
+        // A logo too dark for the picture gives way to the white name (A-022). Sampled off the main thread: reading a
+        // hardware bitmap back from the GPU stalls it for several ms. The logo waits, unseen, for the answer.
+        val art = (playerLogo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@load
+        playerLogo.visibility = View.INVISIBLE; topName.visibility = View.GONE
+        background({ samplePixels(art, 48, 16)?.let(::darkInk) == true }) { r ->
+            if (playerLogo.tag != url || destroyed) return@background // another title's logo since
+            val dark = r.getOrNull() == true
+            playerLogo.visibility = if (dark) View.GONE else View.VISIBLE; topName.visibility = if (dark) View.VISIBLE else View.GONE
+        }
     }
 
     /** The pop-up: logo, facts, plot, ratings and the technical chips, from what the player already has. Nothing is asked for. */
@@ -3588,7 +3597,7 @@ class PlayerActivity : Screen() {
         if (facts.isNotEmpty()) place(InfoRow.FACTS, text(facts, BODY, color = soft).apply { maxLines = 1 })
         // In another language the show's plot: the player keeps the episodes' plots in English (it reads no season answers).
         infoPlot(playing?.overview?.takeUnless { Tmdb.translates }, m?.description)?.let { plot ->
-            place(InfoRow.PLOT, text(plot, BODY, color = soft).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, dp(560))
+            place(InfoRow.PLOT, text(plot, BODY, color = HomeStyle.WHITE).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, dp(560))
         }
         val scores = knownRatings(metaId).orEmpty()
         val ratings = shownRatings("both", m?.rating, scores["letterboxd"], scores["tomatoes"])

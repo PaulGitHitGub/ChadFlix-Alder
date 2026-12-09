@@ -140,7 +140,6 @@
     <string name="saved_shows">مسلسلات أعجبتني</string>
     <string name="watchlists">قوائم المشاهدة</string>
     <string name="new_watchlist">قائمة مشاهدة جديدة</string>
-    <string name="save_to_watchlist">حفظ في قائمة مشاهدة</string>
     <string name="watchlist_invalid_name">أدخل اسمًا فريدًا وغير فارغ.</string>
     <string name="watchlist_empty">اضغط مطولًا على زر الموافقة على فيلم أو مسلسل لإضافته إلى هذه القائمة.</string>
     <plurals name="watchlist_count">
@@ -248,7 +247,6 @@
     <string name="color_yellow">أصفر</string>
     <string name="color_cyan">سماوي</string>
     <string name="color_cream">كريمي</string>
-    <string name="color_warm_white">أبيض دافئ</string>
     <string name="subtitle_color">لون الترجمة</string>
     <string name="clear_dialogue">حوار واضح</string>
     <string name="subtitle_size">الحجم</string>
@@ -604,7 +602,7 @@
     <string name="profiles_watchly_steps">"1.  امسح الرمز بهاتف %1$s لفتح Watchly\n2.  اربط حساب Stremio الخاص بـ %1$s هناك\n3.  ثبّت الإضافة في حساب Stremio الخاص بـ %1$s\n\nتظهر بعدها أفضل الاختيارات الخاصة بـ %1$s في الرئيسية. يمكنك إكمال هذه الخطوات لاحقًا."</string>
     <string name="profiles_all_set">أصبح كل شيء جاهزًا</string>
     <string name="profiles_ready">الملف الشخصي لـ %1$s جاهز. يمكنك إضافة المزيد من الإضافات لاحقًا في الإعدادات.</string>
-    <string name="display_resolution">دقة العرض</string>
+    <string name="display_resolution">دقة شاشة التلفزيون</string>
     <string name="display_resolution_hint">اختر دقة التلفزيون التي يعتمد عليها Alder لاختيار المصدر. اختر 4K إذا أبلغ جهاز البث عن 1080p بينما يعرض بدقة 4K.</string>
     <string name="error_sign_in">سجّل الدخول إلى Stremio مجددًا</string>
     <string name="error_response">استجابة غير صالحة</string>

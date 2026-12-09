@@ -130,7 +130,6 @@
     <string name="saved_shows">Liked Shows</string>
     <string name="watchlists">Watchlists</string>
     <string name="new_watchlist">New Watchlist</string>
-    <string name="save_to_watchlist">Save to Watchlist</string>
     <string name="watchlist_invalid_name">Enter a unique, non-empty name.</string>
     <string name="watchlist_empty">Hold OK on a movie or show to add it to this watchlist.</string>
     <plurals name="watchlist_count">
@@ -159,8 +158,6 @@
     <string name="always_first" translatable="false">Always First</string>
     <string name="hint_customize" translatable="false">Choose which rows appear on this page and set their order for this profile.</string>
     <string name="showing_default" translatable="false">(Default)</string>
-    <string name="showing_exclusives" translatable="false">Exclusives</string>
-    <string name="showing_exclusives_only" translatable="false">Exclusives Only</string>
     <string name="showing_trending" translatable="false">Trending</string>
     <string name="showing_new_releases" translatable="false">New Releases</string>
     <string name="showing_new_series" translatable="false">New Series</string>
@@ -252,7 +249,6 @@
     <string name="color_yellow">Yellow</string>
     <string name="color_cyan">Cyan</string>
     <string name="color_cream">Cream</string>
-    <string name="color_warm_white">Warm White</string>
     <string name="subtitle_color">Subtitle Color</string>
     <string name="clear_dialogue">Clear Dialogue</string>
     <string name="subtitle_size">Subtitle Size</string>
@@ -617,7 +613,7 @@
     <string name="profiles_watchly_steps">"1.  Scan with %1$s's phone to open Watchly\n2.  Connect %1$s's Stremio account there\n3.  Install it to %1$s's Stremio account\n\n%1$s's own \"Top Picks\" then show up on Home. You can finish this later."</string>
     <string name="profiles_all_set">You\'re All Set</string>
     <string name="profiles_ready">%1$s\'s profile is ready. You can add more add-ons later in Settings.</string>
-    <string name="display_resolution">Display Resolution</string>
+    <string name="display_resolution">My TV’s Resolution</string>
     <string name="display_resolution_hint">Choose the TV resolution ChadFlix uses to pick a source. Use 4K if your box reports 1080p but outputs 4K.</string>
     <string name="error_sign_in">sign in to Stremio again</string>
     <string name="error_response">invalid response</string>

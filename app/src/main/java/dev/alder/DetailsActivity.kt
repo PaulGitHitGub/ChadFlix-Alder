@@ -654,7 +654,7 @@ class DetailsActivity : Screen() {
             // A certificate or scores arriving later change the line in place: fading the whole line again blinked it.
             stack.addView(buildMetadataRow(m, detailed = false), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(11) })
             m.description?.takeIf { it.isNotBlank() }?.let {
-                val story = text(it, BODY, color = TEXT).onArt().apply {
+                val story = text(it, BODY, color = HomeStyle.WHITE).onArt().apply { // D13: every plot pure white
                     maxLines = plotLines(); ellipsize = TextUtils.TruncateAt.END
                 }
                 plot = story
@@ -1205,7 +1205,7 @@ class DetailsActivity : Screen() {
         val title = text("", BODY, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         val runtime = text("", SMALL, color = TEXT_2).apply { maxLines = 1 }
         // Large text (the TV's or the app's) gives up a line.
-        val story = text("", SMALL, color = TEXT_2).apply {
+        val story = text("", SMALL, color = HomeStyle.WHITE).apply {
             maxLines = episodeStoryLines(largeText); ellipsize = TextUtils.TruncateAt.END
         }
         var progress: View? = null

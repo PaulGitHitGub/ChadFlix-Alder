@@ -393,6 +393,8 @@ class MainActivity : Screen() {
                 clearEdge = edge(r[clear])
                 r[clear].setTextColor(TEXT_2)
                 r[clear].rowFocus(6) { focused -> r[clear].setTextColor(if (focused) HomeStyle.WHITE else TEXT_2) }
+                r[clear].measure(0, 0)
+                r[1].minWidth = r[clear].measuredWidth // the list is measured with Clear All Filters hidden: keep its room
                 showClear()
             }) { i ->
             when (i) {
@@ -401,7 +403,7 @@ class MainActivity : Screen() {
                 else -> {
                     val a = actions[i - 1]
                     if (a == 0) pickedActions.clear() else if (!pickedActions.remove(a)) pickedActions += a
-                    for (r in 1 until clear) rows[r].tick(picked(r))
+                    for (r in 1 until clear) rows[r].tick(picked(r), keepRoom = true)
                     showClear()
                     filtersChanged()
                 }
@@ -429,7 +431,7 @@ class MainActivity : Screen() {
                 }
             }) { i ->
             if (i == 0) pickedFriends.clear() else if (!pickedFriends.remove(names[i - 1])) pickedFriends += names[i - 1]
-            rows.forEachIndexed { r, row -> row.tick(picked(r)) }
+            rows.forEachIndexed { r, row -> row.tick(picked(r), keepRoom = true) }
             filtersChanged()
         }
     }
@@ -2039,7 +2041,7 @@ class MainActivity : Screen() {
         heroFacts = FactsLine()
         // Small tags, as tall as the letters: SMALL's leading and font padding made them blocks twice the mock's.
         heroRatings = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        heroAbout = text("", BODY, color = HomeStyle.PLOT).onArt().apply { setLines(HomeStyle.PLOT_LINES); ellipsize = TextUtils.TruncateAt.END }
+        heroAbout = text("", BODY, color = HomeStyle.WHITE).onArt().apply { setLines(HomeStyle.PLOT_LINES); ellipsize = TextUtils.TruncateAt.END }
         heroResume = pill(R.string.action_resume).apply {
             setOnClickListener { heroItem?.let(::play) }
             onCardHold { heroItem?.let { play(it, pick = true) } }
@@ -4138,11 +4140,7 @@ class MainActivity : Screen() {
         if (key == "a") return animeMenu(row, focus)
         val lists = HomeStyle.listsFor(movie, key)
         val current = HomeStyle.showing(this, page.label, key)
-        // ChadFlix: a platform row's picker starts with its Exclusives Only switch (where the tab has a filter for it).
-        val platform = key.takeIf { it.startsWith("p") }?.drop(1)?.toInt()?.takeIf { HomeStyle.canExclusive(it, movie) }
-        val excl = platform?.let { HomeStyle.exclusive(this, page.label, it, movie) }
-        val switch = excl?.let { listOf("${getString(R.string.showing_exclusives_only)}  ·  ${getString(if (it) R.string.state_on else R.string.state_off)}") }.orEmpty()
-        // Services rows: a "Genre  All  ›" line after the switch, as on the Anime row: OK or Right opens All, then TMDb's TV
+        // Services rows (always kept to the service's own titles, owner A-010): a "Genre  All  ›" line first, as on the Anime row: OK or Right opens All, then TMDb's TV
         // genres; a pick applies at once with the row's sort and comes back here on the line, Left or Back without one.
         val service = key.takeIf { it.startsWith("p") && page == Page.SERVICES }?.drop(1)?.toInt()
         val genreNow = service?.let { HomeStyle.serviceGenre(this, page.label, it) } ?: 0
@@ -4151,32 +4149,25 @@ class MainActivity : Screen() {
         val genres = listOf(0 to getString(R.string.filter_all)) + HomeStyle.genres(false)
         val genreName = genres.firstOrNull { it.first == genre }?.second ?: genres[0].second
         val genreLine = service?.let { listOf("${getString(R.string.discover_genre)}   $genreName  ›") }.orEmpty()
-        val head = switch + genreLine
+        val head = genreLine
         fun genreMenu() = choose("${row.title} · ${getString(R.string.discover_genre)}", genres.map { it.second },
             checked = genres.indexOfFirst { it.first == genre }.coerceAtLeast(0),
-            left = { showingMenu(row, switch.size) }, back = { showingMenu(row, switch.size) }) { g ->
+            left = { showingMenu(row, 0) }, back = { showingMenu(row, 0) }) { g ->
             if (service != null && genres[g].first != genreNow) { // applies at once; an empty answer puts the old one back
                 showingChanged[changing] = key to (showingChanged[changing]?.second ?: HomeStyle.choiceOf(this, page.label, key, movie))
                 HomeStyle.setServiceGenre(this, page.label, service, genres[g].first)
                 rebuildRows?.invoke() ?: showPage(page)
             }
-            showingMenu(row, switch.size)
+            showingMenu(row, 0)
         }
         val names = head + lists.mapIndexed { i, (_, words) -> getString(words) + if (i == 0) " " + getString(R.string.showing_default) else "" }
         val checked = head.size + lists.indexOfFirst { it.first == current }.coerceAtLeast(0)
-        val at = if (focus >= 0) focus else if (focus == GENRE_LINE) switch.size else checked
+        val at = if (focus >= 0) focus else if (focus == GENRE_LINE) 0 else checked
         showingFor = changing
         choose("${HomeStyle.rowName(this, row.title)} · ${getString(R.string.showing)}", names, checked = checked, focus = at,
-            right = { i -> if (service != null && i == switch.size) ({ genreMenu() }) else null }) { picked ->
+            right = { i -> if (service != null && i == 0) ({ genreMenu() }) else null }) { picked ->
             val shown = showingChanged[changing]?.second ?: HomeStyle.choiceOf(this, page.label, key, movie)
-            if (platform != null && picked == 0) {
-                showingChanged[changing] = key to shown
-                HomeStyle.setExclusive(this, page.label, platform, excl != true)
-                rebuildRows?.invoke() ?: showPage(page)
-                main.post { showingMenu(row, 0) } // the switch stays in reach to flip back or pick a sort
-                return@choose
-            }
-            if (service != null && picked == switch.size) return@choose genreMenu()
+            if (service != null && picked == 0) return@choose genreMenu()
             val list = lists[picked - head.size].first
             if (list == current) return@choose
             showingChanged[changing] = key to shown
@@ -4449,7 +4440,7 @@ class MainActivity : Screen() {
                 moreLook = HomeStyle.dressTile(this@MainActivity, this, "", getString(R.string.menu_more), activityTile = true)
             }
             if (!more && !collections && HomeStyle.isTile(item.id)) tileLook = HomeStyle.dressTile(this@MainActivity, this,
-                if (item.feedCatalog != null) item.about else getString(R.string.showing), tileLabel ?: list.orEmpty(), library = compact, activityTile = item.feedCatalog != null,
+                if (item.feedCatalog != null) item.about else getString(R.string.showing), tileLabel ?: list.orEmpty(), activityTile = item.feedCatalog != null,
                 sub = tileSub)
             dim(grid || !active, animate = false)
             payload = item

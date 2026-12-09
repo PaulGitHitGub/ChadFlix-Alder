@@ -39,6 +39,10 @@ class StreamsActivity : Screen() {
     private var messageLine: TextView? = null // the line at the top of the list saying why it is listed
     private var failedLine: TextView? = null // above the list, never scrolled away: the source picked here failed ([onActivityResult])
     private val playing by lazy { intent.getStringExtra("playing")?.takeIf { it.isNotEmpty() } } // Change Stream's source now
+    private val playingFile by lazy { intent.getStringExtra("playingFile")?.takeIf { it.isNotEmpty() } }
+
+    /** The source the player has open: the same link, or (a link signed per request) the same file name and size. */
+    private fun isPlaying(s: Stream) = (playing != null && s.playKey() == playing) || (playingFile != null && s.fileKey() == playingFile)
     private val preferredAudio by lazy { Settings.preferredAudio(this, intent.getStringExtra("id")) }
     private val multiAudioLabel by lazy { getString(R.string.streams_tag_multi_audio) }
     private val qualityWidth by lazy {
@@ -233,11 +237,15 @@ class StreamsActivity : Screen() {
                     val unplayable = answers.sumOf { a -> a.orEmpty().count { it.isVideo && !it.playableOn(tv) } }
                     noSourceReasons(names, failures, torrents, links, unplayable, sourceWords)
                 } else {
+                    var playingRow: View? = null
                     shown.forEach { stream ->
-                        val row = streamRow(stream, stream === best, playing != null && stream.playKey() == playing)
+                        val now = isPlaying(stream)
+                        val row = streamRow(stream, stream === best, now)
                         rows.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
                         if (focusTarget == null || stream === best) focusTarget = row
+                        if (now && playingRow == null) playingRow = row
                     }
+                    playingRow?.let { focusTarget = it } // Change Stream opens on the source playing
                     // Other add-ons can still give nothing (torrents without a debrid service, a refused key): say so
                     // under the list, or the viewer only sees that those add-ons are missing.
                     hiddenSourceReasons(names, failures, torrents, sourceWords)
@@ -438,7 +446,7 @@ class StreamsActivity : Screen() {
         line.minimumHeight = dp(20)
         line.addView(text(quality, BODY, bold = true).apply { maxLines = 1 }, LinearLayout.LayoutParams(qualityWidth, -2))
         val detail = when {
-            asAddonWrites -> addonRowText(s, best)
+            asAddonWrites -> addonRowText(s, best, now)
             badge == null -> release ?: View(this)
             else -> FrameLayout(this).apply {
                 // Keep the badge beside a short release. Only the release shrinks when the pair is too wide.
@@ -516,9 +524,9 @@ class StreamsActivity : Screen() {
     }
 
     /** Settings › Source list › As the add-on writes it: the add-on's own lines, as Stremio shows them. */
-    private fun addonRowText(s: Stream, best: Boolean) = column(Gravity.START).apply {
+    private fun addonRowText(s: Stream, best: Boolean, now: Boolean) = column(Gravity.START).apply {
         val name = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        if (best) name.addView(tag(R.string.streams_best_match), wrap().apply { marginEnd = dp(7) })
+        if (now || best) name.addView(tag(if (now) R.string.streams_playing else R.string.streams_best_match), wrap().apply { marginEnd = dp(7) })
         name.addView(text(s.title.lines().map(String::trim).filter(String::isNotEmpty).joinToString(" "), SMALL, bold = true, color = TEXT_2)
             .onArt().apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         addView(name)
@@ -537,7 +545,8 @@ class StreamsActivity : Screen() {
 
     /** BEST MATCH, or on the source the player has open (Change Stream) PLAYING in its place (owner A-032). */
     private fun tag(words: Int) = card(getString(words).uppercase(), BASE).apply {
-        letterSpacing = .04f
+        textSize = TAG_SP
+        letterSpacing = TAG_TRACK
         typeface = heavyFace
         background = rounded(TUNGSTEN, 4)
         setPadding(dp(6), dp(2), dp(6), dp(2))
@@ -675,6 +684,9 @@ internal open class SourceWords {
 
 /** The same source across two fetches of the list: its link, or a torrent's hash and file. */
 internal fun Stream.playKey() = url.ifEmpty { torrent?.let { "${it.infoHash}/${it.fileIndex}" }.orEmpty() }
+
+/** A source's file, by name and size: the same file behind a link an add-on signs anew on every fetch. */
+internal fun Stream.fileKey() = filename?.takeIf { it.isNotBlank() }?.let { "$it/$size" }
 
 /** An add-on refused the request: its key or account expired, or was never set up. */
 internal fun refusedKey(e: Throwable) = e is HttpError && (e.code == 401 || e.code == 403)

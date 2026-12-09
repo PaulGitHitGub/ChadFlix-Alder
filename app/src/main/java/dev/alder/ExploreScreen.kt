@@ -235,7 +235,7 @@ abstract class ExploreScreen : Screen() {
             addView(pair(Facet.GENRE, Facet.YEAR), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
             addView(pair(Facet.STUDIO, Facet.LANGUAGE), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(TILE_GAP) })
             addView(people, LinearLayout.LayoutParams(-1, dp(TILE_H)).apply { topMargin = dp(TILE_GAP) })
-            addView(popFooter(clear), LinearLayout.LayoutParams(-1, dp(32)).apply { topMargin = dp(14) })
+            clear?.let { addView(popFooter(it), LinearLayout.LayoutParams(-1, dp(32)).apply { topMargin = dp(14) }) } // none: no empty strip
         }
         // The design's D-pad map, by name: by sight the remote could cross the pop-up or find nothing and stay.
         fun View.keys(up: View, down: View, left: View, right: View) {
@@ -390,7 +390,7 @@ abstract class ExploreScreen : Screen() {
     }
 
     /** A pop-up page's foot (design 1): [start] at its left, with its own place in a frame (no remote-key hints). */
-    private fun popFooter(start: View?) = FrameLayout(this).apply { clipChildren = false; start?.let { addView(it) } }
+    private fun popFooter(start: View) = FrameLayout(this).apply { clipChildren = false; addView(start) }
 
     /** The hero (with its buttons) and the wash go with the catalogue; typed words, the keys and the people picker hide them and close the pop-up. */
     protected fun showCatalogueControls(on: Boolean) {
@@ -780,10 +780,10 @@ abstract class ExploreScreen : Screen() {
                         }
                         card.setOnClickListener { resolve(false) }
                         card.setOnLongClickListener {
-                            // A catalogue's TMDb id holds no list yet: Add finds the IMDb id first (resolve).
+                            // A catalogue's TMDb id matches a list's IMDb id by name and year; Add finds the IMDb id first (resolve).
                             val title = WatchTitle(meta.id, meta.type, meta.name, poster, meta.background).withMeta(meta)
                             val lists = if (watchlist == null) watchlistActions(title, add = { resolve(true) })
-                                else watchlistActions(title, changed = ::refreshCatalogue)
+                                else watchlistActions(title, first = watchlist.name, changed = ::refreshCatalogue)
                             choose(meta.name, lists.map { it.first }) { lists[it].second() }
                             true
                         }
@@ -942,7 +942,7 @@ abstract class ExploreScreen : Screen() {
                 layoutParams = LinearLayout.LayoutParams(dp(48), dp(12)).apply { marginEnd = dp(10) }
             }
         }
-        infoOverview = text("", HERO_OVERVIEW_SP, color = OVERVIEW).apply {
+        infoOverview = text("", HERO_OVERVIEW_SP, color = HomeStyle.WHITE).apply { // D13: every plot pure white
             ellipsize = TextUtils.TruncateAt.END
             maxLines = if (letterboxdList) LIST_OVERVIEW_LINES else SEARCH_PLOT_LINES // the last ending in "…"
         }
@@ -1572,7 +1572,7 @@ abstract class ExploreScreen : Screen() {
     /**
      * [chooseNear]'s choices as a page of the pop-up (design 1): a back chevron, its [title] and [extra] along the top;
      * the choices as tiles with tick boxes, [columnCount] across and filled row by row, in one list that scrolls down
-     * past seven rows; [foot] and what OK and Back do along its foot. The poster rows behind change live. A pick goes
+     * past seven rows; [foot], if any, along its foot. The poster rows behind change live. A pick goes
      * back to the first page on [f]'s tile unless [stay] or the pick opens another page; Back runs [back] (the list
      * before) or goes back to the first page. The grid's edges keep the remote. One column is a Year page: Right on a
      * row opens [right]'s list there and Left steps back.
@@ -1657,7 +1657,7 @@ abstract class ExploreScreen : Screen() {
             addView(body, LinearLayout.LayoutParams(-1, dp(shownRows * OPTION_H + (shownRows - 1) * OPTION_GAP + 2 * OPTION_ROOM)).apply {
                 topMargin = dp(12 - OPTION_ROOM); bottomMargin = dp(12 - OPTION_ROOM); marginStart = -dp(OPTION_ROOM); marginEnd = -dp(OPTION_ROOM)
             })
-            addView(popFooter(foot), LinearLayout.LayoutParams(-1, dp(24)))
+            foot?.let { addView(popFooter(it), LinearLayout.LayoutParams(-1, dp(24))) }
         }, back ?: { filterMenu(f) }, tiles.getOrNull(focus) ?: tiles[0])
         shown(tiles)
     }
@@ -1725,7 +1725,6 @@ abstract class ExploreScreen : Screen() {
         const val ARROW_W = 28
         const val BLACK_FADE = 0xFF000000.toInt() // the pop-up's own black, under its arrows
         const val PLACEHOLDER = 0x14FFFFFF
-        const val OVERVIEW = 0xFFD4CFC7.toInt()
         // A Letterboxd list's hero (design 5A, 1080p px ÷ 2): the band (the film's title) at 30 px, then (no title or
         // logo under it) the facts at 106, up to five 41 px plot lines at 154, then 88 px faces at 380, 112 px
         // apart, their names under them.

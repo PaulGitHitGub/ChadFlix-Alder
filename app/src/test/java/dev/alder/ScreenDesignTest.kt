@@ -813,8 +813,8 @@ class ScreenDesignTest {
         assertEquals(0xFFFFE600.toInt(), subtitleColorValue("yellow"))
         assertEquals(0xFF00FFFF.toInt(), subtitleColorValue("cyan"))
         assertEquals(0xFFFFF5C0.toInt(), subtitleColorValue("cream"))
-        assertEquals(0xFFF3EEE6.toInt(), subtitleColorValue("warm_white"))
-        assertEquals(0xFFF3EEE6.toInt(), subtitleColorValue("warm white"))
+        assertEquals(0xFFFFF5C0.toInt(), subtitleColorValue("warm_white")) // dropped: a saved Warm White is Cream
+        assertEquals(0xFFFFF5C0.toInt(), subtitleColorValue("warm white"))
         assertEquals(0xFFFFFFFF.toInt(), subtitleColorValue("unknown"))
         assertEquals(0xFFFFFFFF.toInt(), subtitleColorValue(""))
     }
@@ -868,6 +868,16 @@ class ScreenDesignTest {
         assertEquals(1f, leftShadeStrength(art(200, 40), 4), 0.001f) // mid and busy: lettering, faces
         assertEquals(0f, leftShadeStrength(art(100, 0), 4), 0.001f) // dark and busy: as today
         assertEquals((96 / 255f - 0.25f) / 0.45f, leftShadeStrength(art(96, 96), 4), 0.001f) // flat: brightness only
+        // Just over the dark line, busy art eases in (no jump from none to full): mean 0.26, busy, about a tenth.
+        assertEquals(true, leftShadeStrength(art(113, 20), 4) < 0.2f)
+    }
+
+    @Test fun aWatchlistKnowsATitleByIdOrByNameAndYear() {
+        val saved = WatchTitle("tt0816692", "movie", "Interstellar", null, null, year = "2014")
+        assertEquals(true, WatchTitle("tmdb:157336", "movie", "interstellar", null, null, year = "2014").matches(saved))
+        assertEquals(false, WatchTitle("tmdb:157336", "movie", "Interstellar", null, null, year = "1980").matches(saved))
+        assertEquals(false, WatchTitle("tmdb:157336", "movie", "Interstellar", null, null).matches(saved)) // no year: id only
+        assertEquals(false, WatchTitle("tt0816692", "series", "Interstellar", null, null, year = "2014").matches(saved))
     }
 
     @Test fun onlyADarkLogoIsDark() {

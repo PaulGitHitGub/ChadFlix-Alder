@@ -175,6 +175,7 @@ object Settings {
         .orEmpty().ifEmpty { Languages.code(Locale.getDefault().toLanguageTag()) ?: "en" }
     fun subtitleSize(c: Context) = prefs(c).getInt("subSize", 100) // percent of Media3's default size
     fun subtitleColorName(c: Context): String = prefs(c).getString("subColor", "white").orEmpty().ifEmpty { "white" }
+        .let { if (subtitleColorValue(it) == subtitleColorValue("cream")) "cream" else it } // a saved Warm White is Cream (A-030)
     fun subtitleColor(c: Context) = subtitleColorValue(subtitleColorName(c))
     /** The player's picture: "fit" (whole picture, bars), "zoom" (fills the screen, crops) or "stretch". */
     fun pictureFit(c: Context) = prefs(c).getString("pictureFit", "fit").orEmpty().ifEmpty { "fit" }
@@ -215,8 +216,7 @@ fun subtitleColorValue(name: String): Int = when (name.trim().lowercase()) {
     "gray" -> 0xFFBFBFBF.toInt()
     "yellow" -> 0xFFFFE600.toInt()
     "cyan" -> 0xFF00FFFF.toInt()
-    "cream" -> 0xFFFFF5C0.toInt()
-    "warm_white", "warm white", "warmwhite" -> 0xFFF3EEE6.toInt()
+    "cream", "warm_white", "warm white", "warmwhite" -> 0xFFFFF5C0.toInt() // Warm White, dropped (A-030), shows as Cream
     else -> 0xFFFFFFFF.toInt()
 }
 
@@ -277,7 +277,9 @@ internal fun nextSettingIndex(current: Int, size: Int): Int {
 }
 
 class SettingsActivity : Screen() {
-    private class Choice(val key: String, val label: String, val hint: String, val values: List<Pair<Any, String>>, val perProfile: Boolean = false) {
+    /** [list]: OK opens a pick list of [values] (owner A-703) instead of stepping to the next one. */
+    private class Choice(val key: String, val label: String, val hint: String, val values: List<Pair<Any, String>>, val perProfile: Boolean = false,
+                         val list: Boolean = false) {
         init { require(values.isNotEmpty() && values.all { it.first.javaClass == values[0].first.javaClass }) }
     }
     private enum class Group(val words: Int, val icon: Int) {
@@ -300,10 +302,13 @@ class SettingsActivity : Screen() {
     private val streaming by lazy { listOf(
         Choice("alwaysList", getString(R.string.play_press), getString(R.string.play_press_hint),
             listOf(false to getString(R.string.play_best_source), true to getString(R.string.play_show_sources))),
+        // My TV's Resolution: which sources fit this TV, beside the limit it works with (owner A-707; its key carries over).
+        Choice("displayHeight", getString(R.string.display_resolution), getString(R.string.display_resolution_hint),
+            listOf(0 to getString(R.string.streams_auto), 1080 to "1080p", 2160 to "4K")),
         Choice("maxHeight", getString(R.string.max_quality), getString(R.string.max_quality_hint),
-            listOf(0 to getString(R.string.no_limit), 2160 to "4K", 1080 to "1080p", 720 to "720p")),
+            listOf(0 to getString(R.string.no_limit), 2160 to "4K", 1080 to "1080p", 720 to "720p"), list = true),
         Choice("maxSizeGb", getString(R.string.max_size), getString(R.string.max_size_hint),
-            listOf(0 to getString(R.string.no_limit), 40 to "40 GB", 30 to "30 GB", 20 to "20 GB", 10 to "10 GB", 5 to "5 GB")),
+            listOf(0 to getString(R.string.no_limit), 40 to "40 GB", 30 to "30 GB", 20 to "20 GB", 10 to "10 GB", 5 to "5 GB"), list = true),
     ) }
     // ChadFlix: Advanced. The Source Choice presets still set Release Type and HDR (see choice()).
     private val playerChoice by lazy {
@@ -326,8 +331,6 @@ class SettingsActivity : Screen() {
     ) }
     private val pictureAndSound by lazy { listOf(
         Choice("highlightReduction", getString(R.string.highlight_reduction), getString(R.string.highlight_reduction_hint), onOff()),
-        Choice("displayHeight", getString(R.string.display_resolution), getString(R.string.display_resolution_hint),
-            listOf(0 to getString(R.string.streams_auto), 1080 to "1080p", 2160 to "4K")),
         Choice("uiScale", getString(R.string.ui_size), getString(R.string.ui_size_hint),
             // ponytail: two steps; 130% pushed Home's title logo into the top bar on a 1080p TV.
             listOf(100 to getString(R.string.ui_size_normal), 115 to getString(R.string.size_large))),
@@ -350,8 +353,7 @@ class SettingsActivity : Screen() {
         Choice("subColor", getString(R.string.subtitle_color), getString(R.string.subtitle_color_hint),
             listOf("white" to getString(R.string.color_white), "gray" to getString(R.string.color_gray),
                 "yellow" to getString(R.string.color_yellow),
-                "cyan" to getString(R.string.color_cyan), "cream" to getString(R.string.color_cream),
-                "warm_white" to getString(R.string.color_warm_white))),
+                "cyan" to getString(R.string.color_cyan), "cream" to getString(R.string.color_cream))),
         Choice("subBackground", getString(R.string.subtitle_background), getString(R.string.subtitle_background_hint), onOff()),
         Choice("subPosition", getString(R.string.subtitle_position), getString(R.string.subtitle_position_hint),
             listOf("low" to getString(R.string.position_low), "standard" to getString(R.string.position_standard),
@@ -860,7 +862,8 @@ class SettingsActivity : Screen() {
         val line = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(text(label, BODY, bold = true), LinearLayout.LayoutParams(-2, -2))
-            if (perProfile) addView(text(getString(R.string.this_profile).uppercase(), 8f, color = TUNGSTEN).apply {
+            if (perProfile) addView(text(getString(R.string.this_profile).uppercase(), TAG_SP, color = TUNGSTEN).apply {
+                letterSpacing = TAG_TRACK
                 setPadding(dp(5), dp(2), dp(5), dp(2))
                 background = glass(6)
             }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
@@ -1287,7 +1290,8 @@ class SettingsActivity : Screen() {
                 isSwitch -> TEXT
                 else -> TUNGSTEN
             })
-            words.text = if (isSwitch) c.values[index].second else c.values[index].second + "  ›"
+            // The chevron says OK opens a list (D24); a row that steps in place shows its value alone.
+            words.text = if (c.list) c.values[index].second + "  ›" else c.values[index].second
             if (isSwitch) {
                 track.background = rounded(if (on) TUNGSTEN else GLASS_EDGE, 9)
                 knob.background = rounded(if (on) BASE else TEXT_2, 7)
@@ -1304,7 +1308,8 @@ class SettingsActivity : Screen() {
             refresh.forEach { it() }
         }
         settingRow(c.label, value, c.hint, c.perProfile, openOnRight = true, focus = { has -> focused = has; draw() }) {
-            select(nextSettingIndex(current(), c.values.size))
+            if (c.list) choose(c.label, c.values.map { it.second }, checked = current()) { select(it) }
+            else select(nextSettingIndex(current(), c.values.size))
         }
         refresh += ::draw
         draw()

@@ -128,7 +128,6 @@
     <string name="saved_shows">Séries curtidas</string>
     <string name="watchlists">Listas para assistir</string>
     <string name="new_watchlist">Nova lista</string>
-    <string name="save_to_watchlist">Salvar em uma lista</string>
     <string name="watchlist_invalid_name">Digite um nome único e não vazio.</string>
     <string name="watchlist_empty">Mantenha OK pressionado em um filme ou série para adicionar o título a esta lista.</string>
     <plurals name="watchlist_count">
@@ -228,7 +227,6 @@
     <string name="color_yellow">Amarelo</string>
     <string name="color_cyan">Ciano</string>
     <string name="color_cream">Creme</string>
-    <string name="color_warm_white">Branco quente</string>
     <string name="subtitle_color">Cor das legendas</string>
     <string name="clear_dialogue">Diálogos claros</string>
     <string name="subtitle_size">Tamanho</string>
@@ -582,7 +580,7 @@
     <string name="profiles_all_set">Tudo pronto</string>
     <string name="profiles_ready">O perfil de %1$s está pronto. Você pode adicionar mais complementos depois em Configurações.</string>
     <string name="time_left_under_minute">Falta menos de 1 min</string>
-    <string name="display_resolution">Resolução da tela</string>
+    <string name="display_resolution">Resolução da minha TV</string>
     <string name="display_resolution_hint">Escolha a resolução da TV que o Alder usa para selecionar uma fonte. Escolha 4K se seu aparelho indicar 1080p, mas emitir em 4K.</string>
     <string name="error_sign_in">entre novamente no Stremio</string>
     <string name="error_response">resposta inválida</string>
