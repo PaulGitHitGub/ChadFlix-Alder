@@ -90,10 +90,19 @@ class WatchedTest {
         val read = Watched.diaryIds(true, emptySet()) { skip -> (ends[skip] ?: emptyList()).let { it to skip + it.size } }!!
         assertEquals((1..9).map { "tt$it" }.toSet(), read.ids)
         assertTrue(read.complete)
-        // A diary that ends on a full page ends on an empty page after a full one: maybe a cold page, so not complete (merged).
-        val even = Watched.diaryIds(true, emptySet(), pages(listOf("tt1", "tt2", "tt3", "tt4", "tt5", "tt6")))!!
+        // A diary that ends on a full page (or fits on one) ends on an empty page after a full one: asked twice, then the end,
+        // so a film taken out of it goes.
+        val evenAsked = mutableListOf<Int>()
+        val even = Watched.diaryIds(true, emptySet(), pages(listOf("tt1", "tt2", "tt3", "tt4", "tt5", "tt6"), asked = evenAsked))!!
         assertEquals(6, even.ids.size)
-        assertFalse(even.complete)
+        assertTrue(even.complete)
+        assertEquals(listOf(0, 3, 6, 6), evenAsked)
+        assertTrue(Watched.diaryIds(true, emptySet(), pages(listOf("tt1", "tt2", "tt3")))!!.complete) // one page
+        // A later page that fails keeps what was read, cut (tried again once).
+        val failed = Watched.diaryIds(true, emptySet()) { skip -> if (skip == 0) listOf("tt1", "tt2", "tt3") to 3 else throw java.io.IOException("timeout") }!!
+        assertEquals(setOf("tt1", "tt2", "tt3"), failed.ids)
+        assertFalse(failed.complete)
+        assertTrue(failed.cut)
         // A first page with nothing new is the only request.
         val asked = mutableListOf<Int>()
         assertFalse(Watched.diaryIds(true, setOf("tt1", "tt2", "tt3"), pages(listOf("tt1", "tt2", "tt3", "tt4"), asked = asked))!!.complete)
@@ -108,6 +117,8 @@ class WatchedTest {
         // Shown again later (a cinema recheck, a rewatch, the setting Off): the next build keeps it, no new answer needed.
         val stillOut = setOf("cinema") // "watched" is being watched again
         assertEquals(listOf("a", "b", "watched"), kept.filterNot { it in stillOut })
+        // Every film left out: an empty answer (the row's empty pick), not a row of left-out films that draws as a lone tile.
+        assertEquals(emptyList<String>(), withLeftOut(listOf("watched", "cinema"), { it in out }) { shown -> shown.take(2) })
     }
 
     @Test fun onlyAPersonalAddOnsOwnListsShowEverything() {
@@ -119,15 +130,27 @@ class WatchedTest {
         assertFalse(ownList(true, "community.watchly", 3, "watchly.loved", "Because You Loved")) // Watchly: all picks
         assertFalse(ownList(true, "aiolists", 3, "imdb_top", "IMDb Top 250")) // a discovery catalogue through AIOLists
         assertFalse(ownList(false, "cinemeta", 3, "my_list", "My List")) // not a personal add-on
+        // Whole words only: a pick word inside another word is the owner's own list.
+        for (list in listOf("Christopher Nolan", "Stop-Motion", "Dystopian Futures", "Top Gun Marathon", "Films for Younger Kids",
+                "Pickpocket", "A Discovery of Witches"))
+            assertTrue(list, ownList(true, "trakt.addon", 3, list.lowercase().replace(' ', '-'), list))
+        assertFalse(ownList(true, "aiolists", 3, "list_9", "Top Rated Thrillers"))
+        assertFalse(ownList(true, "aiolists", 3, "list_8", "Popular This Week"))
+        assertFalse(ownList(true, "aiolists", 3, "popular", "This Week")) // a known discovery id, exactly
+        assertTrue(pickCatalog("x", "Movies For You"))
+        assertFalse(pickCatalog("christopher_nolan", "Christopher Nolan"))
     }
 
     @Test fun anAnswerThatIsntOneKeepsTheLastList() {
         assertNull(Watched.diaryIds(true, emptySet(), pages(emptyList()))) // a cold or failing first page
         assertNull(Watched.diaryIds(true, emptySet(), pages(listOf("letterboxd-session-expired"))))
-        // An empty later page isn't the end: not complete, so nothing read before is dropped.
-        val cold = Watched.diaryIds(true, emptySet()) { skip -> if (skip == 0) listOf("tt1", "tt2", "tt3") to 3 else emptyList<String>() to skip }!!
-        assertEquals(setOf("tt1", "tt2", "tt3"), cold.ids)
-        assertFalse(cold.complete)
+        // An empty later page that answers when asked again was a cold page: the read goes on.
+        var tries = 0
+        val cold = Watched.diaryIds(true, emptySet()) { skip ->
+            when { skip == 0 -> listOf("tt1", "tt2", "tt3") to 3; skip == 3 && tries++ == 0 -> emptyList<String>() to 3; skip == 3 -> listOf("tt4") to 4; else -> emptyList<String>() to skip }
+        }!!
+        assertEquals(setOf("tt1", "tt2", "tt3", "tt4"), cold.ids)
+        assertTrue(cold.complete)
         // A catalogue that doesn't page is one page, read to its end; ids that aren't films are dropped.
         val one = Watched.diaryIds(false, emptySet(), pages(listOf("tt1", "x:1", "tt2", "tt3")))!!
         assertEquals(setOf("tt1", "tt2"), one.ids)
