@@ -46,11 +46,12 @@ internal class DrainButton(
     private val labelWidth = labelPaint.measureText(label)
     private val detailWidth = detailText?.let(detailPaint::measureText) ?: 0f
     private val box = RectF()
+    private var textY = 0f // the label's baseline, centring it
     // With animations off the fill still tells the time, in one-second steps.
     private val step = if (animationsOn()) 0L else 1_000L
     private val redraw = Runnable { invalidate() }
 
-    /** False while playback is paused: the fill holds and nothing is redrawn until it runs again. */
+    /** False while playback is not running (paused or stalled): the fill holds and nothing is redrawn until it runs again. */
     var running = true
         set(value) {
             if (field == value) return
@@ -74,6 +75,7 @@ internal class DrainButton(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val inset = edgePaint.strokeWidth / 2
         box.set(inset, inset, w - inset, h - inset)
+        textY = h / 2f - (labelPaint.descent() + labelPaint.ascent()) / 2
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -84,9 +86,8 @@ internal class DrainButton(
         canvas.translate(split, 0f)
         canvas.drawRoundRect(box.left - split, box.top, box.right - split, box.bottom, radius, radius, fillPaint)
         val x = (width - labelWidth - detailWidth) / 2 - split
-        val y = height / 2f - (labelPaint.descent() + labelPaint.ascent()) / 2
-        canvas.drawText(label, if (rtl) x + detailWidth else x, y, labelPaint)
-        detailText?.let { canvas.drawText(it, if (rtl) x else x + labelWidth, y, detailPaint) }
+        canvas.drawText(label, if (rtl) x + detailWidth else x, textY, labelPaint)
+        detailText?.let { canvas.drawText(it, if (rtl) x else x + labelWidth, textY, detailPaint) }
         canvas.restore()
         canvas.drawRoundRect(box, radius, radius, edgePaint)
         if (running && isShown && gone < 1f) {

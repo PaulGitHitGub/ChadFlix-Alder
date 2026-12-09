@@ -72,7 +72,7 @@ import kotlin.math.roundToInt
 internal fun lowerSourceHeight(height: Int): Int? = listOf(1080, 720, 480).firstOrNull { it < height }
 private const val EXIT_FADE_MS = 150L
 private const val UP_NEXT_MS = 30_000L
-private const val UP_NEXT_RISE = 8 // dp Next Episode rises as it fades in, and sinks as it fades out
+private const val BUTTON_RISE = 8 // dp Next Episode and Skip Intro rise as they fade in, and sink as they fade out
 internal fun plausibleEpisode(durationMs: Long) = durationMs >= 2 * 60_000L
 
 internal enum class PickFailed { BACK_TO_SOURCES, AUTOMATIC_SOURCES, TRY_ANOTHER }
@@ -412,8 +412,11 @@ internal class HighlightLayout(context: Context) : FrameLayout(context) {
             invalidate()
         }
 
-    override fun dispatchDraw(canvas: Canvas) {
-        super.dispatchDraw(canvas)
+    init { setWillNotDraw(false) } // for onDrawForeground
+
+    /** Over the children and the overlay too, so a button fading out in the overlay ([PlayerActivity]) stays dimmed. */
+    override fun onDrawForeground(canvas: Canvas) {
+        super.onDrawForeground(canvas)
         // PorterDuff MULTIPLY is MODULATE on all supported APIs. Opaque grey preserves the SurfaceView hole's alpha.
         if (highlightTint != 0) canvas.drawColor(highlightTint, PorterDuff.Mode.MULTIPLY)
     }
@@ -1665,35 +1668,43 @@ class PlayerActivity : Screen() {
         if (offeringLower) dismissStall()
         if (shown) hideControls(force = true)
         hideLoading()
-        skip.visibility = View.GONE // the two sit in one place: Next Episode wins
+        sinkOut(skip) // the two sit in one place: Next Episode wins
         upNextPanel.removeAllViews()
         // ChadFlix: one button, "Next Episode · S1 E2", whose cream fills it until this episode ends and the
         // next one starts by itself. Read from the player's position on every frame, so a seek or a stall never puts it
-        // out of step; nothing is redrawn while playback is not running. It fades in, rising a little.
+        // out of step; nothing is redrawn while playback is not running.
         val playNext = DrainButton(this, getString(R.string.player_next_episode), "S${next.season} E${next.episode}",
             heavyFace, mediumFace) {
             1f - (player.duration - player.currentPosition) / UP_NEXT_MS.toFloat()
-        }.apply { running = player.isPlaying; setOnClickListener { playNext() }; alpha = 0f; translationY = dp(UP_NEXT_RISE).toFloat() }
+        }.apply { running = player.isPlaying; setOnClickListener { playNext() } }
         upNextPanel.addView(playNext, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
             rightMargin = dp(PAD); bottomMargin = dp(PAD + 40) // where Skip Intro sits
         })
         upNextPanel.visibility = View.VISIBLE
-        playNext.enter(FOCUS_MS).alpha(1f).translationY(0f).start()
+        riseIn(playNext)
         playNext.requestFocus()
     }
 
     private fun dismissUpNext() {
         upNextDismissed = true
-        hideUpNext()
+        sinkOut(upNextPanel)
     }
 
-    /** Next Episode goes at once (keys, focus and every check see it gone) while its button fades out, sinking a little,
-     *  in the screen's overlay, from wherever its fade in had got to. */
-    private fun hideUpNext() {
-        upNextPanel.visibility = View.GONE
-        val button = upNextPanel.getChildAt(0) ?: return
+    /** Next Episode or Skip Intro arrives: [button] fades in, rising a little. */
+    private fun riseIn(button: View) {
+        button.alpha = 0f
+        button.translationY = dp(BUTTON_RISE).toFloat()
+        button.enter(FOCUS_MS).alpha(1f).translationY(0f).start()
+    }
+
+    /** Next Episode's or Skip Intro's [panel] goes at once (keys, focus and every check see it gone) while its button fades
+     *  out, sinking a little, in the screen's overlay (still under the highlight dimming), from wherever its fade in had got to. */
+    private fun sinkOut(panel: FrameLayout) {
+        if (panel.visibility != View.VISIBLE) return // a hidden panel's button never showed: no fade
+        panel.visibility = View.GONE
+        val button = panel.getChildAt(0) ?: return
         screen.overlay.add(button) // out of the panel, in the same place
-        button.exit(FOCUS_MS).alpha(0f).translationY(dp(UP_NEXT_RISE).toFloat()).withEndAction { screen.overlay.remove(button) }.start()
+        button.exit(FOCUS_MS).alpha(0f).translationY(dp(BUTTON_RISE).toFloat()).withEndAction { screen.overlay.remove(button) }.start()
     }
 
     /** Starts the next episode in a new player, which finds its sources itself (preferring this release's group), as Play on the
@@ -2046,7 +2057,7 @@ class PlayerActivity : Screen() {
         // Skip intro: OK jumps past it while the pill shows over the picture (the controls down).
         if (skip.visibility == View.VISIBLE && !shown && down && event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) {
             (skip.tag as? IntroSegment)?.takeIf { canSeek() }?.let { player.seekTo(it.endMs) }
-            skip.visibility = View.GONE
+            sinkOut(skip)
             wakeKey = event.keyCode
             return true
         }
@@ -2151,7 +2162,7 @@ class PlayerActivity : Screen() {
         if (!started || player.isCurrentMediaItemLive) return run { main.postDelayed(skipTask, 500) }
         val position = player.currentPosition
         val now = segments.firstOrNull { position >= it.startMs && position < it.endMs - 1_000 && it !in skipped }
-        if (now == null || shown || upNextPanel.visibility == View.VISIBLE) skip.visibility = View.GONE
+        if (now == null || shown || upNextPanel.visibility == View.VISIBLE) sinkOut(skip)
         else if (skip.tag !== now || skip.visibility != View.VISIBLE) {
             if (skip.tag !== now) skipShownAt = System.currentTimeMillis()
             skip.tag = now
@@ -2163,11 +2174,12 @@ class PlayerActivity : Screen() {
                 (System.currentTimeMillis() - skipShownAt) / SKIP_SHOWN.toFloat()
             }.apply { isFocusable = false })
             skip.visibility = View.VISIBLE
+            riseIn(skip.getChildAt(0))
         }
-        if (now != null && skip.tag === now && System.currentTimeMillis() - skipShownAt > SKIP_SHOWN) { skipped += now; skip.visibility = View.GONE }
+        if (now != null && skip.tag === now && System.currentTimeMillis() - skipShownAt > SKIP_SHOWN) { skipped += now; sinkOut(skip) }
         if (inUpNextWindow(player.duration, position)) {
             if (!upNextDismissed && upNextPanel.visibility != View.VISIBLE) showUpNext()
-        } else if (upNextPanel.visibility == View.VISIBLE) hideUpNext()
+        } else sinkOut(upNextPanel)
         main.postDelayed(skipTask, 500)
     }
 
