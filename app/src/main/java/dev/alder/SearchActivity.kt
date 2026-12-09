@@ -19,6 +19,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -117,8 +118,9 @@ class SearchActivity : ExploreScreen() {
     private val typed = Runnable { search(false) }
     // ChadFlix (A-902): while typing, the last results stay on screen until the new ones on screen have their posters
     // (from the add-ons answered so far), then the two swap in one frame ([SwapHold], as Home's pages): no loading ring
-    // or empty tiles between. Never later than ANSWER_WAIT after the first add-on's answer; later add-ons then only add
-    // titles at the rows' ends and rows below ([render]), so nothing on screen moves.
+    // or empty tiles between. Never later than ANSWER_WAIT after the first add-on that finds titles; later add-ons then
+    // only add titles at the rows' ends ([render]), so nothing on screen moves, except a late Movies row, which goes in
+    // on top (owner 2026-12-08).
     private val resultsHold by lazy { SwapHold(resultsScroll, results, ::resultsReady, ::resultsSwapped) }
     private var heldCards: List<MediaCardView> = emptyList()
     private var searchSettled = false // every add-on has answered (or the wait ran out): the set is complete
@@ -1243,10 +1245,12 @@ class SearchActivity : ExploreScreen() {
             shownGroups.clear()
             shownQuery = query
         }
+        val movies = getString(R.string.tab_movies)
+        var movedDown = false // a late Movies row went in above the rows shown
         sections.forEach { (label, list) ->
             val shown = shownGroups.getOrPut(label) {
-                val top = shownGroups.isNotEmpty() && label == sections.keys.first() // Movies, late: above Shows
-                if (top) firstResult = null // Right from the keys lands on the top row's first title
+                val top = shownGroups.isNotEmpty() && label == movies // Movies, late: above Shows
+                if (top) { firstResult = null; movedDown = true } // Right from the keys lands on the top row's first title
                 resultGroup(label, top)
             }
             list.forEach { meta ->
@@ -1261,6 +1265,18 @@ class SearchActivity : ExploreScreen() {
         (posters.take(Images.THREADS) + posters.drop(Images.THREADS).asReversed()).forEach { it() }
         val target = if (selected != null) cards.firstOrNull { it.tag == selected } ?: firstResult else if (moveFocus) firstResult else null
         target?.post { target.requestFocus() }
+        // The remote on a show when Movies went in above: its row scrolls to the top in that same frame, as a press onto
+        // it would, so the show stays whole with its name line and Movies is one Up away.
+        if (movedDown && selected != null) shownGroups.values.firstOrNull { g -> g.rail.cards.any { it.tag == selected } }
+            ?.let { g -> g.rail.scroller.parent as? View }?.let { row ->
+                results.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+                    override fun onPreDraw(): Boolean {
+                        results.viewTreeObserver.removeOnPreDrawListener(this)
+                        resultsScroll.scrollTo(0, row.top)
+                        return true
+                    }
+                })
+            }
     }
 
     /** A results row in the making: its rail, its caption and the titles in it. */
@@ -1269,7 +1285,7 @@ class SearchActivity : ExploreScreen() {
     private var shownQuery: String? = null // the words [shownGroups] are for
 
     /** A new row for [label], added under the others, or above them when [top]. */
-    private fun resultGroup(label: String, top: Boolean = false): ResultGroup {
+    private fun resultGroup(label: String, top: Boolean): ResultGroup {
         val group = column(Gravity.START)
         group.addView(text(HomeStyle.titleCase(label), HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE),
             LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
@@ -1386,7 +1402,7 @@ class SearchActivity : ExploreScreen() {
         const val KEYS_W = KEY_W * 6
         const val PER_TYPE = 12
         const val TYPING_PAUSE = 500L
-        const val ANSWER_WAIT = 300L // ms at most held results stay after the first add-on answered ([resultsHold])
+        const val ANSWER_WAIT = 300L // ms at most held results stay after the first add-on that finds titles ([resultsHold])
         const val SEARCH_WAIT = 6000L
         const val MIC_REQUEST = 102
         const val MISSED_SHOWN = 2000L
