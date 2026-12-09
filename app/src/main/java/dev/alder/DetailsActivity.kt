@@ -857,7 +857,9 @@ class DetailsActivity : Screen() {
             }
         } else null
         val duration = item?.optJSONObject("state")?.optLong("duration") ?: 0L
-        endsLeftMs = HomeStyle.endsLeftMs(m.runtime, duration, resumeAt)
+        // ChadFlix: a show's "Ends at" counts its next episode's own minutes, as More Episodes and Home's card do.
+        val runtime = if (hasEpisodes(type, m.videos)) HomeStyle.episodeRuntime(item, m) else HomeStyle.runtimeMs(m.runtime)
+        endsLeftMs = HomeStyle.endsLeftMs(runtime, duration, resumeAt)
         showEnds()
         val playLabel = getString(if (resumeAt > 0) R.string.action_resume else R.string.action_play)
         // The buttons rest on the glass pill; a row too wide for the column (long labels at Large text) runs on past its

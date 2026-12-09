@@ -173,11 +173,19 @@ class HomeStyleTest {
     }
 
     @Test fun endsAtCountsWhatIsLeft() {
-        assertEquals(127 * 60_000L, HomeStyle.endsLeftMs("2h 07m", 0, 0)) // full runtime
-        assertEquals(30 * 60_000L, HomeStyle.endsLeftMs("2h 07m", 100 * 60_000L, 70 * 60_000L)) // saved duration - progress
-        assertEquals(97 * 60_000L, HomeStyle.endsLeftMs("2h 07m", 0, 30 * 60_000L)) // no duration: runtime - progress
-        assertEquals(0L, HomeStyle.endsLeftMs(null, 0, 0)) // unknown: hidden
-        assertEquals(0L, HomeStyle.endsLeftMs("47 min", 0, 50 * 60_000L)) // past the runtime, no duration: hidden
+        val film = HomeStyle.runtimeMs("2h 07m")
+        assertEquals(127 * 60_000L, HomeStyle.endsLeftMs(film, 0, 0)) // full runtime
+        assertEquals(30 * 60_000L, HomeStyle.endsLeftMs(film, 100 * 60_000L, 70 * 60_000L)) // saved duration - progress
+        assertEquals(97 * 60_000L, HomeStyle.endsLeftMs(film, 0, 30 * 60_000L)) // no duration: runtime - progress
+        assertEquals(0L, HomeStyle.endsLeftMs(0, 0, 0)) // unknown: hidden
+        assertEquals(0L, HomeStyle.endsLeftMs(47 * 60_000L, 0, 50 * 60_000L)) // past the runtime, no duration: hidden
+    }
+
+    @Test fun aWaitingShowsTitlePageEndsAtCountsItsNextEpisodesMinutes() {
+        // Severance: the show says "49 min", the waiting S1 E5's kept runtime is "47" (More Episodes, Home's corner).
+        val entry = org.json.JSONObject("""{"type":"series","state":{"video_id":"tt:1:5","timeOffset":1,"duration":2940000}}""")
+        val meta = Meta(org.json.JSONObject("""{"id":"tt","runtime":"49 min","videos":[{"id":"tt:1:5","season":1,"episode":5,"runtime":"47"}]}"""))
+        assertEquals(47 * 60_000L, HomeStyle.endsLeftMs(HomeStyle.episodeRuntime(entry, meta), 2_940_000L, 0))
     }
 
     @Test fun genreListsBecomeTmdbFilters() {

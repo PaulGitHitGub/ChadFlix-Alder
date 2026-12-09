@@ -268,9 +268,10 @@ internal object HomeStyle {
     }
 
     /** What's left to watch for the title page's "Ends at": the saved duration minus the progress when resuming,
-     *  else the runtime ("2h 07m"), less any progress; 0 when unknown or the progress is past it. */
-    fun endsLeftMs(runtime: String?, duration: Long, resumeAt: Long): Long {
-        val total = if (resumeAt > 0 && duration > resumeAt) duration else runtimeMs(runtime)
+     *  else the [runtime] in ms (a show's: its next episode's, [episodeRuntime]), less any progress; 0 when unknown or the
+     *  progress is past it. */
+    fun endsLeftMs(runtime: Long, duration: Long, resumeAt: Long): Long {
+        val total = if (resumeAt > 0 && duration > resumeAt) duration else runtime
         return when {
             resumeAt <= 0 -> total
             resumeAt < total -> total - resumeAt
