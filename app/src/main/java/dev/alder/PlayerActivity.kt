@@ -765,7 +765,7 @@ class PlayerActivity : Screen() {
                     if (upNextDismissed && rearmUpNextAfterSeek(player.duration, old.positionMs, new.positionMs)) {
                         upNextDismissed = false
                     }
-                    skipped.removeAll { TimelineMarkers.seekReoffers(it, old.positionMs, new.positionMs) } // into an intro from outside: offer it again
+                    skipped.removeAll { TimelineMarkers.seekReoffers(it, old.positionMs, new.positionMs) } // before an intro or into it from outside: offer it again
                     skip.getChildAt(0)?.invalidate() // the fill at the new place, also while paused
                 }
             }
@@ -1032,6 +1032,7 @@ class PlayerActivity : Screen() {
         }
         if (!started && shown) hideControls(force = true)
         loading.visibility = View.VISIBLE // first: the wait's animation starts only while it shows
+        if (skip.visibility == View.VISIBLE) closeSkip(passOn = false) // not over the wait; back when it ends (hideLoading)
         loadingType.show(started, videoTitle, message, if (started) clock(player.currentPosition) else "", currentSource?.stream?.takeUnless { isTrailer })
         main.removeCallbacks(loadingTask)
         if (player.playbackState == Player.STATE_BUFFERING) main.postDelayed(loadingTask, 500)
@@ -1042,6 +1043,8 @@ class PlayerActivity : Screen() {
         loading.visibility = View.GONE
         loadingType.hide()
         bar.isIndeterminate = false
+        // Skip Intro, hidden by the wait, back at once
+        if (::skip.isInitialized && !paused && !stopped && !isTrailer) { main.removeCallbacks(skipTask); main.post(skipTask) }
     }
 
     /** A subtitle pick in the menu: the language ("" for Off) for this title's next episode and resume, and for the
@@ -1967,7 +1970,7 @@ class PlayerActivity : Screen() {
     private var segments = emptyList<IntroSegment>()
     private var introDbSegments = emptyList<IntroSegment>()
     private var outroAt = 0L
-    private val skipped = mutableSetOf<IntroSegment>() // passed on with Back: not offered again until a seek lands in its intro from outside it
+    private val skipped = mutableSetOf<IntroSegment>() // passed on with Back: not offered again until a seek lands before its intro or in it from outside
     private val skipTask = Runnable { checkSegments() }
 
     private var introDbAsked = false
@@ -2023,9 +2026,12 @@ class PlayerActivity : Screen() {
             return run { main.postDelayed(skipTask, 500) }
         }
         val position = player.currentPosition
-        val now = TimelineMarkers.skippable(segments, position, skipped)
-        // An open menu, the Info pop-up or the exit panel hides it for as long as it is up, and the controls while they fade out.
-        if (now == null || upNextPanel.visibility == View.VISIBLE || panelUp() || (!shown && controls.visibility == View.VISIBLE)) {
+        // While scrubbing it follows the scrubbed-to place, as the bar and its chapter label do.
+        val now = TimelineMarkers.skippable(segments, if (scrubTo >= 0) scrubTo else position, skipped)
+        // An open menu, the Info pop-up or the exit panel hides it for as long as it is up, the controls while they fade
+        // out, and the loading screen while it shows.
+        if (now == null || upNextPanel.visibility == View.VISIBLE || panelUp() || (!shown && controls.visibility == View.VISIBLE) ||
+            loading.visibility == View.VISIBLE) {
             if (skip.visibility == View.VISIBLE) closeSkip(passOn = false)
         } else if (skip.tag !== now || skip.visibility != View.VISIBLE) {
             skip.tag = now
@@ -2550,6 +2556,7 @@ class PlayerActivity : Screen() {
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
         if (player.isCurrentMediaItemLive || !canSeek()) return
         scrubTo = ((if (scrubTo >= 0) scrubTo else player.currentPosition) + by).coerceIn(0, maxOf(0, duration - 1_000))
+        if (!isTrailer) checkSegments() // first: Skip Intro goes at once when the scrub leaves the intro, and the chapter label's words follow
         updateProgress()
         main.removeCallbacks(seekTask)
         main.postDelayed(seekTask, SEEK_SETTLE)

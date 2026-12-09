@@ -143,12 +143,14 @@ class TimelineMarkersTest {
         assertEquals(introDb, TimelineMarkers.skipSegments(emptyList(), introDb))
     }
 
-    // A pill hidden with Back comes back only when a seek lands inside its intro from outside it.
+    // A pill hidden with Back comes back when a seek lands before its intro or inside it from outside it.
     @Test
-    fun seekReoffersOnlyFromOutsideTheIntro() {
+    fun seekReoffersBeforeOrIntoTheIntro() {
         val intro = IntroSegment("Skip intro", 134_000L, 212_000L)
         assertTrue(TimelineMarkers.seekReoffers(intro, 100_000L, 140_000L)) // from the cold open
         assertTrue(TimelineMarkers.seekReoffers(intro, 600_000L, 200_000L)) // back from the episode
+        assertTrue(TimelineMarkers.seekReoffers(intro, 150_000L, 120_000L)) // rewound to before it: playing in offers it (TV step 8b)
+        assertTrue(TimelineMarkers.seekReoffers(intro, 600_000L, 0L)) // back to the start
         assertFalse(TimelineMarkers.seekReoffers(intro, 150_000L, 160_000L)) // a 10 s skip inside it
         assertFalse(TimelineMarkers.seekReoffers(intro, 150_000L, 300_000L)) // out of it
     }
