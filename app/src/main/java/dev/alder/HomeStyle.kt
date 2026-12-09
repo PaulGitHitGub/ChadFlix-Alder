@@ -260,9 +260,11 @@ internal object HomeStyle {
     /** Add-ons may send plain minutes as well as formatted runtime text. */
     private fun catalogRuntimeMs(value: String?) = value?.trim()?.toIntOrNull()?.takeIf { it > 0 }?.times(60_000L) ?: runtimeMs(value)
 
+    internal fun episodeRuntime(entry: JSONObject?, meta: Meta?): Long =
+        catalogRuntimeMs(nextEpisode(entry, meta?.videos.orEmpty())?.runtime).takeIf { it > 0 } ?: catalogRuntimeMs(meta?.runtime)
+
     /** Follow saved progress or the next episode in play order, using the pilot only for a new show. */
-    internal fun episodeRuntime(entry: JSONObject?, meta: Meta?): Long {
-        val videos = meta?.videos.orEmpty()
+    internal fun nextEpisode(entry: JSONObject?, videos: List<Video>): Video? {
         val saved = entry?.optJSONObject("state")?.text("video_id")
         val next = if (entry != null && saved != null && (Library.nextEpisodePending(entry) || Library.resumeAt(entry, saved) > 0)) {
             videos.firstOrNull { it.id == saved }
@@ -275,7 +277,7 @@ internal object HomeStyle {
                 else -> null
             }
         }
-        return catalogRuntimeMs(next?.runtime).takeIf { it > 0 } ?: catalogRuntimeMs(meta?.runtime)
+        return next
     }
 
     /** Total playable duration and the saved offset used for both the label and clock. */
@@ -449,37 +451,15 @@ internal object HomeStyle {
 
     fun genres(movie: Boolean) = if (movie) movieGenres else showGenres
 
-    private val pairedGenres = mapOf(
-        "action & adventure" to setOf("action", "adventure"),
-        "sci-fi & fantasy" to setOf("sci-fi", "fantasy"),
-        "war & politics" to setOf("war", "politics"),
-    )
-
-    fun rowGenres(movie: Boolean, source: String): Set<String> {
+    /** A TMDb genre row's own genre ([source]'s, or its filter's on an All Genres row), or null: a title with no genre
+     *  of its own takes it in its facts line. */
+    fun rowGenre(movie: Boolean, source: String): String? {
         val key = slotSource(source).removePrefix(TMDB)
         val baseId = if (key == "a") 16 else key.toIntOrNull()
         val filterId = source.substringAfterLast('~', "").toIntOrNull()
-        return rowGenreNames(genres(movie).filter { it.first == baseId || it.first == filterId }.map { it.second })
+        val names = genres(movie)
+        return (names.firstOrNull { it.first == baseId } ?: names.firstOrNull { it.first == filterId })?.second
     }
-
-    private fun factsGenreName(name: String) = when (val label = genreLabel(name).lowercase()) {
-        "reality-tv" -> "reality"
-        "talk-show" -> "talk"
-        else -> label
-    }
-
-    /** Expand only direct equivalents: Action matches its TV pair, but never its sibling Adventure. */
-    fun rowGenreNames(rows: List<String>): Set<String> = buildSet {
-        for (row in rows) {
-            val name = factsGenreName(row)
-            add(name)
-            pairedGenres[name]?.let(::addAll)
-            for ((pair, halves) in pairedGenres) if (name in halves) add(pair)
-        }
-    }
-
-    fun visibleGenre(row: Set<String>, genre: String?): String? =
-        genre?.takeUnless { row.isNotEmpty() && factsGenreName(it) in row }
 
     const val A24_COMPANY = 41077
     private const val A24 = "A24"
@@ -782,7 +762,7 @@ internal object HomeStyle {
         val caption = if (activityTile) screen.text(label, 12f, color = LABEL_GREY).apply { if (label.isEmpty()) visibility = View.GONE }
             else screen.text(label.uppercase(), Screen.LABEL_SP, bold = true, color = LABEL_GREY).apply { letterSpacing = Screen.LABEL_TRACK }
         val chevron = if (!activityTile) null else screen.getDrawable(R.drawable.ic_chevron_end)?.mutate()?.apply {
-            px(screen, 11f).toInt().let { setBounds(0, 0, it, it) }
+            px(screen, 12f).toInt().let { setBounds(0, 0, it, it) }
             setTint(PLOT)
         }
         val words = LinearLayout(screen).apply {

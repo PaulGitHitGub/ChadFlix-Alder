@@ -923,7 +923,8 @@ internal class MediaCardView(
             if (expanded) logoUrl?.let { logo ->
                 Images.load(logo, logoView, wideW / 2, look = Images.cardLogo) {
                     val b = (logoView.drawable as? BitmapDrawable)?.bitmap
-                    if (expanded && b != null) {
+                    if (expanded && b != null && Images.darkLogo(b)) nameView.visibility = View.VISIBLE
+                    else if (expanded && b != null) {
                         // The title page's constant-area rule scaled to the card: at most 56 dp tall, never upscaled.
                         val (w, h) = logoSizePx(b.width, b.height, screen.resources.displayMetrics.density * 56f / 68f)
                         val lp = logoView.layoutParams

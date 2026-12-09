@@ -51,9 +51,9 @@
     <string name="tab_anime">الأنمي</string>
     <string name="tab_my_list">قوائمي</string>
     <string name="lbx_unavailable">%1$s غير متاح · حاول مجددًا لاحقًا</string>
-    <string name="lbx_empty">لا توجد قوائم Letterboxd مفعّلة</string>
+    <string name="lbx_empty">لا توجد قوائم Letterboxd مفعّلة.</string>
     <string name="lbx_catalog_expired">%1$s غير متصل · أعد الاتصال على stremboxd.com/configure</string>
-    <string name="lbx_no_films">لا توجد أفلام لعرضها</string>
+    <string name="lbx_no_films">لا توجد أفلام لعرضها.</string>
     <string name="lbx_rated">قيّم</string>
     <string name="lbx_liked">أعجب به</string>
     <string name="lbx_watchlisted">أضافه إلى قائمة المشاهدة</string>
@@ -78,8 +78,6 @@
     <string name="lbx_page_count">١٠٠+ فيلم</string>
     <string name="lbx_list_order">ترتيب القائمة</string>
     <string name="lbx_reviewed">راجعه</string>
-    <string name="lbx_no_matches">لا شيء يطابق هذه الاختيارات</string>
-    <string name="lbx_try_fewer">جرّب عددًا أقل منها</string>
     <plurals name="lbx_films">
         <item quantity="zero">لا أفلام</item>
         <item quantity="one">فيلم واحد</item>
@@ -106,7 +104,7 @@
     <string name="time_left_whole_hours">متبقٍّ %1$d ساعة</string>
     <string name="time_left_minutes">متبقٍّ %1$d دقيقة</string>
     <string name="time_left_under_minute">متبقٍّ أقل من دقيقة</string>
-    <string name="guide_episode_label">م%1$d: ح%2$d</string>
+    <string name="episode_code">م%1$d ح%2$d</string>
     <string name="guide_minutes">%1$d د</string>
     <plurals name="guide_episodes">
         <item quantity="zero">لا حلقات</item>
@@ -124,7 +122,7 @@
         <item quantity="many">%1$d موسمًا</item>
         <item quantity="other">%1$d موسم</item>
     </plurals>
-    <string name="home_unreachable">تعذّر الاتصال بـ Stremio. تحقّق من اتصال التلفزيون.</string>
+    <string name="home_unreachable">تعذّر الاتصال بـ Stremio</string>
     <string name="row_continue">متابعة المشاهدة</string>
     <string name="row_all_genres">كل الأنواع</string>
     <string name="home_no_picks">تظهر اقتراحات لك هنا بعد تثبيت Watchly في حساب Stremio المرتبط بهذا الملف الشخصي. يمكنك تصفّح المزيد في المسلسلات والأفلام.</string>
@@ -141,7 +139,18 @@
     <string name="watchlists">قوائم المشاهدة</string>
     <string name="new_watchlist">قائمة مشاهدة جديدة</string>
     <string name="watchlist_invalid_name">أدخل اسمًا فريدًا وغير فارغ.</string>
-    <string name="watchlist_empty">اضغط مطولًا على زر الموافقة على فيلم أو مسلسل لإضافته إلى هذه القائمة.</string>
+    <string name="watchlist_empty">اضغط مطولًا على زر الموافقة على أي ملصق لإضافته هنا.</string>
+    <string name="open_search">فتح البحث</string>
+    <string name="watchlist_default_name">قائمتي</string>
+    <string name="watchlist_create">إنشاء</string>
+    <plurals name="delete_watchlist_note">
+        <item quantity="zero">لا عناوين · لا يمكن التراجع</item>
+        <item quantity="one">عنوان واحد · لا يمكن التراجع</item>
+        <item quantity="two">عنوانان · لا يمكن التراجع</item>
+        <item quantity="few">%1$d عناوين · لا يمكن التراجع</item>
+        <item quantity="many">%1$d عنوانًا · لا يمكن التراجع</item>
+        <item quantity="other">%1$d عنوان · لا يمكن التراجع</item>
+    </plurals>
     <plurals name="watchlist_count">
         <item quantity="zero">لا قوائم</item>
         <item quantity="one">قائمة واحدة</item>
@@ -176,9 +185,9 @@
     <string name="action_hide_row">إخفاء صف</string>
 
     <!-- Title page -->
-    <string name="details_load_failed">تعذّر تحميل تفاصيل هذا العنوان.</string>
-    <string name="details_premiere">العرض الأول · الموسم %1$d، الحلقة %2$d تُعرض في %3$s</string>
-    <string name="details_up_to_date">شاهدت كل الحلقات المتاحة · الموسم %1$d، الحلقة %2$d تُعرض في %3$s</string>
+    <string name="details_load_failed">تعذّر تحميل هذا العنوان</string>
+    <string name="details_premiere">العرض الأول · %1$s تُعرض في %2$s</string>
+    <string name="details_up_to_date">شاهدت كل الحلقات المتاحة · %1$s تُعرض في %2$s</string>
     <string name="details_airs_soon">قريبًا</string>
     <string name="airs_on">يُعرض في %1$s</string>
     <string name="details_more_episodes">المزيد من الحلقات</string>
@@ -206,7 +215,7 @@
     <string name="timing_earlier">قبل الموعد بـ %1$+.2f ث</string>
     <string name="timing_later">بعد الموعد بـ %1$+.2f ث</string>
     <string name="player_loading">جارٍ التحميل</string>
-    <string name="player_source_failed_next">تعذّر تشغيل هذا المصدر · جارٍ تجربة المصدر التالي</string>
+    <string name="player_source_failed_next">تعذّر تشغيل هذا المصدر، جارٍ تجربة التالي</string>
     <string name="player_source_failed_choose">تعذّر تشغيل هذا المصدر · اختر مصدرًا آخر</string>
     <string name="player_switch_prompt">هل تريد التبديل إلى دقة %1$dp؟</string>
     <string name="player_switch_desc">توقّف هذا المصدر بدقة %1$dp ثلاث مرات خلال دقيقة. قد يعمل ملف أصغر من %2$s بسلاسة أكبر.</string>
@@ -216,7 +225,7 @@
     <string name="player_source_failed">تعذّر تشغيل المصدر</string>
     <string name="player_try_another">جرّب مصدرًا آخر</string>
     <string name="player_next_episode">الحلقة التالية</string>
-    <string name="player_play_episode">تشغيل الموسم %1$d، الحلقة %2$d</string>
+    <string name="player_play_episode">تشغيل %1$s</string>
     <string name="player_exit_home">الخروج إلى الرئيسية</string>
     <string name="player_still_watching">هل ما زلت تشاهد؟</string>
     <string name="player_exit_confirm">هل تريد الخروج؟</string>
@@ -238,7 +247,7 @@
     <string name="info_runtime_hours">%1$d س</string>
     <string name="info_runtime_minutes">%1$d د</string>
     <string name="player_live">مباشر</string>
-    <string name="player_chapters">%1$s  ·  ▲ الفصول</string>
+    <string name="player_chapters">%1$s  ·  الفصول</string>
     <string name="player_cannot_seek">هذا المصدر لا يدعم التقديم · اختر تغيير المصدر لتجربة مصدر آخر</string>
     <string name="tab_subtitles">الترجمة</string>
     <string name="tab_audio">الصوت</string>
@@ -368,7 +377,7 @@
     <string name="default_tab">علامة التبويب الافتراضية</string>
     <string name="default_tab_hint">علامة التبويب التي تظهر عند فتح التطبيق.</string>
     <string name="tabs">علامات التبويب</string>
-    <string name="tabs_hint">اختر علامات التبويب التي تظهر في الشريط العلوي وحدّد ترتيبها. تظهر الرئيسية أولًا دائمًا.</string>
+    <string name="tabs_hint">اختر علامات التبويب التي تظهر في الشريط العلوي وحدّد ترتيبها.</string>
     <string name="tabs_desc">من اليسار إلى اليمين كما في الشريط العلوي. اختر علامة تبويب لإظهارها أو إخفائها أو نقلها.</string>
     <string name="tabs_count">يظهر %1$d من %2$d</string>
     <string name="tab_show">إظهار</string>
@@ -384,6 +393,7 @@
     <string name="ratings_source">التقييمات</string>
     <string name="ratings_source_hint">اختر التقييمات التي تظهر في صفحات العناوين وفي الرئيسية. يتوفّر Letterboxd للأفلام فقط ويتطلّب مفتاح MDBList. تستخدم المسلسلات IMDb دائمًا.</string>
     <string name="ratings_both">كلاهما</string>
+    <string name="ratings_needs_key">%1$s · يلزم مفتاح</string>
     <string name="episode_badges">شارات الحلقات الجديدة</string>
     <string name="episode_badges_hint">اختر الرقم على ملصقات المسلسلات. «المعروضة حديثًا» تعدّ الحلقات التي صدرت بعد آخر مشاهدة. «الموسم الحالي» تعدّ الحلقات المتبقية في الموسم الذي تشاهده.</string>
     <string name="episode_badges_aired">المعروضة حديثًا</string>
@@ -413,8 +423,8 @@
     <string name="updates">التحديثات</string>
     <string name="updates_checking">جارٍ التحقّق…</string>
     <string name="updates_hint">تتوفّر إصدارات ChadFlix الجديدة على GitHub.</string>
-    <string name="updates_install">تثبيت %1$s  ›</string>
-    <string name="updates_check_failed">تعذّر التحقّق · حاول مرة أخرى  ›</string>
+    <string name="updates_install">تثبيت %1$s</string>
+    <string name="updates_check_failed">تعذّر التحقّق · حاول مرة أخرى</string>
     <string name="updates_up_to_date">لديك أحدث إصدار</string>
     <string name="report_send">إرسال تقرير</string>
     <string name="report_no">لا</string>
@@ -446,18 +456,18 @@
     <string name="search_recent_hint">%1$s. اضغط مطولًا على موافق لإزالته من عمليات البحث الأخيرة</string>
     <string name="search_remove_recent">هل تريد إزالة عملية البحث الأخيرة؟</string>
     <string name="search_remove_query">إزالة %1$s</string>
-    <string name="search_popular_unavailable">العناوين الرائجة غير متاحة.</string>
+    <string name="search_popular_unavailable">العناوين الرائجة غير متاحة</string>
     <string name="search_voice">صوت</string>
     <string name="search_voice_long">البحث الصوتي</string>
     <string name="search_listening">جارٍ الاستماع…</string>
     <string name="search_voice_missed">لم أفهم ذلك</string>
     <string name="search_delete">حذف</string>
-    <string name="search_unavailable">البحث غير متاح حاليًا.</string>
-    <string name="search_no_matches">لا توجد نتائج مطابقة · جرّب عنوانًا أقصر</string>
+    <string name="search_unavailable">البحث غير متاح</string>
+    <string name="search_no_matches">لا توجد نتائج مطابقة. جرّب عنوانًا أقصر.</string>
 
     <!-- Sources -->
     <string name="streams_size">الحجم</string>
-    <string name="streams_load_failed">تعذّر تحميل المصادر. تحقّق من الاتصال وحاول مرة أخرى.</string>
+    <string name="streams_load_failed">تعذّر تحميل المصادر</string>
     <string name="streams_none_for_kind">لا توفّر أي من إضافاتك مصادر لهذا النوع من العناوين. ثبّت إضافة تدعمه في Stremio.</string>
     <string name="streams_no_addons">لا توجد إضافات بث مرتبطة. ثبّت إضافة في Stremio للعثور على مصادر.</string>
     <string name="streams_none_playable">لم يُعثر على مصادر قابلة للتشغيل.</string>
@@ -476,7 +486,7 @@
     <string name="streams_slow_start">بدء بطيء</string>
     <string name="streams_original">%1$s (اللغة الأصلية)</string>
     <string name="streams_tag_multi_audio">صوت بعدة لغات</string>
-    <string name="no_sources_failed">تعذّر الحصول على مصادر من %1$s. حاول مجددًا أو تحقّق من الإضافة في Stremio.</string>
+    <string name="no_sources_failed">تعذّر الحصول على مصادر · %1$s\nحاول مجددًا أو تحقّق من الإضافة في Stremio.</string>
     <string name="no_sources_torrents">لم يعثر %1$s إلا على ملفات تورنت. يشغّل التلفزيون التورنت عبر خدمة debrid مثل Real-Debrid مرتبطة في إعدادات الإضافة.</string>
     <string name="no_sources_links">لا يوفّر %1$s إلا روابط تُفتح في متصفح أو على YouTube، ولا يستطيع Alder تشغيلها.</string>
     <plurals name="no_sources_unplayable">
@@ -500,7 +510,7 @@
 
     <!-- Add-ons -->
     <string name="addons_move_or_remove">نقل أو إزالة</string>
-    <string name="addons_unreachable">تعذّر الاتصال بـ Stremio. تحقّق من اتصال التلفزيون بالإنترنت.</string>
+    <string name="addons_unreachable">تعذّر الاتصال بـ Stremio</string>
     <string name="addons_guidance">تظهر نتائج أول إضافة توفّر نتائج قبل غيرها.</string>
     <string name="addons_guidance_sync">تسري التغييرات على Stremio في جميع أجهزتك.</string>
     <string name="addons_none">لا توجد إضافات بعد. أضفها في تطبيق Stremio، ثم أعد التحميل هنا.</string>
@@ -516,8 +526,8 @@
     <string name="addons_add_title">إضافة جديدة</string>
     <string name="action_add">إضافة</string>
     <string name="addons_already">مثبّتة بالفعل.</string>
-    <string name="addons_add_failed">تعذّرت إضافة هذه الإضافة. تحقّق من رابطها وحاول مرة أخرى.</string>
-    <string name="addons_save_failed">تعذّر حفظ التغيير في Stremio.</string>
+    <string name="addons_add_failed">تعذّرت إضافة هذه الإضافة</string>
+    <string name="addons_save_failed">تعذّر الحفظ في Stremio</string>
     <string name="addon_role_local">ملفات على هذه الشبكة</string>
     <string name="addon_role_recommendations">توصيات</string>
     <string name="addon_role_top_picks">أفضل الاختيارات في الرئيسية</string>
@@ -572,7 +582,7 @@
     <string name="profiles_pin_keys">▲ ▼ لتغيير الرقم    ◀ ▶ للتنقّل    موافق للتأكيد</string>
     <string name="profiles_remove_title">هل تريد إزالة %1$s؟</string>
     <string name="profiles_remove_desc">يؤدي هذا إلى تسجيل خروج %1$s من هذا التلفزيون. يبقى حساب Stremio والسجل والإضافات كما هي.</string>
-    <string name="profiles_continue">متابعة    →</string>
+    <string name="profiles_continue">متابعة</string>
     <string name="profiles_name_to_continue">أدخل اسمًا للمتابعة.</string>
     <string name="profiles_welcome">أهلًا بك في Alder</string>
     <string name="profiles_new">ملف شخصي جديد</string>
@@ -580,7 +590,7 @@
     <string name="profiles_portrait_colour">لون الصورة</string>
     <string name="profiles_your_name">اسمك</string>
     <string name="profiles_getting_code">جارٍ الحصول على رمز تسجيل الدخول…</string>
-    <string name="profiles_back">← رجوع</string>
+    <string name="profiles_back">رجوع</string>
     <string name="profiles_connect">ربط Stremio</string>
     <string name="profiles_signed_out">سجّل Stremio خروج %1$s من هذا التلفزيون. امسح الرمز بهاتف %1$s للاتصال مجددًا. تبقى إعدادات %1$s ورقم PIN محفوظَين.</string>
     <string name="profiles_scan">امسح الرمز بهاتف %1$s. يفتح Stremio ويطلب تسجيل الدخول على هذا التلفزيون.</string>
@@ -592,7 +602,7 @@
     <string name="profiles_step_new">ملف شخصي جديد · %1$s</string>
     <string name="profiles_step_welcome">أهلًا · %1$s</string>
     <string name="profiles_waiting">بانتظار هاتفك · رمز جديد بعد %1$s</string>
-    <string name="profiles_unreachable">تعذّر الاتصال بـ Stremio. جارٍ إعادة المحاولة…</string>
+    <string name="profiles_unreachable">تعذّر الاتصال بـ Stremio، جارٍ إعادة المحاولة</string>
     <string name="profiles_same_account">هذا حساب Stremio الخاص بـ %1$s</string>
     <string name="profiles_other_account">استخدام حساب آخر</string>
     <string name="profiles_continue_anyway">متابعة على أي حال</string>
@@ -630,7 +640,7 @@
     <string name="filmography_failed">تعذّر الحصول على أعمال هذا الشخص</string>
     <string name="trailer_no_app">لا يوجد تطبيق على هذا التلفزيون يمكنه تشغيل الإعلان. ثبّت YouTube لمشاهدته.</string>
     <string name="catalog_incomplete">تعذّر تحميل بعض قوائم العرض</string>
-    <string name="progress_saved_on_tv">تم حفظ تقدّم المشاهدة على هذا التلفزيون. سيحاول Alder مزامنته مجددًا.</string>
+    <string name="progress_saved_on_tv">تم حفظ التقدّم على هذا التلفزيون، ستتم مزامنته لاحقًا</string>
     <string name="library_load_failed">تعذّر تحميل مكتبتك في Stremio</string>
     <string name="filmography_loading">جارٍ البحث عن العناوين…</string>
     <string name="filmography_empty">لم يتم العثور على عناوين أخرى في قوائمك.</string>
@@ -670,7 +680,6 @@
     <string name="showing_blockbusters">الأعلى إيرادًا</string>
     <string name="like_add">إعجاب</string>
     <string name="like_added">أعجبني</string>
-    <string name="watchlist_add">إضافة إلى قائمة مشاهدة</string>
     <string name="watchlist_in">قائمة المشاهدة · في %1$s</string>
     <string name="trailer_previews">معاينة الإعلانات التشويقية</string>
     <string name="trailer_previews_hint">يشغّل إعلانًا تشويقيًا مع الصوت عند التوقف على عنوان.</string>

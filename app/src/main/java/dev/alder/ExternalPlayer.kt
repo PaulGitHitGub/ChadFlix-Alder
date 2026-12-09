@@ -11,7 +11,7 @@ import android.net.Uri
 internal object ExternalPlayer {
     const val REQUEST = 41
 
-    /** The video apps on this TV that open a web link, as (package, name), by name. Alder itself is not one. */
+    /** The video apps on this TV that open a web link, as (package, the app's own name), by name. Alder itself is not one. */
     fun installed(c: android.content.Context): List<Pair<String, String>> {
         val probe = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("https://example.com/video.mkv"), "video/*")
         val pm = c.packageManager
@@ -19,7 +19,8 @@ internal object ExternalPlayer {
         return pm.queryIntentActivities(probe, 0)
             // Android TV answers with a "None" placeholder (frameworkpackagestubs) when nothing real would.
             .filterNot { it.activityInfo.name.contains("Stub") || it.activityInfo.packageName == c.packageName }
-            .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+            // The app's name, not its activity's: those say "Video player".
+            .map { it.activityInfo.packageName to it.activityInfo.applicationInfo.loadLabel(pm).toString() }
             .distinctBy { it.first }.sortedBy { it.second.lowercase() }
     }
 

@@ -19,8 +19,32 @@ import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** An add-on's plot cut short ("…" or "..." at its end): a list's hero takes TMDb's whole overview instead. */
+/** An add-on's plot cut short ("…" or "..." at its end): any whole one stands in for it. */
 internal fun cutShort(text: String?) = text?.trimEnd()?.let { it.endsWith("…") || it.endsWith("...") } == true
+
+/**
+ * The longest plot any source has given for a title this run (add-on details, TMDb, the card that opened it), a whole
+ * one before one cut short, so the title page, Search's hero and Home's cards say the same. With another language set
+ * each place keeps its own: TMDb's other answers are English.
+ */
+internal object Plots {
+    private val seen = HashMap<String, String>()
+
+    @Synchronized fun best(id: String, plot: String? = null): String? {
+        if (Tmdb.translates) return plot?.takeIf { it.isNotBlank() }
+        val kept = seen[id]
+        if (plot.isNullOrBlank()) return kept
+        if (kept != null && (if (cutShort(kept) == cutShort(plot)) plot.length <= kept.length else cutShort(plot))) return kept
+        seen[id] = plot
+        return plot
+    }
+
+    /** TMDb's own overview from an answer already saved: no request. Off the main thread. */
+    fun readSaved(type: String, id: String) {
+        if (!id.startsWith("tt") || Tmdb.translates) return
+        runCatching { Http.savedAnswer(Tmdb.findUrl(id))?.let { best(id, JSONObject(it).matchedTitle(type)?.text("overview")) } }
+    }
+}
 
 /** Search's places at 1080p (dp, the owner's chosen Marquee mockup's CSS px ÷ 2, in ChadFlix's own sizes). */
 internal object SearchLayout {
@@ -293,7 +317,8 @@ abstract class ExploreScreen : Screen() {
                 })
                 addView(icon(R.drawable.ic_mic), LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginStart = dp(8) })
             }
-            addView(icon(R.drawable.ic_chevron_end), LinearLayout.LayoutParams(dp(14), dp(14)).apply { marginStart = dp(8) })
+            addView(icon(R.drawable.ic_chevron_end).apply { imageTintList = tint(TEXT_2, HomeStyle.WHITE) }, // D06
+                LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginStart = dp(8) })
             // People on Shows comes from the person's credits, which don't name a network.
             val enabled = query.movie || query.person == null || f != Facet.STUDIO
             isFocusable = enabled
@@ -413,9 +438,12 @@ abstract class ExploreScreen : Screen() {
     private fun updatePanel() {
         if (!::filters.isInitialized) return // a list's screen: no filters, its own Sort
         val set = Facet.values().count(::active) // Genre counts once however many genres; type and sort don't count
-        filters.value.text = "· $set"
+        // One filter with one value is named; more are counted.
+        val only = Facet.values().singleOrNull(::active)?.takeIf { it != Facet.GENRE || query.genres.size == 1 }
+        filters.value.text = "· ${only?.let(::value) ?: set}"
         filters.value.visibility = if (set == 0) View.GONE else View.VISIBLE
         styleFilters()
+        fitPills(filters.view, dp(LIST_BLOCK_W), listOf(filters.value), listOf(filters.key))
         fitSort(sortLabel())
     }
 
@@ -458,7 +486,7 @@ abstract class ExploreScreen : Screen() {
                     if (query.media == media && hasWindowFocus() && menuOpen && page == pageToken) answer.fold({ list ->
                         genreNames = list.toMap()
                         genrePicker(list)
-                    }, { toastFailure(R.string.search_unavailable) })
+                    }, { failedPage(f, it) { open(f) } })
                 }
             }
             Facet.YEAR -> years()
@@ -598,8 +626,8 @@ abstract class ExploreScreen : Screen() {
         shown = null // a new catalogue's first title fills the hero afresh
     }
 
-    /** A title's page or save couldn't be reached ([words] for a list that couldn't load: People, Genre). */
-    private fun toastFailure(words: Int = R.string.ex_unavailable) = Toast.makeText(this,words,Toast.LENGTH_SHORT).show()
+    /** A title's page or save couldn't be reached. */
+    private fun toastFailure() = Toast.makeText(this,R.string.ex_unavailable,Toast.LENGTH_SHORT).show()
 
     protected fun clearGrid() {
         plannedGridLines = 0
@@ -630,6 +658,7 @@ abstract class ExploreScreen : Screen() {
                 next.removeViewAt(0)
                 (moved.layoutParams as LinearLayout.LayoutParams).marginStart = dp(WIDE_GAP)
                 row.addView(moved)
+                if (i == 0 && sortButton.view.visibility == View.VISIBLE) moved.nextFocusUpId = sortButton.view.id
                 if (i == loadedBand + 2) moved.load() else if (i == loadedBand - 3) moved.unload()
             }
             if (row.childCount == 0) results.removeView(row)
@@ -754,7 +783,7 @@ abstract class ExploreScreen : Screen() {
                         }
                         var resolving = false
                         fun openTitle(id: String, save: Boolean) {
-                            if (save) saveToWatchlist(WatchTitle(id,meta.type,meta.name,poster,meta.background).withMeta(meta))
+                            if (save) holdSave(WatchTitle(id,meta.type,meta.name,poster,meta.background).withMeta(meta))
                             else startActivity(Intent(this,DetailsActivity::class.java).putExtra("id",id).putExtra("type",meta.type)
                                 .putExtra("name",meta.name).putExtra("poster",poster).putExtra("background",meta.background).apply {
                                     if (watchlist != null) putExtra("fromHome", true).putExtra("logo", Images.logoFor(id))
@@ -771,8 +800,8 @@ abstract class ExploreScreen : Screen() {
                                 resolving = false
                                 card.alpha = 1f
                                 if (generation != g) return@background
-                                // Save comes from the hold-OK menu, whose window gives focus back late: only opening the
-                                // title page waits for the remote to still be on this poster.
+                                // A hold's picker opens wherever the remote went; only opening the title page waits for
+                                // it to still be on this poster.
                                 if (!save && (!card.hasFocus() || !hasWindowFocus())) return@background
                                 val id = answer.getOrNull() ?: return@background toastFailure()
                                 openTitle(id, save)
@@ -780,11 +809,12 @@ abstract class ExploreScreen : Screen() {
                         }
                         card.setOnClickListener { resolve(false) }
                         card.setOnLongClickListener {
-                            // A catalogue's TMDb id matches a list's IMDb id by name and year; Add finds the IMDb id first (resolve).
-                            val title = WatchTitle(meta.id, meta.type, meta.name, poster, meta.background).withMeta(meta)
-                            val lists = if (watchlist == null) watchlistActions(title, add = { resolve(true) })
-                                else watchlistActions(title, first = watchlist.name, changed = ::refreshCatalogue)
-                            choose(meta.name, lists.map { it.first }) { lists[it].second() }
+                            if (watchlist == null) resolve(true) // D15: straight to the picker, once the IMDb id is known
+                            else {
+                                val title = WatchTitle(meta.id, meta.type, meta.name, poster, meta.background).withMeta(meta)
+                                val lists = watchlistActions(title, first = watchlist.name, changed = ::refreshCatalogue)
+                                choose(meta.name, lists.map { it.first }, focus = lists.lastIndex) { lists[it].second() }
+                            }
                             true
                         }
                         if (kotlin.math.abs(bandIndex - (loadedBand.takeIf { it >= 0 } ?: (focusIndex / cols))) <= 2) card.load()
@@ -815,7 +845,7 @@ abstract class ExploreScreen : Screen() {
                         clearInfo()
                         val message = if (page.metas.orEmpty().any { Stremboxd.expired(it.id) }) getString(R.string.lbx_catalog_expired, listName)
                             else getString(R.string.lbx_no_films)
-                        results.addView(text(message, BODY))
+                        results.addView(emptyState(message))
                         heroButton.requestFocus()
                     } else if (catalogueCards.isEmpty()) emptySuggestions(g,q)
                 }, {
@@ -857,7 +887,7 @@ abstract class ExploreScreen : Screen() {
 
     private fun emptySuggestions(g: Int,q: ExploreQuery) {
         clearInfo()
-        results.addView(text(R.string.discover_empty,BODY,color = HomeStyle.WHITE),
+        results.addView(emptyState(R.string.discover_empty),
             // 2 dp in: the grid's first column keeps 2 for its ring, so this lines up with the title and the posters (36).
             LinearLayout.LayoutParams(-2,-2).apply { topMargin = dp(10); bottomMargin = dp(10); marginStart = dp(2) })
         val alternatives = Facet.values().filter(::active).map { getString(R.string.search_remove_query,title(it)) to q.without(it) } +
@@ -942,7 +972,7 @@ abstract class ExploreScreen : Screen() {
                 layoutParams = LinearLayout.LayoutParams(dp(48), dp(12)).apply { marginEnd = dp(10) }
             }
         }
-        infoOverview = text("", HERO_OVERVIEW_SP, color = HomeStyle.WHITE).apply { // D13: every plot pure white
+        infoOverview = plotText("", HERO_OVERVIEW_SP).apply {
             ellipsize = TextUtils.TruncateAt.END
             maxLines = if (letterboxdList) LIST_OVERVIEW_LINES else SEARCH_PLOT_LINES // the last ending in "…"
         }
@@ -1082,7 +1112,7 @@ abstract class ExploreScreen : Screen() {
     /** Sort's list beside it, centred top to bottom. */
     protected fun chooseSort(names: List<String>, checked: Int, pick: (Int) -> Unit) {
         val at = IntArray(2).also(sortButton.view::getLocationOnScreen)
-        choose(getString(R.string.list_sort), names, checked = checked,
+        choose(getString(R.string.list_sort), names, checked = checked, boxed = names.indices,
             anchorStartDp = ((at[0] + sortButton.view.width / grow) / resources.displayMetrics.density).toInt() + DROP, pick = pick)
     }
 
@@ -1214,7 +1244,7 @@ abstract class ExploreScreen : Screen() {
             infoScores.removeAllViews()
             placeholders.forEach(infoScores::addView)
         }
-        infoOverview.text = if (meta.activity != null) "" else meta.description.orEmpty()
+        infoOverview.text = if (meta.activity != null) "" else Plots.best(meta.id, meta.description).orEmpty()
         pending = Runnable {
             if (shown !== meta) return@Runnable
             listArt(meta)
@@ -1243,18 +1273,30 @@ abstract class ExploreScreen : Screen() {
 
     /** The hero's length, cast, whole plot and (Search) ratings; each answer is dropped once another title has the hero. */
     private fun infoDetails(meta: Meta) {
-        background({ if (shown === meta) ExploreCatalogue.details(meta) else null }) { answer ->
+        background({
+            if (shown !== meta) return@background null to null
+            val d = runCatching { ExploreCatalogue.details(meta) }.getOrNull()
+            // What the title page will say of it: the add-on's saved details and TMDb's saved answer (no new requests).
+            val imdb = d?.optJSONObject("external_ids")?.text("imdb_id") ?: meta.id
+            Plots.readSaved(meta.type, imdb)
+            d to Stremio.savedAddons(authKey.orEmpty()).orEmpty().savedMeta(meta.type, imdb)
+        }) { answer ->
             if (shown !== meta) return@background
-            val d = answer.getOrNull()
+            val (d, saved) = answer.getOrNull() ?: (null to null)
+            val key = d?.optJSONObject("external_ids")?.text("imdb_id") ?: meta.id
             val overview = d?.text("overview")
-            if (meta.activity != null || meta.description.isNullOrBlank()) {
-                if (overview != null) infoOverview.text = overview
-                else if (letterboxdList && watchlistName == null) {
-                    background({ if (shown === meta) ExploreCatalogue.listPlot(meta, authKey.orEmpty()) else null }) {
-                        if (shown === meta) infoOverview.text = it.getOrNull()
-                    }
+            val own = meta.description?.takeIf { meta.activity == null && it.isNotBlank() }
+            val plot = if (Tmdb.translates) saved?.description ?: own?.takeUnless(::cutShort) ?: overview ?: own else {
+                Plots.best(key, saved?.description)
+                Plots.best(key, overview)
+                Plots.best(key, own)
+            }
+            if (plot != null) infoOverview.text = plot
+            else if (letterboxdList && watchlistName == null) {
+                background({ if (shown === meta) ExploreCatalogue.listPlot(meta, authKey.orEmpty()) else null }) {
+                    if (shown === meta) infoOverview.text = it.getOrNull()
                 }
-            } else if (cutShort(meta.description) && overview != null) infoOverview.text = overview
+            }
             if (d == null) return@background run { if (!letterboxdList) infoScores.removeAllViews() }
             val id = d.optJSONObject("external_ids")?.text("imdb_id")
             // The top-billed cast's faces (TMDb's small profile pictures), in fixed slots.
@@ -1270,7 +1312,8 @@ abstract class ExploreScreen : Screen() {
             val seasons = d.optInt("number_of_seasons").takeIf { it>0 }?.let { resources.getQuantityString(R.plurals.seasons,it,it) }
             val year = meta.year ?: (d.text("release_date") ?: d.text("first_air_date"))?.take(4)
             bindInfoFacts(meta, id, duration ?: meta.runtime.takeIf { seasons == null }, seasons, year)
-            infoGenres.text = d.optJSONArray("genres").objects().take(genresShown).joinToString(DOT) { it.optString("name") }
+            infoGenres.text = (saved?.genres?.takeIf { it.isNotEmpty() } ?: d.optJSONArray("genres").objects().map { it.optString("name") })
+                .take(genresShown).joinToString(DOT)
             if (letterboxdList) {
                 if (watchlistName != null && id != null && id != meta.id && meta.listScore == null) infoRatings(meta, id)
                 return@background
@@ -1290,8 +1333,9 @@ abstract class ExploreScreen : Screen() {
             val ratings = mdbRatings(id,key,meta.type).orEmpty()
             if (shown !== meta) return@background emptyList()
             if (letterboxdList && ratings["letterboxd"] != null) return@background shownRatings("letterboxd", null, ratings["letterboxd"])
-            val imdb = meta.rating ?: Stremio.savedAddons(authKey.orEmpty()).orEmpty().savedMeta(meta.type, id)?.rating
-                ?: if (shown !== meta) null else runCatching {
+            // The title page's rating first (the add-on's), so the two agree.
+            val imdb = Stremio.savedAddons(authKey.orEmpty()).orEmpty().savedMeta(meta.type, id)?.rating ?: meta.rating
+                ?:if (shown !== meta) null else runCatching {
                 JSONObject(Http.get("https://v3-cinemeta.strem.io/meta/${meta.type}/$id.json",timeoutMs=5000))
                     .optJSONObject("meta")?.text("imdbRating")
             }.getOrNull()
@@ -1475,7 +1519,7 @@ abstract class ExploreScreen : Screen() {
             if (peopleShow != "actor") section(R.string.ex_directors, directors, alone = peopleShow == "director")
             if (peopleShow != "director") section(R.string.ex_cast, cast, alone = peopleShow == "actor")
             // Directors or Cast ticked and a typed name has none of them: say so, not an empty panel.
-            if (box.childCount == 0) box.addView(text(R.string.discover_empty, BODY, color = TEXT_2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })
+            if (box.childCount == 0) box.addView(emptyState(R.string.discover_empty), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })
         }
         val marks = mutableListOf<() -> Unit>()
         listOf("director" to R.string.ex_directors, "actor" to R.string.ex_cast).forEach { (role, label) ->
@@ -1494,30 +1538,18 @@ abstract class ExploreScreen : Screen() {
         val movie = query.movie
         background({ if (words.isBlank()) ExploreCatalogue.popularPeople(movie) else ExploreCatalogue.people(words) }) {
             if (g != generation || token != peopleToken) return@background
-            it.fold({ people -> found = people; show() },{toastFailure(R.string.search_unavailable)})
+            it.fold({ people -> found = people; show() }, { error ->
+                val card = failed(failureMessage(R.string.search_unavailable, failureOf(error))) { findPeople(words, true) }
+                box.removeAllViews()
+                box.addView(card, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })
+                focusChoice(card.getChildAt(1))
+            })
         }
     }
 
     /** A pop-up option's words: semibold while it's ticked or has the remote. Its colours and tick box follow its state. */
     private fun styleTile(t: TextView) {
         t.typeface = if (t.isFocused || t.isSelected) semiBold else medium
-    }
-
-    /**
-     * An option's tick box (design 1), 15 dp at its start: a grey outline, white with the remote on its tile; ticked,
-     * tungsten with a black tick.
-     */
-    private fun tickBox(): Drawable {
-        val density = resources.displayMetrics.density
-        fun outline(color: Int) = GradientDrawable().apply { setStroke((1.5f * density).toInt(), color); cornerRadius = 4.5f * density }
-        val ticked = LayerDrawable(arrayOf(GradientDrawable().apply { setColor(TUNGSTEN); cornerRadius = 4.5f * density },
-            getDrawable(R.drawable.ic_check)!!.mutate().apply { setTint(HomeStyle.BLACK) })).apply { setLayerInset(1, dp(3), dp(3), dp(3), dp(3)) }
-        return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_selected), ticked)
-            addState(intArrayOf(android.R.attr.state_focused), outline(HomeStyle.WHITE))
-            addState(intArrayOf(), outline(HomeStyle.LABEL_GREY))
-            setBounds(0, 0, dp(15), dp(15))
-        }
     }
 
     /**
@@ -1553,6 +1585,16 @@ abstract class ExploreScreen : Screen() {
      * on [focus] before the page it replaces goes, so it never falls out. [back]: what Back does (null: the pop-up closes).
      * The picture behind it stays as it is: a trailer that was playing goes on.
      */
+    /** [f]'s page when its list can't load: why, and Try Again in place (D30), not a toast that goes. */
+    private fun failedPage(f: Facet, error: Throwable, retry: () -> Unit) {
+        val card = failed(failureMessage(R.string.search_unavailable, failureOf(error)), retry)
+        showPage(column(Gravity.START).apply {
+            setPadding(dp(POP_PAD), dp(16), dp(POP_PAD), dp(16))
+            addView(popHeader(title(f), back = true, after = null, end = null), LinearLayout.LayoutParams(-1, dp(POP_HEAD_H)))
+            addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        }, { filterMenu(f) }, card.getChildAt(1))
+    }
+
     private fun showPage(page: View, back: (() -> Unit)?, focus: View) {
         val host = pickerHost
         pageToken++
@@ -1581,7 +1623,7 @@ abstract class ExploreScreen : Screen() {
                            right: ((Int) -> (() -> Unit)?)?, back: (() -> Unit)?, extra: View?, foot: View?, stay: Boolean,
                            shown: (List<TextView>) -> Unit, columnCount: Int, pick: (Int) -> Unit) {
         val tileW = (dp(POP_W - 2 * POP_PAD) - (columnCount - 1) * dp(OPTION_GAP)) / columnCount
-        val chevron = tint(HomeStyle.LABEL_GREY, HomeStyle.WHITE, ticked = TUNGSTEN) // as the first page's tiles'
+        val chevron = tint(TEXT_2, HomeStyle.WHITE) // as the first page's tiles'
         val tiles = items.mapIndexed { i, label ->
             text(label, OPTION_SP).apply {
                 id = View.generateViewId()
@@ -1595,7 +1637,7 @@ abstract class ExploreScreen : Screen() {
                 setTextColor(tint(HomeStyle.PLOT, HomeStyle.WHITE, ticked = TUNGSTEN))
                 // A row whose Right opens a list (a decade) has a chevron at its end.
                 setCompoundDrawablesRelative(tickBox(), null, if (right?.invoke(i) != null)
-                    getDrawable(R.drawable.ic_chevron_end)?.mutate()?.apply { setTintList(chevron); setBounds(0, 0, dp(14), dp(14)) } else null, null)
+                    getDrawable(R.drawable.ic_chevron_end)?.mutate()?.apply { setTintList(chevron); setBounds(0, 0, dp(12), dp(12)) } else null, null)
                 compoundDrawablePadding = dp(10)
                 isSelected = i == checked || i in checkedRows
                 styleTile(this)

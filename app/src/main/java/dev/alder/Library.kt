@@ -93,6 +93,16 @@ object Library {
         item.put("_mtime", now())
     }
 
+    /** Ticks one episode and moves the show on to the next (or, at the last, marks it finished). */
+    fun markEpisode(item: JSONObject, videos: List<Video>, video: Video) {
+        markWatched(item, videos, video.id)
+        val next = nextEpisode(videos, video)
+        val s = item.state
+        s.put("timesWatched", maxOf(1, s.optInt("timesWatched"))).put("video_id", next?.id ?: video.id)
+            .put("timeOffset", 0L).put("flaggedWatched", if (next == null) 1 else 0)
+        item.put("_mtime", now())
+    }
+
     /**
      * Off Continue Watching, as Stremio's own dismiss does (stremio-core's RewindLibraryItem): the resume point goes;
      * watch history, the episode reached and My List stay, and watching it again brings it back. It syncs, so the

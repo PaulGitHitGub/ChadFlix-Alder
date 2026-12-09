@@ -8,33 +8,34 @@ import org.junit.Test
 class NoSourceReasonsTest {
     private val names = listOf("Torrentio", "MediaFusion", "Trailers")
 
+    // The words are resources on the TV; these name which line was picked and for whom.
+    private val words = object : SourceWords {
+        override fun failed(names: String) = "failed $names"
+        override fun torrentsOnly(names: String) = "torrents $names"
+        override fun linksOnly(names: String) = "links $names"
+        override fun unplayable(count: Int) = "unplayable $count"
+        override fun none() = "none"
+        override fun reason(e: Throwable) = failureReason(e)
+    }
+
     @Test fun saysWhyEachAddonGaveNothing() {
-        val reasons = noSourceReasons(names, arrayOf(null, HttpError(403), null), intArrayOf(12, 0, 0), intArrayOf(0, 0, 2), 0)
-        assertEquals(listOf(
-            "Couldn't get sources from MediaFusion (key or sign-in refused). Try again, or check the add-on in Stremio.",
-            "Torrentio found only torrents. A TV plays torrents through a debrid service, such as Real-Debrid, " +
-                "connected in the add-on's settings.",
-            "Trailers only has links that open in a browser or on YouTube, which Alder can't play.",
-        ), reasons)
+        val reasons = noSourceReasons(names, arrayOf(null, HttpError(403), null), intArrayOf(12, 0, 0), intArrayOf(0, 0, 2), 0, words)
+        assertEquals(listOf("failed MediaFusion: key or sign-in refused", "torrents Torrentio", "links Trailers"), reasons)
     }
 
     @Test fun torrentsOutweighLinks() {
-        val reasons = noSourceReasons(listOf("Torrentio"), arrayOf(null), intArrayOf(3), intArrayOf(1), 0)
-        assertEquals(1, reasons.size)
-        assertTrue(reasons[0].startsWith("Torrentio found only torrents."))
+        assertEquals(listOf("torrents Torrentio"),
+            noSourceReasons(listOf("Torrentio"), arrayOf(null), intArrayOf(3), intArrayOf(1), 0, words))
     }
 
     @Test fun underAListOnlyFixableReasons() {
-        val reasons = hiddenSourceReasons(names, arrayOf(null, HttpError(403), null), intArrayOf(12, 0, 0))
-        assertEquals(2, reasons.size)
-        assertTrue(reasons[0].startsWith("Couldn't get sources from MediaFusion"))
-        assertTrue(reasons[1].startsWith("Torrentio found only torrents."))
-        assertEquals(emptyList<String>(), hiddenSourceReasons(names, arrayOfNulls(3), intArrayOf(0, 0, 0)))
+        val reasons = hiddenSourceReasons(names, arrayOf(null, HttpError(403), null), intArrayOf(12, 0, 0), words)
+        assertEquals(listOf("failed MediaFusion: key or sign-in refused", "torrents Torrentio"), reasons)
+        assertEquals(emptyList<String>(), hiddenSourceReasons(names, arrayOfNulls(3), intArrayOf(0, 0, 0), words))
     }
 
     @Test fun nothingAtAll() {
-        assertEquals(listOf("Your add-ons have no sources for this title."),
-            noSourceReasons(listOf("Torrentio"), arrayOf(null), intArrayOf(0), intArrayOf(0), 0))
+        assertEquals(listOf("none"), noSourceReasons(listOf("Torrentio"), arrayOf(null), intArrayOf(0), intArrayOf(0), 0, words))
     }
 
     @Test fun setupPageLeavesKeysOut() {

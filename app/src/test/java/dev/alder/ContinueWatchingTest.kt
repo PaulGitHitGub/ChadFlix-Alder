@@ -110,7 +110,8 @@ class ContinueWatchingTest {
         assertEquals(0 to 2, episodeNumbers("tt123:0:2"))
         assertNull(episodeNumbers("addon:e:eyJzZXJpZXMi"))
         assertNull(episodeNumbers("tt123:1:0"))
-        assertNull(episodeNumber(-1, 4))
+        assertFalse(numbered(-1, 4))
+        assertEquals(2 to 5, parseEpisodeLabel("T2 E5")) // read back in any language's letters
     }
 
     @Test

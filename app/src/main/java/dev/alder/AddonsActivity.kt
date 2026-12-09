@@ -116,20 +116,20 @@ class AddonsActivity : Screen() {
         else if (message != null) list.addView(text(message, SMALL, color = TUNGSTEN).onArt(),
             LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(16); bottomMargin = dp(8) })
         if (!loading && addons.isEmpty() && message == null) list.addView(
-            text(R.string.addons_none, BODY, color = TEXT_2).onArt(),
+            emptyState(R.string.addons_none),
             LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(16); topMargin = dp(12) })
-        var focused: View? = null
+        // Add by URL leads the list (A-720); focus still opens on the first add-on.
+        val add = if (loaded) row(0, null).also {
+            list.addView(it, LinearLayout.LayoutParams(-1, dp(ROW_H2)).apply { bottomMargin = dp(8) })
+        } else null
+        var focused: View? = if (focus == ADD_URL) add else null
         addons.forEachIndexed { index, addon ->
             val row = row(index, addon)
             list.addView(row, LinearLayout.LayoutParams(-1, dp(ROW_H2)))
             if (addon.transportUrl == focus || (focus == null && focused == null)) focused = row
         }
-        if (loaded) {
-            val add = row(addons.size, null)
-            list.addView(add, LinearLayout.LayoutParams(-1, dp(ROW_H2)).apply { topMargin = dp(8) })
-            if (focus == ADD_URL || focused == null) focused = add
-        }
-        if (!loading) focused?.post { focused?.requestFocus() }
+        val target = focused ?: add
+        if (!loading) target?.post { target.requestFocus() }
     }
 
     private fun row(index: Int, addon: Addon?) = FrameLayout(this).apply {

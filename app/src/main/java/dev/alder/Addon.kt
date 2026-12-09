@@ -386,10 +386,16 @@ class CastMember(
 class Video(val id: String, val title: String, val season: Int, val episode: Int, val thumbnail: String?,
             val overview: String?, val released: String?, val runtime: String? = null)
 
-internal fun episodeNumber(season: Int, episode: Int): String? =
-    if (season >= 0 && episode > 0) "S$season E$episode" else null
+/** "S1 E3" in the viewer's language: the one place episode codes are written (D02). A special is "S0 E3". */
+internal fun android.content.Context.episodeCode(season: Int, episode: Int): String = getString(R.string.episode_code, season, episode)
 
-private val episodeLabelPattern = Regex("""S(\d+) E(\d+)""")
+internal fun numbered(season: Int, episode: Int) = season >= 0 && episode > 0
+
+internal fun android.content.Context.episodeNumber(season: Int, episode: Int): String? =
+    if (numbered(season, episode)) episodeCode(season, episode) else null
+
+// Reads an [episodeCode] back in any language ("S2 E5", "T2 E5", "S2 F5").
+private val episodeLabelPattern = Regex("""[^\d\s]+(\d+) [^\d\s]+(\d+)""")
 
 internal fun parseEpisodeLabel(label: String): Pair<Int, Int>? {
     val match = episodeLabelPattern.matchEntire(label) ?: return null

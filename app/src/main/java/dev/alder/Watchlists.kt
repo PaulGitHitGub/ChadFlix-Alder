@@ -24,6 +24,13 @@ internal data class WatchTitle(val id: String, val type: String, val name: Strin
     )
 }
 
+/** A watchlist's [items] (saved oldest first) in order [sort]: "recent" newest first, "name" A–Z, "year" latest release first. */
+internal fun sortedTitles(items: List<WatchTitle>, sort: String): List<WatchTitle> = when (sort) {
+    "name" -> items.sortedBy { it.name.lowercase() }
+    "year" -> items.asReversed().sortedByDescending { it.year?.take(4)?.toIntOrNull() ?: 0 }
+    else -> items.reversed()
+}
+
 internal data class Watchlist(val name: String, val items: List<WatchTitle>) {
     fun removedIndex(updated: Watchlist): Int? {
         if (items.size != updated.items.size + 1) return null

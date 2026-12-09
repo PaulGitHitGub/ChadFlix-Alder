@@ -217,31 +217,19 @@ class ScreenDesignTest {
         assertEquals(null, genreOption(listOf("Fantasy"), "Sci-Fi"))
     }
 
-    @Test fun genreFactsOmitEitherDirectionOfAPairedGenre() {
-        val pairs = mapOf("Action & Adventure" to listOf("Action", "Adventure"),
-            "Sci-Fi & Fantasy" to listOf("Sci-Fi", "Science Fiction", "Fantasy"),
-            "War & Politics" to listOf("War", "POLITICS"))
-        pairs.forEach { (pair, halves) -> halves.forEach { half ->
-            assertEquals(null, HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf(pair)), half))
-            assertEquals(null, HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf(half)), pair))
-        } }
-        assertEquals(null, HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf("drama")), "Drama"))
-        assertEquals("Adventure", HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf("Action")), "Adventure"))
-        assertEquals("War", HomeStyle.visibleGenre(HomeStyle.rowGenreNames(listOf("Action & Adventure")), "War"))
-        assertEquals("Drama", HomeStyle.visibleGenre(emptySet(), "Drama"))
+    @Test fun aGenreRowNamesItsGenreForATitleWithoutOne() {
+        assertEquals("Animation", HomeStyle.rowGenre(true, "tmdb:a:trending"))
+        assertEquals("Animation", HomeStyle.rowGenre(true, "tmdb:a:trending~28"))
+        assertEquals("Drama", HomeStyle.rowGenre(false, "tmdb:18:trending"))
+        assertEquals("Comedy", HomeStyle.rowGenre(false, "tmdb:p0:trending!~35"))
+        assertEquals(null, HomeStyle.rowGenre(false, "tmdb:p0:trending"))
     }
 
-    @Test fun cardFactsUseTheGenresNamedByTheRowAndItsFilter() {
-        fun visible(movie: Boolean, source: String, genre: String) =
-            HomeStyle.visibleGenre(HomeStyle.rowGenres(movie, source), genre)
-        assertEquals(null, visible(false, "tmdb:10764:trending", "Reality-TV"))
-        assertEquals(null, visible(false, "tmdb:10767:trending", "Talk-Show"))
-        assertEquals(null, visible(true, "tmdb:a:trending", "Animation"))
-        assertEquals(null, visible(true, "tmdb:a:trending~28", "Animation"))
-        assertEquals(null, visible(true, "tmdb:a:trending~28", "Action"))
-        assertEquals("Adventure", visible(true, "tmdb:a:trending~28", "Adventure"))
-        assertEquals(null, visible(false, "tmdb:p0:trending!~35", "Comedy"))
-        assertEquals("Comedy", visible(false, "tmdb:p0:trending", "Comedy"))
+    @Test fun aPlotIsTheLongestWholeOne() {
+        Plots.best("tt-plots", "Short.")
+        assertEquals("A much longer plot than that.", Plots.best("tt-plots", "A much longer plot than that."))
+        assertEquals("A much longer plot than that.", Plots.best("tt-plots", "Cut short, and longer than every one of the others, but still cut…"))
+        assertEquals("A much longer plot than that.", Plots.best("tt-plots", ""))
     }
 
     @Test fun catalogRowsHaveShortNames() {

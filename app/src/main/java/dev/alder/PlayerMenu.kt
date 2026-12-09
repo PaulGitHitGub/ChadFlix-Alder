@@ -78,13 +78,13 @@ internal fun infoFacts(year: String?, certificate: String?, runtime: String?): S
     listOfNotNull(year, certificate, runtime).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" • ")
 
 /**
- * The Info pop-up's episode line, "S2: E5  ·  Pilot" in the title page's own translated [label] (guide_episode_label): the playing
- * [video] from the show's episodes, else the line the title page or Home [sent] with it ("S2 E5  ·  Pilot"; the show's episodes may
- * not have loaded yet). A special is "S0: E3", as on the title page. Null for a film, a trailer or a video without a number, whatever
+ * The Info pop-up's episode line, "S2 E5  ·  Pilot" in the app's one translated [label] ([episodeCode]): the playing
+ * [video] from the show's episodes, else the line the title page or Home [sent] with it (the show's episodes may
+ * not have loaded yet). A special is "S0 E3", as on the title page. Null for a film, a trailer or a video without a number, whatever
  * was sent for it ("S0 E0  ·  Film", or Home's bare "Film").
  */
 internal fun infoEpisode(video: Video?, sent: String?, label: (season: Int, episode: Int) -> String): String? {
-    val numbered = video?.takeIf { episodeNumber(it.season, it.episode) != null }
+    val numbered = video?.takeIf { numbered(it.season, it.episode) }
     val (number, title) = if (numbered != null) (numbered.season to numbered.episode) to numbered.title else {
         val line = sent?.trim(' ', '·').orEmpty()
         (parseEpisodeLabel(line.substringBefore("  ·  ").trim()) ?: return null) to line.substringAfter("  ·  ", "")

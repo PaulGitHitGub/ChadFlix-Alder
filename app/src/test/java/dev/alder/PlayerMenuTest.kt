@@ -212,7 +212,7 @@ class PlayerMenuTest {
     }
 
     @Test fun infoEpisodeNamesThePlayingEpisode() {
-        val label = { season: Int, episode: Int -> "S$season: E$episode" } // guide_episode_label, English
+        val label = { season: Int, episode: Int -> "S$season: E$episode" } // any label; the app's is episode_code
         val pilot = Video("tt1:2:5", "Pilot", 2, 5, null, null, null)
         assertEquals("S2: E5  ·  Pilot", infoEpisode(pilot, "S9 E9  ·  Old", label))
         assertEquals("S2: E5", infoEpisode(Video("tt1:2:5", " ", 2, 5, null, null, null), null, label))

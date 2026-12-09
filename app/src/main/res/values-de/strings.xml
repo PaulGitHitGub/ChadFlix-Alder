@@ -51,9 +51,9 @@
     <string name="tab_anime">Anime</string>
     <string name="tab_my_list">Meine Listen</string>
     <string name="lbx_unavailable">%1$s nicht verfügbar · Später erneut versuchen</string>
-    <string name="lbx_empty">Keine Letterboxd-Listen aktiviert</string>
+    <string name="lbx_empty">Keine Letterboxd-Listen sind aktiviert.</string>
     <string name="lbx_catalog_expired">%1$s ist abgemeldet · Erneut anmelden auf stremboxd.com/configure</string>
-    <string name="lbx_no_films">Keine Filme zum Anzeigen</string>
+    <string name="lbx_no_films">Keine Filme zum Anzeigen.</string>
     <string name="lbx_rated">Bewertet</string>
     <string name="lbx_liked">Gemocht</string>
     <string name="lbx_watchlisted">Zur Merkliste hinzugefügt</string>
@@ -78,8 +78,6 @@
     <string name="lbx_page_count">100+ Filme</string>
     <string name="lbx_list_order">Listenreihenfolge</string>
     <string name="lbx_reviewed">Rezensiert</string>
-    <string name="lbx_no_matches">Nichts passt zu dieser Auswahl</string>
-    <string name="lbx_try_fewer">Wähle weniger davon</string>
     <plurals name="lbx_films">
         <item quantity="one">%1$d Film</item>
         <item quantity="other">%1$d Filme</item>
@@ -101,7 +99,7 @@
     <string name="time_left_hours">Noch %1$d Std. %2$d Min.</string>
     <string name="time_left_whole_hours">Noch %1$d Std.</string>
     <string name="time_left_minutes">Noch %1$d Min.</string>
-    <string name="guide_episode_label">S%1$d: F%2$d</string>
+    <string name="episode_code">S%1$d F%2$d</string>
     <string name="guide_minutes">%1$d Min.</string>
     <plurals name="guide_episodes">
         <item quantity="one">%1$d Folge</item>
@@ -111,7 +109,7 @@
         <item quantity="one">%1$d Staffel</item>
         <item quantity="other">%1$d Staffeln</item>
     </plurals>
-    <string name="home_unreachable">Stremio ist nicht erreichbar. Prüfe die Verbindung des Fernsehers.</string>
+    <string name="home_unreachable">Stremio nicht erreichbar</string>
     <string name="row_continue">Weiterschauen</string>
     <string name="row_all_genres">Alle Genres</string>
     <string name="home_no_picks">Vorschläge für dich erscheinen hier, sobald Watchly im Stremio-Konto dieses Profils installiert ist. Unter Serien und Filme gibt es mehr zu entdecken.</string>
@@ -128,7 +126,14 @@
     <string name="watchlists">Merklisten</string>
     <string name="new_watchlist">Neue Merkliste</string>
     <string name="watchlist_invalid_name">Gib einen eindeutigen Namen ein.</string>
-    <string name="watchlist_empty">Halte OK auf einem Film oder einer Serie gedrückt, um den Titel dieser Merkliste hinzuzufügen.</string>
+    <string name="watchlist_empty">Halte OK auf einem Poster gedrückt, um es hier hinzuzufügen.</string>
+    <string name="open_search">Suche öffnen</string>
+    <string name="watchlist_default_name">Meine Merkliste</string>
+    <string name="watchlist_create">Erstellen</string>
+    <plurals name="delete_watchlist_note">
+        <item quantity="one">%1$d Titel · Kann nicht rückgängig gemacht werden</item>
+        <item quantity="other">%1$d Titel · Kann nicht rückgängig gemacht werden</item>
+    </plurals>
     <plurals name="watchlist_count">
         <item quantity="one">%1$d Liste</item>
         <item quantity="other">%1$d Listen</item>
@@ -155,9 +160,9 @@
     <string name="action_hide_row">Reihe ausblenden</string>
 
     <!-- Title page -->
-    <string name="details_load_failed">Die Details zu diesem Titel konnten nicht geladen werden.</string>
-    <string name="details_premiere">Premiere  ·  S%1$d F%2$d läuft am %3$s</string>
-    <string name="details_up_to_date">Auf dem neuesten Stand  ·  S%1$d F%2$d läuft am %3$s</string>
+    <string name="details_load_failed">Titel konnte nicht geladen werden</string>
+    <string name="details_premiere">Premiere  ·  %1$s läuft am %2$s</string>
+    <string name="details_up_to_date">Auf dem neuesten Stand  ·  %1$s läuft am %2$s</string>
     <string name="details_airs_soon">bald</string>
     <string name="airs_on">Läuft am %1$s</string>
     <string name="details_more_episodes">Weitere Folgen</string>
@@ -185,7 +190,7 @@
     <string name="timing_earlier">%1$+.2f s  früher</string>
     <string name="timing_later">%1$+.2f s  später</string>
     <string name="player_loading">Wird geladen</string>
-    <string name="player_source_failed_next">Diese Quelle ist fehlgeschlagen · die nächste wird versucht</string>
+    <string name="player_source_failed_next">Quelle fehlgeschlagen, nächste wird versucht</string>
     <string name="player_source_failed_choose">Diese Quelle ist fehlgeschlagen · wähle eine andere Quelle</string>
     <string name="player_switch_prompt">Zu %1$dp wechseln?</string>
     <string name="player_switch_desc">Diese %1$dp-Quelle hat in einer Minute 3-mal angehalten. Eine kleinere Datei läuft ab %2$s vielleicht flüssiger.</string>
@@ -195,7 +200,7 @@
     <string name="player_source_failed">Quelle fehlgeschlagen</string>
     <string name="player_try_another">Versuche eine andere Quelle</string>
     <string name="player_next_episode">Nächste Folge</string>
-    <string name="player_play_episode">S%1$d F%2$d abspielen</string>
+    <string name="player_play_episode">%1$s abspielen</string>
     <string name="player_exit_home">Zur Startseite</string>
     <string name="player_still_watching">Schaust du noch?</string>
     <string name="player_exit_confirm">Beenden?</string>
@@ -217,7 +222,7 @@
     <string name="info_runtime_hours">%1$d Std.</string>
     <string name="info_runtime_minutes">%1$d Min.</string>
     <string name="player_live">Live</string>
-    <string name="player_chapters">%1$s  ·  ▲ Kapitel</string>
+    <string name="player_chapters">%1$s  ·  Kapitel</string>
     <string name="player_cannot_seek">Diese Quelle kann nicht vorspulen · Wechsle die Quelle, um eine andere zu versuchen</string>
     <string name="tab_subtitles">Untertitel</string>
     <string name="tab_audio">Audio</string>
@@ -347,7 +352,7 @@
     <string name="default_tab">Start-Tab</string>
     <string name="default_tab_hint">Welcher Tab beim Start der App geöffnet wird.</string>
     <string name="tabs">Tabs</string>
-    <string name="tabs_hint">Wähle, welche Tabs die obere Leiste zeigt und in welcher Reihenfolge. Start steht immer zuerst.</string>
+    <string name="tabs_hint">Wähle, welche Tabs die obere Leiste zeigt und in welcher Reihenfolge.</string>
     <string name="tabs_desc">Von links nach rechts, wie in der oberen Leiste. Wähle einen Tab, um ihn ein- oder auszublenden oder zu verschieben.</string>
     <string name="tabs_count">%1$d von %2$d sichtbar</string>
     <string name="tab_show">Einblenden</string>
@@ -363,6 +368,7 @@
     <string name="ratings_source">Bewertungen</string>
     <string name="ratings_source_hint">Wählt die Bewertungen auf Titelseiten und der Startseite. Letterboxd gilt nur für Filme und braucht einen MDBList-Schlüssel. Serien zeigen immer IMDb.</string>
     <string name="ratings_both">Beide</string>
+    <string name="ratings_needs_key">%1$s · Schlüssel nötig</string>
     <string name="episode_badges">Neue-Folgen-Hinweis</string>
     <string name="episode_badges_hint">Wählt die Zahl auf Serienpostern. Neu erschienen zählt Folgen, die nach deinem letzten Ansehen kamen. Aktuelle Staffel zählt die restlichen Folgen der Staffel, die du schaust.</string>
     <string name="episode_badges_aired">Neu erschienen</string>
@@ -392,8 +398,8 @@
     <string name="updates">Updates</string>
     <string name="updates_checking">Wird geprüft…</string>
     <string name="updates_hint">Neue Versionen kommen aus den ChadFlix-Releases auf GitHub.</string>
-    <string name="updates_install">%1$s installieren  ›</string>
-    <string name="updates_check_failed">Prüfung fehlgeschlagen · Erneut versuchen  ›</string>
+    <string name="updates_install">%1$s installieren</string>
+    <string name="updates_check_failed">Prüfung fehlgeschlagen · Erneut versuchen</string>
     <string name="updates_up_to_date">Aktuell</string>
     <string name="report_send">Bericht senden</string>
     <string name="report_no">Nein</string>
@@ -425,18 +431,18 @@
     <string name="search_recent_hint">%1$s. OK gedrückt halten, um es aus den letzten Suchen zu entfernen</string>
     <string name="search_remove_recent">Letzte Suche entfernen?</string>
     <string name="search_remove_query">%1$s entfernen</string>
-    <string name="search_popular_unavailable">Beliebte Titel sind nicht verfügbar.</string>
+    <string name="search_popular_unavailable">Beliebte Titel nicht verfügbar</string>
     <string name="search_voice">Sprachsuche</string>
     <string name="search_voice_long">Sprachsuche</string>
     <string name="search_listening">Ich höre zu…</string>
     <string name="search_voice_missed">Das habe ich nicht verstanden</string>
     <string name="search_delete">Löschen</string>
-    <string name="search_unavailable">Die Suche ist gerade nicht verfügbar.</string>
-    <string name="search_no_matches">Keine Treffer · Versuche einen kürzeren Titel</string>
+    <string name="search_unavailable">Suche nicht verfügbar</string>
+    <string name="search_no_matches">Keine Treffer. Versuche einen kürzeren Titel.</string>
 
     <!-- Sources -->
     <string name="streams_size">Größe</string>
-    <string name="streams_load_failed">Quellen konnten nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="streams_load_failed">Quellen konnten nicht geladen werden</string>
     <string name="streams_none_for_kind">Keines deiner Add-ons hat Quellen für diese Art Titel. Füge in Stremio eines hinzu, das welche hat.</string>
     <string name="streams_no_addons">Keine Stream-Add-ons verbunden. Füge eines in Stremio hinzu, um Quellen zu finden.</string>
     <string name="streams_none_playable">Keine abspielbaren Quellen gefunden.</string>
@@ -455,7 +461,7 @@
     <string name="streams_slow_start">Langsamer Start</string>
     <string name="streams_original">%1$s (Originalsprache)</string>
     <string name="streams_tag_multi_audio">Mehrsprachig</string>
-    <string name="no_sources_failed">Von %1$s kamen keine Quellen. Versuche es erneut oder prüfe das Add-on in Stremio.</string>
+    <string name="no_sources_failed">Keine Quellen erhalten · %1$s\nVersuche es erneut oder prüfe das Add-on in Stremio.</string>
     <string name="no_sources_torrents">%1$s hat nur Torrents gefunden. Ein Fernseher spielt Torrents über einen Debrid-Dienst wie Real-Debrid ab, der in den Einstellungen des Add-ons verbunden ist.</string>
     <string name="no_sources_links">%1$s hat nur Links, die sich im Browser oder auf YouTube öffnen, die Alder nicht abspielen kann.</string>
     <plurals name="no_sources_unplayable">
@@ -475,7 +481,7 @@
 
     <!-- Add-ons -->
     <string name="addons_move_or_remove">Verschieben oder entfernen</string>
-    <string name="addons_unreachable">Stremio ist nicht erreichbar. Prüfe die Internetverbindung des Fernsehers.</string>
+    <string name="addons_unreachable">Stremio nicht erreichbar</string>
     <string name="addons_guidance">Das erste Add-on, das etwas hat, antwortet zuerst.</string>
     <string name="addons_guidance_sync">Änderungen gelten für Stremio auf all deinen Geräten.</string>
     <string name="addons_none">Noch keine Add-ons. Füge sie in der Stremio-App hinzu und lade sie hier neu.</string>
@@ -491,8 +497,8 @@
     <string name="addons_add_title">Add-on hinzufügen</string>
     <string name="action_add">Hinzufügen</string>
     <string name="addons_already">Bereits installiert.</string>
-    <string name="addons_add_failed">Das Add-on konnte nicht hinzugefügt werden. Prüfe die Adresse und versuche es erneut.</string>
-    <string name="addons_save_failed">Die Änderung konnte nicht in Stremio gespeichert werden.</string>
+    <string name="addons_add_failed">Add-on konnte nicht hinzugefügt werden</string>
+    <string name="addons_save_failed">Speichern in Stremio fehlgeschlagen</string>
     <string name="addon_role_local">Dateien in diesem Netzwerk</string>
     <string name="addon_role_recommendations">Empfehlungen</string>
     <string name="addon_role_top_picks">Top-Tipps auf Start</string>
@@ -547,7 +553,7 @@
     <string name="profiles_pin_keys">▲ ▼ Ziffer ändern    ◀ ▶ bewegen    OK zum Bestätigen</string>
     <string name="profiles_remove_title">%1$s entfernen?</string>
     <string name="profiles_remove_desc">Dadurch wird %1$s auf diesem Fernseher abgemeldet. Stremio-Konto, Verlauf und Add-ons bleiben, wie sie sind.</string>
-    <string name="profiles_continue">Weiter    →</string>
+    <string name="profiles_continue">Weiter</string>
     <string name="profiles_name_to_continue">Gib einen Namen ein, um fortzufahren.</string>
     <string name="profiles_welcome">Willkommen bei Alder</string>
     <string name="profiles_new">Neues Profil</string>
@@ -555,7 +561,7 @@
     <string name="profiles_portrait_colour">Porträtfarbe</string>
     <string name="profiles_your_name">Dein Name</string>
     <string name="profiles_getting_code">Anmeldecode wird abgerufen…</string>
-    <string name="profiles_back">← Zurück</string>
+    <string name="profiles_back">Zurück</string>
     <string name="profiles_connect">Stremio verbinden</string>
     <string name="profiles_signed_out">Stremio hat %1$s von diesem Fernseher abgemeldet. Scanne mit dem Handy von %1$s, um dich wieder zu verbinden. Einstellungen und PIN von %1$s bleiben erhalten.</string>
     <string name="profiles_scan">Scanne mit dem Handy von %1$s. Stremio öffnet sich und fragt, ob dieser Fernseher angemeldet werden soll.</string>
@@ -567,7 +573,7 @@
     <string name="profiles_step_new">Neues Profil · %1$s</string>
     <string name="profiles_step_welcome">Willkommen · %1$s</string>
     <string name="profiles_waiting">Warte auf dein Handy · neuer Code in %1$s</string>
-    <string name="profiles_unreachable">Stremio ist nicht erreichbar. Neuer Versuch…</string>
+    <string name="profiles_unreachable">Stremio nicht erreichbar, neuer Versuch</string>
     <string name="profiles_same_account">Das ist das Stremio-Konto von %1$s</string>
     <string name="profiles_other_account">Anderes Konto verwenden</string>
     <string name="profiles_continue_anyway">Trotzdem fortfahren</string>
@@ -606,7 +612,7 @@
     <string name="filmography_failed">Die Titel dieser Person konnten nicht geladen werden</string>
     <string name="trailer_no_app">Keine App auf diesem Fernseher kann den Trailer abspielen. Installiere YouTube, um ihn anzusehen.</string>
     <string name="catalog_incomplete">Einige Kataloge konnten nicht geladen werden</string>
-    <string name="progress_saved_on_tv">Der Fortschritt wurde auf diesem Fernseher gespeichert. Alder versucht erneut, ihn zu synchronisieren.</string>
+    <string name="progress_saved_on_tv">Fortschritt auf diesem Fernseher gespeichert, wird später synchronisiert</string>
     <string name="library_load_failed">Deine Stremio-Bibliothek konnte nicht geladen werden</string>
     <string name="filmography_loading">Suche Titel…</string>
     <string name="filmography_empty">Keine weiteren Titel in deinen Katalogen gefunden.</string>
@@ -646,7 +652,6 @@
     <string name="showing_blockbusters">Blockbuster</string>
     <string name="like_add">Gefällt mir</string>
     <string name="like_added">Mit „Gefällt mir“ markiert</string>
-    <string name="watchlist_add">Zur Merkliste hinzufügen</string>
     <string name="watchlist_in">Merkliste · In %1$s</string>
     <string name="trailer_previews">Trailer-Vorschau</string>
     <string name="trailer_previews_hint">Spielt einen Trailer mit Ton ab, wenn du auf einem Titel bleibst.</string>

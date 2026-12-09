@@ -1,5 +1,6 @@
 package dev.alder
 
+import android.content.Intent
 import android.graphics.Rect
 import android.os.Bundle
 import android.view.Gravity
@@ -30,7 +31,8 @@ class LetterboxdListActivity : ExploreScreen() {
     override fun refreshCatalogue() {
         val name = watchlistName ?: intent.getStringExtra(NAME).orEmpty()
         val watchlist = watchlistName?.let { name ->
-            Settings.watchlists(this).all().firstOrNull { it.name == name } ?: return finish()
+            val saved = Settings.watchlists(this).all().firstOrNull { it.name == name } ?: return finish()
+            saved.copy(items = sortedTitles(saved.items, watchSort())) // in the order shown, so paging and removal agree
         }
         if (watchlist != null && watchlist == shownWatchlist) return
         val focused = results.findFocus()?.tag as? Meta
@@ -40,10 +42,17 @@ class LetterboxdListActivity : ExploreScreen() {
         if (watchlist != null) {
             if (previous == null || watchlist.items.isEmpty()) clearListHero(name)
             count.text = plural(R.plurals.saved_titles, watchlist.items.size)
+            sortButton.view.visibility = if (watchlist.items.isEmpty()) View.GONE else View.VISIBLE
+            styleSort()
             if (watchlist.items.isEmpty()) {
                 clearGrid()
                 results.removeAllViews()
-                results.addView(text(R.string.watchlist_empty, BODY))
+                results.addView(emptyState(R.string.watchlist_empty))
+                val search = pill(R.string.open_search).apply {
+                    setOnClickListener { startActivity(Intent(this@LetterboxdListActivity, SearchActivity::class.java)) }
+                }
+                results.addView(search, wrap().apply { topMargin = dp(16) })
+                search.requestFocus()
                 return
             }
             val removed = previous?.removedIndex(watchlist)
@@ -148,10 +157,20 @@ class LetterboxdListActivity : ExploreScreen() {
     }
 
     /** "Sort List Order ⌄": the quiet pill, white while focused ([fitSort]). */
-    private fun styleSort() = fitSort(sort?.let(HomeStyle::titleCase) ?: getString(R.string.lbx_list_order))
+    private fun styleSort() = fitSort(if (watchlistName != null) getString(WATCH_SORTS.first { it.first == watchSort() }.second)
+        else sort?.let(HomeStyle::titleCase) ?: getString(R.string.lbx_list_order))
+
+    /** A watchlist's order (A-808), kept per list for this profile. */
+    private fun watchSort() = HomeStyle.showing(this, WATCHLIST, watchlistName.orEmpty(), WATCH_SORTS[0].first)
 
     /** Sort's list beside it: the list's own order, then the add-on's. A pick reloads from page one. */
     private fun pickSort() {
+        watchlistName?.let { name ->
+            return chooseSort(WATCH_SORTS.map { getString(it.second) }, WATCH_SORTS.indexOfFirst { it.first == watchSort() }) { i ->
+                HomeStyle.setShowing(this, WATCHLIST, name, WATCH_SORTS[i].first)
+                refreshCatalogue()
+            }
+        }
         val offered = sorts // a sort can leave [sorts] while this list is open ([listOrderInstead])
         chooseSort(listOf(getString(R.string.lbx_list_order)) + offered.map(HomeStyle::titleCase), checked = sort?.let { offered.indexOf(it) + 1 } ?: 0) { i ->
             val picked = if (i == 0) null else offered[i - 1]
@@ -169,6 +188,8 @@ class LetterboxdListActivity : ExploreScreen() {
         const val TYPE = "type"
         const val NAME = "name" // the list's name, as its cover shows it
         private const val PAGE = 100 // films in one of the add-on's pages
+        private val WATCH_SORTS = listOf("recent" to R.string.list_sort_recent, "name" to R.string.list_sort_name,
+            "year" to R.string.discover_year)
         private val unsupported = mutableSetOf<String>() // "add-on list sort" the add-on can't sort by, while the app runs
     }
 }

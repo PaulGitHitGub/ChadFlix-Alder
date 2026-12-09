@@ -365,7 +365,7 @@ class MainActivity : Screen() {
         val clear = 1 + actions.size
         fun picked(r: Int) = actions.getOrNull(r - 1)?.let { if (it == 0) pickedActions.isEmpty() else it in pickedActions } == true
         val friends = friendsShown()
-        val friendsLine = "${getString(R.string.lbx_friends)}   ${friends ?: all}  ›"
+        val friendsLine = "${getString(R.string.lbx_friends)}   ${friends ?: all}"
         val names = listOf(friendsLine) +
             actions.map { if (it == 0) "$all ${getString(R.string.showing_default)}" else getString(it) } +
             getString(R.string.ex_clear_filters)
@@ -378,7 +378,7 @@ class MainActivity : Screen() {
         }
         choose("${getString(R.string.lbx_friends_activity)} · ${getString(R.string.showing)}", names, stay = true, maxHeightFraction = 0.85f,
             checkedRows = names.indices.filter(::picked).toSet(), focus = if (focus >= 0) focus else names.indices.firstOrNull(::picked) ?: 1,
-            right = { i -> if (i == 0) ({ activityFriendsMenu() }) else null },
+            right = { i -> if (i == 0) ({ activityFriendsMenu() }) else null }, boxed = 1 until clear,
             shown = { r ->
                 rows = r
                 // The friends picked in tungsten, All in grey; a rule under the Friends line and over Clear All Filters.
@@ -389,6 +389,7 @@ class MainActivity : Screen() {
                 fun edge(before: View) = View(this).apply { setBackgroundColor(GLASS_EDGE) }.also {
                     list.addView(it, list.indexOfChild(before), LinearLayout.LayoutParams(-1, dp(1)).apply { setMargins(dp(12), dp(6), dp(12), dp(6)) })
                 }
+                r[0].opens()
                 edge(r[1])
                 clearEdge = edge(r[clear])
                 r[clear].setTextColor(TEXT_2)
@@ -403,7 +404,7 @@ class MainActivity : Screen() {
                 else -> {
                     val a = actions[i - 1]
                     if (a == 0) pickedActions.clear() else if (!pickedActions.remove(a)) pickedActions += a
-                    for (r in 1 until clear) rows[r].tick(picked(r), keepRoom = true)
+                    for (r in 1 until clear) rows[r].mark(picked(r))
                     showClear()
                     filtersChanged()
                 }
@@ -421,17 +422,23 @@ class MainActivity : Screen() {
         var rows = emptyList<TextView>()
         choose("${getString(R.string.lbx_friends_activity)} · ${getString(R.string.lbx_friends)}", items, stay = true,
             checkedRows = items.indices.filter(::picked).toSet(), focus = items.indices.firstOrNull { it > 0 && picked(it) } ?: 0,
-            left = { activityMenu(0) }, back = { activityMenu(0) },
+            left = { activityMenu(0) }, back = { activityMenu(0) }, boxed = items.indices,
             shown = { r ->
                 rows = r
                 val like = text("", 10f, bold = true)
+                // The tick box, then the friend's initial 10 dp on: one drawable at the row's start.
+                val wide = dp(45)
+                val top = (dp(20) - dp(15)) / 2
                 r.drop(1).forEachIndexed { i, row ->
-                    row.setCompoundDrawablesRelative(initialMark(names[i], like), null, row.compoundDrawablesRelative[2], null)
-                    row.compoundDrawablePadding = dp(10)
+                    row.setCompoundDrawablesRelative(android.graphics.drawable.LayerDrawable(arrayOf(tickBox(), initialMark(names[i], like))).apply {
+                        setLayerInset(0, 0, top, wide - dp(15), dp(20) - dp(15) - top)
+                        setLayerInset(1, wide - dp(20), 0, 0, 0)
+                        setBounds(0, 0, wide, dp(20))
+                    }, null, null, null)
                 }
             }) { i ->
             if (i == 0) pickedFriends.clear() else if (!pickedFriends.remove(names[i - 1])) pickedFriends += names[i - 1]
-            rows.forEachIndexed { r, row -> row.tick(picked(r), keepRoom = true) }
+            rows.forEachIndexed { r, row -> row.mark(picked(r)) }
             filtersChanged()
         }
     }
@@ -697,19 +704,9 @@ class MainActivity : Screen() {
         val showRowRating: Boolean = true,
         val letterboxdPoster: Stremboxd.Poster? = null,
         val activity: Stremboxd.Activity? = null,
-        val rowGenres: Set<String> = emptySet(),
+        val rowGenre: String? = null,
     ) {
-        private var firstGenre: String? = null
-        private var visibleGenre: String? = null
-
-        fun updateGenre(genre: String?): String? {
-            if (genre != firstGenre) {
-                firstGenre = genre
-                visibleGenre = HomeStyle.visibleGenre(rowGenres, genre)
-            }
-            return visibleGenre
-        }
-
+        var nextCode: String? = null // the episode a show's "Ends at" is about, set with [timing]
         var timingMeta: Meta? = null
         var timingEntry: JSONObject? = null
         var timingModified: String? = null
@@ -1721,19 +1718,21 @@ class MainActivity : Screen() {
 
     /**
      * ChadFlix: a white pill with black words follows the remote; the open page's pill is white while the remote is down
-     * in the rows, and none while it's on the avatar, the gear or another name (owner: no grey or faint pill
-     * left on the old one).
+     * in the rows, and none while it's on another name. While it's on the avatar, the magnifier or the gear the open
+     * page's name keeps the selected-season look, a dim pill (A-005).
      */
     private fun styleNav() {
         val inBar = header.findFocus() != null
         if (inBar) prefetchLanding(firstRow(), ++landingTargets) // ChadFlix: Down from here lands on a wide card: its backdrop comes ahead
         // ChadFlix: once the bar is laid out, one white pill ([SearchPill]) moves between the names (the Taffy) and colours
-        // the words it covers, instead of each name's own white pill; nothing grey is left on the old page's name, and
-        // while the avatar or the gear has the remote there's no pill on the names at all.
+        // the words it covers, instead of each name's own white pill; while the avatar or the gear has the remote there's
+        // no white pill on the names at all.
         val pill = launchPill?.takeIf { it.isStarted }
+        val aside = inBar && navItems.values.none { it.isFocused } // on the avatar, the magnifier or the gear
         navItems.forEach { (p, item) ->
             val lit = item.isFocused || (p == page && !inBar)
-            item.background = if (pill == null && lit) HomeStyle.pill(HomeStyle.WHITE) else null
+            item.background = if (pill == null && lit) HomeStyle.pill(HomeStyle.WHITE)
+                else if (aside && p == page) HomeStyle.pill(GLASS_EDGE) else null
             if (pill == null) item.setTextColor(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
             item.text = pageName(p)
         }
@@ -2041,7 +2040,7 @@ class MainActivity : Screen() {
         heroFacts = FactsLine()
         // Small tags, as tall as the letters: SMALL's leading and font padding made them blocks twice the mock's.
         heroRatings = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        heroAbout = text("", BODY, color = HomeStyle.WHITE).onArt().apply { setLines(HomeStyle.PLOT_LINES); ellipsize = TextUtils.TruncateAt.END }
+        heroAbout = plotText("", BODY).onArt().apply { setLines(HomeStyle.PLOT_LINES); ellipsize = TextUtils.TruncateAt.END }
         heroResume = pill(R.string.action_resume).apply {
             setOnClickListener { heroItem?.let(::play) }
             onCardHold { heroItem?.let { play(it, pick = true) } }
@@ -2238,14 +2237,13 @@ class MainActivity : Screen() {
         heroActions.visibility = if (showResume) View.VISIBLE else View.GONE
         // ChadFlix: only the words change; the plot's box is a fixed 3 lines (4 on Movies and Shows: sizeRows), ending in "…".
         heroAbout.text = item.activity?.review?.let { letterboxdText.review(it, item.about, heroAbout, dp(HERO_W)) }
-            ?: overview ?: item.about
+            ?: overview ?: (if (item.canSave) Plots.best(item.id, item.about) else null) ?: item.about
         if (mode == Mode.BROWSE && !page.isBrowse) browseInfo.enter(if (page.polishedRail) HOME_ART_MS else FOCUS_MS) // ChadFlix: showHero fades home's
             .alpha(if (homeDimmed && (page.isBrowse || page.isGrid)) 0.3f else 1f).start()
     }
 
     private fun factsTiming(item: Item, meta: Meta?): FactsTiming {
-        if (HomeStyle.isTile(item.id) || item.live || !page.polishedRail || (currentFocus as? MediaCardView)?.continueRow == true)
-            return FactsTiming(0, 0)
+        if (HomeStyle.isTile(item.id) || item.live || !page.polishedRail) return FactsTiming(0, 0)
         val entry = libraryById[item.id]
         val modified = entry?.text("_mtime")
         // The next aired episode can change at midnight even with identical metadata and history.
@@ -2259,6 +2257,8 @@ class MainActivity : Screen() {
         item.timingMeta = meta
         item.timingEntry = entry
         item.timingModified = modified
+        item.nextCode = if (!hasEpisodes(item.type, meta?.videos)) null
+            else HomeStyle.nextEpisode(entry, meta?.videos.orEmpty())?.let { episodeNumber(it.season, it.episode) }
         return HomeStyle.factsTiming(item.type, meta, entry).also { item.timing = it }
     }
 
@@ -2276,7 +2276,7 @@ class MainActivity : Screen() {
         val continuing = item.resumeAt > 0 || (item.nextEpisodePending && isEpisodeAired(episode?.released))
         val code = if (page == Page.LIBRARY && (!continuing || item.type == "other")) null else episodeLabel(item)
         if (listCaption != null) {
-            val first = if (code != null) listOfNotNull(code, episode?.title?.takeIf { it.isNotBlank() && !it.equals("Episode ${episode.episode}", ignoreCase = true) }) else listOfNotNull(item.updateGenre(genre), year)
+            val first = if (code != null) listOfNotNull(code, episode?.title?.takeIf { it.isNotBlank() && !it.equals("Episode ${episode.episode}", ignoreCase = true) }) else listOfNotNull(genre ?: item.rowGenre, year)
             listCaption.text = first.joinToString(DOT)
             listCaption.visibility = View.VISIBLE
             // Partly watched: the time left. Unstarted: the runtime. Either ends now plus what remains.
@@ -2291,7 +2291,9 @@ class MainActivity : Screen() {
             factsList += listOfNotNull(code, episode?.title?.takeIf { it.isNotEmpty() }, untimedLength)
         }
         else {
-            factsList += listOfNotNull(item.updateGenre(genre), year, length, meta?.certification)
+            // A show with no episode named says which one "Ends at" is about, right before it.
+            factsList += listOfNotNull(genre ?: item.rowGenre, year, length, meta?.certification,
+                item.nextCode.takeIf { episodic && timing.total > 0 })
         }
         bindFacts(item, factsList, timing, if (code == null) listOfNotNull(meta?.certification, year) else emptyList(), durationFacts)
         return episode?.overview?.takeIf { code != null && it.isNotBlank() }
@@ -2810,7 +2812,7 @@ class MainActivity : Screen() {
             val reason = catalogFailures.values.firstOrNull() ?: return null
             val names = failedAddons.values.filter { it.isNotBlank() }.distinct().joinToString(", ")
             if (names.isEmpty()) return failureMessage(R.string.catalog_incomplete, reason)
-            return "${getString(R.string.catalog_addon_failed, names)}: ${getString(reason.message)}\n" +
+            return "${getString(R.string.catalog_addon_failed, names)} · ${getString(reason.message)}\n" +
                 getString(reason.advice)
         }
         fun catalogStatus(key: String, failure: Failure?, addon: String? = null) {
@@ -2888,7 +2890,7 @@ class MainActivity : Screen() {
                     else -> R.string.page_no_show_catalogs
                 }
                 // Home holds only Continue and Watchly's picks, so a new account sees nothing there without a word.
-                noCatalogs = text(none, BODY, color = TEXT_2).apply {
+                noCatalogs = emptyState(none).apply {
                     setPadding(dp(PAD), 0, dp(PAD), 0)
                     content.addView(this)
                 }
@@ -2951,13 +2953,13 @@ class MainActivity : Screen() {
                 val (title, sources, picked) = section
                 if (p.isCatalog && genres.any { it.equals(title, true) } && title !in genreNames) genreNames += title
                 val rowCatalogs = sources.map { it.first }
-                val rowGenres = when {
-                    letterboxd -> emptySet()
-                    picked?.startsWith(HomeStyle.TMDB) == true -> HomeStyle.rowGenres(movie, picked)
-                    services -> emptySet()
-                    else -> HomeStyle.rowGenreNames(listOf(title))
+                val rowGenre = when {
+                    letterboxd -> null
+                    picked?.startsWith(HomeStyle.TMDB) == true -> HomeStyle.rowGenre(movie, picked)
+                    services -> null
+                    else -> title.takeIf { t -> (HomeStyle.genres(true) + HomeStyle.genres(false)).any { it.second.equals(t, true) } }
                 }
-                fun rowItem(meta: Meta) = metaItem(meta, rowGenres)
+                fun rowItem(meta: Meta) = metaItem(meta, rowGenre)
                 // ChadFlix: films only in cinemas or watched are left out as the row is built ([leftOut]), never from a row on
                 // screen; lists the owner or friends keep on Letterboxd, and personal add-ons' own lists (Trakt History,
                 // Collection; not their picks or trending: [ownList]), show everything (their cards are marked instead: makeCard).
@@ -3040,8 +3042,7 @@ class MainActivity : Screen() {
                                 val alone = row("", listOf(tile), tileLabel = actionsShown(), tileSub = tileSub)
                                 column.addView(FrameLayout(this).apply {
                                     addView(alone.view)
-                                    addView(text("${getString(R.string.lbx_no_matches)} · ${getString(R.string.lbx_try_fewer)}", BODY,
-                                        color = HomeStyle.LABEL_GREY), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL).apply {
+                                    addView(emptyState(R.string.discover_empty), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL).apply {
                                         leftMargin = dp(HomeStyle.INSET + CARD_W + 2 * HomeStyle.CARD_GAP)
                                     })
                                 })
@@ -3122,7 +3123,7 @@ class MainActivity : Screen() {
                             }
                             if (slot.childCount > 0) slot.removeAllViews()
                             if (notice != null) {
-                                slot.addView(text(notice, 13f, color = HomeStyle.LABEL_GREY).apply {
+                                slot.addView(emptyState(notice).apply {
                                     includeFontPadding = false
                                     setPadding(dp(HomeStyle.INSET), 0, dp(HomeStyle.INSET), dp(10))
                                 })
@@ -3191,7 +3192,7 @@ class MainActivity : Screen() {
                         val wholeTab = if (empty) lbxOutcomes.values.firstNotNullOfOrNull { it.second } else null
                         catalogStatus("letterboxd", wholeTab, rowCatalogs.first().addon.name)
                         if (empty && wholeTab == null && coverItems.isEmpty() && noCatalogs == null) {
-                            noCatalogs = text(R.string.lbx_no_films, 13f, color = HomeStyle.LABEL_GREY).also {
+                            noCatalogs = emptyState(R.string.lbx_no_films).also {
                                 it.setPadding(dp(HomeStyle.INSET), 0, dp(HomeStyle.INSET), 0)
                                 content.addView(it, 0)
                             }
@@ -3524,7 +3525,8 @@ class MainActivity : Screen() {
                 val current = options.firstOrNull { it.second == value }?.first
                 val unset = value == null || value == (null to null) || current == null
                 addChip(resources.getResourceEntryName(name), if (unset) getString(allLabel) else "${getString(name)}: $current", false, margin, list = true) {
-                    choose(getString(name), options.map { it.first }, checked = options.indexOfFirst { it.second == value }.coerceAtLeast(0)) { i ->
+                    choose(getString(name), options.map { it.first }, checked = options.indexOfFirst { it.second == value }.coerceAtLeast(0),
+                        boxed = options.indices) { i ->
                         chooseDiscover(set(options[i].second))
                     }
                 }
@@ -3547,7 +3549,8 @@ class MainActivity : Screen() {
             val sorts = listOf(getString(R.string.discover_sort_popular) to "popular", getString(R.string.discover_sort_top) to "top",
                 getString(R.string.discover_sort_new) to "new")
             addChip("sort", "${getString(R.string.list_sort)}: ${sorts.first { it.second == q.sort }.first}", false, list = true) {
-                choose(getString(R.string.list_sort), sorts.map { it.first }, checked = sorts.indexOfFirst { it.second == q.sort }) { i ->
+                choose(getString(R.string.list_sort), sorts.map { it.first }, checked = sorts.indexOfFirst { it.second == q.sort },
+                    boxed = sorts.indices) { i ->
                     chooseDiscover(q.copy(sort = sorts[i].second))
                 }
             }
@@ -3904,7 +3907,7 @@ class MainActivity : Screen() {
             val choices = if (line == 0) listOf(getString(R.string.filter_all)) + genres else years.map { it.first }
             val checked = if (line == 0) genres.indexOf(filter.genre) + 1 else yearIndex
             val name = getString(if (line == 0) R.string.discover_genre else R.string.discover_year)
-            choose("$title · $name", choices, checked = checked,
+            choose("$title · $name", choices, checked = checked, boxed = choices.indices,
                 focus = choices.indexOf(focusedLabel).takeIf { it >= 0 } ?: checked,
                 left = { savedShowingMenu(type, line) }, back = { savedShowingMenu(type, line) }) { i ->
                 val value = if (line == 0) filter.copy(genre = genres.getOrNull(i - 1))
@@ -3924,12 +3927,13 @@ class MainActivity : Screen() {
                 dialog.setOnDismissListener { if (refreshSavedGenres === refresh) refreshSavedGenres = null }
             }
         }
-        val names = listOf("${getString(R.string.discover_genre)}   ${filter.genre ?: getString(R.string.filter_all)}  ›",
-            "${getString(R.string.discover_year)}   ${years[yearIndex].first}  ›") +
+        val names = listOf("${getString(R.string.discover_genre)}   ${filter.genre ?: getString(R.string.filter_all)}",
+            "${getString(R.string.discover_year)}   ${years[yearIndex].first}") +
             ListSort.entries.map { getString(it.label) + if (it == ListSort.RECENT) " " + getString(R.string.showing_default) else "" }
         val checked = 2 + filter.sort.ordinal
         choose("$title · ${getString(R.string.showing)}", names, checked = checked, focus = if (focus < 0) checked else focus,
-            right = { i -> if (i < 2) ({ subMenu(i) }) else null }) { i ->
+            right = { i -> if (i < 2) ({ subMenu(i) }) else null }, boxed = 2 until names.size,
+            shown = { r -> r[0].opens(); r[1].opens() }) { i ->
             if (i < 2) subMenu(i) else apply(filter.copy(sort = ListSort.entries[i - 2]), i)
         }
     }
@@ -3947,7 +3951,8 @@ class MainActivity : Screen() {
         val delete = getString(R.string.search_delete)
         choose(list.name, listOf(rename, delete)) { action ->
             if (action == 0) editWatchlistName(list.name) { redrawLibrary("watchlist:$it") }
-            else choose(list.name, listOf(getString(R.string.action_cancel), delete), header = false) {
+            else choose(list.name, listOf(getString(R.string.action_cancel), delete),
+                plural(R.plurals.delete_watchlist_note, list.items.size), header = false) {
                 if (it == 1) {
                     Settings.watchlists(this).delete(list.name)
                     redrawLibrary("watchlist:")
@@ -3968,7 +3973,14 @@ class MainActivity : Screen() {
         }
         val original = library.firstOrNull { it.optString("_id") == item.id } ?: return
         val removeLabel = getString(if (item.type == "movie") R.string.remove_liked_movies else R.string.remove_liked_shows)
-        val options = (if (item.finished) emptyList() else listOf(getString(R.string.action_mark_watched))) + removeLabel
+        // A show names the episode it marks (A-509), until the whole show is finished.
+        val code = episodeLabel(item)?.takeUnless {
+            val s = original.optJSONObject("state")
+            s?.optInt("flaggedWatched") == 1 && s.optLong("timeOffset") == 0L
+        }
+        val mark = code?.let { getString(R.string.mark_season_watched, it) }
+            ?: getString(R.string.action_mark_watched).takeUnless { item.finished }
+        val options = listOfNotNull(mark) + removeLabel
         fun save(remove: Boolean, previous: Failure? = null) {
             val key = profile.authKey
             val known = metas[item.id]
@@ -3979,11 +3991,14 @@ class MainActivity : Screen() {
                     }.getOrElse { if (item.type == "movie") null else throw it })?.videos.orEmpty()
                 val dates = if (remove) Library.listDates(this, profile.id) else null
                 Stremio.editLibrary(key, item.id, JSONObject(original.toString()), dates) { updated ->
-                    if (remove) Library.setInList(updated, false) else Library.markTitleWatched(updated, videos)
+                    if (remove) Library.setInList(updated, false)
+                    else if (code == null) Library.markTitleWatched(updated, videos)
+                    // Never the whole show for a row that named one episode.
+                    else Library.markEpisode(updated, videos, videos.first { it.id == item.videoId })
                 }
             }) { result ->
                 result.fold({ updated ->
-                    if (remove) confirmCardLike(item, false)
+                    if (remove) confirmLike(item.type, false)
                     previous?.let { FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, it, recovered = true) }
                     library = library.map { if (it.optString("_id") == item.id) updated else it }
                     if (page == Page.LIBRARY) {
@@ -4005,7 +4020,9 @@ class MainActivity : Screen() {
             }
         }
         val lists = if (item.canSave) watchlistRows(item) else emptyList()
-        choose(item.name, options + lists.map { it.first }) { selected ->
+        // Opens on Add to a Watchlist, the last of its rows.
+        choose(item.name, options + lists.map { it.first },
+            focus = if (lists.isEmpty()) options.lastIndex else options.size + lists.lastIndex) { selected ->
             if (selected >= options.size) return@choose lists[selected - options.size].second()
             if (selected != options.lastIndex) save(false)
             else choose(removeLabel, listOf(getString(R.string.action_cancel), removeLabel), item.name) {
@@ -4031,33 +4048,11 @@ class MainActivity : Screen() {
         }
     }
 
-    private fun setCardLiked(item: Item, liked: Boolean) {
-        val key = profile.authKey
-        val dates = Library.listDates(this, profile.id)
-        background({
-            val entry = Library.newItem(item.id, item.type, item.name, item.poster)
-            Stremio.editLibrary(key, item.id, entry, dates) { Library.setInList(it, liked) }
-        }) { result ->
-            result.fold({ updated ->
-                confirmCardLike(item, liked)
-                library = library.filterNot { it.optString("_id") == item.id } + updated
-                if (page == Page.LIBRARY) redrawLibrary()
-            }) { error ->
-                forgetIfSessionGone(error)
-                val reason = failureOf(error)
-                FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, reason)
-                if (!isFinishing) choose(getString(R.string.list_update_failed),
-                    listOf(getString(R.string.action_try_again), getString(R.string.action_cancel)),
-                    getString(reason.message)) { if (it == 0) setCardLiked(item, liked) }
-            }
+    private fun setCardLiked(item: Item, liked: Boolean) =
+        setLiked(profile, WatchTitle(item.id, item.type, item.name, item.poster, item.art), liked, ::forgetIfSessionGone) { updated ->
+            library = library.filterNot { it.optString("_id") == item.id } + updated
+            if (page == Page.LIBRARY) redrawLibrary()
         }
-    }
-
-    private fun confirmCardLike(item: Item, liked: Boolean) {
-        val list = getString(if (item.type == "movie") R.string.saved_movies else R.string.saved_shows)
-        val message = getString(if (liked) R.string.added_to_liked_list else R.string.removed_from_liked_list, list)
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-    }
 
     /** Catalog and Continue Watching cards share list actions. Channels still need a source picker. */
     private fun rowMenu(row: Row, item: Item, continueRow: Boolean) {
@@ -4082,7 +4077,9 @@ class MainActivity : Screen() {
                 })
             }
         }
-        choose(item.name.ifEmpty { HomeStyle.rowName(this, row.title) }, actions.map { it.first }) { actions[it].second() }
+        val add = actions.indexOfFirst { it.first == getString(R.string.add_to_a_watchlist) }
+        choose(item.name.ifEmpty { HomeStyle.rowName(this, row.title) }, actions.map { it.first },
+            focus = add.coerceAtLeast(0)) { actions[it].second() }
     }
 
     /**
@@ -4100,7 +4097,7 @@ class MainActivity : Screen() {
         val lists = HomeStyle.listsFor(movie, "a")
         val current = HomeStyle.showing(this, page.label, "a")
         fun genreMenu() = choose("${HomeStyle.ANIME} · ${getString(R.string.discover_genre)}", genres.map { it.second },
-            checked = genres.indexOfFirst { it.first == genre }.coerceAtLeast(0),
+            checked = genres.indexOfFirst { it.first == genre }.coerceAtLeast(0), boxed = genres.indices,
             left = { animeMenu(row, 0) }, back = { animeMenu(row, 0) }) { g ->
             // A genre applies at once with the row's sort (an empty answer puts the old one back); the menu stays, on its line.
             if (genres[g].first != now) {
@@ -4110,13 +4107,14 @@ class MainActivity : Screen() {
             }
             animeMenu(row, 0)
         }
-        val names = listOf("${getString(R.string.discover_genre)}   $genreName  ›") +
+        val names = listOf("${getString(R.string.discover_genre)}   $genreName") +
             lists.mapIndexed { i, (_, words) -> getString(words) + if (i == 0) " " + getString(R.string.showing_default) else "" }
         val checked = 1 + lists.indexOfFirst { it.first == current }.coerceAtLeast(0)
         val at = if (focus >= 0) focus else if (focus == GENRE_LINE) 0 else checked
         showingFor = changing
         choose("${HomeStyle.ANIME} · ${getString(R.string.showing)}", names, checked = checked, focus = at,
-            right = { i -> if (i == 0) ({ genreMenu() }) else null }) { i ->
+            right = { i -> if (i == 0) ({ genreMenu() }) else null }, boxed = 1 until names.size,
+            shown = { r -> r[0].opens() }) { i ->
             if (i == 0) return@choose genreMenu() // the Genre line: its own list, then back here on it
             val list = lists[i - 1].first
             if (list == current) return@choose
@@ -4148,9 +4146,9 @@ class MainActivity : Screen() {
         val changing = "${page.label}:${row.title}" // picking again before it answered: back to the choice last shown
         val genres = listOf(0 to getString(R.string.filter_all)) + HomeStyle.genres(false)
         val genreName = genres.firstOrNull { it.first == genre }?.second ?: genres[0].second
-        val genreLine = service?.let { listOf("${getString(R.string.discover_genre)}   $genreName  ›") }.orEmpty()
+        val genreLine = service?.let { listOf("${getString(R.string.discover_genre)}   $genreName") }.orEmpty()
         fun genreMenu() = choose("${row.title} · ${getString(R.string.discover_genre)}", genres.map { it.second },
-            checked = genres.indexOfFirst { it.first == genre }.coerceAtLeast(0),
+            checked = genres.indexOfFirst { it.first == genre }.coerceAtLeast(0), boxed = genres.indices,
             left = { showingMenu(row, 0) }, back = { showingMenu(row, 0) }) { g ->
             if (service != null && genres[g].first != genreNow) { // applies at once; an empty answer puts the old one back
                 showingChanged[changing] = key to (showingChanged[changing]?.second ?: HomeStyle.choiceOf(this, page.label, key, movie))
@@ -4164,7 +4162,8 @@ class MainActivity : Screen() {
         val at = if (focus >= 0) focus else if (focus == GENRE_LINE) 0 else checked
         showingFor = changing
         choose("${HomeStyle.rowName(this, row.title)} · ${getString(R.string.showing)}", names, checked = checked, focus = at,
-            right = { i -> if (service != null && i == 0) ({ genreMenu() }) else null }) { picked ->
+            right = { i -> if (service != null && i == 0) ({ genreMenu() }) else null }, boxed = genreLine.size until names.size,
+            shown = { r -> if (service != null) r[0].opens() }) { picked ->
             val shown = showingChanged[changing]?.second ?: HomeStyle.choiceOf(this, page.label, key, movie)
             if (service != null && picked == 0) return@choose genreMenu()
             val list = lists[picked - genreLine.size].first
@@ -4743,6 +4742,7 @@ class MainActivity : Screen() {
         val stale = metas[item.id]?.also { applyMeta(item, it) }
         val key = profile.authKey
         metaPool.execute {
+            Plots.readSaved(item.type, item.id)
             // Last time's details from disk when fresh; the network for unseen titles or library series past TTL.
             val ttl = if (item.resume && item.type != "movie") META_REFRESH_MS else null
             val saved by lazy { Stremio.savedAddons(key).orEmpty() }
@@ -4768,9 +4768,9 @@ class MainActivity : Screen() {
     }
 
     private fun applyMeta(item: Item, m: Meta) {
-        m.genres.firstOrNull()?.let(item::updateGenre)
         if (item.art == null) item.art = m.background
         if (item.logo == null) item.logo = m.logo
+        if (item.canSave && m.activity == null) Plots.best(item.id, m.description)
         if (item.about.isEmpty()) item.about = m.description ?: ""
         if (item.facts.isEmpty() || item.resume) item.facts = facts(m)
         if (item.resume) item.newEpisodeCount = newEpisodeCount(item.id, m)
@@ -4798,12 +4798,12 @@ class MainActivity : Screen() {
     )
 
     // A channel's square or wide picture is its logo, and stands in for the title's logo above the cards.
-    private fun metaItem(m: Meta, rowGenres: Set<String> = emptySet()) = Item(
+    private fun metaItem(m: Meta, rowGenre: String? = null) = Item(
         m.id, m.type, m.name, m.letterboxdPoster?.picture ?: m.poster, m.background,
         m.logo ?: Images.logoFor(m.id) ?: m.poster?.takeIf { isLiveType(m.type) && m.posterShape in listOf("square", "landscape") },
         if (m.activity == null) m.description.orEmpty() else "", facts(m),
-        null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity, rowGenres = rowGenres,
-    ).apply { updateGenre(m.genres.firstOrNull()) }
+        null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity, rowGenre = rowGenre,
+    ).apply { if (canSave) Plots.best(id, about) }
 
     private data class HomeLibrary(
         val list: List<JSONObject>,

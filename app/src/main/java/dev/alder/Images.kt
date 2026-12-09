@@ -131,8 +131,13 @@ object Images {
      */
     val cardLogo = Look("card-trimmed") { src ->
         val cut = trimToInk(src)
-        if (cut.config == GPU_BITMAP) cut else cut.copy(GPU_BITMAP, false)?.also { cut.recycle() } ?: cut
+        val dark = samplePixels(cut, 48, 16)?.let(::darkInk) == true // read here, before it leaves software
+        val shown = if (cut.config == GPU_BITMAP) cut else cut.copy(GPU_BITMAP, false)?.also { cut.recycle() } ?: cut
+        shown.also { if (dark) darkLogos[it] = true }
     }
+    private val darkLogos = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Bitmap, Boolean>())
+    /** A [cardLogo] too dark to read on its card: the white name stands in, as in the player's Info. */
+    fun darkLogo(logo: Bitmap) = darkLogos.containsKey(logo)
     private fun trimToInk(src: Bitmap): Bitmap {
         val w = src.width; val h = src.height
         // Read a row at a time: one small buffer instead of the whole picture's pixels per logo.

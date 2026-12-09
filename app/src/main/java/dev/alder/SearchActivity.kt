@@ -389,8 +389,8 @@ class SearchActivity : ExploreScreen() {
 
     /**
      * The top bar's Search tab, on this page one white capsule holding Keyboard | Voice (owner's placement B). Its
-     * right edge stays where the magnifier's ended, so Movies, Shows and the rest don't move; [tabSlot] keeps the
-     * magnifier's room in the bar. Focus is a black pill inside it. Voice has the remote on arrival, Up from
+     * right edge stays where the magnifier's ended, so Movies, Shows and the rest don't move while it fits; [tabSlot]
+     * keeps the magnifier's room in the bar. Focus is a black pill inside it. Voice has the remote on arrival, Up from
      * Filters comes back to it, Right from Voice is the first page's name, Left from Keyboard the avatar.
      * The capsule's views are invisible focus targets: [SearchPill], behind the names, draws the pills and Keyboard |
      * Voice, already at rest on the first frame (Home's pill has landed on the magnifier before Search opens).
@@ -409,9 +409,13 @@ class SearchActivity : ExploreScreen() {
         }
         val bar = headerBar as FrameLayout
         bar.addView(topPill, 0, FrameLayout.LayoutParams(-1, -1))
-        // Never over the avatar (many pages' names, or "Listening…"): then it grows right over the magnifier's room.
+        // Never over the avatar (many pages' names, Large text, or "Listening…"): then it grows right, and the names move
+        // along to stay after it (A-730).
         val place = {
-            capsule.x = maxOf(nav.left + tabSlot.right - capsule.width, (avatar.parent as View).right + dp(8)).toFloat()
+            val room = nav.left + tabSlot.right // where the capsule ends when it fits
+            val x = maxOf(room - capsule.width, (avatar.parent as View).right + dp(8))
+            capsule.x = x.toFloat()
+            if (nav.layoutDirection == View.LAYOUT_DIRECTION_LTR) nav.translationX = (x + capsule.width - room).toFloat()
             topPill.relayout()
             // The first time everything has its place, in this same layout pass: the first frame drawn already has the
             // capsule at rest, Voice lit (owner: no opening animation, nothing to wait for).
@@ -995,6 +999,12 @@ class SearchActivity : ExploreScreen() {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     contentDescription = if (people != null) query else getString(R.string.search_recent_hint, query)
+                    val rest = background
+                    val ink = textColors
+                    setOnFocusChangeListener { v, has ->
+                        updateKeyStyle(v, has) // the keys' white pill (A-501)
+                        if (!has) { v.background = rest; setTextColor(ink) }
+                    }
                     setOnClickListener {
                         if (people != null) return@setOnClickListener selectPerson(people[i])
                         input.setText(query)
@@ -1055,7 +1065,7 @@ class SearchActivity : ExploreScreen() {
         }
         resultsAction = clearBtn
         results.addView(column(Gravity.START,
-            text(R.string.search_no_matches, BODY, color = HomeStyle.WHITE),
+            emptyState(R.string.search_no_matches),
             clearBtn.marginTop(14),
         ).apply { setPadding(dp(2), dp(16), dp(18), dp(16)) })
     }
@@ -1257,8 +1267,7 @@ class SearchActivity : ExploreScreen() {
                     .putExtra("poster", meta.poster).putExtra("background", meta.background))
             }
             if (meta.type == "movie" || meta.type == "series") setOnLongClickListener {
-                val lists = watchlistActions(WatchTitle(meta.id, meta.type, meta.name, meta.poster, meta.background).withMeta(meta))
-                choose(meta.name, lists.map { it.first }) { lists[it].second() }
+                holdSave(WatchTitle(meta.id, meta.type, meta.name, meta.poster, meta.background).withMeta(meta))
                 true
             }
             if (firstInRow) setOnKeyListener { _, code, event ->

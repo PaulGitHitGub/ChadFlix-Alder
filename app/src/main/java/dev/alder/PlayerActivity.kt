@@ -69,6 +69,10 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** How far one repeat of a held Right or Left moves: 10 s of video a second at first, ramping to 3 min a second by 4 s held. */
+internal fun holdScrubMs(heldMs: Long, sinceLastMs: Long): Long =
+    (10_000 + 170_000 * heldMs.coerceIn(0, 4_000) / 4_000) * sinceLastMs.coerceIn(0, 500) / 1_000
+
 internal fun lowerSourceHeight(height: Int): Int? = listOf(1080, 720, 480).firstOrNull { it < height }
 private const val EXIT_FADE_MS = 150L
 private const val UP_NEXT_MS = 30_000L
@@ -1666,7 +1670,7 @@ class PlayerActivity : Screen() {
         upNextPanel.removeAllViews()
         // ChadFlix: one button, "Next Episode · S1 E2", whose cream fills it until this episode ends and the
         // next one starts by itself. A slow fill: redrawn five times a second, and not at all while paused.
-        val playNext = DrainButton(this, getString(R.string.player_next_episode), "S${next.season} E${next.episode}",
+        val playNext = DrainButton(this, getString(R.string.player_next_episode), episodeCode(next.season, next.episode),
             heavyFace, mediumFace, stepMs = 200) {
             1f - (player.duration - player.currentPosition) / UP_NEXT_MS.toFloat()
         }.apply { running = player.playWhenReady; setOnClickListener { playNext() } }
@@ -1697,9 +1701,9 @@ class PlayerActivity : Screen() {
             .putExtra("type", type).putExtra("id", metaId).putExtra("name", name)
             .putExtra("poster", intent.getStringExtra("poster")).putExtra("background", intent.getStringExtra("background"))
             .putExtra("videoId", next.id).putExtra("nextVideoId", after?.id)
-            .putExtra("label", "$name  ·  S${next.season} E${next.episode}")
+            .putExtra("label", "$name  ·  ${episodeCode(next.season, next.episode)}")
             .putExtra("logo", meta?.logo).putExtra("still", next.thumbnail).putExtra("runtime", next.runtime?.let(::runtime) ?: meta?.runtime)
-            .putExtra("episode", "S${next.season} E${next.episode}  ·  ${next.title}")
+            .putExtra("episode", "${episodeCode(next.season, next.episode)}  ·  ${next.title}")
             .putExtra("quiet", quietly))
         if (sourcesPageUnder(callingActivity?.className)) StreamsActivity.closeUnderPlayer() // it lists the episode before
         finish()
@@ -1720,7 +1724,7 @@ class PlayerActivity : Screen() {
         player.pause()
         pausedShade.visibility = View.VISIBLE
         view.keepScreenOn = false // nobody may be watching: let the TV's own screen saver and sleep take over
-        val play = pill(getString(R.string.player_play_episode, next.season, next.episode), R.drawable.ic_play).apply {
+        val play = pill(getString(R.string.player_play_episode, episodeCode(next.season, next.episode)), R.drawable.ic_play).apply {
             setOnClickListener { playNext() }
         }
         val actions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -2186,6 +2190,7 @@ class PlayerActivity : Screen() {
     private var shown = false
     private var wakeKey = 0
     private var scrubTo = -1L
+    private var scrubKeyAt = 0L // when the held Right or Left last moved it
     private var chapterSnapMode = false
     private var markers = emptyList<Marker>()
     private var mkvChapters = emptyList<MkvChapter>()
@@ -2309,8 +2314,11 @@ class PlayerActivity : Screen() {
                         }
                         else -> return@setOnKeyListener false
                     }
-                    if (event.action == KeyEvent.ACTION_DOWN)
-                        scrub(by * when { event.repeatCount < 10 -> SKIP; event.repeatCount < 30 -> 30_000L; else -> 60_000L })
+                    if (event.action == KeyEvent.ACTION_DOWN) {
+                        scrub(by * if (event.repeatCount == 0) SKIP
+                            else holdScrubMs(event.eventTime - event.downTime, event.eventTime - scrubKeyAt))
+                        scrubKeyAt = event.eventTime
+                    }
                     true
                 }
             }
@@ -3153,7 +3161,7 @@ class PlayerActivity : Screen() {
 
     private enum class Look { SIZE, COLOR, BACKGROUND, POSITION }
     private class AppearanceRow(val look: Look, val view: LinearLayout, val label: TextView, val value: TextView,
-                                val chevron: ImageView, val dot: View?, val names: List<String>)
+                                val chevron: ImageView?, val dot: View?, val names: List<String>, val switch: View?)
     private val appearanceRows = mutableListOf<AppearanceRow>()
     private val appearanceLooks = listOf(Look.SIZE to R.string.streams_size, Look.COLOR to R.string.color, Look.BACKGROUND to R.string.appearance_background,
         Look.POSITION to R.string.position)
@@ -3232,6 +3240,11 @@ class PlayerActivity : Screen() {
             setColor(subtitleColorValue(Settings.subtitleColorName(this@PlayerActivity)))
         }
         paintDotRing(row, row.view.isFocused)
+        paintSwitch(row, row.view.isFocused)
+    }
+
+    private fun paintSwitch(row: AppearanceRow, focused: Boolean) {
+        row.switch?.background = switchFace(Settings.subtitleBackground(this), onWhite = focused)
     }
 
     /** The dot's ring: a hairline on the dark menu, dark on the white focused row, where a White or Cream dot would vanish. */
@@ -3246,8 +3259,9 @@ class PlayerActivity : Screen() {
         val ink = if (focused) 0xFF141414.toInt() else 0xFFC4C4C8.toInt()
         row.label.setTextColor(ink)
         row.value.setTextColor(ink)
-        row.chevron.setColorFilter(ink)
+        row.chevron?.setColorFilter(ink)
         paintDotRing(row, focused)
+        paintSwitch(row, focused)
         listOf(row.label, row.value).forEach { it.menuShadow(!focused) }
     }
 
@@ -3258,14 +3272,18 @@ class PlayerActivity : Screen() {
         val paint = text("", BODY).paint
         val widestRow = appearanceLooks.maxOf { (look, label) ->
             toDp(paint.measureText(getString(label))) + APPEARANCE_LABEL_GAP + (if (look == Look.COLOR) APPEARANCE_DOT + APPEARANCE_DOT_GAP else 0) +
-                toDp(lookNames(look).maxOf { paint.measureText(it) })
+                toDp(lookNames(look).maxOf { paint.measureText(it) }) +
+                // Background's switch and its 8 dp stand where the others' arrow does.
+                (if (look == Look.BACKGROUND) 8 + 32 - APPEARANCE_CHEVRON_GAP - APPEARANCE_CHEVRON_GLYPH else 0)
         }
         return appearanceColumnDp(widestRow)
     }
 
     private fun appearanceRow(look: Look, label: Int): AppearanceRow {
         val names = lookNames(look)
-        val chevron = ImageView(this).apply { setImageResource(R.drawable.ic_chevron_end) } // the "press to change" cue; mirrors in a right-to-left layout
+        // The "press to change" cue (mirrors in a right-to-left layout); Background is on/off, so it's Settings' switch (D07).
+        val chevron = if (look == Look.BACKGROUND) null else ImageView(this).apply { setImageResource(R.drawable.ic_chevron_end) }
+        val switch = if (look == Look.BACKGROUND) View(this) else null
         val value = text("", BODY).apply { maxLines = 1 } // the size and weight of the language rows' names
         val dot = if (look == Look.COLOR) View(this) else null
         val name = text(label, BODY).apply {
@@ -3280,11 +3298,12 @@ class PlayerActivity : Screen() {
             addView(name, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(APPEARANCE_LABEL_GAP) })
             dot?.let { addView(it, LinearLayout.LayoutParams(dp(APPEARANCE_DOT), dp(APPEARANCE_DOT)).apply { marginEnd = dp(APPEARANCE_DOT_GAP) }) }
             addView(value, wrap())
-            addView(chevron, LinearLayout.LayoutParams(dp(APPEARANCE_CHEVRON), dp(APPEARANCE_CHEVRON)).apply {
+            chevron?.let { addView(it, LinearLayout.LayoutParams(dp(APPEARANCE_CHEVRON), dp(APPEARANCE_CHEVRON)).apply {
                 marginStart = dp(APPEARANCE_CHEVRON_GAP - APPEARANCE_CHEVRON_AIR_START); marginEnd = -dp(APPEARANCE_CHEVRON_AIR_END)
-            })
+            }) }
+            switch?.let { addView(it, LinearLayout.LayoutParams(dp(32), dp(17)).apply { marginStart = dp(8) }) }
         }
-        val row = AppearanceRow(look, view, name, value, chevron, dot, names)
+        val row = AppearanceRow(look, view, name, value, chevron, dot, names, switch)
         appearanceStyle(row, false)
         paintAppearance(row)
         view.setOnFocusChangeListener { _, has ->
@@ -3589,15 +3608,13 @@ class PlayerActivity : Screen() {
         }
         // ChadFlix (owner): a show's pop-up says which episode is playing, above the facts.
         val playing = m?.videos?.firstOrNull { it.id == videoId }
-        infoEpisode(playing, intent.getStringExtra("episode")) { season, episode ->
-            getString(R.string.guide_episode_label, season, episode)
-        }?.let {
+        infoEpisode(playing, intent.getStringExtra("episode"), this@PlayerActivity::episodeCode)?.let {
             place(InfoRow.EPISODE, text(it, BODY, color = TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, dp(560))
         }
         if (facts.isNotEmpty()) place(InfoRow.FACTS, text(facts, BODY, color = soft).apply { maxLines = 1 })
         // In another language the show's plot: the player keeps the episodes' plots in English (it reads no season answers).
         infoPlot(playing?.overview?.takeUnless { Tmdb.translates }, m?.description)?.let { plot ->
-            place(InfoRow.PLOT, text(plot, BODY, color = HomeStyle.WHITE).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, dp(560))
+            place(InfoRow.PLOT, plotText(plot, BODY).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, dp(560))
         }
         val scores = knownRatings(metaId).orEmpty()
         val ratings = shownRatings("both", m?.rating, scores["letterboxd"], scores["tomatoes"])
