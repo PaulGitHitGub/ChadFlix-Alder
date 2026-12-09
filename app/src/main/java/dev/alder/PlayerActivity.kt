@@ -1687,7 +1687,8 @@ class PlayerActivity : Screen() {
         val corner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(playNext)
-            if (ends.text.isNotEmpty()) addView(ends, LinearLayout.LayoutParams(playNext.measuredWidth, -2).apply { topMargin = dp(8) })
+            // The gap above and the room below are padding, not margin, so the art shadow is not cut flat at the line's edge.
+            if (ends.text.isNotEmpty()) addView(ends.apply { setPadding(0, dp(8), 0, dp(9)) }, LinearLayout.LayoutParams(playNext.measuredWidth, -2))
             measure(0, 0)
         }
         nextEnds = ends.takeIf { it.parent != null }
@@ -1733,6 +1734,7 @@ class PlayerActivity : Screen() {
     private fun sinkOut(panel: FrameLayout) {
         if (panel.visibility != View.VISIBLE) return // a hidden panel's button never showed: no fade
         panel.visibility = View.GONE
+        if (exitPanel != null) return // the exit prompt covers the screen, and the overlay draws above it: nothing to fade
         val button = panel.getChildAt(0) ?: return
         screen.overlay.add(button) // out of the panel, in the same place
         button.exit(FOCUS_MS).alpha(0f).translationY(dp(BUTTON_RISE).toFloat()).withEndAction { screen.overlay.remove(button) }.start()

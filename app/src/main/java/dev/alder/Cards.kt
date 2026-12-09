@@ -200,7 +200,6 @@ internal class MediaCardView(
     private var timeBound = false
     private var leftMs = 0L // and in ms, for the widened card's "Ends at"
 
-    /** ChadFlix: shared single-line typography for the poster tab and widened stack. */
     private fun footSpot(w: Int, last: TextView) = LayoutParams(w, -2, Gravity.BOTTOM or Gravity.START).apply {
         setMargins(screen.dp(8), 0, 0, screen.dp(14) - last.paint.fontMetricsInt.descent)
     }
