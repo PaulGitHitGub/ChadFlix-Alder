@@ -669,6 +669,10 @@ class MainActivity : Screen() {
     private var heroBottom = 0 // px from the screen's foot to the hero block, for a poster row
     private var wideRow = false // the row the remote is in has wide cards (Continue Watching): the hero sits lower
     private lateinit var heroAbout: TextView
+    private lateinit var heroStory: FrameLayout // the plot's box; the Hold OK tip lies over the plot in it
+    private var holdTip: HoldOkTip? = null
+    private var tipPending = false // this profile hasn't seen the tip, and What's New has had its turn
+    private var tipBack = false // the Back that closed the tip: its release is the tip's too
     private lateinit var heroActions: LinearLayout
     private lateinit var heroResume: TextView
 
@@ -747,7 +751,13 @@ class MainActivity : Screen() {
         profile = Profiles.active(this) ?: return switchProfile()
         HomeStyle.forgetPlatformsOnMoviesAndShows(this) // ChadFlix: the platform rows moved to the Services tab
         ratingPick = Settings.ratings(this)
-        main.postDelayed({ if (!isFinishing) whatsNewOnce() }, WHATS_NEW_WAIT)
+        main.postDelayed({
+            if (!isFinishing) {
+                whatsNewOnce()
+                tipPending = !getSharedPreferences("app", MODE_PRIVATE).getBoolean(tipKey(), false)
+                armTip() // if What's New just opened, the tip waits for it to close (onWindowFocusChanged)
+            }
+        }, WHATS_NEW_WAIT)
         // Last launch's first cinema title: start its art and logo now, while the library is still being read.
         getSharedPreferences("home", MODE_PRIVATE).let { prefs ->
             Images.prefetch(prefs.getString("art:${profile.id}", null), artW, urgent = true, look = shaded)
@@ -1325,10 +1335,13 @@ class MainActivity : Screen() {
         if (!hasFocus) {
             clearHolds()
             preview?.stop()
+            main.removeCallbacks(showTip)
+            closeTip()
         } else if (interruptedHold) {
             interruptedHold = false
             settleRows()
         } else titleWanted?.let(::fetchTitleSoon)
+        if (hasFocus) armTip()
         if (hasFocus && pendingHeroFacts != null) armRest()
     }
 
@@ -1349,6 +1362,7 @@ class MainActivity : Screen() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (tipKeys(event)) return true
         if (page.isBrowse && mode == Mode.BROWSE) {
             restAt = android.os.SystemClock.uptimeMillis() + TITLE_AHEAD_MS
             if (pendingHeroFacts != null) armRest()
@@ -2064,7 +2078,7 @@ class MainActivity : Screen() {
                 addView(heroRatings)
                 layoutParams = factsRowParams(page)
             },
-            heroAbout.marginTop(2),
+            FrameLayout(this).apply { addView(heroAbout, FrameLayout.LayoutParams(-2, -2)); heroStory = this }.marginTop(2),
             heroActions.marginTop(16),
         ).apply {
             alpha = 0f
@@ -4056,7 +4070,15 @@ class MainActivity : Screen() {
 
     /** Catalog and Continue Watching cards share list actions. Channels still need a source picker. */
     private fun rowMenu(row: Row, item: Item, continueRow: Boolean) {
-        val actions = buildList<Pair<String, () -> Unit>> {
+        val actions = menuActions(row, item, continueRow)
+        val add = actions.indexOfFirst { it.first == getString(R.string.add_to_a_watchlist) }
+        choose(item.name.ifEmpty { HomeStyle.rowName(this, row.title) }, actions.map { it.first },
+            focus = add.coerceAtLeast(0)) { actions[it].second() }
+    }
+
+    /** What [rowMenu] offers a card; the Hold OK tip names the same. */
+    private fun menuActions(row: Row, item: Item, continueRow: Boolean) =
+        buildList<Pair<String, () -> Unit>> {
             if (continueRow) {
                 add(getString(R.string.action_remove_from_continue) to { removeFromContinue(item) })
             } else if (!item.canSave && !HomeStyle.isTile(item.id)) {
@@ -4077,10 +4099,6 @@ class MainActivity : Screen() {
                 })
             }
         }
-        val add = actions.indexOfFirst { it.first == getString(R.string.add_to_a_watchlist) }
-        choose(item.name.ifEmpty { HomeStyle.rowName(this, row.title) }, actions.map { it.first },
-            focus = add.coerceAtLeast(0)) { actions[it].second() }
-    }
 
     /**
      * ChadFlix: the Anime row's Showing card, like the Services one: a "Genre  All  ›" line (OK or Right opens All, then
@@ -4499,7 +4517,9 @@ class MainActivity : Screen() {
                     focus(index)
                     showHero(item)
                     if (homeRow && !held) fetchTitleSoon(item)
+                    armTip()
                 } else {
+                    closeTip()
                     factsClock = null
                     listFacts?.visibility = View.INVISIBLE
                     if (titleWanted === item) fetchTitleSoon(null)
@@ -4522,6 +4542,7 @@ class MainActivity : Screen() {
                 return@apply
             }
             onCardHold {
+                usedHoldOk()
                 when {
                     (compact || feed) && HomeStyle.isTile(item.id) -> showingMenu(this@Row)
                     page == Page.LIBRARY -> listMenu(item)
@@ -5063,6 +5084,65 @@ class MainActivity : Screen() {
         whatsNew(version, quiet = true)
     }
 
+    // ChadFlix: the Hold OK tip ([HoldOkTip]), once per profile: shown, or the gesture used, and it is over for good.
+    private fun tipKey() = Settings.profileKey(this, "holdOkTip")
+
+    private fun seeTip() {
+        tipPending = false
+        getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean(tipKey(), true).apply()
+    }
+
+    private val showTip = Runnable {
+        val card = currentFocus as? MediaCardView ?: return@Runnable
+        val item = card.payload as? Item ?: return@Runnable
+        if (item !== heroItem || !item.canSave || mode != Mode.BROWSE || !(page == Page.HOME || page.hasGenreShortcuts) ||
+            !resumedNow || !hasWindowFocus() || held || slideAnim != null || heroAbout.height == 0) return@Runnable
+        val row = rows.firstOrNull { card in it.cards } ?: return@Runnable
+        seeTip()
+        holdTip = HoldOkTip(this, heroStory, heroAbout, menuActions(row, item, row.continueRow).map { it.first })
+        main.postDelayed(tipTimeout, TIP_MS)
+    }
+
+    private val tipTimeout = Runnable { closeTip() }
+
+    /** [TIP_WAIT] after a card settles; each move starts the wait again. */
+    private fun armTip() {
+        if (!tipPending) return
+        main.removeCallbacks(showTip)
+        main.postDelayed(showTip, TIP_WAIT)
+    }
+
+    private fun closeTip() {
+        val tip = holdTip ?: return
+        holdTip = null
+        main.removeCallbacks(tipTimeout)
+        tip.close()
+    }
+
+    private fun usedHoldOk() {
+        seeTip()
+        closeTip()
+    }
+
+    /** With the tip up: OK fills its bar and goes on to the card, Back closes only the tip, any other press ends it. */
+    private fun tipKeys(event: KeyEvent): Boolean {
+        val down = event.action == KeyEvent.ACTION_DOWN
+        if (tipBack && event.keyCode == KeyEvent.KEYCODE_BACK && !(down && event.repeatCount == 0)) {
+            if (!down) tipBack = false
+            return true
+        }
+        val tip = holdTip ?: return false
+        if (cardConfirm(event.keyCode)) {
+            if (!down) closeTip() else if (event.repeatCount == 0) tip.hold()
+            return false
+        }
+        if (!down || event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
+            event.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE) return false
+        closeTip()
+        tipBack = event.keyCode == KeyEvent.KEYCODE_BACK
+        return tipBack
+    }
+
     // Signed out elsewhere (or the session expired): the profile stays, with its settings, and signs in again.
     private fun forgetIfSessionGone(error: Throwable) {
         if ((error as? Stremio.ApiException)?.code != Stremio.NO_SESSION || isFinishing) return
@@ -5080,6 +5160,8 @@ class MainActivity : Screen() {
         const val META_REFRESH_MS = 6 * 60 * 60 * 1000L // 6h: pick up new seasons/episodes for library series
         const val HEADER_H = 76 // dp
         const val WHATS_NEW_WAIT = 1_500L // ms after Home opens: its first row draws before the pop-up covers it
+        const val TIP_WAIT = 800L // ms a card rests before the Hold OK tip takes its plot's place
+        const val TIP_MS = 10_000L // then the plot comes back
         // 2:3 posters, six and a bit across (56 + 7 × 120 + 6 × 16 = 992 of 960 dp): the seventh runs off the edge to
         // say there's more, like the TV apps the layout follows.
         const val CARD_W = HomeStyle.CARD_W
