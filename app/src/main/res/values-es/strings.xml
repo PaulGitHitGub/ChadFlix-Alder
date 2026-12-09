@@ -167,6 +167,7 @@
     <string name="season_specials">Especiales</string>
     <string name="season_number">Temporada %1$d</string>
     <string name="episode_number">Episodio %1$d</string>
+    <string name="story_hidden">Sinopsis oculta</string>
     <string name="action_mark_unwatched">Marcar como no visto</string>
     <string name="action_mark_previous_watched">Marcar episodios anteriores como vistos</string>
     <string name="mark_season_watched">Marcar %1$s como vista</string>

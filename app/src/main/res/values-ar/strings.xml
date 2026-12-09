@@ -187,6 +187,7 @@
     <string name="season_specials">حلقات خاصة</string>
     <string name="season_number">الموسم %1$d</string>
     <string name="episode_number">الحلقة %1$d</string>
+    <string name="story_hidden">القصة مخفية</string>
     <string name="action_mark_unwatched">وضع علامة لم تتم المشاهدة</string>
     <string name="action_mark_previous_watched">وضع علامة تمت المشاهدة على الحلقات السابقة</string>
     <string name="mark_season_watched">وضع علامة تمت المشاهدة على %1$s</string>

@@ -166,6 +166,7 @@
     <string name="season_specials">स्पेशल</string>
     <string name="season_number">सीज़न %1$d</string>
     <string name="episode_number">एपिसोड %1$d</string>
+    <string name="story_hidden">कहानी छिपाई गई है</string>
     <string name="action_mark_unwatched">बिना देखा मार्क करें</string>
     <string name="action_mark_previous_watched">पिछले एपिसोड देखे गए मार्क करें</string>
     <string name="mark_season_watched">%1$s को देखा गया मार्क करें</string>

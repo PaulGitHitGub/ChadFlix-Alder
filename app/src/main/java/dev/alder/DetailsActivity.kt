@@ -1197,7 +1197,8 @@ class DetailsActivity : Screen() {
      * ChadFlix (design A, Progress Line): the still with its S/E badge and, for a watched or started episode, Home's Continue Watching
      * bar inside it (clear of the focus ring) and the films' corner time ("Watched", or "47m Left"); then the title with its
      * runtime ("Woe's Hollow  ·  54m": the title gives way, the runtime stays whole), and the story. No black and white for
-     * episodes: the still keeps its colour.
+     * episodes: the still keeps its colour. With Blur Episode Thumbnails on, an untouched episode's still is blurred and its
+     * story gives way to blank [hidden] lines.
      */
     private inner class EpisodeCard : LinearLayout(this@DetailsActivity) {
         val frame = FrameLayout(context).apply { background = rounded(BASE, 8); clipToOutline = true }
@@ -1211,6 +1212,20 @@ class DetailsActivity : Screen() {
         // Large text (the TV's or the app's) gives up a line.
         val story = text("", SMALL, color = TEXT_2).apply {
             maxLines = episodeStoryLines(largeText); ellipsize = TextUtils.TruncateAt.END
+        }
+        // A hidden story (design B, Hidden Story Lines): blank lines on the story's line spacing, one fewer than its limit, the
+        // last one short, the same on every row so they don't tell its length. Focus doesn't reveal it, and TalkBack never hears it.
+        val hidden = column(Gravity.START).apply {
+            contentDescription = getString(R.string.story_hidden)
+            val thick = android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_SP, 8f, resources.displayMetrics).toInt()
+            val last = story.maxLines - 2
+            for (line in 0..last) addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                weightSum = 1f
+                addView(View(context).apply { background = HomeStyle.pill(GLASS_EDGE) },
+                    LayoutParams(0, thick, if (line == last) 0.54f else if (line == 0) 1f else 0.91f))
+            }, LayoutParams(-1, story.lineHeight))
         }
         var progress: View? = null
         init {
@@ -1228,6 +1243,7 @@ class DetailsActivity : Screen() {
                     addView(runtime, LayoutParams(-2, -2))
                 }, LayoutParams(-2, -2))
                 addView(story, wrap().apply { topMargin = dp(8) })
+                addView(hidden, LayoutParams(-1, -2).apply { topMargin = dp(8) })
             }, LayoutParams(0, -2, 1f).apply { marginStart = dp(24) })
         }
 
@@ -1265,13 +1281,17 @@ class DetailsActivity : Screen() {
                     val seen = video.id in watched
                     runtime.text = (if (minutes > 0) getString(R.string.guide_minutes, minutes) else length?.trim())
                         ?.takeIf { it.isNotEmpty() }?.let { DOT + it }
-                    story.text = video.overview
+                    val spoils = blur && !seen && !started // neither watched nor started
+                    val hide = spoils && !video.overview.isNullOrBlank()
+                    story.text = if (hide) null else video.overview
+                    story.visibility = if (hide) View.GONE else View.VISIBLE
+                    hidden.visibility = if (hide) View.VISIBLE else View.GONE
                     val airs = if (isEpisodeAired(video.released)) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
                     badge.text = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
                     mark(episodeCorner(seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched)),
                         if (started) resume.toFloat() / duration else if (seen) 1f else 0f)
                     Images.load(video.thumbnail, still, dp(EPISODE_WIDTH), orElse = meta?.background,
-                        look = if (blur && video.id !in watched) Images.blurred else null)
+                        look = if (spoils) Images.blurred else null)
                 }
             }
         }
