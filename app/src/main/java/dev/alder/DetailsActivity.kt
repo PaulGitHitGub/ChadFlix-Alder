@@ -250,6 +250,7 @@ class DetailsActivity : Screen() {
     private lateinit var heroArt: ImageView
     private lateinit var guide: FrameLayout
     private lateinit var guideRows: ListView
+    private var wholeTop = false // the guide's next layout brings a cut top row down whole ([guideRows])
     private lateinit var guideHeading: TextView
     private lateinit var seasonStrip: LinearLayout
     private var seasonButtons = emptyMap<Int, TextView>()
@@ -1130,6 +1131,20 @@ class DetailsActivity : Screen() {
             // The selected row is always whole, and the focus ring is drawn after the rows.
             override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long) =
                 child.top >= 0 && super.drawChild(canvas, child, drawingTime)
+            // ChadFlix: opened on one of the last episodes, the list ends at its bottom edge and the row above the chosen one
+            // is cut at the top, so it was blank space until Up. On opening it comes down whole while the chosen row stays
+            // whole too (the last row is then cut at the bottom, as rows are mid-list).
+            override fun layoutChildren() {
+                super.layoutChildren()
+                if (!wholeTop || childCount == 0) return
+                wholeTop = false
+                val shift = -getChildAt(0).top
+                val chosen = selectedView ?: return
+                if (shift <= 0 || chosen.bottom + shift > height - paddingBottom) return
+                // Laid out again at once (its request is ignored mid-layout), so the focus ring moves with the row.
+                setSelectionFromTop(selectedItemPosition, chosen.top + shift - paddingTop)
+                super.layoutChildren()
+            }
         }.apply {
             divider = null
             dividerHeight = dp(12)
@@ -1305,6 +1320,7 @@ class DetailsActivity : Screen() {
             }
         }
         val targetId = playTarget(meta)?.first
+        wholeTop = true
         guideRows.setSelection(episodes.indexOfFirst { it.id == targetId }.coerceAtLeast(0))
     }
 

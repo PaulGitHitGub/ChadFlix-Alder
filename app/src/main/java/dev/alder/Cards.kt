@@ -64,6 +64,23 @@ internal fun Screen.cornerTime(radius: Int, lineWidth: Int, heightDp: Int, showE
     }
 }
 
+/**
+ * ChadFlix: [view]'s [words] break between words only. A word wider than a line (a long name at Large text) ends in "…"
+ * on its own line instead of running on mid-word ("Processi…" over "Severance", not "Proce" over "ssing Se…").
+ */
+internal fun wholeWords(view: TextView, words: String) {
+    var fitted = -1f to -1
+    view.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+        val line = v.width - v.paddingLeft - v.paddingRight
+        if (line <= 0 || fitted == view.textSize to line) return@addOnLayoutChangeListener
+        fitted = view.textSize to line
+        val fit = words.split(' ').joinToString(" ") {
+            if (view.paint.measureText(it) <= line) it else TextUtils.ellipsize(it, view.paint, line.toFloat(), TextUtils.TruncateAt.END)
+        }
+        if (fit != view.text.toString()) view.text = fit
+    }
+}
+
 /** ChadFlix: a corner's first line ([cornerTime]): [words] on two balanced lines when one is too short ([wrap]; never cut), else one. */
 internal fun Screen.cornerWords(first: TextView, words: String?, wrap: Boolean = true) {
     val lines = if (wrap && words != null && first.paint.measureText(words) > first.layoutParams.width) 2 else 1
@@ -438,6 +455,7 @@ internal class MediaCardView(
             maxLines = if (wide) 1 else 2
             ellipsize = TextUtils.TruncateAt.END
             if (live) gravity = Gravity.CENTER
+            if (!wide) wholeWords(this, titleName)
         }.also {
             face.addView(it, LayoutParams(
                 if (live) -2 else -1,

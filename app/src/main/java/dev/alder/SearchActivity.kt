@@ -411,6 +411,17 @@ class SearchActivity : ExploreScreen() {
         bar.addView(topPill, 0, FrameLayout.LayoutParams(-1, -1))
         // Never over the avatar (many pages' names, or "Listening…"): then it grows right over the magnifier's room.
         val place = {
+            // ChadFlix: a capsule too wide for the room between the avatar and the magnifier's end (Large text, "Listening…")
+            // widens the magnifier's room instead of covering Movies: the centred names move right just enough, and back.
+            val slack = nav.left + tabSlot.right - (avatar.parent as View).right - dp(8) - capsule.width
+            val slot = tabSlot.layoutParams
+            val width = when {
+                capsule.width == 0 -> slot.width
+                slack < 0 -> slot.width - 2 * slack + dp(2)
+                slack > dp(2) && slot.width > dp(44) -> maxOf(dp(44), slot.width - 2 * (slack - dp(1)))
+                else -> slot.width
+            }
+            if (width != slot.width) { slot.width = width; tabSlot.layoutParams = slot }
             capsule.x = maxOf(nav.left + tabSlot.right - capsule.width, (avatar.parent as View).right + dp(8)).toFloat()
             topPill.relayout()
             // The first time everything has its place, in this same layout pass: the first frame drawn already has the
