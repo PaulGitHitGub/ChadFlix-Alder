@@ -493,7 +493,7 @@ function toast(msg) {
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const yearLabel = f => String(f.y);
-const listCount = (films, unit = 'film') => `${films.length} ${unit}${films.length === 1 ? '' : 's'}`;
+const listCount = (films, unit = 'Film') => `${films.length} ${unit}${films.length === 1 ? '' : 's'}`;
 
 /* ===== Home ===== */
 const TOP = [{ id: 'avatar' }, { id: 'search', icon: SEARCH_ICON }, { id: 'settings', icon: GEAR_ICON }]; // the tabs come from Settings → Tabs (syncTop)
@@ -695,7 +695,7 @@ function buildHome() {
   }).join('');
   const rows = H.rows.map((r, ri) => {
     const count = r.kind === 'lists' ? r.items.length - 1 : r.items.length;
-    const unit = r.kind === 'lists' ? 'list' : 'title';
+    const unit = r.kind === 'lists' ? 'List' : 'Title';
     const subtitle = r.subtitle || (r.kind === 'media' && r.genre && showingLists()[r.showing]);
     const title = myLists() ? `${esc(r.title)}<small>  •  ${count} ${unit}${count === 1 ? '' : 's'}</small>` : subtitle ? `${esc(r.genre || r.title)}<span class="sw"> · ${esc(subtitle)}</span>` : r.heading || esc(r.title);
     const sh = hasShowing(r) ? 1 : 0;
@@ -885,7 +885,8 @@ function stampHomeEnds() {
 document.addEventListener('visibilitychange', stampHomeEnds);
 /* The facts line under the row (MainActivity.renderFilmFacts/bindFacts, HomeStyle.factsClock): white SemiBold fields between grey
    dividers, then "Ends at 9:18 PM" in tungsten from the clock. A genre row names the title's other genre, never the row's own (HomeStyle.visibleGenre). A started
-   title shows only the time left. An unstarted episode shows its runtime. Continue Watching keeps its card's own clock. */
+   title shows only the time left. A show with nothing in progress ends at its age rating: "5 Seasons • TV-MA", no length or Ends at
+   (HomeStyle.untimedShowLine). Continue Watching keeps its card's own clock. */
 const PAIRED = { 'action & adventure': ['action', 'adventure'], 'sci-fi & fantasy': ['sci-fi', 'fantasy'], 'war & politics': ['war', 'politics'] };
 const genreKey = g => /^(science fiction|sci-fi)$/i.test(g.trim()) ? 'sci-fi' : g.trim().toLowerCase();
 function rowGenreNames(g) {
@@ -900,9 +901,10 @@ function titleFacts(r, f, lead = null) {
   const ep = f.show && (RESUME[f.id] || NEXT_EP[f.id]), at = resumeOf(f), total = f.show || f.mins ? durOf(f) : 0;
   const names = r.genre && rowGenreNames(r.genre), started = at > 0 && at < total, genre = names ? f.g.find(g => !names.has(genreKey(g))) : f.g[0]; // the title's other genre, never the row's own (HomeStyle.visibleGenre)
   const fields = lead || (ep ? [`S${ep.s} E${ep.e}`] : [genre, yearLabel(f), f.show || !started ? f.rt : null]);
-  const duration = started ? cwLeft(f) : total && f.show ? runtimeLabel(Math.round(total / 60000)) : null;
+  const untimed = f.show && !started && !lead;
+  const duration = started ? cwLeft(f) : total && f.show && !untimed ? runtimeLabel(Math.round(total / 60000)) : null;
   const head = [...fields, ...(!r.cw && !lead ? [f.cert] : []), duration].filter(Boolean).map(esc).join(SEP);
-  if (!total) return `<span class="fx">${head}</span>`;
+  if (!total || untimed) return `<span class="fx">${head}</span>`;
   return `<span class="fx">${head}${SEP}</span><span class="ew">Ends at </span><b class="ec">${endsAt((total - at) / 60000)}</b>`;
 }
 function homeKey(k, o = {}) {
@@ -1116,7 +1118,7 @@ function renderExplore(full) {
     const cls = X.focus === 'filters' && !X.panel ? 'focus' : n ? 'chosen' : '';
     ctrl += `<div class="a btn ${cls}" data-go="b:filters" style="top:392px">${n ? `<span class="k">Filters</span><span class="dot">·</span><span class="v">${n}</span>` : `<span class="v">Filters</span>`}${chevEnd()}</div>`;
   } else {
-    const count = listCount(X.items, X.watchlist ? 'title' : 'film').replace(/\b[a-z]/g, c => c.toUpperCase()); // "120 Films", as the card's "Left" is
+    const count = listCount(X.items, X.watchlist ? 'Title' : 'Film'); // "120 Films", Title Case
     $('#xpage .lhead').innerHTML = `<b>${esc(X.name)}</b><span>${esc([X.owner, count].filter(Boolean).join('  ·  '))}</span>`;
   }
   ctrl += `<div class="a btn sort ${X.focus === 'sort' && !X.panel ? 'focus' : ''}" data-go="b:sort" style="top:468px"><span class="k">Sort</span><span class="v">${X.sort}</span>${chevDown()}</div>`;

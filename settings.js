@@ -242,7 +242,27 @@ function confirmDemoClear() {
 const WN = 'whats-new/1.4-chadflix.17/';
 const RELEASE_NOTES = [
   ['New', 'Hold OK for More', 'Hold <b>OK</b> on a poster, a season, a recent search or a profile to see more, like <b>Add to a Watchlist</b> or <b>Hide Row</b>.', WN + '17-hold-ok.jpg'],
+  ['', 'Skip Intro Stays Up', '<b>Skip Intro</b> now stays for the whole intro, comes back after a rewind, and you can reach it with the controls up. <b>Back</b> hides it.'],
+  ['', 'Next Episode When the Credits Start', '<b>Next Episode</b> now appears as the credits begin, with the time the next episode ends under it. Press it to start the next one straight away; otherwise it starts when this one ends.'],
+  ['', 'In Theaters', 'Films only showing in cinemas stay out of your rows. Where they do show, the poster says <b>In Theaters</b> and counts down to <b>Streaming</b>.'],
+  ['', 'Hide Watched Movies', 'Movies you’ve finished, or logged in your Letterboxd diary, can stay out of Home, Discover and Search’s catalogue. Elsewhere they’re marked <b>Watched</b>.', null, '<b>Settings → Customize Home → Hide Watched Movies</b>'],
+  ['', 'Spoiler-Free Episodes', 'With <b>Blur Episode Thumbnails</b> on, an episode you haven’t started also hides its story in <b>More Episodes</b> and on Home, and its picture stays blurred on <b>Sources</b>.'],
+  ['', 'Episode Runtimes', '<b>More Episodes</b> shows each episode’s runtime, the time left and <b>Watched</b>. An episode counts as <b>Watched</b> once you reach the credits or it plays on into the next one, and its bar stays where you left off. Starting it again keeps it <b>Watched</b>.'],
+  ['', 'Trailers Without Black Bars', 'Trailer previews fill the picture, leaving out black bars that are part of the trailer, for shows and movies alike.'],
+  ['Easier to use', 'Smoother Search', 'Results stay on screen while you type, then the new ones swap in at once. Later results join the ends of the rows, so nothing jumps.'],
+  ['', 'Smoother Movies and Shows', 'Switching between <b>Movies</b> and <b>Shows</b> swaps the page in one step.'],
+  ['', 'A Tidier Title Page', 'Icons sit above the buttons, and <b>Trailer</b> comes before <b>More Episodes</b>.'],
+  ['', 'Clearer Lists', 'A list page names itself at the top, with its owner and film count.'],
+  ['', 'The Episode You’re Watching', 'The player’s <b>Info</b> shows the playing episode and its own plot, and the loading screen names the show and episode.'],
+  ['', 'The Next Episode’s Length', 'In <b>Continue Watching</b>, a show waiting on an episode you haven’t started shows that episode’s full length, like <b>47m Left</b>. With new episodes, the poster keeps <b>3 New</b>.'],
+  ['', 'Simpler Show Lines', 'On Home, a show’s line ends at its seasons and age rating. Movies show their age rating once it’s known.'],
+  ['', 'Tidier Menus', 'Hold menus open on <b>Add to a Watchlist</b>, on/off settings use switches, episodes read <b>S1 E3</b> everywhere, and counts read <b>13 Episodes</b> and <b>2 Seasons</b>.'],
   ['Fixes', 'Pictures in What’s New', 'Highlights now show their pictures on the TV.'],
+  ['', 'Smoother Sources', 'A source that isn’t cached on your debrid service moves on to the next one, and <b>Sources</b> closes after <b>Next Episode</b> or <b>Lower Quality</b>.'],
+  ['', 'Matching Episode Lengths', 'An episode’s minutes are the same on its <b>Continue Watching</b> card, its line on Home, <b>More Episodes</b> and the title page’s <b>Ends at</b>.'],
+  ['', 'Small fixes for Search', 'Posterless and broken results are left out, and cast names are no longer cut.'],
+  ['', 'Small fixes for the player', 'No Play icon on the last frame when leaving, and <b>Back</b> from <b>Subtitle Position</b> stays on <b>Position</b>.'],
+  ['', 'Fresher Ratings', 'Saved ratings update in the background.'],
 ];
 let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false, releaseDue = false; // releaseDue: What's New is about to open (the Hold OK tip waits)
 function openWhatsNew() {

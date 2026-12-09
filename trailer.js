@@ -21,7 +21,8 @@ const Trailer = (() => {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const css = document.createElement('style');
   // The fade is on the trailer state only, so it fades in and snaps back (stop() sets previewArtAlpha = 1 at once).
-  // .zoom is MOVIE_PREVIEW_ZOOM: films are cropped 1.35x to lose their letterbox bars.
+  // .zoom: the app (.17) measures each trailer's burned-in bars from a frame and zooms just past them; a YouTube embed's frames
+  // can't be read, so the demo keeps a fixed 1.35x crop for films as the stand-in.
   css.textContent = `.still iframe.trailer { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; border: 0; pointer-events: none;
   transform: translate(-50%, -50%) scale(var(--fit-x), var(--fit-y)); }
 .still iframe.trailer.zoom { width: 2592px; height: 1458px; }

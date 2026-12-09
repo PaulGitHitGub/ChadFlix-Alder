@@ -100,10 +100,11 @@ function episodeBadge(f) {
 }
 const cwLeft = (f, ep) => timeLeft(durOf(f, ep) - resumeOf(f)).replace(/\b[a-z]/g, c => c.toUpperCase());
 const partlyWatched = f => resumeOf(f) > 0 && resumeOf(f) < durOf(f);
-const cwTime = f => partlyWatched(f) ? cwLeft(f) : runtimeLabel(durOf(f) / 60000);
-const cwTab = f => { const count = newEpisodeCount(f); return [count && `${count} New`, cwTime(f)].filter(Boolean).join(' · '); };
+// An episode not started yet shows its full length ("47m Left"); with new episodes the poster keeps "3 New" (HomeStyle.posterTime)
+const cwTime = f => { const count = !partlyWatched(f) && newEpisodeCount(f); return count ? `${count} New` : cwLeft(f); };
+const cwTab = f => { const count = newEpisodeCount(f); return [count && `${count} New`, cwLeft(f)].filter(Boolean).join(' · '); }; // widened: "3 New · 47m Left"
 const progressBar = f => `<div class="cwbar"><i style="width:${Math.max(2, resumeOf(f) / durOf(f) * 100)}%"></i></div>`;
-const cwBar = f => `<div class="corner cwtab"><b>${cwTime(f)}</b></div><div class="cwtime"><b>${cwTab(f)}</b><span></span></div>` + progressBar(f);
+const cwBar = f => `<div class="corner cwtab"><b>${cwTime(f)}</b></div><div class="cwtime"><b>${cwTab(f)}</b><span></span></div>` + (partlyWatched(f) ? progressBar(f) : ''); // a waiting episode has no bar
 function timeLeft(ms) { const m = Math.floor(ms / 60000); return m < 1 ? 'Under 1m left' : `${m < 60 ? m + 'm' : runtimeLabel(m)} left`; } // "47m left", "2h 1m left"
 /* A hidden story (HomeStyle.hiddenStory): blank lines, one fewer than the box's [lines], the last one short, the same for every title */
 const hiddenStory = lines => `<div class="hid">${Array.from({ length: lines - 1 }, (_, i) => `<i${i === lines - 2 ? ' style="width:54%"' : i ? ' style="width:91%"' : ''}></i>`).join('')}</div>`;
