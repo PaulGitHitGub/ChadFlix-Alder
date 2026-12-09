@@ -21,7 +21,7 @@ internal object Watched {
     @Volatile private var looking = false
     @Volatile private var readAt = 0L // the diary's last read from Letterboxd this session
     @Volatile private var fullAt = 0L // the last read to the diary's end (kept on disk)
-    @Volatile private var fullRetry = false // the last full read was cut: this one was its second try
+    @Volatile private var retry = Retry.NONE // a full read owed its second try, and why (kept on disk)
     /** Search's catalogue asks by TMDB id: IMDb → TMDB (0: TMDB has no such film), found once each and kept with the diary. */
     private val tmdb = ConcurrentHashMap<String, Int>()
     @Volatile private var tmdbWatched: Set<Int> = emptySet()
@@ -70,7 +70,7 @@ internal object Watched {
             logged = kept.ids
             readAt = 0L
             fullAt = kept.full
-            fullRetry = false
+            retry = kept.retry
             kept.tmdb.forEach { (imdb, id) -> tmdb.putIfAbsent(imdb, id) } // facts, the same for every profile
         }
         changed()
@@ -91,7 +91,7 @@ internal object Watched {
         if (owner != null && owner != who) return // a late job for the last profile never makes it current again
         load(profileId, authKey) // only when the cache read hasn't run yet
         if (owner != who) return
-        // The add-on list failed: the last list stays. No diary in it (Stremboxd removed, Letterboxd not connected): none.
+        // The add-on list failed: the last list stays. No diary in it (Stremboxd removed, Letterboxd not connected): none, at once.
         val addons = runCatching { Stremio.savedAddons(authKey) ?: Stremio.addons(authKey) }.getOrNull() ?: return
         val diary = addons.flatMap { it.catalogs }.firstOrNull { it.stremboxdId == Stremboxd.DIARY }
         val now = System.currentTimeMillis()
@@ -101,37 +101,58 @@ internal object Watched {
             else runCatching { diaryIds(diary.pages, known) { skip -> diary.addon.catalogIds(diary, skip) } }.getOrNull() ?: return
         synchronized(this) {
             if (owner != who) return
-            // A read that may be partial only adds; so does an end a page or more short of the saved list (an empty page that
-            // wasn't the end), unless the retry an hour later ends there again.
-            val ends = read.complete && (fullRetry || replaces(read, logged.size))
+            val (ends, next) = settle(read, logged.size, full, retry, diary == null)
             logged = if (ends) read.ids else logged + read.ids
             readAt = now
-            // Tried once a day, finished or not: a diary past the page cap isn't read in full hourly. A full read cut by a failed
-            // page, or ended short, is tried once more at the next hourly read, then left for the day.
-            val again = full && (read.cut || read.complete && !ends) && !fullRetry
-            fullRetry = again
-            if (!again && (full || ends)) fullAt = now
+            retry = next
+            if (next == Retry.NONE && (full || ends)) fullAt = now
         }
         save(who)
         changed()
     }
 
-    private fun save(who: String) {
-        val (ids, full) = synchronized(this) { if (owner != who) return; logged to fullAt }
-        val pairs = JSONObject().also { o -> tmdb.forEach { (imdb, id) -> o.put(imdb, id) } }
-        Http.keep(file(who), null, JSONObject().put("ids", JSONArray(ids.toList())).put("tmdb", pairs).put("full", full).toString())
+    /** Why a full read is tried once more at the next hourly read: [CUT] by a page that failed, or [SHORT] of the saved list. */
+    internal enum class Retry { NONE, CUT, SHORT }
+
+    /**
+     * What a [read] does to the saved list of [kept] films, and the retry owed after it. A read that may be partial only adds;
+     * so does an end a page or more short of the list (an empty page that wasn't the end). It replaces at a clear end, when
+     * there's no diary at all ([none]: Stremboxd removed, Letterboxd disconnected; at once), or when a full read that ended
+     * short is followed by another that does ([Retry.SHORT]). A full read tried once a day, finished or not (a diary past the
+     * page cap isn't read in full hourly): one cut or ended short is tried once more, then left for the day.
+     */
+    internal fun settle(read: Diary, kept: Int, full: Boolean, retry: Retry, none: Boolean): Pair<Boolean, Retry> {
+        val ends = read.complete && (none || retry == Retry.SHORT || replaces(read, kept))
+        val next = when {
+            !full || retry != Retry.NONE -> Retry.NONE // a second try: the day's last
+            read.cut -> Retry.CUT
+            read.complete && !ends -> Retry.SHORT
+            else -> Retry.NONE
+        }
+        return ends to next
     }
 
-    internal class Saved(val ids: Set<String>, val tmdb: Map<String, Int>, val full: Long)
+    private fun save(who: String) {
+        val (ids, full, again) = synchronized(this) { if (owner != who) return; Triple(logged, fullAt, retry) }
+        val pairs = JSONObject().also { o -> tmdb.forEach { (imdb, id) -> o.put(imdb, id) } }
+        Http.keep(file(who), null, JSONObject().put("ids", JSONArray(ids.toList())).put("tmdb", pairs).put("full", full)
+            .put("retry", again.name).toString())
+    }
 
-    /** The saved file: the diary's ids, the TMDB ids found, when it was last read to its end; a plain list of ids before cinema-8. */
+    internal class Saved(val ids: Set<String>, val tmdb: Map<String, Int>, val full: Long, val retry: Retry = Retry.NONE)
+
+    /**
+     * The saved file: the diary's ids, the TMDB ids found, when it was last read to its end and the retry owed; a plain list
+     * of ids before cinema-8.
+     */
     internal fun saved(text: String?): Saved = runCatching {
         fun JSONArray.ids() = (0 until length()).mapTo(HashSet()) { getString(it) }
         val json = text!!.trim()
         if (json.startsWith("[")) Saved(JSONArray(json).ids(), emptyMap(), 0L)
         else JSONObject(json).let { o ->
             val t = o.optJSONObject("tmdb") ?: JSONObject()
-            Saved((o.optJSONArray("ids") ?: JSONArray()).ids(), t.keys().asSequence().associateWith { t.optInt(it) }, o.optLong("full"))
+            Saved((o.optJSONArray("ids") ?: JSONArray()).ids(), t.keys().asSequence().associateWith { t.optInt(it) }, o.optLong("full"),
+                Retry.entries.firstOrNull { it.name == o.optString("retry") } ?: Retry.NONE)
         }
     }.getOrDefault(Saved(emptySet(), emptyMap(), 0L))
 
@@ -241,6 +262,17 @@ internal fun <T> withLeftOut(all: List<T>, out: (T) -> Boolean, pick: (List<T>) 
  * drawn, and a Showing pick that ends so puts the old choice back.
  */
 internal fun <T> noFilms(all: List<T>, tile: (T) -> Boolean, out: (T) -> Boolean) = all.all { tile(it) || out(it) }
+
+/**
+ * A TMDb row's cards: its films not left out ([out]) between its tiles. With none ([noFilms]): its Showing tile alone when
+ * the owner [picked] that Showing (the only way to re-point the row), else nothing, so the default row is dropped.
+ */
+internal fun <T> tmdbRowItems(all: List<T>, tile: (T) -> Boolean, more: (T) -> Boolean, out: (T) -> Boolean, picked: Boolean): List<T> =
+    when {
+        !noFilms(all, tile, out) -> all.filterNot(out)
+        picked -> all.filter { tile(it) && !more(it) }
+        else -> emptyList()
+    }
 
 /**
  * A personal add-on's own list, shown in full with its cards marked: Trakt History, Collection, Watchlist, Liked, the owner's

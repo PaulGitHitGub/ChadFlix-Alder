@@ -159,6 +159,54 @@ class WatchedTest {
         assertFalse(noFilms(listOf("tile:g28", "watched", "tt1", "tile:more:x"), tile, out))
     }
 
+    @Test fun anEmptyRowKeepsItsShowingTileOnlyWhenTheOwnerPickedIt() {
+        val tile = { id: String -> id.startsWith("tile:") }
+        val more = { id: String -> id.startsWith("tile:more:") }
+        val out = { id: String -> id == "watched" }
+        val films = listOf("tile:g28", "tt1", "watched", "tile:more:28")
+        assertEquals(listOf("tile:g28", "tt1", "tile:more:28"), tmdbRowItems(films, tile, more, out, picked = false))
+        // Nothing found, or every film left out: the default row goes; a Showing the owner picked keeps its tile to re-point.
+        assertEquals(emptyList<String>(), tmdbRowItems(listOf("tile:g28"), tile, more, out, picked = false))
+        assertEquals(listOf("tile:g28"), tmdbRowItems(listOf("tile:g28"), tile, more, out, picked = true))
+        assertEquals(listOf("tile:g28"), tmdbRowItems(listOf("tile:g28", "watched", "tile:more:28"), tile, more, out, picked = true))
+        // The owner's pick is any Showing but the row's default: Trending; for a service's shows, Exclusives Only too.
+        assertFalse(HomeStyle.ownerPicked("tmdb:28:trending", true))
+        assertTrue(HomeStyle.ownerPicked("tmdb:28:top_rated", true))
+        assertFalse(HomeStyle.ownerPicked("tmdb:g:trending", false))
+        assertFalse(HomeStyle.ownerPicked("tmdb:p0:trending!", false)) // Netflix shows: Exclusives Only by default
+        assertTrue(HomeStyle.ownerPicked("tmdb:p0:trending", false))
+        assertTrue(HomeStyle.ownerPicked("tmdb:p0:new!~35", false))
+        assertFalse(HomeStyle.ownerPicked("tmdb:p0:trending", true)) // Netflix films: Exclusives off by default
+        assertTrue(HomeStyle.ownerPicked("tmdb:p0:trending!", true))
+        assertTrue(HomeStyle.ownerPicked("tmdb:a:trending~16", false))
+    }
+
+    @Test fun noDiaryClearsTheSavedOneAtOnce() {
+        // Stremboxd removed or Letterboxd disconnected: no diary, so the saved 300 films go at the next read, full or not.
+        assertEquals(true to Watched.Retry.NONE, Watched.settle(Watched.Diary(emptySet(), true), 300, false, Watched.Retry.NONE, none = true))
+        assertEquals(true to Watched.Retry.NONE, Watched.settle(Watched.Diary(emptySet(), true), 300, true, Watched.Retry.NONE, none = true))
+    }
+
+    @Test fun onlyTwoShortEndsInARowReplaceTheDiary() {
+        val short = Watched.Diary(setOf("tt1", "tt2", "tt3"), true, page = 3) // 3 films where 9 were saved
+        val cut = Watched.Diary(setOf("tt1", "tt2", "tt3"), false, cut = true, page = 3)
+        // A short end adds and is tried once more; the second short end replaces.
+        assertEquals(false to Watched.Retry.SHORT, Watched.settle(short, 9, true, Watched.Retry.NONE, false))
+        assertEquals(true to Watched.Retry.NONE, Watched.settle(short, 9, true, Watched.Retry.SHORT, false))
+        // A failed page owes a second try, but doesn't confirm a short end: cut, then short, adds and is left for the day.
+        assertEquals(false to Watched.Retry.CUT, Watched.settle(cut, 9, true, Watched.Retry.NONE, false))
+        assertEquals(false to Watched.Retry.NONE, Watched.settle(short, 9, true, Watched.Retry.CUT, false))
+        // Short, then cut: adds, left for the day.
+        assertEquals(false to Watched.Retry.NONE, Watched.settle(cut, 9, true, Watched.Retry.SHORT, false))
+        // A clear end replaces at once, and the hourly read of what's new owes nothing.
+        assertEquals(true to Watched.Retry.NONE, Watched.settle(Watched.Diary((1..8).map { "tt$it" }.toSet(), true, page = 3), 9, true, Watched.Retry.NONE, false))
+        assertEquals(false to Watched.Retry.NONE, Watched.settle(Watched.Diary(setOf("tt1"), false, page = 3), 9, false, Watched.Retry.NONE, false))
+        // The retry owed is kept with the diary, so a relaunch before the second try doesn't start over.
+        assertEquals(Watched.Retry.SHORT, Watched.saved("""{"ids":["tt1"],"tmdb":{},"full":0,"retry":"SHORT"}""").retry)
+        assertEquals(Watched.Retry.CUT, Watched.saved("""{"ids":["tt1"],"tmdb":{},"full":0,"retry":"CUT"}""").retry)
+        assertEquals(Watched.Retry.NONE, Watched.saved("""{"ids":["tt1"],"tmdb":{},"full":0}""").retry) // cinema-12's file
+    }
+
     @Test fun anEmptyPageAskedAgainWaitsFirst() {
         var waited = 0
         val asked = mutableListOf<Int>()

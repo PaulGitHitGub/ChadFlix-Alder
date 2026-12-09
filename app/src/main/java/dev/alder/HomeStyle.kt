@@ -661,6 +661,16 @@ internal object HomeStyle {
         return list + (if (exclusive(c, page, i, movie)) "!" else "") + (if (genre > 0) "~$genre" else "")
     }
 
+    /**
+     * Whether a TMDb row's [source] ("tmdb:<key>:<choice>") is a Showing the owner picked, not the row's default (Trending,
+     * All, Exclusives Only on for a service's shows): a row of these with nothing found keeps its Showing tile to re-point it.
+     */
+    fun ownerPicked(source: String, movie: Boolean): Boolean {
+        val key = source.removePrefix(TMDB).substringBefore(':')
+        val i = key.removePrefix("p").toIntOrNull()?.takeIf { key.startsWith("p") }
+        return source.removePrefix(TMDB).substringAfter(':') != "trending" + if (i != null && canExclusive(i, movie) && !movie) "!" else ""
+    }
+
     fun restoreChoice(c: Context, page: String, key: String, movie: Boolean, choice: String) {
         val head = choice.substringBefore('~')
         setShowing(c, page, key, head.removeSuffix("!"))

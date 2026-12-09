@@ -2964,8 +2964,9 @@ class MainActivity : Screen() {
                 val ownLists = letterboxd || (rowCatalogs.isNotEmpty() && rowCatalogs.all { ownList(it.addon.personal, it.addon.id, shelf(it)?.rank, it.id, it.name) })
                 val tmdbRow = picked?.startsWith(HomeStyle.TMDB) == true
                 fun catalogItems(metas: List<Meta>) = metas.also(CinemaOnly::note).let { all ->
-                    // A TMDb row with every film left out is dropped, not drawn as a lone Showing tile ([noFilms]).
-                    if (tmdbRow && noFilms(all, { HomeStyle.isTile(it.id) }, { leftOut(it.id) })) emptyList()
+                    // A TMDb row with no film to show keeps its Showing tile only if the owner picked that Showing ([tmdbRowItems]).
+                    if (tmdbRow) tmdbRowItems(all, { HomeStyle.isTile(it.id) }, { HomeStyle.isMore(it.id) }, { leftOut(it.id) },
+                        HomeStyle.ownerPicked(picked.orEmpty(), movie))
                     else if (ownLists) all.filterNot { Stremboxd.expired(it.id) } else all.filterNot { leftOut(it.id) }
                 }.map(::rowItem)
                 val catalog = rowCatalogs.singleOrNull()
