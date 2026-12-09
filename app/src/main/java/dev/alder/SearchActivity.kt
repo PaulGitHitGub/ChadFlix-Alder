@@ -1122,21 +1122,35 @@ class SearchActivity : ExploreScreen() {
             val answers = arrayOfNulls<List<Meta>>(addons.size)
             var completed = 0
             val failures = arrayOfNulls<Failure>(addons.size)
-            var finished = false
-            fun update(final: Boolean = false) {
-                if (token != request || finished) return
-                // A card with no poster is a stub (an add-on's "Inception" that opened "Untitled Project", owner A-020): left
-                // out before the duplicates, so a title another add-on also names keeps the copy with its poster.
+            var finished = false // no more answers are taken
+            var drawn = false // this search's last drawing is up
+            val asked = HashSet<String>() // posters being fetched, then the ones fetched or no longer waited for
+            val answered = HashSet<String>()
+            fun update() {
+                if (isDestroyed || token != request || drawn) return
+                // A card with no poster, or a broken link to one, is a stub (an add-on's "Inception" that opened "Untitled
+                // Project", owner A-020): left out before the duplicates, so a title another add-on also names keeps the
+                // copy with its poster.
                 val found = searchAnswersInAddonOrder(answers)
-                    .filter { (it.type == "movie" || it.type == "series") && !it.poster.isNullOrBlank() }
+                    .filter { (it.type == "movie" || it.type == "series") && !it.poster.isNullOrBlank() && !Images.missing(it.poster) }
                     .filterNot { isAddonMessage(it.name) }
                     .distinctBy { it.type to it.id }
                 val ranked = rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
                 val sections = linkedMapOf(getString(R.string.tab_movies) to ranked.filter { it.type == "movie" }.take(PER_TYPE),
                     getString(R.string.tab_shows) to ranked.filter { it.type == "series" }.take(PER_TYPE)).filterValues { it.isNotEmpty() }
-                val settled = final || completed == addons.size
+                // The posters come first, so a card never shows and then goes: the rows wait for them, though not for ever.
+                val width = posterH * 2 / 3
+                val unseen = sections.values.flatten().mapNotNull { it.poster }.filterNot { it in answered || Images.cached(it, width) }
+                if (unseen.isNotEmpty()) {
+                    val fresh = unseen.filter(asked::add)
+                    fresh.forEach { url -> Images.fetch(url, width) { answered.add(url); update() } }
+                    if (fresh.isNotEmpty()) main.postDelayed({ answered.addAll(fresh); update() }, POSTER_WAIT)
+                    return
+                }
+                val settled = finished || completed == addons.size
                 if (sections.isNotEmpty()) render(sections, query, moveFocus && settled && !userMovedFocus)
                 if (!settled) return
+                drawn = true
                 val failure = searchFailure(failures.filterNotNull(), completed, addons.size)
                 if (sections.isEmpty()) results.removeAllViews()
                 if (failure != null) {
@@ -1149,8 +1163,8 @@ class SearchActivity : ExploreScreen() {
                     if (sections.isEmpty()) showEmpty()
                 }
             }
-            if (addons.isEmpty()) { update(true); return@background }
-            main.postDelayed({ if (!isDestroyed && token == request) { update(true); finished = true } }, SEARCH_WAIT)
+            if (addons.isEmpty()) { update(); return@background }
+            main.postDelayed({ finished = true; update() }, SEARCH_WAIT)
             addons.forEachIndexed { index, addon ->
                 searchTasks += searchPool.submit {
                     val answer = runCatching { addon.searchCatalogs(query) }
@@ -1162,7 +1176,6 @@ class SearchActivity : ExploreScreen() {
                             failures[index] = error?.let(::failureOf)
                         }, { failures[index] = failureOf(it) })
                         update()
-                        if (completed == addons.size) finished = true
                     }
                 }
             }
@@ -1326,6 +1339,7 @@ class SearchActivity : ExploreScreen() {
         const val PER_TYPE = 12
         const val TYPING_PAUSE = 500L
         const val SEARCH_WAIT = 6000L
+        const val POSTER_WAIT = 3000L // the longest the rows wait for a slow poster
         const val MIC_REQUEST = 102
         const val MISSED_SHOWN = 2000L
         const val VOICE_TAG = "ChadFlixVoice"

@@ -39,12 +39,17 @@ internal object Plots {
         return plot
     }
 
-    private val read = HashSet<String>() // titles whose saved answer was looked for: once a run, then from memory
+    private val read = HashSet<String>() // titles whose saved answer was read: once a run, then from memory
 
     /** TMDb's own overview from an answer already saved: no request. Off the main thread. */
     fun readSaved(type: String, id: String) {
-        if (!id.startsWith("tt") || Tmdb.translates || !synchronized(read) { read.add(id) }) return
-        runCatching { Http.savedAnswer(Tmdb.findUrl(id))?.let { best(id, JSONObject(it).matchedTitle(type)?.text("overview")) } }
+        if (!id.startsWith("tt") || Tmdb.translates || synchronized(read) { id in read }) return
+        runCatching {
+            Http.savedAnswer(Tmdb.findUrl(id))?.let { // nothing saved yet: looked for again next time
+                synchronized(read) { read.add(id) }
+                best(id, JSONObject(it).matchedTitle(type)?.text("overview"))
+            }
+        }
     }
 }
 
@@ -1070,8 +1075,7 @@ abstract class ExploreScreen : Screen() {
             height += SearchLayout.LIST_HEADING
             for (i in 0 until hero.childCount) (hero.getChildAt(i).layoutParams as FrameLayout.LayoutParams).topMargin += dp(SearchLayout.LIST_HEADING)
             // The name gives way (its weight), never the owner and count after it.
-            hero.addView(LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
+            hero.addView(LinearLayout(this).apply { // top gravity: the two sizes share a baseline
                 addView(title(name, POP_TITLE_SP).apply { includeFontPadding = false }, LinearLayout.LayoutParams(-2, -2, 1f))
                 addView(count, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
             }, FrameLayout.LayoutParams(-2, dp(24)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(SearchLayout.SIDE); topMargin = dp(12) })

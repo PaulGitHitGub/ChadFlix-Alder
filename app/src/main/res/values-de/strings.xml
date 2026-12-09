@@ -143,6 +143,7 @@
         <item quantity="other">%1$d Titel</item>
     </plurals>
     <string name="action_mark_watched">Als gesehen markieren</string>
+    <string name="mark_show_watched">Serie als gesehen markieren</string>
     <string name="list_update_failed">My Alder konnte nicht aktualisiert werden</string>
     <string name="check_connection">Prüfe die Verbindung und versuche es erneut.</string>
     <string name="action_choose_source">Quelle auswählen</string>

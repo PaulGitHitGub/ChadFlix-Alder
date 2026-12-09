@@ -710,6 +710,7 @@ class MainActivity : Screen() {
         val activity: Stremboxd.Activity? = null,
         val rowGenres: Set<String> = emptySet(),
     ) {
+        var onContinue = false // a Continue Watching card's title ([Row])
         var nextCode: String? = null // the episode a show's "Ends at" is about, set with [timing]
         var timingMeta: Meta? = null
         var timingEntry: JSONObject? = null
@@ -2258,7 +2259,7 @@ class MainActivity : Screen() {
 
     private fun factsTiming(item: Item, meta: Meta?): FactsTiming {
         // A Continue Watching card says its own time left and end: the line above it never repeats them (owner).
-        if (HomeStyle.isTile(item.id) || item.live || !page.polishedRail || (currentFocus as? MediaCardView)?.continueRow == true)
+        if (HomeStyle.isTile(item.id) || item.live || !page.polishedRail || item.onContinue)
             return FactsTiming(0, 0)
         val entry = libraryById[item.id]
         val modified = entry?.text("_mtime")
@@ -4003,7 +4004,8 @@ class MainActivity : Screen() {
             }
         }
         val options = listOfNotNull(next?.let { getString(R.string.mark_season_watched, code) },
-            getString(R.string.action_mark_watched).takeUnless { item.finished }, removeLabel)
+            getString(if (item.type == "movie") R.string.action_mark_watched else R.string.mark_show_watched).takeUnless { item.finished },
+            removeLabel)
         fun save(remove: Boolean, one: Video? = null, previous: Failure? = null) {
             val key = profile.authKey
             val known = metas[item.id]
@@ -4441,7 +4443,7 @@ class MainActivity : Screen() {
             progress = item.progress,
             finished = item.finished,
             newEpisodes = item.newEpisodeCount,
-            continueRow = continueRow,
+            continueRow = continueRow.also { item.onContinue = it },
             live = item.live,
             settled = item.settled,
             liftShadow = !page.hasGenreShortcuts,
@@ -5112,7 +5114,7 @@ class MainActivity : Screen() {
         main.postDelayed(tipTimeout, TIP_MS)
     }
 
-    private val tipTimeout = Runnable { closeTip() }
+    private val tipTimeout = Runnable { closeTip(fade = true) }
 
     /** [TIP_WAIT] after a card settles; each move starts the wait again. */
     private fun armTip() {
@@ -5121,11 +5123,11 @@ class MainActivity : Screen() {
         main.postDelayed(showTip, TIP_WAIT)
     }
 
-    private fun closeTip() {
+    private fun closeTip(fade: Boolean = false) {
         val tip = holdTip ?: return
         holdTip = null
         main.removeCallbacks(tipTimeout)
-        tip.close()
+        tip.close(fade)
     }
 
     private fun usedHoldOk() {
@@ -5147,8 +5149,8 @@ class MainActivity : Screen() {
         }
         if (!down || event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
             event.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE) return false
-        closeTip()
         tipBack = event.keyCode == KeyEvent.KEYCODE_BACK
+        closeTip(fade = tipBack)
         return tipBack
     }
 

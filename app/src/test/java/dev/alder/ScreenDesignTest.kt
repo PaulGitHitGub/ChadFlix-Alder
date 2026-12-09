@@ -88,6 +88,8 @@ class ScreenDesignTest {
         assertEquals(listOf("New", "Fixes"), changesFor(log, "1.2").map { it.group })
         assertEquals(listOf(null), changesFor(log, "Unreleased").map { it.group })
         assertEquals(0, changesFor(log, "1.3").size)
+        assertEquals(2, changesFor(log, "1.2-audit7").size)
+        assertEquals(2, changesFor(log, "1.2-rc1").size)
     }
 
     @Test fun whatsNewHighlightsFollowEditorialOrderAcrossGroups() {

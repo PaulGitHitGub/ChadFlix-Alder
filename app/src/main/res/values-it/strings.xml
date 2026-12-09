@@ -144,6 +144,7 @@
         <item quantity="other">%1$d titoli</item>
     </plurals>
     <string name="action_mark_watched">Segna come visto</string>
+    <string name="mark_show_watched">Segna la serie come vista</string>
     <string name="list_update_failed">Impossibile aggiornare My Alder</string>
     <string name="check_connection">Controlla la connessione e riprova.</string>
     <string name="action_choose_source">Scegli una fonte</string>

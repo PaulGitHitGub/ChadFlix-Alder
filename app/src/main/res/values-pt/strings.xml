@@ -144,6 +144,7 @@
         <item quantity="other">%1$d títulos</item>
     </plurals>
     <string name="action_mark_watched">Marcar como assistido</string>
+    <string name="mark_show_watched">Marcar a série como assistida</string>
     <string name="list_update_failed">Não foi possível atualizar a My Alder</string>
     <string name="check_connection">Verifique a conexão e tente de novo.</string>
     <string name="action_choose_source">Escolher uma fonte</string>

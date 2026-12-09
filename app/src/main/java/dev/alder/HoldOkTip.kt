@@ -36,7 +36,7 @@ internal class HoldOkTip(
                 addView(fill, FrameLayout.LayoutParams(-1, -1))
             }, LinearLayout.LayoutParams(screen.dp(METER_W), screen.dp(3)).apply { marginStart = screen.dp(10) })
         }, LinearLayout.LayoutParams(-2, plot.lineHeight)) // the plot's own line, so the second starts where the plot's does
-        addView(screen.text("", Screen.BODY, color = HomeStyle.PLOT).onArt().apply {
+        addView(screen.text("", Screen.BODY, color = HomeStyle.WHITE).onArt().apply { // as the plot it covers
             maxLines = (plot.maxLines - 1).coerceAtLeast(1)
             ellipsize = TextUtils.TruncateAt.END
             text = SpannableStringBuilder().apply {
@@ -63,11 +63,17 @@ internal class HoldOkTip(
             .setInterpolator(LinearInterpolator()).start()
     }
 
-    fun close() {
+    /** [fade]: Back and the time running out let the words go softly; a move or the menu takes them at once. */
+    fun close(fade: Boolean) {
         fill.animate().cancel()
         view.animate().cancel()
-        box.removeView(view)
         plot.animate().cancel()
-        plot.alpha = 1f
+        if (fade) {
+            view.animate().alpha(0f).setDuration(TIP_IN_MS).withEndAction { box.removeView(view) }.start()
+            plot.animate().alpha(1f).setDuration(PLOT_OUT_MS).start()
+        } else {
+            box.removeView(view)
+            plot.alpha = 1f
+        }
     }
 }

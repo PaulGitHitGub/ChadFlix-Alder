@@ -143,6 +143,7 @@
         <item quantity="other">%1$d शीर्षक</item>
     </plurals>
     <string name="action_mark_watched">देखा गया मार्क करें</string>
+    <string name="mark_show_watched">सीरीज़ को देखा गया मार्क करें</string>
     <string name="list_update_failed">My Alder अपडेट नहीं हो सकी</string>
     <string name="check_connection">कनेक्शन जाँचें और फिर से कोशिश करें।</string>
     <string name="action_choose_source">स्रोत चुनें</string>

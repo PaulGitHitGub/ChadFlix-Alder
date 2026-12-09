@@ -909,7 +909,7 @@ abstract class Screen : Activity() {
         var rows = emptyList<TextView>()
         // The list is as wide as each row's longest words: its name, Remove from <list> or <list> · Added.
         val paint = text("", PICKER_ROW_SP).paint
-        var liked = false
+        var liked: Boolean? = null // until the saved library answers, OK on the Like row waits
         val likeWords = likeAs?.let {
             val movie = title.type == "movie"
             listOf(getString(if (movie) R.string.add_liked_movies else R.string.add_liked_shows),
@@ -932,7 +932,7 @@ abstract class Screen : Activity() {
                 }
                 likeWords?.let { widest(r.last()); r.last().text = it[0] }
             }) { i ->
-            if (i > lists.size) { lastChoose?.dismiss(); likeAs?.let { setLiked(it, title, !liked) } }
+            if (i > lists.size) liked?.let { was -> lastChoose?.dismiss(); likeAs?.let { setLiked(it, title, !was) } }
             else if (i == lists.size) {
                 lastChoose?.dismiss()
                 editWatchlistName(first = title) { name -> toast(getString(R.string.watchlist_added, name)); changed() }
@@ -948,8 +948,9 @@ abstract class Screen : Activity() {
         if (likeAs != null) background({
             Library.inList(Stremio.savedLibrary(likeAs.authKey)?.firstOrNull { it.optString("_id") == title.id })
         }) { result ->
-            liked = result.getOrDefault(false)
-            if (liked) rows.last().text = likeWords!![1]
+            val found = result.getOrDefault(false)
+            liked = found
+            if (found) rows.last().text = likeWords!![1]
         }
     }
 
@@ -1311,7 +1312,8 @@ abstract class Screen : Activity() {
         }.apply {
             isVerticalFadingEdgeEnabled = true
             setFadingEdgeLength(dp(32))
-            background = pickerSurface()
+            // Solid: the page's words never show through a list.
+            background = LayerDrawable(arrayOf(rounded(BASE, 14), glassOver(this, 14, shade = FROST_READING)))
             addView(list)
         }
         dialog.setContentView(if (contentTint == 0) scroll else HighlightLayout(this).apply {
@@ -1882,7 +1884,9 @@ internal fun showcaseHighlights(changes: List<Change>): List<Change> =
 /** The entries under "## [version]" in CHANGELOG.md, without their "- "; empty when that version has no section. */
 internal fun changesFor(changelog: String, version: String): List<Change> {
     val lines = changelog.lines()
-    val start = lines.indexOfFirst { it.trim() == "## $version" }.takeIf { it >= 0 } ?: return emptyList()
+    fun heading(of: String) = lines.indexOfFirst { it.trim() == "## $of" }.takeIf { it >= 0 }
+    // A test build (1.4-chadflix.17-audit7, -rc1) reads its release's section.
+    val start = heading(version) ?: heading(version.replace(Regex("-(rc|audit)\\w*$"), "")) ?: return emptyList()
     var group: String? = null
     var spotlight = false
     var image: String? = null
