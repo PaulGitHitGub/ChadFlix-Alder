@@ -70,6 +70,26 @@ class HomeStyleTest {
         assertEquals(0L, HomeStyle.episodeRuntime(entry, Meta(json)))
     }
 
+    @Test fun nextUpCornerUsesThePendingEpisodesFullLengthNeverTheSavedDuration() {
+        val json = org.json.JSONObject("""{"id":"show","type":"series","name":"Test","runtime":"47 min","videos":[
+            {"id":"pilot","season":1,"episode":1,"runtime":"58"},
+            {"id":"next","season":1,"episode":2,"runtime":"55 min"}]}""")
+        // Moved on at the credits: timeOffset 1, the saved duration still the pilot's.
+        val entry = org.json.JSONObject("""{"type":"series","state":{"video_id":"next","timeOffset":1,"duration":3480000}}""")
+        assertEquals(55 * 60_000L, HomeStyle.nextUpMs(entry, Meta(json)))
+        json.getJSONArray("videos").getJSONObject(1).remove("runtime")
+        assertEquals(47 * 60_000L, HomeStyle.nextUpMs(entry, Meta(json))) // the show's runtime stands in
+        assertEquals(0L, HomeStyle.nextUpMs(entry, null)) // details not in yet: the corner waits, empty
+        json.remove("runtime")
+        assertEquals(0L, HomeStyle.nextUpMs(entry, Meta(json))) // unknown length: no corner, not the saved duration
+        // Started (a real spot) or a movie: not this path.
+        val started = org.json.JSONObject("""{"type":"series","state":{"video_id":"next","timeOffset":600000,"duration":3300000}}""")
+        assertEquals(0L, HomeStyle.nextUpMs(started, Meta(json.put("runtime", "47 min"))))
+        val movie = org.json.JSONObject("""{"type":"movie","state":{"video_id":"next","timeOffset":1}}""")
+        assertEquals(0L, HomeStyle.nextUpMs(movie, Meta(json)))
+        assertEquals(0L, HomeStyle.nextUpMs(null, Meta(json)))
+    }
+
     @Test fun nextUpContinuesAfterTheSavedSeasonAndAnimeUsesEpisodeRuntime() {
         val meta = Meta(org.json.JSONObject("""{"id":"anime","runtime":"24 min","videos":[
             {"id":"pilot","season":1,"episode":1,"runtime":"60"},

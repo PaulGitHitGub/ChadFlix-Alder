@@ -2317,7 +2317,9 @@ class MainActivity : Screen() {
         val episode = episode(item)
         val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item }
         // A My Lists card shows its own runtime, so its label must not stand in for a saved time left.
-        val durationFacts = factsDuration(timing, episode?.runtime ?: meta?.runtime, card?.takeIf { listCaption == null }?.leftLabel ?: item.timeLeft)
+        // A next episode not started keeps its runtime here: the card's "55m Left" is its whole length, not a saved spot.
+        val durationFacts = factsDuration(timing, episode?.runtime ?: meta?.runtime,
+            card?.takeIf { listCaption == null && (!it.continueRow || timing.offset > 0) }?.leftLabel ?: item.timeLeft)
         val length = if (episodic) seasonCount(item, meta) else durationFacts.runtime
         // A show in progress describes its next episode, so the line names that episode rather than the show.
         val continuing = item.resumeAt > 0 || (item.nextEpisodePending && isEpisodeAired(episode?.released))
@@ -4699,6 +4701,16 @@ class MainActivity : Screen() {
                         setTimeLeft(timeLeft(ms, item.resumeAt), ms - item.resumeAt)
                     }
                 }
+                fill(item)
+            }
+            // ChadFlix: the next episode isn't started yet: the corner shows its full length ("55m Left"), with no bar.
+            if (continueRow && item.nextEpisodePending) {
+                val nextUp = {
+                    val ms = HomeStyle.nextUpMs(libraryById[item.id], metas[item.id])
+                    if (ms > 0) setTimeLeft(timeLeft(ms, 0, unstarted = true), ms)
+                }
+                nextUp()
+                item.onFill += nextUp
                 fill(item)
             }
             setOnFocusChanged { has ->

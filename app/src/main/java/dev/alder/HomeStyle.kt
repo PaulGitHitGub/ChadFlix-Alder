@@ -290,6 +290,11 @@ internal object HomeStyle {
     internal fun episodeRuntime(entry: JSONObject?, meta: Meta?): Long =
         catalogRuntimeMs(nextEpisode(entry, meta?.videos.orEmpty())?.runtime).takeIf { it > 0 } ?: catalogRuntimeMs(meta?.runtime)
 
+    /** ChadFlix: the full length of a show's next episode not started yet, for Continue Watching's corner; 0 when unknown.
+     *  The saved duration is the episode before's ([Library.stopped] keeps it), so it never stands in. */
+    internal fun nextUpMs(entry: JSONObject?, meta: Meta?): Long =
+        if (entry != null && Library.nextEpisodePending(entry)) episodeRuntime(entry, meta) else 0
+
     /** Follow saved progress or the next episode in play order, using the pilot only for a new show. */
     internal fun nextEpisode(entry: JSONObject?, videos: List<Video>): Video? {
         val saved = entry?.optJSONObject("state")?.text("video_id")

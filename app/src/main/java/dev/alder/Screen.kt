@@ -1200,8 +1200,9 @@ abstract class Screen : Activity() {
                                useTimedRuntime: Boolean = true): FactsDuration =
         selectFactsDuration(timing, fallback, savedLeft, useTimedRuntime) { timeLeft(timing.total, timing.offset) }
 
-    protected fun timeLeft(duration: Long, position: Long): String? {
-        if (position <= 0 || position >= duration) return null
+    /** [unstarted]: nothing played yet, so position 0 gives the whole [duration] rather than nothing. */
+    protected fun timeLeft(duration: Long, position: Long, unstarted: Boolean = false): String? {
+        if (position < 0 || (position == 0L && !unstarted) || position >= duration) return null
         @Suppress("DEPRECATION")
         val locale = resources.configuration.locale
         val label = runtimeWords(duration - position, getString(R.string.time_left_hours),
