@@ -1698,6 +1698,7 @@ class PlayerActivity : Screen() {
             .putExtra("videoId", next.id).putExtra("nextVideoId", after?.id)
             .putExtra("label", "$name  ·  S${next.season} E${next.episode}")
             .putExtra("logo", meta?.logo).putExtra("still", next.thumbnail).putExtra("runtime", next.runtime?.let(::runtime) ?: meta?.runtime)
+            .putExtra("blurStill", stillSpoils(Settings.blurThumbnails(this), item, videos, next.id))
             .putExtra("episode", "S${next.season} E${next.episode}  ·  ${next.title}")
             .putExtra("quiet", quietly))
         if (sourcesPageUnder(callingActivity?.className)) StreamsActivity.closeUnderPlayer() // it lists the episode before

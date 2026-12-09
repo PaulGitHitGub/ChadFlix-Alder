@@ -4892,6 +4892,7 @@ class MainActivity : Screen() {
             .putExtra("background", metas[item.id]?.background ?: item.art)
             .putExtra("logo", metas[item.id]?.logo ?: item.logo)
             .putExtra("still", videos.firstOrNull { it.id == videoId }?.thumbnail)
+            .putExtra("blurStill", stillSpoils(Settings.blurThumbnails(this), libraryById[item.id], videos, videoId))
             .putExtra("runtime", episode(item)?.runtime?.let(::runtime) ?: metas[item.id]?.runtime)
             .putExtra("episode", listOfNotNull(episode, episode(item)?.title?.takeIf { it.isNotBlank() }).joinToString(DOT).ifEmpty { null })
             .putExtra("label", listOfNotNull(item.name, episode).joinToString("  ·  "))

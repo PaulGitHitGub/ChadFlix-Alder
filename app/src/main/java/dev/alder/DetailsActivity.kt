@@ -196,6 +196,11 @@ internal fun episodeStoryLines(large: Boolean) = if (large) 3 else 4
 internal fun episodeSpoils(blur: Boolean, watched: Boolean, resume: Long, duration: Long) =
     blur && !watched && resume !in 1 until duration
 
+/** ChadFlix: [episodeSpoils] for the source list's picture, from the show's library [entry]; a film is never one of [videos]. */
+internal fun stillSpoils(blur: Boolean, entry: JSONObject?, videos: List<Video>, videoId: String) =
+    videos.any { it.id == videoId } && episodeSpoils(blur, videoId in Library.watched(entry, videos),
+        entry?.let { Library.resumeAt(it, videoId) } ?: 0L, entry?.optJSONObject("state")?.optLong("duration") ?: 0L)
+
 internal fun resolveFilmographyReturnTarget(
     actorAttached: Boolean,
     infoOpen: Boolean,
@@ -2183,8 +2188,7 @@ class DetailsActivity : Screen() {
         val nextId = next ?: m?.videos?.let { vs -> vs.getOrNull(vs.indexOfFirst { it.id == videoId } + 1)?.id }
         val video = m?.videos?.firstOrNull { it.id == videoId }
         val short = label ?: video?.let { "S${it.season} E${it.episode}" }
-        val place = item?.let { Library.resumeAt(it, videoId) } ?: 0L
-        val resumeAt = if (startOver) 0L else place
+        val resumeAt = if (startOver) 0L else item?.let { Library.resumeAt(it, videoId) } ?: 0L
         val intent = Intent(this, StreamsActivity::class.java)
             .putExtra("type", type).putExtra("id", metaId).putExtra("name", m?.name ?: name).putExtra("poster", m?.poster ?: poster)
             .putExtra("videoId", videoId).putExtra("nextVideoId", nextId).putExtra("startOver", startOver).putExtra("pick", pick)
@@ -2192,8 +2196,7 @@ class DetailsActivity : Screen() {
             .putExtra("label", listOfNotNull(m?.name ?: name, short).joinToString("  ·  "))
             // For the sources page: the title's logo, the episode's still and "S1 E3 · OutKast".
             .putExtra("logo", m?.logo).putExtra("still", video?.thumbnail).putExtra("runtime", video?.runtime?.let(::runtime) ?: m?.runtime)
-            .putExtra("blurStill", video != null && episodeSpoils(Settings.blurThumbnails(this),
-                video.id in Library.watched(item, m?.videos.orEmpty()), place, item?.optJSONObject("state")?.optLong("duration") ?: 0L))
+            .putExtra("blurStill", stillSpoils(Settings.blurThumbnails(this), item, m?.videos.orEmpty(), videoId))
             .putExtra("episode", video?.let { v -> listOfNotNull("S${v.season} E${v.episode}", v.title.takeIf { it.isNotBlank() }).joinToString("  ·  ") })
             .apply { if (shouldIncludeResumeAtExtra(resumeAt, startOver)) putExtra("resumeAt", resumeAt) }
 
