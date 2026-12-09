@@ -221,10 +221,11 @@ internal fun episodeMinutes(runtime: String?, durationMs: Long): Long =
     (runtime?.trim()?.toLongOrNull() ?: (HomeStyle.runtimeMs(runtime) / 60_000)).takeIf { it > 0 } ?: (durationMs / 60_000)
 
 /**
- * ChadFlix: an episode's corner in More Episodes, as a film card's: its time left ([left]) for one partway through, even when it
- * was watched before (a rewatch); else "Watched"; else nothing.
+ * ChadFlix: an episode's corner in More Episodes: "Watched" for a watched one, also while it is started again (owner 2026-12-09:
+ * only Mark as Unwatched or Stremio takes Watched away; the bar shows where a rewatch is); else its time left ([left]) for one
+ * partway through; else nothing.
  */
-internal fun episodeCorner(watched: Boolean, left: String?, watchedWord: String): String? = left ?: watchedWord.takeIf { watched }
+internal fun episodeCorner(watched: Boolean, left: String?, watchedWord: String): String? = if (watched) watchedWord else left
 
 /**
  * ChadFlix: how full an episode's bar is in More Episodes. One partway through shows its resume point; a watched one shows where

@@ -72,4 +72,16 @@ class RatingsTest {
         assertEquals(24 * hour, RATINGS_EMPTY_KEEP_MS)
         assertEquals(24 * hour, RATINGS_TITLE_PAGE_MS)
     }
+
+    @Test fun mdbListFailuresLogTheStatusNeverTheUrlOrKey() {
+        assertEquals("HTTP 403", mdbListFailure(HttpError(403)))
+        assertEquals("web page", mdbListFailure(WebPageAnswer()))
+        val url = "https://api.mdblist.com/imdb/movie/tt1?apikey=SECRET"
+        assertEquals("FileNotFoundException", mdbListFailure(java.io.FileNotFoundException(url)))
+        assertEquals("IOException (UnknownHostException)", mdbListFailure(java.io.IOException(url, java.net.UnknownHostException(url))))
+        assertEquals("Invalid API key!", mdbListRefusal("""{"response":false,"error":"Invalid API key!"}""", "SECRET"))
+        assertEquals("key … unknown", mdbListRefusal("""{"error":"key SECRET unknown"}""", "SECRET"))
+        assertEquals("no ratings in the answer", mdbListRefusal("""{"title":"x"}""", "SECRET"))
+        assertEquals("no ratings in the answer", mdbListRefusal("not json", "SECRET"))
+    }
 }

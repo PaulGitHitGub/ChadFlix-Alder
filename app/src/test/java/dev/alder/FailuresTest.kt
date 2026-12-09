@@ -98,6 +98,26 @@ class FailuresTest {
         assertFalse(merged.has("alderProvisional"))
     }
 
+    @Test fun offlineCreditsTickAddsTheCheckButNotAPlay() {
+        val videos = listOf(Video("tt2:1:1", "E1", 1, 1, null, null, "2026-01-01"), Video("tt2:1:2", "E2", 1, 2, null, null, "2026-01-08"))
+        val remote = Library.newItem("tt2", "series", "Show", null).apply {
+            Library.setInList(this, true)
+            Library.markWatched(this, videos, "tt2:1:1")
+            state.put("timesWatched", 1).put("video_id", "tt2:1:2").put("timeOffset", 1L)
+            put("_mtime", "2026-11-13T10:00:00.000Z")
+        }
+        // Offline, seeked into E2's credits: ticked there (countsWatched) with 3 minutes really watched, no 70% flag.
+        val checkpoint = Library.newItem("tt2", "series", "Show", null).apply {
+            Library.record(this, "tt2:1:2", 1_700_000L, 1_800_000L, 180_000L)
+            Library.markWatched(this, videos, "tt2:1:2")
+            put("_mtime", "2026-11-13T10:05:00.000Z")
+            put("alderProvisional", true)
+        }
+        val merged = applyProgress(checkpoint, remote)
+        assertEquals(setOf("tt2:1:1", "tt2:1:2"), Library.watched(merged, videos))
+        assertEquals(1, merged.state.optInt("timesWatched"))
+    }
+
     @Test fun offlineEpisodeCompletionPreservesAllCloudWatchedMarks() {
         val videos = listOf(
             Video("tt2:1:1", "E1", 1, 1, null, null, "2026-01-01"),

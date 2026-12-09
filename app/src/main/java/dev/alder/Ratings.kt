@@ -70,9 +70,23 @@ internal fun ratingsStale(ageMs: Long?, hasScores: Boolean, titlePage: Boolean):
 private val ratingsRefresher = java.util.concurrent.Executors.newSingleThreadExecutor()
 private val refreshing: MutableSet<String> = java.util.Collections.newSetFromMap(ConcurrentHashMap())
 
-private fun askMdbList(imdbId: String, url: String): String? =
+/** Why an MDBList request failed, for the log: the HTTP status, "web page", or the error's kind (and its cause's). Never a
+ *  message: those can carry the URL, and with it the viewer's API key. */
+internal fun mdbListFailure(error: Throwable): String = when (error) {
+    is HttpError -> "HTTP ${error.code}"
+    is WebPageAnswer -> "web page"
+    else -> error.javaClass.simpleName + (error.cause?.let { " (${it.javaClass.simpleName})" }.orEmpty())
+}
+
+/** MDBList's own error in an answer without ratings ("Invalid API key!"), at most 80 characters, with [apiKey] taken out. */
+internal fun mdbListRefusal(raw: String, apiKey: String): String =
+    (runCatching { JSONObject(raw).optString("error") }.getOrNull().orEmpty().ifEmpty { "no ratings in the answer" })
+        .let { if (apiKey.isBlank()) it else it.replace(apiKey, "…") }.take(80)
+
+private fun askMdbList(imdbId: String, url: String, apiKey: String): String? =
     runCatching { Http.get(url, keep = true, timeoutMs = 5_000, strict = true) }
-        .onFailure { android.util.Log.w("Alder", "MDBList ratings for $imdbId failed: ${it.javaClass.simpleName}${(it as? HttpError)?.let { e -> " ${e.code}" }.orEmpty()}") }
+        .onFailure { android.util.Log.w("Alder", "MDBList ratings for $imdbId failed: ${mdbListFailure(it)}") }
+        .onSuccess { if (answeredRatings(it) == null) android.util.Log.w("Alder", "MDBList ratings for $imdbId refused: ${mdbListRefusal(it, apiKey)}") }
         .getOrNull()
 
 /** MDBList's answer read, or null when [raw] is no answer (an error body). */
@@ -97,11 +111,11 @@ internal fun mdbRatings(imdbId: String, apiKey: String, type: String = "movie", 
     if (savedFound != null && (!stale || !fresh)) {
         ratingsCache[imdbId] = savedFound
         if (stale && refreshing.add(imdbId)) ratingsRefresher.execute {
-            try { answeredRatings(askMdbList(imdbId, url))?.let { ratingsCache[imdbId] = it } } finally { refreshing.remove(imdbId) }
+            try { answeredRatings(askMdbList(imdbId, url, apiKey))?.let { ratingsCache[imdbId] = it } } finally { refreshing.remove(imdbId) }
         }
         return savedFound.ifEmpty { null }
     }
-    val found = answeredRatings(askMdbList(imdbId, url)) ?: savedFound
+    val found = answeredRatings(askMdbList(imdbId, url, apiKey)) ?: savedFound
     // ChadFlix: only a real answer is remembered; an error body (429, 404) must not hide a good saved one.
     if (found != null) ratingsCache[imdbId] = found
     return found.orEmpty().ifEmpty { null }

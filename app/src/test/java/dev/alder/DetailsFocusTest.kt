@@ -172,8 +172,8 @@ class DetailsFocusTest {
         assertNull(episodeCorner(watched = false, left = null, watchedWord = "Watched"))
         assertEquals("Watched", episodeCorner(watched = true, left = null, watchedWord = "Watched"))
         assertEquals("47m Left", episodeCorner(watched = false, left = "47m Left", watchedWord = "Watched"))
-        // A rewatch partway through shows where it is, not Watched.
-        assertEquals("47m Left", episodeCorner(watched = true, left = "47m Left", watchedWord = "Watched"))
+        // Started again (S1 E3 replayed 4 s by Next Episode): still Watched; the bar shows where it is.
+        assertEquals("Watched", episodeCorner(watched = true, left = "56m Left", watchedWord = "Watched"))
         assertEquals("Gesehen", episodeCorner(watched = true, left = null, watchedWord = "Gesehen"))
     }
 

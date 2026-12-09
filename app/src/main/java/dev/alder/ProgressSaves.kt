@@ -82,8 +82,11 @@ internal fun applyProgress(checkpoint: JSONObject, remote: JSONObject?): JSONObj
     val state = merged.state
     val alreadyWatched = sameVideo && state.optInt("flaggedWatched") != 0
     val flaggedWatched = progress.optInt("flaggedWatched")
-    val (mergedWatched, addedWatched) = Library.mergeWatchedBitfields(state.text("watched"), progress.text("watched"))
-    val completedOffline = flaggedWatched != 0 || progress.optInt("timesWatched") > 0 || addedWatched > 0
+    val (mergedWatched, ticked) = Library.mergeWatchedBitfields(state.text("watched"), progress.text("watched"))
+    // A tick counts as a play only with a real watch behind it (over 70%, [Library.record]): a tick at the credits alone
+    // (PlayerActivity's countsWatched) adds the episode's ✓ but not a play.
+    val watchedOffline = flaggedWatched != 0 || progress.optInt("timesWatched") > 0
+    val addedWatched = if (watchedOffline) ticked else 0
     val played = progress.optLong("overallTimeWatched")
     for (field in listOf("video_id", "timeOffset", "duration", "lastWatched")) state.put(field, progress.opt(field))
     state.put("timeWatched", (if (sameVideo) state.optLong("timeWatched") else 0L) + progress.optLong("timeWatched"))
@@ -91,7 +94,7 @@ internal fun applyProgress(checkpoint: JSONObject, remote: JSONObject?): JSONObj
     if (mergedWatched != null) state.put("watched", mergedWatched)
     if (!alreadyWatched) state.put("flaggedWatched", flaggedWatched)
     val addedWatches = when {
-        !alreadyWatched && completedOffline -> maxOf(1, progress.optInt("timesWatched"), addedWatched)
+        !alreadyWatched && watchedOffline -> maxOf(1, progress.optInt("timesWatched"), addedWatched)
         alreadyWatched && addedWatched > 0 -> addedWatched
         else -> 0
     }

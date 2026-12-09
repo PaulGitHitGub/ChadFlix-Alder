@@ -47,6 +47,7 @@ object Profiles {
 
     fun remove(context: Context, id: String) {
         Library.listDates(context, id).edit().clear().apply()
+        Library.leftOff(context, id).edit().clear().apply()
         removeFromPrefs(
             accountPrefs = prefs(context),
             settingsPrefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE),
