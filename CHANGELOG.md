@@ -22,28 +22,45 @@ each entry that does not follow these rules. Then rename that heading to the ver
 ### New
 <!-- Spotlight: whats-new/hold-ok.jpg -->
 - **Hold OK for More.** Hold **OK** on a poster, a season, a recent search or a profile to see more, like **Add to a Watchlist** or **Hide Row**.
+  ![Holding OK on a poster opens Add to a Watchlist, Add to Liked Movies and Hide Row](docs/whats-new/1.4-chadflix.17/17-hold-ok-for-more.jpg)
 - **Skip Intro Stays Up.** **Skip Intro** now stays for the whole intro, comes back after a rewind, and you can reach it with the controls up. **Back** hides it.
+  ![Skip Intro appears in Severance's intro and stays while it runs](docs/whats-new/1.4-chadflix.17/17-skip-intro-stays-up.gif)
 - **Next Episode When the Credits Start.** **Next Episode** now appears as the credits begin, with the time the next episode ends under it. Press it to start the next one straight away; otherwise it starts when this one ends.
+  ![Next Episode appears as the credits begin, with the time the next episode ends](docs/whats-new/1.4-chadflix.17/17-next-episode-credits.gif)
 - **In Theaters.** Films only showing in cinemas stay out of your rows. Where they do show, the poster says **In Theaters** and counts down to **Streaming**.
 - **Hide Watched Movies.** Movies you've finished, or logged in your Letterboxd diary, can stay out of Home, Discover and Search's catalogue. Elsewhere they're marked **Watched**. **Settings → Customize Home → Hide Watched Movies**
+  ![A film you've seen marked Watched in Search](docs/whats-new/1.4-chadflix.17/17-hide-watched-movies.jpg)
 - **Spoiler-Free Episodes.** With **Blur Episode Thumbnails** on, an episode you haven't started also hides its story in **More Episodes** and on Home, and its picture stays blurred on **Sources**.
+  ![More Episodes for Severance with the unstarted episodes' pictures and stories hidden](docs/whats-new/1.4-chadflix.17/17-spoiler-free-episodes.jpg)
 - **Episode Runtimes.** **More Episodes** shows each episode's runtime, the time left and **Watched**. An episode counts as **Watched** once you reach the credits or it plays on into the next one, and its bar stays where you left off. Starting it again keeps it **Watched**.
+  ![More Episodes with each episode's runtime and the time left on the one you started](docs/whats-new/1.4-chadflix.17/17-episode-runtimes.jpg)
 - **Trailers Without Black Bars.** Trailer previews fill the picture, leaving out black bars that are part of the trailer, for shows and movies alike.
+  ![The Boys trailer filling the whole card on Home](docs/whats-new/1.4-chadflix.17/17-trailers-without-black-bars.gif)
 
 ### Easier to use
 - **Smoother Search.** Results stay on screen while you type, then the new ones swap in at once. Later results join the ends of the rows, so nothing jumps.
+  ![Search results staying on screen, then the new ones swapping in at once](docs/whats-new/1.4-chadflix.17/17-smoother-search.gif)
 - **Smoother Movies and Shows.** Switching between **Movies** and **Shows** swaps the page in one step.
+  ![Switching between Movies and Shows in one step](docs/whats-new/1.4-chadflix.17/17-smoother-movies-and-shows.gif)
 - **A Tidier Title Page.** Icons sit above the buttons, and **Trailer** comes before **More Episodes**.
+  ![The title page with its icons above Play, Trailer and More Episodes](docs/whats-new/1.4-chadflix.17/17-tidier-title-page.jpg)
 - **Clearer Lists.** A list page names itself at the top, with its owner and film count.
+  ![A Letterboxd list page named at the top with its owner and film count](docs/whats-new/1.4-chadflix.17/17-clearer-lists.jpg)
 - **The Episode You're Watching.** The player's **Info** shows the playing episode and its own plot, and the loading screen names the show and episode.
+  ![The player's Info showing the playing episode and its own plot](docs/whats-new/1.4-chadflix.17/17-episode-youre-watching.jpg)
 - **The Next Episode's Length.** In **Continue Watching**, a show waiting on an episode you haven't started shows that episode's full length, like **47m Left**. With new episodes, the poster keeps **3 New**.
+  ![Continue Watching with Severance waiting on its next episode, showing its full length](docs/whats-new/1.4-chadflix.17/17-next-episode-length.jpg)
 - **Simpler Show Lines.** On Home, a show's line ends at its seasons and age rating. Movies show their age rating once it's known.
+  ![Reacher's line on Home ending at 4 Seasons and its age rating](docs/whats-new/1.4-chadflix.17/17-simpler-show-lines.jpg)
 - **Tidier Menus.** Hold menus open on **Add to a Watchlist**, on/off settings use switches, episodes read **S1 E3** everywhere, and counts read **13 Episodes** and **2 Seasons**.
+  ![More Episodes for Severance reading 2 Seasons and 9 Episodes](docs/whats-new/1.4-chadflix.17/17-title-case-counts.jpg)
 
 ### Fixes
 - **Pictures in What's New.** Highlights now show their pictures on the TV.
+  ![What's New opening on Hold OK for More with its picture](docs/whats-new/1.4-chadflix.17/17-whats-new-pictures.jpg)
 - **Smoother Sources.** A source that isn't cached on your debrid service moves on to the next one, and **Sources** closes after **Next Episode** or **Lower Quality**.
 - **Matching Episode Lengths.** An episode's minutes are the same on its **Continue Watching** card, its line on Home, **More Episodes** and the title page's **Ends at**.
+  ![The same 44 minutes on the Continue Watching card and in More Episodes](docs/whats-new/1.4-chadflix.17/17-matching-episode-lengths.jpg)
 - **Small fixes for Search:** posterless and broken results are left out, and cast names are no longer cut.
 - **Small fixes for the player:** no Play icon on the last frame when leaving, and **Back** from **Subtitle Position** stays on **Position**.
 - **Fresher Ratings.** Saved ratings update in the background.
