@@ -2,6 +2,8 @@ package dev.alder
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Rect
 import android.media.AudioManager
@@ -69,19 +71,53 @@ internal fun imdbPreviewUrl(streams: List<Stream>): String? {
 
 internal fun addonPreviewUrl(streams: List<Stream>): String? = streams.firstOrNull { directTrailer(it.url) != null }?.url
 
-private const val MOVIE_PREVIEW_ZOOM = 1.35f
 private const val PREVIEW_LONGER_THAN_MS = 60_000L
 private const val PREVIEW_SKIP_MS = 6_000L
+private const val BAR_MAX_ZOOM = 1.5f
+private const val BAR_MAX = 0.15f // more per edge than a 2.76:1 film in 16:9 (14%): a dark scene, not bars
+private const val BAR_MIN = 0.01f
+private const val BAR_W = 256
+private const val BAR_H = 144
 
 internal fun previewStartMs(durationMs: Long): Long =
     if (durationMs == C.TIME_UNSET || durationMs > PREVIEW_LONGER_THAN_MS) PREVIEW_SKIP_MS else 0L
 
 /** Texture coordinates for a center crop, including anamorphic SD trailers with non-square pixels. */
-internal fun previewCrop(videoW: Int, videoH: Int, pixelAspect: Float, cardW: Int, cardH: Int, movie: Boolean): Pair<Float, Float>? {
+internal fun previewCrop(videoW: Int, videoH: Int, pixelAspect: Float, cardW: Int, cardH: Int): Pair<Float, Float>? {
     if (minOf(videoW, videoH, cardW, cardH) <= 0 || pixelAspect <= 0f) return null
     val ratio = (videoW * pixelAspect / videoH) / (cardW.toFloat() / cardH)
-    val zoom = if (movie) MOVIE_PREVIEW_ZOOM else 1f
-    return zoom * maxOf(1f, ratio) to zoom * maxOf(1f, 1f / ratio)
+    return maxOf(1f, ratio) to maxOf(1f, 1f / ratio)
+}
+
+/**
+ * ChadFlix: black bars burned into a trailer frame ([argb], [w] x [h]): the share of its height under the bars at top and
+ * bottom, and of its width at the sides (the smaller edge of each, as the crop is centred), one line over for the blend at
+ * their edge. A line is black when 98% of its middle 80% has no channel above 24 (as the Shield checks measured them).
+ * null for a frame that isn't bars: mostly black (a fade, a title card, a frame not drawn yet) or a dark scene's edges.
+ */
+internal fun blackBars(argb: IntArray, w: Int, h: Int): Pair<Float, Float>? {
+    fun dark(p: Int) = maxOf(p shr 16 and 0xff, p shr 8 and 0xff, p and 0xff) < 24
+    fun black(count: Int, at: (Int) -> Int): Boolean {
+        val from = count / 10
+        var lit = 0
+        for (i in from until count - from) if (!dark(at(i)) && ++lit > (count - 2 * from) / 50) return false
+        return true
+    }
+    fun edge(lines: Int, black: (Int) -> Boolean): Int { var n = 0; while (n < lines && black(n)) n++; return n }
+    val top = edge(h) { y -> black(w) { argb[y * w + it] } }
+    val bottom = edge(h) { y -> black(w) { argb[(h - 1 - y) * w + it] } }
+    val left = edge(w) { x -> black(h) { argb[it * w + x] } }
+    val right = edge(w) { x -> black(h) { argb[it * w + w - 1 - x] } }
+    fun share(a: Int, b: Int, lines: Int) = if (minOf(a, b) == 0) 0f else (minOf(a, b) + 1f) / lines
+    val vertical = share(top, bottom, h)
+    val sides = share(left, right, w)
+    return if (vertical > BAR_MAX || sides > BAR_MAX) null else vertical to sides
+}
+
+/** ChadFlix: how much more than the centre [crop] hides [bars] (from [blackBars]), at most [BAR_MAX_ZOOM]; 1 for none. */
+internal fun barZoom(crop: Pair<Float, Float>, bars: Pair<Float, Float>): Float {
+    fun need(bar: Float, scale: Float) = if (bar < BAR_MIN) 1f else 1f / (1f - 2f * bar) / scale
+    return minOf(BAR_MAX_ZOOM, maxOf(1f, need(bars.first, crop.second), need(bars.second, crop.first)))
 }
 
 internal fun previewAudioAllowed(mime: String?, channels: Int): Boolean =
@@ -113,7 +149,23 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     }
     private var volumeFade: ValueAnimator? = null
     private var focusRequest: AudioFocusRequestCompat? = null
-    private var movie = false
+    private var crop: Pair<Float, Float>? = null // the file's centre crop ([previewCrop])
+    private var zoom = 1f // and over it, what hides burned-in bars ([fitBars])
+    private var barBitmap: Bitmap? = null
+    private val barPixels = IntArray(BAR_W * BAR_H)
+    // A frame just after the first, read before the picture fades in so the crop never moves in view.
+    private val reveal = Runnable {
+        val card = activeCard ?: return@Runnable
+        if (!fitBars()) main.postDelayed(fitLater, 2_000L) // a black or title card first: once more, a little in
+        if (animationsOn()) {
+            fade = ValueAnimator.ofFloat(1f, 0f).apply {
+                duration = 400
+                addUpdateListener { card.previewArtAlpha = 1f - it.animatedFraction }
+                start()
+            }
+        } else card.previewArtAlpha = 0f
+    }
+    private val fitLater = Runnable { if (activeCard != null) fitBars() }
     private var awaitingStart = false
     private var firstFrameShown = false
     private var triedFocus = false
@@ -129,7 +181,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         return Math.abs(visible.width() - card.width * drawn) < 2f && Math.abs(visible.height() - card.height * drawn) < 2f
     }
 
-    fun watch(card: MediaCardView, id: String, isMovie: Boolean, remainingDwell: Long, motionSettled: () -> Boolean, still: () -> Boolean,
+    fun watch(card: MediaCardView, id: String, remainingDwell: Long, motionSettled: () -> Boolean, still: () -> Boolean,
               metadataSettled: () -> Boolean, addonUrl: () -> String?) {
         if (watchJob != null) stop()
         val titleDwellAt = SystemClock.uptimeMillis()
@@ -168,7 +220,8 @@ internal class HomeTrailerPreview(private val context: Context, private val held
             texture.setTransform(null)
             texture.visibility = View.VISIBLE
             card.attachPreview(texture)
-            movie = isMovie
+            crop = null
+            zoom = 1f
             awaitingStart = true
             p.pause()
             p.addListener(this@HomeTrailerPreview)
@@ -233,8 +286,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     }
 
     override fun onRenderedFirstFrame() {
-        val card = activeCard ?: return
-        if (firstFrameShown) return
+        if (activeCard == null || firstFrameShown) return
         if (mayPlay?.invoke() != true) return stop()
         if (awaitingStart && previewStartMs(player?.duration ?: C.TIME_UNSET) == 0L) {
             attachAtStart()
@@ -243,14 +295,29 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         awaitingStart = false
         firstFrameShown = true
         main.postDelayed(hideRating, 2_000L)
-        if (animationsOn()) {
-            fade = ValueAnimator.ofFloat(1f, 0f).apply {
-                duration = 400
-                addUpdateListener { card.previewArtAlpha = 1f - it.animatedFraction }
-                start()
-            }
-        } else card.previewArtAlpha = 0f
+        main.postDelayed(reveal, 100L) // the texture draws the frame first, under the art
         startSound()
+    }
+
+    /** Reads one small copy of the frame and zooms past any black bars burned into it; false when it can't tell. */
+    private fun fitBars(): Boolean {
+        val texture = output ?: return false
+        val base = crop ?: return false
+        val bitmap = barBitmap ?: Bitmap.createBitmap(BAR_W, BAR_H, Bitmap.Config.ARGB_8888).also { barBitmap = it }
+        bitmap.eraseColor(Color.BLACK) // an unavailable texture leaves it as it was: black reads as "can't tell"
+        runCatching { texture.getBitmap(bitmap) }
+        bitmap.getPixels(barPixels, 0, BAR_W, 0, 0, BAR_W, BAR_H)
+        val bars = blackBars(barPixels, BAR_W, BAR_H) ?: return false
+        zoom = barZoom(base, bars)
+        applyCrop()
+        return true
+    }
+
+    private fun applyCrop() {
+        val texture = output ?: return
+        val face = texture.parent as? View ?: return
+        val (sx, sy) = crop ?: return
+        texture.setTransform(Matrix().apply { setScale(sx * zoom, sy * zoom, face.width / 2f, face.height / 2f) })
     }
 
     private fun startSound() {
@@ -306,11 +373,9 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     }
 
     override fun onVideoSizeChanged(videoSize: VideoSize) {
-        val texture = output ?: return
-        val face = texture.parent as? View ?: return
-        val (sx, sy) = previewCrop(videoSize.width, videoSize.height, videoSize.pixelWidthHeightRatio,
-            face.width, face.height, movie) ?: return
-        texture.setTransform(Matrix().apply { setScale(sx, sy, face.width / 2f, face.height / 2f) })
+        val face = output?.parent as? View ?: return
+        crop = previewCrop(videoSize.width, videoSize.height, videoSize.pixelWidthHeightRatio, face.width, face.height) ?: return
+        applyCrop()
     }
 
     override fun onPlayerError(error: PlaybackException) = stop()
@@ -345,6 +410,8 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         fade = null
         activeCard?.let { card ->
             main.removeCallbacks(hideRating)
+            main.removeCallbacks(reveal)
+            main.removeCallbacks(fitLater)
             ratingFade?.cancel()
             ratingFade = null
             card.previewRatingAlpha = 1f
@@ -369,6 +436,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         player = null
         detachOutput()
         output = null
+        barBitmap = null
         scope.cancel()
     }
 

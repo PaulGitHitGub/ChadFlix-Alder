@@ -801,18 +801,47 @@ class ScreenDesignTest {
     }
 
     @Test fun trailerTextureCenterCropsWithoutStretching() {
-        assertEquals(1f to 1f, previewCrop(640, 360, 1f, 960, 540, movie = false))
-        assertEquals(1.35f to 1.35f, previewCrop(640, 360, 1f, 960, 540, movie = true))
-        val narrow = previewCrop(640, 480, 1f, 960, 540, movie = false)!!
+        assertEquals(1f to 1f, previewCrop(640, 360, 1f, 960, 540))
+        val narrow = previewCrop(640, 480, 1f, 960, 540)!!
         assertEquals(1f, narrow.first, 0.0001f)
         assertEquals(4f / 3f, narrow.second, 0.0001f)
-        val scope = previewCrop(800, 400, 1.2f, 960, 540, movie = false)!!
+        val scope = previewCrop(800, 400, 1.2f, 960, 540)!!
         assertEquals(1.35f, scope.first, 0.0001f)
         assertEquals(1f, scope.second, 0.0001f)
-        val movie = previewCrop(800, 400, 1.2f, 960, 540, movie = true)!!
-        assertEquals(scope.first * 1.35f, movie.first, 0.0001f)
-        assertEquals(scope.second * 1.35f, movie.second, 0.0001f)
-        assertNull(previewCrop(0, 0, 1f, 960, 540, movie = true))
+        assertNull(previewCrop(0, 0, 1f, 960, 540))
+    }
+
+    /** A [w] x [h] grey frame with [top]/[bottom] black rows and [left]/[right] black columns. */
+    private fun frame(w: Int, h: Int, top: Int = 0, bottom: Int = 0, left: Int = 0, right: Int = 0, grey: Int = 0xFF808080.toInt()) =
+        IntArray(w * h) { i -> val x = i % w; val y = i / w
+            if (y < top || y >= h - bottom || x < left || x >= w - right) 0xFF000000.toInt() else grey }
+
+    @Test fun trailerBarsAreFoundOnPlainFrames() {
+        assertEquals(0f to 0f, blackBars(frame(256, 144), 256, 144))
+        // The Boys: a 2.39:1 film in 16:9, 18 rows each of 144 (12.5%), one line over for the blended edge.
+        assertEquals(19f / 144 to 0f, blackBars(frame(256, 144, top = 18, bottom = 18), 256, 144))
+        // Reacher: 5% each; uneven bars (a dark scene on one edge) take the smaller.
+        assertEquals(8f / 144, blackBars(frame(256, 144, top = 7, bottom = 12), 256, 144)!!.first, 0.0001f)
+        assertEquals(0f, blackBars(frame(256, 144, top = 30), 256, 144)!!.first, 0.0001f) // one dark edge alone: no bars
+        // Pillarbox sides.
+        assertEquals(17f / 256, blackBars(frame(256, 144, left = 16, right = 16), 256, 144)!!.second, 0.0001f)
+        // A few bright pixels (2%) in a black line still count as black; more do not.
+        val speck = frame(256, 144, top = 10, bottom = 10).also { for (x in 26 until 29) it[x] = 0xFFFFFFFF.toInt() }
+        assertEquals(11f / 144, blackBars(speck, 256, 144)!!.first, 0.0001f)
+        // Mostly black (a fade, a title card, a frame not drawn yet) or a dark scene's wide edges: can't tell.
+        assertNull(blackBars(IntArray(256 * 144) { 0xFF000000.toInt() }, 256, 144))
+        assertNull(blackBars(frame(256, 144, top = 40, bottom = 40), 256, 144))
+        assertNull(blackBars(frame(256, 144, grey = 0xFF101010.toInt()), 256, 144))
+    }
+
+    @Test fun barZoomHidesTheBarsUpToItsCap() {
+        assertEquals(1f, barZoom(1f to 1f, 0f to 0f), 0.0001f)
+        assertEquals(1f, barZoom(1f to 1f, 0.005f to 0f), 0.0001f) // under 1%: left alone
+        assertEquals(1f / 0.75f, barZoom(1f to 1f, 0.125f to 0f), 0.0001f)
+        assertEquals(1f / 0.9f, barZoom(1f to 1f, 0.05f to 0.02f), 0.0001f)
+        // A 4:3 file already cropped 1.33x top and bottom hides 12.5% bars itself.
+        assertEquals(1f, barZoom(1f to 4f / 3f, 0.125f to 0f), 0.0001f)
+        assertEquals(1.5f, barZoom(1f to 1f, 0.2f to 0f), 0.0001f)
     }
 
     @Test fun homeTrailerCacheDistinguishesMissesFromKnownEmptyResults() {

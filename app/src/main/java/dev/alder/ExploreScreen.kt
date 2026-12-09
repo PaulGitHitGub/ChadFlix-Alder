@@ -1178,7 +1178,7 @@ abstract class ExploreScreen : Screen() {
         if (currentFocus?.tag !== meta || !hasWindowFocus()) return
         // Trailers are found by IMDb id: Search's films (TMDb ids) wait for the one their details bring ([infoDetails]).
         val id = heroImdb ?: meta.id.takeIf { letterboxdList || it.startsWith("tt") } ?: return
-        preview?.watch(picture, id, meta.type == "movie", dwell, motionSettled = { true },
+        preview?.watch(picture, id, dwell, motionSettled = { true },
             still = { currentFocus?.tag === meta && hasWindowFocus() }, metadataSettled = { true },
             addonUrl = { addonPreviewUrl(meta.trailerStreams) })
     }
