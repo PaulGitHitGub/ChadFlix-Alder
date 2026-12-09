@@ -279,9 +279,9 @@
     <string name="streaming_today">En streaming desde hoy</string>
     <string name="streaming_tomorrow">En streaming desde mañana</string>
     <plurals name="streaming_in_days">
-        <item quantity="one">En streaming en %1$d día</item>
-        <item quantity="many">En streaming en %1$d días</item>
-        <item quantity="other">En streaming en %1$d días</item>
+        <item quantity="one">En streaming dentro de %1$d día</item>
+        <item quantity="many">En streaming dentro de %1$d días</item>
+        <item quantity="other">En streaming dentro de %1$d días</item>
     </plurals>
     <string name="release_type">Tipo de versión</string>
     <string name="release_type_hint">Qué tipo de archivo se prueba primero en este perfil. REMUX es el Blu-ray completo.</string>

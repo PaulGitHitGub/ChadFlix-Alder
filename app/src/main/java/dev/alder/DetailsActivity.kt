@@ -927,7 +927,7 @@ class DetailsActivity : Screen() {
         val left = duration.left
         val length = left ?: duration.runtime
         val lengthParts = if (detailed || left != null) listOfNotNull(seasonCount, length) else listOfNotNull(seasonCount ?: length)
-        // ChadFlix: a film only in cinemas says so: "In Cinemas · Streaming In 5 Days" ([CinemaOnly]); else one watched, "Watched",
+        // ChadFlix: a film only in cinemas says so: "In Theaters · Streaming in 5 Days" ([CinemaOnly]); else one watched, "Watched",
         // unless it's being watched again (5 min in, played in the last 30 days: [Library.rewatching]).
         val said = CinemaOnly.line(this, m.id)
             ?: getString(R.string.card_watched).takeIf { type == "movie" && !Library.rewatching(item) && (Watched.has(m.id) || Library.watched(item)) }
@@ -1117,6 +1117,10 @@ class DetailsActivity : Screen() {
         // row and its gap at Large text, so the row it moved to stayed cut off at the top or bottom; at Normal a row fits anyway.
         guideRows = object : ListView(this) {
             override fun getMaxScrollAmount() = height
+            // ChadFlix: a row cut by the list's top edge isn't drawn until it's back in full view (the owner's pick over a fade).
+            // The selected row is always whole, and the focus ring is drawn after the rows.
+            override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long) =
+                child.top >= 0 && super.drawChild(canvas, child, drawingTime)
         }.apply {
             divider = null
             dividerHeight = dp(12)

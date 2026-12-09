@@ -299,7 +299,7 @@
     <string name="streaming_today">للبث من اليوم</string>
     <string name="streaming_tomorrow">للبث من الغد</string>
     <plurals name="streaming_in_days">
-        <item quantity="zero">للبث اليوم</item>
+        <item quantity="zero">للبث من اليوم</item>
         <item quantity="one">للبث بعد يوم واحد</item>
         <item quantity="two">للبث بعد يومين</item>
         <item quantity="few">للبث بعد %1$d أيام</item>
