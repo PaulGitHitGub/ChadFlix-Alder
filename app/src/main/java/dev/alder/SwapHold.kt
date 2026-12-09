@@ -9,16 +9,15 @@ import android.widget.ScrollView
  * ChadFlix (A-004 Home's pages, A-902 Search's results): what's on screen stays until what replaces it is ready, then
  * the two swap in one frame. [content]'s children showing in [host] move as they are into [host]'s overlay (no copy, no
  * layout, never reachable by focus), and [content] fills in hidden underneath. [ready] is asked once a frame, and only
- * while something is held (it must stay cheap: Ints, no allocation); [limitMs] from the first hold of a run the swap
- * happens anyway, and further holds before it never lengthen it. [swapped] runs at every swap with what was held and
- * why ("ready", "limit", or null when it was dropped for something else).
+ * while something is held (it must stay cheap: Ints, no allocation); [LIMIT_MS] from the first hold of a run the swap
+ * happens anyway, and further holds before it never lengthen it. [swapped] runs at every swap with why ("ready",
+ * "limit", a caller's own reason, or null when it was dropped for something else).
  */
 internal class SwapHold(
     private val host: ScrollView,
     private val content: ViewGroup,
-    private val limitMs: Long,
     private val ready: () -> Boolean,
-    private val swapped: (held: List<View>, reason: String?) -> Unit,
+    private val swapped: (reason: String?) -> Unit,
 ) {
     private var views: List<View>? = null
     private var observer: ViewTreeObserver? = null
@@ -51,7 +50,7 @@ internal class SwapHold(
             kept.forEach(overlay::add)
             views = kept
             host.removeCallbacks(limit)
-            host.postDelayed(limit, limitMs)
+            host.postDelayed(limit, LIMIT_MS)
             observer = host.viewTreeObserver.also { it.addOnPreDrawListener(check) }
             content.alpha = 0f
             return kept
@@ -75,7 +74,7 @@ internal class SwapHold(
         val overlay = host.overlay
         held.forEach(overlay::remove)
         content.alpha = 1f
-        swapped(held, reason)
+        swapped(reason)
     }
 
     companion object {

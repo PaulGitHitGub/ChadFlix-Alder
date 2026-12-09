@@ -2617,6 +2617,9 @@ class MainActivity : Screen() {
         continuePending = false
         firstSectionPending = false
         catalogsPending = false
+        holdLowerRows = true
+        deferredRows.clear()
+        main.removeCallbacks(releaseRows)
         loadMoreSections = null
         restoreCatalogFocus = null
         refreshActivity = null
@@ -3015,7 +3018,7 @@ class MainActivity : Screen() {
                         batchPending--
                         if (batchPending == 0) main.post { loadMoreSections?.invoke() }
                         // The page's first rows have answered (a row added here is added below, before any frame).
-                        if (i == 0 && firstSectionPending) { firstSectionPending = false; pageNews() }
+                        if (i == 0 && firstSectionPending) { firstSectionPending = false; releaseLowerRows(); pageNews() }
                         if (batchPending == 0 && catalogsPending) openingSettled()
                     }
                     if (coverItem != null) {
@@ -3120,6 +3123,13 @@ class MainActivity : Screen() {
                     // Build nearby rows first, spacing the others within this small batch across frames.
                     fun add() {
                         if (g != generation || build != catalogBuild || version != rowVersion) return
+                        // Opened from the bar, rows below wait for the first one: one peeking in under Continue Watching
+                        // would otherwise show, then be pushed down when the first answers (at most SwapHold.LIMIT_MS).
+                        if (i > 0 && holdLowerRows && firstSectionPending && header.hasFocus()) {
+                            if (deferredRows.isEmpty()) main.postDelayed(releaseRows, SwapHold.LIMIT_MS)
+                            deferredRows += ::add
+                            return
+                        }
                         if (letterboxd && items.isEmpty()) {
                             rows.firstOrNull { it.view.parent === slot }?.let { old ->
                                 if (old.view.hasFocus()) { old.pendingUpdate = ::add; return }
@@ -4268,12 +4278,25 @@ class MainActivity : Screen() {
     // first switch of a run) the two swap in one frame: never a black page or empty cards between. Only the frames of a
     // swap pay for the check (a few Ints per row, nothing allocated).
     private val pageHold by lazy {
-        SwapHold(scroller, content, SwapHold.LIMIT_MS, ::newPageReady) { _, reason -> pageSwapped(reason) }
+        SwapHold(scroller, content, ::newPageReady, ::pageSwapped)
     }
     private var heldRows: List<Row> = emptyList()
     private var heldArtReset = false // the last page's wash goes with its rows, at the swap
     private var continuePending = false // Continue Watching's saved answer is still being read: it may top the page
     private var firstSectionPending = false // the first catalog row hasn't answered: a lower row may not stand in for it
+    private var holdLowerRows = true // rows below the first wait for it ([releaseLowerRows])
+    private val deferredRows = ArrayList<() -> Unit>()
+    private val releaseRows = Runnable { releaseLowerRows() }
+
+    /** The rows below the first go in, in the same turn as the first (no frame between). */
+    private fun releaseLowerRows() {
+        holdLowerRows = false
+        main.removeCallbacks(releaseRows)
+        if (deferredRows.isEmpty()) return
+        val waiting = deferredRows.toList()
+        deferredRows.clear()
+        waiting.forEach { it() }
+    }
     private var catalogsPending = false // the page's first batch of catalog rows hasn't all answered
     private var pageKeyAt = 0L // the key that opened the page (a rest on its name starts at the key), for the swap's log
 
@@ -4283,6 +4306,7 @@ class MainActivity : Screen() {
     /** Nothing more is coming for the opening page soon (no rows, a failure, all first answers in). */
     private fun openingSettled(continueToo: Boolean = false) {
         firstSectionPending = false
+        releaseLowerRows()
         catalogsPending = false
         if (continueToo) continuePending = false
         pageNews()

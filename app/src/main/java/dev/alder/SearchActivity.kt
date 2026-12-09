@@ -115,24 +115,30 @@ class SearchActivity : ExploreScreen() {
     private var userMovedFocus = false
     private val searchTasks = mutableListOf<Future<*>>()
     private val typed = Runnable { search(false) }
-    // ChadFlix (A-902): while typing, the last results stay on screen until the whole new set has its posters, then the
-    // two swap in one frame ([SwapHold], as Home's pages): no loading ring or empty tiles between.
-    private val resultsHold by lazy {
-        SwapHold(resultsScroll, results, SwapHold.LIMIT_MS, ::resultsReady) { _, reason -> resultsSwapped(reason) }
-    }
+    // ChadFlix (A-902): while typing, the last results stay on screen until the new ones on screen have their posters
+    // (from the add-ons answered so far), then the two swap in one frame ([SwapHold], as Home's pages): no loading ring
+    // or empty tiles between. Never later than ANSWER_WAIT after the first add-on's answer; later add-ons then only add
+    // titles at the rows' ends and rows below ([render]), so nothing on screen moves.
+    private val resultsHold by lazy { SwapHold(resultsScroll, results, ::resultsReady, ::resultsSwapped) }
     private var heldCards: List<MediaCardView> = emptyList()
     private var searchSettled = false // every add-on has answered (or the wait ran out): the set is complete
     private var typedAt = 0L // the last key typed, for the swap's log
+    private val answerLimit = Runnable { resultsHold.swap("answer") }
 
     /** Asked once a frame during a hold: Ints and an index loop only. */
     private fun resultsReady(): Boolean {
         if (resultsScroll.hasFocus()) return true // the remote went into the new results
-        if (!searchSettled) return false
-        for (i in 0 until cards.size) if (!cards[i].pictureShown) return false
+        if (cards.isEmpty()) return searchSettled // nothing yet; or an empty or failed answer, which shows at once
+        val w = resultsScroll.width // new rails start at their left: a card from here on is off screen
+        for (i in 0 until cards.size) {
+            val c = cards[i]
+            if (c.left < w && !c.pictureShown) return false
+        }
         return true
     }
 
     private fun resultsSwapped(reason: String?) {
+        main.removeCallbacks(answerLimit)
         heldCards.forEach { it.unload() }
         heldCards = emptyList()
         if (reason == null) return
@@ -1107,6 +1113,9 @@ class SearchActivity : ExploreScreen() {
         searchTasks.forEach { it.cancel(true) }
         searchTasks.clear()
         searchSettled = false
+        main.removeCallbacks(answerLimit)
+        shownGroups.clear()
+        shownQuery = null
         // New words for results already on screen: those stay until the new ones are in; anything else clears at once.
         val keep = lookupMode == null && query.isNotEmpty() && (resultsHold.holding || cards.isNotEmpty())
         val kept = if (keep) resultsHold.hold() else { resultsHold.swap(null); null }
@@ -1145,8 +1154,13 @@ class SearchActivity : ExploreScreen() {
             var completed = 0
             val failures = arrayOfNulls<Failure>(addons.size)
             var finished = false
+            var answered = false
             fun update(final: Boolean = false) {
                 if (token != request || finished) return
+                if (!answered) { // the first answer: what's held goes ANSWER_WAIT later at most
+                    answered = true
+                    if (resultsHold.holding) main.postDelayed(answerLimit, ANSWER_WAIT)
+                }
                 val found = searchAnswersInAddonOrder(answers)
                     .filter { it.type == "movie" || it.type == "series" }
                     .filterNot { isAddonMessage(it.name) }
@@ -1194,7 +1208,7 @@ class SearchActivity : ExploreScreen() {
     override fun onDestroy() {
         if (::topPill.isInitialized) topPill.stop() // nothing animates on after the page has gone
         arrivalAnim.cancel()
-        resultsHold.swap(null)
+        if (::resultsScroll.isInitialized) resultsHold.swap(null) // Search can close before its page is built
         clearGrid()
         main.removeCallbacks(typed)
         main.removeCallbacks(restoreHeader)
@@ -1209,7 +1223,6 @@ class SearchActivity : ExploreScreen() {
         val selected = (currentFocus?.tag as? String)?.takeIf { resultsScroll.hasFocus() }
         // Each add-on's answer calls this. Rebuilding cards that didn't change cleared their posters (blank tiles while
         // they loaded again) and could move the remote; the same rows stay as they are.
-        // ponytail: any change still rebuilds the whole pane; diff rows in place if late add-ons reorder a lot.
         val key = searchRenderKey(sections.mapValues { (_, list) -> list.map { "${it.type}:${it.id}:${it.poster}:${it.background}:${it.name}" } }, query)
         if (key == rendered) {
             if (selected == null && moveFocus) firstResult?.requestFocus()
@@ -1217,45 +1230,25 @@ class SearchActivity : ExploreScreen() {
         }
         rendered = key
         val posters = mutableListOf<() -> Unit>()
-        cards.forEach { it.unload() }
-        cards.clear()
-        firstResult = null
-        resultsAction = null
-        results.removeAllViews()
+        // ChadFlix (A-902): results showing for these words never move: a later add-on's titles join the rows' ends
+        // (to PER_TYPE) and its new rows go below. Hidden under a hold, the set is still built afresh, in rank order.
+        val appendOnly = !resultsHold.holding && shownQuery == query && shownGroups.isNotEmpty()
+        if (!appendOnly) {
+            cards.forEach { it.unload() }
+            cards.clear()
+            firstResult = null
+            resultsAction = null
+            results.removeAllViews()
+            shownGroups.clear()
+            shownQuery = query
+        }
         sections.forEach { (label, list) ->
-            val group = column(Gravity.START)
-            group.addView(text(HomeStyle.titleCase(label), HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE),
-                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
-            val caption = text("", HomeStyle.INFO, bold = true, color = HomeStyle.WHITE).apply {
-                visibility = View.INVISIBLE
-                maxWidth = dp(280)
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.MIDDLE
+            val shown = shownGroups.getOrPut(label) { resultGroup(label) }
+            list.forEach { meta ->
+                val rail = shown.rail
+                if (rail.cards.size < PER_TYPE && shown.ids.add("${meta.type}:${meta.id}"))
+                    rail.appendCard(card(meta, shown.caption, rail, rail.cards.size, rail.cards.isEmpty(), posters))
             }
-            val rail = HorizontalCardRail(
-                screen = this,
-                cardGapPx = dp(CARD_GAP_RAIL),
-                paddingStartPx = dp(2), // room for the first card's focus border, which sits outside the card
-                paddingTopPx = dp(2),
-                paddingEndPx = dp(PAD),
-                paddingBottomPx = dp(8),
-                rightFadePx = dp(30),
-                stopAtStart = false,
-                cullLeft = true,
-            ).apply {
-                onScroll = {
-                    cards.getOrNull(this.selected)?.takeIf { it.hasFocus() }?.let { card ->
-                        caption.translationX = (card.left - scroller.scrollX).toFloat()
-                            .coerceIn(0f, (scroller.width - dp(PAD) - caption.width).coerceAtLeast(0).toFloat())
-                    }
-                }
-            }
-            list.forEachIndexed { index, meta ->
-                rail.appendCard(card(meta, caption, rail, index, index == 0, posters))
-            }
-            group.addView(rail.scroller, LinearLayout.LayoutParams(-1, posterH + dp(10)))
-            group.addView(caption, LinearLayout.LayoutParams(-2, -2))
-            results.addView(group, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ROW_GAP) })
         }
         // The first [Images.THREADS] requests start at once on idle threads; the rest wait in a newest-first queue. So the
         // first cards (the ones on screen) go first, then the rest last card first, which puts the next on-screen card
@@ -1263,6 +1256,46 @@ class SearchActivity : ExploreScreen() {
         (posters.take(Images.THREADS) + posters.drop(Images.THREADS).asReversed()).forEach { it() }
         val target = if (selected != null) cards.firstOrNull { it.tag == selected } ?: firstResult else if (moveFocus) firstResult else null
         target?.post { target.requestFocus() }
+    }
+
+    /** A results row in the making: its rail, its caption and the titles in it. */
+    private class ResultGroup(val rail: HorizontalCardRail, val caption: TextView, val ids: MutableSet<String> = mutableSetOf())
+    private val shownGroups = linkedMapOf<String, ResultGroup>()
+    private var shownQuery: String? = null // the words [shownGroups] are for
+
+    /** A new row for [label], added under the others. */
+    private fun resultGroup(label: String): ResultGroup {
+        val group = column(Gravity.START)
+        group.addView(text(HomeStyle.titleCase(label), HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
+        val caption = text("", HomeStyle.INFO, bold = true, color = HomeStyle.WHITE).apply {
+            visibility = View.INVISIBLE
+            maxWidth = dp(280)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+        }
+        val rail = HorizontalCardRail(
+            screen = this,
+            cardGapPx = dp(CARD_GAP_RAIL),
+            paddingStartPx = dp(2), // room for the first card's focus border, which sits outside the card
+            paddingTopPx = dp(2),
+            paddingEndPx = dp(PAD),
+            paddingBottomPx = dp(8),
+            rightFadePx = dp(30),
+            stopAtStart = false,
+            cullLeft = true,
+        ).apply {
+            onScroll = {
+                cards.getOrNull(this.selected)?.takeIf { it.hasFocus() }?.let { card ->
+                    caption.translationX = (card.left - scroller.scrollX).toFloat()
+                        .coerceIn(0f, (scroller.width - dp(PAD) - caption.width).coerceAtLeast(0).toFloat())
+                }
+            }
+        }
+        group.addView(rail.scroller, LinearLayout.LayoutParams(-1, posterH + dp(10)))
+        group.addView(caption, LinearLayout.LayoutParams(-2, -2))
+        results.addView(group, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ROW_GAP) })
+        return ResultGroup(rail, caption)
     }
 
     private fun card(meta: Meta, caption: TextView, rail: HorizontalCardRail, index: Int, firstInRow: Boolean, posters: MutableList<() -> Unit>): MediaCardView {
@@ -1348,6 +1381,7 @@ class SearchActivity : ExploreScreen() {
         const val KEYS_W = KEY_W * 6
         const val PER_TYPE = 12
         const val TYPING_PAUSE = 500L
+        const val ANSWER_WAIT = 300L // ms at most held results stay after the first add-on answered ([resultsHold])
         const val SEARCH_WAIT = 6000L
         const val MIC_REQUEST = 102
         const val MISSED_SHOWN = 2000L
