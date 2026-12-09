@@ -36,10 +36,6 @@ private fun cornerShade(radius: Int, height: Int) = cornerShades.getOrPut(radius
         setLocalMatrix(Matrix().apply { setScale(1f, height.toFloat() / radius) })
     }
 }
-/** ChadFlix: shared single-line typography for the poster tab, the widened stack and the corner time. */
-internal fun Screen.footText(sp: Float, bold: Boolean, color: Int) = text("", sp, bold, color).onArt().apply {
-    setSingleLine(); ellipsize = TextUtils.TruncateAt.END; includeFontPadding = false; setLineSpacing(0f, 1f)
-}
 
 /**
  * ChadFlix: the corner time ("1h 25m Left", "Watched", "In Cinemas") at the top right of a picture [radius] tall (the box is
@@ -240,15 +236,13 @@ internal class MediaCardView(
     private var timeBound = false
     private var leftMs = 0L // and in ms, for the widened card's "Ends at"
 
-    /** ChadFlix: shared single-line typography for the poster tab and widened stack. */
-    private fun footText(sp: Float, bold: Boolean, color: Int) = screen.footText(sp, bold, color)
     private fun footSpot(w: Int, last: TextView) = LayoutParams(w, -2, Gravity.BOTTOM or Gravity.START).apply {
         setMargins(screen.dp(8), 0, 0, screen.dp(14) - last.paint.fontMetricsInt.descent)
     }
     // The count-only "N New" pill of an episode that has no remaining time, focused or not.
     private val countMade = lazy {
         val inset = screen.dp(6)
-        footText(12f, true, Screen.TEXT).apply {
+        screen.footText(12f, true, Screen.TEXT).apply {
             if (android.os.Build.VERSION.SDK_INT >= 24) forceHasOverlappingRendering(false)
             maxWidth = widthPx - 2 * inset
             setShadowLayer(0f, 0f, 0f, 0)
@@ -264,12 +258,12 @@ internal class MediaCardView(
     // bar and clear of the logo. As wide as the widened card, so the widening never re-measures it.
     private val wideMade = lazy {
         // Each line as wide as the stack, its words at its end: a new minute's text then needs no layout.
-        val ends = footText(12f, false, Screen.TEXT_2).apply { gravity = Gravity.END }
+        val ends = screen.footText(12f, false, Screen.TEXT_2).apply { gravity = Gravity.END }
         object : LinearLayout(screen) { override fun hasOverlappingRendering() = false }.apply { // fades with a trailer: no layer
             orientation = LinearLayout.VERTICAL
             visibility = View.INVISIBLE
             clipChildren = false
-            addView(footText(14f, true, Screen.TEXT).apply { gravity = Gravity.END; text = fullTimeLabel })
+            addView(screen.footText(14f, true, Screen.TEXT).apply { gravity = Gravity.END; text = fullTimeLabel })
             addView(ends)
         }.also { face.addView(it, footSpot(wideW - screen.dp(16), ends)) }
     }

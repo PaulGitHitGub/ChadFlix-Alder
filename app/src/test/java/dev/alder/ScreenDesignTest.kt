@@ -478,6 +478,80 @@ class ScreenDesignTest {
         assertEquals(false, rearmUpNextAfterSeek(0L, 115_000, 0))
     }
 
+    @Test fun backHidesNextEpisodeOnlyOnceTheViewerCanSeeIt() {
+        assertEquals(true, backHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 0.05f))
+        assertEquals(true, backHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 1f))
+        // Before it appears, or marked shown but not yet drawn: Back acts as normal (Exit prompt), the button still comes.
+        assertEquals(false, backHidesUpNext(panelShown = false, laidOut = true, onScreen = true, alpha = 1f))
+        assertEquals(false, backHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 0f))
+        assertEquals(false, backHidesUpNext(panelShown = true, laidOut = false, onScreen = true, alpha = 1f))
+        assertEquals(false, backHidesUpNext(panelShown = true, laidOut = true, onScreen = false, alpha = 1f))
+    }
+
+    @Test fun upNextOpensWhenTheCreditsStart() {
+        // Severance S1 E3: 56:39 long, credits at 55:33 (A-817).
+        val duration = 3_399_000L
+        val credits = 3_333_000L
+        assertEquals(false, inUpNextWindow(duration, credits - 1, credits))
+        assertEquals(true, inUpNextWindow(duration, credits, credits))
+        assertEquals(true, inUpNextWindow(duration, duration - 1, credits))
+        assertEquals(true, rearmUpNextAfterSeek(duration, credits + 10_000, credits - 1, credits))
+        assertEquals(false, rearmUpNextAfterSeek(duration, credits + 20_000, credits + 10_000, credits))
+        // Credits too early (over five minutes, or in the first half) or inside the last 30 s: the last 30 s as before.
+        assertEquals(duration - 30_000, upNextFrom(duration, duration - 5 * 60_000L - 1))
+        assertEquals(duration - 5 * 60_000L, upNextFrom(duration, duration - 5 * 60_000L))
+        assertEquals(170_000L, upNextFrom(200_000L, 90_000L))
+        assertEquals(duration - 30_000, upNextFrom(duration, duration - 10_000))
+        assertEquals(duration - 30_000, upNextFrom(duration, 0L))
+    }
+
+    @Test fun creditsChapterIsFoundByName() {
+        val chapters = listOf(MkvChapter(0, "Intro"), MkvChapter(60_000, "Ending of the Story Arc"), MkvChapter(1_300_000, "End Credits"))
+        assertEquals(1_300_000L, MkvChapters.findCreditsStart(chapters))
+        assertEquals(0L, MkvChapters.findCreditsStart(listOf(MkvChapter(0, "Chapter 1"), MkvChapter(60_000, "Chapter 2"))))
+        // The scene after the credits is not where they start; anime's "ED" is.
+        val withScene = listOf(MkvChapter(3_150_000, "End Credits"), MkvChapter(3_300_000, "Post-Credits Scene"),
+            MkvChapter(3_310_000, "Mid Credits"))
+        assertEquals(3_150_000L, MkvChapters.findCreditsStart(withScene))
+        assertEquals(1_300_000L, MkvChapters.findCreditsStart(listOf(MkvChapter(90_000, "OP"), MkvChapter(1_300_000, "ED"))))
+        assertEquals(0L, MkvChapters.findCreditsStart(listOf(MkvChapter(1_300_000, "Ed's Return"))))
+        // "After Credits" scenes are skipped as well.
+        val afterScene = listOf(MkvChapter(3_150_000, "End Credits"), MkvChapter(3_300_000, "After Credits Scene"),
+            MkvChapter(3_320_000, "After-Credits"))
+        assertEquals(3_150_000L, MkvChapters.findCreditsStart(afterScene))
+    }
+
+    @Test fun theFilesCreditsChapterWinsOverIntroDb() {
+        val duration = 3_399_000L
+        val chapters = listOf(MkvChapter(0, "Intro"), MkvChapter(3_333_000, "Credits"))
+        assertEquals(3_333_000L, creditsStart(chapters, 3_250_000L, duration))
+        assertEquals(3_250_000L, creditsStart(listOf(MkvChapter(0, "Chapter 1")), 3_250_000L, duration))
+        assertEquals(0L, creditsStart(emptyList(), 0L, duration))
+    }
+
+    @Test fun aCreditsChapterWhereCreditsCannotBeLeavesIntroDbsTime() {
+        // "Opening Credits" at 2:00 or "Ending of the Story Arc" at 1:00, with IntroDB at 55:33: IntroDB's time is used.
+        val duration = 3_399_000L
+        assertEquals(3_333_000L, creditsStart(listOf(MkvChapter(120_000, "Opening Credits")), 3_333_000L, duration))
+        assertEquals(3_333_000L, creditsStart(listOf(MkvChapter(60_000, "Ending of the Story Arc")), 3_333_000L, duration))
+        assertEquals(0L, creditsStart(listOf(MkvChapter(120_000, "Opening Credits")), 0L, duration)) // no Credits stretch from 2:00
+        // Over five minutes before the end, or past the end, is not a credits start either; the duration not yet known neither.
+        assertEquals(0L, creditsStart(listOf(MkvChapter(duration - 5 * 60_000L - 1, "Credits")), 0L, duration))
+        assertEquals(duration - 5 * 60_000L, creditsStart(listOf(MkvChapter(duration - 5 * 60_000L, "Credits")), 0L, duration))
+        assertEquals(0L, creditsStart(listOf(MkvChapter(duration, "Credits")), 0L, duration))
+        assertEquals(3_333_000L, creditsStart(listOf(MkvChapter(3_300_000, "Credits")), 3_333_000L, 0L))
+    }
+
+    @Test fun nextEpisodeFillsFromWhereItOpensToTheEnd() {
+        val duration = 3_399_000L
+        val from = 3_333_000L
+        assertEquals(0f, upNextFill(duration, from, from))
+        assertEquals(0.5f, upNextFill(duration, from + 33_000, from))
+        assertEquals(1f, upNextFill(duration, duration, from))
+        assertEquals(0f, upNextFill(duration, from - 5_000, from)) // a rewind under it: empty, not negative
+        assertEquals(1f, upNextFill(from, from, from)) // no length left
+    }
+
     @Test fun upNextDoesNotOfferAnEpisodeForPlaceholderOrUnknownDurations() {
         assertEquals(false, inUpNextWindow(119_999L, 119_998L))
         assertEquals(false, inUpNextWindow(0L, 0L))
