@@ -62,8 +62,6 @@ internal fun homeRowName(name: String): String {
     return "More like ${title.trim()}"
 }
 
-internal fun seasons(count: Int) = if (count == 1) "1 season" else "$count seasons"
-
 internal fun genreLabel(name: String) = when {
     name.trim().equals("Science Fiction", true) || name.trim().equals("Sci-Fi", true) -> "Sci-Fi"
     else -> name.trim()
@@ -2336,17 +2334,19 @@ class MainActivity : Screen() {
         }
         val factsList = mutableListOf<String>()
         val untimed = HomeStyle.untimedShowLine(code != null, episodic, timing)
+        // The age rating: the add-on's, else IMDb's when this session already has it (title page, trailer lookup); nothing asked.
+        val certification = meta?.certification ?: knownCertificate(item.id)
         if (code != null) {
             val untimedLength = durationFacts.runtime.takeIf { timing.total == 0L }
             factsList += listOfNotNull(code, episode?.title?.takeIf { it.isNotEmpty() }, untimedLength)
         }
         else {
             // A show with an episode in progress says which one "Ends at" is about, right before it.
-            factsList += listOfNotNull(genre, year, length, meta?.certification,
+            factsList += listOfNotNull(genre, year, length, certification,
                 item.nextCode.takeIf { episodic && !untimed && timing.total > 0 })
         }
         bindFacts(item, factsList, if (untimed) FactsTiming(0, 0) else timing,
-            if (code == null) listOfNotNull(meta?.certification, year) else emptyList(),
+            if (code == null) listOfNotNull(certification, year) else emptyList(),
             if (untimed) FactsDuration(null, null) else durationFacts)
         return episode?.overview?.takeIf { code != null && it.isNotBlank() }
     }
@@ -3960,8 +3960,8 @@ class MainActivity : Screen() {
                 val media = title.optString("type")
                 resolveMetaWithOfflineFallback(
                     ttl = if (media != "movie") META_REFRESH_MS else null,
-                    readSaved = { age -> saved.savedMeta(media, id, age) },
-                    fetchRemote = { remote.getOrThrow().meta(media, id) },
+                    readSaved = { age -> saved.savedMeta(media, id, age, keptRuntimes = media != "movie") },
+                    fetchRemote = { remote.getOrThrow().meta(media, id, keptRuntimes = media != "movie") },
                 )?.let { id to it }
             }
         }, metaPool) { result ->
@@ -4088,7 +4088,7 @@ class MainActivity : Screen() {
             background({
                 // A show's episodes are needed to mark it watched; without them only the title would be, so say why.
                 val videos = if (remove) emptyList() else (known ?: runCatching {
-                        Stremio.addons(key).let { it.savedMeta(item.type, item.id) ?: it.meta(item.type, item.id) }
+                        Stremio.addons(key).let { it.savedMeta(item.type, item.id, keptRuntimes = true) ?: it.meta(item.type, item.id, keptRuntimes = true) }
                     }.getOrElse { if (item.type == "movie") null else throw it })?.videos.orEmpty()
                 val dates = if (remove) Library.listDates(this, profile.id) else null
                 Stremio.editLibrary(key, item.id, JSONObject(original.toString()), dates) { updated ->
@@ -4959,6 +4959,12 @@ class MainActivity : Screen() {
 
     // ---------- items ----------
 
+    /**
+     * ChadFlix: a saved show's details carry each episode's runtime from the small file its title page keeps (TMDB's, read from
+     * disk, nothing asked), so Continue Watching's corner and line read the same minutes as More Episodes.
+     */
+    private fun keptRuntimes(type: String, id: String) = type != "movie" && libraryById.containsKey(id)
+
     /** Art, logo and facts the catalog didn't send, fetched once per title from the meta addon. */
     private fun fill(item: Item) {
         if (item.filled || item.collectionCard || item.cover != null || HomeStyle.isTile(item.id)) return // ChadFlix: the Showing tile has no details to fetch
@@ -4969,6 +4975,7 @@ class MainActivity : Screen() {
         // A library series past its 6 h: last time's details show now, so its art doesn't wait on the network.
         val stale = metas[item.id]?.also { applyMeta(item, it) }
         val key = profile.authKey
+        val kept = keptRuntimes(item.type, item.id)
         metaPool.execute {
             Plots.readSaved(item.type, item.id)
             // Last time's details from disk when fresh; the network for unseen titles or library series past TTL.
@@ -4977,8 +4984,8 @@ class MainActivity : Screen() {
             val remote by lazy { runCatching { Stremio.addons(key) } }
             val resolved = resolveMetaWithOfflineFallback(
                 ttl = ttl,
-                readSaved = { age -> saved.savedMeta(item.type, item.id, age) },
-                fetchRemote = { remote.getOrThrow().meta(item.type, item.id) },
+                readSaved = { age -> saved.savedMeta(item.type, item.id, age, keptRuntimes = kept) },
+                fetchRemote = { remote.getOrThrow().meta(item.type, item.id, keptRuntimes = kept) },
             )
             main.post {
                 if (isDestroyed) return@post
@@ -5053,7 +5060,7 @@ class MainActivity : Screen() {
         if (savedLists) return HomeLibrary(list)
         val addons by lazy { Stremio.savedAddons(key).orEmpty() }
         val remote by lazy { runCatching { Stremio.addons(key) } }
-        val fetch: ((String, String) -> Meta?)? = if (offline) null else { type, id -> remote.getOrThrow().meta(type, id) }
+        val fetch: ((String, String) -> Meta?)? = if (offline) null else { type, id -> remote.getOrThrow().meta(type, id, keptRuntimes = type != "movie") }
         val found = mutableMapOf<String, MetaResolution>()
         val continuing = Library.continueWatching(list) { item, videoId ->
             val id = item.optString("_id")
@@ -5062,7 +5069,7 @@ class MainActivity : Screen() {
             val freshKnown = known[id]?.takeIf { !isMetaExpired(type, knownFetchedAt[id], META_REFRESH_MS) }
             val meta = freshKnown ?: found[id]?.meta ?: resolveMetaWithOfflineFallback(
                 ttl = ttl,
-                readSaved = { age -> addons.savedMeta(type, id, age) },
+                readSaved = { age -> addons.savedMeta(type, id, age, keptRuntimes = type != "movie") },
                 fetchRemote = fetch?.let { f -> { f(type, id) } },
             )?.also { found[id] = it }?.meta ?: known[id]
             val video = meta?.videos?.firstOrNull { it.id == videoId }

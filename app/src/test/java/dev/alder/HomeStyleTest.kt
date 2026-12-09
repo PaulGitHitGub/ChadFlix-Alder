@@ -90,6 +90,14 @@ class HomeStyleTest {
         assertEquals(0L, HomeStyle.nextUpMs(null, Meta(json)))
     }
 
+    @Test fun theWaitingCornerReadsTheKeptEpisodeMinutesAsMoreEpisodesDoes() {
+        // Severance: Cinemeta's show runtime "49 min"; the kept TMDB runtime of S1 E5 is the plain "47" More Episodes shows.
+        val entry = org.json.JSONObject("""{"type":"series","state":{"video_id":"tt:1:5","timeOffset":1}}""")
+        val meta = Meta(org.json.JSONObject("""{"id":"tt","runtime":"49 min","videos":[{"id":"tt:1:5","season":1,"episode":5,"runtime":"47"}]}"""))
+        assertEquals(47 * 60_000L, HomeStyle.nextUpMs(entry, meta))
+        assertEquals(47L, episodeMinutes("47", 0L))
+    }
+
     @Test fun aFresherCopyWithTheWaitingEpisodesOwnLengthChangesTheCorner() {
         val entry = org.json.JSONObject("""{"type":"series","state":{"video_id":"next","timeOffset":1}}""")
         val stale = Meta(org.json.JSONObject("""{"id":"show","runtime":"47 min","videos":[{"id":"next","season":1,"episode":2}]}"""))

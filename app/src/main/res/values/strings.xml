@@ -109,8 +109,8 @@
         <item quantity="other">%1$d episodes</item>
     </plurals>
     <plurals name="seasons">
-        <item quantity="one">%1$d season</item>
-        <item quantity="other">%1$d seasons</item>
+        <item quantity="one">%1$d Season</item>
+        <item quantity="other">%1$d Seasons</item>
     </plurals>
     <string name="home_unreachable">Couldn\'t Reach Stremio</string>
     <string name="row_continue">Continue Watching</string>

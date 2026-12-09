@@ -43,6 +43,14 @@ class TranslationStringsTest {
     private fun placeholders(text: String) =
         Regex("""%(\d+\$)?[-#+ 0,(]*\d*(\.\d+)?[a-zA-Z%]""").findAll(text).map { it.value }.filter { it != "%%" }.sorted().toList()
 
+    @Test fun seasonCountIsTitleCaseInEnglishAndKeepsEachLanguagesCasing() {
+        val english = words("values")
+        assertEquals("%1\$d Season", english["plurals:seasons#one"])
+        assertEquals("%1\$d Seasons", english["plurals:seasons#other"])
+        assertEquals("%1\$d Staffeln", words("values-de")["plurals:seasons#other"]) // a German noun is capitalised anyway
+        assertEquals("%1\$d saisons", words("values-fr")["plurals:seasons#other"]) // French keeps its lowercase
+    }
+
     @Test fun everyLanguageHasEveryWordWithTheSamePlaceholders() {
         val english = words("values")
         assertTrue(english.isNotEmpty())

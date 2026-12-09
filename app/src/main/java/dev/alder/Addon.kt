@@ -815,7 +815,7 @@ internal fun parseImdbCertificate(json: JSONObject): String? =
 
 private val imdbCertificateCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-/** ChadFlix: the content rating the title page already found this session (in memory only; the player asks for nothing). */
+/** ChadFlix: the content rating the title page or a trailer lookup already found this session (in memory only; nothing is asked). */
 internal fun knownCertificate(imdbId: String): String? = imdbCertificateCache[imdbId]
 
 internal fun imdbCertificate(imdbId: String): String? {
@@ -875,7 +875,7 @@ internal fun imdbTrailerStreams(imdbId: String): List<Stream> {
     return runCatching {
         val query = JSONObject().put(
             "query",
-            "{title(id:\"$imdbId\"){primaryVideos(first:5){edges{node{id name{value}contentType{displayName{value}}playbackURLs{displayName{value}url videoMimeType}}}}}}"
+            "{title(id:\"$imdbId\"){certificate{rating} primaryVideos(first:5){edges{node{id name{value}contentType{displayName{value}}playbackURLs{displayName{value}url videoMimeType}}}}}}"
         ).toString()
         val raw = Http.post(
             "https://api.graphql.imdb.com/",
@@ -883,7 +883,10 @@ internal fun imdbTrailerStreams(imdbId: String): List<Stream> {
             timeoutMs = 5_000,
             headers = mapOf("x-imdb-client-name" to "imdb-web-next-localized")
         )
-        parseImdbTrailerStreams(JSONObject(raw)).also { imdbTrailerCache[imdbId] = CachedTrailers(android.os.SystemClock.elapsedRealtime(), it) }
+        val json = JSONObject(raw)
+        // ChadFlix: the age rating rides along in the same request, for the line above the cards ([knownCertificate]).
+        parseImdbCertificate(json)?.let { imdbCertificateCache[imdbId] = it }
+        parseImdbTrailerStreams(json).also { imdbTrailerCache[imdbId] = CachedTrailers(android.os.SystemClock.elapsedRealtime(), it) }
     }.getOrDefault(emptyList())
 }
 

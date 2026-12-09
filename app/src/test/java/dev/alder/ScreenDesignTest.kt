@@ -201,11 +201,6 @@ class ScreenDesignTest {
             homeRowName("Because you watched Doctor Strange in the Multiverse of Madness"))
     }
 
-    @Test fun seasonCountIsSingularForOne() {
-        assertEquals("1 season", seasons(1))
-        assertEquals("5 seasons", seasons(5))
-    }
-
     @Test fun catalogGenresUseAvailableOptionsInScreenOrder() {
         assertEquals(listOf("Drama", "Comedy", "Sci-Fi", "Western"),
             catalogGenres(listOf("Western", "Comedy", "All", "Drama", "Sci-Fi", "drama")))
@@ -853,6 +848,13 @@ class ScreenDesignTest {
         assertEquals(1.5f, barZoom(1f to 1f, 0.178f to 0f)!!, 0.0001f)
         assertNull(barZoom(1f to 1f, 0.2f to 0f))
         assertNull(barZoom(1f to 1f, 41f / 144 to 0f))
+    }
+
+    @Test fun theTrailerLookupsAnswerAlsoGivesTheAgeRating() {
+        val answer = org.json.JSONObject("""{"data":{"title":{"certificate":{"rating":"TV-MA"},"primaryVideos":{"edges":[]}}}}""")
+        assertEquals("TV-MA", parseImdbCertificate(answer))
+        assertEquals(emptyList<Stream>(), parseImdbTrailerStreams(answer))
+        assertNull(parseImdbCertificate(org.json.JSONObject("""{"data":{"title":{"certificate":null}}}""")))
     }
 
     @Test fun homeTrailerCacheDistinguishesMissesFromKnownEmptyResults() {
