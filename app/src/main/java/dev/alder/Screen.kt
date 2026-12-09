@@ -1203,7 +1203,8 @@ abstract class Screen : Activity() {
             }
         }.apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
         val list = column(Gravity.START).apply { setPadding(dp(8), dp(10), dp(8), dp(10)) }
-        val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, text(title, if (header) PICKER_HEADING_SP else PICKER_TITLE_SP, bold = true).apply {
+        val heading = text(title, if (header) PICKER_HEADING_SP else PICKER_TITLE_SP, bold = true)
+        val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, heading.apply {
             includeFontPadding = false
             maxWidth = dp(MESSAGE_W) // a long film name wraps, as the message does: the rows set the list's width
             if (header) { gravity = Gravity.CENTER; setTextColor(HomeStyle.WHITE) }
@@ -1252,6 +1253,9 @@ abstract class Screen : Activity() {
             addView(scroll)
         })
         shown(rows) // first: what it adds to the rows (a friend's initials) counts in the width
+        // Rows wider than MESSAGE_W widen the list: a long title then wraps at their width, not in a narrow middle.
+        val rowsWidth = rows.maxOfOrNull { it.measure(0, 0); it.measuredWidth } ?: 0
+        heading.maxWidth = maxOf(dp(MESSAGE_W), rowsWidth - dp(24))
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
             // A floating window with WRAP_CONTENT can inherit the theme's minimum width: the list fits its widest row,

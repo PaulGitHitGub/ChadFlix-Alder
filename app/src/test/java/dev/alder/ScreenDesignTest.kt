@@ -878,6 +878,7 @@ class ScreenDesignTest {
         assertEquals(false, WatchTitle("tmdb:157336", "movie", "Interstellar", null, null, year = "1980").matches(saved))
         assertEquals(false, WatchTitle("tmdb:157336", "movie", "Interstellar", null, null).matches(saved)) // no year: id only
         assertEquals(false, WatchTitle("tt0816692", "series", "Interstellar", null, null, year = "2014").matches(saved))
+        assertEquals(false, WatchTitle("tt9999999", "movie", "Interstellar", null, null, year = "2014").matches(saved)) // two IMDb ids
     }
 
     @Test fun onlyADarkLogoIsDark() {

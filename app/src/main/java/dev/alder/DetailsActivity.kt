@@ -1043,7 +1043,7 @@ class DetailsActivity : Screen() {
 
     /**
      * ChadFlix: saved anywhere, the button takes the title out of every watchlist; not saved, it goes straight into the only
-     * watchlist, or the Save To Watchlist picker opens when there are none or several.
+     * watchlist, or the Add to a Watchlist picker opens when there are none or several.
      */
     private fun toggleWatchlist() {
         val title = watchTitle ?: return
@@ -1495,7 +1495,7 @@ class DetailsActivity : Screen() {
                 setOnFocusChangeListener { v, has ->
                     v.background = if (has) rounded(ROW_FOCUSED, 8) else null
                 }
-                addView(text(desc, BODY, color = TEXT).onArt())
+                addView(text(desc, BODY, color = HomeStyle.WHITE).onArt()) // D13: every plot pure white
             }
             storyScrollView = story
             content.addView(story, LinearLayout.LayoutParams(dp(HERO_W), dp(110)).apply {

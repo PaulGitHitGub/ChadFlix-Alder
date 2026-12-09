@@ -3254,7 +3254,7 @@ class MainActivity : Screen() {
                         if (g != generation || build != catalogBuild) return@background
                         if (noFilms(r.getOrNull()?.first.orEmpty(), { HomeStyle.isTile(it.id) }, { leftOut(it.id) })) showingChanged.remove("${p.label}:$title")?.let { (rowKey, was) ->
                             // the new choice failed: the old row stays,
-                            HomeStyle.restoreChoice(this@MainActivity, p.label, rowKey, p == Page.MOVIES, was)
+                            HomeStyle.restoreChoice(this@MainActivity, p.label, rowKey, was)
                             // The row's Showing menu, if it's still open, shows the choice put back (on its Genre line).
                             if (showingFor == "${p.label}:$title" && showingDialog?.isShowing == true) {
                                 showingDialog?.dismiss()
@@ -4149,7 +4149,6 @@ class MainActivity : Screen() {
         val genres = listOf(0 to getString(R.string.filter_all)) + HomeStyle.genres(false)
         val genreName = genres.firstOrNull { it.first == genre }?.second ?: genres[0].second
         val genreLine = service?.let { listOf("${getString(R.string.discover_genre)}   $genreName  ›") }.orEmpty()
-        val head = genreLine
         fun genreMenu() = choose("${row.title} · ${getString(R.string.discover_genre)}", genres.map { it.second },
             checked = genres.indexOfFirst { it.first == genre }.coerceAtLeast(0),
             left = { showingMenu(row, 0) }, back = { showingMenu(row, 0) }) { g ->
@@ -4160,15 +4159,15 @@ class MainActivity : Screen() {
             }
             showingMenu(row, 0)
         }
-        val names = head + lists.mapIndexed { i, (_, words) -> getString(words) + if (i == 0) " " + getString(R.string.showing_default) else "" }
-        val checked = head.size + lists.indexOfFirst { it.first == current }.coerceAtLeast(0)
+        val names = genreLine + lists.mapIndexed { i, (_, words) -> getString(words) + if (i == 0) " " + getString(R.string.showing_default) else "" }
+        val checked = genreLine.size + lists.indexOfFirst { it.first == current }.coerceAtLeast(0)
         val at = if (focus >= 0) focus else if (focus == GENRE_LINE) 0 else checked
         showingFor = changing
         choose("${HomeStyle.rowName(this, row.title)} · ${getString(R.string.showing)}", names, checked = checked, focus = at,
             right = { i -> if (service != null && i == 0) ({ genreMenu() }) else null }) { picked ->
             val shown = showingChanged[changing]?.second ?: HomeStyle.choiceOf(this, page.label, key, movie)
             if (service != null && picked == 0) return@choose genreMenu()
-            val list = lists[picked - head.size].first
+            val list = lists[picked - genreLine.size].first
             if (list == current) return@choose
             showingChanged[changing] = key to shown
             HomeStyle.setShowing(this, page.label, key, list)

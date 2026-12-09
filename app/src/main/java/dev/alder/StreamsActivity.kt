@@ -41,8 +41,9 @@ class StreamsActivity : Screen() {
     private val playing by lazy { intent.getStringExtra("playing")?.takeIf { it.isNotEmpty() } } // Change Stream's source now
     private val playingFile by lazy { intent.getStringExtra("playingFile")?.takeIf { it.isNotEmpty() } }
 
-    /** The source the player has open: the same link, or (a link signed per request) the same file name and size. */
-    private fun isPlaying(s: Stream) = (playing != null && s.playKey() == playing) || (playingFile != null && s.fileKey() == playingFile)
+    /** The one source the player has open: the row with its link, else (a link signed per request) its file name and size. */
+    private fun playingOf(shown: List<Stream>) = shown.firstOrNull { playing != null && it.playKey() == playing }
+        ?: shown.firstOrNull { playingFile != null && it.fileKey() == playingFile }
     private val preferredAudio by lazy { Settings.preferredAudio(this, intent.getStringExtra("id")) }
     private val multiAudioLabel by lazy { getString(R.string.streams_tag_multi_audio) }
     private val qualityWidth by lazy {
@@ -238,12 +239,13 @@ class StreamsActivity : Screen() {
                     noSourceReasons(names, failures, torrents, links, unplayable, sourceWords)
                 } else {
                     var playingRow: View? = null
+                    val nowPlaying = playingOf(shown)
                     shown.forEach { stream ->
-                        val now = isPlaying(stream)
+                        val now = stream === nowPlaying
                         val row = streamRow(stream, stream === best, now)
                         rows.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
                         if (focusTarget == null || stream === best) focusTarget = row
-                        if (now && playingRow == null) playingRow = row
+                        if (now) playingRow = row
                     }
                     playingRow?.let { focusTarget = it } // Change Stream opens on the source playing
                     // Other add-ons can still give nothing (torrents without a debrid service, a refused key): say so

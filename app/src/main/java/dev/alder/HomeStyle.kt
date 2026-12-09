@@ -671,7 +671,7 @@ internal object HomeStyle {
         return source.removePrefix(TMDB).substringAfter(':') != "trending" + if (i != null && canExclusive(i, movie)) "!" else ""
     }
 
-    fun restoreChoice(c: Context, page: String, key: String, movie: Boolean, choice: String) {
+    fun restoreChoice(c: Context, page: String, key: String, choice: String) {
         val head = choice.substringBefore('~')
         setShowing(c, page, key, head.removeSuffix("!"))
         if (key == "a") return setAnimeGenre(c, page, choice.substringAfter('~', "0").toIntOrNull() ?: 0)

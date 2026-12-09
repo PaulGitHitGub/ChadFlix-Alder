@@ -3547,7 +3547,7 @@ class PlayerActivity : Screen() {
         val art = (playerLogo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@load
         playerLogo.visibility = View.INVISIBLE; topName.visibility = View.GONE
         background({ samplePixels(art, 48, 16)?.let(::darkInk) == true }) { r ->
-            if (playerLogo.tag != url || destroyed) return@background // another title's logo since
+            if (playerLogo.tag != url) return@background // another title's logo since
             val dark = r.getOrNull() == true
             playerLogo.visibility = if (dark) View.GONE else View.VISIBLE; topName.visibility = if (dark) View.VISIBLE else View.GONE
         }

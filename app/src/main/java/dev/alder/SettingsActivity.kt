@@ -304,7 +304,7 @@ class SettingsActivity : Screen() {
             listOf(false to getString(R.string.play_best_source), true to getString(R.string.play_show_sources))),
         // My TV's Resolution: which sources fit this TV, beside the limit it works with (owner A-707; its key carries over).
         Choice("displayHeight", getString(R.string.display_resolution), getString(R.string.display_resolution_hint),
-            listOf(0 to getString(R.string.streams_auto), 1080 to "1080p", 2160 to "4K")),
+            listOf(0 to getString(R.string.streams_auto), 2160 to "4K", 1080 to "1080p"), list = true),
         Choice("maxHeight", getString(R.string.max_quality), getString(R.string.max_quality_hint),
             listOf(0 to getString(R.string.no_limit), 2160 to "4K", 1080 to "1080p", 720 to "720p"), list = true),
         Choice("maxSizeGb", getString(R.string.max_size), getString(R.string.max_size_hint),
@@ -725,10 +725,10 @@ class SettingsActivity : Screen() {
                 add("shareStreams") {
                     lateinit var value: TextView
                     value = actionRow(getString(R.string.share_streams), if (Profiles.sharesStreams(this, me.id)) on else off,
-                        getString(R.string.share_streams_hint)) {
+                        getString(R.string.share_streams_hint), chevron = false) {
                         val shares = !Profiles.sharesStreams(this, me.id)
                         Profiles.setSharesStreams(this, me.id, shares)
-                        value.text = (if (shares) on else off) + "  ›"
+                        value.text = if (shares) on else off
                     }
                 }
             }
@@ -1246,15 +1246,17 @@ class SettingsActivity : Screen() {
         }
     }
 
+    /** [chevron] false for a row that changes in place (D24): the value alone. */
     private fun actionRow(label: String, value: String, help: String, perProfile: Boolean = false,
-                          openOnRight: Boolean = false, click: () -> Unit): TextView {
-        val display = text(if (value.isEmpty()) "›" else "$value  ›", BODY, color = TEXT_2)
+                          openOnRight: Boolean = false, chevron: Boolean = true, click: () -> Unit): TextView {
+        val display = text(if (!chevron) value else if (value.isEmpty()) "›" else "$value  ›", BODY, color = TEXT_2)
         settingRow(label, display, help, perProfile, openOnRight, focus = { display.setTextColor(if (it) TUNGSTEN else TEXT_2) }, click = click)
         return display
     }
 
     private fun key(c: Choice) = if (c.perProfile) Settings.profileKey(this, c.key) else c.key
-    private fun stored(c: Choice): Any = when (val default = c.values[0].first) {
+    private fun stored(c: Choice): Any = if (c.key == "subColor") Settings.subtitleColorName(this) /* a saved Warm White reads Cream (A-030) */
+        else when (val default = c.values[0].first) {
         is Boolean -> prefs.getBoolean(key(c), default)
         is String -> prefs.getString(key(c), default).orEmpty()
         else -> prefs.getInt(key(c), default as Int)
@@ -1337,7 +1339,7 @@ class SettingsActivity : Screen() {
     private fun presetRow() {
         val value = text("", BODY, color = TEXT_2)
         fun current() = PRESETS.indexOfFirst { (_, rows) -> rows.all { (key, v) -> stored(choice(key)) == v } }
-        fun draw() { value.text = getString(PRESETS.getOrNull(current())?.first ?: R.string.custom) + "  ›" }
+        fun draw() { value.text = getString(PRESETS.getOrNull(current())?.first ?: R.string.custom) } // steps in place: no chevron (D24)
         val label = getString(R.string.source_choice)
         settingRow(label, value, getString(R.string.source_choice_hint), openOnRight = true,
             focus = { value.setTextColor(if (it) TUNGSTEN else TEXT_2) }) {

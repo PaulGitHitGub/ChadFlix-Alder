@@ -415,7 +415,7 @@ class PlayerMenuTest {
         assertEquals(1, choiceIndex(SUBTITLE_BACKGROUNDS, false))
         assertEquals(0, choiceIndex(SUBTITLE_SIZES, 115)) // a value that is no choice counts as the first
         assertEquals(0, choiceIndex(SUBTITLE_COLORS, "pink"))
-        // the six names are the six colours Alder draws
+        // the five names are the five colours Alder draws
         assertEquals(listOf(0xFFFFFFFF, 0xFFBFBFBF, 0xFFFFE600, 0xFF00FFFF, 0xFFFFF5C0).map { it.toInt() },
             SUBTITLE_COLORS.map { subtitleColorValue(it) })
         assertEquals(4, SUBTITLE_SIZES.size)
