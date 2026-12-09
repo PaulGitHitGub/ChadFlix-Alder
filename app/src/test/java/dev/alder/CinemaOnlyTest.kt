@@ -11,6 +11,46 @@ import org.junit.Test
 /** Films only in cinemas: hidden only when TMDB and the add-ons agree; anything unknown shows the film. */
 class CinemaOnlyTest {
     private val today = epochDay("2026-12-08")!!
+
+    private fun line(digital: Long, on: Long) = streamingWords(countdownDays(digital, on), { "Streaming 12 Jan" }, "Streaming Today",
+        "Streaming Tomorrow") { if (it == 1) "Streaming In $it Day" else "Streaming In $it Days" }
+
+    @Test fun theDateLineCountsDownTheLastTwoWeeks() {
+        assertEquals("Streaming Today", line(today, today))
+        assertEquals("Streaming Tomorrow", line(today + 1, today))
+        assertEquals("Streaming In 2 Days", line(today + 2, today))
+        assertEquals("Streaming In 5 Days", line(today + 5, today))
+        assertEquals("Streaming In 14 Days", line(today + 14, today)) // the last day of the countdown
+        assertEquals("Streaming 12 Jan", line(today + 15, today)) // a day past it: the date
+        assertEquals("Streaming Today", line(today - 1, today)) // a date just gone, until the film shows again
+        // The TV's own calendar days: 23:30 the night before is a day away, half an hour later it's today.
+        val tz = java.util.TimeZone.getTimeZone("Europe/London")
+        val was = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(tz)
+            val lateNight = (today - 1) * 86_400_000L + 23 * 3_600_000L + 30 * 60_000L
+            assertEquals(1L, countdownDays(today, localEpochDay(lateNight)))
+            assertEquals(0L, countdownDays(today, localEpochDay(lateNight + 3_600_000L)))
+        } finally { java.util.TimeZone.setDefault(was) }
+    }
+
+    @Test fun aCardFormatsItsDateLineOnlyWhenItsWordsChange() {
+        // Far off: the key is the date, the same every day until the countdown starts.
+        assertEquals(streamingKey(today + 40, today), streamingKey(today + 40, today + 1))
+        assertEquals(streamingKey(today + 16, today), streamingKey(today + 16, today + 1)) // still the date at 15 days
+        // In the countdown: a new key each day, and never one that a date's key could be.
+        assertFalse(streamingKey(today + 15, today) == streamingKey(today + 15, today + 1)) // the date, then In 14 Days
+        assertFalse(streamingKey(today + 5, today) == streamingKey(today + 5, today + 1))
+        assertTrue(streamingKey(today + 5, today) < 0)
+    }
+
+    @Test fun theDateLineReadsAsTheOwnerAskedInEnglish() {
+        val strings = (java.io.File("src/main/res").takeIf { it.exists() } ?: java.io.File("app/src/main/res")).resolve("values/strings.xml").readText()
+        assertTrue(strings.contains("<string name=\"streaming_from\">Streaming %s</string>"))
+        assertTrue(strings.contains("<string name=\"streaming_today\">Streaming Today</string>"))
+        assertTrue(strings.contains("<string name=\"streaming_tomorrow\">Streaming Tomorrow</string>"))
+        assertTrue(strings.contains("<item quantity=\"other\">Streaming In %1\$d Days</item>"))
+    }
     private val year = 2026
 
     /** TMDB's release_dates answer: (country, type, date) each. */

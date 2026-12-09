@@ -276,6 +276,13 @@
     <string name="max_size_hint">Para conexões lentas: arquivos grandes demoram mais para começar.</string>
     <string name="in_cinemas">Nos cinemas</string>
     <string name="streaming_from">Em streaming a partir de %s</string>
+    <string name="streaming_today">Em streaming a partir de hoje</string>
+    <string name="streaming_tomorrow">Em streaming a partir de amanhã</string>
+    <plurals name="streaming_in_days">
+        <item quantity="one">Em streaming daqui a %1$d dia</item>
+        <item quantity="many">Em streaming daqui a %1$d dias</item>
+        <item quantity="other">Em streaming daqui a %1$d dias</item>
+    </plurals>
     <string name="release_type">Tipo de versão</string>
     <string name="release_type_hint">Que tipo de arquivo é tentado primeiro neste perfil. REMUX é o Blu-ray completo.</string>
     <string name="no_preference">Sem preferência</string>

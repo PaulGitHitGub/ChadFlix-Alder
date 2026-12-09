@@ -296,6 +296,16 @@
     <string name="max_size_hint">للاتصالات البطيئة، تستغرق الملفات الكبيرة وقتًا أطول لبدء التشغيل.</string>
     <string name="in_cinemas">في دور السينما</string>
     <string name="streaming_from">للبث من %s</string>
+    <string name="streaming_today">للبث من اليوم</string>
+    <string name="streaming_tomorrow">للبث من الغد</string>
+    <plurals name="streaming_in_days">
+        <item quantity="zero">للبث اليوم</item>
+        <item quantity="one">للبث بعد يوم واحد</item>
+        <item quantity="two">للبث بعد يومين</item>
+        <item quantity="few">للبث بعد %1$d أيام</item>
+        <item quantity="many">للبث بعد %1$d يومًا</item>
+        <item quantity="other">للبث بعد %1$d يوم</item>
+    </plurals>
     <string name="release_type">نوع الإصدار</string>
     <string name="release_type_hint">نوع الملف الذي تُجرّب مصادره أولًا لهذا الملف الشخصي. يحتفظ REMUX بجودة Blu-ray الكاملة.</string>
     <string name="no_preference">بلا تفضيل</string>

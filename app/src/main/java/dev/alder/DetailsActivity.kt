@@ -927,7 +927,7 @@ class DetailsActivity : Screen() {
         val left = duration.left
         val length = left ?: duration.runtime
         val lengthParts = if (detailed || left != null) listOfNotNull(seasonCount, length) else listOfNotNull(seasonCount ?: length)
-        // ChadFlix: a film only in cinemas says so: "In Cinemas · Streaming From 12 Jan" ([CinemaOnly]); else one watched, "Watched",
+        // ChadFlix: a film only in cinemas says so: "In Cinemas · Streaming In 5 Days" ([CinemaOnly]); else one watched, "Watched",
         // unless it's being watched again (5 min in, played in the last 30 days: [Library.rewatching]).
         val said = CinemaOnly.line(this, m.id)
             ?: getString(R.string.card_watched).takeIf { type == "movie" && !Library.rewatching(item) && (Watched.has(m.id) || Library.watched(item)) }

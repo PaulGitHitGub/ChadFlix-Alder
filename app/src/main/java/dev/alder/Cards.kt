@@ -288,7 +288,7 @@ internal class MediaCardView(
     /** ChadFlix: the film [CinemaOnly.mark] looks up for this card, so it can mark it again ([CinemaOnly.remark]). */
     var cinemaFilm: String? = null
     private var cinemaLabel: String? = null // "In Cinemas" while marked ([markCinema])
-    private var cinemaDate: String? = null // "Streaming From 12 Jan", on the widened card
+    private var cinemaDate: String? = null // "Streaming In 5 Days" or "Streaming 12 Jan", on the widened card
     // Over the picture (and the logo), under the corner, the title, pills and ring: CARD_DIM at rest, GRID_DIM focused.
     private val veilMade: Lazy<View> = lazy {
         object : View(screen) { override fun hasOverlappingRendering() = false }.apply { setBackgroundColor(Color.BLACK) }
@@ -296,7 +296,7 @@ internal class MediaCardView(
     }
     private val veil by veilMade
     private val veilAlpha get() = (if (isFocused) Screen.GRID_DIM else Screen.CARD_DIM) * previewArtAlpha
-    /** What [CinemaOnly.mark] last put on this card ([markOf]), and the day it formatted the date for: an unchanged verdict formats nothing. */
+    /** What [CinemaOnly.mark] last put on this card ([markOf]), and the countdown day or date it formatted the line for ([streamingKey]): nothing changed formats nothing. */
     var markWord: Int? = null
     var cinemaDay: Long? = null
     private var dimmed = false // black and white under the veil (a film); a finished show's word is [plain]
