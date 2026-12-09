@@ -1157,10 +1157,6 @@ class SearchActivity : ExploreScreen() {
             var answered = false
             fun update(final: Boolean = false) {
                 if (token != request || finished) return
-                if (!answered) { // the first answer: what's held goes ANSWER_WAIT later at most
-                    answered = true
-                    if (resultsHold.holding) main.postDelayed(answerLimit, ANSWER_WAIT)
-                }
                 val found = searchAnswersInAddonOrder(answers)
                     .filter { it.type == "movie" || it.type == "series" }
                     .filterNot { isAddonMessage(it.name) }
@@ -1168,6 +1164,10 @@ class SearchActivity : ExploreScreen() {
                 val ranked = rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
                 val sections = linkedMapOf(getString(R.string.tab_movies) to ranked.filter { it.type == "movie" }.take(PER_TYPE),
                     getString(R.string.tab_shows) to ranked.filter { it.type == "series" }.take(PER_TYPE)).filterValues { it.isNotEmpty() }
+                if (!answered && sections.isNotEmpty()) { // the first answer with titles: what's held goes ANSWER_WAIT later at most
+                    answered = true
+                    if (resultsHold.holding) main.postDelayed(answerLimit, ANSWER_WAIT)
+                }
                 val settled = final || completed == addons.size
                 if (sections.isNotEmpty()) render(sections, query, moveFocus && settled && !userMovedFocus)
                 if (!settled) return

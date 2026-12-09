@@ -897,6 +897,8 @@ class MainActivity : Screen() {
 
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, now ->
             if (page.hasGenreShortcuts && now is MediaCardView && old != null && isInside(old, header)) main.post(::updateImages)
+            // Rows held back for the first one go in once the remote leaves the bar: a quick second Down never waits.
+            if (deferredRows.isNotEmpty() && old != null && isInside(old, header) && now != null && !isInside(now, header)) releaseLowerRows()
             if (now != null && now !is MediaCardView) scrollRail.showRow(railTotal, 0, true, false)
             rows.filter { it.active && (now == null || !isInside(now, it.view)) }.forEach { it.light(false) }
             if (mode == Mode.CINEMA) chrome() // the top bar shows only while the remote is on it
