@@ -27,7 +27,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
 - **In Theaters.** Films only showing in cinemas stay out of your rows. Where they do show, the poster says **In Theaters** and counts down to **Streaming**.
 - **Hide Watched Movies.** Movies you've finished, or logged in your Letterboxd diary, can stay out of Home, Discover and Search's catalogue. Elsewhere they're marked **Watched**. **Settings → Customize Home → Hide Watched Movies**
 - **Spoiler-Free Episodes.** With **Blur Episode Thumbnails** on, an episode you haven't started also hides its story in **More Episodes** and on Home, and its picture stays blurred on **Sources**.
-- **Episode Runtimes.** **More Episodes** shows each episode's runtime, the time left and **Watched**.
+- **Episode Runtimes.** **More Episodes** shows each episode's runtime, the time left and **Watched**. An episode counts as **Watched** once you reach the credits or it plays on into the next one, and its bar stays where you left off.
 
 ### Easier to use
 - **Smoother Search.** Results stay on screen while you type, then the new ones swap in at once. Later results join the ends of the rows, so nothing jumps.

@@ -178,6 +178,18 @@ class DetailsFocusTest {
     }
 
     @Test
+    fun anEpisodesBarIsWhereTheViewerLeftOffNotFilledByWatched() {
+        // Stopped at 55:30 of 56:39: Watched in the corner, the bar at 98%, not full.
+        assertEquals(0.98f, episodeBar(started = false, resume = 0, duration = 3_399_000, watched = true, leftOff = 0.98f), 0f)
+        assertEquals("Watched", episodeCorner(watched = true, left = null, watchedWord = "Watched"))
+        // Partway through: the resume point, ticked or not.
+        assertEquals(0.8f, episodeBar(started = true, resume = 80_000, duration = 100_000, watched = true, leftOff = 0.5f), 0f)
+        // Ticked elsewhere or before this TV kept the spot: full, as before; never watched: none.
+        assertEquals(1f, episodeBar(started = false, resume = 0, duration = 0, watched = true, leftOff = null), 0f)
+        assertEquals(0f, episodeBar(started = false, resume = 0, duration = 0, watched = false, leftOff = 0.4f), 0f)
+    }
+
+    @Test
     fun onlyAnUntouchedEpisodeIsBlurred() {
         assertTrue(episodeSpoils(blur = true, watched = false, resume = 0, duration = 0))
         assertFalse(episodeSpoils(blur = true, watched = false, resume = 300_000, duration = 3_000_000)) // started

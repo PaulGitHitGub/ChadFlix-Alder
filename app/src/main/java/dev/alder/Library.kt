@@ -78,6 +78,18 @@ object Library {
     internal fun listDates(context: Context, profileId: String): SharedPreferences =
         context.getSharedPreferences("list_dates:$profileId", Context.MODE_PRIVATE)
 
+    /** ChadFlix: where each episode was left off on this TV (video id → share played), so More Episodes keeps the bar once
+     *  [stopped] moves the show on or a Watched mark comes; Stremio keeps one resume point per title. Not synced. */
+    internal fun leftOff(context: Context, profileId: String): SharedPreferences =
+        context.getSharedPreferences("left_off:$profileId", Context.MODE_PRIVATE)
+
+    /** Keeps where [videoId] was left off in [leftOff], from a just-recorded [item]. */
+    internal fun keepLeftOff(store: SharedPreferences, item: JSONObject, videoId: String) {
+        val s = item.optJSONObject("state") ?: return
+        val share = progress(s.optLong("duration"), s.optLong("timeOffset"))
+        if (s.text("video_id") == videoId && share > 0f) store.edit().putFloat(videoId, share.coerceAtMost(1f)).apply()
+    }
+
     // shortcut: dates live on this device, sync them if Stremio provides a list-add timestamp.
     internal fun recordListDate(dates: SharedPreferences, item: JSONObject) {
         val id = item.getString("_id")
@@ -357,8 +369,6 @@ object Library {
         if (s.optInt("flaggedWatched") == 0 && duration > 0 && s.optLong("timeWatched") > duration * WATCHED) {
             s.put("flaggedWatched", 1)
             s.put("timesWatched", s.optInt("timesWatched") + 1)
-            // ponytail: the per-episode "watched" ticks (stremio-core's watched bitfield) aren't written yet,
-            // so episodes finished here don't get Stremio's checkmark. Port WatchedBitField when that matters.
         }
         if (item.optBoolean("temp") && s.optInt("timesWatched") == 0) item.put("removed", true)
         if (item.optBoolean("removed")) item.put("temp", true)

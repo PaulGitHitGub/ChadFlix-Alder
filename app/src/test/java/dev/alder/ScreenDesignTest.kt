@@ -515,6 +515,17 @@ class ScreenDesignTest {
         assertEquals(duration - 30_000, upNextFrom(duration, 0L))
     }
 
+    @Test fun anEpisodeCountsWatchedOver70PercentOrAtTheCredits() {
+        val duration = 3_399_000L // 56:39
+        val credits = duration - 120_000
+        assertEquals(true, countsWatched(true, duration, 1_000_000, credits)) // over 70% really watched
+        assertEquals(false, countsWatched(false, duration, credits - 1, credits))
+        assertEquals(true, countsWatched(false, duration, credits, credits)) // Next Episode's point
+        assertEquals(true, countsWatched(false, duration, duration, credits)) // ended: the next one starts by itself
+        assertEquals(true, countsWatched(false, duration, duration - 30_000, 0L)) // credits unknown: the last 30 s
+        assertEquals(false, countsWatched(false, 100_000, 99_000, 0L)) // a short clip never counts
+    }
+
     @Test fun creditsChapterIsFoundByName() {
         val chapters = listOf(MkvChapter(0, "Intro"), MkvChapter(60_000, "Ending of the Story Arc"), MkvChapter(1_300_000, "End Credits"))
         assertEquals(1_300_000L, MkvChapters.findCreditsStart(chapters))

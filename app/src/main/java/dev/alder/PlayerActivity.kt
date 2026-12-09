@@ -140,6 +140,11 @@ internal fun creditsStart(chapters: List<MkvChapter>, outroAtMs: Long, durationM
 /** How full Next Episode is: 0 where it opened ([fromMs]), 1 at the end. */
 internal fun upNextFill(durationMs: Long, positionMs: Long, fromMs: Long) =
     if (durationMs <= fromMs) 1f else ((positionMs - fromMs) / (durationMs - fromMs).toFloat()).coerceIn(0f, 1f)
+/** ChadFlix (owner 2026-12-09): an episode is ticked Watched once over 70% was really watched ([Library.record]), or once
+ *  playback reaches the credits, where Next Episode opens ([inUpNextWindow]), which an episode that ends and starts the next
+ *  by itself always has. Only the tick: the resume point and the bar stay where the viewer is. */
+internal fun countsWatched(flaggedWatched: Boolean, durationMs: Long, positionMs: Long, creditsAtMs: Long) =
+    flaggedWatched || inUpNextWindow(durationMs, positionMs, creditsAtMs)
 internal fun inUpNextWindow(durationMs: Long, positionMs: Long, creditsAtMs: Long = 0L) =
     plausibleEpisode(durationMs) && positionMs in upNextFrom(durationMs, creditsAtMs)..durationMs
 /** Back, Left, Right and the seek keys hide Next Episode only once the viewer can see it: its panel shown and its button
@@ -1346,7 +1351,9 @@ class PlayerActivity : Screen() {
                 record = {
                     Library.record(current, videoId, position, duration, (position - startAt).coerceAtLeast(0))
                     val videos = meta?.videos
-                    if (videos != null && current.optJSONObject("state")?.optInt("flaggedWatched") == 1) Library.markWatched(current, videos, videoId)
+                    if (videos != null && countsWatched(current.optJSONObject("state")?.optInt("flaggedWatched") == 1, duration, position, creditsAt))
+                        Library.markWatched(current, videos, videoId)
+                    keepLeftOff(current)
                     current
                 },
                 nextVideoId = nextId,
@@ -1605,7 +1612,8 @@ class PlayerActivity : Screen() {
         lastPosition = position
         Library.record(item, videoId, position, duration, played)
         val videos = meta?.videos
-        if (!tickedWatched && videos != null && item.optJSONObject("state")?.optInt("flaggedWatched") == 1) {
+        if (!tickedWatched && videos != null &&
+            countsWatched(item.optJSONObject("state")?.optInt("flaggedWatched") == 1, duration, position, creditsAt)) {
             tickedWatched = true
             Library.markWatched(item, videos, videoId)
         }
@@ -1874,10 +1882,16 @@ class PlayerActivity : Screen() {
     private fun commitPauseCheckpoint() {
         val nextId = nextVideo(onlyAired = false)?.id ?: intent.getStringExtra("nextVideoId")
         commitStopCheckpoint(
-            record = { (if (started) record() else null) ?: item },
+            record = { (if (started) record()?.also(::keepLeftOff) else null) ?: item },
             nextVideoId = nextId,
             push = ::push,
         )
+    }
+
+    /** Where this episode was left off, for More Episodes' bar ([Library.leftOff]); before [Library.stopped] moves the show on. */
+    private fun keepLeftOff(recorded: JSONObject) {
+        val profile = Profiles.active(this) ?: return
+        Library.keepLeftOff(Library.leftOff(this, profile.id), recorded, videoId)
     }
 
     private fun push(snapshot: JSONObject? = item?.let { JSONObject(it.toString()) }) {

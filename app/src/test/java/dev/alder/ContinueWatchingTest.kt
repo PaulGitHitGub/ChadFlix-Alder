@@ -90,6 +90,30 @@ class ContinueWatchingTest {
     }
 
     @Test
+    fun aWatchedTickLeavesTheResumePointAndContinueWatchingAsTheyWere() {
+        val videos = listOf(Video("w:1:1", "One", 1, 1, null, null, "2026-01-01"), Video("w:1:2", "Two", 1, 2, null, null, "2026-01-08"),
+            Video("w:1:3", "Three", 1, 3, null, null, "2026-01-15"))
+        // Stopped in the credits (55:30 of 56:39) with only 40% really watched: ticked at the credits, nothing else moves.
+        val show = entry("w", "series", 3_330_000, 3_399_000)
+        Library.markWatched(show, videos, "w:1:2")
+        assertEquals(setOf("w:1:2"), Library.watched(show, videos))
+        assertEquals(3_330_000L, show.state.optLong("timeOffset"))
+        assertEquals("w:1:2", show.state.optString("video_id"))
+        assertEquals(0, show.state.optInt("timesWatched"))
+        // On stopping, Continue Watching moves on to the next episode as before (past 90%), still ticked.
+        Library.stopped(show, "w:1:3")
+        assertEquals(listOf(show), Library.continueWatching(listOf(show)))
+        assertEquals("w:1:3", Library.savedVideoId(show))
+        assertEquals(setOf("w:1:2"), Library.watched(show, videos))
+        // Ticked at 80% (over 70%) and stopped there: still resumes at 80% on Continue Watching.
+        val partway = entry("p", "series", 80_000, 100_000)
+        Library.markWatched(partway, videos.map { Video(it.id.replace("w:", "p:"), it.title, it.season, it.episode, null, null, it.released) }, "p:1:2")
+        Library.stopped(partway, "p:1:3")
+        assertEquals(80_000L, Library.resumeAt(partway, "p:1:2"))
+        assertEquals(listOf(partway), Library.continueWatching(listOf(partway)))
+    }
+
+    @Test
     fun releaseCheckOnlyAppliesToPendingEpisodes() {
         val pending = entry("pending", "series", 1, 100_000)
         val playing = entry("playing", "series", 12_000, 100_000)

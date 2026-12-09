@@ -226,6 +226,17 @@ internal fun episodeMinutes(runtime: String?, durationMs: Long): Long =
  */
 internal fun episodeCorner(watched: Boolean, left: String?, watchedWord: String): String? = left ?: watchedWord.takeIf { watched }
 
+/**
+ * ChadFlix: how full an episode's bar is in More Episodes. One partway through shows its resume point; a watched one shows where
+ * the viewer left off ([leftOff], kept on this TV when the player closed: 55:30 of 56:39 stays at 98% though Watched), or full
+ * when that isn't known (ticked on another device or before this TV kept it); else none. The Watched mark never fills it.
+ */
+internal fun episodeBar(started: Boolean, resume: Long, duration: Long, watched: Boolean, leftOff: Float?): Float = when {
+    started -> resume.toFloat() / duration
+    watched -> leftOff ?: 1f
+    else -> 0f
+}
+
 /** ChadFlix: the most lines a title page's plot shows (fewer when the page must fit), Normal and Large text ([isLargeText]). */
 internal fun titlePlotLines(large: Boolean) = if (large) 6 else 7
 
@@ -1336,7 +1347,7 @@ class DetailsActivity : Screen() {
             }, LayoutParams(0, -2, 1f).apply { marginStart = dp(24) })
         }
 
-        /** A watched episode's bar is full, a started one's shows how far; [said] goes in the still's corner. Set once per bind. */
+        /** The bar shows how far ([episodeBar]); [said] goes in the still's corner. Set once per bind. */
         fun mark(said: String?, seen: Float) {
             progress?.let(frame::removeView)
             progress = if (seen > 0f) HomeStyle.bar(context, seen).also {
@@ -1351,6 +1362,7 @@ class DetailsActivity : Screen() {
         val videos = meta?.videos.orEmpty()
         val episodes = videos.filter { it.season == selectedSeason }
         val watched = Library.watched(item, videos)
+        val leftOff = Profiles.active(this)?.let { Library.leftOff(this, it.id) }
         val blur = Settings.blurThumbnails(this)
         guideHeading.text = seasonName(selectedSeason)
         guideRows.adapter = object : BaseAdapter() {
@@ -1378,7 +1390,7 @@ class DetailsActivity : Screen() {
                     val airs = if (isEpisodeAired(video.released)) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
                     badge.text = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
                     mark(episodeCorner(seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched)),
-                        if (started) resume.toFloat() / duration else if (seen) 1f else 0f)
+                        episodeBar(started, resume, duration, seen, leftOff?.getFloat(video.id, 0f)?.takeIf { it > 0f }))
                     Images.load(video.thumbnail, still, dp(EPISODE_WIDTH), orElse = meta?.background,
                         look = if (spoils) Images.blurred else null)
                 }
