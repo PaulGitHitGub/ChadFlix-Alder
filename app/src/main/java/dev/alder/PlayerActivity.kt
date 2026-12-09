@@ -127,10 +127,12 @@ internal fun upNextFrom(durationMs: Long, creditsAtMs: Long): Long {
     val last = durationMs - UP_NEXT_MS
     return if (creditsAtMs in maxOf(durationMs - CREDITS_MAX_MS, durationMs / 2) until last) creditsAtMs else last
 }
-/** The credits start: the file's own credits chapter (exact for this release) first, IntroDB's crowd timing ([outroAtMs])
- *  only when the file has none; 0 when neither is known. */
-internal fun creditsStart(chapters: List<MkvChapter>, outroAtMs: Long) =
-    MkvChapters.findCreditsStart(chapters).takeIf { it > 0 } ?: outroAtMs
+/** The credits start: the file's own credits chapter (exact for this release) first, when it falls where credits can be
+ *  (the last five minutes, in the second half); else IntroDB's crowd timing ([outroAtMs]); 0 when neither is known. A
+ *  chapter elsewhere ("Opening Credits" at 2:00) neither hides IntroDB's time nor draws a Credits stretch from there. */
+internal fun creditsStart(chapters: List<MkvChapter>, outroAtMs: Long, durationMs: Long) =
+    MkvChapters.findCreditsStart(chapters).takeIf { it in maxOf(durationMs - CREDITS_MAX_MS, durationMs / 2, 1L) until durationMs }
+        ?: outroAtMs
 /** How full Next Episode is: 0 where it opened ([fromMs]), 1 at the end. */
 internal fun upNextFill(durationMs: Long, positionMs: Long, fromMs: Long) =
     if (durationMs <= fromMs) 1f else ((positionMs - fromMs) / (durationMs - fromMs).toFloat()).coerceIn(0f, 1f)
@@ -2045,6 +2047,7 @@ class PlayerActivity : Screen() {
                 if (event.action == KeyEvent.ACTION_DOWN) {
                     wakeKey = KeyEvent.KEYCODE_BACK
                     dismissUpNext()
+                    if (!player.playWhenReady) showControls(playPause) // paused under it: the usual paused screen, controls up
                 }
                 return true
             }
@@ -2212,7 +2215,7 @@ class PlayerActivity : Screen() {
 
     private fun updateMarkers() {
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
-        creditsAt = creditsStart(mkvChapters, outroAt)
+        creditsAt = creditsStart(mkvChapters, outroAt, duration)
         markers = TimelineMarkers.merge(mkvChapters, segments, creditsAt, duration) // the Credits mark is where Next Episode opens
         bar.setMarkers(markers)
         if (shown) updateProgress()

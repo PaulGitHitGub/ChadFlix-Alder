@@ -487,13 +487,31 @@ class ScreenDesignTest {
         assertEquals(3_150_000L, MkvChapters.findCreditsStart(withScene))
         assertEquals(1_300_000L, MkvChapters.findCreditsStart(listOf(MkvChapter(90_000, "OP"), MkvChapter(1_300_000, "ED"))))
         assertEquals(0L, MkvChapters.findCreditsStart(listOf(MkvChapter(1_300_000, "Ed's Return"))))
+        // "After Credits" scenes are skipped as well.
+        val afterScene = listOf(MkvChapter(3_150_000, "End Credits"), MkvChapter(3_300_000, "After Credits Scene"),
+            MkvChapter(3_320_000, "After-Credits"))
+        assertEquals(3_150_000L, MkvChapters.findCreditsStart(afterScene))
     }
 
     @Test fun theFilesCreditsChapterWinsOverIntroDb() {
+        val duration = 3_399_000L
         val chapters = listOf(MkvChapter(0, "Intro"), MkvChapter(3_333_000, "Credits"))
-        assertEquals(3_333_000L, creditsStart(chapters, 3_250_000L))
-        assertEquals(3_250_000L, creditsStart(listOf(MkvChapter(0, "Chapter 1")), 3_250_000L))
-        assertEquals(0L, creditsStart(emptyList(), 0L))
+        assertEquals(3_333_000L, creditsStart(chapters, 3_250_000L, duration))
+        assertEquals(3_250_000L, creditsStart(listOf(MkvChapter(0, "Chapter 1")), 3_250_000L, duration))
+        assertEquals(0L, creditsStart(emptyList(), 0L, duration))
+    }
+
+    @Test fun aCreditsChapterWhereCreditsCannotBeLeavesIntroDbsTime() {
+        // "Opening Credits" at 2:00 or "Ending of the Story Arc" at 1:00, with IntroDB at 55:33: IntroDB's time is used.
+        val duration = 3_399_000L
+        assertEquals(3_333_000L, creditsStart(listOf(MkvChapter(120_000, "Opening Credits")), 3_333_000L, duration))
+        assertEquals(3_333_000L, creditsStart(listOf(MkvChapter(60_000, "Ending of the Story Arc")), 3_333_000L, duration))
+        assertEquals(0L, creditsStart(listOf(MkvChapter(120_000, "Opening Credits")), 0L, duration)) // no Credits stretch from 2:00
+        // Over five minutes before the end, or past the end, is not a credits start either; the duration not yet known neither.
+        assertEquals(0L, creditsStart(listOf(MkvChapter(duration - 5 * 60_000L - 1, "Credits")), 0L, duration))
+        assertEquals(duration - 5 * 60_000L, creditsStart(listOf(MkvChapter(duration - 5 * 60_000L, "Credits")), 0L, duration))
+        assertEquals(0L, creditsStart(listOf(MkvChapter(duration, "Credits")), 0L, duration))
+        assertEquals(3_333_000L, creditsStart(listOf(MkvChapter(3_300_000, "Credits")), 3_333_000L, 0L))
     }
 
     @Test fun nextEpisodeFillsFromWhereItOpensToTheEnd() {

@@ -69,8 +69,8 @@ object MkvChapters {
     }
 
     private val CREDITS_PATTERN = Regex("(?i:\\b(credits|outro|ending)\\b)|\\bED\\b")
-    // A scene in or after the credits ("Mid-Credits Scene", "Post Credits"): the credits themselves start before it.
-    private val SCENE_PATTERN = Regex("(?i)\\b(post|mid)")
+    // A scene in or after the credits ("Mid-Credits Scene", "Post Credits", "After Credits"): the credits themselves start before it.
+    private val SCENE_PATTERN = Regex("(?i)\\b(post|mid|after)")
 
     /** Where the last chapter named for the credits ("Credits", "End Credits", "Outro", "Ending", anime's "ED") starts,
      *  leaving out mid- and post-credits scenes; 0 for none. */
