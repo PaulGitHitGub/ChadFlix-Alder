@@ -23,8 +23,6 @@ internal class DrainButton(
     detail: String?,
     bold: Typeface,
     medium: Typeface,
-    /** Milliseconds between redraws (0: every frame). Both buttons redraw five times a second (200). */
-    stepMs: Long,
     /** The share of the timer gone, 0 to 1, read on each redraw while the button shows. */
     private val full: LoadingType.Readiness,
 ) : View(context) {
@@ -45,7 +43,7 @@ internal class DrainButton(
     private val shape = Path()
     private val box = RectF()
     // With animations off the fill still tells the time, in one-second steps.
-    private val step = if (animationsOn()) stepMs else 1_000L
+    private val step = if (animationsOn()) 200L else 1_000L // ms between redraws: five a second, one with animations off
     private val redraw = Runnable { invalidate() }
 
     /** False while playback is paused: the fill holds and nothing is redrawn until it runs again. */
@@ -101,10 +99,7 @@ internal class DrainButton(
         edgePaint.color = if (ring) HomeStyle.WHITE else EDGE
         edgePaint.strokeWidth = dp(if (ring) 2f else 1f) // the outer half is clipped: 1.5 dp shows, as the poster ring
         canvas.drawPath(shape, edgePaint)
-        if (running && isShown && gone < 1f) {
-            if (step == 0L) postInvalidateOnAnimation()
-            else { removeCallbacks(redraw); postDelayed(redraw, step) }
-        }
+        if (running && isShown && gone < 1f) { removeCallbacks(redraw); postDelayed(redraw, step) }
     }
 
     private fun drawContent(canvas: Canvas, color: Int, detailColor: Int) {

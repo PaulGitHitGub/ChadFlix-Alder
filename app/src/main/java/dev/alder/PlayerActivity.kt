@@ -765,8 +765,8 @@ class PlayerActivity : Screen() {
                     if (upNextDismissed && rearmUpNextAfterSeek(player.duration, old.positionMs, new.positionMs)) {
                         upNextDismissed = false
                     }
-                    skipped.clear() // back into an intro: offer it again
-                    skip.tag = null // with a new 10 s window, not the old one
+                    skipped.removeAll { TimelineMarkers.seekReoffers(it, old.positionMs, new.positionMs) } // into an intro from outside: offer it again
+                    skip.getChildAt(0)?.invalidate() // the fill at the new place, also while paused
                 }
             }
 
@@ -1557,7 +1557,7 @@ class PlayerActivity : Screen() {
         // ChadFlix: one button, "Next Episode · S1 E2", whose cream fills it until this episode ends and the
         // next one starts by itself. A slow fill: redrawn five times a second, and not at all while paused.
         val playNext = DrainButton(this, getString(R.string.player_next_episode), "S${next.season} E${next.episode}",
-            heavyFace, mediumFace, stepMs = 200) {
+            heavyFace, mediumFace) {
             1f - (player.duration - player.currentPosition) / UP_NEXT_MS.toFloat()
         }.apply { running = player.playWhenReady; setOnClickListener { playNext() } }
         upNextPanel.addView(playNext, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
@@ -1870,6 +1870,7 @@ class PlayerActivity : Screen() {
         val down = event.action == KeyEvent.ACTION_DOWN
         val panel = exitPanel
         if (panel != null || (event.keyCode == KeyEvent.KEYCODE_BACK && started && !shown && wakeKey != event.keyCode &&
+                skip.visibility != View.VISIBLE && // Back hides Skip Intro first (below); the next Back offers the exit
                 shouldConfirmExit(Settings.confirmBeforeExit(this), isTrailer, isLive()))) {
             val action = exitKeyAction(event.keyCode, panel != null, panel?.findFocus()?.tag as? Int)
             if (action != null) {
@@ -1956,7 +1957,7 @@ class PlayerActivity : Screen() {
         return super.dispatchKeyEvent(event)
     }
 
-    // ---------- skip intro, as NuvioTV does it ----------
+    // ---------- skip intro ----------
     // IntroDB (api.introdb.app, community timings by IMDb id, season and episode; no key, nothing personal sent) says where
     // an episode's intro, recap and credits are. ChadFlix (owner): inside an intro or recap a "Skip intro" pill shows until
     // it ends, OK jumps to its end and Back passes it on. The credits start, when known, is a marker on the timeline.
@@ -2023,17 +2024,18 @@ class PlayerActivity : Screen() {
         }
         val position = player.currentPosition
         val now = TimelineMarkers.skippable(segments, position, skipped)
-        // An open menu, the Info pop-up or the exit panel hides it for as long as it is up.
-        if (now == null || upNextPanel.visibility == View.VISIBLE || panelUp()) {
+        // An open menu, the Info pop-up or the exit panel hides it for as long as it is up, and the controls while they fade out.
+        if (now == null || upNextPanel.visibility == View.VISIBLE || panelUp() || (!shown && controls.visibility == View.VISIBLE)) {
             if (skip.visibility == View.VISIBLE) closeSkip(passOn = false)
         } else if (skip.tag !== now || skip.visibility != View.VISIBLE) {
             skip.tag = now
-            val hadFocus = skip.hasFocus() // rebuilt after a seek or new timings: it keeps the focus
+            val hadFocus = skip.hasFocus() // rebuilt for new timings: it keeps the focus, held by the bar meanwhile
+            if (hadFocus) bar.requestFocus()
             // The label names the kind ("Skip recap"); the words come from the viewer's language.
             // ChadFlix: the button's cream fills it as the intro plays, full as it ends; redrawn five times a second, not while paused.
             skip.removeAllViews()
             skip.addView(DrainButton(this, getString(if (now.label.contains("recap", ignoreCase = true)) R.string.skip_recap else R.string.skip_intro),
-                null, heavyFace, mediumFace, stepMs = 200) {
+                null, heavyFace, mediumFace) {
                 (player.currentPosition - now.startMs) / (now.endMs - now.startMs).toFloat()
             }.apply {
                 running = player.playWhenReady
@@ -2066,11 +2068,10 @@ class PlayerActivity : Screen() {
     /** Hides Skip Intro: [jump] past the intro (OK), or [passOn] it for the rest of this intro (Back). */
     private fun closeSkip(passOn: Boolean, jump: Boolean = false) {
         val segment = skip.tag as? IntroSegment
-        val focused = skip.hasFocus()
+        if (skip.hasFocus()) bar.requestFocus() // first: else focus lands on another control for a moment
         if (jump) segment?.takeIf { canSeek() }?.let { player.seekTo(it.endMs) }
         if (passOn) segment?.let { skipped += it }
         skip.visibility = View.GONE
-        if (focused && shown) bar.requestFocus()
     }
 
     // ---------- player controls ----------
@@ -2483,6 +2484,7 @@ class PlayerActivity : Screen() {
         hideInfo(restartHide = false)
         setChapterSnapMode(false)
         chapterPill.visibility = View.INVISIBLE
+        if (skip.visibility == View.VISIBLE) closeSkip(passOn = false) // not over the fading bar: back over the picture once it has gone
         shown = false
         placeSkip()
         main.removeCallbacks(hideTask)
@@ -2885,6 +2887,7 @@ class PlayerActivity : Screen() {
     private fun openMenu() {
         if (menuOpen || isTrailer || !shown) return
         menuOpen = true
+        closeSkip(passOn = false) // not over the opening menu; back when it closes
         main.removeCallbacks(hideTask)
         hideInfo(restartHide = false)
         menuLayer.animate().cancel()
@@ -3454,6 +3457,7 @@ class PlayerActivity : Screen() {
         if (isTrailer || !shown) return
         val refresh = infoOpen
         infoOpen = true
+        closeSkip(passOn = false) // not over the opening pop-up; back when it closes
         main.removeCallbacks(hideTask)
         val m = meta
         val logo = m?.logo ?: intent.getStringExtra("logo") ?: Images.logoFor(metaId)

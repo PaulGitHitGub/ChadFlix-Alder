@@ -1,8 +1,10 @@
 package dev.alder
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TimelineMarkersTest {
@@ -139,5 +141,15 @@ class TimelineMarkersTest {
             TimelineMarkers.skipSegments(listOf(MkvChapter(0L, "Chapter 1"), MkvChapter(90_000L, "Chapter 2")),
                 introDb.map { if (it.label == "Skip recap") it.copy(startMs = 0L) else it }))
         assertEquals(introDb, TimelineMarkers.skipSegments(emptyList(), introDb))
+    }
+
+    // A pill hidden with Back comes back only when a seek lands inside its intro from outside it.
+    @Test
+    fun seekReoffersOnlyFromOutsideTheIntro() {
+        val intro = IntroSegment("Skip intro", 134_000L, 212_000L)
+        assertTrue(TimelineMarkers.seekReoffers(intro, 100_000L, 140_000L)) // from the cold open
+        assertTrue(TimelineMarkers.seekReoffers(intro, 600_000L, 200_000L)) // back from the episode
+        assertFalse(TimelineMarkers.seekReoffers(intro, 150_000L, 160_000L)) // a 10 s skip inside it
+        assertFalse(TimelineMarkers.seekReoffers(intro, 150_000L, 300_000L)) // out of it
     }
 }
