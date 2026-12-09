@@ -38,15 +38,33 @@ class CinemaOnlyTest {
         }
     }
 
-    @Test fun aScreenComingBackLeavesAJustHiddenFilmsHourAlone() {
-        // Hidden by a first empty answer: its timer asks again in an hour. A Back press half an hour on finds it not due
-        // ([CinemaOnly.recheck] asks only due films and sets no timer), so that hour stands, not the four-hourly check.
-        val now = today * CinemaOnly.DAY_MS
-        val first = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now)
-        assertEquals(CinemaOnly.SECOND_ASK_MS, recheckIn(null, first, now))
-        assertFalse(due(first, now + 30 * 60_000L))
-        assertFalse(due(first, now + CinemaOnly.SECOND_ASK_MS)) // the hour is the timer's alone: a re-arm would lose it
-        assertTrue(due(first, now + CinemaOnly.RECHECK_MS))
+    /** The delay a screen coming back works out for a hidden film not yet due, as [CinemaOnly.recheck]'s loop does. */
+    private fun resumeDelay(c: CinemaOnly.Check, now: Long) = c.at + nextIn(c, c.at) - now
+
+    @Test fun aScreenComingBackNeverPutsATimerLater() {
+        val minute = 60_000L
+        val at = today * CinemaOnly.DAY_MS
+        // Hidden by a first empty answer: its timer asks again in an hour. A Back press half an hour on works out the
+        // four-hourly check (3½ hours away) and keeps the timer's half hour left.
+        val first = CinemaOnly.Check(CinemaOnly.HIDDEN, null, at)
+        assertEquals(CinemaOnly.SECOND_ASK_MS, recheckIn(null, first, at))
+        val left = CinemaOnly.SECOND_ASK_MS - 30 * minute
+        assertEquals(CinemaOnly.RECHECK_MS - 30 * minute, resumeDelay(first, at + 30 * minute))
+        assertFalse(rearms(left, resumeDelay(first, at + 30 * minute)))
+        // An ordinary Back press with the timer on time: the same moment a few ms on, so no new timer.
+        val plain = CinemaOnly.Check(CinemaOnly.HIDDEN, null, at)
+        assertFalse(rearms(CinemaOnly.RECHECK_MS - 10 * minute - 5, resumeDelay(plain, at + 10 * minute)))
+        // A timer behind the clock after a sleep (it counts awake time only): checked at 21:00 with the streaming date's
+        // midnight three hours on, asleep 21:10 to 23:40. The timer still has 2 h 50 left; the clock says 20 minutes.
+        inLosAngeles {
+            val midnight = localMidnight(today + 1)
+            val evening = CinemaOnly.Check(CinemaOnly.HIDDEN, today + 1, midnight - 180 * minute)
+            assertEquals(180 * minute, nextIn(evening, evening.at))
+            assertEquals(20 * minute, resumeDelay(evening, midnight - 20 * minute))
+            assertTrue(rearms(170 * minute, resumeDelay(evening, midnight - 20 * minute)))
+        }
+        // No timer, or one that has fired: set.
+        assertTrue(rearms(null, resumeDelay(first, at + 30 * minute)))
     }
 
     @Test fun everyDayStartsAtItsFirstMomentWhereverClocksChange() {

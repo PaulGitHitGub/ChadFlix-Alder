@@ -240,21 +240,22 @@ object CinemaOnly {
         }
         // Hidden films first, so one that can be streamed now is back before anything else is asked; the rest when due.
         val waitingIds = waiting.mapTo(HashSet()) { it.first }
-        val dueIds = askDue(arm = true) { it in waitingIds }
+        val dueIds = askDue { it in waitingIds }
         waiting.forEach { (id, year) -> if (id !in dueIds) queue(id, year) }
     }
 
     /**
-     * The hidden films whose check is due, asked now; with [arm] (the checks starting), the others' timers set. [queued]:
-     * already queued by the caller. Also as a screen comes back ([recheck]), which leaves timers alone: a just-hidden film
-     * keeps its one-hour second ask ([recheckIn]), and no timer is replaced on every Back press.
+     * The hidden films whose check is due, asked now; the others' timers set, but never later than one already set
+     * ([rearms]). [queued]: already queued by the caller. Also as a screen comes back ([recheck]): a just-hidden film keeps
+     * its one-hour second ask ([recheckIn]), a timer that fell behind in sleep is pulled forward, and an ordinary Back
+     * press makes no timer.
      */
-    private fun askDue(arm: Boolean, queued: (String) -> Boolean = { false }): Set<String> {
+    private fun askDue(queued: (String) -> Boolean = { false }): Set<String> {
         val now = System.currentTimeMillis()
         val due = HashSet<String>()
         checks.forEach { (id, c) ->
             if (c.state != HIDDEN) return@forEach
-            if (!due(c, now)) { if (arm) later(id, c.year, c.at + nextIn(c, c.at) - now); return@forEach }
+            if (!due(c, now)) return@forEach later(id, c.year, c.at + nextIn(c, c.at) - now, sooner = true)
             due += id
             if (queued(id) || asked.add(id)) queue(id, c.year)
         }
@@ -266,7 +267,7 @@ object CinemaOnly {
      * the TV is awake, so one slept across a film's streaming date would still say "In Theaters" until its timer caught up.
      */
     fun recheck() {
-        if (sources != null) askDue(arm = false)
+        if (sources != null) askDue()
     }
 
     /**
@@ -296,8 +297,9 @@ object CinemaOnly {
 
     private fun queue(id: String, year: Int) = onWorker { try { check(id, year) } finally { asked.remove(id) } }
 
-    /** [id]'s next check, after [delayMs]: a timer that replaces any earlier one, so each film has one. */
-    private fun later(id: String, year: Int, delayMs: Long) {
+    /** [id]'s next check, after [delayMs]: a timer that replaces any earlier one, so each film has one; with [sooner], only one that fires later. */
+    private fun later(id: String, year: Int, delayMs: Long, sooner: Boolean = false) {
+        if (sooner && !rearms(timers[id]?.takeIf { !it.isDone }?.getDelay(TimeUnit.MILLISECONDS), delayMs)) return
         timers.put(id, worker.schedule({ if (asked.add(id)) queue(id, year) }, delayMs, TimeUnit.MILLISECONDS))?.cancel(false)
     }
 
@@ -469,6 +471,13 @@ internal fun nextIn(check: CinemaOnly.Check, now: Long): Long {
 internal fun recheckIn(was: CinemaOnly.Check?, check: CinemaOnly.Check, now: Long) =
     if (check.state == CinemaOnly.HIDDEN && was?.state != CinemaOnly.HIDDEN) minOf(CinemaOnly.SECOND_ASK_MS, nextIn(check, now))
     else nextIn(check, now)
+
+/**
+ * Whether a re-arm ([CinemaOnly.recheck], a screen coming back) sets a new timer [delayMs] away, given what the film's timer
+ * has [left] (null: none, or it has fired): only when it would fire sooner. A just-hidden film's one-hour ask stays; a timer
+ * behind the clock after a sleep (it counts awake time only) is pulled forward to the streaming date's midnight.
+ */
+internal fun rearms(left: Long?, delayMs: Long) = left == null || delayMs < left
 
 /** Whether a verdict is checked again at [now]; one dated after [now] (the clock was ahead) is. */
 internal fun due(check: CinemaOnly.Check, now: Long) =
