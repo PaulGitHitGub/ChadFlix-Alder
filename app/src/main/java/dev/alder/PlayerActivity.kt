@@ -1119,7 +1119,7 @@ class PlayerActivity : Screen() {
         }
         if (!started && shown) hideControls(force = true)
         loading.visibility = View.VISIBLE // first: the wait's animation starts only while it shows
-        if (skip.visibility == View.VISIBLE) closeSkip(passOn = false) // not over the wait; back when it ends (hideLoading)
+        if (skip.visibility == View.VISIBLE) closeSkip(passOn = false, instant = true) // not over the wait; back when it ends (hideLoading)
         loadingType.show(started, videoTitle, videoOver, message, if (started) clock(player.currentPosition) else "", currentSource?.stream?.takeUnless { isTrailer })
         main.removeCallbacks(loadingTask)
         if (player.playbackState == Player.STATE_BUFFERING) main.postDelayed(loadingTask, 500)
@@ -2261,7 +2261,7 @@ class PlayerActivity : Screen() {
     private fun checkSegments() {
         main.removeCallbacks(skipTask)
         if (!started || player.isCurrentMediaItemLive) {
-            if (skip.visibility == View.VISIBLE) closeSkip(passOn = false) // never over a restarting source's loading screen
+            if (skip.visibility == View.VISIBLE) closeSkip(passOn = false, instant = true) // never over a restarting source's loading screen
             return run { main.postDelayed(skipTask, 500) }
         }
         val position = player.currentPosition
@@ -2317,8 +2317,9 @@ class PlayerActivity : Screen() {
         skip.getChildAt(0)?.isFocusable = shown
     }
 
-    /** Hides Skip Intro: [jump] past the intro (OK), or [passOn] it for the rest of this intro (Back). */
-    private fun closeSkip(passOn: Boolean, jump: Boolean = false) {
+    /** Hides Skip Intro: [jump] past the intro (OK), or [passOn] it for the rest of this intro (Back). It fades out, or
+     *  goes at once when [instant]: under an opening menu, the Info pop-up or the loading screen, which the fade would sit over. */
+    private fun closeSkip(passOn: Boolean, jump: Boolean = false, instant: Boolean = false) {
         val segment = skip.tag as? IntroSegment
         if (skip.hasFocus()) bar.requestFocus() // first: else focus lands on another control for a moment
         if (jump) segment?.takeIf { canSeek() }?.let {
@@ -2327,7 +2328,8 @@ class PlayerActivity : Screen() {
             player.seekTo(it.endMs)
         }
         if (passOn) segment?.let { skipped += it }
-        sinkOut(skip) // gone at once for keys and checks; the pill fades out
+        if (instant) skip.visibility = View.GONE
+        else sinkOut(skip) // gone at once for keys and checks; the pill fades out
         if (shown) updateProgress() // the chapter label back at once
     }
 
@@ -3167,7 +3169,7 @@ class PlayerActivity : Screen() {
     private fun openMenu() {
         if (menuOpen || isTrailer || !shown) return
         menuOpen = true
-        closeSkip(passOn = false) // not over the opening menu; back when it closes
+        closeSkip(passOn = false, instant = true) // not over the opening menu; back when it closes
         main.removeCallbacks(hideTask)
         hideInfo(restartHide = false)
         menuLayer.animate().cancel()
@@ -3762,7 +3764,7 @@ class PlayerActivity : Screen() {
         if (isTrailer || !shown) return
         val refresh = infoOpen
         infoOpen = true
-        closeSkip(passOn = false) // not over the opening pop-up; back when it closes
+        closeSkip(passOn = false, instant = true) // not over the opening pop-up; back when it closes
         main.removeCallbacks(hideTask)
         val m = meta
         val logo = m?.logo ?: intent.getStringExtra("logo") ?: Images.logoFor(metaId)

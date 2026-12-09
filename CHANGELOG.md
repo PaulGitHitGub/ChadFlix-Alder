@@ -23,10 +23,10 @@ each entry that does not follow these rules. Then rename that heading to the ver
 <!-- Spotlight: whats-new/hold-ok.jpg -->
 - **Hold OK for More.** Hold **OK** on a poster, a season, a recent search or a profile to see more, like **Add to a Watchlist** or **Hide Row**.
 - **Skip Intro Stays Up.** **Skip Intro** now stays for the whole intro, comes back after a rewind, and you can reach it with the controls up. **Back** hides it.
-- **Next Episode When the Credits Start.** **Next Episode** now appears as the credits begin, with the time the next episode ends under it. It starts the episode straight away.
+- **Next Episode When the Credits Start.** **Next Episode** now appears as the credits begin, with the time the next episode ends under it. Press it to start the next one straight away; otherwise it starts when this one ends.
 - **In Theaters.** Films only showing in cinemas stay out of your rows. Where they do show, the poster says **In Theaters** and counts down to **Streaming**.
-- **Hide Watched Movies.** Movies you've finished, or logged in your Letterboxd diary, can stay out of Home, Discover and Search. Elsewhere they're marked **Watched**. **Settings → Customize Home → Hide Watched Movies**
-- **Spoiler-Free Episodes.** With **Blur Episode Thumbnails** on, an episode you haven't started also hides its story, in **More Episodes**, on Home and on **Sources**.
+- **Hide Watched Movies.** Movies you've finished, or logged in your Letterboxd diary, can stay out of Home, Discover and Search's catalogue. Elsewhere they're marked **Watched**. **Settings → Customize Home → Hide Watched Movies**
+- **Spoiler-Free Episodes.** With **Blur Episode Thumbnails** on, an episode you haven't started also hides its story in **More Episodes** and on Home, and its picture stays blurred on **Sources**.
 - **Episode Runtimes.** **More Episodes** shows each episode's runtime, the time left and **Watched**.
 
 ### Easier to use

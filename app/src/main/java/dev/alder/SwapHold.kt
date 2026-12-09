@@ -9,7 +9,7 @@ import android.widget.ScrollView
  * ChadFlix (A-004 Home's pages, A-902 Search's results): what's on screen stays until what replaces it is ready, then
  * the two swap in one frame. [content]'s children showing in [host] move as they are into [host]'s overlay (no copy, no
  * layout, never reachable by focus), and [content] fills in hidden underneath. [ready] is asked once a frame, and only
- * while something is held (it must stay cheap: Ints, no allocation); [LIMIT_MS] from the first hold of a run the swap
+ * while something is held (it must stay cheap: Ints, no allocation); [limitMs] from the first hold of a run the swap
  * happens anyway, and further holds before it never lengthen it. [swapped] runs at every swap with why ("ready",
  * "limit", a caller's own reason, or null when it was dropped for something else).
  */
@@ -18,6 +18,8 @@ internal class SwapHold(
     private val content: ViewGroup,
     private val ready: () -> Boolean,
     private val swapped: (reason: String?) -> Unit,
+    /** The longest a hold lasts: Home's pages [LIMIT_MS]; Search as long as its rows wait for posters. */
+    private val limitMs: Long = LIMIT_MS,
 ) {
     private var views: List<View>? = null
     private var observer: ViewTreeObserver? = null
@@ -50,7 +52,7 @@ internal class SwapHold(
             kept.forEach(overlay::add)
             views = kept
             host.removeCallbacks(limit)
-            host.postDelayed(limit, LIMIT_MS)
+            host.postDelayed(limit, limitMs)
             observer = host.viewTreeObserver.also { it.addOnPreDrawListener(check) }
             content.alpha = 0f
             return kept

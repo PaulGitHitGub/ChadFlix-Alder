@@ -120,8 +120,9 @@ class SearchActivity : ExploreScreen() {
     // (from the add-ons answered so far), then the two swap in one frame ([SwapHold], as Home's pages): no loading ring
     // or empty tiles between. Never later than ANSWER_WAIT after the first add-on that finds titles; later add-ons then
     // only add titles at the rows' ends ([render]), so nothing on screen moves, except a late Movies row, which goes in
-    // on top (owner 2026-12-08).
-    private val resultsHold by lazy { SwapHold(resultsScroll, results, ::resultsReady, ::resultsSwapped) }
+    // on top (owner 2026-12-08). The hold lasts as long as the rows wait for posters (POSTER_WAIT), so slow posters keep
+    // the old results up rather than a loading ring; ready results still swap in at once (lead 2026-12-08).
+    private val resultsHold by lazy { SwapHold(resultsScroll, results, ::resultsReady, ::resultsSwapped, POSTER_WAIT) }
     private var heldCards: List<MediaCardView> = emptyList()
     private var searchSettled = false // every add-on has answered (or the wait ran out): the set is complete
     private var typedAt = 0L // the last key typed, for the swap's log
