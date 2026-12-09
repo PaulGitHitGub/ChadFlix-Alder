@@ -205,6 +205,24 @@ class CinemaOnlyTest {
         assertEquals(CinemaOnly.HIDDEN, judgeWith(dates(Triple("US", 3, "2026-12-25")), 0)!!.first)
     }
 
+    @Test fun aFilmSaysInTheatersOnlyOnceItOpens() {
+        // Jumanji: Open World on 8 Dec: a French premiere on the 11th, theaters in Britain on the 23rd and the US on the 25th.
+        val answer = dates(Triple("FR", 1, "2026-12-11"), Triple("GB", 3, "2026-12-23"), Triple("US", 3, "2026-12-25"))
+        assertEquals(CinemaOnly.HIDDEN, judgeWith(answer, 0)!!.first) // nothing to stream: still out of the rows
+        val christmas = epochDay("2026-12-25")!!
+        assertEquals(christmas, opensOn(answer, "US"))
+        assertEquals(epochDay("2026-12-23"), opensOn(answer, "KR")) // no date of its own: the first anywhere, not the premiere
+        assertNull(opensOn(dates(Triple("US", 1, "2026-12-01")), "US"))
+        assertEquals(epochDay("2026-12-04"), opensOn(dates(Triple("US", 3, "2026-12-11"), Triple("US", 2, "2026-12-04")), "US"))
+        val now = today * CinemaOnly.DAY_MS
+        val upcoming = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now, opens = christmas)
+        assertFalse(saysInTheaters(upcoming, now, today))
+        assertFalse(saysInTheaters(upcoming, now, christmas - 1))
+        assertTrue(saysInTheaters(upcoming, now, christmas))
+        assertFalse(saysInTheaters(CinemaOnly.Check(CinemaOnly.HIDDEN, null, now), now, today))
+        assertFalse(saysInTheaters(CinemaOnly.Check(CinemaOnly.OUT, null, now, opens = today), now, today))
+    }
+
     @Test fun anOldFilmSkipsEverything() {
         var asked = false
         assertNull(judge(2019, year, dates(Triple("US", 3, "2026-11-20")), today) { asked = true; 0 })
