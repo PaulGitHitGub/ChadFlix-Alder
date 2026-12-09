@@ -115,6 +115,30 @@ class SearchActivity : ExploreScreen() {
     private var userMovedFocus = false
     private val searchTasks = mutableListOf<Future<*>>()
     private val typed = Runnable { search(false) }
+    // ChadFlix (A-902): while typing, the last results stay on screen until the whole new set has its posters, then the
+    // two swap in one frame ([SwapHold], as Home's pages): no loading ring or empty tiles between.
+    private val resultsHold by lazy {
+        SwapHold(resultsScroll, results, SwapHold.LIMIT_MS, ::resultsReady) { _, reason -> resultsSwapped(reason) }
+    }
+    private var heldCards: List<MediaCardView> = emptyList()
+    private var searchSettled = false // every add-on has answered (or the wait ran out): the set is complete
+    private var typedAt = 0L // the last key typed, for the swap's log
+
+    /** Asked once a frame during a hold: Ints and an index loop only. */
+    private fun resultsReady(): Boolean {
+        if (resultsScroll.hasFocus()) return true // the remote went into the new results
+        if (!searchSettled) return false
+        for (i in 0 until cards.size) if (!cards[i].pictureShown) return false
+        return true
+    }
+
+    private fun resultsSwapped(reason: String?) {
+        heldCards.forEach { it.unload() }
+        heldCards = emptyList()
+        if (reason == null) return
+        val why = if (reason == "ready" && resultsScroll.hasFocus()) "down" else reason
+        Log.d("Alder", "search: swapped in ${android.os.SystemClock.uptimeMillis() - typedAt} ms after the key ($why)")
+    }
 
     private lateinit var keyboardButton: LinearLayout
     private lateinit var gear: View
@@ -304,6 +328,7 @@ class SearchActivity : ExploreScreen() {
                 searchTasks.forEach { it.cancel(true) }
                 searchTasks.clear()
                 main.removeCallbacks(typed)
+                typedAt = android.os.SystemClock.uptimeMillis()
                 main.postDelayed(typed, TYPING_PAUSE)
             }
         })
@@ -1081,7 +1106,12 @@ class SearchActivity : ExploreScreen() {
         userMovedFocus = false
         searchTasks.forEach { it.cancel(true) }
         searchTasks.clear()
-        cards.forEach { it.unload() }
+        searchSettled = false
+        // New words for results already on screen: those stay until the new ones are in; anything else clears at once.
+        val keep = lookupMode == null && query.isNotEmpty() && (resultsHold.holding || cards.isNotEmpty())
+        val kept = if (keep) resultsHold.hold() else { resultsHold.swap(null); null }
+        if (!kept.isNullOrEmpty()) heldCards = cards.toList() // held: unloaded at the swap
+        else cards.forEach { it.unload() }
         firstResult = null
         resultsAction = null
         cards.clear()
@@ -1107,6 +1137,8 @@ class SearchActivity : ExploreScreen() {
                 FailureLog.record(FailureLog.Operation.SEARCH, failure)
                 results.removeAllViews()
                 showFailed(failureMessage(R.string.search_unavailable, failure, source = "Stremio")) { search(true, failure) }
+                searchSettled = true
+                resultsHold.poke()
                 return@background
             }
             val answers = arrayOfNulls<List<Meta>>(addons.size)
@@ -1125,6 +1157,8 @@ class SearchActivity : ExploreScreen() {
                 val settled = final || completed == addons.size
                 if (sections.isNotEmpty()) render(sections, query, moveFocus && settled && !userMovedFocus)
                 if (!settled) return
+                searchSettled = true
+                resultsHold.poke() // an empty or failed answer has no posters to wait for: it shows at once
                 val failure = searchFailure(failures.filterNotNull(), completed, addons.size)
                 if (sections.isEmpty()) results.removeAllViews()
                 if (failure != null) {
@@ -1160,6 +1194,7 @@ class SearchActivity : ExploreScreen() {
     override fun onDestroy() {
         if (::topPill.isInitialized) topPill.stop() // nothing animates on after the page has gone
         arrivalAnim.cancel()
+        resultsHold.swap(null)
         clearGrid()
         main.removeCallbacks(typed)
         main.removeCallbacks(restoreHeader)
