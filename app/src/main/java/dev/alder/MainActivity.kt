@@ -2962,8 +2962,11 @@ class MainActivity : Screen() {
                 // screen; lists the owner or friends keep on Letterboxd, and personal add-ons' own lists (Trakt History,
                 // Collection; not their picks or trending: [ownList]), show everything (their cards are marked instead: makeCard).
                 val ownLists = letterboxd || (rowCatalogs.isNotEmpty() && rowCatalogs.all { ownList(it.addon.personal, it.addon.id, shelf(it)?.rank, it.id, it.name) })
+                val tmdbRow = picked?.startsWith(HomeStyle.TMDB) == true
                 fun catalogItems(metas: List<Meta>) = metas.also(CinemaOnly::note).let { all ->
-                    if (ownLists) all.filterNot { Stremboxd.expired(it.id) } else all.filterNot { leftOut(it.id) }
+                    // A TMDb row with every film left out is dropped, not drawn as a lone Showing tile ([noFilms]).
+                    if (tmdbRow && noFilms(all, { HomeStyle.isTile(it.id) }, { leftOut(it.id) })) emptyList()
+                    else if (ownLists) all.filterNot { Stremboxd.expired(it.id) } else all.filterNot { leftOut(it.id) }
                 }.map(::rowItem)
                 val catalog = rowCatalogs.singleOrNull()
                 val coverItem = if (letterboxd) coverItems[catalog] else null
@@ -3248,7 +3251,7 @@ class MainActivity : Screen() {
                         // Kept even if the page moved on; a row whose titles mostly lacked IMDb ids is asked again next time.
                         r.getOrNull()?.takeIf { it.second }?.let { answers[key] = listOf(it.first to false) }
                         if (g != generation || build != catalogBuild) return@background
-                        if (r.getOrNull()?.first.orEmpty().size <= 1) showingChanged.remove("${p.label}:$title")?.let { (rowKey, was) ->
+                        if (noFilms(r.getOrNull()?.first.orEmpty(), { HomeStyle.isTile(it.id) }, { leftOut(it.id) })) showingChanged.remove("${p.label}:$title")?.let { (rowKey, was) ->
                             // the new choice failed: the old row stays,
                             HomeStyle.restoreChoice(this@MainActivity, p.label, rowKey, p == Page.MOVIES, was)
                             // The row's Showing menu, if it's still open, shows the choice put back (on its Genre line).

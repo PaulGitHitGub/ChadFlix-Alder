@@ -101,13 +101,16 @@ internal object Watched {
             else runCatching { diaryIds(diary.pages, known) { skip -> diary.addon.catalogIds(diary, skip) } }.getOrNull() ?: return
         synchronized(this) {
             if (owner != who) return
-            logged = if (read.complete) read.ids else logged + read.ids // a read that may be partial only adds
+            // A read that may be partial only adds; so does an end a page or more short of the saved list (an empty page that
+            // wasn't the end), unless the retry an hour later ends there again.
+            val ends = read.complete && (fullRetry || replaces(read, logged.size))
+            logged = if (ends) read.ids else logged + read.ids
             readAt = now
             // Tried once a day, finished or not: a diary past the page cap isn't read in full hourly. A full read cut by a failed
-            // page is tried once more at the next hourly read, then left for the day.
-            val again = full && read.cut && !fullRetry
+            // page, or ended short, is tried once more at the next hourly read, then left for the day.
+            val again = full && (read.cut || read.complete && !ends) && !fullRetry
             fullRetry = again
-            if (!again && (full || read.complete)) fullAt = now
+            if (!again && (full || ends)) fullAt = now
         }
         save(who)
         changed()
@@ -133,7 +136,10 @@ internal object Watched {
     }.getOrDefault(Saved(emptySet(), emptyMap(), 0L))
 
     /** [cut]: ended by a page that failed or expired, not by the cap or by nothing new: a full read that may be tried again. */
-    internal class Diary(val ids: Set<String>, val complete: Boolean, val cut: Boolean = false)
+    internal class Diary(val ids: Set<String>, val complete: Boolean, val cut: Boolean = false, val page: Int = 0)
+
+    /** A complete [read] replaces the saved list of [kept] films unless it's a page ([Diary.page]) or more shorter. */
+    internal fun replaces(read: Diary, kept: Int) = kept - read.ids.size < maxOf(read.page, 1)
 
     /**
      * The diary's films, newest first, page by [page] (its ids as sent and the next skip): null for a first answer that isn't
@@ -141,13 +147,15 @@ internal object Watched {
      * [known] (one request on most launches): not [complete][Diary.complete], so the caller keeps what it had too. Complete
      * only at a clear end: an empty page right after a short one, or an empty page asked twice (a cold page answers the
      * second time; a diary of one page, or an exact number of pages, ends so). A short page alone may be one with entries
-     * dropped. A later page that fails keeps what was read ([cut][Diary.cut]).
+     * dropped. A later page that fails keeps what was read ([cut][Diary.cut]). The second ask waits [wait] first (this runs on
+     * the diary's own thread), so a page still warming up has time to.
      */
-    internal fun diaryIds(pages: Boolean, known: Set<String>, page: (Int) -> Pair<List<String>, Int>): Diary? {
+    internal fun diaryIds(pages: Boolean, known: Set<String>, wait: () -> Unit = { Thread.sleep(AGAIN_MS) },
+                          page: (Int) -> Pair<List<String>, Int>): Diary? {
         val (first, firstNext) = page(0)
         if (first.isEmpty() || first.any(Stremboxd::expired)) return null
         val read = LinkedHashSet(first)
-        fun films(complete: Boolean, cut: Boolean = false) = Diary(read.filterTo(HashSet()) { it.startsWith("tt") }, complete, cut)
+        fun films(complete: Boolean, cut: Boolean = false) = Diary(read.filterTo(HashSet()) { it.startsWith("tt") }, complete, cut, first.size)
         if (!pages) return films(true) // one page is the whole catalogue
         if (first.none { it !in known }) return films(false)
         var last = first
@@ -155,8 +163,10 @@ internal object Watched {
         var asked = 1
         while (asked++ < MAX_PAGES) {
             var answer = runCatching { page(skip) }.getOrNull() ?: return films(false, cut = true)
-            if (answer.first.isEmpty() && last.size >= first.size)
+            if (answer.first.isEmpty() && last.size >= first.size) {
+                wait()
                 answer = runCatching { page(skip) }.getOrNull() ?: return films(false, cut = true) // once more: cold, or the end
+            }
             val (more, next) = answer
             if (more.isEmpty()) return films(true)
             if (more.any(Stremboxd::expired)) return films(false, cut = true)
@@ -168,6 +178,7 @@ internal object Watched {
         return films(false)
     }
     private const val MAX_PAGES = 50
+    private const val AGAIN_MS = 3_000L
     private const val HOUR_MS = 3600_000L
 
     // Rows and cards follow ([CinemaOnly.onChange]); Search's catalogue gets the TMDB ids of new films, found one by one.
@@ -226,19 +237,27 @@ internal fun <T> withLeftOut(all: List<T>, out: (T) -> Boolean, pick: (List<T>) 
     all.partition(out).let { (gone, shown) -> pick(shown).let { if (it.isEmpty()) it else it + gone } }
 
 /**
+ * A TMDb row's answer with no film left once the [out] ones go (only its Showing and More tiles, or nothing): the row isn't
+ * drawn, and a Showing pick that ends so puts the old choice back.
+ */
+internal fun <T> noFilms(all: List<T>, tile: (T) -> Boolean, out: (T) -> Boolean) = all.all { tile(it) || out(it) }
+
+/**
  * A personal add-on's own list, shown in full with its cards marked: Trakt History, Collection, Watchlist, Liked, the owner's
  * named lists (shelf rank 3 in MainActivity). Its picks, recommendations, trending and other discovery catalogues are discovery rows, and
  * Watchly's are all picks.
  */
 internal fun ownList(personal: Boolean, addonId: String, rank: Int?, id: String, name: String) =
-    personal && rank == 3 && !addonId.contains("watchly", true) && !pickCatalog(id, name)
+    personal && rank == 3 && !addonId.contains("watchly", true) && !pickCatalog(id, name, addonId.contains("aiolists", true))
 
 /**
- * A discovery catalogue by its id (one of the known ones, exactly) or its name's whole words ("Trending", "Top 250", "For
- * You"), never a word inside a word: "Christopher Nolan", "Stop-Motion", "Top Gun Marathon" and "Pickpocket" are lists.
+ * A discovery catalogue by its id (one of the known ones, exactly) or, for AIOLists ([byName]), its name's whole words
+ * ("Trending", "Top 250", "For You"), never a word inside a word: "Christopher Nolan", "Stop-Motion", "Top Gun Marathon" and
+ * "Pickpocket" are lists. Trakt's and other add-ons' named lists are the owner's ("My Top 10 of 2025"): by id only.
  */
-internal fun pickCatalog(id: String, name: String): Boolean {
+internal fun pickCatalog(id: String, name: String, byName: Boolean = true): Boolean {
     if (id.lowercase() in PICK_IDS) return true
+    if (!byName) return false
     val words = name.lowercase().split(NOT_A_WORD).filter { it.isNotEmpty() }.joinToString(" ", " ", " ")
     return PICK_WORDS.any { " $it " in words } || TOP_LIST.containsMatchIn(words)
 }
