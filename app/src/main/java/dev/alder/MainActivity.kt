@@ -803,7 +803,8 @@ class MainActivity : Screen() {
 
             // Coming down from the top bar, the remote returns to where it was.
             override fun addFocusables(views: ArrayList<View>, direction: Int, focusableMode: Int) {
-                val back = lastOrTitle()?.takeIf { it.isAttachedToWindow && !hasFocus() && direction == View.FOCUS_DOWN }
+                // ChadFlix: only a card still in the page (a held page's cards sit in the overlay, outside it: A-004).
+                val back = lastOrTitle()?.takeIf { it.isAttachedToWindow && !hasFocus() && direction == View.FOCUS_DOWN && isInside(it, content) }
                 if (back != null) views.add(back) else super.addFocusables(views, direction, focusableMode)
             }
         }.apply {
@@ -1612,12 +1613,12 @@ class MainActivity : Screen() {
             // so a Left onto the magnifier never first sends the pill towards the open page.
             if (has) styleNav() else main.post { styleNav() }
             main.removeCallbacks(switchPage)
-            if (has && p != page) { pending = p; main.postDelayed(switchPage, SWITCH_WAIT) }
+            if (has && p != page) { pending = p; pageKeyAt = android.os.SystemClock.uptimeMillis(); main.postDelayed(switchPage, SWITCH_WAIT) }
         }
         setOnClickListener {
             main.removeCallbacks(switchPage)
             when {
-                p != page -> { jump = true; showPage(p) }
+                p != page -> { jump = true; pageKeyAt = android.os.SystemClock.uptimeMillis(); showPage(p) }
                 p.isCatalog -> (genreChips[genre]?.takeIf { it.isShown } ?: warning() ?: firstRow()?.cards?.firstOrNull())?.requestFocus()
                 p.isGrid -> pageChip()?.requestFocus()
                 else -> firstRow()?.focusFirst()
@@ -2525,6 +2526,8 @@ class MainActivity : Screen() {
         // ChadFlix (A-004): another row page opened from the top bar keeps this one's rows (and wash) until its own are in.
         val leaving = page
         val hold = p != page && page.isBrowse && p.isBrowse && mode == Mode.BROWSE && header.hasFocus()
+        // Movies and Shows lay out their info line alike: the last title's words stay, where they are, with its held rows.
+        val keepWords = hold && leaving.hasGenreShortcuts && p.hasGenreShortcuts
         if (!hold) swapPage(show = false) // any other opening clears a hold at once
         val artGoes = page.polishedRail || p.polishedRail || page.isGrid || p.isGrid
         if (artGoes && !hold) resetArt()
@@ -2573,8 +2576,7 @@ class MainActivity : Screen() {
         // ChadFlix: the last page's info line goes at once. Fading out (~240 ms) it was already moved to the new page's
         // spot below (translationX 0, or Discover's top), so the old words jumped left and lingered there.
         browseInfo.animate().cancel()
-        // Movies and Shows lay out their info line alike: the last title's words stay with its held rows ([swapPage]).
-        if (!(hold && leaving.hasGenreShortcuts && p.hasGenreShortcuts)) browseInfo.alpha = 0f
+        if (!keepWords) browseInfo.alpha = 0f
         browseInfo.layoutParams = (browseInfo.layoutParams as FrameLayout.LayoutParams).apply {
             leftMargin = dp((if (grid) PAD else HomeStyle.INSET) - FOCUS_ROOM)
             gravity = if (grid) Gravity.TOP else Gravity.BOTTOM
@@ -2592,8 +2594,10 @@ class MainActivity : Screen() {
         heroLogo.maxWidth = dp(if (grid) 280 else Int.MAX_VALUE)
         browseInfo.getChildAt(0).layoutParams = LinearLayout.LayoutParams(if (grid) -1 else -2, -2)
         browseInfo.getChildAt(0).visibility = if (grid) View.VISIBLE else View.GONE // ChadFlix: no title on the home pages
-        browseInfo.translationX = 0f
-        browseInfo.translationY = 0f
+        if (!keepWords) { // [swapPage]'s heroTop places the new title's words
+            browseInfo.translationX = 0f
+            browseInfo.translationY = 0f
+        }
         friendInitial?.visibility = View.GONE
         browseInfo.getChildAt(1).layoutParams = factsRowParams(p)
         for (i in 1 until browseInfo.childCount) {
@@ -2611,6 +2615,8 @@ class MainActivity : Screen() {
             intArrayOf(0x800E0C0A.toInt(), 0xD90E0C0A.toInt(), 0xF20E0C0A.toInt(), 0xF50E0C0A.toInt()))
         val g = ++generation
         continuePending = false
+        firstSectionPending = false
+        catalogsPending = false
         loadMoreSections = null
         restoreCatalogFocus = null
         refreshActivity = null
@@ -2681,6 +2687,7 @@ class MainActivity : Screen() {
                 failureOf(error))) { showPage(page) }
             failure = view
             content.addView(view, 0, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(PAD) })
+            openingSettled(continueToo = true) // nothing more to wait for: the message shows at once
             view.post { if (view.isAttachedToWindow && !focusedSomething && !header.hasFocus()) view.getChildAt(1).requestFocus() }
         }
         fun clearFailure() {
@@ -2758,6 +2765,7 @@ class MainActivity : Screen() {
                     if (g != generation) return@background
                     if (!fresh) r.getOrNull()?.let { show(it) }
                     continuePending = false
+                    pageNews()
                 }
             }
             var libraryRequest = 0
@@ -2768,6 +2776,7 @@ class MainActivity : Screen() {
                 background({ prepareLibrary(Stremio.library(key), known, knownFetchedAt, key, savedLists) }) { result ->
                     if (g != generation || request != libraryRequest) return@background
                     continuePending = false
+                    pageNews()
                     result.fold({
                         fresh = true
                         clearFailure()
@@ -2799,6 +2808,9 @@ class MainActivity : Screen() {
         }
         if (p == Page.LIBRARY) return
         if (p == Page.DISCOVER) return showDiscover(g)
+        // A held page waits for the first catalog row ([newPageReady]): a lower one answering first must not swap in alone.
+        firstSectionPending = true
+        catalogsPending = true
 
         val catalogSlots = linkedMapOf<String, FrameLayout>()
         val coverHosts = mutableListOf<LinearLayout>() // Letterboxd: the cover rails above Friends Activity's row, then below it
@@ -2926,6 +2938,7 @@ class MainActivity : Screen() {
                 if (p.hasGenreShortcuts || services) HomeStyle.isOn(rowsOn, it.first, movie, services) else it.first !in hiddenRows
             }) { it.first }
             if (activityCatalog != null && sections.isEmpty()) { openActivityFeed(null); return }
+            if (sections.isEmpty()) openingSettled()
             coverHosts.forEach { old ->
                 rows.filter { isInside(it.view, old) }.forEach { r -> r.cards.forEach { it.unload() }; rows.remove(r) }
                 content.removeView(old)
@@ -3001,6 +3014,9 @@ class MainActivity : Screen() {
                         reported = true
                         batchPending--
                         if (batchPending == 0) main.post { loadMoreSections?.invoke() }
+                        // The page's first rows have answered (a row added here is added below, before any frame).
+                        if (i == 0 && firstSectionPending) { firstSectionPending = false; pageNews() }
+                        if (batchPending == 0 && catalogsPending) openingSettled()
                     }
                     if (coverItem != null) {
                         if (results.isNotEmpty()) updateCover(coverItem, entries, expired, failures.firstOrNull())
@@ -3373,6 +3389,7 @@ class MainActivity : Screen() {
                 }) {
                     if (builtFrom == null && p != Page.HOME) failedToLoad(it)
                     else {
+                        if (builtFrom == null) openingSettled()
                         forgetIfSessionGone(it)
                         if (!isFinishing) catalogStatus("add-ons", failureOf(it))
                     }
@@ -4246,37 +4263,62 @@ class MainActivity : Screen() {
     private fun firstRow(): Row? = rows.filter { it.view.isAttachedToWindow }.minByOrNull { offsetIn(it.view) }
 
     // ChadFlix (A-004): a page opened from the top bar keeps the last page's rows on screen, moved as they are into the
-    // scroller's overlay (no copy, no layout), while its own rows fill in hidden underneath. Once its top row has its
-    // pictures (or the remote goes down into it, or SWAP_WAIT passes) the two swap in one frame: never a black page or
-    // empty cards between. Only the frames of a swap pay for the check (a few Ints per row, nothing allocated).
+    // scroller's overlay (no copy, no layout), while its own rows fill in hidden underneath. Once its first rows have
+    // their pictures (or the remote goes down into it, or there's nothing more coming, or SWAP_WAIT passes from the
+    // first switch of a run) the two swap in one frame: never a black page or empty cards between. Only the frames of a
+    // swap pay for the check (a few Ints per row, nothing allocated).
     private var heldViews: List<View>? = null
     private var heldRows: List<Row> = emptyList()
     private var heldArtReset = false // the last page's wash goes with its rows, at the swap
     private var continuePending = false // Continue Watching's saved answer is still being read: it may top the page
+    private var firstSectionPending = false // the first catalog row hasn't answered: a lower row may not stand in for it
+    private var catalogsPending = false // the page's first batch of catalog rows hasn't all answered
+    private var pageKeyAt = 0L // the key that opened the page (a rest on its name starts at the key), for the swap's log
 
     private val swapCheck = ViewTreeObserver.OnPreDrawListener {
         if (heldViews == null || !newPageReady()) return@OnPreDrawListener true
-        swapPage()
+        swapPage(reason = if (header.hasFocus()) "ready" else "down")
         false // this frame is drawn again at once, the new page laid out
     }
-    private val swapTimeout = Runnable { swapPage() }
+    private val swapTimeout = Runnable { swapPage(reason = "limit") }
+
+    /** Something the held page waits on changed without a redraw of its own: check again on the next frame. */
+    private fun pageNews() {
+        if (heldViews != null) scroller.invalidate()
+    }
+
+    /** Nothing more is coming for the opening page soon (no rows, a failure, all first answers in). */
+    private fun openingSettled(continueToo: Boolean = false) {
+        firstSectionPending = false
+        catalogsPending = false
+        if (continueToo) continuePending = false
+        pageNews()
+    }
 
     private fun newPageReady(): Boolean {
         if (!header.hasFocus()) return true // the remote went down into the new page
-        if (continuePending) return false
+        if (continuePending || firstSectionPending) return false
+        // The top row and the one peeking in below it: by index, no iterator each frame.
         var top: Row? = null
         var topY = Int.MAX_VALUE
-        for (i in 0 until rows.size) { // by index: no iterator each frame
+        var next: Row? = null
+        var nextY = Int.MAX_VALUE
+        for (i in 0 until rows.size) {
             val r = rows[i]
             if (!r.view.isAttachedToWindow || !r.view.isLaidOut) continue
             val y = offsetIn(r.view)
-            if (y < topY) { topY = y; top = r }
+            if (y < topY) { next = top; nextY = topY; top = r; topY = y }
+            else if (y < nextY) { next = r; nextY = y }
         }
-        return top?.picturesShown() == true
+        if (top == null) return !catalogsPending // an empty or failed page shows at once
+        if (!top.picturesShown()) return false
+        // The next row's posters only when they peek in on screen ([updateImages] loads no lower ones while the remote
+        // is in the bar); one not built yet isn't waited for.
+        return next == null || nextY + next.scroller.top >= scroller.height || next.picturesShown()
     }
 
     /** Before [showPage] clears the page: its rows on screen stay drawn, over the new page's, until [swapPage]. */
-    private fun holdPage(resetArt: Boolean): Boolean {
+    private fun holdPage(artGoes: Boolean): Boolean {
         if (heldViews == null) { // a page still filling under a hold keeps that hold: it's the page the viewer last saw
             val top = scroller.scrollY
             val bottom = top + scroller.height
@@ -4287,31 +4329,35 @@ class MainActivity : Screen() {
             }
             if (kept.isEmpty()) return false
             heldRows = rows.filter { r -> kept.any { isInside(r.view, it) } }
+            last = null // never a way back down to a card that's leaving
             val overlay = scroller.overlay
-            kept.forEach(overlay::add) // keeps each where it is on screen
+            // Each moves by the scroll it had; [showPage]'s scrollTo(0, 0) below puts it back where it was on screen.
+            kept.forEach(overlay::add)
             heldViews = kept
+            // The limit runs from the first switch of a run: further steps along the bar never lengthen it.
+            main.removeCallbacks(swapTimeout)
+            main.postDelayed(swapTimeout, SWAP_WAIT)
+            window.decorView.viewTreeObserver.run { removeOnPreDrawListener(swapCheck); addOnPreDrawListener(swapCheck) }
         }
-        heldArtReset = heldArtReset || resetArt
+        heldArtReset = heldArtReset || artGoes
         content.alpha = 0f
-        main.removeCallbacks(swapTimeout)
-        main.postDelayed(swapTimeout, SWAP_WAIT)
-        window.decorView.viewTreeObserver.run { removeOnPreDrawListener(swapCheck); addOnPreDrawListener(swapCheck) }
         return true
     }
 
     /** The held page goes and the new one shows, in the same frame, its first title above it ([show]). */
-    private fun swapPage(show: Boolean = true) {
+    private fun swapPage(show: Boolean = true, reason: String = "") {
         val held = heldViews ?: return
         heldViews = null
         window.decorView.viewTreeObserver.removeOnPreDrawListener(swapCheck)
         main.removeCallbacks(swapTimeout)
+        if (isDestroyed) return
         val overlay = scroller.overlay
         held.forEach(overlay::remove)
         heldRows.forEach { r -> r.cards.forEach { it.unload() } }
         heldRows = emptyList()
         content.alpha = 1f
         if (heldArtReset) { heldArtReset = false; resetArt() }
-        if (!show || isDestroyed) return
+        if (!show) return
         if (header.hasFocus()) {
             main.removeCallbacks(heroTop)
             heroTop.run()
@@ -4319,6 +4365,7 @@ class MainActivity : Screen() {
             browseInfo.alpha = if (heroItem != null) 1f else 0f
         }
         rows.forEach { r -> if (r.view.isAttachedToWindow) r.cards.forEach { it.settleFade() } }
+        android.util.Log.d("Alder", "page ${page.label}: swapped in ${android.os.SystemClock.uptimeMillis() - pageKeyAt} ms after the key ($reason)")
     }
 
     private fun measureFirstRow(g: Int, opened: Long) {
