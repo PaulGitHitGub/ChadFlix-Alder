@@ -67,7 +67,7 @@
     <string name="lbx_friends_watchlists">दोस्तों की वॉचलिस्ट</string>
     <string name="lbx_lists">सूचियाँ</string>
     <string name="lbx_popular_group">Letterboxd पर लोकप्रिय</string>
-    <string name="lbx_watchlist">वॉचलिस्ट</string>
+    <string name="lbx_watchlist">Letterboxd वॉचलिस्ट</string>
     <string name="lbx_diary">हाल की डायरी</string>
     <string name="lbx_liked_films">पसंदीदा फ़िल्में</string>
     <string name="lbx_recommended">सुझाई गईं</string>
@@ -128,7 +128,6 @@
     <string name="watchlists">वॉचलिस्ट</string>
     <string name="new_watchlist">नई वॉचलिस्ट</string>
     <string name="save_to_watchlist">वॉचलिस्ट में सहेजें</string>
-    <string name="remove_from_watchlist">वॉचलिस्ट से हटाएँ</string>
     <string name="watchlist_invalid_name">एक अलग नाम दर्ज करें। नाम खाली नहीं हो सकता।</string>
     <string name="watchlist_empty">इस वॉचलिस्ट में जोड़ने के लिए फ़िल्म या शो पर OK दबाए रखें।</string>
     <plurals name="watchlist_count">
@@ -146,6 +145,8 @@
     <string name="action_remove_from_continue">देखना जारी रखें से हटाएँ</string>
     <string name="remove_failed">हटाया नहीं जा सका</string>
     <string name="add_to_a_watchlist">किसी वॉचलिस्ट में जोड़ें</string>
+    <string name="remove_from_list">%1$s से हटाएँ</string>
+    <string name="watchlist_added">%1$s · जोड़ा गया</string>
     <string name="added_to_liked_list">«%1$s» में जोड़ा गया</string>
     <string name="removed_from_liked_list">«%1$s» से हटाया गया</string>
     <string name="add_liked_movies">पसंद की गई फ़िल्मों में जोड़ें</string>
@@ -447,6 +448,7 @@
     <string name="streams_scan_key">वहाँ नई की डालें या फिर से साइन इन करें, और इसे फिर से इंस्टॉल करें। फिर फिर से कोशिश करें चुनें।</string>
     <string name="streams_auto">ऑटो</string>
     <string name="streams_best_match">सबसे सही मेल</string>
+    <string name="streams_playing">चल रहा है</string>
     <string name="streams_full_bluray">पूरा Blu-ray</string>
     <string name="streams_bluray">Blu-ray</string>
     <string name="streams_web">वेब</string>
@@ -639,10 +641,6 @@
     <string name="ex_unavailable">यह शीर्षक उपलब्ध नहीं है</string>
     <string name="ex_clear_filters">सभी फ़िल्टर हटाएँ</string>
     <string name="ex_filters">फ़िल्टर</string>
-    <string name="ex_open">खोलें</string>
-    <string name="ex_close">बंद करें</string>
-    <string name="ex_toggle">टॉगल करें</string>
-    <string name="ex_select">चुनें</string>
     <string name="ex_active">%1$d सक्रिय</string>
     <string name="ex_selected">%1$d चुने गए: %2$s</string>
     <string name="ex_keyboard_voice">कीबोर्ड और वॉइस</string>

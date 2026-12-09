@@ -1115,8 +1115,10 @@ class SearchActivity : ExploreScreen() {
             var finished = false
             fun update(final: Boolean = false) {
                 if (token != request || finished) return
+                // A card with no poster is a stub (an add-on's "Inception" that opened "Untitled Project", owner A-020): left
+                // out before the duplicates, so a title another add-on also names keeps the copy with its poster.
                 val found = searchAnswersInAddonOrder(answers)
-                    .filter { it.type == "movie" || it.type == "series" }
+                    .filter { (it.type == "movie" || it.type == "series") && !it.poster.isNullOrBlank() }
                     .filterNot { isAddonMessage(it.name) }
                     .distinctBy { it.type to it.id }
                 val ranked = rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
@@ -1255,9 +1257,8 @@ class SearchActivity : ExploreScreen() {
                     .putExtra("poster", meta.poster).putExtra("background", meta.background))
             }
             if (meta.type == "movie" || meta.type == "series") setOnLongClickListener {
-                choose(meta.name, listOf(getString(R.string.save_to_watchlist))) {
-                    saveToWatchlist(WatchTitle(meta.id, meta.type, meta.name, meta.poster, meta.background).withMeta(meta))
-                }
+                val lists = watchlistActions(WatchTitle(meta.id, meta.type, meta.name, meta.poster, meta.background).withMeta(meta))
+                choose(meta.name, lists.map { it.first }) { lists[it].second() }
                 true
             }
             if (firstInRow) setOnKeyListener { _, code, event ->

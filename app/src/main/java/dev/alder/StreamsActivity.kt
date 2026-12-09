@@ -38,6 +38,7 @@ class StreamsActivity : Screen() {
     private var rowsShown: LinearLayout? = null
     private var messageLine: TextView? = null // the line at the top of the list saying why it is listed
     private var failedLine: TextView? = null // above the list, never scrolled away: the source picked here failed ([onActivityResult])
+    private val playing by lazy { intent.getStringExtra("playing")?.takeIf { it.isNotEmpty() } } // Change Stream's source now
     private val preferredAudio by lazy { Settings.preferredAudio(this, intent.getStringExtra("id")) }
     private val multiAudioLabel by lazy { getString(R.string.streams_tag_multi_audio) }
     private val qualityWidth by lazy {
@@ -233,7 +234,7 @@ class StreamsActivity : Screen() {
                     noSourceReasons(names, failures, torrents, links, unplayable, sourceWords)
                 } else {
                     shown.forEach { stream ->
-                        val row = streamRow(stream, stream === best)
+                        val row = streamRow(stream, stream === best, playing != null && stream.playKey() == playing)
                         rows.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
                         if (focusTarget == null || stream === best) focusTarget = row
                     }
@@ -345,7 +346,7 @@ class StreamsActivity : Screen() {
         pill.view.visibility = View.VISIBLE
         pill.view.setOnFocusChangeListener { _, _ -> update() }
         pill.view.setOnClickListener {
-            choose(getString(R.string.tab_audio), options, checked = codes.indexOf(audio) + 1, compact = true, contentTint = sourcesTint) {
+            choose(getString(R.string.tab_audio), options, checked = codes.indexOf(audio) + 1, contentTint = sourcesTint) {
                 audio = codes.getOrNull(it - 1)
                 viewerPickedAudio = true
                 label()
@@ -408,13 +409,13 @@ class StreamsActivity : Screen() {
         intent.removeExtra("startOver")
     }
 
-    private fun streamRow(s: Stream, best: Boolean): View {
+    private fun streamRow(s: Stream, best: Boolean, now: Boolean): View {
         val row = column(Gravity.CENTER_VERTICAL)
         val quality = heightLabel(s.height) ?: getString(R.string.streams_auto)
         val release = if (asAddonWrites) null else s.releaseType?.let {
             text(it, BODY, color = TEXT_2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         }
-        val badge = if (best && !asAddonWrites) bestTag() else null
+        val badge = if (asAddonWrites) null else if (now) tag(R.string.streams_playing) else if (best) tag(R.string.streams_best_match) else null
         val warning = if (s.slowStart && !asAddonWrites) text(R.string.streams_slow_start, 11f, bold = true, color = TEXT_3) else null
         val size = text(sourceSize(s.size), BODY, bold = true, color = TEXT_2).apply {
             gravity = Gravity.END; minWidth = dp(46)
@@ -517,7 +518,7 @@ class StreamsActivity : Screen() {
     /** Settings › Source list › As the add-on writes it: the add-on's own lines, as Stremio shows them. */
     private fun addonRowText(s: Stream, best: Boolean) = column(Gravity.START).apply {
         val name = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        if (best) name.addView(bestTag(), wrap().apply { marginEnd = dp(7) })
+        if (best) name.addView(tag(R.string.streams_best_match), wrap().apply { marginEnd = dp(7) })
         name.addView(text(s.title.lines().map(String::trim).filter(String::isNotEmpty).joinToString(" "), SMALL, bold = true, color = TEXT_2)
             .onArt().apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         addView(name)
@@ -534,7 +535,8 @@ class StreamsActivity : Screen() {
         setPadding(dp(FormatCard.PAD_X), dp(FormatCard.PAD_Y), dp(FormatCard.PAD_X), dp(FormatCard.PAD_Y))
     }
 
-    private fun bestTag() = card(getString(R.string.streams_best_match).uppercase(), BASE).apply {
+    /** BEST MATCH, or on the source the player has open (Change Stream) PLAYING in its place (owner A-032). */
+    private fun tag(words: Int) = card(getString(words).uppercase(), BASE).apply {
         letterSpacing = .04f
         typeface = heavyFace
         background = rounded(TUNGSTEN, 4)
@@ -670,6 +672,9 @@ internal open class SourceWords {
     open fun none() = "Your add-ons have no sources for this title."
     open fun reason(e: Throwable) = failureReason(e)
 }
+
+/** The same source across two fetches of the list: its link, or a torrent's hash and file. */
+internal fun Stream.playKey() = url.ifEmpty { torrent?.let { "${it.infoHash}/${it.fileIndex}" }.orEmpty() }
 
 /** An add-on refused the request: its key or account expired, or was never set up. */
 internal fun refusedKey(e: Throwable) = e is HttpError && (e.code == 401 || e.code == 403)

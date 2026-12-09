@@ -813,7 +813,7 @@ class SettingsActivity : Screen() {
     private fun quickMenu(id: String, label: String) {
         val remove = id in quick.ids
         val action = getString(if (remove) R.string.quick_remove else R.string.quick_add)
-        choose(label, listOf(action), compact = true) {
+        choose(label, listOf(action)) {
             if (selectedGroup == Group.QUICK) removeQuick(id)
             else {
                 if (remove) quick.remove(id) else quick.add(id)
@@ -870,7 +870,7 @@ class SettingsActivity : Screen() {
         }
         val row = SettingView(label, openOnRight).apply {
             addView(line, FrameLayout.LayoutParams(-1, -1))
-            rowFocus(9) { has ->
+            rowFocus { has ->
                 if (has) hint.text = if (selectedGroup == Group.QUICK && tag != null) {
                     if (reordering) getString(R.string.quick_reorder_hint) else getString(R.string.quick_item_hint, help)
                 } else help
@@ -882,7 +882,7 @@ class SettingsActivity : Screen() {
             setOnClickListener {
                 if (selectedGroup == Group.QUICK && reordering && tag != null) {
                     pickedSetting = if (pickedSetting === this) null else this
-                    foreground = if (pickedSetting === this) pickedOutline(9, 0) else null
+                    foreground = if (pickedSetting === this) pickedOutline(8, 0) else null
                 } else click()
             }
         }

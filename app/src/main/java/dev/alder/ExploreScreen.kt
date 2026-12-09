@@ -235,7 +235,7 @@ abstract class ExploreScreen : Screen() {
             addView(pair(Facet.GENRE, Facet.YEAR), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
             addView(pair(Facet.STUDIO, Facet.LANGUAGE), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(TILE_GAP) })
             addView(people, LinearLayout.LayoutParams(-1, dp(TILE_H)).apply { topMargin = dp(TILE_GAP) })
-            addView(popFooter(clear, getString(R.string.ex_open), getString(R.string.ex_close)), LinearLayout.LayoutParams(-1, dp(32)).apply { topMargin = dp(14) })
+            addView(popFooter(clear), LinearLayout.LayoutParams(-1, dp(32)).apply { topMargin = dp(14) })
         }
         // The design's D-pad map, by name: by sight the remote could cross the pop-up or find nothing and stay.
         fun View.keys(up: View, down: View, left: View, right: View) {
@@ -389,25 +389,8 @@ abstract class ExploreScreen : Screen() {
         end?.let { addView(it, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) }) }
     }
 
-    /**
-     * A pop-up page's foot (design 1): [start] at its left (with its own place in a frame), then at its right what OK
-     * and Back do here ([ok], [back]), each beside its key's cap.
-     */
-    private fun popFooter(start: View?, ok: String, back: String) = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        clipChildren = false
-        addView(FrameLayout(this@ExploreScreen).apply { clipChildren = false; start?.let { addView(it) } }, LinearLayout.LayoutParams(0, -1, 1f))
-        listOf(R.string.action_ok to ok, R.string.key_back to back).forEach { (key, does) ->
-            addView(text(key, HomeStyle.INFO, bold = true, color = HomeStyle.PLOT).apply {
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                setPadding(dp(8), 0, dp(8), 0)
-                background = GradientDrawable().apply { setColor(HomeStyle.AVATAR); setStroke(dp(1), HomeStyle.TRACK); cornerRadius = dp(6).toFloat() }
-            }, LinearLayout.LayoutParams(-2, dp(22)).apply { marginStart = dp(14) })
-            addView(text(does, HomeStyle.INFO, color = HomeStyle.LABEL_GREY).apply { includeFontPadding = false },
-                LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
-        }
-    }
+    /** A pop-up page's foot (design 1): [start] at its left, with its own place in a frame (no remote-key hints). */
+    private fun popFooter(start: View?) = FrameLayout(this).apply { clipChildren = false; start?.let { addView(it) } }
 
     /** The hero (with its buttons) and the wash go with the catalogue; typed words, the keys and the people picker hide them and close the pop-up. */
     protected fun showCatalogueControls(on: Boolean) {
@@ -797,16 +780,11 @@ abstract class ExploreScreen : Screen() {
                         }
                         card.setOnClickListener { resolve(false) }
                         card.setOnLongClickListener {
-                            if (watchlist == null) choose(meta.name, listOf(getString(R.string.save_to_watchlist))) { resolve(true) }
-                            else {
-                                val title = WatchTitle(meta.id, meta.type, meta.name, poster, meta.background).withMeta(meta)
-                                choose(meta.name, listOf(getString(R.string.remove_from_watchlist), getString(R.string.add_to_a_watchlist))) {
-                                    if (it == 0) {
-                                        Settings.watchlists(this).toggle(watchlist.name, title)
-                                        refreshCatalogue()
-                                    } else saveToWatchlist(title, ::refreshCatalogue)
-                                }
-                            }
+                            // A catalogue's TMDb id holds no list yet: Add finds the IMDb id first (resolve).
+                            val title = WatchTitle(meta.id, meta.type, meta.name, poster, meta.background).withMeta(meta)
+                            val lists = if (watchlist == null) watchlistActions(title, add = { resolve(true) })
+                                else watchlistActions(title, changed = ::refreshCatalogue)
+                            choose(meta.name, lists.map { it.first }) { lists[it].second() }
                             true
                         }
                         if (kotlin.math.abs(bandIndex - (loadedBand.takeIf { it >= 0 } ?: (focusIndex / cols))) <= 2) card.load()
@@ -1104,7 +1082,7 @@ abstract class ExploreScreen : Screen() {
     /** Sort's list beside it, centred top to bottom. */
     protected fun chooseSort(names: List<String>, checked: Int, pick: (Int) -> Unit) {
         val at = IntArray(2).also(sortButton.view::getLocationOnScreen)
-        choose(getString(R.string.list_sort), names, checked = checked, widthDp = PICKER_W,
+        choose(getString(R.string.list_sort), names, checked = checked,
             anchorStartDp = ((at[0] + sortButton.view.width / grow) / resources.displayMetrics.density).toInt() + DROP, pick = pick)
     }
 
@@ -1679,9 +1657,7 @@ abstract class ExploreScreen : Screen() {
             addView(body, LinearLayout.LayoutParams(-1, dp(shownRows * OPTION_H + (shownRows - 1) * OPTION_GAP + 2 * OPTION_ROOM)).apply {
                 topMargin = dp(12 - OPTION_ROOM); bottomMargin = dp(12 - OPTION_ROOM); marginStart = -dp(OPTION_ROOM); marginEnd = -dp(OPTION_ROOM)
             })
-            // Back's word says where it goes: the first page, or (a list inside Year's) Year.
-            addView(popFooter(foot, getString(if (stay) R.string.ex_toggle else R.string.ex_select),
-                if (back == null) getString(R.string.ex_filters) else title(f)), LinearLayout.LayoutParams(-1, dp(24)))
+            addView(popFooter(foot), LinearLayout.LayoutParams(-1, dp(24)))
         }, back ?: { filterMenu(f) }, tiles.getOrNull(focus) ?: tiles[0])
         shown(tiles)
     }

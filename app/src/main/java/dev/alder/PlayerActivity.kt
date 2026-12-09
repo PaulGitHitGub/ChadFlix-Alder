@@ -661,7 +661,8 @@ class PlayerActivity : Screen() {
             if (!isTrailer) fetchSegments() // anime episode ids get their IntroDB season and number from the meta
             val episode = if (isTrailer) null else m.videos.firstOrNull { it.id == videoId }
             videoTitle = episode?.title?.takeIf { it.isNotBlank() } ?: m.name
-            loadingType.retitle(videoTitle)
+            if (episode != null && episode.episode > 0) videoOver = loadingOver(m.name, "S${episode.season} E${episode.episode}")
+            loadingType.retitle(videoTitle, videoOver)
             if (infoOpen) showInfo()
             nextCell.visibility = if (isTrailer || nextVideo() == null) View.GONE else View.VISIBLE
         }
@@ -1081,7 +1082,7 @@ class PlayerActivity : Screen() {
         }
         if (!started && shown) hideControls(force = true)
         loading.visibility = View.VISIBLE // first: the wait's animation starts only while it shows
-        loadingType.show(started, videoTitle, message, if (started) clock(player.currentPosition) else "", currentSource?.stream?.takeUnless { isTrailer })
+        loadingType.show(started, videoTitle, videoOver, message, if (started) clock(player.currentPosition) else "", currentSource?.stream?.takeUnless { isTrailer })
         main.removeCallbacks(loadingTask)
         if (player.playbackState == Player.STATE_BUFFERING) main.postDelayed(loadingTask, 500)
     }
@@ -2172,6 +2173,11 @@ class PlayerActivity : Screen() {
     private lateinit var playerLogo: ImageView // the Info pop-up's logo, or its name when there is none
     private lateinit var topName: TextView
     private var videoTitle = "" // the loading screen's: the episode's title, else the film's or show's name
+    private var videoOver = "" // the loading screen's line over an episode's title ([loadingOver])
+
+    /** "Severance · S2 E6" over the episode's title on the loading screen (owner A-021); none for a film. */
+    private fun loadingOver(show: String, code: String?) =
+        if (code.isNullOrBlank() || show.isBlank() || videoTitle == show) "" else "$show · $code"
     private val buttonLabels = mutableMapOf<View, TextView>()
     private var shown = false
     private var wakeKey = 0
@@ -2214,6 +2220,7 @@ class PlayerActivity : Screen() {
         }
         endsAt = text("", BODY, bold = true, color = 0xB3FFFFFF.toInt()).onArt().apply { maxLines = 1; visibility = View.GONE }
         videoTitle = intent.getStringExtra("episode")?.substringAfter("  ·  ", "")?.takeIf { it.isNotBlank() } ?: name
+        videoOver = loadingOver(name, intent.getStringExtra("episode")?.substringBefore("  ·  ")?.takeIf { parseEpisodeLabel(it) != null })
         refreshBadges()
 
         trackStatus = text("", SMALL, color = TEXT_2).onArt().apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
@@ -2306,7 +2313,7 @@ class PlayerActivity : Screen() {
         }
 
         audioButton = button(getString(R.string.player_audio_subtitles), R.drawable.ic_subtitles) { enterMenu() }
-        val streamButton = button(getString(R.string.player_change_stream), R.drawable.ic_layers) { changeStream() }
+        val streamButton = button(getString(R.string.player_change_stream), R.drawable.ic_sources) { changeStream() }
         playPause = button(getString(R.string.player_pause), R.drawable.ic_pause, primary = true) {
             if (player.playWhenReady) player.pause() else player.play()
         }
@@ -2651,6 +2658,7 @@ class PlayerActivity : Screen() {
         startActivityForResult(Intent(this, StreamsActivity::class.java).putExtras(intent).apply {
             removeExtra("picked"); removeExtra("maxHeight")
             putExtra("pick", true); putExtra("fromPlayer", true)
+            currentSource?.stream?.let { putExtra("playing", it.playKey()) }
             putExtra("highlightTint", screen.highlightTint)
             if (!player.isCurrentMediaItemLive) putExtra("resumeAt", position())
         }, SOURCES_REQUEST)
@@ -3530,7 +3538,10 @@ class PlayerActivity : Screen() {
         look = Images.trimmedLogo, failed = {
             playerLogo.visibility = View.GONE; topName.visibility = View.VISIBLE
         }) {
-        playerLogo.visibility = View.VISIBLE; topName.visibility = View.GONE
+        // A logo too dark for the picture gives way to the white name (A-022).
+        val dark = (playerLogo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+            ?.let { samplePixels(it, 48, 16) }?.let(::darkInk) == true
+        playerLogo.visibility = if (dark) View.GONE else View.VISIBLE; topName.visibility = if (dark) View.VISIBLE else View.GONE
     }
 
     /** The pop-up: logo, facts, plot, ratings and the technical chips, from what the player already has. Nothing is asked for. */

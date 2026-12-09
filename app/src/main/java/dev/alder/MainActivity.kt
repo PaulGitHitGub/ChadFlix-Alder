@@ -272,7 +272,7 @@ class MainActivity : Screen() {
     private var activityCatalog: Addon.Catalog? = null
     private var consumeCatalogBack = false
     // All Activity (design B): its title names the filters in red, as a Home row names its list; the top day row starts
-    // with Home's Showing tile, whose menu picks the actions and friends. Rated and All friends by default, newest first.
+    // with Home's Showing tile, whose menu picks the actions and friends. All actions and All friends by default, newest first.
     private var activityTitle: TextView? = null
     private val pickedFriends = mutableSetOf<String>()
     private val pickedActions = mutableSetOf<Int>()
@@ -310,11 +310,10 @@ class MainActivity : Screen() {
 
     private fun resetActivityFilters() {
         pickedFriends.clear()
-        pickedActions.clear()
-        pickedActions += R.string.lbx_rated
+        pickedActions.clear() // All: the tile says All Activity (owner A-914)
     }
 
-    private fun activityDefaults() = pickedFriends.isEmpty() && pickedActions.size == 1 && R.string.lbx_rated in pickedActions
+    private fun activityDefaults() = pickedFriends.isEmpty() && pickedActions.isEmpty()
 
     private fun buildActivityTitle() {
         activityTitle = text("", HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE).onArt().apply {
@@ -356,19 +355,19 @@ class MainActivity : Screen() {
 
     /**
      * OK on All Activity's Showing tile (design B): Home's Showing menu, "Friends Activity · Showing". A "Friends  All  ›"
-     * line (OK or Right opens the friends; Left or Back there comes back here on it), then the actions, Rated (Default)
-     * first. OK ticks or unticks in place and the rows follow; All clears the picks, and unticking the last one goes back
-     * to Rated. Clear All Filters shows while a filter isn't its default. Back closes the menu onto the tile.
+     * line (OK or Right opens the friends; Left or Back there comes back here on it), then All (Default) and the actions.
+     * OK ticks or unticks in place and the rows follow; All clears the picks, as unticking the last one does. Clear All
+     * Filters shows while a filter isn't its default. Back closes the menu onto the tile.
      */
     private fun activityMenu(focus: Int = -1) {
         val all = getString(R.string.filter_all)
-        val actions = LetterboxdLanding.actions.let { listOf(it[0], 0) + it.drop(1) } // Rated, All (0), then the rest
+        val actions = listOf(0) + LetterboxdLanding.actions // All (0), then Rated and the rest
         val clear = 1 + actions.size
         fun picked(r: Int) = actions.getOrNull(r - 1)?.let { if (it == 0) pickedActions.isEmpty() else it in pickedActions } == true
         val friends = friendsShown()
         val friendsLine = "${getString(R.string.lbx_friends)}   ${friends ?: all}  ›"
         val names = listOf(friendsLine) +
-            actions.map { if (it == 0) all else getString(it) + if (it == R.string.lbx_rated) " " + getString(R.string.showing_default) else "" } +
+            actions.map { if (it == 0) "$all ${getString(R.string.showing_default)}" else getString(it) } +
             getString(R.string.ex_clear_filters)
         var rows = emptyList<TextView>()
         var clearEdge: View? = null
@@ -402,7 +401,6 @@ class MainActivity : Screen() {
                 else -> {
                     val a = actions[i - 1]
                     if (a == 0) pickedActions.clear() else if (!pickedActions.remove(a)) pickedActions += a
-                    if (a != 0 && pickedActions.isEmpty()) pickedActions += R.string.lbx_rated
                     for (r in 1 until clear) rows[r].tick(picked(r))
                     showClear()
                     filtersChanged()
@@ -3956,7 +3954,8 @@ class MainActivity : Screen() {
         }
     }
 
-    private fun saveWatchTitle(item: Item) = saveToWatchlist(WatchTitle(item.id, item.type, item.name, item.poster, item.art,
+    /** The card's watchlist rows ([watchlistActions]); My Lists redraws after a change. */
+    private fun watchlistRows(item: Item) = watchlistActions(WatchTitle(item.id, item.type, item.name, item.poster, item.art,
         description = item.about.takeIf { it.isNotBlank() }, score = item.letterboxdPoster?.score).withMeta(metas[item.id])) {
         if (page == Page.LIBRARY) redrawLibrary(item.cardTag)
     }
@@ -4003,9 +4002,9 @@ class MainActivity : Screen() {
                 }
             }
         }
-        val choices = if (item.canSave) options + getString(R.string.add_to_a_watchlist) else options
-        choose(item.name, choices) { selected ->
-            if (selected == options.size) return@choose saveWatchTitle(item)
+        val lists = if (item.canSave) watchlistRows(item) else emptyList()
+        choose(item.name, options + lists.map { it.first }) { selected ->
+            if (selected >= options.size) return@choose lists[selected - options.size].second()
             if (selected != options.lastIndex) save(false)
             else choose(removeLabel, listOf(getString(R.string.action_cancel), removeLabel), item.name) {
                 if (it == 1) save(true)
@@ -4071,7 +4070,7 @@ class MainActivity : Screen() {
                 val label = if (item.type == "movie") {
                     if (liked) R.string.remove_liked_movies else R.string.add_liked_movies
                 } else if (liked) R.string.remove_liked_shows else R.string.add_liked_shows
-                add(getString(R.string.add_to_a_watchlist) to { saveWatchTitle(item) })
+                addAll(watchlistRows(item))
                 add(getString(label) to { setCardLiked(item, !liked) })
             }
             if (!continueRow && row.title.isNotEmpty() && page != Page.LETTERBOXD) {

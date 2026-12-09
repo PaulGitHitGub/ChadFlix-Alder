@@ -859,4 +859,20 @@ class ScreenDesignTest {
         assertEquals(0xEB0E0C0A.toInt(), leftShadeColors(0f)[0])
         assertEquals(0xF00E0C0A.toInt(), leftShadeColors(1f)[0])
     }
+
+    @Test fun busyArtGetsTheFullShadeButDarkArtStaysAsToday() {
+        val w = 0xFF000000.toInt()
+        fun grey(v: Int) = w or (v shl 16) or (v shl 8) or v
+        // Left half (two columns) a checkerboard; the right half doesn't count.
+        fun art(a: Int, b: Int) = intArrayOf(grey(a), grey(b), w, w, grey(b), grey(a), w, w)
+        assertEquals(1f, leftShadeStrength(art(200, 40), 4), 0.001f) // mid and busy: lettering, faces
+        assertEquals(0f, leftShadeStrength(art(100, 0), 4), 0.001f) // dark and busy: as today
+        assertEquals((96 / 255f - 0.25f) / 0.45f, leftShadeStrength(art(96, 96), 4), 0.001f) // flat: brightness only
+    }
+
+    @Test fun onlyADarkLogoIsDark() {
+        assertEquals(true, darkInk(intArrayOf(0xFF101010.toInt(), 0x00FFFFFF))) // black ink; the clear pixel doesn't count
+        assertEquals(false, darkInk(intArrayOf(0xFFE0103A.toInt(), 0xFF101010.toInt()))) // a red logo reads
+        assertEquals(false, darkInk(intArrayOf(0x00000000))) // no ink: nothing to judge
+    }
 }

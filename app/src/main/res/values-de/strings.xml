@@ -67,7 +67,7 @@
     <string name="lbx_friends_watchlists">Watchlists von Freunden</string>
     <string name="lbx_lists">Listen</string>
     <string name="lbx_popular_group">Beliebt auf Letterboxd</string>
-    <string name="lbx_watchlist">Merkliste</string>
+    <string name="lbx_watchlist">Letterboxd-Merkliste</string>
     <string name="lbx_diary">Letzte Tagebucheinträge</string>
     <string name="lbx_liked_films">Favoriten</string>
     <string name="lbx_recommended">Empfohlen</string>
@@ -128,7 +128,6 @@
     <string name="watchlists">Merklisten</string>
     <string name="new_watchlist">Neue Merkliste</string>
     <string name="save_to_watchlist">In Merkliste speichern</string>
-    <string name="remove_from_watchlist">Aus Merkliste entfernen</string>
     <string name="watchlist_invalid_name">Gib einen eindeutigen Namen ein.</string>
     <string name="watchlist_empty">Halte OK auf einem Film oder einer Serie gedrückt, um den Titel dieser Merkliste hinzuzufügen.</string>
     <plurals name="watchlist_count">
@@ -146,6 +145,8 @@
     <string name="action_remove_from_continue">Aus Weiterschauen entfernen</string>
     <string name="remove_failed">Konnte nicht entfernt werden</string>
     <string name="add_to_a_watchlist">Zu einer Merkliste hinzufügen</string>
+    <string name="remove_from_list">Aus %1$s entfernen</string>
+    <string name="watchlist_added">%1$s · Hinzugefügt</string>
     <string name="added_to_liked_list">Zu „%1$s“ hinzugefügt</string>
     <string name="removed_from_liked_list">Aus „%1$s“ entfernt</string>
     <string name="add_liked_movies">Zu Filmen hinzufügen, die mir gefallen</string>
@@ -447,6 +448,7 @@
     <string name="streams_scan_key">Gib dort einen neuen Schlüssel ein oder melde dich neu an, und installiere es erneut. Wähle dann Erneut versuchen.</string>
     <string name="streams_auto">Auto</string>
     <string name="streams_best_match">Beste Übereinstimmung</string>
+    <string name="streams_playing">Läuft</string>
     <string name="streams_full_bluray">Vollständige Blu-ray</string>
     <string name="streams_bluray">Blu-ray</string>
     <string name="streams_web">Web</string>
@@ -639,10 +641,6 @@
     <string name="ex_unavailable">Titel nicht verfügbar</string>
     <string name="ex_clear_filters">Alle Filter löschen</string>
     <string name="ex_filters">Filter</string>
-    <string name="ex_open">Öffnen</string>
-    <string name="ex_close">Schließen</string>
-    <string name="ex_toggle">Umschalten</string>
-    <string name="ex_select">Auswählen</string>
     <string name="ex_active">%1$d aktiv</string>
     <string name="ex_selected">%1$d ausgewählt: %2$s</string>
     <string name="ex_keyboard_voice">Tastatur &amp; Sprache</string>

@@ -67,7 +67,7 @@
     <string name="lbx_friends_watchlists">قوائم مشاهدة الأصدقاء</string>
     <string name="lbx_lists">القوائم</string>
     <string name="lbx_popular_group">الرائج على Letterboxd</string>
-    <string name="lbx_watchlist">قائمة المشاهدة</string>
+    <string name="lbx_watchlist">قائمة مشاهدة Letterboxd</string>
     <string name="lbx_diary">اليوميات الأخيرة</string>
     <string name="lbx_liked_films">الأفلام المفضلة</string>
     <string name="lbx_recommended">مقترحات</string>
@@ -141,7 +141,6 @@
     <string name="watchlists">قوائم المشاهدة</string>
     <string name="new_watchlist">قائمة مشاهدة جديدة</string>
     <string name="save_to_watchlist">حفظ في قائمة مشاهدة</string>
-    <string name="remove_from_watchlist">إزالة من قائمة المشاهدة</string>
     <string name="watchlist_invalid_name">أدخل اسمًا فريدًا وغير فارغ.</string>
     <string name="watchlist_empty">اضغط مطولًا على زر الموافقة على فيلم أو مسلسل لإضافته إلى هذه القائمة.</string>
     <plurals name="watchlist_count">
@@ -167,6 +166,8 @@
     <string name="action_remove_from_continue">إزالة من متابعة المشاهدة</string>
     <string name="remove_failed">تعذّرت الإزالة</string>
     <string name="add_to_a_watchlist">إضافة إلى قائمة مشاهدة</string>
+    <string name="remove_from_list">إزالة من %1$s</string>
+    <string name="watchlist_added">%1$s · مضاف</string>
     <string name="added_to_liked_list">تمت الإضافة إلى «%1$s»</string>
     <string name="removed_from_liked_list">تمت الإزالة من «%1$s»</string>
     <string name="add_liked_movies">إضافة إلى «أفلام أعجبتني»</string>
@@ -468,6 +469,7 @@
     <string name="streams_scan_key">أدخل مفتاحًا جديدًا أو سجّل الدخول مجددًا هناك، ثم ثبّت الإضافة مجددًا. بعد ذلك، اختر حاول مرة أخرى.</string>
     <string name="streams_auto">تلقائي</string>
     <string name="streams_best_match">أفضل تطابق</string>
+    <string name="streams_playing">قيد التشغيل</string>
     <string name="streams_full_bluray">Blu-ray كامل</string>
     <string name="streams_bluray">Blu-ray</string>
     <string name="streams_web">ويب</string>
@@ -663,10 +665,6 @@
     <string name="ex_unavailable">هذا العنوان غير متاح</string>
     <string name="ex_clear_filters">مسح جميع الفلاتر</string>
     <string name="ex_filters">الفلاتر</string>
-    <string name="ex_open">فتح</string>
-    <string name="ex_close">إغلاق</string>
-    <string name="ex_toggle">تبديل</string>
-    <string name="ex_select">اختيار</string>
     <string name="ex_active">النشطة: %1$d</string>
     <string name="ex_selected">المحدد (%1$d): %2$s</string>
     <string name="ex_keyboard_voice">لوحة المفاتيح والصوت</string>

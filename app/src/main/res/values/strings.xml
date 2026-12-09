@@ -69,7 +69,7 @@
     <string name="lbx_friends_watchlists">Friends’ Watchlists</string>
     <string name="lbx_lists">Lists</string>
     <string name="lbx_popular_group">Popular on Letterboxd</string>
-    <string name="lbx_watchlist">Watchlist</string>
+    <string name="lbx_watchlist">Letterboxd Watchlist</string>
     <string name="lbx_diary">Recent Diary</string>
     <string name="lbx_liked_films">Liked Films</string>
     <string name="lbx_recommended">Recommended</string>
@@ -131,7 +131,6 @@
     <string name="watchlists">Watchlists</string>
     <string name="new_watchlist">New Watchlist</string>
     <string name="save_to_watchlist">Save to Watchlist</string>
-    <string name="remove_from_watchlist">Remove from Watchlist</string>
     <string name="watchlist_invalid_name">Enter a unique, non-empty name.</string>
     <string name="watchlist_empty">Hold OK on a movie or show to add it to this watchlist.</string>
     <plurals name="watchlist_count">
@@ -171,6 +170,8 @@
     <string name="showing_complete" translatable="false">Complete Series</string>
     <string name="showing_airing" translatable="false">Currently Airing</string>
     <string name="add_to_a_watchlist">Add to a Watchlist</string>
+    <string name="remove_from_list">Remove from %1$s</string>
+    <string name="watchlist_added">%1$s · Added</string>
     <string name="added_to_liked_list">Added to %1$s</string>
     <string name="removed_from_liked_list">Removed from %1$s</string>
     <string name="add_liked_movies">Add to Liked Movies</string>
@@ -483,6 +484,7 @@
     <string name="streams_scan_key">Enter a new key or sign in again there, and install it again. Then select Try again.</string>
     <string name="streams_auto">Auto</string>
     <string name="streams_best_match">Best Match</string>
+    <string name="streams_playing">Playing</string>
     <string name="streams_full_bluray">Full Blu-ray</string>
     <string name="streams_bluray">Blu-ray</string>
     <string name="streams_web">Web</string>
@@ -670,10 +672,6 @@
     <string name="ex_unavailable">This Title Is Unavailable</string>
     <string name="ex_clear_filters">Clear All Filters</string>
     <string name="ex_filters">Filters</string>
-    <string name="ex_open">Open</string>
-    <string name="ex_close">Close</string>
-    <string name="ex_toggle">Toggle</string>
-    <string name="ex_select">Select</string>
     <string name="ex_active">%1$d Active</string>
     <string name="ex_selected">%1$d Selected: %2$s</string>
     <string name="ex_keyboard_voice">Keyboard &amp; Voice</string>

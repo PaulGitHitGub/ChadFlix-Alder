@@ -67,7 +67,7 @@
     <string name="lbx_friends_watchlists">Films à voir des amis</string>
     <string name="lbx_lists">Listes</string>
     <string name="lbx_popular_group">Populaire sur Letterboxd</string>
-    <string name="lbx_watchlist">Films à voir</string>
+    <string name="lbx_watchlist">Films à voir sur Letterboxd</string>
     <string name="lbx_diary">Journal récent</string>
     <string name="lbx_liked_films">Films aimés</string>
     <string name="lbx_recommended">Recommandés</string>
@@ -129,7 +129,6 @@
     <string name="watchlists">Listes à regarder</string>
     <string name="new_watchlist">Nouvelle liste</string>
     <string name="save_to_watchlist">Enregistrer dans une liste</string>
-    <string name="remove_from_watchlist">Retirer de cette liste</string>
     <string name="watchlist_invalid_name">Saisissez un nom unique et non vide.</string>
     <string name="watchlist_empty">Maintenez OK sur un film ou une série pour l’ajouter à cette liste.</string>
     <plurals name="watchlist_count">
@@ -147,6 +146,8 @@
     <string name="action_remove_from_continue">Retirer de Reprendre</string>
     <string name="remove_failed">Impossible de le retirer</string>
     <string name="add_to_a_watchlist">Ajouter à une liste à regarder</string>
+    <string name="remove_from_list">Retirer de %1$s</string>
+    <string name="watchlist_added">%1$s · Ajouté</string>
     <string name="added_to_liked_list">Ajouté à « %1$s »</string>
     <string name="removed_from_liked_list">Retiré de « %1$s »</string>
     <string name="add_liked_movies">Ajouter aux films que j’aime</string>
@@ -448,6 +449,7 @@
     <string name="streams_scan_key">Saisissez-y une nouvelle clé ou reconnectez-vous, puis réinstallez-la. Sélectionnez ensuite Réessayer.</string>
     <string name="streams_auto">Auto</string>
     <string name="streams_best_match">Meilleure correspondance</string>
+    <string name="streams_playing">En cours</string>
     <string name="streams_full_bluray">Blu-ray complet</string>
     <string name="streams_bluray">Blu-ray</string>
     <string name="streams_web">Web</string>
@@ -641,10 +643,6 @@
     <string name="ex_unavailable">Titre indisponible</string>
     <string name="ex_clear_filters">Effacer tous les filtres</string>
     <string name="ex_filters">Filtres</string>
-    <string name="ex_open">Ouvrir</string>
-    <string name="ex_close">Fermer</string>
-    <string name="ex_toggle">Basculer</string>
-    <string name="ex_select">Choisir</string>
     <string name="ex_active">Actifs : %1$d</string>
     <string name="ex_selected">Choisis (%1$d) : %2$s</string>
     <string name="ex_keyboard_voice">Clavier et voix</string>

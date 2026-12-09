@@ -85,6 +85,8 @@ internal class LoadingType(
     private var title = ""
     private var titleWidth = 0f
     private var titleTracked = true // Latin only: tracking breaks Arabic joining and the Devanagari headline
+    private var rawOver = ""
+    private var over = "" // over an episode's title: "Severance · S2 E6"
     private var rawStatus = ""
     private var status = ""
     private var statusSplit = -1
@@ -115,7 +117,7 @@ internal class LoadingType(
     /** Shows (or updates) the wait: [midPlay] false for a title starting, true for buffering during playback, with
      *  [time] the position ("" before the picture). With no [status] before the picture, [stream]'s facts take its
      *  place. Long words are ellipsized and the facts laid out here, once, not in onDraw. */
-    fun show(midPlay: Boolean, title: CharSequence, status: String, time: String, stream: Stream?) {
+    fun show(midPlay: Boolean, title: CharSequence, over: CharSequence, status: String, time: String, stream: Stream?) {
         val now = SystemClock.uptimeMillis()
         if (!active || midPlay != this.midPlay) {
             active = true
@@ -128,7 +130,7 @@ internal class LoadingType(
             facts.set(null)
             pct = -1
         }
-        retitle(title)
+        retitle(title, over)
         val shown = stream.takeUnless { midPlay || status.isNotEmpty() }
         if (status != rawStatus || shown !== rawStream) {
             rawStatus = status
@@ -153,8 +155,13 @@ internal class LoadingType(
         invalidate()
     }
 
-    /** The title as the meta names it, once it arrives. */
-    fun retitle(value: CharSequence) {
+    /** The title as the meta names it, once it arrives, and for an episode its show and number [above] it. */
+    fun retitle(value: CharSequence, above: CharSequence) {
+        if (above.toString() != rawOver) {
+            rawOver = above.toString()
+            over = TextUtils.ellipsize(rawOver, statusPaint, maxTitleWidth, TextUtils.TruncateAt.END).toString()
+            invalidate()
+        }
         val s = value.toString()
         if (s == rawTitle) return
         rawTitle = s
@@ -229,6 +236,10 @@ internal class LoadingType(
         titlePaint.letterSpacing = spacing
         titlePaint.tone(TEXT, if (still) 1f else 0.6f * easeOut(t / 0.6f))
         canvas.drawText(title, x, base, titlePaint)
+        if (over.isNotEmpty()) {
+            statusPaint.tone(TEXT, 0.84f * intro)
+            canvas.drawText(over, x, base + titlePaint.ascent() - dp(12f), statusPaint)
+        }
         if (!g.isNaN()) {
             titleGlint.letterSpacing = spacing
             titleGlint.alpha = (intro * 255).toInt()

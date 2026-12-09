@@ -904,7 +904,7 @@ class DetailsActivity : Screen() {
         setPadding(dp(sidePadding), 0, dp(sidePadding), 0)
         if (rest != null) { maxLines = 1; background = rest() }
         setOnFocusChangeListener { _, focused ->
-            background = if (focused) rounded(TEXT, height / 2) else rest?.invoke()
+            background = if (focused) rounded(HomeStyle.WHITE, height / 2) else rest?.invoke()
             setTextColor(if (focused) BASE else TEXT)
         }
     }
@@ -1156,7 +1156,7 @@ class DetailsActivity : Screen() {
             }
             fun style(focused: Boolean) {
                 row.background = when {
-                    focused -> rounded(TEXT, BUTTON_H / 2)
+                    focused -> rounded(HomeStyle.WHITE, BUTTON_H / 2)
                     season == selectedSeason -> rounded(GLASS_EDGE, BUTTON_H / 2)
                     else -> null
                 }
