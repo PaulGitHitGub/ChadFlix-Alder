@@ -439,7 +439,7 @@ class StreamsActivity : Screen() {
     private fun streamRow(s: Stream, best: Boolean, now: Boolean): View {
         val row = column(Gravity.CENTER_VERTICAL)
         val quality = heightLabel(s.height) ?: getString(R.string.streams_auto)
-        val release = if (asAddonWrites) null else s.releaseType?.let {
+        val release = if (asAddonWrites) null else s.releaseType.let {
             text(it, BODY, color = TEXT_2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         }
         val badge = if (asAddonWrites) null else if (now) tag(R.string.streams_playing) else if (best) tag(R.string.streams_best_match) else null

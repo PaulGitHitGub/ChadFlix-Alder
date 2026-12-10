@@ -586,6 +586,13 @@ class ScreenDesignTest {
         assertEquals(480, Stream("480p", "", "https://example.invalid/low", emptyMap(), 175_000_000L, null, null).height)
     }
 
+    @Test fun aSourceRowAlwaysNamesItsReleaseType() { // never a blank slot (lead, rc7)
+        fun type(file: String) = Stream("Torrentio", "", "https://example.invalid/v", emptyMap(), 1L, file, null).releaseType
+        assertEquals(R.string.streams_bluray, type("Supergirl.2026.2160p.UHD.DV.HEVC.mkv")) // a disc's own tag
+        assertEquals(R.string.streams_dvd, type("Supergirl.2004.DVDRip.XviD.avi"))
+        assertEquals(R.string.streams_other_release, type("Supergirl.2026.2160p.mkv")) // nothing says where it's from
+    }
+
     @Test fun sourceSelectionKeepsAddonOrderUntilItsShortWaitEnds() {
         val first = Stream("first", "", "https://example.invalid/first", emptyMap(), 0, null, null)
         val later = Stream("later", "", "https://example.invalid/later", emptyMap(), 0, null, null)

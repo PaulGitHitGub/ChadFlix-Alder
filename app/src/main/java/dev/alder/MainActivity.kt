@@ -1132,6 +1132,7 @@ class MainActivity : Screen() {
     private fun prefetchLanding(row: Row?, round: Int, wanted: () -> Boolean = { true }) {
         val item = row?.takeIf { page.isBrowse && it.homeRow }?.landing ?: return
         if (item.cover != null) return
+        askCertificate(item) // the card the remote lands on after Up or Down has its age rating ready (review-rc6b A)
         val still = { round == landingTargets && wanted() }
         val url = item.art
         if (url != null) return Images.prefetch(url, dp(HomeStyle.WIDE_W), wide = true, still = still)
@@ -1932,7 +1933,6 @@ class MainActivity : Screen() {
         refrost()
     }
 
-    /** Gets [item]'s full-screen art ready ahead (fetching its details first if need be), so moving to it is instant. */
     /**
      * ChadFlix: IMDb's age rating (PG-13) for a card the remote is on or about to reach, when its details have none: once a
      * session per title, misses remembered ([askImdbCertificate]), off the main thread, so it is known by the time the card
@@ -1948,6 +1948,7 @@ class MainActivity : Screen() {
         if (m.certification == null) askImdbCertificate(item.id, certReads)
     }
 
+    /** Gets [item]'s full-screen art ready ahead (fetching its details first if need be), so moving to it is instant. */
     private fun warm(item: Item) {
         askCertificate(item)
         if (page.isBrowse && mode == Mode.BROWSE) return fill(item) // ChadFlix: no art to fetch ahead, only the info line
@@ -4974,6 +4975,7 @@ class MainActivity : Screen() {
                 rate(card, item, fade = false)
                 pin(selected, snap = !animate)
                 fill(item)
+                askCertificate(item) // where a held scroll stops, as on a focus
                 fetchTitleSoon(item)
                 if (animate) loadRest(this) // vertical release already refreshed the visible rows
                 prefetchNeighbours(this)

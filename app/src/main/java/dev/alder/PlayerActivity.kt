@@ -3811,15 +3811,11 @@ class PlayerActivity : Screen() {
         look = Images.trimmedLogo, failed = {
             playerLogo.visibility = View.GONE; topName.visibility = View.VISIBLE
         }) {
-        // A logo too dark for the picture gives way to the white name (A-022). Sampled off the main thread: reading a
-        // hardware bitmap back from the GPU stalls it for several ms. The logo waits, unseen, for the answer.
+        // A logo too dim for the picture gives way to the white name (A-022, [dimInk]): read on the image thread as
+        // [Images.trimmedLogo] decoded it, so both are set at once.
         val art = (playerLogo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@load
-        playerLogo.visibility = View.INVISIBLE; topName.visibility = View.GONE
-        background({ samplePixels(art, 48, 16)?.let(::dimInk) == true }) { r ->
-            if (playerLogo.tag != url) return@background // another title's logo since
-            val dark = r.getOrNull() == true
-            playerLogo.visibility = if (dark) View.GONE else View.VISIBLE; topName.visibility = if (dark) View.VISIBLE else View.GONE
-        }
+        val dark = Images.darkLogo(art)
+        playerLogo.visibility = if (dark) View.GONE else View.VISIBLE; topName.visibility = if (dark) View.VISIBLE else View.GONE
     }
 
     /** The pop-up: logo, facts, plot, ratings and the technical chips, from what the player already has. Nothing is asked for. */
