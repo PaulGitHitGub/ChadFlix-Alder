@@ -29,8 +29,8 @@ class ContinueWatchingTest {
         assertEquals("15 min restantes", localizedLeft("15 min restantes", java.util.Locale.FRENCH))
         val untimed = FactsTiming(0, 0)
         assertEquals(FactsDuration(null, null), selectFactsDuration(untimed, "45", left) { error("untimed") })
-        assertEquals(FactsDuration("47 min", null), selectFactsDuration(untimed, "47", null) { error("untimed") })
-        assertEquals(FactsDuration("45 min", null),
+        assertEquals(FactsDuration("47m", null), selectFactsDuration(untimed, "47", null) { error("untimed") })
+        assertEquals(FactsDuration("45m", null),
             selectFactsDuration(FactsTiming(5_400_000, 0), "45", null, useTimedRuntime = false) { error("unstarted") })
     }
 
@@ -42,7 +42,7 @@ class ContinueWatchingTest {
         assertEquals(listOf(series), Library.continueWatching(listOf(series)))
         val upNext = HomeStyle.factsTiming("series", meta, series)
         assertEquals(FactsTiming(2_700_000, 0), upNext)
-        assertEquals(FactsDuration("45 min", null), selectFactsDuration(upNext, null, null) { error("up next") })
+        assertEquals(FactsDuration("45m", null), selectFactsDuration(upNext, null, null) { error("up next") })
         series.state.put("timeOffset", 30_000)
         assertEquals(true, HomeStyle.factsTiming("series", meta, series).partlyWatched)
         assertFalse(FactsTiming(100_000, 0).partlyWatched)

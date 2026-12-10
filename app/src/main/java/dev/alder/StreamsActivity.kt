@@ -80,16 +80,13 @@ class StreamsActivity : Screen() {
         audio = savedInstanceState?.getString("audio")
         val episode = intent.getStringExtra("episode") ?: intent.getStringExtra("label")?.removePrefix(name)?.trim(' ', '·')
         val where = episode?.split("·")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-        val runtime = intent.getStringExtra("runtime")?.takeIf { it.isNotBlank() }?.let {
-            val formatted = runtime(it)
-            formatted.removeSuffix(" min").toIntOrNull()?.let { minutes -> getString(R.string.guide_minutes, minutes) } ?: formatted
-        }
+        val runtime = intent.getStringExtra("runtime")?.takeIf { it.isNotBlank() }?.let(::runtime)
         val info = column(Gravity.START).apply {
             val episodeTitle = where.drop(1).joinToString(" · ").takeIf { it.isNotBlank() }
             addView(text(episodeTitle ?: name, SERIF_TITLE, bold = true).apply {
                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             })
-            val subtitle = listOfNotNull(name.takeIf { episodeTitle != null }, where.firstOrNull(), runtime).joinToString(" · ")
+            val subtitle = factsLine(name.takeIf { episodeTitle != null }, where.firstOrNull(), runtime)
             if (subtitle.isNotEmpty()) addView(text(subtitle, SMALL, bold = true, color = TEXT_2).apply {
                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             })
@@ -245,6 +242,8 @@ class StreamsActivity : Screen() {
                 } else {
                     var playingRow: View? = null
                     val nowPlaying = playingOf(shown)
+                    // The add-on's own icons, said once above its rows (A-037; only in this mode, owner A-032).
+                    if (asAddonWrites && shown.any { s -> ADDON_ICONS.any { it in s.description } }) rows.addView(messageText(getString(R.string.streams_icon_key)))
                     shown.forEach { stream ->
                         val now = stream === nowPlaying
                         val row = streamRow(stream, stream === best, now)
@@ -433,9 +432,10 @@ class StreamsActivity : Screen() {
             text(it, BODY, color = TEXT_2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         }
         val badge = if (asAddonWrites) null else if (now) tag(R.string.streams_playing) else if (best) tag(R.string.streams_best_match) else null
-        val warning = if (s.slowStart && !asAddonWrites) text(R.string.streams_slow_start, 11f, bold = true, color = TEXT_3) else null
+        val warning = if (s.slowStart && !asAddonWrites) text(R.string.streams_slow_start, LABEL_SP, bold = true, color = TEXT_3) else null
         val size = text(sourceSize(s.size), BODY, bold = true, color = TEXT_2).apply {
             gravity = Gravity.END; minWidth = dp(46)
+            if (asAddonWrites && SIZE_WORDS.containsMatchIn(s.description)) visibility = View.GONE // the add-on's text says it, unless cut there (A-037)
         }
         val sizeGap = dp(10)
         val releaseGap = if (release != null) dp(7) else 0
@@ -455,7 +455,7 @@ class StreamsActivity : Screen() {
         line.minimumHeight = dp(20)
         line.addView(text(quality, BODY, bold = true).apply { maxLines = 1 }, LinearLayout.LayoutParams(qualityWidth, -2))
         val detail = when {
-            asAddonWrites -> addonRowText(s, best, now)
+            asAddonWrites -> addonRowText(s, best, now, size)
             badge == null -> release ?: View(this)
             else -> FrameLayout(this).apply {
                 // Keep the badge beside a short release. Only the release shrinks when the pair is too wide.
@@ -486,13 +486,14 @@ class StreamsActivity : Screen() {
                 (background as GradientDrawable).setStroke(dp(1), CHOSEN_EDGE)
             } }
             listOfNotNull(video, sound, language).forEach { cards.addView(it, wrap().apply { marginEnd = dp(FormatCard.GAP) }) }
-            row.addView(cards, LinearLayout.LayoutParams(-1, -2).apply { marginStart = qualityWidth; topMargin = dp(2) })
+            // A row with no tags is one line high, so the list has no half-empty rows (A-034).
+            if (cards.childCount > 0) row.addView(cards, LinearLayout.LayoutParams(-1, -2).apply { marginStart = qualityWidth; topMargin = dp(2) })
             styleCards(false)
         }
         return row.apply {
             val vertical = if (asAddonWrites) dp(7) else 0
             setPadding(dp(12), vertical, dp(12), vertical)
-            minimumHeight = dp(ROW_H2)
+            minimumHeight = dp(if (asAddonWrites || childCount > 1) ROW_H2 else ROW_H)
             if (android.os.Build.VERSION.SDK_INT >= 28) outlineSpotShadowColor = TUNGSTEN_GLOW
             rowFocus { focused ->
                 alpha = if (!focused && s.height in 1..719) .48f else 1f
@@ -533,7 +534,7 @@ class StreamsActivity : Screen() {
     }
 
     /** Settings › Source list › As the add-on writes it: the add-on's own lines, as Stremio shows them. */
-    private fun addonRowText(s: Stream, best: Boolean, now: Boolean) = column(Gravity.START).apply {
+    private fun addonRowText(s: Stream, best: Boolean, now: Boolean, size: View) = column(Gravity.START).apply {
         val name = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         if (now || best) name.addView(tag(if (now) R.string.streams_playing else R.string.streams_best_match), wrap().apply { marginEnd = dp(7) })
         name.addView(text(s.title.lines().map(String::trim).filter(String::isNotEmpty).joinToString(" "), SMALL, bold = true, color = TEXT_2)
@@ -541,7 +542,13 @@ class StreamsActivity : Screen() {
         addView(name)
         // Every line the add-on wrote, run together: AIOStreams puts one fact per line, which fit three sources a screen.
         addView(text(s.description.ifBlank { s.filename.orEmpty() }.lines().map(String::trim).filter(String::isNotEmpty).joinToString("  ·  "), SMALL, color = TEXT)
-            .onArt().apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+            .onArt().apply {
+                maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                // A line cut before its size words gets the size back on the right, so every row shows one (A-037)
+                if (size.visibility == View.GONE) addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                    if ((v as TextView).layout?.getEllipsisCount(0)?.let { it > 0 } == true) size.visibility = View.VISIBLE
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }) // two lines a row (A-037)
     }
 
     private fun card(words: String, color: Int) = text(words, FormatCard.SP, bold = true, color = color).apply {
@@ -584,6 +591,8 @@ class StreamsActivity : Screen() {
 
     companion object {
         private const val TRY = 3
+        private val ADDON_ICONS = listOf("👤", "💾", "⚙") // Torrentio's seeders, size and provider
+        private val SIZE_WORDS = Regex("""\d[\d.,]*\s?(?:[GMT]i?B)\b""", RegexOption.IGNORE_CASE)
         /** This page, while a source picked on it plays ([launchPlayer]). */
         private var pickedFrom: java.lang.ref.WeakReference<StreamsActivity>? = null
 

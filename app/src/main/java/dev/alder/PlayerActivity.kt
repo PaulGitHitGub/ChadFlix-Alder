@@ -1149,6 +1149,7 @@ class PlayerActivity : Screen() {
         }
         if (!started && shown) hideControls(force = true)
         loading.visibility = View.VISIBLE // first: the wait's animation starts only while it shows
+        if (!started) view.subtitleView?.visibility = View.INVISIBLE // no subtitle line over the black before the picture (A-036)
         if (skip.visibility == View.VISIBLE) closeSkip(passOn = false, instant = true) // not over the wait; back when it ends (hideLoading)
         loadingType.show(started, videoTitle, videoOver, message, if (started) clock(player.currentPosition) else "", currentSource?.stream?.takeUnless { isTrailer })
         main.removeCallbacks(loadingTask)
@@ -1160,6 +1161,7 @@ class PlayerActivity : Screen() {
         loading.visibility = View.GONE
         loadingType.hide()
         bar.isIndeterminate = false
+        if (sample == null) view.subtitleView?.visibility = View.VISIBLE // hidden over the wait ([showLoading]); the sample line keeps its own
         // Skip Intro, hidden by the wait, back at once
         if (!paused && !stopped && !isTrailer) { main.removeCallbacks(skipTask); main.post(skipTask) }
     }
@@ -2903,6 +2905,7 @@ class PlayerActivity : Screen() {
      */
     private fun changeStream() {
         playAfterSources = player.playWhenReady
+        sourcesOpener = currentFocus // before the pause brings the controls up on Pause
         player.pause()
         startActivityForResult(Intent(this, StreamsActivity::class.java).putExtras(intent).apply {
             removeExtra("picked"); removeExtra("maxHeight")
@@ -2913,6 +2916,7 @@ class PlayerActivity : Screen() {
         }, SOURCES_REQUEST)
     }
     private var playAfterSources = false
+    private var sourcesOpener: View? = null // Change Source (or a failure panel's button): Back from the list lands there (A-031)
 
     /** Back from the source list: the picked source at the same second, or the paused one as it was. */
     private fun sourcesClosed(resultCode: Int, data: Intent?) {
@@ -2920,6 +2924,7 @@ class PlayerActivity : Screen() {
         if (picked == null) {
             // The list is see-through (Alder.Over), so this screen was only paused and its picture is still there.
             if (playAfterSources) player.play()
+            sourcesOpener?.let { if (isInside(it, controls)) showControls(it) else if (it.isShown) it.requestFocus() }
             return
         }
         resolvingStreams?.cancel()
@@ -2951,6 +2956,11 @@ class PlayerActivity : Screen() {
     private var originalLanguage: String? = null
     private var askedOriginal = false
     private var menuRows = MENU_MAX_ROWS
+    private var foldedRows = MENU_MAX_ROWS // the menu's rows before a More opened: an open More grows down from there, its top staying put (A-029)
+    /** A column's rows: its defaults, or with More open every track, the defaults first and the others A to Z (A-029). */
+    private fun visibleItems(col: MenuColumn, shownIds: Set<String>) = col.items.filter { it.track.id in shownIds } +
+        if (col.expanded) java.text.Collator.getInstance().let { order -> col.items.filter { it.track.id !in shownIds }.sortedWith { a, b -> order.compare(a.name, b.name) } }
+        else emptyList()
     private var menuPanel: LinearLayout? = null
     private var menuDim: View? = null // the dim under the menu: stronger over HDR video
     private var sample: SubtitleView? = null // the sample line above the menu, while an Appearance row has focus; at the real place for Position
@@ -3149,7 +3159,7 @@ class PlayerActivity : Screen() {
         col.scroll = at
         col.inner.translationY = -(at * dp(MENU_ROW_PITCH)).toFloat()
         val total = col.rows.size
-        col.rail.visibility = if (total > menuRows) View.VISIBLE else View.GONE
+        col.rail.visibility = if (total > visible) View.VISIBLE else View.GONE
         col.rail.layoutParams = (col.rail.layoutParams as FrameLayout.LayoutParams).apply { height = dp(MENU_ROW_PITCH) * visible * visible / maxOf(total, 1) }
         col.rail.translationY = (dp(MENU_ROW_PITCH) * at * visible / maxOf(total, 1)).toFloat()
     }
@@ -3157,7 +3167,7 @@ class PlayerActivity : Screen() {
     /** The column's rows: the defaults and More, or every track once More is open. */
     private fun fillColumn(col: MenuColumn) {
         val shownIds = defaultTrackIds(col.items.map { it.track }, originalLanguage)
-        val shown = if (col.expanded) col.items else col.items.filter { it.track.id in shownIds }
+        val shown = visibleItems(col, shownIds)
         col.inner.removeAllViews()
         // ChadFlix: a row shows its language (and a role word like "Commentary"); an audio track's codec and channels only under More
         val rows = shown.map { item -> makeRow(col, item.track.id, item, rowDetail(col.expanded, item.role, item.format)) }.toMutableList()
@@ -3274,8 +3284,11 @@ class PlayerActivity : Screen() {
         val width = minOf(screen, natural)
         val rows = maxOf(audioColumn.rows.size, subsColumn.rows.size, appearanceRows.size).coerceAtMost(menuRows)
         val height = dp(menuHeightDp(rows))
-        if (layout.marginStart == start && layout.width == width && layout.height == height) return
+        // An open More grows the panel downward, so its top and the rows above the one in use stay where they were (A-029)
+        val bottom = dp(MENU_BOTTOM) - if (audioColumn.expanded || subsColumn.expanded) (height - dp(menuHeightDp(foldedRows))).coerceAtLeast(0) else 0
+        if (layout.marginStart == start && layout.width == width && layout.height == height && layout.bottomMargin == bottom) return
         layout.height = height
+        layout.bottomMargin = bottom
         layout.marginStart = start
         layout.width = width
         panel.layoutParams = layout
@@ -3303,7 +3316,7 @@ class PlayerActivity : Screen() {
                 col.items = if (col.audio) audioItems() else subtitleItems()
                 col.checkedKey = col.items.firstOrNull { it.track.selected }?.track?.id
                 val shownIds = defaultTrackIds(col.items.map { it.track }, originalLanguage)
-                val visibleItems = if (col.expanded) col.items else col.items.filter { it.track.id in shownIds }
+                val visibleItems = visibleItems(col, shownIds)
                 val keys = visibleItems.map { it.track.id } +
                     (if (!col.expanded && col.items.any { it.track.id !in shownIds }) listOf(if (col.audio) "more:audio" else "more:subs") else emptyList())
                 if (keys == col.rows.map { it.key } && visibleItems.indices.all { visibleItems[it].name == col.rows[it].item?.name })
@@ -3339,15 +3352,14 @@ class PlayerActivity : Screen() {
     private fun rowPicked(col: MenuColumn, row: MenuRow) {
         // The row's own item can be stale after a reload (new track groups, a shorter add-on list): use the current one.
         val item = if (row.item == null) null else col.items.firstOrNull { it.track.id == row.key } ?: return
-        if (item == null) { // More: every track of this column, from the first that was hidden
-            val shownIds = defaultTrackIds(col.items.map { it.track }, originalLanguage)
-            val first = col.items.firstOrNull { it.track.id !in shownIds }
+        if (item == null) { // More: every track of this column, in place, on the one in use (A-029)
             foldMore()
+            foldedRows = maxOf(audioColumn.rows.size, subsColumn.rows.size, appearanceRows.size).coerceIn(1, menuRows)
             col.expanded = true
             menuBusy = true
             fillColumn(col)
             menuBusy = false
-            focusRow(col, col.rows.indexOfFirst { it.key == first?.track?.id }.coerceAtLeast(0))
+            focusRow(col, checkedIndex(col))
             return
         }
         col.checkedKey = row.key
@@ -3833,12 +3845,12 @@ class PlayerActivity : Screen() {
         stack.addView(box, LinearLayout.LayoutParams(dp(560), -2))
         val soft = 0xB3FFFFFF.toInt()
         val certificate = m?.certification ?: knownCertificate(metaId)
-        val length = HomeStyle.runtimeMs(m?.runtime ?: intent.getStringExtra("runtime")).takeIf { it > 0 }
+        // The episode's own length, as the episode list and the sources page show it, before the show's (A-038)
+        val length = HomeStyle.runtimeMs(intent.getStringExtra("runtime") ?: m?.runtime).takeIf { it > 0 }
             ?: player.duration.takeIf { it > 0 && !isLive() } ?: 0L
         val duration = player.duration.takeIf { it > 0 } ?: length
         val left = if (isLive()) null else timeLeft(duration, position())
-        val facts = infoFacts(m?.year?.take(4), certificate, left ?: runtimeWords(length, getString(R.string.info_runtime_hours_minutes),
-            getString(R.string.info_runtime_hours), getString(R.string.info_runtime_minutes)))
+        val facts = infoFacts(m?.year?.take(4), certificate, left ?: runtime(length / 60_000).takeIf { length >= 60_000 })
         // Each row sits infoGap() under the row above it that is showing, so a missing row leaves no gap.
         var above = InfoRow.LOGO
         fun place(row: InfoRow, view: View, width: Int = -2) {

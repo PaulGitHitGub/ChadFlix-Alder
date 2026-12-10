@@ -48,7 +48,7 @@ class AddonsActivity : Screen() {
         }
         val footer = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(keyHint("OK", getString(R.string.addons_move_or_remove)))
+            addView(keyHint("OK", getString(R.string.addons_options)))
         }
         val panel = FrameLayout(this).apply {
             background = glassOver(this, 14, shade = FROST_READING)
@@ -123,8 +123,9 @@ class AddonsActivity : Screen() {
             list.addView(it, LinearLayout.LayoutParams(-1, dp(ROW_H2)).apply { bottomMargin = dp(8) })
         } else null
         var focused: View? = if (focus == ADD_URL) add else null
+        val twins = addons.groupBy { addonShortName(it.name) }.filterValues { it.size > 1 }
         addons.forEachIndexed { index, addon ->
-            val row = row(index, addon)
+            val row = row(index, addon, twins[addonShortName(addon.name)])
             list.addView(row, LinearLayout.LayoutParams(-1, dp(ROW_H2)))
             if (addon.transportUrl == focus || (focus == null && focused == null)) focused = row
         }
@@ -132,10 +133,15 @@ class AddonsActivity : Screen() {
         if (!loading) target?.post { target.requestFocus() }
     }
 
-    private fun row(index: Int, addon: Addon?) = FrameLayout(this).apply {
+    /** [twins]: the add-ons sharing this one's name, told apart on the second line by version, or by server when those match too (A-721). */
+    private fun row(index: Int, addon: Addon?, twins: List<Addon>? = null) = FrameLayout(this).apply {
         val name = addon?.let { addonShortName(it.name) } ?: getString(R.string.addons_add_by_url)
-        val role = addon?.let { words(addonRole(it)) } ?: getString(R.string.addons_add_by_url_hint)
-        val host = addon?.let(::addonHost)?.let(::words).orEmpty()
+        val apart = if (addon == null || twins == null) null
+            else if (twins.map(::addonVersion).distinct().size == twins.size && addonVersion(addon).isNotEmpty()) "v" + addonVersion(addon).removePrefix("v")
+            else android.net.Uri.parse(addon.transportUrl).host
+        val role = (addon?.let { words(addonRole(it)) } ?: getString(R.string.addons_add_by_url_hint)) + apart?.let { " · $it" }.orEmpty()
+        // A twin's version on its second line stands for the "v3" tag, so the row doesn't name two versions (A-721)
+        val host = addon?.let(::addonHost)?.let(::words).orEmpty().takeUnless { it == "v3" && apart?.startsWith("v") == true }.orEmpty()
         val line = LinearLayout(this@AddonsActivity).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), 0, dp(12), 0)
@@ -147,8 +153,8 @@ class AddonsActivity : Screen() {
                 LinearLayout.LayoutParams(0, -2, 1f))
             if (host.isNotEmpty()) addView(tag(host), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
         }
-        // OK opens move up / move down / remove, so the hint names OK rather than arrows.
-        val move = if (addon == null) null else keyHint("OK", getString(R.string.addons_move)).apply { visibility = View.GONE }
+        // OK opens move up / move down / remove: a choice, so the hint says Options (A-722).
+        val move = if (addon == null) null else keyHint("OK", getString(R.string.addons_options)).apply { visibility = View.GONE }
             .also { line.addView(it, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) }) }
         addView(line, FrameLayout.LayoutParams(-1, -1))
         addView(divider(), FrameLayout.LayoutParams(-1, dp(1), Gravity.BOTTOM))
@@ -180,7 +186,7 @@ class AddonsActivity : Screen() {
         }
     }
 
-    /** [addonHelp] in the viewer's language: what the add-on does and where it stands in the answer order. */
+    /** In the viewer's language: what the add-on does and where it stands in the answer order. */
     private fun help(addon: Addon, index: Int): String {
         val place = resources.getStringArray(R.array.ordinals).getOrNull(index) ?: (index + 1).toString()
         return if (addon.id.contains("watchly", true)) getString(R.string.addon_watchly_help, place)
@@ -255,6 +261,8 @@ internal fun addonShortName(name: String) = name.substringBefore('|').substringB
     .replace(Regex("(?i)^OpenSubtitles v3$"), "OpenSubtitles")
     .replaceFirstChar { it.uppercase() }
 
+private fun addonVersion(addon: Addon) = addon.descriptor.optJSONObject("manifest")?.optString("version").orEmpty()
+
 internal fun addonRole(addon: Addon): String {
     val resources = addon.descriptor.optJSONObject("manifest")?.optJSONArray("resources")
     val names = (0 until (resources?.length() ?: 0)).map { resources?.opt(it) }.mapNotNull {
@@ -289,11 +297,3 @@ internal fun addonHost(addon: Addon): String {
     }
 }
 
-internal fun addonHelp(addon: Addon, index: Int): String = when {
-    addon.id.contains("watchly", true) -> "Makes your own Top Picks from what you watch. It answers ${ordinal(index + 1)}."
-    else -> "${addonRole(addon)}. It answers ${ordinal(index + 1)}."
-}
-
-internal fun ordinal(n: Int) = listOf("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
-    "tenth").getOrNull(n - 1) ?: when { n % 100 in 11..13 -> "${n}th"; n % 10 == 1 -> "${n}st"; n % 10 == 2 -> "${n}nd"
-    n % 10 == 3 -> "${n}rd"; else -> "${n}th" }

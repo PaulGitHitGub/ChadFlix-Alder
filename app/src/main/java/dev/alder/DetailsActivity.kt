@@ -50,23 +50,27 @@ internal fun TextView.shrinkToWhole(width: Int, lines: Int): Boolean {
     }
 }
 
-/** [name] with each word wider than [room] cut to it with "…" ([cut]), so its lines break only between words. */
-internal fun wordsCutToRoom(name: String, room: Float, width: (String) -> Float, cut: (String) -> String): String =
-    name.split(' ').joinToString(" ") { if (width(it) <= room) it else cut(it) }
-
 /**
- * A title page cast name: whole in [lines] lines, shrunk a little if it must be ([shrinkToWhole]); one still not whole at the
- * smallest size goes back to full size, a word too wide for the line ending in "…" ("Arnold Schwarzene…"), never split.
+ * One size for a group of cast names (owner A-017): the largest from [full] down, in 5% steps, at which [whole] says every
+ * name fits whole. All the names share it, so none is smaller than its neighbours, and none is split or cut.
  */
-internal fun TextView.castName(width: Int, lines: Int) {
-    val full = textSize
-    if (shrinkToWhole(width, lines)) return
-    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, full)
-    val room = (width - totalPaddingLeft - totalPaddingRight).toFloat()
-    ellipsize = android.text.TextUtils.TruncateAt.END // more lines than [lines]: the last one ends in "…"
-    text = wordsCutToRoom(text.toString(), room, paint::measureText) {
-        android.text.TextUtils.ellipsize(it, paint, room, android.text.TextUtils.TruncateAt.END).toString()
-    }
+internal fun sharedNameSize(names: List<String>, full: Float, whole: (name: String, size: Float) -> Boolean): Float {
+    var size = full
+    while (size > full * 0.4f && !names.all { whole(it, size) }) size *= 0.95f
+    return size
+}
+
+/** Whether [name] at [paint]'s size sits whole in [lines] lines [width] px wide: every word fits a line, and lines break between words. */
+internal fun nameWhole(name: String, paint: android.text.TextPaint, width: Int, lines: Int): Boolean {
+    if (name.split(' ').any { paint.measureText(it) > width }) return false
+    val layout = android.text.StaticLayout.Builder.obtain(name, 0, name.length, paint, width).build()
+    return layout.lineCount <= lines && (0 until layout.lineCount - 1).none { splitsWord(name, layout.getLineEnd(it)) }
+}
+
+/** [sharedNameSize] in px for [names] in TextViews styled like this one, [width] px wide, at most [lines] lines. */
+internal fun TextView.sharedNameSize(names: List<String>, width: Int, lines: Int): Float {
+    val probe = android.text.TextPaint(paint)
+    return sharedNameSize(names, textSize) { name, size -> probe.textSize = size; nameWhole(name, probe, width, lines) }
 }
 
 /**
@@ -1003,7 +1007,7 @@ class DetailsActivity : Screen() {
         // unless it's being watched again (5 min in, played in the last 30 days: [Library.rewatching]).
         val said = CinemaOnly.line(this, m.id)
             ?: getString(R.string.card_watched).takeIf { type == "movie" && !Library.rewatching(item) && (Watched.has(m.id) || Library.watched(item)) }
-        val facts = (listOfNotNull(m.year, said, genreText) + lengthParts).joinToString(DOT)
+        val facts = factsLine(m.year, said, genreText, *lengthParts.toTypedArray())
         return LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             if (!detailed) minimumHeight = dp(17) // ChadFlix: a missing certificate or facts doesn't shift the rows below
@@ -1017,7 +1021,7 @@ class DetailsActivity : Screen() {
                         setStroke(dp(1), GLASS_EDGE)
                     }
                 })
-                if (facts.isNotBlank()) addView(text(DOT, SMALL, color = TEXT_2).onArt())
+                if (facts.isNotBlank()) addView(text(HomeStyle.SEP, SMALL, color = TEXT_2).onArt())
             }
             if (facts.isNotBlank()) {
                 addView(text(facts, SMALL, color = TEXT_2).onArt().apply {
@@ -1037,7 +1041,7 @@ class DetailsActivity : Screen() {
                 return column(Gravity.START).apply { addView(metadata); addView(line, ratingsMargins(metadata, line)) }
             }
             if (ratings.isNotEmpty()) {
-                if (facts.isNotBlank() || certificate != null) addView(text(DOT, SMALL, color = TEXT_2).onArt())
+                if (facts.isNotBlank() || certificate != null) addView(text(HomeStyle.SEP, SMALL, color = TEXT_2).onArt())
                 addRatingLogos(this, ratings, scoreGap = 4)
             }
         }
@@ -1634,6 +1638,8 @@ class DetailsActivity : Screen() {
             }
 
             val avatarSize = dp(56)
+            // One size for every name in the list, wrapping to three lines whole (owner A-017)
+            val nameSize = text("", SMALL, bold = true).sharedNameSize(fullCast.map { it.name }, dp(96), 3)
 
             fullCast.forEachIndexed { index, actor ->
                 val card = LinearLayout(this).apply {
@@ -1661,7 +1667,7 @@ class DetailsActivity : Screen() {
                             outline.setOval(0, 0, view.width, view.height)
                     }
                 }
-                val initials = text(actor.initials, 12f, bold = true, color = 0xFFF3D9B1.toInt(), serif = true).apply {
+                val initials = text(actor.initials, SMALL, bold = true, color = 0xFFF3D9B1.toInt(), serif = true).apply {
                     gravity = Gravity.CENTER
                     includeFontPadding = false
                 }
@@ -1687,14 +1693,14 @@ class DetailsActivity : Screen() {
                 val nameView = text(actor.name, SMALL, bold = true, color = TEXT_2).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                     textAlignment = View.TEXT_ALIGNMENT_CENTER
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, nameSize)
+                    maxLines = 3
                 }
                 card.addView(nameView, LinearLayout.LayoutParams(dp(96), -2).apply { topMargin = dp(8) })
 
                 val role = if (actor.isDirector) getString(R.string.cast_director) else actor.character
                 val charView = if (!role.isNullOrBlank()) {
-                    text(role, 11f, color = TEXT_3).apply {
+                    text(role, LABEL_SP, color = TEXT_3).apply {
                         gravity = Gravity.CENTER_HORIZONTAL
                         textAlignment = View.TEXT_ALIGNMENT_CENTER
                         maxLines = 2
@@ -1974,6 +1980,8 @@ class DetailsActivity : Screen() {
         val places = (PLOT_W + CAST_GAP) / (CAST_TILE + CAST_GAP)
         val members = heroCastPreview(allMembers, maxCount = if (total > places) places - 1 else places)
         if (members.isEmpty()) return null
+        // One size for the strip: the largest up to 11 sp at which every name is whole in three lines (owner A-017)
+        val nameSize = text("", LABEL_SP).sharedNameSize(members.map(::castChipLabel), dp(CAST_TILE), 3)
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
@@ -1988,14 +1996,12 @@ class DetailsActivity : Screen() {
             val box = FrameLayout(context).apply { setPadding(dp(3), dp(3), dp(3), dp(3)); addView(face, FrameLayout.LayoutParams(-1, -1)) }
             addView(box, LinearLayout.LayoutParams(dp(CAST_FACE + 6), dp(CAST_FACE + 6)))
             val nameView = label?.let {
-                text(it, 11f, color = TEXT_2).onArt().apply {
+                text(it, LABEL_SP, color = TEXT_2).onArt().apply {
                     gravity = Gravity.CENTER_HORIZONTAL
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, nameSize)
                     setLines(3) // every strip is as tall: the full cast taking the first one's place moves nothing
                     includeFontPadding = false
-                }.also { v ->
-                    addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) // params first: measured next
-                    v.castName(dp(CAST_TILE), 3)
-                }
+                }.also { v -> addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
             }
             id = View.generateViewId()
             setOnFocusChangeListener { _, has ->
@@ -2017,7 +2023,7 @@ class DetailsActivity : Screen() {
 
         members.forEach { actor ->
             val face = round(FrameLayout(this).apply { background = rounded(0x33F3D9B1.toInt(), CAST_FACE / 2) })
-            val initialsText = text(actor.initials, 13f, bold = true, color = TUNGSTEN).apply {
+            val initialsText = text(actor.initials, SMALL, bold = true, color = TUNGSTEN).apply {
                 gravity = Gravity.CENTER
                 includeFontPadding = false
             }
@@ -2261,13 +2267,15 @@ class DetailsActivity : Screen() {
         val video = m?.videos?.firstOrNull { it.id == videoId }
         val short = label ?: video?.let(::episodeLabel)
         val resumeAt = if (startOver) 0L else item?.let { Library.resumeAt(it, videoId) } ?: 0L
+        val savedMs = item?.optJSONObject("state")?.takeIf { it.text("video_id") == videoId }?.optLong("duration") ?: 0L
+        val minutes = video?.let { episodeMinutes(it.runtime, savedMs) } ?: 0L
         val intent = Intent(this, StreamsActivity::class.java)
             .putExtra("type", type).putExtra("id", metaId).putExtra("name", m?.name ?: name).putExtra("poster", m?.poster ?: poster)
             .putExtra("videoId", videoId).putExtra("nextVideoId", nextId).putExtra("startOver", startOver).putExtra("pick", pick)
             .putExtra("background", m?.background)
             .putExtra("label", listOfNotNull(m?.name ?: name, short).joinToString("  ·  "))
             // For the sources page: the title's logo, the episode's still and "S1 E3 · OutKast".
-            .putExtra("logo", m?.logo).putExtra("still", video?.thumbnail).putExtra("runtime", video?.runtime?.let(::runtime) ?: m?.runtime)
+            .putExtra("logo", m?.logo).putExtra("still", video?.thumbnail).putExtra("runtime", if (minutes > 0) runtime(minutes) else m?.runtime)
             .putExtra("blurStill", stillSpoils(Settings.blurThumbnails(this), item, m?.videos.orEmpty(), videoId))
             .putExtra("episode", video?.let { v -> listOfNotNull(episodeLabel(v), v.title.takeIf { it.isNotBlank() }).joinToString("  ·  ") })
             .apply { if (shouldIncludeResumeAtExtra(resumeAt, startOver)) putExtra("resumeAt", resumeAt) }

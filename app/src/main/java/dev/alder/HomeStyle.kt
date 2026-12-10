@@ -27,6 +27,11 @@ internal inline fun selectFactsDuration(timing: FactsTiming, fallback: String?, 
     return FactsDuration(full, null)
 }
 
+/** One facts line, "R  •  2026  •  Drama  •  2h 52m": certificate, year, genre, length, time left, whichever are given, with
+ *  Home's big dot (A-024, D03). Every facts line (Home, title page, Search, Player Info, Sources) joins with it. */
+internal fun factsLine(vararg parts: String?): String =
+    parts.mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }.joinToString(HomeStyle.SEP)
+
 internal fun localizedLeft(label: String, locale: java.util.Locale) =
     if (locale.language == "en") HomeStyle.titleCase(label) else label
 
@@ -254,10 +259,10 @@ internal object HomeStyle {
     fun height(v: View): Int = v.run { measure(0, 0); measuredHeight }
 
     private val hoursMinutes = Regex("""^(\d+)\s*h\s*(\d+)\s*m""")
-    private val minutesOnly = Regex("""^(\d+)\s*min""")
+    private val minutesOnly = Regex("""^(\d+)\s*m""")
     private val hoursOnly = Regex("""^(\d+)\s*h""")
 
-    /** A title's runtime as Alder writes it ("2h 07m", "47 min") in milliseconds; 0 when it has none. */
+    /** A title's runtime as the app writes it ("2h 7m", "47m") or an add-on does ("47 min"), in milliseconds; 0 when it has none. */
     fun runtimeMs(text: String?): Long {
         val t = text?.trim() ?: return 0
         val minutes = hoursMinutes.find(t)?.let { it.groupValues[1].toLong() * 60 + it.groupValues[2].toLong() }
@@ -658,8 +663,20 @@ internal object HomeStyle {
     /** The All Genres row's title as its on/off, order and hidden choices know it, whatever the app's language. */
     const val ALL_GENRES = "All Genres"
 
-    /** A row's title as the screen shows it: All Genres in the app's language, any other row as it's named. */
-    fun rowName(c: Context, title: String): String = dev.alder.rowName(title, c.getString(R.string.row_all_genres))
+    /** A row's name as shown: All Genres and TMDb's genre rows in the app's language (their English names stay the keys). */
+    fun rowName(c: Context, title: String): String = genreWords[title]?.let(c::getString) ?: dev.alder.rowName(title, c.getString(R.string.row_all_genres))
+    /** A TMDb genre's name in the app's language, as its row shows it; any other name as it is. */
+    fun genreName(c: Context, name: String): String = genreWords[name]?.let(c::getString) ?: name
+    private val genreWords = mapOf("Action" to R.string.genre_action, "Comedy" to R.string.genre_comedy, "Drama" to R.string.genre_drama,
+        "Thriller" to R.string.genre_thriller, "Horror" to R.string.genre_horror, "Science Fiction" to R.string.genre_science_fiction,
+        "Animation" to R.string.genre_animation, "Crime" to R.string.genre_crime, "Romance" to R.string.genre_romance,
+        "Documentary" to R.string.genre_documentary, "Adventure" to R.string.genre_adventure, "Family" to R.string.genre_family,
+        "Fantasy" to R.string.genre_fantasy, "History" to R.string.genre_history, "Music" to R.string.genre_music,
+        "Mystery" to R.string.genre_mystery, "TV Movie" to R.string.genre_tv_movie, "War" to R.string.genre_war,
+        "Western" to R.string.genre_western, "Action & Adventure" to R.string.genre_action_adventure,
+        "Sci-Fi & Fantasy" to R.string.genre_scifi_fantasy, "Reality" to R.string.genre_reality, "Kids" to R.string.genre_kids,
+        "News" to R.string.genre_news, "Soap" to R.string.genre_soap, "Talk" to R.string.genre_talk,
+        "War & Politics" to R.string.genre_war_politics)
 
     fun allGenresSource(c: Context, page: String) = allSource(showing(c, page, ALL))
 
@@ -823,7 +840,7 @@ internal object HomeStyle {
         val pad = px(screen, 12f).toInt()
         card.contentDescription = listOfNotNull(label, list, sub).joinToString(" ").trim()
         // All Activity's tile (design 1B) is a way in, not a setting: its title and a chevron, then the grey count under it.
-        val caption = if (activityTile) screen.text(label, 12f, color = LABEL_GREY).apply { if (label.isEmpty()) visibility = View.GONE }
+        val caption = if (activityTile) screen.text(label, Screen.SMALL, color = LABEL_GREY).apply { if (label.isEmpty()) visibility = View.GONE }
             else screen.text(label.uppercase(), Screen.LABEL_SP, bold = true, color = LABEL_GREY).apply { letterSpacing = Screen.LABEL_TRACK }
         val chevron = if (!activityTile) null else screen.getDrawable(R.drawable.ic_chevron_end)?.mutate()?.apply {
             px(screen, 12f).toInt().let { setBounds(0, 0, it, it) }
@@ -843,7 +860,7 @@ internal object HomeStyle {
             },
                 LinearLayout.LayoutParams(-2, -2).apply { if (!activityTile) topMargin = px(screen, 2f).toInt() })
             // All Activity's tile (design B): the friends picked, in tungsten, under the actions.
-            if (sub != null) addView(screen.text(sub, 13f, bold = true, color = Screen.TUNGSTEN).apply {
+            if (sub != null) addView(screen.text(sub, Screen.SMALL, bold = true, color = Screen.TUNGSTEN).apply {
                 setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(screen, 2f).toInt() })
             if (activityTile) addView(caption, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(screen, 4f).toInt() })

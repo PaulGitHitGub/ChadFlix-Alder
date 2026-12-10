@@ -296,10 +296,10 @@ class ScreenDesignTest {
 
     @Test fun runtimeReadsInHoursAndMinutes() {
         assertEquals("1h 30m", runtime("90"))
-        assertEquals("24 min", runtime("24"))
+        assertEquals("24m", runtime("24"))
         assertEquals("2h 27m", runtime("147 min"))
-        assertEquals("1h 05m", runtime("65 min"))
-        assertEquals("45 min", runtime("45 min"))
+        assertEquals("1h 5m", runtime("65 min"))
+        assertEquals("45m", runtime("45 min"))
         assertEquals("1h 30m", runtime("1h 30min"))
         assertEquals("2h 35m", runtime("2h35min"))
     }
@@ -600,9 +600,6 @@ class ScreenDesignTest {
         assertEquals("Local Files", addonShortName("Local Files (without catalog support)"))
         assertEquals("Syncribullet", addonShortName("syncribullet"))
         assertEquals("Files on this network", addonRole("Local Files", "org.stremio.local", setOf("stream", "meta")))
-        assertEquals("third", ordinal(3))
-        assertEquals("11th", ordinal(11))
-        assertEquals("22nd", ordinal(22))
         assertEquals("Recommendations · Top Picks on Home", addonRole("Watchly", "com.watchly", setOf("catalog")))
         assertEquals("Subtitles", addonRole("OpenSubtitles", "org.opensubtitles", setOf("subtitles")))
         assertEquals("Streams · Catalogs", addonRole("Example", "org.example", setOf("stream", "catalog")))

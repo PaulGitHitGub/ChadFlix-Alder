@@ -601,7 +601,6 @@ fun List<JSONObject>.metas(stremboxdCatalog: String? = null): List<Meta> = mapNo
 fun JSONArray?.strings(): List<String> = items().filterIsInstance<String>()
 
 /** The string at [key], or null when it's missing, JSON null or blank (optString would return "null" for JSON null). */
-/** "147 min" reads "2h 27m" as on the mock; under an hour, and anything not in minutes, stays as the addon wrote it. */
 /**
  * Audio languages, as two-letter codes, from a stream's names: Torrentio's flags (🇮🇹), AIOStreams' "English | Hindi",
  * and file-name tags (ITA, HINDI, TRUEFRENCH). ponytail: names only, not the file's real tracks; most English releases
@@ -753,9 +752,9 @@ internal fun runtime(text: String): String {
 
 internal fun runtime(minutes: Long): String =
     when {
-        minutes < 60 -> "$minutes min"
+        minutes < 60 -> "${minutes}m"
         minutes % 60 == 0L -> "${minutes / 60}h"
-        else -> "${minutes / 60}h %02dm".format(minutes % 60)
+        else -> "${minutes / 60}h ${minutes % 60}m"
     }
 
 fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).ifBlank { null }

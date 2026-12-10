@@ -55,7 +55,7 @@
     <string name="lbx_unavailable">%1$s Is Unavailable · Try Again Later</string>
     <string name="lbx_empty">No Letterboxd lists are turned on.</string>
     <string name="lbx_catalog_expired">%1$s Is Signed Out · Reconnect at stremboxd.com/configure</string>
-    <string name="lbx_no_films">No films to show.</string>
+    <string name="lbx_no_films">No movies to show.</string>
     <string name="lbx_rated">Rated</string>
     <string name="lbx_liked">Liked</string>
     <string name="lbx_watchlisted">Added to Watchlist</string>
@@ -71,18 +71,18 @@
     <string name="lbx_popular_group">Popular on Letterboxd</string>
     <string name="lbx_watchlist">Letterboxd Watchlist</string>
     <string name="lbx_diary">Recent Diary</string>
-    <string name="lbx_liked_films">Liked Films</string>
+    <string name="lbx_liked_films">Liked Movies</string>
     <string name="lbx_recommended">Recommended</string>
     <string name="lbx_popular_week">Popular This Week</string>
     <string name="lbx_top250">Top 250</string>
     <string name="lbx_signed_out">Signed Out</string>
     <string name="lbx_and_more">%1$s and more</string>
-    <string name="lbx_page_count">100+ films</string>
+    <string name="lbx_page_count">First 100 Movies</string>
     <string name="lbx_list_order">List Order</string>
     <string name="lbx_reviewed">Reviewed</string>
     <plurals name="lbx_films">
-        <item quantity="one">%1$d Film</item>
-        <item quantity="other">%1$d Films</item>
+        <item quantity="one">%1$d Movie</item>
+        <item quantity="other">%1$d Movies</item>
     </plurals>
     <string name="lbx_today">Today</string>
     <string name="lbx_yesterday">Yesterday</string>
@@ -116,9 +116,9 @@
     <string name="row_continue">Continue Watching</string>
     <string name="row_all_genres">All Genres</string>
     <string name="home_no_picks">No picks yet. Browse Shows or Movies, or add Watchly in Stremio.</string>
-    <string name="page_no_movie_catalogs">None of your addons has movie catalogs. Add one (AIOMetadata, Cinemeta) in Stremio.</string>
-    <string name="page_no_show_catalogs">None of your addons has show catalogs. Add one (AIOMetadata, Cinemeta) in Stremio.</string>
-    <string name="page_no_live_catalogs">None of your addons has live catalogs. Add one in Stremio.</string>
+    <string name="page_no_movie_catalogs">None of your add-ons has movie catalogs. Add one (AIOMetadata, Cinemeta) in Stremio.</string>
+    <string name="page_no_show_catalogs">None of your add-ons has show catalogs. Add one (AIOMetadata, Cinemeta) in Stremio.</string>
+    <string name="page_no_live_catalogs">None of your add-ons has live catalogs. Add one in Stremio.</string>
     <string name="filter_all">All</string>
     <string name="list_sort">Sort</string>
     <string name="list_sort_recent">Recently Added</string>
@@ -152,26 +152,26 @@
     <string name="action_choose_source">Choose a Source</string>
     <string name="action_remove_from_continue">Remove from Continue Watching</string>
     <string name="remove_failed">Couldn\'t Remove It</string>
-    <string name="showing" translatable="false">Showing</string>
-    <string name="tab_services" translatable="false">Services</string>
+    <string name="showing">Showing</string>
+    <string name="tab_services">Services</string>
     <string name="fps" translatable="false">%1$d fps</string>
-    <string name="show_fps" translatable="false">Show FPS</string>
-    <string name="background_wash" translatable="false">Blurred Background</string>
-    <string name="background_wash_hint" translatable="false">A soft, dimmed blur of the focused title behind the home rows. Off: plain black.</string>
-    <string name="show_fps_hint" translatable="false">A frames-per-second counter in the top-left corner of the home pages.</string>
-    <string name="customize_home" translatable="false">Customize Home</string>
-    <string name="customize_general" translatable="false">General</string>
-    <string name="always_first" translatable="false">Always First</string>
-    <string name="hint_customize" translatable="false">Choose which rows appear on this page and set their order for this profile.</string>
-    <string name="showing_default" translatable="false">(Default)</string>
-    <string name="showing_trending" translatable="false">Trending</string>
-    <string name="showing_new_releases" translatable="false">New Releases</string>
-    <string name="showing_new_series" translatable="false">New Series</string>
+    <string name="show_fps">Show FPS</string>
+    <string name="background_wash">Blurred Background</string>
+    <string name="background_wash_hint">A soft, dimmed blur of the focused title behind the home rows. Off: plain black.</string>
+    <string name="show_fps_hint">A frames-per-second counter in the top-left corner of the home pages.</string>
+    <string name="customize_home">Customize Home</string>
+    <string name="customize_general">General</string>
+    <string name="always_first">Always First</string>
+    <string name="hint_customize">Choose which rows appear on this page and set their order for this profile.</string>
+    <string name="showing_default">(Default)</string>
+    <string name="showing_trending">Trending</string>
+    <string name="showing_new_releases">New Releases</string>
+    <string name="showing_new_series">New Series</string>
     <string name="showing_blockbusters">Blockbusters</string>
     <string name="showing_most_watched">Most Watched</string>
-    <string name="showing_top_rated" translatable="false">Top Rated</string>
-    <string name="showing_complete" translatable="false">Complete Series</string>
-    <string name="showing_airing" translatable="false">Currently Airing</string>
+    <string name="showing_top_rated">Top Rated</string>
+    <string name="showing_complete">Complete Series</string>
+    <string name="showing_airing">Currently Airing</string>
     <string name="add_to_a_watchlist">Add to a Watchlist</string>
     <string name="remove_from_list">Remove from %1$s</string>
     <string name="watchlist_added">%1$s · Added</string>
@@ -236,19 +236,16 @@
     <string name="skip_recap">Skip Recap</string>
     <string name="player_seek">Seek</string>
     <string name="player_audio_subtitles">Audio &amp; Subtitles</string>
-    <string name="player_change_stream">Change Stream</string>
+    <string name="player_change_stream">Change Source</string>
     <string name="player_pause">Pause</string>
     <string name="player_info">Info</string>
     <string name="menu_more">More</string>
     <string name="menu_appearance">Appearance</string>
     <string name="appearance_background">Background</string>
     <string name="appearance_sample">Your subtitles will look like this.</string>
-    <string name="info_runtime_hours_minutes">%1$d hr %2$d mins</string>
-    <string name="info_runtime_hours">%1$d hr</string>
-    <string name="info_runtime_minutes">%1$d mins</string>
     <string name="player_live">Live</string>
     <string name="player_chapters">%1$s  ·  Chapters</string>
-    <string name="player_cannot_seek">This source can\'t skip ahead. Change stream to try another.</string>
+    <string name="player_cannot_seek">This source can\'t skip ahead. Select Change Source to try another.</string>
     <string name="tab_subtitles">Subtitles</string>
     <string name="tab_audio">Audio</string>
     <string name="color_white">White</string>
@@ -279,7 +276,7 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="group_streams">Streams</string>
+    <string name="group_streams">Sources</string>
     <string name="group_picture">Picture &amp; Sound</string>
     <string name="group_subtitles">Subtitles</string>
     <string name="group_language">Language</string>
@@ -288,11 +285,11 @@
     <string name="hint_picture">Choose the picture and sound this TV can play.</string>
     <string name="hint_subtitles">Set how subtitles start and appear.</string>
     <string name="hint_language">Choose the languages for menus, audio and dubbing.</string>
-    <string name="group_advanced" translatable="false">Advanced</string>
-    <string name="hint_advanced" translatable="false">Settings most people never need to change.</string>
-    <string name="hint_home_display" translatable="false">How Home looks for this profile.</string>
-    <string name="group_profile_addons" translatable="false">Profile &amp; Add-ons</string>
-    <string name="hint_profile_addons" translatable="false">Who\'s watching, and the add-ons connected to this profile.</string>
+    <string name="group_advanced">Advanced</string>
+    <string name="hint_advanced">Settings most people never need to change.</string>
+    <string name="hint_home_display">How Home looks for this profile.</string>
+    <string name="group_profile_addons">Profile &amp; Add-ons</string>
+    <string name="hint_profile_addons">Who\'s watching, and the add-ons connected to this profile.</string>
     <string name="hint_about">About ChadFlix.</string>
     <string name="play_press">When I Press Play</string>
     <string name="play_press_hint">What Play and Resume do. Holding OK always shows every source.</string>
@@ -341,11 +338,9 @@
     <string name="player_no_other_app">No other video player is on this TV. ChadFlix plays the video.</string>
     <string name="clear_dialogue_setting_hint">Lifts voices above music and loud effects when using TV speakers.</string>
     <string name="dubbed">Dubbed Releases</string>
-    <string name="dubbed_hint">Original first puts dubbed releases last. My language first uses ChadFlix’s player to check the audio before automatic playback. You can still choose any source.</string>
     <string name="dubbed_original">Original First</string>
     <string name="dubbed_mine">My Language First</string>
     <string name="subs_default">Subtitles by Default</string>
-    <string name="subs_default_hint">Subtitles in your subtitle language start with the video when available.</string>
     <string name="subs_always">Always On</string>
     <string name="subs_foreign">Foreign Audio Only</string>
     <string name="subtitle_size_hint">How big subtitles are on screen.</string>
@@ -372,7 +367,7 @@
     <string name="audio_language">Audio Language</string>
     <string name="audio_language_hint">The dub to start with when a file has several. Changeable while watching.</string>
     <string name="audio_fallback">Fallback Audio Language</string>
-    <string name="audio_fallback_hint">With My language first, ChadFlix tries your chosen language, this fallback, then English. Select Off to use only your chosen language.</string>
+    <string name="audio_fallback_hint">With %1$s, ChadFlix tries your chosen language, this fallback, then English. Select %2$s to use only your chosen language.</string>
     <string name="subtitle_language">Subtitle Language</string>
     <string name="subtitle_language_hint">Which subtitles start with the video, and which come first in the list while watching.</string>
     <string name="my_addons">My Add-ons</string>
@@ -425,9 +420,8 @@
     <string name="tv_language">TV Language</string>
     <string name="tv_language_named">TV Language (%1$s)</string>
     <string name="clear_storage">Clear Local Storage</string>
-    <string name="clear_storage_hint">Removes profiles, settings and saved data from this TV. Stremio accounts stay as they are.</string>
     <string name="clear_storage_title">Clear Local Storage?</string>
-    <string name="clear_storage_desc">This removes saved profiles, settings and cached data from this TV. It does not cancel your Stremio account.</string>
+    <string name="clear_storage_desc">Removes profiles, settings, watchlists, the MDBList key and cached data from this TV and signs it out of Stremio; your Stremio library and watch progress stay in your account.</string>
     <string name="action_clear">Clear</string>
     <string name="version">Version %1$s</string>
     <string name="about_hint">ChadFlix is a TV interface for your Stremio account.</string>
@@ -450,7 +444,7 @@
     <string name="report_sent_title">Report Sent</string>
     <string name="report_sent_desc">Thank you. It helps fix the problem.</string>
     <string name="report_failed_title">Couldn\'t Send the Report</string>
-    <string name="report_failed_desc">Check the internet connection. To try again, select Settings › About › Send report.</string>
+    <string name="report_failed_desc">Check the internet connection. To try again, select Settings › About › Send Report.</string>
     <string name="this_profile">This Profile</string>
     <string name="nothing_hidden">Nothing Is Hidden</string>
     <string name="nothing_hidden_desc">Titles you remove from Continue Watching show here.</string>
@@ -459,7 +453,6 @@
     <string name="unhide_row_hint">Select a row to put it back.</string>
     <string name="custom">Custom</string>
     <string name="source_choice">Source Choice</string>
-    <string name="source_choice_hint">Best picture: full Blu-ray and Dolby Vision first. Balanced: smaller files. Fast start: web releases. Any release: the sharpest copy, whatever the release.</string>
     <string name="preset_addon_order">Any Release</string>
     <string name="preset_best_picture">Best Picture</string>
     <string name="preset_balanced">Balanced</string>
@@ -469,7 +462,7 @@
     <string name="search_clear">Clear Search</string>
     <string name="search_space">Space</string>
     <string name="search_recent">Recent</string>
-    <string name="search_recent_hint">%1$s. Hold OK to remove from recent searches</string>
+    <string name="search_recent_hint">%1$s. Hold OK to remove from recent searches.</string>
     <string name="search_remove_recent">Remove Recent Search?</string>
     <string name="search_remove_query">Remove %1$s</string>
     <string name="search_popular_unavailable">Popular Titles Are Unavailable</string>
@@ -490,8 +483,8 @@
     <string name="streams_no_preferred_audio">No sources match your automatic audio languages. Choose a source to continue.</string>
     <string name="streams_all_languages">All Languages</string>
     <string name="streams_scan">Scan with Your Phone to Set Up %1$s</string>
-    <string name="streams_scan_debrid">Add a debrid account there, such as Real-Debrid, and install it again. Then select Try again.</string>
-    <string name="streams_scan_key">Enter a new key or sign in again there, and install it again. Then select Try again.</string>
+    <string name="streams_scan_debrid">Add a debrid account there, such as Real-Debrid, and install it again. Then select Try Again.</string>
+    <string name="streams_scan_key">Enter a new key or sign in again there, and install it again. Then select Try Again.</string>
     <string name="streams_auto">Auto</string>
     <string name="streams_best_match">Best Match</string>
     <string name="streams_playing">Playing</string>
@@ -524,14 +517,12 @@
     <string name="failure_advice_preferred_audio">Choose a source with your audio language.</string>
 
     <!-- Add-ons -->
-    <string name="addons_move_or_remove">Move or Remove</string>
     <string name="addons_unreachable">Couldn\'t Reach Stremio</string>
     <string name="addons_guidance">The first add-on that has something answers first.</string>
     <string name="addons_guidance_sync">Changes apply to Stremio on all your devices.</string>
     <string name="addons_none">No add-ons yet. Add them in the Stremio app, then reload here.</string>
     <string name="addons_add_by_url">Add by URL</string>
-    <string name="addons_add_by_url_hint">Install from a Manifest Address</string>
-    <string name="addons_move">Move</string>
+    <string name="addons_add_by_url_hint">Install from a manifest address.</string>
     <string name="addons_row_description">%1$d. %2$s. %3$s. %4$s. Move or remove</string>
     <string name="addons_move_up">Move Up</string>
     <string name="addons_move_down">Move Down</string>
@@ -572,11 +563,11 @@
     <string name="profiles_sign_in_again">Sign In Again</string>
     <string name="profiles_whos_here">Who\'s Here Tonight?</string>
     <string name="profiles_hold_ok">Hold OK</string>
-    <string name="profiles_hold_ok_does">Rename · PIN · Colour · Remove</string>
+    <string name="profiles_hold_ok_does">Rename · PIN · Color · Remove</string>
     <string name="profiles_rename">Rename</string>
     <string name="profiles_set_pin">Set a PIN</string>
     <string name="profiles_change_pin">Change PIN</string>
-    <string name="profiles_colour">Colour</string>
+    <string name="profiles_colour">Color</string>
     <string name="profiles_portrait">%1$s\'s Portrait</string>
     <string name="colour_tungsten">Tungsten</string>
     <string name="colour_clay">Clay</string>
@@ -595,13 +586,13 @@
     <string name="profiles_rename_desc">History and add-ons stay as they are.</string>
     <string name="profiles_pin_wrong">Incorrect PIN. Try again.</string>
     <string name="profiles_remove_title">Remove %1$s?</string>
-    <string name="profiles_remove_desc">This signs %1$s out on this TV. Their Stremio account, history and addons stay as they are.</string>
+    <string name="profiles_remove_desc">This signs %1$s out on this TV. Their Stremio account, history and add-ons stay as they are.</string>
     <string name="profiles_continue">Continue</string>
     <string name="profiles_name_to_continue">Enter a name to continue.</string>
     <string name="profiles_welcome">Welcome to ChadFlix</string>
     <string name="profiles_new">New Profile</string>
-    <string name="profiles_name_colour">Give this profile a name and colour.</string>
-    <string name="profiles_portrait_colour">Portrait Colour</string>
+    <string name="profiles_name_colour">Give this profile a name and color.</string>
+    <string name="profiles_portrait_colour">Portrait Color</string>
     <string name="profiles_your_name">Your Name</string>
     <string name="profiles_getting_code">Getting a Sign-in Code…</string>
     <string name="profiles_back">Back</string>
@@ -695,7 +686,55 @@
     <string name="quick_add">Add to Quick Settings</string>
     <string name="quick_remove">Remove from Quick Settings</string>
     <string name="quick_reorder">Reorder</string>
-    <string name="quick_hint">Your selected settings. Press Right on an item to remove it.</string>
+    <string name="quick_hint">Your selected settings. Hold OK on one to remove it.</string>
     <string name="quick_reorder_hint">Press OK to pick up or drop an item. Use Up or Down to move it.</string>
-    <string name="quick_item_hint">%1$s  Press Right to remove.</string>
+    <string name="quick_item_hint">%1$s  Hold OK to remove it from Quick Settings.</string>
+    <string name="preset_addon_order_hint">%1$s: the sharpest copy, whatever the release, with no size limit.</string>
+    <string name="preset_best_picture_hint">%1$s: full Blu-ray (REMUX) and Dolby Vision first, with no size limit.</string>
+    <string name="preset_balanced_hint">%1$s: smaller files, up to 20 GB.</string>
+    <string name="preset_fast_start_hint">%1$s: web releases, up to 1080p and 10 GB.</string>
+    <string name="custom_hint">%1$s: one of its rows was changed by hand: %2$s, %3$s, %4$s, or %5$s.</string>
+    <string name="subs_always_hint">%1$s: subtitles in your subtitle language start with every video that has them.</string>
+    <string name="subs_foreign_hint">%1$s: subtitles start only when the audio isn\'t in your subtitle language. Otherwise only forced subtitles show, such as signs.</string>
+    <string name="subs_off_hint">%1$s: videos start without subtitles. You can still turn them on while watching.</string>
+    <string name="dubbed_none_hint">%1$s: dubbed and original releases are treated the same.</string>
+    <string name="dubbed_original_hint">%1$s: dubbed releases go to the end of the list.</string>
+    <string name="dubbed_mine_hint">%1$s: releases in your audio language come first. Automatic play starts only one in that language or the fallback; if there is none, the source list opens.</string>
+    <string name="quick_pin_hint">%1$s  Hold OK to pin it.</string>
+    <string name="hint_customize_edit">Press OK to pick up or drop a row, Up or Down to move it, and Back when you\'re done.</string>
+    <string name="nothing_off">Nothing is off.</string>
+    <string name="addons_options">Options</string>
+    <string name="updates_checked_now">Up to Date · Checked Just Now</string>
+    <string name="updates_install_failed">Couldn\'t Install the Update</string>
+    <string name="kind_movie">Movie</string>
+    <string name="kind_show">Show</string>
+    <string name="genre_action">Action</string>
+    <string name="genre_comedy">Comedy</string>
+    <string name="genre_drama">Drama</string>
+    <string name="genre_thriller">Thriller</string>
+    <string name="genre_horror">Horror</string>
+    <string name="genre_science_fiction">Science Fiction</string>
+    <string name="genre_animation">Animation</string>
+    <string name="genre_crime">Crime</string>
+    <string name="genre_romance">Romance</string>
+    <string name="genre_documentary">Documentary</string>
+    <string name="genre_adventure">Adventure</string>
+    <string name="genre_family">Family</string>
+    <string name="genre_fantasy">Fantasy</string>
+    <string name="genre_history">History</string>
+    <string name="genre_music">Music</string>
+    <string name="genre_mystery">Mystery</string>
+    <string name="genre_tv_movie">TV Movie</string>
+    <string name="genre_war">War</string>
+    <string name="genre_western">Western</string>
+    <string name="genre_action_adventure">Action &amp; Adventure</string>
+    <string name="genre_scifi_fantasy">Sci-Fi &amp; Fantasy</string>
+    <string name="genre_reality">Reality</string>
+    <string name="genre_kids">Kids</string>
+    <string name="genre_news">News</string>
+    <string name="genre_soap">Soap</string>
+    <string name="genre_talk">Talk</string>
+    <string name="genre_war_politics">War &amp; Politics</string>
+    <string name="streams_icon_key">👤 Seeders  ·  💾 Size  ·  ⚙️ Provider</string>
+    <string name="added_to_quick_settings">Added to Quick Settings</string>
 </resources>

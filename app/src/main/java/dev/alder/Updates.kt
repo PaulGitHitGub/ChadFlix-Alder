@@ -137,7 +137,7 @@ object Updates {
                 PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> {}
                 else -> {
                     android.util.Log.w("Alder", "update install failed: $status ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
-                    Toast.makeText(c, "Couldn't install the update", Toast.LENGTH_LONG).show()
+                    Toast.makeText(c, R.string.updates_install_failed, Toast.LENGTH_LONG).show()
                 }
             }
         }

@@ -73,9 +73,8 @@ internal fun runtimeWords(ms: Long, hoursMinutes: String = "%1\$d hr %2\$d mins"
     }
 }
 
-/** The Info pop-up's facts line, "2026 • R • 2 hr 52 mins": the year, the content rating and the length, whichever are known. */
-internal fun infoFacts(year: String?, certificate: String?, runtime: String?): String =
-    listOfNotNull(year, certificate, runtime).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" • ")
+/** The Info pop-up's facts line, "R  •  2026  •  2h 52m": the content rating, the year and the length, whichever are known ([factsLine]). */
+internal fun infoFacts(year: String?, certificate: String?, runtime: String?): String = factsLine(certificate, year, runtime)
 
 /**
  * The Info pop-up's episode line, "S2 E5  ·  Pilot" in the app's one translated [label] ([episodeCode]): the playing

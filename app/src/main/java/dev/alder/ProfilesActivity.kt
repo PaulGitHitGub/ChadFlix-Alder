@@ -421,10 +421,13 @@ class ProfilesActivity : Screen() {
         name.setOnEditorActionListener { _, _, _ -> go(); true }
         next.setOnClickListener { go() }
         val swatches = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val marks = mutableListOf<TextView>()
+        val marks = mutableListOf<View>()
+        // The picked colour's tick is the app's one tick, ic_check (D25), not a typed glyph.
+        fun tick(on: Boolean) = if (!on) null else android.graphics.drawable.InsetDrawable(
+            getDrawable(R.drawable.ic_check)!!.mutate().apply { setTint(BASE) }, dp(8))
         Profiles.COLORS.forEachIndexed { index, color ->
-            val mark = text(if (draftColor == color) "✓" else "", SMALL, bold = true, color = BASE).apply {
-                gravity = Gravity.CENTER
+            val mark = View(this).apply {
+                foreground = tick(draftColor == color)
                 isFocusable = true
                 fun face(focused: Boolean) = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL; setColor(color)
@@ -435,7 +438,7 @@ class ProfilesActivity : Screen() {
                 setOnClickListener {
                     draftColor = color
                     avatar.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
-                    marks.forEachIndexed { i, view -> view.text = if (i == index) "✓" else "" }
+                    marks.forEachIndexed { i, view -> view.foreground = tick(i == index) }
                 }
             }
             marks += mark

@@ -277,9 +277,10 @@ internal fun nextSettingIndex(current: Int, size: Int): Int {
 }
 
 class SettingsActivity : Screen() {
-    /** [list]: OK opens a pick list of [values] (owner A-703) instead of stepping to the next one. */
+    /** [list]: OK opens a pick list of [values] (owner A-703) instead of stepping to the next one. [hints]: one help per
+     *  value, each quoting that value's label (%1$s), in place of [hint] (A-710). */
     private class Choice(val key: String, val label: String, val hint: String, val values: List<Pair<Any, String>>, val perProfile: Boolean = false,
-                         val list: Boolean = false) {
+                         val list: Boolean = false, val hints: List<Int> = emptyList()) {
         init { require(values.isNotEmpty() && values.all { it.first.javaClass == values[0].first.javaClass }) }
     }
     private enum class Group(val words: Int, val icon: Int) {
@@ -338,13 +339,15 @@ class SettingsActivity : Screen() {
             listOf(false to off, true to on)),
     ) }
     private val dubbed by lazy { listOf(
-        Choice("dub", getString(R.string.dubbed), getString(R.string.dubbed_hint),
+        Choice("dub", getString(R.string.dubbed), "",
             listOf("" to getString(R.string.no_preference), "original" to getString(R.string.dubbed_original),
-                "mine" to getString(R.string.dubbed_mine)), true),
+                "mine" to getString(R.string.dubbed_mine)), true,
+            hints = listOf(R.string.dubbed_none_hint, R.string.dubbed_original_hint, R.string.dubbed_mine_hint)),
     ) }
     private val subtitles by lazy { listOf(
-        Choice("subPref", getString(R.string.subs_default), getString(R.string.subs_default_hint),
-            listOf("on" to getString(R.string.subs_always), "foreign" to getString(R.string.subs_foreign), "off" to off), true),
+        Choice("subPref", getString(R.string.subs_default), "",
+            listOf("on" to getString(R.string.subs_always), "foreign" to getString(R.string.subs_foreign), "off" to off), true,
+            hints = listOf(R.string.subs_always_hint, R.string.subs_foreign_hint, R.string.subs_off_hint)),
     ) }
     private val subtitleLooks by lazy { listOf(
         Choice("subSize", getString(R.string.subtitle_size), getString(R.string.subtitle_size_hint),
@@ -500,17 +503,22 @@ class SettingsActivity : Screen() {
         }
     }
 
+    /** A wait past 300 ms shows the ring before its words, as the other waits do (D31); a quicker answer shows none. */
+    private fun TextView.busy(on: Boolean) {
+        val line = parent as? LinearLayout ?: return
+        (tag as? Runnable)?.let(this::removeCallbacks)
+        line.findViewWithTag<View>(BUSY)?.let(line::removeView)
+        tag = if (!on) null else Runnable {
+            line.addView(ring().apply { tag = BUSY }, line.indexOfChild(this), LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(8) })
+        }.also { postDelayed(it, 300) }
+    }
+
     private fun installed(count: Int?, otherwise: Int) =
         count?.let { getString(R.string.addons_installed, it) } ?: getString(otherwise)
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         val row = currentFocus as? SettingView
         if (row != null && event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            val id = row.tag as? String
-            if (selectedGroup == Group.QUICK && id != null) {
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) removeQuick(id)
-                return true
-            }
             // Right opens a row's list; on a step or switch row it does nothing: only OK changes a value (A-701).
             if (row.openOnRight && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) row.performClick()
             return true
@@ -645,11 +653,13 @@ class SettingsActivity : Screen() {
                 reloadValue = actionRow(getString(R.string.reload_addons), "", getString(R.string.reload_addons_hint)) {
                     val key = authKey ?: return@actionRow
                     reloadValue.text = getString(R.string.reloading)
+                    reloadValue.busy(true)
                     background({ Stremio.addons(key, refresh = true).size }) { result ->
+                        reloadValue.busy(false)
                         reloadValue.text = installed(result.getOrNull(), R.string.reload_failed)
                     }
                 }
-                actionRow(getString(R.string.clear_storage), "", getString(R.string.clear_storage_hint)) {
+                actionRow(getString(R.string.clear_storage), "", getString(R.string.clear_storage_desc)) { // one sentence in both (A-727)
                     choose(getString(R.string.clear_storage_title), listOf(getString(R.string.action_cancel), getString(R.string.action_clear)),
                         getString(R.string.clear_storage_desc)) { choice ->
                         if (choice != 1) return@choose
@@ -673,20 +683,38 @@ class SettingsActivity : Screen() {
                 }
                 if (Updates.ENABLED) { // ChadFlix fork: the switch for self-updates is in Updates.kt
                 var found: Updates.Release? = null
-                val value = actionRow(getString(R.string.updates), getString(R.string.updates_checking), getString(R.string.updates_hint), chevron = false) {
-                    found?.let(::installUpdate) ?: showGroup(Group.ABOUT)
-                }
-                background({ Updates.latest(applicationContext) }) { r ->
-                    val release = r.getOrNull()
-                    found = release?.takeIf { newerVersion(it.version, Updates.mine(this)) }
-                    groupBadges[Group.ABOUT]?.visibility = if (found != null) View.VISIBLE else View.GONE
-                    value.text = when {
-                        found != null -> getString(R.string.updates_install, found!!.version)
-                        release == null -> getString(R.string.updates_check_failed)
-                        else -> getString(R.string.updates_up_to_date)
+                var checking = false
+                lateinit var value: TextView
+                /** [byHand]: OK asked, so Up to Date says it just checked (A-724). */
+                fun check(byHand: Boolean) {
+                    checking = true
+                    value.text = getString(R.string.updates_checking)
+                    value.setCompoundDrawablesRelative(null, null, null, null)
+                    value.busy(true)
+                    background({ Updates.latest(applicationContext) }) { r ->
+                        checking = false
+                        value.busy(false)
+                        val release = r.getOrNull()
+                        found = release?.takeIf { newerVersion(it.version, Updates.mine(this)) }
+                        groupBadges[Group.ABOUT]?.visibility = if (found != null) View.VISIBLE else View.GONE
+                        value.text = when {
+                            found != null -> getString(R.string.updates_install, found!!.version)
+                            release == null -> getString(R.string.updates_check_failed)
+                            byHand -> getString(R.string.updates_checked_now)
+                            else -> getString(R.string.updates_up_to_date)
+                        }
+                        if (found != null || release == null) value.opens() // OK installs, or checks again
+                        // "Checked Just Now" is true for a minute, then the row says Up to Date again
+                        if (byHand && found == null && release != null) value.postDelayed({
+                            if (!checking && found == null) value.text = getString(R.string.updates_up_to_date)
+                        }, 60_000)
                     }
-                    if (found != null || release == null) value.opens() // OK installs, or checks again
                 }
+                value = actionRow(getString(R.string.updates), "", getString(R.string.updates_hint), chevron = false) {
+                    val release = found
+                    if (release != null) installUpdate(release) else if (!checking) check(byHand = true)
+                }
+                check(byHand = false)
                 }
             }
         }
@@ -716,7 +744,7 @@ class SettingsActivity : Screen() {
             Group.LANGUAGE -> {
                 add("appLanguage", ::appLanguageRow)
                 add("audioLang") { languageRow("audioLang", getString(R.string.audio_language), getString(R.string.audio_language_hint)) }
-                add("audioFallback") { languageRow("audioFallback", getString(R.string.audio_fallback), getString(R.string.audio_fallback_hint), R.string.state_off) }
+                add("audioFallback") { languageRow("audioFallback", getString(R.string.audio_fallback), getString(R.string.audio_fallback_hint, getString(R.string.dubbed_mine), off), R.string.state_off) }
                 dubbed.forEach(::option)
             }
             Group.PROFILE -> Profiles.active(this)?.let { me ->
@@ -806,7 +834,7 @@ class SettingsActivity : Screen() {
         render()
         val row = detailRows.getChildAt(detailRows.childCount - 1) as SettingView
         row.tag = id
-        row.onCardHold { quickMenu(id, row.label) }
+        row.onCardHold(timer = false) { quickMenu(id, row.label) } // a held key only, never quick taps (A-706)
     }
 
     private fun quickMenu(id: String, label: String) {
@@ -817,6 +845,8 @@ class SettingsActivity : Screen() {
             else {
                 if (remove) quick.remove(id) else quick.add(id)
                 updateQuickGroup()
+                if (!remove) toast(getString(R.string.added_to_quick_settings)) // A-704
+                (detailRows.findViewWithTag<View>(id) as? SettingView)?.showHint() // pin, or take it off
             }
         }
     }
@@ -833,9 +863,9 @@ class SettingsActivity : Screen() {
 
     private fun removeQuick(id: String) {
         val next = quick.remove(id)
-        if (next == null) {
-            groupViews.getValue(Group.STREAMS).requestFocus()
+        if (next == null) { // the group goes first, so focus lands on Streams where it will stay (A-705)
             groupViews.getValue(Group.QUICK).visibility = View.GONE
+            groupViews.getValue(Group.STREAMS).requestFocus()
         } else {
             detailRows.findViewWithTag<View>(next).requestFocus()
             detailRows.removeView(detailRows.findViewWithTag(id))
@@ -852,10 +882,24 @@ class SettingsActivity : Screen() {
         reordering = false
     }
 
-    private inner class SettingView(val label: String, val openOnRight: Boolean) : FrameLayout(this@SettingsActivity)
+    private inner class SettingView(val label: String, val openOnRight: Boolean, var help: String) : FrameLayout(this@SettingsActivity) {
+        /** The row's help, then how to pin it to Quick Settings or take it off (A-704, A-705); a row without an id can't be pinned. */
+        fun showHint() {
+            if (!isFocused) return
+            val id = tag as? String
+            hint.text = when {
+                id == null -> help
+                selectedGroup == Group.QUICK && reordering -> getString(R.string.quick_reorder_hint)
+                id in quick.ids -> getString(R.string.quick_item_hint, help)
+                else -> getString(R.string.quick_pin_hint, help)
+            }
+        }
+        /** A help that follows the value shown (A-702, A-710). */
+        fun swapHelp(words: String) { help = words; showHint() }
+    }
 
     private fun settingRow(label: String, value: View, help: String, perProfile: Boolean = false,
-                           openOnRight: Boolean = false, focus: (Boolean) -> Unit = {}, click: () -> Unit): View {
+                           openOnRight: Boolean = false, focus: (Boolean) -> Unit = {}, click: () -> Unit): SettingView {
         val line = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(text(label, BODY, bold = true), LinearLayout.LayoutParams(-2, -2))
@@ -868,12 +912,10 @@ class SettingsActivity : Screen() {
             addView(value, LinearLayout.LayoutParams(-2, -2))
             setPadding(dp(12), 0, dp(12), 0)
         }
-        val row = SettingView(label, openOnRight).apply {
+        val row = SettingView(label, openOnRight, help).apply {
             addView(line, FrameLayout.LayoutParams(-1, -1))
             rowFocus { has ->
-                if (has) hint.text = if (selectedGroup == Group.QUICK && tag != null) {
-                    if (reordering) getString(R.string.quick_reorder_hint) else getString(R.string.quick_item_hint, help)
-                } else help
+                showHint()
                 if (!has && pickedSetting === this) { foreground = null; pickedSetting = null }
                 elevation = if (has) dp(8).toFloat() else 0f
                 if (has && android.os.Build.VERSION.SDK_INT >= 28) outlineSpotShadowColor = TUNGSTEN_GLOW
@@ -1103,7 +1145,17 @@ class SettingsActivity : Screen() {
         lateinit var render: (Boolean, Int, Boolean) -> Unit // (in On, at index, move the remote there)
         val restyles = mutableListOf<() -> Unit>() // every row's own restyle, for edit mode in and out without a rebuild
         var swallowUp = false // a held OK's release: it clicks nothing
-        fun editMode(on: Boolean) { edit = on; picked = -1; restyles.forEach { it() }; jiggle() } // rows settle (150 ms) as they stop
+        var focusedName: TextView? = null // the focused row's name, for the hint
+        /** The focused row's hint: its full name when the row cuts it (A-717), then edit mode's keys (A-715) or the page's help. */
+        fun rowHint() {
+            val name = focusedName ?: return
+            // Cut with "…", or only just too wide once focus makes it bold (A-717)
+            val cut = name.layout?.let { it.lineCount > 0 && it.getEllipsisCount(0) > 0 } == true ||
+                name.paint.measureText(name.text, 0, name.length()) > name.width - name.totalPaddingLeft - name.totalPaddingRight
+            hint.text = listOfNotNull(name.text.takeIf { cut },
+                if (edit) getString(R.string.hint_customize_edit) else getString(R.string.hint_customize).takeIf { !cut }).joinToString("\n")
+        }
+        fun editMode(on: Boolean) { edit = on; picked = -1; restyles.forEach { it() }; jiggle(); rowHint() } // rows settle (150 ms) as they stop
         fun row(title: String, isOn: Boolean, index: Int): View {
             val name = text(label(title), BODY).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
             val grip = if (isOn) ImageView(this).apply { setImageResource(R.drawable.ic_grip) } else null
@@ -1116,7 +1168,10 @@ class SettingsActivity : Screen() {
             }
             fun restyle() = style(v, name, grip, v.isFocused, isOn, isOn && index == picked)
             restyles += ::restyle
-            v.setOnFocusChangeListener { _, has -> restyle(); if (has) hint.text = getString(R.string.hint_customize) }
+            v.setOnFocusChangeListener { _, has ->
+                restyle()
+                if (has) { focusedName = name; rowHint() } else if (focusedName === name) focusedName = null
+            }
             v.setOnClickListener {
                 when {
                     isOn && edit -> { picked = if (picked == index) -1 else index; restyle(); jiggle() } // pick it up / drop it
@@ -1190,6 +1245,9 @@ class SettingsActivity : Screen() {
             }, LinearLayout.LayoutParams(-1, dp(34)))
             onRows.forEachIndexed { i, t -> row(t, true, i).also { onViews += it; onList.addView(it, LinearLayout.LayoutParams(-1, dp(34))) } }
             offRows.forEachIndexed { i, t -> row(t, false, i).also { offViews += it; offList.addView(it, LinearLayout.LayoutParams(-1, dp(34))) } }
+            if (offRows.isEmpty()) offList.addView(text(getString(R.string.nothing_off), SMALL, color = 0x99FFFFFF.toInt()).apply { // A-716
+                gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(14), 0)
+            }, LinearLayout.LayoutParams(-1, dp(34)))
             // Up from the top of either column goes to the open list's pill.
             listOfNotNull(onViews.firstOrNull(), offViews.firstOrNull()).forEach { it.nextFocusUpId = openPill().id }
             if (refocus) ((if (inOn) onViews else offViews).let { it.getOrNull(at.coerceAtMost(it.size - 1)) }
@@ -1220,6 +1278,7 @@ class SettingsActivity : Screen() {
             } else {
                 detailRows.addView(columns, LinearLayout.LayoutParams(-1, -2))
                 load()
+                onScroll.scrollTo(0, 0); offScroll.scrollTo(0, 0) // each pill opens at the top of both columns (A-726)
             }
         }
         onScroll.setOnScrollChangeListener { _, _, _, _, _ -> if (edit) jiggle() }
@@ -1252,7 +1311,7 @@ class SettingsActivity : Screen() {
                 else -> false
             }
         }
-        customStop = { edit = false; picked = -1; stopJiggle(); restyles.forEach { it() } } // no picked-up style left either
+        customStop = { edit = false; picked = -1; stopJiggle(); restyles.forEach { it() }; rowHint() } // no picked-up style left either
         showTab()
         styleTabs()
     }
@@ -1304,8 +1363,10 @@ class SettingsActivity : Screen() {
             addView(track, LinearLayout.LayoutParams(dp(32), dp(17)))
         } else words
         var focused = false
+        lateinit var row: SettingView
         fun draw() {
             val index = current()
+            if (c.hints.isNotEmpty()) row.swapHelp(getString(c.hints[index], c.values[index].second))
             val on = isSwitch && (c.values[index].first == true || c.values[index].second == this@SettingsActivity.on)
             words.setTextColor(when {
                 !focused -> TEXT_2
@@ -1321,7 +1382,7 @@ class SettingsActivity : Screen() {
             write(selected)
             refresh.forEach { it() }
         }
-        settingRow(c.label, value, c.hint, c.perProfile, openOnRight = c.list, focus = { has -> focused = has; draw() }) {
+        row = settingRow(c.label, value, c.hint, c.perProfile, openOnRight = c.list, focus = { has -> focused = has; draw() }) {
             if (c.list) choose(c.label, c.values.map { it.second }, checked = current()) { select(it) }
             else select(nextSettingIndex(current(), c.values.size))
         }
@@ -1339,7 +1400,7 @@ class SettingsActivity : Screen() {
         val value = text("", BODY, color = TEXT_2).apply { opens() }
         fun draw() { value.text = name(current()) }
         settingRow(label, value, help, perProfile = true, openOnRight = true, focus = { value.setTextColor(if (it) TUNGSTEN else TEXT_2) }) {
-            choose(label, codes.map(::name), checked = codes.indexOf(current()).coerceAtLeast(0)) { i ->
+            choose(label, codes.map(::name), checked = codes.indexOf(current()).coerceAtLeast(0), shown = ::pageByTen) { i ->
                 prefs.edit().putString(Settings.profileKey(this, key), codes[i]).apply()
                 refresh.forEach { it() }
             }
@@ -1348,15 +1409,30 @@ class SettingsActivity : Screen() {
         draw()
     }
 
+    /** A long list's Left and Right go 10 rows up or down, so a language far down is a few presses away (A-708). */
+    private fun pageByTen(rows: List<TextView>) = rows.forEachIndexed { i, row ->
+        row.setOnKeyListener { _, code, event ->
+            val step = when (code) { KeyEvent.KEYCODE_DPAD_LEFT -> -10; KeyEvent.KEYCODE_DPAD_RIGHT -> 10; else -> return@setOnKeyListener false }
+            if (event.action == KeyEvent.ACTION_DOWN) rows[(i + step).coerceIn(0, rows.lastIndex)].requestFocus()
+            true
+        }
+    }
+
     private fun presetRow() {
         val value = text("", BODY, color = TEXT_2)
-        fun current() = PRESETS.indexOfFirst { (_, rows) -> rows.all { (key, v) -> stored(choice(key)) == v } }
-        fun draw() { value.text = getString(PRESETS.getOrNull(current())?.first ?: R.string.custom) } // steps in place: no chevron (D24)
+        fun current() = PRESETS.indexOfFirst { (_, _, rows) -> rows.all { (key, v) -> stored(choice(key)) == v } }
+        lateinit var row: SettingView
+        fun draw() { // steps in place: no chevron (D24); the help is the shown preset's own, with what it sets (A-702)
+            val preset = PRESETS.getOrNull(current())
+            value.text = getString(preset?.first ?: R.string.custom)
+            row.swapHelp(if (preset != null) getString(preset.second, value.text) else getString(R.string.custom_hint, value.text,
+                getString(R.string.max_quality), getString(R.string.max_size), getString(R.string.release_type), getString(R.string.hdr_choice)))
+        }
         val label = getString(R.string.source_choice)
-        settingRow(label, value, getString(R.string.source_choice_hint),
+        row = settingRow(label, value, "",
             focus = { value.setTextColor(if (it) TUNGSTEN else TEXT_2) }) {
             val next = nextSettingIndex(current(), PRESETS.size)
-            PRESETS[next].second.forEach { (key, v) -> store(choice(key), v) }
+            PRESETS[next].third.forEach { (key, v) -> store(choice(key), v) }
             refresh.forEach { it() }
         }
         refresh += ::draw
@@ -1392,13 +1468,14 @@ class SettingsActivity : Screen() {
 
     private companion object {
         const val UNLOCK_TO_CLEAR = 7
+        const val BUSY = "busy" // the ring beside a value while it waits
         /** The languages Alder has words for, besides English; res/xml/locales_config.xml lists the same. */
         val APP_LANGUAGES = listOf("en", "es", "pt-BR", "fr", "de", "it", "hi", "ar")
         val PRESETS = listOf(
-            R.string.preset_addon_order to mapOf("release" to "", "hdrPref" to "", "maxHeight" to 0, "maxSizeGb" to 0),
-            R.string.preset_best_picture to mapOf("release" to "remux", "hdrPref" to "dv", "maxHeight" to 0, "maxSizeGb" to 0),
-            R.string.preset_balanced to mapOf("release" to "encode", "hdrPref" to "", "maxHeight" to 0, "maxSizeGb" to 20),
-            R.string.preset_fast_start to mapOf("release" to "web", "hdrPref" to "", "maxHeight" to 1080, "maxSizeGb" to 10),
+            Triple(R.string.preset_addon_order, R.string.preset_addon_order_hint, mapOf("release" to "", "hdrPref" to "", "maxHeight" to 0, "maxSizeGb" to 0)),
+            Triple(R.string.preset_best_picture, R.string.preset_best_picture_hint, mapOf("release" to "remux", "hdrPref" to "dv", "maxHeight" to 0, "maxSizeGb" to 0)),
+            Triple(R.string.preset_balanced, R.string.preset_balanced_hint, mapOf("release" to "encode", "hdrPref" to "", "maxHeight" to 0, "maxSizeGb" to 20)),
+            Triple(R.string.preset_fast_start, R.string.preset_fast_start_hint, mapOf("release" to "web", "hdrPref" to "", "maxHeight" to 1080, "maxSizeGb" to 10)),
         )
     }
 

@@ -56,7 +56,7 @@ internal fun Screen.cornerTime(radius: Int, lineWidth: Int, heightDp: Int, showE
         // Fixed lines, words at the end: a new time or minute then redraws without a layout.
         fun line(sp: Float, color: Int) = footText(sp, true, color).apply { gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL }
         addView(line(Screen.SMALL, HomeStyle.WHITE), lineWidth, posterCaptionLineHeight)
-        if (showEnd) addView(line(12f, Screen.TUNGSTEN).apply { fontFeatureSettings = "tnum" }, lineWidth, posterCaptionLineHeight)
+        if (showEnd) addView(line(Screen.SMALL, Screen.TUNGSTEN).apply { fontFeatureSettings = "tnum" }, lineWidth, posterCaptionLineHeight)
     }
 }
 
@@ -81,17 +81,19 @@ internal fun heldCardConfirm(code: Int, action: Int, heldMs: Long, timeoutMs: In
     cardConfirm(code) && (action == KeyEvent.ACTION_UP || action == KeyEvent.ACTION_DOWN && repeatCount > 0) &&
         heldMs >= timeoutMs
 
-/** A busy UI thread can deliver key-up before View's queued long-click callback. */
-internal fun View.onCardHold(action: () -> Unit) {
+/** A busy UI thread can deliver key-up before View's queued long-click callback. [timer] false: only the key itself held
+ *  (repeating, or released after the long-press time) opens it, never View's timer, which quick taps could set off (A-706). */
+internal fun View.onCardHold(timer: Boolean = true, action: () -> Unit) {
     var downCode = KeyEvent.KEYCODE_UNKNOWN
     var downAt = 0L
     var handled = false
-    setOnLongClickListener {
+    fun hold(): Boolean {
         handled = true
         isPressed = false
         action()
-        true
+        return true
     }
+    if (timer) setOnLongClickListener { hold() }
     setOnKeyListener { _, code, event ->
         if (!cardConfirm(code)) return@setOnKeyListener false
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
@@ -105,7 +107,7 @@ internal fun View.onCardHold(action: () -> Unit) {
         if (!handled && !event.isCanceled && heldCardConfirm(code, event.action,
                 event.eventTime - downAt, ViewConfiguration.getLongPressTimeout(), event.repeatCount)) {
             cancelLongPress()
-            performLongClick()
+            if (timer) performLongClick() else hold()
         } else handled
     }
 }
@@ -245,7 +247,7 @@ internal class MediaCardView(
     // The count-only "N New" pill of an episode that has no remaining time, focused or not.
     private val countMade = lazy {
         val inset = screen.dp(6)
-        screen.footText(12f, true, Screen.TEXT).apply {
+        screen.footText(Screen.SMALL, true, Screen.TEXT).apply {
             if (android.os.Build.VERSION.SDK_INT >= 24) forceHasOverlappingRendering(false)
             maxWidth = widthPx - 2 * inset
             setShadowLayer(0f, 0f, 0f, 0)
@@ -261,7 +263,7 @@ internal class MediaCardView(
     // bar and clear of the logo. As wide as the widened card, so the widening never re-measures it.
     private val wideMade = lazy {
         // Each line as wide as the stack, its words at its end: a new minute's text then needs no layout.
-        val ends = screen.footText(12f, false, Screen.TEXT_2).apply { gravity = Gravity.END }
+        val ends = screen.footText(Screen.SMALL, false, Screen.TEXT_2).apply { gravity = Gravity.END }
         object : LinearLayout(screen) { override fun hasOverlappingRendering() = false }.apply { // fades with a trailer: no layer
             orientation = LinearLayout.VERTICAL
             visibility = View.INVISIBLE
@@ -497,7 +499,7 @@ internal class MediaCardView(
         setBackgroundColor(if (grid || !wide) Screen.CARD_PLACEHOLDER else Screen.BASE)
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) =
-                outline.setRoundRect(0, 0, view.width, view.height, screen.dp(Screen.CARD_RADIUS).toFloat())
+                outline.setRoundRect(0, 0, view.width, view.height, HomeStyle.CARD_RADIUS * screen.resources.displayMetrics.density)
         }
         clipToOutline = true
         if (home) HomeStyle.posterCard(this, face, shade)
@@ -926,7 +928,7 @@ internal class MediaCardView(
             onRequestMeta?.invoke()
         }
         val url = artUrl.takeIf { expanded } ?: pickCardImageUrl(live, wide, settled, posterUrl, artUrl) ?: run {
-            if (live) face.background = screen.glass(Screen.CARD_RADIUS)
+            if (live) face.background = screen.glass(HomeStyle.CARD_RADIUS)
             nameView.visibility = View.VISIBLE
             face.alpha = 1f
             return
@@ -973,7 +975,7 @@ internal class MediaCardView(
                 postDelayed({ if (isAttachedToWindow && shownUrl == url) loadUrl(url, retry = false) }, 2_000L)
             } else if (onImageFailed != null) onImageFailed?.invoke()
             else {
-                if (live) face.background = screen.glass(Screen.CARD_RADIUS)
+                if (live) face.background = screen.glass(HomeStyle.CARD_RADIUS)
                 nameView.visibility = View.VISIBLE
                 face.alpha = 1f
             }
@@ -1043,7 +1045,7 @@ internal class MediaCardView(
         image.scaleType = if (logo) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
         val inset = if (logo) screen.dp(if (wide) 8 else 14) else 0
         image.setPadding(inset, inset, inset, inset)
-        face.background = if (logo) screen.glass(Screen.CARD_RADIUS) else null
+        face.background = if (logo) screen.glass(HomeStyle.CARD_RADIUS) else null
     }
 }
 

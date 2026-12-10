@@ -2194,7 +2194,7 @@ class MainActivity : Screen() {
         val year = meta?.year ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = meta?.genres?.firstOrNull()
             ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
-        setDefaultFacts(listOfNotNull(year, genre, seasonCount(item, meta)).joinToString(DOT))
+        setDefaultFacts(factsLine(year, genre, seasonCount(item, meta)))
         renderHeroRatings(item, meta?.rating ?: item.facts.firstOrNull { it.startsWith("IMDb") }?.removePrefix("IMDb "), requestLetterboxd)
     }
 
@@ -2569,15 +2569,15 @@ class MainActivity : Screen() {
     private fun where(item: Item): String {
         val code = episodeLabel(item)
         val about = if (code != null) listOfNotNull(code, episode(item)?.title?.takeIf { it.isNotEmpty() }) else item.facts
-        return (about + listOfNotNull(item.timeLeft)).joinToString(DOT)
+        return factsLine(*about.toTypedArray(), item.timeLeft)
     }
 
-    /** "Series · 2022 · Crime": the kind, the year and the first genre, nothing that needs reading twice. */
+    /** "Show · 2022 · Crime": the kind, the year and the first genre, nothing that needs reading twice. */
     private fun facts(item: Item): String {
         val year = item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
-        val kind = when (item.type) { "series" -> "Series"; "movie" -> "Movie"; else -> item.type.replaceFirstChar { it.uppercase() } }
-        return listOfNotNull(kind, year, genre).joinToString(DOT)
+        val kind = when (item.type) { "series" -> getString(R.string.kind_show); "movie" -> getString(R.string.kind_movie); else -> item.type.replaceFirstChar { it.uppercase() } }
+        return factsLine(kind, year, genre)
     }
 
     /** The episode Continue Watching points at, once the title's details are in. */
@@ -4223,7 +4223,7 @@ class MainActivity : Screen() {
      */
     private fun animeMenu(row: Row, focus: Int = -1) {
         val movie = page == Page.MOVIES
-        val genres = listOf(0 to getString(R.string.filter_all)) + HomeStyle.animeGenres(movie)
+        val genres = listOf(0 to getString(R.string.filter_all)) + HomeStyle.animeGenres(movie).map { (id, name) -> id to HomeStyle.genreName(this, name) }
         val now = HomeStyle.animeGenre(this, page.label)
         val genre = now
         val changing = "${page.label}:${row.title}" // picking again before it answered: back to the choice last shown
@@ -4278,10 +4278,10 @@ class MainActivity : Screen() {
         val genreNow = service?.let { HomeStyle.serviceGenre(this, page.label, it) } ?: 0
         val genre = genreNow
         val changing = "${page.label}:${row.title}" // picking again before it answered: back to the choice last shown
-        val genres = listOf(0 to getString(R.string.filter_all)) + HomeStyle.genres(false)
+        val genres = listOf(0 to getString(R.string.filter_all)) + HomeStyle.genres(false).map { (id, name) -> id to HomeStyle.genreName(this, name) }
         val genreName = genres.firstOrNull { it.first == genre }?.second ?: genres[0].second
         val genreLine = service?.let { listOf("${getString(R.string.discover_genre)}   $genreName") }.orEmpty()
-        fun genreMenu() = choose("${row.title} · ${getString(R.string.discover_genre)}", genres.map { it.second },
+        fun genreMenu() = choose("${HomeStyle.rowName(this, row.title)} · ${getString(R.string.discover_genre)}", genres.map { it.second },
             checked = genres.indexOfFirst { it.first == genre }.coerceAtLeast(0), boxed = genres.indices,
             left = { showingMenu(row, 0) }, back = { showingMenu(row, 0) }) { g ->
             if (service != null && genres[g].first != genreNow) { // applies at once; an empty answer puts the old one back
@@ -4615,7 +4615,7 @@ class MainActivity : Screen() {
             alpha = quiet
             if (grid) visibility = View.GONE
         }
-        val listFacts = if (hasCaption) text("", 12f, bold = true, color = HomeStyle.WHITE).apply {
+        val listFacts = if (hasCaption) text("", SMALL, bold = true, color = HomeStyle.WHITE).apply {
             setSingleLine()
             includeFontPadding = false
             gravity = Gravity.CENTER_VERTICAL
