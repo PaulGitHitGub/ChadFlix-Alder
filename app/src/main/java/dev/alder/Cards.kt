@@ -435,6 +435,7 @@ internal class MediaCardView(
         screen.text(titleName, if (wide) Screen.BODY else Screen.SMALL, bold = true, color = if (home) HomeStyle.WHITE else Screen.TEXT).apply {
             maxLines = if (wide) 1 else if (nameYear != null) 3 else 2
             ellipsize = TextUtils.TruncateAt.END
+            if (!wide && nameYear != null) text = withYear(titleName) // drawn with its year from the first frame
             if (live) gravity = Gravity.CENTER
             if (!wide) {
                 hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE // words only, never "Sever-ance"
@@ -483,9 +484,22 @@ internal class MediaCardView(
         val fit = if (widestPx * size / namePx <= line) titleName else titleName.split(' ').joinToString(" ") {
             if (v.paint.measureText(it) <= line) it else TextUtils.ellipsize(it, v.paint, line.toFloat(), TextUtils.TruncateAt.END)
         }
-        val shown = nameYear?.let { android.text.SpannableStringBuilder(fit).append('\n')
-            .append(it, android.text.style.ForegroundColorSpan(Screen.TEXT_2), 0) } ?: fit
+        val shown = if (nameYear == null) fit else withYear(twoLines(fit, line))
         if (!TextUtils.equals(shown, v.text)) v.text = shown
+    }
+
+    /** A-903: the name, then its year in grey on the line under it. */
+    private fun withYear(name: CharSequence) = android.text.SpannableStringBuilder(name).append('\n')
+        .append(nameYear, android.text.style.ForegroundColorSpan(Screen.TEXT_2), 0)
+
+    /** The name cut between words to two lines at [line] px, so the year always has the third. */
+    private fun twoLines(name: String, line: Int): String {
+        val laid = android.text.StaticLayout.Builder.obtain(name, 0, name.length, nameView.paint, line)
+            .setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE).build()
+        if (laid.lineCount <= 2) return name
+        var end = laid.getLineEnd(1)
+        while (end > 0 && name[end - 1].isWhitespace()) end--
+        return wordCut(name, end - 1) // the second line's last word gives way to the "…"
     }
 
     private var shownUrl: String? = null
@@ -837,13 +851,17 @@ internal class MediaCardView(
                 setSingleLine(); ellipsize = TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        // A watchlist (A-813, A-814): its whole name on up to two lines (the name box takes at most WATCHLIST_NAME_MAX),
-        // then "3 Titles" under it, the footer as tall as those lines.
+        // A watchlist (A-813, A-814): its whole name on up to two lines (the name box takes at most Watchlists.NAME_MAX),
+        // then "3 Titles" under it. Every footer has room for two name lines, a short name sitting on the count, so the
+        // posters of one row line up.
         if (list != null) footer.apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.START
             setPadding(paddingLeft, screen.dp(8), paddingRight, screen.dp(8))
-            (getChildAt(0) as TextView).apply { setSingleLine(false); maxLines = 2; layoutParams = LinearLayout.LayoutParams(-1, -2) }
+            (getChildAt(0) as TextView).apply {
+                setSingleLine(false); minLines = 2; maxLines = 2; gravity = Gravity.BOTTOM or Gravity.START
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+            }
             addView(screen.text(count, 12f, color = Screen.TEXT_2).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END })
         }
         val footerHeight = if (list == null) screen.dp(32) else maxOf(screen.dp(32), footer.run {
