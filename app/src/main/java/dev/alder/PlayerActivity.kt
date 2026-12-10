@@ -2903,6 +2903,7 @@ class PlayerActivity : Screen() {
      */
     private fun changeStream() {
         playAfterSources = player.playWhenReady
+        sourcesOpener = currentFocus // before the pause brings the controls up on Pause
         player.pause()
         startActivityForResult(Intent(this, StreamsActivity::class.java).putExtras(intent).apply {
             removeExtra("picked"); removeExtra("maxHeight")
@@ -2913,6 +2914,7 @@ class PlayerActivity : Screen() {
         }, SOURCES_REQUEST)
     }
     private var playAfterSources = false
+    private var sourcesOpener: View? = null // Change Source (or a failure panel's button): Back from the list lands there (A-031)
 
     /** Back from the source list: the picked source at the same second, or the paused one as it was. */
     private fun sourcesClosed(resultCode: Int, data: Intent?) {
@@ -2920,6 +2922,7 @@ class PlayerActivity : Screen() {
         if (picked == null) {
             // The list is see-through (Alder.Over), so this screen was only paused and its picture is still there.
             if (playAfterSources) player.play()
+            sourcesOpener?.let { if (isInside(it, controls)) showControls(it) else if (it.isShown) it.requestFocus() }
             return
         }
         resolvingStreams?.cancel()
