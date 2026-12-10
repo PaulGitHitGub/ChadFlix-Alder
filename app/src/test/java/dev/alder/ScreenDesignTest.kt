@@ -862,6 +862,10 @@ class ScreenDesignTest {
         assertEquals(1f / 0.9f, barZoom(1f to 1f, 0.125f to 0f)!!, 0.0001f)
         assertEquals(1f / 0.9f, barZoom(1f to 1f, 0.178f to 0f)!!, 0.0001f)
         assertEquals(1f / 0.9f, barZoom(1f to 4f / 3f, 0.221f to 0f)!!, 0.0001f)
+        // A 2:1 picture (bars measured a line wide, 9/144) needs 1.143x, just past the 1.111x limit: hidden whole, no hairline.
+        assertEquals(1f / 0.875f, barZoom(1f to 1f, 0.0625f to 0f)!!, 0.0001f)
+        // A little more (2.2:1, 7%) is past the slack: the limit holds and thin bars stay.
+        assertEquals(1f / 0.9f, barZoom(1f to 1f, 0.07f to 0f)!!, 0.0001f)
         // A file already cropped at its sides past that (a native scope file) gets no more.
         assertEquals(1f, barZoom(1.34f to 1f, 0.02f to 0f)!!, 0.0001f)
         // Bars on all four sides (windowboxed): the side bars come off first, still at most 1.5x.

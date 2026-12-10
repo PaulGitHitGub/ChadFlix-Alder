@@ -75,6 +75,9 @@ private const val PREVIEW_LONGER_THAN_MS = 60_000L
 private const val PREVIEW_SKIP_MS = 6_000L
 private const val BAR_MAX_ZOOM = 1.5f
 private const val BAR_EDGE = 0.05f // per edge of the picture: TV action-safe, so a title inside it stays whole
+// A hide that needs only a little more than [BAR_EDGE] (about 1.5% per side) is done whole: a 2:1 trailer's bars, measured a
+// line wide, need 1.143x against the limit's 1.111x and kept a hairline at top and bottom (Slow Horses, tv-rc1-new).
+private const val BAR_EDGE_SLACK = 0.97f
 // Per edge of what the card shows: a 2.76:1 film in 16:9 is 17.8% (2.39:1 is 12.6%); more is a dark scene, not bars.
 private const val BAR_MAX = 0.19f
 private const val BAR_MIN = 0.01f
@@ -156,15 +159,17 @@ internal fun blackBars(argb: IntArray, w: Int, h: Int): Pair<Float, Float>? {
  * ChadFlix: how much more than the file's centre [crop] hides [bars] (from [blackBars]), at most [BAR_MAX_ZOOM]; 1 for none.
  * The bars are judged by what the card shows of them: null when that is more than [BAR_MAX] per edge (a dark scene).
  * The zoom never takes more than [BAR_EDGE] of the picture inside the bars off any edge: a trailer's words sit near its
- * edges (rc18 tv11: Slow Horses lost the "S" of its title and Apple TV+'s "SEP 1"), so a scope film keeps thin bars.
+ * edges (rc18 tv11: Slow Horses lost the "S" of its title and Apple TV+'s "SEP 1"), so a scope film keeps thin bars; a
+ * hide just past that ([BAR_EDGE_SLACK]) is done whole, so a 2:1 one keeps no hairline.
  */
 internal fun barZoom(crop: Pair<Float, Float>, bars: Pair<Float, Float>): Float? {
     fun shown(bar: Float, scale: Float) = (bar - (1f - 1f / scale) / 2f) * scale
     if (shown(bars.first, crop.second) > BAR_MAX || shown(bars.second, crop.first) > BAR_MAX) return null
     fun need(bar: Float, scale: Float) = if (shown(bar, scale) < BAR_MIN) 1f else 1f / (1f - 2f * bar) / scale
     fun keep(bar: Float, scale: Float) = maxOf(1f, 1f / ((1f - 2f * bar) * (1f - 2f * BAR_EDGE) * scale))
-    return minOf(BAR_MAX_ZOOM, keep(bars.first, crop.second), keep(bars.second, crop.first),
-        maxOf(1f, need(bars.first, crop.second), need(bars.second, crop.first)))
+    val limit = minOf(keep(bars.first, crop.second), keep(bars.second, crop.first))
+    val hide = maxOf(1f, need(bars.first, crop.second), need(bars.second, crop.first))
+    return minOf(BAR_MAX_ZOOM, if (hide <= limit / BAR_EDGE_SLACK) hide else limit)
 }
 
 internal fun previewAudioAllowed(mime: String?, channels: Int): Boolean =
