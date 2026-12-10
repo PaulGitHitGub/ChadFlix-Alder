@@ -613,6 +613,8 @@ class PlayerActivity : Screen() {
             sources = JSONArray(sourcesJson).objects().map { PlaybackSource(Stream.read(it)) }
         }
         if (sources.isEmpty() && isTrailer) return finish()
+        // ChadFlix (owner): it enters Continue Watching now: its title-free picture is fetched in the background and kept for Home.
+        if (!isTrailer) Tmdb.saveBackdropLater(metaId.substringBefore(':'), type)
         decodeAudio = Settings.decodeAudio(this)
         // ChadFlix: no speed control; always 1x (a speed saved for the title earlier is ignored).
         dialogueProcessor.enabled = Settings.clearDialogue(this)

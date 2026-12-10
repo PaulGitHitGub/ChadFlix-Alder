@@ -208,10 +208,12 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         val card = activeCard ?: return@Runnable
         val pixels = readFrame()
         if (player?.isPlaying != true || pixels == null || frameDark(pixels)) {
-            if (++revealTries < REVEAL_TRIES) main.postDelayed(revealNext, REVEAL_STEP_MS) else stop()
+            if (++revealTries < REVEAL_TRIES) main.postDelayed(revealNext, REVEAL_STEP_MS)
+            else { android.util.Log.d("Alder", "trailer dark $REVEAL_TRIES looks, stopped"); stop() }
             return@Runnable
         }
         revealed = true
+        main.postDelayed(hideRating, 2_000L) // the badge goes 2 s after the picture: a give-up never hid it
         startSound() // picture and sound together
         fitBars(ease = false, pixels)
         main.postDelayed(fitLater, 2_000L)
@@ -354,13 +356,11 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         }
         awaitingStart = false
         firstFrameShown = true
-        main.postDelayed(hideRating, 2_000L)
         revealTries = 0
         revealed = false
         main.postDelayed(reveal, 100L) // the texture draws the frame first, under the art
     }
 
-    /** Reads one small copy of the frame and zooms past any black bars burned into it; nothing when it can't tell. */
     /** One small copy of the frame on the texture (black when it can't be read), or null without one. */
     private fun readFrame(): IntArray? {
         val texture = output ?: return null
@@ -373,6 +373,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         return pixels
     }
 
+    /** Reads one small copy of the frame (or uses [read]) and zooms past any black bars burned into it; nothing when it can't tell. */
     private fun fitBars(ease: Boolean, read: IntArray? = null) {
         val base = crop ?: return
         val pixels = read ?: readFrame() ?: return

@@ -5059,16 +5059,6 @@ class MainActivity : Screen() {
     private fun fill(item: Item) {
         if (item.filled || item.collectionCard || item.cover != null || HomeStyle.isTile(item.id)) return // ChadFlix: the Showing tile has no details to fetch
         item.filled = true
-        // ChadFlix (owner): a library title's picture is a title-free backdrop when TMDb has one (the library picture can have
-        // the title painted in, under the wide card's logo). Looked up once a session, before its art is set, so the card
-        // never shows one picture and then another; then its details as before.
-        if (item.resume && item.id.startsWith("tt") && !Tmdb.backdropKnown(item.id)) {
-            metaPool.execute {
-                Tmdb.textlessBackdrop(item.id, item.type)
-                main.post { if (!isDestroyed) { item.filled = false; fill(item) } }
-            }
-            return
-        }
         if (!item.resume || !isMetaExpired(item.type, metaFetchedAt[item.id], META_REFRESH_MS)) {
             metas[item.id]?.let { applyMeta(item, it); return }
         }
@@ -5105,8 +5095,8 @@ class MainActivity : Screen() {
         }
     }
 
-    /** A library title's title-free backdrop ([fill]), else its details' picture. */
-    private fun artFor(item: Item, m: Meta) = Tmdb.knownBackdrop(item.id)?.takeIf { item.resume } ?: m.background
+    /** The title-free backdrop kept when the title last started playing ([Tmdb.saveBackdropLater]), else its details' picture. */
+    private fun artFor(item: Item, m: Meta) = Tmdb.savedBackdrop(item.id) ?: m.background
 
     private fun applyMeta(item: Item, m: Meta) {
         if (item.art == null) item.art = artFor(item, m)
@@ -5140,7 +5130,7 @@ class MainActivity : Screen() {
 
     // A channel's square or wide picture is its logo, and stands in for the title's logo above the cards.
     private fun metaItem(m: Meta, rowGenres: Set<String> = emptySet()) = Item(
-        m.id, m.type, m.name, m.letterboxdPoster?.picture ?: m.poster, m.background,
+        m.id, m.type, m.name, m.letterboxdPoster?.picture ?: m.poster, Tmdb.savedBackdrop(m.id) ?: m.background, // a kept title-free one only
         m.logo ?: Images.logoFor(m.id) ?: m.poster?.takeIf { isLiveType(m.type) && m.posterShape in listOf("square", "landscape") },
         if (m.activity == null) m.description.orEmpty() else "", facts(m),
         null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity, rowGenres = rowGenres,
@@ -5160,6 +5150,7 @@ class MainActivity : Screen() {
         savedLists: Boolean,
         offline: Boolean = false,
     ): HomeLibrary {
+        Tmdb.readSavedBackdrops() // the kept title-free pictures, once, before any card is made from them
         if (savedLists) return HomeLibrary(list)
         val addons by lazy { Stremio.savedAddons(key).orEmpty() }
         val remote by lazy { runCatching { Stremio.addons(key) } }
@@ -5220,7 +5211,7 @@ class MainActivity : Screen() {
         val intent = Intent(this, StreamsActivity::class.java)
             .putExtra("type", item.type).putExtra("id", item.id).putExtra("name", item.name).putExtra("poster", item.poster)
             .putExtra("videoId", videoId).putExtra("nextVideoId", next?.id).putExtra("pick", pick)
-            .putExtra("background", metas[item.id]?.background ?: item.art)
+            .putExtra("background", item.art ?: metas[item.id]?.background) // the title-free picture the card shows (review-rc6)
             .putExtra("logo", metas[item.id]?.logo ?: item.logo)
             .putExtra("still", videos.firstOrNull { it.id == videoId }?.thumbnail)
             .putExtra("blurStill", stillSpoils(Settings.blurThumbnails(this), libraryById[item.id], videos, videoId))
