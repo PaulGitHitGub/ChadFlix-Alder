@@ -50,6 +50,25 @@ internal fun TextView.shrinkToWhole(width: Int, lines: Int): Boolean {
     }
 }
 
+/** [name] with each word wider than [room] cut to it with "…" ([cut]), so its lines break only between words. */
+internal fun wordsCutToRoom(name: String, room: Float, width: (String) -> Float, cut: (String) -> String): String =
+    name.split(' ').joinToString(" ") { if (width(it) <= room) it else cut(it) }
+
+/**
+ * A title page cast name: whole in [lines] lines, shrunk a little if it must be ([shrinkToWhole]); one still not whole at the
+ * smallest size goes back to full size, a word too wide for the line ending in "…" ("Arnold Schwarzene…"), never split.
+ */
+internal fun TextView.castName(width: Int, lines: Int) {
+    val full = textSize
+    if (shrinkToWhole(width, lines)) return
+    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, full)
+    val room = (width - totalPaddingLeft - totalPaddingRight).toFloat()
+    ellipsize = android.text.TextUtils.TruncateAt.END // more lines than [lines]: the last one ends in "…"
+    text = wordsCutToRoom(text.toString(), room, paint::measureText) {
+        android.text.TextUtils.ellipsize(it, paint, room, android.text.TextUtils.TruncateAt.END).toString()
+    }
+}
+
 /**
  * Selects the people shown on the title page's compact cast strip: at most one primary director plus lead actors,
  * capped so the strip fits inside the hero column without horizontal scrolling.
@@ -1666,7 +1685,8 @@ class DetailsActivity : Screen() {
                 val nameView = text(actor.name, SMALL, bold = true, color = TEXT_2).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                     textAlignment = View.TEXT_ALIGNMENT_CENTER
-                    maxLines = 3 // as the strip: wrapped, never cut (A-017)
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
                 }
                 card.addView(nameView, LinearLayout.LayoutParams(dp(96), -2).apply { topMargin = dp(8) })
 
@@ -1968,11 +1988,12 @@ class DetailsActivity : Screen() {
             val nameView = label?.let {
                 text(it, LABEL_SP, color = TEXT_2).onArt().apply {
                     gravity = Gravity.CENTER_HORIZONTAL
-                    // Every name at one size, wrapping to three lines, never shrunk or cut (A-017); every strip is as
-                    // tall: the full cast taking the first one's place moves nothing.
-                    setLines(3)
+                    setLines(3) // every strip is as tall: the full cast taking the first one's place moves nothing
                     includeFontPadding = false
-                }.also { v -> addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
+                }.also { v ->
+                    addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) // params first: measured next
+                    v.castName(dp(CAST_TILE), 3)
+                }
             }
             id = View.generateViewId()
             setOnFocusChangeListener { _, has ->
