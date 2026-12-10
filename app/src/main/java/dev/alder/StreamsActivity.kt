@@ -258,7 +258,12 @@ class StreamsActivity : Screen() {
                     hiddenSourceReasons(names, failures, torrents, sourceWords)
                 }
                 reasons.forEach { line ->
-                    rows.addView(text(line, SMALL, color = TEXT_2).onArt().apply { setPadding(dp(12), dp(8), dp(12), 0) },
+                    // A-822: a plain sentence first; the add-on and what went wrong under it, smaller.
+                    val detail = line.indexOf('\n')
+                    val shownLine = if (detail < 0) line else android.text.SpannableString(line).apply {
+                        setSpan(android.text.style.RelativeSizeSpan(0.85f), detail + 1, length, 0)
+                    }
+                    rows.addView(text(line, SMALL, color = TEXT_2).onArt().apply { text = shownLine; setPadding(dp(12), dp(8), dp(12), 0) },
                         LinearLayout.LayoutParams(-1, -2))
                 }
                 // The first add-on a phone can fix: it found only torrents (no debrid service yet) or refused its key.
