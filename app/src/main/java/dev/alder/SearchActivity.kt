@@ -170,6 +170,12 @@ class SearchActivity : ExploreScreen() {
     private lateinit var headingRow: View
     private lateinit var hero: View
     private var arranged = false
+    private var resultsOpen = false // typed results with the keys closed: across the page ([arrange])
+    private val resultsSlide = android.animation.ValueAnimator().apply {
+        duration = ARRIVE_MS
+        interpolator = EASE_OUT
+        addUpdateListener { resultsColumn.translationX = it.animatedValue as Float }
+    }
     // The arrival (design 2): 0 while the remote is in the top bar (the page 40 dp lower, the bar as today), 1 below it
     // (the page at the list page's places, the bar faded out as it moves up). One float, eased, from where it is.
     private var arrival = 0f
@@ -535,14 +541,27 @@ class SearchActivity : ExploreScreen() {
      * (keys at the left, the heading and results right of them). A catalogue built for the other one is built again
      * for this one's width.
      */
-    private fun arrange(w: Boolean) {
-        if (!::resultsColumn.isInitialized || (arranged && w == wide)) return
+    private fun arrange(w: Boolean, open: Boolean = false) {
+        if (!::resultsColumn.isInitialized || (arranged && w == wide && open == resultsOpen)) return
+        // Owner (rc5): the keys closed over typed results, which move left from beside them (not from the pop-up's panel).
+        val slide = arranged && open && !resultsOpen && !wide && resultsColumn.left == dp(RESULTS_X)
         arranged = true
         wide = w
+        resultsOpen = open
         val people = !w && lookupMode != null // the Directors & Cast pop-up
         val screenW = resources.displayMetrics.widthPixels
-        // The posters' first column keeps 2 dp at its left for its ring.
-        val x = dp(when { w -> SearchLayout.SIDE - 2; people -> PANEL_RESULTS_X; else -> RESULTS_X })
+        // The posters' first column keeps 2 dp at its left for its ring. Typed results with the keys closed (Back from the
+        // results, a voice search) start where the catalogue's posters do: no empty column where the keys were.
+        val x = dp(when { w || open -> SearchLayout.SIDE - 2; people -> PANEL_RESULTS_X; else -> RESULTS_X })
+        // Laid out once at the new place; the move left is only a translation from the old one, eased.
+        resultsSlide.cancel()
+        resultsColumn.translationX = 0f
+        if (slide && animationsOn()) {
+            val from = (resultsColumn.left - x).toFloat()
+            resultsColumn.translationX = from
+            resultsSlide.setFloatValues(from, 0f)
+            resultsSlide.start()
+        }
         val resultsW = if (people) dp(PANEL_RESULTS_W) else screenW - x
         (resultsColumn.layoutParams as FrameLayout.LayoutParams).apply {
             // Under the 100% hero, the first row's ring 4 dp above it, as on a list.
@@ -564,6 +583,15 @@ class SearchActivity : ExploreScreen() {
         keyboard.requestLayout()
         recentBox.requestLayout()
         resultsColumn.requestLayout()
+        // The rows hid the cards past their old right edge: once laid out at the new width, those show (or hide) again
+        // and the focused title's name follows it.
+        resultsColumn.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                resultsColumn.viewTreeObserver.removeOnPreDrawListener(this)
+                shownGroups.values.forEach { it.rail.showVisibleCards(); it.rail.onScroll?.invoke() }
+                return true
+            }
+        })
         // A new arrangement starts settled: the page under the bar while the remote is in it (or while typing).
         arrivalAnim.cancel()
         arrivalTo = if (w && currentFocus?.let { isInside(it, headerBar) } == false) 1f else 0f
@@ -830,7 +858,8 @@ class SearchActivity : ExploreScreen() {
         // until real words come.
         val catalogue = lookupMode == null && (beforeVoice ?: input.text.toString()).isBlank()
         if (::peopleField.isInitialized) peopleField.text = input.text
-        arrange(catalogue && keyboard.visibility != View.VISIBLE)
+        val keysClosed = keyboard.visibility != View.VISIBLE
+        arrange(catalogue && keysClosed, open = !catalogue && keysClosed && lookupMode == null)
         showCatalogueControls(wide)
         if (catalogue && input.hasFocus()) (firstKey?.takeIf { keyboard.visibility == View.VISIBLE } ?: keyboardButton).requestFocus() // A-027
         input.isFocusable = !catalogue
@@ -1057,6 +1086,8 @@ class SearchActivity : ExploreScreen() {
                     lookupMode != null -> lookup(null)
                     // Back on the keys first clears what's typed, then closes them.
                     input.text.isNotEmpty() && !resultsScroll.hasFocus() -> clearQuery()
+                    // From the results: the keys close and the results move left, the remote on the same title (owner, rc5).
+                    input.text.isNotEmpty() -> toggleKeys(false, currentFocus)
                     else -> toggleKeys(false, keyboardButton)
                 }
                 return true
@@ -1342,6 +1373,7 @@ class SearchActivity : ExploreScreen() {
     override fun onDestroy() {
         if (::topPill.isInitialized) topPill.stop() // nothing animates on after the page has gone
         arrivalAnim.cancel()
+        resultsSlide.cancel()
         if (::resultsScroll.isInitialized) resultsHold.swap(null) // Search can close before its page is built
         clearGrid()
         main.removeCallbacks(typed)
