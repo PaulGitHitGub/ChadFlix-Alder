@@ -19,10 +19,46 @@ each entry that does not follow these rules. Then rename that heading to the ver
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
 ## 1.4-chadflix.18
 
-<!-- Stand-in for the 1.4-chadflix.18-rc1 test build (the What's New test needs a Spotlight): the release-notes step replaces this whole section. -->
 ### New
-<!-- Spotlight: whats-new/hold-ok.jpg -->
-- **Test Build.** Release notes for this version come later.
+<!-- Spotlight: whats-new/subtitle-preview.webp -->
+- **See Your Subtitles in Settings.** In **Settings → Subtitles**, a small TV sits beside **Subtitle Size**, **Subtitle Color**, **Subtitle Background** and **Subtitle Position**, and its sample line changes as you choose.
+<!-- Spotlight: whats-new/episode-story.webp -->
+- **The Whole Episode Story.** In **More Episodes**, the episode you're on opens to its whole plot, and its picture shows the day it aired, like **S1 E1 • 18 Feb 2022**.
+- **Pinned Settings Marked.** A setting pinned to **Quick Settings** shows a small gold pin after its name. Hold **OK** on a setting to pin it. Pin a subtitle look, and **Quick Settings** shows the same small TV.
+  ![Subtitle Color with its gold pin beside the other subtitle settings and the small TV](docs/whats-new/1.4-chadflix.18/18-pinned-setting.webp)
+- **More Studios.** Search's **Studio** filter adds **Netflix**, **Sony Pictures**, **Amazon MGM Studios**, **Apple Studios** and **Neon**.
+
+### Easier to use
+<!-- Spotlight: whats-new/one-hold-menu.webp -->
+- **One Menu for Every Poster.** Hold **OK** on a poster anywhere, from Home to Search to Letterboxd, for the same menu, named for the film: **Add to a Watchlist**, **Add to Liked Movies** and **Remove from** a list.
+<!-- Spotlight: whats-new/ready-sources.webp -->
+- **Only Sources Ready to Play.** Sources your debrid service hasn't downloaded yet stay out of the list. If that's all an add-on found, **Sources** says so.
+<!-- Spotlight: whats-new/search-across.webp -->
+- **Search Results Across the Page.** Press **Back** from your results and the keys close, so the results slide left and fill the screen. **Keyboard** brings the keys back.
+- **Clearer Watchlists.** Names up to 32 letters show whole on two lines, cards say **3 Titles**, and short lists show whole posters. A name that won't work keeps the box open and says why, and removing a title from a watchlist asks first.
+- **One Line of Facts.** Home, the title page, Search, the player's **Info** and **Sources** list the age rating, year, genre and length in the same order, with lengths like **47m** and **1h 5m**.
+- **Settings That Explain Themselves.** The hint describes the choice you're on, like each **Source Choice** preset or each **Subtitles by Default** value. A cut-off setting shows its full name in the hint, and **Clear Local Storage** says exactly what goes and what stays.
+- **Removed, Not Lost.** After **Remove from Continue Watching**, a note says where to put it back: **Settings › Customize Home › Hidden from Continue Watching**. The remote stays where it was in the row.
+- **Mark a Whole Season.** Hold **OK** on a season for **Mark 13 Episodes as Watched**, with the real number left to mark. **Cancel** comes first.
+- **Hide Says Which Row.** The hold menu reads **Hide All Genres · Trending** instead of a plain Hide Row.
+- **Change Source.** The player's button is now **Change Source**, and **Back** from the source list lands on it. The Settings group is called **Sources**.
+- **Updates Show Their Check.** **Updates** shows **Checking…**, then **Up to Date · Checked Just Now**.
+- **Short Lists Stay Simple.** A list of 3 titles or fewer drops the **Showing** card and **Sort**, so it starts with the first poster.
+- **More in Your Language.** **Settings**, **Customize Home**, the genre lists and Letterboxd's sort names now follow the app's language.
+
+### Fixes
+- **Continue Watching Up to Date.** Back on Home from a movie or an episode, its card shows the new time left from the first moment.
+- **Names Shown Once.** **Continue Watching** shows a picture without the title printed in it, so a show's name appears only once.
+- **No Black Card Before Trailers.** A trailer preview keeps the card's picture until the trailer shows one, so the card never goes black first.
+- **Whole Cast Names.** Every name in a title page's cast shares one size and sits whole on up to three lines, never cut.
+  ![Interstellar's cast with Matthew McConaughey's name whole on two lines](docs/whats-new/1.4-chadflix.18/18-cast-whole-names.webp)
+- **Small fixes for Search:** results without a poster show their year, **Up** from a key goes to **Keyboard** or **Voice** above it, the remote stays on **Sort** after sorting, and posters are bigger at Large text. **Directors & Cast** reopens on the person you chose, ticked, and holding **OK** on a recent person removes them.
+- **Small fixes for Letterboxd:** counts say **Movies**, a long list reads **First 100 Movies**, then **200+ Movies** as more load, scores show as a star, and an empty list says **No movies to show.**
+- **Small fixes for More Episodes:** rows no longer repeat **Episode 5** beside **S1 E5**, episodes of an hour or more read **1h 5m**, and a cut title keeps its length right after it. An episode stopped past 90% is marked **Watched**, as **Continue Watching** moves on, and the show's name shows in white when its logo is too dark.
+- **Small fixes for the player:** no subtitle line over the black screen while a new source loads, **More** in the subtitle list opens on the ticked language, and the **Still Watching?** and lower-quality cards light only the button you're on.
+- **Small fixes for Sources:** a row with no tags is one line high, **As the Add-on Writes It** keeps rows to two lines with a 👤 💾 ⚙️ key above them, and a failed add-on says so in a plain sentence.
+- **Small fixes for menus and boxes:** only the focused button is filled, the name box is solid at Large text, the empty watchlist picker says **No watchlists yet. Select New Watchlist to make one.**, and **Open Search** is no longer cut on the left.
+- **Small fixes for Settings:** quick **OK** taps no longer open a hold menu, Customize Home's **Continue Watching · Always First** row wraps at Large text, its empty column reads **Nothing is off.**, and add-ons with the same name show their version.
 
 ## 1.4-chadflix.17.1
 
@@ -32,7 +68,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
 ## 1.4-chadflix.17
 
 ### New
-<!-- Spotlight: whats-new/hold-ok.jpg -->
+<!-- Spotlight -->
 - **Hold OK for More.** Hold **OK** on a poster, a season, a recent search or a profile to see more, like **Add to a Watchlist** or **Hide Row**.
   ![Holding OK on a poster opens Add to a Watchlist, Add to Liked Movies and Hide Row](docs/whats-new/1.4-chadflix.17/17-hold-ok-for-more.jpg)
 - **Skip Intro Stays Up.** **Skip Intro** now stays for the whole intro, comes back after a rewind, and you can reach it with the controls up. **Back** hides it.
