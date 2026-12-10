@@ -1163,13 +1163,14 @@ class MainActivity : Screen() {
     private var fillTitles: List<Pair<String, String>> = emptyList()
     private var filling = false // a batch is being looked up
     private var fillWaiting = false // titles may still be missing theirs: asked again when Home has the screen back
+    @Volatile private var homeFocused = false // read by a fill batch before each title: the player opened stops it
     private val fillTask = object : Runnable {
         override fun run() {
             if (isDestroyed || !hasWindowFocus()) return // the player or a dialog is in front: onWindowFocusChanged asks again
             val still = android.os.SystemClock.uptimeMillis() - (restAt - TITLE_AHEAD_MS) >= FILL_QUIET_MS && !verticalHeld
             if (filling || !still) { main.postDelayed(this, FILL_QUIET_MS); return }
             filling = true
-            Tmdb.fillBackdrops(fillTitles) { more ->
+            Tmdb.fillBackdrops(fillTitles, go = { homeFocused }) { more ->
                 main.post {
                     filling = false
                     fillWaiting = more
@@ -1420,6 +1421,7 @@ class MainActivity : Screen() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        homeFocused = hasFocus
         if (!hasFocus) {
             clearHolds()
             preview?.stop()
@@ -2428,7 +2430,7 @@ class MainActivity : Screen() {
         val card = (currentFocus as? MediaCardView)?.takeIf { it.payload === item }
         // A My Lists card shows its own runtime, so its label must not stand in for a saved time left.
         // A next episode not started keeps its runtime here: the card's "55m Left" is its whole length, not a saved spot.
-        val durationFacts = factsDuration(timing, episode?.runtime ?: meta?.runtime,
+        val durationFacts = factsDuration(timing, episode?.runtime ?: showLengthFor(episode?.season ?: episodeNumbers(item.videoId)?.first, meta?.runtime),
             card?.takeIf { listCaption == null && !(it.continueRow && item.nextEpisodePending) }?.leftLabel ?: item.timeLeft)
         val length = if (episodic) seasonCount(item, meta) else durationFacts.runtime
         // A show in progress describes its next episode, so the line names that episode rather than the show.
@@ -4853,7 +4855,7 @@ class MainActivity : Screen() {
             // ChadFlix: no length saved and the details weren't in yet: the runtime from them gives the bar and time left.
             if (continueRow && item.progress == 0f && item.resumeAt > 0) {
                 item.onFill += {
-                    val ms = HomeStyle.runtimeMs(metas[item.id]?.runtime)
+                    val ms = HomeStyle.runtimeMs(showLengthFor(episodeNumbers(item.videoId)?.first, metas[item.id]?.runtime))
                     if (ms > item.resumeAt) {
                         setProgress(item.resumeAt.toFloat() / ms)
                         setTimeLeft(timeLeft(ms, item.resumeAt), ms - item.resumeAt)
@@ -5248,7 +5250,7 @@ class MainActivity : Screen() {
         val videoId = Library.savedVideoId(item)
         val id = item.getString("_id")
         // ChadFlix: a player that saved no length (duration 0) leaves no bar or time left; the title's runtime stands in.
-        val duration = s.optLong("duration").takeIf { it > 0 } ?: HomeStyle.runtimeMs(metas[id]?.runtime)
+        val duration = s.optLong("duration").takeIf { it > 0 } ?: HomeStyle.runtimeMs(showLengthFor(episodeNumbers(videoId)?.first, metas[id]?.runtime))
         val offset = Library.resumeAt(item, videoId)
         val pending = Library.nextEpisodePending(item)
         val progress = Library.progress(duration, offset)

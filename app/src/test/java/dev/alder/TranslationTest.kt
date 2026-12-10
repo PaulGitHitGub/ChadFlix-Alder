@@ -219,6 +219,21 @@ class TranslationTest {
         assertEquals(listOf("49", "50", null, null, null), runtimes(show(3).also { Tmdb.episodeRuntimes(it, offline = true) }))
     }
 
+    /** Home's background fill: three titles a batch, a title TMDb has no picture for never asked again, none once Home loses the screen. */
+    @Test
+    fun backdropFillGoesThreeAtATimeAndStopsWhenHomeLosesTheScreen() = withSaved {
+        val titles = (1..4).map { "tt990000$it" to "movie" }
+        titles.forEach { (id, _) -> Http.keep(Tmdb.findUrl(id), null, JSONObject().put("movie_results", JSONArray()).put("tv_results", JSONArray()).toString()) }
+        var asked = 0
+        assertTrue(Tmdb.fillBatch(titles) { false }) // the player opened: nothing looked up, all still waiting
+        assertTrue(Tmdb.fillBatch(titles) { asked++; true })
+        assertEquals(3, asked)
+        assertEquals(false, Tmdb.fillBatch(titles) { asked++; true }) // the fourth, and none left after it
+        assertEquals(4, asked)
+        assertEquals(false, Tmdb.fillBatch(titles) { asked++; true }) // "TMDb has none" is kept: not asked again
+        assertEquals(4, asked)
+    }
+
     @Test
     fun homeTranslatesAShowByItsMoviedbIdWithNoFind() = withSaved {
         val language = java.util.Locale.getDefault()

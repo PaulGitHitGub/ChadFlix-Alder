@@ -413,10 +413,13 @@ object Tmdb {
                 ?: return null
             images.optJSONArray("backdrops")?.optJSONObject(0)?.text("file_path")?.let { "https://image.tmdb.org/t/p/w1280$it" }
         }
-        backdrops[imdbId] = found.orEmpty()
-        backdropsAt[imdbId] = System.currentTimeMillis()
-        Http.keep(BACKDROPS_KEY, null, JSONObject(backdrops.mapValues { (id, url) ->
-            JSONObject().put("u", url).put("t", backdropsAt[id] ?: 0L) }).toString())
+        // One writer at a time: playback and a fill each keep the whole map, so an older copy must not land last.
+        synchronized(backdrops) {
+            backdrops[imdbId] = found.orEmpty()
+            backdropsAt[imdbId] = System.currentTimeMillis()
+            Http.keep(BACKDROPS_KEY, null, JSONObject(backdrops.mapValues { (id, url) ->
+                JSONObject().put("u", url).put("t", backdropsAt[id] ?: 0L) }).toString())
+        }
         return found.orEmpty()
     }
 
@@ -432,7 +435,13 @@ object Tmdb {
      * downloaded into the picture cache (the 1280 px copy the widened card and Home's art both show), so the card's first
      * focus reads it from disk. Then [done], on [warmer], with whether more are waiting. Home only ever reads what is kept.
      */
-    fun fillBackdrops(titles: List<Pair<String, String>>, done: (more: Boolean) -> Unit) = warmer.execute {
+    fun fillBackdrops(titles: List<Pair<String, String>>, go: () -> Boolean = { true }, done: (more: Boolean) -> Unit) = warmer.execute {
+        // Whatever happens, [done] runs: a throw leaves titles waiting, and the next batch can still run.
+        done(runCatching { fillBatch(titles, go) }.getOrDefault(true))
+    }
+
+    /** [fillBackdrops]' batch on [warmer]: whether more titles are waiting. Stops before a title when [go] says Home lost the screen. */
+    internal fun fillBatch(titles: List<Pair<String, String>>, go: () -> Boolean): Boolean {
         readSavedBackdrops()
         if (!fillTriedRead) {
             Http.savedAnswer(FILL_TRIED_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() }
@@ -441,8 +450,9 @@ object Tmdb {
         }
         val now = System.currentTimeMillis()
         val due = titles.filter { (id, _) -> id.startsWith("tt") && !backdrops.containsKey(id) && now - (fillTried[id] ?: 0L) >= DAY_MS }
-        due.take(FILL_BATCH).forEach { (id, type) ->
-            if (!backdropsAsked.add(id)) return@forEach // playback is looking it up right now
+        for ((id, type) in due.take(FILL_BATCH)) {
+            if (!go()) return true // the player opened: its stream goes first; the rest wait for Home
+            if (!backdropsAsked.add(id)) continue // playback is looking it up right now
             try {
                 when (val url = lookUpBackdrop(id, type)) {
                     null -> {
@@ -450,11 +460,11 @@ object Tmdb {
                         Http.keep(FILL_TRIED_KEY, null, JSONObject(fillTried.toMap()).toString())
                     }
                     "" -> Unit
-                    else -> runCatching { Http.bytes(url, strict = true) }
+                    else -> if (go()) runCatching { Http.bytes(url, strict = true) }
                 }
             } finally { backdropsAsked.remove(id) }
         }
-        done(due.size > FILL_BATCH)
+        return due.size > FILL_BATCH
     }
 
     /** Whether Cinemeta's titles need translating: the app speaks something other than English. */

@@ -360,7 +360,7 @@ internal class MediaCardView(
                 corner.invalidate()
             }
         }
-        screen.cornerWords(first, label, wrap = label != null)
+        screen.cornerWords(first, label)
         second?.text = date
         if (label != null) second?.visibility = View.VISIBLE
     }

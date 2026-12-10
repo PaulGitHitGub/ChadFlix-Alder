@@ -19,7 +19,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
 ## 1.4-chadflix.20
 
-<!-- Stand-in for the 1.4-chadflix.20-rc1 test build (the What's New test needs a Spotlight): the release-notes step replaces this whole section. -->
+<!-- Stand-in for the 1.4-chadflix.20-rc2 test build (the What's New test needs a Spotlight): the release-notes step replaces this whole section. -->
 ### New
 <!-- Spotlight: whats-new/info-episodes-left.webp -->
 - **Test Build.** Release notes for this version come later.
