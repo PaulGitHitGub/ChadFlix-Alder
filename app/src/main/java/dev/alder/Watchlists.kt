@@ -47,6 +47,10 @@ internal data class Watchlist(val name: String, val items: List<WatchTitle>) {
 }
 
 internal class Watchlists(private val prefs: SharedPreferences, private val key: String) {
+    companion object {
+        const val NAME_MAX = 32 // A-813: two lines of a watchlist card's footer
+    }
+
     fun all(): List<Watchlist> = runCatching {
         JSONArray(prefs.getString(key, "[]")).objects().map { list ->
             Watchlist(list.getString("name"), list.getJSONArray("items").objects().map {

@@ -1150,13 +1150,7 @@ class SearchActivity : ExploreScreen() {
 
     private fun showEmpty() {
         results.removeAllViews()
-        val clearBtn = pill(R.string.search_clear).apply {
-            // A-905: outlined at rest and filled only while focused (the filter pills' faces), never a second lit thing.
-            val rest = outlined(SEGMENT, GLASS_EDGE)
-            val lit = HomeStyle.pill(HomeStyle.WHITE)
-            fun look(has: Boolean) { background = if (has) lit else rest; setTextColor(if (has) HomeStyle.BLACK else HomeStyle.WHITE) }
-            look(false)
-            setOnFocusChangeListener { v, has -> look(has); v.grow(has, CHIP_GROW).start() }
+        val clearBtn = pill(R.string.search_clear).quietPill().apply { // A-905: never a second lit thing beside a key
             setOnClickListener {
                 // Focus first, onto something showing: after a voice search the keys are hidden.
                 (voice ?: firstKey?.takeIf { keyboard.visibility == View.VISIBLE } ?: keyboardButton).requestFocus()
@@ -1424,7 +1418,7 @@ class SearchActivity : ExploreScreen() {
     private fun card(meta: Meta, caption: TextView, rail: HorizontalCardRail, index: Int, firstInRow: Boolean, posters: MutableList<() -> Unit>): MediaCardView {
         // Home's poster card: its size and small radius, a white border while focused, no growth and no dimming.
         val card = MediaCardView(this, meta.name, meta.poster, meta.background, widthPx = posterH * 2 / 3, heightPx = posterH,
-            dimAlpha = 0f, fadeIn = false, retryOnFailure = true, home = true).apply {
+            dimAlpha = 0f, fadeIn = false, retryOnFailure = true, home = true, nameYear = meta.year?.take(4)).apply {
             tag = "${meta.type}:${meta.id}"
             setOnFocusChanged { has ->
                 if (has) {

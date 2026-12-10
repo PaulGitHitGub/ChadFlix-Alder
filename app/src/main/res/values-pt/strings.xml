@@ -128,7 +128,8 @@
     <string name="saved_shows">Séries curtidas</string>
     <string name="watchlists">Listas para assistir</string>
     <string name="new_watchlist">Nova lista</string>
-    <string name="watchlist_invalid_name">Digite um nome único e não vazio.</string>
+    <string name="watchlist_name_empty">Digite um nome para a lista.</string>
+    <string name="watchlist_name_taken">Você já tem uma lista chamada %1$s.</string>
     <string name="watchlist_empty">Mantenha OK pressionado em um pôster para adicioná-lo aqui.</string>
     <string name="watchlists_empty_hint">Adicione títulos pela página de qualquer título.</string>
     <string name="watchlists_none_yet">Nenhuma lista ainda. Pressione OK para dar nome à primeira.</string>
@@ -153,6 +154,7 @@
     <string name="check_connection">Verifique a conexão e tente de novo.</string>
     <string name="action_choose_source">Escolher uma fonte</string>
     <string name="action_remove_from_continue">Remover de Continuar assistindo</string>
+    <string name="continue_removed">Removido: %1$s</string>
     <string name="remove_failed">Não foi possível remover</string>
     <string name="add_to_a_watchlist">Adicionar a uma lista para assistir</string>
     <string name="remove_from_list">Remover de %1$s</string>
@@ -484,7 +486,7 @@
     <string name="streams_slow_start">Início lento</string>
     <string name="streams_original">%1$s (original)</string>
     <string name="streams_tag_multi_audio">Multiáudio</string>
-    <string name="no_sources_failed">Não foi possível obter fontes · %1$s\nTente de novo ou verifique o complemento no Stremio.</string>
+    <string name="no_sources_failed">Um complemento não respondeu. Tente de novo ou verifique-o no Stremio.\n%1$s</string>
     <string name="no_sources_torrents">%1$s só encontrou torrents. Uma TV reproduz torrents por meio de um serviço debrid, como Real-Debrid, conectado nas configurações do complemento.</string>
     <string name="no_sources_links">%1$s só tem links que abrem em um navegador ou no YouTube, que o Alder não consegue reproduzir.</string>
     <plurals name="no_sources_unplayable">

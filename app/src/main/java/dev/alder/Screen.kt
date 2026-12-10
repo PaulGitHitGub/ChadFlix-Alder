@@ -450,6 +450,15 @@ abstract class Screen : Activity() {
 
     protected fun pill(words: Int, icon: Int = 0): TextView = pill(getString(words), icon)
 
+    /** A-811, A-905: a [pill] outlined at rest (the filter pills' face) and filled white only while it has the remote. */
+    protected fun TextView.quietPill(): TextView = apply {
+        val rest = outlined(SEGMENT, GLASS_EDGE)
+        val lit = HomeStyle.pill(HomeStyle.WHITE)
+        fun look(has: Boolean) { background = if (has) lit else rest; setTextColor(if (has) HomeStyle.BLACK else HomeStyle.WHITE) }
+        look(isFocused)
+        setOnFocusChangeListener { v, has -> look(has); v.grow(has, CHIP_GROW).start() }
+    }
+
     /**
      * Glass circle button for a title's secondary actions (↺, like, watchlist, More Like This), laid out as Kodi ChadFlix's:
      * focus turns the circle white with a dark icon; [onFocus] lets the caller show the button's words beside the row.
@@ -801,6 +810,8 @@ abstract class Screen : Activity() {
     /** One line of typing (an addon address, an API key) on glass; OK on the keyboard or the button hands it over, trimmed. */
     protected fun askText(title: Int, action: Int, hint: String? = null, initial: String = "",
                           focusAction: Boolean = false, // the words are already good: OK on [action] takes them
+                          maxLength: Int = 0, // A-813: the box stops taking letters there
+                          check: (String) -> String? = { null }, // A-810: what's wrong with the words, said under the box
                           done: (String) -> Unit) {
         val dialog = android.app.Dialog(this).apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
         val field = android.widget.EditText(this).apply {
@@ -814,17 +825,32 @@ abstract class Screen : Activity() {
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
             background = glass(8)
             setPadding(dp(12), dp(8), dp(12), dp(8))
+            if (maxLength > 0) filters = arrayOf(android.text.InputFilter.LengthFilter(maxLength))
         }
-        fun finish() { val typed = field.text.toString().trim(); dialog.dismiss(); done(typed) }
-        val go = pill(action).apply { setOnClickListener { finish() } }
+        val problem = text("", SMALL, color = TEXT_2).apply { visibility = View.GONE }
+        fun finish() {
+            val typed = field.text.toString().trim()
+            // A-810: words that won't do keep the box open, the reason under it, the remote back in the box.
+            check(typed)?.let { problem.text = it; problem.visibility = View.VISIBLE; field.requestFocus(); return }
+            dialog.dismiss()
+            done(typed)
+        }
+        field.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { problem.visibility = View.GONE }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        // A-811: Cancel and the action look alike at rest; only the one with the remote is filled.
+        val go = pill(action).quietPill().apply { setOnClickListener { finish() } }
         dialog.setContentView(column(Gravity.START).apply {
             setPadding(dp(20), dp(20), dp(20), dp(20))
             background = glassOver(this, 14)
             addView(text(title, BODY, bold = true))
             addView(field, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(14) })
+            addView(problem, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             addView(LinearLayout(context).apply {
                 gravity = Gravity.END
-                addView(chip(R.string.action_cancel, tall = true).apply { setOnClickListener { dialog.dismiss() } })
+                addView(pill(R.string.action_cancel).quietPill().apply { setOnClickListener { dialog.dismiss() } })
                 addView(go, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         })
@@ -842,11 +868,13 @@ abstract class Screen : Activity() {
             .takeIf { name -> store.all().none { it.name.equals(name, true) } }.orEmpty()
         askText(if (old == null) R.string.new_watchlist else R.string.profiles_rename,
             if (old == null) R.string.watchlist_create else R.string.action_ok, initial = suggested,
-            focusAction = old == null && suggested.isNotEmpty()) { name ->
-            val success = if (old == null) store.create(name, first) else store.rename(old, name)
-            if (success) done(name)
-            else android.widget.Toast.makeText(this, R.string.watchlist_invalid_name, android.widget.Toast.LENGTH_SHORT).show()
-        }
+            focusAction = old == null && suggested.isNotEmpty(), maxLength = Watchlists.NAME_MAX, check = { name ->
+                when {
+                    name.isEmpty() -> getString(R.string.watchlist_name_empty)
+                    store.all().any { it.name != old && it.name.equals(name, true) } -> getString(R.string.watchlist_name_taken, name)
+                    else -> null
+                }
+            }) { name -> if (if (old == null) store.create(name, first) else store.rename(old, name)) done(name) }
     }
 
     /**

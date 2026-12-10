@@ -186,6 +186,7 @@ internal class MediaCardView(
     private val home: Boolean = false, // ChadFlix home rows: HomeStyle's poster and white focus border, no growth
     private val wideW: Int = 0, // ChadFlix: focused, a home card widens to this (16:9 at the poster's height); 0 stays a poster
     val continueRow: Boolean = false,
+    private val nameYear: String? = null, // A-903: under the name on a card with no poster, so two "Duheri" differ
 ) : FrameLayout(screen) {
 
     var onImageFailed: (() -> Unit)? = null
@@ -432,7 +433,7 @@ internal class MediaCardView(
     // Keep the title on backdrop substitutes: cropped art may have no lettering.
     private val nameMade = lazy {
         screen.text(titleName, if (wide) Screen.BODY else Screen.SMALL, bold = true, color = if (home) HomeStyle.WHITE else Screen.TEXT).apply {
-            maxLines = if (wide) 1 else 2
+            maxLines = if (wide) 1 else if (nameYear != null) 3 else 2
             ellipsize = TextUtils.TruncateAt.END
             if (live) gravity = Gravity.CENTER
             if (!wide) {
@@ -482,7 +483,9 @@ internal class MediaCardView(
         val fit = if (widestPx * size / namePx <= line) titleName else titleName.split(' ').joinToString(" ") {
             if (v.paint.measureText(it) <= line) it else TextUtils.ellipsize(it, v.paint, line.toFloat(), TextUtils.TruncateAt.END)
         }
-        if (!TextUtils.equals(fit, v.text)) v.text = fit
+        val shown = nameYear?.let { android.text.SpannableStringBuilder(fit).append('\n')
+            .append(it, android.text.style.ForegroundColorSpan(Screen.TEXT_2), 0) } ?: fit
+        if (!TextUtils.equals(shown, v.text)) v.text = shown
     }
 
     private var shownUrl: String? = null
@@ -826,12 +829,32 @@ internal class MediaCardView(
         }
         face.setBackgroundColor(HomeStyle.PLACEHOLDER)
         val pictures = LinearLayout(screen)
-        val footerHeight = screen.dp(32)
+        val footer = LinearLayout(screen).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            val inset = screen.dp(8)
+            setPadding(inset, 0, inset, 0)
+            addView(screen.text(titleName, 12f, bold = true, color = HomeStyle.WHITE).apply {
+                setSingleLine(); ellipsize = TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        // A watchlist (A-813, A-814): its whole name on up to two lines (the name box takes at most WATCHLIST_NAME_MAX),
+        // then "3 Titles" under it, the footer as tall as those lines.
+        if (list != null) footer.apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.START
+            setPadding(paddingLeft, screen.dp(8), paddingRight, screen.dp(8))
+            (getChildAt(0) as TextView).apply { setSingleLine(false); maxLines = 2; layoutParams = LinearLayout.LayoutParams(-1, -2) }
+            addView(screen.text(count, 12f, color = Screen.TEXT_2).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END })
+        }
+        val footerHeight = if (list == null) screen.dp(32) else maxOf(screen.dp(32), footer.run {
+            measure(MeasureSpec.makeMeasureSpec(widthPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            measuredHeight
+        })
         face.addView(pictures, LayoutParams(-1, -1).apply { bottomMargin = footerHeight })
         val seam = screen.dp(1)
         val loading = collage != null && count.isEmpty() && placeholder == null
         val emptyCells = if (loading && urls.isEmpty()) ArrayList<ImageView>(4) else null
-        val cells = if (loading) 4 else if (urls.size == 3) 2 else urls.size
+        val cells = if (loading) 4 else minOf(urls.size, 4)
         val grid = cells == 4
         if (grid) pictures.orientation = LinearLayout.VERTICAL
         if (cells > 0) pictures.setBackgroundColor(HomeStyle.BLACK)
@@ -843,7 +866,8 @@ internal class MediaCardView(
                 pictures.addView(strip, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = if (i == 0) 0 else seam })
             }
             val view = ImageView(screen).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
+                // Up to three side by side whole (A-814), not cut to strips; four make the 2 x 2 mosaic.
+                scaleType = if (grid) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
                 setBackgroundColor(HomeStyle.PLACEHOLDER)
             }
             emptyCells?.add(view)
@@ -854,16 +878,6 @@ internal class MediaCardView(
         watchlistPictures = images
         if (!placeholder.isNullOrEmpty()) pictures.addView(screen.text(placeholder, 12f, bold = true, color = HomeStyle.LABEL_GREY)
             .apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -1))
-        val footer = LinearLayout(screen).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            val inset = screen.dp(8)
-            setPadding(inset, 0, inset, 0)
-            addView(screen.text(titleName, 12f, bold = true, color = HomeStyle.WHITE).apply {
-                setSingleLine(); ellipsize = TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            if (list != null) addView(screen.text(java.text.NumberFormat.getIntegerInstance().format(list.items.size), 12f, color = Screen.TEXT_2),
-                LinearLayout.LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
-        }
         face.addView(footer, LayoutParams(-1, footerHeight, Gravity.BOTTOM))
         contentDescription = listOf(titleName, placeholder ?: count).filter { it.isNotEmpty() }.joinToString(", ")
         face.alpha = 1f

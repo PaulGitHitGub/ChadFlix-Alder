@@ -128,7 +128,8 @@
     <string name="saved_shows">Séries que j’aime</string>
     <string name="watchlists">Listes à regarder</string>
     <string name="new_watchlist">Nouvelle liste</string>
-    <string name="watchlist_invalid_name">Saisissez un nom unique et non vide.</string>
+    <string name="watchlist_name_empty">Saisissez un nom pour la liste.</string>
+    <string name="watchlist_name_taken">Vous avez déjà une liste nommée %1$s.</string>
     <string name="watchlist_empty">Maintenez OK sur une affiche pour l’ajouter ici.</string>
     <string name="watchlists_empty_hint">Ajoutez des titres depuis la page de n’importe quel titre.</string>
     <string name="watchlists_none_yet">Aucune liste pour l’instant. Appuyez sur OK pour nommer la première.</string>
@@ -153,6 +154,7 @@
     <string name="check_connection">Vérifiez la connexion et réessayez.</string>
     <string name="action_choose_source">Choisir une source</string>
     <string name="action_remove_from_continue">Retirer de Reprendre</string>
+    <string name="continue_removed">Retiré : %1$s</string>
     <string name="remove_failed">Impossible de le retirer</string>
     <string name="add_to_a_watchlist">Ajouter à une liste à regarder</string>
     <string name="remove_from_list">Retirer de %1$s</string>
@@ -484,7 +486,7 @@
     <string name="streams_slow_start">Démarrage lent</string>
     <string name="streams_original">%1$s (langue originale)</string>
     <string name="streams_tag_multi_audio">Multi-audio</string>
-    <string name="no_sources_failed">Impossible d’obtenir des sources · %1$s\nRéessayez, ou vérifiez l’extension dans Stremio.</string>
+    <string name="no_sources_failed">Une extension n’a pas répondu. Réessayez, ou vérifiez-la dans Stremio.\n%1$s</string>
     <string name="no_sources_torrents">%1$s n’a trouvé que des torrents. Un téléviseur lit les torrents via un service debrid, comme Real-Debrid, connecté dans les paramètres de l’extension.</string>
     <string name="no_sources_links">%1$s n’a que des liens qui s’ouvrent dans un navigateur ou sur YouTube, qu’Alder ne peut pas lire.</string>
     <plurals name="no_sources_unplayable">

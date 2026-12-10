@@ -128,7 +128,8 @@
     <string name="saved_shows">Series que me gustan</string>
     <string name="watchlists">Listas de seguimiento</string>
     <string name="new_watchlist">Nueva lista</string>
-    <string name="watchlist_invalid_name">Introduce un nombre único y no vacío.</string>
+    <string name="watchlist_name_empty">Escribe un nombre para la lista.</string>
+    <string name="watchlist_name_taken">Ya tienes una lista llamada %1$s.</string>
     <string name="watchlist_empty">Mantén pulsado OK en un póster para añadirlo aquí.</string>
     <string name="watchlists_empty_hint">Añade títulos desde la página de cualquier título.</string>
     <string name="watchlists_none_yet">Aún no hay listas. Pulsa OK para nombrar la primera.</string>
@@ -153,6 +154,7 @@
     <string name="check_connection">Revisa la conexión y vuelve a intentarlo.</string>
     <string name="action_choose_source">Elegir una fuente</string>
     <string name="action_remove_from_continue">Quitar de Seguir viendo</string>
+    <string name="continue_removed">Se quitó %1$s</string>
     <string name="remove_failed">No se pudo quitar</string>
     <string name="add_to_a_watchlist">Añadir a una lista de seguimiento</string>
     <string name="remove_from_list">Quitar de %1$s</string>
@@ -484,7 +486,7 @@
     <string name="streams_slow_start">Inicio lento</string>
     <string name="streams_original">%1$s (original)</string>
     <string name="streams_tag_multi_audio">Multiaudio</string>
-    <string name="no_sources_failed">No se pudieron obtener fuentes · %1$s\nVuelve a intentarlo o revisa el complemento en Stremio.</string>
+    <string name="no_sources_failed">Un complemento no respondió. Vuelve a intentarlo o revísalo en Stremio.\n%1$s</string>
     <string name="no_sources_torrents">%1$s solo encontró torrents. Un TV reproduce torrents mediante un servicio debrid, como Real-Debrid, conectado en los ajustes del complemento.</string>
     <string name="no_sources_links">%1$s solo tiene enlaces que se abren en un navegador o en YouTube, que Alder no puede reproducir.</string>
     <plurals name="no_sources_unplayable">

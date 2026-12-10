@@ -140,7 +140,8 @@
     <string name="saved_shows">مسلسلات أعجبتني</string>
     <string name="watchlists">قوائم المشاهدة</string>
     <string name="new_watchlist">قائمة مشاهدة جديدة</string>
-    <string name="watchlist_invalid_name">أدخل اسمًا فريدًا وغير فارغ.</string>
+    <string name="watchlist_name_empty">اكتب اسمًا للقائمة.</string>
+    <string name="watchlist_name_taken">لديك بالفعل قائمة باسم %1$s.</string>
     <string name="watchlist_empty">اضغط مطولًا على زر الموافقة على أي ملصق لإضافته هنا.</string>
     <string name="watchlists_empty_hint">أضف العناوين من صفحة أي عنوان.</string>
     <string name="watchlists_none_yet">لا قوائم مشاهدة بعد. اضغط موافق لتسمية أول قائمة.</string>
@@ -177,6 +178,7 @@
     <string name="check_connection">تحقّق من الاتصال وحاول مرة أخرى.</string>
     <string name="action_choose_source">اختر مصدرًا</string>
     <string name="action_remove_from_continue">إزالة من متابعة المشاهدة</string>
+    <string name="continue_removed">تمت إزالة %1$s</string>
     <string name="remove_failed">تعذّرت الإزالة</string>
     <string name="add_to_a_watchlist">إضافة إلى قائمة مشاهدة</string>
     <string name="remove_from_list">إزالة من %1$s</string>
@@ -517,7 +519,7 @@
     <string name="streams_slow_start">بدء بطيء</string>
     <string name="streams_original">%1$s (اللغة الأصلية)</string>
     <string name="streams_tag_multi_audio">صوت بعدة لغات</string>
-    <string name="no_sources_failed">تعذّر الحصول على مصادر · %1$s\nحاول مجددًا أو تحقّق من الإضافة في Stremio.</string>
+    <string name="no_sources_failed">لم تستجب إحدى الإضافات. حاول مجددًا أو تحقّق منها في Stremio.\n%1$s</string>
     <string name="no_sources_torrents">لم يعثر %1$s إلا على ملفات تورنت. يشغّل التلفزيون التورنت عبر خدمة debrid مثل Real-Debrid مرتبطة في إعدادات الإضافة.</string>
     <string name="no_sources_links">لا يوفّر %1$s إلا روابط تُفتح في متصفح أو على YouTube، ولا يستطيع Alder تشغيلها.</string>
     <plurals name="no_sources_unplayable">
