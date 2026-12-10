@@ -743,4 +743,5 @@
     <string name="genre_soap">أوبرا صابونية</string>
     <string name="genre_talk">برامج حوارية</string>
     <string name="genre_war_politics">حرب وسياسة</string>
+    <string name="streams_icon_key">👤 الموزّعون  ·  💾 الحجم  ·  ⚙️ المزوّد</string>
 </resources>

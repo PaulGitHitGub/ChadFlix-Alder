@@ -714,4 +714,5 @@
     <string name="genre_soap">Telenovela</string>
     <string name="genre_talk">Entrevistas</string>
     <string name="genre_war_politics">Guerra y política</string>
+    <string name="streams_icon_key">👤 Seeders  ·  💾 Tamaño  ·  ⚙️ Proveedor</string>
 </resources>

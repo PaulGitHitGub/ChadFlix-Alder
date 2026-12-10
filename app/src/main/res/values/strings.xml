@@ -738,4 +738,5 @@
     <string name="genre_soap">Soap</string>
     <string name="genre_talk">Talk</string>
     <string name="genre_war_politics">War &amp; Politics</string>
+    <string name="streams_icon_key">👤 Seeders  ·  💾 Size  ·  ⚙️ Provider</string>
 </resources>

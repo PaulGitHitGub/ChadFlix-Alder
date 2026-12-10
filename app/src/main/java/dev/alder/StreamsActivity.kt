@@ -245,6 +245,8 @@ class StreamsActivity : Screen() {
                 } else {
                     var playingRow: View? = null
                     val nowPlaying = playingOf(shown)
+                    // The add-on's own icons, said once above its rows (A-037; only in this mode, owner A-032).
+                    if (asAddonWrites && shown.any { s -> ADDON_ICONS.any { it in s.description } }) rows.addView(messageText(getString(R.string.streams_icon_key)))
                     shown.forEach { stream ->
                         val now = stream === nowPlaying
                         val row = streamRow(stream, stream === best, now)
@@ -436,6 +438,7 @@ class StreamsActivity : Screen() {
         val warning = if (s.slowStart && !asAddonWrites) text(R.string.streams_slow_start, LABEL_SP, bold = true, color = TEXT_3) else null
         val size = text(sourceSize(s.size), BODY, bold = true, color = TEXT_2).apply {
             gravity = Gravity.END; minWidth = dp(46)
+            if (asAddonWrites && SIZE_WORDS.containsMatchIn(s.description)) visibility = View.GONE // the add-on's text says it (A-037)
         }
         val sizeGap = dp(10)
         val releaseGap = if (release != null) dp(7) else 0
@@ -486,13 +489,14 @@ class StreamsActivity : Screen() {
                 (background as GradientDrawable).setStroke(dp(1), CHOSEN_EDGE)
             } }
             listOfNotNull(video, sound, language).forEach { cards.addView(it, wrap().apply { marginEnd = dp(FormatCard.GAP) }) }
-            row.addView(cards, LinearLayout.LayoutParams(-1, -2).apply { marginStart = qualityWidth; topMargin = dp(2) })
+            // A row with no tags is one line high, so the list has no half-empty rows (A-034).
+            if (cards.childCount > 0) row.addView(cards, LinearLayout.LayoutParams(-1, -2).apply { marginStart = qualityWidth; topMargin = dp(2) })
             styleCards(false)
         }
         return row.apply {
             val vertical = if (asAddonWrites) dp(7) else 0
             setPadding(dp(12), vertical, dp(12), vertical)
-            minimumHeight = dp(ROW_H2)
+            minimumHeight = dp(if (asAddonWrites || childCount > 1) ROW_H2 else ROW_H)
             if (android.os.Build.VERSION.SDK_INT >= 28) outlineSpotShadowColor = TUNGSTEN_GLOW
             rowFocus { focused ->
                 alpha = if (!focused && s.height in 1..719) .48f else 1f
@@ -541,7 +545,7 @@ class StreamsActivity : Screen() {
         addView(name)
         // Every line the add-on wrote, run together: AIOStreams puts one fact per line, which fit three sources a screen.
         addView(text(s.description.ifBlank { s.filename.orEmpty() }.lines().map(String::trim).filter(String::isNotEmpty).joinToString("  ·  "), SMALL, color = TEXT)
-            .onArt().apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+            .onArt().apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }) // two lines a row (A-037)
     }
 
     private fun card(words: String, color: Int) = text(words, FormatCard.SP, bold = true, color = color).apply {
@@ -584,6 +588,8 @@ class StreamsActivity : Screen() {
 
     companion object {
         private const val TRY = 3
+        private val ADDON_ICONS = listOf("👤", "💾", "⚙") // Torrentio's seeders, size and provider
+        private val SIZE_WORDS = Regex("""\d[\d.,]*\s?(?:[GMT]i?B)\b""", RegexOption.IGNORE_CASE)
         /** This page, while a source picked on it plays ([launchPlayer]). */
         private var pickedFrom: java.lang.ref.WeakReference<StreamsActivity>? = null
 

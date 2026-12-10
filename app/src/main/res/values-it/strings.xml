@@ -714,4 +714,5 @@
     <string name="genre_soap">Soap opera</string>
     <string name="genre_talk">Talk show</string>
     <string name="genre_war_politics">Guerra e politica</string>
+    <string name="streams_icon_key">👤 Seeder  ·  💾 Dimensione  ·  ⚙️ Provider</string>
 </resources>

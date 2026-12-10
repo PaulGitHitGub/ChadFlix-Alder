@@ -711,4 +711,5 @@
     <string name="genre_soap">Seifenoper</string>
     <string name="genre_talk">Talkshow</string>
     <string name="genre_war_politics">Krieg &amp; Politik</string>
+    <string name="streams_icon_key">👤 Seeder  ·  💾 Größe  ·  ⚙️ Anbieter</string>
 </resources>

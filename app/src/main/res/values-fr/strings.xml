@@ -714,4 +714,5 @@
     <string name="genre_soap">Feuilleton</string>
     <string name="genre_talk">Talk-show</string>
     <string name="genre_war_politics">Guerre &amp; politique</string>
+    <string name="streams_icon_key">👤 Seeders  ·  💾 Taille  ·  ⚙️ Fournisseur</string>
 </resources>
