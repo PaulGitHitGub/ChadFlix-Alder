@@ -1433,6 +1433,8 @@ abstract class ExploreScreen : Screen() {
         into.addView(box, LinearLayout.LayoutParams(-1, -2))
         val r = HomeStyle.ringOut(this)
         val width = resultsScroll.layoutParams.width
+        // Six faces a screen, five when Large leaves the panel too narrow for six with room for their names.
+        val faces = if (width >= dp(FACE + 24) * FACES) FACES else FACES - 1
         var found: List<Person> = emptyList()
 
         fun tile(p: Person, tileW: Int): View {
@@ -1443,8 +1445,14 @@ abstract class ExploreScreen : Screen() {
             // A little room each side, so two long one-line names ("Chris Columbus", "James Cameron") never touch (tv-new).
             val name = text(p.name, SMALL, bold = true, color = TEXT).apply { gravity = Gravity.CENTER; maxLines = 2; setPadding(dp(4), 0, dp(4), 0) }
             if (p.id == chosen?.id) name.apply { // the filters' tick box (A-919), as every other chosen thing in Filters
-                setCompoundDrawablesRelative(tickBox(), null, null, null)
-                compoundDrawablePadding = dp(6)
+                // The box is a character before the name, so the lines break between words, the box and words centred
+                // under the face (rc5: a box at the side squeezed "Christ / opher" and dropped "Nolan").
+                val box = tickBox().apply { state = intArrayOf(android.R.attr.state_selected) }.current
+                text = android.text.SpannableStringBuilder("\uFFFC ${p.name}").apply {
+                    setSpan(android.text.style.ImageSpan(box, if (android.os.Build.VERSION.SDK_INT >= 29) android.text.style.DynamicDrawableSpan.ALIGN_CENTER
+                        else android.text.style.DynamicDrawableSpan.ALIGN_BASELINE), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                maxLines = 3 // the box alone on the first line when it and the first name don't fit side by side
                 mark(true)
             }
             val tile = column(Gravity.CENTER_HORIZONTAL).apply {
@@ -1477,8 +1485,7 @@ abstract class ExploreScreen : Screen() {
             }
             tile.addView(faceBox, dp(FACE) + 6 * r, dp(FACE) + 6 * r)
             Images.load(p.photo?.let { "https://image.tmdb.org/t/p/w185$it" },face,dp(FACE))
-            // The chosen one's tick box sits beside its words, the pair centred under the face, not at the tile's edge (tv-new).
-            tile.addView(name, LinearLayout.LayoutParams(if (p.id == chosen?.id) -2 else -1, -2).apply { topMargin = dp(4) })
+            tile.addView(name, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
             tile.layoutParams = LinearLayout.LayoutParams(tileW, -2)
             if (p.id == chosen?.id && currentFocus === originalFocus) tile.post { if (currentFocus === originalFocus) tile.requestFocus() }
             return tile
@@ -1489,9 +1496,9 @@ abstract class ExploreScreen : Screen() {
          */
         fun sideways(people: List<Person>): View {
             val rows = List(2) { LinearLayout(this).apply { clipChildren = false; clipToPadding = false } }
-            val tileW = width * 10 / (FACES * 10 + 4) // six and a bit: the next face peeks in at the edge
-            people.chunked(FACES * 2).forEach { screen ->
-                screen.forEachIndexed { i, p -> tile(p, tileW).also { rows[i / FACES].addView(it); focusChoice(it) } }
+            val tileW = width * 10 / (faces * 10 + 4) // six and a bit (five at Large): the next face peeks in at the edge
+            people.chunked(faces * 2).forEach { screen ->
+                screen.forEachIndexed { i, p -> tile(p, tileW).also { rows[i / faces].addView(it); focusChoice(it) } }
             }
             val scroller = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
@@ -1546,10 +1553,10 @@ abstract class ExploreScreen : Screen() {
                 return
             }
             // Only this half: a page of rows, read top to bottom.
-            people.take(FACES * ALONE_ROWS).chunked(FACES).forEach { group ->
+            people.take(faces * ALONE_ROWS).chunked(faces).forEach { group ->
                 val row = LinearLayout(this).apply { clipChildren = false; clipToPadding = false }
                 box.addView(row, LinearLayout.LayoutParams(-2,-2).apply { bottomMargin = dp(10) })
-                group.forEach { p -> tile(p, width / FACES).also { row.addView(it); focusChoice(it) } }
+                group.forEach { p -> tile(p, width / faces).also { row.addView(it); focusChoice(it) } }
             }
         }
         fun show() {

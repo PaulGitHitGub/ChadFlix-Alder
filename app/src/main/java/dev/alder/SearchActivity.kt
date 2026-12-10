@@ -562,7 +562,8 @@ class SearchActivity : ExploreScreen() {
             resultsSlide.setFloatValues(from, 0f)
             resultsSlide.start()
         }
-        val resultsW = if (people) dp(PANEL_RESULTS_W) else screenW - x
+        // The pop-up's faces end inside its panel at Large too (rc5: the right column ran off it), 40 dp in as at Normal.
+        val resultsW = if (people) minOf(dp(PANEL_RESULTS_W), screenW - x - dp(PANEL_INSET + 16)) else screenW - x
         (resultsColumn.layoutParams as FrameLayout.LayoutParams).apply {
             // Under the 100% hero, the first row's ring 4 dp above it, as on a list.
             leftMargin = x; topMargin = if (w) (dp(SearchLayout.LIST_GRID_TOP) / grow).toInt() - dp(4) else dp(if (people) PANEL_TOP else SearchLayout.ROW_TOP)

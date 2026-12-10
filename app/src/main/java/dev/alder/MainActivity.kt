@@ -947,7 +947,8 @@ class MainActivity : Screen() {
                 main.removeCallbacks(nextRowCheck); main.postDelayed(nextRowCheck, 300)
             }
         }
-        val initialPage = Page.find(intent.getStringExtra("returnPage") ?: intent.getStringExtra("page"))
+        // Rebuilt for a new Text and Poster Size (Screen.onResume): the same page, the remote back on the gear if it was.
+        val initialPage = Page.find(savedInstanceState?.getString("shownPage") ?: intent.getStringExtra("returnPage") ?: intent.getStringExtra("page"))
             ?: when (Settings.startTab(this)) {
                 "movies" -> if (Settings.tabShown(this, "movies")) Page.MOVIES else Page.HOME
                 "shows" -> if (Settings.tabShown(this, "shows")) Page.SHOWS else Page.HOME
@@ -961,8 +962,15 @@ class MainActivity : Screen() {
         cacheReads.execute { Tmdb.readSavedBackdrops(); CinemaOnly.load(profile.id, profile.authKey); Watched.load(profile.id, profile.authKey) }
         showPage(initialPage)
         if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
+        if (savedInstanceState?.getBoolean("onGear") == true) settingsGear.requestFocus()
         main.postDelayed(::warmPages, WARM_AFTER)
         main.postDelayed({ if (!isDestroyed) { CinemaOnly.start(this, profile.authKey, profile.id); Watched.start(profile.authKey, profile.id, first = true) } }, WARM_AFTER)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("shownPage", page.label)
+        outState.putBoolean("onGear", ::settingsGear.isInitialized && settingsGear.isFocused)
     }
 
     override fun onNewIntent(intent: Intent) {
