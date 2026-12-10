@@ -260,7 +260,10 @@
 .ilogo img { position: absolute; left: 0; bottom: 0; max-width: 450px; max-height: 150px; object-fit: contain; object-position: left bottom; }
 .ilogo .ttl { position: absolute; left: 0; bottom: 0; font-size: 58px; font-weight: 700; color: var(--text); visibility: hidden; }
 .ilogo.text .ttl { visibility: visible; } .ilogo.text img { display: none; }
-.ifacts { margin-top: 24px; font-size: 29px; color: rgba(255,255,255,.7); white-space: pre; }
+.ifacts { display: flex; margin-top: 24px; font-size: 29px; color: rgba(255,255,255,.7); white-space: pre; }
+.ifacts > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* only the name is cut: the count always shows */
+.ilogo + .iplot { margin-top: 24px; } /* a film: the plot 12 dp under the title */
+.ifacts .sep { font-style: normal; flex: none; } .ileft { flex: none; color: var(--tungsten); }
 .iplot { margin-top: 16px; font-size: 29px; line-height: 41px; color: rgba(255,255,255,.7); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .iscore { margin-top: 32px; display: flex; align-items: center; gap: 12px; font-size: 25px; color: #E6E1D9; }
 .ibadges { margin-top: 32px; display: flex; gap: 16px; }

@@ -782,12 +782,14 @@ function renderInfo() {
   const p = PL, el = $('#player .pinfo'); if (!el) return;
   $('#player .pinfoshade').classList.toggle('on', p.info);
   if (!p.info) { el.classList.remove('on'); return; }
-  const f = p.f, s = SOURCES[p.src], len = Math.floor(p.dur / 60000);
-  const rt = len > 0 ? runtimeLabel(len) : null;
-  const left = p.pos > 0 && p.pos < p.dur ? timeLeft(p.dur - p.pos).replace(/\b[a-z]/g, c => c.toUpperCase()) : null; // as the card's time left; the runtime until it starts
-  const facts = [f.cert, f.y, left || rt].filter(Boolean).join(DOT);
+  const f = p.f, s = SOURCES[p.src], ep = f.show && p.ep, episode = ep && episodeOf(f, ep);
+  // .19: a show says which episode plays and how much of its season is left ("S1 E7  ·  Defiant Jazz  •  2 Episodes Left", the count
+  // gold); no rating, year or time left for shows or films ("Ends at" is the one time)
+  const season = ep && ep.s > 0 ? f.seasons.find(g => g.s === ep.s)?.episodes || [] : [], n = season.filter(x => x.e > ep.e).length;
+  const tail = season.length < 2 ? '' : `${SEP}<span class="ileft">${n ? `${n} Episode${n === 1 ? '' : 's'} Left` : 'Season Finale'}</span>`;
+  const line = ep ? `<div class="ifacts"><span>${esc(`S${ep.s} E${ep.e}  ·  ${episode?.t || 'Episode ' + ep.e}`)}</span>${tail}</div>` : '';
   el.innerHTML = `<div class="a istack"><div class="ilogo${f.logo ? '' : ' text'}"><div class="ttl">${esc(f.t)}</div>${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}" onerror="this.parentNode.classList.add('text')">` : ''}</div>
-    <div class="ifacts">${esc(facts)}</div><div class="iplot">${esc(f.plot)}</div>
+    ${line}<div class="iplot">${esc(episode?.plot || f.plot)}</div>
     ${ratingHtml('iscore', f)}
     <div class="ibadges">${badgeChips(s)}</div></div>`;
   el.classList.add('on');

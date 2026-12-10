@@ -149,7 +149,7 @@ const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Press Ri
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.18', DEMO_UPDATE = '1.4-chadflix.19';
+const VERSION = '1.4-chadflix.19', DEMO_UPDATE = '1.4-chadflix.20';
 let updateReady = new URLSearchParams(location.hash.slice(1)).has('update');
 const updateDot = () => updateReady ? '<i class="update-dot"></i>' : '';
 function groupRows(g) {
@@ -238,39 +238,10 @@ function confirmDemoClear() {
   animateSettings();
 }
 
-// CHANGELOG.md's 1.4-chadflix.18 entries; a Spotlight has its picture. Only this release's own entries are listed
-const WN = 'whats-new/1.4-chadflix.18/';
+// CHANGELOG.md's 1.4-chadflix.19 entries; a Spotlight has its picture. Only this release's own entries are listed
+const WN = 'whats-new/1.4-chadflix.19/';
 const RELEASE_NOTES = [
-  ['New', 'See Your Subtitles in Settings', 'In <b>Settings → Subtitles</b>, a small TV sits beside <b>Subtitle Size</b>, <b>Subtitle Color</b>, <b>Subtitle Background</b> and <b>Subtitle Position</b>, and its sample line changes as you choose.', WN + '18-subtitle-preview.webp'],
-  ['', 'The Whole Episode Story', 'In <b>More Episodes</b>, the episode you’re on opens to its whole plot, and its picture shows the day it aired, like <b>S1 E1 • 18 Feb 2022</b>.', WN + '18-episode-story.webp'],
-  ['', 'Pinned Settings Marked', 'A setting pinned to <b>Quick Settings</b> shows a small gold pin after its name. Hold <b>OK</b> on a setting to pin it. Pin a subtitle look, and <b>Quick Settings</b> shows the same small TV.', WN + '18-pinned-setting.webp'],
-  ['', 'More Studios', 'Search’s <b>Studio</b> filter adds <b>Netflix</b>, <b>Sony Pictures</b>, <b>Amazon MGM Studios</b>, <b>Apple Studios</b> and <b>Neon</b>.'],
-  ['Easier to use', 'One Menu for Every Poster', 'Hold <b>OK</b> on a poster anywhere, from Home to Search to Letterboxd, for the same menu, named for the film: <b>Add to a Watchlist</b>, <b>Add to Liked Movies</b> and <b>Remove from</b> a list.', WN + '18-one-hold-menu.webp'],
-  ['', 'Only Sources Ready to Play', 'Sources your debrid service hasn’t downloaded yet stay out of the list. If that’s all an add-on found, <b>Sources</b> says so.', WN + '18-ready-sources.webp'],
-  ['', 'Search Results Across the Page', 'Press <b>Back</b> from your results and the keys close, so the results slide left and fill the screen. <b>Keyboard</b> brings the keys back.', WN + '18-search-across.webp'],
-  ['', 'Roomier Menus', 'Hold menus, <b>Showing</b>, <b>Sort</b> and other pick lists have taller rows and more space around their words.'],
-  ['', 'Clearer Watchlists', 'Names up to 32 letters show whole on two lines, cards say <b>3 Titles</b>, and short lists show whole posters. A name that won’t work keeps the box open and says why, and removing a title from a watchlist asks first.'],
-  ['', 'One Line of Facts', 'Home, the title page, Search, the player’s <b>Info</b> and <b>Sources</b> list the age rating, year, genre and length in the same order, with lengths like <b>47m</b> and <b>1h 5m</b>.'],
-  ['', 'Settings That Explain Themselves', 'The hint describes the choice you’re on, like each <b>Source Choice</b> preset or each <b>Subtitles by Default</b> value. A cut-off setting shows its full name in the hint, and <b>Clear Local Storage</b> says exactly what goes and what stays.'],
-  ['', 'Removed, Not Lost', 'After <b>Remove from Continue Watching</b>, a note says where to put it back: <b>Settings › Customize Home › Hidden from Continue Watching</b>. The remote stays where it was in the row.'],
-  ['', 'Mark a Whole Season', 'Hold <b>OK</b> on a season for <b>Mark 13 Episodes as Watched</b>, with the real number left to mark. <b>Cancel</b> comes first.'],
-  ['', 'Hide Says Which Row', 'The hold menu reads <b>Hide All Genres · Trending</b> instead of a plain Hide Row.'],
-  ['', 'Change Source', 'The player’s button is now <b>Change Source</b>, and <b>Back</b> from the source list lands on it. The Settings group is called <b>Sources</b>.'],
-  ['', 'Updates Show Their Check', '<b>Updates</b> shows <b>Checking…</b>, then <b>Up to Date · Checked Just Now</b>.'],
-  ['', 'Short Lists Stay Simple', 'A list of 3 titles or fewer drops the <b>Showing</b> card and <b>Sort</b>, so it starts with the first poster.'],
-  ['', 'More in Your Language', '<b>Settings</b>, <b>Customize Home</b>, the genre lists and Letterboxd’s sort names now follow the app’s language.'],
-  ['Fixes', 'Continue Watching Up to Date', 'Back on Home from a movie or an episode, its card shows the new time left from the first moment.'],
-  ['', 'Names Shown Once', '<b>Continue Watching</b> shows a picture without the title printed in it, so a show’s name appears only once.'],
-  ['', 'No Black Card Before Trailers', 'A trailer preview keeps the card’s picture until the trailer shows one, so the card never goes black first.'],
-  ['', 'Whole Cast Names', 'Every name in a title page’s cast shares one size and sits whole on up to three lines, never cut.', WN + '18-cast-whole-names.webp'],
-  ['', 'Small fixes for Search', 'Results without a poster show their year, <b>Up</b> from a key goes to <b>Keyboard</b> or <b>Voice</b> above it, the remote stays on <b>Sort</b> after sorting, and posters are bigger at Large text. <b>Directors & Cast</b> reopens on the person you chose, ticked, and holding <b>OK</b> on a recent person removes them.'],
-  ['', 'Small fixes for Letterboxd', 'Counts say <b>Movies</b>, a long list reads <b>First 100 Movies</b>, then <b>200+ Movies</b> as more load, scores show as a star, and an empty list says <b>No movies to show.</b>'],
-  ['', 'Small fixes for More Episodes', 'Rows no longer repeat <b>Episode 5</b> beside <b>S1 E5</b>, episodes of an hour or more read <b>1h 5m</b>, and a cut title keeps its length right after it. An episode stopped past 90% is marked <b>Watched</b>, as <b>Continue Watching</b> moves on, and the show’s name shows in white when its logo is too dark.'],
-  ['', 'Small fixes for the player', 'No subtitle line over the black screen while a new source loads, <b>More</b> in the subtitle list opens on the ticked language, and the <b>Still Watching?</b> and lower-quality cards light only the button you’re on.'],
-  ['', 'Small fixes for Sources', 'A row with no tags is one line high, <b>As the Add-on Writes It</b> keeps rows to two lines with a 👤 💾 ⚙️ key above them, and a failed add-on says so in a plain sentence.'],
-  ['', 'Small fixes for menus and boxes', 'Only the focused button is filled, the name box is solid at Large text, the empty watchlist picker says <b>No watchlists yet. Select New Watchlist to make one.</b>, and <b>Open Search</b> is no longer cut on the left.'],
-  ['', 'Small fixes for Settings', 'Quick <b>OK</b> taps no longer open a hold menu, Customize Home’s <b>Continue Watching · Always First</b> row wraps at Large text, its empty column reads <b>Nothing is off.</b>, and add-ons with the same name show their version.'],
-
+  ['New', 'Episodes Left in the Season', 'The player’s <b>Info</b> follows the episode’s name with <b>2 Episodes Left</b>, or <b>Season Finale</b> on the last. Rating, year and time left are gone; <b>Ends at</b> stays.', WN + '19-info-episodes-left.webp'],
 ];
 let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false, releaseDue = false; // releaseDue: What's New is about to open (the Hold OK tip waits)
 function openWhatsNew() {
