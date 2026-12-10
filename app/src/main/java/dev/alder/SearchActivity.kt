@@ -721,6 +721,21 @@ class SearchActivity : ExploreScreen() {
         linkBarDown()
     }
 
+    /** A-906: Up from a top-row key goes to the half of the Keyboard/Voice capsule nearest above its column
+     * (set as the key takes focus, when both are laid out; the Directors & Cast pop-up keeps its one Voice). */
+    private fun linkKeysUp() {
+        val row = keyboard.getChildAt(0) as? LinearLayout ?: return
+        val halves = listOfNotNull(keyboardButton, voice).filter { it.isShown && it.width > 0 }
+        if (halves.size < 2 || panel.visibility == View.VISIBLE) return
+        val at = IntArray(2)
+        fun centre(v: View): Int { v.getLocationOnScreen(at); return at[0] + v.width / 2 }
+        val centres = halves.map(::centre)
+        for (i in 0 until row.childCount) row.getChildAt(i).let { key ->
+            val x = centre(key)
+            key.nextFocusUpId = halves[centres.indices.minBy { kotlin.math.abs(centres[it] - x) }].id
+        }
+    }
+
     /** ChadFlix's keyboard: a-z then 1-0 in six columns, Space and Delete as words under them, Voice Search above. */
     private fun buildKeyboard() {
         val rows = "abcdefghijklmnopqrstuvwxyz1234567890".chunked(6).map { chars ->
@@ -964,6 +979,7 @@ class SearchActivity : ExploreScreen() {
         }
         view.setOnFocusChangeListener { v, has ->
             if (has) lastKeyboardFocus = view
+            if (has && view.parent === keyboard.getChildAt(0)) linkKeysUp() // laid out by now, wherever the capsule sits
             updateKeyStyle(v, has)
         }
         view.setOnClickListener {
@@ -1094,11 +1110,12 @@ class SearchActivity : ExploreScreen() {
                         main.removeCallbacks(typed)
                         search(true)
                     }
-                    if (people == null) setOnLongClickListener {
+                    setOnLongClickListener { // A-909: a recent person's chip too, with the same question
                         choose(getString(R.string.search_remove_recent),
                             listOf(getString(R.string.search_remove_query, query), getString(R.string.action_cancel)), header = false) { picked ->
                             if (picked == 0) {
-                                getSharedPreferences("search", MODE_PRIVATE).edit()
+                                if (people != null) forgetPerson(people[i])
+                                else getSharedPreferences("search", MODE_PRIVATE).edit()
                                     .putString(recentKey(), recent().filterNot { it == query }.joinToString("\n")).apply()
                                 showRecent(restoreFocus = true)
                             }
@@ -1134,6 +1151,12 @@ class SearchActivity : ExploreScreen() {
     private fun showEmpty() {
         results.removeAllViews()
         val clearBtn = pill(R.string.search_clear).apply {
+            // A-905: outlined at rest and filled only while focused (the filter pills' faces), never a second lit thing.
+            val rest = outlined(SEGMENT, GLASS_EDGE)
+            val lit = HomeStyle.pill(HomeStyle.WHITE)
+            fun look(has: Boolean) { background = if (has) lit else rest; setTextColor(if (has) HomeStyle.BLACK else HomeStyle.WHITE) }
+            look(false)
+            setOnFocusChangeListener { v, has -> look(has); v.grow(has, CHIP_GROW).start() }
             setOnClickListener {
                 // Focus first, onto something showing: after a voice search the keys are hidden.
                 (voice ?: firstKey?.takeIf { keyboard.visibility == View.VISIBLE } ?: keyboardButton).requestFocus()

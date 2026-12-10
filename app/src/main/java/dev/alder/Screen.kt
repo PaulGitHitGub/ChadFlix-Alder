@@ -925,7 +925,9 @@ abstract class Screen : Activity() {
             listOf(list.name, getString(R.string.remove_from_list, list.name), getString(R.string.watchlist_added, list.name))
                 .maxBy(paint::measureText)
         } + ("+ " + getString(R.string.new_watchlist)) + listOfNotNull(likeWords?.maxBy(paint::measureText))
-        choose(getString(R.string.add_to_a_watchlist), labels, stay = true, boxed = lists.indices,
+        // A-912: with no lists yet, a line under the heading says so and what OK on + New Watchlist (focused) does.
+        choose(getString(R.string.add_to_a_watchlist), labels, stay = true, boxed = lists.indices, header = true,
+            message = if (lists.isEmpty()) getString(R.string.watchlists_none_yet) else null,
             checkedRows = lists.indices.filter { holds[it] }.toSet(), shown = { r ->
                 rows = r
                 fun widest(row: TextView) { row.measure(0, 0); row.minWidth = row.measuredWidth } // before its words change
