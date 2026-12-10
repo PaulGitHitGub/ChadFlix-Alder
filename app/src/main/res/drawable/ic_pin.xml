@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ChadFlix: a setting pinned to Quick Settings, after its name (ic_save's stroke recipe) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:pathData="M8,3.5 L16,3.5 M9.5,3.5 L9.5,9.5 L6.5,13 L6.5,14.5 L17.5,14.5 L17.5,13 L14.5,9.5 L14.5,3.5 M12,14.5 L12,21" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.1" />
+</vector>

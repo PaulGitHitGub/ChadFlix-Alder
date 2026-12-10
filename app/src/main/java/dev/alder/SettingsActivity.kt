@@ -834,6 +834,7 @@ class SettingsActivity : Screen() {
         render()
         val row = detailRows.getChildAt(detailRows.childCount - 1) as SettingView
         row.tag = id
+        row.showPinned()
         row.onCardHold(timer = false) { quickMenu(id, row.label) } // a held key only, never quick taps (A-706)
     }
 
@@ -846,7 +847,7 @@ class SettingsActivity : Screen() {
                 if (remove) quick.remove(id) else quick.add(id)
                 updateQuickGroup()
                 if (!remove) toast(getString(R.string.added_to_quick_settings)) // A-704
-                (detailRows.findViewWithTag<View>(id) as? SettingView)?.showHint() // pin, or take it off
+                (detailRows.findViewWithTag<View>(id) as? SettingView)?.apply { showHint(); showPinned() } // pin, or take it off
             }
         }
     }
@@ -896,13 +897,25 @@ class SettingsActivity : Screen() {
         }
         /** A help that follows the value shown (A-702, A-710). */
         fun swapHelp(words: String) { help = words; showHint() }
+        var name: TextView? = null
+        /** Pin option A: a gold pin 8 dp after the name of a setting in Quick Settings, but not inside it (every row there is). */
+        fun showPinned() {
+            val pinned = selectedGroup != Group.QUICK && tag in quick.ids
+            name?.apply {
+                setCompoundDrawablesRelative(null, null, if (!pinned) null else getDrawable(R.drawable.ic_pin)!!.mutate().apply {
+                    setTint(TUNGSTEN); setBounds(0, 0, dp(14), dp(14))
+                }, null)
+                compoundDrawablePadding = dp(8)
+            }
+        }
     }
 
     private fun settingRow(label: String, value: View, help: String, perProfile: Boolean = false,
                            openOnRight: Boolean = false, focus: (Boolean) -> Unit = {}, click: () -> Unit): SettingView {
+        val nameView = text(label, BODY, bold = true)
         val line = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(text(label, BODY, bold = true), LinearLayout.LayoutParams(-2, -2))
+            addView(nameView, LinearLayout.LayoutParams(-2, -2))
             if (perProfile) addView(text(getString(R.string.this_profile).uppercase(), TAG_SP, color = TUNGSTEN).apply {
                 letterSpacing = TAG_TRACK
                 setPadding(dp(5), dp(2), dp(5), dp(2))
@@ -913,6 +926,7 @@ class SettingsActivity : Screen() {
             setPadding(dp(12), 0, dp(12), 0)
         }
         val row = SettingView(label, openOnRight, help).apply {
+            name = nameView
             addView(line, FrameLayout.LayoutParams(-1, -1))
             rowFocus { has ->
                 showHint()

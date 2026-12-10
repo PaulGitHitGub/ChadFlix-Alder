@@ -342,7 +342,7 @@
     <string name="dubbed_mine">Meine Sprache zuerst</string>
     <string name="subs_default">Untertitel standardmäßig</string>
     <string name="subs_always">Immer an</string>
-    <string name="subs_foreign">Nur bei fremdsprachigem Ton</string>
+    <string name="subs_foreign">Nur bei Fremdsprache</string>
     <string name="subtitle_size_hint">Wie groß Untertitel auf dem Bildschirm sind.</string>
     <string name="subtitle_color_hint">Die Farbe des Untertiteltexts.</string>
     <string name="subtitle_background">Untertitel-Hintergrund</string>
