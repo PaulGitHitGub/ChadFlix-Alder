@@ -76,7 +76,6 @@
     <string name="lbx_signed_out">साइन आउट</string>
     <string name="lbx_and_more">%1$s और अन्य</string>
     <string name="lbx_page_count">100+ फ़िल्में</string>
-    <string name="lbx_no_films_yet">अभी कोई फ़िल्म नहीं</string>
     <string name="lbx_first_100">पहली 100 फ़िल्में</string>
     <string name="lbx_list_order">सूची का क्रम</string>
     <string name="lbx_reviewed">समीक्षा की</string>
@@ -130,8 +129,7 @@
     <string name="watchlist_name_empty">सूची के लिए एक नाम लिखें।</string>
     <string name="watchlist_name_taken">आपके पास पहले से %1$s नाम की सूची है।</string>
     <string name="watchlist_empty">यहाँ जोड़ने के लिए किसी भी पोस्टर पर OK दबाए रखें।</string>
-    <string name="watchlists_empty_hint">किसी भी टाइटल के पेज से टाइटल जोड़ें।</string>
-    <string name="watchlists_none_yet">अभी कोई वॉचलिस्ट नहीं। पहली का नाम रखने के लिए OK दबाएँ।</string>
+    <string name="watchlists_none_yet">अभी कोई वॉचलिस्ट नहीं। एक जोड़ने के लिए किसी भी पोस्टर पर OK दबाए रखें।</string>
     <string name="open_search">खोज खोलें</string>
     <string name="watchlist_default_name">मेरी वॉचलिस्ट</string>
     <string name="watchlist_create">बनाएँ</string>

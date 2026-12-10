@@ -76,7 +76,6 @@
     <string name="lbx_signed_out">Abgemeldet</string>
     <string name="lbx_and_more">%1$s und weitere</string>
     <string name="lbx_page_count">100+ Filme</string>
-    <string name="lbx_no_films_yet">Noch keine Filme</string>
     <string name="lbx_first_100">Die ersten 100 Filme</string>
     <string name="lbx_list_order">Listenreihenfolge</string>
     <string name="lbx_reviewed">Rezensiert</string>
@@ -130,8 +129,7 @@
     <string name="watchlist_name_empty">Gib einen Namen für die Liste ein.</string>
     <string name="watchlist_name_taken">Du hast schon eine Liste namens %1$s.</string>
     <string name="watchlist_empty">Halte OK auf einem Poster gedrückt, um es hier hinzuzufügen.</string>
-    <string name="watchlists_empty_hint">Füge Titel auf der Seite eines Titels hinzu.</string>
-    <string name="watchlists_none_yet">Noch keine Merklisten. Drücke OK, um deine erste zu benennen.</string>
+    <string name="watchlists_none_yet">Noch keine Merklisten. Halte OK auf einem Poster gedrückt, um eine anzulegen.</string>
     <string name="open_search">Suche öffnen</string>
     <string name="watchlist_default_name">Meine Merkliste</string>
     <string name="watchlist_create">Erstellen</string>

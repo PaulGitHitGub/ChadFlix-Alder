@@ -1360,7 +1360,10 @@ abstract class Screen : Activity() {
         shown(rows) // first: what it adds to the rows (a friend's initials) counts in the width
         // Rows wider than MESSAGE_W widen the list: a long title then wraps at their width, not in a narrow middle.
         val rowsWidth = rows.maxOfOrNull { it.measure(0, 0); it.measuredWidth } ?: 0
-        heading.maxWidth = maxOf(dp(MESSAGE_W), rowsWidth - dp(24))
+        // A-738: a heading over a menu (an episode's name) widens the list to stay on one line, up to the widest list,
+        // and a name longer than that breaks into even lines, not one with a single word ("…Open / Fire").
+        heading.maxWidth = maxOf(dp(if (header) LIST_MAX_W - 40 else MESSAGE_W), rowsWidth - dp(24))
+        heading.breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
             // A floating window with WRAP_CONTENT can inherit the theme's minimum width: the list fits its widest row,

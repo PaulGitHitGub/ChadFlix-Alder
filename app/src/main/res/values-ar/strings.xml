@@ -76,7 +76,6 @@
     <string name="lbx_signed_out">تم تسجيل الخروج</string>
     <string name="lbx_and_more">%1$s والمزيد</string>
     <string name="lbx_page_count">١٠٠+ فيلم</string>
-    <string name="lbx_no_films_yet">لا أفلام بعد</string>
     <string name="lbx_first_100">أول ١٠٠ فيلم</string>
     <string name="lbx_list_order">ترتيب القائمة</string>
     <string name="lbx_reviewed">راجعه</string>
@@ -143,8 +142,7 @@
     <string name="watchlist_name_empty">اكتب اسمًا للقائمة.</string>
     <string name="watchlist_name_taken">لديك بالفعل قائمة باسم %1$s.</string>
     <string name="watchlist_empty">اضغط مطولًا على زر الموافقة على أي ملصق لإضافته هنا.</string>
-    <string name="watchlists_empty_hint">أضف العناوين من صفحة أي عنوان.</string>
-    <string name="watchlists_none_yet">لا قوائم مشاهدة بعد. اضغط موافق لتسمية أول قائمة.</string>
+    <string name="watchlists_none_yet">لا قوائم مشاهدة بعد. اضغط مطولًا على زر الموافقة على أي ملصق لإضافة قائمة.</string>
     <string name="open_search">فتح البحث</string>
     <string name="watchlist_default_name">قائمتي</string>
     <string name="watchlist_create">إنشاء</string>

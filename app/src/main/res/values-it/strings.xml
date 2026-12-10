@@ -76,7 +76,6 @@
     <string name="lbx_signed_out">Disconnesso</string>
     <string name="lbx_and_more">%1$s e altri</string>
     <string name="lbx_page_count">100+ film</string>
-    <string name="lbx_no_films_yet">Ancora nessun film</string>
     <string name="lbx_first_100">I primi 100 film</string>
     <string name="lbx_list_order">Ordine della lista</string>
     <string name="lbx_reviewed">Recensito</string>
@@ -131,8 +130,7 @@
     <string name="watchlist_name_empty">Scrivi un nome per la lista.</string>
     <string name="watchlist_name_taken">Hai già una lista chiamata %1$s.</string>
     <string name="watchlist_empty">Tieni premuto OK su una locandina per aggiungerla qui.</string>
-    <string name="watchlists_empty_hint">Aggiungi titoli dalla pagina di qualsiasi titolo.</string>
-    <string name="watchlists_none_yet">Ancora nessuna lista. Premi OK per dare un nome alla prima.</string>
+    <string name="watchlists_none_yet">Ancora nessuna lista. Tieni premuto OK su una locandina per aggiungerne una.</string>
     <string name="open_search">Apri la ricerca</string>
     <string name="watchlist_default_name">La mia lista</string>
     <string name="watchlist_create">Crea</string>

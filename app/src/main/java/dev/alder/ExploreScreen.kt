@@ -1441,7 +1441,11 @@ abstract class ExploreScreen : Screen() {
                 visibility = View.INVISIBLE
             }
             val name = text(p.name, SMALL, bold = true, color = TEXT).apply { gravity = Gravity.CENTER; maxLines = 2 }
-            if (p.id == chosen?.id) name.tick(true)
+            if (p.id == chosen?.id) name.apply { // the filters' tick box (A-919), as every other chosen thing in Filters
+                setCompoundDrawablesRelative(tickBox(), null, null, null)
+                compoundDrawablePadding = dp(6)
+                mark(true)
+            }
             val tile = column(Gravity.CENTER_HORIZONTAL).apply {
                 isFocusable = true
                 setOnFocusChangeListener { _, has ->

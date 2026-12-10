@@ -1112,7 +1112,8 @@ class SearchActivity : ExploreScreen() {
                     }
                     setOnLongClickListener { // A-909: a recent person's chip too, with the same question
                         choose(getString(R.string.search_remove_recent),
-                            listOf(getString(R.string.search_remove_query, query), getString(R.string.action_cancel)), header = false) { picked ->
+                            listOf(getString(R.string.search_remove_query, query), getString(R.string.action_cancel)), header = false,
+                            focus = 1) { picked -> // A-502: Cancel first, so one stray OK removes nothing
                             if (picked == 0) {
                                 if (people != null) forgetPerson(people[i])
                                 else getSharedPreferences("search", MODE_PRIVATE).edit()

@@ -55,7 +55,7 @@
     <string name="lbx_unavailable">%1$s Is Unavailable · Try Again Later</string>
     <string name="lbx_empty">No Letterboxd lists are turned on.</string>
     <string name="lbx_catalog_expired">%1$s Is Signed Out · Reconnect at stremboxd.com/configure</string>
-    <string name="lbx_no_films">No films to show.</string>
+    <string name="lbx_no_films">No movies to show.</string>
     <string name="lbx_rated">Rated</string>
     <string name="lbx_liked">Liked</string>
     <string name="lbx_watchlisted">Added to Watchlist</string>
@@ -78,8 +78,7 @@
     <string name="lbx_signed_out">Signed Out</string>
     <string name="lbx_and_more">%1$s and more</string>
     <string name="lbx_page_count">100+ films</string>
-    <string name="lbx_no_films_yet">No Films Yet</string>
-    <string name="lbx_first_100">First 100 Films</string>
+    <string name="lbx_first_100">First 100 Movies</string>
     <string name="lbx_list_order">List Order</string>
     <string name="lbx_reviewed">Reviewed</string>
     <plurals name="lbx_films">
@@ -133,8 +132,7 @@
     <string name="watchlist_name_empty">Type a name for the list.</string>
     <string name="watchlist_name_taken">You already have a list called %1$s.</string>
     <string name="watchlist_empty">Hold OK on any poster to add it here.</string>
-    <string name="watchlists_empty_hint">Add titles from any title page.</string>
-    <string name="watchlists_none_yet">No watchlists yet. Press OK to name your first.</string>
+    <string name="watchlists_none_yet">No watchlists yet. Hold OK on any poster to add one.</string>
     <string name="open_search">Open Search</string>
     <string name="watchlist_default_name">My Watchlist</string>
     <string name="watchlist_create">Create</string>

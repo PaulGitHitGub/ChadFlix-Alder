@@ -481,7 +481,7 @@ class MainActivity : Screen() {
     private fun coverCount(c: Cover): String {
         val n = c.count ?: return ""
         // A-920: the add-on sends a list 100 films at a time and never its size, so a full first page says what it is.
-        return when { n == 0 -> getString(R.string.lbx_no_films_yet); n >= 100 -> getString(R.string.lbx_first_100)
+        return when { n == 0 -> getString(R.string.lbx_no_films); n >= 100 -> getString(R.string.lbx_first_100)
             else -> plural(R.plurals.lbx_films, n) }
     }
 
@@ -3886,7 +3886,7 @@ class MainActivity : Screen() {
         cover.status = status
         if (expired || entries.isEmpty()) cover.pictures = emptyList()
         else if (cover.pictures.isEmpty()) cover.pictures = LetterboxdLanding.pick(entries) { it.poster != null }
-        // A-513: a list with no pictures to show says what it holds ("No Films Yet", "12 films"), so it doesn't look unloaded.
+        // A-513: a list with no pictures to show says what it holds ("No movies to show.", "12 Films"), so it doesn't look unloaded.
         cover.faceStatus = if (expired) status else status?.let { "" } ?: coverCount(cover).takeIf { cover.pictures.isEmpty() }
         item.art = cover.pictures.firstOrNull()?.background
         if (sameFace) cover.card?.contentDescription = "${item.name}, ${coverCount(cover)}"
@@ -3916,8 +3916,8 @@ class MainActivity : Screen() {
         val first = cards.take(maxOf(START, 1 + cards.indexOfFirst { it.cardTag == focusTag }))
         column.addView(row(getString(R.string.watchlists), first, later(cards),
             subtitle = plural(R.plurals.watchlist_count, shownWatchlists.size)).view)
-        // A-511: no lists yet says where titles come from, in the list caption's size and grey, 12 dp under the card.
-        if (shownWatchlists.isEmpty()) column.addView(text(getString(R.string.watchlists_empty_hint), 12f, color = TEXT_2).onArt().apply {
+        // A-511: no lists yet says how to start one, in the empty-state style (D29), the same words as the picker's (A-912).
+        if (shownWatchlists.isEmpty()) column.addView(emptyState(R.string.watchlists_none_yet).apply {
             setPadding(dp(HomeStyle.INSET), 0, dp(PAD), 0)
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = -dp(12); bottomMargin = dp(12) })
         for (type in listOf("movie", "series")) {
