@@ -2346,7 +2346,7 @@ class DetailsActivity : Screen() {
             .putExtra("background", Tmdb.savedBackdrop(metaId) ?: m?.background) // the kept title-free one first (review-rc6)
             .putExtra("label", listOfNotNull(m?.name ?: name, short).joinToString("  ·  "))
             // For the sources page: the title's logo, the episode's still and "S1 E3 · OutKast".
-            .putExtra("logo", m?.logo).putExtra("still", video?.thumbnail).putExtra("runtime", if (minutes > 0) runtime(minutes) else m?.runtime)
+            .putExtra("logo", m?.logo).putExtra("still", video?.thumbnail).putExtra("runtime", if (minutes > 0) runtime(minutes) else showLengthFor(video?.season ?: episodeNumbers(videoId)?.first, m?.runtime))
             .putExtra("blurStill", stillSpoils(Settings.blurThumbnails(this), item, m?.videos.orEmpty(), videoId))
             .putExtra("episode", video?.let { v -> listOfNotNull(episodeLabel(v), episodeName(v).takeIf { it.isNotEmpty() }).joinToString("  ·  ") })
             .apply { if (shouldIncludeResumeAtExtra(resumeAt, startOver)) putExtra("resumeAt", resumeAt) }

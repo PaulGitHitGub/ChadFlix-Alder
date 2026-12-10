@@ -1829,7 +1829,7 @@ class PlayerActivity : Screen() {
             .putExtra("poster", intent.getStringExtra("poster")).putExtra("background", intent.getStringExtra("background"))
             .putExtra("videoId", next.id).putExtra("nextVideoId", after?.id)
             .putExtra("label", "$name  ·  ${episodeCode(next.season, next.episode)}")
-            .putExtra("logo", meta?.logo).putExtra("still", next.thumbnail).putExtra("runtime", next.runtime?.let(::runtime) ?: meta?.runtime)
+            .putExtra("logo", meta?.logo).putExtra("still", next.thumbnail).putExtra("runtime", next.runtime?.let(::runtime) ?: showLengthFor(next.season, meta?.runtime))
             .putExtra("blurStill", stillSpoils(Settings.blurThumbnails(this), item, videos, next.id))
             .putExtra("episode", "${episodeCode(next.season, next.episode)}  ·  ${next.title}")
             .putExtra("quiet", quietly))

@@ -205,6 +205,20 @@ class TranslationTest {
         assertEquals(listOf("40", "41", "42"), runtimes(show().also { Tmdb.episodeRuntimes(it, offline = true) }))
     }
 
+    /** Specials are TMDB's season 0: their own runtimes come in too, and a season 0 counted differently stays without. */
+    @Test
+    fun specialsGetTheirOwnRuntimes() = withSaved {
+        Http.keep(Tmdb.findUrl("tt3"), null, JSONObject().put("tv_results", JSONArray().put(JSONObject().put("id", 9))).toString())
+        fun show(specials: Int) = JSONObject().put("id", "tt3").put("type", "series").put("videos", JSONArray(
+            (1..specials).map { JSONObject().put("id", "tt3:0:$it").put("season", 0).put("episode", it) } +
+            (1..2).map { JSONObject().put("id", "tt3:1:$it").put("season", 1).put("episode", it) }))
+        Http.keep(Tmdb.seasonUrl(9, 0), null, timedSeason(3, 12).toString())
+        Http.keep(Tmdb.seasonUrl(9, 1), null, timedSeason(49, 50).toString())
+        val runtimes = { json: JSONObject -> Meta(json).videos.map { it.runtime } }
+        assertEquals(listOf("49", "50", "3", "12"), runtimes(show(2).also { Tmdb.episodeRuntimes(it, offline = false) }))
+        assertEquals(listOf("49", "50", null, null, null), runtimes(show(3).also { Tmdb.episodeRuntimes(it, offline = true) }))
+    }
+
     @Test
     fun homeTranslatesAShowByItsMoviedbIdWithNoFind() = withSaved {
         val language = java.util.Locale.getDefault()

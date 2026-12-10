@@ -467,7 +467,7 @@ object Tmdb {
         applyTranslation(json, found, language)
         if (!episodes || json.optString("type") != "series") return
         val videos = json.optJSONArray("videos").objects()
-        val seasons = videos.map { it.optInt("season") }.filter { it > 0 }.distinct()
+        val seasons = seasons(videos)
         fun season(s: Int) = answer(seasonUrl(id, s), offline)
         // Disk reads stay on this thread: queued behind TMDB requests on [pool], a saved title would wait on the network.
         val answers = if (offline) seasons.map { it to season(it) }
@@ -479,6 +479,10 @@ object Tmdb {
             keepRuntimes(imdb, keptRuntimes(imdb), answers.mapNotNull { (s, a) -> a?.let { s to keptSeason(it.optJSONArray("episodes").objects(), now) } })
         }
     }
+
+    /** The seasons [videos] list, specials (season 0) too: TMDB numbers them as its own season 0. An episode with no season named
+     *  is left out, not taken for a special; [applyEpisodes] leaves a season whose count differs alone. */
+    private fun seasons(videos: List<JSONObject>) = videos.filter { it.has("season") }.map { it.optInt("season") }.filter { it >= 0 }.distinct()
 
     internal fun seasonUrl(id: Int, season: Int) = "$BASE/tv/$id/season/$season?api_key=$KEY&language=$language"
 
@@ -513,7 +517,7 @@ object Tmdb {
     fun episodeRuntimes(json: JSONObject, offline: Boolean, budgetMs: Long = RUNTIME_WAIT_MS) {
         if (json.optString("type") != "series") return
         val videos = json.optJSONArray("videos").objects()
-        val seasons = videos.map { it.optInt("season") }.filter { it > 0 }.distinct()
+        val seasons = seasons(videos)
         if (seasons.isEmpty()) return
         val imdb = imdbOf(json) ?: return
         val kept = keptRuntimes(imdb)

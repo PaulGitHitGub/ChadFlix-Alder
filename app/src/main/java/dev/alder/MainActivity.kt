@@ -5255,7 +5255,7 @@ class MainActivity : Screen() {
             .putExtra("logo", metas[item.id]?.logo ?: item.logo)
             .putExtra("still", videos.firstOrNull { it.id == videoId }?.thumbnail)
             .putExtra("blurStill", stillSpoils(Settings.blurThumbnails(this), libraryById[item.id], videos, videoId))
-            .putExtra("runtime", episode(item)?.runtime?.let(::runtime) ?: metas[item.id]?.runtime)
+            .putExtra("runtime", episode(item)?.runtime?.let(::runtime) ?: showLengthFor(episodeNumbers(videoId)?.first, metas[item.id]?.runtime))
             .putExtra("episode", listOfNotNull(episode, episode(item)?.title?.takeIf { it.isNotBlank() }).joinToString(DOT).ifEmpty { null })
             .putExtra("label", listOfNotNull(item.name, episode).joinToString("  ·  "))
             // ChadFlix: no resumeAt from the card. It's drawn before the player's last save (back from the player, the row

@@ -70,6 +70,19 @@ class HomeStyleTest {
         assertEquals(0L, HomeStyle.episodeRuntime(entry, Meta(json)))
     }
 
+    /** tv-info1: every Severance special read the show's "49m". A special counts only its own length. */
+    @Test fun aSpecialNeverTakesTheShowsLength() {
+        val json = org.json.JSONObject("""{"id":"show","type":"series","name":"Test","runtime":"49 min","videos":[
+            {"id":"tt1:0:32","season":0,"episode":32}]}""")
+        val entry = org.json.JSONObject("""{"type":"series","state":{"video_id":"tt1:0:32","timeOffset":1}}""")
+        assertEquals(0L, HomeStyle.episodeRuntime(entry, Meta(json)))
+        json.getJSONArray("videos").getJSONObject(0).put("runtime", "3")
+        assertEquals(3 * 60_000L, HomeStyle.episodeRuntime(entry, Meta(json)))
+        assertEquals(null, showLengthFor(0, "49 min"))
+        assertEquals("49 min", showLengthFor(1, "49 min"))
+        assertEquals("49 min", showLengthFor(null, "49 min")) // a film
+    }
+
     @Test fun nextUpCornerUsesThePendingEpisodesFullLengthNeverTheSavedDuration() {
         val json = org.json.JSONObject("""{"id":"show","type":"series","name":"Test","runtime":"47 min","videos":[
             {"id":"pilot","season":1,"episode":1,"runtime":"58"},

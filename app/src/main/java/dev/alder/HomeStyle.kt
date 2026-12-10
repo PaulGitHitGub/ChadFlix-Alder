@@ -293,8 +293,10 @@ internal object HomeStyle {
     /** Add-ons may send plain minutes as well as formatted runtime text. */
     private fun catalogRuntimeMs(value: String?) = value?.trim()?.toIntOrNull()?.takeIf { it > 0 }?.times(60_000L) ?: runtimeMs(value)
 
-    internal fun episodeRuntime(entry: JSONObject?, meta: Meta?): Long =
-        catalogRuntimeMs(nextEpisode(entry, meta?.videos.orEmpty())?.runtime).takeIf { it > 0 } ?: catalogRuntimeMs(meta?.runtime)
+    internal fun episodeRuntime(entry: JSONObject?, meta: Meta?): Long {
+        val next = nextEpisode(entry, meta?.videos.orEmpty())
+        return catalogRuntimeMs(next?.runtime).takeIf { it > 0 } ?: catalogRuntimeMs(showLengthFor(next?.season, meta?.runtime))
+    }
 
     /** ChadFlix: the full length of a show's next episode not started yet, for Continue Watching's corner; 0 when unknown.
      *  The saved duration is the episode before's ([Library.stopped] keeps it), so it never stands in. */

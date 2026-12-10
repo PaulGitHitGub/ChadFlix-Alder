@@ -386,6 +386,10 @@ class CastMember(
 class Video(val id: String, val title: String, val season: Int, val episode: Int, val thumbnail: String?,
             val overview: String?, val released: String?, val runtime: String? = null)
 
+/** The show's [length] to stand in for an episode's own unknown one; none for a special ([season] 0): the show's usual length isn't
+ *  a special's (tv-info1: every Severance special read "49m"). */
+internal fun showLengthFor(season: Int?, length: String?) = length.takeUnless { season == 0 }
+
 /** "S1 E3" in the viewer's language: the one place episode codes are written (D02). A special is "S0 E3". */
 internal fun android.content.Context.episodeCode(season: Int, episode: Int): String = getString(R.string.episode_code, season, episode)
 
