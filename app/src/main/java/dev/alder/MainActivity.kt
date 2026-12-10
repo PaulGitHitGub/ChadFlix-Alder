@@ -754,6 +754,7 @@ class MainActivity : Screen() {
         var filled = false
         var settled = false // its details are in (or failed): what it has now is all it will get
         var warming = false
+        var certificateWaits = false // ChadFlix: [askCertificate] runs again once its details are in
         val onFill = mutableListOf<() -> Unit>()
     }
 
@@ -1932,7 +1933,23 @@ class MainActivity : Screen() {
     }
 
     /** Gets [item]'s full-screen art ready ahead (fetching its details first if need be), so moving to it is instant. */
+    /**
+     * ChadFlix: IMDb's age rating (PG-13) for a card the remote is on or about to reach, when its details have none: once a
+     * session per title, misses remembered ([askImdbCertificate]), off the main thread, so it is known by the time the card
+     * is focused (it showed only after the title was opened once, tv5-second). Never added to a line already showing.
+     */
+    private fun askCertificate(item: Item) {
+        if (!item.id.startsWith("tt") || knownCertificate(item.id) != null) return
+        val m = metas[item.id]
+        if (m == null) { // its details first: they may carry the rating themselves
+            if (!item.certificateWaits) { item.certificateWaits = true; item.onFill += { askCertificate(item) } }
+            return
+        }
+        if (m.certification == null) askImdbCertificate(item.id, certReads)
+    }
+
     private fun warm(item: Item) {
+        askCertificate(item)
         if (page.isBrowse && mode == Mode.BROWSE) return fill(item) // ChadFlix: no art to fetch ahead, only the info line
         if (item.warming) return
         item.warming = true
@@ -2399,7 +2416,8 @@ class MainActivity : Screen() {
         }
         val factsList = mutableListOf<String>()
         val untimed = HomeStyle.untimedShowLine(code != null, episodic, timing)
-        // The age rating: the add-on's, else IMDb's when this session already has it (title page, trailer lookup); nothing asked.
+        // The age rating: the add-on's, else IMDb's when this session already has it (asked ahead for the cards the remote
+        // reaches, [askCertificate]; the title page; a trailer lookup). Nothing is asked here.
         val certification = meta?.certification ?: knownCertificate(item.id)
         if (code != null) {
             val untimedLength = durationFacts.runtime.takeIf { timing.total == 0L }
@@ -4408,7 +4426,7 @@ class MainActivity : Screen() {
 
     private val nextRowCheck = Runnable { updateNextRow() }
 
-    private fun updateNextRow() {
+    private fun updateNextRow(settled: Boolean = true) {
         if (!page.isBrowse || page == Page.LIBRARY || held) return
         val visible = rows.filter { it.view.isAttachedToWindow }.sortedBy { offsetIn(it.view) }
         // No row in use (the remote is on the chips or the top bar): the row sitting in the band counts.
@@ -4418,8 +4436,11 @@ class MainActivity : Screen() {
         // The hint on the right names the next row instead.
         // ChadFlix: the next row's title peeks in, dimmed, only when it shows whole: at Large a three-line plot pushes it to
         // the screen's edge, cut in half ("Apple TV+ · Trending", tv5-second).
+        // Right after a move ([settled] false) the new title's plot isn't laid out yet: the next heading waits for the check
+        // 300 ms on, so it never shows and then goes (review-rc6b); the rest are set at once.
         val shownBottom = (if (slideAnim != null) slideTarget else scroller.scrollY) + scroller.height // where a slide ends
         visible.forEachIndexed { i, row ->
+            if (i == active + 1 && !settled) return@forEachIndexed
             row.peek(i <= active || (i == active + 1 && offsetIn(row.headingView) + row.headingView.height <= shownBottom))
         }
         val next = visible.getOrNull(active + 1)
@@ -5006,9 +5027,10 @@ class MainActivity : Screen() {
                 rate(cards[index], items[index], fade = false)
             }
             if (!held && entering) prefetchNeighbours(this) // ChadFlix: also beside rows that never widen
-            if (page.isBrowse) updateNextRow()
+            if (page.isBrowse) updateNextRow(settled = false)
             if (page.isCatalog) markChip(title)
             if (!grid) fill(items[index])
+            if (!held && !grid) askCertificate(items[index])
             cards[index].load()
             if (index >= items.size - AHEAD) fetchMore()
             // Racing past, the cards beside aren't where the remote will stop: fetching their art would only queue
@@ -5075,10 +5097,6 @@ class MainActivity : Screen() {
     private fun fill(item: Item) {
         if (item.filled || item.collectionCard || item.cover != null || HomeStyle.isTile(item.id)) return // ChadFlix: the Showing tile has no details to fetch
         item.filled = true
-        // PG-13 before the remote lands on the card (it showed only after the title was opened once): known by the time the
-        // card is focused, never added to a line already showing.
-        if (item.id.startsWith("tt") && knownCertificate(item.id) == null && metas[item.id]?.certification == null)
-            certReads.execute { imdbCertificate(item.id) }
         if (!item.resume || !isMetaExpired(item.type, metaFetchedAt[item.id], META_REFRESH_MS)) {
             metas[item.id]?.let { applyMeta(item, it); return }
         }
@@ -5491,7 +5509,7 @@ class MainActivity : Screen() {
         val cacheReads = java.util.concurrent.Executors.newSingleThreadExecutor()
         // Title details, newest request first, so the cards on screen get theirs before the ones scrolled past.
         val metaPool = Images.newestFirst(6)
-        // The age rating (IMDb's), asked once a card is filled, newest first, never holding up its details (tv5-second).
+        // The age rating (IMDb's) for the cards the remote reaches, newest first, never holding up their details.
         val certReads = Images.newestFirst(2)
         const val META_REFRESH_MS = 6 * 60 * 60 * 1000L // 6h: pick up new seasons/episodes for library series
         const val HEADER_H = 76 // dp

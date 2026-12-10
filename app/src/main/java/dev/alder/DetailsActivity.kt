@@ -662,7 +662,6 @@ class DetailsActivity : Screen() {
                 }
                 addView(logo, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
                 title.visibility = View.INVISIBLE // ChadFlix: no flash of the text title while the logo loads; the failed path below shows it
-                // A slow logo host only fails after the network timeouts: show the text title after 1.5 s instead of a blank space.
                 // ChadFlix: known while the column is still hidden, the box takes the title's own height; after the reveal it stays.
                 // Only this build's column settles it (a replaced column's load still answers), and the plot is fitted again.
                 fun settleBox(px: Int, late: Boolean = false) {
@@ -677,7 +676,9 @@ class DetailsActivity : Screen() {
                     settleBox(-2, late = true)
                     if (android.os.Build.VERSION.SDK_INT >= 26) { title.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE); title.textSize = SERIF_HERO }
                 }
-                title.postDelayed({ if (logo.visibility != View.VISIBLE && heroKey === key) showText() }, 1500)
+                // A slow logo host only fails after the network timeouts: the text title shows in the logo's box after 1.5 s
+                // instead of a blank space; the logo still eases in over it if it comes, and nothing below moves.
+                title.postDelayed({ if (logo.visibility != View.VISIBLE && heroKey === key) title.visibility = View.VISIBLE }, 1500)
                 // ChadFlix: cropped to its ink, decoded at full source width (1000 px > the 800 px logos: no scale-down first),
                 // then sized by constant area and never above its own pixels.
                 // ChadFlix: the card's logo first; once it has failed, never asked for again on this page.
@@ -693,7 +694,7 @@ class DetailsActivity : Screen() {
                     val bitmap = (logo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
                     // A page shown with its text title keeps it, even for this column's logo arriving after the reveal.
                     if (bitmap == null || bitmap.width < 1 || bitmap.height < 1 || (revealed && titleBoxPx == -2) ||
-                        samplePixels(bitmap, 48, 16)?.let(::dimInk) == true) { // too dark to read: the white name, as Home's cards
+                        Images.darkLogo(bitmap)) { // too dim to read: the white name, as Home's cards (read as it was decoded)
                         showText()
                     } else {
                         val (w, h) = logoSizePx(bitmap.width, bitmap.height, resources.displayMetrics.density)

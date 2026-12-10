@@ -818,6 +818,15 @@ private val imdbCertificateCache = java.util.concurrent.ConcurrentHashMap<String
 /** ChadFlix: the content rating the title page or a trailer lookup already found this session (in memory only; nothing is asked). */
 internal fun knownCertificate(imdbId: String): String? = imdbCertificateCache[imdbId]
 
+/** ChadFlix: titles whose age rating was asked this session, found or not, so none is asked twice. */
+private val imdbCertificateAsked: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+/** ChadFlix: [imdbCertificate] on [pool], once a session per title (a miss isn't asked again). */
+internal fun askImdbCertificate(imdbId: String, pool: java.util.concurrent.Executor) {
+    if (imdbId.startsWith("tt") && !imdbCertificateCache.containsKey(imdbId) && imdbCertificateAsked.add(imdbId))
+        pool.execute { imdbCertificate(imdbId) }
+}
+
 internal fun imdbCertificate(imdbId: String): String? {
     if (!imdbId.startsWith("tt")) return null
     imdbCertificateCache[imdbId]?.let { return it }
