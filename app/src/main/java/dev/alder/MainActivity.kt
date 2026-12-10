@@ -5059,6 +5059,16 @@ class MainActivity : Screen() {
     private fun fill(item: Item) {
         if (item.filled || item.collectionCard || item.cover != null || HomeStyle.isTile(item.id)) return // ChadFlix: the Showing tile has no details to fetch
         item.filled = true
+        // ChadFlix (owner): a library title's picture is a title-free backdrop when TMDb has one (the library picture can have
+        // the title painted in, under the wide card's logo). Looked up once a session, before its art is set, so the card
+        // never shows one picture and then another; then its details as before.
+        if (item.resume && item.id.startsWith("tt") && !Tmdb.backdropKnown(item.id)) {
+            metaPool.execute {
+                Tmdb.textlessBackdrop(item.id, item.type)
+                main.post { if (!isDestroyed) { item.filled = false; fill(item) } }
+            }
+            return
+        }
         if (!item.resume || !isMetaExpired(item.type, metaFetchedAt[item.id], META_REFRESH_MS)) {
             metas[item.id]?.let { applyMeta(item, it); return }
         }
@@ -5086,7 +5096,7 @@ class MainActivity : Screen() {
                 // the card again.
                 val count = newEpisodeCount(item.id, resolved.meta)
                 item.facts = facts(resolved.meta)
-                if (item.art == null) item.art = resolved.meta.background
+                if (item.art == null) item.art = artFor(item, resolved.meta)
                 val entry = libraryById[item.id]
                 val nextUpChanged = item.nextEpisodePending && HomeStyle.nextUpMs(entry, stale) != HomeStyle.nextUpMs(entry, resolved.meta)
                 if (count != item.newEpisodeCount || nextUpChanged) { item.newEpisodeCount = count; item.onFill.forEach { it() } }
@@ -5095,8 +5105,11 @@ class MainActivity : Screen() {
         }
     }
 
+    /** A library title's title-free backdrop ([fill]), else its details' picture. */
+    private fun artFor(item: Item, m: Meta) = Tmdb.knownBackdrop(item.id)?.takeIf { item.resume } ?: m.background
+
     private fun applyMeta(item: Item, m: Meta) {
-        if (item.art == null) item.art = m.background
+        if (item.art == null) item.art = artFor(item, m)
         if (item.logo == null) item.logo = m.logo
         if (item.canSave && m.activity == null) Plots.best(item.id, m.description)
         if (item.about.isEmpty()) item.about = m.description ?: ""

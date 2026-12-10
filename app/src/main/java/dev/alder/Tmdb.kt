@@ -355,6 +355,34 @@ object Tmdb {
     /** The owner: a show's first open waits at most this long for its episodes' runtimes, then shows without them. */
     internal const val RUNTIME_WAIT_MS = 1_500L
 
+    private val backdrops = ConcurrentHashMap<String, String>() // IMDb id -> title-free backdrop, "" for none or not found
+
+    /** [textlessBackdrop] already asked this session (an answer, or none): Home reads it without waiting. */
+    fun backdropKnown(imdbId: String) = backdrops.containsKey(imdbId)
+
+    /** The title-free backdrop [textlessBackdrop] found, or null (none, or not asked yet). */
+    fun knownBackdrop(imdbId: String) = backdrops[imdbId]?.takeIf { it.isNotEmpty() }
+
+    /**
+     * ChadFlix (owner): a backdrop with no words in it for Home's wide Continue Watching card, whose library picture can have
+     * the title painted in under the card's own logo ("BREEDER" twice): TMDb's images with no language, the best first.
+     * The /find and images answers are kept on disk a month, so it is one lookup per title; asked once a session
+     * ([backdropKnown]), a failure included. Blocks: off the main thread only. null: none, and today's picture stays.
+     */
+    fun textlessBackdrop(imdbId: String, type: String): String? {
+        backdrops[imdbId]?.let { return it.ifEmpty { null } }
+        val found = runCatching {
+            val find = answer(findUrl(imdbId), offline = false) ?: return@runCatching null
+            val title = find.matchedTitle(type) ?: return@runCatching null
+            val media = if (title === find.optJSONArray("tv_results")?.optJSONObject(0)) "tv" else "movie"
+            val id = title.optInt("id").takeIf { it > 0 } ?: return@runCatching null
+            answer("$BASE/$media/$id/images?api_key=$KEY&include_image_language=null", offline = false)
+                ?.optJSONArray("backdrops")?.optJSONObject(0)?.text("file_path")?.let { "https://image.tmdb.org/t/p/w1280$it" }
+        }.getOrNull()
+        backdrops[imdbId] = found.orEmpty()
+        return found
+    }
+
     /** Whether Cinemeta's titles need translating: the app speaks something other than English. */
     val translates get() = java.util.Locale.getDefault().language != "en"
 
