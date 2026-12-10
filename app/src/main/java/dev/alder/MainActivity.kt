@@ -480,7 +480,8 @@ class MainActivity : Screen() {
 
     private fun coverCount(c: Cover): String {
         val n = c.count ?: return ""
-        return if (n >= 100) getString(R.string.lbx_page_count) else plural(R.plurals.lbx_films, n)
+        // A-920: the add-on sends a list 100 films at a time and never its size, so a full first page says what it is.
+        return if (n >= 100) getString(R.string.lbx_first_100) else plural(R.plurals.lbx_films, n) // O-6: "0 Movies" too
     }
 
     private fun renderCover(item: Item, cover: Cover) {
@@ -1083,7 +1084,8 @@ class MainActivity : Screen() {
             showPage(page)
         } else {
             if (page == Page.LIBRARY && Settings.watchlists(this).all() != shownWatchlists) redrawLibrary()
-            refreshLibrary?.invoke()
+            (backLibrary?.takeIf { leftForTitle } ?: refreshLibrary)?.invoke()
+            leftForTitle = false
             refreshAddons?.invoke()
         }
     }
@@ -1095,6 +1097,21 @@ class MainActivity : Screen() {
     private val showingChanged = mutableMapOf<String, Pair<String, String>>() // ChadFlix: "page:row" to (row key, the choice last shown; "!" = Exclusives)
 
     private var refreshLibrary: (() -> Unit)? = null // the open page's library rows or cached playback progress, refreshed
+    private var backLibrary: (() -> Unit)? = null // A-025: the same on coming back, its saved copy drawn before the screen shows
+    private var leftForTitle = false // A-025: a title page or the player was opened from here, so progress may have moved
+
+    /** A-025: the screen isn't drawn until [work] calls its release (at most [HOLD_DRAW_MS]), so it shows already updated. */
+    private fun holdDraw(work: (() -> Unit) -> Unit) {
+        val decor = window.decorView
+        var held = true
+        val hold = android.view.ViewTreeObserver.OnPreDrawListener { !held }
+        decor.viewTreeObserver.addOnPreDrawListener(hold)
+        val release = {
+            if (held) { held = false; decor.viewTreeObserver.removeOnPreDrawListener(hold); decor.invalidate() }
+        }
+        main.postDelayed({ release() }, HOLD_DRAW_MS)
+        work(release)
+    }
     private var last: View? = null // where the remote last was in the rows
 
     /**
@@ -1392,6 +1409,8 @@ class MainActivity : Screen() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // A-821: the card that took a removed title's place widens with the next key, wherever the remote goes then.
+        if (event.action == KeyEvent.ACTION_DOWN) quietCard?.let { card -> quietCard = null; main.post { if (card.isFocused) card.expand(true) } }
         if (tipKeys(event)) return true
         if (page.isBrowse && mode == Mode.BROWSE) {
             restAt = android.os.SystemClock.uptimeMillis() + TITLE_AHEAD_MS
@@ -1463,6 +1482,8 @@ class MainActivity : Screen() {
                 revealLeadingNotices()
                 val chip = pageChip()
                 if (chip?.isShown != true || !chip.requestFocus()) navItems[page]?.requestFocus()
+                // A-913: My Lists back at its top, Watchlists in view again, as Up from the first row leaves it.
+                if (page == Page.LIBRARY && navItems[page]?.isFocused == true) { heroItem = null; slideRows(0) }
             }
             return true
         }
@@ -2719,6 +2740,7 @@ class MainActivity : Screen() {
         main.removeCallbacks(focusTop)
         main.removeCallbacks(heroTop)
         refreshLibrary = null
+        backLibrary = null
         touched = false
         arrangeTabs()
         styleNav()
@@ -2840,7 +2862,10 @@ class MainActivity : Screen() {
                     showLibrary(slot, was)
                 }
                 if (inSlot && !savedLists) {
-                    val target = was?.let { slot.findViewWithTag<View>(it) } ?: rows.firstOrNull { isInside(it.view, slot) }?.cards?.firstOrNull()
+                    val cards = rows.firstOrNull { isInside(it.view, slot) }?.cards
+                    val after = cards?.getOrNull(minOf(removedAt.also { removedAt = -1 }, cards.lastIndex))
+                    quietCard = after?.takeIf { was?.let { slot.findViewWithTag<View>(it) } == null }
+                    val target = was?.let { slot.findViewWithTag<View>(it) } ?: after ?: cards?.firstOrNull()
                     if (target?.requestFocus() != true && firstRow()?.focusFirst() != true) navItems[page]?.requestFocus()
                 }
                 // Continue came in after a quicker row below took the first focus: the remote starts on Continue.
@@ -2880,6 +2905,20 @@ class MainActivity : Screen() {
             }
             ask()
             refreshLibrary = ::ask
+            // A-025: back from the player, Continue Watching comes from the saved copy (it holds the player's progress) before
+            // the screen fades in, so the card never shows the old time; Stremio's answer follows as before.
+            if (!savedLists) backLibrary = {
+                holdDraw { release ->
+                    val known = metas.toMap()
+                    val knownFetchedAt = metaFetchedAt.toMap()
+                    background({ Stremio.savedLibrary(key)?.let { prepareLibrary(it, known, knownFetchedAt, key, false, offline = true) } },
+                        cacheReads) { r ->
+                        if (g == generation) r.getOrNull()?.let { show(it, force = true) }
+                        release()
+                        if (g == generation) ask()
+                    }
+                }
+            }
         } else if (p == Page.SERVICES || p == Page.LETTERBOXD) {
             var refreshNumber = 0
             refreshLibrary = {
@@ -3875,9 +3914,12 @@ class MainActivity : Screen() {
         val sameFace = cover.pictures.isNotEmpty() && entries.isNotEmpty() && status == null && cover.status == null
         cover.count = count
         cover.status = status
-        cover.faceStatus = if (expired) status else status?.let { "" }
         if (expired || entries.isEmpty()) cover.pictures = emptyList()
         else if (cover.pictures.isEmpty()) cover.pictures = LetterboxdLanding.pick(entries) { it.poster != null }
+        // A-513: a list with no pictures to show says what it holds ("No movies to show.", "12 Movies"), so it doesn't look
+        // unloaded; the sentence is the tile's only (O-6: the caption says "0 Movies").
+        cover.faceStatus = if (expired) status else status?.let { "" } ?: (if (count == 0) getString(R.string.lbx_no_films)
+            else coverCount(cover)).takeIf { cover.pictures.isEmpty() }
         item.art = cover.pictures.firstOrNull()?.background
         if (sameFace) cover.card?.contentDescription = "${item.name}, ${coverCount(cover)}"
         else cover.card?.showWatchlist(null, coverCount(cover), cover.pictures, cover.faceStatus)
@@ -3906,10 +3948,16 @@ class MainActivity : Screen() {
         val first = cards.take(maxOf(START, 1 + cards.indexOfFirst { it.cardTag == focusTag }))
         column.addView(row(getString(R.string.watchlists), first, later(cards),
             subtitle = plural(R.plurals.watchlist_count, shownWatchlists.size)).view)
+        // A-511: no lists yet says how to start one, in the empty-state style (D29), the same words as the picker's (A-912).
+        if (shownWatchlists.isEmpty()) column.addView(emptyState(R.string.watchlists_none_yet).apply {
+            setPadding(dp(HomeStyle.INSET), 0, dp(PAD), 0)
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = -dp(12); bottomMargin = dp(12) })
         for (type in listOf("movie", "series")) {
             val titles = savedTitles(type)
             if (titles.isEmpty()) continue
-            val filter = savedFilter(type)
+            // No Showing card to undo one, so a row this short drops its filter for good (O-1: it doesn't come back later).
+            val filter = if (titles.size > HomeStyle.FEW_TITLES) savedFilter(type)
+                else SavedFilter().also { HomeStyle.setShowing(this, Page.LIBRARY.label, type, "") }
             val host = FrameLayout(this)
             column.addView(host)
             showSavedRow(host, type, filter, focusTag, titles)
@@ -3951,7 +3999,7 @@ class MainActivity : Screen() {
         }
         val label = listOfNotNull(filter.genre, yearLabel).joinToString(" · ").ifEmpty { getString(filter.sort.label) }
         val tile = Item(HomeStyle.tileId("saved:$type"), type, "", null, null, null, "", emptyList(), null, 0f, false)
-        val items = listOf(tile) + ordered.map { libraryItem(it) }
+        val items = listOf(tile).takeIf { titles.size > HomeStyle.FEW_TITLES }.orEmpty() + ordered.map { libraryItem(it) }
         val first = items.take(maxOf(START, 1 + items.indexOfFirst { it.cardTag == focusTag }))
         val title = getString(if (type == "movie") R.string.saved_movies else R.string.saved_shows)
         return row(title, first, later(items), subtitle = plural(R.plurals.saved_titles, ordered.size), tileLabel = label)
@@ -4085,9 +4133,11 @@ class MainActivity : Screen() {
         }
     }
 
-    /** The card's watchlist rows ([watchlistActions]); My Lists redraws after a change. */
-    private fun watchlistRows(item: Item) = watchlistActions(WatchTitle(item.id, item.type, item.name, item.poster, item.art,
-        description = item.about.takeIf { it.isNotBlank() }, score = item.letterboxdPoster?.score).withMeta(metas[item.id])) {
+    private fun watchTitle(item: Item) = WatchTitle(item.id, item.type, item.name, item.poster, item.art,
+        description = item.about.takeIf { it.isNotBlank() }, score = item.letterboxdPoster?.score).withMeta(metas[item.id])
+
+    /** The card's poster rows ([posterActions], A-910) with [like] as its Like row; My Lists redraws after a change. */
+    private fun posterRows(item: Item, like: Pair<String, () -> Unit>) = posterActions(watchTitle(item), like) {
         if (page == Page.LIBRARY) redrawLibrary(item.cardTag)
     }
 
@@ -4096,7 +4146,7 @@ class MainActivity : Screen() {
             (r.cards.getOrNull(r.selected + 1) ?: r.cards.getOrNull(r.selected - 1))?.tag
         }
         val original = library.firstOrNull { it.optString("_id") == item.id } ?: return
-        val removeLabel = getString(if (item.type == "movie") R.string.remove_liked_movies else R.string.remove_liked_shows)
+        val removeLabel = likeLabel(item.type, true)
         // A show also names the one episode it can mark (A-509), until the whole show is finished. Only an episode the
         // details list, by id or else by its numbers (add-on ids can differ), so marking it can't fail on a missing one.
         val code = episodeLabel(item)?.takeUnless {
@@ -4108,9 +4158,6 @@ class MainActivity : Screen() {
                 metas[item.id]?.videos?.firstOrNull { it.season == season && it.episode == number }
             }
         }
-        val options = listOfNotNull(next?.let { getString(R.string.mark_season_watched, code) },
-            getString(if (item.type == "movie") R.string.action_mark_watched else R.string.mark_show_watched).takeUnless { item.finished },
-            removeLabel)
         fun save(remove: Boolean, one: Video? = null, previous: Failure? = null) {
             val key = profile.authKey
             val known = metas[item.id]
@@ -4149,17 +4196,22 @@ class MainActivity : Screen() {
                 }
             }
         }
-        val lists = if (item.canSave) watchlistRows(item) else emptyList()
-        // Opens on Add to a Watchlist, the last of its rows; without one, on the first row, not on Remove.
-        choose(item.name, options + lists.map { it.first },
-            focus = if (lists.isEmpty()) 0 else options.size + lists.lastIndex) { selected ->
-            if (selected >= options.size) return@choose lists[selected - options.size].second()
-            if (selected != options.lastIndex) save(false, next.takeIf { selected == 0 })
-            else choose(removeLabel, listOf(getString(R.string.action_cancel), removeLabel), item.name) {
+        val remove = removeLabel to {
+            choose(removeLabel, listOf(getString(R.string.action_cancel), removeLabel), named(watchTitle(item))) {
                 if (it == 1) save(true)
             }
         }
+        // A-910: the poster menu (Add to a Watchlist, Remove from Liked, its lists), then this list's Mark rows.
+        val actions = (if (item.canSave) posterRows(item, remove) else listOf(remove)) + listOfNotNull(
+            next?.let { getString(R.string.mark_season_watched, code) to { save(false, it) } },
+            (getString(if (item.type == "movie") R.string.action_mark_watched else R.string.mark_show_watched) to { save(false) })
+                .takeUnless { item.finished })
+        choose(named(watchTitle(item)), actions.map { it.first }) { actions[it].second() }
     }
+
+    /** A-821: the card that takes a removed title's place has the remote but stays a poster until the next key. */
+    private var quietCard: MediaCardView? = null
+    private var removedAt = -1 // where in Continue Watching the title just removed was, for the card after it
 
     private fun removeFromContinue(item: Item) {
         val original = library.firstOrNull { it.optString("_id") == item.id } ?: return
@@ -4170,6 +4222,9 @@ class MainActivity : Screen() {
                 Settings.setHidden(this, Settings.hidden(this)
                     .put(item.id, JSONObject().put("name", item.name).put("timeOffset", offset)))
                 library = library.map { if (it.optString("_id") == item.id) updated else it }
+                removedAt = rows.firstOrNull { it.continueRow }?.items?.indexOf(item) ?: -1
+                android.widget.Toast.makeText(this, getString(R.string.continue_removed, item.name, // owner (A-821): where to put it back, in place of an Undo
+                    getString(R.string.menu_settings), getString(R.string.customize_home), getString(R.string.hidden_continue)), android.widget.Toast.LENGTH_LONG).show()
                 refreshLibrary?.invoke() // the row (and Google TV's) is drawn again without it
             }) { error ->
                 forgetIfSessionGone(error)
@@ -4187,29 +4242,24 @@ class MainActivity : Screen() {
     /** Catalog and Continue Watching cards share list actions. Channels still need a source picker. */
     private fun rowMenu(row: Row, item: Item, continueRow: Boolean) {
         val actions = menuActions(row, item, continueRow)
-        val add = actions.indexOfFirst { it.first == getString(R.string.add_to_a_watchlist) }
-        choose(item.name.ifEmpty { HomeStyle.rowName(this, row.title) }, actions.map { it.first },
-            focus = add.coerceAtLeast(0)) { actions[it].second() }
+        choose(if (item.canSave) named(watchTitle(item)) else item.name.ifEmpty { HomeStyle.rowName(this, row.title) },
+            actions.map { it.first }) { actions[it].second() }
     }
 
-    /** What [rowMenu] offers a card; the Hold OK tip names the same. */
+    /** What [rowMenu] offers a card: the poster menu (A-910), then the row's own; the Hold OK tip names the same. */
     private fun menuActions(row: Row, item: Item, continueRow: Boolean) =
         buildList<Pair<String, () -> Unit>> {
+            if (item.canSave) {
+                val liked = Library.inList(library.firstOrNull { it.optString("_id") == item.id })
+                addAll(posterRows(item, likeLabel(item.type, liked) to { setCardLiked(item, !liked) }))
+            }
             if (continueRow) {
                 add(getString(R.string.action_remove_from_continue) to { removeFromContinue(item) })
             } else if (!item.canSave && !HomeStyle.isTile(item.id)) {
                 add(getString(R.string.action_choose_source) to { play(item, pick = true) })
             }
-            if (item.canSave) {
-                val liked = Library.inList(library.firstOrNull { it.optString("_id") == item.id })
-                val label = if (item.type == "movie") {
-                    if (liked) R.string.remove_liked_movies else R.string.add_liked_movies
-                } else if (liked) R.string.remove_liked_shows else R.string.add_liked_shows
-                addAll(watchlistRows(item))
-                add(getString(label) to { setCardLiked(item, !liked) })
-            }
             if (!continueRow && row.title.isNotEmpty() && page != Page.LETTERBOXD) {
-                add(getString(R.string.action_hide_row) to {
+                add(getString(R.string.action_hide_row, row.headingName) to {
                     HomeStyle.hideRow(getSharedPreferences("settings", MODE_PRIVATE), profile.id, page.label, row.title)
                     showPage(page)
                 })
@@ -4603,6 +4653,8 @@ class MainActivity : Screen() {
             setSpan(android.text.style.RelativeSizeSpan(0.76f), shownTitle.length, length, 0)
         } else list?.let { HomeStyle.rowTitle(shownTitle, it, if (subtitle != null) TEXT_2 else null) }
         private val litTitle = if (subtitle != null) quietTitle else list?.let { HomeStyle.rowTitle(shownTitle, it, HomeStyle.LIST_RED) }
+        /** The row's name as its heading reads ("All Genres · Trending"), for its hold menu's Hide (A-918). */
+        val headingName = if (subtitle == null && list != null) "$shownTitle · $list" else shownTitle
         // All Activity: the next day row peeks in at full strength, so a short first row doesn't look like all there is.
         private val feed = activityCatalog != null
         private val quiet = if (feed) 1f else QUIET
@@ -4825,7 +4877,8 @@ class MainActivity : Screen() {
             if (compact || continueRow) return
             if (!homeRow || card.widensBy <= 0 || item.collectionCard || HomeStyle.isTile(item.id) ||
                 !active || cards.getOrNull(selected) !== card) return
-            val (mark, score) = if (page == Page.LETTERBOXD) R.drawable.ic_rating_letterboxd to item.letterboxdPoster?.score
+            // A-512: the Letterboxd page's films show their score with the friends' poster star ("★ 4.3"), not the three dots.
+            val (mark, score) = if (page == Page.LETTERBOXD) R.drawable.ic_lbx_star to item.letterboxdPoster?.score
                 else if (ratingPick == "letterboxd") R.drawable.ic_rating_letterboxd to knownLetterboxd(item.id)
                 else R.drawable.ic_rating_imdb to (metas[item.id]?.rating ?: item.facts.firstOrNull { it.startsWith("IMDb") }?.removePrefix("IMDb "))
             if (score.isNullOrBlank()) return hideBadge()
@@ -4923,7 +4976,7 @@ class MainActivity : Screen() {
                     if (index >= items.size - AHEAD) fetchMore()
                     return
                 }
-                cards[index].expand(true, animate = !entering)
+                if (quietCard !== cards[index]) cards[index].expand(true, animate = !entering)
                 if (items[index].cover == null) listOf(index - 1, index + 1).mapNotNull { items.getOrNull(it)?.art }.forEach { Images.prefetch(it, dp(HomeStyle.WIDE_W), wide = true) }
             }
             if (homeRow) { // (My Lists' compact rows never show a badge)
@@ -5140,6 +5193,7 @@ class MainActivity : Screen() {
     private fun play(item: Item, pick: Boolean = false) {
         if (resolvingStreams != null) return
         releasePreview()
+        leftForTitle = true
         val videoId = item.videoId ?: item.id
         val videos = metas[item.id]?.videos.orEmpty()
         val next = videos.getOrNull(videos.indexOfFirst { it.id == videoId } + 1)?.takeIf { videos.any { it.id == videoId } }
@@ -5167,6 +5221,7 @@ class MainActivity : Screen() {
 
     private fun openDetails(item: Item) {
         releasePreview()
+        leftForTitle = true
         main.removeCallbacks(factsTask)
         main.removeCallbacks(titleTask) // ChadFlix: the title page asks for its pictures itself now
         startActivity(Intent(this, DetailsActivity::class.java)
@@ -5411,6 +5466,7 @@ class MainActivity : Screen() {
         const val WHATS_NEW_WAIT = 1_500L // ms after Home opens: its first row draws before the pop-up covers it
         const val TIP_WAIT = 800L // ms a card rests before the Hold OK tip takes its plot's place
         const val TIP_MS = 10_000L // then the plot comes back
+        const val HOLD_DRAW_MS = 300L // A-025: the longest the screen waits for Continue Watching's saved copy
         // 2:3 posters, six and a bit across (56 + 7 × 120 + 6 × 16 = 992 of 960 dp): the seventh runs off the edge to
         // say there's more, like the TV apps the layout follows.
         const val CARD_W = HomeStyle.CARD_W

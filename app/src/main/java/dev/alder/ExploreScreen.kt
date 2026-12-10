@@ -157,8 +157,8 @@ abstract class ExploreScreen : Screen() {
     private fun sortLabel() = sorts().let { all -> (all.firstOrNull { it.key == query.sort } ?: all.first()).label }
 
     /**
-     * Search's Sort beside it ([chooseSort]); a pick restarts the catalogue and, as on a list, the remote goes to its
-     * first poster once it's in ([sortPicked]), if it's still on Sort.
+     * Search's Sort beside it ([chooseSort]); a pick restarts the catalogue and the remote stays on Sort (A-907), so the
+     * next order is one OK away, as the Showing tile's is.
      */
     protected fun pickQuerySort() {
         val sorts = sorts()
@@ -166,11 +166,9 @@ abstract class ExploreScreen : Screen() {
             if (query.sort == sorts[it].key) return@chooseSort
             query = query.copy(sort = sorts[it].key)
             refreshCatalogue()
-            sortPicked = true // after the refresh: invalidating a catalogue clears it
         }
     }
 
-    private var sortPicked = false
     protected var postersFirst = false // ChadFlix: the first catalogue's first poster takes the remote (Search from a More tile)
 
     /**
@@ -619,7 +617,11 @@ abstract class ExploreScreen : Screen() {
         // TMDb: 1632 is Lionsgate (The Hunger Games, John Wick), 35 the older "Lions Gate Films"; either matches.
         Facet.STUDIO -> if (query.movie) listOf(Pick(HomeStyle.A24_COMPANY.toString(),"A24"),Pick("420","Marvel Studios"),Pick("3","Pixar"),
             Pick("2","Walt Disney Pictures"),Pick("174","Warner Bros."),Pick("33","Universal Pictures"),Pick("4","Paramount Pictures"),
-            Pick("521","DreamWorks Animation"),Pick("10342","Studio Ghibli"),Pick("1632|35","Lionsgate"),Pick("3172","Blumhouse"))
+            Pick("521","DreamWorks Animation"),Pick("10342","Studio Ghibli"),Pick("1632|35","Lionsgate"),Pick("3172","Blumhouse"),
+            // A-507: the streamers' and newer studios. Netflix and its two film arms; Sony is Columbia, Sony Pictures and its
+            // animation; Amazon Studios and Amazon MGM Studios; Apple Studios; NEON.
+            Pick("178464|145174|171251","Netflix"),Pick("5|34|2251","Sony Pictures"),Pick("20580|210099","Amazon MGM Studios"),
+            Pick("194232","Apple Studios"),Pick("90733","Neon"))
             else HomeStyle.platforms.map { Pick(it.networks,it.name) }
         Facet.LANGUAGE -> listOf("en","ko","ja","es","fr","hi","de","it","pt","ar","zh").map { Pick(it,Locale.forLanguageTag(it).displayLanguage) }
         else -> emptyList()
@@ -627,7 +629,6 @@ abstract class ExploreScreen : Screen() {
 
     protected fun invalidateCatalogue() {
         generation++
-        sortPicked = false // a sort abandoned before its first page (typing, a filter) never pulls the remote later
         main.removeCallbacks(delayed)
         pending?.let(main::removeCallbacks)
         pending = null
@@ -651,7 +652,7 @@ abstract class ExploreScreen : Screen() {
         if (index !in catalogueCards.indices || catalogueCards.size < 2) return false
         val selected = if (previousFocus < 0) index else previousFocus
         val focus = minOf(catalogueCards.size - 2, selected - if (index < selected) 1 else 0)
-        val cols = SearchLayout.COLUMNS
+        val cols = columns(SearchLayout.COLUMNS)
         val descendants = results.descendantFocusability
         results.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         val removed = catalogueCards.removeAt(index)
@@ -680,6 +681,12 @@ abstract class ExploreScreen : Screen() {
         return true
     }
 
+    /**
+     * A-731: Search's grid follows Text and Poster Size as Home's rows do: at Large (115%) each poster grows by about as
+     * much, so fewer fit (9 across become 8, 5 while typing become 4). A list keeps its nine (its 100% hero is laid out for them).
+     */
+    private fun columns(normal: Int) = if (letterboxdList) normal else Math.round(normal / grow).coerceAtLeast(1)
+
     /** The grid's width: between the page's sides; while typing, the results area less the page's right margin. */
     private val gridWidth get() = if (wide) resources.displayMetrics.widthPixels - 2 * dp(SearchLayout.SIDE)
         else resultsScroll.layoutParams.width - dp(GRID_RIGHT)
@@ -701,7 +708,7 @@ abstract class ExploreScreen : Screen() {
         var failure: View? = null
         val wall = wide // this grid's arrangement, whatever happens to the page while its pages load
         gridWide = wall
-        val cols = if (wall) SearchLayout.COLUMNS else COLUMNS
+        val cols = columns(if (wall) SearchLayout.COLUMNS else COLUMNS)
         val gap = dp(if (wall) WIDE_GAP else GRID_GAP)
         val rowGap = dp(if (wall) WIDE_GAP else GRID_ROW_GAP)
         val width = ((gridWidth - (cols - 1) * gap) / cols).coerceAtLeast(dp(48))
@@ -791,7 +798,7 @@ abstract class ExploreScreen : Screen() {
                         }
                         var resolving = false
                         fun openTitle(id: String, save: Boolean) {
-                            if (save) holdSave(WatchTitle(id,meta.type,meta.name,poster,meta.background).withMeta(meta))
+                            if (save) holdMenu(WatchTitle(id,meta.type,meta.name,poster,meta.background).withMeta(meta))
                             else startActivity(Intent(this,DetailsActivity::class.java).putExtra("id",id).putExtra("type",meta.type)
                                 .putExtra("name",meta.name).putExtra("poster",poster).putExtra("background",meta.background).apply {
                                     if (watchlist != null) putExtra("fromHome", true).putExtra("logo", Images.logoFor(id))
@@ -817,12 +824,9 @@ abstract class ExploreScreen : Screen() {
                         }
                         card.setOnClickListener { resolve(false) }
                         card.setOnLongClickListener {
-                            if (watchlist == null) resolve(true) // D15: straight to the picker, once the IMDb id is known
-                            else {
-                                val title = WatchTitle(meta.id, meta.type, meta.name, poster, meta.background).withMeta(meta)
-                                val lists = watchlistActions(title, first = watchlist.name, changed = ::refreshCatalogue)
-                                choose(meta.name, lists.map { it.first }, focus = lists.lastIndex) { lists[it].second() }
-                            }
+                            if (watchlist == null) resolve(true) // A-910: the poster menu, once the IMDb id is known
+                            else holdMenu(WatchTitle(meta.id, meta.type, meta.name, poster, meta.background).withMeta(meta),
+                                first = watchlist.name, changed = ::refreshCatalogue)
                             true
                         }
                         if (kotlin.math.abs(bandIndex - (loadedBand.takeIf { it >= 0 } ?: (focusIndex / cols))) <= 2) card.load()
@@ -834,8 +838,8 @@ abstract class ExploreScreen : Screen() {
                     // An add-on that ignores skip can repeat its full last page.
                     if (letterboxdList && before == catalogueCards.size) done = true
                     onPage?.invoke(catalogueCards.size, done)
-                    // A list takes the remote on entry or after an edit. Search does after a sort picked from Sort.
-                    if (before == 0 && (letterboxdList || (land && currentFocus === from) || (sortPicked && sortButton.view.hasFocus()))) {
+                    // A list takes the remote on entry or after an edit; a sort just picked leaves it on Sort (A-907).
+                    if (before == 0 && ((letterboxdList && !sortButton.view.hasFocus()) || (land && currentFocus === from))) {
                         catalogueCards.getOrNull(focusIndex)?.let { card ->
                             card.requestFocus()
                             if (focusIndex >= cols) results.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
@@ -847,7 +851,6 @@ abstract class ExploreScreen : Screen() {
                             })
                         }
                     }
-                    if (catalogueCards.isNotEmpty() || done) sortPicked = false
                     if (before == catalogueCards.size && !done) more()
                     else if (catalogueCards.isEmpty() && letterboxdList) {
                         clearInfo()
@@ -857,7 +860,6 @@ abstract class ExploreScreen : Screen() {
                         heroButton.requestFocus()
                     } else if (catalogueCards.isEmpty()) emptySuggestions(g,q)
                 }, {
-                    sortPicked = false
                     if (catalogueCards.isEmpty()) clearInfo()
                     // One card for a failed page, whichever page. Retry on a later page asks for that page again and
                     // keeps the viewer's place; on the first it rebuilds the results, so the remote waits in the hero.
@@ -1384,9 +1386,14 @@ abstract class ExploreScreen : Screen() {
         }
     }.getOrDefault(emptyList())
 
-    private fun rememberPerson(p: Person) {
+    private fun rememberPerson(p: Person) = keepPeople((listOf(p)+recentPeople()).distinctBy { it.id }.take(8))
+
+    /** A-909: a recent person's chip held and Remove picked. */
+    internal fun forgetPerson(p: Person) = keepPeople(recentPeople().filterNot { it.id == p.id })
+
+    private fun keepPeople(people: List<Person>) {
         val array = JSONArray()
-        (listOf(p)+recentPeople()).distinctBy { it.id }.take(8).forEach {
+        people.forEach {
             array.put(JSONObject().put("id",it.id).put("name",it.name).put("role",it.role).putOpt("photo",it.photo))
         }
         recentPrefs.edit().putString(recentKey,array.toString()).apply()
@@ -1408,7 +1415,10 @@ abstract class ExploreScreen : Screen() {
         val into = results
         into.removeAllViews()
         val originalFocus = currentFocus
-        var firstChoice = focusFirst
+        // A-908: the person chosen now leads the faces, ticked, and takes the remote if it hasn't moved since the pop-up opened
+        // (the first face built never does, even a director's above them).
+        val chosen = query.person?.takeIf { words.isBlank() }
+        var firstChoice = focusFirst && chosen == null
         fun focusChoice(view: View) {
             if (firstChoice && currentFocus === originalFocus) view.requestFocus()
             firstChoice = false
@@ -1433,11 +1443,16 @@ abstract class ExploreScreen : Screen() {
                 visibility = View.INVISIBLE
             }
             val name = text(p.name, SMALL, bold = true, color = TEXT).apply { gravity = Gravity.CENTER; maxLines = 2 }
+            if (p.id == chosen?.id) name.apply { // the filters' tick box (A-919), as every other chosen thing in Filters
+                setCompoundDrawablesRelative(tickBox(), null, null, null)
+                compoundDrawablePadding = dp(6)
+                mark(true)
+            }
             val tile = column(Gravity.CENTER_HORIZONTAL).apply {
                 isFocusable = true
                 setOnFocusChangeListener { _, has ->
                     ring.visibility = if (has) View.VISIBLE else View.INVISIBLE
-                    name.setTextColor(if (has) HomeStyle.WHITE else TEXT)
+                    name.setTextColor(if (has) HomeStyle.WHITE else if (p.id == chosen?.id) TUNGSTEN else TEXT)
                 }
                 setOnClickListener { selectPerson(p) }
                 setOnLongClickListener {
@@ -1465,6 +1480,7 @@ abstract class ExploreScreen : Screen() {
             Images.load(p.photo?.let { "https://image.tmdb.org/t/p/w185$it" },face,dp(FACE))
             tile.addView(name, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(4) })
             tile.layoutParams = LinearLayout.LayoutParams(tileW, -2)
+            if (p.id == chosen?.id && currentFocus === originalFocus) tile.post { if (currentFocus === originalFocus) tile.requestFocus() }
             return tile
         }
         /**
@@ -1562,7 +1578,7 @@ abstract class ExploreScreen : Screen() {
         val movie = query.movie
         background({ if (words.isBlank()) ExploreCatalogue.popularPeople(movie) else ExploreCatalogue.people(words) }) {
             if (g != generation || token != peopleToken) return@background
-            it.fold({ people -> found = people; show() }, { error ->
+            it.fold({ people -> found = (listOfNotNull(chosen) + people).distinctBy { p -> p.id }; show() }, { error ->
                 val card = failed(failureMessage(R.string.search_unavailable, failureOf(error))) { findPeople(words, true) }
                 box.removeAllViews()
                 box.addView(card, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })

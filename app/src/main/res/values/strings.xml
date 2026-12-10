@@ -77,7 +77,7 @@
     <string name="lbx_top250">Top 250</string>
     <string name="lbx_signed_out">Signed Out</string>
     <string name="lbx_and_more">%1$s and more</string>
-    <string name="lbx_page_count">First 100 Movies</string>
+    <string name="lbx_first_100">First 100 Movies</string>
     <string name="lbx_list_order">List Order</string>
     <string name="lbx_reviewed">Reviewed</string>
     <plurals name="lbx_films">
@@ -128,8 +128,10 @@
     <string name="saved_shows">Liked Shows</string>
     <string name="watchlists">Watchlists</string>
     <string name="new_watchlist">New Watchlist</string>
-    <string name="watchlist_invalid_name">Enter a unique, non-empty name.</string>
+    <string name="watchlist_name_empty">Type a name for the list.</string>
+    <string name="watchlist_name_taken">You already have a list called %1$s.</string>
     <string name="watchlist_empty">Hold OK on any poster to add it here.</string>
+    <string name="watchlists_none_yet">No watchlists yet. Select New Watchlist to make one.</string>
     <string name="open_search">Open Search</string>
     <string name="watchlist_default_name">My Watchlist</string>
     <string name="watchlist_create">Create</string>
@@ -151,6 +153,7 @@
     <string name="check_connection">Check the connection and try again.</string>
     <string name="action_choose_source">Choose a Source</string>
     <string name="action_remove_from_continue">Remove from Continue Watching</string>
+    <string name="continue_removed">%1$s Removed · Put It Back in %2$s › %3$s › %4$s</string>
     <string name="remove_failed">Couldn\'t Remove It</string>
     <string name="showing">Showing</string>
     <string name="tab_services">Services</string>
@@ -181,7 +184,7 @@
     <string name="add_liked_shows">Add to Liked Shows</string>
     <string name="remove_liked_movies">Remove from Liked Movies</string>
     <string name="remove_liked_shows">Remove from Liked Shows</string>
-    <string name="action_hide_row">Hide Row</string>
+    <string name="action_hide_row">Hide %1$s</string>
 
     <!-- Title page -->
     <string name="details_load_failed">Couldn\'t Load This Title</string>
@@ -199,7 +202,14 @@
     <string name="action_mark_unwatched">Mark as Unwatched</string>
     <string name="action_mark_previous_watched">Mark Previous Episodes Watched</string>
     <string name="mark_season_watched">Mark %1$s as Watched</string>
-    <string name="mark_season_unwatched">Mark %1$s as Unwatched</string>
+    <plurals name="mark_episodes_watched">
+        <item quantity="one">Mark %1$d Episode as Watched</item>
+        <item quantity="other">Mark %1$d Episodes as Watched</item>
+    </plurals>
+    <plurals name="mark_episodes_unwatched">
+        <item quantity="one">Mark %1$d Episode as Unwatched</item>
+        <item quantity="other">Mark %1$d Episodes as Unwatched</item>
+    </plurals>
     <string name="details_the_story">The Story</string>
     <string name="details_cast">Cast</string>
     <string name="details_more_like_this">More Like This</string>
@@ -496,7 +506,11 @@
     <string name="streams_slow_start">Slow Start</string>
     <string name="streams_original">%1$s (Original)</string>
     <string name="streams_tag_multi_audio">Multi Audio</string>
-    <string name="no_sources_failed">Couldn\'t Get Sources · %1$s\nTry again, or check the add-on in Stremio.</string>
+    <string name="no_sources_failed">An add-on had a problem. Try again, or check it in Stremio.\n%1$s</string>
+    <plurals name="no_sources_failed_more">
+        <item quantity="one">%1$d add-on had a problem. Try again, or check it in Stremio.\n%2$s</item>
+        <item quantity="other">%1$d add-ons had a problem. Try again, or check them in Stremio.\n%2$s</item>
+    </plurals>
     <string name="no_sources_torrents">%1$s found only torrents. A TV plays torrents through a debrid service, such as Real-Debrid, connected in the add-on\'s settings.</string>
     <string name="no_sources_links">%1$s only has links that open in a browser or on YouTube, which ChadFlix can\'t play.</string>
     <plurals name="no_sources_unplayable">

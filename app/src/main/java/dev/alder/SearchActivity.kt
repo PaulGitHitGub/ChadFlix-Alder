@@ -332,6 +332,11 @@ class SearchActivity : ExploreScreen() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
+                // A-503: a space at the end shows as a short line where the next letter goes, so Space is never invisible.
+                s?.let { e ->
+                    e.getSpans(0, e.length, SpaceMark::class.java).forEach(e::removeSpan)
+                    if (e.endsWith(" ")) e.setSpan(spaceMark, e.length - 1, e.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
                 if (!quiet) {
                     // Real words (typing, a recent chip, Delete): voice gives way, so a late result
                     // or the "Didn't catch that" restore never overwrites them.
@@ -573,6 +578,17 @@ class SearchActivity : ExploreScreen() {
         if (hasFocus && shownAt == null) shownAt = SystemClock.uptimeMillis()
     }
 
+    /** A-505: the results row a title page was opened from, and how far along it was scrolled. */
+    private var leftAt: Pair<HorizontalCardRail, Int>? = null
+
+    override fun onRestart() {
+        super.onRestart()
+        leftAt?.let { (rail, x) ->
+            leftAt = null
+            rail.scroller.post { if (rail.scroller.isAttachedToWindow) rail.scroller.scrollTo(x, 0) }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (::nav.isInitialized) updateNavTabs()
@@ -721,6 +737,21 @@ class SearchActivity : ExploreScreen() {
         linkBarDown()
     }
 
+    /** A-906: Up from a top-row key goes to the half of the Keyboard/Voice capsule nearest above its column
+     * (set as the key takes focus, when both are laid out; the Directors & Cast pop-up keeps its one Voice). */
+    private fun linkKeysUp() {
+        val row = keyboard.getChildAt(0) as? LinearLayout ?: return
+        val halves = listOfNotNull(keyboardButton, voice).filter { it.isShown && it.width > 0 }
+        if (halves.size < 2 || panel.visibility == View.VISIBLE) return
+        val at = IntArray(2)
+        fun centre(v: View): Int { v.getLocationOnScreen(at); return at[0] + v.width / 2 }
+        val centres = halves.map(::centre)
+        for (i in 0 until row.childCount) row.getChildAt(i).let { key ->
+            val x = centre(key)
+            key.nextFocusUpId = halves[centres.indices.minBy { kotlin.math.abs(centres[it] - x) }].id
+        }
+    }
+
     /** ChadFlix's keyboard: a-z then 1-0 in six columns, Space and Delete as words under them, Voice Search above. */
     private fun buildKeyboard() {
         val rows = "abcdefghijklmnopqrstuvwxyz1234567890".chunked(6).map { chars ->
@@ -801,7 +832,7 @@ class SearchActivity : ExploreScreen() {
         if (::peopleField.isInitialized) peopleField.text = input.text
         arrange(catalogue && keyboard.visibility != View.VISIBLE)
         showCatalogueControls(wide)
-        if (catalogue && input.hasFocus()) (voice ?: firstKey?.takeIf { keyboard.visibility == View.VISIBLE } ?: keyboardButton).requestFocus()
+        if (catalogue && input.hasFocus()) (firstKey?.takeIf { keyboard.visibility == View.VISIBLE } ?: keyboardButton).requestFocus() // A-027
         input.isFocusable = !catalogue
     }
 
@@ -964,6 +995,7 @@ class SearchActivity : ExploreScreen() {
         }
         view.setOnFocusChangeListener { v, has ->
             if (has) lastKeyboardFocus = view
+            if (has && view.parent === keyboard.getChildAt(0)) linkKeysUp() // laid out by now, wherever the capsule sits
             updateKeyStyle(v, has)
         }
         view.setOnClickListener {
@@ -977,6 +1009,21 @@ class SearchActivity : ExploreScreen() {
         if (rightEdge) rightEdgeKeys += view
         return view
     }
+
+    /** A-503: a trailing space drawn as an underscore-width line on the baseline, in the hint's grey. */
+    private class SpaceMark(private val color: Int, private val thick: Float) : android.text.style.ReplacementSpan() {
+        override fun getSize(paint: android.graphics.Paint, text: CharSequence?, start: Int, end: Int, fm: android.graphics.Paint.FontMetricsInt?) =
+            paint.measureText("n").toInt()
+        override fun draw(canvas: android.graphics.Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int,
+                          bottom: Int, paint: android.graphics.Paint) {
+            val was = paint.color
+            paint.color = color
+            val w = paint.measureText("n")
+            canvas.drawRect(x + w * 0.15f, y + thick, x + w * 0.85f, y + 2 * thick, paint)
+            paint.color = was
+        }
+    }
+    private val spaceMark by lazy { SpaceMark(TEXT_2, resources.displayMetrics.density * 1.5f) }
 
     private fun append(value: String) {
         restoreQuery()
@@ -1016,7 +1063,7 @@ class SearchActivity : ExploreScreen() {
             }
             // Back with words found (a voice search: the keys are closed): the catalogue again, before Back leaves.
             if (event.keyCode == KeyEvent.KEYCODE_BACK && lookupMode == null && input.text.isNotEmpty()) {
-                (voice ?: keyboardButton).requestFocus()
+                keyboardButton.requestFocus() // A-027: Keyboard, not Voice: a stray OK never asks for the microphone
                 clearQuery()
                 return true
             }
@@ -1094,11 +1141,13 @@ class SearchActivity : ExploreScreen() {
                         main.removeCallbacks(typed)
                         search(true)
                     }
-                    if (people == null) setOnLongClickListener {
+                    setOnLongClickListener { // A-909: a recent person's chip too, with the same question
                         choose(getString(R.string.search_remove_recent),
-                            listOf(getString(R.string.search_remove_query, query), getString(R.string.action_cancel)), header = false) { picked ->
+                            listOf(getString(R.string.search_remove_query, query), getString(R.string.action_cancel)), header = false,
+                            focus = 1) { picked -> // A-502: Cancel first, so one stray OK removes nothing
                             if (picked == 0) {
-                                getSharedPreferences("search", MODE_PRIVATE).edit()
+                                if (people != null) forgetPerson(people[i])
+                                else getSharedPreferences("search", MODE_PRIVATE).edit()
                                     .putString(recentKey(), recent().filterNot { it == query }.joinToString("\n")).apply()
                                 showRecent(restoreFocus = true)
                             }
@@ -1133,10 +1182,10 @@ class SearchActivity : ExploreScreen() {
 
     private fun showEmpty() {
         results.removeAllViews()
-        val clearBtn = pill(R.string.search_clear).apply {
+        val clearBtn = pill(R.string.search_clear).quietPill().apply { // A-905: never a second lit thing beside a key
             setOnClickListener {
                 // Focus first, onto something showing: after a voice search the keys are hidden.
-                (voice ?: firstKey?.takeIf { keyboard.visibility == View.VISIBLE } ?: keyboardButton).requestFocus()
+                (firstKey?.takeIf { keyboard.visibility == View.VISIBLE } ?: keyboardButton).requestFocus() // A-027
                 clearQuery()
             }
             setOnKeyListener { _, code, event ->
@@ -1401,7 +1450,7 @@ class SearchActivity : ExploreScreen() {
     private fun card(meta: Meta, caption: TextView, rail: HorizontalCardRail, index: Int, firstInRow: Boolean, posters: MutableList<() -> Unit>): MediaCardView {
         // Home's poster card: its size and small radius, a white border while focused, no growth and no dimming.
         val card = MediaCardView(this, meta.name, meta.poster, meta.background, widthPx = posterH * 2 / 3, heightPx = posterH,
-            dimAlpha = 0f, fadeIn = false, retryOnFailure = true, home = true).apply {
+            dimAlpha = 0f, fadeIn = false, retryOnFailure = true, home = true, nameYear = meta.year?.take(4)).apply {
             tag = "${meta.type}:${meta.id}"
             setOnFocusChanged { has ->
                 if (has) {
@@ -1415,6 +1464,7 @@ class SearchActivity : ExploreScreen() {
                 } else caption.visibility = View.INVISIBLE
             }
             setOnClickListener {
+                leftAt = rail to rail.scroller.scrollX // A-505: the row comes back as it was left
                 val query = input.text.toString().trim()
                 if (query.isNotEmpty()) remember(query)
                 startActivity(Intent(this@SearchActivity, DetailsActivity::class.java)
@@ -1422,7 +1472,7 @@ class SearchActivity : ExploreScreen() {
                     .putExtra("poster", meta.poster).putExtra("background", meta.background))
             }
             if (meta.type == "movie" || meta.type == "series") setOnLongClickListener {
-                holdSave(WatchTitle(meta.id, meta.type, meta.name, meta.poster, meta.background).withMeta(meta))
+                holdMenu(WatchTitle(meta.id, meta.type, meta.name, meta.poster, meta.background).withMeta(meta))
                 true
             }
             if (firstInRow) setOnKeyListener { _, code, event ->

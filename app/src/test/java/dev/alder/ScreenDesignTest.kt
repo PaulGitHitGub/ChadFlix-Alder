@@ -147,8 +147,8 @@ class ScreenDesignTest {
         val root = listOf(java.io.File("."), java.io.File("..")).first { java.io.File(it, "CHANGELOG.md").isFile }
         val log = java.io.File(root, "CHANGELOG.md").readText()
         val gradle = java.io.File(root, "app/build.gradle.kts").readText()
-        // A test build's label (1.4-chadflix.17-cinema25, -rc1) is the release it leads to.
-        val version = Regex("""versionName = "([^"]+)"""").find(gradle)!!.groupValues[1].replace(Regex("""-[a-z]+\d+$"""), "")
+        // A test build's label (1.4-chadflix.17-cinema25, -rc1, -b15B) is the release it leads to.
+        val version = Regex("""versionName = "([^"]+)"""").find(gradle)!!.groupValues[1].replace(Regex("""-[a-z]+\d+[A-Z]?$"""), "")
             .replace(Regex("""(chadflix\.\d+)\.\d+$"""), "$1") // a hotfix (1.4-chadflix.17.1) of its release
         val spotlights = changesFor(log, version).filter { it.spotlight }
         assertTrue("$version has no Spotlight", spotlights.isNotEmpty())
@@ -443,6 +443,7 @@ class ScreenDesignTest {
         assertEquals("14 Nov", airDay("2026-11-14", java.util.Locale.US))
         assertEquals("14 Nov", airDay("2026-11-14T00:00:00.000Z", java.util.Locale.US))
         assertEquals(null, airDay(null))
+        assertEquals("17 Dec 1989", airDay("1989-12-17", java.util.Locale.US, year = true))
 
         // Recently aired: within the last 7 days
         assertEquals(true, isRecentlyAired("2026-10-29", fixedNow)) // today

@@ -75,7 +75,7 @@
     <string name="lbx_top250">أفضل ٢٥٠</string>
     <string name="lbx_signed_out">تم تسجيل الخروج</string>
     <string name="lbx_and_more">%1$s والمزيد</string>
-    <string name="lbx_page_count">أول ١٠٠ فيلم</string>
+    <string name="lbx_first_100">أول ١٠٠ فيلم</string>
     <string name="lbx_list_order">ترتيب القائمة</string>
     <string name="lbx_reviewed">راجعه</string>
     <plurals name="lbx_films">
@@ -138,8 +138,10 @@
     <string name="saved_shows">مسلسلات أعجبتني</string>
     <string name="watchlists">قوائم المشاهدة</string>
     <string name="new_watchlist">قائمة مشاهدة جديدة</string>
-    <string name="watchlist_invalid_name">أدخل اسمًا فريدًا وغير فارغ.</string>
+    <string name="watchlist_name_empty">اكتب اسمًا للقائمة.</string>
+    <string name="watchlist_name_taken">لديك بالفعل قائمة باسم %1$s.</string>
     <string name="watchlist_empty">اضغط مطولًا على زر الموافقة على أي ملصق لإضافته هنا.</string>
+    <string name="watchlists_none_yet">لا قوائم مشاهدة بعد. اختر قائمة مشاهدة جديدة لإنشاء واحدة.</string>
     <string name="open_search">فتح البحث</string>
     <string name="watchlist_default_name">قائمتي</string>
     <string name="watchlist_create">إنشاء</string>
@@ -173,6 +175,7 @@
     <string name="check_connection">تحقّق من الاتصال وحاول مرة أخرى.</string>
     <string name="action_choose_source">اختر مصدرًا</string>
     <string name="action_remove_from_continue">إزالة من متابعة المشاهدة</string>
+    <string name="continue_removed">تمت إزالة %1$s · أعِده من %2$s › %3$s › %4$s</string>
     <string name="remove_failed">تعذّرت الإزالة</string>
     <string name="add_to_a_watchlist">إضافة إلى قائمة مشاهدة</string>
     <string name="remove_from_list">إزالة من %1$s</string>
@@ -183,7 +186,7 @@
     <string name="add_liked_shows">إضافة إلى «مسلسلات أعجبتني»</string>
     <string name="remove_liked_movies">إزالة من «أفلام أعجبتني»</string>
     <string name="remove_liked_shows">إزالة من «مسلسلات أعجبتني»</string>
-    <string name="action_hide_row">إخفاء صف</string>
+    <string name="action_hide_row">إخفاء %1$s</string>
 
     <!-- Title page -->
     <string name="details_load_failed">تعذّر تحميل هذا العنوان</string>
@@ -201,7 +204,22 @@
     <string name="action_mark_unwatched">وضع علامة لم تتم المشاهدة</string>
     <string name="action_mark_previous_watched">وضع علامة تمت المشاهدة على الحلقات السابقة</string>
     <string name="mark_season_watched">وضع علامة تمت المشاهدة على %1$s</string>
-    <string name="mark_season_unwatched">وضع علامة لم تتم المشاهدة على %1$s</string>
+    <plurals name="mark_episodes_watched">
+        <item quantity="zero">وضع علامة تمت المشاهدة على صفر حلقات</item>
+        <item quantity="one">وضع علامة تمت المشاهدة على حلقة واحدة</item>
+        <item quantity="two">وضع علامة تمت المشاهدة على حلقتين</item>
+        <item quantity="few">وضع علامة تمت المشاهدة على %1$d حلقات</item>
+        <item quantity="many">وضع علامة تمت المشاهدة على %1$d حلقة</item>
+        <item quantity="other">وضع علامة تمت المشاهدة على %1$d حلقة</item>
+    </plurals>
+    <plurals name="mark_episodes_unwatched">
+        <item quantity="zero">وضع علامة لم تتم المشاهدة على صفر حلقات</item>
+        <item quantity="one">وضع علامة لم تتم المشاهدة على حلقة واحدة</item>
+        <item quantity="two">وضع علامة لم تتم المشاهدة على حلقتين</item>
+        <item quantity="few">وضع علامة لم تتم المشاهدة على %1$d حلقات</item>
+        <item quantity="many">وضع علامة لم تتم المشاهدة على %1$d حلقة</item>
+        <item quantity="other">وضع علامة لم تتم المشاهدة على %1$d حلقة</item>
+    </plurals>
     <string name="details_the_story">القصة</string>
     <string name="details_cast">طاقم التمثيل</string>
     <string name="details_more_like_this">عناوين مشابهة</string>
@@ -491,7 +509,15 @@
     <string name="streams_slow_start">بدء بطيء</string>
     <string name="streams_original">%1$s (اللغة الأصلية)</string>
     <string name="streams_tag_multi_audio">صوت بعدة لغات</string>
-    <string name="no_sources_failed">تعذّر الحصول على مصادر · %1$s\nحاول مجددًا أو تحقّق من الإضافة في Stremio.</string>
+    <string name="no_sources_failed">واجهت إحدى الإضافات مشكلة. حاول مجددًا أو تحقّق منها في Stremio.\n%1$s</string>
+    <plurals name="no_sources_failed_more">
+        <item quantity="zero">لم تواجه أي إضافة مشكلة.\n%2$s</item>
+        <item quantity="one">واجهت إضافة واحدة مشكلة. حاول مجددًا أو تحقّق منها في Stremio.\n%2$s</item>
+        <item quantity="two">واجهت إضافتان مشكلة. حاول مجددًا أو تحقّق منهما في Stremio.\n%2$s</item>
+        <item quantity="few">واجهت %1$d إضافات مشكلة. حاول مجددًا أو تحقّق منها في Stremio.\n%2$s</item>
+        <item quantity="many">واجهت %1$d إضافةً مشكلة. حاول مجددًا أو تحقّق منها في Stremio.\n%2$s</item>
+        <item quantity="other">واجهت %1$d إضافة مشكلة. حاول مجددًا أو تحقّق منها في Stremio.\n%2$s</item>
+    </plurals>
     <string name="no_sources_torrents">لم يعثر %1$s إلا على ملفات تورنت. يشغّل التلفزيون التورنت عبر خدمة debrid مثل Real-Debrid مرتبطة في إعدادات الإضافة.</string>
     <string name="no_sources_links">لا يوفّر %1$s إلا روابط تُفتح في متصفح أو على YouTube، ولا يستطيع Alder تشغيلها.</string>
     <plurals name="no_sources_unplayable">

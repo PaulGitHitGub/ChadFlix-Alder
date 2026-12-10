@@ -114,12 +114,13 @@ internal fun isEpisodeAired(released: String?, now: Long = System.currentTimeMil
     return day <= localToday || day <= utcToday
 }
 
-/** "14 Nov" for an episode that airs later, in the viewer's language; the screen puts it in "Airs …". */
-internal fun airDay(released: String?, locale: Locale = Locale.getDefault()): String? {
+/** "14 Nov" for an episode that airs later, in the viewer's language; the screen puts it in "Airs …". With [year], "17 Dec
+ *  1989": the chosen guide row's air date (A-016). */
+internal fun airDay(released: String?, locale: Locale = Locale.getDefault(), year: Boolean = false): String? {
     val day = released?.take(10)?.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) } ?: return null
     val source = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false; timeZone = TimeZone.getTimeZone("UTC") }
     val parsed = runCatching { source.parse(day) }.getOrNull() ?: return null
-    return SimpleDateFormat("d MMM", locale).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(parsed)
+    return SimpleDateFormat(if (year) "d MMM yyyy" else "d MMM", locale).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(parsed)
 }
 
 internal fun isRecentlyAired(released: String?, now: Long = System.currentTimeMillis()): Boolean {
@@ -889,7 +890,7 @@ class DetailsActivity : Screen() {
         startOverButton = startOver
         listButton = buildListButton()
         watchTitle = WatchTitle(metaId, type, m.name.ifEmpty { name }, m.poster ?: poster, m.background ?: initialArt).withMeta(m)
-        watchlistButton = iconButton("", "", onFocus = ::showRowWords, action = ::toggleWatchlist).also(::showWatchlisted)
+        watchlistButton = iconButton("", "", onFocus = ::showRowWords, action = ::pickWatchlists).also(::showWatchlisted)
         // A caught-up show leads with More Episodes in Play's place, on Play's brighter glass.
         guideButton = if (episodic && videos.isNotEmpty()) titleAction(getString(R.string.details_more_episodes), rest = if (unairedNext != null) lit else rest).apply {
             setOnClickListener { showGuide() }
@@ -1074,6 +1075,18 @@ class DetailsActivity : Screen() {
 
     private fun episodeLabel(video: Video) = episodeCode(video.season, video.episode)
 
+    /**
+     * A-736: the episode's own name, beside a badge that already says "S2 E1": a leading "Episode 83" or "Episode 2:"
+     * from the data (English, or the app's language's word) goes, so a row shows one number. Blank when that was all.
+     */
+    private fun episodeName(video: Video) = video.title.replace(episodeWords, "").trim()
+
+    /** The raw string's word (not formatted: Arabic writes the 0 as "٠"), built once, not per row bound. */
+    private val episodeWords by lazy {
+        val word = Regex.escape(getString(R.string.episode_number).substringBefore('%').trim())
+        Regex("""^\s*(?:Episode|$word)\s*\d+\b\s*(?:[:.\-–—]\s*)?""", RegexOption.IGNORE_CASE)
+    }
+
     private fun seasonName(season: Int) = if (season == 0) getString(R.string.season_specials) else getString(R.string.season_number, season)
 
     /** What Play opens: the episode Continue Watching points at, or the first episode, or the movie itself. */
@@ -1117,21 +1130,10 @@ class DetailsActivity : Screen() {
         if (button.isFocused) showRowWords(true)
     }
 
-    /**
-     * ChadFlix: saved anywhere, the button takes the title out of every watchlist; not saved, it goes straight into the only
-     * watchlist, or the Add to a Watchlist picker opens when there are none or several.
-     */
-    private fun toggleWatchlist() {
+    /** A-804: always the Add to a Watchlist picker, its lists ticked, as the hold menu opens it; the icon follows what it did. */
+    private fun pickWatchlists() {
         val title = watchTitle ?: return
-        val store = Settings.watchlists(this)
-        val lists = store.all()
-        val holding = lists.filter { list -> list.items.any(title::matches) }
-        when {
-            holding.isNotEmpty() -> holding.forEach { store.toggle(it.name, title) }
-            lists.size == 1 -> store.toggle(lists.single().name, title)
-            else -> return saveToWatchlist(title) { showWatchlisted(watchlistButton) }
-        }
-        showWatchlisted(watchlistButton)
+        saveToWatchlist(title) { showWatchlisted(watchlistButton) }
     }
 
     private fun toggleList() {
@@ -1294,6 +1296,15 @@ class DetailsActivity : Screen() {
             row
         }
         addScrollRail(guide, guideRows, null) // between the season pills and episode cards
+        // A-016: the chosen row opens (its air date and whole plot); the rail keeps its selection updates.
+        val rail = guideRows.onItemSelectedListener
+        guideRows.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>, view: View?, position: Int, id: Long) {
+                for (i in 0 until guideRows.childCount) (guideRows.getChildAt(i) as? EpisodeCard)?.open(guideRows.getChildAt(i) === view)
+                rail?.onItemSelected(parent, view, position, id)
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>) { rail?.onNothingSelected(parent) }
+        }
         root.addView(guide, FrameLayout.LayoutParams(-1, -1))
         fillGuide()
         if (browsingSeason != null) {
@@ -1337,6 +1348,13 @@ class DetailsActivity : Screen() {
             }, LayoutParams(-1, story.lineHeight))
         }
         var progress: View? = null
+        var shut: CharSequence = "" // the badge's words, and with the air date once the row is chosen (A-016)
+        var opened: CharSequence = ""
+        /** A-016: the chosen row shows its air date and its whole plot; the others their first lines. */
+        fun open(on: Boolean) {
+            story.maxLines = if (on) Int.MAX_VALUE else episodeStoryLines(largeText)
+            badge.text = if (on) opened else shut
+        }
         init {
             gravity = Gravity.CENTER_VERTICAL
             frame.addView(still, FrameLayout.LayoutParams(-1, -1))
@@ -1381,7 +1399,9 @@ class DetailsActivity : Screen() {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val video = getItem(position)
                 return ((convertView as? EpisodeCard) ?: EpisodeCard()).apply {
-                    title.text = video.title.ifBlank { getString(R.string.episode_number, video.episode) }
+                    val name = episodeName(video)
+                    title.text = name
+                    title.visibility = if (name.isEmpty()) View.GONE else View.VISIBLE // no name: the badge alone numbers it
                     val state = item?.optJSONObject("state")?.takeIf { it.text("video_id") == video.id }
                     val duration = state?.optLong("duration") ?: 0L
                     val length = video.runtime
@@ -1390,14 +1410,17 @@ class DetailsActivity : Screen() {
                     val started = resume in 1 until duration
                     val seen = video.id in watched
                     runtime.text = (if (minutes > 0) getString(R.string.guide_minutes, minutes) else length?.trim())
-                        ?.takeIf { it.isNotEmpty() }?.let { DOT + it }
+                        ?.takeIf { it.isNotEmpty() }?.let { if (name.isEmpty()) it else DOT + it }
                     val spoils = episodeSpoils(blur, seen, resume, duration)
                     val hide = spoils && !video.overview.isNullOrBlank()
                     story.text = if (hide) null else video.overview
                     story.visibility = if (hide) View.GONE else View.VISIBLE
                     hidden.visibility = if (hide) View.VISIBLE else View.GONE
-                    val airs = if (isEpisodeAired(video.released)) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
-                    badge.text = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
+                    val aired = isEpisodeAired(video.released)
+                    val airs = if (aired) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
+                    shut = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
+                    opened = listOfNotNull(episodeLabel(video), airs ?: airDay(video.released, year = true)).joinToString(DOT)
+                    open(position == guideRows.selectedItemPosition)
                     mark(episodeCorner(seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched)),
                         episodeBar(started, resume, duration, seen, leftOff?.getFloat(video.id, 0f)?.takeIf { it > 0f }))
                     Images.load(video.thumbnail, still, dp(EPISODE_WIDTH), orElse = meta?.background,
@@ -1486,10 +1509,11 @@ class DetailsActivity : Screen() {
         }
 
         val epNumber = episodeLabel(video)
-        val title = video.title.ifBlank { epNumber }
-        val message = if (video.title.isNotBlank()) epNumber else null
+        val name = episodeName(video)
+        val title = name.ifEmpty { epNumber }
+        val message = if (name.isNotEmpty()) epNumber else null
 
-        choose(title, options.map(::getString), message = message, header = true) { selected ->
+        choose(title, options.map(::getString), message = message, header = true, wideHeading = true) { selected ->
             when (options[selected]) {
                 R.string.action_choose_source -> {
                     val next = videos.getOrNull(videos.indexOf(video) + 1)?.id
@@ -1535,8 +1559,10 @@ class DetailsActivity : Screen() {
         val watched = Library.watched(item, videos)
         val allWatched = seasonVideos.all { it.id in watched }
         val title = seasonName(season)
-        val option = getString(if (allWatched) R.string.mark_season_unwatched else R.string.mark_season_watched, title)
-        choose(title, listOf(option)) { selected ->
+        // A-737: the row says how many episodes it changes, and the list opens on Cancel (Back closes it too).
+        val changes = if (allWatched) seasonVideos.size else seasonVideos.count { it.id !in watched }
+        val option = plural(if (allWatched) R.plurals.mark_episodes_unwatched else R.plurals.mark_episodes_watched, changes)
+        choose(title, listOf(option, getString(R.string.action_cancel)), focus = 1) { selected ->
             if (selected == 0) {
                 markSeasonWatched(season, !allWatched)
             }
@@ -2277,7 +2303,7 @@ class DetailsActivity : Screen() {
             // For the sources page: the title's logo, the episode's still and "S1 E3 · OutKast".
             .putExtra("logo", m?.logo).putExtra("still", video?.thumbnail).putExtra("runtime", if (minutes > 0) runtime(minutes) else m?.runtime)
             .putExtra("blurStill", stillSpoils(Settings.blurThumbnails(this), item, m?.videos.orEmpty(), videoId))
-            .putExtra("episode", video?.let { v -> listOfNotNull(episodeLabel(v), v.title.takeIf { it.isNotBlank() }).joinToString("  ·  ") })
+            .putExtra("episode", video?.let { v -> listOfNotNull(episodeLabel(v), episodeName(v).takeIf { it.isNotEmpty() }).joinToString("  ·  ") })
             .apply { if (shouldIncludeResumeAtExtra(resumeAt, startOver)) putExtra("resumeAt", resumeAt) }
 
         if (pick || Settings.alwaysList(this)) {

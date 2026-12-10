@@ -257,7 +257,12 @@ class StreamsActivity : Screen() {
                     hiddenSourceReasons(names, failures, torrents, sourceWords)
                 }
                 reasons.forEach { line ->
-                    rows.addView(text(line, SMALL, color = TEXT_2).onArt().apply { setPadding(dp(12), dp(8), dp(12), 0) },
+                    // A-822: a plain sentence first; the add-on and what went wrong under it, at the label size.
+                    val detail = line.indexOf('\n')
+                    val shownLine = if (detail < 0) line else android.text.SpannableString(line).apply {
+                        setSpan(android.text.style.AbsoluteSizeSpan(LABEL_SP.toInt(), true), detail + 1, length, 0)
+                    }
+                    rows.addView(text("", SMALL, color = TEXT_2).onArt().apply { text = shownLine; setPadding(dp(12), dp(8), dp(12), 0) },
                         LinearLayout.LayoutParams(-1, -2))
                 }
                 // The first add-on a phone can fix: it found only torrents (no debrid service yet) or refused its key.
@@ -570,7 +575,9 @@ class StreamsActivity : Screen() {
 
     /** [noSourceReasons] in the viewer's language. */
     private val sourceWords by lazy { object : SourceWords {
-        override fun failed(names: String) = getString(R.string.no_sources_failed, names)
+        // O-3: "had a problem" (it may have answered with an error), counted: "2 add-ons had a problem."
+        override fun failed(count: Int, names: String) =
+            if (count == 1) getString(R.string.no_sources_failed, names) else plural(R.plurals.no_sources_failed_more, count, names)
         override fun torrentsOnly(names: String) = getString(R.string.no_sources_torrents, names)
         override fun linksOnly(names: String) = getString(R.string.no_sources_links, names)
         override fun unplayable(count: Int) = plural(R.plurals.no_sources_unplayable, count)
@@ -684,14 +691,14 @@ internal fun hiddenSourceReasons(names: List<String>, failures: Array<Throwable?
     val failed = names.indices.filter { failures[it] != null }.map { "${names[it]}: ${words.reason(failures[it]!!)}" }
     val torrentOnly = names.indices.filter { failures[it] == null && torrents[it] > 0 }.map { names[it] }
     return listOfNotNull(
-        failed.takeIf { it.isNotEmpty() }?.let { words.failed(it.joinToString(", ")) },
+        failed.takeIf { it.isNotEmpty() }?.let { words.failed(it.size, it.joinToString(", ")) },
         torrentOnly.takeIf { it.isNotEmpty() }?.let { words.torrentsOnly(it.joinToString(", ")) },
     )
 }
 
 /** The lines of [noSourceReasons], in the viewer's language from StreamsActivity. */
 internal interface SourceWords {
-    fun failed(names: String): String
+    fun failed(count: Int, names: String): String
     fun torrentsOnly(names: String): String
     fun linksOnly(names: String): String
     fun unplayable(count: Int): String

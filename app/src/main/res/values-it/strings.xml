@@ -75,7 +75,7 @@
     <string name="lbx_top250">Top 250</string>
     <string name="lbx_signed_out">Disconnesso</string>
     <string name="lbx_and_more">%1$s e altri</string>
-    <string name="lbx_page_count">I primi 100 film</string>
+    <string name="lbx_first_100">I primi 100 film</string>
     <string name="lbx_list_order">Ordine della lista</string>
     <string name="lbx_reviewed">Recensito</string>
     <plurals name="lbx_films">
@@ -126,8 +126,10 @@
     <string name="saved_shows">Serie che mi piacciono</string>
     <string name="watchlists">Liste da guardare</string>
     <string name="new_watchlist">Nuova lista</string>
-    <string name="watchlist_invalid_name">Inserisci un nome univoco e non vuoto.</string>
+    <string name="watchlist_name_empty">Scrivi un nome per la lista.</string>
+    <string name="watchlist_name_taken">Hai già una lista chiamata %1$s.</string>
     <string name="watchlist_empty">Tieni premuto OK su una locandina per aggiungerla qui.</string>
+    <string name="watchlists_none_yet">Ancora nessuna lista. Scegli Nuova lista per crearne una.</string>
     <string name="open_search">Apri la ricerca</string>
     <string name="watchlist_default_name">La mia lista</string>
     <string name="watchlist_create">Crea</string>
@@ -149,6 +151,7 @@
     <string name="check_connection">Controlla la connessione e riprova.</string>
     <string name="action_choose_source">Scegli una fonte</string>
     <string name="action_remove_from_continue">Rimuovi da Continua a guardare</string>
+    <string name="continue_removed">Rimosso: %1$s · Ripristinalo in %2$s › %3$s › %4$s</string>
     <string name="remove_failed">Impossibile rimuoverlo</string>
     <string name="add_to_a_watchlist">Aggiungi a una lista da guardare</string>
     <string name="remove_from_list">Rimuovi da %1$s</string>
@@ -159,7 +162,7 @@
     <string name="add_liked_shows">Aggiungi alle serie che mi piacciono</string>
     <string name="remove_liked_movies">Rimuovi dai film che mi piacciono</string>
     <string name="remove_liked_shows">Rimuovi dalle serie che mi piacciono</string>
-    <string name="action_hide_row">Nascondi la riga</string>
+    <string name="action_hide_row">Nascondi %1$s</string>
 
     <!-- Title page -->
     <string name="details_load_failed">Impossibile caricare questo titolo</string>
@@ -177,7 +180,16 @@
     <string name="action_mark_unwatched">Segna come non visto</string>
     <string name="action_mark_previous_watched">Segna gli episodi precedenti come visti</string>
     <string name="mark_season_watched">Segna %1$s come vista</string>
-    <string name="mark_season_unwatched">Segna %1$s come non vista</string>
+    <plurals name="mark_episodes_watched">
+        <item quantity="one">Segna %1$d episodio come visto</item>
+        <item quantity="many">Segna %1$d episodi come visti</item>
+        <item quantity="other">Segna %1$d episodi come visti</item>
+    </plurals>
+    <plurals name="mark_episodes_unwatched">
+        <item quantity="one">Segna %1$d episodio come non visto</item>
+        <item quantity="many">Segna %1$d episodi come non visti</item>
+        <item quantity="other">Segna %1$d episodi come non visti</item>
+    </plurals>
     <string name="details_the_story">La trama</string>
     <string name="details_cast">Cast</string>
     <string name="details_more_like_this">Titoli simili</string>
@@ -464,7 +476,11 @@
     <string name="streams_slow_start">Avvio lento</string>
     <string name="streams_original">%1$s (originale)</string>
     <string name="streams_tag_multi_audio">Multiaudio</string>
-    <string name="no_sources_failed">Impossibile ottenere fonti · %1$s\nRiprova o controlla l’add-on in Stremio.</string>
+    <string name="no_sources_failed">Un add-on ha avuto un problema. Riprova o controllalo in Stremio.\n%1$s</string>
+    <plurals name="no_sources_failed_more">
+        <item quantity="one">%1$d add-on ha avuto un problema. Riprova o controllalo in Stremio.\n%2$s</item>
+        <item quantity="other">%1$d add-on hanno avuto un problema. Riprova o controllali in Stremio.\n%2$s</item>
+    </plurals>
     <string name="no_sources_torrents">%1$s ha trovato solo torrent. Una TV riproduce i torrent tramite un servizio debrid, come Real-Debrid, collegato nelle impostazioni dell’add-on.</string>
     <string name="no_sources_links">%1$s ha solo link che si aprono in un browser o su YouTube, che Alder non può riprodurre.</string>
     <plurals name="no_sources_unplayable">

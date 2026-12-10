@@ -75,7 +75,7 @@
     <string name="lbx_top250">Top 250</string>
     <string name="lbx_signed_out">Sesión cerrada</string>
     <string name="lbx_and_more">%1$s y más</string>
-    <string name="lbx_page_count">Primeras 100 películas</string>
+    <string name="lbx_first_100">Primeras 100 películas</string>
     <string name="lbx_list_order">Orden de la lista</string>
     <string name="lbx_reviewed">Reseñado</string>
     <plurals name="lbx_films">
@@ -126,8 +126,10 @@
     <string name="saved_shows">Series que me gustan</string>
     <string name="watchlists">Listas de seguimiento</string>
     <string name="new_watchlist">Nueva lista</string>
-    <string name="watchlist_invalid_name">Introduce un nombre único y no vacío.</string>
+    <string name="watchlist_name_empty">Escribe un nombre para la lista.</string>
+    <string name="watchlist_name_taken">Ya tienes una lista llamada %1$s.</string>
     <string name="watchlist_empty">Mantén pulsado OK en un póster para añadirlo aquí.</string>
+    <string name="watchlists_none_yet">Aún no hay listas. Elige Nueva lista para crear una.</string>
     <string name="open_search">Abrir búsqueda</string>
     <string name="watchlist_default_name">Mi lista</string>
     <string name="watchlist_create">Crear</string>
@@ -149,6 +151,7 @@
     <string name="check_connection">Revisa la conexión y vuelve a intentarlo.</string>
     <string name="action_choose_source">Elegir una fuente</string>
     <string name="action_remove_from_continue">Quitar de Seguir viendo</string>
+    <string name="continue_removed">Se quitó %1$s · Recupéralo en %2$s › %3$s › %4$s</string>
     <string name="remove_failed">No se pudo quitar</string>
     <string name="add_to_a_watchlist">Añadir a una lista de seguimiento</string>
     <string name="remove_from_list">Quitar de %1$s</string>
@@ -159,7 +162,7 @@
     <string name="add_liked_shows">Añadir a series que me gustan</string>
     <string name="remove_liked_movies">Quitar de películas que me gustan</string>
     <string name="remove_liked_shows">Quitar de series que me gustan</string>
-    <string name="action_hide_row">Ocultar la fila</string>
+    <string name="action_hide_row">Ocultar %1$s</string>
 
     <!-- Title page -->
     <string name="details_load_failed">No se pudo cargar este título</string>
@@ -177,7 +180,16 @@
     <string name="action_mark_unwatched">Marcar como no visto</string>
     <string name="action_mark_previous_watched">Marcar episodios anteriores como vistos</string>
     <string name="mark_season_watched">Marcar %1$s como vista</string>
-    <string name="mark_season_unwatched">Marcar %1$s como no vista</string>
+    <plurals name="mark_episodes_watched">
+        <item quantity="one">Marcar %1$d episodio como visto</item>
+        <item quantity="many">Marcar %1$d episodios como vistos</item>
+        <item quantity="other">Marcar %1$d episodios como vistos</item>
+    </plurals>
+    <plurals name="mark_episodes_unwatched">
+        <item quantity="one">Marcar %1$d episodio como no visto</item>
+        <item quantity="many">Marcar %1$d episodios como no vistos</item>
+        <item quantity="other">Marcar %1$d episodios como no vistos</item>
+    </plurals>
     <string name="details_the_story">La historia</string>
     <string name="details_cast">Reparto</string>
     <string name="details_more_like_this">Más títulos similares</string>
@@ -464,7 +476,11 @@
     <string name="streams_slow_start">Inicio lento</string>
     <string name="streams_original">%1$s (original)</string>
     <string name="streams_tag_multi_audio">Multiaudio</string>
-    <string name="no_sources_failed">No se pudieron obtener fuentes · %1$s\nVuelve a intentarlo o revisa el complemento en Stremio.</string>
+    <string name="no_sources_failed">Un complemento tuvo un problema. Vuelve a intentarlo o revísalo en Stremio.\n%1$s</string>
+    <plurals name="no_sources_failed_more">
+        <item quantity="one">%1$d complemento tuvo un problema. Vuelve a intentarlo o revísalo en Stremio.\n%2$s</item>
+        <item quantity="other">%1$d complementos tuvieron un problema. Vuelve a intentarlo o revísalos en Stremio.\n%2$s</item>
+    </plurals>
     <string name="no_sources_torrents">%1$s solo encontró torrents. Un TV reproduce torrents mediante un servicio debrid, como Real-Debrid, conectado en los ajustes del complemento.</string>
     <string name="no_sources_links">%1$s solo tiene enlaces que se abren en un navegador o en YouTube, que Alder no puede reproducir.</string>
     <plurals name="no_sources_unplayable">
