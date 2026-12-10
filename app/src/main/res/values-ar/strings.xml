@@ -461,7 +461,7 @@
     <string name="search_clear">مسح البحث</string>
     <string name="search_space">مسافة</string>
     <string name="search_recent">الأخيرة</string>
-    <string name="search_recent_hint">%1$s. اضغط مطولًا على موافق لإزالته من عمليات البحث الأخيرة</string>
+    <string name="search_recent_hint">%1$s. اضغط مطولًا على موافق لإزالته من عمليات البحث الأخيرة.</string>
     <string name="search_remove_recent">هل تريد إزالة عملية البحث الأخيرة؟</string>
     <string name="search_remove_query">إزالة %1$s</string>
     <string name="search_popular_unavailable">العناوين الرائجة غير متاحة</string>
@@ -522,7 +522,7 @@
     <string name="addons_guidance_sync">تسري التغييرات على Stremio في جميع أجهزتك.</string>
     <string name="addons_none">لا توجد إضافات بعد. أضفها في تطبيق Stremio، ثم أعد التحميل هنا.</string>
     <string name="addons_add_by_url">إضافة عبر رابط</string>
-    <string name="addons_add_by_url_hint">التثبيت من رابط ملف تعريف الإضافة</string>
+    <string name="addons_add_by_url_hint">التثبيت من رابط ملف تعريف الإضافة.</string>
     <string name="addons_row_description">%1$d. %2$s. %3$s. %4$s. نقل أو إزالة</string>
     <string name="addons_move_up">نقل لأعلى</string>
     <string name="addons_move_down">نقل لأسفل</string>

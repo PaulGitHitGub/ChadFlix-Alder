@@ -447,7 +447,7 @@
     <string name="report_sent_title">Report Sent</string>
     <string name="report_sent_desc">Thank you. It helps fix the problem.</string>
     <string name="report_failed_title">Couldn\'t Send the Report</string>
-    <string name="report_failed_desc">Check the internet connection. To try again, select Settings › About › Send report.</string>
+    <string name="report_failed_desc">Check the internet connection. To try again, select Settings › About › Send Report.</string>
     <string name="this_profile">This Profile</string>
     <string name="nothing_hidden">Nothing Is Hidden</string>
     <string name="nothing_hidden_desc">Titles you remove from Continue Watching show here.</string>
@@ -465,7 +465,7 @@
     <string name="search_clear">Clear Search</string>
     <string name="search_space">Space</string>
     <string name="search_recent">Recent</string>
-    <string name="search_recent_hint">%1$s. Hold OK to remove from recent searches</string>
+    <string name="search_recent_hint">%1$s. Hold OK to remove from recent searches.</string>
     <string name="search_remove_recent">Remove Recent Search?</string>
     <string name="search_remove_query">Remove %1$s</string>
     <string name="search_popular_unavailable">Popular Titles Are Unavailable</string>
@@ -486,8 +486,8 @@
     <string name="streams_no_preferred_audio">No sources match your automatic audio languages. Choose a source to continue.</string>
     <string name="streams_all_languages">All Languages</string>
     <string name="streams_scan">Scan with Your Phone to Set Up %1$s</string>
-    <string name="streams_scan_debrid">Add a debrid account there, such as Real-Debrid, and install it again. Then select Try again.</string>
-    <string name="streams_scan_key">Enter a new key or sign in again there, and install it again. Then select Try again.</string>
+    <string name="streams_scan_debrid">Add a debrid account there, such as Real-Debrid, and install it again. Then select Try Again.</string>
+    <string name="streams_scan_key">Enter a new key or sign in again there, and install it again. Then select Try Again.</string>
     <string name="streams_auto">Auto</string>
     <string name="streams_best_match">Best Match</string>
     <string name="streams_playing">Playing</string>
@@ -525,7 +525,7 @@
     <string name="addons_guidance_sync">Changes apply to Stremio on all your devices.</string>
     <string name="addons_none">No add-ons yet. Add them in the Stremio app, then reload here.</string>
     <string name="addons_add_by_url">Add by URL</string>
-    <string name="addons_add_by_url_hint">Install from a Manifest Address</string>
+    <string name="addons_add_by_url_hint">Install from a manifest address.</string>
     <string name="addons_row_description">%1$d. %2$s. %3$s. %4$s. Move or remove</string>
     <string name="addons_move_up">Move Up</string>
     <string name="addons_move_down">Move Down</string>

@@ -432,7 +432,7 @@
     <string name="search_clear">Suche löschen</string>
     <string name="search_space">Leertaste</string>
     <string name="search_recent">Zuletzt</string>
-    <string name="search_recent_hint">%1$s. OK gedrückt halten, um es aus den letzten Suchen zu entfernen</string>
+    <string name="search_recent_hint">%1$s. OK gedrückt halten, um es aus den letzten Suchen zu entfernen.</string>
     <string name="search_remove_recent">Letzte Suche entfernen?</string>
     <string name="search_remove_query">%1$s entfernen</string>
     <string name="search_popular_unavailable">Beliebte Titel nicht verfügbar</string>
@@ -489,7 +489,7 @@
     <string name="addons_guidance_sync">Änderungen gelten für Stremio auf all deinen Geräten.</string>
     <string name="addons_none">Noch keine Add-ons. Füge sie in der Stremio-App hinzu und lade sie hier neu.</string>
     <string name="addons_add_by_url">Per URL hinzufügen</string>
-    <string name="addons_add_by_url_hint">Über eine Manifest-Adresse installieren</string>
+    <string name="addons_add_by_url_hint">Über eine Manifest-Adresse installieren.</string>
     <string name="addons_row_description">%1$d. %2$s. %3$s. %4$s. Verschieben oder entfernen</string>
     <string name="addons_move_up">Nach oben</string>
     <string name="addons_move_down">Nach unten</string>

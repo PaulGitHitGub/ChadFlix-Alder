@@ -432,7 +432,7 @@
     <string name="search_clear">खोज साफ़ करें</string>
     <string name="search_space">स्पेस</string>
     <string name="search_recent">हाल की</string>
-    <string name="search_recent_hint">%1$s. हाल की खोजों से हटाने के लिए OK दबाकर रखें</string>
+    <string name="search_recent_hint">%1$s. हाल की खोजों से हटाने के लिए OK दबाकर रखें।</string>
     <string name="search_remove_recent">हाल की खोज हटाएँ?</string>
     <string name="search_remove_query">%1$s हटाएँ</string>
     <string name="search_popular_unavailable">लोकप्रिय टाइटल उपलब्ध नहीं हैं</string>
@@ -489,7 +489,7 @@
     <string name="addons_guidance_sync">बदलाव आपके सभी डिवाइस पर Stremio में लागू होते हैं।</string>
     <string name="addons_none">अभी कोई ऐड-ऑन नहीं। उन्हें Stremio ऐप में जोड़ें, फिर यहाँ फिर से लोड करें।</string>
     <string name="addons_add_by_url">URL से जोड़ें</string>
-    <string name="addons_add_by_url_hint">मैनिफ़ेस्ट के पते से इंस्टॉल करें</string>
+    <string name="addons_add_by_url_hint">मैनिफ़ेस्ट के पते से इंस्टॉल करें।</string>
     <string name="addons_row_description">%1$d. %2$s. %3$s. %4$s. खिसकाएँ या हटाएँ</string>
     <string name="addons_move_up">ऊपर ले जाएँ</string>
     <string name="addons_move_down">नीचे ले जाएँ</string>

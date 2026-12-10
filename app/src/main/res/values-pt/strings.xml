@@ -434,7 +434,7 @@
     <string name="search_clear">Limpar busca</string>
     <string name="search_space">Espaço</string>
     <string name="search_recent">Recentes</string>
-    <string name="search_recent_hint">%1$s. Segure OK para remover das buscas recentes</string>
+    <string name="search_recent_hint">%1$s. Segure OK para remover das buscas recentes.</string>
     <string name="search_remove_recent">Remover busca recente?</string>
     <string name="search_remove_query">Remover %1$s</string>
     <string name="search_popular_unavailable">Títulos populares indisponíveis</string>
@@ -492,7 +492,7 @@
     <string name="addons_guidance_sync">As mudanças valem para o Stremio em todos os seus dispositivos.</string>
     <string name="addons_none">Ainda não há complementos. Adicione-os no app do Stremio e recarregue aqui.</string>
     <string name="addons_add_by_url">Adicionar por URL</string>
-    <string name="addons_add_by_url_hint">Instalar a partir do endereço de um manifesto</string>
+    <string name="addons_add_by_url_hint">Instalar a partir do endereço de um manifesto.</string>
     <string name="addons_row_description">%1$d. %2$s. %3$s. %4$s. Mover ou remover</string>
     <string name="addons_move_up">Mover para cima</string>
     <string name="addons_move_down">Mover para baixo</string>
