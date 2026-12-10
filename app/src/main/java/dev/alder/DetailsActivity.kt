@@ -1008,11 +1008,9 @@ class DetailsActivity : Screen() {
         val left = duration.left
         val length = left ?: duration.runtime
         val lengthParts = if (detailed || left != null) listOfNotNull(seasonCount, length) else listOfNotNull(seasonCount ?: length)
-        // ChadFlix: a film only in cinemas says so: "In Theaters · Streaming in 5 Days" ([CinemaOnly]); else one watched, "Watched",
-        // unless it's being watched again (5 min in, played in the last 30 days: [Library.rewatching]).
-        val said = CinemaOnly.line(this, m.id)
-            ?: getString(R.string.card_watched).takeIf { type == "movie" && !Library.rewatching(item) && (Watched.has(m.id) || Library.watched(item)) }
-        val facts = factsLine(m.year, said, genreText, *lengthParts.toTypedArray())
+        // ChadFlix: a film only in cinemas says so: "In Theaters · Streaming in 5 Days" ([CinemaOnly]). A watched film's line
+        // doesn't say "Watched" (owner, .18): the poster corners and More Episodes still do.
+        val facts = factsLine(m.year, CinemaOnly.line(this, m.id), genreText, *lengthParts.toTypedArray())
         return LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             if (!detailed) minimumHeight = dp(17) // ChadFlix: a missing certificate or facts doesn't shift the rows below

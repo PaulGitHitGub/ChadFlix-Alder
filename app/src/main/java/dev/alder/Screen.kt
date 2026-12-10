@@ -925,7 +925,7 @@ abstract class Screen : Activity() {
         val like = profile?.let { likeLabel(title.type, false) to { setLiked(it, title, !liked) } }
         val actions = posterActions(title, like, first, changed)
         var likeRow: TextView? = null
-        choose(named(title), actions.map { it.first }, shown = { rows ->
+        choose(named(title), actions.map { it.first }, roomy = true, shown = { rows ->
             if (like != null) likeRow = rows[1].apply {
                 text = likeLabel(title.type, true); measure(0, 0); minWidth = measuredWidth; text = like.first
             }
@@ -1323,7 +1323,10 @@ abstract class Screen : Activity() {
                          // ChadFlix (A-919): [boxed] rows are choices marked by the filters' tick box, not a check at the end.
                          contentTint: Int = 0, boxed: IntRange = IntRange.EMPTY,
                          // A-738 (O-2): an episode's name stays on one line, widening the menu; other headings wrap.
-                         wideHeading: Boolean = false, pick: (Int) -> Unit) {
+                         wideHeading: Boolean = false,
+                         // ChadFlix (owner, .18): a poster's hold menu gets the spacing rules' room (R9, R12): 24 dp from
+                         // the glass to the words, rows 40 dp high and 4 dp apart, 12 dp under the heading.
+                         roomy: Boolean = false, pick: (Int) -> Unit) {
         val dialog = object : android.app.Dialog(this) {
             override fun dismiss() { // a pick, Back, or a screen closing it
                 // Only a list that held the focus hands it back: not one under another dialog or a system overlay.
@@ -1332,13 +1335,13 @@ abstract class Screen : Activity() {
                 if (hadFocus) focusBack()
             }
         }.apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
-        val list = column(Gravity.START).apply { setPadding(dp(8), dp(10), dp(8), dp(10)) }
+        val list = column(Gravity.START).apply { if (roomy) setPadding(dp(12), dp(22), dp(12), dp(12)) else setPadding(dp(8), dp(10), dp(8), dp(10)) }
         val heading = text(title, if (header) PICKER_HEADING_SP else PICKER_TITLE_SP, bold = true)
         val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, heading.apply {
             includeFontPadding = false
             maxWidth = dp(MESSAGE_W) // a long film name wraps, as the message does: the rows set the list's width
             if (header) { gravity = Gravity.CENTER; setTextColor(HomeStyle.WHITE) }
-        }).apply { setPadding(dp(12), dp(if (header) 2 else 0), dp(12), dp(if (header) 8 else 6)) }
+        }).apply { setPadding(dp(12), dp(if (header) 2 else 0), dp(12), dp(if (roomy) 12 else if (header) 8 else 6)) }
         message?.let { words.addView(text(it, SMALL, color = TEXT_2).apply {
             includeFontPadding = false
             if (header) gravity = Gravity.CENTER
@@ -1350,7 +1353,7 @@ abstract class Screen : Activity() {
         val rows = items.mapIndexed { i, label ->
             text(label, PICKER_ROW_SP).apply {
                 includeFontPadding = false
-                minHeight = dp(32)
+                minHeight = dp(if (roomy) 40 else 32)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(6), dp(12), dp(6))
                 if (i in boxed) {
@@ -1367,7 +1370,7 @@ abstract class Screen : Activity() {
                         else null
                     act?.let { dialog.dismiss(); it(); true } ?: false
                 }
-                list.addView(this, LinearLayout.LayoutParams(-1, -2))
+                list.addView(this, LinearLayout.LayoutParams(-1, -2).apply { if (roomy) setMargins(0, dp(2), 0, dp(2)) })
             }
         }
         // A long list (services, genres) stops short of the screen's edges and scrolls; the fading edge is also the
