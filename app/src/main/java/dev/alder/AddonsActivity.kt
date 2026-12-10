@@ -185,7 +185,7 @@ class AddonsActivity : Screen() {
         }
     }
 
-    /** [addonHelp] in the viewer's language: what the add-on does and where it stands in the answer order. */
+    /** In the viewer's language: what the add-on does and where it stands in the answer order. */
     private fun help(addon: Addon, index: Int): String {
         val place = resources.getStringArray(R.array.ordinals).getOrNull(index) ?: (index + 1).toString()
         return if (addon.id.contains("watchly", true)) getString(R.string.addon_watchly_help, place)
@@ -296,11 +296,3 @@ internal fun addonHost(addon: Addon): String {
     }
 }
 
-internal fun addonHelp(addon: Addon, index: Int): String = when {
-    addon.id.contains("watchly", true) -> "Makes your own Top Picks from what you watch. It answers ${ordinal(index + 1)}."
-    else -> "${addonRole(addon)}. It answers ${ordinal(index + 1)}."
-}
-
-internal fun ordinal(n: Int) = listOf("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
-    "tenth").getOrNull(n - 1) ?: when { n % 100 in 11..13 -> "${n}th"; n % 10 == 1 -> "${n}st"; n % 10 == 2 -> "${n}nd"
-    n % 10 == 3 -> "${n}rd"; else -> "${n}th" }

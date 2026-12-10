@@ -659,7 +659,18 @@ internal object HomeStyle {
     const val ALL_GENRES = "All Genres"
 
     /** A row's title as the screen shows it: All Genres in the app's language, any other row as it's named. */
-    fun rowName(c: Context, title: String): String = dev.alder.rowName(title, c.getString(R.string.row_all_genres))
+    /** A row's name as shown: All Genres and TMDb's genre rows in the app's language (their English names stay the keys). */
+    fun rowName(c: Context, title: String): String = genreWords[title]?.let(c::getString) ?: dev.alder.rowName(title, c.getString(R.string.row_all_genres))
+    private val genreWords = mapOf("Action" to R.string.genre_action, "Comedy" to R.string.genre_comedy, "Drama" to R.string.genre_drama,
+        "Thriller" to R.string.genre_thriller, "Horror" to R.string.genre_horror, "Science Fiction" to R.string.genre_science_fiction,
+        "Animation" to R.string.genre_animation, "Crime" to R.string.genre_crime, "Romance" to R.string.genre_romance,
+        "Documentary" to R.string.genre_documentary, "Adventure" to R.string.genre_adventure, "Family" to R.string.genre_family,
+        "Fantasy" to R.string.genre_fantasy, "History" to R.string.genre_history, "Music" to R.string.genre_music,
+        "Mystery" to R.string.genre_mystery, "TV Movie" to R.string.genre_tv_movie, "War" to R.string.genre_war,
+        "Western" to R.string.genre_western, "Action & Adventure" to R.string.genre_action_adventure,
+        "Sci-Fi & Fantasy" to R.string.genre_scifi_fantasy, "Reality" to R.string.genre_reality, "Kids" to R.string.genre_kids,
+        "News" to R.string.genre_news, "Soap" to R.string.genre_soap, "Talk" to R.string.genre_talk,
+        "War & Politics" to R.string.genre_war_politics)
 
     fun allGenresSource(c: Context, page: String) = allSource(showing(c, page, ALL))
 

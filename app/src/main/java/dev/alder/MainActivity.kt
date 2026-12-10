@@ -2572,11 +2572,11 @@ class MainActivity : Screen() {
         return (about + listOfNotNull(item.timeLeft)).joinToString(DOT)
     }
 
-    /** "Series · 2022 · Crime": the kind, the year and the first genre, nothing that needs reading twice. */
+    /** "Show · 2022 · Crime": the kind, the year and the first genre, nothing that needs reading twice. */
     private fun facts(item: Item): String {
         val year = item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
-        val kind = when (item.type) { "series" -> "Series"; "movie" -> "Movie"; else -> item.type.replaceFirstChar { it.uppercase() } }
+        val kind = when (item.type) { "series" -> getString(R.string.kind_show); "movie" -> getString(R.string.kind_movie); else -> item.type.replaceFirstChar { it.uppercase() } }
         return listOfNotNull(kind, year, genre).joinToString(DOT)
     }
 
