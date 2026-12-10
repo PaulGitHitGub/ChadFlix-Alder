@@ -358,6 +358,8 @@ object Tmdb {
     // ChadFlix (owner): title-free backdrops, fetched when a title starts playing and kept in one small file; Home only reads them.
     private const val BACKDROPS_KEY = "chadflix:backdrops"
     private val backdrops = ConcurrentHashMap<String, String>() // IMDb id -> title-free backdrop, "" when TMDb has none
+    private val backdropsAt = ConcurrentHashMap<String, Long>() // when each was kept: after [BACKDROP_KEEP_MS] a playback asks again
+    private const val BACKDROP_KEEP_MS = 90 * 24 * 60 * 60 * 1000L
     @Volatile private var backdropsRead = false
     private val backdropsAsked: MutableSet<String> = java.util.Collections.newSetFromMap(ConcurrentHashMap())
 
@@ -365,7 +367,11 @@ object Tmdb {
     fun readSavedBackdrops() {
         if (backdropsRead) return
         Http.savedAnswer(BACKDROPS_KEY)?.let { text -> runCatching { JSONObject(text) }.getOrNull() }?.let { kept ->
-            kept.keys().forEach { id -> backdrops.putIfAbsent(id, kept.optString(id)) }
+            kept.keys().forEach { id ->
+                val entry = kept.optJSONObject(id)
+                backdrops.putIfAbsent(id, entry?.optString("u") ?: kept.optString(id))
+                backdropsAt.putIfAbsent(id, entry?.optLong("t") ?: 0L)
+            }
         }
         backdropsRead = true
     }
@@ -373,18 +379,22 @@ object Tmdb {
     /** A title's kept title-free backdrop, from memory only ([readSavedBackdrops]): null when none is kept (yet). */
     fun savedBackdrop(imdbId: String): String? = backdrops[imdbId]?.takeIf { it.isNotEmpty() }
 
+    private fun fresh(imdbId: String) =
+        backdrops.containsKey(imdbId) && System.currentTimeMillis() - (backdropsAt[imdbId] ?: 0L) < BACKDROP_KEEP_MS
+
     /**
      * ChadFlix (owner): when [imdbId] starts playing (it enters Continue Watching), its title-free backdrop is looked up in the
      * background and kept, so Home's wide card never shows the title painted in under its own logo ("BREEDER" twice). TMDb's
      * images with no language, the best first; a title with none is kept as none. A failure keeps nothing, so the next playback
-     * start tries again. Never waits: Home shows today's picture until one is kept.
+     * start tries again. Kept 90 days: a playback after that asks again (TMDb may have added one), the old one showing meanwhile.
+     * Never waits: Home shows today's picture until one is kept.
      */
     fun saveBackdropLater(imdbId: String, type: String) {
-        if (!imdbId.startsWith("tt") || backdrops.containsKey(imdbId) || !backdropsAsked.add(imdbId)) return
+        if (!imdbId.startsWith("tt") || fresh(imdbId) || !backdropsAsked.add(imdbId)) return
         warmer.execute {
             try {
                 readSavedBackdrops()
-                if (backdrops.containsKey(imdbId)) return@execute
+                if (fresh(imdbId)) return@execute
                 val find = answer(findUrl(imdbId), offline = false) ?: return@execute
                 val movies = find.optJSONArray("movie_results")?.optJSONObject(0)
                 val shows = find.optJSONArray("tv_results")?.optJSONObject(0)
@@ -396,7 +406,9 @@ object Tmdb {
                     images.optJSONArray("backdrops")?.optJSONObject(0)?.text("file_path")?.let { "https://image.tmdb.org/t/p/w1280$it" }
                 }
                 backdrops[imdbId] = found.orEmpty()
-                Http.keep(BACKDROPS_KEY, null, JSONObject(backdrops.toMap()).toString())
+                backdropsAt[imdbId] = System.currentTimeMillis()
+                Http.keep(BACKDROPS_KEY, null, JSONObject(backdrops.mapValues { (id, url) ->
+                    JSONObject().put("u", url).put("t", backdropsAt[id] ?: 0L) }).toString())
             } finally { backdropsAsked.remove(imdbId) }
         }
     }

@@ -427,7 +427,7 @@ class DetailsActivity : Screen() {
         fun pageArt(m: Meta?): String? = when {
             cardArtFailed -> m?.background?.takeIf { it != initialArt } ?: poster
             fromHome -> initialArt ?: m?.background ?: poster
-            else -> m?.background ?: initialArt ?: poster
+            else -> Tmdb.savedBackdrop(metaId) ?: m?.background ?: initialArt ?: poster // the kept title-free one, as Sources shows
         }
         (initialArt ?: poster)?.let { first ->
             Images.load(first, heroArt, artWidth, urgent = true, failed = {

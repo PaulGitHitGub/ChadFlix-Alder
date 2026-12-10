@@ -957,7 +957,8 @@ class MainActivity : Screen() {
             }
         // ChadFlix: before the rows' saved answers, on the same thread: the first rows already leave these films out.
         Watched.hiding = Settings.hideWatched(this)
-        cacheReads.execute { CinemaOnly.load(profile.id, profile.authKey); Watched.load(profile.id, profile.authKey) }
+        // The kept title-free pictures first, so every page's rows (Services, Letterboxd, early catalog rows) see them.
+        cacheReads.execute { Tmdb.readSavedBackdrops(); CinemaOnly.load(profile.id, profile.authKey); Watched.load(profile.id, profile.authKey) }
         showPage(initialPage)
         if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
         main.postDelayed(::warmPages, WARM_AFTER)
@@ -1039,7 +1040,8 @@ class MainActivity : Screen() {
                 answers.putIfAbsent(key, kept)
                 if (i < 2) kept.flatMap { it.first }.take(FIRST).forEach { Images.prefetch(it.poster ?: it.background, dp(CARD_W)) }
                 // The first title's full-screen art too, so the page opens on its own picture, not the last page's.
-                if (i == 0) kept.firstOrNull()?.first?.firstOrNull()?.background?.let { Images.prefetch(it, artW, look = shaded) }
+                if (i == 0) kept.firstOrNull()?.first?.firstOrNull()?.let { Tmdb.savedBackdrop(it.id) ?: it.background } // as metaItem picks
+                    ?.let { Images.prefetch(it, artW, look = shaded) }
             }
         }
     }) {}
