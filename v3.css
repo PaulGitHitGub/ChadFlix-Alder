@@ -104,7 +104,6 @@
 .strelease { gap: 14px; font-weight: 500; }
 .stsize { gap: 20px; justify-content: end; }
 .stsize b { min-width: 92px; text-align: right; }
-.stsize small { font-size: 22px; font-weight: 600; color: var(--text3); }
 .strow b { font-weight: 600; }
 .strow.focus :is(.strelease, .stsize, .sttag.audio) { color: var(--text); }
 .stformats { grid-column: 2 / 4; gap: 10px; min-width: 0; }

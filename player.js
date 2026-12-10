@@ -25,8 +25,8 @@ const SOURCES = [ // made-up sources; Settings → Streams → Highest Resolutio
   [2160, 'Blu-ray', 'HDR10', 'Dolby Digital 5.1', 82.6, ['en', 'hi']],
   [2160, 'Blu-ray', 'HDR10+', 'Dolby Atmos 7.1', 47.9],
   [1080, 'Full Blu-ray', '', 'DTS-HD 5.1', 42.3, ['en', 'ru']],
-  [2160, 'Web', 'HDR10', 'Dolby Atmos 7.1', 28.4, ['en'], true],
-  [1080, 'Blu-ray', 'HDR10', 'Dolby Digital+ 5.1', 19.6, ['en'], true],
+  [2160, 'Web', 'HDR10', 'Dolby Atmos 7.1', 28.4, ['en']],
+  [1080, 'Blu-ray', 'HDR10', 'Dolby Digital+ 5.1', 19.6, ['en']],
   [1080, 'Web', '', 'Dolby Digital+ 5.1', 10.6],
   [1080, 'Blu-ray', '', 'Dolby Digital', 8.8, ['en', 'es', 'fr']],
   [1080, 'Web', '', 'Stereo', 7.2],
@@ -34,8 +34,8 @@ const SOURCES = [ // made-up sources; Settings → Streams → Highest Resolutio
   [720, 'Web', '', 'Stereo', 2.3],
   [480, 'Web', '', 'Stereo', 0.87],
   [480, 'HDTV', '', 'Stereo', 0.61]
-].map(([h, type, hdr, audio, gb, langs = ['en'], slow], i) => ({
-  h, q: h === 2160 ? '4K' : `${h}p`, type, hdr, audio, gb, langs, slow,
+].map(([h, type, hdr, audio, gb, langs = ['en']], i) => ({
+  h, q: h === 2160 ? '4K' : `${h}p`, type, hdr, audio, gb, langs,
   add: i === 2 || i === 3 ? 'Another Add-on' : 'Example Add-on'
 }));
 const sourcesFor = ep => ep ? SOURCES.slice(0, 4) : SOURCES.slice(4);
@@ -248,7 +248,7 @@ function renderStreams() {
       : streamTag(s.hdr, 'video') + streamTag(s.audio.replace('Dolby Atmos 7.1', 'Atmos'), 'audio') + streamTag(lang, 'language');
     return `<div class="strow${s.h < 720 ? ' low' : ''}" data-go="st:${i}"><b>${s.q}</b>
       <div class="strelease">${s.type}${streamTag(s === best && 'Best Match', 'best')}</div>
-      <div class="stsize">${s.slow ? '<small>Slow Start</small>' : ''}<b>${size}</b></div>
+      <div class="stsize"><b>${size}</b></div>
       <div class="stformats${raw ? ' raw' : ''}">${formats}</div></div>`;
   }).join('');
   list.scrollTop = 0;
