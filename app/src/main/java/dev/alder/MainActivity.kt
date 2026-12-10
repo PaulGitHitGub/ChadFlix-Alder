@@ -481,8 +481,7 @@ class MainActivity : Screen() {
     private fun coverCount(c: Cover): String {
         val n = c.count ?: return ""
         // A-920: the add-on sends a list 100 films at a time and never its size, so a full first page says what it is.
-        return when { n == 0 -> getString(R.string.lbx_no_films); n >= 100 -> getString(R.string.lbx_first_100)
-            else -> plural(R.plurals.lbx_films, n) }
+        return if (n >= 100) getString(R.string.lbx_first_100) else plural(R.plurals.lbx_films, n) // O-6: "0 Movies" too
     }
 
     private fun renderCover(item: Item, cover: Cover) {
@@ -3917,8 +3916,10 @@ class MainActivity : Screen() {
         cover.status = status
         if (expired || entries.isEmpty()) cover.pictures = emptyList()
         else if (cover.pictures.isEmpty()) cover.pictures = LetterboxdLanding.pick(entries) { it.poster != null }
-        // A-513: a list with no pictures to show says what it holds ("No movies to show.", "12 Films"), so it doesn't look unloaded.
-        cover.faceStatus = if (expired) status else status?.let { "" } ?: coverCount(cover).takeIf { cover.pictures.isEmpty() }
+        // A-513: a list with no pictures to show says what it holds ("No movies to show.", "12 Movies"), so it doesn't look
+        // unloaded; the sentence is the tile's only (O-6: the caption says "0 Movies").
+        cover.faceStatus = if (expired) status else status?.let { "" } ?: (if (count == 0) getString(R.string.lbx_no_films)
+            else coverCount(cover)).takeIf { cover.pictures.isEmpty() }
         item.art = cover.pictures.firstOrNull()?.background
         if (sameFace) cover.card?.contentDescription = "${item.name}, ${coverCount(cover)}"
         else cover.card?.showWatchlist(null, coverCount(cover), cover.pictures, cover.faceStatus)
@@ -3954,7 +3955,9 @@ class MainActivity : Screen() {
         for (type in listOf("movie", "series")) {
             val titles = savedTitles(type)
             if (titles.isEmpty()) continue
-            val filter = if (titles.size > HomeStyle.FEW_TITLES) savedFilter(type) else SavedFilter() // no Showing card to undo one
+            // No Showing card to undo one, so a row this short drops its filter for good (O-1: it doesn't come back later).
+            val filter = if (titles.size > HomeStyle.FEW_TITLES) savedFilter(type)
+                else SavedFilter().also { HomeStyle.setShowing(this, Page.LIBRARY.label, type, "") }
             val host = FrameLayout(this)
             column.addView(host)
             showSavedRow(host, type, filter, focusTag, titles)
@@ -4221,7 +4224,7 @@ class MainActivity : Screen() {
                 library = library.map { if (it.optString("_id") == item.id) updated else it }
                 removedAt = rows.firstOrNull { it.continueRow }?.items?.indexOf(item) ?: -1
                 android.widget.Toast.makeText(this, getString(R.string.continue_removed, item.name, // owner (A-821): where to put it back, in place of an Undo
-                    getString(R.string.menu_settings), getString(R.string.hidden_continue)), android.widget.Toast.LENGTH_LONG).show()
+                    getString(R.string.menu_settings), getString(R.string.customize_home), getString(R.string.hidden_continue)), android.widget.Toast.LENGTH_LONG).show()
                 refreshLibrary?.invoke() // the row (and Google TV's) is drawn again without it
             }) { error ->
                 forgetIfSessionGone(error)

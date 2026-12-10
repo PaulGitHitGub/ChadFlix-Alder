@@ -10,7 +10,7 @@ class NoSourceReasonsTest {
 
     // The words are resources on the TV; these name which line was picked and for whom.
     private val words = object : SourceWords {
-        override fun failed(names: String) = "failed $names"
+        override fun failed(count: Int, names: String) = "failed $names"
         override fun torrentsOnly(names: String) = "torrents $names"
         override fun linksOnly(names: String) = "links $names"
         override fun unplayable(count: Int) = "unplayable $count"

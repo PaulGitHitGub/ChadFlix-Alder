@@ -129,7 +129,7 @@
     <string name="watchlist_name_empty">सूची के लिए एक नाम लिखें।</string>
     <string name="watchlist_name_taken">आपके पास पहले से %1$s नाम की सूची है।</string>
     <string name="watchlist_empty">यहाँ जोड़ने के लिए किसी भी पोस्टर पर OK दबाए रखें।</string>
-    <string name="watchlists_none_yet">अभी कोई वॉचलिस्ट नहीं। एक जोड़ने के लिए किसी भी पोस्टर पर OK दबाए रखें।</string>
+    <string name="watchlists_none_yet">अभी कोई वॉचलिस्ट नहीं। एक बनाने के लिए नई वॉचलिस्ट चुनें।</string>
     <string name="open_search">खोज खोलें</string>
     <string name="watchlist_default_name">मेरी वॉचलिस्ट</string>
     <string name="watchlist_create">बनाएँ</string>
@@ -151,7 +151,7 @@
     <string name="check_connection">कनेक्शन जाँचें और फिर से कोशिश करें।</string>
     <string name="action_choose_source">स्रोत चुनें</string>
     <string name="action_remove_from_continue">देखना जारी रखें से हटाएँ</string>
-    <string name="continue_removed">%1$s हटाया गया · वापस लाने के लिए %2$s › %3$s</string>
+    <string name="continue_removed">%1$s हटाया गया · वापस लाने के लिए %2$s › %3$s › %4$s</string>
     <string name="remove_failed">हटाया नहीं जा सका</string>
     <string name="add_to_a_watchlist">किसी वॉचलिस्ट में जोड़ें</string>
     <string name="remove_from_list">%1$s से हटाएँ</string>
@@ -480,7 +480,11 @@
     <string name="streams_slow_start">धीमी शुरुआत</string>
     <string name="streams_original">%1$s (मूल भाषा)</string>
     <string name="streams_tag_multi_audio">मल्टी ऑडियो</string>
-    <string name="no_sources_failed">एक ऐड-ऑन ने जवाब नहीं दिया। फिर से कोशिश करें, या Stremio में उसे जाँचें।\n%1$s</string>
+    <string name="no_sources_failed">एक ऐड-ऑन में समस्या आई। फिर से कोशिश करें, या Stremio में उसे जाँचें।\n%1$s</string>
+    <plurals name="no_sources_failed_more">
+        <item quantity="one">%1$d ऐड-ऑन में समस्या आई। फिर से कोशिश करें, या Stremio में उसे जाँचें।\n%2$s</item>
+        <item quantity="other">%1$d ऐड-ऑन में समस्या आई। फिर से कोशिश करें, या Stremio में उन्हें जाँचें।\n%2$s</item>
+    </plurals>
     <string name="no_sources_torrents">%1$s को सिर्फ़ टॉरेंट मिले। टीवी टॉरेंट को Real-Debrid जैसी debrid सेवा से चलाता है, जो ऐड-ऑन की सेटिंग में जुड़ी हो।</string>
     <string name="no_sources_links">%1$s में सिर्फ़ ऐसे लिंक हैं जो ब्राउज़र या YouTube में खुलते हैं, जिन्हें Alder नहीं चला सकता।</string>
     <plurals name="no_sources_unplayable">

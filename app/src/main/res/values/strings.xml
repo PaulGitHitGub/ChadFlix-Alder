@@ -77,13 +77,13 @@
     <string name="lbx_top250">Top 250</string>
     <string name="lbx_signed_out">Signed Out</string>
     <string name="lbx_and_more">%1$s and more</string>
-    <string name="lbx_page_count">100+ films</string>
+    <string name="lbx_page_count">100+ Movies</string>
     <string name="lbx_first_100">First 100 Movies</string>
     <string name="lbx_list_order">List Order</string>
     <string name="lbx_reviewed">Reviewed</string>
     <plurals name="lbx_films">
-        <item quantity="one">%1$d Film</item>
-        <item quantity="other">%1$d Films</item>
+        <item quantity="one">%1$d Movie</item>
+        <item quantity="other">%1$d Movies</item>
     </plurals>
     <string name="lbx_today">Today</string>
     <string name="lbx_yesterday">Yesterday</string>
@@ -132,7 +132,7 @@
     <string name="watchlist_name_empty">Type a name for the list.</string>
     <string name="watchlist_name_taken">You already have a list called %1$s.</string>
     <string name="watchlist_empty">Hold OK on any poster to add it here.</string>
-    <string name="watchlists_none_yet">No watchlists yet. Hold OK on any poster to add one.</string>
+    <string name="watchlists_none_yet">No watchlists yet. Select New Watchlist to make one.</string>
     <string name="open_search">Open Search</string>
     <string name="watchlist_default_name">My Watchlist</string>
     <string name="watchlist_create">Create</string>
@@ -154,7 +154,7 @@
     <string name="check_connection">Check the connection and try again.</string>
     <string name="action_choose_source">Choose a Source</string>
     <string name="action_remove_from_continue">Remove from Continue Watching</string>
-    <string name="continue_removed">%1$s Removed · Put It Back in %2$s › %3$s</string>
+    <string name="continue_removed">%1$s Removed · Put It Back in %2$s › %3$s › %4$s</string>
     <string name="remove_failed">Couldn\'t Remove It</string>
     <string name="showing" translatable="false">Showing</string>
     <string name="tab_services" translatable="false">Services</string>
@@ -514,7 +514,11 @@
     <string name="streams_slow_start">Slow Start</string>
     <string name="streams_original">%1$s (Original)</string>
     <string name="streams_tag_multi_audio">Multi Audio</string>
-    <string name="no_sources_failed">An add-on didn\'t answer. Try again, or check it in Stremio.\n%1$s</string>
+    <string name="no_sources_failed">An add-on had a problem. Try again, or check it in Stremio.\n%1$s</string>
+    <plurals name="no_sources_failed_more">
+        <item quantity="one">%1$d add-on had a problem. Try again, or check it in Stremio.\n%2$s</item>
+        <item quantity="other">%1$d add-ons had a problem. Try again, or check them in Stremio.\n%2$s</item>
+    </plurals>
     <string name="no_sources_torrents">%1$s found only torrents. A TV plays torrents through a debrid service, such as Real-Debrid, connected in the add-on\'s settings.</string>
     <string name="no_sources_links">%1$s only has links that open in a browser or on YouTube, which ChadFlix can\'t play.</string>
     <plurals name="no_sources_unplayable">

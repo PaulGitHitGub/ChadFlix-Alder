@@ -129,7 +129,7 @@
     <string name="watchlist_name_empty">Gib einen Namen für die Liste ein.</string>
     <string name="watchlist_name_taken">Du hast schon eine Liste namens %1$s.</string>
     <string name="watchlist_empty">Halte OK auf einem Poster gedrückt, um es hier hinzuzufügen.</string>
-    <string name="watchlists_none_yet">Noch keine Merklisten. Halte OK auf einem Poster gedrückt, um eine anzulegen.</string>
+    <string name="watchlists_none_yet">Noch keine Merklisten. Wähle Neue Merkliste, um eine anzulegen.</string>
     <string name="open_search">Suche öffnen</string>
     <string name="watchlist_default_name">Meine Merkliste</string>
     <string name="watchlist_create">Erstellen</string>
@@ -151,7 +151,7 @@
     <string name="check_connection">Prüfe die Verbindung und versuche es erneut.</string>
     <string name="action_choose_source">Quelle auswählen</string>
     <string name="action_remove_from_continue">Aus Weiterschauen entfernen</string>
-    <string name="continue_removed">%1$s entfernt · Zurückholen unter %2$s › %3$s</string>
+    <string name="continue_removed">%1$s entfernt · Zurückholen unter %2$s › %3$s › %4$s</string>
     <string name="remove_failed">Konnte nicht entfernt werden</string>
     <string name="add_to_a_watchlist">Zu einer Merkliste hinzufügen</string>
     <string name="remove_from_list">Aus %1$s entfernen</string>
@@ -480,7 +480,11 @@
     <string name="streams_slow_start">Langsamer Start</string>
     <string name="streams_original">%1$s (Originalsprache)</string>
     <string name="streams_tag_multi_audio">Mehrsprachig</string>
-    <string name="no_sources_failed">Ein Add-on hat nicht geantwortet. Versuche es erneut oder prüfe es in Stremio.\n%1$s</string>
+    <string name="no_sources_failed">Ein Add-on hatte ein Problem. Versuche es erneut oder prüfe es in Stremio.\n%1$s</string>
+    <plurals name="no_sources_failed_more">
+        <item quantity="one">%1$d Add-on hatte ein Problem. Versuche es erneut oder prüfe es in Stremio.\n%2$s</item>
+        <item quantity="other">%1$d Add-ons hatten ein Problem. Versuche es erneut oder prüfe sie in Stremio.\n%2$s</item>
+    </plurals>
     <string name="no_sources_torrents">%1$s hat nur Torrents gefunden. Ein Fernseher spielt Torrents über einen Debrid-Dienst wie Real-Debrid ab, der in den Einstellungen des Add-ons verbunden ist.</string>
     <string name="no_sources_links">%1$s hat nur Links, die sich im Browser oder auf YouTube öffnen, die Alder nicht abspielen kann.</string>
     <plurals name="no_sources_unplayable">

@@ -142,7 +142,7 @@
     <string name="watchlist_name_empty">اكتب اسمًا للقائمة.</string>
     <string name="watchlist_name_taken">لديك بالفعل قائمة باسم %1$s.</string>
     <string name="watchlist_empty">اضغط مطولًا على زر الموافقة على أي ملصق لإضافته هنا.</string>
-    <string name="watchlists_none_yet">لا قوائم مشاهدة بعد. اضغط مطولًا على زر الموافقة على أي ملصق لإضافة قائمة.</string>
+    <string name="watchlists_none_yet">لا قوائم مشاهدة بعد. اختر قائمة مشاهدة جديدة لإنشاء واحدة.</string>
     <string name="open_search">فتح البحث</string>
     <string name="watchlist_default_name">قائمتي</string>
     <string name="watchlist_create">إنشاء</string>
@@ -176,7 +176,7 @@
     <string name="check_connection">تحقّق من الاتصال وحاول مرة أخرى.</string>
     <string name="action_choose_source">اختر مصدرًا</string>
     <string name="action_remove_from_continue">إزالة من متابعة المشاهدة</string>
-    <string name="continue_removed">تمت إزالة %1$s · أعِده من %2$s › %3$s</string>
+    <string name="continue_removed">تمت إزالة %1$s · أعِده من %2$s › %3$s › %4$s</string>
     <string name="remove_failed">تعذّرت الإزالة</string>
     <string name="add_to_a_watchlist">إضافة إلى قائمة مشاهدة</string>
     <string name="remove_from_list">إزالة من %1$s</string>
@@ -517,7 +517,15 @@
     <string name="streams_slow_start">بدء بطيء</string>
     <string name="streams_original">%1$s (اللغة الأصلية)</string>
     <string name="streams_tag_multi_audio">صوت بعدة لغات</string>
-    <string name="no_sources_failed">لم تستجب إحدى الإضافات. حاول مجددًا أو تحقّق منها في Stremio.\n%1$s</string>
+    <string name="no_sources_failed">واجهت إحدى الإضافات مشكلة. حاول مجددًا أو تحقّق منها في Stremio.\n%1$s</string>
+    <plurals name="no_sources_failed_more">
+        <item quantity="zero">لم تواجه أي إضافة مشكلة.\n%2$s</item>
+        <item quantity="one">واجهت إضافة واحدة مشكلة. حاول مجددًا أو تحقّق منها في Stremio.\n%2$s</item>
+        <item quantity="two">واجهت إضافتان مشكلة. حاول مجددًا أو تحقّق منهما في Stremio.\n%2$s</item>
+        <item quantity="few">واجهت %1$d إضافات مشكلة. حاول مجددًا أو تحقّق منها في Stremio.\n%2$s</item>
+        <item quantity="many">واجهت %1$d إضافةً مشكلة. حاول مجددًا أو تحقّق منها في Stremio.\n%2$s</item>
+        <item quantity="other">واجهت %1$d إضافة مشكلة. حاول مجددًا أو تحقّق منها في Stremio.\n%2$s</item>
+    </plurals>
     <string name="no_sources_torrents">لم يعثر %1$s إلا على ملفات تورنت. يشغّل التلفزيون التورنت عبر خدمة debrid مثل Real-Debrid مرتبطة في إعدادات الإضافة.</string>
     <string name="no_sources_links">لا يوفّر %1$s إلا روابط تُفتح في متصفح أو على YouTube، ولا يستطيع Alder تشغيلها.</string>
     <plurals name="no_sources_unplayable">

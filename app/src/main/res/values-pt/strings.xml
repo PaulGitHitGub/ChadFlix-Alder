@@ -130,7 +130,7 @@
     <string name="watchlist_name_empty">Digite um nome para a lista.</string>
     <string name="watchlist_name_taken">Você já tem uma lista chamada %1$s.</string>
     <string name="watchlist_empty">Mantenha OK pressionado em um pôster para adicioná-lo aqui.</string>
-    <string name="watchlists_none_yet">Nenhuma lista ainda. Mantenha OK pressionado em um pôster para adicionar uma.</string>
+    <string name="watchlists_none_yet">Nenhuma lista ainda. Escolha Nova lista para criar uma.</string>
     <string name="open_search">Abrir busca</string>
     <string name="watchlist_default_name">Minha lista</string>
     <string name="watchlist_create">Criar</string>
@@ -152,7 +152,7 @@
     <string name="check_connection">Verifique a conexão e tente de novo.</string>
     <string name="action_choose_source">Escolher uma fonte</string>
     <string name="action_remove_from_continue">Remover de Continuar assistindo</string>
-    <string name="continue_removed">Removido: %1$s · Restaure em %2$s › %3$s</string>
+    <string name="continue_removed">Removido: %1$s · Restaure em %2$s › %3$s › %4$s</string>
     <string name="remove_failed">Não foi possível remover</string>
     <string name="add_to_a_watchlist">Adicionar a uma lista para assistir</string>
     <string name="remove_from_list">Remover de %1$s</string>
@@ -484,7 +484,11 @@
     <string name="streams_slow_start">Início lento</string>
     <string name="streams_original">%1$s (original)</string>
     <string name="streams_tag_multi_audio">Multiáudio</string>
-    <string name="no_sources_failed">Um complemento não respondeu. Tente de novo ou verifique-o no Stremio.\n%1$s</string>
+    <string name="no_sources_failed">Um complemento teve um problema. Tente de novo ou verifique-o no Stremio.\n%1$s</string>
+    <plurals name="no_sources_failed_more">
+        <item quantity="one">%1$d complemento teve um problema. Tente de novo ou verifique-o no Stremio.\n%2$s</item>
+        <item quantity="other">%1$d complementos tiveram um problema. Tente de novo ou verifique-os no Stremio.\n%2$s</item>
+    </plurals>
     <string name="no_sources_torrents">%1$s só encontrou torrents. Uma TV reproduz torrents por meio de um serviço debrid, como Real-Debrid, conectado nas configurações do complemento.</string>
     <string name="no_sources_links">%1$s só tem links que abrem em um navegador ou no YouTube, que o Alder não consegue reproduzir.</string>
     <plurals name="no_sources_unplayable">
