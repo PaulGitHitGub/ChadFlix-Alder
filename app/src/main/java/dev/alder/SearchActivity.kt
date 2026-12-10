@@ -1519,7 +1519,7 @@ class SearchActivity : ExploreScreen() {
                             results.post { resultsScroll.smoothScrollTo(0, group.top) }
                         } else resultsScroll.smoothScrollTo(0, group.top)
                     }
-                    caption.text = meta.name + (meta.year?.let { "$DOT${it.take(4)}" } ?: "")
+                    caption.text = factsLine(meta.name, meta.year?.take(4)) // the facts line's big dot (batch-19 rule)
                     caption.visibility = View.VISIBLE
                     rail.scrollToCard(index)
                     caption.post { rail.onScroll?.invoke() }
