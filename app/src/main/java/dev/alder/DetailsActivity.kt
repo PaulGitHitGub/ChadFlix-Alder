@@ -883,7 +883,7 @@ class DetailsActivity : Screen() {
         startOverButton = startOver
         listButton = buildListButton()
         watchTitle = WatchTitle(metaId, type, m.name.ifEmpty { name }, m.poster ?: poster, m.background ?: initialArt).withMeta(m)
-        watchlistButton = iconButton("", "", onFocus = ::showRowWords, action = ::toggleWatchlist).also(::showWatchlisted)
+        watchlistButton = iconButton("", "", onFocus = ::showRowWords, action = ::pickWatchlists).also(::showWatchlisted)
         // A caught-up show leads with More Episodes in Play's place, on Play's brighter glass.
         guideButton = if (episodic && videos.isNotEmpty()) titleAction(getString(R.string.details_more_episodes), rest = if (unairedNext != null) lit else rest).apply {
             setOnClickListener { showGuide() }
@@ -1120,21 +1120,10 @@ class DetailsActivity : Screen() {
         if (button.isFocused) showRowWords(true)
     }
 
-    /**
-     * ChadFlix: saved anywhere, the button takes the title out of every watchlist; not saved, it goes straight into the only
-     * watchlist, or the Add to a Watchlist picker opens when there are none or several.
-     */
-    private fun toggleWatchlist() {
+    /** A-804: always the Add to a Watchlist picker, its lists ticked, as the hold menu opens it; the icon follows what it did. */
+    private fun pickWatchlists() {
         val title = watchTitle ?: return
-        val store = Settings.watchlists(this)
-        val lists = store.all()
-        val holding = lists.filter { list -> list.items.any(title::matches) }
-        when {
-            holding.isNotEmpty() -> holding.forEach { store.toggle(it.name, title) }
-            lists.size == 1 -> store.toggle(lists.single().name, title)
-            else -> return saveToWatchlist(title) { showWatchlisted(watchlistButton) }
-        }
-        showWatchlisted(watchlistButton)
+        saveToWatchlist(title) { showWatchlisted(watchlistButton) }
     }
 
     private fun toggleList() {
