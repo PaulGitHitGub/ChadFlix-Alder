@@ -849,7 +849,7 @@ internal class MediaCardView(
             gravity = Gravity.CENTER_VERTICAL
             val inset = screen.dp(8)
             setPadding(inset, 0, inset, 0)
-            addView(screen.text(titleName, 12f, bold = true, color = HomeStyle.WHITE).apply {
+            addView(screen.text(titleName, Screen.SMALL, bold = true, color = HomeStyle.WHITE).apply {
                 setSingleLine(); ellipsize = TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
@@ -864,7 +864,7 @@ internal class MediaCardView(
                 setSingleLine(false); minLines = 2; maxLines = 2; gravity = Gravity.BOTTOM or Gravity.START
                 layoutParams = LinearLayout.LayoutParams(-1, -2)
             }
-            addView(screen.text(count, 12f, color = Screen.TEXT_2).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END })
+            addView(screen.text(count, Screen.SMALL, color = Screen.TEXT_2).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END })
         }
         val footerHeight = if (list == null) screen.dp(32) else maxOf(screen.dp(32), footer.run {
             measure(MeasureSpec.makeMeasureSpec(widthPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
@@ -896,7 +896,7 @@ internal class MediaCardView(
         }
         emptyCoverCells = emptyCells
         watchlistPictures = images
-        if (!placeholder.isNullOrEmpty()) pictures.addView(screen.text(placeholder, 12f, bold = true, color = HomeStyle.LABEL_GREY)
+        if (!placeholder.isNullOrEmpty()) pictures.addView(screen.text(placeholder, Screen.SMALL, bold = true, color = HomeStyle.LABEL_GREY)
             .apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -1))
         face.addView(footer, LayoutParams(-1, footerHeight, Gravity.BOTTOM))
         contentDescription = listOf(titleName, placeholder ?: count).filter { it.isNotEmpty() }.joinToString(", ")

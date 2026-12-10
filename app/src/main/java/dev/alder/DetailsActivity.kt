@@ -1409,7 +1409,9 @@ class DetailsActivity : Screen() {
                     val resume = item?.let { Library.resumeAt(it, video.id) } ?: 0L
                     val started = resume in 1 until duration
                     val seen = video.id in watched
-                    runtime.text = (if (minutes > 0) getString(R.string.guide_minutes, minutes) else length?.trim())
+                    // An hour or more reads as the title page and Sources header write it: "1h 5m" (D01).
+                    runtime.text = (if (minutes >= 60) runtime(minutes)
+                        else if (minutes > 0) getString(R.string.guide_minutes, minutes) else length?.trim())
                         ?.takeIf { it.isNotEmpty() }?.let { if (name.isEmpty()) it else DOT + it }
                     val spoils = episodeSpoils(blur, seen, resume, duration)
                     val hide = spoils && !video.overview.isNullOrBlank()

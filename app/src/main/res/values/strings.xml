@@ -409,7 +409,7 @@
     <string name="blur_thumbnails">Blur Episode Thumbnails</string>
     <string name="blur_thumbnails_hint">Blur pictures and hide stories of episodes you haven\'t started, to avoid spoilers.</string>
     <string name="ratings_source">Ratings</string>
-    <string name="ratings_source_hint">Choose the ratings on title pages and Home. Letterboxd is for films only and needs an MDBList key. Shows always use IMDb.</string>
+    <string name="ratings_source_hint">Choose the ratings on title pages and Home. Letterboxd is for movies only and needs an MDBList key. Shows always use IMDb.</string>
     <string name="ratings_both">Both</string>
     <string name="ratings_needs_key">%1$s · Needs Key</string>
     <string name="episode_badges">New Episode Badges</string>
