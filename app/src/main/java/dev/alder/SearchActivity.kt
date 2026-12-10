@@ -217,6 +217,23 @@ class SearchActivity : ExploreScreen() {
     }
 
     /** Opens or closes the keys, putting the remote on [to] if given. */
+    /**
+     * Back closed the keys from the results: once the wider page is laid out, results that now fit all show again from the
+     * top, the room a scroll left below them gone (tv9: the Movies row stayed scrolled away above Shows).
+     */
+    private fun allRowsAfterKeys() {
+        val tree = resultsScroll.viewTreeObserver
+        tree.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                resultsScroll.viewTreeObserver.takeIf { it.isAlive }?.removeOnGlobalLayoutListener(this)
+                val content = results.height - results.paddingBottom
+                if (content + dp(32) > resultsScroll.height) return
+                if (results.paddingBottom != dp(32)) results.setPadding(0, 0, 0, dp(32))
+                resultsScroll.scrollTo(0, 0)
+            }
+        })
+    }
+
     private fun toggleKeys(open: Boolean, to: View? = null) {
         keyboard.visibility = if (open) View.VISIBLE else View.GONE
         recentBox.visibility = if (open) View.VISIBLE else View.GONE
@@ -1088,7 +1105,7 @@ class SearchActivity : ExploreScreen() {
                     // Back on the keys first clears what's typed, then closes them.
                     input.text.isNotEmpty() && !resultsScroll.hasFocus() -> clearQuery()
                     // From the results: the keys close and the results move left, the remote on the same title (owner, rc5).
-                    input.text.isNotEmpty() -> toggleKeys(false, currentFocus)
+                    input.text.isNotEmpty() -> { toggleKeys(false, currentFocus); allRowsAfterKeys() }
                     else -> toggleKeys(false, keyboardButton)
                 }
                 return true
@@ -1118,9 +1135,11 @@ class SearchActivity : ExploreScreen() {
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && focus === input && lookupMode == null) { keyboardButton.requestFocus(); return true }
             // Up from the top row with the keys closed: straight to Keyboard, not first to the typed words (a press that
             // showed nothing) and then the avatar (tv5-second).
+            // Asked of the results alone: a row scrolled up under the words is still above (tv9: from Shows after Back, the
+            // page-wide search found the typed words nearer than the Movies row out of sight, and Up skipped it).
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && lookupMode == null && keyboard.visibility != View.VISIBLE && input.text.isNotBlank() &&
                 focus != null && resultsScroll.hasFocus() && android.view.FocusFinder.getInstance()
-                    .findNextFocus(window.decorView as android.view.ViewGroup, focus, View.FOCUS_UP).let { it == null || it === input || !isInside(it, resultsScroll) }) {
+                    .findNextFocus(resultsScroll, focus, View.FOCUS_UP) == null) {
                 keyboardButton.requestFocus(); return true
             }
             if (event.keyCode == KeyEvent.KEYCODE_DEL) { delete(); return true }

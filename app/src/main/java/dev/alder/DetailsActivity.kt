@@ -1178,9 +1178,14 @@ class DetailsActivity : Screen() {
         guide.addView(fallback, FrameLayout.LayoutParams(dp(250), -2).apply {
             marginStart = x; topMargin = dp(28)
         })
-        Images.load(meta?.logo ?: Images.logoFor(metaId), smallLogo, dp(300), urgent = true, failed = {
+        // The title page's logo and rule: cropped to its ink, and too dim to read on the dark page (Severance's black
+        // logo, tv9) the white name stands in, its darkness read as it was decoded.
+        Images.load(meta?.logo ?: Images.logoFor(metaId), smallLogo, Images.TITLE_LOGO_PX, urgent = true, look = Images.trimmedLogo, failed = {
             smallLogo.visibility = View.GONE; fallback.visibility = View.VISIBLE
-        })
+        }) {
+            val bitmap = (smallLogo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@load
+            if (Images.darkLogo(bitmap)) { smallLogo.visibility = View.GONE; fallback.visibility = View.VISIBLE }
+        }
 
         val groups = videos.groupBy { it.season }
         val count = groups.keys.count { it > 0 }
@@ -1372,7 +1377,7 @@ class DetailsActivity : Screen() {
             val inline = on && name.isNotEmpty() && time != null
             val words: CharSequence = if (!inline) name else android.text.SpannableStringBuilder(name).apply {
                 val from = length
-                append(DOT + time)
+                append((DOT + time).replace(' ', '\u00A0')) // no break around the dot: it never ends a line, the runtime keeps to it
                 setSpan(android.text.style.ForegroundColorSpan(TEXT_2), from, this.length, 0)
                 setSpan(android.text.style.RelativeSizeSpan(SMALL / BODY), from, this.length, 0)
                 if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(mediumFace), from, this.length, 0)
