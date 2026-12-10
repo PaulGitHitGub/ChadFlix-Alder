@@ -1,6 +1,7 @@
 package dev.alder
 
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import androidx.media3.common.MimeTypes
@@ -809,6 +810,13 @@ class ScreenDesignTest {
     private fun frame(w: Int, h: Int, top: Int = 0, bottom: Int = 0, left: Int = 0, right: Int = 0, grey: Int = 0xFF808080.toInt()) =
         IntArray(w * h) { i -> val x = i % w; val y = i / w
             if (y < top || y >= h - bottom || x < left || x >= w - right) 0xFF000000.toInt() else grey }
+
+    @Test fun aTrailersBlackLeadInKeepsTheArt() {
+        assertTrue(frameDark(frame(256, 144, grey = 0xFF000000.toInt()))) // the black lead-in
+        assertTrue(frameDark(frame(256, 144, top = 64, bottom = 64))) // a thin lit band, a title card on black
+        assertFalse(frameDark(frame(256, 144))) // picture
+        assertFalse(frameDark(frame(256, 144, top = 18, bottom = 18))) // a scope film with its bars is picture
+    }
 
     @Test fun trailerBarsAreFoundOnPlainFrames() {
         assertEquals(0f to 0f, blackBars(frame(256, 144), 256, 144))

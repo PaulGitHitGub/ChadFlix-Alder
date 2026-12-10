@@ -78,6 +78,8 @@ private const val BAR_MAX_ZOOM = 1.5f
 private const val BAR_MAX = 0.19f
 private const val BAR_MIN = 0.01f
 private const val BAR_SKEW = 2 // lines: burned-in bars match within this; a dark scene's edges don't
+private const val REVEAL_STEP_MS = 250L
+private const val REVEAL_TRIES = 32 // 8 s
 private const val BAR_W = 256
 private const val BAR_H = 144
 
@@ -111,6 +113,25 @@ private fun blackEdge(argb: IntArray, lines: Int, count: Int, first: Int, lineSt
     while (n < lines && blackLine(argb, first + n * lineStep, step, count)) n++
     return n
 }
+
+/**
+ * ChadFlix: a trailer frame ([argb]) with no real picture yet: under [FRAME_LIT] of it lit (a black lead-in, a fade, a title
+ * card on black). Every fourth pixel is enough to tell.
+ */
+internal fun frameDark(argb: IntArray): Boolean {
+    var lit = 0
+    var seen = 0
+    var i = 0
+    while (i < argb.size) {
+        val p = argb[i]
+        if (maxOf(p shr 16 and 0xff, p shr 8 and 0xff, p and 0xff) >= 24) lit++
+        seen++
+        i += 4
+    }
+    return lit < seen * FRAME_LIT
+}
+
+internal const val FRAME_LIT = 0.12f
 
 /**
  * ChadFlix: black bars burned into a trailer frame ([argb], [w] x [h], the whole decoded picture): the share of its height
@@ -178,9 +199,21 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     private var barPixels: IntArray? = null
     // A frame just after the first, read before the picture fades in so the crop doesn't move in view; read again a little
     // in (after a black or title card first, or to undo a dark scene read as bars), easing to the new zoom.
-    private val reveal = Runnable {
+    // The art stays until the trailer shows real picture while it plays (tv-second-prime: a black lead-in faded the art to a
+    // black card for 1.3 s, 8 s on the main Shield): looked at again every [REVEAL_STEP_MS], one small copy each, never per
+    // frame. Still dark or stalled after [REVEAL_TRIES] looks: the preview stops and the art never left.
+    private var revealTries = 0
+    private var revealed = false // the art has started to go: the trailer shows real picture
+    private val reveal: Runnable = Runnable {
         val card = activeCard ?: return@Runnable
-        fitBars(ease = false)
+        val pixels = readFrame()
+        if (player?.isPlaying != true || pixels == null || frameDark(pixels)) {
+            if (++revealTries < REVEAL_TRIES) main.postDelayed(revealNext, REVEAL_STEP_MS) else stop()
+            return@Runnable
+        }
+        revealed = true
+        startSound() // picture and sound together
+        fitBars(ease = false, pixels)
         main.postDelayed(fitLater, 2_000L)
         if (animationsOn()) {
             fade = ValueAnimator.ofFloat(1f, 0f).apply {
@@ -190,6 +223,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
             }
         } else card.previewArtAlpha = 0f
     }
+    private val revealNext: Runnable = Runnable { reveal.run() }
     private val fitLater = Runnable { if (activeCard != null) fitBars(ease = true) }
     private var awaitingStart = false
     private var firstFrameShown = false
@@ -321,20 +355,27 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         awaitingStart = false
         firstFrameShown = true
         main.postDelayed(hideRating, 2_000L)
+        revealTries = 0
+        revealed = false
         main.postDelayed(reveal, 100L) // the texture draws the frame first, under the art
-        startSound()
     }
 
     /** Reads one small copy of the frame and zooms past any black bars burned into it; nothing when it can't tell. */
-    private fun fitBars(ease: Boolean) {
-        val texture = output ?: return
-        val base = crop ?: return
+    /** One small copy of the frame on the texture (black when it can't be read), or null without one. */
+    private fun readFrame(): IntArray? {
+        val texture = output ?: return null
         val bitmap = barBitmap ?: Bitmap.createBitmap(BAR_W, BAR_H, Bitmap.Config.ARGB_8888).also { barBitmap = it }
         val pixels = barPixels ?: IntArray(BAR_W * BAR_H).also { barPixels = it }
         // Black reads as "can't tell": the erase stands when the texture isn't available or the copy fails.
         bitmap.eraseColor(Color.BLACK)
         runCatching { texture.getBitmap(bitmap) }
         bitmap.getPixels(pixels, 0, BAR_W, 0, 0, BAR_W, BAR_H)
+        return pixels
+    }
+
+    private fun fitBars(ease: Boolean, read: IntArray? = null) {
+        val base = crop ?: return
+        val pixels = read ?: readFrame() ?: return
         val bars = blackBars(pixels, BAR_W, BAR_H)
         val found = bars?.let { barZoom(base, it) }
         android.util.Log.d("Alder", "trailer bars $bars zoom $found (was $zoom)")
@@ -366,7 +407,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
 
     private fun startSound() {
         val p = player ?: return
-        if (!firstFrameShown || triedFocus || !p.currentTracks.isTypeSelected(C.TRACK_TYPE_AUDIO)) return
+        if (!revealed || triedFocus || !p.currentTracks.isTypeSelected(C.TRACK_TYPE_AUDIO)) return
         triedFocus = true
         lateinit var request: AudioFocusRequestCompat
         request = AudioFocusRequestCompat.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
@@ -455,6 +496,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         activeCard?.let { card ->
             main.removeCallbacks(hideRating)
             main.removeCallbacks(reveal)
+            main.removeCallbacks(revealNext)
             main.removeCallbacks(fitLater)
             zoomEase?.cancel()
             zoomEase = null
@@ -464,6 +506,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
             card.previewArtAlpha = 1f
             awaitingStart = false
             firstFrameShown = false
+            revealed = false
             triedFocus = false
             activeCard = null
             mayPlay = null
