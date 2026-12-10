@@ -877,31 +877,58 @@ abstract class Screen : Activity() {
             }) { name -> if (if (old == null) store.create(name, first) else store.rename(old, name)) done(name) }
     }
 
+    /** A-911: a menu or picker heading names the title with its year: "Dune (2020)". */
+    internal fun named(title: WatchTitle) = title.year?.take(4)?.let { "${title.name} ($it)" } ?: title.name
+
     /**
-     * A hold menu's watchlist rows (owner A-801): Remove from <list> for each list [title] is in ([first], the list on
-     * screen, leading), then always Add to a Watchlist (its picker ticks the lists and offers New Watchlist). A removal
-     * asks first and says "Removed from <list>", as Liked does (A-815).
+     * The one poster hold menu (A-910): Add to a Watchlist (its picker ticks the lists and offers New Watchlist), the
+     * Like row, Remove from <list> for each list [title] is in ([first], the list on screen, leading), then the screen's
+     * own rows. A removal asks first and says "Removed from <list>", as Liked does (A-815).
      */
-    internal fun watchlistActions(title: WatchTitle, first: String? = null,
-                                  changed: () -> Unit = {}): List<Pair<String, () -> Unit>> {
+    internal fun posterActions(title: WatchTitle, like: Pair<String, () -> Unit>?, first: String? = null,
+                               changed: () -> Unit = {}): List<Pair<String, () -> Unit>> {
         val store = Settings.watchlists(this)
         val holding = store.all().filter { list -> list.items.any(title::matches) }.sortedBy { it.name != first }
-        // A-815: Remove asks first, the same Cancel / Remove pop-up as Remove from Liked Movies.
-        return holding.map { list -> getString(R.string.remove_from_list, list.name).let { remove -> remove to {
-            choose(remove, listOf(getString(R.string.action_cancel), remove), title.name) {
-                if (it == 1) {
-                    store.toggle(list.name, title)
-                    toast(getString(R.string.removed_from_liked_list, list.name))
-                    changed()
+        return listOfNotNull(getString(R.string.add_to_a_watchlist) to { saveToWatchlist(title, changed) }, like) +
+            holding.map { list -> getString(R.string.remove_from_list, list.name).let { remove -> remove to {
+                choose(remove, listOf(getString(R.string.action_cancel), remove), named(title)) {
+                    if (it == 1) {
+                        store.toggle(list.name, title)
+                        toast(getString(R.string.removed_from_liked_list, list.name))
+                        changed()
+                    }
                 }
-            }
-        } } } + (getString(R.string.add_to_a_watchlist) to { saveToWatchlist(title, changed = changed) })
+            } } }
     }
 
     private fun toast(words: String) = android.widget.Toast.makeText(this, words, android.widget.Toast.LENGTH_SHORT).show()
 
-    /** A catalogue's hold (D15): the watchlist picker at once, with Home's Like row under it. */
-    internal fun holdSave(title: WatchTitle) = saveToWatchlist(title, likeAs = Profiles.active(this))
+    internal fun likeLabel(type: String, liked: Boolean) = getString(if (type == "movie") {
+        if (liked) R.string.remove_liked_movies else R.string.add_liked_movies
+    } else if (liked) R.string.remove_liked_shows else R.string.add_liked_shows)
+
+    /**
+     * A Search or catalogue poster's hold menu ([posterActions]). The Like row says Add until the saved library says
+     * the title is liked (the menu never waits), and is as wide as Remove from Liked from the start.
+     */
+    internal fun holdMenu(title: WatchTitle, first: String? = null, changed: () -> Unit = {}) {
+        val profile = Profiles.active(this)
+        var liked = false
+        val like = profile?.let { likeLabel(title.type, false) to { setLiked(it, title, !liked) } }
+        val actions = posterActions(title, like, first, changed)
+        var likeRow: TextView? = null
+        choose(named(title), actions.map { it.first }, shown = { rows ->
+            if (like != null) likeRow = rows[1].apply {
+                text = likeLabel(title.type, true); measure(0, 0); minWidth = measuredWidth; text = like.first
+            }
+        }) { actions[it].second() }
+        if (profile != null) background({
+            Library.inList(Stremio.savedLibrary(profile.authKey)?.firstOrNull { it.optString("_id") == title.id })
+        }) { result ->
+            liked = result.getOrDefault(false)
+            if (liked) likeRow?.text = likeLabel(title.type, true)
+        }
+    }
 
     /** Likes or unlikes [title]: the toast says which list; a failure offers Try Again. */
     internal fun setLiked(profile: Profile, title: WatchTitle, liked: Boolean, failed: (Throwable) -> Unit = {},
@@ -933,10 +960,9 @@ abstract class Screen : Activity() {
     /**
      * The watchlists to tick (owner A-802): a list holding [title] says Added, and Remove from <list> once the remote comes
      * back to it; OK adds or removes in place (the row just added says Added), toasts which, and the picker stays open.
-     * + New Watchlist names one and closes it; [likeAs] adds a catalogue's Like row under that, which closes it too. It
-     * opens saying Add and turns to Remove once the saved library says the title is liked, so the picker never waits.
+     * + New Watchlist names one and closes it. Headed by the title and its year (A-911).
      */
-    internal fun saveToWatchlist(title: WatchTitle, likeAs: Profile? = null, changed: () -> Unit = {}) {
+    internal fun saveToWatchlist(title: WatchTitle, changed: () -> Unit = {}) {
         val store = Settings.watchlists(this)
         val lists = store.all()
         val holds = lists.map { list -> list.items.any(title::matches) }.toBooleanArray()
@@ -948,18 +974,12 @@ abstract class Screen : Activity() {
         var rows = emptyList<TextView>()
         // The list is as wide as each row's longest words: its name, Remove from <list> or <list> · Added.
         val paint = text("", PICKER_ROW_SP).paint
-        var liked: Boolean? = null // until the saved library answers, OK on the Like row waits
-        val likeWords = likeAs?.let {
-            val movie = title.type == "movie"
-            listOf(getString(if (movie) R.string.add_liked_movies else R.string.add_liked_shows),
-                getString(if (movie) R.string.remove_liked_movies else R.string.remove_liked_shows))
-        }
         val labels = lists.map { list ->
             listOf(list.name, getString(R.string.remove_from_list, list.name), getString(R.string.watchlist_added, list.name))
                 .maxBy(paint::measureText)
-        } + ("+ " + getString(R.string.new_watchlist)) + listOfNotNull(likeWords?.maxBy(paint::measureText))
+        } + ("+ " + getString(R.string.new_watchlist))
         // A-912: with no lists yet, a line under the heading says so and what OK on + New Watchlist (focused) does.
-        choose(getString(R.string.add_to_a_watchlist), labels, stay = true, boxed = lists.indices, header = true,
+        choose(named(title), labels, stay = true, boxed = lists.indices, header = true,
             message = if (lists.isEmpty()) getString(R.string.watchlists_none_yet) else null,
             checkedRows = lists.indices.filter { holds[it] }.toSet(), shown = { r ->
                 rows = r
@@ -971,10 +991,8 @@ abstract class Screen : Activity() {
                     row.setOnFocusChangeListener { v, has -> focus?.onFocusChange(v, has); row.text = label(i, has) }
                     row.text = label(i, row.hasFocus())
                 }
-                likeWords?.let { widest(r.last()); r.last().text = it[0] }
             }) { i ->
-            if (i > lists.size) liked?.let { was -> lastChoose?.dismiss(); likeAs?.let { setLiked(it, title, !was) } }
-            else if (i == lists.size) {
+            if (i == lists.size) {
                 lastChoose?.dismiss()
                 editWatchlistName(first = title) { name -> toast(getString(R.string.watchlist_added, name)); changed() }
             } else {
@@ -985,13 +1003,6 @@ abstract class Screen : Activity() {
                 toast(getString(if (holds[i]) R.string.watchlist_added else R.string.removed_from_liked_list, lists[i].name))
                 changed()
             }
-        }
-        if (likeAs != null) background({
-            Library.inList(Stremio.savedLibrary(likeAs.authKey)?.firstOrNull { it.optString("_id") == title.id })
-        }) { result ->
-            val found = result.getOrDefault(false)
-            liked = found
-            if (found) rows.last().text = likeWords!![1]
         }
     }
 

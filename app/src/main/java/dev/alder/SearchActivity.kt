@@ -1472,7 +1472,7 @@ class SearchActivity : ExploreScreen() {
                     .putExtra("poster", meta.poster).putExtra("background", meta.background))
             }
             if (meta.type == "movie" || meta.type == "series") setOnLongClickListener {
-                holdSave(WatchTitle(meta.id, meta.type, meta.name, meta.poster, meta.background).withMeta(meta))
+                holdMenu(WatchTitle(meta.id, meta.type, meta.name, meta.poster, meta.background).withMeta(meta))
                 true
             }
             if (firstInRow) setOnKeyListener { _, code, event ->

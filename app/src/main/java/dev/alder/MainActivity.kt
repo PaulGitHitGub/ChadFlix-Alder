@@ -4099,9 +4099,11 @@ class MainActivity : Screen() {
         }
     }
 
-    /** The card's watchlist rows ([watchlistActions]); My Lists redraws after a change. */
-    private fun watchlistRows(item: Item) = watchlistActions(WatchTitle(item.id, item.type, item.name, item.poster, item.art,
-        description = item.about.takeIf { it.isNotBlank() }, score = item.letterboxdPoster?.score).withMeta(metas[item.id])) {
+    private fun watchTitle(item: Item) = WatchTitle(item.id, item.type, item.name, item.poster, item.art,
+        description = item.about.takeIf { it.isNotBlank() }, score = item.letterboxdPoster?.score).withMeta(metas[item.id])
+
+    /** The card's poster rows ([posterActions], A-910) with [like] as its Like row; My Lists redraws after a change. */
+    private fun posterRows(item: Item, like: Pair<String, () -> Unit>) = posterActions(watchTitle(item), like) {
         if (page == Page.LIBRARY) redrawLibrary(item.cardTag)
     }
 
@@ -4110,7 +4112,7 @@ class MainActivity : Screen() {
             (r.cards.getOrNull(r.selected + 1) ?: r.cards.getOrNull(r.selected - 1))?.tag
         }
         val original = library.firstOrNull { it.optString("_id") == item.id } ?: return
-        val removeLabel = getString(if (item.type == "movie") R.string.remove_liked_movies else R.string.remove_liked_shows)
+        val removeLabel = likeLabel(item.type, true)
         // A show also names the one episode it can mark (A-509), until the whole show is finished. Only an episode the
         // details list, by id or else by its numbers (add-on ids can differ), so marking it can't fail on a missing one.
         val code = episodeLabel(item)?.takeUnless {
@@ -4122,9 +4124,6 @@ class MainActivity : Screen() {
                 metas[item.id]?.videos?.firstOrNull { it.season == season && it.episode == number }
             }
         }
-        val options = listOfNotNull(next?.let { getString(R.string.mark_season_watched, code) },
-            getString(if (item.type == "movie") R.string.action_mark_watched else R.string.mark_show_watched).takeUnless { item.finished },
-            removeLabel)
         fun save(remove: Boolean, one: Video? = null, previous: Failure? = null) {
             val key = profile.authKey
             val known = metas[item.id]
@@ -4163,16 +4162,17 @@ class MainActivity : Screen() {
                 }
             }
         }
-        val lists = if (item.canSave) watchlistRows(item) else emptyList()
-        // Opens on Add to a Watchlist, the last of its rows; without one, on the first row, not on Remove.
-        choose(item.name, options + lists.map { it.first },
-            focus = if (lists.isEmpty()) 0 else options.size + lists.lastIndex) { selected ->
-            if (selected >= options.size) return@choose lists[selected - options.size].second()
-            if (selected != options.lastIndex) save(false, next.takeIf { selected == 0 })
-            else choose(removeLabel, listOf(getString(R.string.action_cancel), removeLabel), item.name) {
+        val remove = removeLabel to {
+            choose(removeLabel, listOf(getString(R.string.action_cancel), removeLabel), named(watchTitle(item))) {
                 if (it == 1) save(true)
             }
         }
+        // A-910: the poster menu (Add to a Watchlist, Remove from Liked, its lists), then this list's Mark rows.
+        val actions = (if (item.canSave) posterRows(item, remove) else listOf(remove)) + listOfNotNull(
+            next?.let { getString(R.string.mark_season_watched, code) to { save(false, it) } },
+            (getString(if (item.type == "movie") R.string.action_mark_watched else R.string.mark_show_watched) to { save(false) })
+                .takeUnless { item.finished })
+        choose(named(watchTitle(item)), actions.map { it.first }) { actions[it].second() }
     }
 
     /** A-821: the card that takes a removed title's place has the remote but stays a poster until the next key. */
@@ -4208,26 +4208,21 @@ class MainActivity : Screen() {
     /** Catalog and Continue Watching cards share list actions. Channels still need a source picker. */
     private fun rowMenu(row: Row, item: Item, continueRow: Boolean) {
         val actions = menuActions(row, item, continueRow)
-        val add = actions.indexOfFirst { it.first == getString(R.string.add_to_a_watchlist) }
-        choose(item.name.ifEmpty { HomeStyle.rowName(this, row.title) }, actions.map { it.first },
-            focus = add.coerceAtLeast(0)) { actions[it].second() }
+        choose(if (item.canSave) named(watchTitle(item)) else item.name.ifEmpty { HomeStyle.rowName(this, row.title) },
+            actions.map { it.first }) { actions[it].second() }
     }
 
-    /** What [rowMenu] offers a card; the Hold OK tip names the same. */
+    /** What [rowMenu] offers a card: the poster menu (A-910), then the row's own; the Hold OK tip names the same. */
     private fun menuActions(row: Row, item: Item, continueRow: Boolean) =
         buildList<Pair<String, () -> Unit>> {
+            if (item.canSave) {
+                val liked = Library.inList(library.firstOrNull { it.optString("_id") == item.id })
+                addAll(posterRows(item, likeLabel(item.type, liked) to { setCardLiked(item, !liked) }))
+            }
             if (continueRow) {
                 add(getString(R.string.action_remove_from_continue) to { removeFromContinue(item) })
             } else if (!item.canSave && !HomeStyle.isTile(item.id)) {
                 add(getString(R.string.action_choose_source) to { play(item, pick = true) })
-            }
-            if (item.canSave) {
-                val liked = Library.inList(library.firstOrNull { it.optString("_id") == item.id })
-                val label = if (item.type == "movie") {
-                    if (liked) R.string.remove_liked_movies else R.string.add_liked_movies
-                } else if (liked) R.string.remove_liked_shows else R.string.add_liked_shows
-                addAll(watchlistRows(item))
-                add(getString(label) to { setCardLiked(item, !liked) })
             }
             if (!continueRow && row.title.isNotEmpty() && page != Page.LETTERBOXD) {
                 add(getString(R.string.action_hide_row, row.headingName) to {

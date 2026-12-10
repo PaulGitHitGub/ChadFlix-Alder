@@ -798,7 +798,7 @@ abstract class ExploreScreen : Screen() {
                         }
                         var resolving = false
                         fun openTitle(id: String, save: Boolean) {
-                            if (save) holdSave(WatchTitle(id,meta.type,meta.name,poster,meta.background).withMeta(meta))
+                            if (save) holdMenu(WatchTitle(id,meta.type,meta.name,poster,meta.background).withMeta(meta))
                             else startActivity(Intent(this,DetailsActivity::class.java).putExtra("id",id).putExtra("type",meta.type)
                                 .putExtra("name",meta.name).putExtra("poster",poster).putExtra("background",meta.background).apply {
                                     if (watchlist != null) putExtra("fromHome", true).putExtra("logo", Images.logoFor(id))
@@ -824,12 +824,9 @@ abstract class ExploreScreen : Screen() {
                         }
                         card.setOnClickListener { resolve(false) }
                         card.setOnLongClickListener {
-                            if (watchlist == null) resolve(true) // D15: straight to the picker, once the IMDb id is known
-                            else {
-                                val title = WatchTitle(meta.id, meta.type, meta.name, poster, meta.background).withMeta(meta)
-                                val lists = watchlistActions(title, first = watchlist.name, changed = ::refreshCatalogue)
-                                choose(meta.name, lists.map { it.first }, focus = lists.lastIndex) { lists[it].second() }
-                            }
+                            if (watchlist == null) resolve(true) // A-910: the poster menu, once the IMDb id is known
+                            else holdMenu(WatchTitle(meta.id, meta.type, meta.name, poster, meta.background).withMeta(meta),
+                                first = watchlist.name, changed = ::refreshCatalogue)
                             true
                         }
                         if (kotlin.math.abs(bandIndex - (loadedBand.takeIf { it >= 0 } ?: (focusIndex / cols))) <= 2) card.load()
