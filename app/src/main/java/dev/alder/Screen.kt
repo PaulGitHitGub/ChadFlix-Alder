@@ -880,17 +880,22 @@ abstract class Screen : Activity() {
     /**
      * A hold menu's watchlist rows (owner A-801): Remove from <list> for each list [title] is in ([first], the list on
      * screen, leading), then always Add to a Watchlist (its picker ticks the lists and offers New Watchlist). A removal
-     * is at once and says "Removed from <list>", as Liked does.
+     * asks first and says "Removed from <list>", as Liked does (A-815).
      */
     internal fun watchlistActions(title: WatchTitle, first: String? = null,
                                   changed: () -> Unit = {}): List<Pair<String, () -> Unit>> {
         val store = Settings.watchlists(this)
         val holding = store.all().filter { list -> list.items.any(title::matches) }.sortedBy { it.name != first }
-        return holding.map { list -> getString(R.string.remove_from_list, list.name) to {
-            store.toggle(list.name, title)
-            toast(getString(R.string.removed_from_liked_list, list.name))
-            changed()
-        } } + (getString(R.string.add_to_a_watchlist) to { saveToWatchlist(title, changed = changed) })
+        // A-815: Remove asks first, the same Cancel / Remove pop-up as Remove from Liked Movies.
+        return holding.map { list -> getString(R.string.remove_from_list, list.name).let { remove -> remove to {
+            choose(remove, listOf(getString(R.string.action_cancel), remove), title.name) {
+                if (it == 1) {
+                    store.toggle(list.name, title)
+                    toast(getString(R.string.removed_from_liked_list, list.name))
+                    changed()
+                }
+            }
+        } } } + (getString(R.string.add_to_a_watchlist) to { saveToWatchlist(title, changed = changed) })
     }
 
     private fun toast(words: String) = android.widget.Toast.makeText(this, words, android.widget.Toast.LENGTH_SHORT).show()
