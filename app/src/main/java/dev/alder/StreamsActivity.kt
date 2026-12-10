@@ -318,7 +318,7 @@ class StreamsActivity : Screen() {
                     links[i] = streams.getOrNull()?.links ?: 0
                     // Owner: a source its debrid service has still to download is never listed or picked.
                     val playable = streams.getOrNull()?.playable.orEmpty()
-                    answers[i] = playable.filter(StreamsResolver::notUncached)
+                    answers[i] = StreamsResolver.filterUncached(playable)
                     uncached[i] = playable.size - answers[i]!!.size
                     if (answers.all { it != null }) {
                         if (pick || listed) showList() else tryStart()

@@ -90,6 +90,9 @@ object StreamsResolver {
      */
     internal fun notUncached(s: Stream) = s.debrid?.cached != false
 
+    /** An add-on's answer without its uncached sources: what the Sources list and automatic play both start from. */
+    internal fun filterUncached(answer: List<Stream>) = answer.filter(::notUncached)
+
     fun wanted(context: Context, s: Stream, maxHeight: Int = 0): Boolean {
         val limitHeight = maxHeight.takeIf { it > 0 } ?: Settings.maxHeight(context)
         val maxBytes = Settings.maxSizeGb(context) * 1_073_741_824L
@@ -218,7 +221,7 @@ object StreamsResolver {
                     }
                     mainHandler.post {
                         if (canceled) return@post
-                        answers[i] = streamsResult.getOrNull()?.playable.orEmpty().filter(::notUncached)
+                        answers[i] = filterUncached(streamsResult.getOrNull()?.playable.orEmpty())
                         if (answers.all { it != null }) {
                             tryStart(allowGaps = true)
                         } else {

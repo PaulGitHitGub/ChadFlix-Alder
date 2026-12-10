@@ -152,6 +152,14 @@ class StreamsResolverTest {
     }
 
     @Test
+    fun anAnswerLosesOnlyItsUncachedSources() {
+        val ready = stream("[RD+] Torrentio\n4k")
+        val untagged = stream("Direct")
+        assertEquals(listOf(ready, untagged),
+            StreamsResolver.filterUncached(listOf(stream("[RD download] Torrentio\n4k"), ready, stream("[TB⏳] AIOStreams"), untagged)))
+    }
+
+    @Test
     fun aShortClipIsAPlaceholderWhenTheTitleRunsFiveMinutesOrMore() {
         val film = 7_200_000L
         assertTrue(placeholderClip(30_000L, live = false, expectedMs = film, orElse = false)) // the add-on's 30 s clip, any add-on
