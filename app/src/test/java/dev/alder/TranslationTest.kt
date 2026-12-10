@@ -206,29 +206,37 @@ class TranslationTest {
     }
 
     /**
-     * Specials are TMDB's season 0, numbered differently (South Park: Cinemeta's 35 with gaps): each is matched by its day, else by
-     * its name, and one matched by neither has no length (never the show's).
+     * Specials are TMDB's season 0, numbered differently (South Park: Cinemeta's 35 with gaps): each is matched by its name, else
+     * by its day, and one matched by neither has no length (never the show's). Cinemeta's day is often the next one in UTC.
      */
     @Test
-    fun specialsGetTheirOwnRuntimesByDayOrName() = withSaved {
+    fun specialsGetTheirOwnRuntimesByNameOrDay() = withSaved {
         Http.keep(Tmdb.findUrl("tt3"), null, JSONObject().put("tv_results", JSONArray().put(JSONObject().put("id", 9))).toString())
         fun special(n: Int, day: String?, name: String) = JSONObject().put("id", "tt3:0:$n").put("season", 0).put("episode", n).put("name", name)
             .apply { day?.let { put("released", "${it}T00:00:00.000Z") } }
         fun show() = JSONObject().put("id", "tt3").put("type", "series").put("videos", JSONArray(listOf(
-            special(1, "1997-08-14", "Cartman Gets an Anal Probe: The Unaired and Uncut Original Pilot"), // the only one that day
-            special(2, "1992-12-16", "The Spirit of Christmas (Jesus vs. Frosty)"), // a day off: by name
-            special(8, "2002-06-20", "Great Destinations"), // two that day: by name among them
-            special(9, "2002-06-20", "Something Else"), // that day, but no name matches
-            special(12, null, "Not on TMDB"),
+            special(1, "1997-08-14", "Cartman Gets an Anal Probe: The Unaired and Uncut Original Pilot"), // by name, on another day
+            special(2, "1992-12-16", "The Spirit of Christmas (Jesus vs. Frosty)"), // by name, a day off
+            special(3, "2002-06-20", "Great Destinations"), // two that day: by name
+            special(4, "2002-06-20", "Something Else"), // that day, but no name matches: none
+            special(5, "2011-10-10", "Behind the Scenes"), // no name match: the only one that day
+            special(6, "2025-02-01", "Lumon Is Listening"), // the only one that day, but TMDB's that day is another of Cinemeta's names
+            special(7, "2025-02-02", "Recap"), // two "Recap" on Cinemeta: neither takes TMDB's one
+            special(8, "2025-03-01", "Recap"),
+            special(9, null, "Not on TMDB"),
         ) + (1..2).map { JSONObject().put("id", "tt3:1:$it").put("season", 1).put("episode", it) }))
         fun tmdb(n: Int, day: String, name: String, minutes: Int) =
             JSONObject().put("episode_number", n).put("air_date", day).put("name", name).put("runtime", minutes)
         Http.keep(Tmdb.seasonUrl(9, 0), null, JSONObject().put("episodes", JSONArray(listOf(
-            tmdb(1, "1997-08-14", "The Unaired Pilot", 23), tmdb(2, "1992-12-15", "The Spirit of Christmas: Jesus vs. Frosty", 5),
-            tmdb(3, "2002-06-20", "Great Destinations", 21), tmdb(4, "2002-06-20", "5th Anniversary Special", 44)))).toString())
+            tmdb(1, "2006-10-03", "Cartman Gets an Anal Probe: The Unaired and Uncut Original Pilot", 26),
+            tmdb(2, "1992-12-15", "The Spirit of Christmas: Jesus vs. Frosty", 5),
+            tmdb(3, "2002-06-20", "Great Destinations", 21), tmdb(4, "2002-06-20", "5th Anniversary Special", 44),
+            tmdb(5, "2011-10-10", "Making Of", 30),
+            tmdb(6, "2025-02-01", "Recap", 3)))).toString())
         Http.keep(Tmdb.seasonUrl(9, 1), null, timedSeason(49, 50).toString())
         val runtimes = { json: JSONObject -> Meta(json).videos.map { it.runtime } }
-        val expected = listOf("49", "50", "23", "5", "21", null, null)
+        // Special 6 is the only one on 2025-02-01, but TMDB's that day is "Recap", another of Cinemeta's names: not taken.
+        val expected = listOf("49", "50", "26", "5", "21", null, "30", null, null, null, null)
         assertEquals(expected, runtimes(show().also { Tmdb.episodeRuntimes(it, offline = false) }))
         assertEquals(expected, runtimes(show().also { Tmdb.episodeRuntimes(it, offline = true) })) // from the kept file alone
     }

@@ -534,7 +534,7 @@ object Tmdb {
         }
     }
 
-    /** The seasons [videos] list, specials (season 0) too: TMDB lists them as its own season 0, matched by day or name
+    /** The seasons [videos] list, specials (season 0) too: TMDB lists them as its own season 0, matched by name, else day
      *  ([applyEpisodes]). An episode with no season named is left out, not taken for a special. */
     private fun seasons(videos: List<JSONObject>) = videos.filter { it.has("season") }.map { it.optInt("season") }.filter { it >= 0 }.distinct()
 
@@ -724,16 +724,23 @@ internal fun applyTranslation(json: JSONObject, t: JSONObject, language: String)
 }
 
 /**
- * TMDB's special ([theirs]) for Cinemeta's special [v] (of [own]): the only one aired the same day, when [v] is Cinemeta's only one
- * that day too; else the only one of the same name (among that day's, when several share it); null when neither is one alone.
- * Names are compared by their letters and digits only.
+ * TMDB's special ([theirs]) for Cinemeta's special [v] (of [own]): first the only one of the same name, when [v] is Cinemeta's only
+ * one of that name too (names by their letters and digits only); else, when no name matches, the only one aired the same day, when
+ * [v] is Cinemeta's only one that day and that special's name isn't another of Cinemeta's. Null otherwise. The name goes first:
+ * Cinemeta's day is often the next one in UTC, so a day alone can land on a special aired the day after (review-rc3).
  */
 internal fun specialMatch(v: JSONObject, own: List<JSONObject>, theirs: List<JSONObject>): JSONObject? {
-    val day = v.text("released")?.take(10)
-    val sameDay = if (day == null) emptyList() else theirs.filter { it.text("air_date") == day }
-    if (sameDay.size == 1 && own.count { it.text("released")?.take(10) == day } == 1) return sameDay[0]
-    val name = plainName(v.text("title") ?: v.text("name")) ?: return null
-    return sameDay.ifEmpty { theirs }.singleOrNull { plainName(it.text("name")) == name }
+    val ownName = { o: JSONObject -> plainName(o.text("title") ?: o.text("name")) }
+    val name = ownName(v)
+    if (name != null) {
+        val named = theirs.filter { plainName(it.text("name")) == name }
+        if (named.isNotEmpty()) return named.singleOrNull()?.takeIf { own.count { o -> ownName(o) == name } == 1 }
+    }
+    val day = v.text("released")?.take(10) ?: return null
+    val sameDay = theirs.singleOrNull { it.text("air_date") == day } ?: return null
+    if (own.count { it.text("released")?.take(10) == day } != 1) return null
+    val theirName = plainName(sameDay.text("name"))
+    return sameDay.takeUnless { theirName != null && own.any { o -> o !== v && ownName(o) == theirName } }
 }
 
 private fun plainName(name: String?) = name?.lowercase()?.filter(Char::isLetterOrDigit)?.takeIf { it.isNotEmpty() }
