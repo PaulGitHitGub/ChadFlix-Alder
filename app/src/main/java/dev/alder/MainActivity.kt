@@ -1483,7 +1483,12 @@ class MainActivity : Screen() {
                 val chip = pageChip()
                 if (chip?.isShown != true || !chip.requestFocus()) navItems[page]?.requestFocus()
                 // A-913: My Lists back at its top, Watchlists in view again, as Up from the first row leaves it.
-                if (page == Page.LIBRARY && navItems[page]?.isFocused == true) { heroItem = null; slideRows(0) }
+                // Its scroll mark goes back to the first row too: in the bar the mark keeps the row it last showed (tv-second).
+                if (page == Page.LIBRARY && navItems[page]?.isFocused == true) {
+                    heroItem = null; slideRows(0)
+                    scrollRail.showRow(railTotal, 0, false, false)
+                    scrollRail.showRow(railTotal, 0, true, false)
+                }
             }
             return true
         }
@@ -2372,8 +2377,9 @@ class MainActivity : Screen() {
         val continuing = item.resumeAt > 0 || (item.nextEpisodePending && isEpisodeAired(episode?.released))
         val code = if (page == Page.LIBRARY && (!continuing || item.type == "other")) null else episodeLabel(item)
         if (listCaption != null) {
-            val first = if (code != null) listOfNotNull(code, episode?.title?.takeIf { it.isNotBlank() && !it.equals("Episode ${episode.episode}", ignoreCase = true) }) else listOfNotNull(genre, year)
-            listCaption.text = first.joinToString(DOT)
+            val first = if (code != null) listOfNotNull(code, episode?.title?.takeIf { it.isNotBlank() && !it.equals("Episode ${episode.episode}", ignoreCase = true) }) else null
+            // A film's year then genre with the facts' big dot (A-024); an episode's code and name keep the label dot.
+            listCaption.text = first?.joinToString(DOT) ?: factsLine(year, genre)
             listCaption.visibility = View.VISIBLE
             // Partly watched: the time left. Unstarted: the runtime. Either ends now plus what remains.
             val remaining = timing.total - timing.offset
@@ -2391,7 +2397,7 @@ class MainActivity : Screen() {
         }
         else {
             // A show with an episode in progress says which one "Ends at" is about, right before it.
-            factsList += listOfNotNull(genre, year, length, certification,
+            factsList += listOfNotNull(certification, year, genre, length, // the facts' one order (A-024 merge rule)
                 item.nextCode.takeIf { episodic && !untimed && timing.total > 0 })
         }
         bindFacts(item, factsList, if (untimed) FactsTiming(0, 0) else timing,

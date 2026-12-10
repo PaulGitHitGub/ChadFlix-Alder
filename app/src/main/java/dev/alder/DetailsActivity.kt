@@ -1177,7 +1177,7 @@ class DetailsActivity : Screen() {
 
         val groups = videos.groupBy { it.season }
         val count = groups.keys.count { it > 0 }
-        guide.addView(text(listOfNotNull(meta?.year, seasonCountLabel(count)).joinToString(DOT), SMALL, color = TEXT_2),
+        guide.addView(text(factsLine(meta?.year, seasonCountLabel(count)), SMALL, color = TEXT_2), // the facts' big dot (A-024)
             FrameLayout.LayoutParams(railWidth, -2).apply { marginStart = x; topMargin = dp(80) })
         seasonStrip = column(Gravity.START)
         guide.addView(ScrollView(this).apply {
@@ -1242,7 +1242,11 @@ class DetailsActivity : Screen() {
             selector = android.graphics.drawable.StateListDrawable().apply {
                 addState(intArrayOf(android.R.attr.state_focused), object : android.graphics.drawable.DrawableWrapper(ring) {
                     override fun onBoundsChange(bounds: android.graphics.Rect) {
-                        drawable?.setBounds(bounds.left, bounds.top, bounds.left + dp(EPISODE_WIDTH), bounds.bottom)
+                        // The still's own height, centred as the row centres it: a long plot (Large text) makes the row taller
+                        // than its still, and the ring stays on the still (tv-second).
+                        val h = dp(EPISODE_WIDTH * 9 / 16)
+                        val top = if (bounds.height() > h) bounds.centerY() - h / 2 else bounds.top
+                        drawable?.setBounds(bounds.left, top, bounds.left + dp(EPISODE_WIDTH), if (bounds.height() > h) top + h else bounds.bottom)
                     }
                 })
             }

@@ -225,8 +225,8 @@ class SearchActivity : ExploreScreen() {
         if (to != null && isInside(to, headerBar)) to.requestFocus()
         updateHeading()
         linkBarDown()
-        // Closing the keys: back to Filters over the catalogue, else (typed words) Voice Search.
-        (to ?: if (open) firstKey else heroButton.takeIf { it.isShown } ?: voice ?: keyboardButton)?.requestFocus()
+        // Closing the keys: back to Filters over the catalogue, else (typed words) Keyboard.
+        (to ?: if (open) firstKey else heroButton.takeIf { it.isShown } ?: keyboardButton)?.requestFocus()
     }
 
     /**
@@ -375,8 +375,8 @@ class SearchActivity : ExploreScreen() {
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         updateHeading()
         toggleKeys(false)
-        // The remote starts on Voice, in the top bar where the Search tab was.
-        (voice ?: keyboardButton).let { start -> start.post { start.requestFocus() } }
+        // The remote starts on Keyboard (tv-second, as A-027): one stray OK never asks for the microphone.
+        keyboardButton.let { start -> start.post { start.requestFocus() } }
         // The first frame is only the top bar and its pill (the page is hidden under it): the catalogue and the recent
         // searches start once it's drawn, so the pill moves as soon as the page opens.
         root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
@@ -435,7 +435,7 @@ class SearchActivity : ExploreScreen() {
             addView(resultsScroll, LinearLayout.LayoutParams(resultsW, 0, 1f))
         }
         buildFilters()
-        filters.view.nextFocusUpId = (voice ?: keyboardButton).id // Up from Filters: Voice, the bar coming back
+        filters.view.nextFocusUpId = keyboardButton.id // Up from Filters: Keyboard, the bar coming back (never the microphone)
         hero = listHero(root, heading, sortUp = filters.view) { pickQuerySort() }
         root.addView(resultsColumn, FrameLayout.LayoutParams(resultsW, -1).apply { leftMargin = dp(RESULTS_X); topMargin = dp(SearchLayout.ROW_TOP) })
         root.addView(peopleSide, FrameLayout.LayoutParams(dp(KEYS_W), -2).apply { leftMargin = dp(PANEL_LEFT); topMargin = dp(PANEL_TOP) })
@@ -1109,7 +1109,7 @@ class SearchActivity : ExploreScreen() {
             }
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && cards.any { it === focus }) {
                 if (firstResult === focus || cards.indexOfFirst { it === focus } == 0) {
-                    if ((lastKeyboardFocus ?: firstKey)?.requestFocus() == true) return true
+                    if (leftToKeys()) return true
                 }
             }
             if (event.keyCode == KeyEvent.KEYCODE_DEL) { delete(); return true }
@@ -1207,6 +1207,9 @@ class SearchActivity : ExploreScreen() {
         if (restoreFocus) (firstChip ?: lastKeyboardFocus ?: firstKey)?.requestFocus()
     }
 
+    /** Left from the results' start: the keys beside them; with the keys closed nothing is to the left, so it stays put (owner, rc5). */
+    private fun leftToKeys() = keyboard.visibility != View.VISIBLE || (lastKeyboardFocus ?: firstKey)?.requestFocus() == true
+
     private fun showLoading() {
         resultsAction = null
         results.removeAllViews()
@@ -1226,7 +1229,7 @@ class SearchActivity : ExploreScreen() {
             }
             setOnKeyListener { _, code, event ->
                 if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_LEFT)
-                    (lastKeyboardFocus ?: firstKey)?.requestFocus() == true
+                    leftToKeys()
                 else false
             }
         }
@@ -1242,7 +1245,7 @@ class SearchActivity : ExploreScreen() {
         val btn = card.getChildAt(1)?.apply {
             setOnKeyListener { _, code, event ->
                 if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_LEFT)
-                    (lastKeyboardFocus ?: firstKey)?.requestFocus() == true
+                    leftToKeys()
                 else false
             }
         }
@@ -1514,7 +1517,7 @@ class SearchActivity : ExploreScreen() {
             }
             if (firstInRow) setOnKeyListener { _, code, event ->
                 if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_LEFT)
-                    (lastKeyboardFocus ?: firstKey)?.requestFocus() == true
+                    leftToKeys()
                 else false
             }
         }

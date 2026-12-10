@@ -845,7 +845,7 @@ internal class MediaCardView(
                     setTint(Screen.TEXT); setBounds(0, 0, screen.dp(20), screen.dp(20))
                 }, null, null)
                 compoundDrawablePadding = screen.dp(6)
-            }, LayoutParams(-1, -1))
+            }, LayoutParams(-1, -2, Gravity.CENTER)) // as tall as its words and the plus, centred: the plus sits with its name
             watchlistPictures = emptyList()
             face.alpha = 1f
             if (reload) load()

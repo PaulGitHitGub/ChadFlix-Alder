@@ -23,6 +23,8 @@ class StreamTextTest {
         assertEquals("DTS-HD 5.1", audioSummary("dts-hd.ma.5.1"))
         assertEquals("FLAC Mono", audioSummary("h265.sdr.flac.mono"))
         assertNull(audioSummary("2160p bluray x265"))
+        assertNull(audioSummary("the.simpsons.s01e02.1080p.web.v1.1")) // a version, not a sound layout (tv-second)
+        assertEquals("AAC 2.0", audioSummary("part.1.1.aac.2.0"))
     }
 
     private fun source(words: String, size: Long = 0) = Stream("", words, "url", emptyMap(), size, null, null)

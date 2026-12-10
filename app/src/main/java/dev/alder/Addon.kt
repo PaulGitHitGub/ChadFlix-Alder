@@ -699,7 +699,9 @@ internal fun audioSummary(words: String): String? {
         Regex("\\bopus\\b").containsMatchIn(words) -> "Opus"
         else -> null
     }
-    val channels = Regex("(?<!\\d)([1257])[ ._]([01])(?![\\d])").find(words)?.let { "${it.groupValues[1]}.${it.groupValues[2]}" }
+    // Only the layouts sound comes in: a lone "1.1" (a version or a part number) is no channel count (tv-second).
+    val channels = Regex("(?<!\\d)([1257])[ ._]([01])(?![\\d])").findAll(words).map { "${it.groupValues[1]}.${it.groupValues[2]}" }
+        .firstOrNull { it != "1.1" }
         ?: "2.0".takeIf { "stereo" in words } ?: "Mono".takeIf { Regex("\\bmono\\b").containsMatchIn(words) }
     return listOfNotNull(format, channels).joinToString(" ").ifEmpty { null }
 }

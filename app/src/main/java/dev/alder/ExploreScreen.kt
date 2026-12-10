@@ -104,7 +104,6 @@ abstract class ExploreScreen : Screen() {
     private var pending: Runnable? = null // the info panel's lookups, after a rest on the poster
     private lateinit var infoBody: View
     private lateinit var infoFacts: TextView
-    private lateinit var infoGenres: TextView
     private lateinit var infoScores: LinearLayout
     private var placeholders = emptyList<View>() // Search's two grey bars while its scores load
     private lateinit var infoOverview: TextView
@@ -937,8 +936,9 @@ abstract class ExploreScreen : Screen() {
                     clipToOutline = true
                 }, LinearLayout.LayoutParams(dp(LIST_FACE), dp(LIST_FACE)))
                 addView(text("", LIST_CAST_SP, color = HomeStyle.WHITE).onArt().apply {
-                    gravity = Gravity.START; maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.START; maxLines = 2
                     hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+                    breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE // as nameWhole measures
                     setPadding(0, 0, dp(4), 0)
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
                 visibility = View.INVISIBLE
@@ -947,20 +947,18 @@ abstract class ExploreScreen : Screen() {
     }
 
     /**
-     * A face's name, its first word over the rest. A first word wider than the name's room ends in "…" instead of
-     * wrapping its tail onto the next line ("Shinpach / i…"), as the filter tiles do ([HomeStyle]'s compact list tile).
-     * The rest is the last line, which the view already ends in one "…". A name that doesn't fit first shrinks a
-     * little, as the title page's cast names do ([shrinkToWhole]), so "Erdal Özyağcılar" stays whole; one still cut
-     * at the smallest size ("Seymour Hoffman") goes back to full size with its "…", like its neighbours.
+     * The strip's names (A-017, as the title page's): one size for the whole strip, the largest at which every name sits whole in
+     * its two lines, words never split or cut with "…". Two lines, not three: the grid starts right under the strip.
      */
-    private fun faceName(view: TextView, name: String): String {
-        val width = view.width.takeIf { it > 0 } ?: dp(LIST_FACE_STEP)
-        val room = (width - view.totalPaddingLeft - view.totalPaddingRight).toFloat()
-        val first = name.substringBefore(' ')
-        view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, LIST_CAST_SP) // the slot's last name may have shrunk it
-        view.text = first + name.substring(first.length).replaceFirst(' ', '\n')
-        if (!view.shrinkToWhole(width, 2)) view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, LIST_CAST_SP)
-        return "${TextUtils.ellipsize(first, view.paint, room, TextUtils.TruncateAt.END)}${name.substring(first.length).replaceFirst(' ', '\n')}"
+    private fun faceNames(views: List<TextView>, names: List<String>) {
+        val probe = views.firstOrNull() ?: return
+        probe.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, LIST_CAST_SP)
+        val room = dp(LIST_FACE_STEP) - probe.totalPaddingLeft - probe.totalPaddingRight
+        val size = probe.sharedNameSize(names.filter { it.isNotEmpty() }, room, 2)
+        views.forEachIndexed { i, v ->
+            v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
+            v.text = names.getOrNull(i).orEmpty()
+        }
     }
 
     /**
@@ -972,7 +970,6 @@ abstract class ExploreScreen : Screen() {
      */
     private fun buildHero(band: View, picture: View, sort: View): FrameLayout {
         infoFacts = text("", SMALL, color = HomeStyle.PLOT).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
-        infoGenres = text("", SMALL, color = HomeStyle.PLOT).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
         infoScores = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         if (letterboxdList) {
             addRatingLogos(infoScores, listOf(LETTERBOXD to ""))
@@ -993,7 +990,7 @@ abstract class ExploreScreen : Screen() {
             maxLines = if (letterboxdList) LIST_OVERVIEW_LINES else SEARCH_PLOT_LINES // the last ending in "…"
         }
         val textW = dp(LIST_TEXT_W)
-        infoFacts.maxWidth = textW / 2 // leave room for the scores even with long catalog-provided facts
+        infoFacts.maxWidth = textW * 2 / 3 // the genre is in it now (A-024); still room for the scores
         infoOverview.includeFontPadding = false
         infoOverview.setLineSpacing(LIST_LINE * resources.displayMetrics.density - infoOverview.paint.getFontMetricsInt(null), 1f)
         infoFaces = castFaces()
@@ -1001,8 +998,7 @@ abstract class ExploreScreen : Screen() {
             addView(LinearLayout(this@ExploreScreen).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(infoFacts, LinearLayout.LayoutParams(-2, -2))
-                addView(infoGenres, LinearLayout.LayoutParams(-2, -2, 1f).apply { marginStart = dp(14) })
-                addView(infoScores, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(9) })
+                addView(infoScores, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(14) })
             }, LinearLayout.LayoutParams(-2, dp(18)).apply { topMargin = dp(4) })
             addView(infoOverview, LinearLayout.LayoutParams(textW, dp(LIST_OVERVIEW_H)).apply { topMargin = dp(6) })
             addView(infoFaces, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(7) })
@@ -1207,12 +1203,14 @@ abstract class ExploreScreen : Screen() {
         CinemaOnly.mark(card, meta.type, meta.id) // ChadFlix: "Watched" follows a film or show finished since, and goes on a rewatch
     }
 
-    private fun bindInfoFacts(meta: Meta, id: String?, length: String?, seasons: String? = null, year: String? = meta.year) {
+    private fun bindInfoFacts(meta: Meta, id: String?, length: String?, seasons: String? = null, year: String? = meta.year,
+                              genre: String? = meta.genres.firstOrNull()) {
         refreshFacts = {
             val entry = (libraryEntries[meta.id] ?: libraryEntries[id])?.takeIf { it.optString("type") == meta.type }
             val timing = entry?.let { HomeStyle.factsTiming(meta.type, meta, it) }
             val left = timing?.let { timeLeft(it.total, it.offset) }
-            infoFacts.text = factsLine(year, if (left == null) length ?: seasons else seasons, left)
+            // The facts' one order and big dot (A-024 merge rule): year, genre, length, time left.
+            infoFacts.text = factsLine(year, genre, if (left == null) length ?: seasons else seasons, left)
         }
         refreshFacts?.invoke()
     }
@@ -1261,8 +1259,6 @@ abstract class ExploreScreen : Screen() {
         band.text = meta.name
         for (i in 0 until infoFaces.childCount) infoFaces.getChildAt(i).visibility = View.INVISIBLE
         bindInfoFacts(meta, null, meta.runtime)
-        // Search: only the first genre, so IMDb, Rotten Tomatoes and Letterboxd fit beside it.
-        infoGenres.text = meta.genres.take(genresShown).joinToString(DOT)
         val score = if (letterboxdList) meta.listScore ?: watchlistName?.let { knownLetterboxd(meta.id) } else null
         if (letterboxdList) {
             listScore(shownRatings("letterboxd", meta.rating.takeIf { watchlistName != null }, score).firstOrNull())
@@ -1287,7 +1283,6 @@ abstract class ExploreScreen : Screen() {
         infoScores.visibility = if (rating != null) View.VISIBLE else View.INVISIBLE
     }
 
-    private val genresShown get() = if (letterboxdList) 2 else 1
 
     /** Nothing for the hero: no matches, or the first page failed. */
     protected fun clearInfo() {
@@ -1331,15 +1326,15 @@ abstract class ExploreScreen : Screen() {
                 val slot = infoFaces.getChildAt(i) as LinearLayout
                 val person = cast.getOrNull(i)
                 slot.visibility = if (person == null) View.INVISIBLE else View.VISIBLE
-                (slot.getChildAt(1) as TextView).let { it.text = faceName(it, person?.text("name").orEmpty()) }
                 Images.load(person?.text("profile_path")?.let { "https://image.tmdb.org/t/p/w185$it" }, slot.getChildAt(0) as ImageView, dp(LIST_FACE))
             }
+            faceNames((0 until infoFaces.childCount).map { (infoFaces.getChildAt(it) as LinearLayout).getChildAt(1) as TextView },
+                cast.map { it.text("name").orEmpty() })
             val duration = d.optInt("runtime").takeIf { it>0 }?.let { runtime("$it min") }
             val seasons = d.optInt("number_of_seasons").takeIf { it>0 }?.let { resources.getQuantityString(R.plurals.seasons,it,it) }
             val year = meta.year ?: (d.text("release_date") ?: d.text("first_air_date"))?.take(4)
-            bindInfoFacts(meta, id, duration ?: meta.runtime.takeIf { seasons == null }, seasons, year)
-            infoGenres.text = (saved?.genres?.takeIf { it.isNotEmpty() } ?: d.optJSONArray("genres").objects().map { it.optString("name") })
-                .take(genresShown).joinToString(DOT)
+            val genre = (saved?.genres?.takeIf { it.isNotEmpty() } ?: d.optJSONArray("genres").objects().map { it.optString("name") }).firstOrNull()
+            bindInfoFacts(meta, id, duration ?: meta.runtime.takeIf { seasons == null }, seasons, year, genre ?: meta.genres.firstOrNull())
             if (letterboxdList) {
                 if (watchlistName != null && id != null && id != meta.id && meta.listScore == null) infoRatings(meta, id)
                 return@background

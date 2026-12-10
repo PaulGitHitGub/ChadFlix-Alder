@@ -84,7 +84,7 @@ class StreamsActivity : Screen() {
         val info = column(Gravity.START).apply {
             val episodeTitle = where.drop(1).joinToString(" · ").takeIf { it.isNotBlank() }
             addView(text(episodeTitle ?: name, SERIF_TITLE, bold = true).apply {
-                maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                maxLines = 2; ellipsize = TextUtils.TruncateAt.END // a long name at Large wraps rather than cut (tv-second)
             })
             val subtitle = factsLine(name.takeIf { episodeTitle != null }, where.firstOrNull(), runtime)
             if (subtitle.isNotEmpty()) addView(text(subtitle, SMALL, bold = true, color = TEXT_2).apply {
@@ -364,6 +364,8 @@ class StreamsActivity : Screen() {
             pill.value.setTextColor(if (on) HomeStyle.BLACK else if (audio != null) TUNGSTEN else TEXT_2)
             pill.chevron.imageTintList = if (on) focusedTint else idleTint
             pill.view.background = if (on) focusedFace else idleFace
+            // It grows from its end edge, which is the header's: grown from its middle, its end was cut flat (tv-second).
+            pill.view.pivotX = if (pill.view.layoutDirection == View.LAYOUT_DIRECTION_RTL) 0f else pill.view.width.toFloat()
             pill.view.scaleX = if (on) 1.04f else 1f
             pill.view.scaleY = pill.view.scaleX
         }
@@ -554,9 +556,23 @@ class StreamsActivity : Screen() {
         addView(text(s.description.ifBlank { s.filename.orEmpty() }.lines().map(String::trim).filter(String::isNotEmpty).joinToString("  ·  "), SMALL, color = TEXT)
             .onArt().apply {
                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-                // A line cut before its size words gets the size back on the right, so every row shows one (A-037)
-                if (size.visibility == View.GONE) addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-                    if ((v as TextView).layout?.getEllipsisCount(0)?.let { it > 0 } == true) size.visibility = View.VISIBLE
+                // A line cut before its size words gets the size back on the right, so every row shows one (A-037); a pack's size
+                // ("[652.62 GiB]") left in sight counts as the row's. Decided before the frame is drawn, never in the layout pass
+                // (a view shown during layout isn't laid out again), and that frame waits for the new layout.
+                if (size.visibility == View.GONE) {
+                    val line = this
+                    viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                        override fun onPreDraw(): Boolean {
+                            val shown = line.layout ?: return true
+                            line.viewTreeObserver.removeOnPreDrawListener(this)
+                            val cut = shown.getEllipsisCount(0)
+                            if (cut == 0) return true
+                            val end = shown.getEllipsisStart(0)
+                            if (SIZE_WORDS.findAll(line.text).any { it.range.last < end }) return true
+                            size.visibility = View.VISIBLE
+                            return false
+                        }
+                    })
                 }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }) // two lines a row (A-037)
     }
