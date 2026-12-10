@@ -416,13 +416,15 @@ abstract class Screen : Activity() {
     ))
 
     /** House Lights' single glass recipe; focus brightens the face (no rim: dots are the only indicator). */
-    internal fun glass(radiusDp: Int, focused: Boolean = false): Drawable {
+    /** [radiusDp] may be a fraction: a card's face follows the poster's 6.5 dp corner (D26). */
+    internal fun glass(radiusDp: Number, focused: Boolean = false): Drawable {
+        val radius = radiusDp.toFloat() * resources.displayMetrics.density
         val face = GradientDrawable().apply {
             setColor(if (focused) GLASS_FOCUSED else GLASS)
-            cornerRadius = dp(radiusDp).toFloat()
+            cornerRadius = radius
             setStroke(dp(1), GLASS_EDGE)
         }
-        return LayerDrawable(arrayOf(face, Highlight(dp(radiusDp).toFloat())))
+        return LayerDrawable(arrayOf(face, Highlight(radius)))
     }
 
     /** A stable reading surface over moving video, which cannot use the artwork frost. */
@@ -924,7 +926,7 @@ abstract class Screen : Activity() {
         val labels = lists.map { list ->
             listOf(list.name, getString(R.string.remove_from_list, list.name), getString(R.string.watchlist_added, list.name))
                 .maxBy(paint::measureText)
-        } + ("+ " + getString(R.string.new_watchlist)) + listOfNotNull(likeWords?.maxBy(paint::measureText))
+        } + getString(R.string.new_watchlist) + listOfNotNull(likeWords?.maxBy(paint::measureText))
         choose(getString(R.string.add_to_a_watchlist), labels, stay = true, boxed = lists.indices,
             checkedRows = lists.indices.filter { holds[it] }.toSet(), shown = { r ->
                 rows = r
@@ -937,6 +939,10 @@ abstract class Screen : Activity() {
                     row.text = label(i, row.hasFocus())
                 }
                 likeWords?.let { widest(r.last()); r.last().text = it[0] }
+                r[lists.size].apply { // New Watchlist: the add icon where the lists' boxes sit, not a typed "+" (D23)
+                    setCompoundDrawablesRelative(getDrawable(R.drawable.ic_add)!!.mutate().apply { setTint(TEXT); setBounds(0, 0, dp(15), dp(15)) }, null, null, null)
+                    compoundDrawablePadding = dp(10)
+                }
             }) { i ->
             if (i > lists.size) liked?.let { was -> lastChoose?.dismiss(); likeAs?.let { setLiked(it, title, !was) } }
             else if (i == lists.size) {
@@ -1787,7 +1793,6 @@ abstract class Screen : Activity() {
         // Spacing, everywhere rows of pictures appear: between cards, from a row's heading to its cards (plus room for
         // the focused card to grow), and above a heading, so each heading belongs to the row under it.
         const val CARD_GAP_RAIL = 16
-        const val CARD_RADIUS = 6
         const val POSTER_W = 88
         const val POSTER_H = 132
         const val HEADING_GAP = 24

@@ -499,7 +499,7 @@ internal class MediaCardView(
         setBackgroundColor(if (grid || !wide) Screen.CARD_PLACEHOLDER else Screen.BASE)
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) =
-                outline.setRoundRect(0, 0, view.width, view.height, screen.dp(Screen.CARD_RADIUS).toFloat())
+                outline.setRoundRect(0, 0, view.width, view.height, HomeStyle.CARD_RADIUS * screen.resources.displayMetrics.density)
         }
         clipToOutline = true
         if (home) HomeStyle.posterCard(this, face, shade)
@@ -928,7 +928,7 @@ internal class MediaCardView(
             onRequestMeta?.invoke()
         }
         val url = artUrl.takeIf { expanded } ?: pickCardImageUrl(live, wide, settled, posterUrl, artUrl) ?: run {
-            if (live) face.background = screen.glass(Screen.CARD_RADIUS)
+            if (live) face.background = screen.glass(HomeStyle.CARD_RADIUS)
             nameView.visibility = View.VISIBLE
             face.alpha = 1f
             return
@@ -975,7 +975,7 @@ internal class MediaCardView(
                 postDelayed({ if (isAttachedToWindow && shownUrl == url) loadUrl(url, retry = false) }, 2_000L)
             } else if (onImageFailed != null) onImageFailed?.invoke()
             else {
-                if (live) face.background = screen.glass(Screen.CARD_RADIUS)
+                if (live) face.background = screen.glass(HomeStyle.CARD_RADIUS)
                 nameView.visibility = View.VISIBLE
                 face.alpha = 1f
             }
@@ -1045,7 +1045,7 @@ internal class MediaCardView(
         image.scaleType = if (logo) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
         val inset = if (logo) screen.dp(if (wide) 8 else 14) else 0
         image.setPadding(inset, inset, inset, inset)
-        face.background = if (logo) screen.glass(Screen.CARD_RADIUS) else null
+        face.background = if (logo) screen.glass(HomeStyle.CARD_RADIUS) else null
     }
 }
 
