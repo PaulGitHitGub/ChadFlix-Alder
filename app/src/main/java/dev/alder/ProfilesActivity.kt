@@ -683,7 +683,7 @@ class ProfilesActivity : Screen() {
             }, android.widget.FrameLayout.LayoutParams(-1, dp(58), Gravity.TOP))
         }
 
-    private fun onboardingButton(label: String) = pill(label)
+    private fun onboardingButton(label: String) = pill(label).quietPill() // A-811 + A-905: lit only with the remote, not beside the keyboard
 
     private fun onboardingAvatar(initial: String, size: Int, color: Int = draftColor) = text(initial, if (size > 50) 36f else 15f,
         serif = true, color = BASE).apply {

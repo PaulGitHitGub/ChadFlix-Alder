@@ -68,7 +68,8 @@ class LetterboxdListActivity : ExploreScreen() {
         clearListHero("")
         catalogue(name) { size, last ->
             if (last && size in 1..HomeStyle.FEW_TITLES && sort == null) sortButton.view.visibility = View.GONE // A-510 (an empty list keeps it for Try Again)
-            headingCount(if (size == 0) null else if (last) plural(R.plurals.lbx_films, size) else getString(R.string.lbx_first_100))
+            // First 100 Movies only while one capped page is in and the total is unknown; from page two the count so far.
+            headingCount(if (size == 0) null else if (last || size > PAGE) plural(R.plurals.lbx_films, size) else getString(R.string.lbx_first_100))
         }
     }
 
@@ -176,7 +177,7 @@ class LetterboxdListActivity : ExploreScreen() {
 
     /** "Sort List Order ⌄": the quiet pill, white while focused ([fitSort]). */
     private fun styleSort() = fitSort(if (watchlistName != null) getString(WATCH_SORTS.first { it.first == watchSort() }.second)
-        else sort?.let(HomeStyle::titleCase) ?: getString(R.string.lbx_list_order))
+        else sort?.let(::sortName) ?: getString(R.string.lbx_list_order))
 
     /** A watchlist's order (A-808), kept per list for this profile. */
     private fun watchSort() = HomeStyle.showing(this, WATCHLIST, watchlistName.orEmpty(), WATCH_SORTS[0].first)
@@ -190,7 +191,7 @@ class LetterboxdListActivity : ExploreScreen() {
             }
         }
         val offered = sorts // a sort can leave [sorts] while this list is open ([listOrderInstead])
-        chooseSort(listOf(getString(R.string.lbx_list_order)) + offered.map(HomeStyle::titleCase), checked = sort?.let { offered.indexOf(it) + 1 } ?: 0) { i ->
+        chooseSort(listOf(getString(R.string.lbx_list_order)) + offered.map(::sortName), checked = sort?.let { offered.indexOf(it) + 1 } ?: 0) { i ->
             val picked = if (i == 0) null else offered[i - 1]
             if (picked == sort) return@chooseSort
             sort = picked
@@ -198,6 +199,9 @@ class LetterboxdListActivity : ExploreScreen() {
             refreshCatalogue()
         }
     }
+
+    /** A sort as the add-on names it, title-cased; its "Film Name" says Movie Name, as the app's other labels do (D21). */
+    private fun sortName(sort: String) = if (sort == "Film Name") getString(R.string.lbx_sort_movie_name) else HomeStyle.titleCase(sort)
 
     companion object {
         const val WATCHLIST = "watchlist" // a profile-local list, in saved order

@@ -77,6 +77,7 @@
     <string name="lbx_and_more">%1$s y más</string>
     <string name="lbx_first_100">Primeras 100 películas</string>
     <string name="lbx_list_order">Orden de la lista</string>
+    <string name="lbx_sort_movie_name">Nombre de la película</string>
     <string name="lbx_reviewed">Reseñado</string>
     <plurals name="lbx_films">
         <item quantity="one">%1$d Película</item>

@@ -837,7 +837,14 @@ internal class MediaCardView(
                 cornerRadius = HomeStyle.CARD_RADIUS * resources.displayMetrics.density
                 setStroke(screen.dp(1), Screen.TEXT_3, screen.dp(5).toFloat(), screen.dp(3).toFloat())
             }
-            face.addView(screen.text("+\n$titleName", Screen.BODY, bold = true).apply { gravity = Gravity.CENTER }, LayoutParams(-1, -1))
+            // The picker's add icon above the name, not a typed "+" (D23).
+            face.addView(screen.text(titleName, Screen.BODY, bold = true).apply {
+                gravity = Gravity.CENTER
+                setCompoundDrawablesRelative(null, screen.getDrawable(R.drawable.ic_add)!!.mutate().apply {
+                    setTint(Screen.TEXT); setBounds(0, 0, screen.dp(20), screen.dp(20))
+                }, null, null)
+                compoundDrawablePadding = screen.dp(6)
+            }, LayoutParams(-1, -1))
             watchlistPictures = emptyList()
             face.alpha = 1f
             if (reload) load()

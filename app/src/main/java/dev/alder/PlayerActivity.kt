@@ -1678,11 +1678,12 @@ class PlayerActivity : Screen() {
             addView(text(getString(R.string.player_switch_desc, height, clock(position())),
                 SMALL, color = TEXT_2), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
             val actions = LinearLayout(this@PlayerActivity).apply { gravity = Gravity.CENTER_VERTICAL }
-            val lowerButton = pill(getString(R.string.player_switch_to, lower)).apply { setOnClickListener { lowerQuality() } }
+            val lowerButton = pill(getString(R.string.player_switch_to, lower)).quietPill().apply { setOnClickListener { lowerQuality() } }
             actions.addView(lowerButton, wrap())
-            actions.addView(chip(getString(R.string.player_keep, height), tall = true).apply { setOnClickListener { dismissStall() } },
+            actions.addView(pill(getString(R.string.player_keep, height)).quietPill().apply { // A-811 + A-905: one look, lit only when focused
+                setOnClickListener { dismissStall() } },
                 wrap().apply { marginStart = dp(6) })
-            actions.addView(chip(R.string.player_other_sources, tall = true).apply { setOnClickListener { changeStream() } },
+            actions.addView(pill(R.string.player_other_sources).quietPill().apply { setOnClickListener { changeStream() } },
                 wrap().apply { marginStart = dp(6) })
             addView(actions, wrap().apply { topMargin = dp(12) })
             lowerButton.post { lowerButton.requestFocus() }
@@ -1847,12 +1848,12 @@ class PlayerActivity : Screen() {
         player.pause()
         pausedShade.visibility = View.VISIBLE
         view.keepScreenOn = false // nobody may be watching: let the TV's own screen saver and sleep take over
-        val play = pill(getString(R.string.player_play_episode, episodeCode(next.season, next.episode)), R.drawable.ic_play).apply {
+        val play = pill(getString(R.string.player_play_episode, episodeCode(next.season, next.episode)), R.drawable.ic_play).quietPill().apply {
             setOnClickListener { playNext() }
         }
         val actions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         actions.addView(play, wrap())
-        actions.addView(chip(R.string.player_exit_home, tall = true).apply {
+        actions.addView(pill(R.string.player_exit_home).quietPill().apply { // A-811 + A-905: lit only when focused
             setOnClickListener {
                 startActivity(Intent(this@PlayerActivity, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))

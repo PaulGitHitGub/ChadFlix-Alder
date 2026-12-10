@@ -456,7 +456,12 @@ abstract class Screen : Activity() {
     protected fun TextView.quietPill(): TextView = apply {
         val rest = outlined(SEGMENT, GLASS_EDGE)
         val lit = HomeStyle.pill(HomeStyle.WHITE)
-        fun look(has: Boolean) { background = if (has) lit else rest; setTextColor(if (has) HomeStyle.BLACK else HomeStyle.WHITE) }
+        fun look(has: Boolean) {
+            val ink = if (has) HomeStyle.BLACK else HomeStyle.WHITE
+            background = if (has) lit else rest
+            setTextColor(ink)
+            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(ink) // an icon (Play) follows its words
+        }
         look(isFocused)
         setOnFocusChangeListener { v, has -> look(has); v.grow(has, CHIP_GROW).start() }
     }
@@ -1593,7 +1598,8 @@ abstract class Screen : Activity() {
         listScroll.addView(list, FrameLayout.LayoutParams(-1, -2))
         right.addView(listScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         right.addView(View(this).apply { setBackgroundColor(0x40DFB886) }, LinearLayout.LayoutParams(-1, dp(1)))
-        val gotIt = pill(R.string.action_got_it).apply { setOnClickListener { dialog.dismiss() } }
+        val gotIt = pill(R.string.action_got_it).quietPill().apply { // A-811 + A-905: lit only with the remote
+            setOnClickListener { dialog.dismiss() } }
         val hints = LinearLayout(this).apply {
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             addView(keyHint("↑ ↓", getString(R.string.key_browse)))

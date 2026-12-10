@@ -77,6 +77,7 @@
     <string name="lbx_and_more">%1$s والمزيد</string>
     <string name="lbx_first_100">أول ١٠٠ فيلم</string>
     <string name="lbx_list_order">ترتيب القائمة</string>
+    <string name="lbx_sort_movie_name">اسم الفيلم</string>
     <string name="lbx_reviewed">راجعه</string>
     <plurals name="lbx_films">
         <item quantity="zero">لا أفلام</item>

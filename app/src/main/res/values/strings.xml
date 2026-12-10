@@ -79,6 +79,7 @@
     <string name="lbx_and_more">%1$s and more</string>
     <string name="lbx_first_100">First 100 Movies</string>
     <string name="lbx_list_order">List Order</string>
+    <string name="lbx_sort_movie_name">Movie Name</string>
     <string name="lbx_reviewed">Reviewed</string>
     <plurals name="lbx_films">
         <item quantity="one">%1$d Movie</item>
