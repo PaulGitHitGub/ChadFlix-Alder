@@ -1085,7 +1085,8 @@ class MainActivity : Screen() {
             showPage(page)
         } else {
             if (page == Page.LIBRARY && Settings.watchlists(this).all() != shownWatchlists) redrawLibrary()
-            refreshLibrary?.invoke()
+            (backLibrary?.takeIf { leftForTitle } ?: refreshLibrary)?.invoke()
+            leftForTitle = false
             refreshAddons?.invoke()
         }
     }
@@ -1097,6 +1098,21 @@ class MainActivity : Screen() {
     private val showingChanged = mutableMapOf<String, Pair<String, String>>() // ChadFlix: "page:row" to (row key, the choice last shown; "!" = Exclusives)
 
     private var refreshLibrary: (() -> Unit)? = null // the open page's library rows or cached playback progress, refreshed
+    private var backLibrary: (() -> Unit)? = null // A-025: the same on coming back, its saved copy drawn before the screen shows
+    private var leftForTitle = false // A-025: a title page or the player was opened from here, so progress may have moved
+
+    /** A-025: the screen isn't drawn until [work] calls its release (at most [HOLD_DRAW_MS]), so it shows already updated. */
+    private fun holdDraw(work: (() -> Unit) -> Unit) {
+        val decor = window.decorView
+        var held = true
+        val hold = android.view.ViewTreeObserver.OnPreDrawListener { !held }
+        decor.viewTreeObserver.addOnPreDrawListener(hold)
+        val release = {
+            if (held) { held = false; decor.viewTreeObserver.removeOnPreDrawListener(hold); decor.invalidate() }
+        }
+        main.postDelayed({ release() }, HOLD_DRAW_MS)
+        work(release)
+    }
     private var last: View? = null // where the remote last was in the rows
 
     /**
@@ -2725,6 +2741,7 @@ class MainActivity : Screen() {
         main.removeCallbacks(focusTop)
         main.removeCallbacks(heroTop)
         refreshLibrary = null
+        backLibrary = null
         touched = false
         arrangeTabs()
         styleNav()
@@ -2889,6 +2906,20 @@ class MainActivity : Screen() {
             }
             ask()
             refreshLibrary = ::ask
+            // A-025: back from the player, Continue Watching comes from the saved copy (it holds the player's progress) before
+            // the screen fades in, so the card never shows the old time; Stremio's answer follows as before.
+            if (!savedLists) backLibrary = {
+                holdDraw { release ->
+                    val known = metas.toMap()
+                    val knownFetchedAt = metaFetchedAt.toMap()
+                    background({ Stremio.savedLibrary(key)?.let { prepareLibrary(it, known, knownFetchedAt, key, false, offline = true) } },
+                        cacheReads) { r ->
+                        if (g == generation) r.getOrNull()?.let { show(it, force = true) }
+                        release()
+                        if (g == generation) ask()
+                    }
+                }
+            }
         } else if (p == Page.SERVICES || p == Page.LETTERBOXD) {
             var refreshNumber = 0
             refreshLibrary = {
@@ -5159,6 +5190,7 @@ class MainActivity : Screen() {
     private fun play(item: Item, pick: Boolean = false) {
         if (resolvingStreams != null) return
         releasePreview()
+        leftForTitle = true
         val videoId = item.videoId ?: item.id
         val videos = metas[item.id]?.videos.orEmpty()
         val next = videos.getOrNull(videos.indexOfFirst { it.id == videoId } + 1)?.takeIf { videos.any { it.id == videoId } }
@@ -5186,6 +5218,7 @@ class MainActivity : Screen() {
 
     private fun openDetails(item: Item) {
         releasePreview()
+        leftForTitle = true
         main.removeCallbacks(factsTask)
         main.removeCallbacks(titleTask) // ChadFlix: the title page asks for its pictures itself now
         startActivity(Intent(this, DetailsActivity::class.java)
@@ -5430,6 +5463,7 @@ class MainActivity : Screen() {
         const val WHATS_NEW_WAIT = 1_500L // ms after Home opens: its first row draws before the pop-up covers it
         const val TIP_WAIT = 800L // ms a card rests before the Hold OK tip takes its plot's place
         const val TIP_MS = 10_000L // then the plot comes back
+        const val HOLD_DRAW_MS = 300L // A-025: the longest the screen waits for Continue Watching's saved copy
         // 2:3 posters, six and a bit across (56 + 7 × 120 + 6 × 16 = 992 of 960 dp): the seventh runs off the edge to
         // say there's more, like the TV apps the layout follows.
         const val CARD_W = HomeStyle.CARD_W
