@@ -1073,9 +1073,12 @@ class DetailsActivity : Screen() {
      * A-736: the episode's own name, beside a badge that already says "S2 E1": a leading "Episode 83" or "Episode 2:"
      * from the data (English, or the app's language's word) goes, so a row shows one number. Blank when that was all.
      */
-    private fun episodeName(video: Video): String {
-        val word = Regex.escape(getString(R.string.episode_number, 0).substringBefore('0').trim())
-        return video.title.replace(Regex("""^\s*(?:Episode|$word)\s*\d+\b\s*(?:[:.\-–—]\s*)?""", RegexOption.IGNORE_CASE), "").trim()
+    private fun episodeName(video: Video) = video.title.replace(episodeWords, "").trim()
+
+    /** The raw string's word (not formatted: Arabic writes the 0 as "٠"), built once, not per row bound. */
+    private val episodeWords by lazy {
+        val word = Regex.escape(getString(R.string.episode_number).substringBefore('%').trim())
+        Regex("""^\s*(?:Episode|$word)\s*\d+\b\s*(?:[:.\-–—]\s*)?""", RegexOption.IGNORE_CASE)
     }
 
     private fun seasonName(season: Int) = if (season == 0) getString(R.string.season_specials) else getString(R.string.season_number, season)
@@ -1504,7 +1507,7 @@ class DetailsActivity : Screen() {
         val title = name.ifEmpty { epNumber }
         val message = if (name.isNotEmpty()) epNumber else null
 
-        choose(title, options.map(::getString), message = message, header = true) { selected ->
+        choose(title, options.map(::getString), message = message, header = true, wideHeading = true) { selected ->
             when (options[selected]) {
                 R.string.action_choose_source -> {
                     val next = videos.getOrNull(videos.indexOf(video) + 1)?.id

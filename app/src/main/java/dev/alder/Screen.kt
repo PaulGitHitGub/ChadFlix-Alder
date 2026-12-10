@@ -1029,7 +1029,7 @@ abstract class Screen : Activity() {
             entry.close()
             back?.requestFocus()
         }
-        val typeInstead = pill(R.string.phone_entry_type).apply {
+        val typeInstead = pill(R.string.phone_entry_type).quietPill().apply { // A-811 + A-905: only the focused button is filled
             setOnClickListener { dialog.dismiss(); askText(title, R.string.action_ok, initial = initial, done = done) }
         }
         dialog.setContentView(column(Gravity.CENTER,
@@ -1043,7 +1043,7 @@ abstract class Screen : Activity() {
             text(url, SMALL, color = TEXT_3).marginTop(10),
             LinearLayout(this).apply {
                 gravity = Gravity.CENTER
-                addView(chip(R.string.action_cancel, tall = true).apply { setOnClickListener { dialog.dismiss() } })
+                addView(pill(R.string.action_cancel).quietPill().apply { setOnClickListener { dialog.dismiss() } })
                 addView(typeInstead, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
             }.marginTop(16),
         ).apply {
@@ -1309,7 +1309,9 @@ abstract class Screen : Activity() {
                          // and [shown] gets the rows to re-tick in place.
                          extra: View? = null, stay: Boolean = false, maxHeightFraction: Float = 0.64f, shown: (List<TextView>) -> Unit = {},
                          // ChadFlix (A-919): [boxed] rows are choices marked by the filters' tick box, not a check at the end.
-                         contentTint: Int = 0, boxed: IntRange = IntRange.EMPTY, pick: (Int) -> Unit) {
+                         contentTint: Int = 0, boxed: IntRange = IntRange.EMPTY,
+                         // A-738 (O-2): an episode's name stays on one line, widening the menu; other headings wrap.
+                         wideHeading: Boolean = false, pick: (Int) -> Unit) {
         val dialog = object : android.app.Dialog(this) {
             override fun dismiss() { // a pick, Back, or a screen closing it
                 // Only a list that held the focus hands it back: not one under another dialog or a system overlay.
@@ -1376,9 +1378,9 @@ abstract class Screen : Activity() {
         shown(rows) // first: what it adds to the rows (a friend's initials) counts in the width
         // Rows wider than MESSAGE_W widen the list: a long title then wraps at their width, not in a narrow middle.
         val rowsWidth = rows.maxOfOrNull { it.measure(0, 0); it.measuredWidth } ?: 0
-        // A-738: a heading over a menu (an episode's name) widens the list to stay on one line, up to the widest list,
-        // and a name longer than that breaks into even lines, not one with a single word ("…Open / Fire").
-        heading.maxWidth = maxOf(dp(if (header) LIST_MAX_W - 40 else MESSAGE_W), rowsWidth - dp(24))
+        // A-738: an episode's name widens the list to stay on one line, up to the widest list; a heading longer than
+        // its width breaks into even lines, not one with a single word ("…Open / Fire").
+        heading.maxWidth = maxOf(dp(if (wideHeading) LIST_MAX_W - 40 else MESSAGE_W), rowsWidth - dp(24))
         heading.breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
