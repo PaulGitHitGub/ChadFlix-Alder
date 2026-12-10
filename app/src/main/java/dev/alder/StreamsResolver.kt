@@ -85,8 +85,8 @@ object StreamsResolver {
     }
 
     /**
-     * ChadFlix: automatic play never starts a source its debrid service has still to download ("[RD download]", "[RD⏳]"): the add-on
-     * answers it with a short placeholder clip. It stays in the source list, with its Slow Start label, for a pick by hand.
+     * ChadFlix: a source its debrid service has still to download ("[RD download]", "[RD⏳]") is never listed or played
+     * (owner): the add-on answers it with a short placeholder clip. Torrents and untagged links aren't marked, so they stay.
      */
     internal fun notUncached(s: Stream) = s.debrid?.cached != false
 
@@ -218,7 +218,7 @@ object StreamsResolver {
                     }
                     mainHandler.post {
                         if (canceled) return@post
-                        answers[i] = streamsResult.getOrNull()?.playable.orEmpty()
+                        answers[i] = streamsResult.getOrNull()?.playable.orEmpty().filter(::notUncached)
                         if (answers.all { it != null }) {
                             tryStart(allowGaps = true)
                         } else {

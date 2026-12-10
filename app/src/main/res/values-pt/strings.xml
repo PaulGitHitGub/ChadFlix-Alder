@@ -473,7 +473,6 @@
     <string name="streams_web">Web</string>
     <string name="streams_hdtv">HDTV</string>
     <string name="streams_sdtv">SDTV</string>
-    <string name="streams_slow_start">Início lento</string>
     <string name="streams_original">%1$s (original)</string>
     <string name="streams_tag_multi_audio">Multiáudio</string>
     <string name="no_sources_failed">Um complemento teve um problema. Tente de novo ou verifique-o no Stremio.\n%1$s</string>

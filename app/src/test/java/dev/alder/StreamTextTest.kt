@@ -9,7 +9,6 @@ class StreamTextTest {
         val torrentio = JSONObject().put("name", "Torrentio\n4k").put("infoHash", "65fc916711647cfe3a5ab0e3718f776414a5914f")
             .put("title", "Night of the Living Dead 1968 2160p BluRay\n👤 52 💾 4.35 GB ⚙️ YTS")
         val s = requireNotNull(Stream.from(torrentio, allowTorrents = true))
-        assertTrue(s.slowStart)
         assertEquals(4_350_000_000L, s.size)
         assertEquals(52, s.seeders)
         assertEquals(812_000_000L, sizeIn("1080p · 812 MB · 10 MB/s"))
@@ -46,14 +45,6 @@ class StreamTextTest {
         assertEquals("Dolby Digital+ 5.1", soundWords("DD+ 5.1", "Stereo"))
         assertEquals("Stereo", soundWords("2.0", "Stereo"))
         assertEquals("Atmos 7.1", soundWords("Atmos 7.1", "Stereo"))
-    }
-
-    @Test fun onlyExplicitlyUncachedDebridShowsSlowStart() {
-        fun slow(title: String) = Stream(title, "", "url", emptyMap(), 0, null, null).slowStart
-        assertFalse(slow("Direct"))
-        assertFalse(slow("[RD]"))
-        assertFalse(slow("[RD+]"))
-        assertTrue(slow("[RD download]"))
     }
 
     @Test fun unlabelledSourceMatchesTheOriginalLanguageAndCanBeBest() {

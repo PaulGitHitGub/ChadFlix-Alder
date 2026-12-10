@@ -315,7 +315,8 @@ class StreamsActivity : Screen() {
                     }
                     torrents[i] = streams.getOrNull()?.torrents ?: 0
                     links[i] = streams.getOrNull()?.links ?: 0
-                    answers[i] = streams.getOrNull()?.playable.orEmpty()
+                    // Owner: a source its debrid service has still to download is never listed or picked.
+                    answers[i] = streams.getOrNull()?.playable.orEmpty().filter(StreamsResolver::notUncached)
                     if (answers.all { it != null }) {
                         if (pick || listed) showList() else tryStart()
                     } else if (!pick) {
@@ -437,25 +438,13 @@ class StreamsActivity : Screen() {
             text(it, BODY, color = TEXT_2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         }
         val badge = if (asAddonWrites) null else if (now) tag(R.string.streams_playing) else if (best) tag(R.string.streams_best_match) else null
-        val warning = if (s.slowStart && !asAddonWrites) text(R.string.streams_slow_start, LABEL_SP, bold = true, color = TEXT_3) else null
         val size = text(sourceSize(s.size), BODY, bold = true, color = TEXT_2).apply {
             gravity = Gravity.END; minWidth = dp(46)
             if (asAddonWrites && SIZE_WORDS.containsMatchIn(s.description)) visibility = View.GONE // the add-on's text says it, unless cut there (A-037)
         }
         val sizeGap = dp(10)
         val releaseGap = if (release != null) dp(7) else 0
-        val line = if (badge == null || warning == null) LinearLayout(this) else object : LinearLayout(this) {
-            // At very large system text sizes Slow Start can wrap. Reserve the single-line badge and size first.
-            val reserved: Int
-            init {
-                badge.measure(0, 0)
-                size.measure(0, 0)
-                reserved = qualityWidth + releaseGap + sizeGap + badge.measuredWidth + size.measuredWidth
-            }
-            override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
-                super.measureChildWithMargins(child, widthSpec, if (child === warning) reserved else widthUsed, heightSpec, heightUsed)
-            }
-        }
+        val line = LinearLayout(this)
         line.gravity = Gravity.CENTER_VERTICAL
         line.minimumHeight = dp(20)
         line.addView(text(quality, BODY, bold = true).apply { maxLines = 1 }, LinearLayout.LayoutParams(qualityWidth, -2))
@@ -473,7 +462,6 @@ class StreamsActivity : Screen() {
             }
         }
         line.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
-        warning?.let { line.addView(it, wrap().apply { marginStart = dp(8) }) }
         line.addView(size, wrap().apply { marginStart = sizeGap })
         row.addView(line, LinearLayout.LayoutParams(-1, -2))
 

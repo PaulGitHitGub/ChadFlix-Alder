@@ -473,7 +473,6 @@
     <string name="streams_web">Web</string>
     <string name="streams_hdtv">HDTV</string>
     <string name="streams_sdtv">SDTV</string>
-    <string name="streams_slow_start">Démarrage lent</string>
     <string name="streams_original">%1$s (langue originale)</string>
     <string name="streams_tag_multi_audio">Multi-audio</string>
     <string name="no_sources_failed">Une extension a rencontré un problème. Réessayez, ou vérifiez-la dans Stremio.\n%1$s</string>

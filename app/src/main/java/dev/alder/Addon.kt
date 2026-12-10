@@ -471,7 +471,6 @@ class Stream(
 
     /** The debrid service it comes through, null for a direct link. */
     val debrid: Debrid? = if (torrent == null) debridOf(title, url) else null
-    val slowStart get() = torrent != null || debrid?.cached == false
 
     /** Its link as the player gets it: at once for a link, through the engine for a torrent. Off the main thread. */
     fun open(context: android.content.Context, episode: Pair<Int, Int>? = null): Opened =

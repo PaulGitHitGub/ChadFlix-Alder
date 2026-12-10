@@ -506,7 +506,6 @@
     <string name="streams_web">ويب</string>
     <string name="streams_hdtv">HDTV</string>
     <string name="streams_sdtv">SDTV</string>
-    <string name="streams_slow_start">بدء بطيء</string>
     <string name="streams_original">%1$s (اللغة الأصلية)</string>
     <string name="streams_tag_multi_audio">صوت بعدة لغات</string>
     <string name="no_sources_failed">واجهت إحدى الإضافات مشكلة. حاول مجددًا أو تحقّق منها في Stremio.\n%1$s</string>
