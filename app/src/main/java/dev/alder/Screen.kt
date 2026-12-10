@@ -1600,7 +1600,7 @@ abstract class Screen : Activity() {
                 }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(10) })
                 addView(column(Gravity.START,
                     text(example.name, 16f, bold = true),
-                    text(R.string.whats_new_example_player, 11f, color = TEXT_2),
+                    text(R.string.whats_new_example_player, LABEL_SP, color = TEXT_2),
                 ), LinearLayout.LayoutParams(0, -2, 1f))
             }, LinearLayout.LayoutParams(0, -2, 1.15f))
         }
@@ -1675,7 +1675,7 @@ abstract class Screen : Activity() {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }, LinearLayout.LayoutParams(dp(41), dp(23)).apply { marginEnd = dp(8) })
             }
-            val name = text(change.title.ifEmpty { change.text }, 13f, color = TEXT_2)
+            val name = text(change.title.ifEmpty { change.text }, SMALL, color = TEXT_2)
             row.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
             val selected = panel(6, 0xFF48372A.toInt(), 0xFF423228.toInt(), 0xCFF3D9B1.toInt())
             fun activate() {

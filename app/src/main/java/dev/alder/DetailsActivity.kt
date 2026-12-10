@@ -1659,7 +1659,7 @@ class DetailsActivity : Screen() {
                             outline.setOval(0, 0, view.width, view.height)
                     }
                 }
-                val initials = text(actor.initials, 12f, bold = true, color = 0xFFF3D9B1.toInt(), serif = true).apply {
+                val initials = text(actor.initials, SMALL, bold = true, color = 0xFFF3D9B1.toInt(), serif = true).apply {
                     gravity = Gravity.CENTER
                     includeFontPadding = false
                 }
@@ -1692,7 +1692,7 @@ class DetailsActivity : Screen() {
 
                 val role = if (actor.isDirector) getString(R.string.cast_director) else actor.character
                 val charView = if (!role.isNullOrBlank()) {
-                    text(role, 11f, color = TEXT_3).apply {
+                    text(role, LABEL_SP, color = TEXT_3).apply {
                         gravity = Gravity.CENTER_HORIZONTAL
                         textAlignment = View.TEXT_ALIGNMENT_CENTER
                         maxLines = 2
@@ -1986,7 +1986,7 @@ class DetailsActivity : Screen() {
             val box = FrameLayout(context).apply { setPadding(dp(3), dp(3), dp(3), dp(3)); addView(face, FrameLayout.LayoutParams(-1, -1)) }
             addView(box, LinearLayout.LayoutParams(dp(CAST_FACE + 6), dp(CAST_FACE + 6)))
             val nameView = label?.let {
-                text(it, 11f, color = TEXT_2).onArt().apply {
+                text(it, LABEL_SP, color = TEXT_2).onArt().apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                     setLines(3) // every strip is as tall: the full cast taking the first one's place moves nothing
                     includeFontPadding = false
@@ -2015,7 +2015,7 @@ class DetailsActivity : Screen() {
 
         members.forEach { actor ->
             val face = round(FrameLayout(this).apply { background = rounded(0x33F3D9B1.toInt(), CAST_FACE / 2) })
-            val initialsText = text(actor.initials, 13f, bold = true, color = TUNGSTEN).apply {
+            val initialsText = text(actor.initials, SMALL, bold = true, color = TUNGSTEN).apply {
                 gravity = Gravity.CENTER
                 includeFontPadding = false
             }

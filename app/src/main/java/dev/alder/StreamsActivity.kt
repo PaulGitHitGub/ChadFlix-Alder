@@ -433,7 +433,7 @@ class StreamsActivity : Screen() {
             text(it, BODY, color = TEXT_2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         }
         val badge = if (asAddonWrites) null else if (now) tag(R.string.streams_playing) else if (best) tag(R.string.streams_best_match) else null
-        val warning = if (s.slowStart && !asAddonWrites) text(R.string.streams_slow_start, 11f, bold = true, color = TEXT_3) else null
+        val warning = if (s.slowStart && !asAddonWrites) text(R.string.streams_slow_start, LABEL_SP, bold = true, color = TEXT_3) else null
         val size = text(sourceSize(s.size), BODY, bold = true, color = TEXT_2).apply {
             gravity = Gravity.END; minWidth = dp(46)
         }

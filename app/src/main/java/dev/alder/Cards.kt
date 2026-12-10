@@ -56,7 +56,7 @@ internal fun Screen.cornerTime(radius: Int, lineWidth: Int, heightDp: Int, showE
         // Fixed lines, words at the end: a new time or minute then redraws without a layout.
         fun line(sp: Float, color: Int) = footText(sp, true, color).apply { gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL }
         addView(line(Screen.SMALL, HomeStyle.WHITE), lineWidth, posterCaptionLineHeight)
-        if (showEnd) addView(line(12f, Screen.TUNGSTEN).apply { fontFeatureSettings = "tnum" }, lineWidth, posterCaptionLineHeight)
+        if (showEnd) addView(line(Screen.SMALL, Screen.TUNGSTEN).apply { fontFeatureSettings = "tnum" }, lineWidth, posterCaptionLineHeight)
     }
 }
 
@@ -247,7 +247,7 @@ internal class MediaCardView(
     // The count-only "N New" pill of an episode that has no remaining time, focused or not.
     private val countMade = lazy {
         val inset = screen.dp(6)
-        screen.footText(12f, true, Screen.TEXT).apply {
+        screen.footText(Screen.SMALL, true, Screen.TEXT).apply {
             if (android.os.Build.VERSION.SDK_INT >= 24) forceHasOverlappingRendering(false)
             maxWidth = widthPx - 2 * inset
             setShadowLayer(0f, 0f, 0f, 0)
@@ -263,7 +263,7 @@ internal class MediaCardView(
     // bar and clear of the logo. As wide as the widened card, so the widening never re-measures it.
     private val wideMade = lazy {
         // Each line as wide as the stack, its words at its end: a new minute's text then needs no layout.
-        val ends = screen.footText(12f, false, Screen.TEXT_2).apply { gravity = Gravity.END }
+        val ends = screen.footText(Screen.SMALL, false, Screen.TEXT_2).apply { gravity = Gravity.END }
         object : LinearLayout(screen) { override fun hasOverlappingRendering() = false }.apply { // fades with a trailer: no layer
             orientation = LinearLayout.VERTICAL
             visibility = View.INVISIBLE

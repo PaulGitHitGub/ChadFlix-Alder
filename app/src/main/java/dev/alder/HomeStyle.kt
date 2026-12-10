@@ -834,7 +834,7 @@ internal object HomeStyle {
         val pad = px(screen, 12f).toInt()
         card.contentDescription = listOfNotNull(label, list, sub).joinToString(" ").trim()
         // All Activity's tile (design 1B) is a way in, not a setting: its title and a chevron, then the grey count under it.
-        val caption = if (activityTile) screen.text(label, 12f, color = LABEL_GREY).apply { if (label.isEmpty()) visibility = View.GONE }
+        val caption = if (activityTile) screen.text(label, Screen.SMALL, color = LABEL_GREY).apply { if (label.isEmpty()) visibility = View.GONE }
             else screen.text(label.uppercase(), Screen.LABEL_SP, bold = true, color = LABEL_GREY).apply { letterSpacing = Screen.LABEL_TRACK }
         val chevron = if (!activityTile) null else screen.getDrawable(R.drawable.ic_chevron_end)?.mutate()?.apply {
             px(screen, 12f).toInt().let { setBounds(0, 0, it, it) }
@@ -854,7 +854,7 @@ internal object HomeStyle {
             },
                 LinearLayout.LayoutParams(-2, -2).apply { if (!activityTile) topMargin = px(screen, 2f).toInt() })
             // All Activity's tile (design B): the friends picked, in tungsten, under the actions.
-            if (sub != null) addView(screen.text(sub, 13f, bold = true, color = Screen.TUNGSTEN).apply {
+            if (sub != null) addView(screen.text(sub, Screen.SMALL, bold = true, color = Screen.TUNGSTEN).apply {
                 setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(screen, 2f).toInt() })
             if (activityTile) addView(caption, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(screen, 4f).toInt() })
