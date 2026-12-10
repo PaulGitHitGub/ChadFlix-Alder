@@ -1286,6 +1286,7 @@ class SearchActivity : ExploreScreen() {
         resultsAction = null
         cards.clear()
         rendered = null
+        if (results.paddingBottom != dp(32)) results.setPadding(0, 0, 0, dp(32)) // the last search's room below its rows goes
         resultsScroll.scrollTo(0, 0)
         clearGrid()
         val mode = lookupMode
@@ -1508,10 +1509,11 @@ class SearchActivity : ExploreScreen() {
                     (rail.scroller.parent as? View)?.let { group ->
                         // A row the page can't scroll all the way up (the last at Large) gets room below it, so it still
                         // reaches the top: never stopped halfway, the row above cut flat under the words (tv5-second).
-                        // Rows that all fit (Normal) stay put, as before.
+                        // Rows that all fit (Normal) stay put, as before. The room only grows while these results show
+                        // (back to 32 dp with new ones), so Up from the last rows glides instead of snapping as it shrinks.
                         val content = results.height - results.paddingBottom
-                        val room = if (content + dp(32) <= resultsScroll.height) dp(32)
-                            else maxOf(dp(32), group.top + resultsScroll.height - content)
+                        val room = if (content + dp(32) <= resultsScroll.height) results.paddingBottom
+                            else maxOf(results.paddingBottom, group.top + resultsScroll.height - content)
                         if (room != results.paddingBottom) {
                             results.setPadding(0, 0, 0, room)
                             results.post { resultsScroll.smoothScrollTo(0, group.top) }
@@ -1529,7 +1531,7 @@ class SearchActivity : ExploreScreen() {
                 if (query.isNotEmpty()) remember(query)
                 startActivity(Intent(this@SearchActivity, DetailsActivity::class.java)
                     .putExtra("type", meta.type).putExtra("id", meta.id).putExtra("name", meta.name)
-                    .putExtra("poster", meta.poster).putExtra("background", meta.background))
+                    .putExtra("poster", meta.poster).putExtra("background", Tmdb.savedBackdrop(meta.id) ?: meta.background)) // the kept title-free one, no swap (review-rc6b)
             }
             if (meta.type == "movie" || meta.type == "series") setOnLongClickListener {
                 holdMenu(WatchTitle(meta.id, meta.type, meta.name, meta.poster, meta.background).withMeta(meta))

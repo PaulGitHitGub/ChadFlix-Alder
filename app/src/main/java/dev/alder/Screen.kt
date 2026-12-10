@@ -132,23 +132,14 @@ internal fun leftShadeStrength(pixels: IntArray, width: Int): Float {
 }
 
 /**
- * ChadFlix: a logo too dark to read on the player's picture (Severance's black art, owner A-022): the mean brightest
- * channel of its inked pixels (over half opaque) is under 0.25, the same line [leftShadeStrength] calls dark art.
- */
-/**
- * ChadFlix: a title page logo too dim to read on the dark page (Severance's dark red, tv5-second): its ink's average
- * brightness as the eye weighs it (red and blue count less than green) under a fifth. A vivid red logo stays.
+ * ChadFlix: a logo too dim to read, one rule everywhere (title page, Home's widened card, the player's Info; Severance's
+ * dark red, tv5-second): its inked pixels' (over half opaque) average brightness as the eye weighs it (red and blue count
+ * less than green) is under a fifth. A vivid red logo stays; a deep blue one, hard to read on the dark page, doesn't.
  */
 internal fun dimInk(pixels: IntArray): Boolean {
     var ink = 0; var light = 0L
     for (c in pixels) if (c ushr 24 > 127) { ink++; light += (2126L * (c ushr 16 and 255) + 7152L * (c ushr 8 and 255) + 722L * (c and 255)) / 10000 }
     return ink > 0 && light < ink * 255L / 5
-}
-
-internal fun darkInk(pixels: IntArray): Boolean {
-    var ink = 0; var vivid = 0L
-    for (c in pixels) if (c ushr 24 > 127) { ink++; vivid += maxOf(c ushr 16 and 255, c ushr 8 and 255, c and 255) }
-    return ink > 0 && vivid < ink * 255L / 4
 }
 
 /** The left shade's alpha every 10% across the screen: today's light fade, and the full one for bright art. */

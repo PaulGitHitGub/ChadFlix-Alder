@@ -368,9 +368,9 @@ object Tmdb {
         if (backdropsRead) return
         Http.savedAnswer(BACKDROPS_KEY)?.let { text -> runCatching { JSONObject(text) }.getOrNull() }?.let { kept ->
             kept.keys().forEach { id ->
-                val entry = kept.optJSONObject(id)
-                backdrops.putIfAbsent(id, entry?.optString("u") ?: kept.optString(id))
-                backdropsAt.putIfAbsent(id, entry?.optLong("t") ?: 0L)
+                val entry = kept.optJSONObject(id) ?: return@forEach // only {"u","t"} entries: the file never shipped another form
+                backdrops.putIfAbsent(id, entry.optString("u"))
+                backdropsAt.putIfAbsent(id, entry.optLong("t"))
             }
         }
         backdropsRead = true

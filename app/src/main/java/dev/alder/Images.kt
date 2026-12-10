@@ -123,7 +123,7 @@ object Images {
      * in software as decoded. Title page and player; Home fetches it ahead after a 400 ms rest on a card, so it must not
      * touch the GPU there: the page that shows it uploads it on its first frame.
      */
-    val trimmedLogo = Look("trimmed") { src -> trimToInk(src) }
+    val trimmedLogo = Look("trimmed") { src -> trimToInk(src).also(::markDim) } // its darkness read here, off the main thread
     /**
      * ChadFlix: Home's widened card logo: the same crop, then moved to GPU memory here on the pool thread (API 26+), as an
      * untrimmed card logo was decoded straight there: one decode and one upload per logo, and the frame that first draws
@@ -131,12 +131,16 @@ object Images {
      */
     val cardLogo = Look("card-trimmed") { src ->
         val cut = trimToInk(src)
-        val dark = samplePixels(cut, 48, 16)?.let(::darkInk) == true // read here, before it leaves software
+        val dark = samplePixels(cut, 48, 16)?.let(::dimInk) == true // read here, before it leaves software
         val shown = if (cut.config == GPU_BITMAP) cut else cut.copy(GPU_BITMAP, false)?.also { cut.recycle() } ?: cut
         shown.also { if (dark) darkLogos[it] = true }
     }
     private val darkLogos = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Bitmap, Boolean>())
-    /** A [cardLogo] too dark to read on its card: the white name stands in, as in the player's Info. */
+    private fun markDim(logo: Bitmap) { if (samplePixels(logo, 48, 16)?.let(::dimInk) == true) darkLogos[logo] = true }
+    /**
+     * A [cardLogo] or [trimmedLogo] too dim to read ([dimInk]): the white name stands in, on Home's card, the title page and
+     * in the player's Info alike.
+     */
     fun darkLogo(logo: Bitmap) = darkLogos.containsKey(logo)
     private fun trimToInk(src: Bitmap): Bitmap {
         val w = src.width; val h = src.height

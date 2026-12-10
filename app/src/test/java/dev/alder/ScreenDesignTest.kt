@@ -1044,8 +1044,9 @@ class ScreenDesignTest {
     }
 
     @Test fun onlyADarkLogoIsDark() {
-        assertEquals(true, darkInk(intArrayOf(0xFF101010.toInt(), 0x00FFFFFF))) // black ink; the clear pixel doesn't count
-        assertEquals(false, darkInk(intArrayOf(0xFFE0103A.toInt(), 0xFF101010.toInt()))) // a red logo reads
-        assertEquals(false, darkInk(intArrayOf(0x00000000))) // no ink: nothing to judge
+        assertEquals(true, dimInk(intArrayOf(0xFF101010.toInt(), 0x00FFFFFF))) // black ink; the clear pixel doesn't count
+        assertEquals(false, dimInk(intArrayOf(0xFFE0103A.toInt()))) // a vivid red logo reads
+        assertEquals(true, dimInk(intArrayOf(0xFF8C0F0F.toInt()))) // Severance's dark red doesn't
+        assertEquals(false, dimInk(intArrayOf(0x00000000))) // no ink: nothing to judge
     }
 }

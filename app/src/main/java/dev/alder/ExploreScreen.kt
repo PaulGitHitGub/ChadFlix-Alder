@@ -799,7 +799,7 @@ abstract class ExploreScreen : Screen() {
                         fun openTitle(id: String, save: Boolean) {
                             if (save) holdMenu(WatchTitle(id,meta.type,meta.name,poster,meta.background).withMeta(meta))
                             else startActivity(Intent(this,DetailsActivity::class.java).putExtra("id",id).putExtra("type",meta.type)
-                                .putExtra("name",meta.name).putExtra("poster",poster).putExtra("background",meta.background).apply {
+                                .putExtra("name",meta.name).putExtra("poster",poster).putExtra("background",Tmdb.savedBackdrop(meta.id) ?: meta.background).apply { // the kept title-free one first
                                     if (watchlist != null) putExtra("fromHome", true).putExtra("logo", Images.logoFor(id))
                                 })
                         }
