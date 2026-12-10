@@ -1168,6 +1168,11 @@ class SearchActivity : ExploreScreen() {
                 used += gap + w
         }
 
+        // In the Directors & Cast pop-up, Down from the last line of chips stays there, not a jump into the faces (tv-new).
+        if (people != null) line?.let { last -> (0 until last.childCount).map(last::getChildAt).forEach { chip ->
+            if (chip.id == View.NO_ID) chip.id = View.generateViewId()
+            chip.nextFocusDownId = chip.id
+        } }
         if (restoreFocus) (firstChip ?: lastKeyboardFocus ?: firstKey)?.requestFocus()
     }
 

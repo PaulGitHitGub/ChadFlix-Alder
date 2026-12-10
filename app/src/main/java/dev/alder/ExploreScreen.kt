@@ -1442,7 +1442,8 @@ abstract class ExploreScreen : Screen() {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(r * 2, HomeStyle.RING_COLOR) }
                 visibility = View.INVISIBLE
             }
-            val name = text(p.name, SMALL, bold = true, color = TEXT).apply { gravity = Gravity.CENTER; maxLines = 2 }
+            // A little room each side, so two long one-line names ("Chris Columbus", "James Cameron") never touch (tv-new).
+            val name = text(p.name, SMALL, bold = true, color = TEXT).apply { gravity = Gravity.CENTER; maxLines = 2; setPadding(dp(4), 0, dp(4), 0) }
             if (p.id == chosen?.id) name.apply { // the filters' tick box (A-919), as every other chosen thing in Filters
                 setCompoundDrawablesRelative(tickBox(), null, null, null)
                 compoundDrawablePadding = dp(6)
@@ -1478,7 +1479,8 @@ abstract class ExploreScreen : Screen() {
             }
             tile.addView(faceBox, dp(FACE) + 6 * r, dp(FACE) + 6 * r)
             Images.load(p.photo?.let { "https://image.tmdb.org/t/p/w185$it" },face,dp(FACE))
-            tile.addView(name, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(4) })
+            // The chosen one's tick box sits beside its words, the pair centred under the face, not at the tile's edge (tv-new).
+            tile.addView(name, LinearLayout.LayoutParams(if (p.id == chosen?.id) -2 else -1, -2).apply { topMargin = dp(4) })
             tile.layoutParams = LinearLayout.LayoutParams(tileW, -2)
             if (p.id == chosen?.id && currentFocus === originalFocus) tile.post { if (currentFocus === originalFocus) tile.requestFocus() }
             return tile

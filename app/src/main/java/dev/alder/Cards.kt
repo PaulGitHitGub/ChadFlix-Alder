@@ -441,6 +441,7 @@ internal class MediaCardView(
             if (live) gravity = Gravity.CENTER
             if (!wide) {
                 hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE // words only, never "Sever-ance"
+                breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE // as [twoLines] measures it, so the year's line is never pushed off (A-903)
                 namePx = textSize
                 // Grids and other cards settle once at their width; a widening home card was fitted for where it ends ([widen]).
                 addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> if (!resizing) fitName(v.width - v.paddingLeft - v.paddingRight) }

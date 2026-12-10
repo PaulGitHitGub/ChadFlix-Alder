@@ -51,6 +51,8 @@ class LetterboxdListActivity : ExploreScreen() {
                 results.addView(emptyState(R.string.watchlist_empty))
                 val search = pill(R.string.open_search).apply {
                     setOnClickListener { startActivity(Intent(this@LetterboxdListActivity, SearchActivity::class.java)) }
+                    // It grows from its start edge, which sits on the list's edge: grown about its middle it was cut there (tv-new).
+                    addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> v.pivotX = if (v.layoutDirection == View.LAYOUT_DIRECTION_RTL) v.width.toFloat() else 0f }
                 }
                 results.addView(search, wrap().apply { topMargin = dp(16) })
                 search.requestFocus()

@@ -851,7 +851,7 @@ abstract class Screen : Activity() {
         val go = pill(action).quietPill().apply { setOnClickListener { finish() } }
         dialog.setContentView(column(Gravity.START).apply {
             setPadding(dp(20), dp(20), dp(20), dp(20))
-            background = glassOver(this, 14)
+            background = LayerDrawable(arrayOf(rounded(BASE, 14), glassOver(this, 14))) // solid: a card's words never show through (Large, tv-new)
             addView(text(title, BODY, bold = true))
             addView(field, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(14) })
             addView(problem, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
@@ -1059,7 +1059,7 @@ abstract class Screen : Activity() {
             }.marginTop(16),
         ).apply {
             setPadding(dp(24), dp(22), dp(24), dp(20))
-            background = glassOver(this, 14)
+            background = LayerDrawable(arrayOf(rounded(BASE, 14), glassOver(this, 14))) // solid, as the name box
         })
         focusLeaving()
         dialog.show()
