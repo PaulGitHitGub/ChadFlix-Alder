@@ -788,6 +788,7 @@ internal object HomeStyle {
         "complete" to R.string.showing_complete)
 
     private const val TILE = "chadflix:showing:"
+    const val FEW_TITLES = 3 // A-510: a list this short has no Showing card or Sort pill, as no order or filter changes it
     const val LIST_RED = 0xFFFF3B47.toInt() // #EF4B55 at full saturation
     const val LABEL_GREY = 0xFF9A9A9A.toInt()
 

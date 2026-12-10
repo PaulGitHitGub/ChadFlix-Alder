@@ -43,7 +43,7 @@ class LetterboxdListActivity : ExploreScreen() {
         if (watchlist != null) {
             if (previous == null || watchlist.items.isEmpty()) clearListHero("")
             headingCount(plural(R.plurals.saved_titles, watchlist.items.size))
-            sortButton.view.visibility = if (watchlist.items.isEmpty()) View.GONE else View.VISIBLE
+            sortButton.view.visibility = if (watchlist.items.size <= HomeStyle.FEW_TITLES) View.GONE else View.VISIBLE
             styleSort()
             if (watchlist.items.isEmpty()) {
                 clearGrid()
@@ -67,6 +67,7 @@ class LetterboxdListActivity : ExploreScreen() {
         results.removeAllViews()
         clearListHero("")
         catalogue(name) { size, last ->
+            if (last && size in 1..HomeStyle.FEW_TITLES && sort == null) sortButton.view.visibility = View.GONE // A-510 (an empty list keeps it for Try Again)
             headingCount(if (size == 0) null else if (last) plural(R.plurals.lbx_films, size) else getString(R.string.lbx_page_count))
         }
     }

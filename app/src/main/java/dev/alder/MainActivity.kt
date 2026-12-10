@@ -480,7 +480,9 @@ class MainActivity : Screen() {
 
     private fun coverCount(c: Cover): String {
         val n = c.count ?: return ""
-        return if (n >= 100) getString(R.string.lbx_page_count) else plural(R.plurals.lbx_films, n)
+        // A-920: the add-on sends a list 100 films at a time and never its size, so a full first page says what it is.
+        return when { n == 0 -> getString(R.string.lbx_no_films_yet); n >= 100 -> getString(R.string.lbx_first_100)
+            else -> plural(R.plurals.lbx_films, n) }
     }
 
     private fun renderCover(item: Item, cover: Cover) {
@@ -1463,6 +1465,8 @@ class MainActivity : Screen() {
                 revealLeadingNotices()
                 val chip = pageChip()
                 if (chip?.isShown != true || !chip.requestFocus()) navItems[page]?.requestFocus()
+                // A-913: My Lists back at its top, Watchlists in view again, as Up from the first row leaves it.
+                if (page == Page.LIBRARY && navItems[page]?.isFocused == true) { heroItem = null; slideRows(0) }
             }
             return true
         }
@@ -3875,9 +3879,10 @@ class MainActivity : Screen() {
         val sameFace = cover.pictures.isNotEmpty() && entries.isNotEmpty() && status == null && cover.status == null
         cover.count = count
         cover.status = status
-        cover.faceStatus = if (expired) status else status?.let { "" }
         if (expired || entries.isEmpty()) cover.pictures = emptyList()
         else if (cover.pictures.isEmpty()) cover.pictures = LetterboxdLanding.pick(entries) { it.poster != null }
+        // A-513: a list with no pictures to show says what it holds ("No Films Yet", "12 films"), so it doesn't look unloaded.
+        cover.faceStatus = if (expired) status else status?.let { "" } ?: coverCount(cover).takeIf { cover.pictures.isEmpty() }
         item.art = cover.pictures.firstOrNull()?.background
         if (sameFace) cover.card?.contentDescription = "${item.name}, ${coverCount(cover)}"
         else cover.card?.showWatchlist(null, coverCount(cover), cover.pictures, cover.faceStatus)
@@ -3906,10 +3911,14 @@ class MainActivity : Screen() {
         val first = cards.take(maxOf(START, 1 + cards.indexOfFirst { it.cardTag == focusTag }))
         column.addView(row(getString(R.string.watchlists), first, later(cards),
             subtitle = plural(R.plurals.watchlist_count, shownWatchlists.size)).view)
+        // A-511: no lists yet says where titles come from, in the list caption's size and grey, 12 dp under the card.
+        if (shownWatchlists.isEmpty()) column.addView(text(getString(R.string.watchlists_empty_hint), 12f, color = TEXT_2).onArt().apply {
+            setPadding(dp(HomeStyle.INSET), 0, dp(PAD), 0)
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = -dp(12); bottomMargin = dp(12) })
         for (type in listOf("movie", "series")) {
             val titles = savedTitles(type)
             if (titles.isEmpty()) continue
-            val filter = savedFilter(type)
+            val filter = if (titles.size > HomeStyle.FEW_TITLES) savedFilter(type) else SavedFilter() // no Showing card to undo one
             val host = FrameLayout(this)
             column.addView(host)
             showSavedRow(host, type, filter, focusTag, titles)
@@ -3951,7 +3960,7 @@ class MainActivity : Screen() {
         }
         val label = listOfNotNull(filter.genre, yearLabel).joinToString(" · ").ifEmpty { getString(filter.sort.label) }
         val tile = Item(HomeStyle.tileId("saved:$type"), type, "", null, null, null, "", emptyList(), null, 0f, false)
-        val items = listOf(tile) + ordered.map { libraryItem(it) }
+        val items = listOf(tile).takeIf { titles.size > HomeStyle.FEW_TITLES }.orEmpty() + ordered.map { libraryItem(it) }
         val first = items.take(maxOf(START, 1 + items.indexOfFirst { it.cardTag == focusTag }))
         val title = getString(if (type == "movie") R.string.saved_movies else R.string.saved_shows)
         return row(title, first, later(items), subtitle = plural(R.plurals.saved_titles, ordered.size), tileLabel = label)
@@ -4209,7 +4218,7 @@ class MainActivity : Screen() {
                 add(getString(label) to { setCardLiked(item, !liked) })
             }
             if (!continueRow && row.title.isNotEmpty() && page != Page.LETTERBOXD) {
-                add(getString(R.string.action_hide_row) to {
+                add(getString(R.string.action_hide_row, row.headingName) to {
                     HomeStyle.hideRow(getSharedPreferences("settings", MODE_PRIVATE), profile.id, page.label, row.title)
                     showPage(page)
                 })
@@ -4603,6 +4612,8 @@ class MainActivity : Screen() {
             setSpan(android.text.style.RelativeSizeSpan(0.76f), shownTitle.length, length, 0)
         } else list?.let { HomeStyle.rowTitle(shownTitle, it, if (subtitle != null) TEXT_2 else null) }
         private val litTitle = if (subtitle != null) quietTitle else list?.let { HomeStyle.rowTitle(shownTitle, it, HomeStyle.LIST_RED) }
+        /** The row's name as its heading reads ("All Genres · Trending"), for its hold menu's Hide (A-918). */
+        val headingName = if (subtitle == null && list != null) "$shownTitle · $list" else shownTitle
         // All Activity: the next day row peeks in at full strength, so a short first row doesn't look like all there is.
         private val feed = activityCatalog != null
         private val quiet = if (feed) 1f else QUIET
@@ -4825,7 +4836,8 @@ class MainActivity : Screen() {
             if (compact || continueRow) return
             if (!homeRow || card.widensBy <= 0 || item.collectionCard || HomeStyle.isTile(item.id) ||
                 !active || cards.getOrNull(selected) !== card) return
-            val (mark, score) = if (page == Page.LETTERBOXD) R.drawable.ic_rating_letterboxd to item.letterboxdPoster?.score
+            // A-512: the Letterboxd page's films show their score with the friends' poster star ("★ 4.3"), not the three dots.
+            val (mark, score) = if (page == Page.LETTERBOXD) R.drawable.ic_lbx_star to item.letterboxdPoster?.score
                 else if (ratingPick == "letterboxd") R.drawable.ic_rating_letterboxd to knownLetterboxd(item.id)
                 else R.drawable.ic_rating_imdb to (metas[item.id]?.rating ?: item.facts.firstOrNull { it.startsWith("IMDb") }?.removePrefix("IMDb "))
             if (score.isNullOrBlank()) return hideBadge()

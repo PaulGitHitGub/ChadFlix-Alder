@@ -76,6 +76,8 @@
     <string name="lbx_signed_out">साइन आउट</string>
     <string name="lbx_and_more">%1$s और अन्य</string>
     <string name="lbx_page_count">100+ फ़िल्में</string>
+    <string name="lbx_no_films_yet">अभी कोई फ़िल्म नहीं</string>
+    <string name="lbx_first_100">पहली 100 फ़िल्में</string>
     <string name="lbx_list_order">सूची का क्रम</string>
     <string name="lbx_reviewed">समीक्षा की</string>
     <plurals name="lbx_films">
@@ -127,6 +129,8 @@
     <string name="new_watchlist">नई वॉचलिस्ट</string>
     <string name="watchlist_invalid_name">एक अलग नाम दर्ज करें। नाम खाली नहीं हो सकता।</string>
     <string name="watchlist_empty">यहाँ जोड़ने के लिए किसी भी पोस्टर पर OK दबाए रखें।</string>
+    <string name="watchlists_empty_hint">किसी भी टाइटल के पेज से टाइटल जोड़ें।</string>
+    <string name="watchlists_none_yet">अभी कोई वॉचलिस्ट नहीं। पहली का नाम रखने के लिए OK दबाएँ।</string>
     <string name="open_search">खोज खोलें</string>
     <string name="watchlist_default_name">मेरी वॉचलिस्ट</string>
     <string name="watchlist_create">बनाएँ</string>
@@ -158,7 +162,7 @@
     <string name="add_liked_shows">पसंद किए गए शो में जोड़ें</string>
     <string name="remove_liked_movies">पसंद की गई फ़िल्मों से हटाएँ</string>
     <string name="remove_liked_shows">पसंद किए गए शो से हटाएँ</string>
-    <string name="action_hide_row">पंक्ति छिपाएँ</string>
+    <string name="action_hide_row">%1$s छिपाएँ</string>
 
     <!-- Title page -->
     <string name="details_load_failed">यह टाइटल लोड नहीं हो सका</string>
@@ -176,7 +180,14 @@
     <string name="action_mark_unwatched">बिना देखा मार्क करें</string>
     <string name="action_mark_previous_watched">पिछले एपिसोड देखे गए मार्क करें</string>
     <string name="mark_season_watched">%1$s को देखा गया मार्क करें</string>
-    <string name="mark_season_unwatched">%1$s को बिना देखा मार्क करें</string>
+    <plurals name="mark_episodes_watched">
+        <item quantity="one">%1$d एपिसोड को देखा गया मार्क करें</item>
+        <item quantity="other">%1$d एपिसोड को देखा गया मार्क करें</item>
+    </plurals>
+    <plurals name="mark_episodes_unwatched">
+        <item quantity="one">%1$d एपिसोड को बिना देखा मार्क करें</item>
+        <item quantity="other">%1$d एपिसोड को बिना देखा मार्क करें</item>
+    </plurals>
     <string name="details_the_story">कहानी</string>
     <string name="details_cast">कलाकार</string>
     <string name="details_more_like_this">ऐसे और टाइटल</string>

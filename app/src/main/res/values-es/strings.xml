@@ -76,6 +76,8 @@
     <string name="lbx_signed_out">Sesión cerrada</string>
     <string name="lbx_and_more">%1$s y más</string>
     <string name="lbx_page_count">100+ películas</string>
+    <string name="lbx_no_films_yet">Aún no hay películas</string>
+    <string name="lbx_first_100">Primeras 100 películas</string>
     <string name="lbx_list_order">Orden de la lista</string>
     <string name="lbx_reviewed">Reseñado</string>
     <plurals name="lbx_films">
@@ -128,6 +130,8 @@
     <string name="new_watchlist">Nueva lista</string>
     <string name="watchlist_invalid_name">Introduce un nombre único y no vacío.</string>
     <string name="watchlist_empty">Mantén pulsado OK en un póster para añadirlo aquí.</string>
+    <string name="watchlists_empty_hint">Añade títulos desde la página de cualquier título.</string>
+    <string name="watchlists_none_yet">Aún no hay listas. Pulsa OK para nombrar la primera.</string>
     <string name="open_search">Abrir búsqueda</string>
     <string name="watchlist_default_name">Mi lista</string>
     <string name="watchlist_create">Crear</string>
@@ -159,7 +163,7 @@
     <string name="add_liked_shows">Añadir a series que me gustan</string>
     <string name="remove_liked_movies">Quitar de películas que me gustan</string>
     <string name="remove_liked_shows">Quitar de series que me gustan</string>
-    <string name="action_hide_row">Ocultar la fila</string>
+    <string name="action_hide_row">Ocultar %1$s</string>
 
     <!-- Title page -->
     <string name="details_load_failed">No se pudo cargar este título</string>
@@ -177,7 +181,16 @@
     <string name="action_mark_unwatched">Marcar como no visto</string>
     <string name="action_mark_previous_watched">Marcar episodios anteriores como vistos</string>
     <string name="mark_season_watched">Marcar %1$s como vista</string>
-    <string name="mark_season_unwatched">Marcar %1$s como no vista</string>
+    <plurals name="mark_episodes_watched">
+        <item quantity="one">Marcar %1$d episodio como visto</item>
+        <item quantity="many">Marcar %1$d episodios como vistos</item>
+        <item quantity="other">Marcar %1$d episodios como vistos</item>
+    </plurals>
+    <plurals name="mark_episodes_unwatched">
+        <item quantity="one">Marcar %1$d episodio como no visto</item>
+        <item quantity="many">Marcar %1$d episodios como no vistos</item>
+        <item quantity="other">Marcar %1$d episodios como no vistos</item>
+    </plurals>
     <string name="details_the_story">La historia</string>
     <string name="details_cast">Reparto</string>
     <string name="details_more_like_this">Más títulos similares</string>

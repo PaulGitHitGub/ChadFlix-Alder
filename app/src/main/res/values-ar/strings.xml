@@ -76,6 +76,8 @@
     <string name="lbx_signed_out">تم تسجيل الخروج</string>
     <string name="lbx_and_more">%1$s والمزيد</string>
     <string name="lbx_page_count">١٠٠+ فيلم</string>
+    <string name="lbx_no_films_yet">لا أفلام بعد</string>
+    <string name="lbx_first_100">أول ١٠٠ فيلم</string>
     <string name="lbx_list_order">ترتيب القائمة</string>
     <string name="lbx_reviewed">راجعه</string>
     <plurals name="lbx_films">
@@ -140,6 +142,8 @@
     <string name="new_watchlist">قائمة مشاهدة جديدة</string>
     <string name="watchlist_invalid_name">أدخل اسمًا فريدًا وغير فارغ.</string>
     <string name="watchlist_empty">اضغط مطولًا على زر الموافقة على أي ملصق لإضافته هنا.</string>
+    <string name="watchlists_empty_hint">أضف العناوين من صفحة أي عنوان.</string>
+    <string name="watchlists_none_yet">لا قوائم مشاهدة بعد. اضغط موافق لتسمية أول قائمة.</string>
     <string name="open_search">فتح البحث</string>
     <string name="watchlist_default_name">قائمتي</string>
     <string name="watchlist_create">إنشاء</string>
@@ -183,7 +187,7 @@
     <string name="add_liked_shows">إضافة إلى «مسلسلات أعجبتني»</string>
     <string name="remove_liked_movies">إزالة من «أفلام أعجبتني»</string>
     <string name="remove_liked_shows">إزالة من «مسلسلات أعجبتني»</string>
-    <string name="action_hide_row">إخفاء صف</string>
+    <string name="action_hide_row">إخفاء %1$s</string>
 
     <!-- Title page -->
     <string name="details_load_failed">تعذّر تحميل هذا العنوان</string>
@@ -201,7 +205,22 @@
     <string name="action_mark_unwatched">وضع علامة لم تتم المشاهدة</string>
     <string name="action_mark_previous_watched">وضع علامة تمت المشاهدة على الحلقات السابقة</string>
     <string name="mark_season_watched">وضع علامة تمت المشاهدة على %1$s</string>
-    <string name="mark_season_unwatched">وضع علامة لم تتم المشاهدة على %1$s</string>
+    <plurals name="mark_episodes_watched">
+        <item quantity="zero">وضع علامة تمت المشاهدة على صفر حلقات</item>
+        <item quantity="one">وضع علامة تمت المشاهدة على حلقة واحدة</item>
+        <item quantity="two">وضع علامة تمت المشاهدة على حلقتين</item>
+        <item quantity="few">وضع علامة تمت المشاهدة على %1$d حلقات</item>
+        <item quantity="many">وضع علامة تمت المشاهدة على %1$d حلقة</item>
+        <item quantity="other">وضع علامة تمت المشاهدة على %1$d حلقة</item>
+    </plurals>
+    <plurals name="mark_episodes_unwatched">
+        <item quantity="zero">وضع علامة لم تتم المشاهدة على صفر حلقات</item>
+        <item quantity="one">وضع علامة لم تتم المشاهدة على حلقة واحدة</item>
+        <item quantity="two">وضع علامة لم تتم المشاهدة على حلقتين</item>
+        <item quantity="few">وضع علامة لم تتم المشاهدة على %1$d حلقات</item>
+        <item quantity="many">وضع علامة لم تتم المشاهدة على %1$d حلقة</item>
+        <item quantity="other">وضع علامة لم تتم المشاهدة على %1$d حلقة</item>
+    </plurals>
     <string name="details_the_story">القصة</string>
     <string name="details_cast">طاقم التمثيل</string>
     <string name="details_more_like_this">عناوين مشابهة</string>
