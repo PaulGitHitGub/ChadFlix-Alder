@@ -1415,13 +1415,14 @@ abstract class ExploreScreen : Screen() {
         val into = results
         into.removeAllViews()
         val originalFocus = currentFocus
-        var firstChoice = focusFirst
+        // A-908: the person chosen now leads the faces, ticked, and takes the remote if it hasn't moved since the pop-up opened
+        // (the first face built never does, even a director's above them).
+        val chosen = query.person?.takeIf { words.isBlank() }
+        var firstChoice = focusFirst && chosen == null
         fun focusChoice(view: View) {
             if (firstChoice && currentFocus === originalFocus) view.requestFocus()
             firstChoice = false
         }
-        // A-908: the person chosen now leads the faces, ticked, and takes the remote if it hasn't moved since the pop-up opened.
-        val chosen = query.person?.takeIf { words.isBlank() }
         // Along the top: All People (no one chosen), then Directors and Cast, each showing only that half while ticked.
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
         into.addView(top, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(RING_ROOM) })
