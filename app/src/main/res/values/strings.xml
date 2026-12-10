@@ -118,6 +118,11 @@
     <string name="time_left_whole_hours">%1$dh left</string>
     <string name="time_left_minutes">%1$dm left</string>
     <string name="time_left_under_minute">Under 1m left</string>
+    <plurals name="info_episodes_left">
+        <item quantity="one">%1$d Episode Left</item>
+        <item quantity="other">%1$d Episodes Left</item>
+    </plurals>
+    <string name="info_season_finale">Season Finale</string>
     <string name="episode_code">S%1$d E%2$d</string>
     <string name="guide_minutes">%1$dm</string>
     <string name="guide_hours_minutes">%1$dh %2$dm</string>

@@ -185,12 +185,16 @@ class PlayerMenuTest {
         assertEquals(1_000L, endsAtTime(1_000L, 120_000L, 130_000L, 1f, trailer = false, live = false)) // past the end: now
     }
 
-    @Test fun infoFactsLeaveOutWhatIsMissing() {
-        assertEquals("R  •  2026  •  2h 52m", infoFacts("2026", "R", runtime(172L)))
-        assertEquals("2026  •  2h 52m", infoFacts("2026", null, "2h 52m"))
-        assertEquals("R  •  2026", infoFacts("2026", " R ", null))
-        assertEquals("R", infoFacts(null, "R", null))
-        assertEquals("", infoFacts(null, "", null))
+    @Test fun episodesLeftCountsTheRestOfTheSeason() {
+        fun ep(s: Int, e: Int) = Video("tt1:$s:$e", "E$e", s, e, null, null, null)
+        val show = listOf(ep(0, 1), ep(1, 1), ep(1, 2), ep(2, 1), ep(2, 2), ep(2, 3), ep(2, 4), ep(3, 1))
+        assertEquals(2, episodesLeft(ep(2, 2), show)) // listed later episodes, aired or not
+        assertEquals(0, episodesLeft(ep(2, 4), show)) // the finale
+        assertNull(episodesLeft(ep(3, 1), show)) // a season that lists one episode
+        assertNull(episodesLeft(ep(0, 1), show)) // a special
+        assertNull(episodesLeft(null, show)) // a film, or the list not loaded
+        assertNull(episodesLeft(ep(2, 2), null))
+        assertNull(episodesLeft(Video("tt2", "Film", 0, 0, null, null, null), show))
     }
 
     /** The gaps down a pop-up that shows [rows] under its logo, the way showInfo places them. */
@@ -207,8 +211,8 @@ class PlayerMenuTest {
     }
 
     @Test fun infoRowsGroupTitleTextAndTags() {
-        // A movie with everything: logo 12 facts 8 plot 16 ratings 8 badges.
-        assertEquals(listOf(12, 8, 16, 8), infoGaps(InfoRow.FACTS, InfoRow.PLOT, InfoRow.RATINGS, InfoRow.BADGES))
+        // A movie with everything: logo 12 plot 16 ratings 8 badges.
+        assertEquals(listOf(12, 16, 8), infoGaps(InfoRow.PLOT, InfoRow.RATINGS, InfoRow.BADGES))
     }
 
     @Test fun infoEpisodeNamesThePlayingEpisode() {
@@ -242,20 +246,20 @@ class PlayerMenuTest {
     }
 
     @Test fun infoEpisodeOpensTheTitleBlock() {
-        // logo 12 episode 8 facts 8 plot 16 ratings 8 badges
-        assertEquals(listOf(12, 8, 8, 16, 8), infoGaps(InfoRow.EPISODE, InfoRow.FACTS, InfoRow.PLOT, InfoRow.RATINGS, InfoRow.BADGES))
+        // logo 12 episode 8 plot 16 ratings 8 badges
+        assertEquals(listOf(12, 8, 16, 8), infoGaps(InfoRow.EPISODE, InfoRow.PLOT, InfoRow.RATINGS, InfoRow.BADGES))
         assertEquals(listOf(12, 8), infoGaps(InfoRow.EPISODE, InfoRow.PLOT))
     }
 
     @Test fun infoRowsThatAreMissingLeaveNoGap() {
         // No ratings: the badges take the ratings' 16 under the plot, not the 8 that sits between the two tag rows.
-        assertEquals(listOf(12, 8, 16), infoGaps(InfoRow.FACTS, InfoRow.PLOT, InfoRow.BADGES))
+        assertEquals(listOf(12, 8, 16), infoGaps(InfoRow.EPISODE, InfoRow.PLOT, InfoRow.BADGES))
         // An episode with one rating and no badges ends on the ratings row.
-        assertEquals(listOf(12, 8, 16), infoGaps(InfoRow.FACTS, InfoRow.PLOT, InfoRow.RATINGS))
-        // No facts: the plot follows the logo at the logo's gap. No plot: the ratings still open the tag group with 16.
+        assertEquals(listOf(12, 8, 16), infoGaps(InfoRow.EPISODE, InfoRow.PLOT, InfoRow.RATINGS))
+        // A film: the plot follows the logo at the logo's gap. No plot: the ratings still open the tag group with 16.
         assertEquals(listOf(12, 16, 8), infoGaps(InfoRow.PLOT, InfoRow.RATINGS, InfoRow.BADGES))
-        assertEquals(listOf(12, 16, 8), infoGaps(InfoRow.FACTS, InfoRow.RATINGS, InfoRow.BADGES))
-        assertEquals(listOf(12), infoGaps(InfoRow.FACTS))
+        assertEquals(listOf(12, 16, 8), infoGaps(InfoRow.EPISODE, InfoRow.RATINGS, InfoRow.BADGES))
+        assertEquals(listOf(12), infoGaps(InfoRow.EPISODE))
         assertEquals(emptyList<Int>(), infoGaps())
     }
 

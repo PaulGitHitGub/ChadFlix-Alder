@@ -3821,7 +3821,7 @@ class PlayerActivity : Screen() {
         playerLogo.visibility = if (dark) View.GONE else View.VISIBLE; topName.visibility = if (dark) View.VISIBLE else View.GONE
     }
 
-    /** The pop-up: logo, facts, plot, ratings and the technical chips, from what the player already has. Nothing is asked for. */
+    /** The pop-up: logo, episode, plot, ratings and the technical chips, from what the player already has. Nothing is asked for. */
     private fun showInfo() {
         if (isTrailer || !shown) return
         val refresh = infoOpen
@@ -3842,26 +3842,27 @@ class PlayerActivity : Screen() {
         box.addView(playerLogo, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
         box.addView(topName, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
         stack.addView(box, LinearLayout.LayoutParams(dp(560), -2))
-        val soft = 0xB3FFFFFF.toInt()
-        val certificate = m?.certification ?: knownCertificate(metaId)
-        // The episode's own length, as the episode list and the sources page show it, before the show's (A-038)
-        val length = HomeStyle.runtimeMs(intent.getStringExtra("runtime") ?: m?.runtime).takeIf { it > 0 }
-            ?: player.duration.takeIf { it > 0 && !isLive() } ?: 0L
-        val duration = player.duration.takeIf { it > 0 } ?: length
-        val left = if (isLive()) null else timeLeft(duration, position())
-        val facts = infoFacts(m?.year?.take(4), certificate, left ?: runtime(length / 60_000).takeIf { length >= 60_000 })
         // Each row sits infoGap() under the row above it that is showing, so a missing row leaves no gap.
         var above = InfoRow.LOGO
         fun place(row: InfoRow, view: View, width: Int = -2) {
             stack.addView(view, LinearLayout.LayoutParams(width, -2).apply { topMargin = dp(infoGap(above, row)) })
             above = row
         }
-        // ChadFlix (owner): a show's pop-up says which episode is playing, above the facts.
+        // ChadFlix (owner): a show's pop-up says which episode is playing and how much of its season is left, "S2 E7  ·  Chikhai
+        // Bardo  •  3 Episodes Left"; no rating, year or time left for shows or films ("Ends at" is the one time).
         val playing = m?.videos?.firstOrNull { it.id == videoId }
-        infoEpisode(playing, intent.getStringExtra("episode"), this@PlayerActivity::episodeCode)?.let {
-            place(InfoRow.EPISODE, text(it, BODY, color = TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, dp(560))
+        infoEpisode(playing, intent.getStringExtra("episode"), this@PlayerActivity::episodeCode)?.let { name ->
+            val line = text(name, BODY, color = TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            episodesLeft(playing, m?.videos)?.let { n ->
+                val tail = if (n == 0) getString(R.string.info_season_finale) else resources.getQuantityString(R.plurals.info_episodes_left, n, n)
+                // Only the name is cut, so the count always shows (Large text, long names). The dot in the soft white, the count gold (owner).
+                val room = dp(560) - line.totalPaddingLeft - line.totalPaddingRight - line.paint.measureText(HomeStyle.SEP + tail)
+                line.text = android.text.SpannableStringBuilder(TextUtils.ellipsize(name, line.paint, room, TextUtils.TruncateAt.END))
+                    .append(HomeStyle.SEP, android.text.style.ForegroundColorSpan(0xB3FFFFFF.toInt()), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    .append(tail, android.text.style.ForegroundColorSpan(TUNGSTEN), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            place(InfoRow.EPISODE, line, dp(560))
         }
-        if (facts.isNotEmpty()) place(InfoRow.FACTS, text(facts, BODY, color = soft).apply { maxLines = 1 })
         // In another language the show's plot: the player keeps the episodes' plots in English (it reads no season answers).
         infoPlot(playing?.overview?.takeUnless { Tmdb.translates }, m?.description)?.let { plot ->
             place(InfoRow.PLOT, plotText(plot, BODY).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, dp(560))

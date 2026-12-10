@@ -73,9 +73,6 @@ internal fun runtimeWords(ms: Long, hoursMinutes: String = "%1\$d hr %2\$d mins"
     }
 }
 
-/** The Info pop-up's facts line, "R  •  2026  •  2h 52m": the content rating, the year and the length, whichever are known ([factsLine]). */
-internal fun infoFacts(year: String?, certificate: String?, runtime: String?): String = factsLine(certificate, year, runtime)
-
 /**
  * The Info pop-up's episode line, "S2 E5  ·  Pilot" in the app's one translated [label] ([episodeCode]): the playing
  * [video] from the show's episodes, else the line the title page or Home [sent] with it (the show's episodes may
@@ -92,6 +89,17 @@ internal fun infoEpisode(video: Video?, sent: String?, label: (season: Int, epis
 }
 
 /**
+ * How many episodes of the [playing] episode's season come after it in the show's [videos] (the list Next Episode uses), aired or
+ * not; 0 for the season's finale. Null, so the Info line adds nothing, for a special, a film, a season that lists one episode
+ * (a new season with only its first is not a finale) or a list not loaded yet.
+ */
+internal fun episodesLeft(playing: Video?, videos: List<Video>?): Int? {
+    val at = playing?.takeIf { it.season > 0 && it.episode > 0 } ?: return null
+    val season = videos.orEmpty().filter { it.season == at.season && it.episode > 0 }.distinctBy { it.episode }
+    return if (season.size < 2) null else season.count { it.episode > at.episode }
+}
+
+/**
  * The Info pop-up's plot: for an episode its own overview, from the show's episodes the player already has (what More Episodes
  * shows), else the show's plot ([showPlot]); a film's plot. Null when there is none.
  */
@@ -99,15 +107,15 @@ internal fun infoPlot(episodeOverview: String?, showPlot: String?): String? =
     episodeOverview?.trim()?.takeIf { it.isNotEmpty() } ?: showPlot?.trim()?.takeIf { it.isNotEmpty() }
 
 /** The Info pop-up's rows, top to bottom: the logo (or name) is always there, the others only when there is something to show. */
-internal enum class InfoRow { LOGO, EPISODE, FACTS, PLOT, RATINGS, BADGES }
+internal enum class InfoRow { LOGO, EPISODE, PLOT, RATINGS, BADGES }
 
 internal const val INFO_META_H = 20 // dp, a ratings or badges row
 internal const val INFO_BADGE_GAP = 8 // dp between badges
 internal const val INFO_BOTTOM = 183 // dp from the screen's bottom: 48 above the seek bar's top (SEEK_BAR_BOTTOM + SEEK_BAR_H)
 
 /**
- * dp between a row and the row above it that is showing, on a 4 / 8 / 12 / 16 dp scale: the logo then the episode or facts 12, the
- * episode, facts and plot one block 8, a 16 break before the ratings and badges, which sit 8 apart as one group. Asked of the row above that
+ * dp between a row and the row above it that is showing, on a 4 / 8 / 12 / 16 dp scale: the logo then the episode or plot 12, the
+ * episode and plot one block 8, a 16 break before the ratings and badges, which sit 8 apart as one group. Asked of the row above that
  * is actually there, so a missing row (no ratings, no plot) leaves no gap behind it.
  */
 internal fun infoGap(above: InfoRow, row: InfoRow): Int = when {

@@ -620,6 +620,11 @@
     <string name="profiles_all_set">Alles bereit</string>
     <string name="profiles_ready">Das Profil von %1$s ist bereit. Weitere Add-ons kannst du später in den Einstellungen hinzufügen.</string>
     <string name="time_left_under_minute">Weniger als 1 Min.</string>
+    <plurals name="info_episodes_left">
+        <item quantity="one">Noch %1$d Folge</item>
+        <item quantity="other">Noch %1$d Folgen</item>
+    </plurals>
+    <string name="info_season_finale">Staffelfinale</string>
     <string name="display_resolution">Auflösung meines Fernsehers</string>
     <string name="display_resolution_hint">Wähle die TV-Auflösung, die Alder für die Quellenauswahl verwendet. Wähle 4K, wenn deine TV-Box 1080p meldet, aber 4K ausgibt.</string>
     <string name="error_sign_in">melde dich erneut bei Stremio an</string>

@@ -124,6 +124,15 @@
     <string name="time_left_whole_hours">متبقٍّ %1$d ساعة</string>
     <string name="time_left_minutes">متبقٍّ %1$d دقيقة</string>
     <string name="time_left_under_minute">متبقٍّ أقل من دقيقة</string>
+    <plurals name="info_episodes_left">
+        <item quantity="zero">لا حلقات متبقية</item>
+        <item quantity="one">متبقٍّ حلقة واحدة</item>
+        <item quantity="two">متبقٍّ حلقتان</item>
+        <item quantity="few">متبقٍّ %1$d حلقات</item>
+        <item quantity="many">متبقٍّ %1$d حلقةً</item>
+        <item quantity="other">متبقٍّ %1$d حلقة</item>
+    </plurals>
+    <string name="info_season_finale">ختام الموسم</string>
     <string name="episode_code">م%1$d ح%2$d</string>
     <string name="guide_minutes">%1$d د</string>
     <string name="guide_hours_minutes">%1$d س %2$d د</string>

@@ -17,6 +17,13 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.19
+
+<!-- Stand-in for the 1.4-chadflix.19-info2 test build (the What's New test needs a Spotlight): the release-notes step replaces this whole section. -->
+### New
+<!-- Spotlight: whats-new/one-hold-menu.webp -->
+- **Test Build.** Release notes for this version come later.
+
 ## 1.4-chadflix.18
 
 ### New

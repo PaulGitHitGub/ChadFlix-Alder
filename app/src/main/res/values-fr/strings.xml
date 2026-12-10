@@ -627,6 +627,12 @@
     <string name="profiles_all_set">Tout est prêt</string>
     <string name="profiles_ready">Le profil de %1$s est prêt. Vous pourrez ajouter d’autres extensions plus tard dans Paramètres.</string>
     <string name="time_left_under_minute">Moins de 1 min restante</string>
+    <plurals name="info_episodes_left">
+        <item quantity="one">Encore %1$d épisode</item>
+        <item quantity="many">Encore %1$d épisodes</item>
+        <item quantity="other">Encore %1$d épisodes</item>
+    </plurals>
+    <string name="info_season_finale">Final de saison</string>
     <string name="display_resolution">Résolution de mon téléviseur</string>
     <string name="display_resolution_hint">Choisissez la résolution du téléviseur utilisée par Alder pour sélectionner une source. Choisissez 4K si votre boîtier indique 1080p mais diffuse en 4K.</string>
     <string name="error_sign_in">reconnectez-vous à Stremio</string>
