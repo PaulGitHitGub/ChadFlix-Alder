@@ -617,7 +617,11 @@ abstract class ExploreScreen : Screen() {
         // TMDb: 1632 is Lionsgate (The Hunger Games, John Wick), 35 the older "Lions Gate Films"; either matches.
         Facet.STUDIO -> if (query.movie) listOf(Pick(HomeStyle.A24_COMPANY.toString(),"A24"),Pick("420","Marvel Studios"),Pick("3","Pixar"),
             Pick("2","Walt Disney Pictures"),Pick("174","Warner Bros."),Pick("33","Universal Pictures"),Pick("4","Paramount Pictures"),
-            Pick("521","DreamWorks Animation"),Pick("10342","Studio Ghibli"),Pick("1632|35","Lionsgate"),Pick("3172","Blumhouse"))
+            Pick("521","DreamWorks Animation"),Pick("10342","Studio Ghibli"),Pick("1632|35","Lionsgate"),Pick("3172","Blumhouse"),
+            // A-507: the streamers' and newer studios. Netflix and its two film arms; Sony is Columbia, Sony Pictures and its
+            // animation; Amazon Studios and Amazon MGM Studios; Apple Studios; NEON.
+            Pick("178464|145174|171251","Netflix"),Pick("5|34|2251","Sony Pictures"),Pick("20580|210099","Amazon MGM Studios"),
+            Pick("194232","Apple Studios"),Pick("90733","Neon"))
             else HomeStyle.platforms.map { Pick(it.networks,it.name) }
         Facet.LANGUAGE -> listOf("en","ko","ja","es","fr","hi","de","it","pt","ar","zh").map { Pick(it,Locale.forLanguageTag(it).displayLanguage) }
         else -> emptyList()
