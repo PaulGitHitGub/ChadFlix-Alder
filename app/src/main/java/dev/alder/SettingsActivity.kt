@@ -550,7 +550,7 @@ class SettingsActivity : Screen() {
             }
             // The rows end where they end: Down past the last one stays put instead of falling into the group list.
             if (event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && detailRows.childCount > 0 &&
-                currentFocus === detailRows.getChildAt(detailRows.childCount - 1)) return true
+                currentFocus === lastRow()) return true
             // ChadFlix: in Customize Home, Back drops a picked-up row or leaves edit mode before it leaves the panel.
             if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && currentFocus?.let { isInside(it, detailRows) } == true &&
                 customBack?.invoke() == true) return true
@@ -740,6 +740,7 @@ class SettingsActivity : Screen() {
                 subtitles.forEach(::option)
                 add("subLang") { languageRow("subLang", getString(R.string.subtitle_language), getString(R.string.subtitle_language_hint)) }
                 subtitleLooks.forEach(::option)
+                subtitlePreview()
             }
             Group.LANGUAGE -> {
                 add("appLanguage", ::appLanguageRow)
@@ -838,6 +839,38 @@ class SettingsActivity : Screen() {
         row.onCardHold(timer = false) { quickMenu(id, row.label) } // a held key only, never quick taps (A-706)
     }
 
+    /** The bottom row: the last one, or the last inside a group of rows (Subtitles' look rows beside their small TV). */
+    private fun lastRow(): View? {
+        val last = detailRows.getChildAt(detailRows.childCount - 1)
+        val rows = (last as? LinearLayout)?.getChildAt(0) as? LinearLayout ?: return last
+        return rows.getChildAt(rows.childCount - 1)?.takeIf { it is SettingView } ?: last
+    }
+
+    /**
+     * Settings → Subtitles (A-709, owner option B): Size, Color, Background and Position share the page with a small TV as tall as those four
+     * rows, 24 dp from them and at most half the page wide (299 x 168 dp; 242 x 136 at Large), that shows their values at once. It redraws
+     * with the rows ([refresh]); nothing in it takes focus.
+     */
+    private fun subtitlePreview() {
+        val looks = (detailRows.childCount - subtitleLooks.size until detailRows.childCount).map(detailRows::getChildAt)
+        looks.forEach(detailRows::removeView)
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; looks.forEach { addView(it, it.layoutParams) } }
+        val tv = SubtitleScreen(this)
+        val pair = object : LinearLayout(this) {
+            override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+                val width = minOf(dp(299), (MeasureSpec.getSize(widthSpec) - dp(24)) / 2).coerceAtLeast(0)
+                (tv.layoutParams as LayoutParams).apply { this.width = width; height = width * 9 / 16 }
+                super.onMeasure(widthSpec, heightSpec)
+            }
+        }.apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(rows, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(tv, LinearLayout.LayoutParams(0, 0).apply { marginStart = dp(24) })
+        }
+        detailRows.addView(pair, LinearLayout.LayoutParams(-1, -2))
+        refresh += tv::draw
+    }
+
     private fun quickMenu(id: String, label: String) {
         val remove = id in quick.ids
         val action = getString(if (remove) R.string.quick_remove else R.string.quick_add)
@@ -912,8 +945,23 @@ class SettingsActivity : Screen() {
 
     private fun settingRow(label: String, value: View, help: String, perProfile: Boolean = false,
                            openOnRight: Boolean = false, focus: (Boolean) -> Unit = {}, click: () -> Unit): SettingView {
-        val nameView = text(label, BODY, bold = true)
-        val line = LinearLayout(this).apply {
+        val nameView = text(label, BODY, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        val line = object : LinearLayout(this) {
+            // The name takes what the tag and value leave, on up to two lines (A-709's narrower rows), never pushing the value off.
+            override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+                var room = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight
+                for (i in 1 until childCount) {
+                    val child = getChildAt(i)
+                    val lp = child.layoutParams as LayoutParams
+                    if (lp.weight > 0f) continue
+                    child.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+                    room -= child.measuredWidth + lp.marginStart + lp.marginEnd
+                }
+                if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && nameView.maxWidth != room.coerceAtLeast(0))
+                    nameView.maxWidth = room.coerceAtLeast(0)
+                super.onMeasure(widthSpec, heightSpec)
+            }
+        }.apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(nameView, LinearLayout.LayoutParams(-2, -2))
             if (perProfile) addView(text(getString(R.string.this_profile).uppercase(), TAG_SP, color = TUNGSTEN).apply {

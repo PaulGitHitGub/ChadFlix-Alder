@@ -60,7 +60,6 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mp3.Mp3Extractor
-import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import org.json.JSONArray
@@ -3417,9 +3416,7 @@ class PlayerActivity : Screen() {
     private val appearanceLooks = listOf(Look.SIZE to R.string.streams_size, Look.COLOR to R.string.color, Look.BACKGROUND to R.string.appearance_background,
         Look.POSITION to R.string.position)
 
-    private fun subtitleStyle() = CaptionStyleCompat(Settings.subtitleColor(this),
-        if (Settings.subtitleBackground(this)) 0xB3000000.toInt() else Color.TRANSPARENT, Color.TRANSPARENT,
-        CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, Color.BLACK, null)
+    private fun subtitleStyle() = subtitleStyle(this) // shared with Settings' small TV (A-709)
 
     private fun SubtitleView.useSubtitleAppearance() {
         setStyle(subtitleStyle())
@@ -3431,7 +3428,7 @@ class PlayerActivity : Screen() {
         sample?.setStyle(subtitleStyle())
     }
 
-    private fun subtitleSizeFraction() = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * Settings.subtitleSize(this) / 100f
+    private fun subtitleSizeFraction() = subtitleSizeFraction(this)
 
     private fun applySubtitleSize() {
         val fraction = subtitleSizeFraction()
