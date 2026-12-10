@@ -152,7 +152,7 @@
     <string name="check_connection">Revisa la conexión y vuelve a intentarlo.</string>
     <string name="action_choose_source">Elegir una fuente</string>
     <string name="action_remove_from_continue">Quitar de Seguir viendo</string>
-    <string name="continue_removed">Se quitó %1$s</string>
+    <string name="continue_removed">Se quitó %1$s · Recupéralo en %2$s › %3$s</string>
     <string name="remove_failed">No se pudo quitar</string>
     <string name="add_to_a_watchlist">Añadir a una lista de seguimiento</string>
     <string name="remove_from_list">Quitar de %1$s</string>

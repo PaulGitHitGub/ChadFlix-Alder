@@ -176,7 +176,7 @@
     <string name="check_connection">تحقّق من الاتصال وحاول مرة أخرى.</string>
     <string name="action_choose_source">اختر مصدرًا</string>
     <string name="action_remove_from_continue">إزالة من متابعة المشاهدة</string>
-    <string name="continue_removed">تمت إزالة %1$s</string>
+    <string name="continue_removed">تمت إزالة %1$s · أعِده من %2$s › %3$s</string>
     <string name="remove_failed">تعذّرت الإزالة</string>
     <string name="add_to_a_watchlist">إضافة إلى قائمة مشاهدة</string>
     <string name="remove_from_list">إزالة من %1$s</string>

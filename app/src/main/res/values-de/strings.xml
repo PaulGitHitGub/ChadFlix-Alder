@@ -151,7 +151,7 @@
     <string name="check_connection">Prüfe die Verbindung und versuche es erneut.</string>
     <string name="action_choose_source">Quelle auswählen</string>
     <string name="action_remove_from_continue">Aus Weiterschauen entfernen</string>
-    <string name="continue_removed">%1$s entfernt</string>
+    <string name="continue_removed">%1$s entfernt · Zurückholen unter %2$s › %3$s</string>
     <string name="remove_failed">Konnte nicht entfernt werden</string>
     <string name="add_to_a_watchlist">Zu einer Merkliste hinzufügen</string>
     <string name="remove_from_list">Aus %1$s entfernen</string>

@@ -152,7 +152,7 @@
     <string name="check_connection">Controlla la connessione e riprova.</string>
     <string name="action_choose_source">Scegli una fonte</string>
     <string name="action_remove_from_continue">Rimuovi da Continua a guardare</string>
-    <string name="continue_removed">Rimosso: %1$s</string>
+    <string name="continue_removed">Rimosso: %1$s · Ripristinalo in %2$s › %3$s</string>
     <string name="remove_failed">Impossibile rimuoverlo</string>
     <string name="add_to_a_watchlist">Aggiungi a una lista da guardare</string>
     <string name="remove_from_list">Rimuovi da %1$s</string>

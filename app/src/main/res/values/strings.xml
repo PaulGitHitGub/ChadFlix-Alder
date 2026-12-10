@@ -154,7 +154,7 @@
     <string name="check_connection">Check the connection and try again.</string>
     <string name="action_choose_source">Choose a Source</string>
     <string name="action_remove_from_continue">Remove from Continue Watching</string>
-    <string name="continue_removed">%1$s Removed</string>
+    <string name="continue_removed">%1$s Removed · Put It Back in %2$s › %3$s</string>
     <string name="remove_failed">Couldn\'t Remove It</string>
     <string name="showing" translatable="false">Showing</string>
     <string name="tab_services" translatable="false">Services</string>

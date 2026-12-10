@@ -4189,7 +4189,8 @@ class MainActivity : Screen() {
                     .put(item.id, JSONObject().put("name", item.name).put("timeOffset", offset)))
                 library = library.map { if (it.optString("_id") == item.id) updated else it }
                 removedAt = rows.firstOrNull { it.continueRow }?.items?.indexOf(item) ?: -1
-                android.widget.Toast.makeText(this, getString(R.string.continue_removed, item.name), android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this, getString(R.string.continue_removed, item.name, // owner (A-821): where to put it back, in place of an Undo
+                    getString(R.string.menu_settings), getString(R.string.hidden_continue)), android.widget.Toast.LENGTH_LONG).show()
                 refreshLibrary?.invoke() // the row (and Google TV's) is drawn again without it
             }) { error ->
                 forgetIfSessionGone(error)
