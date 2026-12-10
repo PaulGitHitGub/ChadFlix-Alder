@@ -1236,13 +1236,14 @@ class SettingsActivity : Screen() {
             onList.removeAllViews(); offList.removeAllViews(); onViews.clear(); offViews.clear(); restyles.clear()
             if (tab < 3) onList.addView(LinearLayout(this).apply { // Continue Watching: always first, can't move or turn off (not on Services)
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), 0, dp(14), 0)
+                setPadding(dp(12), dp(6), dp(14), dp(6))
+                minimumHeight = dp(34)
                 addView(ImageView(context).apply { setImageResource(R.drawable.ic_lock); imageTintList = ColorStateList.valueOf(0x80FFFFFF.toInt()) },
                     LinearLayout.LayoutParams(dp(13), dp(13)))
-                addView(text("${getString(R.string.row_continue)}  ·  ${getString(R.string.always_first)}", SMALL, color = 0x99FFFFFF.toInt()).apply {
-                    maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-                }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
-            }, LinearLayout.LayoutParams(-1, dp(34)))
+                // Locked, so nothing else says what it is: the whole line, wrapping at Large text, never cut.
+                addView(text("${getString(R.string.row_continue)}  ·  ${getString(R.string.always_first)}", SMALL, color = 0x99FFFFFF.toInt()),
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
+            }, LinearLayout.LayoutParams(-1, -2))
             onRows.forEachIndexed { i, t -> row(t, true, i).also { onViews += it; onList.addView(it, LinearLayout.LayoutParams(-1, dp(34))) } }
             offRows.forEachIndexed { i, t -> row(t, false, i).also { offViews += it; offList.addView(it, LinearLayout.LayoutParams(-1, dp(34))) } }
             if (offRows.isEmpty()) offList.addView(text(getString(R.string.nothing_off), SMALL, color = 0x99FFFFFF.toInt()).apply { // A-716
