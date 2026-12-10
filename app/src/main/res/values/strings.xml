@@ -236,7 +236,7 @@
     <string name="skip_recap">Skip Recap</string>
     <string name="player_seek">Seek</string>
     <string name="player_audio_subtitles">Audio &amp; Subtitles</string>
-    <string name="player_change_stream">Change Stream</string>
+    <string name="player_change_stream">Change Source</string>
     <string name="player_pause">Pause</string>
     <string name="player_info">Info</string>
     <string name="menu_more">More</string>
@@ -248,7 +248,7 @@
     <string name="info_runtime_minutes">%1$d mins</string>
     <string name="player_live">Live</string>
     <string name="player_chapters">%1$s  ·  Chapters</string>
-    <string name="player_cannot_seek">This source can\'t skip ahead. Change stream to try another.</string>
+    <string name="player_cannot_seek">This source can\'t skip ahead. Select Change Source to try another.</string>
     <string name="tab_subtitles">Subtitles</string>
     <string name="tab_audio">Audio</string>
     <string name="color_white">White</string>
@@ -279,7 +279,7 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="group_streams">Streams</string>
+    <string name="group_streams">Sources</string>
     <string name="group_picture">Picture &amp; Sound</string>
     <string name="group_subtitles">Subtitles</string>
     <string name="group_language">Language</string>
