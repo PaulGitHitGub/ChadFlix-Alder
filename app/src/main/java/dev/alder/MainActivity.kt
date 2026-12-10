@@ -1394,6 +1394,8 @@ class MainActivity : Screen() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // A-821: the card that took a removed title's place widens with the next key, wherever the remote goes then.
+        if (event.action == KeyEvent.ACTION_DOWN) quietCard?.let { card -> quietCard = null; main.post { if (card.isFocused) card.expand(true) } }
         if (tipKeys(event)) return true
         if (page.isBrowse && mode == Mode.BROWSE) {
             restAt = android.os.SystemClock.uptimeMillis() + TITLE_AHEAD_MS
@@ -2844,7 +2846,10 @@ class MainActivity : Screen() {
                     showLibrary(slot, was)
                 }
                 if (inSlot && !savedLists) {
-                    val target = was?.let { slot.findViewWithTag<View>(it) } ?: rows.firstOrNull { isInside(it.view, slot) }?.cards?.firstOrNull()
+                    val cards = rows.firstOrNull { isInside(it.view, slot) }?.cards
+                    val after = cards?.getOrNull(minOf(removedAt.also { removedAt = -1 }, cards.lastIndex))
+                    quietCard = after?.takeIf { was?.let { slot.findViewWithTag<View>(it) } == null }
+                    val target = was?.let { slot.findViewWithTag<View>(it) } ?: after ?: cards?.firstOrNull()
                     if (target?.requestFocus() != true && firstRow()?.focusFirst() != true) navItems[page]?.requestFocus()
                 }
                 // Continue came in after a quicker row below took the first focus: the remote starts on Continue.
@@ -4170,6 +4175,10 @@ class MainActivity : Screen() {
         }
     }
 
+    /** A-821: the card that takes a removed title's place has the remote but stays a poster until the next key. */
+    private var quietCard: MediaCardView? = null
+    private var removedAt = -1 // where in Continue Watching the title just removed was, for the card after it
+
     private fun removeFromContinue(item: Item) {
         val original = library.firstOrNull { it.optString("_id") == item.id } ?: return
         val updated = JSONObject(original.toString())
@@ -4179,6 +4188,8 @@ class MainActivity : Screen() {
                 Settings.setHidden(this, Settings.hidden(this)
                     .put(item.id, JSONObject().put("name", item.name).put("timeOffset", offset)))
                 library = library.map { if (it.optString("_id") == item.id) updated else it }
+                removedAt = rows.firstOrNull { it.continueRow }?.items?.indexOf(item) ?: -1
+                android.widget.Toast.makeText(this, getString(R.string.continue_removed, item.name), android.widget.Toast.LENGTH_LONG).show()
                 refreshLibrary?.invoke() // the row (and Google TV's) is drawn again without it
             }) { error ->
                 forgetIfSessionGone(error)
@@ -4935,7 +4946,7 @@ class MainActivity : Screen() {
                     if (index >= items.size - AHEAD) fetchMore()
                     return
                 }
-                cards[index].expand(true, animate = !entering)
+                if (quietCard !== cards[index]) cards[index].expand(true, animate = !entering)
                 if (items[index].cover == null) listOf(index - 1, index + 1).mapNotNull { items.getOrNull(it)?.art }.forEach { Images.prefetch(it, dp(HomeStyle.WIDE_W), wide = true) }
             }
             if (homeRow) { // (My Lists' compact rows never show a badge)
