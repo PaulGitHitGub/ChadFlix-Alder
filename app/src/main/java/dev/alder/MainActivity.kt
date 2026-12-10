@@ -1157,6 +1157,35 @@ class MainActivity : Screen() {
         main.postAtTime(factsTask, restAt)
     }
 
+    // ChadFlix (owner, .20): Continue Watching titles last played before .18 get their title-free pictures in the background,
+    // a few at a time, once Home has drawn and the remote has been still a while (never at startup or mid-scroll). Cards
+    // only read what is kept, so each shows its new picture the next time it is made.
+    private var fillTitles: List<Pair<String, String>> = emptyList()
+    private var filling = false // a batch is being looked up
+    private var fillWaiting = false // titles may still be missing theirs: asked again when Home has the screen back
+    private val fillTask = object : Runnable {
+        override fun run() {
+            if (isDestroyed || !hasWindowFocus()) return // the player or a dialog is in front: onWindowFocusChanged asks again
+            val still = android.os.SystemClock.uptimeMillis() - (restAt - TITLE_AHEAD_MS) >= FILL_QUIET_MS && !verticalHeld
+            if (filling || !still) { main.postDelayed(this, FILL_QUIET_MS); return }
+            filling = true
+            Tmdb.fillBackdrops(fillTitles) { more ->
+                main.post {
+                    filling = false
+                    fillWaiting = more
+                    if (more && !isDestroyed) { main.removeCallbacks(this); main.postDelayed(this, FILL_QUIET_MS) }
+                }
+            }
+        }
+    }
+
+    private fun fillBackdropsLater(cw: List<JSONObject>) {
+        fillTitles = cw.map { it.optString("_id") to it.optString("type") }
+        fillWaiting = true
+        main.removeCallbacks(fillTask)
+        main.postDelayed(fillTask, FILL_AFTER)
+    }
+
     private var preview: HomeTrailerPreview? = null // exists only while resumed with Trailer Previews enabled
 
     private fun releasePreview() {
@@ -1402,6 +1431,7 @@ class MainActivity : Screen() {
         } else titleWanted?.let(::fetchTitleSoon)
         if (hasFocus) armTip()
         if (hasFocus && pendingHeroFacts != null) armRest()
+        if (hasFocus && fillWaiting) { main.removeCallbacks(fillTask); main.postDelayed(fillTask, FILL_AFTER) }
     }
 
     override fun onPause() {
@@ -2866,6 +2896,7 @@ class MainActivity : Screen() {
                     "${it.optString("_id")}:${it.optString("_mtime")}:${it.optBoolean("removed")}:${state.optLong("timeOffset")}:${state.optLong("duration")}:${state.text("video_id")}"
                 }
                 library = list
+                if (!savedLists) fillBackdropsLater(cw)
                 // Saved copies wait once the remote is in use; Stremio's own answer always goes in (focus stays on
                 // its title below), or a stale disk copy could hide a show for the whole visit.
                 if (what == shown || (shown != null && touched && !force)) return
@@ -5536,6 +5567,8 @@ class MainActivity : Screen() {
         const val NAV_R = 18 // dp: the top bar's pills
         const val NAV_GAP = 10 // dp between them
         const val WARM_AFTER = 3000L // ms after launch before other pages' posters are fetched ahead
+        const val FILL_AFTER = 10_000L // ms after Continue Watching is shown before its missing title-free pictures are looked up
+        const val FILL_QUIET_MS = 3_000L // ms the remote must have been still for that, and between batches
         const val SWITCH_WAIT = 300L // ms the remote rests on a page's name before it opens: passing over names opens nothing
         const val LOGO_W = 360 // the cinema's title logo
         const val LOGO_H = 100

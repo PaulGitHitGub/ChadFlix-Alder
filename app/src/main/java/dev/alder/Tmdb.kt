@@ -384,33 +384,77 @@ object Tmdb {
 
     /**
      * ChadFlix (owner): when [imdbId] starts playing (it enters Continue Watching), its title-free backdrop is looked up in the
-     * background and kept, so Home's wide card never shows the title painted in under its own logo ("BREEDER" twice). TMDb's
-     * images with no language, the best first; a title with none is kept as none. A failure keeps nothing, so the next playback
-     * start tries again. Kept 90 days: a playback after that asks again (TMDb may have added one), the old one showing meanwhile.
-     * Never waits: Home shows today's picture until one is kept.
+     * background and kept, so Home's wide card never shows the title painted in under its own logo ("BREEDER" twice). A failure
+     * keeps nothing, so the next playback start tries again. Kept 90 days: a playback after that asks again (TMDb may have added
+     * one), the old one showing meanwhile. Never waits: Home shows today's picture until one is kept.
      */
     fun saveBackdropLater(imdbId: String, type: String) {
         if (!imdbId.startsWith("tt") || fresh(imdbId) || !backdropsAsked.add(imdbId)) return
         warmer.execute {
             try {
                 readSavedBackdrops()
-                if (fresh(imdbId)) return@execute
-                val find = answer(findUrl(imdbId), offline = false) ?: return@execute
-                val movies = find.optJSONArray("movie_results")?.optJSONObject(0)
-                val shows = find.optJSONArray("tv_results")?.optJSONObject(0)
-                val tv = if (type == "series") shows != null else movies == null && shows != null
-                val title = (if (tv) shows else movies)
-                val found = title?.optInt("id")?.takeIf { it > 0 }?.let { id ->
-                    val images = answer("$BASE/${if (tv) "tv" else "movie"}/$id/images?api_key=$KEY&include_image_language=null", offline = false)
-                        ?: return@execute
-                    images.optJSONArray("backdrops")?.optJSONObject(0)?.text("file_path")?.let { "https://image.tmdb.org/t/p/w1280$it" }
-                }
-                backdrops[imdbId] = found.orEmpty()
-                backdropsAt[imdbId] = System.currentTimeMillis()
-                Http.keep(BACKDROPS_KEY, null, JSONObject(backdrops.mapValues { (id, url) ->
-                    JSONObject().put("u", url).put("t", backdropsAt[id] ?: 0L) }).toString())
+                if (!fresh(imdbId)) lookUpBackdrop(imdbId, type)
             } finally { backdropsAsked.remove(imdbId) }
         }
+    }
+
+    /**
+     * Looks up and keeps [imdbId]'s title-free backdrop: TMDb's images with no language, the best first; a title with none is
+     * kept as none (""). Null when TMDb couldn't be reached, keeping nothing. Blocks: [warmer] only.
+     */
+    private fun lookUpBackdrop(imdbId: String, type: String): String? {
+        val find = answer(findUrl(imdbId), offline = false) ?: return null
+        val movies = find.optJSONArray("movie_results")?.optJSONObject(0)
+        val shows = find.optJSONArray("tv_results")?.optJSONObject(0)
+        val tv = if (type == "series") shows != null else movies == null && shows != null
+        val title = (if (tv) shows else movies)
+        val found = title?.optInt("id")?.takeIf { it > 0 }?.let { id ->
+            val images = answer("$BASE/${if (tv) "tv" else "movie"}/$id/images?api_key=$KEY&include_image_language=null", offline = false)
+                ?: return null
+            images.optJSONArray("backdrops")?.optJSONObject(0)?.text("file_path")?.let { "https://image.tmdb.org/t/p/w1280$it" }
+        }
+        backdrops[imdbId] = found.orEmpty()
+        backdropsAt[imdbId] = System.currentTimeMillis()
+        Http.keep(BACKDROPS_KEY, null, JSONObject(backdrops.mapValues { (id, url) ->
+            JSONObject().put("u", url).put("t", backdropsAt[id] ?: 0L) }).toString())
+        return found.orEmpty()
+    }
+
+    // ChadFlix (owner, .20): Continue Watching titles last played before .18 have no kept backdrop; Home fills them in once.
+    private const val FILL_TRIED_KEY = "chadflix:backdrops-tried" // IMDb id -> when TMDb last couldn't be reached for it
+    private const val FILL_BATCH = 3
+    private val fillTried = ConcurrentHashMap<String, Long>()
+    @Volatile private var fillTriedRead = false
+
+    /**
+     * Looks up the first [FILL_BATCH] of [titles] (IMDb id to type) with no kept backdrop, one after another on [warmer], the
+     * same lookup playback starts. A title TMDb couldn't be reached for is remembered and skipped for a day. Each one found is
+     * downloaded into the picture cache (the 1280 px copy the widened card and Home's art both show), so the card's first
+     * focus reads it from disk. Then [done], on [warmer], with whether more are waiting. Home only ever reads what is kept.
+     */
+    fun fillBackdrops(titles: List<Pair<String, String>>, done: (more: Boolean) -> Unit) = warmer.execute {
+        readSavedBackdrops()
+        if (!fillTriedRead) {
+            Http.savedAnswer(FILL_TRIED_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() }
+                ?.let { kept -> kept.keys().forEach { fillTried.putIfAbsent(it, kept.optLong(it)) } }
+            fillTriedRead = true
+        }
+        val now = System.currentTimeMillis()
+        val due = titles.filter { (id, _) -> id.startsWith("tt") && !backdrops.containsKey(id) && now - (fillTried[id] ?: 0L) >= DAY_MS }
+        due.take(FILL_BATCH).forEach { (id, type) ->
+            if (!backdropsAsked.add(id)) return@forEach // playback is looking it up right now
+            try {
+                when (val url = lookUpBackdrop(id, type)) {
+                    null -> {
+                        fillTried[id] = now
+                        Http.keep(FILL_TRIED_KEY, null, JSONObject(fillTried.toMap()).toString())
+                    }
+                    "" -> Unit
+                    else -> runCatching { Http.bytes(url, strict = true) }
+                }
+            } finally { backdropsAsked.remove(id) }
+        }
+        done(due.size > FILL_BATCH)
     }
 
     /** Whether Cinemeta's titles need translating: the app speaks something other than English. */
