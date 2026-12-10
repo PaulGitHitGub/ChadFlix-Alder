@@ -70,7 +70,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
 
 ### New
 <!-- Spotlight -->
-- **See Where Subtitles Will Sit.** When you choose **Subtitle Position**, a sample line appears on the picture exactly where subtitles will go, with the picture's edge marked. **Black Bar** is skipped when a film has none. **Audio & Subtitles → Appearance → Position**
+- **See Where Subtitles Will Sit.** While watching, choose **Position** under **Audio & Subtitles → Appearance**: a sample line appears on the picture exactly where subtitles will go, with the picture's edge marked. **Black Bar** is skipped when a film has none. **Settings → Subtitles → Subtitle Position**
   ![The subtitle sample on the paused picture at Low, just above the marked edge of the picture](docs/whats-new/1.4-chadflix.16/16-subtitle-position-preview.jpg)
 
 ### Easier to use

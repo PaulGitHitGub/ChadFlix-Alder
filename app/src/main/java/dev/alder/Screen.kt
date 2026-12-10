@@ -865,7 +865,7 @@ abstract class Screen : Activity() {
         } } + (getString(R.string.add_to_a_watchlist) to { saveToWatchlist(title, changed = changed) })
     }
 
-    private fun toast(words: String) = android.widget.Toast.makeText(this, words, android.widget.Toast.LENGTH_SHORT).show()
+    protected fun toast(words: String) = android.widget.Toast.makeText(this, words, android.widget.Toast.LENGTH_SHORT).show()
 
     /** A catalogue's hold (D15): the watchlist picker at once, with Home's Like row under it. */
     internal fun holdSave(title: WatchTitle) = saveToWatchlist(title, likeAs = Profiles.active(this))
@@ -1896,8 +1896,8 @@ internal fun showcaseHighlights(changes: List<Change>): List<Change> =
 internal fun changesFor(changelog: String, version: String): List<Change> {
     val lines = changelog.lines()
     fun heading(of: String) = lines.indexOfFirst { it.trim() == "## $of" }.takeIf { it >= 0 }
-    // A test build (1.4-chadflix.17-audit7, -rc1) reads its release's section.
-    val start = heading(version) ?: heading(version.replace(Regex("-(rc|audit)\\w*$"), "")) ?: return emptyList()
+    // A test build (1.4-chadflix.17-audit7, -rc1, -b15A) reads its release's section.
+    val start = heading(version) ?: heading(version.replace(Regex("-(rc|audit|b\\d)\\w*$"), "")) ?: return emptyList()
     var group: String? = null
     var spotlight = false
     var image: String? = null
