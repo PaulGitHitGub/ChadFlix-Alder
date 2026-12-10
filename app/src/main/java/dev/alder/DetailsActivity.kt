@@ -50,23 +50,27 @@ internal fun TextView.shrinkToWhole(width: Int, lines: Int): Boolean {
     }
 }
 
-/** [name] with each word wider than [room] cut to it with "…" ([cut]), so its lines break only between words. */
-internal fun wordsCutToRoom(name: String, room: Float, width: (String) -> Float, cut: (String) -> String): String =
-    name.split(' ').joinToString(" ") { if (width(it) <= room) it else cut(it) }
-
 /**
- * A title page cast name: whole in [lines] lines, shrunk a little if it must be ([shrinkToWhole]); one still not whole at the
- * smallest size goes back to full size, a word too wide for the line ending in "…" ("Arnold Schwarzene…"), never split.
+ * One size for a group of cast names (owner A-017): the largest from [full] down, in 5% steps, at which [whole] says every
+ * name fits whole. All the names share it, so none is smaller than its neighbours, and none is split or cut.
  */
-internal fun TextView.castName(width: Int, lines: Int) {
-    val full = textSize
-    if (shrinkToWhole(width, lines)) return
-    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, full)
-    val room = (width - totalPaddingLeft - totalPaddingRight).toFloat()
-    ellipsize = android.text.TextUtils.TruncateAt.END // more lines than [lines]: the last one ends in "…"
-    text = wordsCutToRoom(text.toString(), room, paint::measureText) {
-        android.text.TextUtils.ellipsize(it, paint, room, android.text.TextUtils.TruncateAt.END).toString()
-    }
+internal fun sharedNameSize(names: List<String>, full: Float, whole: (name: String, size: Float) -> Boolean): Float {
+    var size = full
+    while (size > full * 0.4f && !names.all { whole(it, size) }) size *= 0.95f
+    return size
+}
+
+/** Whether [name] at [paint]'s size sits whole in [lines] lines [width] px wide: every word fits a line, and lines break between words. */
+internal fun nameWhole(name: String, paint: android.text.TextPaint, width: Int, lines: Int): Boolean {
+    if (name.split(' ').any { paint.measureText(it) > width }) return false
+    val layout = android.text.StaticLayout.Builder.obtain(name, 0, name.length, paint, width).build()
+    return layout.lineCount <= lines && (0 until layout.lineCount - 1).none { splitsWord(name, layout.getLineEnd(it)) }
+}
+
+/** [sharedNameSize] in px for [names] in TextViews styled like this one, [width] px wide, at most [lines] lines. */
+internal fun TextView.sharedNameSize(names: List<String>, width: Int, lines: Int): Float {
+    val probe = android.text.TextPaint(paint)
+    return sharedNameSize(names, textSize) { name, size -> probe.textSize = size; nameWhole(name, probe, width, lines) }
 }
 
 /**
@@ -1632,6 +1636,8 @@ class DetailsActivity : Screen() {
             }
 
             val avatarSize = dp(56)
+            // One size for every name in the list, wrapping to three lines whole (owner A-017)
+            val nameSize = text("", SMALL, bold = true).sharedNameSize(fullCast.map { it.name }, dp(96), 3)
 
             fullCast.forEachIndexed { index, actor ->
                 val card = LinearLayout(this).apply {
@@ -1685,8 +1691,8 @@ class DetailsActivity : Screen() {
                 val nameView = text(actor.name, SMALL, bold = true, color = TEXT_2).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                     textAlignment = View.TEXT_ALIGNMENT_CENTER
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, nameSize)
+                    maxLines = 3
                 }
                 card.addView(nameView, LinearLayout.LayoutParams(dp(96), -2).apply { topMargin = dp(8) })
 
@@ -1972,6 +1978,8 @@ class DetailsActivity : Screen() {
         val places = (PLOT_W + CAST_GAP) / (CAST_TILE + CAST_GAP)
         val members = heroCastPreview(allMembers, maxCount = if (total > places) places - 1 else places)
         if (members.isEmpty()) return null
+        // One size for the strip: the largest up to 11 sp at which every name is whole in three lines (owner A-017)
+        val nameSize = text("", LABEL_SP).sharedNameSize(members.map(::castChipLabel), dp(CAST_TILE), 3)
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
@@ -1988,12 +1996,10 @@ class DetailsActivity : Screen() {
             val nameView = label?.let {
                 text(it, LABEL_SP, color = TEXT_2).onArt().apply {
                     gravity = Gravity.CENTER_HORIZONTAL
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, nameSize)
                     setLines(3) // every strip is as tall: the full cast taking the first one's place moves nothing
                     includeFontPadding = false
-                }.also { v ->
-                    addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) // params first: measured next
-                    v.castName(dp(CAST_TILE), 3)
-                }
+                }.also { v -> addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
             }
             id = View.generateViewId()
             setOnFocusChangeListener { _, has ->

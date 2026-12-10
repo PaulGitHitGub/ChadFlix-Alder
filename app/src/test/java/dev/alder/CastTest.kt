@@ -88,13 +88,11 @@ class CastTest {
     }
 
     @Test
-    fun castNameTooWideAtTheFloorIsCutNotSplit() {
-        // One "px" per letter, a 10 px line; the cut keeps 9 letters and "…" (TextUtils.ellipsize on the TV).
-        val cut = { w: String -> w.take(9) + "…" }
-        assertEquals("Arnold Schwarzen…", wordsCutToRoom("Arnold Schwarzenegger", 10f, { it.length.toFloat() }, cut))
-        // Words that fit are kept whole, so the lines still break only between them.
-        assertEquals("Adam Shankman", wordsCutToRoom("Adam Shankman", 10f, { it.length.toFloat() }, cut))
-        assertEquals("Michael Cyril Creighton", wordsCutToRoom("Michael Cyril Creighton", 10f, { it.length.toFloat() }, cut))
-        assertEquals("Rosie Huntingto…", wordsCutToRoom("Rosie Huntington-Whiteley", 10f, { it.length.toFloat() }, cut))
+    fun castNamesShareTheLargestSizeAtWhichEveryNameIsWhole() {
+        // One "px" per letter at size 10, a 10 px line: "Castellaneta" (12) needs 8.33 or less, and every name gets it.
+        val whole = { name: String, size: Float -> name.split(' ').all { it.length * size / 10f <= 10f } }
+        val size = sharedNameSize(listOf("Dan Castellaneta", "Nancy Cartwright"), 10f, whole)
+        assertTrue(size <= 10f * 10f / 12f && size > 10f * 10f / 12f * 0.95f)
+        assertEquals(10f, sharedNameSize(listOf("Adam Shankman", "Chris Pine"), 10f, whole))
     }
 }
