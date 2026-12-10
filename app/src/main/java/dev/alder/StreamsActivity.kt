@@ -435,7 +435,7 @@ class StreamsActivity : Screen() {
         val warning = if (s.slowStart && !asAddonWrites) text(R.string.streams_slow_start, LABEL_SP, bold = true, color = TEXT_3) else null
         val size = text(sourceSize(s.size), BODY, bold = true, color = TEXT_2).apply {
             gravity = Gravity.END; minWidth = dp(46)
-            if (asAddonWrites && SIZE_WORDS.containsMatchIn(s.description)) visibility = View.GONE // the add-on's text says it (A-037)
+            if (asAddonWrites && SIZE_WORDS.containsMatchIn(s.description)) visibility = View.GONE // the add-on's text says it, unless cut there (A-037)
         }
         val sizeGap = dp(10)
         val releaseGap = if (release != null) dp(7) else 0
@@ -455,7 +455,7 @@ class StreamsActivity : Screen() {
         line.minimumHeight = dp(20)
         line.addView(text(quality, BODY, bold = true).apply { maxLines = 1 }, LinearLayout.LayoutParams(qualityWidth, -2))
         val detail = when {
-            asAddonWrites -> addonRowText(s, best, now)
+            asAddonWrites -> addonRowText(s, best, now, size)
             badge == null -> release ?: View(this)
             else -> FrameLayout(this).apply {
                 // Keep the badge beside a short release. Only the release shrinks when the pair is too wide.
@@ -534,7 +534,7 @@ class StreamsActivity : Screen() {
     }
 
     /** Settings › Source list › As the add-on writes it: the add-on's own lines, as Stremio shows them. */
-    private fun addonRowText(s: Stream, best: Boolean, now: Boolean) = column(Gravity.START).apply {
+    private fun addonRowText(s: Stream, best: Boolean, now: Boolean, size: View) = column(Gravity.START).apply {
         val name = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         if (now || best) name.addView(tag(if (now) R.string.streams_playing else R.string.streams_best_match), wrap().apply { marginEnd = dp(7) })
         name.addView(text(s.title.lines().map(String::trim).filter(String::isNotEmpty).joinToString(" "), SMALL, bold = true, color = TEXT_2)
@@ -542,7 +542,13 @@ class StreamsActivity : Screen() {
         addView(name)
         // Every line the add-on wrote, run together: AIOStreams puts one fact per line, which fit three sources a screen.
         addView(text(s.description.ifBlank { s.filename.orEmpty() }.lines().map(String::trim).filter(String::isNotEmpty).joinToString("  ·  "), SMALL, color = TEXT)
-            .onArt().apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }) // two lines a row (A-037)
+            .onArt().apply {
+                maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                // A line cut before its size words gets the size back on the right, so every row shows one (A-037)
+                if (size.visibility == View.GONE) addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                    if ((v as TextView).layout?.getEllipsisCount(0)?.let { it > 0 } == true) size.visibility = View.VISIBLE
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }) // two lines a row (A-037)
     }
 
     private fun card(words: String, color: Int) = text(words, FormatCard.SP, bold = true, color = color).apply {
