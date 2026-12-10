@@ -4416,7 +4416,12 @@ class MainActivity : Screen() {
             ?: visible.indexOfFirst { offsetIn(it.view) >= scroller.scrollY - dp(2) }.coerceAtLeast(0)
         // Rows below the active one keep their names hidden: one peeking in at the bottom sat under the caption.
         // The hint on the right names the next row instead.
-        visible.forEachIndexed { i, row -> row.peek(i <= active + 1) } // ChadFlix: the next row's title peeks in, dimmed
+        // ChadFlix: the next row's title peeks in, dimmed, only when it shows whole: at Large a three-line plot pushes it to
+        // the screen's edge, cut in half ("Apple TV+ · Trending", tv5-second).
+        val shownBottom = (if (slideAnim != null) slideTarget else scroller.scrollY) + scroller.height // where a slide ends
+        visible.forEachIndexed { i, row ->
+            row.peek(i <= active || (i == active + 1 && offsetIn(row.headingView) + row.headingView.height <= shownBottom))
+        }
         val next = visible.getOrNull(active + 1)
         nextRowHint.text = next?.let { "⌄  ${HomeStyle.rowName(this, it.title)}" } ?: ""
         if (page.polishedRail) next?.let { it.items.getOrNull(it.selected)?.let(::warm) }
@@ -4859,6 +4864,7 @@ class MainActivity : Screen() {
 
         fun setHeading(value: CharSequence) { heading.text = value }
         fun peek(show: Boolean) { if (!grid) heading.visibility = if (show) View.VISIBLE else View.INVISIBLE } // a grid row has no name
+        val headingView: View get() = heading
 
         /** In or out of this row: its title brightens or quiets, its cards come forward or settle back. */
         fun light(on: Boolean) {
@@ -5069,6 +5075,10 @@ class MainActivity : Screen() {
     private fun fill(item: Item) {
         if (item.filled || item.collectionCard || item.cover != null || HomeStyle.isTile(item.id)) return // ChadFlix: the Showing tile has no details to fetch
         item.filled = true
+        // PG-13 before the remote lands on the card (it showed only after the title was opened once): known by the time the
+        // card is focused, never added to a line already showing.
+        if (item.id.startsWith("tt") && knownCertificate(item.id) == null && metas[item.id]?.certification == null)
+            certReads.execute { imdbCertificate(item.id) }
         if (!item.resume || !isMetaExpired(item.type, metaFetchedAt[item.id], META_REFRESH_MS)) {
             metas[item.id]?.let { applyMeta(item, it); return }
         }
@@ -5481,6 +5491,8 @@ class MainActivity : Screen() {
         val cacheReads = java.util.concurrent.Executors.newSingleThreadExecutor()
         // Title details, newest request first, so the cards on screen get theirs before the ones scrolled past.
         val metaPool = Images.newestFirst(6)
+        // The age rating (IMDb's), asked once a card is filled, newest first, never holding up its details (tv5-second).
+        val certReads = Images.newestFirst(2)
         const val META_REFRESH_MS = 6 * 60 * 60 * 1000L // 6h: pick up new seasons/episodes for library series
         const val HEADER_H = 76 // dp
         const val WHATS_NEW_WAIT = 1_500L // ms after Home opens: its first row draws before the pop-up covers it

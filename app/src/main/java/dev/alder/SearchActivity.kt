@@ -1116,6 +1116,13 @@ class SearchActivity : ExploreScreen() {
             // Up from the typed words (the heading): the top bar's Keyboard. The field kept the key, then Android's search
             // jumped to the avatar (tv5-main, tv5-new).
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && focus === input && lookupMode == null) { keyboardButton.requestFocus(); return true }
+            // Up from the top row with the keys closed: straight to Keyboard, not first to the typed words (a press that
+            // showed nothing) and then the avatar (tv5-second).
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && lookupMode == null && keyboard.visibility != View.VISIBLE && input.text.isNotBlank() &&
+                focus != null && resultsScroll.hasFocus() && android.view.FocusFinder.getInstance()
+                    .findNextFocus(window.decorView as android.view.ViewGroup, focus, View.FOCUS_UP).let { it == null || it === input || !isInside(it, resultsScroll) }) {
+                keyboardButton.requestFocus(); return true
+            }
             if (event.keyCode == KeyEvent.KEYCODE_DEL) { delete(); return true }
             if (event.keyCode == KeyEvent.KEYCODE_SPACE) { append(" "); return true }
             val char = event.unicodeChar.takeIf { it in 32..126 }?.toChar()
@@ -1499,7 +1506,16 @@ class SearchActivity : ExploreScreen() {
             setOnFocusChanged { has ->
                 if (has) {
                     (rail.scroller.parent as? View)?.let { group ->
-                        resultsScroll.smoothScrollTo(0, group.top)
+                        // A row the page can't scroll all the way up (the last at Large) gets room below it, so it still
+                        // reaches the top: never stopped halfway, the row above cut flat under the words (tv5-second).
+                        // Rows that all fit (Normal) stay put, as before.
+                        val content = results.height - results.paddingBottom
+                        val room = if (content + dp(32) <= resultsScroll.height) dp(32)
+                            else maxOf(dp(32), group.top + resultsScroll.height - content)
+                        if (room != results.paddingBottom) {
+                            results.setPadding(0, 0, 0, room)
+                            results.post { resultsScroll.smoothScrollTo(0, group.top) }
+                        } else resultsScroll.smoothScrollTo(0, group.top)
                     }
                     caption.text = meta.name + (meta.year?.let { "$DOT${it.take(4)}" } ?: "")
                     caption.visibility = View.VISIBLE
