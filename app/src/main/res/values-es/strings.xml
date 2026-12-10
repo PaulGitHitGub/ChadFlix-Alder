@@ -712,4 +712,26 @@
     <string name="genre_talk">Entrevistas</string>
     <string name="genre_war_politics">Guerra y política</string>
     <string name="streams_icon_key">👤 Seeders  ·  💾 Tamaño  ·  ⚙️ Proveedor</string>
+    <string name="showing">Contenido</string>
+    <string name="tab_services">Servicios</string>
+    <string name="show_fps">Mostrar FPS</string>
+    <string name="background_wash">Fondo difuminado</string>
+    <string name="background_wash_hint">Un difuminado suave y oscurecido del título seleccionado detrás de las filas. Desactivado: negro liso.</string>
+    <string name="show_fps_hint">Un contador de fotogramas por segundo en la esquina superior izquierda de las páginas de inicio.</string>
+    <string name="customize_home">Personalizar inicio</string>
+    <string name="customize_general">General</string>
+    <string name="always_first">Siempre primero</string>
+    <string name="hint_customize">Elige qué filas aparecen en esta página y su orden para este perfil.</string>
+    <string name="showing_default">(Predeterminado)</string>
+    <string name="showing_trending">Tendencias</string>
+    <string name="showing_new_releases">Novedades</string>
+    <string name="showing_new_series">Series nuevas</string>
+    <string name="showing_top_rated">Mejor valoradas</string>
+    <string name="showing_complete">Series completas</string>
+    <string name="showing_airing">En emisión</string>
+    <string name="group_advanced">Avanzado</string>
+    <string name="hint_advanced">Ajustes que casi nadie necesita cambiar.</string>
+    <string name="hint_home_display">Cómo se ve el inicio para este perfil.</string>
+    <string name="group_profile_addons">Perfil y complementos</string>
+    <string name="hint_profile_addons">Quién está viendo y los complementos conectados a este perfil.</string>
 </resources>

@@ -152,26 +152,26 @@
     <string name="action_choose_source">Choose a Source</string>
     <string name="action_remove_from_continue">Remove from Continue Watching</string>
     <string name="remove_failed">Couldn\'t Remove It</string>
-    <string name="showing" translatable="false">Showing</string>
-    <string name="tab_services" translatable="false">Services</string>
+    <string name="showing">Showing</string>
+    <string name="tab_services">Services</string>
     <string name="fps" translatable="false">%1$d fps</string>
-    <string name="show_fps" translatable="false">Show FPS</string>
-    <string name="background_wash" translatable="false">Blurred Background</string>
-    <string name="background_wash_hint" translatable="false">A soft, dimmed blur of the focused title behind the home rows. Off: plain black.</string>
-    <string name="show_fps_hint" translatable="false">A frames-per-second counter in the top-left corner of the home pages.</string>
-    <string name="customize_home" translatable="false">Customize Home</string>
-    <string name="customize_general" translatable="false">General</string>
-    <string name="always_first" translatable="false">Always First</string>
-    <string name="hint_customize" translatable="false">Choose which rows appear on this page and set their order for this profile.</string>
-    <string name="showing_default" translatable="false">(Default)</string>
-    <string name="showing_trending" translatable="false">Trending</string>
-    <string name="showing_new_releases" translatable="false">New Releases</string>
-    <string name="showing_new_series" translatable="false">New Series</string>
+    <string name="show_fps">Show FPS</string>
+    <string name="background_wash">Blurred Background</string>
+    <string name="background_wash_hint">A soft, dimmed blur of the focused title behind the home rows. Off: plain black.</string>
+    <string name="show_fps_hint">A frames-per-second counter in the top-left corner of the home pages.</string>
+    <string name="customize_home">Customize Home</string>
+    <string name="customize_general">General</string>
+    <string name="always_first">Always First</string>
+    <string name="hint_customize">Choose which rows appear on this page and set their order for this profile.</string>
+    <string name="showing_default">(Default)</string>
+    <string name="showing_trending">Trending</string>
+    <string name="showing_new_releases">New Releases</string>
+    <string name="showing_new_series">New Series</string>
     <string name="showing_blockbusters">Blockbusters</string>
     <string name="showing_most_watched">Most Watched</string>
-    <string name="showing_top_rated" translatable="false">Top Rated</string>
-    <string name="showing_complete" translatable="false">Complete Series</string>
-    <string name="showing_airing" translatable="false">Currently Airing</string>
+    <string name="showing_top_rated">Top Rated</string>
+    <string name="showing_complete">Complete Series</string>
+    <string name="showing_airing">Currently Airing</string>
     <string name="add_to_a_watchlist">Add to a Watchlist</string>
     <string name="remove_from_list">Remove from %1$s</string>
     <string name="watchlist_added">%1$s · Added</string>
@@ -285,11 +285,11 @@
     <string name="hint_picture">Choose the picture and sound this TV can play.</string>
     <string name="hint_subtitles">Set how subtitles start and appear.</string>
     <string name="hint_language">Choose the languages for menus, audio and dubbing.</string>
-    <string name="group_advanced" translatable="false">Advanced</string>
-    <string name="hint_advanced" translatable="false">Settings most people never need to change.</string>
-    <string name="hint_home_display" translatable="false">How Home looks for this profile.</string>
-    <string name="group_profile_addons" translatable="false">Profile &amp; Add-ons</string>
-    <string name="hint_profile_addons" translatable="false">Who\'s watching, and the add-ons connected to this profile.</string>
+    <string name="group_advanced">Advanced</string>
+    <string name="hint_advanced">Settings most people never need to change.</string>
+    <string name="hint_home_display">How Home looks for this profile.</string>
+    <string name="group_profile_addons">Profile &amp; Add-ons</string>
+    <string name="hint_profile_addons">Who\'s watching, and the add-ons connected to this profile.</string>
     <string name="hint_about">About ChadFlix.</string>
     <string name="play_press">When I Press Play</string>
     <string name="play_press_hint">What Play and Resume do. Holding OK always shows every source.</string>

@@ -709,4 +709,26 @@
     <string name="genre_talk">Talkshow</string>
     <string name="genre_war_politics">Krieg &amp; Politik</string>
     <string name="streams_icon_key">👤 Seeder  ·  💾 Größe  ·  ⚙️ Anbieter</string>
+    <string name="showing">Anzeige</string>
+    <string name="tab_services">Dienste</string>
+    <string name="show_fps">FPS anzeigen</string>
+    <string name="background_wash">Unscharfer Hintergrund</string>
+    <string name="background_wash_hint">Eine weiche, abgedunkelte Unschärfe des ausgewählten Titels hinter den Zeilen. Aus: einfach schwarz.</string>
+    <string name="show_fps_hint">Ein Bilder-pro-Sekunde-Zähler oben links auf den Startseiten.</string>
+    <string name="customize_home">Startseite anpassen</string>
+    <string name="customize_general">Allgemein</string>
+    <string name="always_first">Immer zuerst</string>
+    <string name="hint_customize">Wähle, welche Zeilen auf dieser Seite erscheinen, und lege ihre Reihenfolge für dieses Profil fest.</string>
+    <string name="showing_default">(Standard)</string>
+    <string name="showing_trending">Im Trend</string>
+    <string name="showing_new_releases">Neuerscheinungen</string>
+    <string name="showing_new_series">Neue Serien</string>
+    <string name="showing_top_rated">Am besten bewertet</string>
+    <string name="showing_complete">Abgeschlossene Serien</string>
+    <string name="showing_airing">Laufende Serien</string>
+    <string name="group_advanced">Erweitert</string>
+    <string name="hint_advanced">Einstellungen, die die meisten nie ändern müssen.</string>
+    <string name="hint_home_display">Wie die Startseite für dieses Profil aussieht.</string>
+    <string name="group_profile_addons">Profil und Add-ons</string>
+    <string name="hint_profile_addons">Wer schaut, und die mit diesem Profil verbundenen Add-ons.</string>
 </resources>

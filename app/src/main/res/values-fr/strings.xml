@@ -712,4 +712,26 @@
     <string name="genre_talk">Talk-show</string>
     <string name="genre_war_politics">Guerre &amp; politique</string>
     <string name="streams_icon_key">👤 Seeders  ·  💾 Taille  ·  ⚙️ Fournisseur</string>
+    <string name="showing">Affichage</string>
+    <string name="tab_services">Services</string>
+    <string name="show_fps">Afficher les FPS</string>
+    <string name="background_wash">Arrière-plan flouté</string>
+    <string name="background_wash_hint">Un flou doux et assombri du titre sélectionné derrière les rangées. Désactivé : noir uni.</string>
+    <string name="show_fps_hint">Un compteur d\'images par seconde en haut à gauche des pages d\'accueil.</string>
+    <string name="customize_home">Personnaliser l\'accueil</string>
+    <string name="customize_general">Général</string>
+    <string name="always_first">Toujours en premier</string>
+    <string name="hint_customize">Choisissez les rangées affichées sur cette page et leur ordre pour ce profil.</string>
+    <string name="showing_default">(Par défaut)</string>
+    <string name="showing_trending">Tendances</string>
+    <string name="showing_new_releases">Nouveautés</string>
+    <string name="showing_new_series">Nouvelles séries</string>
+    <string name="showing_top_rated">Les mieux notés</string>
+    <string name="showing_complete">Séries terminées</string>
+    <string name="showing_airing">En cours de diffusion</string>
+    <string name="group_advanced">Avancé</string>
+    <string name="hint_advanced">Des réglages que la plupart des gens ne changent jamais.</string>
+    <string name="hint_home_display">L\'apparence de l\'accueil pour ce profil.</string>
+    <string name="group_profile_addons">Profil et extensions</string>
+    <string name="hint_profile_addons">Qui regarde, et les extensions connectées à ce profil.</string>
 </resources>

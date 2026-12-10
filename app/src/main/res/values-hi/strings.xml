@@ -709,4 +709,26 @@
     <string name="genre_talk">टॉक शो</string>
     <string name="genre_war_politics">युद्ध और राजनीति</string>
     <string name="streams_icon_key">👤 सीडर  ·  💾 आकार  ·  ⚙️ प्रदाता</string>
+    <string name="showing">दिखाना</string>
+    <string name="tab_services">सेवाएँ</string>
+    <string name="show_fps">FPS दिखाएँ</string>
+    <string name="background_wash">धुंधली पृष्ठभूमि</string>
+    <string name="background_wash_hint">पंक्तियों के पीछे चुने गए शीर्षक का हल्का, धुंधला और गहरा रूप। बंद: सादा काला।</string>
+    <string name="show_fps_hint">होम पेजों के ऊपर बाएँ कोने में फ़्रेम-प्रति-सेकंड गिनती।</string>
+    <string name="customize_home">होम बदलें</string>
+    <string name="customize_general">सामान्य</string>
+    <string name="always_first">हमेशा पहले</string>
+    <string name="hint_customize">चुनें कि इस पेज पर कौन-सी पंक्तियाँ दिखें और इस प्रोफ़ाइल के लिए उनका क्रम तय करें।</string>
+    <string name="showing_default">(डिफ़ॉल्ट)</string>
+    <string name="showing_trending">ट्रेंडिंग</string>
+    <string name="showing_new_releases">नई रिलीज़</string>
+    <string name="showing_new_series">नई सीरीज़</string>
+    <string name="showing_top_rated">सबसे ऊँची रेटिंग</string>
+    <string name="showing_complete">पूरी सीरीज़</string>
+    <string name="showing_airing">अभी प्रसारित</string>
+    <string name="group_advanced">उन्नत</string>
+    <string name="hint_advanced">ऐसी सेटिंग जिन्हें ज़्यादातर लोगों को कभी बदलना नहीं पड़ता।</string>
+    <string name="hint_home_display">इस प्रोफ़ाइल के लिए होम कैसा दिखता है।</string>
+    <string name="group_profile_addons">प्रोफ़ाइल और ऐड-ऑन</string>
+    <string name="hint_profile_addons">कौन देख रहा है, और इस प्रोफ़ाइल से जुड़े ऐड-ऑन।</string>
 </resources>

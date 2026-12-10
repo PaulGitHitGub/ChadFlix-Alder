@@ -741,4 +741,26 @@
     <string name="genre_talk">برامج حوارية</string>
     <string name="genre_war_politics">حرب وسياسة</string>
     <string name="streams_icon_key">👤 الموزّعون  ·  💾 الحجم  ·  ⚙️ المزوّد</string>
+    <string name="showing">المعروض</string>
+    <string name="tab_services">الخدمات</string>
+    <string name="show_fps">إظهار FPS</string>
+    <string name="background_wash">خلفية ضبابية</string>
+    <string name="background_wash_hint">ضبابية خفيفة ومعتمة للعنوان المحدد خلف الصفوف. إيقاف: أسود سادة.</string>
+    <string name="show_fps_hint">عدّاد للإطارات في الثانية في الزاوية العلوية اليسرى من الصفحات الرئيسية.</string>
+    <string name="customize_home">تخصيص الرئيسية</string>
+    <string name="customize_general">عام</string>
+    <string name="always_first">دائمًا أولًا</string>
+    <string name="hint_customize">اختر الصفوف التي تظهر في هذه الصفحة وترتيبها لهذا الملف الشخصي.</string>
+    <string name="showing_default">(افتراضي)</string>
+    <string name="showing_trending">الرائج</string>
+    <string name="showing_new_releases">الإصدارات الجديدة</string>
+    <string name="showing_new_series">مسلسلات جديدة</string>
+    <string name="showing_top_rated">الأعلى تقييمًا</string>
+    <string name="showing_complete">مسلسلات مكتملة</string>
+    <string name="showing_airing">يُعرض حاليًا</string>
+    <string name="group_advanced">متقدم</string>
+    <string name="hint_advanced">إعدادات لا يحتاج معظم الناس إلى تغييرها.</string>
+    <string name="hint_home_display">شكل الرئيسية لهذا الملف الشخصي.</string>
+    <string name="group_profile_addons">الملف الشخصي والإضافات</string>
+    <string name="hint_profile_addons">من يشاهد، والإضافات المتصلة بهذا الملف الشخصي.</string>
 </resources>

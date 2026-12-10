@@ -712,4 +712,26 @@
     <string name="genre_talk">Talk show</string>
     <string name="genre_war_politics">Guerra e politica</string>
     <string name="streams_icon_key">👤 Seeder  ·  💾 Dimensione  ·  ⚙️ Provider</string>
+    <string name="showing">Contenuti</string>
+    <string name="tab_services">Servizi</string>
+    <string name="show_fps">Mostra FPS</string>
+    <string name="background_wash">Sfondo sfocato</string>
+    <string name="background_wash_hint">Una sfocatura morbida e scurita del titolo selezionato dietro le righe. Disattivato: nero pieno.</string>
+    <string name="show_fps_hint">Un contatore di fotogrammi al secondo in alto a sinistra nelle pagine Home.</string>
+    <string name="customize_home">Personalizza Home</string>
+    <string name="customize_general">Generale</string>
+    <string name="always_first">Sempre per primo</string>
+    <string name="hint_customize">Scegli quali righe compaiono in questa pagina e il loro ordine per questo profilo.</string>
+    <string name="showing_default">(Predefinito)</string>
+    <string name="showing_trending">Di tendenza</string>
+    <string name="showing_new_releases">Nuove uscite</string>
+    <string name="showing_new_series">Nuove serie</string>
+    <string name="showing_top_rated">Più votati</string>
+    <string name="showing_complete">Serie complete</string>
+    <string name="showing_airing">In onda</string>
+    <string name="group_advanced">Avanzate</string>
+    <string name="hint_advanced">Impostazioni che quasi nessuno ha bisogno di cambiare.</string>
+    <string name="hint_home_display">L\'aspetto della Home per questo profilo.</string>
+    <string name="group_profile_addons">Profilo e add-on</string>
+    <string name="hint_profile_addons">Chi sta guardando e gli add-on collegati a questo profilo.</string>
 </resources>
