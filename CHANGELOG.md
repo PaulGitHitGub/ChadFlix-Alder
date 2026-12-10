@@ -19,10 +19,9 @@ each entry that does not follow these rules. Then rename that heading to the ver
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
 ## 1.4-chadflix.19
 
-<!-- Stand-in for the 1.4-chadflix.19-info2 test build (the What's New test needs a Spotlight): the release-notes step replaces this whole section. -->
 ### New
-<!-- Spotlight: whats-new/one-hold-menu.webp -->
-- **Test Build.** Release notes for this version come later.
+<!-- Spotlight: whats-new/info-episodes-left.webp -->
+- **Episodes Left in the Season.** The player's **Info** follows the episode's name with **2 Episodes Left**, or **Season Finale** on the last. Rating, year and time left are gone; **Ends at** stays.
 
 ## 1.4-chadflix.18
 
