@@ -315,11 +315,9 @@
     <string name="player_no_other_app">Não há outro player de vídeo nesta TV. O Alder reproduz o vídeo.</string>
     <string name="clear_dialogue_setting_hint">Realça as vozes acima da música e dos efeitos altos nos alto-falantes da TV.</string>
     <string name="dubbed">Versões dubladas</string>
-    <string name="dubbed_hint">Original primeiro coloca as versões dubladas por último. Meu idioma primeiro verifica o áudio no player do Alder antes da reprodução automática. Você ainda pode escolher qualquer fonte.</string>
     <string name="dubbed_original">Original primeiro</string>
     <string name="dubbed_mine">Meu idioma primeiro</string>
     <string name="subs_default">Legendas por padrão</string>
-    <string name="subs_default_hint">Legendas no seu idioma começam com o vídeo quando disponíveis.</string>
     <string name="subs_always">Sempre ativadas</string>
     <string name="subs_foreign">Só com áudio estrangeiro</string>
     <string name="subtitle_size_hint">O tamanho das legendas na tela.</string>
@@ -397,9 +395,8 @@
     <string name="tv_language">Idioma da TV</string>
     <string name="tv_language_named">Idioma da TV (%1$s)</string>
     <string name="clear_storage">Limpar armazenamento local</string>
-    <string name="clear_storage_hint">Remove perfis, configurações e dados salvos desta TV. As contas do Stremio continuam como estão.</string>
     <string name="clear_storage_title">Limpar o armazenamento local?</string>
-    <string name="clear_storage_desc">Isso remove perfis salvos, configurações e dados em cache desta TV. Não cancela sua conta do Stremio.</string>
+    <string name="clear_storage_desc">Remove perfis, configurações, listas, a chave do MDBList e os dados em cache desta TV e sai do Stremio nela; sua biblioteca e seu progresso no Stremio continuam na sua conta.</string>
     <string name="action_clear">Limpar</string>
     <string name="version">Versão %1$s</string>
     <string name="about_hint">O ChadFlix é uma interface de TV para sua conta do Stremio.</string>
@@ -428,7 +425,6 @@
     <string name="unhide_row_hint">Selecione uma fileira para trazê-la de volta.</string>
     <string name="custom">Personalizado</string>
     <string name="source_choice">Escolha de fonte</string>
-    <string name="source_choice_hint">Melhor imagem: Blu-ray completo e Dolby Vision primeiro. Equilibrado: arquivos menores. Início rápido: versões web. Qualquer versão: a cópia mais nítida, seja qual for a versão.</string>
     <string name="preset_addon_order">Qualquer versão</string>
     <string name="preset_best_picture">Melhor imagem</string>
     <string name="preset_balanced">Equilibrado</string>
@@ -491,14 +487,12 @@
     <string name="failure_error">erro</string>
 
     <!-- Add-ons -->
-    <string name="addons_move_or_remove">Mover ou remover</string>
     <string name="addons_unreachable">Não foi possível acessar o Stremio</string>
     <string name="addons_guidance">O primeiro complemento que tiver algo responde primeiro.</string>
     <string name="addons_guidance_sync">As mudanças valem para o Stremio em todos os seus dispositivos.</string>
     <string name="addons_none">Ainda não há complementos. Adicione-os no app do Stremio e recarregue aqui.</string>
     <string name="addons_add_by_url">Adicionar por URL</string>
     <string name="addons_add_by_url_hint">Instalar a partir do endereço de um manifesto</string>
-    <string name="addons_move">Mover</string>
     <string name="addons_row_description">%1$d. %2$s. %3$s. %4$s. Mover ou remover</string>
     <string name="addons_move_up">Mover para cima</string>
     <string name="addons_move_down">Mover para baixo</string>
@@ -629,7 +623,7 @@
     <string name="details_ends_at">Termina às %1$s</string>
     <string name="streams_no_preferred_audio">Nenhuma fonte corresponde aos idiomas da reprodução automática. Escolha uma fonte para continuar.</string>
     <string name="audio_fallback">Idioma de áudio alternativo</string>
-    <string name="audio_fallback_hint">Com Meu idioma primeiro, o Alder tenta seu idioma, este idioma alternativo e depois inglês. Selecione Desativado para usar apenas seu idioma.</string>
+    <string name="audio_fallback_hint">Com %1$s, o ChadFlix tenta seu idioma, este idioma alternativo e depois inglês. Selecione %2$s para usar apenas seu idioma.</string>
     <string name="failure_preferred_audio">nenhuma faixa de áudio compatível no seu idioma preferido</string>
     <string name="failure_advice_preferred_audio">Escolha uma fonte com seu idioma de áudio.</string>
     <string name="ex_people">Direção e elenco</string>
@@ -671,7 +665,23 @@
     <string name="quick_add">Adicionar às configurações rápidas</string>
     <string name="quick_remove">Remover das configurações rápidas</string>
     <string name="quick_reorder">Reordenar</string>
-    <string name="quick_hint">Suas configurações selecionadas. Pressione Direita em um item para removê-lo.</string>
+    <string name="quick_hint">Suas configurações selecionadas. Mantenha OK pressionado em uma para removê-la.</string>
     <string name="quick_reorder_hint">Pressione OK para selecionar ou soltar um item. Use Cima ou Baixo para movê-lo.</string>
-    <string name="quick_item_hint">%1$s  Pressione Direita para remover.</string>
+    <string name="quick_item_hint">%1$s  Mantenha OK pressionado para removê-la das configurações rápidas.</string>
+    <string name="preset_addon_order_hint">%1$s: a cópia mais nítida, seja qual for a versão, sem limite de tamanho.</string>
+    <string name="preset_best_picture_hint">%1$s: Blu-ray completo (REMUX) e Dolby Vision primeiro, sem limite de tamanho.</string>
+    <string name="preset_balanced_hint">%1$s: arquivos menores, até 20 GB.</string>
+    <string name="preset_fast_start_hint">%1$s: versões web, até 1080p e 10 GB.</string>
+    <string name="custom_hint">%1$s: você mudou à mão uma das linhas que ele define (%2$s, %3$s, %4$s ou %5$s).</string>
+    <string name="subs_always_hint">%1$s: legendas no seu idioma de legendas começam com todo vídeo que as tenha.</string>
+    <string name="subs_foreign_hint">%1$s: as legendas só começam quando o áudio não está no seu idioma de legendas. Caso contrário, só aparecem legendas forçadas, como placas.</string>
+    <string name="subs_off_hint">%1$s: os vídeos começam sem legendas. Você pode ativá-las enquanto assiste.</string>
+    <string name="dubbed_none_hint">%1$s: versões dubladas e originais são tratadas igualmente.</string>
+    <string name="dubbed_original_hint">%1$s: as versões dubladas vão para o fim da lista.</string>
+    <string name="dubbed_mine_hint">%1$s: versões no seu idioma de áudio vêm primeiro. A reprodução automática só inicia uma nesse idioma ou no alternativo; se não houver nenhuma, a lista de fontes abre.</string>
+    <string name="quick_pin_hint">%1$s  Mantenha OK pressionado para fixar uma configuração nas configurações rápidas.</string>
+    <string name="hint_customize_edit">Pressione OK para pegar ou soltar uma linha, Cima ou Baixo para movê-la e Voltar quando terminar.</string>
+    <string name="nothing_off">Nada está desativado</string>
+    <string name="addons_options">Opções</string>
+    <string name="updates_checked_now">Em dia · Verificado agora</string>
 </resources>

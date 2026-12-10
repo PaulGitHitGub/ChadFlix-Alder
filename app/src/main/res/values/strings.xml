@@ -341,11 +341,9 @@
     <string name="player_no_other_app">No other video player is on this TV. ChadFlix plays the video.</string>
     <string name="clear_dialogue_setting_hint">Lifts voices above music and loud effects when using TV speakers.</string>
     <string name="dubbed">Dubbed Releases</string>
-    <string name="dubbed_hint">Original first puts dubbed releases last. My language first uses ChadFlix’s player to check the audio before automatic playback. You can still choose any source.</string>
     <string name="dubbed_original">Original First</string>
     <string name="dubbed_mine">My Language First</string>
     <string name="subs_default">Subtitles by Default</string>
-    <string name="subs_default_hint">Subtitles in your subtitle language start with the video when available.</string>
     <string name="subs_always">Always On</string>
     <string name="subs_foreign">Foreign Audio Only</string>
     <string name="subtitle_size_hint">How big subtitles are on screen.</string>
@@ -372,7 +370,7 @@
     <string name="audio_language">Audio Language</string>
     <string name="audio_language_hint">The dub to start with when a file has several. Changeable while watching.</string>
     <string name="audio_fallback">Fallback Audio Language</string>
-    <string name="audio_fallback_hint">With My language first, ChadFlix tries your chosen language, this fallback, then English. Select Off to use only your chosen language.</string>
+    <string name="audio_fallback_hint">With %1$s, ChadFlix tries your chosen language, this fallback, then English. Select %2$s to use only your chosen language.</string>
     <string name="subtitle_language">Subtitle Language</string>
     <string name="subtitle_language_hint">Which subtitles start with the video, and which come first in the list while watching.</string>
     <string name="my_addons">My Add-ons</string>
@@ -425,9 +423,8 @@
     <string name="tv_language">TV Language</string>
     <string name="tv_language_named">TV Language (%1$s)</string>
     <string name="clear_storage">Clear Local Storage</string>
-    <string name="clear_storage_hint">Removes profiles, settings and saved data from this TV. Stremio accounts stay as they are.</string>
     <string name="clear_storage_title">Clear Local Storage?</string>
-    <string name="clear_storage_desc">This removes saved profiles, settings and cached data from this TV. It does not cancel your Stremio account.</string>
+    <string name="clear_storage_desc">Removes profiles, settings, watchlists, the MDBList key and cached data from this TV and signs it out of Stremio; your Stremio library and watch progress stay in your account.</string>
     <string name="action_clear">Clear</string>
     <string name="version">Version %1$s</string>
     <string name="about_hint">ChadFlix is a TV interface for your Stremio account.</string>
@@ -459,7 +456,6 @@
     <string name="unhide_row_hint">Select a row to put it back.</string>
     <string name="custom">Custom</string>
     <string name="source_choice">Source Choice</string>
-    <string name="source_choice_hint">Best picture: full Blu-ray and Dolby Vision first. Balanced: smaller files. Fast start: web releases. Any release: the sharpest copy, whatever the release.</string>
     <string name="preset_addon_order">Any Release</string>
     <string name="preset_best_picture">Best Picture</string>
     <string name="preset_balanced">Balanced</string>
@@ -524,14 +520,12 @@
     <string name="failure_advice_preferred_audio">Choose a source with your audio language.</string>
 
     <!-- Add-ons -->
-    <string name="addons_move_or_remove">Move or Remove</string>
     <string name="addons_unreachable">Couldn\'t Reach Stremio</string>
     <string name="addons_guidance">The first add-on that has something answers first.</string>
     <string name="addons_guidance_sync">Changes apply to Stremio on all your devices.</string>
     <string name="addons_none">No add-ons yet. Add them in the Stremio app, then reload here.</string>
     <string name="addons_add_by_url">Add by URL</string>
     <string name="addons_add_by_url_hint">Install from a Manifest Address</string>
-    <string name="addons_move">Move</string>
     <string name="addons_row_description">%1$d. %2$s. %3$s. %4$s. Move or remove</string>
     <string name="addons_move_up">Move Up</string>
     <string name="addons_move_down">Move Down</string>
@@ -695,7 +689,23 @@
     <string name="quick_add">Add to Quick Settings</string>
     <string name="quick_remove">Remove from Quick Settings</string>
     <string name="quick_reorder">Reorder</string>
-    <string name="quick_hint">Your selected settings. Press Right on an item to remove it.</string>
+    <string name="quick_hint">Your selected settings. Hold OK on one to remove it.</string>
     <string name="quick_reorder_hint">Press OK to pick up or drop an item. Use Up or Down to move it.</string>
-    <string name="quick_item_hint">%1$s  Press Right to remove.</string>
+    <string name="quick_item_hint">%1$s  Hold OK to remove it from Quick Settings.</string>
+    <string name="preset_addon_order_hint">%1$s: the sharpest copy, whatever the release, with no size limit.</string>
+    <string name="preset_best_picture_hint">%1$s: full Blu-ray (REMUX) and Dolby Vision first, with no size limit.</string>
+    <string name="preset_balanced_hint">%1$s: smaller files, up to 20 GB.</string>
+    <string name="preset_fast_start_hint">%1$s: web releases, up to 1080p and 10 GB.</string>
+    <string name="custom_hint">%1$s: you changed one of the rows this sets by hand (%2$s, %3$s, %4$s or %5$s).</string>
+    <string name="subs_always_hint">%1$s: subtitles in your subtitle language start with every video that has them.</string>
+    <string name="subs_foreign_hint">%1$s: subtitles start only when the audio isn\'t in your subtitle language. Otherwise only forced subtitles show, such as signs.</string>
+    <string name="subs_off_hint">%1$s: videos start without subtitles. You can still turn them on while watching.</string>
+    <string name="dubbed_none_hint">%1$s: dubbed and original releases are treated the same.</string>
+    <string name="dubbed_original_hint">%1$s: dubbed releases go to the end of the list.</string>
+    <string name="dubbed_mine_hint">%1$s: releases in your audio language come first. Automatic play starts only one in that language or the fallback; if there is none, the source list opens.</string>
+    <string name="quick_pin_hint">%1$s  Hold OK to pin a setting to Quick Settings.</string>
+    <string name="hint_customize_edit">Press OK to pick up or drop a row, Up or Down to move it, and Back when you\'re done.</string>
+    <string name="nothing_off">Nothing Is Off</string>
+    <string name="addons_options">Options</string>
+    <string name="updates_checked_now">Up to Date · Checked Just Now</string>
 </resources>

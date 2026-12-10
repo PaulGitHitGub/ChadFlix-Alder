@@ -313,11 +313,9 @@
     <string name="player_no_other_app">इस टीवी पर कोई दूसरा वीडियो प्लेयर नहीं है। Alder वीडियो चलाता है।</string>
     <string name="clear_dialogue_setting_hint">टीवी स्पीकर पर संगीत और तेज़ इफ़ेक्ट के ऊपर आवाज़ें उभारता है।</string>
     <string name="dubbed">डब रिलीज़</string>
-    <string name="dubbed_hint">पहले मूल भाषा डब रिलीज़ को आख़िर में रखता है। पहले मेरी भाषा में Alder का प्लेयर अपने आप चलाने से पहले ऑडियो की भाषा जाँचता है। आप अब भी कोई भी स्रोत चुन सकते हैं।</string>
     <string name="dubbed_original">पहले मूल भाषा</string>
     <string name="dubbed_mine">पहले मेरी भाषा</string>
     <string name="subs_default">डिफ़ॉल्ट रूप से सबटाइटल</string>
-    <string name="subs_default_hint">उपलब्ध होने पर आपकी सबटाइटल भाषा के सबटाइटल वीडियो के साथ शुरू होते हैं।</string>
     <string name="subs_always">हमेशा चालू</string>
     <string name="subs_foreign">सिर्फ़ विदेशी ऑडियो पर</string>
     <string name="subtitle_size_hint">स्क्रीन पर सबटाइटल कितने बड़े हों।</string>
@@ -395,9 +393,8 @@
     <string name="tv_language">टीवी की भाषा</string>
     <string name="tv_language_named">टीवी की भाषा (%1$s)</string>
     <string name="clear_storage">लोकल स्टोरेज साफ़ करें</string>
-    <string name="clear_storage_hint">इस टीवी से प्रोफ़ाइलें, सेटिंग और सहेजा गया डेटा हटाता है। Stremio खाते जैसे हैं वैसे रहते हैं।</string>
     <string name="clear_storage_title">लोकल स्टोरेज साफ़ करें?</string>
-    <string name="clear_storage_desc">इससे इस टीवी से सहेजी गई प्रोफ़ाइलें, सेटिंग और कैश डेटा हट जाते हैं। आपका Stremio खाता रद्द नहीं होता।</string>
+    <string name="clear_storage_desc">इस टीवी से प्रोफ़ाइलें, सेटिंग, सूचियाँ, MDBList कुंजी और कैश डेटा हटाता है और इसे Stremio से साइन आउट करता है; आपकी Stremio लाइब्रेरी और देखने की प्रगति आपके खाते में रहती है।</string>
     <string name="action_clear">साफ़ करें</string>
     <string name="version">वर्शन %1$s</string>
     <string name="about_hint">ChadFlix आपके Stremio खाते के लिए एक टीवी इंटरफ़ेस है।</string>
@@ -426,7 +423,6 @@
     <string name="unhide_row_hint">वापस लाने के लिए पंक्ति चुनें।</string>
     <string name="custom">कस्टम</string>
     <string name="source_choice">स्रोत का चुनाव</string>
-    <string name="source_choice_hint">सबसे अच्छी तस्वीर: पहले पूरा Blu-ray और Dolby Vision। संतुलित: छोटी फ़ाइलें। तेज़ शुरुआत: वेब रिलीज़। कोई भी रिलीज़: सबसे साफ़ कॉपी, रिलीज़ कोई भी हो।</string>
     <string name="preset_addon_order">कोई भी रिलीज़</string>
     <string name="preset_best_picture">सबसे अच्छी तस्वीर</string>
     <string name="preset_balanced">संतुलित</string>
@@ -488,14 +484,12 @@
     <string name="failure_error">त्रुटि</string>
 
     <!-- Add-ons -->
-    <string name="addons_move_or_remove">खिसकाएँ या हटाएँ</string>
     <string name="addons_unreachable">Stremio से संपर्क नहीं हो सका</string>
     <string name="addons_guidance">जिस पहले ऐड-ऑन के पास कुछ होता है, वही पहले जवाब देता है।</string>
     <string name="addons_guidance_sync">बदलाव आपके सभी डिवाइस पर Stremio में लागू होते हैं।</string>
     <string name="addons_none">अभी कोई ऐड-ऑन नहीं। उन्हें Stremio ऐप में जोड़ें, फिर यहाँ फिर से लोड करें।</string>
     <string name="addons_add_by_url">URL से जोड़ें</string>
     <string name="addons_add_by_url_hint">मैनिफ़ेस्ट के पते से इंस्टॉल करें</string>
-    <string name="addons_move">खिसकाएँ</string>
     <string name="addons_row_description">%1$d. %2$s. %3$s. %4$s. खिसकाएँ या हटाएँ</string>
     <string name="addons_move_up">ऊपर ले जाएँ</string>
     <string name="addons_move_down">नीचे ले जाएँ</string>
@@ -626,7 +620,7 @@
     <string name="details_ends_at">%1$s बजे समाप्त</string>
     <string name="streams_no_preferred_audio">कोई भी स्रोत अपने आप चलाने के लिए चुनी गई भाषाओं से मेल नहीं खाता। जारी रखने के लिए कोई स्रोत चुनें।</string>
     <string name="audio_fallback">वैकल्पिक ऑडियो भाषा</string>
-    <string name="audio_fallback_hint">पहले मेरी भाषा में Alder पहले आपकी चुनी हुई भाषा, फिर यह वैकल्पिक भाषा और फिर अंग्रेज़ी आज़माता है। केवल अपनी चुनी हुई भाषा के लिए बंद चुनें।</string>
+    <string name="audio_fallback_hint">%1$s के साथ ChadFlix पहले आपकी चुनी हुई भाषा, फिर यह वैकल्पिक भाषा और फिर अंग्रेज़ी आज़माता है। केवल अपनी चुनी हुई भाषा के लिए %2$s चुनें।</string>
     <string name="failure_preferred_audio">आपकी पसंदीदा भाषा में कोई समर्थित ऑडियो ट्रैक नहीं है</string>
     <string name="failure_advice_preferred_audio">अपनी ऑडियो भाषा वाला स्रोत चुनें।</string>
     <string name="ex_people">निर्देशक और कलाकार</string>
@@ -668,7 +662,23 @@
     <string name="quick_add">त्वरित सेटिंग में जोड़ें</string>
     <string name="quick_remove">त्वरित सेटिंग से हटाएँ</string>
     <string name="quick_reorder">क्रम बदलें</string>
-    <string name="quick_hint">आपकी चुनी हुई सेटिंग। किसी सेटिंग को हटाने के लिए दायाँ बटन दबाएँ।</string>
+    <string name="quick_hint">आपकी चुनी हुई सेटिंग। किसी को हटाने के लिए उस पर OK दबाकर रखें।</string>
     <string name="quick_reorder_hint">सेटिंग को चुनने या छोड़ने के लिए OK दबाएँ। उसे खिसकाने के लिए ऊपर या नीचे दबाएँ।</string>
-    <string name="quick_item_hint">%1$s  हटाने के लिए दायाँ बटन दबाएँ।</string>
+    <string name="quick_item_hint">%1$s  इसे त्वरित सेटिंग से हटाने के लिए OK दबाकर रखें।</string>
+    <string name="preset_addon_order_hint">%1$s: सबसे साफ़ कॉपी, रिलीज़ कोई भी हो, फ़ाइल के आकार की कोई सीमा नहीं।</string>
+    <string name="preset_best_picture_hint">%1$s: पहले पूरा Blu-ray (REMUX) और Dolby Vision, फ़ाइल के आकार की कोई सीमा नहीं।</string>
+    <string name="preset_balanced_hint">%1$s: छोटी फ़ाइलें, 20 GB तक।</string>
+    <string name="preset_fast_start_hint">%1$s: वेब रिलीज़, 1080p और 10 GB तक।</string>
+    <string name="custom_hint">%1$s: आपने इसकी तय की गई पंक्तियों में से एक को ख़ुद बदला है (%2$s, %3$s, %4$s या %5$s)।</string>
+    <string name="subs_always_hint">%1$s: आपकी सबटाइटल भाषा के सबटाइटल हर उस वीडियो के साथ शुरू होते हैं जिसमें वे हों।</string>
+    <string name="subs_foreign_hint">%1$s: सबटाइटल तभी शुरू होते हैं जब ऑडियो आपकी सबटाइटल भाषा में न हो। नहीं तो सिर्फ़ ज़रूरी (फ़ोर्स्ड) सबटाइटल दिखते हैं, जैसे साइनबोर्ड के।</string>
+    <string name="subs_off_hint">%1$s: वीडियो बिना सबटाइटल के शुरू होते हैं। देखते समय आप उन्हें चालू कर सकते हैं।</string>
+    <string name="dubbed_none_hint">%1$s: डब और मूल रिलीज़ को एक जैसा माना जाता है।</string>
+    <string name="dubbed_original_hint">%1$s: डब रिलीज़ सूची के आख़िर में जाती हैं।</string>
+    <string name="dubbed_mine_hint">%1$s: आपकी ऑडियो भाषा वाली रिलीज़ पहले आती हैं। अपने आप चलाना सिर्फ़ उसी भाषा या वैकल्पिक भाषा वाली रिलीज़ शुरू करता है; कोई न हो तो स्रोतों की सूची खुलती है।</string>
+    <string name="quick_pin_hint">%1$s  किसी सेटिंग को त्वरित सेटिंग में पिन करने के लिए OK दबाकर रखें।</string>
+    <string name="hint_customize_edit">पंक्ति उठाने या रखने के लिए OK, खिसकाने के लिए ऊपर या नीचे, और हो जाने पर वापस दबाएँ।</string>
+    <string name="nothing_off">कुछ भी बंद नहीं है</string>
+    <string name="addons_options">विकल्प</string>
+    <string name="updates_checked_now">अप टू डेट · अभी जाँचा गया</string>
 </resources>

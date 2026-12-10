@@ -342,11 +342,9 @@
     <string name="player_no_other_app">لا يوجد مشغّل فيديو آخر على هذا التلفزيون. يشغّل Alder الفيديو.</string>
     <string name="clear_dialogue_setting_hint">يرفع صوت الحوار فوق الموسيقى والمؤثرات العالية عند استخدام مكبّرات التلفزيون.</string>
     <string name="dubbed">الإصدارات المدبلجة</string>
-    <string name="dubbed_hint">خيار اللغة الأصلية أولًا يؤخّر الإصدارات المدبلجة. يتحقق خيار لغتي أولًا من لغة الصوت في مشغّل Alder قبل التشغيل التلقائي. يمكنك أيضًا اختيار أي مصدر يدويًا.</string>
     <string name="dubbed_original">اللغة الأصلية أولًا</string>
     <string name="dubbed_mine">لغتي أولًا</string>
     <string name="subs_default">الترجمة تلقائيًا</string>
-    <string name="subs_default_hint">تبدأ الترجمة باللغة التي اخترتها مع الفيديو عند توفّرها.</string>
     <string name="subs_always">تشغيل دائمًا</string>
     <string name="subs_foreign">للصوت بلغة أخرى فقط</string>
     <string name="subtitle_size_hint">حجم الترجمة على الشاشة.</string>
@@ -424,9 +422,8 @@
     <string name="tv_language">لغة التلفزيون</string>
     <string name="tv_language_named">لغة التلفزيون (%1$s)</string>
     <string name="clear_storage">مسح التخزين المحلي</string>
-    <string name="clear_storage_hint">يزيل الملفات الشخصية والإعدادات والبيانات المحفوظة من هذا التلفزيون. تبقى حسابات Stremio كما هي.</string>
     <string name="clear_storage_title">هل تريد مسح التخزين المحلي؟</string>
-    <string name="clear_storage_desc">يزيل هذا الملفات الشخصية المحفوظة والإعدادات والبيانات المؤقتة من هذا التلفزيون. يبقى حساب Stremio قائمًا.</string>
+    <string name="clear_storage_desc">يزيل الملفات الشخصية والإعدادات والقوائم ومفتاح MDBList والبيانات المؤقتة من هذا التلفزيون ويسجّل خروجه من Stremio؛ وتبقى مكتبتك وتقدّم مشاهدتك في حسابك على Stremio.</string>
     <string name="action_clear">مسح</string>
     <string name="version">الإصدار %1$s</string>
     <string name="about_hint">ChadFlix واجهة تلفزيون لحسابك في Stremio.</string>
@@ -455,7 +452,6 @@
     <string name="unhide_row_hint">اختر صفًا لإعادته.</string>
     <string name="custom">مخصّص</string>
     <string name="source_choice">اختيار المصدر</string>
-    <string name="source_choice_hint">أفضل صورة: Blu-ray الكامل وDolby Vision أولًا. متوازن: ملفات أصغر. بدء سريع: إصدارات الويب. أي إصدار: أوضح نسخة، أيًّا كان الإصدار.</string>
     <string name="preset_addon_order">أي إصدار</string>
     <string name="preset_best_picture">أفضل صورة</string>
     <string name="preset_balanced">متوازن</string>
@@ -521,14 +517,12 @@
     <string name="failure_error">خطأ</string>
 
     <!-- Add-ons -->
-    <string name="addons_move_or_remove">نقل أو إزالة</string>
     <string name="addons_unreachable">تعذّر الاتصال بـ Stremio</string>
     <string name="addons_guidance">تظهر نتائج أول إضافة توفّر نتائج قبل غيرها.</string>
     <string name="addons_guidance_sync">تسري التغييرات على Stremio في جميع أجهزتك.</string>
     <string name="addons_none">لا توجد إضافات بعد. أضفها في تطبيق Stremio، ثم أعد التحميل هنا.</string>
     <string name="addons_add_by_url">إضافة عبر رابط</string>
     <string name="addons_add_by_url_hint">التثبيت من رابط ملف تعريف الإضافة</string>
-    <string name="addons_move">نقل</string>
     <string name="addons_row_description">%1$d. %2$s. %3$s. %4$s. نقل أو إزالة</string>
     <string name="addons_move_up">نقل لأعلى</string>
     <string name="addons_move_down">نقل لأسفل</string>
@@ -658,7 +652,7 @@
     <string name="details_ends_at">ينتهي في %1$s</string>
     <string name="streams_no_preferred_audio">لا توجد مصادر تطابق لغات التشغيل التلقائي. اختر مصدرًا للمتابعة.</string>
     <string name="audio_fallback">لغة الصوت الاحتياطية</string>
-    <string name="audio_fallback_hint">مع خيار لغتي أولًا، يحاول Alder تشغيل لغتك المفضلة ثم اللغة الاحتياطية ثم الإنجليزية. اختر إيقاف لاستخدام لغتك المفضلة فقط.</string>
+    <string name="audio_fallback_hint">مع %1$s، يحاول ChadFlix تشغيل لغتك المفضلة ثم هذه اللغة الاحتياطية ثم الإنجليزية. اختر %2$s لاستخدام لغتك المفضلة فقط.</string>
     <string name="failure_preferred_audio">لا يوجد مسار صوتي مدعوم بلغتك المفضلة</string>
     <string name="failure_advice_preferred_audio">اختر مصدرًا يوفر لغة الصوت التي تفضلها.</string>
     <string name="ex_people">المخرجون والممثلون</string>
@@ -700,7 +694,23 @@
     <string name="quick_add">إضافة إلى الإعدادات السريعة</string>
     <string name="quick_remove">إزالة من الإعدادات السريعة</string>
     <string name="quick_reorder">إعادة الترتيب</string>
-    <string name="quick_hint">إعداداتك المختارة. اضغط على السهم الأيمن لإزالة أحد العناصر.</string>
+    <string name="quick_hint">إعداداتك المختارة. اضغط مطوّلًا على زر الموافقة فوق أحدها لإزالته.</string>
     <string name="quick_reorder_hint">اضغط على زر الموافقة لالتقاط عنصر أو إفلاته. استخدم السهم لأعلى أو لأسفل لنقله.</string>
-    <string name="quick_item_hint">%1$s  اضغط على السهم الأيمن للإزالة.</string>
+    <string name="quick_item_hint">%1$s  اضغط مطوّلًا على زر الموافقة لإزالته من الإعدادات السريعة.</string>
+    <string name="preset_addon_order_hint">%1$s: أوضح نسخة، أيًّا كان الإصدار، بلا حدّ لحجم الملف.</string>
+    <string name="preset_best_picture_hint">%1$s: Blu-ray الكامل (REMUX) وDolby Vision أولًا، بلا حدّ لحجم الملف.</string>
+    <string name="preset_balanced_hint">%1$s: ملفات أصغر، حتى 20 GB.</string>
+    <string name="preset_fast_start_hint">%1$s: إصدارات الويب، حتى 1080p و10 GB.</string>
+    <string name="custom_hint">%1$s: غيّرت يدويًا أحد الصفوف التي يضبطها (%2$s أو %3$s أو %4$s أو %5$s).</string>
+    <string name="subs_always_hint">%1$s: تبدأ الترجمة بلغة الترجمة التي اخترتها مع كل فيديو تتوفر له.</string>
+    <string name="subs_foreign_hint">%1$s: تبدأ الترجمة فقط عندما لا يكون الصوت بلغة الترجمة التي اخترتها. وإلا فتظهر الترجمة الإجبارية فقط، مثل اللافتات.</string>
+    <string name="subs_off_hint">%1$s: تبدأ الفيديوهات بلا ترجمة. يمكنك تشغيلها أثناء المشاهدة.</string>
+    <string name="dubbed_none_hint">%1$s: تُعامَل الإصدارات المدبلجة والأصلية بالطريقة نفسها.</string>
+    <string name="dubbed_original_hint">%1$s: تنتقل الإصدارات المدبلجة إلى آخر القائمة.</string>
+    <string name="dubbed_mine_hint">%1$s: تأتي الإصدارات بلغة الصوت التي اخترتها أولًا. لا يبدأ التشغيل التلقائي إلا إصدارًا بهذه اللغة أو باللغة الاحتياطية؛ وإن لم يوجد، تُفتح قائمة المصادر.</string>
+    <string name="quick_pin_hint">%1$s  اضغط مطوّلًا على زر الموافقة لتثبيت إعداد في الإعدادات السريعة.</string>
+    <string name="hint_customize_edit">اضغط على زر الموافقة لالتقاط صف أو إفلاته، وعلى السهم لأعلى أو لأسفل لنقله، وعلى رجوع عند الانتهاء.</string>
+    <string name="nothing_off">لا يوجد شيء متوقف</string>
+    <string name="addons_options">خيارات</string>
+    <string name="updates_checked_now">لديك أحدث إصدار · تم التحقق الآن</string>
 </resources>

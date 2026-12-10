@@ -315,11 +315,9 @@
     <string name="player_no_other_app">Su questa TV non c’è un altro lettore video. Alder riproduce il video.</string>
     <string name="clear_dialogue_setting_hint">Mette in risalto le voci sopra musica ed effetti forti con gli altoparlanti della TV.</string>
     <string name="dubbed">Versioni doppiate</string>
-    <string name="dubbed_hint">Prima l’originale mette in fondo le versioni doppiate. Prima la mia lingua verifica l’audio nel lettore di Alder prima della riproduzione automatica. Puoi ancora scegliere qualsiasi fonte.</string>
     <string name="dubbed_original">Prima l’originale</string>
     <string name="dubbed_mine">Prima la mia lingua</string>
     <string name="subs_default">Sottotitoli predefiniti</string>
-    <string name="subs_default_hint">I sottotitoli nella tua lingua partono con il video quando disponibili.</string>
     <string name="subs_always">Sempre attivi</string>
     <string name="subs_foreign">Solo con audio straniero</string>
     <string name="subtitle_size_hint">Quanto sono grandi i sottotitoli sullo schermo.</string>
@@ -397,9 +395,8 @@
     <string name="tv_language">Lingua della TV</string>
     <string name="tv_language_named">Lingua della TV (%1$s)</string>
     <string name="clear_storage">Cancella archivio locale</string>
-    <string name="clear_storage_hint">Rimuove profili, impostazioni e dati salvati da questa TV. Gli account Stremio restano come sono.</string>
     <string name="clear_storage_title">Cancellare l’archivio locale?</string>
-    <string name="clear_storage_desc">Vengono rimossi i profili salvati, le impostazioni e i dati in cache da questa TV. Il tuo account Stremio non viene chiuso.</string>
+    <string name="clear_storage_desc">Rimuove profili, impostazioni, liste, la chiave MDBList e i dati in cache da questa TV e la disconnette da Stremio; la tua libreria e i tuoi progressi Stremio restano nel tuo account.</string>
     <string name="action_clear">Cancella</string>
     <string name="version">Versione %1$s</string>
     <string name="about_hint">ChadFlix è un’interfaccia TV per il tuo account Stremio.</string>
@@ -428,7 +425,6 @@
     <string name="unhide_row_hint">Seleziona una riga per ripristinarla.</string>
     <string name="custom">Personalizzato</string>
     <string name="source_choice">Scelta della fonte</string>
-    <string name="source_choice_hint">Immagine migliore: prima Blu-ray completo e Dolby Vision. Bilanciato: file più leggeri. Avvio rapido: versioni web. Qualsiasi versione: la copia più nitida, qualunque sia la versione.</string>
     <string name="preset_addon_order">Qualsiasi versione</string>
     <string name="preset_best_picture">Immagine migliore</string>
     <string name="preset_balanced">Bilanciato</string>
@@ -491,14 +487,12 @@
     <string name="failure_error">errore</string>
 
     <!-- Add-ons -->
-    <string name="addons_move_or_remove">Sposta o rimuovi</string>
     <string name="addons_unreachable">Impossibile raggiungere Stremio</string>
     <string name="addons_guidance">Il primo add-on che ha qualcosa risponde per primo.</string>
     <string name="addons_guidance_sync">Le modifiche valgono per Stremio su tutti i tuoi dispositivi.</string>
     <string name="addons_none">Ancora nessun add-on. Aggiungili nell’app Stremio, poi ricarica qui.</string>
     <string name="addons_add_by_url">Aggiungi tramite URL</string>
     <string name="addons_add_by_url_hint">Installa dall’indirizzo di un manifest</string>
-    <string name="addons_move">Sposta</string>
     <string name="addons_row_description">%1$d. %2$s. %3$s. %4$s. Sposta o rimuovi</string>
     <string name="addons_move_up">Sposta su</string>
     <string name="addons_move_down">Sposta giù</string>
@@ -629,7 +623,7 @@
     <string name="details_ends_at">Finisce alle %1$s</string>
     <string name="streams_no_preferred_audio">Nessuna fonte corrisponde alle lingue per la riproduzione automatica. Scegli una fonte per continuare.</string>
     <string name="audio_fallback">Lingua audio di riserva</string>
-    <string name="audio_fallback_hint">Con Prima la mia lingua, Alder prova la tua lingua, questa lingua di riserva e infine l’inglese. Seleziona Disattivato per usare solo la tua lingua.</string>
+    <string name="audio_fallback_hint">Con %1$s, ChadFlix prova la tua lingua, questa lingua di riserva e infine l’inglese. Seleziona %2$s per usare solo la tua lingua.</string>
     <string name="failure_preferred_audio">nessuna traccia audio supportata nella tua lingua preferita</string>
     <string name="failure_advice_preferred_audio">Scegli una fonte con la tua lingua audio.</string>
     <string name="ex_people">Regia e cast</string>
@@ -671,7 +665,23 @@
     <string name="quick_add">Aggiungi alle impostazioni rapide</string>
     <string name="quick_remove">Rimuovi dalle impostazioni rapide</string>
     <string name="quick_reorder">Riordina</string>
-    <string name="quick_hint">Le impostazioni che hai scelto. Premi Destra su una voce per rimuoverla.</string>
+    <string name="quick_hint">Le impostazioni che hai scelto. Tieni premuto OK su una voce per rimuoverla.</string>
     <string name="quick_reorder_hint">Premi OK per selezionare o rilasciare una voce. Spostala con Su o Giù.</string>
-    <string name="quick_item_hint">%1$s  Premi Destra per rimuovere la voce.</string>
+    <string name="quick_item_hint">%1$s  Tieni premuto OK per rimuoverla dalle impostazioni rapide.</string>
+    <string name="preset_addon_order_hint">%1$s: la copia più nitida, qualunque sia la versione, senza limite di dimensione.</string>
+    <string name="preset_best_picture_hint">%1$s: prima Blu-ray completo (REMUX) e Dolby Vision, senza limite di dimensione.</string>
+    <string name="preset_balanced_hint">%1$s: file più leggeri, fino a 20 GB.</string>
+    <string name="preset_fast_start_hint">%1$s: versioni web, fino a 1080p e 10 GB.</string>
+    <string name="custom_hint">%1$s: hai cambiato a mano una delle righe che imposta (%2$s, %3$s, %4$s o %5$s).</string>
+    <string name="subs_always_hint">%1$s: i sottotitoli nella tua lingua dei sottotitoli partono con ogni video che li ha.</string>
+    <string name="subs_foreign_hint">%1$s: i sottotitoli partono solo quando l’audio non è nella tua lingua dei sottotitoli. Altrimenti compaiono solo i sottotitoli forzati, come i cartelli.</string>
+    <string name="subs_off_hint">%1$s: i video partono senza sottotitoli. Puoi attivarli mentre guardi.</string>
+    <string name="dubbed_none_hint">%1$s: versioni doppiate e originali sono trattate allo stesso modo.</string>
+    <string name="dubbed_original_hint">%1$s: le versioni doppiate vanno in fondo alla lista.</string>
+    <string name="dubbed_mine_hint">%1$s: le versioni nella tua lingua audio vengono prima. La riproduzione automatica ne avvia solo una in quella lingua o in quella di riserva; se non ce n’è nessuna, si apre l’elenco delle fonti.</string>
+    <string name="quick_pin_hint">%1$s  Tieni premuto OK per fissare un’impostazione nelle impostazioni rapide.</string>
+    <string name="hint_customize_edit">Premi OK per prendere o lasciare una riga, Su o Giù per spostarla e Indietro quando hai finito.</string>
+    <string name="nothing_off">Niente di disattivato</string>
+    <string name="addons_options">Opzioni</string>
+    <string name="updates_checked_now">Aggiornato · Verificato ora</string>
 </resources>
