@@ -530,12 +530,12 @@ object Tmdb {
         // The runtimes kept apart too, so the player reads them from one small file ([episodeRuntimes]), as in English.
         if (!offline) imdbOf(json)?.let { imdb ->
             val now = System.currentTimeMillis()
-            keepRuntimes(imdb, keptRuntimes(imdb), answers.mapNotNull { (s, a) -> a?.let { s to keptSeason(it.optJSONArray("episodes").objects(), now) } })
+            keepRuntimes(imdb, keptRuntimes(imdb), answers.mapNotNull { (s, a) -> a?.let { s to keptSeason(it.optJSONArray("episodes").objects(), now, special = s == 0) } })
         }
     }
 
-    /** The seasons [videos] list, specials (season 0) too: TMDB numbers them as its own season 0. An episode with no season named
-     *  is left out, not taken for a special; [applyEpisodes] leaves a season whose count differs alone. */
+    /** The seasons [videos] list, specials (season 0) too: TMDB lists them as its own season 0, matched by day or name
+     *  ([applyEpisodes]). An episode with no season named is left out, not taken for a special. */
     private fun seasons(videos: List<JSONObject>) = videos.filter { it.has("season") }.map { it.optInt("season") }.filter { it >= 0 }.distinct()
 
     internal fun seasonUrl(id: Int, season: Int) = "$BASE/tv/$id/season/$season?api_key=$KEY&language=$language"
@@ -553,10 +553,15 @@ object Tmdb {
         Http.keep(runtimesKey(imdb), null, kept.toString())
     }
 
-    /** One season as kept: when ([at], 0 to read it again) and each episode's number and minutes. */
-    private fun keptSeason(episodes: List<JSONObject>, at: Long) = JSONObject().put("at", at).put("episodes", org.json.JSONArray(episodes.map { e ->
-        JSONObject().put("episode_number", e.optInt("episode_number")).apply { e.optInt("runtime").takeIf { it > 0 }?.let { put("runtime", it) } }
-    }))
+    /** One season as kept: when ([at], 0 to read it again) and each episode's number and minutes; a [special]'s also its day and
+     *  name, to match it by ([applyEpisodes]), and "dated", so a copy kept without them is read again. */
+    private fun keptSeason(episodes: List<JSONObject>, at: Long, special: Boolean) = JSONObject().put("at", at).apply { if (special) put("dated", true) }
+        .put("episodes", org.json.JSONArray(episodes.map { e ->
+            JSONObject().put("episode_number", e.optInt("episode_number")).apply {
+                e.optInt("runtime").takeIf { it > 0 }?.let { put("runtime", it) }
+                if (special) { e.text("air_date")?.let { put("air_date", it) }; e.text("name")?.let { put("name", it) } }
+            }
+        }))
 
     /**
      * ChadFlix: each episode's runtime for a Cinemeta show in English ([translate] brings them in other languages), for the title page's
@@ -582,7 +587,7 @@ object Tmdb {
             val wanted = seasons.filter { s ->
                 val k = kept.optJSONObject("$s") ?: return@filter true
                 val age = now - k.optLong("at")
-                age > MONTH_MS || s == latest && age > DAY_MS && airing(k.optJSONArray("episodes").objects(), counts.getValue(s))
+                age > MONTH_MS || s == 0 && !k.has("dated") || s == latest && age > DAY_MS && airing(k.optJSONArray("episodes").objects(), counts.getValue(s))
             }
             if (wanted.isNotEmpty()) {
                 val deadline = System.nanoTime() + budgetMs * 1_000_000
@@ -610,7 +615,7 @@ object Tmdb {
         val episodes = JSONObject(saved?.first ?: fetch(url) ?: return null).optJSONArray("episodes").objects()
         val refresh = latest && saved != null && saved.second > DAY_MS && airing(episodes, count)
         if (refresh && warming.add(url)) warmer.execute { try { fetch(url) } finally { warming.remove(url) } }
-        return keptSeason(episodes, if (refresh) 0L else System.currentTimeMillis())
+        return keptSeason(episodes, if (refresh) 0L else System.currentTimeMillis(), special = season == 0)
     }
 
     /**
@@ -718,20 +723,37 @@ internal fun applyTranslation(json: JSONObject, t: JSONObject, language: String)
         ?.let { json.put("genres", org.json.JSONArray(it)) }
 }
 
+/**
+ * TMDB's special ([theirs]) for Cinemeta's special [v] (of [own]): the only one aired the same day, when [v] is Cinemeta's only one
+ * that day too; else the only one of the same name (among that day's, when several share it); null when neither is one alone.
+ * Names are compared by their letters and digits only.
+ */
+internal fun specialMatch(v: JSONObject, own: List<JSONObject>, theirs: List<JSONObject>): JSONObject? {
+    val day = v.text("released")?.take(10)
+    val sameDay = if (day == null) emptyList() else theirs.filter { it.text("air_date") == day }
+    if (sameDay.size == 1 && own.count { it.text("released")?.take(10) == day } == 1) return sameDay[0]
+    val name = plainName(v.text("title") ?: v.text("name")) ?: return null
+    return sameDay.ifEmpty { theirs }.singleOrNull { plainName(it.text("name")) == name }
+}
+
+private fun plainName(name: String?) = name?.lowercase()?.filter(Char::isLetterOrDigit)?.takeIf { it.isNotEmpty() }
+
 /** "Épisode 3": TMDB's stand-in for a name nobody translated; the English one says more. */
 private val placeholderEpisode = Regex("""^\S+ \d+$""")
 
 /**
  * TMDB's [season] over Cinemeta's episodes ([videos], all seasons): each episode's runtime in minutes where it has none, and with
  * [names] its name and overview in the app's language. A season numbered differently (anime, split seasons) is left alone: a name
- * or a runtime on the wrong episode is worse than none.
+ * or a runtime on the wrong episode is worse than none. Specials are numbered differently almost everywhere (South Park: Cinemeta
+ * 35 with gaps), so each is matched on its own ([specialMatch]).
  */
 internal fun applyEpisodes(videos: List<JSONObject>, season: Int, answer: JSONObject, names: Boolean = true) {
     val own = videos.filter { it.optInt("season") == season }
-    val theirs = answer.optJSONArray("episodes").objects().associateBy { it.optInt("episode_number") }
-    if (own.size != theirs.size) return
+    val episodes = answer.optJSONArray("episodes").objects()
+    val theirs = episodes.associateBy { it.optInt("episode_number") }
+    if (season != 0 && own.size != theirs.size) return
     for (v in own) {
-        val e = theirs[v.optInt("episode")] ?: continue
+        val e = (if (season == 0) specialMatch(v, own, episodes) else theirs[v.optInt("episode")]) ?: continue
         if (v.text("runtime") == null) e.optInt("runtime").takeIf { it > 0 }?.let { v.put("runtime", it.toString()) }
         if (!names) continue
         e.text("name")?.takeUnless(placeholderEpisode::matches)?.let { v.put(if (v.has("title")) "title" else "name", it) }

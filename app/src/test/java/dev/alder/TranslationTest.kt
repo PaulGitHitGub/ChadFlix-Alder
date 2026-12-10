@@ -205,18 +205,32 @@ class TranslationTest {
         assertEquals(listOf("40", "41", "42"), runtimes(show().also { Tmdb.episodeRuntimes(it, offline = true) }))
     }
 
-    /** Specials are TMDB's season 0: their own runtimes come in too, and a season 0 counted differently stays without. */
+    /**
+     * Specials are TMDB's season 0, numbered differently (South Park: Cinemeta's 35 with gaps): each is matched by its day, else by
+     * its name, and one matched by neither has no length (never the show's).
+     */
     @Test
-    fun specialsGetTheirOwnRuntimes() = withSaved {
+    fun specialsGetTheirOwnRuntimesByDayOrName() = withSaved {
         Http.keep(Tmdb.findUrl("tt3"), null, JSONObject().put("tv_results", JSONArray().put(JSONObject().put("id", 9))).toString())
-        fun show(specials: Int) = JSONObject().put("id", "tt3").put("type", "series").put("videos", JSONArray(
-            (1..specials).map { JSONObject().put("id", "tt3:0:$it").put("season", 0).put("episode", it) } +
-            (1..2).map { JSONObject().put("id", "tt3:1:$it").put("season", 1).put("episode", it) }))
-        Http.keep(Tmdb.seasonUrl(9, 0), null, timedSeason(3, 12).toString())
+        fun special(n: Int, day: String?, name: String) = JSONObject().put("id", "tt3:0:$n").put("season", 0).put("episode", n).put("name", name)
+            .apply { day?.let { put("released", "${it}T00:00:00.000Z") } }
+        fun show() = JSONObject().put("id", "tt3").put("type", "series").put("videos", JSONArray(listOf(
+            special(1, "1997-08-14", "Cartman Gets an Anal Probe: The Unaired and Uncut Original Pilot"), // the only one that day
+            special(2, "1992-12-16", "The Spirit of Christmas (Jesus vs. Frosty)"), // a day off: by name
+            special(8, "2002-06-20", "Great Destinations"), // two that day: by name among them
+            special(9, "2002-06-20", "Something Else"), // that day, but no name matches
+            special(12, null, "Not on TMDB"),
+        ) + (1..2).map { JSONObject().put("id", "tt3:1:$it").put("season", 1).put("episode", it) }))
+        fun tmdb(n: Int, day: String, name: String, minutes: Int) =
+            JSONObject().put("episode_number", n).put("air_date", day).put("name", name).put("runtime", minutes)
+        Http.keep(Tmdb.seasonUrl(9, 0), null, JSONObject().put("episodes", JSONArray(listOf(
+            tmdb(1, "1997-08-14", "The Unaired Pilot", 23), tmdb(2, "1992-12-15", "The Spirit of Christmas: Jesus vs. Frosty", 5),
+            tmdb(3, "2002-06-20", "Great Destinations", 21), tmdb(4, "2002-06-20", "5th Anniversary Special", 44)))).toString())
         Http.keep(Tmdb.seasonUrl(9, 1), null, timedSeason(49, 50).toString())
         val runtimes = { json: JSONObject -> Meta(json).videos.map { it.runtime } }
-        assertEquals(listOf("49", "50", "3", "12"), runtimes(show(2).also { Tmdb.episodeRuntimes(it, offline = false) }))
-        assertEquals(listOf("49", "50", null, null, null), runtimes(show(3).also { Tmdb.episodeRuntimes(it, offline = true) }))
+        val expected = listOf("49", "50", "23", "5", "21", null, null)
+        assertEquals(expected, runtimes(show().also { Tmdb.episodeRuntimes(it, offline = false) }))
+        assertEquals(expected, runtimes(show().also { Tmdb.episodeRuntimes(it, offline = true) })) // from the kept file alone
     }
 
     /** Home's background fill: three titles a batch, a title TMDb has no picture for never asked again, none once Home loses the screen. */
