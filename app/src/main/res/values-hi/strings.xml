@@ -78,10 +78,25 @@
     <string name="lbx_first_100">पहली 100 फ़िल्में</string>
     <string name="lbx_list_order">सूची का क्रम</string>
     <string name="lbx_sort_movie_name">फ़िल्म का नाम</string>
+    <string name="lbx_sort_oldest">सबसे पहले जोड़ी गई</string>
+    <string name="lbx_sort_release_new">रिलीज़ तारीख (नई)</string>
+    <string name="lbx_sort_release_old">रिलीज़ तारीख (पुरानी)</string>
+    <string name="lbx_sort_rating_high">औसत रेटिंग (ऊँची)</string>
+    <string name="lbx_sort_rating_low">औसत रेटिंग (कम)</string>
+    <string name="lbx_sort_popular">लोकप्रियता</string>
+    <string name="lbx_sort_popular_week">लोकप्रियता (हफ़्ता)</string>
+    <string name="lbx_sort_popular_month">लोकप्रियता (महीना)</string>
+    <string name="lbx_sort_shortest">सबसे छोटी</string>
+    <string name="lbx_sort_longest">सबसे लंबी</string>
+    <string name="lbx_sort_shuffle">शफ़ल</string>
     <string name="lbx_reviewed">समीक्षा की</string>
     <plurals name="lbx_films">
         <item quantity="one">%1$d फ़िल्म</item>
         <item quantity="other">%1$d फ़िल्में</item>
+    </plurals>
+    <plurals name="lbx_films_more">
+        <item quantity="one">%1$d+ फ़िल्में</item>
+        <item quantity="other">%1$d+ फ़िल्में</item>
     </plurals>
     <string name="lbx_today">आज</string>
     <string name="lbx_yesterday">कल</string>
@@ -102,6 +117,8 @@
     <string name="time_left_minutes">%1$d मि बाकी</string>
     <string name="episode_code">S%1$d E%2$d</string>
     <string name="guide_minutes">%1$d मि॰</string>
+    <string name="guide_hours_minutes">%1$d घं॰ %2$d मि॰</string>
+    <string name="guide_hours">%1$d घं॰</string>
     <plurals name="guide_episodes">
         <item quantity="one">%1$d एपिसोड</item>
         <item quantity="other">%1$d एपिसोड</item>
@@ -477,11 +494,16 @@
         <item quantity="one">%1$d ऐड-ऑन में समस्या आई। फिर से कोशिश करें, या Stremio में उसे जाँचें।\n%2$s</item>
         <item quantity="other">%1$d ऐड-ऑन में समस्या आई। फिर से कोशिश करें, या Stremio में उन्हें जाँचें।\n%2$s</item>
     </plurals>
+    <string name="streams_slow_start">धीमी शुरुआत</string>
     <string name="no_sources_torrents">%1$s को सिर्फ़ टॉरेंट मिले। टीवी टॉरेंट को Real-Debrid जैसी debrid सेवा से चलाता है, जो ऐड-ऑन की सेटिंग में जुड़ी हो।</string>
     <string name="no_sources_links">%1$s में सिर्फ़ ऐसे लिंक हैं जो ब्राउज़र या YouTube में खुलते हैं, जिन्हें Alder नहीं चला सकता।</string>
     <plurals name="no_sources_unplayable">
         <item quantity="one">%1$d स्रोत को ऐसे वीडियो फ़ॉर्मैट की ज़रूरत है जिसे यह टीवी डिकोड नहीं कर सकता।</item>
         <item quantity="other">%1$d स्रोतों को ऐसे वीडियो फ़ॉर्मैट की ज़रूरत है जिसे यह टीवी डिकोड नहीं कर सकता।</item>
+    </plurals>
+    <plurals name="no_sources_uncached">
+        <item quantity="one">%2$s को %1$d स्रोत मिला, जिसे आपकी debrid सेवा ने अभी तक डाउनलोड नहीं किया है। बाद में फिर कोशिश करें।</item>
+        <item quantity="other">%2$s को %1$d स्रोत मिले, जिन्हें आपकी debrid सेवा ने अभी तक डाउनलोड नहीं किया है। बाद में फिर कोशिश करें।</item>
     </plurals>
     <string name="no_sources_none">आपके ऐड-ऑन में इस टाइटल के लिए कोई स्रोत नहीं है।</string>
     <string name="failure_refused">की या साइन-इन अस्वीकार</string>

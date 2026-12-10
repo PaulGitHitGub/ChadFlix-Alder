@@ -78,10 +78,26 @@
     <string name="lbx_first_100">Les 100 premiers films</string>
     <string name="lbx_list_order">Ordre de la liste</string>
     <string name="lbx_sort_movie_name">Nom du film</string>
+    <string name="lbx_sort_oldest">Ajoutés en premier</string>
+    <string name="lbx_sort_release_new">Date de sortie (récentes)</string>
+    <string name="lbx_sort_release_old">Date de sortie (anciennes)</string>
+    <string name="lbx_sort_rating_high">Note moyenne (haute)</string>
+    <string name="lbx_sort_rating_low">Note moyenne (basse)</string>
+    <string name="lbx_sort_popular">Popularité</string>
+    <string name="lbx_sort_popular_week">Popularité (semaine)</string>
+    <string name="lbx_sort_popular_month">Popularité (mois)</string>
+    <string name="lbx_sort_shortest">Plus courts</string>
+    <string name="lbx_sort_longest">Plus longs</string>
+    <string name="lbx_sort_shuffle">Aléatoire</string>
     <string name="lbx_reviewed">Critiqué</string>
     <plurals name="lbx_films">
         <item quantity="one">%1$d Film</item>
         <item quantity="other">%1$d Films</item>
+    </plurals>
+    <plurals name="lbx_films_more">
+        <item quantity="one">%1$d+ Films</item>
+        <item quantity="many">%1$d+ Films</item>
+        <item quantity="other">%1$d+ Films</item>
     </plurals>
     <string name="lbx_today">Aujourd’hui</string>
     <string name="lbx_yesterday">Hier</string>
@@ -102,6 +118,8 @@
     <string name="time_left_minutes">%1$d min restantes</string>
     <string name="episode_code">S%1$d E%2$d</string>
     <string name="guide_minutes">%1$d min</string>
+    <string name="guide_hours_minutes">%1$d h %2$d min</string>
+    <string name="guide_hours">%1$d h</string>
     <plurals name="guide_episodes">
         <item quantity="one">%1$d épisode</item>
         <item quantity="other">%1$d épisodes</item>
@@ -481,12 +499,18 @@
         <item quantity="one">%1$d extension a rencontré un problème. Réessayez, ou vérifiez-la dans Stremio.\n%2$s</item>
         <item quantity="other">%1$d extensions ont rencontré un problème. Réessayez, ou vérifiez-les dans Stremio.\n%2$s</item>
     </plurals>
+    <string name="streams_slow_start">Démarrage lent</string>
     <string name="no_sources_torrents">%1$s n’a trouvé que des torrents. Un téléviseur lit les torrents via un service debrid, comme Real-Debrid, connecté dans les paramètres de l’extension.</string>
     <string name="no_sources_links">%1$s n’a que des liens qui s’ouvrent dans un navigateur ou sur YouTube, qu’Alder ne peut pas lire.</string>
     <plurals name="no_sources_unplayable">
         <item quantity="one">%1$d source nécessite un format vidéo que ce téléviseur ne peut pas décoder.</item>
         <item quantity="many">%1$d sources nécessitent un format vidéo que ce téléviseur ne peut pas décoder.</item>
         <item quantity="other">%1$d sources nécessitent un format vidéo que ce téléviseur ne peut pas décoder.</item>
+    </plurals>
+    <plurals name="no_sources_uncached">
+        <item quantity="one">%2$s a trouvé %1$d source que votre service debrid n’a pas encore téléchargée. Réessayez plus tard.</item>
+        <item quantity="many">%2$s a trouvé %1$d sources que votre service debrid n’a pas encore téléchargées. Réessayez plus tard.</item>
+        <item quantity="other">%2$s a trouvé %1$d sources que votre service debrid n’a pas encore téléchargées. Réessayez plus tard.</item>
     </plurals>
     <string name="no_sources_none">Vos extensions n’ont aucune source pour ce titre.</string>
     <string name="failure_refused">clé ou connexion refusée</string>

@@ -78,10 +78,26 @@
     <string name="lbx_first_100">Primeras 100 películas</string>
     <string name="lbx_list_order">Orden de la lista</string>
     <string name="lbx_sort_movie_name">Nombre de la película</string>
+    <string name="lbx_sort_oldest">Añadidas primero</string>
+    <string name="lbx_sort_release_new">Fecha de estreno (recientes)</string>
+    <string name="lbx_sort_release_old">Fecha de estreno (antiguas)</string>
+    <string name="lbx_sort_rating_high">Valoración media (alta)</string>
+    <string name="lbx_sort_rating_low">Valoración media (baja)</string>
+    <string name="lbx_sort_popular">Popularidad</string>
+    <string name="lbx_sort_popular_week">Popularidad (semana)</string>
+    <string name="lbx_sort_popular_month">Popularidad (mes)</string>
+    <string name="lbx_sort_shortest">Más cortas</string>
+    <string name="lbx_sort_longest">Más largas</string>
+    <string name="lbx_sort_shuffle">Aleatorio</string>
     <string name="lbx_reviewed">Reseñado</string>
     <plurals name="lbx_films">
         <item quantity="one">%1$d Película</item>
         <item quantity="other">%1$d Películas</item>
+    </plurals>
+    <plurals name="lbx_films_more">
+        <item quantity="one">%1$d+ Películas</item>
+        <item quantity="many">%1$d+ Películas</item>
+        <item quantity="other">%1$d+ Películas</item>
     </plurals>
     <string name="lbx_today">Hoy</string>
     <string name="lbx_yesterday">Ayer</string>
@@ -102,6 +118,8 @@
     <string name="time_left_minutes">Quedan %1$d min</string>
     <string name="episode_code">T%1$d E%2$d</string>
     <string name="guide_minutes">%1$d min</string>
+    <string name="guide_hours_minutes">%1$d h %2$d min</string>
+    <string name="guide_hours">%1$d h</string>
     <plurals name="guide_episodes">
         <item quantity="one">%1$d episodio</item>
         <item quantity="other">%1$d episodios</item>
@@ -481,12 +499,18 @@
         <item quantity="one">%1$d complemento tuvo un problema. Vuelve a intentarlo o revísalo en Stremio.\n%2$s</item>
         <item quantity="other">%1$d complementos tuvieron un problema. Vuelve a intentarlo o revísalos en Stremio.\n%2$s</item>
     </plurals>
+    <string name="streams_slow_start">Inicio lento</string>
     <string name="no_sources_torrents">%1$s solo encontró torrents. Un TV reproduce torrents mediante un servicio debrid, como Real-Debrid, conectado en los ajustes del complemento.</string>
     <string name="no_sources_links">%1$s solo tiene enlaces que se abren en un navegador o en YouTube, que Alder no puede reproducir.</string>
     <plurals name="no_sources_unplayable">
         <item quantity="one">%1$d fuente necesita un formato de video que este TV no puede decodificar.</item>
         <item quantity="many">%1$d fuentes necesitan un formato de video que este TV no puede decodificar.</item>
         <item quantity="other">%1$d fuentes necesitan un formato de video que este TV no puede decodificar.</item>
+    </plurals>
+    <plurals name="no_sources_uncached">
+        <item quantity="one">%2$s encontró %1$d fuente que tu servicio debrid aún no ha descargado. Vuelve a intentarlo más tarde.</item>
+        <item quantity="many">%2$s encontró %1$d fuentes que tu servicio debrid aún no ha descargado. Vuelve a intentarlo más tarde.</item>
+        <item quantity="other">%2$s encontró %1$d fuentes que tu servicio debrid aún no ha descargado. Vuelve a intentarlo más tarde.</item>
     </plurals>
     <string name="no_sources_none">Tus complementos no tienen fuentes para este título.</string>
     <string name="failure_refused">clave o inicio de sesión rechazados</string>

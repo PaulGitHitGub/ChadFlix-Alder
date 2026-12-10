@@ -80,10 +80,25 @@
     <string name="lbx_first_100">First 100 Movies</string>
     <string name="lbx_list_order">List Order</string>
     <string name="lbx_sort_movie_name">Movie Name</string>
+    <string name="lbx_sort_oldest">Oldest Added</string>
+    <string name="lbx_sort_release_new">Release Date (Newest)</string>
+    <string name="lbx_sort_release_old">Release Date (Oldest)</string>
+    <string name="lbx_sort_rating_high">Average Rating (High)</string>
+    <string name="lbx_sort_rating_low">Average Rating (Low)</string>
+    <string name="lbx_sort_popular">Popularity</string>
+    <string name="lbx_sort_popular_week">Popularity (Week)</string>
+    <string name="lbx_sort_popular_month">Popularity (Month)</string>
+    <string name="lbx_sort_shortest">Shortest</string>
+    <string name="lbx_sort_longest">Longest</string>
+    <string name="lbx_sort_shuffle">Shuffle</string>
     <string name="lbx_reviewed">Reviewed</string>
     <plurals name="lbx_films">
         <item quantity="one">%1$d Movie</item>
         <item quantity="other">%1$d Movies</item>
+    </plurals>
+    <plurals name="lbx_films_more">
+        <item quantity="one">%1$d+ Movie</item>
+        <item quantity="other">%1$d+ Movies</item>
     </plurals>
     <string name="lbx_today">Today</string>
     <string name="lbx_yesterday">Yesterday</string>
@@ -105,6 +120,8 @@
     <string name="time_left_under_minute">Under 1m left</string>
     <string name="episode_code">S%1$d E%2$d</string>
     <string name="guide_minutes">%1$dm</string>
+    <string name="guide_hours_minutes">%1$dh %2$dm</string>
+    <string name="guide_hours">%1$dh</string>
     <plurals name="guide_episodes">
         <item quantity="one">%1$d Episode</item>
         <item quantity="other">%1$d Episodes</item>
@@ -511,11 +528,16 @@
         <item quantity="one">%1$d add-on had a problem. Try again, or check it in Stremio.\n%2$s</item>
         <item quantity="other">%1$d add-ons had a problem. Try again, or check them in Stremio.\n%2$s</item>
     </plurals>
+    <string name="streams_slow_start">Slow Start</string>
     <string name="no_sources_torrents">%1$s found only torrents. A TV plays torrents through a debrid service, such as Real-Debrid, connected in the add-on\'s settings.</string>
     <string name="no_sources_links">%1$s only has links that open in a browser or on YouTube, which ChadFlix can\'t play.</string>
     <plurals name="no_sources_unplayable">
         <item quantity="one">%1$d source needs a video format this TV can\'t decode.</item>
         <item quantity="other">%1$d sources need a video format this TV can\'t decode.</item>
+    </plurals>
+    <plurals name="no_sources_uncached">
+        <item quantity="one">%2$s found %1$d source that your debrid service hasn\'t downloaded yet. Try again later.</item>
+        <item quantity="other">%2$s found %1$d sources that your debrid service hasn\'t downloaded yet. Try again later.</item>
     </plurals>
     <string name="no_sources_none">Your add-ons have no sources for this title.</string>
     <string name="failure_refused">key or sign-in refused</string>

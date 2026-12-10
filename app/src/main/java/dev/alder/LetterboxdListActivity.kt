@@ -68,8 +68,13 @@ class LetterboxdListActivity : ExploreScreen() {
         clearListHero("")
         catalogue(name) { size, last ->
             if (last && size in 1..HomeStyle.FEW_TITLES && sort == null) sortButton.view.visibility = View.GONE // A-510 (an empty list keeps it for Try Again)
-            // First 100 Movies only while one capped page is in and the total is unknown; from page two the count so far.
-            headingCount(if (size == 0) null else if (last || size > PAGE) plural(R.plurals.lbx_films, size) else getString(R.string.lbx_first_100))
+            // First 100 Movies on page one, "200+ Movies" while more pages remain, the exact count once the last is in.
+            headingCount(when {
+                size == 0 -> null
+                last -> plural(R.plurals.lbx_films, size)
+                size > PAGE -> plural(R.plurals.lbx_films_more, size)
+                else -> getString(R.string.lbx_first_100)
+            })
         }
     }
 
@@ -200,8 +205,8 @@ class LetterboxdListActivity : ExploreScreen() {
         }
     }
 
-    /** A sort as the add-on names it, title-cased; its "Film Name" says Movie Name, as the app's other labels do (D21). */
-    private fun sortName(sort: String) = if (sort == "Film Name") getString(R.string.lbx_sort_movie_name) else HomeStyle.titleCase(sort)
+    /** A sort in the viewer's language (Film Name says Movie Name, D21). */
+    private fun sortName(sort: String) = SORT_WORDS[sort]?.let(::getString) ?: HomeStyle.titleCase(sort)
 
     companion object {
         const val WATCHLIST = "watchlist" // a profile-local list, in saved order
@@ -210,6 +215,13 @@ class LetterboxdListActivity : ExploreScreen() {
         const val TYPE = "type"
         const val NAME = "name" // the list's name, as its cover shows it
         private const val PAGE = 100 // films in one of the add-on's pages
+        /** Stremboxd's sort names (Stremboxd.sorts) and their labels. */
+        private val SORT_WORDS = mapOf("Recently Added" to R.string.list_sort_recent, "Oldest Added" to R.string.lbx_sort_oldest,
+            "Film Name" to R.string.lbx_sort_movie_name, "Release Date (Newest)" to R.string.lbx_sort_release_new,
+            "Release Date (Oldest)" to R.string.lbx_sort_release_old, "Average Rating (High)" to R.string.lbx_sort_rating_high,
+            "Average Rating (Low)" to R.string.lbx_sort_rating_low, "Popularity" to R.string.lbx_sort_popular,
+            "Popularity (Week)" to R.string.lbx_sort_popular_week, "Popularity (Month)" to R.string.lbx_sort_popular_month,
+            "Shortest" to R.string.lbx_sort_shortest, "Longest" to R.string.lbx_sort_longest, "Shuffle" to R.string.lbx_sort_shuffle)
         private val WATCH_SORTS = listOf("recent" to R.string.list_sort_recent, "name" to R.string.list_sort_name,
             "year" to R.string.discover_year)
         private val unsupported = mutableSetOf<String>() // "add-on list sort" the add-on can't sort by, while the app runs

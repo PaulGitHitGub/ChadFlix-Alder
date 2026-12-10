@@ -14,6 +14,7 @@ class NoSourceReasonsTest {
         override fun torrentsOnly(names: String) = "torrents $names"
         override fun linksOnly(names: String) = "links $names"
         override fun unplayable(count: Int) = "unplayable $count"
+        override fun uncached(count: Int, name: String) = "uncached $count $name"
         override fun none() = "none"
         override fun reason(e: Throwable) = failureReason(e)
     }
@@ -36,6 +37,12 @@ class NoSourceReasonsTest {
 
     @Test fun nothingAtAll() {
         assertEquals(listOf("none"), noSourceReasons(listOf("Torrentio"), arrayOf(null), intArrayOf(0), intArrayOf(0), 0, words))
+    }
+
+    @Test fun hiddenUncachedSourcesAreNamedNotCalledNone() {
+        // Torrentio found 6 "[RD download]" releases, all hidden: not "your add-ons have no sources".
+        assertEquals(listOf("uncached 6 Torrentio"),
+            noSourceReasons(listOf("Torrentio"), arrayOf(null), intArrayOf(0), intArrayOf(0), 0, words, intArrayOf(6)))
     }
 
     @Test fun setupPageLeavesKeysOut() {

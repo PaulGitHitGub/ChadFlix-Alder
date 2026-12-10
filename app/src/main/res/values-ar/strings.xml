@@ -78,6 +78,17 @@
     <string name="lbx_first_100">أول ١٠٠ فيلم</string>
     <string name="lbx_list_order">ترتيب القائمة</string>
     <string name="lbx_sort_movie_name">اسم الفيلم</string>
+    <string name="lbx_sort_oldest">الأقدم إضافة</string>
+    <string name="lbx_sort_release_new">تاريخ الإصدار (الأحدث)</string>
+    <string name="lbx_sort_release_old">تاريخ الإصدار (الأقدم)</string>
+    <string name="lbx_sort_rating_high">متوسط التقييم (الأعلى)</string>
+    <string name="lbx_sort_rating_low">متوسط التقييم (الأدنى)</string>
+    <string name="lbx_sort_popular">الشعبية</string>
+    <string name="lbx_sort_popular_week">الشعبية (الأسبوع)</string>
+    <string name="lbx_sort_popular_month">الشعبية (الشهر)</string>
+    <string name="lbx_sort_shortest">الأقصر</string>
+    <string name="lbx_sort_longest">الأطول</string>
+    <string name="lbx_sort_shuffle">عشوائي</string>
     <string name="lbx_reviewed">راجعه</string>
     <plurals name="lbx_films">
         <item quantity="zero">لا أفلام</item>
@@ -86,6 +97,14 @@
         <item quantity="few">%1$d أفلام</item>
         <item quantity="many">%1$d فيلمًا</item>
         <item quantity="other">%1$d فيلم</item>
+    </plurals>
+    <plurals name="lbx_films_more">
+        <item quantity="zero">لا أفلام</item>
+        <item quantity="one">أكثر من فيلم واحد</item>
+        <item quantity="two">أكثر من فيلمين</item>
+        <item quantity="few">%1$d+ أفلام</item>
+        <item quantity="many">%1$d+ فيلمًا</item>
+        <item quantity="other">%1$d+ فيلم</item>
     </plurals>
     <string name="lbx_today">اليوم</string>
     <string name="lbx_yesterday">أمس</string>
@@ -107,6 +126,8 @@
     <string name="time_left_under_minute">متبقٍّ أقل من دقيقة</string>
     <string name="episode_code">م%1$d ح%2$d</string>
     <string name="guide_minutes">%1$d د</string>
+    <string name="guide_hours_minutes">%1$d س %2$d د</string>
+    <string name="guide_hours">%1$d س</string>
     <plurals name="guide_episodes">
         <item quantity="zero">لا حلقات</item>
         <item quantity="one">حلقة واحدة</item>
@@ -518,6 +539,7 @@
         <item quantity="many">واجهت %1$d إضافةً مشكلة. حاول مجددًا أو تحقّق منها في Stremio.\n%2$s</item>
         <item quantity="other">واجهت %1$d إضافة مشكلة. حاول مجددًا أو تحقّق منها في Stremio.\n%2$s</item>
     </plurals>
+    <string name="streams_slow_start">بدء بطيء</string>
     <string name="no_sources_torrents">لم يعثر %1$s إلا على ملفات تورنت. يشغّل التلفزيون التورنت عبر خدمة debrid مثل Real-Debrid مرتبطة في إعدادات الإضافة.</string>
     <string name="no_sources_links">لا يوفّر %1$s إلا روابط تُفتح في متصفح أو على YouTube، ولا يستطيع Alder تشغيلها.</string>
     <plurals name="no_sources_unplayable">
@@ -527,6 +549,14 @@
         <item quantity="few">تتطلّب %1$d مصادر صيغة فيديو لا يدعمها التلفزيون.</item>
         <item quantity="many">يتطلّب %1$d مصدرًا صيغة فيديو لا يدعمها التلفزيون.</item>
         <item quantity="other">يتطلّب %1$d مصدر صيغة فيديو لا يدعمها التلفزيون.</item>
+    </plurals>
+    <plurals name="no_sources_uncached">
+        <item quantity="zero">عثر %2$s على مصادر لم تنزّلها خدمة debrid بعد. حاول مرة أخرى لاحقًا.</item>
+        <item quantity="one">عثر %2$s على مصدر واحد لم تنزّله خدمة debrid بعد. حاول مرة أخرى لاحقًا.</item>
+        <item quantity="two">عثر %2$s على مصدرين لم تنزّلهما خدمة debrid بعد. حاول مرة أخرى لاحقًا.</item>
+        <item quantity="few">عثر %2$s على %1$d مصادر لم تنزّلها خدمة debrid بعد. حاول مرة أخرى لاحقًا.</item>
+        <item quantity="many">عثر %2$s على %1$d مصدرًا لم تنزّله خدمة debrid بعد. حاول مرة أخرى لاحقًا.</item>
+        <item quantity="other">عثر %2$s على %1$d مصدر لم تنزّله خدمة debrid بعد. حاول مرة أخرى لاحقًا.</item>
     </plurals>
     <string name="no_sources_none">لا توفّر إضافاتك مصادر لهذا العنوان.</string>
     <string name="failure_refused">رُفض المفتاح أو تسجيل الدخول</string>

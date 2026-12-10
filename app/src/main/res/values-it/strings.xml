@@ -78,10 +78,26 @@
     <string name="lbx_first_100">I primi 100 film</string>
     <string name="lbx_list_order">Ordine della lista</string>
     <string name="lbx_sort_movie_name">Nome del film</string>
+    <string name="lbx_sort_oldest">Aggiunti per primi</string>
+    <string name="lbx_sort_release_new">Data di uscita (recenti)</string>
+    <string name="lbx_sort_release_old">Data di uscita (meno recenti)</string>
+    <string name="lbx_sort_rating_high">Voto medio (alto)</string>
+    <string name="lbx_sort_rating_low">Voto medio (basso)</string>
+    <string name="lbx_sort_popular">Popolarità</string>
+    <string name="lbx_sort_popular_week">Popolarità (settimana)</string>
+    <string name="lbx_sort_popular_month">Popolarità (mese)</string>
+    <string name="lbx_sort_shortest">Più brevi</string>
+    <string name="lbx_sort_longest">Più lunghi</string>
+    <string name="lbx_sort_shuffle">Casuale</string>
     <string name="lbx_reviewed">Recensito</string>
     <plurals name="lbx_films">
         <item quantity="one">%1$d Film</item>
         <item quantity="other">%1$d Film</item>
+    </plurals>
+    <plurals name="lbx_films_more">
+        <item quantity="one">%1$d+ Film</item>
+        <item quantity="many">%1$d+ Film</item>
+        <item quantity="other">%1$d+ Film</item>
     </plurals>
     <string name="lbx_today">Oggi</string>
     <string name="lbx_yesterday">Ieri</string>
@@ -102,6 +118,8 @@
     <string name="time_left_minutes">Mancano %1$d min</string>
     <string name="episode_code">S%1$d E%2$d</string>
     <string name="guide_minutes">%1$d min</string>
+    <string name="guide_hours_minutes">%1$d h %2$d min</string>
+    <string name="guide_hours">%1$d h</string>
     <plurals name="guide_episodes">
         <item quantity="one">%1$d episodio</item>
         <item quantity="other">%1$d episodi</item>
@@ -481,12 +499,18 @@
         <item quantity="one">%1$d add-on ha avuto un problema. Riprova o controllalo in Stremio.\n%2$s</item>
         <item quantity="other">%1$d add-on hanno avuto un problema. Riprova o controllali in Stremio.\n%2$s</item>
     </plurals>
+    <string name="streams_slow_start">Avvio lento</string>
     <string name="no_sources_torrents">%1$s ha trovato solo torrent. Una TV riproduce i torrent tramite un servizio debrid, come Real-Debrid, collegato nelle impostazioni dell’add-on.</string>
     <string name="no_sources_links">%1$s ha solo link che si aprono in un browser o su YouTube, che Alder non può riprodurre.</string>
     <plurals name="no_sources_unplayable">
         <item quantity="one">%1$d fonte richiede un formato video che questa TV non sa decodificare.</item>
         <item quantity="many">%1$d fonti richiedono un formato video che questa TV non sa decodificare.</item>
         <item quantity="other">%1$d fonti richiedono un formato video che questa TV non sa decodificare.</item>
+    </plurals>
+    <plurals name="no_sources_uncached">
+        <item quantity="one">%2$s ha trovato %1$d fonte che il tuo servizio debrid non ha ancora scaricato. Riprova più tardi.</item>
+        <item quantity="many">%2$s ha trovato %1$d fonti che il tuo servizio debrid non ha ancora scaricato. Riprova più tardi.</item>
+        <item quantity="other">%2$s ha trovato %1$d fonti che il tuo servizio debrid non ha ancora scaricato. Riprova più tardi.</item>
     </plurals>
     <string name="no_sources_none">I tuoi add-on non hanno fonti per questo titolo.</string>
     <string name="failure_refused">chiave o accesso rifiutati</string>
