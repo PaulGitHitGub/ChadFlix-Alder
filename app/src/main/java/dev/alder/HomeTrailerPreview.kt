@@ -80,7 +80,7 @@ private const val BAR_MIN = 0.01f
 private const val BAR_SKEW = 2 // lines: burned-in bars match within this; a dark scene's edges don't
 private const val REVEAL_STEP_MS = 250L
 private const val REVEAL_TRIES = 32 // 8 s
-private const val GUARD_TRIES = 24 // 6 s after the picture shows
+private const val GUARD_TRIES = 8 // 2 s after the picture shows
 private const val BAR_W = 256
 private const val BAR_H = 144
 
@@ -220,6 +220,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         fitBars(ease = false, pixels)
         main.postDelayed(fitLater, 2_000L)
         if (animationsOn()) {
+            fade?.cancel() // the guard's fade back in may still run: never two animators on the art
             fade = ValueAnimator.ofFloat(1f, 0f).apply {
                 duration = 400
                 addUpdateListener { card.previewArtAlpha = 1f - it.animatedFraction }
@@ -229,9 +230,9 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     }
     private val revealNext: Runnable = Runnable { reveal.run() }
     // A studio ident is real picture, then can fade to black before the trailer (tv7-main: Netflix's "N" went to a black card
-    // for 1.5 s on Stranger Things). For [GUARD_TRIES] looks after the picture shows, half a second of black brings the art
-    // (and the rating) back, and the art waits for real picture again as at the start. Once a preview: a trailer's own black
-    // cuts later on stay.
+    // for 1.5 s on Stranger Things, dark about 1 s after the picture showed). For [GUARD_TRIES] looks (2 s) after the picture
+    // shows, half a second of black brings the art (and the rating) back, and the art waits for real picture again as at the
+    // start. Once a preview, and only that soon: a trailer's own black cuts stay (Rings of Power's first, 3.6 s in, review-rc8).
     private var guardLooks = 0
     private var darkLooks = 0
     private var returned = false

@@ -1370,13 +1370,14 @@ class DetailsActivity : Screen() {
             badge.text = if (on) opened else shut
             // Its name may wrap: the runtime follows the last word ("Mankind  ·  1h 7m"), not the far edge (tv7-main).
             val inline = on && name.isNotEmpty() && time != null
-            title.text = if (!inline) name else android.text.SpannableStringBuilder(name).apply {
+            val words: CharSequence = if (!inline) name else android.text.SpannableStringBuilder(name).apply {
                 val from = length
                 append(DOT + time)
                 setSpan(android.text.style.ForegroundColorSpan(TEXT_2), from, this.length, 0)
                 setSpan(android.text.style.RelativeSizeSpan(SMALL / BODY), from, this.length, 0)
                 if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(mediumFace), from, this.length, 0)
             }
+            if (title.text.toString() != words.toString()) title.text = words // only the rows whose words change lay out again
             runtime.visibility = if (inline) View.GONE else View.VISIBLE
         }
         init {
