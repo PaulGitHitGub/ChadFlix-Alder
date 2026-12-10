@@ -1319,7 +1319,7 @@ abstract class Screen : Activity() {
                          header: Boolean = anchorStartDp == null && message == null,
                          // ChadFlix: [extra] sits under the title; [stay] keeps the list open on a pick (ticking several),
                          // and [shown] gets the rows to re-tick in place.
-                         extra: View? = null, stay: Boolean = false, maxHeightFraction: Float = 0.76f, shown: (List<TextView>) -> Unit = {},
+                         extra: View? = null, stay: Boolean = false, maxHeightFraction: Float = 0.80f, shown: (List<TextView>) -> Unit = {},
                          // ChadFlix (A-919): [boxed] rows are choices marked by the filters' tick box, not a check at the end.
                          contentTint: Int = 0, boxed: IntRange = IntRange.EMPTY,
                          // A-738 (O-2): an episode's name stays on one line, widening the menu; other headings wrap.
@@ -1373,8 +1373,9 @@ abstract class Screen : Activity() {
             }
         }
         // A long list (services, genres) stops short of the screen's edges and scrolls; the fading edge is also the
-        // space ScrollView keeps past the focused row, so the next row always shows. 76% (410 dp of 540): with 44 dp rows,
-        // the longest fixed menus (a show row's Showing: Genre and six lists) still fit whole, as they did at 64%.
+        // space ScrollView keeps past the focused row, so the next row always shows. 80% of the screen (864 px of 1080): the
+        // longest fixed menu (a show row's Showing: Genre and six lists, 44 dp rows) still fits whole at both sizes, about
+        // 748 px at Normal and 849 px at Large, where the density is 1.15 times (review-stage).
         val maxHeight = (resources.displayMetrics.heightPixels * maxHeightFraction).toInt()
         val scroll = object : PillScrollView(this, insetDp = 3, endInsetDp = 10) {
             override fun onMeasure(w: Int, h: Int) =

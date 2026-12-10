@@ -35,6 +35,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
 - **Only Sources Ready to Play.** Sources your debrid service hasn't downloaded yet stay out of the list. If that's all an add-on found, **Sources** says so.
 <!-- Spotlight: whats-new/search-across.webp -->
 - **Search Results Across the Page.** Press **Back** from your results and the keys close, so the results slide left and fill the screen. **Keyboard** brings the keys back.
+- **Roomier Menus.** Hold menus, **Showing**, **Sort** and other pick lists have taller rows and more space around their words.
 - **Clearer Watchlists.** Names up to 32 letters show whole on two lines, cards say **3 Titles**, and short lists show whole posters. A name that won't work keeps the box open and says why, and removing a title from a watchlist asks first.
 - **One Line of Facts.** Home, the title page, Search, the player's **Info** and **Sources** list the age rating, year, genre and length in the same order, with lengths like **47m** and **1h 5m**.
 - **Settings That Explain Themselves.** The hint describes the choice you're on, like each **Source Choice** preset or each **Subtitles by Default** value. A cut-off setting shows its full name in the hint, and **Clear Local Storage** says exactly what goes and what stays.
