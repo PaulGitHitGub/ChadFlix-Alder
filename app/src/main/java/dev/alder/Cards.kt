@@ -81,17 +81,19 @@ internal fun heldCardConfirm(code: Int, action: Int, heldMs: Long, timeoutMs: In
     cardConfirm(code) && (action == KeyEvent.ACTION_UP || action == KeyEvent.ACTION_DOWN && repeatCount > 0) &&
         heldMs >= timeoutMs
 
-/** A busy UI thread can deliver key-up before View's queued long-click callback. */
-internal fun View.onCardHold(action: () -> Unit) {
+/** A busy UI thread can deliver key-up before View's queued long-click callback. [timer] false: only the key itself held
+ *  (repeating, or released after the long-press time) opens it, never View's timer, which quick taps could set off (A-706). */
+internal fun View.onCardHold(timer: Boolean = true, action: () -> Unit) {
     var downCode = KeyEvent.KEYCODE_UNKNOWN
     var downAt = 0L
     var handled = false
-    setOnLongClickListener {
+    fun hold(): Boolean {
         handled = true
         isPressed = false
         action()
-        true
+        return true
     }
+    if (timer) setOnLongClickListener { hold() }
     setOnKeyListener { _, code, event ->
         if (!cardConfirm(code)) return@setOnKeyListener false
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
@@ -105,7 +107,7 @@ internal fun View.onCardHold(action: () -> Unit) {
         if (!handled && !event.isCanceled && heldCardConfirm(code, event.action,
                 event.eventTime - downAt, ViewConfiguration.getLongPressTimeout(), event.repeatCount)) {
             cancelLongPress()
-            performLongClick()
+            if (timer) performLongClick() else hold()
         } else handled
     }
 }
