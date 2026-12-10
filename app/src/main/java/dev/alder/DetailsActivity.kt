@@ -726,12 +726,14 @@ class DetailsActivity : Screen() {
                     maxLines = plotLines(); ellipsize = TextUtils.TruncateAt.END
                 }
                 plot = story
+                // Its params before measuring: a long plot's cut sets its text, and TextView reads them then.
+                val params = LinearLayout.LayoutParams(dp(PLOT_W), -2).also { p -> story.layoutParams = p }
                 // 13 dp from the logos' bottom to the first line's caps (12 ink to ink at Large).
                 if (inkKey != inkCacheKey() || inkPlotCap == 0) {
                     story.measure(View.MeasureSpec.makeMeasureSpec(dp(PLOT_W), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
                     inkPlotCap = story.baseline + android.graphics.Rect().also { r -> story.paint.getTextBounds("H", 0, 1, r) }.top
                 }
-                stack.addView(story, LinearLayout.LayoutParams(dp(PLOT_W), -2).apply { topMargin = dp(13) - inkPlotCap })
+                stack.addView(story, params.apply { topMargin = dp(13) - inkPlotCap })
             }
             addWatch(m, stack)
             val initialCast = richCast.ifEmpty {

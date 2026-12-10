@@ -17,6 +17,11 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.17.1
+
+### Fixes
+- **Title Pages Stay Open.** Title pages no longer close ChadFlix when a long story first opens.
+
 ## 1.4-chadflix.17
 
 ### New

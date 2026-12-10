@@ -1953,6 +1953,8 @@ internal class PlotText(context: Context) : TextView(context) {
     }
 
     private fun show(words: CharSequence?) {
+        // Measured before it is added (a page's ink offsets): TextView.setText reads the params, so give it some.
+        if (layoutParams == null) layoutParams = android.view.ViewGroup.LayoutParams(-2, -2)
         cutting = true
         text = words
         cutting = false
