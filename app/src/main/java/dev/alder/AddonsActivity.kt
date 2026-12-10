@@ -137,10 +137,11 @@ class AddonsActivity : Screen() {
     private fun row(index: Int, addon: Addon?, twins: List<Addon>? = null) = FrameLayout(this).apply {
         val name = addon?.let { addonShortName(it.name) } ?: getString(R.string.addons_add_by_url)
         val apart = if (addon == null || twins == null) null
-            else if (twins.map(::addonVersion).distinct().size == twins.size && addonVersion(addon).isNotEmpty()) "v" + addonVersion(addon)
+            else if (twins.map(::addonVersion).distinct().size == twins.size && addonVersion(addon).isNotEmpty()) "v" + addonVersion(addon).removePrefix("v")
             else android.net.Uri.parse(addon.transportUrl).host
         val role = (addon?.let { words(addonRole(it)) } ?: getString(R.string.addons_add_by_url_hint)) + apart?.let { " · $it" }.orEmpty()
-        val host = addon?.let(::addonHost)?.let(::words).orEmpty()
+        // A twin's version on its second line stands for the "v3" tag, so the row doesn't name two versions (A-721)
+        val host = addon?.let(::addonHost)?.let(::words).orEmpty().takeUnless { it == "v3" && apart?.startsWith("v") == true }.orEmpty()
         val line = LinearLayout(this@AddonsActivity).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), 0, dp(12), 0)
