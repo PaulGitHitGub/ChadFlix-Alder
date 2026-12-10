@@ -141,9 +141,12 @@ internal fun upNextFill(durationMs: Long, positionMs: Long, fromMs: Long) =
     if (durationMs <= fromMs) 1f else ((positionMs - fromMs) / (durationMs - fromMs).toFloat()).coerceIn(0f, 1f)
 /** ChadFlix (owner 2026-12-09): an episode is ticked Watched once over 70% was really watched ([Library.record]), or once
  *  playback reaches the credits, where Next Episode opens ([inUpNextWindow]), which an episode that ends and starts the next
- *  by itself always has. Only the tick: the resume point and the bar stay where the viewer is. */
+ *  by itself always has. Only the tick: the resume point and the bar stay where the viewer is. Also from 90% in
+ *  ([Library.pastCredits]): stopped there, Continue Watching moves on to the next episode, so the list ticks this one too
+ *  (tv10: E6 left at 36:23 of 39:23 had moved on with no tick). */
 internal fun countsWatched(flaggedWatched: Boolean, durationMs: Long, positionMs: Long, creditsAtMs: Long) =
-    flaggedWatched || inUpNextWindow(durationMs, positionMs, creditsAtMs)
+    flaggedWatched || inUpNextWindow(durationMs, positionMs, creditsAtMs) ||
+        plausibleEpisode(durationMs) && Library.pastCredits(positionMs, durationMs)
 internal fun inUpNextWindow(durationMs: Long, positionMs: Long, creditsAtMs: Long = 0L) =
     plausibleEpisode(durationMs) && positionMs in upNextFrom(durationMs, creditsAtMs)..durationMs
 /** Back, Left, Right and the seek keys hide Next Episode only once the viewer can see it: its panel shown and its button

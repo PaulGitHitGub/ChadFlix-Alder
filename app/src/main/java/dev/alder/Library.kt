@@ -148,7 +148,8 @@ object Library {
         return if (savedVideoId(item) == videoId && offset > 1 && !pastCredits(offset, s.optLong("duration"))) offset else 0
     }
 
-    private fun pastCredits(offset: Long, duration: Long) = duration > 0 && offset >= duration * CREDITS
+    /** Stopped here, it's finished: [stopped] moves a show on to the next episode, and the episode counts as watched. */
+    internal fun pastCredits(offset: Long, duration: Long) = duration > 0 && offset >= duration * CREDITS
 
     private class WatchedBits(val anchor: String, val anchorLength: Int, val bits: ByteArray)
 

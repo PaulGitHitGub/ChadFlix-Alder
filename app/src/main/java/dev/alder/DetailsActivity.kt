@@ -1343,7 +1343,8 @@ class DetailsActivity : Screen() {
             background = rounded(0xB0000000.toInt(), 4); setPadding(dp(4), 0, dp(4), 0)
         }
         val corner = dp(EPISODE_WIDTH * 9 / 16).let { h -> cornerTime(h, h - dp(16), 64, showEnd = false) }
-        val title = text("", BODY, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        // One line, cut by letter, not wrapped at a word: "The Grim Barbarity of Op…" runs up to the runtime, with no gap (tv10).
+        val title = text("", BODY, bold = true).apply { maxLines = 1; setHorizontallyScrolling(true); ellipsize = TextUtils.TruncateAt.END }
         val runtime = text("", SMALL, color = TEXT_2).apply { maxLines = 1 }
         // Large text (the TV's or the app's) gives up a line.
         val story = plotText("", SMALL).apply {
@@ -1372,6 +1373,7 @@ class DetailsActivity : Screen() {
         fun open(on: Boolean) {
             story.maxLines = if (on) Int.MAX_VALUE else episodeStoryLines(largeText)
             title.maxLines = if (on) 2 else 1 // the chosen row's whole name ("The Happiness of All Mankind" at Large, tv5-main)
+            title.setHorizontallyScrolling(!on) // the others: one line cut by letter, the runtime right after it
             badge.text = if (on) opened else shut
             // Its name may wrap: the runtime follows the last word ("Mankind  ·  1h 7m"), not the far edge (tv7-main).
             val inline = on && name.isNotEmpty() && time != null

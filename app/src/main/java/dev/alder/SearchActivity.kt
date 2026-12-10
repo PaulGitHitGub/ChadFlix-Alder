@@ -216,24 +216,20 @@ class SearchActivity : ExploreScreen() {
         if (fromPeople && facet == null && wide) filterMenu(Facet.PEOPLE)
     }
 
-    /** Opens or closes the keys, putting the remote on [to] if given. */
     /**
-     * Back closed the keys from the results: once the wider page is laid out, results that now fit all show again from the
-     * top, the room a scroll left below them gone (tv9: the Movies row stayed scrolled away above Shows).
+     * Back closed the keys from the results: when the focused row still shows whole with the page at the top, every row above
+     * it shows again, the remote where it was (tv10: Movies stayed scrolled away above Shows). A row lower than one page
+     * keeps its scroll. The rows' heights don't change with the keys, so this needs no layout first.
      */
     private fun allRowsAfterKeys() {
-        val tree = resultsScroll.viewTreeObserver
-        tree.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
-            override fun onGlobalLayout() {
-                resultsScroll.viewTreeObserver.takeIf { it.isAlive }?.removeOnGlobalLayoutListener(this)
-                val content = results.height - results.paddingBottom
-                if (content + dp(32) > resultsScroll.height) return
-                if (results.paddingBottom != dp(32)) results.setPadding(0, 0, 0, dp(32))
-                resultsScroll.scrollTo(0, 0)
-            }
-        })
+        var row = currentFocus ?: return
+        while (row.parent !== results) row = row.parent as? View ?: return
+        if (resultsScroll.scrollY == 0 || row.bottom > resultsScroll.height) return
+        resultsScroll.scrollTo(0, 0)
+        if (results.paddingBottom != dp(32)) results.setPadding(0, 0, 0, dp(32)) // the room that scroll needed goes
     }
 
+    /** Opens or closes the keys, putting the remote on [to] if given. */
     private fun toggleKeys(open: Boolean, to: View? = null) {
         keyboard.visibility = if (open) View.VISIBLE else View.GONE
         recentBox.visibility = if (open) View.VISIBLE else View.GONE

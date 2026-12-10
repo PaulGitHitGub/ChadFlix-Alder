@@ -517,7 +517,9 @@ class ScreenDesignTest {
         val duration = 3_399_000L // 56:39
         val credits = duration - 120_000
         assertEquals(true, countsWatched(true, duration, 1_000_000, credits)) // over 70% really watched
-        assertEquals(false, countsWatched(false, duration, credits - 1, credits))
+        assertEquals(false, countsWatched(false, duration, duration * 9 / 10 - 1, credits)) // short of 90% and the credits
+        assertEquals(true, countsWatched(false, duration, duration * 9 / 10, credits)) // 90%: Continue Watching moves on
+        assertEquals(true, countsWatched(false, 2_363_000L, 2_183_000L, 0L)) // tv10: E6 left at 36:23 of 39:23, "3m Left"
         assertEquals(true, countsWatched(false, duration, credits, credits)) // Next Episode's point
         assertEquals(true, countsWatched(false, duration, duration, credits)) // ended: the next one starts by itself
         assertEquals(true, countsWatched(false, duration, duration - 30_000, 0L)) // credits unknown: the last 30 s
