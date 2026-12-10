@@ -110,12 +110,13 @@ internal fun isEpisodeAired(released: String?, now: Long = System.currentTimeMil
     return day <= localToday || day <= utcToday
 }
 
-/** "14 Nov" for an episode that airs later, in the viewer's language; the screen puts it in "Airs …". */
-internal fun airDay(released: String?, locale: Locale = Locale.getDefault()): String? {
+/** "14 Nov" for an episode that airs later, in the viewer's language; the screen puts it in "Airs …". With [year], "17 Dec
+ *  1989": the chosen guide row's air date (A-016). */
+internal fun airDay(released: String?, locale: Locale = Locale.getDefault(), year: Boolean = false): String? {
     val day = released?.take(10)?.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) } ?: return null
     val source = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false; timeZone = TimeZone.getTimeZone("UTC") }
     val parsed = runCatching { source.parse(day) }.getOrNull() ?: return null
-    return SimpleDateFormat("d MMM", locale).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(parsed)
+    return SimpleDateFormat(if (year) "d MMM yyyy" else "d MMM", locale).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(parsed)
 }
 
 internal fun isRecentlyAired(released: String?, now: Long = System.currentTimeMillis()): Boolean {
@@ -1286,6 +1287,15 @@ class DetailsActivity : Screen() {
             row
         }
         addScrollRail(guide, guideRows, null) // between the season pills and episode cards
+        // A-016: the chosen row opens (its air date and whole plot); the rail keeps its selection updates.
+        val rail = guideRows.onItemSelectedListener
+        guideRows.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>, view: View?, position: Int, id: Long) {
+                for (i in 0 until guideRows.childCount) (guideRows.getChildAt(i) as? EpisodeCard)?.open(guideRows.getChildAt(i) === view)
+                rail?.onItemSelected(parent, view, position, id)
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>) { rail?.onNothingSelected(parent) }
+        }
         root.addView(guide, FrameLayout.LayoutParams(-1, -1))
         fillGuide()
         if (browsingSeason != null) {
@@ -1329,6 +1339,13 @@ class DetailsActivity : Screen() {
             }, LayoutParams(-1, story.lineHeight))
         }
         var progress: View? = null
+        var shut: CharSequence = "" // the badge's words, and with the air date once the row is chosen (A-016)
+        var opened: CharSequence = ""
+        /** A-016: the chosen row shows its air date and its whole plot; the others their first lines. */
+        fun open(on: Boolean) {
+            story.maxLines = if (on) Int.MAX_VALUE else episodeStoryLines(largeText)
+            badge.text = if (on) opened else shut
+        }
         init {
             gravity = Gravity.CENTER_VERTICAL
             frame.addView(still, FrameLayout.LayoutParams(-1, -1))
@@ -1390,8 +1407,11 @@ class DetailsActivity : Screen() {
                     story.text = if (hide) null else video.overview
                     story.visibility = if (hide) View.GONE else View.VISIBLE
                     hidden.visibility = if (hide) View.VISIBLE else View.GONE
-                    val airs = if (isEpisodeAired(video.released)) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
-                    badge.text = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
+                    val aired = isEpisodeAired(video.released)
+                    val airs = if (aired) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
+                    shut = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
+                    opened = listOfNotNull(episodeLabel(video), airs ?: airDay(video.released, year = true)).joinToString(DOT)
+                    open(position == guideRows.selectedItemPosition)
                     mark(episodeCorner(seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched)),
                         episodeBar(started, resume, duration, seen, leftOff?.getFloat(video.id, 0f)?.takeIf { it > 0f }))
                     Images.load(video.thumbnail, still, dp(EPISODE_WIDTH), orElse = meta?.background,

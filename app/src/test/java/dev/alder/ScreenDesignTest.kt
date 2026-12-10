@@ -442,6 +442,7 @@ class ScreenDesignTest {
         assertEquals("14 Nov", airDay("2026-11-14", java.util.Locale.US))
         assertEquals("14 Nov", airDay("2026-11-14T00:00:00.000Z", java.util.Locale.US))
         assertEquals(null, airDay(null))
+        assertEquals("17 Dec 1989", airDay("1989-12-17", java.util.Locale.US, year = true))
 
         // Recently aired: within the last 7 days
         assertEquals(true, isRecentlyAired("2026-10-29", fixedNow)) // today
