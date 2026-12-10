@@ -503,6 +503,16 @@ class SettingsActivity : Screen() {
         }
     }
 
+    /** A wait past 300 ms shows the ring before its words, as the other waits do (D31); a quicker answer shows none. */
+    private fun TextView.busy(on: Boolean) {
+        val line = parent as? LinearLayout ?: return
+        (tag as? Runnable)?.let(this::removeCallbacks)
+        line.findViewWithTag<View>(BUSY)?.let(line::removeView)
+        tag = if (!on) null else Runnable {
+            line.addView(ring().apply { tag = BUSY }, line.indexOfChild(this), LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(8) })
+        }.also { postDelayed(it, 300) }
+    }
+
     private fun installed(count: Int?, otherwise: Int) =
         count?.let { getString(R.string.addons_installed, it) } ?: getString(otherwise)
 
@@ -645,7 +655,9 @@ class SettingsActivity : Screen() {
                 reloadValue = actionRow(getString(R.string.reload_addons), "", getString(R.string.reload_addons_hint)) {
                     val key = authKey ?: return@actionRow
                     reloadValue.text = getString(R.string.reloading)
+                    reloadValue.busy(true)
                     background({ Stremio.addons(key, refresh = true).size }) { result ->
+                        reloadValue.busy(false)
                         reloadValue.text = installed(result.getOrNull(), R.string.reload_failed)
                     }
                 }
@@ -680,8 +692,10 @@ class SettingsActivity : Screen() {
                     checking = true
                     value.text = getString(R.string.updates_checking)
                     value.setCompoundDrawablesRelative(null, null, null, null)
+                    value.busy(true)
                     background({ Updates.latest(applicationContext) }) { r ->
                         checking = false
+                        value.busy(false)
                         val release = r.getOrNull()
                         found = release?.takeIf { newerVersion(it.version, Updates.mine(this)) }
                         groupBadges[Group.ABOUT]?.visibility = if (found != null) View.VISIBLE else View.GONE
@@ -1450,6 +1464,7 @@ class SettingsActivity : Screen() {
 
     private companion object {
         const val UNLOCK_TO_CLEAR = 7
+        const val BUSY = "busy" // the ring beside a value while it waits
         /** The languages Alder has words for, besides English; res/xml/locales_config.xml lists the same. */
         val APP_LANGUAGES = listOf("en", "es", "pt-BR", "fr", "de", "it", "hi", "ar")
         val PRESETS = listOf(
