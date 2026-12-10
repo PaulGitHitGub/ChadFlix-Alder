@@ -925,7 +925,7 @@ abstract class Screen : Activity() {
         val like = profile?.let { likeLabel(title.type, false) to { setLiked(it, title, !liked) } }
         val actions = posterActions(title, like, first, changed)
         var likeRow: TextView? = null
-        choose(named(title), actions.map { it.first }, roomy = true, shown = { rows ->
+        choose(named(title), actions.map { it.first }, shown = { rows ->
             if (like != null) likeRow = rows[1].apply {
                 text = likeLabel(title.type, true); measure(0, 0); minWidth = measuredWidth; text = like.first
             }
@@ -1319,14 +1319,11 @@ abstract class Screen : Activity() {
                          header: Boolean = anchorStartDp == null && message == null,
                          // ChadFlix: [extra] sits under the title; [stay] keeps the list open on a pick (ticking several),
                          // and [shown] gets the rows to re-tick in place.
-                         extra: View? = null, stay: Boolean = false, maxHeightFraction: Float = 0.64f, shown: (List<TextView>) -> Unit = {},
+                         extra: View? = null, stay: Boolean = false, maxHeightFraction: Float = 0.76f, shown: (List<TextView>) -> Unit = {},
                          // ChadFlix (A-919): [boxed] rows are choices marked by the filters' tick box, not a check at the end.
                          contentTint: Int = 0, boxed: IntRange = IntRange.EMPTY,
                          // A-738 (O-2): an episode's name stays on one line, widening the menu; other headings wrap.
-                         wideHeading: Boolean = false,
-                         // ChadFlix (owner, .18): a poster's hold menu gets the spacing rules' room (R9, R12): 24 dp from
-                         // the glass to the words, rows 40 dp high and 4 dp apart, 12 dp under the heading.
-                         roomy: Boolean = false, pick: (Int) -> Unit) {
+                         wideHeading: Boolean = false, pick: (Int) -> Unit) {
         val dialog = object : android.app.Dialog(this) {
             override fun dismiss() { // a pick, Back, or a screen closing it
                 // Only a list that held the focus hands it back: not one under another dialog or a system overlay.
@@ -1335,13 +1332,15 @@ abstract class Screen : Activity() {
                 if (hadFocus) focusBack()
             }
         }.apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
-        val list = column(Gravity.START).apply { if (roomy) setPadding(dp(12), dp(22), dp(12), dp(12)) else setPadding(dp(8), dp(10), dp(8), dp(10)) }
+        // ChadFlix (owner, .18): the spacing rules' room (R9, R11, R12): 24 dp from the glass to the words (12 here and 12 in a
+        // row), rows 40 dp high and 4 dp apart, 12 dp under the heading.
+        val list = column(Gravity.START).apply { setPadding(dp(12), dp(22), dp(12), dp(12)) }
         val heading = text(title, if (header) PICKER_HEADING_SP else PICKER_TITLE_SP, bold = true)
         val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, heading.apply {
             includeFontPadding = false
             maxWidth = dp(MESSAGE_W) // a long film name wraps, as the message does: the rows set the list's width
             if (header) { gravity = Gravity.CENTER; setTextColor(HomeStyle.WHITE) }
-        }).apply { setPadding(dp(12), dp(if (header) 2 else 0), dp(12), dp(if (roomy) 12 else if (header) 8 else 6)) }
+        }).apply { setPadding(dp(12), dp(2), dp(12), dp(12)) }
         message?.let { words.addView(text(it, SMALL, color = TEXT_2).apply {
             includeFontPadding = false
             if (header) gravity = Gravity.CENTER
@@ -1353,7 +1352,7 @@ abstract class Screen : Activity() {
         val rows = items.mapIndexed { i, label ->
             text(label, PICKER_ROW_SP).apply {
                 includeFontPadding = false
-                minHeight = dp(if (roomy) 40 else 32)
+                minHeight = dp(40)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(6), dp(12), dp(6))
                 if (i in boxed) {
@@ -1370,11 +1369,12 @@ abstract class Screen : Activity() {
                         else null
                     act?.let { dialog.dismiss(); it(); true } ?: false
                 }
-                list.addView(this, LinearLayout.LayoutParams(-1, -2).apply { if (roomy) setMargins(0, dp(2), 0, dp(2)) })
+                list.addView(this, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(2), 0, dp(2)) })
             }
         }
         // A long list (services, genres) stops short of the screen's edges and scrolls; the fading edge is also the
-        // space ScrollView keeps past the focused row, so the next row always shows.
+        // space ScrollView keeps past the focused row, so the next row always shows. 76% (410 dp of 540): with 44 dp rows,
+        // the longest fixed menus (a show row's Showing: Genre and six lists) still fit whole, as they did at 64%.
         val maxHeight = (resources.displayMetrics.heightPixels * maxHeightFraction).toInt()
         val scroll = object : PillScrollView(this, insetDp = 3, endInsetDp = 10) {
             override fun onMeasure(w: Int, h: Int) =

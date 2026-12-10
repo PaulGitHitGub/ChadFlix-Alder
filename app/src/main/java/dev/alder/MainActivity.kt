@@ -4241,7 +4241,7 @@ class MainActivity : Screen() {
             next?.let { getString(R.string.mark_season_watched, code) to { save(false, it) } },
             (getString(if (item.type == "movie") R.string.action_mark_watched else R.string.mark_show_watched) to { save(false) })
                 .takeUnless { item.finished })
-        choose(named(watchTitle(item)), actions.map { it.first }, roomy = true) { actions[it].second() }
+        choose(named(watchTitle(item)), actions.map { it.first }) { actions[it].second() }
     }
 
     /** A-821: the card that takes a removed title's place has the remote but stays a poster until the next key. */
@@ -4278,7 +4278,7 @@ class MainActivity : Screen() {
     private fun rowMenu(row: Row, item: Item, continueRow: Boolean) {
         val actions = menuActions(row, item, continueRow)
         choose(if (item.canSave) named(watchTitle(item)) else item.name.ifEmpty { HomeStyle.rowName(this, row.title) },
-            actions.map { it.first }, roomy = true) { actions[it].second() }
+            actions.map { it.first }) { actions[it].second() }
     }
 
     /** What [rowMenu] offers a card: the poster menu (A-910), then the row's own; the Hold OK tip names the same. */
