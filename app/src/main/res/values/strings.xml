@@ -55,7 +55,7 @@
     <string name="lbx_unavailable">%1$s Is Unavailable · Try Again Later</string>
     <string name="lbx_empty">No Letterboxd lists are turned on.</string>
     <string name="lbx_catalog_expired">%1$s Is Signed Out · Reconnect at stremboxd.com/configure</string>
-    <string name="lbx_no_films">No films to show.</string>
+    <string name="lbx_no_films">No movies to show.</string>
     <string name="lbx_rated">Rated</string>
     <string name="lbx_liked">Liked</string>
     <string name="lbx_watchlisted">Added to Watchlist</string>
@@ -71,7 +71,7 @@
     <string name="lbx_popular_group">Popular on Letterboxd</string>
     <string name="lbx_watchlist">Letterboxd Watchlist</string>
     <string name="lbx_diary">Recent Diary</string>
-    <string name="lbx_liked_films">Liked Films</string>
+    <string name="lbx_liked_films">Liked Movies</string>
     <string name="lbx_recommended">Recommended</string>
     <string name="lbx_popular_week">Popular This Week</string>
     <string name="lbx_top250">Top 250</string>
