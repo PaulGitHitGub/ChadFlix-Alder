@@ -2194,7 +2194,7 @@ class MainActivity : Screen() {
         val year = meta?.year ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = meta?.genres?.firstOrNull()
             ?: item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
-        setDefaultFacts(listOfNotNull(year, genre, seasonCount(item, meta)).joinToString(DOT))
+        setDefaultFacts(factsLine(year, genre, seasonCount(item, meta)))
         renderHeroRatings(item, meta?.rating ?: item.facts.firstOrNull { it.startsWith("IMDb") }?.removePrefix("IMDb "), requestLetterboxd)
     }
 
@@ -2569,7 +2569,7 @@ class MainActivity : Screen() {
     private fun where(item: Item): String {
         val code = episodeLabel(item)
         val about = if (code != null) listOfNotNull(code, episode(item)?.title?.takeIf { it.isNotEmpty() }) else item.facts
-        return (about + listOfNotNull(item.timeLeft)).joinToString(DOT)
+        return factsLine(*about.toTypedArray(), item.timeLeft)
     }
 
     /** "Show · 2022 · Crime": the kind, the year and the first genre, nothing that needs reading twice. */
@@ -2577,7 +2577,7 @@ class MainActivity : Screen() {
         val year = item.facts.firstOrNull { it.firstOrNull()?.isDigit() == true }
         val genre = item.facts.firstOrNull { it.firstOrNull()?.isDigit() == false && !it.startsWith("IMDb") }?.substringBefore(",")
         val kind = when (item.type) { "series" -> getString(R.string.kind_show); "movie" -> getString(R.string.kind_movie); else -> item.type.replaceFirstChar { it.uppercase() } }
-        return listOfNotNull(kind, year, genre).joinToString(DOT)
+        return factsLine(kind, year, genre)
     }
 
     /** The episode Continue Watching points at, once the title's details are in. */

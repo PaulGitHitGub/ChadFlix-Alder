@@ -295,10 +295,10 @@ class ScreenDesignTest {
 
     @Test fun runtimeReadsInHoursAndMinutes() {
         assertEquals("1h 30m", runtime("90"))
-        assertEquals("24 min", runtime("24"))
+        assertEquals("24m", runtime("24"))
         assertEquals("2h 27m", runtime("147 min"))
-        assertEquals("1h 05m", runtime("65 min"))
-        assertEquals("45 min", runtime("45 min"))
+        assertEquals("1h 5m", runtime("65 min"))
+        assertEquals("45m", runtime("45 min"))
         assertEquals("1h 30m", runtime("1h 30min"))
         assertEquals("2h 35m", runtime("2h35min"))
     }

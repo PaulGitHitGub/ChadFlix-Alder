@@ -1210,7 +1210,7 @@ abstract class ExploreScreen : Screen() {
             val entry = (libraryEntries[meta.id] ?: libraryEntries[id])?.takeIf { it.optString("type") == meta.type }
             val timing = entry?.let { HomeStyle.factsTiming(meta.type, meta, it) }
             val left = timing?.let { timeLeft(it.total, it.offset) }
-            infoFacts.text = listOfNotNull(year, if (left == null) length ?: seasons else seasons, left).joinToString(DOT)
+            infoFacts.text = factsLine(year, if (left == null) length ?: seasons else seasons, left)
         }
         refreshFacts?.invoke()
     }

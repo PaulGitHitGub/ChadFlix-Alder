@@ -27,6 +27,11 @@ internal inline fun selectFactsDuration(timing: FactsTiming, fallback: String?, 
     return FactsDuration(full, null)
 }
 
+/** One facts line, "R  •  2026  •  Drama  •  2h 52m": certificate, year, genre, length, time left, whichever are given, with
+ *  Home's big dot (A-024, D03). Every facts line (Home, title page, Search, Player Info, Sources) joins with it. */
+internal fun factsLine(vararg parts: String?): String =
+    parts.mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }.joinToString(HomeStyle.SEP)
+
 internal fun localizedLeft(label: String, locale: java.util.Locale) =
     if (locale.language == "en") HomeStyle.titleCase(label) else label
 
@@ -254,10 +259,10 @@ internal object HomeStyle {
     fun height(v: View): Int = v.run { measure(0, 0); measuredHeight }
 
     private val hoursMinutes = Regex("""^(\d+)\s*h\s*(\d+)\s*m""")
-    private val minutesOnly = Regex("""^(\d+)\s*min""")
+    private val minutesOnly = Regex("""^(\d+)\s*m""")
     private val hoursOnly = Regex("""^(\d+)\s*h""")
 
-    /** A title's runtime as Alder writes it ("2h 07m", "47 min") in milliseconds; 0 when it has none. */
+    /** A title's runtime as the app writes it ("2h 7m", "47m") or an add-on does ("47 min"), in milliseconds; 0 when it has none. */
     fun runtimeMs(text: String?): Long {
         val t = text?.trim() ?: return 0
         val minutes = hoursMinutes.find(t)?.let { it.groupValues[1].toLong() * 60 + it.groupValues[2].toLong() }

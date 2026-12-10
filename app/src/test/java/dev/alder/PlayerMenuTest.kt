@@ -186,9 +186,9 @@ class PlayerMenuTest {
     }
 
     @Test fun infoFactsLeaveOutWhatIsMissing() {
-        assertEquals("2026 • R • 2 hr 52 mins", infoFacts("2026", "R", runtimeWords(172 * 60_000L)))
-        assertEquals("2026 • 2 hr 52 mins", infoFacts("2026", null, "2 hr 52 mins"))
-        assertEquals("2026 • R", infoFacts("2026", " R ", null))
+        assertEquals("R  •  2026  •  2h 52m", infoFacts("2026", "R", runtime(172L)))
+        assertEquals("2026  •  2h 52m", infoFacts("2026", null, "2h 52m"))
+        assertEquals("R  •  2026", infoFacts("2026", " R ", null))
         assertEquals("R", infoFacts(null, "R", null))
         assertEquals("", infoFacts(null, "", null))
     }

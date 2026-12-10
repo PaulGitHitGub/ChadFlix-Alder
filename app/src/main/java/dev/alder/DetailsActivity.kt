@@ -982,7 +982,7 @@ class DetailsActivity : Screen() {
         // unless it's being watched again (5 min in, played in the last 30 days: [Library.rewatching]).
         val said = CinemaOnly.line(this, m.id)
             ?: getString(R.string.card_watched).takeIf { type == "movie" && !Library.rewatching(item) && (Watched.has(m.id) || Library.watched(item)) }
-        val facts = (listOfNotNull(m.year, said, genreText) + lengthParts).joinToString(DOT)
+        val facts = factsLine(m.year, said, genreText, *lengthParts.toTypedArray())
         return LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             if (!detailed) minimumHeight = dp(17) // ChadFlix: a missing certificate or facts doesn't shift the rows below
@@ -996,7 +996,7 @@ class DetailsActivity : Screen() {
                         setStroke(dp(1), GLASS_EDGE)
                     }
                 })
-                if (facts.isNotBlank()) addView(text(DOT, SMALL, color = TEXT_2).onArt())
+                if (facts.isNotBlank()) addView(text(HomeStyle.SEP, SMALL, color = TEXT_2).onArt())
             }
             if (facts.isNotBlank()) {
                 addView(text(facts, SMALL, color = TEXT_2).onArt().apply {
@@ -1016,7 +1016,7 @@ class DetailsActivity : Screen() {
                 return column(Gravity.START).apply { addView(metadata); addView(line, ratingsMargins(metadata, line)) }
             }
             if (ratings.isNotEmpty()) {
-                if (facts.isNotBlank() || certificate != null) addView(text(DOT, SMALL, color = TEXT_2).onArt())
+                if (facts.isNotBlank() || certificate != null) addView(text(HomeStyle.SEP, SMALL, color = TEXT_2).onArt())
                 addRatingLogos(this, ratings, scoreGap = 4)
             }
         }
@@ -2238,13 +2238,15 @@ class DetailsActivity : Screen() {
         val video = m?.videos?.firstOrNull { it.id == videoId }
         val short = label ?: video?.let(::episodeLabel)
         val resumeAt = if (startOver) 0L else item?.let { Library.resumeAt(it, videoId) } ?: 0L
+        val savedMs = item?.optJSONObject("state")?.takeIf { it.text("video_id") == videoId }?.optLong("duration") ?: 0L
+        val minutes = video?.let { episodeMinutes(it.runtime, savedMs) } ?: 0L
         val intent = Intent(this, StreamsActivity::class.java)
             .putExtra("type", type).putExtra("id", metaId).putExtra("name", m?.name ?: name).putExtra("poster", m?.poster ?: poster)
             .putExtra("videoId", videoId).putExtra("nextVideoId", nextId).putExtra("startOver", startOver).putExtra("pick", pick)
             .putExtra("background", m?.background)
             .putExtra("label", listOfNotNull(m?.name ?: name, short).joinToString("  ·  "))
             // For the sources page: the title's logo, the episode's still and "S1 E3 · OutKast".
-            .putExtra("logo", m?.logo).putExtra("still", video?.thumbnail).putExtra("runtime", video?.runtime?.let(::runtime) ?: m?.runtime)
+            .putExtra("logo", m?.logo).putExtra("still", video?.thumbnail).putExtra("runtime", if (minutes > 0) runtime(minutes) else m?.runtime)
             .putExtra("blurStill", stillSpoils(Settings.blurThumbnails(this), item, m?.videos.orEmpty(), videoId))
             .putExtra("episode", video?.let { v -> listOfNotNull(episodeLabel(v), v.title.takeIf { it.isNotBlank() }).joinToString("  ·  ") })
             .apply { if (shouldIncludeResumeAtExtra(resumeAt, startOver)) putExtra("resumeAt", resumeAt) }

@@ -80,16 +80,13 @@ class StreamsActivity : Screen() {
         audio = savedInstanceState?.getString("audio")
         val episode = intent.getStringExtra("episode") ?: intent.getStringExtra("label")?.removePrefix(name)?.trim(' ', '·')
         val where = episode?.split("·")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-        val runtime = intent.getStringExtra("runtime")?.takeIf { it.isNotBlank() }?.let {
-            val formatted = runtime(it)
-            formatted.removeSuffix(" min").toIntOrNull()?.let { minutes -> getString(R.string.guide_minutes, minutes) } ?: formatted
-        }
+        val runtime = intent.getStringExtra("runtime")?.takeIf { it.isNotBlank() }?.let(::runtime)
         val info = column(Gravity.START).apply {
             val episodeTitle = where.drop(1).joinToString(" · ").takeIf { it.isNotBlank() }
             addView(text(episodeTitle ?: name, SERIF_TITLE, bold = true).apply {
                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             })
-            val subtitle = listOfNotNull(name.takeIf { episodeTitle != null }, where.firstOrNull(), runtime).joinToString(" · ")
+            val subtitle = factsLine(name.takeIf { episodeTitle != null }, where.firstOrNull(), runtime)
             if (subtitle.isNotEmpty()) addView(text(subtitle, SMALL, bold = true, color = TEXT_2).apply {
                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             })

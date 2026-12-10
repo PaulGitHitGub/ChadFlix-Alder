@@ -3845,12 +3845,12 @@ class PlayerActivity : Screen() {
         stack.addView(box, LinearLayout.LayoutParams(dp(560), -2))
         val soft = 0xB3FFFFFF.toInt()
         val certificate = m?.certification ?: knownCertificate(metaId)
-        val length = HomeStyle.runtimeMs(m?.runtime ?: intent.getStringExtra("runtime")).takeIf { it > 0 }
+        // The episode's own length, as the episode list and the sources page show it, before the show's (A-038)
+        val length = HomeStyle.runtimeMs(intent.getStringExtra("runtime") ?: m?.runtime).takeIf { it > 0 }
             ?: player.duration.takeIf { it > 0 && !isLive() } ?: 0L
         val duration = player.duration.takeIf { it > 0 } ?: length
         val left = if (isLive()) null else timeLeft(duration, position())
-        val facts = infoFacts(m?.year?.take(4), certificate, left ?: runtimeWords(length, getString(R.string.info_runtime_hours_minutes),
-            getString(R.string.info_runtime_hours), getString(R.string.info_runtime_minutes)))
+        val facts = infoFacts(m?.year?.take(4), certificate, left ?: runtime(length / 60_000).takeIf { length >= 60_000 })
         // Each row sits infoGap() under the row above it that is showing, so a missing row leaves no gap.
         var above = InfoRow.LOGO
         fun place(row: InfoRow, view: View, width: Int = -2) {

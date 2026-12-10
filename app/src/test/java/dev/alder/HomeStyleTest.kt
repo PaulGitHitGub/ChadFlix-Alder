@@ -167,6 +167,8 @@ class HomeStyleTest {
 
     @Test fun runtimesBecomeMilliseconds() {
         assertEquals(127 * 60_000L, HomeStyle.runtimeMs("2h 07m"))
+        assertEquals(127 * 60_000L, HomeStyle.runtimeMs("2h 7m"))
+        assertEquals(47 * 60_000L, HomeStyle.runtimeMs("47m"))
         assertEquals(47 * 60_000L, HomeStyle.runtimeMs("47 min"))
         assertEquals(0L, HomeStyle.runtimeMs(null))
         assertEquals(0L, HomeStyle.runtimeMs("N/A"))
