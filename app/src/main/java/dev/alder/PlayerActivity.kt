@@ -1149,6 +1149,7 @@ class PlayerActivity : Screen() {
         }
         if (!started && shown) hideControls(force = true)
         loading.visibility = View.VISIBLE // first: the wait's animation starts only while it shows
+        if (!started) view.subtitleView?.visibility = View.INVISIBLE // no subtitle line over the black before the picture (A-036)
         if (skip.visibility == View.VISIBLE) closeSkip(passOn = false, instant = true) // not over the wait; back when it ends (hideLoading)
         loadingType.show(started, videoTitle, videoOver, message, if (started) clock(player.currentPosition) else "", currentSource?.stream?.takeUnless { isTrailer })
         main.removeCallbacks(loadingTask)
@@ -1160,6 +1161,7 @@ class PlayerActivity : Screen() {
         loading.visibility = View.GONE
         loadingType.hide()
         bar.isIndeterminate = false
+        if (sample == null) view.subtitleView?.visibility = View.VISIBLE // hidden over the wait ([showLoading]); the sample line keeps its own
         // Skip Intro, hidden by the wait, back at once
         if (!paused && !stopped && !isTrailer) { main.removeCallbacks(skipTask); main.post(skipTask) }
     }
