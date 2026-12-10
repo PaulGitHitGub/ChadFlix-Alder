@@ -377,6 +377,9 @@ class SettingsActivity : Screen() {
     private val groupLabels = mutableMapOf<Group, TextView>()
     private val groupBadges = mutableMapOf<Group, View>()
     private val refresh = mutableListOf<() -> Unit>()
+    private var subtitleStill: android.graphics.Bitmap? = null // the small TV's still: decoded once, on opening ([smallTv])
+    private var shownTv: SubtitleScreen? = null
+    private val pinMark by lazy { getDrawable(R.drawable.ic_pin)!!.mutate().apply { setTint(TUNGSTEN); setBounds(0, 0, dp(14), dp(14)) } }
     private var selectedGroup: Group? = null
     private var reopenGroup: Group? = null
     private var firstDetail: View? = null
@@ -461,6 +464,9 @@ class SettingsActivity : Screen() {
         })
         window.setBackgroundDrawable(null)
         setContentView(root)
+        background({ decodeSubtitleStill(this) }) { still -> // ready before Subtitles is reached: no black first frame
+            subtitleStill = still.getOrNull()?.also { shownTv?.setPicture(it) }
+        }
         profileName.text = Profiles.active(this)?.name?.let { getString(R.string.settings_profile_name, it) } ?: ""
         // Rebuilt for a new Text and poster size: back on the same page, on the row that changed it.
         val reopened = savedInstanceState?.getString("group")?.let { name -> Group.entries.firstOrNull { it.name == name } }
@@ -623,7 +629,8 @@ class SettingsActivity : Screen() {
         })
         when (group) {
             Group.QUICK -> quickSettingsRows()
-            Group.STREAMS, Group.PICTURE, Group.SUBTITLES, Group.LANGUAGE -> drawSettings(group)
+            Group.STREAMS, Group.PICTURE, Group.LANGUAGE -> drawSettings(group)
+            Group.SUBTITLES -> { drawSettings(group); subtitlePreview() } // the rows first: the small TV goes beside the last four
             Group.CUSTOMIZE -> customizeHome()
             Group.PROFILE -> {
                 actionRow(getString(R.string.menu_switch_profile), "", getString(R.string.switch_profile_hint)) {
@@ -740,7 +747,6 @@ class SettingsActivity : Screen() {
                 subtitles.forEach(::option)
                 add("subLang") { languageRow("subLang", getString(R.string.subtitle_language), getString(R.string.subtitle_language_hint)) }
                 subtitleLooks.forEach(::option)
-                subtitlePreview()
             }
             Group.LANGUAGE -> {
                 add("appLanguage", ::appLanguageRow)
@@ -842,6 +848,8 @@ class SettingsActivity : Screen() {
     /** The bottom row: the last one, or the last inside a group of rows (Subtitles' look rows beside their small TV). */
     private fun lastRow(): View? {
         val last = detailRows.getChildAt(detailRows.childCount - 1)
+        // Quick Settings' small TV under its rows: the row above it.
+        if ((last as? LinearLayout)?.getChildAt(0) is SubtitleScreen) return detailRows.getChildAt(detailRows.childCount - 2)
         val rows = (last as? LinearLayout)?.getChildAt(0) as? LinearLayout ?: return last
         return rows.getChildAt(rows.childCount - 1)?.takeIf { it is SettingView } ?: last
     }
@@ -855,8 +863,19 @@ class SettingsActivity : Screen() {
         val looks = (detailRows.childCount - subtitleLooks.size until detailRows.childCount).map(detailRows::getChildAt)
         looks.forEach(detailRows::removeView)
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; looks.forEach { addView(it, it.layoutParams) } }
+        detailRows.addView(smallTv(rows), LinearLayout.LayoutParams(-1, -2))
+    }
+
+    /**
+     * The small TV, at most half the page wide less 24 dp (299 dp at most), 16:9, after [rows] (centred on them) or alone at the
+     * start. Quick Settings shows it alone under its rows while any of the four looks is pinned there (owner, rc5).
+     */
+    private fun smallTv(rows: View?): LinearLayout {
         val tv = SubtitleScreen(this)
-        val pair = object : LinearLayout(this) {
+        subtitleStill?.let(tv::setPicture)
+        shownTv = tv
+        refresh += tv::draw
+        return object : LinearLayout(this) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
                 val width = minOf(dp(299), (MeasureSpec.getSize(widthSpec) - dp(24)) / 2).coerceAtLeast(0)
                 (tv.layoutParams as LayoutParams).apply { this.width = width; height = width * 9 / 16 }
@@ -864,11 +883,9 @@ class SettingsActivity : Screen() {
             }
         }.apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(rows, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(tv, LinearLayout.LayoutParams(0, 0).apply { marginStart = dp(24) })
+            rows?.let { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
+            addView(tv, LinearLayout.LayoutParams(0, 0).apply { if (rows != null) marginStart = dp(24) else marginStart = dp(12) })
         }
-        detailRows.addView(pair, LinearLayout.LayoutParams(-1, -2))
-        refresh += tv::draw
     }
 
     private fun quickMenu(id: String, label: String) {
@@ -893,6 +910,8 @@ class SettingsActivity : Screen() {
         val toggle = Choice("reorder", getString(R.string.quick_reorder), getString(R.string.quick_reorder_hint), listOf(false to off, true to on))
         choiceRow(toggle, read = { reordering }, write = { endQuickReorder(); reordering = it == true })
         quick.ids.forEach { id -> drawSetting(id, quickRows.getValue(id)) }
+        if (quick.ids.any { id -> subtitleLooks.any { it.key == id } })
+            detailRows.addView(smallTv(null), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
     }
 
     private fun removeQuick(id: String) {
@@ -903,6 +922,10 @@ class SettingsActivity : Screen() {
         } else {
             detailRows.findViewWithTag<View>(next).requestFocus()
             detailRows.removeView(detailRows.findViewWithTag(id))
+            // The last of the four looks unpinned: its small TV goes too.
+            if (quick.ids.none { q -> subtitleLooks.any { it.key == q } })
+                (detailRows.getChildAt(detailRows.childCount - 1) as? LinearLayout)?.takeIf { it.getChildAt(0) is SubtitleScreen }
+                    ?.let(detailRows::removeView)
         }
     }
 
@@ -935,9 +958,7 @@ class SettingsActivity : Screen() {
         fun showPinned() {
             val pinned = selectedGroup != Group.QUICK && tag in quick.ids
             name?.apply {
-                setCompoundDrawablesRelative(null, null, if (!pinned) null else getDrawable(R.drawable.ic_pin)!!.mutate().apply {
-                    setTint(TUNGSTEN); setBounds(0, 0, dp(14), dp(14))
-                }, null)
+                setCompoundDrawablesRelative(null, null, if (pinned) pinMark else null, null)
                 compoundDrawablePadding = dp(8)
             }
         }

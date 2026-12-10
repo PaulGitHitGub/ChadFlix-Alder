@@ -30,7 +30,8 @@ internal fun subtitleSizeFraction(context: Context) = SubtitleView.DEFAULT_TEXT_
  * Black Bar shows a 2.39:1 film with its bars. Redrawn by [draw] when a value changes, never per frame; nothing in it takes focus.
  */
 internal class SubtitleScreen(context: Context) : FrameLayout(context) {
-    private val picture = ImageView(context).apply { setImageResource(R.drawable.onboarding_scene); scaleType = ImageView.ScaleType.CENTER_CROP }
+    // The still, decoded once per Settings screen off the main thread ([still]) and shared: black until it's in.
+    private val picture = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val line = SubtitleView(context)
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG) // Media3's painter's, for the two lines' height
     private val radius = 8 * resources.displayMetrics.density
@@ -50,6 +51,8 @@ internal class SubtitleScreen(context: Context) : FrameLayout(context) {
         addView(picture, LayoutParams(-1, -1, Gravity.CENTER_VERTICAL))
         addView(line, LayoutParams(-1, -1))
     }
+
+    fun setPicture(still: android.graphics.Bitmap) = picture.setImageBitmap(still)
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
@@ -90,3 +93,7 @@ internal class SubtitleScreen(context: Context) : FrameLayout(context) {
         line.setCues(listOf(cue.build()))
     }
 }
+
+/** The small TV's still at half size (836 x 470: enough for its 598 px), decoded off the main thread. */
+internal fun decodeSubtitleStill(context: Context): android.graphics.Bitmap? = android.graphics.BitmapFactory.decodeResource(
+    context.resources, R.drawable.onboarding_scene, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 })
