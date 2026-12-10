@@ -1068,6 +1068,15 @@ class DetailsActivity : Screen() {
 
     private fun episodeLabel(video: Video) = episodeCode(video.season, video.episode)
 
+    /**
+     * A-736: the episode's own name, beside a badge that already says "S2 E1": a leading "Episode 83" or "Episode 2:"
+     * from the data (English, or the app's language's word) goes, so a row shows one number. Blank when that was all.
+     */
+    private fun episodeName(video: Video): String {
+        val word = Regex.escape(getString(R.string.episode_number, 0).substringBefore('0').trim())
+        return video.title.replace(Regex("""^\s*(?:Episode|$word)\s*\d+\b\s*(?:[:.\-–—]\s*)?""", RegexOption.IGNORE_CASE), "").trim()
+    }
+
     private fun seasonName(season: Int) = if (season == 0) getString(R.string.season_specials) else getString(R.string.season_number, season)
 
     /** What Play opens: the episode Continue Watching points at, or the first episode, or the movie itself. */
@@ -1375,7 +1384,9 @@ class DetailsActivity : Screen() {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val video = getItem(position)
                 return ((convertView as? EpisodeCard) ?: EpisodeCard()).apply {
-                    title.text = video.title.ifBlank { getString(R.string.episode_number, video.episode) }
+                    val name = episodeName(video)
+                    title.text = name
+                    title.visibility = if (name.isEmpty()) View.GONE else View.VISIBLE // no name: the badge alone numbers it
                     val state = item?.optJSONObject("state")?.takeIf { it.text("video_id") == video.id }
                     val duration = state?.optLong("duration") ?: 0L
                     val length = video.runtime
@@ -1384,7 +1395,7 @@ class DetailsActivity : Screen() {
                     val started = resume in 1 until duration
                     val seen = video.id in watched
                     runtime.text = (if (minutes > 0) getString(R.string.guide_minutes, minutes) else length?.trim())
-                        ?.takeIf { it.isNotEmpty() }?.let { DOT + it }
+                        ?.takeIf { it.isNotEmpty() }?.let { if (name.isEmpty()) it else DOT + it }
                     val spoils = episodeSpoils(blur, seen, resume, duration)
                     val hide = spoils && !video.overview.isNullOrBlank()
                     story.text = if (hide) null else video.overview
@@ -1480,8 +1491,9 @@ class DetailsActivity : Screen() {
         }
 
         val epNumber = episodeLabel(video)
-        val title = video.title.ifBlank { epNumber }
-        val message = if (video.title.isNotBlank()) epNumber else null
+        val name = episodeName(video)
+        val title = name.ifEmpty { epNumber }
+        val message = if (name.isNotEmpty()) epNumber else null
 
         choose(title, options.map(::getString), message = message, header = true) { selected ->
             when (options[selected]) {
@@ -1529,8 +1541,10 @@ class DetailsActivity : Screen() {
         val watched = Library.watched(item, videos)
         val allWatched = seasonVideos.all { it.id in watched }
         val title = seasonName(season)
-        val option = getString(if (allWatched) R.string.mark_season_unwatched else R.string.mark_season_watched, title)
-        choose(title, listOf(option)) { selected ->
+        // A-737: the row says how many episodes it changes, and the list opens on Cancel (Back closes it too).
+        val changes = if (allWatched) seasonVideos.size else seasonVideos.count { it.id !in watched }
+        val option = plural(if (allWatched) R.plurals.mark_episodes_unwatched else R.plurals.mark_episodes_watched, changes)
+        choose(title, listOf(option, getString(R.string.action_cancel)), focus = 1) { selected ->
             if (selected == 0) {
                 markSeasonWatched(season, !allWatched)
             }
@@ -2267,7 +2281,7 @@ class DetailsActivity : Screen() {
             // For the sources page: the title's logo, the episode's still and "S1 E3 · OutKast".
             .putExtra("logo", m?.logo).putExtra("still", video?.thumbnail).putExtra("runtime", video?.runtime?.let(::runtime) ?: m?.runtime)
             .putExtra("blurStill", stillSpoils(Settings.blurThumbnails(this), item, m?.videos.orEmpty(), videoId))
-            .putExtra("episode", video?.let { v -> listOfNotNull(episodeLabel(v), v.title.takeIf { it.isNotBlank() }).joinToString("  ·  ") })
+            .putExtra("episode", video?.let { v -> listOfNotNull(episodeLabel(v), episodeName(v).takeIf { it.isNotEmpty() }).joinToString("  ·  ") })
             .apply { if (shouldIncludeResumeAtExtra(resumeAt, startOver)) putExtra("resumeAt", resumeAt) }
 
         if (pick || Settings.alwaysList(this)) {
