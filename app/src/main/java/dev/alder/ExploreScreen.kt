@@ -1486,7 +1486,9 @@ abstract class ExploreScreen : Screen() {
             tile.addView(faceBox, dp(FACE) + 6 * r, dp(FACE) + 6 * r)
             Images.load(p.photo?.let { "https://image.tmdb.org/t/p/w185$it" },face,dp(FACE))
             tile.addView(name, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-            tile.layoutParams = LinearLayout.LayoutParams(tileW, -2)
+            // As tall as its row: a focused face scrolls the row's longest name into view too ("Mckenna / Grace" beside a
+            // one-line "Zendaya" at Large, tv7-main), not only its own.
+            tile.layoutParams = LinearLayout.LayoutParams(tileW, -1)
             if (p.id == chosen?.id && currentFocus === originalFocus) tile.post { if (currentFocus === originalFocus) tile.requestFocus() }
             return tile
         }

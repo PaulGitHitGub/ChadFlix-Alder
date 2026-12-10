@@ -1361,11 +1361,23 @@ class DetailsActivity : Screen() {
         var progress: View? = null
         var shut: CharSequence = "" // the badge's words, and with the air date once the row is chosen (A-016)
         var opened: CharSequence = ""
+        var name = "" // the title's words and the runtime's ("1h 7m"), set once per bind
+        var time: String? = null
         /** A-016: the chosen row shows its air date and its whole plot; the others their first lines. */
         fun open(on: Boolean) {
             story.maxLines = if (on) Int.MAX_VALUE else episodeStoryLines(largeText)
             title.maxLines = if (on) 2 else 1 // the chosen row's whole name ("The Happiness of All Mankind" at Large, tv5-main)
             badge.text = if (on) opened else shut
+            // Its name may wrap: the runtime follows the last word ("Mankind  ·  1h 7m"), not the far edge (tv7-main).
+            val inline = on && name.isNotEmpty() && time != null
+            title.text = if (!inline) name else android.text.SpannableStringBuilder(name).apply {
+                val from = length
+                append(DOT + time)
+                setSpan(android.text.style.ForegroundColorSpan(TEXT_2), from, this.length, 0)
+                setSpan(android.text.style.RelativeSizeSpan(SMALL / BODY), from, this.length, 0)
+                if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(mediumFace), from, this.length, 0)
+            }
+            runtime.visibility = if (inline) View.GONE else View.VISIBLE
         }
         init {
             gravity = Gravity.CENTER_VERTICAL
@@ -1411,8 +1423,7 @@ class DetailsActivity : Screen() {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val video = getItem(position)
                 return ((convertView as? EpisodeCard) ?: EpisodeCard()).apply {
-                    val name = episodeName(video)
-                    title.text = name
+                    name = episodeName(video)
                     title.visibility = if (name.isEmpty()) View.GONE else View.VISIBLE // no name: the badge alone numbers it
                     val state = item?.optJSONObject("state")?.takeIf { it.text("video_id") == video.id }
                     val duration = state?.optLong("duration") ?: 0L
@@ -1422,13 +1433,13 @@ class DetailsActivity : Screen() {
                     val started = resume in 1 until duration
                     val seen = video.id in watched
                     // "47m", "1h 5m", "2h" (D01), in the viewer's language.
-                    runtime.text = (when {
+                    time = (when {
                         minutes >= 60 && minutes % 60 == 0L -> getString(R.string.guide_hours, minutes / 60)
                         minutes >= 60 -> getString(R.string.guide_hours_minutes, minutes / 60, minutes % 60)
                         minutes > 0 -> getString(R.string.guide_minutes, minutes)
                         else -> length?.trim()
-                    })
-                        ?.takeIf { it.isNotEmpty() }?.let { if (name.isEmpty()) it else DOT + it }
+                    })?.takeIf { it.isNotEmpty() }
+                    runtime.text = time?.let { if (name.isEmpty()) it else DOT + it }
                     val spoils = episodeSpoils(blur, seen, resume, duration)
                     val hide = spoils && !video.overview.isNullOrBlank()
                     story.text = if (hide) null else video.overview

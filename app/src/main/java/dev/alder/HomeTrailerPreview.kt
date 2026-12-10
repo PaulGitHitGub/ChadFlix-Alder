@@ -80,6 +80,7 @@ private const val BAR_MIN = 0.01f
 private const val BAR_SKEW = 2 // lines: burned-in bars match within this; a dark scene's edges don't
 private const val REVEAL_STEP_MS = 250L
 private const val REVEAL_TRIES = 32 // 8 s
+private const val GUARD_TRIES = 24 // 6 s after the picture shows
 private const val BAR_W = 256
 private const val BAR_H = 144
 
@@ -213,6 +214,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
             return@Runnable
         }
         revealed = true
+        if (!returned) { guardLooks = 0; darkLooks = 0; main.postDelayed(guard, REVEAL_STEP_MS) }
         main.postDelayed(hideRating, 2_000L) // the badge goes 2 s after the picture: a give-up never hid it
         startSound() // picture and sound together
         fitBars(ease = false, pixels)
@@ -226,6 +228,41 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         } else card.previewArtAlpha = 0f
     }
     private val revealNext: Runnable = Runnable { reveal.run() }
+    // A studio ident is real picture, then can fade to black before the trailer (tv7-main: Netflix's "N" went to a black card
+    // for 1.5 s on Stranger Things). For [GUARD_TRIES] looks after the picture shows, half a second of black brings the art
+    // (and the rating) back, and the art waits for real picture again as at the start. Once a preview: a trailer's own black
+    // cuts later on stay.
+    private var guardLooks = 0
+    private var darkLooks = 0
+    private var returned = false
+    private val guard: Runnable = Runnable {
+        val card = activeCard ?: return@Runnable
+        if (!revealed || ++guardLooks > GUARD_TRIES) return@Runnable
+        val pixels = readFrame()
+        darkLooks = if (player?.isPlaying == true && pixels != null && frameDark(pixels)) darkLooks + 1 else 0
+        if (darkLooks < 2) { main.postDelayed(guard, REVEAL_STEP_MS); return@Runnable }
+        android.util.Log.d("Alder", "trailer went dark after the picture, art back")
+        revealed = false
+        returned = true
+        main.removeCallbacks(hideRating)
+        main.removeCallbacks(fitLater)
+        fade?.cancel()
+        ratingFade?.cancel()
+        val art = card.previewArtAlpha
+        val rating = card.previewRatingAlpha
+        if (animationsOn()) {
+            fade = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 300
+                addUpdateListener {
+                    card.previewArtAlpha = art + (1f - art) * it.animatedFraction
+                    card.previewRatingAlpha = rating + (1f - rating) * it.animatedFraction
+                }
+                start()
+            }
+        } else { card.previewArtAlpha = 1f; card.previewRatingAlpha = 1f }
+        revealTries = 0
+        main.postDelayed(revealNext, REVEAL_STEP_MS)
+    }
     private val fitLater = Runnable { if (activeCard != null) fitBars(ease = true) }
     private var awaitingStart = false
     private var firstFrameShown = false
@@ -358,6 +395,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         firstFrameShown = true
         revealTries = 0
         revealed = false
+        returned = false
         main.postDelayed(reveal, 100L) // the texture draws the frame first, under the art
     }
 
@@ -498,6 +536,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
             main.removeCallbacks(hideRating)
             main.removeCallbacks(reveal)
             main.removeCallbacks(revealNext)
+            main.removeCallbacks(guard)
             main.removeCallbacks(fitLater)
             zoomEase?.cancel()
             zoomEase = null
@@ -508,6 +547,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
             awaitingStart = false
             firstFrameShown = false
             revealed = false
+            returned = false
             triedFocus = false
             activeCard = null
             mayPlay = null
