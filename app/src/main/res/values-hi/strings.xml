@@ -678,7 +678,7 @@
     <string name="dubbed_mine_hint">%1$s: आपकी ऑडियो भाषा वाली रिलीज़ पहले आती हैं। अपने आप चलाना सिर्फ़ उसी भाषा या वैकल्पिक भाषा वाली रिलीज़ शुरू करता है; कोई न हो तो स्रोतों की सूची खुलती है।</string>
     <string name="quick_pin_hint">%1$s  किसी सेटिंग को त्वरित सेटिंग में पिन करने के लिए OK दबाकर रखें।</string>
     <string name="hint_customize_edit">पंक्ति उठाने या रखने के लिए OK, खिसकाने के लिए ऊपर या नीचे, और हो जाने पर वापस दबाएँ।</string>
-    <string name="nothing_off">कुछ भी बंद नहीं है</string>
+    <string name="nothing_off">कुछ भी बंद नहीं है।</string>
     <string name="addons_options">विकल्प</string>
     <string name="updates_checked_now">अप टू डेट · अभी जाँचा गया</string>
     <string name="updates_install_failed">अपडेट इंस्टॉल नहीं हो सका</string>

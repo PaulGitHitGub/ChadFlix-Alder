@@ -710,7 +710,7 @@
     <string name="dubbed_mine_hint">%1$s: تأتي الإصدارات بلغة الصوت التي اخترتها أولًا. لا يبدأ التشغيل التلقائي إلا إصدارًا بهذه اللغة أو باللغة الاحتياطية؛ وإن لم يوجد، تُفتح قائمة المصادر.</string>
     <string name="quick_pin_hint">%1$s  اضغط مطوّلًا على زر الموافقة لتثبيت إعداد في الإعدادات السريعة.</string>
     <string name="hint_customize_edit">اضغط على زر الموافقة لالتقاط صف أو إفلاته، وعلى السهم لأعلى أو لأسفل لنقله، وعلى رجوع عند الانتهاء.</string>
-    <string name="nothing_off">لا يوجد شيء متوقف</string>
+    <string name="nothing_off">لا يوجد شيء متوقف.</string>
     <string name="addons_options">خيارات</string>
     <string name="updates_checked_now">لديك أحدث إصدار · تم التحقق الآن</string>
     <string name="updates_install_failed">تعذّر تثبيت التحديث</string>

@@ -681,7 +681,7 @@
     <string name="dubbed_mine_hint">%1$s: las versiones en tu idioma de audio van primero. La reproducción automática solo inicia una en ese idioma o en el alternativo; si no hay ninguna, se abre la lista de fuentes.</string>
     <string name="quick_pin_hint">%1$s  Mantén pulsado OK para fijar un ajuste en los ajustes rápidos.</string>
     <string name="hint_customize_edit">Pulsa OK para tomar o soltar una fila, Arriba o Abajo para moverla y Atrás cuando termines.</string>
-    <string name="nothing_off">No hay nada desactivado</string>
+    <string name="nothing_off">No hay nada desactivado.</string>
     <string name="addons_options">Opciones</string>
     <string name="updates_checked_now">Al día · Comprobado ahora</string>
     <string name="updates_install_failed">No se pudo instalar la actualización</string>

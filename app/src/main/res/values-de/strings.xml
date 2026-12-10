@@ -678,7 +678,7 @@
     <string name="dubbed_mine_hint">%1$s: Versionen in deiner Audiosprache kommen zuerst. Die automatische Wiedergabe startet nur eine in dieser Sprache oder der Ausweichsprache; gibt es keine, öffnet sich die Quellenliste.</string>
     <string name="quick_pin_hint">%1$s  Halte OK gedrückt, um eine Einstellung an die Schnelleinstellungen zu heften.</string>
     <string name="hint_customize_edit">Drücke OK, um eine Zeile aufzunehmen oder abzulegen, Auf oder Ab, um sie zu verschieben, und Zurück, wenn du fertig bist.</string>
-    <string name="nothing_off">Nichts ausgeschaltet</string>
+    <string name="nothing_off">Nichts ist ausgeschaltet.</string>
     <string name="addons_options">Optionen</string>
     <string name="updates_checked_now">Aktuell · Gerade geprüft</string>
     <string name="updates_install_failed">Update konnte nicht installiert werden</string>

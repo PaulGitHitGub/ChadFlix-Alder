@@ -705,7 +705,7 @@
     <string name="dubbed_mine_hint">%1$s: releases in your audio language come first. Automatic play starts only one in that language or the fallback; if there is none, the source list opens.</string>
     <string name="quick_pin_hint">%1$s  Hold OK to pin a setting to Quick Settings.</string>
     <string name="hint_customize_edit">Press OK to pick up or drop a row, Up or Down to move it, and Back when you\'re done.</string>
-    <string name="nothing_off">Nothing Is Off</string>
+    <string name="nothing_off">Nothing is off.</string>
     <string name="addons_options">Options</string>
     <string name="updates_checked_now">Up to Date · Checked Just Now</string>
     <string name="updates_install_failed">Couldn\'t Install the Update</string>

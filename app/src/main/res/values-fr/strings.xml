@@ -681,7 +681,7 @@
     <string name="dubbed_mine_hint">%1$s : les versions dans votre langue audio passent en premier. La lecture automatique n’en lance qu’une dans cette langue ou la langue de secours ; s’il n’y en a pas, la liste des sources s’ouvre.</string>
     <string name="quick_pin_hint">%1$s  Maintenez OK pour épingler un réglage aux réglages rapides.</string>
     <string name="hint_customize_edit">Appuyez sur OK pour saisir ou déposer une ligne, sur Haut ou Bas pour la déplacer, et sur Retour quand vous avez fini.</string>
-    <string name="nothing_off">Rien n’est désactivé</string>
+    <string name="nothing_off">Rien n’est désactivé.</string>
     <string name="addons_options">Options</string>
     <string name="updates_checked_now">À jour · Vérifié à l’instant</string>
     <string name="updates_install_failed">Impossible d’installer la mise à jour</string>
