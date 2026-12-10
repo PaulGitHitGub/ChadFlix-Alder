@@ -2954,6 +2954,12 @@ class PlayerActivity : Screen() {
     private var originalLanguage: String? = null
     private var askedOriginal = false
     private var menuRows = MENU_MAX_ROWS
+    private var foldedRows = MENU_MAX_ROWS // the menu's rows before a More opened: the open More scrolls in that space (A-029)
+    /** Rows the menu shows at once: an open More keeps the menu where it was. */
+    private fun rowsAtOnce() = if (audioColumn.expanded || subsColumn.expanded) foldedRows else menuRows
+    /** A column's rows: its defaults, or with More open every track, the defaults first and the others A to Z (A-029). */
+    private fun visibleItems(col: MenuColumn, shownIds: Set<String>) = col.items.filter { it.track.id in shownIds } +
+        if (col.expanded) col.items.filter { it.track.id !in shownIds }.sortedBy { it.name.lowercase() } else emptyList()
     private var menuPanel: LinearLayout? = null
     private var menuDim: View? = null // the dim under the menu: stronger over HDR video
     private var sample: SubtitleView? = null // the sample line above the menu, while an Appearance row has focus; at the real place for Position
@@ -3145,14 +3151,14 @@ class PlayerActivity : Screen() {
 
     /** Lets the row at [index] show: the list scrolls by whole rows, once the rows pass [menuRows]. */
     private fun scrollTo(col: MenuColumn, index: Int) {
-        val visible = minOf(col.rows.size, menuRows)
+        val visible = minOf(col.rows.size, rowsAtOnce())
         var at = col.scroll
         if (index < at) at = index else if (index > at + visible - 1) at = index - visible + 1
         at = at.coerceIn(0, (col.rows.size - visible).coerceAtLeast(0))
         col.scroll = at
         col.inner.translationY = -(at * dp(MENU_ROW_PITCH)).toFloat()
         val total = col.rows.size
-        col.rail.visibility = if (total > menuRows) View.VISIBLE else View.GONE
+        col.rail.visibility = if (total > visible) View.VISIBLE else View.GONE
         col.rail.layoutParams = (col.rail.layoutParams as FrameLayout.LayoutParams).apply { height = dp(MENU_ROW_PITCH) * visible * visible / maxOf(total, 1) }
         col.rail.translationY = (dp(MENU_ROW_PITCH) * at * visible / maxOf(total, 1)).toFloat()
     }
@@ -3160,7 +3166,7 @@ class PlayerActivity : Screen() {
     /** The column's rows: the defaults and More, or every track once More is open. */
     private fun fillColumn(col: MenuColumn) {
         val shownIds = defaultTrackIds(col.items.map { it.track }, originalLanguage)
-        val shown = if (col.expanded) col.items else col.items.filter { it.track.id in shownIds }
+        val shown = visibleItems(col, shownIds)
         col.inner.removeAllViews()
         // ChadFlix: a row shows its language (and a role word like "Commentary"); an audio track's codec and channels only under More
         val rows = shown.map { item -> makeRow(col, item.track.id, item, rowDetail(col.expanded, item.role, item.format)) }.toMutableList()
@@ -3168,7 +3174,7 @@ class PlayerActivity : Screen() {
         rows.forEach { col.inner.addView(it.view, menuRowParams()) }
         col.rows = rows
         col.inner.layoutParams = (col.inner.layoutParams as FrameLayout.LayoutParams).apply { height = rows.size * dp(MENU_ROW_PITCH) }
-        col.list.layoutParams = (col.list.layoutParams as LinearLayout.LayoutParams).apply { height = minOf(rows.size, menuRows) * dp(MENU_ROW_PITCH) }
+        col.list.layoutParams = (col.list.layoutParams as LinearLayout.LayoutParams).apply { height = minOf(rows.size, rowsAtOnce()) * dp(MENU_ROW_PITCH) }
         val longestText = if (col.audio && col.expanded) 0f else rows.maxOfOrNull { row ->
             val name = kotlin.math.ceil(row.name.paint.measureText(row.name.text.toString()))
             if (col.audio || row.detail.visibility == View.GONE) name
@@ -3176,7 +3182,9 @@ class PlayerActivity : Screen() {
         } ?: 0f
         val textWidthDp = kotlin.math.ceil(longestText / resources.displayMetrics.density).toInt()
         col.view.layoutParams = (col.view.layoutParams as LinearLayout.LayoutParams).apply {
-            width = dp(menuColumnWidthDp(col.audio, col.expanded, textWidthDp, col.headerWidthDp) + MENU_RAIL_ROOM)
+            // Subtitles with a More is as wide folded as open, so opening it moves nothing beside it (A-029).
+            val more = col.expanded || (!col.audio && shown.size < col.items.size)
+            width = dp(menuColumnWidthDp(col.audio, more, textWidthDp, col.headerWidthDp) + MENU_RAIL_ROOM)
         }
         val wasVisible = col.view.visibility == View.VISIBLE
         col.view.visibility = if (col.items.isEmpty()) View.GONE else View.VISIBLE
@@ -3275,7 +3283,7 @@ class PlayerActivity : Screen() {
         val start = if (audioChanged || !audioColumn.expanded && !subsColumn.expanded) menuStartMarginPx(screen, natural)
             else menuExpandedStartPx(screen, natural, layout.marginStart, dp(PAD))
         val width = minOf(screen, natural)
-        val rows = maxOf(audioColumn.rows.size, subsColumn.rows.size, appearanceRows.size).coerceAtMost(menuRows)
+        val rows = maxOf(audioColumn.rows.size, subsColumn.rows.size, appearanceRows.size).coerceAtMost(rowsAtOnce())
         val height = dp(menuHeightDp(rows))
         if (layout.marginStart == start && layout.width == width && layout.height == height) return
         layout.height = height
@@ -3306,7 +3314,7 @@ class PlayerActivity : Screen() {
                 col.items = if (col.audio) audioItems() else subtitleItems()
                 col.checkedKey = col.items.firstOrNull { it.track.selected }?.track?.id
                 val shownIds = defaultTrackIds(col.items.map { it.track }, originalLanguage)
-                val visibleItems = if (col.expanded) col.items else col.items.filter { it.track.id in shownIds }
+                val visibleItems = visibleItems(col, shownIds)
                 val keys = visibleItems.map { it.track.id } +
                     (if (!col.expanded && col.items.any { it.track.id !in shownIds }) listOf(if (col.audio) "more:audio" else "more:subs") else emptyList())
                 if (keys == col.rows.map { it.key } && visibleItems.indices.all { visibleItems[it].name == col.rows[it].item?.name })
@@ -3342,15 +3350,14 @@ class PlayerActivity : Screen() {
     private fun rowPicked(col: MenuColumn, row: MenuRow) {
         // The row's own item can be stale after a reload (new track groups, a shorter add-on list): use the current one.
         val item = if (row.item == null) null else col.items.firstOrNull { it.track.id == row.key } ?: return
-        if (item == null) { // More: every track of this column, from the first that was hidden
-            val shownIds = defaultTrackIds(col.items.map { it.track }, originalLanguage)
-            val first = col.items.firstOrNull { it.track.id !in shownIds }
+        if (item == null) { // More: every track of this column, in place, on the one in use (A-029)
             foldMore()
+            foldedRows = maxOf(audioColumn.rows.size, subsColumn.rows.size, appearanceRows.size).coerceIn(1, menuRows)
             col.expanded = true
             menuBusy = true
             fillColumn(col)
             menuBusy = false
-            focusRow(col, col.rows.indexOfFirst { it.key == first?.track?.id }.coerceAtLeast(0))
+            focusRow(col, checkedIndex(col))
             return
         }
         col.checkedKey = row.key
