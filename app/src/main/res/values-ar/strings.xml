@@ -75,7 +75,7 @@
     <string name="lbx_top250">أفضل ٢٥٠</string>
     <string name="lbx_signed_out">تم تسجيل الخروج</string>
     <string name="lbx_and_more">%1$s والمزيد</string>
-    <string name="lbx_page_count">١٠٠+ فيلم</string>
+    <string name="lbx_page_count">أول ١٠٠ فيلم</string>
     <string name="lbx_list_order">ترتيب القائمة</string>
     <string name="lbx_reviewed">راجعه</string>
     <plurals name="lbx_films">
@@ -705,7 +705,7 @@
     <string name="dubbed_none_hint">%1$s: تُعامَل الإصدارات المدبلجة والأصلية بالطريقة نفسها.</string>
     <string name="dubbed_original_hint">%1$s: تنتقل الإصدارات المدبلجة إلى آخر القائمة.</string>
     <string name="dubbed_mine_hint">%1$s: تأتي الإصدارات بلغة الصوت التي اخترتها أولًا. لا يبدأ التشغيل التلقائي إلا إصدارًا بهذه اللغة أو باللغة الاحتياطية؛ وإن لم يوجد، تُفتح قائمة المصادر.</string>
-    <string name="quick_pin_hint">%1$s  اضغط مطوّلًا على زر الموافقة لتثبيت إعداد في الإعدادات السريعة.</string>
+    <string name="quick_pin_hint">%1$s  اضغط مطوّلًا على زر الموافقة لتثبيته.</string>
     <string name="hint_customize_edit">اضغط على زر الموافقة لالتقاط صف أو إفلاته، وعلى السهم لأعلى أو لأسفل لنقله، وعلى رجوع عند الانتهاء.</string>
     <string name="nothing_off">لا يوجد شيء متوقف.</string>
     <string name="addons_options">خيارات</string>
@@ -763,4 +763,5 @@
     <string name="hint_home_display">شكل الرئيسية لهذا الملف الشخصي.</string>
     <string name="group_profile_addons">الملف الشخصي والإضافات</string>
     <string name="hint_profile_addons">من يشاهد، والإضافات المتصلة بهذا الملف الشخصي.</string>
+    <string name="added_to_quick_settings">أُضيف إلى الإعدادات السريعة</string>
 </resources>

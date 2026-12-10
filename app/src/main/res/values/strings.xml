@@ -77,12 +77,12 @@
     <string name="lbx_top250">Top 250</string>
     <string name="lbx_signed_out">Signed Out</string>
     <string name="lbx_and_more">%1$s and more</string>
-    <string name="lbx_page_count">100+ films</string>
+    <string name="lbx_page_count">First 100 Movies</string>
     <string name="lbx_list_order">List Order</string>
     <string name="lbx_reviewed">Reviewed</string>
     <plurals name="lbx_films">
-        <item quantity="one">%1$d Film</item>
-        <item quantity="other">%1$d Films</item>
+        <item quantity="one">%1$d Movie</item>
+        <item quantity="other">%1$d Movies</item>
     </plurals>
     <string name="lbx_today">Today</string>
     <string name="lbx_yesterday">Yesterday</string>
@@ -693,14 +693,14 @@
     <string name="preset_best_picture_hint">%1$s: full Blu-ray (REMUX) and Dolby Vision first, with no size limit.</string>
     <string name="preset_balanced_hint">%1$s: smaller files, up to 20 GB.</string>
     <string name="preset_fast_start_hint">%1$s: web releases, up to 1080p and 10 GB.</string>
-    <string name="custom_hint">%1$s: you changed one of the rows this sets by hand (%2$s, %3$s, %4$s or %5$s).</string>
+    <string name="custom_hint">%1$s: one of its rows was changed by hand: %2$s, %3$s, %4$s, or %5$s.</string>
     <string name="subs_always_hint">%1$s: subtitles in your subtitle language start with every video that has them.</string>
     <string name="subs_foreign_hint">%1$s: subtitles start only when the audio isn\'t in your subtitle language. Otherwise only forced subtitles show, such as signs.</string>
     <string name="subs_off_hint">%1$s: videos start without subtitles. You can still turn them on while watching.</string>
     <string name="dubbed_none_hint">%1$s: dubbed and original releases are treated the same.</string>
     <string name="dubbed_original_hint">%1$s: dubbed releases go to the end of the list.</string>
     <string name="dubbed_mine_hint">%1$s: releases in your audio language come first. Automatic play starts only one in that language or the fallback; if there is none, the source list opens.</string>
-    <string name="quick_pin_hint">%1$s  Hold OK to pin a setting to Quick Settings.</string>
+    <string name="quick_pin_hint">%1$s  Hold OK to pin it.</string>
     <string name="hint_customize_edit">Press OK to pick up or drop a row, Up or Down to move it, and Back when you\'re done.</string>
     <string name="nothing_off">Nothing is off.</string>
     <string name="addons_options">Options</string>
@@ -736,4 +736,5 @@
     <string name="genre_talk">Talk</string>
     <string name="genre_war_politics">War &amp; Politics</string>
     <string name="streams_icon_key">👤 Seeders  ·  💾 Size  ·  ⚙️ Provider</string>
+    <string name="added_to_quick_settings">Added to Quick Settings</string>
 </resources>

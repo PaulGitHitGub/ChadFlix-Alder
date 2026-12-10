@@ -47,9 +47,9 @@ class TranslationStringsTest {
         val english = words("values")
         assertEquals("%1\$d Season", english["plurals:seasons#one"])
         assertEquals("%1\$d Seasons", english["plurals:seasons#other"])
-        // The other count labels match it (owner rule D12): "13 Episodes", "2 Films", "3 Lists", "1 Title".
+        // The other count labels match it (owner rule D12): "13 Episodes", "2 Movies", "3 Lists", "1 Title".
         assertEquals("%1\$d Episodes", english["plurals:guide_episodes#other"])
-        assertEquals("%1\$d Films", english["plurals:lbx_films#other"])
+        assertEquals("%1\$d Movies", english["plurals:lbx_films#other"])
         assertEquals("%1\$d Lists", english["plurals:watchlist_count#other"])
         assertEquals("%1\$d Title", english["plurals:saved_titles#one"])
         assertEquals("%1\$d Staffeln", words("values-de")["plurals:seasons#other"]) // a German noun is capitalised anyway

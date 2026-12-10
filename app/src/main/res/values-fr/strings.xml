@@ -75,7 +75,7 @@
     <string name="lbx_top250">Top 250</string>
     <string name="lbx_signed_out">Déconnecté</string>
     <string name="lbx_and_more">%1$s et plus</string>
-    <string name="lbx_page_count">100+ films</string>
+    <string name="lbx_page_count">Les 100 premiers films</string>
     <string name="lbx_list_order">Ordre de la liste</string>
     <string name="lbx_reviewed">Critiqué</string>
     <plurals name="lbx_films">
@@ -223,7 +223,7 @@
     <string name="appearance_sample">Vos sous-titres ressembleront à ceci.</string>
     <string name="player_live">Direct</string>
     <string name="player_chapters">%1$s  ·  Chapitres</string>
-    <string name="player_cannot_seek">Cette source ne permet pas d’avancer · Changez de source pour en essayer une autre</string>
+    <string name="player_cannot_seek">Cette source ne permet pas d’avancer · Choisissez « Changer de source » pour en essayer une autre</string>
     <string name="tab_subtitles">Sous-titres</string>
     <string name="tab_audio">Audio</string>
     <string name="color_white">Blanc</string>
@@ -676,7 +676,7 @@
     <string name="dubbed_none_hint">%1$s : versions doublées et originales sont traitées de la même façon.</string>
     <string name="dubbed_original_hint">%1$s : les versions doublées passent en fin de liste.</string>
     <string name="dubbed_mine_hint">%1$s : les versions dans votre langue audio passent en premier. La lecture automatique n’en lance qu’une dans cette langue ou la langue de secours ; s’il n’y en a pas, la liste des sources s’ouvre.</string>
-    <string name="quick_pin_hint">%1$s  Maintenez OK pour épingler un réglage aux réglages rapides.</string>
+    <string name="quick_pin_hint">%1$s  Maintenez OK pour l’épingler.</string>
     <string name="hint_customize_edit">Appuyez sur OK pour saisir ou déposer une ligne, sur Haut ou Bas pour la déplacer, et sur Retour quand vous avez fini.</string>
     <string name="nothing_off">Rien n’est désactivé.</string>
     <string name="addons_options">Options</string>
@@ -734,4 +734,5 @@
     <string name="hint_home_display">L\'apparence de l\'accueil pour ce profil.</string>
     <string name="group_profile_addons">Profil et extensions</string>
     <string name="hint_profile_addons">Qui regarde, et les extensions connectées à ce profil.</string>
+    <string name="added_to_quick_settings">Ajouté aux réglages rapides</string>
 </resources>

@@ -519,8 +519,6 @@ class SettingsActivity : Screen() {
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         val row = currentFocus as? SettingView
         if (row != null && event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            val id = row.tag as? String
-            if (selectedGroup == Group.QUICK && id != null) return true // removing is in the hold menu (A-705)
             // Right opens a row's list; on a step or switch row it does nothing: only OK changes a value (A-701).
             if (row.openOnRight && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) row.performClick()
             return true
@@ -706,6 +704,10 @@ class SettingsActivity : Screen() {
                             else -> getString(R.string.updates_up_to_date)
                         }
                         if (found != null || release == null) value.opens() // OK installs, or checks again
+                        // "Checked Just Now" is true for a minute, then the row says Up to Date again
+                        if (byHand && found == null && release != null) value.postDelayed({
+                            if (!checking && found == null) value.text = getString(R.string.updates_up_to_date)
+                        }, 60_000)
                     }
                 }
                 value = actionRow(getString(R.string.updates), "", getString(R.string.updates_hint), chevron = false) {
@@ -843,7 +845,7 @@ class SettingsActivity : Screen() {
             else {
                 if (remove) quick.remove(id) else quick.add(id)
                 updateQuickGroup()
-                if (!remove) toast(getString(R.string.added_to_liked_list, getString(R.string.quick_settings))) // A-704
+                if (!remove) toast(getString(R.string.added_to_quick_settings)) // A-704
                 (detailRows.findViewWithTag<View>(id) as? SettingView)?.showHint() // pin, or take it off
             }
         }
@@ -1147,7 +1149,9 @@ class SettingsActivity : Screen() {
         /** The focused row's hint: its full name when the row cuts it (A-717), then edit mode's keys (A-715) or the page's help. */
         fun rowHint() {
             val name = focusedName ?: return
-            val cut = name.layout?.let { it.lineCount > 0 && it.getEllipsisCount(0) > 0 } == true
+            // Cut with "…", or only just too wide once focus makes it bold (A-717)
+            val cut = name.layout?.let { it.lineCount > 0 && it.getEllipsisCount(0) > 0 } == true ||
+                name.paint.measureText(name.text, 0, name.length()) > name.width - name.totalPaddingLeft - name.totalPaddingRight
             hint.text = listOfNotNull(name.text.takeIf { cut },
                 if (edit) getString(R.string.hint_customize_edit) else getString(R.string.hint_customize).takeIf { !cut }).joinToString("\n")
         }

@@ -75,7 +75,7 @@
     <string name="lbx_top250">शीर्ष 250</string>
     <string name="lbx_signed_out">साइन आउट</string>
     <string name="lbx_and_more">%1$s और अन्य</string>
-    <string name="lbx_page_count">100+ फ़िल्में</string>
+    <string name="lbx_page_count">पहली 100 फ़िल्में</string>
     <string name="lbx_list_order">सूची का क्रम</string>
     <string name="lbx_reviewed">समीक्षा की</string>
     <plurals name="lbx_films">
@@ -673,7 +673,7 @@
     <string name="dubbed_none_hint">%1$s: डब और मूल रिलीज़ को एक जैसा माना जाता है।</string>
     <string name="dubbed_original_hint">%1$s: डब रिलीज़ सूची के आख़िर में जाती हैं।</string>
     <string name="dubbed_mine_hint">%1$s: आपकी ऑडियो भाषा वाली रिलीज़ पहले आती हैं। अपने आप चलाना सिर्फ़ उसी भाषा या वैकल्पिक भाषा वाली रिलीज़ शुरू करता है; कोई न हो तो स्रोतों की सूची खुलती है।</string>
-    <string name="quick_pin_hint">%1$s  किसी सेटिंग को त्वरित सेटिंग में पिन करने के लिए OK दबाकर रखें।</string>
+    <string name="quick_pin_hint">%1$s  पिन करने के लिए OK दबाकर रखें।</string>
     <string name="hint_customize_edit">पंक्ति उठाने या रखने के लिए OK, खिसकाने के लिए ऊपर या नीचे, और हो जाने पर वापस दबाएँ।</string>
     <string name="nothing_off">कुछ भी बंद नहीं है।</string>
     <string name="addons_options">विकल्प</string>
@@ -731,4 +731,5 @@
     <string name="hint_home_display">इस प्रोफ़ाइल के लिए होम कैसा दिखता है।</string>
     <string name="group_profile_addons">प्रोफ़ाइल और ऐड-ऑन</string>
     <string name="hint_profile_addons">कौन देख रहा है, और इस प्रोफ़ाइल से जुड़े ऐड-ऑन।</string>
+    <string name="added_to_quick_settings">त्वरित सेटिंग में जोड़ा गया</string>
 </resources>

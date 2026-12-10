@@ -75,7 +75,7 @@
     <string name="lbx_top250">Top 250</string>
     <string name="lbx_signed_out">Sesión cerrada</string>
     <string name="lbx_and_more">%1$s y más</string>
-    <string name="lbx_page_count">100+ películas</string>
+    <string name="lbx_page_count">Primeras 100 películas</string>
     <string name="lbx_list_order">Orden de la lista</string>
     <string name="lbx_reviewed">Reseñado</string>
     <plurals name="lbx_films">
@@ -676,7 +676,7 @@
     <string name="dubbed_none_hint">%1$s: las versiones dobladas y las originales se tratan igual.</string>
     <string name="dubbed_original_hint">%1$s: las versiones dobladas van al final de la lista.</string>
     <string name="dubbed_mine_hint">%1$s: las versiones en tu idioma de audio van primero. La reproducción automática solo inicia una en ese idioma o en el alternativo; si no hay ninguna, se abre la lista de fuentes.</string>
-    <string name="quick_pin_hint">%1$s  Mantén pulsado OK para fijar un ajuste en los ajustes rápidos.</string>
+    <string name="quick_pin_hint">%1$s  Mantén pulsado OK para fijarlo.</string>
     <string name="hint_customize_edit">Pulsa OK para tomar o soltar una fila, Arriba o Abajo para moverla y Atrás cuando termines.</string>
     <string name="nothing_off">No hay nada desactivado.</string>
     <string name="addons_options">Opciones</string>
@@ -734,4 +734,5 @@
     <string name="hint_home_display">Cómo se ve el inicio para este perfil.</string>
     <string name="group_profile_addons">Perfil y complementos</string>
     <string name="hint_profile_addons">Quién está viendo y los complementos conectados a este perfil.</string>
+    <string name="added_to_quick_settings">Añadido a Ajustes rápidos</string>
 </resources>
