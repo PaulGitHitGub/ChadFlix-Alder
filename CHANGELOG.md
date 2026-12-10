@@ -19,10 +19,17 @@ each entry that does not follow these rules. Then rename that heading to the ver
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
 ## 1.4-chadflix.20
 
-<!-- Stand-in for the 1.4-chadflix.20-rc6 test build (the What's New test needs a Spotlight): the release-notes step replaces this whole section. -->
 ### New
-<!-- Spotlight: whats-new/info-episodes-left.webp -->
-- **Test Build.** Release notes for this version come later.
+<!-- Spotlight: whats-new/trailer-words.webp -->
+- **Trailers Keep Their Words.** Trailer previews no longer cut off words at their edges, like a title or a date. Very wide films keep thin bars.
+
+### Easier to use
+- **Continue Watching Reads Clearly.** The time left, like **1h 17m Left**, sits in a small dark pill, so it reads clearly on any poster.
+  ![Continue Watching with 1h 17m Left, 1h 25m Left and 1h 30m Left in small dark pills on the posters](docs/whats-new/1.4-chadflix.20/20-continue-watching.webp)
+- **Cleaner Pictures for Older Titles.** Films and shows in **Continue Watching** that you last played before 1.4-chadflix.18 also get a picture without the title printed on it.
+
+### Fixes
+- **Specials Show Their Own Length.** A special no longer shows the show's length (every Severance special said **49m**). It shows its own, or none.
 
 ## 1.4-chadflix.19
 
