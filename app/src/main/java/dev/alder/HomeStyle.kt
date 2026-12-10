@@ -663,9 +663,10 @@ internal object HomeStyle {
     /** The All Genres row's title as its on/off, order and hidden choices know it, whatever the app's language. */
     const val ALL_GENRES = "All Genres"
 
-    /** A row's title as the screen shows it: All Genres in the app's language, any other row as it's named. */
     /** A row's name as shown: All Genres and TMDb's genre rows in the app's language (their English names stay the keys). */
     fun rowName(c: Context, title: String): String = genreWords[title]?.let(c::getString) ?: dev.alder.rowName(title, c.getString(R.string.row_all_genres))
+    /** A TMDb genre's name in the app's language, as its row shows it; any other name as it is. */
+    fun genreName(c: Context, name: String): String = genreWords[name]?.let(c::getString) ?: name
     private val genreWords = mapOf("Action" to R.string.genre_action, "Comedy" to R.string.genre_comedy, "Drama" to R.string.genre_drama,
         "Thriller" to R.string.genre_thriller, "Horror" to R.string.genre_horror, "Science Fiction" to R.string.genre_science_fiction,
         "Animation" to R.string.genre_animation, "Crime" to R.string.genre_crime, "Romance" to R.string.genre_romance,
