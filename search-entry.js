@@ -1,5 +1,5 @@
 'use strict';
-const ENTRY_COLS = 5;
+const entryCols = () => X.entry.keys || X.entry.people ? 5 : 7; // the keys closed: the results run across the page (SearchActivity, 1.4-chadflix.18)
 const PEOPLE_ROLES = ['All People', 'Directors', 'Cast'];
 const entryKeys = [...'abcdefghijklmnopqrstuvwxyz1234567890', 'Space', 'Delete'];
 const RECENT_SEARCHES = []; // the last four queries left, newest first (SearchActivity.RECENT); a chip picks one, a hold removes it
@@ -44,7 +44,7 @@ function drawEntry() {
   const e = X.entry, host = e.people ? $('#pop') : $('#explore');
   let panel = $('#entry');
   if (!panel) { panel = document.createElement('div'); panel.id = 'entry'; host.append(panel); }
-  panel.className = e.people ? 'people' : '';
+  panel.className = e.people ? 'people' : e.keys ? '' : 'nokeys';
   $('#explore').classList.toggle('lookup', e.people);
   const listening = !!e.voice, label = listening ? 'Listening…' : 'Voice Search';
   const blank = !!(e.text || e.people);
@@ -85,7 +85,7 @@ function drawEntry() {
     if (e.focus === 'posters') cards.children[e.poster].scrollIntoView({block:'nearest'});
   }
   const rail = panel.querySelector('.scrollrail');
-  updateRail(rail, !blank && viewport.scrollHeight > viewport.clientHeight ? Math.ceil(X.items.length / ENTRY_COLS) : 0, Math.floor(e.poster / ENTRY_COLS), e.focus !== 'posters');
+  updateRail(rail, !blank && viewport.scrollHeight > viewport.clientHeight ? Math.ceil(X.items.length / entryCols()) : 0, Math.floor(e.poster / entryCols()), e.focus !== 'posters');
   panel.classList.toggle('listening', listening);
   if (!e.people) {
     const bar = $('#xbar');
@@ -178,6 +178,7 @@ function entryKey(k, o = {}) {
   const e = X.entry;
   if (k === 'Back') {
     if (e.voice) { e.text = e.voice.before; endVoice(e); }
+    else if (e.focus === 'posters' && e.keys && !e.people) return closeEntryKeys(e);
     else if (e.text && !e.people && e.keys) { rememberSearch(e.text); e.text = ''; }
     else { stopEntry(); return renderExplore(false); }
   } else if (e.focus === 'bar') {
@@ -188,10 +189,11 @@ function entryKey(k, o = {}) {
     else if (k === 'Left' || k === 'Right') e.roleFocus = clamp(e.roleFocus + (k === 'Left' ? -1 : 1), 0, PEOPLE_ROLES.length - 1);
     else if (k === 'OK' && !o.rep) e.role = e.role === e.roleFocus ? 0 : e.roleFocus;
   } else if (e.focus === 'posters') {
-    if (k === 'Left' && e.poster % ENTRY_COLS === 0) e.focus = 'keys';
+    const cols = entryCols();
+    if (k === 'Left' && e.poster % cols === 0) { if (e.keys) e.focus = 'keys'; } // the keys closed: Left on the first result stays put
     else if (k === 'OK') return holdOK(o, () => entryClick('entryposter', e.poster), () => explorePosterMenu(X.items[e.poster]));
-    else if (k === 'Up' && e.poster < ENTRY_COLS) { e.focus = 'bar'; X.bi = BAR_VOICE; }
-    else e.poster = clamp(e.poster + ({Right:1, Left:-1, Up:-ENTRY_COLS, Down:ENTRY_COLS}[k] || 0), 0, X.items.length - 1);
+    else if (k === 'Up' && e.poster < cols) { e.focus = 'bar'; X.bi = e.keys ? BAR_VOICE : 1; } // the keys closed: Up lands on Keyboard
+    else e.poster = clamp(e.poster + ({Right:1, Left:-1, Up:-cols, Down:cols}[k] || 0), 0, X.items.length - 1);
   } else if (e.focus === 'voice') {
     if (k === 'OK') return startEntryVoice();
     if (k === 'Right' && e.people) { e.focus = 'roles'; e.roleFocus = e.role; }
@@ -221,6 +223,13 @@ function entryKey(k, o = {}) {
     else if (k === 'Right' && !e.text && X.items.length) e.focus = 'posters';
   }
   drawEntry();
+}
+function closeEntryKeys(e) { // Back from the results: the keys close and the results slide left to the catalogue's edge, the remote on the same title
+  e.keys = false;
+  drawEntry();
+  if (!animationsOn()) return;
+  const dx = 446; // .entryresults' left with the keys (514px) less its left without them (68px)
+  $('#entry').querySelectorAll('.entryfield, .entryresults').forEach(el => el.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.33, 1, .68, 1)' }));
 }
 function entryClick(g,a) {
   const e = X.entry;

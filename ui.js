@@ -2,6 +2,7 @@
 /* ===== v3 shared pieces: the app's pick list (Screen.choose), its icons, the profile ===== */
 // Vector paths copied from the app's res/drawable (viewport 24).
 const ICON = {
+  add: 'M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
   check: 'M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z',
   chevDown: 'M7.41,8.59L12,13.17l4.59,-4.58L18,10l-6,6 -6,-6z',
   grip: 'M7.25,6a1.75,1.75 0,1 0,3.5 0a1.75,1.75 0,1 0,-3.5 0zM13.25,6a1.75,1.75 0,1 0,3.5 0a1.75,1.75 0,1 0,-3.5 0zM7.25,12a1.75,1.75 0,1 0,3.5 0a1.75,1.75 0,1 0,-3.5 0zM13.25,12a1.75,1.75 0,1 0,3.5 0a1.75,1.75 0,1 0,-3.5 0zM7.25,18a1.75,1.75 0,1 0,3.5 0a1.75,1.75 0,1 0,-3.5 0zM13.25,18a1.75,1.75 0,1 0,3.5 0a1.75,1.75 0,1 0,-3.5 0z',
@@ -84,13 +85,13 @@ function chooseText(title, initial, done, secret = false) {
   field.value = initial;
   field.focus();
 }
-const CH_ROW = 64;
+const CH_ROW = 88; // a row 40 dp high and 4 dp apart
 function renderChoose() {
   const m = $('#menu');
   if (!CH) { m.innerHTML = ''; return; }
   const o = CH, w = o.fit ? 'max-content' : `${o.w || (o.items.length > 8 ? 512 : 552)}px`;
-  const head = 20 + (o.header ? 56 : 46) + (o.message ? 40 * Math.ceil(o.message.length / 46) : 0);
-  const room = Math.max(CH_ROW * 3, 1080 * (o.maxHeight || 0.64) / uiFactor() - head - 20);
+  const head = 44 + (o.header ? 64 : 62) + (o.message ? 40 * Math.ceil(o.message.length / 46) : 0);
+  const room = Math.max(CH_ROW * 3, 1080 * (o.maxHeight || 0.80) / uiFactor() - head - 24);
   // centred; beside a pill, centred top to bottom (Sort); or hanging under a pill (All Activity's lists)
   const pos = o.x == null ? 'left:50%;top:50%;transform:translate(-50%,-50%)' : o.y == null ? `left:${o.x}px;top:50%;transform:translateY(-50%)` : `left:${o.x}px;top:${o.y}px`;
   m.innerHTML = `<div class="chdim${o.x == null ? ' deep' : ''}" data-go="chd"></div><div class="a choose${o.fit ? ' chfit' : ''}" style="${pos};width:${w}">

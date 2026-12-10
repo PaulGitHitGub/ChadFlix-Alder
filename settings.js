@@ -143,13 +143,13 @@ function syncFps() {
   fpsFrame = requestAnimationFrame(frame);
 }
 
-const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Press Right on an item to remove it.'], ['Streams', 'play', 'Choose how ChadFlix finds and starts a source.'], ['Picture & Sound', 'tv', 'Choose the picture and sound this TV can play.'],
+const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Press Right on an item to remove it.'], ['Sources', 'play', 'Choose how ChadFlix finds and starts a source.'], ['Picture & Sound', 'tv', 'Choose the picture and sound this TV can play.'],
   ['Subtitles', 'subtitles', 'Set how subtitles start and appear.'], ['Language', 'language', 'Choose the languages for menus, audio and dubbing.'],
   ['Customize Home', 'home', 'How Home looks for this profile.'], ['Profile & Add-ons', 'person', 'Who’s watching, and the add-ons connected to this profile.'],
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.17', DEMO_UPDATE = '1.4-chadflix.18';
+const VERSION = '1.4-chadflix.18', DEMO_UPDATE = '1.4-chadflix.19';
 let updateReady = new URLSearchParams(location.hash.slice(1)).has('update');
 const updateDot = () => updateReady ? '<i class="update-dot"></i>' : '';
 function groupRows(g) {
@@ -238,31 +238,39 @@ function confirmDemoClear() {
   animateSettings();
 }
 
-// CHANGELOG.md's 1.4-chadflix.17 entries; a Spotlight (the first) has its picture. Only this release's own entries are listed
-const WN = 'whats-new/1.4-chadflix.17/';
+// CHANGELOG.md's 1.4-chadflix.18 entries; a Spotlight has its picture. Only this release's own entries are listed
+const WN = 'whats-new/1.4-chadflix.18/';
 const RELEASE_NOTES = [
-  ['New', 'Hold OK for More', 'Hold <b>OK</b> on a poster, a season, a recent search or a profile to see more, like <b>Add to a Watchlist</b> or <b>Hide Row</b>.', WN + '17-hold-ok.jpg'],
-  ['', 'Skip Intro Stays Up', '<b>Skip Intro</b> now stays for the whole intro, comes back after a rewind, and you can reach it with the controls up. <b>Back</b> hides it.'],
-  ['', 'Next Episode When the Credits Start', '<b>Next Episode</b> now appears as the credits begin, with the time the next episode ends under it. Press it to start the next one straight away; otherwise it starts when this one ends.'],
-  ['', 'In Theaters', 'Films only showing in cinemas stay out of your rows. Where they do show, the poster says <b>In Theaters</b> and counts down to <b>Streaming</b>.'],
-  ['', 'Hide Watched Movies', 'Movies you’ve finished, or logged in your Letterboxd diary, can stay out of Home, Discover and Search’s catalogue. Elsewhere they’re marked <b>Watched</b>.', null, '<b>Settings → Customize Home → Hide Watched Movies</b>'],
-  ['', 'Spoiler-Free Episodes', 'With <b>Blur Episode Thumbnails</b> on, an episode you haven’t started also hides its story in <b>More Episodes</b> and on Home, and its picture stays blurred on <b>Sources</b>.'],
-  ['', 'Episode Runtimes', '<b>More Episodes</b> shows each episode’s runtime, the time left and <b>Watched</b>. An episode counts as <b>Watched</b> once you reach the credits or it plays on into the next one, and its bar stays where you left off. Starting it again keeps it <b>Watched</b>.'],
-  ['', 'Trailers Without Black Bars', 'Trailer previews fill the picture, leaving out black bars that are part of the trailer, for shows and movies alike.'],
-  ['Easier to use', 'Smoother Search', 'Results stay on screen while you type, then the new ones swap in at once. Later results join the ends of the rows, so nothing jumps.'],
-  ['', 'Smoother Movies and Shows', 'Switching between <b>Movies</b> and <b>Shows</b> swaps the page in one step.'],
-  ['', 'A Tidier Title Page', 'Icons sit above the buttons, and <b>Trailer</b> comes before <b>More Episodes</b>.'],
-  ['', 'Clearer Lists', 'A list page names itself at the top, with its owner and film count.'],
-  ['', 'The Episode You’re Watching', 'The player’s <b>Info</b> shows the playing episode and its own plot, and the loading screen names the show and episode.'],
-  ['', 'The Next Episode’s Length', 'In <b>Continue Watching</b>, a show waiting on an episode you haven’t started shows that episode’s full length, like <b>47m Left</b>. With new episodes, the poster keeps <b>3 New</b>.'],
-  ['', 'Simpler Show Lines', 'On Home, a show’s line ends at its seasons and age rating. Movies show their age rating once it’s known.'],
-  ['', 'Tidier Menus', 'Hold menus open on <b>Add to a Watchlist</b>, on/off settings use switches, episodes read <b>S1 E3</b> everywhere, and counts read <b>13 Episodes</b> and <b>2 Seasons</b>.'],
-  ['Fixes', 'Pictures in What’s New', 'Highlights now show their pictures on the TV.'],
-  ['', 'Smoother Sources', 'A source that isn’t cached on your debrid service moves on to the next one, and <b>Sources</b> closes after <b>Next Episode</b> or <b>Lower Quality</b>.'],
-  ['', 'Matching Episode Lengths', 'An episode’s minutes are the same on its <b>Continue Watching</b> card, its line on Home, <b>More Episodes</b> and the title page’s <b>Ends at</b>.'],
-  ['', 'Small fixes for Search', 'Posterless and broken results are left out, and cast names are no longer cut.'],
-  ['', 'Small fixes for the player', 'No Play icon on the last frame when leaving, and <b>Back</b> from <b>Subtitle Position</b> stays on <b>Position</b>.'],
-  ['', 'Fresher Ratings', 'Saved ratings update in the background.'],
+  ['New', 'See Your Subtitles in Settings', 'In <b>Settings → Subtitles</b>, a small TV sits beside <b>Subtitle Size</b>, <b>Subtitle Color</b>, <b>Subtitle Background</b> and <b>Subtitle Position</b>, and its sample line changes as you choose.', WN + '18-subtitle-preview.webp'],
+  ['', 'The Whole Episode Story', 'In <b>More Episodes</b>, the episode you’re on opens to its whole plot, and its picture shows the day it aired, like <b>S1 E1 • 18 Feb 2022</b>.', WN + '18-episode-story.webp'],
+  ['', 'Pinned Settings Marked', 'A setting pinned to <b>Quick Settings</b> shows a small gold pin after its name. Hold <b>OK</b> on a setting to pin it. Pin a subtitle look, and <b>Quick Settings</b> shows the same small TV.', WN + '18-pinned-setting.webp'],
+  ['', 'More Studios', 'Search’s <b>Studio</b> filter adds <b>Netflix</b>, <b>Sony Pictures</b>, <b>Amazon MGM Studios</b>, <b>Apple Studios</b> and <b>Neon</b>.'],
+  ['Easier to use', 'One Menu for Every Poster', 'Hold <b>OK</b> on a poster anywhere, from Home to Search to Letterboxd, for the same menu, named for the film: <b>Add to a Watchlist</b>, <b>Add to Liked Movies</b> and <b>Remove from</b> a list.', WN + '18-one-hold-menu.webp'],
+  ['', 'Only Sources Ready to Play', 'Sources your debrid service hasn’t downloaded yet stay out of the list. If that’s all an add-on found, <b>Sources</b> says so.', WN + '18-ready-sources.webp'],
+  ['', 'Search Results Across the Page', 'Press <b>Back</b> from your results and the keys close, so the results slide left and fill the screen. <b>Keyboard</b> brings the keys back.', WN + '18-search-across.webp'],
+  ['', 'Roomier Menus', 'Hold menus, <b>Showing</b>, <b>Sort</b> and other pick lists have taller rows and more space around their words.'],
+  ['', 'Clearer Watchlists', 'Names up to 32 letters show whole on two lines, cards say <b>3 Titles</b>, and short lists show whole posters. A name that won’t work keeps the box open and says why, and removing a title from a watchlist asks first.'],
+  ['', 'One Line of Facts', 'Home, the title page, Search, the player’s <b>Info</b> and <b>Sources</b> list the age rating, year, genre and length in the same order, with lengths like <b>47m</b> and <b>1h 5m</b>.'],
+  ['', 'Settings That Explain Themselves', 'The hint describes the choice you’re on, like each <b>Source Choice</b> preset or each <b>Subtitles by Default</b> value. A cut-off setting shows its full name in the hint, and <b>Clear Local Storage</b> says exactly what goes and what stays.'],
+  ['', 'Removed, Not Lost', 'After <b>Remove from Continue Watching</b>, a note says where to put it back: <b>Settings › Customize Home › Hidden from Continue Watching</b>. The remote stays where it was in the row.'],
+  ['', 'Mark a Whole Season', 'Hold <b>OK</b> on a season for <b>Mark 13 Episodes as Watched</b>, with the real number left to mark. <b>Cancel</b> comes first.'],
+  ['', 'Hide Says Which Row', 'The hold menu reads <b>Hide All Genres · Trending</b> instead of a plain Hide Row.'],
+  ['', 'Change Source', 'The player’s button is now <b>Change Source</b>, and <b>Back</b> from the source list lands on it. The Settings group is called <b>Sources</b>.'],
+  ['', 'Updates Show Their Check', '<b>Updates</b> shows <b>Checking…</b>, then <b>Up to Date · Checked Just Now</b>.'],
+  ['', 'Short Lists Stay Simple', 'A list of 3 titles or fewer drops the <b>Showing</b> card and <b>Sort</b>, so it starts with the first poster.'],
+  ['', 'More in Your Language', '<b>Settings</b>, <b>Customize Home</b>, the genre lists and Letterboxd’s sort names now follow the app’s language.'],
+  ['Fixes', 'Continue Watching Up to Date', 'Back on Home from a movie or an episode, its card shows the new time left from the first moment.'],
+  ['', 'Names Shown Once', '<b>Continue Watching</b> shows a picture without the title printed in it, so a show’s name appears only once.'],
+  ['', 'No Black Card Before Trailers', 'A trailer preview keeps the card’s picture until the trailer shows one, so the card never goes black first.'],
+  ['', 'Whole Cast Names', 'Every name in a title page’s cast shares one size and sits whole on up to three lines, never cut.', WN + '18-cast-whole-names.webp'],
+  ['', 'Small fixes for Search', 'Results without a poster show their year, <b>Up</b> from a key goes to <b>Keyboard</b> or <b>Voice</b> above it, the remote stays on <b>Sort</b> after sorting, and posters are bigger at Large text. <b>Directors & Cast</b> reopens on the person you chose, ticked, and holding <b>OK</b> on a recent person removes them.'],
+  ['', 'Small fixes for Letterboxd', 'Counts say <b>Movies</b>, a long list reads <b>First 100 Movies</b>, then <b>200+ Movies</b> as more load, scores show as a star, and an empty list says <b>No movies to show.</b>'],
+  ['', 'Small fixes for More Episodes', 'Rows no longer repeat <b>Episode 5</b> beside <b>S1 E5</b>, episodes of an hour or more read <b>1h 5m</b>, and a cut title keeps its length right after it. An episode stopped past 90% is marked <b>Watched</b>, as <b>Continue Watching</b> moves on, and the show’s name shows in white when its logo is too dark.'],
+  ['', 'Small fixes for the player', 'No subtitle line over the black screen while a new source loads, <b>More</b> in the subtitle list opens on the ticked language, and the <b>Still Watching?</b> and lower-quality cards light only the button you’re on.'],
+  ['', 'Small fixes for Sources', 'A row with no tags is one line high, <b>As the Add-on Writes It</b> keeps rows to two lines with a 👤 💾 ⚙️ key above them, and a failed add-on says so in a plain sentence.'],
+  ['', 'Small fixes for menus and boxes', 'Only the focused button is filled, the name box is solid at Large text, the empty watchlist picker says <b>No watchlists yet. Select New Watchlist to make one.</b>, and <b>Open Search</b> is no longer cut on the left.'],
+  ['', 'Small fixes for Settings', 'Quick <b>OK</b> taps no longer open a hold menu, Customize Home’s <b>Continue Watching · Always First</b> row wraps at Large text, its empty column reads <b>Nothing is off.</b>, and add-ons with the same name show their version.'],
+
 ];
 let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false, releaseDue = false; // releaseDue: What's New is about to open (the Hold OK tip waits)
 function openWhatsNew() {
@@ -406,9 +414,11 @@ function valueHtml(row, focused) {
   if (row.kind === 'lang') { const v = languageValue(row); return `<span class="sv${focused ? ' f' : ''}">${esc(v ? languageName(v) : row.empty)}  ›</span>`; }
   const v = row.value(); return `<span class="sv${focused ? ' f' : ''}">${esc(v)}${row.chevron?.() === false ? '' : v ? '  ›' : '›'}</span>`;
 }
+const PIN = 'M8,3.5 L16,3.5 M9.5,3.5 L9.5,9.5 L6.5,13 L6.5,14.5 L17.5,14.5 L17.5,13 L14.5,9.5 L14.5,3.5 M12,14.5 L12,21'; // ic_pin
+const pinned = (row, go) => go !== 'sr' || SET?.g !== 0 ? quickIds().includes(quickId(row)) : false;
 function rowHtml(row, i, focused, go) {
   if (row.kind === 'brand') return `<div class="sbrand"><img src="wordmark.png" alt="ChadFlix"></div>`;
-  return `<div class="srow${focused ? ' focus' : ''}${SET?.g === 0 && SET.picked === i ? ' picked' : ''}" data-go="${go}:${i}"><span class="sl">${esc(row.label)}</span>${row.perProfile ? '<span class="tp">THIS PROFILE</span>' : ''}<span class="sp"></span>${valueHtml(row, focused)}</div>`;
+  return `<div class="srow${focused ? ' focus' : ''}${SET?.g === 0 && SET.picked === i ? ' picked' : ''}" data-go="${go}:${i}"><span class="sl">${esc(row.label)}</span>${pinned(row, go) ? `<span class="pin">${stroke(28, PIN, 2.1)}</span>` : ''}${row.perProfile ? '<span class="tp">THIS PROFILE</span>' : ''}<span class="sp"></span>${valueHtml(row, focused)}</div>`;
 }
 const ROW_H = 84;
 const settingsRowsMax = () => Math.round(1080 / uiFactor()) - 420;
@@ -425,7 +435,9 @@ function renderSettings() {
     const live = rows.filter(r => r.kind !== 'brand');
     if (inRows && live[S.r]) hint = S.g === 0 && S.r > 0 ? (SV.quickReorder ? QUICK_REORDER.hint : `${live[S.r].hint}  Press Right to remove.`) : live[S.r].hint;
     let n = -1;
-    body = rows.map(r => r.kind === 'brand' ? rowHtml(r) : (n++, rowHtml(r, n, inRows && n === S.r, 'sr'))).join('');
+    const html = rows.map(r => r.kind === 'brand' ? rowHtml(r) : (n++, rowHtml(r, n, inRows && n === S.r, 'sr')));
+    if (S.g === 3) html.push(`<div class="slook"><div>${html.splice(-4).join('')}</div>${subtitleTv()}</div>`);
+    body = html.join('');
     const brand = rows[0].kind === 'brand' ? 102 : 0;
     liveRows = live.length;
     S.off = inRows ? scrollRow(S.off, 12 + brand + S.r * ROW_H, ROW_H, max, 36 + brand + liveRows * ROW_H) : 0;
@@ -441,6 +453,15 @@ function renderSettings() {
     const viewport = el.querySelector('.srows');
     layoutPanelPill(viewport, viewport.firstElementChild.offsetHeight + 36, S.off);
   }
+}
+/* Settings → Subtitles' small TV (SubtitleScreen, A-709): as tall as the four look rows, the sample in two lines on the profile
+   screens' still, where the player puts it on a 1080p TV, at its true share of the picture; Black Bar shows a 2.39:1 film and its bars */
+function subtitleTv() {
+  const W = 598, H = 336, pos = settingValue('subPosition'), bar = pos === 'bar', pic = bar ? W / 2.39 : H;
+  const size = 54 * settingValue('subSize') / 100 * pic / 1080, lines = size * 1.25 * 2 + 4;
+  const bottom = bar ? Math.max(2, ((H - pic) / 2 - lines) / 2) : H * subLift(pos);
+  const ink = `font-size:${size.toFixed(1)}px;color:${LOOK.ink[settingValue('subColor')]};background:${settingValue('subBackground') ? 'rgba(0,0,0,.7)' : 'transparent'}`;
+  return `<div class="stv" aria-hidden="true"><img src="profile-scene.webp" alt="" style="height:${pic.toFixed(1)}px"><div class="stvl" style="bottom:${bottom.toFixed(1)}px"><span style="${ink}">Your subtitles\nwill look like this.</span></div></div>`;
 }
 function layoutPanelPill(viewport, total, offset) {
   const pill = viewport.nextElementSibling, visible = viewport.clientHeight;

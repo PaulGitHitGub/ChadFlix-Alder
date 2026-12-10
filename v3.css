@@ -38,18 +38,20 @@
 #menu > * { pointer-events: auto; }
 .chdim { position: absolute; inset: 0; background: rgba(0,0,0,.16); }
 .chdim.deep { background: rgba(0,0,0,.6); }
-.choose { border-radius: 28px; background: rgb(30,26,22); box-shadow: inset 0 0 0 2px var(--edge), 0 20px 60px rgba(0,0,0,.45); padding: 20px 16px; }
-.chtitle { padding: 0 24px 12px; font-size: 28px; font-weight: 600; color: var(--text); }
-.chtitle.header { text-align: center; font-size: 30px; color: #fff; padding: 4px 24px 16px; }
+.choose { border-radius: 28px; background: rgb(30,26,22); box-shadow: inset 0 0 0 2px var(--edge), 0 20px 60px rgba(0,0,0,.45); padding: 44px 24px 24px; } /* .18 spacing rules: 24 dp from the glass to the words, 12 dp under the heading, rows 40 dp high and 4 dp apart */
+.chtitle { padding: 4px 24px 24px; font-size: 28px; font-weight: 600; color: var(--text); }
+.chtitle.header { text-align: center; font-size: 30px; color: #fff; }
 .chmsg { margin-top: 8px; font-size: 25px; line-height: 36px; font-weight: 500; color: var(--text2); text-align: left; }
 .chtitle.header .chmsg { text-align: center; }
 .chviewport, .chlist { position: relative; }
 .chlist { overflow: auto; scrollbar-width: none; }
 .chviewport > .scroll-pill { right: -11px; }
-.chrow { height: 64px; border-radius: 12px; display: flex; align-items: center; gap: 20px; padding: 0 24px; font-size: 27px; color: var(--text); white-space: nowrap; }
+.chrow { min-height: 80px; margin: 4px 0; border-radius: 12px; display: flex; align-items: center; gap: 20px; padding: 0 24px; font-size: 27px; color: var(--text); white-space: nowrap; }
+.chrow + .chrow { margin-top: 8px; } /* the margins collapse: 4 dp between rows */
 .chrow span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .chrow.set { color: var(--tungsten); }
 .chrow svg { width: 28px; height: 28px; color: var(--tungsten); }
+.chrow .chadd { display: flex; margin-inline-end: -4px; } .chrow .chadd svg { width: 30px; height: 30px; color: var(--text); }
 .chfit .chrow:not(.set)::after { content: ''; flex: 0 0 28px; }
 .chrow.focus { background: var(--rowf); }
 .chtext { left: 560px; top: 50%; width: 800px; transform: translateY(-50%); padding: 40px; font-size: 29px; font-weight: 600; color: var(--text); }
@@ -372,6 +374,12 @@
 .sin { transition: transform .2s var(--ease); }
 .srow { height: 84px; padding: 0 24px; border-radius: 18px; display: flex; align-items: center; cursor: pointer; }
 .srow .sl { font-size: 29px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.slook { display: flex; align-items: center; gap: 48px; } .slook > div:first-child { flex: 1; min-width: 0; }
+.stv { position: relative; flex: none; width: 598px; height: 336px; border-radius: 16px; overflow: hidden; background: #000; }
+.stv::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--edge); }
+.stv img { position: absolute; left: 0; top: 50%; width: 100%; transform: translateY(-50%); object-fit: cover; }
+.stvl { position: absolute; left: 0; right: 0; text-align: center; } .stvl span { display: inline-block; padding: 1px 4px; font-weight: 500; line-height: 1.25; white-space: pre; text-shadow: 1px 1px 2px #000; }
+.srow .pin { display: flex; margin-left: 16px; color: var(--tungsten); }
 .srow .tp { margin-left: 16px; padding: 4px 10px; border-radius: 12px; background: var(--glass); box-shadow: inset 0 0 0 2px var(--edge); font-size: 16px; color: var(--tungsten); }
 .srow .sp { flex: 1; }
 .srow .sv { font-size: 29px; color: var(--text2); white-space: pre; }
@@ -518,7 +526,7 @@
 .chphone img { display: block; width: 384px; height: 384px; padding: 12px; border-radius: 24px; background: var(--text); margin: 32px auto 0; }
 .chphone .churl { color: var(--text3); font-size: 25px; font-weight: 500; margin-top: 20px; }
 .chphone .chin { display: flex; justify-content: center; gap: 20px; align-items: center; min-height: 76px; margin-top: 16px; }
-.chphone .pfchip, .chphone .settings-pill { height: 68px; border-radius: 34px; cursor: pointer; }
+.chphone .pfchip, .chphone .settings-pill { height: 68px; min-height: 0; margin: 0; border-radius: 34px; cursor: pointer; }
 .chsecret { width: 800px; left: 50%; transform: translate(-50%, -50%); }
 
 #release { padding: 48px 88px 54px; background: linear-gradient(to bottom right, #34271F, #140F0D); --release-rule: rgba(223,184,134,.25); }
@@ -612,6 +620,10 @@
 .entryresults strong { display: block; margin-bottom: 24px; font-size: 30px; }
 .entryresults strong[hidden] { display: none; }
 #entry .scrollrail { left: 470px; top: 392px; }
+#entry.nokeys .entryfield { left: 72px; } /* the keys closed: the heading and results start at the catalogue's posters, across the page */
+#entry.nokeys .entryresults { left: 68px; }
+#entry.nokeys .entrycards { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+#entry.nokeys .scrollrail { left: 20px; }
 .entrycards > .focus { outline: 3px solid var(--ring); outline-offset: 0; }
 .entrycards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px 20px; }
 .entrycards > * { position: relative; aspect-ratio: 2 / 3; border-radius: 13px; background: var(--avatar); overflow: hidden; }

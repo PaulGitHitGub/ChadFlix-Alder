@@ -105,7 +105,7 @@ const cwTime = f => { const count = !partlyWatched(f) && newEpisodeCount(f); ret
 const cwTab = f => { const count = newEpisodeCount(f); return [count && `${count} New`, cwLeft(f)].filter(Boolean).join(' · '); }; // widened: "3 New · 47m Left"
 const progressBar = f => `<div class="cwbar"><i style="width:${Math.max(2, resumeOf(f) / durOf(f) * 100)}%"></i></div>`;
 const cwBar = f => `<div class="corner cwtab"><b>${cwTime(f)}</b></div><div class="cwtime"><b>${cwTab(f)}</b><span></span></div>` + (partlyWatched(f) ? progressBar(f) : ''); // a waiting episode has no bar
-function timeLeft(ms) { const m = Math.floor(ms / 60000); return m < 1 ? 'Under 1m left' : `${m < 60 ? m + 'm' : runtimeLabel(m)} left`; } // "47m left", "2h 1m left"
+function timeLeft(ms) { const m = Math.floor(ms / 60000); return m < 1 ? 'Under 1m left' : `${runtimeLabel(m)} left`; } // "47m left", "2h 1m left"
 /* A hidden story (HomeStyle.hiddenStory): blank lines, one fewer than the box's [lines], the last one short, the same for every title */
 const hiddenStory = lines => `<div class="hid">${Array.from({ length: lines - 1 }, (_, i) => `<i${i === lines - 2 ? ' style="width:54%"' : i ? ' style="width:91%"' : ''}></i>`).join('')}</div>`;
 /* Blur Episode Thumbnails also hides the story of an episode neither watched nor started */
@@ -121,8 +121,22 @@ function cwInfo(info, f, r) {
   else plot.textContent = episode?.plot || f.plot;
 }
 const cwOpen = f => f.show ? openDetails(f) : playTitle(f, false); // OK: a movie resumes at once, a show opens its title page
-/* Hold OK (or right-click) on a title (MainActivity.rowMenu): Remove from Continue Watching first; then Add to a
-   Watchlist and Add to (or Remove from) Liked Movies/Shows; a Home row's Hide Row last (not Continue Watching or Letterboxd). */
+/* Hold OK (or right-click) on a title (MainActivity.rowMenu): the one poster menu, headed by the film and its year (A-910),
+   then the screen's own rows: Remove from Continue Watching, a Home row's Hide <row> (not Continue Watching or Letterboxd). */
+const named = f => f.y ? `${f.t} (${String(f.y).slice(0, 4)})` : f.t; // Screen.named: "Dune (2021)"
+const rowName = r => [r.genre || r.title, r.subtitle || (r.kind === 'media' && r.genre && showingLists()[r.showing])].filter(Boolean).join(' · ');
+/* Screen.posterActions: Add to a Watchlist, the Like row, then Remove from each watchlist holding the title (asks first) */
+function posterActs(f, like) {
+  return [['Add to a Watchlist', () => watchlistPicker(f)], like, ...watchlists.filter(l => l.films.some(t => t.id === f.id)).map(l => {
+    const remove = `Remove from ${l.name}`;
+    return [remove, () => choose({ title: remove, message: named(f), items: ['Cancel', remove], pick: i => {
+      if (i !== 1) return;
+      l.films = l.films.filter(t => t.id !== f.id);
+      toast(`Removed from ${l.name}`);
+      refreshWatchlists();
+    } })];
+  })];
+}
 function cardMenu(r, f) {
   usedHoldOk();
   if (myLists()) {
@@ -132,7 +146,14 @@ function cardMenu(r, f) {
       const index = H.rows[H.row].items.indexOf(f);
       if (index >= 0) { H.cols[`mylists:${H.row}`] = index + 1; updateHome(); }
     };
-    // A show names the one episode it can mark (never a missing one), then the whole show, until it is finished
+    acts.push(...posterActs(f, [remove, () => choose({ title: remove, message: named(f), items: ['Cancel', remove], pick: i => {
+      if (i !== 1) return;
+      LIKED.splice(LIKED.indexOf(f.id), 1);
+      toast(`Removed from Liked ${kind}`);
+      if (!likedOf(f.show).length) { H.row = 0; H.cols['mylists:0'] = 0; }
+      buildHome();
+    } })]));
+    // then this list's Mark rows: a show names the one episode it can mark (never a missing one), then the whole show, until it is finished
     if (ep && !libraryFinished(f) && f.seasons.find(g => g.s === ep.s)?.episodes.some(x => x.e === ep.e)) acts.push([`Mark S${ep.s} E${ep.e} as Watched`, () => {
       const next = nextEp(f, ep);
       watchedEpisodes.add(episodeId(f, ep)); delete RESUME[f.id];
@@ -144,29 +165,20 @@ function cardMenu(r, f) {
       f.seasons?.forEach(s => s.episodes.forEach(e => watchedEpisodes.add(episodeId(f, {s: s.s, e: e.e}))));
       shown();
     }]);
-    acts.push([remove, () => choose({ title: remove, message: f.t, items: ['Cancel', remove], pick: i => {
-      if (i !== 1) return;
-      LIKED.splice(LIKED.indexOf(f.id), 1);
-      toast(`Removed from Liked ${kind}`);
-      if (!likedOf(f.show).length) { H.row = 0; H.cols['mylists:0'] = 0; }
-      buildHome();
-    } })]);
-    acts.push(['Add to a Watchlist', () => watchlistPicker(f)]);
-    return choose({ title: f.t, items: acts.map(a => a[0]), focus: acts.length - 1, pick: i => acts[i][1]() }); // opens on Add to a Watchlist
+    return choose({ title: named(f), items: acts.map(a => a[0]), pick: i => acts[i][1]() });
   }
   const acts2 = homeActs(r, f);
-  choose({ title: f.t, items: acts2.map(a => a[0]), focus: acts2.findIndex(a => a[0] === 'Add to a Watchlist'), pick: i => acts2[i][1]() });
+  choose({ title: named(f), items: acts2.map(a => a[0]), pick: i => acts2[i][1]() });
 }
 /* What a Home card's menu offers (MainActivity.menuActions); the Hold OK tip names the same */
 function homeActs(r, f) {
-  const kind = f.show ? 'Shows' : 'Movies', liked = LIKED.includes(f.id), acts = [];
-  if (r.cw) acts.push(['Remove from Continue Watching', () => { HIDDEN_CW.add(f); buildHome(); }]);
-  acts.push(['Add to a Watchlist', () => watchlistPicker(f)]);
-  acts.push([`${liked ? 'Remove from' : 'Add to'} Liked ${kind}`, () => {
+  const kind = f.show ? 'Shows' : 'Movies', liked = LIKED.includes(f.id);
+  const acts = posterActs(f, [`${liked ? 'Remove from' : 'Add to'} Liked ${kind}`, () => {
     if (liked) LIKED.splice(LIKED.indexOf(f.id), 1); else LIKED.unshift(f.id); // Liked rows show the newest first
     toast(`${liked ? 'Removed from' : 'Added to'} Liked ${kind}`);
   }]);
-  if (!r.cw && (r.genre || r.title) && !H.feed && H.tab !== 'letterboxd') acts.push(['Hide Row', () => hideRow(r)]);
+  if (r.cw) acts.push(['Remove from Continue Watching', () => { HIDDEN_CW.add(f); buildHome(); }]);
+  if (!r.cw && (r.genre || r.title) && !H.feed && H.tab !== 'letterboxd') acts.push([`Hide ${rowName(r)}`, () => hideRow(r)]);
   return acts;
 }
 
@@ -219,8 +231,8 @@ function showStreams() {
   const episode = episodeOf(f, ep), art = episode?.still;
   const backdrop = IMG('w1280', f.back || f.poster);
   const mins = episode?.mins;
-  const runtime = ep ? mins && (mins < 60 ? `${mins}m` : runtimeLabel(mins)) : f.rt;
-  const facts = [ep && f.t, ep && `S${ep.s} E${ep.e}`, runtime].filter(Boolean).join(' · ');
+  const runtime = ep ? mins && runtimeLabel(mins) : f.rt;
+  const facts = [ep && f.t, ep && `S${ep.s} E${ep.e}`, runtime].filter(Boolean).join(DOT);
   el.innerHTML = `<img class="start${art && ep && episodeSpoils(f, ep) ? ' blur' : ''}" src="${art ? IMG('w780', art) : backdrop}" alt=""${art ? ` onerror="this.onerror=null;this.classList.remove('blur');this.src='${backdrop}'"` : ''}>
     <div class="stscrim"></div><div class="stclock">${endsAt(0)}</div>
     <div class="stpanel">
@@ -404,7 +416,7 @@ function reload(src) { const p = PL; p.src = src; p.phase = 'start'; p.phaseAt =
 
 /* ===== Layout ===== */
 const clock = ms => { const s = Math.floor(ms / 1000); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const BTN = { stream: ['Change Stream', 'layers'], audio: ['Audio & Subtitles', 'subtitles'], play: ['Pause', 'pause'], next: ['Next Episode', 'next'], info: ['Info', 'info'] };
+const BTN = { stream: ['Change Source', 'layers'], audio: ['Audio & Subtitles', 'subtitles'], play: ['Pause', 'pause'], next: ['Next Episode', 'next'], info: ['Info', 'info'] };
 const BAR_W = 1728;
 function buildPlayer() {
   const p = PL, f = p.f, el = $('#player');
@@ -771,9 +783,9 @@ function renderInfo() {
   $('#player .pinfoshade').classList.toggle('on', p.info);
   if (!p.info) { el.classList.remove('on'); return; }
   const f = p.f, s = SOURCES[p.src], len = Math.floor(p.dur / 60000);
-  const rt = [len >= 60 && `${Math.floor(len / 60)} hr`, len % 60 && `${len % 60} mins`].filter(Boolean).join(' ');
+  const rt = len > 0 ? runtimeLabel(len) : null;
   const left = p.pos > 0 && p.pos < p.dur ? timeLeft(p.dur - p.pos).replace(/\b[a-z]/g, c => c.toUpperCase()) : null; // as the card's time left; the runtime until it starts
-  const facts = [f.y, f.cert, left || rt].filter(Boolean).join(' • ');
+  const facts = [f.cert, f.y, left || rt].filter(Boolean).join(DOT);
   el.innerHTML = `<div class="a istack"><div class="ilogo${f.logo ? '' : ' text'}"><div class="ttl">${esc(f.t)}</div>${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}" onerror="this.parentNode.classList.add('text')">` : ''}</div>
     <div class="ifacts">${esc(facts)}</div><div class="iplot">${esc(f.plot)}</div>
     ${ratingHtml('iscore', f)}
@@ -881,11 +893,11 @@ function barKey(k, o) {
   if (k === 'Down') { if (p.scrubTo >= 0) { clearTimeout(p.seekT); p.scrubTo = -1; } p.focus = 'btn'; p.bi = p.btns.indexOf('play'); landed(); return renderControls(); }
   if (k === 'OK') return togglePlay();
 }
-/* Change Stream: the source list over the paused picture; Back comes back to it at once, a pick plays from the same second */
+/* Change Source: the source list over the paused picture; Back comes back to it at once (the remote on Change Source), a pick plays from the same second */
 function changeStream() {
   const p = PL, was = p.playing;
   p.playing = false; renderControls();
-  const resume = () => { p.playing = was; showControls(null); };
+  const resume = () => { p.playing = was; showControls('stream'); };
   openStreams(p.f, p.ep, i => i === p.src ? resume() : reload(i), resume);
 }
 function playerClick(g, a, b) {
