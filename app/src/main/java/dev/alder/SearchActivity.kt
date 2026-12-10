@@ -224,8 +224,11 @@ class SearchActivity : ExploreScreen() {
     private fun allRowsAfterKeys() {
         var row = currentFocus ?: return
         while (row.parent !== results) row = row.parent as? View ?: return
-        if (resultsScroll.scrollY == 0 || row.bottom > resultsScroll.height) return
+        if (row.bottom > resultsScroll.height) return
         resultsScroll.scrollTo(0, 0)
+        // A card's glide still running (Down, then Back within ¼ s) would slide Movies away again: a no-op glide from the top
+        // replaces it. After scrollTo, never before (it would start from the old place and pull the page back).
+        resultsScroll.smoothScrollBy(0, 0)
         if (results.paddingBottom != dp(32)) results.setPadding(0, 0, 0, dp(32)) // the room that scroll needed goes
     }
 

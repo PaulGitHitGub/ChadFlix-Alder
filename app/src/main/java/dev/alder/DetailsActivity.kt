@@ -1343,8 +1343,18 @@ class DetailsActivity : Screen() {
             background = rounded(0xB0000000.toInt(), 4); setPadding(dp(4), 0, dp(4), 0)
         }
         val corner = dp(EPISODE_WIDTH * 9 / 16).let { h -> cornerTime(h, h - dp(16), 64, showEnd = false) }
-        // One line, cut by letter, not wrapped at a word: "The Grim Barbarity of Op…" runs up to the runtime, with no gap (tv10).
-        val title = text("", BODY, bold = true).apply { maxLines = 1; setHorizontallyScrolling(true); ellipsize = TextUtils.TruncateAt.END }
+        // One line, cut by letter, not wrapped at a word (tv10). The cut stops short of the room it was given, by the space it
+        // drops before "…" and the part of a letter that didn't fit, and the runtime came after the room, not the "…" (tv11:
+        // "The Grim Barbarity of…" then three times the usual gap). So the box ends at the cut text's own width, and the
+        // runtime follows it as closely as it follows a whole title ("Hide and Seek  ·  44m").
+        val title = text("", BODY, bold = true, view = object : TextView(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                val line = layout?.takeIf { it.lineCount == 1 } ?: return
+                val shown = kotlin.math.ceil(line.getLineWidth(0)).toInt() + totalPaddingLeft + totalPaddingRight
+                if (shown < measuredWidth) setMeasuredDimension(shown, measuredHeightAndState)
+            }
+        }).apply { maxLines = 1; setHorizontallyScrolling(true); ellipsize = TextUtils.TruncateAt.END }
         val runtime = text("", SMALL, color = TEXT_2).apply { maxLines = 1 }
         // Large text (the TV's or the app's) gives up a line.
         val story = plotText("", SMALL).apply {
