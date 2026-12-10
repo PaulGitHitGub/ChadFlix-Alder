@@ -521,6 +521,8 @@
     <string name="streams_web">Web</string>
     <string name="streams_hdtv">HDTV</string>
     <string name="streams_sdtv">SDTV</string>
+    <string name="streams_dvd">DVD</string>
+    <string name="streams_other_release">Other</string>
     <string name="streams_original">%1$s (Original)</string>
     <string name="streams_tag_multi_audio">Multi Audio</string>
     <string name="no_sources_failed">An add-on had a problem. Try again, or check it in Stremio.\n%1$s</string>

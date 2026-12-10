@@ -457,6 +457,9 @@ class Opened(
     val startWait: Long? = null, val readTimeoutMs: Int = 8_000, val close: () -> Unit = {},
 )
 
+private val DVD_WORDS = Regex("\\bdvd")
+private val DISC_WORDS = Regex("\\b(uhd|bdmv|bd(25|50|66|100)|iso)\\b")
+
 class Stream(
     val title: String, val description: String, val url: String, val headers: Map<String, String>,
     val size: Long, val filename: String?, val bingeGroup: String?,
@@ -534,7 +537,11 @@ class Stream(
         web -> R.string.streams_web
         "hdtv" in words -> R.string.streams_hdtv
         "sdtv" in words -> R.string.streams_sdtv
-        else -> null
+        // ChadFlix: never a blank slot in Sources (a 58 GB "2160p UHD DV" row showed only "4K" and its size): a disc's own
+        // tags say Blu-ray, a DVD says so, and anything else is "Other". For the label only; ranking keeps its own tests.
+        DVD_WORDS.containsMatchIn(words) -> R.string.streams_dvd
+        DISC_WORDS.containsMatchIn(words) -> R.string.streams_bluray
+        else -> R.string.streams_other_release
     }
     val videoFormat get() = when {
         dolbyVision -> "Dolby Vision"
