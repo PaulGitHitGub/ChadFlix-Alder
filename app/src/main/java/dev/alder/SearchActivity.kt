@@ -1112,6 +1112,9 @@ class SearchActivity : ExploreScreen() {
                     if (leftToKeys()) return true
                 }
             }
+            // Up from the typed words (the heading): the top bar's Keyboard. The field kept the key, then Android's search
+            // jumped to the avatar (tv5-main, tv5-new).
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && focus === input && lookupMode == null) { keyboardButton.requestFocus(); return true }
             if (event.keyCode == KeyEvent.KEYCODE_DEL) { delete(); return true }
             if (event.keyCode == KeyEvent.KEYCODE_SPACE) { append(" "); return true }
             val char = event.unicodeChar.takeIf { it in 32..126 }?.toChar()

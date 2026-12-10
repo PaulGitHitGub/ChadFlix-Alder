@@ -939,7 +939,7 @@ abstract class ExploreScreen : Screen() {
                     gravity = Gravity.START; maxLines = 2
                     hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
                     breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE // as nameWhole measures
-                    setPadding(0, 0, dp(4), 0)
+                    setPadding(0, 0, dp(6), 0) // a clear gap before the next face's name ("Özyağcılar Devrim", tv5-main)
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
                 visibility = View.INVISIBLE
             }, LinearLayout.LayoutParams(dp(LIST_FACE_STEP), -2))
@@ -1333,8 +1333,11 @@ abstract class ExploreScreen : Screen() {
             val duration = d.optInt("runtime").takeIf { it>0 }?.let { runtime("$it min") }
             val seasons = d.optInt("number_of_seasons").takeIf { it>0 }?.let { resources.getQuantityString(R.plurals.seasons,it,it) }
             val year = meta.year ?: (d.text("release_date") ?: d.text("first_air_date"))?.take(4)
-            val genre = (saved?.genres?.takeIf { it.isNotEmpty() } ?: d.optJSONArray("genres").objects().map { it.optString("name") }).firstOrNull()
-            bindInfoFacts(meta, id, duration ?: meta.runtime.takeIf { seasons == null }, seasons, year, genre ?: meta.genres.firstOrNull())
+            // The genre already shown stays (Alien read "Horror", then "Sci-Fi" once its title page had kept its details, tv5-main);
+            // the details' only when the list's answer had none.
+            val genre = meta.genres.firstOrNull()
+                ?: (saved?.genres?.takeIf { it.isNotEmpty() } ?: d.optJSONArray("genres").objects().map { it.optString("name") }).firstOrNull()
+            bindInfoFacts(meta, id, duration ?: meta.runtime.takeIf { seasons == null }, seasons, year, genre)
             if (letterboxdList) {
                 if (watchlistName != null && id != null && id != meta.id && meta.listScore == null) infoRatings(meta, id)
                 return@background

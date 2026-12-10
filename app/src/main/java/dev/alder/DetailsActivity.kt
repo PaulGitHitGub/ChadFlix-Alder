@@ -1357,6 +1357,7 @@ class DetailsActivity : Screen() {
         /** A-016: the chosen row shows its air date and its whole plot; the others their first lines. */
         fun open(on: Boolean) {
             story.maxLines = if (on) Int.MAX_VALUE else episodeStoryLines(largeText)
+            title.maxLines = if (on) 2 else 1 // the chosen row's whole name ("The Happiness of All Mankind" at Large, tv5-main)
             badge.text = if (on) opened else shut
         }
         init {

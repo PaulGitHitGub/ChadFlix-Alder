@@ -451,7 +451,10 @@ class SettingsActivity : Screen() {
             clipToOutline = true
             addView(detailRows)
         }
-        hint = text("", SMALL, color = TEXT_2).onArt().apply { setPadding(dp(12), 0, dp(20), 0) }
+        hint = text("", SMALL, color = TEXT_2).onArt().apply {
+            setPadding(dp(12), 0, dp(20), 0)
+            breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED // never one word alone on the last line ("…to pin / it.")
+        }
         // The help follows the rows, so a long group (Streams has six) never runs under it.
         val detail = column(Gravity.START).apply {
             clipChildren = false
@@ -556,7 +559,12 @@ class SettingsActivity : Screen() {
             }
             // The rows end where they end: Down past the last one stays put instead of falling into the group list.
             if (event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && detailRows.childCount > 0 &&
-                currentFocus === lastRow()) return true
+                currentFocus === lastRow()) {
+                // Quick Settings' small TV under its rows takes no focus: Down brings it into view (cut off at Large, tv5-main).
+                if ((detailRows.getChildAt(detailRows.childCount - 1) as? LinearLayout)?.getChildAt(0) is SubtitleScreen)
+                    rowsScroll.smoothScrollTo(0, detailRows.height)
+                return true
+            }
             // ChadFlix: in Customize Home, Back drops a picked-up row or leaves edit mode before it leaves the panel.
             if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && currentFocus?.let { isInside(it, detailRows) } == true &&
                 customBack?.invoke() == true) return true
@@ -863,7 +871,8 @@ class SettingsActivity : Screen() {
         val looks = (detailRows.childCount - subtitleLooks.size until detailRows.childCount).map(detailRows::getChildAt)
         looks.forEach(detailRows::removeView)
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; looks.forEach { addView(it, it.layoutParams) } }
-        detailRows.addView(smallTv(rows), LinearLayout.LayoutParams(-1, -2))
+        // A gap over the pair: the focused row above it glows past its edge and touched the TV (tv5-main).
+        detailRows.addView(smallTv(rows), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
     }
 
     /**
