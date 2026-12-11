@@ -1395,7 +1395,7 @@ class DetailsActivity : Screen() {
                 setSpan(android.text.style.RelativeSizeSpan(SMALL / BODY), from, this.length, 0)
                 if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(mediumFace), from, this.length, 0)
             }
-            if ((title.text is android.text.Spanned) != inline || title.text.toString() != words.toString()) title.text = words // only the rows whose words change lay out again
+            if (title.text.toString() != words.toString()) title.text = words // only the rows whose words change lay out again
             runtime.visibility = if (inline) View.GONE else View.VISIBLE
         }
         init {

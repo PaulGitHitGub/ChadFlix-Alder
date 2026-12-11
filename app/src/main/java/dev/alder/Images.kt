@@ -83,7 +83,7 @@ object Images {
             return
         }
         val key = key(url, widthPx, look)
-        // A recycled episode still may reuse the URL with a different spoiler treatment.
+        // Episodes without a still share the series artwork, which is blurred for some episodes and clear for others.
         val tag = if (tagByVariant) key else url
         into.tag = tag
         cache(widthPx, wide).get(key)?.let { into.setImageBitmap(it); done?.invoke(); return }

@@ -91,6 +91,7 @@ class ScreenDesignTest {
         assertEquals(0, changesFor(log, "1.3").size)
         assertEquals(2, changesFor(log, "1.2-audit7").size)
         assertEquals(2, changesFor(log, "1.2-rc1").size)
+        assertEquals(2, changesFor(log, "1.2-tp4a").size)
     }
 
     @Test fun whatsNewHighlightsFollowEditorialOrderAcrossGroups() {
