@@ -75,25 +75,27 @@ object Images {
      */
     fun load(
         url: String?, into: ImageView, widthPx: Int, orElse: String? = null, urgent: Boolean = false, look: Look? = null,
-        failed: (() -> Unit)? = null, wide: Boolean = false, done: (() -> Unit)? = null,
+        failed: (() -> Unit)? = null, wide: Boolean = false, tagByVariant: Boolean = false, done: (() -> Unit)? = null,
     ) {
         if (url == null) {
-            if (orElse != null) load(orElse, into, widthPx, look = look, failed = failed, done = done)
+            if (orElse != null) load(orElse, into, widthPx, look = look, failed = failed, tagByVariant = tagByVariant, done = done)
             else { into.tag = null; into.setImageDrawable(null); failed?.invoke() }
             return
         }
-        into.tag = url
         val key = key(url, widthPx, look)
+        // A recycled episode still may reuse the URL with a different spoiler treatment.
+        val tag = if (tagByVariant) key else url
+        into.tag = tag
         cache(widthPx, wide).get(key)?.let { into.setImageBitmap(it); done?.invoke(); return }
         into.setImageDrawable(null)
         (if (inFlight.containsKey(key)) joiners else if (urgent) urgentPool else pool).execute {
-            if (into.tag != url) return@execute // the view moved on (scrolled away, another title) while this waited
+            if (into.tag != tag) return@execute // the view moved on (scrolled away, another title) while this waited
             val bitmap = bitmap(url, widthPx, look, wide)
             if (bitmap == null) {
-                main.post { if (into.tag == url) { if (orElse != null) load(orElse, into, widthPx, look = look, failed = failed, done = done) else failed?.invoke() } }
+                main.post { if (into.tag == tag) { if (orElse != null) load(orElse, into, widthPx, look = look, failed = failed, tagByVariant = tagByVariant, done = done) else failed?.invoke() } }
                 return@execute
             }
-            main.post { if (into.tag == url) { into.setImageBitmap(bitmap); done?.invoke() } }
+            main.post { if (into.tag == tag) { into.setImageBitmap(bitmap); done?.invoke() } }
         }
     }
 

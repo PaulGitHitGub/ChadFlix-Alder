@@ -312,6 +312,7 @@ class DetailsActivity : Screen() {
     private lateinit var hero: FrameLayout
     private lateinit var heroArt: ImageView
     private lateinit var guide: FrameLayout
+    private lateinit var guideAdapter: EpisodeAdapter
     private lateinit var guideRows: ListView
     private lateinit var guideHeading: TextView
     private lateinit var seasonStrip: LinearLayout
@@ -1275,6 +1276,8 @@ class DetailsActivity : Screen() {
         guide.addView(guideRows, FrameLayout.LayoutParams(-1, -1).apply {
             marginStart = rightX; marginEnd = x; topMargin = dp(72); bottomMargin = dp(24)
         })
+        guideAdapter = EpisodeAdapter()
+        guideRows.adapter = guideAdapter
         selectedSeason = browsingEpisode?.let { selected -> videos.firstOrNull { it.id == selected.id }?.season }
             ?: browsingSeason?.takeIf { it in groups } ?: playTarget(meta)?.second?.season ?: videos.first().season
         seasonButtons = groups.mapValues { (season, episodes) ->
@@ -1392,7 +1395,7 @@ class DetailsActivity : Screen() {
                 setSpan(android.text.style.RelativeSizeSpan(SMALL / BODY), from, this.length, 0)
                 if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(mediumFace), from, this.length, 0)
             }
-            if (title.text.toString() != words.toString()) title.text = words // only the rows whose words change lay out again
+            if ((title.text is android.text.Spanned) != inline || title.text.toString() != words.toString()) title.text = words // only the rows whose words change lay out again
             runtime.visibility = if (inline) View.GONE else View.VISIBLE
         }
         init {
@@ -1426,55 +1429,66 @@ class DetailsActivity : Screen() {
     }
 
     private fun fillGuide() {
-        val videos = meta?.videos.orEmpty()
-        val episodes = videos.filter { it.season == selectedSeason }
-        val watched = Library.watched(item, videos)
-        val leftOff = Profiles.active(this)?.let { Library.leftOff(this, it.id) }
-        val blur = Settings.blurThumbnails(this)
         guideHeading.text = seasonName(selectedSeason)
-        guideRows.adapter = object : BaseAdapter() {
-            override fun getCount() = episodes.size
-            override fun getItem(position: Int) = episodes[position]
-            override fun getItemId(position: Int) = position.toLong()
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val video = getItem(position)
-                return ((convertView as? EpisodeCard) ?: EpisodeCard()).apply {
-                    name = episodeName(video)
-                    title.visibility = if (name.isEmpty()) View.GONE else View.VISIBLE // no name: the badge alone numbers it
-                    val state = item?.optJSONObject("state")?.takeIf { it.text("video_id") == video.id }
-                    val duration = state?.optLong("duration") ?: 0L
-                    val length = video.runtime
-                    val minutes = episodeMinutes(length, duration)
-                    val resume = item?.let { Library.resumeAt(it, video.id) } ?: 0L
-                    val started = resume in 1 until duration
-                    val seen = video.id in watched
-                    // "47m", "1h 5m", "2h" (D01), in the viewer's language.
-                    time = (when {
-                        minutes >= 60 && minutes % 60 == 0L -> getString(R.string.guide_hours, minutes / 60)
-                        minutes >= 60 -> getString(R.string.guide_hours_minutes, minutes / 60, minutes % 60)
-                        minutes > 0 -> getString(R.string.guide_minutes, minutes)
-                        else -> length?.trim()
-                    })?.takeIf { it.isNotEmpty() }
-                    runtime.text = time?.let { if (name.isEmpty()) it else DOT + it }
-                    val spoils = episodeSpoils(blur, seen, resume, duration)
-                    val hide = spoils && !video.overview.isNullOrBlank()
-                    story.text = if (hide) null else video.overview
-                    story.visibility = if (hide) View.GONE else View.VISIBLE
-                    hidden.visibility = if (hide) View.VISIBLE else View.GONE
-                    val aired = isEpisodeAired(video.released)
-                    val airs = if (aired) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
-                    shut = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
-                    opened = listOfNotNull(episodeLabel(video), airs ?: airDay(video.released, year = true)).joinToString(DOT)
-                    open(position == guideRows.selectedItemPosition)
-                    mark(episodeCorner(seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched)),
-                        episodeBar(started, resume, duration, seen, leftOff?.getFloat(video.id, 0f)?.takeIf { it > 0f }))
-                    Images.load(video.thumbnail, still, dp(EPISODE_WIDTH), orElse = meta?.background,
-                        look = if (spoils) Images.blurred else null)
-                }
+        guideAdapter.fill(meta?.videos.orEmpty())
+        val targetId = playTarget(meta)?.first
+        guideRows.setSelection(guideAdapter.episodes.indexOfFirst { it.id == targetId }.coerceAtLeast(0))
+    }
+
+    private inner class EpisodeAdapter : BaseAdapter() {
+        var episodes = emptyList<Video>()
+            private set
+        private var watched = emptySet<String>()
+        private var leftOff: SharedPreferences? = null
+        private var blur = false
+
+        fun fill(videos: List<Video>) {
+            episodes = videos.filter { it.season == selectedSeason }
+            watched = Library.watched(item, videos)
+            leftOff = Profiles.active(this@DetailsActivity)?.let { Library.leftOff(this@DetailsActivity, it.id) }
+            blur = Settings.blurThumbnails(this@DetailsActivity)
+            notifyDataSetChanged()
+        }
+
+        override fun getCount() = episodes.size
+        override fun getItem(position: Int) = episodes[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val video = getItem(position)
+            return ((convertView as? EpisodeCard) ?: EpisodeCard()).apply {
+                name = episodeName(video)
+                title.visibility = if (name.isEmpty()) View.GONE else View.VISIBLE // no name: the badge alone numbers it
+                val state = item?.optJSONObject("state")?.takeIf { it.text("video_id") == video.id }
+                val duration = state?.optLong("duration") ?: 0L
+                val length = video.runtime
+                val minutes = episodeMinutes(length, duration)
+                val resume = item?.let { Library.resumeAt(it, video.id) } ?: 0L
+                val started = resume in 1 until duration
+                val seen = video.id in watched
+                // "47m", "1h 5m", "2h" (D01), in the viewer's language.
+                time = (when {
+                    minutes >= 60 && minutes % 60 == 0L -> getString(R.string.guide_hours, minutes / 60)
+                    minutes >= 60 -> getString(R.string.guide_hours_minutes, minutes / 60, minutes % 60)
+                    minutes > 0 -> getString(R.string.guide_minutes, minutes)
+                    else -> length?.trim()
+                })?.takeIf { it.isNotEmpty() }
+                runtime.text = time?.let { if (name.isEmpty()) it else DOT + it }
+                val spoils = episodeSpoils(blur, seen, resume, duration)
+                val hide = spoils && !video.overview.isNullOrBlank()
+                story.text = if (hide) null else video.overview
+                story.visibility = if (hide) View.GONE else View.VISIBLE
+                hidden.visibility = if (hide) View.VISIBLE else View.GONE
+                val aired = isEpisodeAired(video.released)
+                val airs = if (aired) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
+                shut = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
+                opened = listOfNotNull(episodeLabel(video), airs ?: airDay(video.released, year = true)).joinToString(DOT)
+                open(position == guideRows.selectedItemPosition)
+                mark(episodeCorner(seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched)),
+                    episodeBar(started, resume, duration, seen, leftOff?.getFloat(video.id, 0f)?.takeIf { it > 0f }))
+                Images.load(video.thumbnail, still, dp(EPISODE_WIDTH), orElse = meta?.background,
+                    look = if (spoils) Images.blurred else null, tagByVariant = true)
             }
         }
-        val targetId = playTarget(meta)?.first
-        guideRows.setSelection(episodes.indexOfFirst { it.id == targetId }.coerceAtLeast(0))
     }
 
     private fun showGuide() {
