@@ -1483,9 +1483,13 @@ abstract class Screen : Activity() {
     /** Highlights come from CHANGELOG.md; the full release notes remain one remote action away. */
     protected fun whatsNew(version: String = Updates.mine(this), quiet: Boolean = false) {
         val changelog = runCatching { assets.open("CHANGELOG.md").bufferedReader().use { it.readText() } }.getOrDefault("")
+        @Suppress("DEPRECATION") val language = resources.configuration.locale.language
+        val localized = if (language == "en") "" else try {
+            assets.open("release-notes/$language.md").bufferedReader().use { it.readText() }
+        } catch (_: java.io.FileNotFoundException) { "" }
         val debug = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
         val preview = if (debug) changesFor(changelog, "Unreleased") else emptyList()
-        val changes = preview.ifEmpty { changesFor(changelog, version) }.ifEmpty { changesFor(changelog, "Unreleased") }
+        val changes = preview.ifEmpty { changesFor(localized, version) }.ifEmpty { changesFor(changelog, version) }.ifEmpty { changesFor(changelog, "Unreleased") }
         if (changes.isEmpty()) {
             if (!quiet) choose(getString(R.string.whats_new), listOf(getString(R.string.action_ok)),
                 getString(R.string.whats_new_no_notes, version)) {}

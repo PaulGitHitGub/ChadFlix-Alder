@@ -17,6 +17,12 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.21
+
+### Easier to use
+<!-- Spotlight -->
+- **Smoother Season Switching.** Episode lists keep up when you move between seasons.
+
 ## 1.4-chadflix.20
 
 ### New

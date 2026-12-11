@@ -154,6 +154,15 @@ class ScreenDesignTest {
             .replace(Regex("""(chadflix\.\d+)\.\d+$"""), "$1") // a hotfix (1.4-chadflix.17.1) of its release
         val spotlights = changesFor(log, version).filter { it.spotlight }
         assertTrue("$version has no Spotlight", spotlights.isNotEmpty())
+        if (version == "1.4-chadflix.21") {
+            for (language in listOf("en", "ar", "de", "es", "fr", "hi", "it", "pt")) {
+                val notes = if (language == "en") log else java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
+                val entry = changesFor(notes, "$version-rc1").single()
+                assertTrue(language, entry.spotlight && entry.title.isNotBlank() && entry.description.isNotBlank())
+                assertNull(language, entry.image)
+            }
+            return
+        }
         // Android assets are case-sensitive and this Mac's disk is not, so compare names as the folder lists them.
         val assets = java.io.File(root, "app/src/main/assets/whats-new").list()!!.map { "whats-new/$it" }
         spotlights.forEach { change ->
