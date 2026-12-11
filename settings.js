@@ -149,7 +149,7 @@ const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Press Ri
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.19', DEMO_UPDATE = '1.4-chadflix.20';
+const VERSION = '1.4-chadflix.20', DEMO_UPDATE = '1.4-chadflix.21';
 let updateReady = new URLSearchParams(location.hash.slice(1)).has('update');
 const updateDot = () => updateReady ? '<i class="update-dot"></i>' : '';
 function groupRows(g) {
@@ -238,10 +238,13 @@ function confirmDemoClear() {
   animateSettings();
 }
 
-// CHANGELOG.md's 1.4-chadflix.19 entries; a Spotlight has its picture. Only this release's own entries are listed
-const WN = 'whats-new/1.4-chadflix.19/';
+// CHANGELOG.md's 1.4-chadflix.20 entries; a Spotlight has its picture. Only this release's own entries are listed
+const WN = 'whats-new/1.4-chadflix.20/';
 const RELEASE_NOTES = [
-  ['New', 'Episodes Left in the Season', 'The player’s <b>Info</b> follows the episode’s name with <b>2 Episodes Left</b>, or <b>Season Finale</b> on the last. Rating, year and time left are gone; <b>Ends at</b> stays.', WN + '19-info-episodes-left.webp'],
+  ['New', 'Trailers Keep Their Words', 'Trailer previews no longer cut off words at their edges, like a title or a date. Very wide films keep thin bars.', WN + '20-trailer-words.webp'],
+  ['Easier to use', 'Continue Watching Reads Clearly', 'The time left, like <b>1h 17m Left</b>, sits in a small dark pill, so it reads clearly on any poster.', WN + '20-continue-watching.webp'],
+  ['', 'Cleaner Pictures for Older Titles', 'Films and shows in <b>Continue Watching</b> that you last played before 1.4-chadflix.18 also get a picture without the title printed on it.'],
+  ['Fixes', 'Specials Show Their Own Length', 'A special no longer shows the show’s length (every Severance special said <b>49m</b>). It shows its own, or none.'],
 ];
 let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false, releaseDue = false; // releaseDue: What's New is about to open (the Hold OK tip waits)
 function openWhatsNew() {

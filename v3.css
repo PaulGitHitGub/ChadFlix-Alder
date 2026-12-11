@@ -138,6 +138,9 @@
   text-shadow: 0 1px 6px rgba(0,0,0,.6); transition: opacity .24s ease; }
 .cwtime b { display: block; font-size: 28px; font-weight: 600; }
 .cwtime span { display: block; font-size: 24px; font-weight: 500; color: var(--text2); }
+.corner.cwtab { top: 12px; right: 12px; width: auto; max-width: calc(100% - 24px); height: 44px; padding: 0 18px; border-radius: 22px; display: flex; align-items: center;
+  background: rgba(14,12,10,.78); box-shadow: inset 0 0 0 2px var(--edge); } /* .20: the time in the "3 New" glass pill, readable over a poster's printed title */
+.cwtab b { height: auto; line-height: 1; overflow: hidden; text-overflow: ellipsis; }
 .card.wide .cwtab { opacity: 0; }
 .card.wide .cwtime { opacity: 1; }
 

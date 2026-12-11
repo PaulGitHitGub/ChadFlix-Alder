@@ -22,10 +22,10 @@ const Trailer = (() => {
   const css = document.createElement('style');
   // The fade is on the trailer state only, so it fades in and snaps back (stop() sets previewArtAlpha = 1 at once).
   // .zoom: the app (.17) measures each trailer's burned-in bars from a frame and zooms just past them; a YouTube embed's frames
-  // can't be read, so the demo keeps a fixed 1.35x crop for films as the stand-in.
+  // can't be read, so the demo keeps a fixed crop for films as the stand-in: 1.11x, the .20 limit of 5% off each edge (TV action-safe).
   css.textContent = `.still iframe.trailer { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; border: 0; pointer-events: none;
   transform: translate(-50%, -50%) scale(var(--fit-x), var(--fit-y)); }
-.still iframe.trailer.zoom { width: 2592px; height: 1458px; }
+.still iframe.trailer.zoom { width: 2134px; height: 1200px; }
 .card.trailer .still > img, .picture.trailer .still > img { opacity: 0; transition: opacity .4s linear; }`;
   document.head.appendChild(css);
 
