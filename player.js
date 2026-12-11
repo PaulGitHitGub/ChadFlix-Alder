@@ -219,10 +219,10 @@ const STREAM_LANGS = { '': 'All Languages', en: 'English', es: 'Spanish', fr: 'F
 const streamAllowed = s => !sv('maxHeight', 0) || s.h <= sv('maxHeight', 0);
 const streamSize = gb => gb >= 1 ? `${Math.round(gb)} GB` : `${Math.round(gb * 1000)} MB`;
 const streamAudioLabel = (lang, original) => STREAM_LANGS[lang] + (lang && lang !== 'en' && lang === original ? ' (Original)' : '');
-function openStreams(f, ep, pick, back) {
+function openStreams(f, ep, pick, back, playing) {
   const sources = sourcesFor(ep), codes = new Set(sources.flatMap(s => s.langs));
   const langs = ['', ...[...codes].sort((a, b) => STREAM_LANGS[a].localeCompare(STREAM_LANGS[b]))];
-  ST = { f, ep, pick, back, sources, langs, lang: codes.has(f.lang) ? f.lang : '' };
+  ST = { f, ep, pick, back, playing: SOURCES[playing], sources, langs, lang: codes.has(f.lang) ? f.lang : '' };
   showStreams();
 }
 const episodeOf = (f, ep) => ep && f.seasons.find(s => s.s === ep.s)?.episodes.find(e => e.e === ep.e);
@@ -249,7 +249,8 @@ function renderStreams() {
   const matches = st.sources.filter(s => !st.lang || s.langs.includes(st.lang));
   const best = matches.find(streamAllowed);
   st.rows = matches.sort((a, b) => b.gb - a.gb);
-  st.focus ??= Math.max(0, st.rows.indexOf(best));
+  const now = st.rows.includes(st.playing) ? st.playing : null; // Change Stream: Playing in place of Best Match, focus starts there
+  st.focus ??= Math.max(0, st.rows.indexOf(now || best));
   pill.classList.toggle('selected', !!st.lang);
   pill.innerHTML = `<span>Audio</span><b>${esc(streamAudioLabel(st.lang, st.f.lang))}</b>${chevDown(22)}`;
   list.innerHTML = st.rows.map((s, i) => {
@@ -259,7 +260,7 @@ function renderStreams() {
     const formats = raw ? esc([s.add, `${s.h}p ${s.type}`, s.hdr, s.audio, size].filter(Boolean).join(' · '))
       : streamTag(s.hdr, 'video') + streamTag(s.audio.replace('Dolby Atmos 7.1', 'Atmos'), 'audio') + streamTag(lang, 'language');
     return `<div class="strow${s.h < 720 ? ' low' : ''}" data-go="st:${i}"><b>${s.q}</b>
-      <div class="strelease">${s.type}${streamTag(s === best && 'Best Match', 'best')}</div>
+      <div class="strelease">${s.type}${streamTag(s === now ? 'Playing' : s === best && 'Best Match', 'best')}</div>
       <div class="stsize"><b>${size}</b></div>
       <div class="stformats${raw ? ' raw' : ''}">${formats}</div></div>`;
   }).join('');
@@ -900,7 +901,7 @@ function changeStream() {
   const p = PL, was = p.playing;
   p.playing = false; renderControls();
   const resume = () => { p.playing = was; showControls('stream'); };
-  openStreams(p.f, p.ep, i => i === p.src ? resume() : reload(i), resume);
+  openStreams(p.f, p.ep, i => i === p.src ? resume() : reload(i), resume, p.src);
 }
 function playerClick(g, a, b) {
   const p = PL;
