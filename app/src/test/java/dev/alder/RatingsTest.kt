@@ -75,13 +75,13 @@ class RatingsTest {
         }
     }
 
-    @Test fun lateScoresStayInlineEvenWhenAnExistingRowRefreshes() {
+    @Test fun lateScoresStayTogetherWhereThePageRevealedThem() {
         val scores = shownRatings("both", "8.6", "3.9", "94%")
-        val compact = titleRatings(scores, emptyList())
-        assertEquals(emptyList<Pair<String, String>>(), compact.first)
-        assertEquals(scores, compact.second)
-        val row = listOf("IMDb", LETTERBOXD)
-        assertEquals(listOf(scores.first(), scores.last()) to listOf(scores[1]), titleRatings(scores, row))
+        val none = emptyList<Pair<String, String>>()
+        assertEquals(none to scores, titleRatings(scores, revealedRow = false))
+        assertEquals(scores to none, titleRatings(scores, revealedRow = true))
+        assertEquals(scores.take(1) to none, titleRatings(scores.take(1), revealedRow = true))
+        assertEquals(none to none, titleRatings(none, revealedRow = true))
     }
 
     @Test
