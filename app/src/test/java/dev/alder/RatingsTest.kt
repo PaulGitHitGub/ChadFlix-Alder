@@ -53,6 +53,37 @@ class RatingsTest {
         assertEquals(listOf("IMDb" to "7.9"), shownRatings("imdb", "7.9", "3.9", "92%"))
     }
 
+    @Test fun noScoreHasNeitherRowNorInlineLogo() {
+        val none = shownRatings("both", " ", null)
+        assertEquals(none to none, titleRatings(none, null))
+    }
+
+    @Test fun anySingleScoreEndsTheFactsLine() {
+        for (score in listOf("IMDb" to "8.7", LETTERBOXD to "3.9", ROTTEN to "94%")) {
+            val (row, inline) = titleRatings(listOf(score), null)
+            assertEquals(emptyList<Pair<String, String>>(), row)
+            assertEquals(listOf(score), inline)
+        }
+    }
+
+    @Test fun twoOrThreeScoresBeforeRevealGetTheirOwnRow() {
+        val scores = shownRatings("both", "8.6", "3.9", "94%")
+        for (known in listOf(scores.drop(1), scores)) {
+            val (row, inline) = titleRatings(known, null)
+            assertEquals(known, row)
+            assertEquals(emptyList<Pair<String, String>>(), inline)
+        }
+    }
+
+    @Test fun lateScoresStayInlineEvenWhenAnExistingRowRefreshes() {
+        val scores = shownRatings("both", "8.6", "3.9", "94%")
+        val compact = titleRatings(scores, emptyList())
+        assertEquals(emptyList<Pair<String, String>>(), compact.first)
+        assertEquals(scores, compact.second)
+        val row = listOf("IMDb", LETTERBOXD)
+        assertEquals(listOf(scores.first(), scores.last()) to listOf(scores[1]), titleRatings(scores, row))
+    }
+
     @Test
     fun savedRatingsAreAskedAgainOnlyWhenStale() {
         val hour = 60 * 60 * 1000L
