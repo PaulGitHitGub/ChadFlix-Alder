@@ -518,6 +518,7 @@ class MainActivity : Screen() {
         set(value) {
             field = value
             libraryById = value.associateBy { it.optString("_id") }
+            Watched.series(profile.authKey, value)
             Watched.library(value) // ChadFlix: its finished films leave discovery and say "Watched" elsewhere
         }
     // ponytail: row answers this session, including their catalogs; unbounded, but a few hundred titles per page.
@@ -568,6 +569,9 @@ class MainActivity : Screen() {
     private fun cacheMeta(id: String, meta: Meta, fetchedAtMs: Long = System.currentTimeMillis()) {
         metas[id] = meta
         metaFetchedAt[id] = fetchedAtMs
+        val entry = libraryById[id] ?: return
+        if (meta.videos.isNotEmpty() && entry.optJSONObject("state")?.text("watched") != null)
+            Watched.series(profile.authKey, listOf(entry), meta.videos)
     }
 
     // ChadFlix: waiting Continue Watching cards by title, and those whose kept runtimes were looked for since Home came back.
@@ -776,6 +780,7 @@ class MainActivity : Screen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         profile = Profiles.active(this) ?: return switchProfile()
+        Watched.selectShows(profile.authKey)
         HomeStyle.forgetPlatformsOnMoviesAndShows(this) // ChadFlix: the platform rows moved to the Services tab
         ratingPick = Settings.ratings(this)
         main.postDelayed({
@@ -3006,6 +3011,11 @@ class MainActivity : Screen() {
                 }
             }
             refreshLibrary?.invoke()
+        } else if (p == Page.DISCOVER && library.isEmpty()) {
+            // Discover can be the start tab, without a Home library read before its first posters.
+            background({ Stremio.savedLibrary(key) }, cacheReads) { cached ->
+                if (g == generation) cached.getOrNull()?.let { Watched.series(key, it) }
+            }
         }
         if (p == Page.LIBRARY) return
         if (p == Page.DISCOVER) return showDiscover(g)
@@ -4781,7 +4791,7 @@ class MainActivity : Screen() {
             grid = grid,
             dimAlpha = if (grid) GRID_DIM else if (feed) 0f else HomeStyle.ROW_DIM,
             progress = item.progress,
-            finished = item.finished,
+            finished = item.type != "series" && item.finished,
             newEpisodes = item.newEpisodeCount,
             continueRow = continueRow.also { item.onContinue = it },
             live = item.live,

@@ -1199,7 +1199,7 @@ abstract class ExploreScreen : Screen() {
     private fun bindWatchState(card: MediaCardView, meta: Meta) {
         val entry = libraryEntries[meta.id]?.takeIf { it.optString("type") == meta.type }
         val timing = HomeStyle.factsTiming(meta.type, meta, entry)
-        card.updateWatchState(Library.progress(timing.total, timing.offset), Library.finished(entry))
+        card.updateWatchState(Library.progress(timing.total, timing.offset), meta.type != "series" && Library.finished(entry))
         CinemaOnly.mark(card, meta.type, meta.id) // ChadFlix: "Watched" follows a film or show finished since, and goes on a rewatch
     }
 
@@ -1305,6 +1305,9 @@ abstract class ExploreScreen : Screen() {
             if (shown !== meta) return@background
             val (d, saved) = answer.getOrNull() ?: (null to null)
             val key = d?.optJSONObject("external_ids")?.text("imdb_id") ?: meta.id
+            // If the saved TMDB mapping was missing, the hero's own answer identifies this poster.
+            if (meta.type == "series" && meta.id.startsWith("tmdb:") && key != meta.id)
+                (currentFocus as? MediaCardView)?.takeIf { it.cinemaId == meta.id }?.let { CinemaOnly.mark(it, meta.type, key) }
             val overview = d?.text("overview")
             val own = meta.description?.takeIf { meta.activity == null && it.isNotBlank() }
             val plot = if (Tmdb.translates) saved?.description ?: own?.takeUnless(::cutShort) ?: overview ?: own else {

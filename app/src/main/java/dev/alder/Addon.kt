@@ -183,6 +183,10 @@ class Addon(val descriptor: JSONObject) {
     fun savedMeta(type: String, id: String, maxAgeMs: Long? = null, episodes: Boolean = false, keptRuntimes: Boolean = false): Meta? =
         saved("meta", type, id, maxAgeMs = maxAgeMs)?.optJSONObject("meta")?.let { meta(it, id, episodes, offline = true, keptRuntimes) }
 
+    /** Poster watch state needs only the saved episodes, without warming translations or runtimes. */
+    internal fun savedEpisodes(id: String) =
+        saved("meta", "series", id)?.optJSONObject("meta")?.let { Meta(it.put("id", id)).videos }
+
     /** Some add-ons leave the title's own id out of its details: it's the one asked for. */
     private fun meta(json: JSONObject, id: String, episodes: Boolean, offline: Boolean, keptRuntimes: Boolean = false): Meta {
         val full = if (json.text("id") == null) json.put("id", id) else json

@@ -19,7 +19,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONObject
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
@@ -90,29 +89,21 @@ private val dayPattern = Regex("\\d{4}-\\d{2}-\\d{2}")
 
 // Made once per thread, not per episode: building them for every episode of every series in Continue held Home's
 // main thread for 1.5 s at start (SimpleDateFormat isn't thread-safe, so not one shared copy).
-private class EpisodeDates {
-    val utcDay = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false; timeZone = TimeZone.getTimeZone("UTC") }
-    val utcTime = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-    val localDay = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-}
-private val episodeDates = object : ThreadLocal<EpisodeDates>() { override fun initialValue() = EpisodeDates() }
-
-internal fun isEpisodeAired(released: String?, now: Long = System.currentTimeMillis()): Boolean {
-    if (released.isNullOrBlank()) return true
-    val day = released.take(10).takeIf { it.matches(dayPattern) } ?: return true
-    val f = episodeDates.get()!!
-    if (runCatching { f.utcDay.parse(day) }.getOrNull() == null) return true
-
-    if (released.length >= 19 && released.contains('T')) {
-        val full = runCatching { f.utcTime.parse(released.take(19)) }.getOrNull()
-        if (full != null && full.time <= now) return true
+private val episodeDates = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue() = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+        isLenient = false
+        timeZone = TimeZone.getTimeZone("UTC")
     }
-
-    f.localDay.timeZone = TimeZone.getDefault()
-    val localToday = f.localDay.format(Date(now))
-    val utcToday = f.utcDay.format(Date(now))
-    return day <= localToday || day <= utcToday
 }
+
+/** The release day starts at the earlier of UTC and local midnight, even for a later timestamp. Unknown dates count. */
+internal fun episodeAirsAt(released: String?): Long {
+    val day = released?.take(10)?.takeIf { it.matches(dayPattern) } ?: return Long.MIN_VALUE
+    val utc = runCatching { episodeDates.get()!!.parse(day)!!.time }.getOrNull() ?: return Long.MIN_VALUE
+    return minOf(utc, localMidnight(utc.floorDiv(CinemaOnly.DAY_MS)))
+}
+
+internal fun isEpisodeAired(released: String?, now: Long = System.currentTimeMillis()) = episodeAirsAt(released) <= now
 
 /** "14 Nov" for an episode that airs later, in the viewer's language; the screen puts it in "Airs …". With [year], "17 Dec
  *  1989": the chosen guide row's air date (A-016). */
@@ -2388,6 +2379,8 @@ class DetailsActivity : Screen() {
     }
 
     override fun onPause() {
+        // Back to Search or a grid without visiting Home first.
+        if (type == "series") meta?.videos?.let { videos -> item?.let { Watched.series(key, listOf(it), videos) } }
         if (::root.isInitialized) root.removeCallbacks(endsTick)
         cancelStreamResolution()
         super.onPause()

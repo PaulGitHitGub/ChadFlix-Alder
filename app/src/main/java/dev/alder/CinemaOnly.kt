@@ -113,15 +113,18 @@ object CinemaOnly {
      * ([MediaCardView.markCinema] draws it), and again by [remark] once a verdict changes. [id] an IMDb id, or "tmdb:<id>".
      */
     internal fun mark(card: MediaCardView, type: String, id: String, fade: Boolean = false) {
-        if (type == "series") { // a finished show says "Watched" where its tick was, in colour
-            val word = markOf(false, card.finishedHere)
-            if (word != card.markWord) card.markCinema(word?.let { card.context.getString(it) }, null, fade, plain = true)
-            card.markWord = word
+        if (type != "movie" && type != "series") return
+        card.cinemaId = id
+        card.cinemaType = type
+        (card.context as? Screen)?.cinemaCards = true
+        if (type == "series") {
+            val seen = Watched.shows.has(id)
+            if (seen != (card.markWord != null)) {
+                card.markWord = markOf(false, seen)
+                card.markCinema(card.markWord?.let { card.context.getString(it) }, null, fade)
+            }
             return
         }
-        if (type != "movie") return
-        card.cinemaFilm = id
-        (card.context as? Screen)?.cinemaCards = true
         val tmdb = id.removePrefix("tmdb:").takeIf { it != id }?.toIntOrNull() // Search's catalogue and filmographies
         val imdb = if (tmdb == null) id else byTmdb[tmdb]
         val check = imdb?.let { checks[it] }?.takeIf { saysInTheaters(it, System.currentTimeMillis(), today()) }
@@ -138,11 +141,13 @@ object CinemaOnly {
     }
 
     /**
-     * [mark]s again every card under [root] that was marked before, fading in a new mark. A focused card is left until
-     * the remote leaves it or the screen is back ([focused]), as a mark may lay it out.
+     * Recheck each bound poster, including a show's first verdict from disk. A focused film's date can lay it out,
+     * so defer that one until focus leaves or the screen is back ([focused]).
      */
     fun remark(root: android.view.View, focused: Boolean = false) {
-        if (root is MediaCardView) root.cinemaFilm?.let { if (focused || !root.hasFocus()) mark(root, "movie", it, fade = true) }
+        if (root is MediaCardView) root.cinemaId?.let {
+            if (focused || root.cinemaType == "series" || !root.hasFocus()) mark(root, root.cinemaType, it, fade = true)
+        }
         else if (root is android.view.ViewGroup) for (i in 0 until root.childCount) remark(root.getChildAt(i), focused)
     }
 

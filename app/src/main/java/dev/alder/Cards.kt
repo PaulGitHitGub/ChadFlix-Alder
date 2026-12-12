@@ -286,8 +286,9 @@ internal class MediaCardView(
     private val timeStack by timeStackMade
     private val endsTick = Runnable { stampEnds() }
 
-    /** ChadFlix: the film [CinemaOnly.mark] looks up for this card, so it can mark it again ([CinemaOnly.remark]). */
-    var cinemaFilm: String? = null
+    /** The title [CinemaOnly.mark] looks up again when watch state changes. */
+    var cinemaId: String? = null
+    var cinemaType = "movie"
     private var cinemaLabel: String? = null // "In Cinemas" while marked ([markCinema])
     private var cinemaDate: String? = null // "Streaming in 5 Days" or "Streaming 12 Jan", on the widened card
     // Over the picture (and the logo), under the corner, the title, pills and ring: CARD_DIM at rest, GRID_DIM focused.
@@ -300,27 +301,26 @@ internal class MediaCardView(
     /** What [CinemaOnly.mark] last put on this card ([markOf]), and the countdown day or date it formatted the line for ([streamingKey]): nothing changed formats nothing. */
     var markWord: Int? = null
     var cinemaDay = CinemaOnly.NO_DAY
-    private var dimmed = false // black and white under the veil (a film); a finished show's word is [plain]
+    private val dimmed get() = cinemaLabel != null
     /**
      * Finished as this card knows it: where the tick stood (a grid card, or one whose watch state is bound, [updateWatchState]),
-     * so a film finished from a watchlist grid says "Watched" at once. A show's only "Watched".
+     * so a film finished from a watchlist grid says "Watched" at once.
      */
     private var tickable = grid
     val finishedHere get() = finished && tickable
 
     /**
-     * ChadFlix: a film still only in cinemas, or watched ([CinemaOnly.mark]): its picture and logo in black and white under a
+     * ChadFlix: a film still only in cinemas, or a watched title ([CinemaOnly.mark]): its picture and logo in black and white under a
      * black veil, and [label] ("In Cinemas", "Watched") in the corner time's own view ("1h 25m Left"). The widened card
      * crossfades it to the two-line corner with [date] under it, when there is one. A trailer plays in colour: the veil and
      * words fade out with the picture ([previewArtAlpha]). [fade]: a new mark on a card showing its picture eases in over
-     * [Screen.FOCUS_MS], as focus does. [plain]: the words only, in colour (a finished show). null clears it all.
+     * [Screen.FOCUS_MS], as focus does. null clears it all.
      */
-    fun markCinema(label: String?, date: String?, fade: Boolean = false, plain: Boolean = false) {
-        if (label == cinemaLabel && date == cinemaDate && plain == !dimmed) return
+    fun markCinema(label: String?, date: String?, fade: Boolean = false) {
+        if (label == cinemaLabel && date == cinemaDate) return
         val easeIn = fade && cinemaLabel == null && label != null && isShown && face.alpha == 1f && animationsOn()
         cinemaLabel = label
         cinemaDate = date
-        dimmed = label != null && !plain
         val filter = if (dimmed) inCinemasFilter else null
         image.colorFilter = filter
         if (logoMade.isInitialized()) logoView.colorFilter = filter
@@ -331,7 +331,7 @@ internal class MediaCardView(
         if ((label != null && date != null && wideW > 0) || timeStackMade.isInitialized()) cinemaLines(timeStack, label, date)
         describeProgress()
         placeTime()
-        if (easeIn) for (view in if (dimmed) listOf(veil, leftView) else listOf(leftView)) view.run {
+        if (easeIn) for (view in listOf(veil, leftView)) view.run {
             val to = alpha
             alpha = 0f
             animate().alpha(to).setDuration(Screen.FOCUS_MS).start()
@@ -551,7 +551,7 @@ internal class MediaCardView(
             else screen.run { lift(has, if (grid) Screen.GRID_GROW else Screen.CARD_GROW, shadow = liftShadow) }
             onFocusHandler?.invoke(has)
             // A verdict that came while the remote was here marks the card as it leaves ([CinemaOnly.remark] skipped it).
-            if (!has) cinemaFilm?.let { CinemaOnly.mark(this, "movie", it, fade = true) }
+            if (!has) cinemaId?.let { CinemaOnly.mark(this, cinemaType, it, fade = true) }
             if (dimmed) veil.animate().alpha(veilAlpha).setDuration(Screen.FOCUS_MS).start() // as [dim] does
             if (timeBound && !expanded) placeTime()
         }

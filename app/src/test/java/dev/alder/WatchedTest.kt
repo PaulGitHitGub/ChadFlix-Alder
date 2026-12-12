@@ -12,6 +12,92 @@ class WatchedTest {
     private fun entry(id: String, type: String = "movie", finished: Boolean = true) = JSONObject().put("_id", id).put("type", type)
         .put("state", JSONObject().put("timesWatched", if (finished) 1 else 0).put("timeOffset", 0))
 
+    private fun episode(n: Int, day: String? = null, season: Int = 1) = Video("s:$season:$n", "", season, n, null, null, day)
+
+    @Test fun seriesRequiresEveryAiredTickEvenBeforeTheLastEpisode() {
+        val index = WatchedShows("one")
+        val show = entry("tt42", "series", finished = false)
+        val videos = listOf(episode(1), episode(2), episode(1, season = 0))
+        assertFalse(index.has("tt42"))
+        Library.setWatched(show, videos, setOf("s:1:1", "s:1:2"))
+        index.update(listOf(show), videos)
+        assertTrue(index.has("tt42")) // no timesWatched and an unticked special
+        assertFalse(WatchedShows("two").has("tt42"))
+        show.state.put("timesWatched", 1)
+        Library.markUnwatched(show, videos, "s:1:1")
+        index.update(listOf(show), videos)
+        assertFalse(index.has("tt42"))
+        Library.markWatched(show, videos, "s:1:1")
+        index.update(listOf(show), videos)
+        index.update(emptyList())
+        assertFalse(index.has("tt42"))
+    }
+
+    @Test fun scheduledEpisodeClearsTheMarkWithoutAnotherLibraryWrite() {
+        val index = WatchedShows("one")
+        val show = entry("tt42", "series")
+        val videos = listOf(episode(1, "2026-03-01"), episode(1, "2026-03-10", 2))
+        Library.markWatched(show, videos, "s:1:1")
+        index.update(listOf(show), videos)
+        assertFalse(index.has("tt42", 0)) // no aired episodes
+        assertTrue(index.has("tt42", java.time.Instant.parse("2026-03-05T12:00:00Z").toEpochMilli()))
+        assertFalse(index.has("tt42", java.time.Instant.parse("2026-03-10T00:00:00Z").toEpochMilli()))
+    }
+
+    @Test fun newMetadataAndRewatchUpdateTheSameTicks() {
+        val index = WatchedShows("one")
+        val show = entry("tt42", "series")
+        val videos = listOf(episode(1))
+        Library.markWatched(show, videos, "s:1:1")
+        show.state.put("timeOffset", 1)
+        index.update(listOf(show), videos)
+        assertTrue(index.has("tt42"))
+        index.update(listOf(show), videos + episode(2))
+        assertFalse(index.has("tt42"))
+        show.state.put("timeOffset", 300_000)
+        index.update(listOf(show), videos)
+        assertFalse(index.has("tt42"))
+    }
+
+    @Test fun savedTvIdFollowsTheLibraryWithoutUsingTheMovieId() {
+        val old = Http.saved
+        val dir = java.nio.file.Files.createTempDirectory("series").toFile()
+        try {
+            Http.saved = dir
+            Http.keep(Tmdb.findUrl("tt42"), null, """{"tv_results":[{"id":12}],"movie_results":[{"id":99}]}""")
+            val index = WatchedShows("one")
+            val show = entry("tt42", "series")
+            val videos = listOf(episode(1))
+            Library.markWatched(show, videos, "s:1:1")
+            index.update(listOf(show), videos)
+            index.update(listOf(show))
+            assertTrue(index.has("tmdb:12"))
+            assertFalse(index.has("tmdb:99"))
+            Library.setInList(show, false)
+            index.update(listOf(show))
+            assertFalse(index.has("tmdb:12"))
+            assertFalse(index.has("tt42"))
+        } finally { Http.saved = old; dir.deleteRecursively() }
+    }
+
+    @Test fun longRowOnlyLooksUpPreparedSeries() {
+        val index = WatchedShows("one")
+        val videos = listOf(episode(1))
+        val ids = Array(200) { "tt$it" }
+        for (i in ids.indices step 2) {
+            val show = entry(ids[i], "series")
+            Library.markWatched(show, videos, "s:1:1")
+            index.update(listOf(show), videos)
+        }
+        fun row(): Int = ids.count { index.has(it) }
+        repeat(1000) { assertEquals(100, row()) }
+        val start = System.nanoTime()
+        var count = 0
+        repeat(5000) { count += row() }
+        println("200 series lookups per row, ns/row = " + (System.nanoTime() - start) / 5000)
+        assertEquals(500000, count)
+    }
+
     @Test fun watchedIsEitherSource() {
         assertTrue(watched(finishedHere = false, logged = true)) // Letterboxd only
         assertTrue(watched(finishedHere = true, logged = false)) // ChadFlix only

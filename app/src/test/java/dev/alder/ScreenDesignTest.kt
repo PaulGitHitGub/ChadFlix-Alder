@@ -92,6 +92,7 @@ class ScreenDesignTest {
         assertEquals(2, changesFor(log, "1.2-audit7").size)
         assertEquals(2, changesFor(log, "1.2-rc1").size)
         assertEquals(2, changesFor(log, "1.2-tp4a").size)
+        assertEquals(2, changesFor(log, "1.2-watchedshows").size)
     }
 
     @Test fun whatsNewHighlightsFollowEditorialOrderAcrossGroups() {
@@ -150,7 +151,7 @@ class ScreenDesignTest {
         val log = java.io.File(root, "CHANGELOG.md").readText()
         val gradle = java.io.File(root, "app/build.gradle.kts").readText()
         // A test build's label (1.4-chadflix.17-cinema25, -rc1, -b15B) is the release it leads to.
-        val version = Regex("""versionName = "([^"]+)"""").find(gradle)!!.groupValues[1].replace(Regex("""-[a-z]+\d+[A-Z]?$"""), "")
+        val version = Regex("""versionName = "([^"]+)"""").find(gradle)!!.groupValues[1].replace(Regex("""-(?:[a-z]+\d+[A-Z]?|watchedshows)$"""), "")
             .replace(Regex("""(chadflix\.\d+)\.\d+$"""), "$1") // a hotfix (1.4-chadflix.17.1) of its release
         val spotlights = changesFor(log, version).filter { it.spotlight }
         assertTrue("$version has no Spotlight", spotlights.isNotEmpty())
