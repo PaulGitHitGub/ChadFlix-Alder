@@ -194,11 +194,13 @@ internal fun homeSectionTitle(title: String, isMovie: Boolean): String {
 internal fun catalogAnswerKey(page: String, title: String, genre: String?, sources: List<String>) =
     (listOf(page, title, genre.orEmpty()) + sources).joinToString("\u0000")
 
+private val liveTypes = setOf("tv", "live", "sport", "sports", "event", "events")
+
 /**
  * Catalog and title types that are live: TV channels, sport and events. Other types (anime, YouTube's video channels,
  * podcasts) get a page each ([extraPageTypes]).
  */
-internal fun isLiveType(type: String) = type.lowercase() in setOf("tv", "live", "sport", "sports", "event", "events")
+internal fun isLiveType(type: String) = type.lowercase() in liveTypes
 
 /**
  * A channel logo's colour, for the wash behind it when the channel has no art: the average of its colourful opaque

@@ -815,7 +815,7 @@ class PlayerActivity : Screen() {
                 traceExit("stateChanged $state")
                 // At the real end the next episode starts (also when Next Episode was hidden),
                 // or this is the third episode in a row with no key pressed: then "Still watching?" waits.
-                if (state == Player.STATE_ENDED) {
+                if (state == Player.STATE_ENDED && !isFinishing) { // Back can beat autoplay by a frame
                     if (isTrailer) {
                         finish()
                         return
@@ -826,7 +826,7 @@ class PlayerActivity : Screen() {
                         getSharedPreferences("sources", MODE_PRIVATE).edit().remove("file:$videoId").remove("binge:$metaId").apply() // not this release next time
                         started = false // retry from the original resume point, not the placeholder's short ending
                         next(Failure.MISSING)
-                    } else if (upcoming == null) finish() // Next Episode hidden with Back still plays on: Back only hides it
+                    } else if (upcoming == null) finish()
                     else if (askStillWatching(quiet + 1)) showStillWatching(upcoming)
                     else playNext(quiet + 1)
                 }
@@ -2106,10 +2106,20 @@ class PlayerActivity : Screen() {
             }
             return super.dispatchKeyEvent(event)
         }
-        // Next Episode up: Back hides it (the next episode still starts at the end); Play/Pause pauses and resumes under it,
-        // the fill holding; Left, Right and the seek keys hide it and do what they do with the controls down. OK plays next.
-        // Back, Left, Right and the seek keys hide it only when the viewer can see it (decided on the press); otherwise they
-        // go on as normal below and the button still comes.
+        // Use the checkpoint's position, not a pending scrub or the button's visibility. A late credits mark
+        // can also arrive between the press and the release that would open the confirmation.
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && started && exitPanel == null && !isTrailer) {
+            if (isFinishing) return true
+            if ((firstDown || event.action == KeyEvent.ACTION_UP && exitKeyDown == event.keyCode) &&
+                !isLive() && atCredits(episodic, player.duration, player.currentPosition, creditsAt)) {
+                back("credits")
+                exitKeyDown = KeyEvent.KEYCODE_UNKNOWN
+                if (!event.isCanceled) actOnExit(ExitAction.LEAVE)
+                return true
+            }
+        }
+        // Next Episode can still be visible just after a seek out of the credits. Back then hides it as before.
+        // Play/Pause holds the fill, seek keys hide the button once seen, and OK plays next.
         if (upNextPanel.visibility == View.VISIBLE) when (event.keyCode) {
             KeyEvent.KEYCODE_BACK -> if (firstDown && upNextSeen()) {
                 traceBack("hideNextEpisode")
