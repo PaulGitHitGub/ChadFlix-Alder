@@ -25,10 +25,28 @@ class FriendsBadgeTest {
     }
 
     @Test fun emptyAndExpiredFeedsDoNotResurrectOldCounts() {
-        assertEquals("", FriendsBadge.update(emptyList(), null, false).save)
-        assertEquals(1, FriendsBadge.update(listOf(film("tt1")), "", false).count)
+        val cold = FriendsBadge.update(emptyList(), null, false)
+        assertEquals(FriendsBadge.Update(0), cold)
+        val seed = FriendsBadge.update((1..12).map { film("tt$it") }, cold.save, false)
+        assertEquals(0, seed.count)
+        assertNotNull(seed.save)
+        assertNull(FriendsBadge.update(emptyList(), seed.save, true).save)
         assertEquals(FriendsBadge.Update(0), FriendsBadge.update(listOf(film("letterboxd-session-expired")), null, false))
         assertEquals(FriendsBadge.Update(0), FriendsBadge.update(listOf(film("tt1", "Not activity")), null, false))
+    }
+
+    @Test fun visitKeepsSameDayAndBackdatedPillsAfterTheBadgeClears() {
+        val seen = FriendsBadge.update(listOf(film("tt1")), null, false).save
+        val feed = listOf(film("tt1"), film("tt2"), film("tt1", "Liked by Maya on 2026-12-01"), film("tt2"))
+        assertTrue(FriendsBadge.unseen(feed, null).isEmpty())
+        val pills = FriendsBadge.unseen(feed, seen)
+        assertEquals(listOf(false, true, true, true), feed.map { FriendsBadge.key(it) in pills })
+        assertEquals(2, pills.size)
+        assertEquals(pills.size, FriendsBadge.update(feed, seen, false).count)
+        val entered = FriendsBadge.update(feed, seen, true)
+        assertEquals(0, entered.count)
+        assertEquals(pills, FriendsBadge.unseen(feed, seen))
+        assertTrue(FriendsBadge.unseen(feed, entered.save).isEmpty())
     }
 
     @Test fun firstPageChurnKeepsTwoHundredNewestKeysAndIgnoresReviewEdits() {

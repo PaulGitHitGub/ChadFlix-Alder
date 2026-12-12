@@ -134,11 +134,9 @@ class StremboxdTest {
         assertEquals(Stremboxd.Action.LIKED, friend("Liked by Tomas")!!.action)
         assertEquals(Stremboxd.Action.WATCHED, friend("by Maya on 2024-01-15")!!.action)
         assertEquals("Life on Film", friend("Watched by Life on Film")!!.name)
-        assertTrue(maya.isNew(jan15 - 1))
-        assertFalse(maya.isNew(0))
-        assertTrue(maya.isNew(Stremboxd.visitDay(jan15 + 9 * 3600_000)))
-        assertFalse(maya.isNew(Stremboxd.visitDay(jan15 + 36 * 3600_000)))
-        assertFalse(friend("Rated ★ by Maya")!!.isNew(jan15))
+        assertEquals(maya.day, Stremboxd.visitDay(jan15 + 9 * 3600_000))
+        assertNotEquals(maya.day, Stremboxd.visitDay(jan15 + 36 * 3600_000))
+        assertNull(friend("Rated ★ by Maya")!!.day)
     }
 
     @Test fun typographicQuotesAndWrittenFriendDate() {

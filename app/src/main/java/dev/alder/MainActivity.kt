@@ -267,7 +267,7 @@ class MainActivity : Screen() {
     private var lastListChip: TextView? = null
     private val navItems = mutableMapOf<Page, TextView>()
     private val letterboxdText by lazy { LetterboxdText(this) }
-    private var lastLetterboxdVisit = 0L
+    private var seenAtVisit: String? = null // keep the heading and pills stable after row entry clears the badge
     private var activityCatalog: Addon.Catalog? = null
     private var consumeCatalogBack = false
     // All Activity (design B): its title names the filters in red, as a Home row names its list; the top day row starts
@@ -501,7 +501,7 @@ class MainActivity : Screen() {
 
     private var badgeSource: Addon.Catalog? = null
     private var badgeJob: java.util.concurrent.Future<*>? = null
-    private var badgeDue = 0L
+    private var badgeDue: Long? = 0L // null while the first Friends row owes us an answer
     private var badgeRevision = 0
     private var remoteAt = 0L
 
@@ -514,7 +514,7 @@ class MainActivity : Screen() {
         if (count > 0) {
             // WRAP_CONTENT may remeasure when a digit becomes 9+. Clearing is always immediate.
             if (homeFocused && badgeMoving()) {
-                main.postDelayed({ showFriendCount(count, revision) }, TITLE_AHEAD_MS)
+                main.postDelayed({ showFriendCount(count, revision) }, BADGE_DEFER_MS)
                 return
             }
             val label = FriendsBadge.label(count)
@@ -541,8 +541,9 @@ class MainActivity : Screen() {
 
     private fun scheduleBadge() {
         main.removeCallbacks(refreshBadge)
+        val due = badgeDue ?: return
         if (homeFocused && resumedNow && badgeSource != null)
-            main.postDelayed(refreshBadge, maxOf(WARM_AFTER, badgeDue - SystemClock.elapsedRealtime()))
+            main.postDelayed(refreshBadge, maxOf(WARM_AFTER, due - SystemClock.elapsedRealtime()))
     }
 
     private fun configureBadge() {
@@ -560,12 +561,13 @@ class MainActivity : Screen() {
     private val refreshBadge = Runnable {
         val source = badgeSource ?: return@Runnable
         if (!resumedNow || !homeFocused || isFinishing) return@Runnable
+        // The tab is already fetching Friends. Its answer schedules the next hour.
+        if (page == Page.LETTERBOXD && badgeDue == 0L) {
+            badgeDue = null
+            return@Runnable
+        }
         if (SystemClock.uptimeMillis() - remoteAt < FILL_QUIET_MS || badgeMoving() ||
             firstSectionPending || continuePending) return@Runnable scheduleBadge()
-        // Visiting the tab before the first check already starts its feed request.
-        if (page == Page.LETTERBOXD && badgeDue == 0L) return@Runnable scheduleBadge()
-        // Use the landing page's own refresh when visible, so the row and badge receive the same answer.
-        if (page == Page.LETTERBOXD && activityCatalog == null) refreshActivity?.let { return@Runnable it() }
         badgeDue = SystemClock.elapsedRealtime() + BADGE_INTERVAL
         scheduleBadge()
         val revision = badgeRevision
@@ -818,6 +820,7 @@ class MainActivity : Screen() {
         val showRowRating: Boolean = true,
         val letterboxdPoster: Stremboxd.Poster? = null,
         val activity: Stremboxd.Activity? = null,
+        val newActivity: Boolean = false,
         val rowGenres: Set<String> = emptySet(),
     ) {
         var onContinue = false // a Continue Watching card's title ([Row])
@@ -1120,8 +1123,7 @@ class MainActivity : Screen() {
 
     /** Warm the Movies and Shows catalog rows and their first pictures before the viewer switches tabs. */
     private fun warmPages() = background({
-        val addons = Stremio.savedAddons(profile.authKey).orEmpty()
-        val catalogs = addons.flatMap { it.catalogs }
+        val catalogs = Stremio.savedAddons(profile.authKey).orEmpty().flatMap { it.catalogs }
         for (p in listOf(Page.SHOWS, Page.MOVIES)) {
             val shelves = catalogs.mapNotNull { c -> shelf(c)?.takeIf { it.page == p }?.let { c to it } }.sortedBy { it.second.rank }
             val rowsOn = HomeStyle.rowsOn(this, p.label) // ChadFlix: add-on rows that are off aren't warmed
@@ -1139,12 +1141,7 @@ class MainActivity : Screen() {
                     ?.let { Images.prefetch(it, artW, look = shaded) }
             }
         }
-        addons
-    }) { result ->
-        // These two start pages skip the normal catalog build, including its tab discovery.
-        if (lastAddons.isEmpty() && (page == Page.LIBRARY || page == Page.DISCOVER))
-            result.getOrNull()?.takeIf { it.any { addon -> Stremboxd.installed(addon.id) } }?.let(::showLiveTab)
-    }
+    }) {}
 
     private var lastFeaturedHome = false
     private var lastHideWatched = true // ChadFlix: Settings › Hide Watched Movies as this page was built
@@ -2833,7 +2830,8 @@ class MainActivity : Screen() {
         if (p != page) {
             if (page == Page.LETTERBOXD) {
                 rememberLetterboxdVisit()
-                scheduleBadge() // a pending row refresh will be discarded with this page
+                if (badgeDue == null) badgeDue = 0L // the pending row's answer will be discarded
+                scheduleBadge()
                 covers.clear()
                 activityCatalog = null
                 landingTag = null
@@ -2842,7 +2840,7 @@ class MainActivity : Screen() {
                 activityTitle?.visibility = View.GONE
                 header.visibility = View.VISIBLE
             }
-            if (p == Page.LETTERBOXD) lastLetterboxdVisit = Stremboxd.visitDay(visitPrefs.getLong("letterboxdVisit:${profile.id}", 0L))
+            if (p == Page.LETTERBOXD) seenAtVisit = visitPrefs.getString("letterboxdSeen:${profile.id}", null)
             genre = null // a genre belongs to the page it was picked on
             jumpTo = null
             genreStrip.removeAllViews()
@@ -3299,18 +3297,17 @@ class MainActivity : Screen() {
                     services -> emptySet()
                     else -> HomeStyle.rowGenreNames(listOf(title))
                 }
-                fun rowItem(meta: Meta) = metaItem(meta, rowGenres)
                 // ChadFlix: films only in cinemas or watched are left out as the row is built ([leftOut]), never from a row on
                 // screen; lists the owner or friends keep on Letterboxd, and personal add-ons' own lists (Trakt History,
                 // Collection; not their picks or trending: [ownList]), show everything (their cards are marked instead: makeCard).
                 val ownLists = letterboxd || (rowCatalogs.isNotEmpty() && rowCatalogs.all { ownList(it.addon.personal, it.addon.id, shelf(it)?.rank, it.id, it.name) })
                 val tmdbRow = picked?.startsWith(HomeStyle.TMDB) == true
-                fun catalogItems(metas: List<Meta>) = metas.also(CinemaOnly::note).let { all ->
+                fun catalogItems(metas: List<Meta>, unseen: Set<String> = emptySet()) = metas.also(CinemaOnly::note).let { all ->
                     // A TMDb row with no film to show keeps its Showing tile only if the owner picked that Showing ([tmdbRowItems]).
                     if (tmdbRow) tmdbRowItems(all, { HomeStyle.isTile(it.id) }, { HomeStyle.isMore(it.id) }, { leftOut(it.id) },
                         HomeStyle.ownerPicked(picked.orEmpty(), movie))
                     else if (ownLists) all.filterNot { Stremboxd.expired(it.id) } else all.filterNot { leftOut(it.id) }
-                }.map(::rowItem)
+                }.map { meta -> metaItem(meta, rowGenres, unseen.isNotEmpty() && FriendsBadge.key(meta) in unseen) }
                 val catalog = rowCatalogs.singleOrNull()
                 val coverItem = if (letterboxd) coverItems[catalog] else null
                 val friends = letterboxd && catalog != null && LetterboxdLanding.friends(catalog.id)
@@ -3340,7 +3337,8 @@ class MainActivity : Screen() {
                     val films = results.flatMap { it.first }.filterNot { isAddonMessage(it.name) }
                     val entries = if (friends) films else films.distinctBy { it.id }
                     val expired = letterboxd && entries.any { Stremboxd.expired(it.id) }
-                    val items = if (coverItem != null) emptyList() else catalogItems(entries)
+                    val unseen = if (friends) FriendsBadge.unseen(entries, seenAtVisit) else emptySet()
+                    val items = if (coverItem != null) emptyList() else catalogItems(entries, unseen)
                     if (p == Page.HOME && cinema.isEmpty() && items.isNotEmpty()) startCinema(items.take(CINEMA_MAX))
                     if (completed == rowCatalogs.size && !reported) {
                         reported = true
@@ -3514,7 +3512,7 @@ class MainActivity : Screen() {
                             row(getString(R.string.lbx_friends), all.take(initial), later(all), tileLabel = getString(R.string.lbx_all_activity))
                                 .also {
                                     it.friendsFeed = entries
-                                    it.setHeading(friendsHeading(R.string.lbx_friends, items))
+                                    it.setHeading(friendsHeading(R.string.lbx_friends, unseen.size))
                                 }
                         } else row(title, items.take(maxOf(initial, old?.items?.size ?: initial)), more, wide = (p == Page.LIVE))
                         slot.addView(made.view)
@@ -3601,7 +3599,6 @@ class MainActivity : Screen() {
                             friends && activityCatalog != null && sourceAnswers[index]?.first !== drawnFeed)
                     }
                 }
-                if (friends && activityCatalog == null) refreshActivity = { refresh(0, retry = false) }
                 if (friends && activityCatalog != null) {
                     refreshActivity = { refresh(0) }
                     // A filter pick redraws from the answer in hand: no request, no new build (design 1B).
@@ -4078,8 +4075,7 @@ class MainActivity : Screen() {
         chrome()
     }
 
-    private fun friendsHeading(title: Int, items: List<Item>): CharSequence {
-        val count = items.count { it.activity?.isNew(lastLetterboxdVisit) == true }
+    private fun friendsHeading(title: Int, count: Int): CharSequence {
         return if (count == 0) getString(title) else HomeStyle.rowTitle(getString(title), getString(R.string.lbx_new_count, count), HomeStyle.LIST_RED)
     }
 
@@ -4926,7 +4922,7 @@ class MainActivity : Screen() {
             if (page == Page.LETTERBOXD) {
                 posterFallback = item.letterboxdPoster?.wrapper
                 item.activity?.takeIf { it.name != null }?.let { friend ->
-                    showFriendBadge(letterboxdText.pill(friend), friend.isNew(lastLetterboxdVisit))
+                    showFriendBadge(letterboxdText.pill(friend), item.newActivity)
                 }
             }
             // ChadFlix: "In Cinemas" or "Watched" where such a film still shows (My Lists, Letterboxd); discovery rows leave
@@ -5340,11 +5336,12 @@ class MainActivity : Screen() {
     )
 
     // A channel's square or wide picture is its logo, and stands in for the title's logo above the cards.
-    private fun metaItem(m: Meta, rowGenres: Set<String> = emptySet()) = Item(
+    private fun metaItem(m: Meta, rowGenres: Set<String> = emptySet(), newActivity: Boolean = false) = Item(
         m.id, m.type, m.name, m.letterboxdPoster?.picture ?: m.poster, Tmdb.savedBackdrop(m.id) ?: m.background, // a kept title-free one only
         m.logo ?: Images.logoFor(m.id) ?: m.poster?.takeIf { isLiveType(m.type) && m.posterShape in listOf("square", "landscape") },
         if (m.activity == null) m.description.orEmpty() else "", facts(m),
-        null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity, rowGenres = rowGenres,
+        null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity,
+        newActivity = newActivity, rowGenres = rowGenres,
     ).apply { if (canSave) Plots.best(id, about) }
 
     private data class HomeLibrary(
@@ -5708,6 +5705,7 @@ class MainActivity : Screen() {
         const val NAV_GAP = 10 // dp between them
         const val WARM_AFTER = 3000L // ms after launch before other pages' posters are fetched ahead
         const val BADGE_INTERVAL = 60 * 60 * 1000L // like the diary, at most hourly while browsing
+        const val BADGE_DEFER_MS = 400L // defer a text change while the rail or tab pill is moving
         const val FILL_AFTER = 10_000L // ms after Continue Watching is shown before its missing title-free pictures are looked up
         const val FILL_QUIET_MS = 3_000L // ms the remote must have been still for that, and between batches
         const val SWITCH_WAIT = 300L // ms the remote rests on a page's name before it opens: passing over names opens nothing
