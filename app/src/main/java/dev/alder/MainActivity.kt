@@ -495,9 +495,6 @@ class MainActivity : Screen() {
         heroAbout.text = TextUtils.ellipsize(names, heroAbout.paint, dp(HERO_W).toFloat(), TextUtils.TruncateAt.END)
     }
     private val visitPrefs get() = getSharedPreferences("home", MODE_PRIVATE)
-    private fun rememberLetterboxdVisit() {
-        visitPrefs.edit().putLong("letterboxdVisit:${profile.id}", System.currentTimeMillis()).apply()
-    }
 
     private var badgeSource: Addon.Catalog? = null
     private var badgeJob: java.util.concurrent.Future<*>? = null
@@ -579,8 +576,8 @@ class MainActivity : Screen() {
                     val title = LetterboxdLanding.name(source.id)?.let(::getString) ?: source.name
                     val key = catalogAnswerKey(LETTERBOXD, title, null, listOf("${source.addon.transportUrl}/${source.type}/${source.id}"))
                     answers[key] = listOf(feed to false)
+                    friendCount(feed)
                 }
-                friendCount(feed)
             }
         }
     }
@@ -1538,7 +1535,6 @@ class MainActivity : Screen() {
         stopFps()
         super.onPause()
         (currentFocus as? MediaCardView)?.apply { factsClock = null; stampEnds() }
-        if (page == Page.LETTERBOXD) rememberLetterboxdVisit()
         main.removeCallbacks(idle)
         main.removeCallbacks(idleDim)
         main.removeCallbacks(advance)
@@ -2829,7 +2825,6 @@ class MainActivity : Screen() {
         dimHome(false)
         if (p != page) {
             if (page == Page.LETTERBOXD) {
-                rememberLetterboxdVisit()
                 if (badgeDue == null) badgeDue = 0L // the pending row's answer will be discarded
                 scheduleBadge()
                 covers.clear()
@@ -3585,7 +3580,7 @@ class MainActivity : Screen() {
                         if (friends && badgeSource != null) {
                             badgeDue = SystemClock.elapsedRealtime() + BADGE_INTERVAL
                             scheduleBadge()
-                            friendCount(freshFriends)
+                            freshFriends?.takeIf { it.isNotEmpty() }?.let { friendCount(it) }
                         }
                         if (first) completed++
                         if (retry && fresh.isFailure) {
@@ -5168,7 +5163,6 @@ class MainActivity : Screen() {
             if (entering) {
                 friendsFeed?.let {
                     friendsFeed = null
-                    rememberLetterboxdVisit()
                     friendCount(it, entered = true)
                 }
                 scrollRail.enteringRow(homeRow && scroller.scrollX > 0)
