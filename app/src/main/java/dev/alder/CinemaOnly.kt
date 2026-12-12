@@ -119,10 +119,10 @@ object CinemaOnly {
         (card.context as? Screen)?.cinemaCards = true
         if (type == "series") {
             val seen = Watched.shows.has(id)
-            if (seen != (card.markWord != null)) {
-                card.markWord = markOf(false, seen)
-                card.markCinema(card.markWord?.let { card.context.getString(it) }, null, fade)
-            }
+            val word = markOf(false, seen)
+            if (word == card.markWord) return
+            card.markWord = word
+            card.markCinema(word?.let { card.context.getString(it) }, null, fade)
             return
         }
         val tmdb = id.removePrefix("tmdb:").takeIf { it != id }?.toIntOrNull() // Search's catalogue and filmographies
@@ -141,12 +141,11 @@ object CinemaOnly {
     }
 
     /**
-     * Recheck each bound poster, including a show's first verdict from disk. A focused film's date can lay it out,
-     * so defer that one until focus leaves or the screen is back ([focused]).
+     * Leave the focused poster alone until focus leaves or the screen is back ([focused]).
      */
     fun remark(root: android.view.View, focused: Boolean = false) {
         if (root is MediaCardView) root.cinemaId?.let {
-            if (focused || root.cinemaType == "series" || !root.hasFocus()) mark(root, root.cinemaType, it, fade = true)
+            if (focused || !root.hasFocus()) mark(root, root.cinemaType, it, fade = true)
         }
         else if (root is android.view.ViewGroup) for (i in 0 until root.childCount) remark(root.getChildAt(i), focused)
     }

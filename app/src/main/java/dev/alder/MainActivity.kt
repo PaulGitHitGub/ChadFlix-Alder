@@ -514,11 +514,18 @@ class MainActivity : Screen() {
     private lateinit var warningHost: FrameLayout
     private var mode = Mode.BROWSE
     private var libraryById: Map<String, JSONObject> = emptyMap()
+    private var showsReady = false
+    private var pendingShows: List<JSONObject>? = null
+
+    private fun indexShows(items: List<JSONObject>) {
+        if (showsReady) Watched.series(profile.authKey, items) else pendingShows = items
+    }
+
     private var library: List<JSONObject> = emptyList()
         set(value) {
             field = value
             libraryById = value.associateBy { it.optString("_id") }
-            Watched.series(profile.authKey, value)
+            indexShows(value)
             Watched.library(value) // ChadFlix: its finished films leave discovery and say "Watched" elsewhere
         }
     // ponytail: row answers this session, including their catalogs; unbounded, but a few hundred titles per page.
@@ -970,7 +977,15 @@ class MainActivity : Screen() {
         if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
         if (savedInstanceState?.getBoolean("onGear") == true) settingsGear.requestFocus()
         main.postDelayed(::warmPages, WARM_AFTER)
-        main.postDelayed({ if (!isDestroyed) { CinemaOnly.start(this, profile.authKey, profile.id); Watched.start(profile.authKey, profile.id, first = true) } }, WARM_AFTER)
+        main.postDelayed({
+            if (isDestroyed) return@postDelayed
+            CinemaOnly.start(this, profile.authKey, profile.id)
+            Watched.start(profile.authKey, profile.id, first = true)
+            // Only the latest library needs a full scan after Home warms up.
+            showsReady = true
+            pendingShows?.let(::indexShows)
+            pendingShows = null
+        }, WARM_AFTER)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -3014,7 +3029,7 @@ class MainActivity : Screen() {
         } else if (p == Page.DISCOVER && library.isEmpty()) {
             // Discover can be the start tab, without a Home library read before its first posters.
             background({ Stremio.savedLibrary(key) }, cacheReads) { cached ->
-                if (g == generation) cached.getOrNull()?.let { Watched.series(key, it) }
+                if (g == generation) cached.getOrNull()?.let(::indexShows)
             }
         }
         if (p == Page.LIBRARY) return

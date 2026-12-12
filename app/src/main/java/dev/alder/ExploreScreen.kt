@@ -1305,9 +1305,6 @@ abstract class ExploreScreen : Screen() {
             if (shown !== meta) return@background
             val (d, saved) = answer.getOrNull() ?: (null to null)
             val key = d?.optJSONObject("external_ids")?.text("imdb_id") ?: meta.id
-            // If the saved TMDB mapping was missing, the hero's own answer identifies this poster.
-            if (meta.type == "series" && meta.id.startsWith("tmdb:") && key != meta.id)
-                (currentFocus as? MediaCardView)?.takeIf { it.cinemaId == meta.id }?.let { CinemaOnly.mark(it, meta.type, key) }
             val overview = d?.text("overview")
             val own = meta.description?.takeIf { meta.activity == null && it.isNotBlank() }
             val plot = if (Tmdb.translates) saved?.description ?: own?.takeUnless(::cutShort) ?: overview ?: own else {

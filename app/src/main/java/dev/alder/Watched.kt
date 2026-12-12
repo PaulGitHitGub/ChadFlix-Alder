@@ -47,6 +47,7 @@ internal object Watched {
 
     fun series(key: String, items: List<JSONObject>, videos: List<Video>? = null) {
         val index = shows
+        // A concurrent main-thread JSONObject edit can briefly give the old mark; the next queued update corrects it.
         if (key == index.key) worker.execute { index.update(items, videos) }
     }
 
@@ -250,6 +251,7 @@ internal class WatchedShows(val key: String) {
     private class Show(val field: String) {
         val ticks = Library.parseWatched(field)
         var window: LongRange? = null
+        var checkedTmdb = false
         var tmdb: String? = null
     }
     private val shows = mutableMapOf<String, Show>()
@@ -276,7 +278,7 @@ internal class WatchedShows(val key: String) {
             if (videos != null || show.window == null) {
                 val episodes = videos ?: addons.firstNotNullOfOrNull {
                     if (it.serves("meta", "series", id)) runCatching { it.savedEpisodes(id) }.getOrNull() else null
-                } ?: continue
+                }.orEmpty() // Remember a miss as an empty window until new ticks or explicit metadata.
                 val seen = Library.watchedIds(show.ticks, episodes)
                 var first = Long.MAX_VALUE
                 var missing = Long.MAX_VALUE
@@ -289,7 +291,8 @@ internal class WatchedShows(val key: String) {
             }
             val window = show.window?.takeUnless { it.isEmpty() || Library.rewatching(item) } ?: continue
             next[id] = window
-            if (show.tmdb == null && id.startsWith("tt")) {
+            if (!show.checkedTmdb && id.startsWith("tt")) {
+                show.checkedTmdb = true
                 val raw = Http.savedAnswer(Tmdb.findUrl(id))
                 show.tmdb = raw?.let { runCatching { JSONObject(it).getJSONArray("tv_results").getJSONObject(0).getInt("id") }.getOrNull() }
                     ?.takeIf { it > 0 }?.let { "tmdb:$it" }
