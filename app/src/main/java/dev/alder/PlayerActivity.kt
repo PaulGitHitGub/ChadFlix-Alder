@@ -2105,6 +2105,8 @@ class PlayerActivity : Screen() {
         if (picked) setResult(StreamsActivity.RESULT_CREDITS)
         // Open the missing title page while the player still covers Home. Other entries keep their own Details and episode list.
         if ((type == "movie" || picked) && intent.getBooleanExtra("fromHome", false)) {
+            // Close Sources under the player so it can't flash when backing out of Details.
+            if (picked) StreamsActivity.closeUnderPlayer()
             startActivity(homeDetailsIntent(type, metaId, intent.getStringExtra("name"), intent.getStringExtra("poster"),
                 intent.getStringExtra("background"), videoId, intent.getStringExtra("logo")))
         }
