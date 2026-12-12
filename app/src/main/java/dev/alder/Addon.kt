@@ -97,10 +97,12 @@ class Addon(val descriptor: JSONObject) {
 
     // Catalogs (one [genre] of them with Stremio's `genre` extra) and details are kept on disk as they arrive; the saved*
     // versions read last time's answer, no network.
-    fun catalog(c: Catalog, genre: String? = null, timeoutMs: Int = 20_000): List<Meta> {
+    fun catalog(c: Catalog, genre: String? = null, timeoutMs: Int = 20_000, freshOnly: Boolean = false): List<Meta> {
         val url = catalogUrl(c, genre)
         val body = Http.get(url, keep = c.stremboxdId == null, timeoutMs = timeoutMs, strict = true)
         val page = JSONObject(body).getJSONArray("metas")
+        // An empty Friends response must not resurrect a count from disk. Keep the saved page for the row.
+        if (freshOnly && (page.length() == 0 || Thread.currentThread().isInterrupted)) return emptyList()
         val films = if (c.stremboxdId == null) page else Stremboxd.firstPage(url, body, page, genre)
         return films.objects().inLanguage().metas(c.stremboxdId)
     }
