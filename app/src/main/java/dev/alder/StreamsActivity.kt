@@ -534,6 +534,7 @@ class StreamsActivity : Screen() {
     @Deprecated("Activity result API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PICKED_REQUEST && resultCode == RESULT_CREDITS) return finish()
         val message = data?.getStringExtra("message")?.takeIf { requestCode == PICKED_REQUEST && resultCode == RESULT_OK } ?: return
         messageLine?.let { rowsShown?.removeView(it) }
         messageLine = null
@@ -619,6 +620,7 @@ class StreamsActivity : Screen() {
     } }
 
     companion object {
+        internal const val RESULT_CREDITS = RESULT_FIRST_USER
         private const val TRY = 3
         private val ADDON_ICONS = listOf("👤", "💾", "⚙") // Torrentio's seeders, size and provider
         private val SIZE_WORDS = Regex("""\d[\d.,]*\s?(?:[GMT]i?B)\b""", RegexOption.IGNORE_CASE)

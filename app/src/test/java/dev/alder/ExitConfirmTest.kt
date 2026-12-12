@@ -37,16 +37,26 @@ class ExitConfirmTest {
         assertFalse(atCredits(true, duration, credits, duration - 300_001))
     }
 
-    @Test fun filmChapterTakesPrecedenceOnEitherSideOfNinetyPercent() {
-        assertFalse(atCredits(false, 6_000_000, 5_699_999, 5_700_000))
-        assertTrue(atCredits(false, 6_000_000, 5_700_000, 5_700_000))
-        assertTrue(atCredits(false, 2_400_000, 2_100_000, 2_100_000))
+    @Test fun filmBackHonorsChaptersInTheLastFifteenMinutesOnly() {
+        val duration = 9_000_000L
+        val earliest = duration - 900_000
+        assertFalse(atCredits(false, duration, earliest - 1, earliest))
+        assertTrue(atCredits(false, duration, earliest, earliest))
+        assertFalse(atCredits(false, duration, earliest, earliest - 1))
+        assertTrue(atCredits(false, duration, duration - 480_000, duration - 480_000))
+        assertFalse(atCredits(false, duration, duration - 300_000, duration - 120_000))
+        assertTrue(atCredits(false, duration, duration - 120_000, duration - 120_000))
     }
 
-    @Test fun filmWithoutAChapterRequiresKnownDurationAndNinetyPercent() {
+    @Test fun filmWithoutAUsableChapterUsesTheLastFiveMinutes() {
+        val duration = 9_000_000L
         assertFalse(atCredits(false, 0, 0, 0))
-        assertFalse(atCredits(false, 6_000_000, 5_399_999, 0))
-        assertTrue(atCredits(false, 6_000_000, 5_400_000, 0))
+        assertFalse(atCredits(false, duration, duration * 9 / 10, 0))
+        assertFalse(atCredits(false, duration, duration - 300_001, 0))
+        assertTrue(atCredits(false, duration, duration - 300_000, 0))
+        assertTrue(atCredits(false, duration, duration - 300_000, duration))
+        assertTrue(atCredits(false, duration, duration, 0))
+        assertFalse(atCredits(false, duration, duration + 1, 0))
     }
 
     @Test fun artworkPrefersAvailableEpisodeStillThenBackdropThenScrim() {

@@ -11,11 +11,13 @@ internal enum class ExitAction { OPEN, LEAVE, RESUME }
 
 internal fun shouldConfirmExit(enabled: Boolean, isTrailer: Boolean, isLive: Boolean) = enabled && !isTrailer && !isLive
 
-/** Even a finale with no Next Episode button has the same credits window. A film's own chapter beats the estimate. */
+/** When Back skips the exit prompt. Even a finale uses the Next Episode window. A film's credits
+ *  chapter can run longer, but without one the last five minutes keep long films from exiting early. */
 internal fun atCredits(episodic: Boolean, durationMs: Long, positionMs: Long, creditsAtMs: Long) = when {
     episodic -> inUpNextWindow(durationMs, positionMs, creditsAtMs)
-    creditsAtMs > 0 -> positionMs in creditsAtMs..durationMs
-    else -> Library.pastCredits(positionMs, durationMs)
+    durationMs <= 0 || positionMs !in 0L..durationMs -> false
+    creditsAtMs in maxOf(1L, durationMs - 15 * 60_000L) until durationMs -> positionMs >= creditsAtMs
+    else -> positionMs >= durationMs - 5 * 60_000L
 }
 
 /** A missing or uncached still can fall back to the title backdrop. A miss on both keeps the scrim. */

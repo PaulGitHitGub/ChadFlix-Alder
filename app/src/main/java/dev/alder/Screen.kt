@@ -1968,7 +1968,7 @@ internal fun changesFor(changelog: String, version: String): List<Change> {
     val lines = changelog.lines()
     fun heading(of: String) = lines.indexOfFirst { it.trim() == "## $of" }.takeIf { it >= 0 }
     // A test build (1.4-chadflix.17-audit7, -rc1, -b15A) reads its release's section.
-    val start = heading(version) ?: heading(version.replace(Regex("-(rc|audit|tp\\d|b\\d|credback)\\w*$"), "")) ?: return emptyList()
+    val start = heading(version) ?: heading(version.replace(Regex("-(rc|audit|tp\\d|b\\d)\\w*$"), "")) ?: return emptyList()
     var group: String? = null
     var spotlight = false
     var image: String? = null

@@ -222,6 +222,12 @@ internal fun logoTint(pixels: IntArray): Int? {
         ((g * scale).toInt().coerceAtMost(255) shl 8) or (b * scale).toInt().coerceAtMost(255)
 }
 
+internal fun Context.homeDetailsIntent(type: String, id: String, name: String?, poster: String?, art: String?, videoId: String?, logo: String?) =
+    Intent(this, DetailsActivity::class.java)
+        .putExtra("type", type).putExtra("id", id).putExtra("name", name)
+        .putExtra("poster", poster).putExtra("background", art).putExtra("videoId", videoId)
+        .putExtra("logo", logo).putExtra("fromHome", true)
+
 // Home for the profile in use, built to feel like a cinema rather than a catalogue. The whole screen is one title's
 // art: sharp where nothing sits on it, with light shading behind text and cards.
 //  - Browse (every page, Home opening on Continue Watching): one row of wide 16:9 art cards along the bottom, the
@@ -5284,6 +5290,7 @@ class MainActivity : Screen() {
         val next = videos.getOrNull(videos.indexOfFirst { it.id == videoId } + 1)?.takeIf { videos.any { it.id == videoId } }
         val episode = episodeLabel(item)
         val intent = Intent(this, StreamsActivity::class.java)
+            .putExtra("fromHome", true) // no title page under the player, even through Sources
             .putExtra("type", item.type).putExtra("id", item.id).putExtra("name", item.name).putExtra("poster", item.poster)
             .putExtra("videoId", videoId).putExtra("nextVideoId", next?.id).putExtra("pick", pick)
             .putExtra("background", item.art ?: metas[item.id]?.background) // the title-free picture the card shows (review-rc6)
@@ -5309,10 +5316,7 @@ class MainActivity : Screen() {
         leftForTitle = true
         main.removeCallbacks(factsTask)
         main.removeCallbacks(titleTask) // ChadFlix: the title page asks for its pictures itself now
-        startActivity(Intent(this, DetailsActivity::class.java)
-            .putExtra("type", item.type).putExtra("id", item.id).putExtra("name", item.name)
-            .putExtra("poster", item.poster).putExtra("background", item.art).putExtra("videoId", item.videoId)
-            .putExtra("logo", item.logo).putExtra("fromHome", true))
+        startActivity(homeDetailsIntent(item.type, item.id, item.name, item.poster, item.art, item.videoId, item.logo))
     }
 
     // ---------- vertical movement ----------
