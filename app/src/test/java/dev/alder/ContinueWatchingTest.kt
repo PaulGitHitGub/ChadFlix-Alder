@@ -30,8 +30,15 @@ class ContinueWatchingTest {
         val untimed = FactsTiming(0, 0)
         assertEquals(FactsDuration(null, null), selectFactsDuration(untimed, "45", left) { error("untimed") })
         assertEquals(FactsDuration("47m", null), selectFactsDuration(untimed, "47", null) { error("untimed") })
-        assertEquals(FactsDuration("45m", null),
-            selectFactsDuration(FactsTiming(5_400_000, 0), "45", null, useTimedRuntime = false) { error("unstarted") })
+    }
+
+    @Test
+    fun titleLengthIgnoresEpisodeProgressButKeepsFilmProgress() {
+        val progress = FactsDuration(null, "46m Left")
+        assertEquals("45m", titleLength(true, "45 min") { progress })
+        assertNull(titleLength(true, null) { progress })
+        assertEquals("46m Left", titleLength(false, "90 min") { progress })
+        assertEquals("1h 30m", titleLength(false, "90 min") { FactsDuration("1h 30m", null) })
     }
 
     @Test
