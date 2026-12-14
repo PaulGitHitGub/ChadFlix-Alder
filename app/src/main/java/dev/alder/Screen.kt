@@ -1328,7 +1328,7 @@ abstract class Screen : Activity() {
                          // ChadFlix (A-919): [boxed] rows are choices marked by the filters' tick box, not a check at the end.
                          contentTint: Int = 0, boxed: IntRange = IntRange.EMPTY,
                          // A-738 (O-2): an episode's name stays on one line, widening the menu; other headings wrap.
-                         wideHeading: Boolean = false, pick: (Int) -> Unit) {
+                         wideHeading: Boolean = false, directionRows: Boolean = false, pick: (Int) -> Unit) {
         val dialog = object : android.app.Dialog(this) {
             override fun dismiss() { // a pick, Back, or a screen closing it
                 // Only a list that held the focus hands it back: not one under another dialog or a system overlay.
@@ -1339,13 +1339,22 @@ abstract class Screen : Activity() {
         }.apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
         // ChadFlix (owner, .18): the spacing rules' room (R9, R11, R12): 24 dp from the glass to the words (12 here and 12 in a
         // row), rows 40 dp high and 4 dp apart, 12 dp under the heading.
-        val list = column(Gravity.START).apply { setPadding(dp(12), dp(22), dp(12), dp(12)) }
-        val heading = text(title, if (header) PICKER_HEADING_SP else PICKER_TITLE_SP, bold = true)
+        // The Letterboxd direction picker at Normal uses the compact 32 dp rows and header.
+        val compact = directionRows && !largeText
+        val list = column(Gravity.START).apply {
+            if (compact) setPadding(dp(8), 0, dp(8), dp(8)) else setPadding(dp(12), dp(22), dp(12), dp(12))
+        }
+        val heading = text(title, if (compact) 15f else if (header) PICKER_HEADING_SP else PICKER_TITLE_SP, bold = true)
         val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, heading.apply {
             includeFontPadding = false
             maxWidth = dp(MESSAGE_W) // a long film name wraps, as the message does: the rows set the list's width
             if (header) { gravity = Gravity.CENTER; setTextColor(HomeStyle.WHITE) }
-        }).apply { setPadding(dp(12), dp(2), dp(12), dp(12)) }
+        }).apply {
+            if (compact) { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(32); setPadding(dp(12), 0, dp(12), 0) }
+            else setPadding(dp(12), dp(2), dp(12), dp(12))
+            if (directionRows && resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL)
+                gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+        }
         message?.let { words.addView(text(it, SMALL, color = TEXT_2).apply {
             includeFontPadding = false
             if (header) gravity = Gravity.CENTER
@@ -1357,7 +1366,7 @@ abstract class Screen : Activity() {
         val rows = items.mapIndexed { i, label ->
             text(label, PICKER_ROW_SP).apply {
                 includeFontPadding = false
-                minHeight = dp(40)
+                minHeight = dp(if (compact) 32 else 40)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(6), dp(12), dp(6))
                 if (i in boxed) {
@@ -1374,7 +1383,7 @@ abstract class Screen : Activity() {
                         else null
                     act?.let { dialog.dismiss(); it(); true } ?: false
                 }
-                list.addView(this, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(2), 0, dp(2)) })
+                list.addView(this, LinearLayout.LayoutParams(-1, -2).apply { if (!compact) setMargins(0, dp(2), 0, dp(2)) })
             }
         }
         // A long list (services, genres) stops short of the screen's edges and scrolls; the fading edge is also the
