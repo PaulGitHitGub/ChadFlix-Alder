@@ -492,6 +492,8 @@ class PlayerActivity : Screen() {
     private val metaId by lazy { intent.getStringExtra("id")!! }
     private val videoId by lazy { intent.getStringExtra("videoId")!! }
     private val isTrailer by lazy { intent.getBooleanExtra("isTrailer", false) }
+    private val highTrailer get() = isTrailer && youtubeQuality(intent.getIntExtra("trailerQuality", 1080))
+    private var youtube: YouTubeTrailer? = null
 
     private var item: JSONObject? = null
     private var provisionalProgress = false
@@ -604,6 +606,7 @@ class PlayerActivity : Screen() {
     }
     private val startTimeout = Runnable {
         if (started) return@Runnable
+        if (youtube != null) return@Runnable trailerFailed()
         android.util.Log.w("Alder", "source ${at + 1}/${sources.size} timed out, state ${player.playbackState}")
         next(Failure.TIMEOUT)
     }
@@ -615,7 +618,11 @@ class PlayerActivity : Screen() {
         if (!sourcesJson.isNullOrBlank()) {
             sources = JSONArray(sourcesJson).objects().map { PlaybackSource(Stream.read(it)) }
         }
-        if (sources.isEmpty() && isTrailer) return finish()
+        if (isTrailer) {
+            val quality = intent.getIntExtra("trailerQuality", 1080)
+            if (youtubeQuality(quality)) youtube = YouTubeTrailer(quality)
+            else if (sources.isEmpty()) return finish()
+        }
         // ChadFlix (owner): it enters Continue Watching now: its title-free picture is fetched in the background and kept for Home.
         if (!isTrailer) Tmdb.saveBackdropLater(metaId.substringBefore(':'), type)
         decodeAudio = Settings.decodeAudio(this)
@@ -738,6 +745,7 @@ class PlayerActivity : Screen() {
             }
 
             override fun onPlayerError(e: PlaybackException) {
+                if (youtube != null) return trailerFailed(e)
                 traceExit("error ${e.errorCodeName}")
                 val format = (e as? ExoPlaybackException)?.rendererFormat
                 val sinkFormat = when (val cause = e.cause) {
@@ -816,6 +824,7 @@ class PlayerActivity : Screen() {
                 // At the real end the next episode starts (also when Next Episode was hidden),
                 // or this is the third episode in a row with no key pressed: then "Still watching?" waits.
                 if (state == Player.STATE_ENDED) {
+                    if (youtube != null && !started) return trailerFailed()
                     if (isTrailer) {
                         finish()
                         return
@@ -890,6 +899,9 @@ class PlayerActivity : Screen() {
             }
 
             override fun onTracksChanged(tracks: Tracks) {
+                if (youtube != null && !tracks.isEmpty &&
+                    (!tracks.isTypeSelected(C.TRACK_TYPE_VIDEO) || !tracks.isTypeSupported(C.TRACK_TYPE_VIDEO) ||
+                        !tracks.isTypeSelected(C.TRACK_TYPE_AUDIO) || !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO))) return trailerFailed()
                 tracksAt = System.currentTimeMillis()
                 trackStatus.text = trackStatus(tracks)
                 refreshBadges(tracks)
@@ -970,7 +982,7 @@ class PlayerActivity : Screen() {
             load(resume, play = restoredPlaying ?: playBeforeExit ?: true)
         }
         if (isTrailer) {
-            begin(0L)
+            if (youtube != null) extractTrailer() else begin(0L)
             return
         }
         val waitMs = if (pickedSub?.startsWith("addon:") == true) 3_500L else SUB_WAIT
@@ -1185,6 +1197,66 @@ class PlayerActivity : Screen() {
         Settings.pickedInPlayer(this, metaId, subtitles = code, video = videoId, subtitle = pick)
     }
 
+    /** The deadline can switch sources even while a cancelled HTTP read is winding down. */
+    private fun <T> lookupTrailer(work: () -> T, done: (Result<T>) -> Unit) {
+        showLoading(getString(R.string.loading_trailer))
+        val lookup = object : Cancellable {
+            val timeout = Runnable { complete(Result.failure(java.util.concurrent.TimeoutException())) }
+            val future = Screen.pool.submit {
+                val result = runCatching(work)
+                main.post { complete(result) }
+            }
+            override fun cancel() {
+                main.removeCallbacks(timeout)
+                future.cancel(true)
+            }
+            fun complete(result: Result<T>) {
+                if (resolvingStreams !== this) return
+                resolvingStreams = null
+                cancel()
+                if (isFinishing || isDestroyed) return
+                if (paused || stopped) pendingForegroundAction = { done(result) } else done(result)
+            }
+        }
+        resolvingStreams = lookup
+        main.postDelayed(lookup.timeout, 8_000)
+    }
+
+    private fun extractTrailer() {
+        val attempt = youtube ?: return
+        val addon = intent.getStringExtra("trailerYtId")
+        lookupTrailer({ attempt.extract(metaId, type, addon) }) { result ->
+            val source = result.getOrNull() ?: return@lookupTrailer trailerFailed(result.exceptionOrNull())
+            player.setMediaSource(source, 0L)
+            prepareSource(0L, true)
+        }
+    }
+
+    private fun trailerFailed(error: Throwable? = null) {
+        val attempt = youtube ?: return
+        if (isFinishing || isDestroyed) return
+        if (paused || stopped) {
+            pendingForegroundAction = { trailerFailed(error) }
+            return
+        }
+        main.removeCallbacks(startTimeout)
+        prepared = false
+        started = false
+        player.stop()
+        resetSourceState()
+        if (attempt.refreshOn403(error)) return extractTrailer()
+        youtube = null
+        if (intent.getStringExtra("trailerYtId").isNullOrBlank()) intent.putExtra("trailerYtId", attempt.id)
+        fun fallback() {
+            if (sources.isEmpty()) next(Failure.MISSING, quiet = true) else load(0L)
+        }
+        if (!intent.getBooleanExtra("lookupImdb", false)) return fallback()
+        lookupTrailer({ imdbTrailerStreams(metaId) }) { result ->
+            sources = sources + result.getOrDefault(emptyList()).map { PlaybackSource(it) }
+            fallback()
+        }
+    }
+
     /** Plays the current source from [position], with its own request headers (debrid proxies need them). */
     private fun load(position: Long, message: String? = null, play: Boolean = playBeforeExit ?: true) {
         if (sources.isEmpty() || isFinishing || isDestroyed) return
@@ -1281,6 +1353,10 @@ class PlayerActivity : Screen() {
         val extractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true).setConstantBitrateSeekingAlwaysEnabled(true)
             .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
         player.setMediaSource(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http), extractors).createMediaSource(item), position) // files too: shifted subtitles
+        prepareSource(position, play)
+    }
+
+    private fun prepareSource(position: Long, play: Boolean) {
         lastPosition = position
         prepared = true
         player.prepare()
@@ -1615,7 +1691,7 @@ class PlayerActivity : Screen() {
                 if (player.playbackState == Player.STATE_IDLE) player.prepare()
                 player.play()
                 // Left before the picture showed: nothing was seen, so it gets a fresh START_WAIT.
-                if (!started && !isTrailer) {
+                if (!started && (!isTrailer || youtube != null)) {
                     main.removeCallbacks(startTimeout)
                     main.postDelayed(startTimeout, startWait)
                 }
@@ -1663,6 +1739,7 @@ class PlayerActivity : Screen() {
     }
 
     private fun stalled() {
+        if (youtube != null) return
         val now = System.currentTimeMillis()
         stalls.addLast(now)
         while (stalls.first() < now - 60_000) stalls.removeFirst()
@@ -2101,6 +2178,13 @@ class PlayerActivity : Screen() {
                 "armed=$exitKeyDown canceled=${event.isCanceled}")
         }
         val firstDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        if (firstDown && event.keyCode == KeyEvent.KEYCODE_MEDIA_STOP && highTrailer) {
+            player.pause()
+            resolvingStreams?.cancel()
+            resolvingStreams = null
+            finish()
+            return true
+        }
         if (firstDown) exitKeyDown = KeyEvent.KEYCODE_UNKNOWN
         fun back(path: String) { if (firstDown && event.keyCode == KeyEvent.KEYCODE_BACK) traceBack(path) }
         // Someone is awake: the count of episodes with no key pressed starts again (also for another source of this one).
@@ -4114,6 +4198,12 @@ class PlayerActivity : Screen() {
         stopped = true
         if (!::loadingType.isInitialized) return
         traceExit("onStop")
+        if (highTrailer && !started) {
+            resolvingStreams?.cancel()
+            resolvingStreams = null
+            pendingForegroundAction = null
+            finish()
+        }
         main.removeCallbacks(tickTask)
         main.removeCallbacks(progressTask)
         main.removeCallbacks(skipTask)

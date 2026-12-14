@@ -276,7 +276,9 @@ object Languages {
 internal const val DEFAULT_TRAILER_QUALITY = 1080
 
 internal fun trailerQualityOptions(preview: Boolean, auto: String) = if (preview)
-    listOf(720 to "720p", 1080 to "1080p", 0 to auto) else listOf(1080 to "1080p", 0 to auto)
+    listOf(720 to "720p", 1080 to "1080p", 0 to auto) else listOf(1080 to "1080p", 1440 to "1440p", 2160 to "4K", 0 to auto)
+
+internal fun youtubeQuality(quality: Int) = quality == 1440 || quality == 2160
 
 /** IMDb keeps the encoded width when it crops the bars off 1280×690 and 1920×1036 trailers. */
 internal fun trailerMinWidth(imdb: Stream?, preview: Boolean) = when {

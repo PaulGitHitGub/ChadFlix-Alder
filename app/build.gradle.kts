@@ -16,10 +16,12 @@ android {
         minSdk = 23
         targetSdk = 36
         versionCode = 31
-        versionName = "1.4-chadflix.21-rc22T"
+        versionName = "1.4-chadflix.21-rc22Y"
         // TVs are ARM; the x86 builds of ffmpeg's native code would only add size.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
+
+    compileOptions { isCoreLibraryDesugaringEnabled = true }
 
     // Release key lives outside the repo; keystore.properties (git-ignored) points at it. Without that file
     // (a fresh clone) release builds fall back to the debug key, so anyone can still build and sideload.
@@ -46,7 +48,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // -PdebugKey: an optimised build that installs over a debug one on a test TV (same key, data kept).
             signingConfig = signingConfigs.findByName("release")?.takeUnless { project.hasProperty("debugKey") }
                 ?: signingConfigs.getByName("debug").also {
@@ -104,6 +106,10 @@ val torrentEngine = tasks.register("downloadTorrentEngine") {
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1") {
+        exclude(group = "org.mozilla", module = "rhino-engine") // desktop javax.script adapter
+    }
     implementation(files(torrentEngine))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.media3:media3-exoplayer:$media3")

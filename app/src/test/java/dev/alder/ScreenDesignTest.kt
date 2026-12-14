@@ -773,7 +773,7 @@ class ScreenDesignTest {
 
     @Test fun trailerQualityMenusHaveIndependentChoicesAndDefaultTo1080p() {
         assertEquals(1080, DEFAULT_TRAILER_QUALITY)
-        assertEquals(listOf(1080 to "1080p", 0 to "Auto"), trailerQualityOptions(false, "Auto"))
+        assertEquals(listOf(1080 to "1080p", 1440 to "1440p", 2160 to "4K", 0 to "Auto"), trailerQualityOptions(false, "Auto"))
         assertEquals(listOf(720 to "720p", 1080 to "1080p", 0 to "Auto"), trailerQualityOptions(true, "Auto"))
     }
 

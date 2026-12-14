@@ -2321,8 +2321,9 @@ class DetailsActivity : Screen() {
 
     private fun playTrailer(m: Meta) {
         if (resolvingStreams != null) return
-        if (m.trailerStreams.isNotEmpty() || imdbTrailers.isNotEmpty()) {
-            startTrailerPlayer(m)
+        val quality = Settings.trailerQuality(this)
+        if (m.trailerStreams.isNotEmpty() || imdbTrailers.isNotEmpty() || youtubeQuality(quality)) {
+            startTrailerPlayer(m, quality)
             return
         }
         if (!m.id.startsWith("tt")) {
@@ -2340,15 +2341,14 @@ class DetailsActivity : Screen() {
             val streams = result.getOrDefault(emptyList())
             if (streams.isNotEmpty()) {
                 imdbTrailers = streams
-                startTrailerPlayer(m)
+                startTrailerPlayer(m, quality)
             } else {
                 openExternalTrailer(m.trailerYtId)
             }
         }
     }
 
-    private fun startTrailerPlayer(m: Meta) {
-        val quality = Settings.trailerQuality(this)
+    private fun startTrailerPlayer(m: Meta, quality: Int) {
         val streams = m.trailerStreams + titleTrailerStreams(imdbTrailers, quality)
         startActivity(Intent(this, PlayerActivity::class.java)
             .putExtra("type", type)
@@ -2359,6 +2359,8 @@ class DetailsActivity : Screen() {
             .putExtra("background", m.background)
             .putExtra("logo", m.logo)
             .putExtra("isTrailer", true)
+            .putExtra("trailerQuality", quality)
+            .putExtra("lookupImdb", youtubeQuality(quality) && imdbTrailers.isEmpty() && m.id.startsWith("tt"))
             .putExtra("autoTrailerFrom", if (quality == 0) m.trailerStreams.size else Int.MAX_VALUE)
             .putExtra("trailerYtId", m.trailerYtId)
             .putExtra("sources", org.json.JSONArray(streams.map { it.toJson() }).toString()))

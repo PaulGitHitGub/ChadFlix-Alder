@@ -16,6 +16,17 @@ object Tmdb {
     /** TMDb's /find answer for an IMDb id; the cast, the similar titles and the original language all read (and keep) this one. */
     internal fun findUrl(imdbId: String) = "$BASE/find/$imdbId?api_key=$KEY&external_source=imdb_id"
 
+    internal fun trailerVideos(imdbId: String, type: String): List<JSONObject> {
+        if (!imdbId.startsWith("tt")) return emptyList()
+        val media = if (type == "series") "tv" else "movie"
+        val url = findUrl(imdbId)
+        val find = JSONObject(Http.savedAnswer(url) ?: Http.get(url, timeoutMs = 2_000))
+        val id = find.optJSONArray("${media}_results")?.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 } ?: return emptyList()
+        if (Thread.currentThread().isInterrupted) return emptyList()
+        return JSONObject(Http.get("$BASE/$media/$id/videos?api_key=$KEY&language=en-US", timeoutMs = 2_000))
+            .optJSONArray("results").objects()
+    }
+
     private val originalLanguages = ConcurrentHashMap<String, String>()
     private val originalAsked = ConcurrentHashMap.newKeySet<String>()
 
