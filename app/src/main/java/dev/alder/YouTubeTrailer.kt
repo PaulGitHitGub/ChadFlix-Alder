@@ -16,6 +16,7 @@ import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
+import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
@@ -28,11 +29,13 @@ import java.net.URL
 
 internal fun trailerId(videos: List<JSONObject>, addon: String?): String? {
     val valid = Regex("[a-zA-Z0-9_-]{11}")
-    return videos.firstOrNull {
+    val official = Regex("Official (?:Main )?Trailer(?: #?[0-9]+)?", RegexOption.IGNORE_CASE)
+    return videos.filter {
         it.optBoolean("official") && it.optString("iso_639_1") == "en" && it.optString("site") == "YouTube" &&
-            it.optString("type") == "Trailer" && it.optString("name").trim().equals("Official Trailer", true) &&
+            it.optString("type") == "Trailer" && official.matches(it.optString("name").trim()) &&
             valid.matches(it.optString("key"))
-    }?.getString("key") ?: addon?.takeIf(valid::matches)
+    }.maxWithOrNull(compareBy({ it.text("published_at").orEmpty() }, { it.optInt("size") }))
+        ?.getString("key") ?: addon?.takeIf(valid::matches)
 }
 
 private fun Track.playable() = isUrl && content.startsWith("https://") &&
@@ -40,20 +43,23 @@ private fun Track.playable() = isUrl && content.startsWith("https://") &&
 
 internal fun trailerVideo(videos: List<VideoStream>, quality: Int): VideoStream? =
     videos.filter { it.isVideoOnly() && it.playable() }.mapNotNull { video ->
-        // Cropped uploads can be 3840×2072. Keep the tier even when the bars are missing.
-        val tier = when (video.width) {
-            3840 -> 2160
-            2560 -> 1440
-            1920 -> 1080
-            else -> video.getResolution().substringBefore('p').toIntOrNull()
+        // The Shield needs SDR VP9. Profile 2 is 10-bit, even when the tier matches.
+        val codec = video.codec?.lowercase() ?: return@mapNotNull null
+        if (codec != "vp9" && codec != "vp09" && !codec.startsWith("vp09.00.")) return@mapNotNull null
+        val tier = when (video.itag) {
+            313, 315 -> 2160
+            271, 308 -> 1440
+            248, 303 -> 1080
+            else -> when (video.width) {
+                3840 -> 2160
+                2560 -> 1440
+                1920 -> 1080
+                else -> video.getResolution().substringBefore('p').toIntOrNull()
+            }
         } ?: return@mapNotNull null
-        if (tier > quality || (tier != 2160 && tier != 1440 && tier != 1080)) return@mapNotNull null
-        when (video.codec?.substringBefore('.')) {
-            "vp9", "vp09" -> tier to video
-            "avc1" -> if (tier == 1080) tier to video else null
-            else -> null
-        }
-    }.maxWithOrNull(compareBy({ it.first }, { it.second.codec.startsWith("vp") }))?.second
+        // Leave HD to the regular IMDb list.
+        if (tier <= quality && youtubeQuality(tier)) tier to video else null
+    }.maxWithOrNull(compareBy({ it.first }, { it.second.bitrate }, { it.second.itag }))?.second
 
 internal fun trailerAudio(audio: List<AudioStream>): AudioStream? = audio.filter {
     it.playable() && it.audioTrackType != AudioTrackType.DESCRIPTIVE && it.audioTrackType != AudioTrackType.SECONDARY &&
@@ -68,6 +74,12 @@ internal class YouTubeTrailer(private val quality: Int) {
     var id: String? = null
         private set
     private var refreshed = false
+    @Volatile internal var connection: HttpURLConnection? = null
+
+    fun disconnect() {
+        // Closing a socket can block. Back and Stop must never wait for it.
+        connection?.let { active -> Screen.pool.execute { active.disconnect() } }
+    }
 
     fun refreshOn403(error: Throwable?): Boolean {
         if (refreshed || generateSequence(error) { it.cause }.none {
@@ -81,23 +93,34 @@ internal class YouTubeTrailer(private val quality: Int) {
         val key = id ?: trailerId(runCatching { Tmdb.trailerVideos(metaId, type) }.getOrDefault(emptyList()), addon) ?: return null
         id = key
         if (Thread.currentThread().isInterrupted) return null
-        val extractor = YouTubeClient.service.getStreamExtractor("https://www.youtube.com/watch?v=$key")
-        extractor.fetchPage()
-        val video = trailerVideo(extractor.videoOnlyStreams, quality) ?: return null
-        val audio = trailerAudio(extractor.audioStreams) ?: return null
-        return MergingMediaSource(true, true, video.source(), audio.source())
+        YouTubeClient.owner.set(this)
+        try {
+            val extractor = YouTubeClient.service.getStreamExtractor("https://www.youtube.com/watch?v=$key")
+            extractor.fetchPage()
+            val video = trailerVideo(extractor.videoOnlyStreams, quality) ?: return null
+            val audio = trailerAudio(extractor.audioStreams) ?: return null
+            android.util.Log.i("Alder", "YouTube trailer video itag=${video.id} ${video.width}x${video.height} " +
+                "${video.itagItem?.contentLength} bytes, audio itag=${audio.id} ${audio.itagItem?.contentLength} bytes")
+            return MergingMediaSource(true, true, video.source(), audio.source())
+        } finally {
+            connection = null
+            YouTubeClient.owner.remove()
+        }
     }
 }
 
 private object YouTubeClient : Downloader() {
+    // NewPipe has one process-wide downloader. A cancelled click owns only its worker's connection.
+    val owner = ThreadLocal<YouTubeTrailer>()
     val service = run {
         NewPipe.init(this)
         ServiceList.YouTube
     }
 
     override fun execute(request: Request): Response {
-        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
         val connection = URL(request.url()).openConnection() as HttpURLConnection
+        owner.get()?.connection = connection
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
         with(connection) {
             useCaches = false
             connectTimeout = 3_000
@@ -128,7 +151,8 @@ private object TrailerLoadPolicy : DefaultLoadErrorHandlingPolicy() {
 
 private fun Track.source(): ProgressiveMediaSource {
     val size = requireNotNull(itagItem).contentLength
-    val http = DefaultHttpDataSource.Factory().setUserAgent(USER_AGENT)
+    val agent = if (YoutubeParsingHelper.isVisionOsStreamingUrl(content)) YoutubeParsingHelper.getVisionOsUserAgent(null) else USER_AGENT
+    val http = DefaultHttpDataSource.Factory().setUserAgent(agent)
         .setDefaultRequestProperties(mapOf("Cache-Control" to "no-store"))
     return ProgressiveMediaSource.Factory { TrailerRanges(http.createDataSource(), size) }
         .setLoadErrorHandlingPolicy(TrailerLoadPolicy)

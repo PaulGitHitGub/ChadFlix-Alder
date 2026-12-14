@@ -606,7 +606,7 @@ class PlayerActivity : Screen() {
     }
     private val startTimeout = Runnable {
         if (started) return@Runnable
-        if (youtube != null) return@Runnable trailerFailed()
+        if (youtube != null) return@Runnable trailerFailed("first frame timed out")
         android.util.Log.w("Alder", "source ${at + 1}/${sources.size} timed out, state ${player.playbackState}")
         next(Failure.TIMEOUT)
     }
@@ -745,7 +745,12 @@ class PlayerActivity : Screen() {
             }
 
             override fun onPlayerError(e: PlaybackException) {
-                if (youtube != null) return trailerFailed(e)
+                if (youtube != null && !started) return trailerFailed(e.errorCodeName, e)
+                val canRetry = retryable(e) && retries < RETRIES
+                if (youtube != null && !canRetry) {
+                    android.util.Log.w("Alder", "YouTube trailer ended after ${e.errorCodeName}")
+                    return finish()
+                }
                 traceExit("error ${e.errorCodeName}")
                 val format = (e as? ExoPlaybackException)?.rendererFormat
                 val sinkFormat = when (val cause = e.cause) {
@@ -775,7 +780,7 @@ class PlayerActivity : Screen() {
                     return load(position())
                 }
                 val failure = playbackFailure(e.errorCode, e.cause)
-                if (retryable(e) && retries < RETRIES) {
+                if (canRetry) {
                     lastSourceFailure = failure
                     FailureLog.record(FailureLog.Operation.PLAYBACK, failure)
                     retries++
@@ -796,6 +801,7 @@ class PlayerActivity : Screen() {
                 lastSourceFailure?.let { FailureLog.record(FailureLog.Operation.PLAYBACK, it, recovered = true) }
                 lastSourceFailure = null
                 if (started) return
+                if (youtube != null) android.util.Log.i("Alder", "YouTube trailer first frame")
                 started = true
                 refreshHighlightReduction(videoIsHdr())
                 applyLateResume()
@@ -824,7 +830,7 @@ class PlayerActivity : Screen() {
                 // At the real end the next episode starts (also when Next Episode was hidden),
                 // or this is the third episode in a row with no key pressed: then "Still watching?" waits.
                 if (state == Player.STATE_ENDED) {
-                    if (youtube != null && !started) return trailerFailed()
+                    if (youtube != null && !started) return trailerFailed("ended before first frame")
                     if (isTrailer) {
                         finish()
                         return
@@ -899,9 +905,10 @@ class PlayerActivity : Screen() {
             }
 
             override fun onTracksChanged(tracks: Tracks) {
-                if (youtube != null && !tracks.isEmpty &&
+                if (youtube != null && !started && !tracks.isEmpty &&
                     (!tracks.isTypeSelected(C.TRACK_TYPE_VIDEO) || !tracks.isTypeSupported(C.TRACK_TYPE_VIDEO) ||
-                        !tracks.isTypeSelected(C.TRACK_TYPE_AUDIO) || !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO))) return trailerFailed()
+                        !tracks.isTypeSelected(C.TRACK_TYPE_AUDIO) || !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO)))
+                    return trailerFailed("missing or unsupported track")
                 tracksAt = System.currentTimeMillis()
                 trackStatus.text = trackStatus(tracks)
                 refreshBadges(tracks)
@@ -1208,7 +1215,7 @@ class PlayerActivity : Screen() {
             }
             override fun cancel() {
                 main.removeCallbacks(timeout)
-                future.cancel(true)
+                if (future.cancel(true)) youtube?.disconnect()
             }
             fun complete(result: Result<T>) {
                 if (resolvingStreams !== this) return
@@ -1226,17 +1233,21 @@ class PlayerActivity : Screen() {
         val attempt = youtube ?: return
         val addon = intent.getStringExtra("trailerYtId")
         lookupTrailer({ attempt.extract(metaId, type, addon) }) { result ->
-            val source = result.getOrNull() ?: return@lookupTrailer trailerFailed(result.exceptionOrNull())
+            val source = result.getOrNull() ?: return@lookupTrailer trailerFailed(when {
+                result.isFailure -> "extraction"
+                attempt.id == null -> "no trailer ID"
+                else -> "no supported high-resolution pair"
+            }, result.exceptionOrNull())
             player.setMediaSource(source, 0L)
             prepareSource(0L, true)
         }
     }
 
-    private fun trailerFailed(error: Throwable? = null) {
+    private fun trailerFailed(reason: String, error: Throwable? = null) {
         val attempt = youtube ?: return
-        if (isFinishing || isDestroyed) return
+        if (started || isFinishing || isDestroyed) return
         if (paused || stopped) {
-            pendingForegroundAction = { trailerFailed(error) }
+            pendingForegroundAction = { trailerFailed(reason, error) }
             return
         }
         main.removeCallbacks(startTimeout)
@@ -1244,7 +1255,19 @@ class PlayerActivity : Screen() {
         started = false
         player.stop()
         resetSourceState()
-        if (attempt.refreshOn403(error)) return extractTrailer()
+        if (attempt.refreshOn403(error)) {
+            android.util.Log.w("Alder", "YouTube trailer HTTP 403, refreshing once")
+            return extractTrailer()
+        }
+        // Exception messages can contain the signed URL.
+        val cause = generateSequence(error) { it.cause }.lastOrNull()
+        val detail = when (cause) {
+            is HttpError -> " HTTP ${cause.code}"
+            is HttpDataSource.InvalidResponseCodeException -> " HTTP ${cause.responseCode}"
+            null -> ""
+            else -> " ${cause.javaClass.simpleName}"
+        }
+        android.util.Log.w("Alder", "YouTube trailer fell back: $reason$detail")
         youtube = null
         if (intent.getStringExtra("trailerYtId").isNullOrBlank()) intent.putExtra("trailerYtId", attempt.id)
         fun fallback() {

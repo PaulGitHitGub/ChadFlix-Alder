@@ -11,11 +11,13 @@ import java.util.Locale
 import java.util.concurrent.TimeoutException
 
 class YouTubeTrailerTest {
-    private fun video(width: Int, label: String, codec: String = "vp9", only: Boolean = true) =
-        VideoStream.Builder().setContent("https://test/video", true).setId("313")
-            .setIsVideoOnly(only).setResolution(label).setItagItem(ItagItem.getItag(313).apply {
+    private fun video(width: Int, label: String, codec: String = "vp9", only: Boolean = true,
+                      tag: Int = 272, bitrate: Int = 1000) =
+        VideoStream.Builder().setContent("https://test/video", true).setId(tag.toString())
+            .setIsVideoOnly(only).setResolution(label).setItagItem(ItagItem.getItag(tag).apply {
                 setWidth(width)
                 setCodec(codec)
+                setBitrate(bitrate)
                 setContentLength(40_000_000)
             }).build()
 
@@ -40,18 +42,38 @@ class YouTubeTrailerTest {
         assertSame(qhd, trailerVideo(listOf(hd, uhd, qhd), 1440))
         assertSame(qhd, trailerVideo(listOf(hd, qhd), 2160))
         assertSame(labelled, trailerVideo(listOf(hd, labelled), 1440))
-        assertSame(hd, trailerVideo(listOf(hd, uhd), 1440))
+        assertNull(trailerVideo(listOf(hd, uhd), 1440))
         assertNull(trailerVideo(listOf(uhd, video(1280, "720p")), 1440))
     }
 
-    @Test fun neverAv1OrMuxedAndOnlyHdAllowsAvc() {
-        val hd = video(1920, "1080p")
-        val avc = video(1920, "1080p", "avc1.640028")
+    @Test fun knownItagsOverrideCroppedLabelsAndHdGoesToImdb() {
+        for (tag in listOf(313, 315)) {
+            val uhd = video(4096, "1716p", tag = tag)
+            assertSame(uhd, trailerVideo(listOf(uhd), 2160))
+            assertNull(trailerVideo(listOf(uhd), 1440))
+        }
+        for (tag in listOf(271, 308)) {
+            val qhd = video(2560, "1080p", tag = tag)
+            assertSame(qhd, trailerVideo(listOf(qhd), 2160))
+            assertSame(qhd, trailerVideo(listOf(qhd), 1440))
+        }
+        val hd = listOf(video(2048, "1440p", tag = 248), video(1920, "1080p60", tag = 303),
+            video(1920, "1080p", "avc1.640028", tag = 137))
+        assertNull(trailerVideo(hd, 2160))
+        assertNull(trailerVideo(hd, 1440))
+    }
+
+    @Test fun rejectsAv1MuxedAndProfileTwoAndBreaksSdrTiesByBitrateThenItag() {
+        val hdr = video(3840, "2160p", "vp09.02.51.10", tag = 313, bitrate = 9000)
+        val sdr = video(3840, "2160p", "vp09.00.51.08", tag = 313, bitrate = 8000)
+        val lower = video(3840, "2160p60", tag = 315, bitrate = 7000)
+        val tie = video(3840, "2160p60", tag = 315, bitrate = 8000)
         val rejected = listOf(video(3840, "2160p", "av01.0.12M.08"), video(2560, "1440p", "avc1"),
-            video(1920, "1080p", "av01"), video(3840, "2160p", only = false))
+            hdr, video(3840, "2160p", only = false))
         assertNull(trailerVideo(rejected, 2160))
-        assertSame(avc, trailerVideo(rejected + avc, 2160))
-        assertSame(hd, trailerVideo(rejected + avc + hd, 2160))
+        assertSame(sdr, trailerVideo(rejected + lower + sdr, 2160))
+        assertSame(tie, trailerVideo(listOf(sdr, tie), 2160))
+        assertSame(tie, trailerVideo(listOf(tie, sdr), 2160))
     }
 
     @Test fun aac140ThenBestOpusAvoidsWrongDubsAndDescriptions() {
@@ -76,6 +98,18 @@ class YouTubeTrailerTest {
         assertEquals("QftAW9TTmuQ", trailerId(other, "QftAW9TTmuQ"))
         assertNull(trailerId(other, null))
         assertNull(trailerId(emptyList(), "invalid"))
+    }
+
+    @Test fun officialVariantsPreferNewestThenLargest() {
+        fun clip(name: String, key: String, day: Int, size: Int) = JSONObject()
+            .put("key", key).put("site", "YouTube").put("type", "Trailer").put("name", name)
+            .put("iso_639_1", "en").put("official", true).put("published_at", "2026-03-0${day}T00:00:00Z").put("size", size)
+        val old = clip("Official Trailer", "aaaaaaaaaaa", 1, 2160)
+        val newer = clip("Official Trailer 2", "bbbbbbbbbbb", 2, 720)
+        val main = clip("Official Main Trailer", "ccccccccccc", 2, 1080)
+        val other = clip("Official Trailer Reaction", "ddddddddddd", 3, 2160)
+        assertEquals("bbbbbbbbbbb", trailerId(listOf(old, newer, other), null))
+        assertEquals("ccccccccccc", trailerId(listOf(newer, old, main, other), null))
     }
 
     @Test fun onlyFirstForbiddenRetriesAllOtherFailuresFallThrough() {
