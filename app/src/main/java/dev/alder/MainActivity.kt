@@ -833,6 +833,7 @@ class MainActivity : Screen() {
         val feedCatalog: Addon.Catalog? = null,
         val watchlist: Watchlist? = null,
         val catalogTrailers: List<Stream> = emptyList(),
+        val catalogTrailerYtId: String? = null,
         val showRowRating: Boolean = true,
         val letterboxdPoster: Stremboxd.Poster? = null,
         val activity: Stremboxd.Activity? = null,
@@ -1363,7 +1364,7 @@ class MainActivity : Screen() {
         val card = currentFocus as? MediaCardView ?: return
         if (card.payload !== item || card.artUrl == null) return // late backdrop arrival re-arms the dwell
         val row = rows.firstOrNull { it.active }?.takeIf { !it.continueRow } ?: return // no trailers on Continue Watching
-        home.watch(card, item.id, 2_000L - TITLE_AHEAD_MS,
+        home.watch(card, item.id, item.type, metas[item.id]?.trailerYtId ?: item.catalogTrailerYtId, 2_000L - TITLE_AHEAD_MS,
             motionSettled = { card.fullyWidened && !row.rail.gliding && slideAnim == null &&
                 scroller.scrollY == browseRowTarget(row.view) },
             still = { card.isFocused && hasWindowFocus() && titleWanted === item && mode == Mode.BROWSE && !held && !searching },
@@ -5372,7 +5373,7 @@ class MainActivity : Screen() {
         m.logo ?: Images.logoFor(m.id) ?: m.poster?.takeIf { isLiveType(m.type) && m.posterShape in listOf("square", "landscape") },
         if (m.activity == null) m.description.orEmpty() else "", facts(m),
         null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity,
-        newActivity = newActivity, rowGenres = rowGenres,
+        catalogTrailerYtId = m.trailerYtId, newActivity = newActivity, rowGenres = rowGenres,
     ).apply { if (canSave) Plots.best(id, about) }
 
     private data class HomeLibrary(

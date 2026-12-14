@@ -79,6 +79,14 @@ internal class YouTubeTrailer(private val quality: Int) {
         private set
     private var refreshed = false
     @Volatile internal var connection: HttpURLConnection? = null
+    @Volatile internal var previewCancelled = false
+        private set
+
+    fun cancelPreview() {
+        // A socket read can consume the interrupt. Refuse any subsequent NewPipe request too.
+        previewCancelled = true
+        disconnect()
+    }
 
     fun disconnect() {
         // Closing a socket can block. Back and Stop must never wait for it.
@@ -96,7 +104,7 @@ internal class YouTubeTrailer(private val quality: Int) {
     fun extract(metaId: String, type: String, addon: String?): MergingMediaSource? {
         val key = id ?: trailerId(runCatching { Tmdb.trailerVideos(metaId, type) }.getOrDefault(emptyList()), addon) ?: return null
         id = key
-        if (Thread.currentThread().isInterrupted) return null
+        if (previewCancelled || Thread.currentThread().isInterrupted) return null
         YouTubeClient.owner.set(this)
         try {
             val extractor = YouTubeClient.service.getStreamExtractor("https://www.youtube.com/watch?v=$key")
@@ -125,7 +133,7 @@ private object YouTubeClient : Downloader() {
     override fun execute(request: Request): Response {
         val connection = URL(request.url()).openConnection() as HttpURLConnection
         owner.get()?.connection = connection
-        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+        if (owner.get()?.previewCancelled == true || Thread.currentThread().isInterrupted) throw InterruptedIOException()
         with(connection) {
             useCaches = false
             connectTimeout = 3_000

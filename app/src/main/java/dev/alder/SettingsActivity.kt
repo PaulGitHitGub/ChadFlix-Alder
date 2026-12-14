@@ -146,8 +146,7 @@ object Settings {
     }
     fun trailerPreviews(c: Context) = prefs(c).getBoolean("trailerPreviews", false)
     fun trailerQuality(c: Context) = prefs(c).getInt("trailerQuality", DEFAULT_TRAILER_QUALITY)
-    fun previewQuality(c: Context) = prefs(c).getInt("previewQuality", DEFAULT_TRAILER_QUALITY)
-        .let { if (it == 720 || it == 0) it else DEFAULT_TRAILER_QUALITY }
+    fun previewQuality(c: Context) = savedPreviewQuality(prefs(c).getInt("previewQuality", DEFAULT_TRAILER_QUALITY))
     /** ChadFlix: Settings › Picture & Sound › Show FPS, for this TV: a frame counter in Home's top-left corner. */
     fun showFps(c: Context) = prefs(c).getBoolean("showFps", false)
     /** ChadFlix: Settings › Picture & Sound › Background wash, for this TV: Home's soft wash behind the rows, or black. */
@@ -275,8 +274,18 @@ object Languages {
 
 internal const val DEFAULT_TRAILER_QUALITY = 1080
 
-internal fun trailerQualityOptions(preview: Boolean, auto: String) = if (preview)
-    listOf(720 to "720p", 1080 to "1080p", 0 to auto) else listOf(1080 to "1080p", 1440 to "1440p", 2160 to "4K", 0 to auto)
+internal fun savedPreviewQuality(value: Int) = when (value) {
+    720, 1440, 0 -> value
+    else -> DEFAULT_TRAILER_QUALITY
+}
+
+internal fun trailerQualityOptions(preview: Boolean, auto: String) = buildList {
+    if (preview) add(720 to "720p")
+    add(1080 to "1080p")
+    add(1440 to "1440p")
+    if (!preview) add(2160 to "4K")
+    add(0 to auto)
+}
 
 internal fun youtubeQuality(quality: Int) = quality == 1440 || quality == 2160
 

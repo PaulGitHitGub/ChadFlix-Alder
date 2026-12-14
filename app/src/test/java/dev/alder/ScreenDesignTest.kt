@@ -5,6 +5,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import androidx.media3.common.MimeTypes
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Test
 
 class ScreenDesignTest {
@@ -776,7 +782,53 @@ class ScreenDesignTest {
     @Test fun trailerQualityMenusHaveIndependentChoicesAndDefaultTo1080p() {
         assertEquals(1080, DEFAULT_TRAILER_QUALITY)
         assertEquals(listOf(1080 to "1080p", 1440 to "1440p", 2160 to "4K", 0 to "Auto"), trailerQualityOptions(false, "Auto"))
-        assertEquals(listOf(720 to "720p", 1080 to "1080p", 0 to "Auto"), trailerQualityOptions(true, "Auto"))
+        assertEquals(listOf(720 to "720p", 1080 to "1080p", 1440 to "1440p", 0 to "Auto"), trailerQualityOptions(true, "Auto"))
+    }
+
+    @Test fun previewQualityPreservesSavedValuesAndDefaultsObsoleteSettingsToImdb() {
+        for (value in listOf(0, 720, 1080, 1440)) assertEquals(value, savedPreviewQuality(value))
+        for (value in listOf(-1, 480, 2160)) assertEquals(1080, savedPreviewQuality(value))
+    }
+
+    @Test fun youtubeFirstFrameBudgetEndsWithinDwellAndTimingPreservesItsSign() {
+        assertEquals(1_400L, previewCutoff(400L, 2_000L))
+        assertEquals(2_000L, previewCutoff(1_900L, 2_000L))
+        assertEquals("Preview path=YouTube deadlineToFirstFrameMs=-50", previewTiming("YouTube", 2_000L, 1_950L))
+        for (path in listOf("IMDb", "YouTube-then-IMDb"))
+            assertEquals("Preview path=$path deadlineToFirstFrameMs=350", previewTiming(path, 2_000L, 2_350L))
+    }
+
+    @Test fun previewLookupTakesOnlyAnOnTimeResultAndCancelsSlowWork() = runBlocking {
+        var cancelled = false
+        fun cancel() { cancelled = true }
+        assertEquals(1440, previewLookup(1600, ::cancel) { 1440 })
+        assertNull(previewLookup<Int>(1600, ::cancel) { error("extraction failed") })
+        assertNull(previewLookup(0, ::cancel) { 1440 })
+        assertFalse(cancelled)
+        assertNull(previewLookup(50, ::cancel) { CountDownLatch(1).await(5, TimeUnit.SECONDS) })
+        assertTrue(cancelled)
+    }
+
+    @Test fun previewCancellationReleasesOnlyItsOwnLookupAndReusesOneWorker() = runBlocking {
+        val started = CompletableDeferred<Thread>()
+        val release = CountDownLatch(1)
+        val attempt = YouTubeTrailer(1440)
+        val lookup = async {
+            previewLookup(5_000, { attempt.cancelPreview(); release.countDown() }) {
+                started.complete(Thread.currentThread())
+                try { release.await(5, TimeUnit.SECONDS) } catch (_: InterruptedException) {
+                    release.await(5, TimeUnit.SECONDS) // A socket which ignores the interrupt.
+                }
+            }
+        }
+        val worker = withTimeout(2_000) { started.await() }
+        assertEquals("PreviewLookup", worker.name)
+        lookup.cancel()
+        withTimeout(2_000) { lookup.join() }
+        assertTrue(attempt.previewCancelled)
+        assertEquals(0L, release.count)
+        assertFalse(YouTubeTrailer(1440).previewCancelled)
+        assertTrue(worker === previewLookup(2_000, {}) { Thread.currentThread() })
     }
 
     @Test fun titleTrailerQualityKeepsTheDefaultAndFallsBackWithoutChangingTheCachedList() {
@@ -805,6 +857,8 @@ class ScreenDesignTest {
         assertEquals(0, trailerMinWidth(pick(0, "AUTO"), preview = true))
         assertEquals(0, trailerMinWidth(null, preview = true))
         assertEquals("https://cdn.example/1080p.mp4", pick(DEFAULT_TRAILER_QUALITY)?.url)
+        assertEquals(pick(1080), pick(1440))
+        assertEquals("720p", pick(1440, "1080p")?.description)
         assertEquals("1080p", pick(0, "AUTO")?.description)
         assertEquals("720p", pick(1080, "1080p")?.description)
         assertEquals("720p", pick(720)?.description)
