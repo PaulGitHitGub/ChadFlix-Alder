@@ -1,6 +1,7 @@
 package dev.alder
 
 import org.json.JSONObject
+import java.text.Normalizer
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -105,7 +106,8 @@ object Tmdb {
     internal fun personCredits(personId: Int?, personName: String, isDirector: Boolean): Set<PersonCredit> {
         val id = personId?.takeIf { it > 0 }
         val person = id?.toString() ?: "name:${personName.trim().lowercase()}"
-        val cacheKey = "${person}_$isDirector"
+        val translation = if (translates) "&language=$language" else ""
+        val cacheKey = "${person}_$isDirector$translation"
         creditsCache[cacheKey]?.let { return it }
 
         val targetId = id ?: run {
@@ -114,7 +116,7 @@ object Tmdb {
             val search = JSONObject(Http.get(searchUrl, keep = true, strict = true))
             matchingPersonId(search, personName) ?: return emptySet()
         }
-        val combinedUrl = "$BASE/person/$targetId/combined_credits?api_key=$KEY"
+        val combinedUrl = "$BASE/person/$targetId/combined_credits?api_key=$KEY$translation"
         val combined = JSONObject(Http.get(combinedUrl, keep = true, strict = true))
         return parsePersonCredits(combined, isDirector).also { creditsCache[cacheKey] = it }
     }
@@ -621,22 +623,30 @@ internal fun matchingPersonId(search: JSONObject, name: String): Int? =
 
 internal data class PersonCredit(val title: String, val type: String, val year: Int?)
 
-private val creditSpaces = Regex("\\s+")
-private fun creditTitle(name: String) = name.trim().lowercase().replace(creditSpaces, " ")
+private val creditMarks = Regex("[\\p{M}'’]+")
+private val creditSeparators = Regex("[^\\p{L}\\p{N}]+")
+private val creditArticle = Regex("^(?:the|a|an) ")
+private fun creditTitle(name: String) = Normalizer.normalize(name.lowercase(), Normalizer.Form.NFD)
+    .replace(creditMarks, "").replace("&", " and ").replace(creditSeparators, " ").trim().replace(creditArticle, "")
 private fun creditYear(date: String?) = date?.trim()?.take(4)?.toIntOrNull()?.takeIf { it >= 1000 }
 
-internal fun parsePersonCredits(combined: JSONObject, isDirector: Boolean): Set<PersonCredit> =
-    combined.getJSONArray(if (isDirector) "crew" else "cast").objects().mapNotNullTo(mutableSetOf()) { item ->
-        if (isDirector && !item.optString("job").equals("Director", true)) return@mapNotNullTo null
+internal fun parsePersonCredits(combined: JSONObject, isDirector: Boolean): Set<PersonCredit> = buildSet {
+    for (item in combined.getJSONArray(if (isDirector) "crew" else "cast").objects()) {
+        if (isDirector && !item.optString("job").equals("Director", true)) continue
         val movie = when (item.optString("media_type")) {
             "movie" -> true
             "tv" -> false
-            else -> return@mapNotNullTo null
+            else -> continue
         }
-        val title = item.text(if (movie) "title" else "name") ?: return@mapNotNullTo null
-        val date = item.text(if (movie) "release_date" else "first_air_date")
-        PersonCredit(creditTitle(title), if (movie) "movie" else "series", creditYear(date))
+        val key = if (movie) "title" else "name"
+        val year = creditYear(item.text(if (movie) "release_date" else "first_air_date"))
+        // A catalog card may still use the original title if translation missed its deadline.
+        for (name in listOfNotNull(item.text(key), item.text("original_$key")).distinct()) {
+            val title = creditTitle(name)
+            if (title.isNotEmpty()) add(PersonCredit(title, if (movie) "movie" else "series", year))
+        }
     }
+}
 
 internal fun filmography(cards: List<Meta>, currentId: String, credits: Set<PersonCredit>): List<Meta> =
     cards.filter { card ->

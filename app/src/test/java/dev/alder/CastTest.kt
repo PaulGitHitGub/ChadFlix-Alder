@@ -98,6 +98,34 @@ class CastTest {
         assertEquals(listOf(us, show, undated), filmography(cards, "", credits))
     }
 
+    @Test fun titleVariantsStillRequireTheWholeCredit() {
+        val credits = parsePersonCredits(JSONObject("""{"cast":[
+            {"media_type":"movie","title":"The 40 Year-Old Virgin"},
+            {"media_type":"tv","name":"Key & Peele"},
+            {"media_type":"movie","title":"Maelström"},
+            {"media_type":"movie","title":"The Intouchables"},
+            {"media_type":"movie","title":"A Hero"},
+            {"media_type":"movie","title":"An Education"},
+            {"media_type":"movie","title":"Schindler’s List"},
+            {"media_type":"movie","title":"Us"},
+            {"media_type":"movie","title":"..."}]}"""), false)
+        val matches = listOf(card("The 40-Year-Old Virgin"), card("Key and Peele", type = "series"),
+            card("Maelstrom"), card("Intouchables"), card("Hero"), card("Education"), card("Schindler's List"), card("Us"))
+        val other = listOf(card("Just for Laughs"), card("Us – Again"), card("Key"), card("!!!"))
+        assertEquals(matches, filmography(matches + other, "", credits))
+    }
+
+    @Test fun localizedAndOriginalNamesShareRoleTypeAndYearChecks() {
+        val credits = parsePersonCredits(JSONObject("""{"crew":[
+            {"job":"Director","media_type":"movie","title":"Origen","original_title":"Inception","release_date":"2010-07-16"},
+            {"job":"Director","media_type":"tv","name":"Shōgun","original_name":"将軍","first_air_date":"2024-02-27"},
+            {"job":"Producer","media_type":"movie","title":"Otro","original_title":"Other"}]}"""), true)
+        val matches = listOf(card("Shogun", "2024", "series"), card("将軍", "2024", "series"),
+            card("Origen", "2010"), card("Inception", "2010"))
+        val other = listOf(card("Inception", "2000"), card("将軍", "2024"), card("別名", "2024", "series"), card("Other"))
+        assertEquals(matches, filmography(matches + other, "", credits))
+    }
+
     @Test fun limitAppliesAfterFiltering() {
         val cards = (1..20).map { card("Film $it") }
         val credits = cards.map { PersonCredit(it.name.lowercase(), it.type, null) }.toSet()

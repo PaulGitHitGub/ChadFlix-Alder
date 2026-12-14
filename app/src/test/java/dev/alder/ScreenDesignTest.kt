@@ -157,7 +157,7 @@ class ScreenDesignTest {
         val gradle = java.io.File(root, "app/build.gradle.kts").readText()
         // A test build's label (1.4-chadflix.17-cinema25, -rc1, -b15B) is the release it leads to.
         val build = Regex("""versionName = "([^"]+)"""").find(gradle)!!.groupValues[1]
-        val version = build.replace(Regex("""-(?:rc\d+\w*|[a-z]+\d+[A-Z]?)$"""), "")
+        val version = build.replace(Regex("""-(?:rc\d+\w*|[a-z]+\d+(?:[A-Z]\d*)?)$"""), "")
             .replace(Regex("""(chadflix\.\d+)\.\d+$"""), "$1") // a hotfix (1.4-chadflix.17.1) of its release
         val spotlights = changesFor(log, version).filter { it.spotlight }
         assertTrue("$version has no Spotlight", spotlights.isNotEmpty())
@@ -165,7 +165,8 @@ class ScreenDesignTest {
             for (language in listOf("en", "ar", "de", "es", "fr", "hi", "it", "pt")) {
                 val notes = if (language == "en") log else java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
                 val entry = changesFor(notes, "$version-rc1").single()
-                if (build.startsWith("$version-rc")) assertEquals(language, entry.title, changesFor(notes, build).single().title)
+                if (build.startsWith("$version-rc") || build.startsWith("$version-b"))
+                    assertEquals(language, entry.title, changesFor(notes, build).single().title)
                 assertTrue(language, entry.spotlight && entry.title.isNotBlank() && entry.description.isNotBlank())
                 assertNull(language, entry.image)
             }
