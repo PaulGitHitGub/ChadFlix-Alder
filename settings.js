@@ -20,7 +20,9 @@ const SETTINGS = {
   uiScale: C_('uiScale', 'Text and Poster Size', 'Makes text, posters and buttons bigger on every screen, for a TV far from your seat.', [[100, 'Normal'], [115, 'Large']]),
   clearDialogue: C_('clearDialogue', 'Clear Dialogue', 'Lifts voices above music and loud effects when using TV speakers.', [[false, OFF], [true, ON]]),
   wash: C_('wash', 'Blurred Background', 'A soft, dimmed blur of the focused title behind the home rows. Off: plain black.', [[true, ON], [false, OFF]]),
-  trailerPreviews: C_('trailerPreviews', 'Trailer Previews', 'Play a trailer with sound when you pause on a title.', [[true, ON], [false, OFF]]),
+  trailerPreviews: C_('trailerPreviews', 'Trailer Previews', 'Play a trailer with sound when you pause on a title.', [[false, OFF], [true, ON]]),
+  trailerQuality: C_('trailerQuality', 'Trailer Quality', 'For the Trailer button on title pages. Previews are not affected.', [[1080, '1080p'], [1440, '1440p'], [2160, '4K'], [0, 'Auto']]),
+  previewQuality: C_('previewQuality', 'Preview Quality', 'For previews on Home, Explore and list pages. Higher quality uses more power.', [[720, '720p'], [1080, '1080p'], [1440, '1440p'], [0, 'Auto']]),
   dub: C_('dub', 'Dubbed Releases', 'Original first puts dubbed releases last. My language first uses ChadFlix’s player to check the audio before automatic playback. You can still choose any source.', [['', 'No Preference'], ['original', 'Original First'], ['mine', 'My Language First']], true),
   subPref: C_('subPref', 'Subtitles by Default', 'Subtitles in your subtitle language start with the video when available.', [['on', 'Always On'], ['foreign', 'Foreign Audio Only'], ['off', OFF]], true),
   subSize: C_('subSize', 'Subtitle Size', 'How big subtitles are on screen.', [[100, 'Medium'], [130, 'Large'], [160, 'Extra Large'], [80, 'Small']]),
@@ -38,11 +40,12 @@ const SV = {};
 const profileSettings = () => PROFILES[PROFILE].settings ??= {};
 function settingValue(k) {
   const c = SETTINGS[k], values = c?.perProfile ? profileSettings() : SV;
-  return values[k] ?? c?.values[0][0] ?? '';
+  return values[k] ?? (k === 'previewQuality' ? 1080 : c?.values[0][0]) ?? '';
 }
 function setSetting(k, v) {
   if (SETTINGS[k]?.perProfile) { profileSettings()[k] = v; saveProfiles(); }
   else SV[k] = v;
+  if (k === 'subSize' && v > 100 && SV.subPosition === 'bar') SV.subPosition = 'low';
   if (k === 'wash') document.body.classList.toggle('nowash', v === false);
   if (k === 'uiScale') document.body.classList.toggle('large-ui', v === 115);
   if (k === 'showFps') syncFps();
@@ -143,13 +146,13 @@ function syncFps() {
   fpsFrame = requestAnimationFrame(frame);
 }
 
-const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Press Right on an item to remove it.'], ['Sources', 'play', 'Choose how ChadFlix finds and starts a source.'], ['Picture & Sound', 'tv', 'Choose the picture and sound this TV can play.'],
+const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Hold OK on an item to remove it.'], ['Sources', 'play', 'Choose how ChadFlix finds and starts a source.'], ['Picture & Sound', 'tv', 'Choose the picture and sound this TV can play.'],
   ['Subtitles', 'subtitles', 'Set how subtitles start and appear.'], ['Language', 'language', 'Choose the languages for menus, audio and dubbing.'],
   ['Customize Home', 'home', 'How Home looks for this profile.'], ['Profile & Add-ons', 'person', 'Who’s watching, and the add-ons connected to this profile.'],
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.21', DEMO_UPDATE = '1.4-chadflix.22';
+const VERSION = '1.4-chadflix.22', DEMO_UPDATE = '1.4-chadflix.23';
 let updateReady = new URLSearchParams(location.hash.slice(1)).has('update');
 const updateDot = () => updateReady ? '<i class="update-dot"></i>' : '';
 function groupRows(g) {
@@ -158,7 +161,7 @@ function groupRows(g) {
     case 0: return [QUICK_REORDER, ...quickIds().map(quickRow)];
     case 1: return [{ kind: 'preset', label: 'Source Choice', hint: 'Best picture: full Blu-ray and Dolby Vision first. Balanced: smaller files. Fast start: web releases. Any release: the sharpest copy, whatever the release.' },
       S.alwaysList, S.maxHeight, S.maxSizeGb, S.displayHeight];
-    case 2: return [S.highlightReduction, S.uiScale, S.clearDialogue, S.wash, S.trailerPreviews];
+    case 2: return [S.highlightReduction, S.uiScale, S.clearDialogue, S.wash, S.trailerPreviews, S.trailerQuality, S.previewQuality];
     case 3: return [S.subPref, lang('subLang', 'Subtitle Language', 'Which subtitles start with the video, and which come first in the list while watching.'), S.subSize, S.subColor, S.subBackground, S.subPosition];
     case 4: return [act('App Language', () => APP_LANGUAGES[SV.appLang || 0], 'Menus, buttons and settings show in this language. Titles and descriptions come from your add-ons.',
         () => choose({ title: 'App Language', items: APP_LANGUAGES, checked: SV.appLang || 0, pick: i => { SV.appLang = i; if (i > 1) toast('The demo stays in English.'); renderSettings(); } }), { right: true }),
@@ -177,7 +180,7 @@ function groupRows(g) {
       act('ChadFlix', () => `Version ${VERSION}`, 'ChadFlix is a TV interface for your Stremio account.', () => choose({ title: 'ChadFlix', message: 'A TV interface for your Stremio account.\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB.', items: ['OK'], pick: () => {} })),
       act('Based on Alder by aradhyas8', () => '', 'ChadFlix is a fork of Alder by aradhyas8 (github.com/aradhyas8/Alder), licensed under GPL-3.0.', () => {}),
       act('What’s New', () => `Version ${VERSION}`, 'The changes in the version on this TV.', openWhatsNew),
-      act('Updates', () => updateReady ? `Install ${DEMO_UPDATE}` : 'Up to Date', 'New versions come from ChadFlix’s releases on GitHub.', () => { if (updateReady) installDemoUpdate(); }, { chevron: () => updateReady })];
+      act('Updates', () => updateReady ? `Install ${DEMO_UPDATE}` : 'Up to Date', 'New versions come from ChadFlix’s releases on GitHub.', () => { if (updateReady) installDemoUpdate(); })];
   }
   return [];
 }
@@ -238,9 +241,18 @@ function confirmDemoClear() {
   animateSettings();
 }
 
-// Only the 1.4-chadflix.21 entries from CHANGELOG.md are listed.
+// Only the 1.4-chadflix.22 entries from CHANGELOG.md are listed.
 const RELEASE_NOTES = [
-  ['Easier to use', 'Smoother Season Switching', 'Episode lists keep up when you move between seasons.'],
+  ['New', 'Ask AI', 'With BingeCat and voice search, select <b>AI</b> beside <b>Search</b>. Say “cozy British mysteries” to find movies and shows.'],
+  ['', 'Trailer and Preview Quality', 'Choose up to 4K for trailers and 1440p for previews when available. Both start at 1080p.', null, 'Settings → Picture &amp; Sound'],
+  ['Easier to use', 'Catch Up on Letterboxd', 'A red number counts new updates from <b>Friends</b>. In lists with <b>Sort</b>, press Left or Right to switch direction, then <b>OK</b> to apply.'],
+  ['', 'Watched Shows', 'When you’ve seen every episode so far, the poster says <b>Watched</b> until a new episode airs.'],
+  ['', 'Back During the Credits', 'Press <b>Back</b> once during the credits to exit without a prompt. <b>Continue Watching</b> drops the movie or moves to the next episode.'],
+  ['', 'Time Left on Posters', 'Shading behind the time left makes it easier to read on <b>Continue Watching</b> posters.'],
+  ['', 'Player Menus', 'In <b>Audio</b> and <b>Subtitles</b>, Spanish follows English. Headings are centered, and the checkmark sits at the end of the selected row.'],
+  ['', 'Settings and Subtitles', 'See your choices before changing a setting. A larger preview shows where subtitles fit, including in the <b>Black Bar</b> when there’s room.'],
+  ['Fixes', 'Fewer Repeats on Home', 'Movies and shows in <b>Continue Watching</b> appear less often in other rows. You’ll also see fewer films that are still only in theaters.'],
+  ['', 'Cast and Directors', 'Select a director to see titles they directed. Cast names now line up with their photos in search results and lists.'],
 ];
 let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false, releaseDue = false; // releaseDue: What's New is about to open (the Hold OK tip waits)
 function openWhatsNew() {
@@ -351,7 +363,7 @@ function closeSettings() {
   SET = null;
   const el = $('#settings');
   const hide = () => { if (!SET) { el.classList.remove('closing'); el.classList.add('hidden'); el.innerHTML = ''; } };
-  if (animationsOn()) {
+  if (animationsOn() && !(X && el.querySelector('.pfart.picker'))) {
     el.classList.add('closing');
     el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }],
       { duration: 180, easing: 'cubic-bezier(.32, 0, .67, 0)' }).onfinish = hide;
@@ -359,36 +371,38 @@ function closeSettings() {
       { duration: 300, easing: 'cubic-bezier(.33, 1, .68, 1)' });
   } else hide();
   if (sizeChanged) homeOn = null;
-  buildHome(); // Customize Home's rows and the wash show at once
-  if (X) renderExplore(sizeChanged || (X.mode === 'search' && nav !== BAR.join()));
+  if (!X) return buildHome();
+  syncTop();
+  X.refreshHome = true; // measure Home tabs when visible, including the activity count
+  renderExplore(sizeChanged || (X.mode === 'search' && nav !== BAR.join()));
 }
 /* Switch Profile: Who's here tonight? (also the avatar on Home and Search) */
 function openProfiles(fromSettings) {
   if (!SET) { SET = { page: 'profiles', g: 6, zone: 'groups', r: 0, off: 0, pi: PROFILE, cust: { tab: 0, zone: 'tabs', i: 0 } }; $('#settings').classList.remove('hidden'); }
   else SET.page = 'profiles';
   SET.profileFromSettings = fromSettings;
-  profilePicker(); animateSettings();
+  profilePicker(); if (!X || fromSettings) animateSettings();
 }
 function openAddons() { SET.page = 'addons'; SET.ai = 0; renderSettings(); animateSettings(); }
 
 /* ===== Drawing ===== */
 const rowsFor = () => SET.g === 5 ? null : groupRows(SET.g);
+const isSwitch = row => row.values?.length === 2 && row.values.every(x => x[1] === ON || x[1] === OFF);
 function valueHtml(row, focused) {
   if (row.kind === 'choice') {
     const v = settingValue(row.key), i = Math.max(0, row.values.findIndex(x => x[0] === v)), words = row.values[i][1];
-    const isSwitch = row.values.length === 2 && row.values.every(x => x[1] === ON || x[1] === OFF);
-    if (isSwitch) return `<span class="sv${focused ? ' lit' : ''}">${words}</span><span class="sw${words === ON ? ' on' : ''}"><i></i></span>`;
+    if (isSwitch(row)) return `<span class="sv${focused ? ' lit' : ''}">${words}</span><span class="sw${words === ON ? ' on' : ''}"><i></i></span>`;
     return `<span class="sv${focused ? ' f' : ''}">${esc(words)}  ›</span>`;
   }
   if (row.kind === 'preset') { const i = presetIndex(); return `<span class="sv${focused ? ' f' : ''}">${i < 0 ? 'Custom' : PRESETS[i][0]}  ›</span>`; }
   if (row.kind === 'lang') { const v = languageValue(row); return `<span class="sv${focused ? ' f' : ''}">${esc(v ? languageName(v) : row.empty)}  ›</span>`; }
-  const v = row.value(); return `<span class="sv${focused ? ' f' : ''}">${esc(v)}${row.chevron?.() === false ? '' : v ? '  ›' : '›'}</span>`;
+  const v = row.value(); return `<span class="sv${focused ? ' f' : ''}">${esc(v)}${['Reload Add-ons from Stremio', 'Updates', 'Share My Streaming Sources'].includes(row.label) ? '' : v ? '  ›' : '›'}</span>`;
 }
 const PIN = 'M8,3.5 L16,3.5 M9.5,3.5 L9.5,9.5 L6.5,13 L6.5,14.5 L17.5,14.5 L17.5,13 L14.5,9.5 L14.5,3.5 M12,14.5 L12,21'; // ic_pin
 const pinned = (row, go) => go !== 'sr' || SET?.g !== 0 ? quickIds().includes(quickId(row)) : false;
 function rowHtml(row, i, focused, go) {
   if (row.kind === 'brand') return `<div class="sbrand"><img src="wordmark.png" alt="ChadFlix"></div>`;
-  return `<div class="srow${focused ? ' focus' : ''}${SET?.g === 0 && SET.picked === i ? ' picked' : ''}" data-go="${go}:${i}"><span class="sl">${esc(row.label)}</span>${pinned(row, go) ? `<span class="pin">${stroke(28, PIN, 2.1)}</span>` : ''}${row.perProfile ? '<span class="tp">THIS PROFILE</span>' : ''}<span class="sp"></span>${valueHtml(row, focused)}</div>`;
+  return `<div class="srow${focused ? ' focus' : ''}${SET?.g === 0 && SET.picked === i ? ' picked' : ''}" data-go="${go}:${i}"><span class="sl">${esc(SET.g === 3 && row.kind === 'choice' ? row.label.replace(/^Subtitle /, '') : row.label)}</span>${pinned(row, go) ? `<span class="pin">${stroke(28, PIN, 2.1)}</span>` : ''}${row.perProfile ? '<span class="tp">THIS PROFILE</span>' : ''}<span class="sp"></span>${valueHtml(row, focused)}</div>`;
 }
 const ROW_H = 84;
 const settingsRowsMax = () => Math.round(1080 / uiFactor()) - 420;
@@ -403,9 +417,11 @@ function renderSettings() {
   let hint = GROUPS[S.g][2], body = '', liveRows = 0;
   if (rows) {
     const live = rows.filter(r => r.kind !== 'brand');
-    if (inRows && live[S.r]) hint = S.g === 0 && S.r > 0 ? (SV.quickReorder ? QUICK_REORDER.hint : `${live[S.r].hint}  Press Right to remove.`) : live[S.r].hint;
+    if (inRows && live[S.r]) hint = S.g === 0 && S.r > 0 ? (SV.quickReorder ? QUICK_REORDER.hint : `${live[S.r].hint}  Hold OK to remove.`) : live[S.r].hint;
     let n = -1;
     const html = rows.map(r => r.kind === 'brand' ? rowHtml(r) : (n++, rowHtml(r, n, inRows && n === S.r, 'sr')));
+    if (S.g === 0 && live.some(row => /^sub(Size|Color|Background|Position)$/.test(row.key))) html.push(subtitleTv(true));
+    if (inRows && live[S.r]?.key === 'subPosition' && settingValue('subSize') > 100) hint = 'Where subtitles sit.';
     if (S.g === 3) html.push(`<div class="slook"><div>${html.splice(-4).join('')}</div>${subtitleTv()}</div>`);
     body = html.join('');
     const brand = rows[0].kind === 'brand' ? 102 : 0;
@@ -424,14 +440,13 @@ function renderSettings() {
     layoutPanelPill(viewport, viewport.firstElementChild.offsetHeight + 36, S.off);
   }
 }
-/* Settings → Subtitles' small TV (SubtitleScreen, A-709): as tall as the four look rows, the sample in two lines on the profile
-   screens' still, where the player puts it on a 1080p TV, at its true share of the picture; Black Bar shows a 2.39:1 film and its bars */
-function subtitleTv() {
-  const W = 598, H = 336, pos = settingValue('subPosition'), bar = pos === 'bar', pic = bar ? W / 2.39 : H;
+// Grey Lake, at the same proportions as on the TV. Quick Settings keeps a smaller sample below the pins.
+function subtitleTv(quick = false) {
+  const W = quick ? 598 : uiFactor() > 1 ? 588 : 752, H = W * 9 / 16, pos = settingValue('subPosition'), bar = pos === 'bar', pic = bar ? W / 2.39 : H;
   const size = 54 * settingValue('subSize') / 100 * pic / 1080, lines = size * 1.25 * 2 + 4;
   const bottom = bar ? Math.max(2, ((H - pic) / 2 - lines) / 2) : H * subLift(pos);
   const ink = `font-size:${size.toFixed(1)}px;color:${LOOK.ink[settingValue('subColor')]};background:${settingValue('subBackground') ? 'rgba(0,0,0,.7)' : 'transparent'}`;
-  return `<div class="stv" aria-hidden="true"><img src="profile-scene.webp" alt="" style="height:${pic.toFixed(1)}px"><div class="stvl" style="bottom:${bottom.toFixed(1)}px"><span style="${ink}">Your subtitles\nwill look like this.</span></div></div>`;
+  return `<div class="stv" style="width:${W}px;height:${H}px" aria-hidden="true"><img src="subtitle-scene.webp" alt="" style="height:${pic.toFixed(1)}px"><div class="stvl" style="bottom:${bottom.toFixed(1)}px"><span style="${ink}">Your subtitles\nwill look like this.</span></div></div>`;
 }
 function layoutPanelPill(viewport, total, offset) {
   const pill = viewport.nextElementSibling, visible = viewport.clientHeight;
@@ -467,8 +482,21 @@ function customizeHtml() {
 
 /* ===== Keys ===== */
 function activate(row) {
-  if (row.kind === 'choice') { const i = Math.max(0, row.values.findIndex(x => x[0] === settingValue(row.key))); setSetting(row.key, row.values[(i + 1) % row.values.length][0]); }
-  else if (row.kind === 'preset') { const i = presetIndex(); Object.entries(PRESETS[(i + 1) % PRESETS.length][1]).forEach(([k, v]) => setSetting(k, v)); }
+  if (row.kind === 'choice' || row.kind === 'preset') {
+    const preset = row.kind === 'preset';
+    if (isSwitch(row)) setSetting(row.key, !settingValue(row.key));
+    else {
+      const values = preset ? PRESETS : row.values.filter(([v]) => v !== 'bar' || settingValue('subSize') <= 100);
+      const checked = preset ? presetIndex() : values.findIndex(([v]) => v === settingValue(row.key));
+      const sample = (SET.g === 3 || SET.g === 0) && row.key?.startsWith('sub');
+      return choose({ title: row.label, items: values.map(pair => pair[preset ? 0 : 1]), checked,
+        ...(sample ? { x: 276, w: 516, header: true } : {}), pick: i => {
+          if (preset) Object.entries(values[i][1]).forEach(([k, v]) => setSetting(k, v));
+          else setSetting(row.key, values[i][0]);
+          renderSettings();
+        } });
+    }
+  }
   else if (row.kind === 'lang') {
     const codes = ['', ...LANGUAGE_CODES];
     return choose({ title: row.label, items: [row.empty, ...LANGUAGE_CODES.map(languageName)], checked: Math.max(0, codes.indexOf(languageValue(row))), pick: i => {
@@ -477,7 +505,7 @@ function activate(row) {
   } else return row.open();
   renderSettings();
 }
-const rightOpens = row => row.kind !== 'action' || row.right; // choice, language and preset rows open on Right too (clickOnRight)
+const rightOpens = row => !isSwitch(row) && (row.kind !== 'action' || row.right || ['Tabs', 'Hidden Rows', 'Hidden from Continue Watching'].includes(row.label));
 function settingsKey(k, o = {}) {
   const S = SET;
   if (S.pfEdit) return profileEditKey(k);
@@ -500,7 +528,7 @@ function settingsKey(k, o = {}) {
   // Hold OK on a setting: Add to (or Remove from) Quick Settings. The keyboard's OK clicks on release.
   if (k === 'OK' && o.kb && !o.rep && (quick || quickRow(quickId(row))) && !(quick && SV.quickReorder)) { S.okDown = row; return; }
   if (k === 'OK' && o.rep) { if (S.okDown) { S.okDown = null; quickMenu(row); } return; }
-  if (quick && k === 'Right') return removeQuick(quickId(row));
+  if (S.g === 0 && k === 'Right' && SV.quickReorder) return;
   if (quick && SV.quickReorder && k === 'OK') { S.picked = S.picked === S.r ? null : S.r; return renderSettings(); } // pick it up / drop it
   if (quick && S.picked === S.r && (k === 'Up' || k === 'Down')) { // carry it
     const ids = quickIds(), i = S.r - 1, j = i + (k === 'Up' ? -1 : 1);
@@ -593,7 +621,7 @@ function updateProfileFocus() {
   const S = SET, el = $('#settings');
   el.querySelectorAll('.pfrow .pf').forEach((tile, i) => tile.classList.toggle('focus', !S.pfManage && i === S.pi));
   el.querySelector('.pfmanage').classList.toggle('focus', !!S.pfManage);
-  el.querySelector('.pfart > div').style.backgroundImage = profileArtUrl(PROFILES[S.pi]);
+  if (PROFILES[S.pi]) el.querySelector('.pfart > div').style.backgroundImage = profileArtUrl(PROFILES[S.pi]);
 }
 function renderProfiles(el) {
   const S = SET, E = S.pfEdit;

@@ -100,11 +100,9 @@ function episodeBadge(f) {
 }
 const cwLeft = (f, ep) => timeLeft(durOf(f, ep) - resumeOf(f)).replace(/\b[a-z]/g, c => c.toUpperCase());
 const partlyWatched = f => resumeOf(f) > 0 && resumeOf(f) < durOf(f);
-// An episode not started yet shows its full length ("47m Left"); with new episodes the poster keeps "3 New" (HomeStyle.posterTime)
-const cwTime = f => { const count = !partlyWatched(f) && newEpisodeCount(f); return count ? `${count} New` : cwLeft(f); };
 const cwTab = f => { const count = newEpisodeCount(f); return [count && `${count} New`, cwLeft(f)].filter(Boolean).join(' · '); }; // widened: "3 New · 47m Left"
 const progressBar = f => `<div class="cwbar"><i style="width:${Math.max(2, resumeOf(f) / durOf(f) * 100)}%"></i></div>`;
-const cwBar = f => `<div class="corner cwtab"><b>${cwTime(f)}</b></div><div class="cwtime"><b>${cwTab(f)}</b><span></span></div>` + (partlyWatched(f) ? progressBar(f) : ''); // a waiting episode has no bar
+const cwBar = f => `<div class="corner cwtab"><b>${cwLeft(f)}</b></div><div class="cwtime"><b>${cwTab(f)}</b><span></span></div>` + (partlyWatched(f) ? progressBar(f) : ''); // a waiting episode has no bar
 function timeLeft(ms) { const m = Math.floor(ms / 60000); return m < 1 ? 'Under 1m left' : `${runtimeLabel(m)} left`; } // "47m left", "2h 1m left"
 /* A hidden story (HomeStyle.hiddenStory): blank lines, one fewer than the box's [lines], the last one short, the same for every title */
 const hiddenStory = lines => `<div class="hid">${Array.from({ length: lines - 1 }, (_, i) => `<i${i === lines - 2 ? ' style="width:54%"' : i ? ' style="width:91%"' : ''}></i>`).join('')}</div>`;
@@ -162,7 +160,7 @@ function cardMenu(r, f) {
     }]);
     if (!libraryFinished(f)) acts.push([f.show ? 'Mark Show as Watched' : 'Mark as Watched', () => {
       WATCHED.add(f.id); delete RESUME[f.id]; delete NEXT_EP[f.id];
-      f.seasons?.forEach(s => s.episodes.forEach(e => watchedEpisodes.add(episodeId(f, {s: s.s, e: e.e}))));
+      f.seasons?.forEach(s => s.episodes.filter(episodeAired).forEach(e => watchedEpisodes.add(episodeId(f, {s: s.s, e: e.e}))));
       shown();
     }]);
     return choose({ title: named(f), items: acts.map(a => a[0]), pick: i => acts[i][1]() });
@@ -219,10 +217,10 @@ const STREAM_LANGS = { '': 'All Languages', en: 'English', es: 'Spanish', fr: 'F
 const streamAllowed = s => !sv('maxHeight', 0) || s.h <= sv('maxHeight', 0);
 const streamSize = gb => gb >= 1 ? `${Math.round(gb)} GB` : `${Math.round(gb * 1000)} MB`;
 const streamAudioLabel = (lang, original) => STREAM_LANGS[lang] + (lang && lang !== 'en' && lang === original ? ' (Original)' : '');
-function openStreams(f, ep, pick, back, playing) {
+function openStreams(f, ep, pick, back) {
   const sources = sourcesFor(ep), codes = new Set(sources.flatMap(s => s.langs));
   const langs = ['', ...[...codes].sort((a, b) => STREAM_LANGS[a].localeCompare(STREAM_LANGS[b]))];
-  ST = { f, ep, pick, back, playing: SOURCES[playing], sources, langs, lang: codes.has(f.lang) ? f.lang : '' };
+  ST = { f, ep, pick, back, sources, langs, lang: codes.has(f.lang) ? f.lang : '' };
   showStreams();
 }
 const episodeOf = (f, ep) => ep && f.seasons.find(s => s.s === ep.s)?.episodes.find(e => e.e === ep.e);
@@ -249,8 +247,7 @@ function renderStreams() {
   const matches = st.sources.filter(s => !st.lang || s.langs.includes(st.lang));
   const best = matches.find(streamAllowed);
   st.rows = matches.sort((a, b) => b.gb - a.gb);
-  const now = st.rows.includes(st.playing) ? st.playing : null; // Change Stream: Playing in place of Best Match, focus starts there
-  st.focus ??= Math.max(0, st.rows.indexOf(now || best));
+  st.focus ??= Math.max(0, st.rows.indexOf(best));
   pill.classList.toggle('selected', !!st.lang);
   pill.innerHTML = `<span>Audio</span><b>${esc(streamAudioLabel(st.lang, st.f.lang))}</b>${chevDown(22)}`;
   list.innerHTML = st.rows.map((s, i) => {
@@ -260,7 +257,7 @@ function renderStreams() {
     const formats = raw ? esc([s.add, `${s.h}p ${s.type}`, s.hdr, s.audio, size].filter(Boolean).join(' · '))
       : streamTag(s.hdr, 'video') + streamTag(s.audio.replace('Dolby Atmos 7.1', 'Atmos'), 'audio') + streamTag(lang, 'language');
     return `<div class="strow${s.h < 720 ? ' low' : ''}" data-go="st:${i}"><b>${s.q}</b>
-      <div class="strelease">${s.type}${streamTag(s === now ? 'Playing' : s === best && 'Best Match', 'best')}</div>
+      <div class="strelease">${s.type}${streamTag(s === best && 'Best Match', 'best')}</div>
       <div class="stsize"><b>${size}</b></div>
       <div class="stformats${raw ? ' raw' : ''}">${formats}</div></div>`;
   }).join('');
@@ -326,10 +323,10 @@ function openPlayer(f, ep, at, src, streams = null) {
   buildPlayer();
   clearInterval(plTimer); plTimer = setInterval(plTick, 100);
 }
-function closePlayer() {
+function closePlayer(creditsExit = false) {
   const p = PL; if (!p) return;
   clearInterval(plTimer); clearTimeout(p.hideT); clearTimeout(p.seekT); clearTimeout(p.dwellT);
-  const done = p.pos >= p.dur * 0.95, f = p.f;
+  const done = creditsExit || p.pos >= p.dur * 0.95, f = p.f;
   if (done && p.ep) watchedEpisodes.add(episodeId(f, p.ep));
   if (p.phase !== 'start' || p.pos > 0) {
     if (done) { WATCHED.add(f.id); delete RESUME[f.id]; const n = f.show && nextEp(f, p.ep); if (n) NEXT_EP[f.id] = n; else delete NEXT_EP[f.id]; }
@@ -338,7 +335,9 @@ function closePlayer() {
   }
   PL = null;
   const el = $('#player'); el.classList.add('hidden'); el.innerHTML = '';
+  if (creditsExit && X) X.refreshHome = true;
   if (DT && DT.f === f) {
+    if (creditsExit && !X) buildHome();
     const guide = DT.guide;
     openDetails(f);
     if (guide) { DT.i = DT.acts.indexOf('More Episodes'); showGuide(guide); }
@@ -628,7 +627,8 @@ function audioItems() {
   if (orig) list.push({ id: 'a0', name: orig, fmt: 'Dolby Digital 5.1', def: true });
   list.push({ id: orig ? 'a1' : 'a0', name: 'English', fmt: 'Dolby Digital Plus 5.1', def: true });
   list.push({ id: 'a2', name: 'English', role: 'Commentary', fmt: 'AAC 2.0' }, { id: 'a3', name: orig === 'Spanish' ? 'French' : 'Spanish', fmt: 'Dolby Digital 5.1' }, { id: 'a4', name: 'German', fmt: 'Dolby Digital 5.1' });
-  return list;
+  const rank = t => t.name === 'English' ? 0 : t.name === 'Spanish' ? 1 : 2;
+  return list.sort((a, b) => rank(a) - rank(b));
 }
 function subItems() {
   return [{ id: 'off', name: 'Off' }, { id: 's1', name: 'English' }, { id: 's2', name: 'English', role: 'Forced' },
@@ -640,8 +640,8 @@ function colRows(col) { // the defaults and More, or every track once More is op
   if (PL.exp[col]) return items;
   const selected = items.find(t => t.id === chosen);
   const original = LANG_NAME[PL.f.lang];
-  const shown = items.filter(t => t.id === chosen || (col === 'audio' ? t.def && t.name !== selected?.name
-    : t.id === 'off' || (!t.role && t.name !== selected?.name && (t.name === 'English' || t.name === original))));
+  const shown = items.filter(t => t.id === chosen || (col === 'audio' ? (t.def || t.name === 'Spanish') && t.name !== selected?.name
+    : t.id === 'off' || (!t.role && t.name !== selected?.name && (t.name === 'English' || t.name === 'Spanish' || t.name === original))));
   return shown.length < items.length ? [...shown, { id: 'more', name: 'More' }] : shown;
 }
 const lookRows = () => [['Size', 'size'], ['Color', 'color'], ['Background', 'bg'], ['Position', 'pos']];
@@ -835,10 +835,16 @@ function playerKey(k, o) {
   if (p.phase === 'start') { if (k === 'Back') closePlayer(); return; } // only Back works before the picture
   if (k === 'PlayPause') return togglePlay();
   if (k === 'FF' || k === 'RW') { if (p.upNext) dismissUpNext(); showControls('bar'); return scrub(k === 'FF' ? SKIP : -SKIP); }
-  // Next Episode up: OK plays it, Back hides it (paused under it: the usual paused screen), Play/Pause holds the fill; Left and Right hide it and act below
+  // Back during credits skips Sources. Returning to More Episodes keeps its place.
+  if (k === 'Back' && !p.shown && (p.ep ? p.pos >= p.upAt : p.dur > 600000 && p.dur - p.pos <= 300000)) {
+    if (o.rep) return;
+    p.streams = null;
+    closePlayer(true);
+    if (!p.ep && !DT) openDetails(p.f);
+    return;
+  }
   if (p.upNext) {
     if (k === 'OK') return playNext();
-    if (k === 'Back') { if (!o.rep) { dismissUpNext(); if (!p.playing) showControls('play'); } return; }
     if (k !== 'Left' && k !== 'Right') return;
     dismissUpNext();
   }
@@ -901,7 +907,7 @@ function changeStream() {
   const p = PL, was = p.playing;
   p.playing = false; renderControls();
   const resume = () => { p.playing = was; showControls('stream'); };
-  openStreams(p.f, p.ep, i => i === p.src ? resume() : reload(i), resume, p.src);
+  openStreams(p.f, p.ep, i => i === p.src ? resume() : reload(i), resume);
 }
 function playerClick(g, a, b) {
   const p = PL;

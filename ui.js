@@ -129,6 +129,8 @@ function chooseKey(k, ko = {}) {
     else if (k === 'Right' && at === cancel) ok.focus();
     return;
   }
+  if (o.flip && (k === 'Left' || k === 'Right')) { if (!ko.rep) o.flip(o.i); return renderChoose(); }
+  const previous = o.i;
   if (k === 'Up' || (o.phone && k === 'Left')) o.i = Math.max(0, o.i - 1);
   else if (k === 'Down' || (o.phone && k === 'Right')) o.i = Math.min(o.items.length - 1, o.i + 1);
   else if (k === 'Left' && o.left) { closeChoose(); o.left(); return; }
@@ -140,9 +142,11 @@ function chooseKey(k, ko = {}) {
     if (CH === o) renderChoose();
     return;
   } else return;
+  if (previous !== o.i) o.move?.();
   renderChoose();
 }
 function chooseClick(g, a) {
   if (g === 'chd') return press('Back');
+  if (g === 'flip' && CH.flip) { CH.i = +a; return press('Right'); }
   if (g === 'ch') { CH.i = +a; press('OK'); }
 }

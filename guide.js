@@ -1,6 +1,6 @@
 'use strict';
 const seasonLabel = s => s ? 'Season ' + s : 'Specials';
-const episodeAired = ep => !ep.date || ep.date <= new Date().toLocaleDateString('en-CA');
+const episodeAired = ep => !ep.date || ep.date <= new Date().toLocaleDateString('en-CA') || ep.date <= new Date().toISOString().slice(0, 10);
 const airDay = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); // "8 Dec", as the app writes it
 /* DetailsActivity.addWatch: every aired episode watched, so the next one in line (not yet aired) is named; null otherwise */
 function upToDate(f) {
@@ -103,7 +103,7 @@ function markSeasonWatched(season, watched) {
   const f = DT.f, grp = f.seasons.find(x => x.s === season);
   if (!grp || !grp.episodes.length) return;
   if (watched) {
-    grp.episodes.forEach(ep => watchedEpisodes.add(episodeId(f, { s: season, e: ep.e })));
+    grp.episodes.filter(episodeAired).forEach(ep => watchedEpisodes.add(episodeId(f, { s: season, e: ep.e })));
     delete RESUME[f.id];
     const after = f.seasons.find(x => x.s > season);
     const next = after && after.episodes[0] && episodeAired(after.episodes[0]) ? { s: after.s, e: after.episodes[0].e } : null;

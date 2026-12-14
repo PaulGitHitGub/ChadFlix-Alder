@@ -21,11 +21,11 @@ const Trailer = (() => {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const css = document.createElement('style');
   // The fade is on the trailer state only, so it fades in and snaps back (stop() sets previewArtAlpha = 1 at once).
-  // .zoom: the app (.17) measures each trailer's burned-in bars from a frame and zooms just past them; a YouTube embed's frames
-  // can't be read, so the demo keeps a fixed crop for films as the stand-in: 1.11x, the .20 limit of 5% off each edge (TV action-safe).
+  // Embedded video frames cannot be measured. Approximate the .22 crop for a 2.39:1 film in a 16:9 card.
+  const quality = k => ({ 720: 'hd720', 1080: 'hd1080', 1440: 'hd1440', 2160: 'hd2160' }[settingValue(k)] || 'auto');
   css.textContent = `.still iframe.trailer { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; border: 0; pointer-events: none;
   transform: translate(-50%, -50%) scale(var(--fit-x), var(--fit-y)); }
-.still iframe.trailer.zoom { width: 2134px; height: 1200px; }
+.still iframe.trailer.zoom { width: 2580px; height: 1451px; }
 .card.trailer .still > img, .picture.trailer .still > img { opacity: 0; transition: opacity .4s linear; }`;
   document.head.appendChild(css);
 
@@ -41,7 +41,7 @@ const Trailer = (() => {
     stop(); ended = done;
     frame = document.createElement('iframe');
     frame.allow = 'autoplay; encrypted-media'; frame.tabIndex = -1;
-    frame.src = `${YT}/embed/${key}?autoplay=1&playsinline=1&vq=hd1080&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+    frame.src = `${YT}/embed/${key}?autoplay=1&playsinline=1&vq=${quality('trailerQuality')}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
     frame.addEventListener('load', () => { if (ended) { hail = setInterval(listen,250); listen(); } });
     panel.appendChild(frame);
     timer = setTimeout(() => { if (ended) { stop(); toast('Trailer Unavailable'); } },15000);
@@ -69,7 +69,7 @@ const Trailer = (() => {
     frame.tabIndex = -1;
     frame.setAttribute('aria-hidden', 'true');
     frame.src = `${YT}/embed/${key}?autoplay=1&mute=1&controls=0&start=${START_S}&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3` +
-      `&disablekb=1&fs=0&cc_load_policy=0&vq=hd1080&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+      `&disablekb=1&fs=0&cc_load_policy=0&vq=${quality('previewQuality')}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
     // The player reports its state only once asked (the iframe API's "listening" handshake), so ask until it answers.
     frame.addEventListener('load', () => { clearInterval(hail); hail = setInterval(listen, 250); listen(); });
     still.insertBefore(frame, still.firstChild); // under the backdrop, as attachPreview's index 0

@@ -242,3 +242,59 @@ function entryClick(g,a) {
   else { stopEntry(); return false; }
   return true;
 }
+
+// Ask AI uses the TV's example prompts and a small set of nearby titles from the demo catalog.
+// No microphone or add-on calls. Results reuse the list hero, poster grid and title actions.
+const examples = [
+  ['Slow-Burn Sci-Fi About Grief', 'Arrival', 'Interstellar', 'Dark', 'Severance', 'The Last of Us'],
+  ['Cozy British Mysteries from the 90s', 'Sherlock', 'Knives Out', 'Only Murders in the Building'],
+  ['Heist Movies Where the Plan Goes Wrong', 'Inception', 'The Dark Knight', 'Pulp Fiction'],
+  ['Animated Shows for Adults Like Arcane', 'Arcane', 'Attack on Titan']
+];
+const aiHistory = new WeakMap();
+function askAI() {
+  Trailer.stop();
+  $('#home').classList.add('hidden');
+  $('#explore').classList.remove('hidden', 'inbar', 'list');
+  if (!X) X = { mode: 'ai' };
+  X.ask = { col: aiHistory.get(PROFILES[PROFILE])?.length ? 0 : 1, row: 0 };
+  drawAI();
+}
+function drawAI() {
+  const { col, row } = X.ask;
+  const recent = aiHistory.get(PROFILES[PROFILE]) || [];
+  const column = (title, items, c) => `<section><h2>${title}</h2>${items.map((name, i) =>
+    `<button data-go="ask:${c}:${i}" class="${col === c && row === i ? 'focus' : ''}">${esc(name)}</button>`).join('')}</section>`;
+  $('#explore').innerHTML = `<div id="ask"><div class="askmic">${micIcon(68)}</div>
+    <button class="tb ico${row < 0 ? ' focus' : ''}" aria-label="Search" data-go="ask:1:-1">${SEARCH_ICON}</button>
+    <h1>Ask AI</h1><p>Choose a sample prompt to see matches from the demo.</p>
+    <div class="prompts">${column('Recent', recent, 0)}${column('Try Asking', examples.map(e => e[0]), 1)}</div></div>`;
+}
+function askKey(k, o) {
+  if (k === 'OK' && o.rep && !H.okDown) return;
+  const a = X.ask, recent = aiHistory.get(PROFILES[PROFILE]) || [];
+  if (k === 'Back') {
+    if (!X.ai) return closeExplore();
+    delete X.ask;
+    return renderExplore(true);
+  }
+  if (a.row < 0 && k === 'OK') return openExplore({ mode: 'search', refreshHome: X.refreshHome });
+  if (k === 'Left' && recent.length) a.col = 0;
+  if (k === 'Right') a.col = 1;
+  a.row = clamp(a.row + (k === 'Down' ? 1 : k === 'Up' ? -1 : 0), -1, (a.col ? examples : recent).length - 1);
+  if (k !== 'OK') return drawAI();
+  const [name, ...titles] = a.col ? examples[a.row] : examples.find(e => e[0] === recent[a.row]);
+  const show = () => openExplore({ mode: 'list', ai: true, name, owner: 'Ask AI · Sample Matches',
+    films: titles.map(t => ALL_TITLES.find(f => f.t === t)).filter(Boolean) });
+  if (a.col) return show();
+  const remove = () => {
+    recent.splice(a.row, 1);
+    if (!recent.length) a.col = 1;
+    askKey('Refresh', {});
+  };
+  if (o.context) remove(); else holdOK(o, show, remove);
+}
+function rememberPrompt() {
+  const profile = PROFILES[PROFILE], recent = aiHistory.get(profile) || [];
+  aiHistory.set(profile, [X.name, ...recent.filter(q => q !== X.name)]);
+}

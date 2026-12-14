@@ -1,6 +1,6 @@
 'use strict';
 /* ===== Search's top bar (SearchActivity.attachCapsule, SearchPill: pill-anim-20261124 variant 1 "Slingshot") =====
-   The magnifier's tab is one white capsule holding Keyboard | Voice. Search opens with it already at rest, Voice lit.
+   The magnifier's tab is one white capsule holding Keyboard | Voice. Search opens with it already at rest, Keyboard lit.
    Right from Voice to Movies closes it back onto the magnifier and the pill glides to the name (the mirror, 300 ms);
    Left from Movies opens it again with the slingshot (400 ms): the left edge thrown out past the capsule's end, the
    right edge 50 ms later, the magnifier shrinking away, the black pill popping out over Voice, the icons and words after.
@@ -52,7 +52,7 @@ function searchBarHtml() {
   return `<div id="xbar"><div class="tb avatar" data-go="xb:0">${esc(initialOf(profileName()))}</div>
     <div id="xpw"></div><div id="xpk"></div><div id="xglyph">${SEARCH_ICON}</div>${cap('ink')}${cap('lit')}
     <div class="xhit" data-go="xb:1"></div><div class="xhit" data-go="xb:2"></div>
-    ${TOP.slice(2, -1).map(({ label }, i) => `<div class="tb tab xn" data-go="xb:${i + 3}">${label}</div>`).join('')}
+    ${TOP.slice(3, -1).map((t, i) => `<div class="tb tab xn" data-go="xb:${i + 3}">${tabLabel(t)}</div>`).join('')}
     <div class="tb ico xgear" data-go="xb:${BAR.length - 1}">${GEAR_ICON}${updateDot()}</div></div>`;
 }
 /* Places, as Home's bar: the magnifier's room and the names centred as one group; the capsule's right edge on the magnifier's */

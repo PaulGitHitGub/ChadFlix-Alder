@@ -66,8 +66,8 @@ img.broken { visibility: hidden; }
 .tb.avatar.focus { transform:scale(1.06); }
 /* The one moving white pill (pill.js styleHomeBar) in place of the names' and the magnifier's own */
 #hpill { position: absolute; border-radius: 29px; background: #fff; }
-#hpill ~ .tb.tab, #hpill ~ .tb[data-i="1"] { background: transparent !important; color: #fff !important; transition: color .08s; }
-#hpill ~ .tb.tab.on, #hpill ~ .tb[data-i="1"].on { color: #000 !important; }
+#hpill ~ .tb.tab, #hpill ~ .tb.ico:not(:last-child) { background: transparent !important; color: #fff !important; transition: color .08s; }
+#hpill ~ .tb.tab.on, #hpill ~ .tb.ico:not(:last-child).on { color: #000 !important; }
 
 .row { position: absolute; left: 0; width: 1920px; transition: transform .2s var(--ease); }
 .rtitle { position: absolute; left: 66px; top: 0; height: 44px; line-height: 44px; font-size: 33px; font-weight: 600; color: #fff; white-space: nowrap; }
@@ -139,7 +139,7 @@ img.broken { visibility: hidden; }
 .xplot { left: 72px; top: 154px; width: 840px; font-size: 27px; line-height: 41px; color: var(--overview); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .face { top: 380px; width: 88px; height: 88px; border-radius: 50%; overflow: hidden; background: #2A2A2A; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 600; color: rgba(255,255,255,.75); }
 .face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.who { top: 476px; width: 104px; font-size: 22px; line-height: 1.18; color: #fff; overflow: hidden; }
+.who { top: 476px; width: 110px; margin-left: -11px; text-align: center; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: 22px; line-height: 1.18; color: #fff; overflow: hidden; }
 .btn { left: 644px; width: 280px; height: 52px; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 10px;
   font-size: 26px; line-height: 1; white-space: nowrap; background: var(--seg); padding: 0 20px; }
 .btn .k { color: var(--grey); font-weight: 500; }
@@ -288,6 +288,7 @@ img.broken { visibility: hidden; }
 .cert { font-size: 19px; font-weight: 600; color: var(--text2); padding: 3px 10px; border: 2px solid rgba(243,238,230,.3); border-radius: 6px; }
 .dscore > span, .iscore > span, .score > span { display:inline-flex; align-items:center; gap:10px; }
 .dscore { margin-top: 12px; height: 34px; display: flex; align-items: center; gap: 24px; font-size: 25px; color: #E6E1D9; }
+.dmeta .dscore { margin: 0 0 0 24px; }
 .dplot { margin-top: 11px; width: 760px; font-size: 29px; line-height: 40px; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 7; overflow: hidden; }
 .dcast { margin: 32px 0 0; display: flex; gap: 4px; }
 .dperson { width: 114px; display: flex; flex-direction: column; align-items: center; }
@@ -377,14 +378,19 @@ function yearSingles(d, low = d) {
   return out;
 }
 const byPop = (a, b) => b.pop - a.pop;
-const FILMS = DATA.films.slice().sort(byPop), SHOWS = DATA.shows.slice().sort(byPop);
+// US theatrical snapshot checked 2026-12-13: film ID → TMDB US digital date, when announced.
+const IN_THEATERS = new Map([['m940009', '2026-12-18'], ['m1381071', null]]);
+// Keep index-based demo fixtures on their existing films.
+const FILMS = DATA.films.slice().sort((a, b) => IN_THEATERS.has(a.id) - IN_THEATERS.has(b.id) || byPop(a, b));
+const SHOWS = DATA.shows.slice().sort(byPop);
+const filmById = id => FILMS.find(f => f.id === id);
 const pick = (arr, idx) => idx.map(i => arr[i % arr.length]);
 // List names and owners are made up; the films in them are real.
 // Demo fixtures: My Lists watchlists and Letterboxd covers use separate collections.
 const byGenre = (src, gs) => src.filter(f => gs.some(g => f.g.includes(g)));
 const uniq = a => a.filter((f, i) => a.indexOf(f) === i);
 const watchlists = [
-  { name: 'Weekend Watchlist', films: uniq([FILMS[3], SHOWS[1], FILMS[8], SHOWS[4], FILMS[12], FILMS[17], SHOWS[7], FILMS[21], FILMS[26], SHOWS[10], FILMS[30], FILMS[34]]) },
+  { name: 'Weekend Watchlist', films: uniq([filmById('m1381071'), FILMS[3], SHOWS[1], FILMS[8], SHOWS[4], FILMS[12], FILMS[17], SHOWS[7], FILMS[21], FILMS[26], SHOWS[10], FILMS[30], FILMS[34]]) },
   { name: 'Rainy Night Thrillers', films: [...byGenre(FILMS, ['Thriller']).slice(0, 7), ...byGenre(SHOWS, ['Crime', 'Mystery']).slice(0, 3)] },
 ];
 const likedListCovers = [
@@ -438,25 +444,34 @@ const MENU_ICON = svg(26, 26, '0 0 24 24', '<path d="M4,7H20M4,12H20M4,17H20" st
 const BOOKMARK = stroke(30, 'M6.5,3.5h11V20.5l-5.5,-4 -5.5,4Z', 1.9);
 const LAYERS = svg(30, 30, '0 0 24 24', '<path d="M11.99,18.54l-7.37,-5.73L3,14.07l9,7 9,-7 -1.63,-1.27zM12,16l7.36,-5.73L21,9l-9,-7 -9,7 1.63,1.27L12,16zM12,4.53L17.74,9 12,13.47 6.26,9 12,4.53z"/>'); // ic_layers
 const initials = n => n.split(' ').filter(Boolean).map(w => w[0]).slice(0, 2).join('');
-/* A film only in cinemas, or watched (CinemaOnly.mark): black and white under a black veil, with its word in the corner ("In Theaters", "Watched"); the
-   widened card crossfades it to a two-line corner with "Streaming in 5 Days" under it. A finished show says "Watched" in colour. Both are left out of
-   discovery (Home's rows, Search's catalogue, More Like This) and marked wherever else they show: lists, watchlists, My Lists. Made-up: the catalogue
-   has no film in cinemas, and the diary is an example Letterboxd's. */
-const IN_THEATERS = new Map([[FILMS[0].id, 5], [FILMS[20].id, 1]]); // film id -> days until it streams
+/* CinemaOnly.mark: film art is black and white under a veil, with "In Theaters Only" or "Watched" in the corner.
+   A widened theatrical card adds a date line when a future US digital release is known. Caught-up shows get the same treatment until a new episode airs.
+   These marks appear in lists, watchlists and Friends Activity. Discovery skips theatrical films and can hide watched films. */
 const DIARY = new Set(pick(FILMS, [2, 9, 22, 6]).map(f => f.id)); // the Letterboxd diary's films: watched
-const streamingIn = d => d < 1 ? 'Streaming Today' : d < 2 ? 'Streaming Tomorrow' : d <= 14 ? `Streaming in ${d} Days` : 'Streaming ' + airDay(new Date(Date.now() + d * 864e5).toLocaleDateString('en-CA'));
-const watchedTitle = f => (f.show ? libraryFinished(f) : (DIARY.has(f.id) || libraryFinished(f)) && !resumeOf(f));
+function streamingIn(date) {
+  if (!date) return '';
+  const days = Date.parse(date) / 864e5 - localDay();
+  if (days <= 0) return '';
+  return days === 1 ? 'Streaming Tomorrow' : days <= 14 ? `Streaming in ${days} Days` : 'Streaming ' + airDay(date);
+}
+const continuing = f => !HIDDEN_CW.has(f) && CW_ORDER.includes(f.id) && (RESUME[f.id] || NEXT_EP[f.id]);
+function watchedTitle(f) {
+  if (!f.show) return (DIARY.has(f.id) || libraryFinished(f)) && !resumeOf(f);
+  if (resumeOf(f) || NEXT_EP[f.id] || !watchedEpisodes.size) return false;
+  return f.seasons.some(s => s.s > 0 && s.episodes.some(episodeAired)) &&
+    f.seasons.every(s => !s.s || s.episodes.every(ep => watchedEpisodes.has(episodeId(f, {s: s.s, e: ep.e})) || !episodeAired(ep)));
+}
 function markOf(f) {
-  if (IN_THEATERS.has(f.id)) return { word: 'In Theaters', date: streamingIn(IN_THEATERS.get(f.id)) };
-  return watchedTitle(f) ? { word: 'Watched', plain: f.show } : null;
+  if (IN_THEATERS.has(f.id)) return { word: 'In Theaters Only', date: streamingIn(IN_THEATERS.get(f.id)) };
+  return watchedTitle(f) ? { word: 'Watched' } : null;
 }
 const leftOut = f => !f.show && (IN_THEATERS.has(f.id) || (settingValue('hideWatched') && watchedTitle(f)));
-const markCls = f => { const m = markOf(f); return m && !m.plain ? ' marked' : ''; };
+const markCls = f => { const m = markOf(f); return m ? ' marked' : ''; };
 const posterArt = (f, mark = true) => {
   const m = mark && markOf(f);
-  return `<div class="art${mark ? markCls(f) : ''}"><div class="pt">${esc(f.t)}</div><img src="${IMG('w342', f.poster)}" alt="" loading="lazy">${m && !m.plain ? '<i class="veil"></i>' : ''}${m ? `<div class="corner mk"><b>${m.word}</b></div>` : ''}</div>`;
+  return `<div class="art${mark ? markCls(f) : ''}"><div class="pt">${esc(f.t)}</div><img src="${IMG('w342', f.poster)}" alt="" loading="lazy">${m ? '<i class="veil"></i>' : ''}${m ? `<div class="corner mk"><b>${m.word}</b></div>` : ''}</div>`;
 };
-const stillMark = f => { const m = markOf(f); return m ? `${m.plain ? '' : '<i class="veil"></i>'}<div class="corner mk2${m.date ? ' dated' : ''}"><b>${m.word}</b>${m.date ? `<span>${m.date}</span>` : ''}</div>` : ''; };
+const stillMark = f => { const m = markOf(f); return m ? `<i class="veil"></i><div class="corner mk2${m.date ? ' dated' : ''}"><b>${m.word}</b>${m.date ? `<span>${m.date}</span>` : ''}</div>` : ''; };
 // Lazy pictures (the wide card's still and logo) carry data-src until they're shown.
 const lazyImg = (cls, src) => `<img class="${cls}" data-src="${src}" alt="">`;
 function loadLazy(el) { el.querySelectorAll('img[data-src]').forEach(i => { i.src = i.dataset.src; i.removeAttribute('data-src'); }); }
@@ -496,7 +511,7 @@ const yearLabel = f => String(f.y);
 const listCount = (films, unit = 'Movie') => `${films.length} ${unit}${films.length === 1 ? '' : 's'}`;
 
 /* ===== Home ===== */
-const TOP = [{ id: 'avatar' }, { id: 'search', icon: SEARCH_ICON }, { id: 'settings', icon: GEAR_ICON }]; // the tabs come from Settings → Tabs (syncTop)
+const TOP = [{ id: 'avatar' }, { id: 'search', icon: SEARCH_ICON }, { id: 'ai', icon: '<b aria-label="Ask AI">AI</b>' }, { id: 'settings', icon: GEAR_ICON }]; // the tabs come from Settings → Tabs (syncTop)
 const SHOWING = ['Trending', 'New Releases', 'Blockbusters', 'Most Watched', 'Top Rated'];
 const SHOW_LISTS = ['Trending', 'New Series', 'Most Watched', 'Top Rated', 'Complete Series'];
 const showingLists = () => H.tab === 'shows' ? SHOW_LISTS : SHOWING;
@@ -512,7 +527,7 @@ const SERVICE_GENRES = ['All', 'Drama', 'Comedy', 'Crime', 'Action & Adventure',
 const serviceChoices = {};
 function serviceItems(title, { exclusive, genre }) {
   const ids = CF_SERVICES.membership[title][exclusive ? 1 : 0];
-  return ALL_TITLES.filter(f => ids.includes(f.id) && (genre === 'All' || f.g.includes(genre)));
+  return ALL_TITLES.filter(f => !continuing(f) && !leftOut(f) && ids.includes(f.id) && (genre === 'All' || f.g.includes(genre)));
 }
 function serviceRows() {
   return homeGenres('services').map(title => {
@@ -524,7 +539,7 @@ function serviceRows() {
     else items.sort(byPop);
     const subtitle = [genre !== 'All' && genre, SERVICE_SORTS[sort], !exclusive && 'All'].filter(Boolean).join(' · ');
     return { kind: 'media', title, service, subtitle, items };
-  });
+  }).filter(r => r.items.length);
 }
 const H = { tab: 'movies', zone: 'rows', top: 2, row: 0, rows: [], cols: {}, showing: {} };
 const big = f => f.g.includes('Action') || f.g.includes('Adventure') || f.g.includes('Action & Adventure') ? 1 : 0;
@@ -580,12 +595,12 @@ function tabRows(tab) {
     return [...(cw ? [cw] : []), ...gs.map((g, place) => {
       const key = tab + ':' + g, o = H.showing[key] || 0;
       const anime = g === 'Anime', genre = anime && animeGenre[tab];
-      const ranked = ordered(src.filter(f => !leftOut(f) && genreMatches(f, g) && (!genre || f.g.includes(genre)) && (tab !== 'shows' || (anime ? (o !== 4 || !f.complete) && (o !== 5 || f.complete) : o !== 4 || f.complete))), anime ? [0,1,4,3,tab === 'movies' ? 2 : 0,0][o] : tab === 'shows' ? [0,1,3,4,0][o] : o);
+      const ranked = ordered(src.filter(f => !continuing(f) && !leftOut(f) && genreMatches(f, g) && (!genre || f.g.includes(genre)) && (tab !== 'shows' || (anime ? (o !== 4 || !f.complete) && (o !== 5 || f.complete) : o !== 4 || f.complete))), anime ? [0,1,4,3,tab === 'movies' ? 2 : 0,0][o] : tab === 'shows' ? [0,1,3,4,0][o] : o);
       const year = new Date(day * 864e5).getUTCFullYear();
       const recent = o === 1 ? ranked.filter(f => f.y === year) : ranked;
       const items = o === 1 && recent.length < 20 ? ranked.slice(0, 20) : turned(recent, place, day);
       return { kind: 'media', key, genre: g, subtitle: anime ? [genre, animeLists(tab)[o]].filter(Boolean).join(' · ') : null, showing: o, items, more: true }; // a genre row ends in its More tile
-    })];
+    }).filter(r => r.items.length)];
   }
   if (tab === 'mylists') return [
     { kind: 'lists', title: 'Watchlists', items: [...watchlists, { name: 'New Watchlist', films: [], create: true }] },
@@ -663,17 +678,17 @@ function listFacts(info, card, f) {
   const at = resumeOf(f), total = f.show || f.mins ? durOf(f) : 0;
   info.querySelector('.meta').innerHTML = `<div>${esc(ep ? `S${ep.s} E${ep.e}` : [yearLabel(f), f.g[0]].filter(Boolean).join(DOT))}</div>`;
   // Partly watched: the time left. Unstarted: the runtime. Either ends now plus what remains (MainActivity.renderFilmFacts).
-  card.classList.toggle('timed', total > at);
+  card.classList.toggle('timed', total > at && !markOf(f));
   card.querySelector('.ptime b').textContent = total <= at ? '' : at > 0 ? cwLeft(f) : runtimeLabel(Math.round(total / 60000));
 }
 function syncTop() {
   const shown = TABS.filter(([, on]) => on).map(([label, , id]) => ({ id, label }));
   if (H.tab !== 'home' && !shown.some(t => t.id === H.tab)) { H.tab = 'home'; H.row = 0; }
   if (H.tab === 'home' || settingValue('startTab') === 'home') shown.unshift({ id: 'home', label: 'Home' });
-  const ids = shown.map(t => t.id), changed = ids.join() !== TOP.slice(2, -1).map(t => t.id).join();
+  const ids = shown.map(t => t.id), changed = ids.join() !== TOP.slice(3, -1).map(t => t.id).join();
   if (!changed) return;
   const homeFocus = TOP[H.top]?.id, searchFocus = X && BAR[X.bi];
-  TOP.splice(2, TOP.length - 3, ...shown);
+  TOP.splice(3, TOP.length - 4, ...shown);
   BAR.splice(3, BAR.length - 4, ...ids);
   H.top = TOP.findIndex(t => t.id === homeFocus);
   if (H.top < 0) H.top = TOP.findIndex(t => t.id === H.tab);
@@ -691,7 +706,7 @@ function buildHome() {
     else if (t.id === 'settings') { cls += ' ico'; style = 'left:1736px'; }
     else if (t.icon) cls += ' ico';
     else cls += ' tab';
-    return `<div class="${cls}" data-i="${i}" data-go="t:${i}" style="${style}">${t.id === 'avatar' ? esc(initialOf(profileName())) : t.icon || t.label}${t.id === 'settings' ? updateDot() : ''}</div>`;
+    return `<div class="${cls}" data-i="${i}" data-go="t:${i}" style="${style}">${t.id === 'avatar' ? esc(initialOf(profileName())) : t.icon || tabLabel(t)}${t.id === 'settings' ? updateDot() : ''}</div>`;
   }).join('');
   const rows = H.rows.map((r, ri) => {
     const count = r.kind === 'lists' ? r.items.length - 1 : r.items.length;
@@ -800,6 +815,11 @@ $('#layer').addEventListener('transitionend', e => {
   if (e.target.matches('.row') && e.propertyName === 'transform') $('#rail').style.visibility = '';
 });
 function updateHome() {
+  if (letterboxdLanding() && !H.feed && H.zone === 'rows' && H.rows[H.row]?.kind === 'friends' && freshCount()) {
+    seenFriends.add(PROFILES[PROFILE]);
+    homeOn = null;
+    return buildHome();
+  }
   clearTimeout(washTimer);
   const L = $('#layer');
   const bar = $('#topbar');
@@ -915,6 +935,7 @@ function homeKey(k, o = {}) {
     else if (k === 'Back') { toast('Back from Home leaves ChadFlix on the TV.'); return; }
     else if (k === 'OK') {
       const id = TOP[H.top].id;
+      if (id === 'ai') return askAI();
       if (id === 'search') { clearTimeout(homeSwitch); return openExplore({ mode: 'search' }); }
       if (id === 'avatar') return openProfiles();
       if (id === 'settings') return openSettings();
@@ -1017,22 +1038,17 @@ function popKey(k, o = {}) {
 
 /* ===== Explore: Search and list grids ===== */
 let X = null;
-// Search's sorts (ExploreCatalogue.sortOptions: Blockbusters for films only); a list's are List Order, then the add-on's own
-// (Stremboxd.sorts), title-cased. The orders are simulated from data.js's fields.
-const sortsFor = () => X.mode === 'list' ? SORT_LIST : X.q.movie ? SORT_SEARCH : SORT_SEARCH.filter(s => s !== 'Blockbusters');
 const SORT_SEARCH = ['Popular', 'Top Rated', 'Newest', 'Oldest', 'Most Watched', 'Blockbusters'];
-const SORT_LIST = ['List Order', 'Recently Added', 'Oldest Added', 'Movie Name', 'Release Date (Newest)', 'Release Date (Oldest)', 'Average Rating (High)',
-  'Average Rating (Low)', 'Popularity', 'Popularity (Week)', 'Popularity (Month)', 'Shortest', 'Longest', 'Shuffle'];
+const canSort = () => X.mode === 'search' || (X.items.length > 3 && (X.watchlist || X.name !== 'Popular This Week'));
 function sortItems(a, s) {
   a = a.slice();
-  const by = { 'Top Rated': (p, q) => rating(q) - rating(p), 'Average Rating (High)': (p, q) => rating(q) - rating(p), 'Average Rating (Low)': (p, q) => rating(p) - rating(q),
-    'Newest': (p, q) => q.y - p.y, 'Release Date (Newest)': (p, q) => q.y - p.y, 'Oldest': (p, q) => p.y - q.y, 'Release Date (Oldest)': (p, q) => p.y - q.y,
-    'Movie Name': (p, q) => p.t.localeCompare(q.t), 'Popularity': byPop, 'Shortest': (p, q) => (p.mins || 999) - (q.mins || 999), 'Longest': (p, q) => q.mins - p.mins,
-    'Most Watched': (p, q) => q.pop * rating(q) - p.pop * rating(p), 'Blockbusters': (p, q) => big(q) - big(p) || q.pop - p.pop,
-    'Popularity (Week)': (p, q) => q.pop * (1 + q.y / 4000) - p.pop * (1 + p.y / 4000), 'Popularity (Month)': (p, q) => q.pop * (1 + rating(q) / 40) - p.pop * (1 + rating(p) / 40),
-    'Shuffle': (p, q) => (p.tmdb * 7919 % 101) - (q.tmdb * 7919 % 101) }[s];
+  const average = f => f.lbx ?? rating(f) / 2;
+  const by = { 'Top Rated': (p, q) => rating(q) - rating(p), 'Highest Rated': (p, q) => average(q) - average(p), 'Lowest Rated': (p, q) => average(p) - average(q),
+    'Newest': (p, q) => q.y - p.y, 'Newest Release': (p, q) => q.y - p.y, 'Year': (p, q) => q.y - p.y, 'Oldest': (p, q) => p.y - q.y, 'Oldest Release': (p, q) => p.y - q.y,
+    'A–Z': (p, q) => p.t.localeCompare(q.t), 'Popularity': byPop, 'Shortest': (p, q) => (p.mins || 999) - (q.mins || 999), 'Longest': (p, q) => q.mins - p.mins,
+    'Most Watched': (p, q) => q.pop * rating(q) - p.pop * rating(p), 'Blockbusters': (p, q) => big(q) - big(p) || q.pop - p.pop }[s];
   if (by) a.sort(by);
-  else if (s === 'Recently Added') a.reverse();
+  else if (s === 'Oldest Added' || s === 'First Watched') a.reverse();
   return a;
 }
 function inYear(y, yr) {
@@ -1060,7 +1076,7 @@ function emptySuggestions(q) {
 }
 const filterCount = () => X.mode === 'search' ? (X.q.genres.length ? 1 : 0) + (X.q.year ? 1 : 0) + (X.q.studio ? 1 : 0) + (X.q.lang ? 1 : 0) : 0;
 function openExplore(o) {
-  X = Object.assign({ focus: o.mode === 'search' ? 'bar' : 'grid', bi: BAR_VOICE, idx: 0, panel: null, sort: o.mode === 'list' ? 'List Order' : 'Popular', q: { movie: true, genres: [], any: false, year: null, studio: null, lang: null } }, o);
+  X = Object.assign({ focus: o.mode === 'search' ? 'bar' : 'grid', bi: 1, idx: 0, panel: null, sort: o.watchlist ? 'Recently Added' : o.mode === 'list' ? 'List Order' : 'Popular', q: { movie: true, genres: [], any: false, year: null, studio: null, lang: null } }, o);
   $('#home').classList.add('hidden'); $('#explore').classList.remove('hidden');
   renderExplore(true);
 }
@@ -1069,14 +1085,14 @@ function closeExplore() {
   stopEntry(); Trailer.stop();
   const refreshHome = X.refreshHome;
   X = null; $('#explore').classList.add('hidden'); $('#home').classList.remove('hidden'); renderPop();
-  if (refreshHome) buildHome(); else updateHome();
+  if (refreshHome) { homeOn = null; buildHome(); } else updateHome();
 }
 const posterColumns = () => uiFactor() > 1 ? 8 : 9;
 function renderGrid() {
   X.items = results();
   X.sugs = !X.items.length && X.mode === 'search' ? emptySuggestions(X.q) : [];
   X.idx = clamp(X.idx, 0, Math.max(0, (X.items.length || X.sugs.length) - 1));
-  if (X.watchlist && !X.items.length) X.focus = 'sort';
+  if (X.watchlist && !canSort()) X.focus = 'grid';
   X.heroId = null; // the hero follows the new results
   $('#grid').innerHTML = X.items.length ? X.items.map((f, i) =>
     `<div class="poster" data-go="g:${i}" style="left:${72 / uiFactor() + (i % posterColumns()) * 199}px;top:${16 + Math.floor(i / posterColumns()) * 290}px"><div class="clip">${posterArt(f)}${episodeBadge(f)}</div></div>`).join('')
@@ -1099,9 +1115,9 @@ function renderExplore(full) {
     X.heroId = f.id;
     const people = peopleOf(f);
     $('#hero').innerHTML = `<div class="a band">${esc(f.t)}</div>
-      <div class="a facts"><span class="g">${esc([yearLabel(f), f.g[0], summaryLength(f)].filter(Boolean).join(DOT))}</span>${ratingHtml('score', f, X.mode === 'list' ? 'letterboxd-only' : 'both')}</div>
+      <div class="a facts"><span class="g">${esc([yearLabel(f), f.g[0], summaryLength(f)].filter(Boolean).join(DOT))}</span>${ratingHtml('score', f, X.mode === 'list' && !X.ai ? 'letterboxd-only' : 'both')}</div>
       <div class="a xplot">${esc(f.plot)}</div>` +
-      people.slice(0, 5).map((c, i) => `<div class="a face" style="left:${72 + i * 112}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + i * 112}px">${esc(c.n)}</div>`).join('');
+      people.slice(0, 5).map((c, i) => `<div class="a face" style="left:${82 + i * 112}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${82 + i * 112}px">${esc(c.n)}</div>`).join('');
     fitFaceNames();
     $('#pic').innerHTML = `<div class="a picture"><div class="art still"><img src="${IMG('w1280', f.back)}" alt=""></div></div>`;
     setWash(f);
@@ -1118,13 +1134,14 @@ function renderExplore(full) {
     const cls = X.focus === 'filters' && !X.panel ? 'focus' : n ? 'chosen' : '';
     ctrl += `<div class="a btn ${cls}" data-go="b:filters" style="top:392px">${n ? `<span class="k">Filters</span><span class="dot">·</span><span class="v">${n}</span>` : `<span class="v">Filters</span>`}${chevEnd()}</div>`;
   } else {
-    const count = listCount(X.items, X.watchlist ? 'Title' : 'Movie'); // "120 Movies", Title Case
+    const count = listCount(X.items, X.watchlist || X.ai ? 'Title' : 'Movie'); // "120 Movies", Title Case
     $('#xpage .lhead').innerHTML = `<b>${esc(X.name)}</b><span>${esc([X.owner, count].filter(Boolean).join('  ·  '))}</span>`;
   }
-  ctrl += `<div class="a btn sort ${X.focus === 'sort' && !X.panel ? 'focus' : ''}" data-go="b:sort" style="top:468px"><span class="k">Sort</span><span class="v">${X.sort}</span>${chevDown()}</div>`;
+  if (X.ai) ctrl += `<div class="a btn ${X.focus === 'sort' ? 'focus' : ''}" data-go="b:sort" style="top:468px">${micIcon(26)}<span class="v">Ask Again</span></div>`;
+  else if (canSort()) ctrl += `<div class="a btn sort ${X.focus === 'sort' && !X.panel ? 'focus' : ''}" data-go="b:sort" style="top:468px"><span class="k">Sort</span><span class="v">${X.sort}</span>${chevDown()}</div>`;
   $('#ctrl').innerHTML = ctrl;
-  const sort = $('#ctrl .sort'), value = sort.querySelector('.v');
-  if (value.scrollWidth > value.clientWidth) sort.querySelector('.k').hidden = true;
+  const sort = $('#ctrl .sort'), value = sort?.querySelector('.v');
+  if (value && value.scrollWidth > value.clientWidth) sort.querySelector('.k').hidden = true;
   // Grid focus + scroll (the hero stays put)
   const r = X.items.length ? Math.floor(X.idx / posterColumns()) : 0, step = 290 * uiFactor();
   const rail = $('#gridclip .scrollrail'), page = $('#xpage');
@@ -1147,9 +1164,35 @@ function renderExplore(full) {
 
 /* Sort: the app's pick list beside the pill (ExploreScreen.chooseSort), centred top to bottom; a pick reloads, the remote on poster 1 */
 function openSort() {
-  const list = sortsFor();
-  choose({ title: 'Sort', items: list, checked: Math.max(0, list.indexOf(X.sort)), w: 392, x: 644 + 280 + 12, y: null,
-    pick: i => { if (list[i] !== X.sort) { X.sort = list[i]; X.idx = 0; X.focus = 'grid'; renderGrid(); } renderExplore(false); } });
+  if (X.ai) return askAI();
+  const apply = sort => {
+    if (sort !== X.sort) { X.sort = sort; X.idx = 0; X.focus = 'grid'; renderGrid(); }
+    renderExplore(false);
+  };
+  if (X.mode === 'search' || X.watchlist) {
+    const list = X.watchlist ? ['Recently Added', 'A–Z', 'Year'] : SORT_SEARCH.filter(s => X.q.movie || s !== 'Blockbusters');
+    return choose({ title: 'Sort', items: list, checked: list.indexOf(X.sort), w: 392, x: 936, pick: i => apply(list[i]) });
+  }
+  // Each row carries its button labels. A direction preview belongs only to the focused row.
+  const rows = [['List Order'], ['Length', 'Shortest', 'Longest'], ['Average Rating', 'Highest Rated', 'Lowest Rated'],
+    ['Release Date', 'Newest Release', 'Oldest Release'], ['A–Z'], ['Popularity']];
+  if (X.name.endsWith('Watchlist')) rows.push(['Date Added', 'Recently Added', 'Oldest Added']);
+  if (X.name === 'Recent Diary') rows.push(['Date Watched', 'Recently Watched', 'First Watched']);
+  let flipped = -1;
+  const selected = i => {
+    const row = rows[i];
+    return (row[2] === X.sort) !== (flipped === i) ? row[2] : row[1] || row[0];
+  };
+  choose({ title: 'Sort', items: rows.map(r => r[0]), checked: rows.findIndex(r => r.includes(X.sort)), w: 568, x: 936,
+    ticks: i => selected(i) === X.sort,
+    flip: i => { flipped = rows[i].length === 1 || flipped === i ? -1 : i; },
+    move: () => { flipped = -1; },
+    html: i => {
+      if (rows[i].length === 1) return;
+      const word = (i === 1 ? ['Shortest', 'Longest'] : i === 2 ? ['Highest', 'Lowest'] : ['Newest', 'Oldest'])[selected(i) === rows[i][2] ? 1 : 0];
+      return `<em class="direction" data-go="flip:${i}">‹ ${word} ›</em>${rows[i][0]}`;
+    },
+    pick: i => apply(selected(i)) });
 }
 
 /* Filters pop-up (fd/README.md D-pad map) */
@@ -1298,6 +1341,7 @@ function filtersKey(k) {
   renderExplore(false);
 }
 function exploreKey(k, o = {}) {
+  if (X.ask) return askKey(k, o);
   if (X.entry) return entryKey(k, o);
   if (X.panel) return filtersKey(k);
   const n = X.items.length, sugs = X.sugs || [], search = X.mode === 'search';
@@ -1314,18 +1358,18 @@ function exploreKey(k, o = {}) {
     const cols = posterColumns(), c = X.idx % cols;
     if (k === 'Left' && c > 0) X.idx--;
     else if (k === 'Right' && c < cols - 1 && X.idx + 1 < n) X.idx++;
-    else if (k === 'Up') { if (X.idx < cols) X.focus = 'sort'; else X.idx -= cols; }
+    else if (k === 'Up') { if (X.idx < cols) { if (X.ai || canSort()) X.focus = 'sort'; } else X.idx -= cols; }
     else if (k === 'Down') { if (X.idx + cols < n) X.idx += cols; else if (Math.floor(X.idx / cols) < Math.floor((n - 1) / cols)) X.idx = n - 1; }
     else if (k === 'OK') {
       const f = X.items[X.idx];
-      if (f) return holdOK(o, () => openDetails(f), () => explorePosterMenu(f));
+      if (f) return holdOK(o, () => { if (X.ai) rememberPrompt(); openDetails(f); }, () => explorePosterMenu(f));
       return;
     }
     else if (k === 'Back') { if (!reopenLastFilter()) return closeExplore(); }
     else return;
   } else {
     if (k === 'Up' && X.focus === 'sort' && search) X.focus = 'filters';
-    else if (k === 'Up' && X.focus === 'filters') X.focus = 'bar', X.bi = BAR_VOICE; // Up from Filters: Voice, the bar coming back
+    else if (k === 'Up' && X.focus === 'filters') X.focus = 'bar', X.bi = 1; // Up from Filters: Keyboard, the bar coming back
     else if (k === 'Down') { if (X.focus === 'filters') X.focus = 'sort'; else if (n || sugs.length) { X.focus = 'grid'; if (!n) X.idx = 0; } }
     else if (k === 'Back') return closeExplore();
     else if (k === 'OK') {
@@ -1458,10 +1502,12 @@ function personTitles(name) {
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (DT !== state || !veil.isConnected) return;
     veil.remove();
-    const items = [...FILMS,...SHOWS].filter(t => t.id !== DT.f.id && peopleOf(t).some(c => c.n === name)).slice(0,16);
+    const directing = DT.f.directors?.includes(name);
+    const items = [...FILMS,...SHOWS].filter(t => t.id !== DT.f.id && (directing ? t.directors?.includes(name) : t.cast.some(c => c.n === name)))
+      .sort((a, b) => b.y - a.y).slice(0, 16);
     if (!items.length) return choose({title:name, message:'No other titles found in your catalogs.', items:['OK'], pick:() => {}});
     $('.dinfo')?.remove();
-    posterRow(DT.f.directors?.includes(name) ? 'Directed by '+name : name, items);
+    posterRow(directing ? 'Directed by '+name : name, items);
   }));
 }
 function openDetails(f) {
@@ -1473,7 +1519,7 @@ function openDetails(f) {
   DT = { f, parent, people: peopleOf(f), zone: 'acts', i: 0, upFrom: 0, acts: [...(up ? [] : [playLabel(f)]), ...(f.show ? ['More Episodes'] : []), ...(window.TRAILERS?.[f.id] ? ['Trailer'] : [])],
     icons: [...(resumeAt ? ['over'] : []), 'rate', 'list', 'similar'] }; // Start Over only for a title part-watched (DetailsActivity)
   const el = $('#details');
-  const facts = [String(f.y), f.g[0], summaryLength(f)].filter(Boolean).join(DOT);
+  const facts = [String(f.y), f.g[0], f.show ? f.rt : summaryLength(f)].filter(Boolean).join(DOT);
   el.innerHTML = `<img class="bg" src="${IMG('w1280', f.back)}" alt=""><div class="scrim"></div>
     <div class="a dcol"><div class="dends">${endsLine(f)}</div>
     <div class="dtitle${f.logo ? '' : ' text'}"><div class="ttl">${esc(f.t)}</div>${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}" onerror="this.parentNode.classList.add('text')">` : ''}</div>
@@ -1485,6 +1531,8 @@ function openDetails(f) {
     <div class="dicons">${DT.icons.map((n, i) => `<div class="dicon${n === 'over' ? ' over' : ''}" data-go="d:icons:${i}" title="${{ over: 'Start Over', rate: 'Like', list: 'Watchlist', similar: 'More Like This' }[n]}">${{ over: '↺', rate: stroke(30,'M3 10h4v11H3z M7 10l6-8q3 0 2 5l-1 3h6q2 0 1 3l-2 7q0 1-2 1H7z',1.8), list: BOOKMARK, similar: LAYERS }[n]}</div>`).join('')}<span class="iconwords"></span></div>
     <div class="dcast">${DT.people.slice(0, DT.people.length > 6 ? 5 : 6).map((c, i) => {
       return `<div class="dperson" data-go="d:cast:${i}"><div class="ph"><div>${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div></div><div class="nm">${esc(c.n)}</div></div>`; }).join('')}${DT.people.length > 6 ? `<div class="dperson more" data-go="d:cast:5"><div class="ph"><div>+${DT.people.length-5}</div></div></div>` : ''}</div></div>`;
+  const score = el.querySelector('.dscore');
+  if (score?.childElementCount === 1) el.querySelector('.dmeta').append(score);
   // The page shows once its logo is in (or the text title, for none), so nothing moves after; a slow logo shows the text after 400 ms (as the app does).
   const box = el.querySelector('.dtitle'), logo = box.querySelector('img'), col = el.querySelector('.dcol');
   if (logo && !logo.complete) {
@@ -1499,8 +1547,7 @@ function openDetails(f) {
   clearInterval(endsTimer); endsTimer = setInterval(() => { const d = $('#details .dends'); if (d) d.textContent = endsLine(f); }, 60000);
   updateDetails();
 }
-/* Cast names (A-017): one size for the whole strip, the largest up to the usual size at which every name sits whole in its
-   lines (three on the title page, two in Search), breaking only between words (and after a hyphen), never split or cut */
+/* Details shares a size across the strip. Search and lists give each name two lines under its portrait. */
 const textMeasure = document.createElement('canvas').getContext('2d');
 function widest(el, words) { const cs = getComputedStyle(el); textMeasure.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; return Math.max(...words.map(w => textMeasure.measureText(w).width)); }
 function sharedNameSize(names, lines, max = 22) {
@@ -1512,7 +1559,7 @@ function sharedNameSize(names, lines, max = 22) {
   }
 }
 const fitCastNames = () => sharedNameSize([...$('#details').querySelectorAll('.dperson .nm')], 3);
-const fitFaceNames = () => sharedNameSize([...$('#hero').querySelectorAll('.who')], 2);
+const fitFaceNames = () => $('#hero').querySelectorAll('.who').forEach(n => { if (n.scrollHeight > 53) n.style.fontSize = '18px'; });
 /* DetailsActivity.fitPlot: the plot runs to seven lines (six at Large), and gives up lines (to two) while the cast runs past 16 dp above the screen's foot */
 function fitPlot() {
   const plot = $('#details .dplot'), col = $('#details .dcol');
@@ -1712,6 +1759,7 @@ $('#tv').addEventListener('click', e => {
   }
   if (POP) { if (g === 's') { POP.i = +a; press('OK'); } return; }
   if (X) {
+    if (g === 'ask') { X.ask = { col: +a, row: +b }; return press('OK'); }
     if (X.entry && entryClick(g, a)) return;
     if (P && P.kind === 'filters') {
       if (g === 'f' && !P.page) P.f = a;
@@ -1752,6 +1800,7 @@ $('#tv').addEventListener('contextmenu', e => {
   const el = e.target.closest('[data-go]'); if (!el) return;
   const [g, a, b] = el.dataset.go.split(':');
   if (X && !DT && !CH && !SET && !PL) {
+    if (g === 'ask' && a === '0') { e.preventDefault(); X.ask = { col: 0, row: +b }; return askKey('OK', {context: true}); }
     if (g === 'entryposter' && X.entry) {
       e.preventDefault(); X.entry.focus = 'posters'; X.entry.poster = +a; drawEntry();
       return explorePosterMenu(X.items[+a]);

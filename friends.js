@@ -5,12 +5,18 @@
 const DAY = 86400000;
 const midnight = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const TODAY = midnight(Date.now());
-const LAST_VISIT = TODAY; // the tab was last opened yesterday: today's entries are new (the red dot, "3 New")
-// [film (FILMS index), friend, what, stars, liked, days ago, review]; what: 'rated' | 'watched' | 'watchlist' | 'activity'
+const seenFriends = new WeakSet(); // demo activity is fixed for this visit, separately for each profile
+const isFresh = a => !seenFriends.has(PROFILES[PROFILE]) && a.day >= TODAY;
+const freshCount = () => ENTRIES.filter(e => isFresh(e.act)).length;
+function tabLabel(t) {
+  const count = t.id === 'letterboxd' && friendsOn() && freshCount();
+  return t.label + (count ? `<span class="friend-count">${count > 9 ? '9+' : count}</span>` : '');
+}
+// [film (FILMS index or ID), friend, what, stars, liked, days ago, review]; what: 'rated' | 'watched' | 'watchlist' | 'activity'
 const ACTIVITY = [
   [4, 'Mike', 'rated', '★★★★', false, 0, null],
   [12, 'Katie', 'rated', '★★★★½', false, 0, 'Smart, tense and very well paced.'],
-  [20, 'Katie', 'rated', '★★★', false, 0, null],
+  ['m940009', 'Katie', 'rated', '★★★', false, 0, null],
   [29, 'Katie', 'watchlist', null, false, 0, null],
   [7, 'Mike', 'rated', '★★★★', false, 1, 'Slow start, but the last act pays it all off.'],
   [27, 'Katie', 'rated', '★★★½', false, 1, null],
@@ -33,7 +39,8 @@ const ACTIVITY = [
 // Stremboxd.activity's action: stars make it Rated, a heart Liked, then Added to Watchlist, else Watched
 const ENTRIES = ACTIVITY.map(([fi, name, what, stars, liked, ago, review]) => {
   const action = what === 'activity' ? null : stars ? 'Rated' : liked ? 'Liked' : what === 'watchlist' ? 'Added to Watchlist' : 'Watched';
-  return Object.assign(Object.create(FILMS[fi % FILMS.length]), { act: { name, action, stars, liked, day: TODAY - ago * DAY, review } });
+  const film = typeof fi === 'number' ? FILMS[fi % FILMS.length] : filmById(fi);
+  return Object.assign(Object.create(film), { act: { name, action, stars, liked, day: TODAY - ago * DAY, review } });
 });
 const LBX_ACTIONS = ['Rated', 'Watched', 'Reviewed', 'Liked', 'Added to Watchlist'];
 const lbxMatches = (a, action) => action === 'Rated' ? a.stars != null : action === 'Liked' ? a.liked : action === 'Reviewed' ? a.review != null
@@ -46,7 +53,7 @@ function friendBadge(a) {
   let s = esc(initialOf(a.name));
   if (a.stars) s += `<i></i>${STAR}<i></i>${(a.stars.match(/★/g) || []).length || ''}${a.stars.endsWith('½') ? '½' : ''}`;
   if (a.liked) s += `${a.stars ? '<i class="s"></i>' : '<i></i>'}${HEART}`;
-  return `<div class="fbadge${a.day >= LAST_VISIT ? ' new' : ''}">${s}</div>`;
+  return `<div class="fbadge${isFresh(a) ? ' new' : ''}">${s}</div>`;
 }
 /* "Maya  •  Rated ★★★★ ♥  •  Nov 25" (LetterboxdText.facts), then the title’s "Ends at" (titleFacts) */
 function activityFacts(a) {
@@ -66,7 +73,7 @@ const friendsOn = () => typeof lbxRowOn !== 'function' || lbxRowOn('Friends Acti
 function weekStart() { const d = new Date(TODAY); return TODAY - d.getDay() * DAY; } // en-US weeks start on Sunday
 function dayOf(a) { return a.day >= TODAY ? 'Today' : a.day >= TODAY - DAY ? 'Yesterday' : a.day >= weekStart() ? 'This Week' : 'Earlier'; }
 function friendsRow() {
-  const fresh = ENTRIES.filter(e => e.act.day >= LAST_VISIT).length, week = ENTRIES.filter(e => dayOf(e.act) !== 'Earlier').length;
+  const fresh = freshCount(), week = ENTRIES.filter(e => dayOf(e.act) !== 'Earlier').length;
   return { kind: 'friends', title: 'Friends', heading: `Friends${fresh ? `<span class="nw"> · ${fresh} New</span>` : ''}`, items: ENTRIES,
     tile: ri => `<div class="card showing lbtile" data-go="c:${ri}:0"><div class="lt">All Activity${chevEnd(22)}</div>${week ? `<div class="lc">${week} This Week</div>` : ''}</div>` };
 }
