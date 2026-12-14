@@ -8,9 +8,29 @@ import org.junit.Test
 
 /** Subtitle Position on a 1920 × 1080 TV at 2 px a dp: an 8 dp margin is 16 px, the 40 dp least bar 80 px. */
 class SubtitlePositionTest {
-    /** A letterboxed picture ending at [picBottom], with equal bars; [twoLines]: two lines' height (two Medium lines on 2.39:1 are about 100 px). */
+    /** A letterboxed picture ending at [picBottom], with equal bars and a synthetic two-line block. */
     private fun place(position: String, picBottom: Int, controlsUp: Boolean = false, twoLines: Int = 100) =
         captionPlace(position, controlsUp, 1080, picBottom, 2 * picBottom - 1080, twoLines, 16, 80)
+
+    @Test fun onlySmallFitsThePreviewWithAndroidsDefaultFont() {
+        // TextPaint.fontMetricsInt at 1920 / 2.39 picture height, measured with Android 10 native graphics.
+        val heights = mapOf(80 to 87, 100 to 108, 130 to 141, 160 to 173)
+        assertEquals(listOf(80), SUBTITLE_SIZES.filter { previewPlace("bar", heights.getValue(it)).inBar })
+        assertTrue(previewPlace("bar", 106).inBar)
+        assertFalse(previewPlace("bar", 107).inBar)
+    }
+
+    @Test fun unavailableBlackBarDropsOutOfBothMenusAndReadsAsLow() {
+        val picture = listOf("low", "standard", "high", "highest")
+        val values = (picture + "bar").map { it to it }
+        assertEquals(values, positionOptions(values, true))
+        assertEquals(picture, positionOptions(values, false).map { it.first })
+        assertEquals("low", nextPosition("highest", false))
+        assertEquals("bar", nextPosition("highest", true))
+        assertEquals("bar", positionForSize("bar", true))
+        assertEquals("low", positionForSize("bar", false))
+        assertEquals(picture, picture.map { positionForSize(it, false) })
+    }
 
     @Test fun blackBarCentresOnTheBottomBarWhenTwoLinesFit() {
         val p = place("bar", 942) // 2.39:1: 804 px of picture, 138 px bars, 106 px of room inside the margins
@@ -109,7 +129,7 @@ class SubtitlePositionTest {
 
     @Test fun aSubripCueIsLeftAlone() = assertEquals(Cue.DIMEN_UNSET, Cue.Builder().setText("Hello").build().withViewerStyle().line)
 
-    /** 2.39:1, Medium: the bar's 106 px hold two ~50 px lines, so a three-line cue goes wholly into the picture, alone. */
+    /** A bar with room for exactly two lines sends the three-line cue wholly into the picture. */
     @Test fun aCueWithMoreLinesThanTheBarHoldsGoesIntoThePicture() {
         assertEquals(2, barLineCount(106, 56, 50))
         assertEquals(1, barLineCount(100, 56, 50))
@@ -126,8 +146,8 @@ class SubtitlePositionTest {
         assertEquals(2, shownLines("I told you, we're not going back there.\nNot after what happened last night.", MEDIUM_WIDTH, ::medium))
     }
 
-    /** 100 characters at Medium wrap to two lines, which the bar holds, so the cue stays in the bar. */
-    @Test fun aHundredCharacterLineAtMediumStaysInTheBar() {
+    /** 100 characters wrap to two lines, which this example bar holds. */
+    @Test fun aHundredCharacterLineStaysInATwoLineBar() {
         val long = "x".repeat(100)
         assertEquals(2, shownLines(long, MEDIUM_WIDTH, ::medium))
         assertTrue(shownLines(long, MEDIUM_WIDTH, ::medium) <= barLineCount(106, 56, 50))

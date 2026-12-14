@@ -3640,7 +3640,8 @@ class PlayerActivity : Screen() {
     }
 
     private fun stepLook(row: AppearanceRow, delta: Int) {
-        val index = if (row.look == Look.POSITION) SUBTITLE_POSITIONS.indexOf(nextPosition(shownPosition(), placeFor("bar", controlsUp = false)?.inBar == true))
+        val index = if (row.look == Look.POSITION) SUBTITLE_POSITIONS.indexOf(nextPosition(shownPosition(),
+            blackBarFits(Settings.subtitleSize(this)) && placeFor("bar", controlsUp = false)?.inBar == true))
             else steppedIndex(lookIndex(row.look), delta, row.names.size)
         applyLook(row.look, index)
         paintAppearance(row)

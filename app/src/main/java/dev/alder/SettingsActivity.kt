@@ -183,11 +183,21 @@ object Settings {
     fun pictureFit(c: Context) = prefs(c).getString("pictureFit", "fit").orEmpty().ifEmpty { "fit" }
     fun setPictureFit(c: Context, fit: String) = prefs(c).edit().putString("pictureFit", fit).apply()
     fun subtitleBackground(c: Context) = prefs(c).getBoolean("subBackground", true)
-    fun setSubtitleSize(c: Context, size: Int) = prefs(c).edit().putInt("subSize", size).apply()
+    fun setSubtitleSize(c: Context, size: Int) {
+        val p = prefs(c)
+        val edit = p.edit().putInt("subSize", size)
+        // Don't revive an old, unusable Black Bar when the viewer later picks a smaller size.
+        if (p.getString("subPosition", null) == "bar")
+            edit.putString("subPosition", positionForSize(subtitlePosition(c), blackBarFits(size)))
+        edit.apply()
+    }
     fun setSubtitleColor(c: Context, color: String) = prefs(c).edit().putString("subColor", color).apply()
     fun setSubtitleBackground(c: Context, on: Boolean) = prefs(c).edit().putBoolean("subBackground", on).apply()
     /** One of [SUBTITLE_POSITIONS]; Low unless picked (the owner's choice). */
-    fun subtitlePosition(c: Context): String = prefs(c).getString("subPosition", "low").orEmpty().ifEmpty { "low" }
+    fun subtitlePosition(c: Context): String {
+        val saved = prefs(c).getString("subPosition", "low").orEmpty().ifEmpty { "low" }
+        return positionForSize(saved, blackBarFits(subtitleSize(c)))
+    }
     fun setSubtitlePosition(c: Context, position: String) = prefs(c).edit().putString("subPosition", position).apply()
 
     fun recentSubtitles(c: Context): List<String> = runCatching {
@@ -295,6 +305,12 @@ internal fun trailerMinWidth(imdb: Stream?, preview: Boolean) = when {
     preview -> 1280
     else -> 1920
 }
+
+internal fun positionForSize(saved: String, barFits: Boolean) = if (saved == "bar" && !barFits) "low" else saved
+
+/** Settings puts Black Bar last, so its absence never changes the other choices' indices. */
+internal fun positionOptions(values: List<Pair<Any, String>>, barFits: Boolean) =
+    if (barFits) values else values.dropLastWhile { it.first == "bar" }
 
 /** Only On/Off switches change in place. Named choices can also be stored as Booleans. */
 internal fun isSettingSwitch(values: List<Pair<Any, String>>, on: String, off: String) =
@@ -1491,6 +1507,7 @@ class SettingsActivity : Screen() {
     private fun key(c: Choice) = if (c.perProfile) Settings.profileKey(this, c.key) else c.key
     private fun stored(c: Choice): Any = if (c.key == "subColor") Settings.subtitleColorName(this) /* a saved Warm White reads Cream (A-030) */
         else if (c.key == "subSize") Settings.subtitleSize(this) // Medium even though the list starts at Small
+        else if (c.key == "subPosition") Settings.subtitlePosition(this)
         else when (val default = c.values[0].first) {
         is Boolean -> prefs.getBoolean(key(c), default)
         is String -> prefs.getString(key(c), default).orEmpty()
@@ -1506,7 +1523,7 @@ class SettingsActivity : Screen() {
     private fun choice(key: String) = (streaming + pictureAndSound + advanced).first { it.key == key }
 
     private fun choiceRow(c: Choice, read: () -> Any = { stored(c) }, write: (Any) -> Unit = { store(c, it) }) {
-        fun current() = c.values.indexOfFirst { it.first == read() }.coerceAtLeast(0)
+        fun current() = read().let { saved -> c.values.indexOfFirst { it.first == saved }.coerceAtLeast(0) }
         val isSwitch = isSettingSwitch(c.values, on, off)
         val words = text("", BODY, color = TEXT_2)
         if (!isSwitch) words.opens()
@@ -1532,14 +1549,15 @@ class SettingsActivity : Screen() {
         fun select(index: Int) {
             val selected = c.values[index].first
             if (selected == read()) return
-            write(selected)
+            if (c.key == "subSize") Settings.setSubtitleSize(this, selected as Int) else write(selected)
             refresh.forEach { it() }
         }
         val label = if (selectedGroup == Group.SUBTITLES) c.shortLabel else c.label
         row = settingRow(label, value, c.hint, c.perProfile, openOnRight = !isSwitch, focus = { has -> focused = has; draw() }) {
             if (isSwitch) select(1 - current())
             else {
-                choose(c.label, c.values.map { it.second }, checked = current(), pick = ::select)
+                val values = if (c.key == "subPosition") positionOptions(c.values, blackBarFits(Settings.subtitleSize(this))) else c.values
+                choose(c.label, values.map { it.second }, checked = current(), pick = ::select)
                 if (c.key.startsWith("sub")) keepSampleVisible()
             }
         }
