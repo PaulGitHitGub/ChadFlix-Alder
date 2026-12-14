@@ -1012,6 +1012,7 @@ abstract class ExploreScreen : Screen() {
             visibility = View.INVISIBLE
         }
         val heroFull = FrameLayout(this).apply {
+            clipChildren = false // the first centred cast name extends 3 dp past infoBody
             addView(picture, FrameLayout.LayoutParams(dp(HomeStyle.WIDE_W), dp(HomeStyle.CARD_H), Gravity.END).apply {
                 marginEnd = dp(SearchLayout.SIDE); topMargin = dp(SearchLayout.LIST_PICTURE_TOP)
             })
