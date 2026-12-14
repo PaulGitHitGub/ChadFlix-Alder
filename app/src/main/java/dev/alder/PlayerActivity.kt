@@ -3188,9 +3188,9 @@ class PlayerActivity : Screen() {
         col.rows = rows
         col.inner.layoutParams = (col.inner.layoutParams as FrameLayout.LayoutParams).apply { height = rows.size * dp(MENU_ROW_PITCH) }
         col.list.layoutParams = (col.list.layoutParams as LinearLayout.LayoutParams).apply { height = minOf(rows.size, menuRows) * dp(MENU_ROW_PITCH) }
-        val longestText = rows.maxOfOrNull { row ->
+        val longestText = if (col.audio && col.expanded) 0f else rows.maxOfOrNull { row ->
             val name = kotlin.math.ceil(row.name.paint.measureText(row.name.text.toString()))
-            if (row.detail.visibility == View.GONE) name
+            if (col.audio || row.detail.visibility == View.GONE) name
             else name + dp(MENU_DETAIL_GAP) + kotlin.math.ceil(row.detail.paint.measureText(row.detail.text.toString()))
         } ?: 0f
         val textWidthDp = kotlin.math.ceil(longestText / resources.displayMetrics.density).toInt()

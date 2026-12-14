@@ -371,8 +371,8 @@ class PlayerMenuTest {
         assertEquals(101, menuColumnWidthDp(false, false, 23, headerWidthDp = 101))
         assertEquals(184, menuColumnWidthDp(true, false, 132)) // Portuguese (Brazil)
         assertEquals(221, menuColumnWidthDp(false, false, 169)) // Portugiesisch (Brasilien)
-        assertEquals(352, menuColumnWidthDp(true, false, 300))
-        assertEquals(352, menuColumnWidthDp(true, true, 300))
+        assertEquals(276, menuColumnWidthDp(true, false, 300))
+        assertEquals(276, menuColumnWidthDp(true, true, 300))
         assertEquals(352, menuColumnWidthDp(false, false, 300)) // image label and role
         assertEquals(352, menuColumnWidthDp(false, true, 300))
     }

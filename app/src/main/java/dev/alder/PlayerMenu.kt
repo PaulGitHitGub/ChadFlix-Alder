@@ -160,12 +160,13 @@ internal const val MENU_SUBS_MORE_W = MENU_ROW_INSETS + 170 // Portugiesisch (Br
 internal fun menuCheckFirst(rtl: Boolean, layoutRtl: Boolean) = rtl != layoutRtl
 
 internal fun menuColumnWidthDp(audio: Boolean, expanded: Boolean, textWidthDp: Int = 0, headerWidthDp: Int = 0): Int {
-    val minimum = when {
-        !expanded -> MENU_COMPACT_MIN
-        audio -> MENU_AUDIO_MORE_W
-        else -> MENU_SUBS_MORE_W
+    if (audio && expanded) return MENU_AUDIO_MORE_W
+    val width = maxOf(MENU_ROW_INSETS + textWidthDp, headerWidthDp, MENU_COMPACT_MIN)
+    return when {
+        audio -> width.coerceAtMost(MENU_AUDIO_MORE_W)
+        expanded -> maxOf(width, MENU_SUBS_MORE_W)
+        else -> width
     }
-    return maxOf(MENU_ROW_INSETS + textWidthDp, headerWidthDp, minimum)
 }
 
 internal const val MENU_COL_GAP = 48 // between two columns' rows
