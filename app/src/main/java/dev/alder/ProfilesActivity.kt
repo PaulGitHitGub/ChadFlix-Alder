@@ -101,6 +101,7 @@ class ProfilesActivity : Screen() {
     }
 
     private fun openHome(profile: Profile, returnPage: String? = null) {
+        pickerArt.reset()
         val previousActiveId = getSharedPreferences("account", MODE_PRIVATE).getString("active", null)
         WatchNext.invalidate()
         Profiles.setActive(this, profile.id)
@@ -143,7 +144,7 @@ class ProfilesActivity : Screen() {
         val urls = mutableMapOf<String, String?>()
         fun display(frost: Bitmap?) {
             if (frost == null) {
-                art.setImageResource(R.drawable.onboarding_scene)
+                art.setImageResource(R.drawable.onboarding_scene_frost)
                 art.alpha = 0.42f
             } else if ((art.drawable as? BitmapDrawable)?.bitmap !== frost) {
                 art.setImageBitmap(frost)
@@ -652,7 +653,7 @@ class ProfilesActivity : Screen() {
     }
 
     private fun onboardingBackdrop(useLastFilm: Boolean = true) = ImageView(this).apply {
-        setImageResource(R.drawable.onboarding_scene)
+        setImageResource(if (useLastFilm) R.drawable.onboarding_scene else R.drawable.onboarding_scene_frost)
         scaleType = ImageView.ScaleType.CENTER_CROP
         // Dim, as the doc asks: the copy and code sit over it. A darkening filter, not alpha: the window has no
         // background, so a see-through backdrop would show the last frame instead of darkening.
