@@ -537,7 +537,11 @@ class MainActivity : Screen() {
             if (friendBadge.text != label) friendBadge.text = label
             tab.contentDescription = "${tab.text}, ${getString(R.string.lbx_new_count, count)}"
         } else tab.contentDescription = null
-        friendBadge.visibility = if (count > 0) View.VISIBLE else View.INVISIBLE
+        val visibility = if (count > 0) View.VISIBLE else View.INVISIBLE
+        if (friendBadge.visibility != visibility) {
+            friendBadge.visibility = visibility
+            placeFriendBadge() // INVISIBLE keeps its size, so a visibility change alone needs no layout.
+        }
     }
 
     // Serialize the initial seed and real row visits with other small cache reads. Never wait on network here.
@@ -1748,15 +1752,31 @@ class MainActivity : Screen() {
 
     // ---------- top bar ----------
 
+    private val friendGlass = HomeStyle.pill(GLASS_EDGE)
+
+    private fun placeFriendBadge() {
+        val tab = navItems.getValue(Page.LETTERBOXD)
+        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val inset = tab.paddingEnd - dp(4)
+        val edge = FriendsBadge.left(if (rtl) tab.left else tab.right, inset, friendBadge.width, rtl)
+        friendBadge.x = (navBar.left + edge).toFloat()
+        friendBadge.y = (navBar.top + tab.top + (tab.height - friendBadge.height) / 2).toFloat()
+        val pill = launchPill ?: return
+        val extra = if (friendBadge.visibility == View.VISIBLE)
+            FriendsBadge.pillExtension(inset, friendBadge.width, dp(8), rtl) else 0
+        pill.extendName(tab, extra)
+        // The tab would clip its own glass background. Draw it on the pill's overlay, under the text and badge.
+        val x = navBar.left + tab.left - pill.left
+        val y = navBar.top + tab.top - pill.top
+        friendGlass.setBounds(x + minOf(0, extra), y, x + tab.width + maxOf(0, extra), y + tab.height)
+        if (friendGlass.callback != null) friendGlass.invalidateSelf()
+    }
+
     private fun header(): View {
         header = object : FrameLayout(this) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
-                val tab = navItems.getValue(Page.LETTERBOXD)
-                val rtl = resources.configuration.layoutDirection == LAYOUT_DIRECTION_RTL
-                val edge = if (rtl) tab.left + dp(3) - friendBadge.width else tab.right - dp(3)
-                friendBadge.x = (navBar.left + edge).toFloat()
-                friendBadge.y = (navBar.top + tab.top - dp(12)).toFloat()
+                placeFriendBadge()
             }
 
             // Coming up from below, the remote lands on the page you're on.
@@ -1943,10 +1963,24 @@ class MainActivity : Screen() {
         // ChadFlix: Home shows only when it's the start page (Settings › Default tab) or open.
         navItems[Page.HOME]?.visibility = if (page == Page.HOME || Settings.startTab(this) == "home") View.VISIBLE else View.GONE
         // Keep horizontal navigation in the header after tabs are hidden, revealed or reordered.
+        val letterboxd = navItems.getValue(Page.LETTERBOXD)
         var right: View = settingsGear
         for (i in navBar.childCount - 1 downTo 0) {
             val item = navBar.getChildAt(i)
             if (item.visibility != View.VISIBLE) continue
+            if (item === letterboxd) {
+                // Keep the full NAV_GAP after the widest pill, even while the count is hidden.
+                val space = if (right === settingsGear) 0 else {
+                    val textWidth = kotlin.math.ceil(friendBadge.paint.measureText(FriendsBadge.CAP)).toInt()
+                    val width = maxOf(friendBadge.minWidth, textWidth + friendBadge.paddingLeft + friendBadge.paddingRight)
+                    FriendsBadge.pillExtension(item.paddingEnd - dp(4), width, dp(8), rtl = false)
+                }
+                val params = item.layoutParams as LinearLayout.LayoutParams
+                if (params.marginEnd != space) {
+                    params.marginEnd = space
+                    item.layoutParams = params
+                }
+            }
             item.nextFocusRightId = right.id
             right.nextFocusLeftId = item.id
             right = item
@@ -2002,7 +2036,7 @@ class MainActivity : Screen() {
         navItems.forEach { (p, item) ->
             val lit = item.isFocused || (p == page && !inBar)
             item.background = if (pill == null && lit) HomeStyle.pill(HomeStyle.WHITE)
-                else if (aside && p == page) HomeStyle.pill(GLASS_EDGE) else null
+                else if (aside && p == page && p != Page.LETTERBOXD) HomeStyle.pill(GLASS_EDGE) else null
             if (pill == null) item.setTextColor(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
             item.text = pageName(p)
         }
@@ -2013,6 +2047,8 @@ class MainActivity : Screen() {
             it.imageAlpha = if (pill != null) 0 else 255 // the pill draws the magnifier
         }
         if (pill == null) return
+        if (aside && page == Page.LETTERBOXD) pill.overlay.add(friendGlass)
+        else if (friendGlass.callback != null) pill.overlay.remove(friendGlass)
         val target = navTarget() ?: return
         pill.moveTo(target, navLit(target))
     }
