@@ -243,6 +243,13 @@ internal fun episodeBar(started: Boolean, resume: Long, duration: Long, watched:
     else -> 0f
 }
 
+/** Show facts stay the same across episodes. Only a film's title page uses its saved time left. */
+internal inline fun titleLength(episodic: Boolean, catalogRuntime: String?, filmDuration: () -> FactsDuration): String? {
+    if (episodic) return catalogRuntime?.let(::runtime)
+    val duration = filmDuration()
+    return duration.left ?: duration.runtime
+}
+
 /** ChadFlix: the most lines a title page's plot shows (fewer when the page must fit), Normal and Large text ([isLargeText]). */
 internal fun titlePlotLines(large: Boolean) = if (large) 6 else 7
 
@@ -1029,11 +1036,8 @@ class DetailsActivity : Screen() {
         } else {
             m.genres.firstOrNull()
         }
-        val timing = HomeStyle.factsTiming(type, m, item)
-        val duration = factsDuration(timing, m.runtime, useTimedRuntime = !episodic)
-        val left = duration.left
-        val length = left ?: duration.runtime
-        val lengthParts = if (detailed || left != null) listOfNotNull(seasonCount, length) else listOfNotNull(seasonCount ?: length)
+        val length = titleLength(episodic, m.runtime) { factsDuration(HomeStyle.factsTiming(type, m, item), m.runtime) }
+        val lengthParts = if (detailed) listOfNotNull(seasonCount, length) else listOfNotNull(seasonCount ?: length)
         // ChadFlix: a film only in cinemas says so: "In Theaters · Streaming in 5 Days" ([CinemaOnly]). A watched film's line
         // doesn't say "Watched" (owner, .18): the poster corners and More Episodes still do.
         val facts = factsLine(m.year, CinemaOnly.line(this, m.id), genreText, *lengthParts.toTypedArray())

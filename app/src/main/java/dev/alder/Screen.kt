@@ -1260,9 +1260,8 @@ abstract class Screen : Activity() {
         addView(View(context), LinearLayout.LayoutParams(0, -1, 1f - p))
     }
 
-    internal fun factsDuration(timing: FactsTiming, fallback: String?, savedLeft: String? = null,
-                               useTimedRuntime: Boolean = true): FactsDuration =
-        selectFactsDuration(timing, fallback, savedLeft, useTimedRuntime) { timeLeft(timing.total, timing.offset) }
+    internal fun factsDuration(timing: FactsTiming, fallback: String?, savedLeft: String? = null): FactsDuration =
+        selectFactsDuration(timing, fallback, savedLeft) { timeLeft(timing.total, timing.offset) }
 
     /** [unstarted]: nothing played yet, so position 0 gives the whole [duration] rather than nothing. */
     protected fun timeLeft(duration: Long, position: Long, unstarted: Boolean = false): String? {

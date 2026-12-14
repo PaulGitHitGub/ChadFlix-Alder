@@ -20,10 +20,10 @@ internal data class FactsTiming(val total: Long, val offset: Long) {
 internal data class FactsDuration(val runtime: String?, val left: String?)
 
 internal inline fun selectFactsDuration(timing: FactsTiming, fallback: String?, cardLeft: String?,
-                                        useTimedRuntime: Boolean = true, leftLabel: () -> String?): FactsDuration {
+                                        leftLabel: () -> String?): FactsDuration {
     if (timing.partlyWatched) return FactsDuration(null, leftLabel())
     if (cardLeft != null) return FactsDuration(null, null)
-    val full = if (useTimedRuntime && timing.total > 0) runtime(timing.total / 60_000) else fallback?.let(::runtime)
+    val full = if (timing.total > 0) runtime(timing.total / 60_000) else fallback?.let(::runtime)
     return FactsDuration(full, null)
 }
 
