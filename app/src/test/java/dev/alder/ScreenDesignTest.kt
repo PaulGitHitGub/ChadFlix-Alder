@@ -1001,21 +1001,32 @@ class ScreenDesignTest {
         assertEquals(1f, barZoom(1f to 1f, 0f to 0f)!!, 0.0001f)
         assertEquals(1f, barZoom(1f to 1f, 0.005f to 0f)!!, 0.0001f) // under 1%: left alone
         assertEquals(1f / 0.9f, barZoom(1f to 1f, 0.05f to 0.02f)!!, 0.0001f)
-        assertEquals(1f / 0.95f, barZoom(1f to 1f, 0.025f to 0f)!!, 0.0001f) // 1.85:1 in 16:9: hidden whole
         // A 4:3 file already cropped 1.33x top and bottom hides 12.5% bars itself.
         assertEquals(1f, barZoom(1f to 4f / 3f, 0.125f to 0f)!!, 0.0001f)
-        // Words near the sides stay: a scope film (12.5%, 2.76:1 17.8%, or in a 640x480 file 22.1%) zooms only until 5% of
-        // the picture is gone from each side, and keeps thin bars. Before, 1.33x cut Slow Horses' title.
-        assertEquals(1f / 0.9f, barZoom(1f to 1f, 0.125f to 0f)!!, 0.0001f)
-        assertEquals(1f / 0.9f, barZoom(1f to 1f, 0.178f to 0f)!!, 0.0001f)
-        assertEquals(1f / 0.9f, barZoom(1f to 4f / 3f, 0.221f to 0f)!!, 0.0001f)
-        // A file already cropped at its sides past that (a native scope file) gets no more.
-        assertEquals(1f, barZoom(1.34f to 1f, 0.02f to 0f)!!, 0.0001f)
-        // Bars on all four sides (windowboxed): the side bars come off first, still at most 1.5x.
+        assertEquals(1.5f, barZoom(1f to 1f, 0.178f to 0f)!!, 0.0001f) // 2.76:1 reaches the cap
+        assertEquals(0.75f / 0.558f, barZoom(1f to 4f / 3f, 0.221f to 0f)!!, 0.0001f)
+        assertEquals(1f / 0.96f, barZoom(1.34f to 1f, 0.02f to 0f)!!, 0.0001f)
+        // Bars on all four sides (windowboxed), still at most 1.5x.
         assertEquals(1.5f, barZoom(1f to 1f, 0.17f to 0.17f)!!, 0.0001f)
         // More than 19% on the card is a dark scene: can't tell.
         assertNull(barZoom(1f to 1f, 0.2f to 0f))
         assertNull(barZoom(1f to 1f, 41f / 144 to 0f))
+    }
+
+    @Test fun previewZoomUsesOnlyBarsInTheSampleAfterCentreCrop() {
+        fun zoom(w: Int, h: Int, rows: Int = 0, columns: Int = 0): Float? {
+            val bars = blackBars(frame(256, 144, rows, rows, columns, columns), 256, 144) ?: return null
+            return barZoom(previewCrop(w, h, 1f, 960, 540)!!, bars)
+        }
+        // 16:9 samples include one extra line per edge for blending.
+        assertEquals(144f / 106, zoom(1920, 1080, 18)!!, 0.0001f) // 2.39:1
+        assertEquals(144f / 106, zoom(2560, 1440, 18)!!, 0.0001f) // same bars at 1440p
+        assertEquals(144f / 124, zoom(1920, 1080, 9)!!, 0.0001f) // 2:1
+        assertEquals(144f / 136, zoom(1920, 1080, 3)!!, 0.0001f) // 1.85:1
+        assertEquals(256f / 190, zoom(1920, 1080, columns = 32)!!, 0.0001f) // 4:3 pillarbox
+        assertEquals(1f, zoom(1920, 1036)!!, 0.0001f) // already cropped by IMDb
+        assertEquals(144f / 110, zoom(1920, 1036, 16)!!, 0.0001f) // still has burned-in bars
+        assertNull(zoom(1920, 1080, 28)) // dark scene, over 19% per edge
     }
 
     @Test fun theTrailerLookupsAnswerAlsoGivesTheAgeRating() {
