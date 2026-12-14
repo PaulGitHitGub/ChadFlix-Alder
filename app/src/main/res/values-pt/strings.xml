@@ -81,7 +81,7 @@
     <string name="lbx_sort_rating">Nota média</string>
     <string name="lbx_sort_release">Data de lançamento</string>
     <string name="lbx_sort_added">Data de adição</string>
-    <string name="lbx_sort_watched">Data de exibição</string>
+    <string name="lbx_sort_watched">Data de visualização</string>
     <string name="lbx_highest">Mais alta</string>
     <string name="lbx_lowest">Mais baixa</string>
     <string name="lbx_newest">Mais nova</string>

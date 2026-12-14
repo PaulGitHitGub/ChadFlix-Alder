@@ -21,6 +21,7 @@ class LetterboxdSortTest {
         assertEquals(six, rows("contributor-123--rating").map { it.label })
         assertEquals(listOf(six[0], six[4]), rows("recommended", listOf("Film Name", "Drama")).map { it.label })
         assertTrue(rows("popular").isEmpty())
+        assertTrue(rows("popular--not-watched").isEmpty())
         assertTrue(rows("top250", listOf("Recently Added", "Shuffle", "Popularity (Month)", "Popularity (Week)")).isEmpty())
     }
 

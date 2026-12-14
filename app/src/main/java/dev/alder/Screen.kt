@@ -1344,7 +1344,7 @@ abstract class Screen : Activity() {
         val list = column(Gravity.START).apply {
             if (compact) setPadding(dp(8), 0, dp(8), dp(8)) else setPadding(dp(12), dp(22), dp(12), dp(12))
         }
-        val heading = text(title, if (compact) 15f else if (header) PICKER_HEADING_SP else PICKER_TITLE_SP, bold = true)
+        val heading = text(title, if (compact || header) PICKER_HEADING_SP else PICKER_TITLE_SP, bold = true)
         val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, heading.apply {
             includeFontPadding = false
             maxWidth = dp(MESSAGE_W) // a long film name wraps, as the message does: the rows set the list's width

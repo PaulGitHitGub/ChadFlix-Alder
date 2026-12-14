@@ -60,7 +60,8 @@ internal class AiSection(val catalog: Addon.Catalog) {
             cancelRequest = null
             main.removeCallbacks(timeout)
             task.cancel(true)
-            connection.get()?.let { pool.execute { runCatching { it.disconnect() } } }
+            // The search pool can be full of the requests we're cancelling.
+            connection.get()?.let { Screen.pool.execute { runCatching { it.disconnect() } } }
         }
         cancelRequest = cancelPage
         main.postDelayed(timeout, AI_SEARCH_WAIT.toLong())

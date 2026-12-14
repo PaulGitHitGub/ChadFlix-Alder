@@ -86,7 +86,7 @@
     <string name="lbx_lowest">Niedrigste</string>
     <string name="lbx_newest">Neueste</string>
     <string name="lbx_oldest">Älteste</string>
-    <string name="lbx_highest_rated">Beste Bewertung</string>
+    <string name="lbx_highest_rated">Beste Note</string>
     <string name="lbx_lowest_rated">Schlechteste Note</string>
     <string name="lbx_newest_release">Neueste Filme</string>
     <string name="lbx_oldest_release">Älteste Filme</string>
