@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class CastTest {
 
@@ -124,6 +125,50 @@ class CastTest {
             card("Origen", "2010"), card("Inception", "2010"))
         val other = listOf(card("Inception", "2000"), card("将軍", "2024"), card("別名", "2024", "series"), card("Other"))
         assertEquals(matches, filmography(matches + other, "", credits))
+    }
+
+    @Test fun untranslatedCardNeedsEnglishCreditsEvenWhenTheOriginalIsFrench() {
+        val local = JSONObject("""{"crew":[{"media_type":"movie","job":"Director","release_date":"2001-04-25",
+            "title":"Die fabelhafte Welt der Amélie","original_title":"Le Fabuleux Destin d'Amélie Poulain"}],"cast":[]}""")
+        val english = JSONObject("""{"crew":[{"media_type":"movie","job":"Director","release_date":"2001-04-25",
+            "title":"Amélie"}],"cast":[{"media_type":"movie","title":"Other"}]}""")
+        val original = Locale.getDefault()
+        val calls = mutableListOf<String>()
+        fun lookup(director: Boolean = true) = Tmdb.personCredits(987654321, "Test", director) { url ->
+            val tag = url.substringAfter("&language=", "default")
+            calls.add(tag)
+            if (tag == "default") english else local
+        }
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            val kept = card("Amélie", "2001")
+            val translated = card("Die fabelhafte Welt der Amélie", "2001")
+            val cards = listOf(kept, translated, card("Amélie Again"), card("Other"),
+                card("Amélie", "2020"), card("Amélie", "2001", "series"))
+            assertEquals(listOf(translated), filmography(cards, "", parsePersonCredits(local, true)))
+            repeat(2) { assertEquals(listOf(kept, translated), filmography(cards, "", lookup())) }
+            assertEquals(listOf("other"), lookup(false).map { it.title })
+            Locale.setDefault(Locale.FRANCE)
+            assertEquals(listOf(kept, translated), filmography(cards, "", lookup()))
+            Locale.setDefault(Locale.US)
+            assertEquals(listOf(kept), filmography(cards, "", lookup()))
+            assertEquals(listOf("de-DE", "default", "de-DE", "fr-FR"), calls)
+        } finally { Locale.setDefault(original) }
+    }
+
+    @Test fun failedEnglishLookupLeavesNoPartialRow() {
+        val original = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            var calls = 0
+            fun lookup() = Tmdb.personCredits(987654322, "Test", false) {
+                if (++calls == 2) throw HttpError(503)
+                JSONObject("""{"cast":[{"media_type":"movie","title":"Film"}]}""")
+            }
+            assertTrue(runCatching { lookup() }.exceptionOrNull() is HttpError)
+            assertEquals(1, lookup().size)
+            assertEquals(4, calls)
+        } finally { Locale.setDefault(original) }
     }
 
     @Test fun limitAppliesAfterFiltering() {

@@ -103,7 +103,8 @@ object Tmdb {
         }.getOrDefault(emptyList())
     }
 
-    internal fun personCredits(personId: Int?, personName: String, isDirector: Boolean): Set<PersonCredit> {
+    internal fun personCredits(personId: Int?, personName: String, isDirector: Boolean,
+                              fetch: (String) -> JSONObject = { JSONObject(Http.get(it, keep = true, strict = true)) }): Set<PersonCredit> {
         val id = personId?.takeIf { it > 0 }
         val person = id?.toString() ?: "name:${personName.trim().lowercase()}"
         val translation = if (translates) "&language=$language" else ""
@@ -113,12 +114,22 @@ object Tmdb {
         val targetId = id ?: run {
             if (personName.isBlank()) return emptySet()
             val searchUrl = "$BASE/search/person?api_key=$KEY&query=${android.net.Uri.encode(personName)}"
-            val search = JSONObject(Http.get(searchUrl, keep = true, strict = true))
-            matchingPersonId(search, personName) ?: return emptySet()
+            matchingPersonId(fetch(searchUrl), personName) ?: return emptySet()
         }
-        val combinedUrl = "$BASE/person/$targetId/combined_credits?api_key=$KEY$translation"
-        val combined = JSONObject(Http.get(combinedUrl, keep = true, strict = true))
-        return parsePersonCredits(combined, isDirector).also { creditsCache[cacheKey] = it }
+        val url = "$BASE/person/$targetId/combined_credits?api_key=$KEY"
+        val local = if (translation.isEmpty()) emptySet() else parsePersonCredits(fetch(url + translation), isDirector)
+        // Cinemeta can keep an English name that differs from both the localized and original titles.
+        val englishKey = "${targetId}_$isDirector"
+        val english = creditsCache[englishKey] ?: run {
+            val combined = fetch(url)
+            val selected = parsePersonCredits(combined, isDirector)
+            // The same response covers both roles, across all device languages.
+            if (combined.optJSONArray(if (isDirector) "cast" else "crew") != null)
+                creditsCache["${targetId}_${!isDirector}"] = parsePersonCredits(combined, !isDirector)
+            creditsCache[englishKey] = selected
+            selected
+        }
+        return (if (local.isEmpty()) english else local + english).also { creditsCache[cacheKey] = it }
     }
 
     // ---------- Discover: every film and show, by TMDB's discover search ----------
