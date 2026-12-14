@@ -25,7 +25,7 @@ internal fun subtitleStyle(context: Context) = CaptionStyleCompat(Settings.subti
 internal fun subtitleSizeFraction(context: Context) = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * Settings.subtitleSize(context) / 100f
 
 /**
- * Settings → Subtitles' small TV (A-709, owner option B): the sample in two lines ([twoLines]) on the profile screens' still, placed by the
+ * Settings → Subtitles' small TV: the sample in two lines ([twoLines]) on Grey Lake, placed by the
  * player's own [captionPlace] for a 1080p TV (2 px a dp) and drawn at this frame's scale, so the text keeps its true share of the picture.
  * Black Bar shows a 2.39:1 film with its bars. Redrawn by [draw] when a value changes, never per frame; nothing in it takes focus.
  */
@@ -94,6 +94,6 @@ internal class SubtitleScreen(context: Context) : FrameLayout(context) {
     }
 }
 
-/** The small TV's still at half size (836 x 470: enough for its 598 px), decoded off the main thread. */
+/** Grey Lake at the preview's full 768 x 432 pixels, decoded off the main thread. */
 internal fun decodeSubtitleStill(context: Context): android.graphics.Bitmap? = android.graphics.BitmapFactory.decodeResource(
-    context.resources, R.drawable.onboarding_scene, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 })
+    context.resources, R.drawable.subtitle_scene, android.graphics.BitmapFactory.Options().apply { inSampleSize = 1 })
