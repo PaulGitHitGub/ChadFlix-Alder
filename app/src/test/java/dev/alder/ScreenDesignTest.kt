@@ -5,6 +5,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import androidx.media3.common.MimeTypes
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Test
 
 class ScreenDesignTest {
@@ -782,26 +788,45 @@ class ScreenDesignTest {
         for (value in listOf(-1, 480, 2160)) assertEquals(1080, savedPreviewQuality(value))
     }
 
-    @Test fun previewLookupTakesOnlyAnOnTimeResultAndCancelsSlowWork() {
-        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
-        try {
-            kotlinx.coroutines.runBlocking {
-                var cancelled = false
-                fun cancel() { cancelled = true }
-                assertEquals(1440, previewLookup(1600, pool, ::cancel) { 1440 })
-                assertNull(previewLookup<Int>(1600, pool, ::cancel) { error("extraction failed") })
-                assertNull(previewLookup(0, pool, ::cancel) { 1440 })
-                assertFalse(cancelled)
-                val blocked = java.util.concurrent.CountDownLatch(1)
-                assertNull(previewLookup(50, pool, ::cancel) {
-                    blocked.await(5, java.util.concurrent.TimeUnit.SECONDS)
-                    1440
-                })
-                assertTrue(cancelled)
+    @Test fun youtubeFirstFrameBudgetEndsWithinDwellAndTimingPreservesItsSign() {
+        assertEquals(1_400L, previewCutoff(400L, 2_000L))
+        assertEquals(2_000L, previewCutoff(1_900L, 2_000L))
+        assertEquals("Preview path=YouTube deadlineToFirstFrameMs=-50", previewTiming("YouTube", 2_000L, 1_950L))
+        for (path in listOf("IMDb", "YouTube-then-IMDb"))
+            assertEquals("Preview path=$path deadlineToFirstFrameMs=350", previewTiming(path, 2_000L, 2_350L))
+    }
+
+    @Test fun previewLookupTakesOnlyAnOnTimeResultAndCancelsSlowWork() = runBlocking {
+        var cancelled = false
+        fun cancel() { cancelled = true }
+        assertEquals(1440, previewLookup(1600, ::cancel) { 1440 })
+        assertNull(previewLookup<Int>(1600, ::cancel) { error("extraction failed") })
+        assertNull(previewLookup(0, ::cancel) { 1440 })
+        assertFalse(cancelled)
+        assertNull(previewLookup(50, ::cancel) { CountDownLatch(1).await(5, TimeUnit.SECONDS) })
+        assertTrue(cancelled)
+    }
+
+    @Test fun previewCancellationReleasesOnlyItsOwnLookupAndReusesOneWorker() = runBlocking {
+        val started = CompletableDeferred<Thread>()
+        val release = CountDownLatch(1)
+        val attempt = YouTubeTrailer(1440)
+        val lookup = async {
+            previewLookup(5_000, { attempt.cancelPreview(); release.countDown() }) {
+                started.complete(Thread.currentThread())
+                try { release.await(5, TimeUnit.SECONDS) } catch (_: InterruptedException) {
+                    release.await(5, TimeUnit.SECONDS) // A socket which ignores the interrupt.
+                }
             }
-        } finally {
-            pool.shutdownNow()
         }
+        val worker = withTimeout(2_000) { started.await() }
+        assertEquals("PreviewLookup", worker.name)
+        lookup.cancel()
+        withTimeout(2_000) { lookup.join() }
+        assertTrue(attempt.previewCancelled)
+        assertEquals(0L, release.count)
+        assertFalse(YouTubeTrailer(1440).previewCancelled)
+        assertTrue(worker === previewLookup(2_000, {}) { Thread.currentThread() })
     }
 
     @Test fun titleTrailerQualityKeepsTheDefaultAndFallsBackWithoutChangingTheCachedList() {
