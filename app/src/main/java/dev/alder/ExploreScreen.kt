@@ -733,7 +733,7 @@ abstract class ExploreScreen : Screen() {
                 // Home's ring sits just outside each card: the row lets it draw there.
                 row = LinearLayout(this@ExploreScreen).apply { clipChildren = false; clipToPadding = false }.also {
                     results.addView(it, at, LinearLayout.LayoutParams(-2,-2).apply {
-                        if (results.childCount == 0) topMargin = dp(RING_ROOM)
+                        if (at == 0) topMargin = dp(RING_ROOM)
                         bottomMargin = rowGap
                     })
                 }

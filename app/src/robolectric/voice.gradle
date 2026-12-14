@@ -1,0 +1,16 @@
+// Opt-in only. Run ./gradlew -I app/src/robolectric/voice.gradle testDebugUnitTest --tests dev.alder.VoiceTest
+allprojects {
+    plugins.withId('com.android.application') {
+        android.testOptions.unitTests.includeAndroidResources = true
+        android.sourceSets.test.java.srcDir('src/robolectric/java')
+        dependencies.add('testImplementation', 'org.robolectric:robolectric:4.16')
+        tasks.withType(Test).configureEach {
+            if (project.hasProperty('voiceSdkDir')) {
+                systemProperty 'robolectric.offline', 'true'
+                systemProperty 'robolectric.dependency.dir', project.property('voiceSdkDir')
+            }
+            if (project.hasProperty('voiceFrames')) systemProperty 'voiceFrames', project.property('voiceFrames')
+            if (project.hasProperty('voiceArt')) systemProperty 'voiceArt', project.property('voiceArt')
+        }
+    }
+}

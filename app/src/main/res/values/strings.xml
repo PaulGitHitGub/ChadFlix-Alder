@@ -108,6 +108,8 @@
     <string name="nav_search">Search</string>
     <string name="ask_ai">Ask AI</string>
     <string name="ai_hint">Say a mood, plot, or genre</string>
+    <string name="ai_mic_required">Microphone Access Required</string>
+    <string name="ai_mic_help">Allow ChadFlix to use the microphone in your TV settings, then try again.</string>
     <string name="ai_voice_unavailable">Voice Search Unavailable</string>
     <string name="ai_voice_error">Voice search isn’t responding right now. Try again in a moment.</string>
     <string name="ai_missed">Speak clearly into the remote and try again.</string>

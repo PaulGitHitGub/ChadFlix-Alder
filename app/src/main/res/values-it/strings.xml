@@ -107,6 +107,8 @@
     <string name="nav_search">Cerca</string>
     <string name="ask_ai">Chiedi all’IA</string>
     <string name="ai_hint">Indica un’atmosfera, una trama o un genere</string>
+    <string name="ai_mic_required">Accesso al microfono necessario</string>
+    <string name="ai_mic_help">Consenti a ChadFlix di usare il microfono nelle impostazioni della TV, poi riprova.</string>
     <string name="ai_voice_unavailable">Ricerca vocale non disponibile</string>
     <string name="ai_voice_error">La ricerca vocale non risponde. Riprova tra un attimo.</string>
     <string name="ai_missed">Parla chiaramente nel telecomando e riprova.</string>

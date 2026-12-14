@@ -20,8 +20,8 @@ internal class AiSection(val catalog: Addon.Catalog) {
     fun append(page: List<Meta>, slots: Int = page.size): List<Meta> {
         skip += slots
         val added = page.filter { seen.add(it.type to it.id) }
-        // Some add-ons ignore skip and repeat the whole page.
-        more = catalog.pages && slots >= 50 && added.isNotEmpty()
+        // A short page can still have a successor. An ignored skip repeats a page.
+        more = catalog.pages && slots > 0 && added.isNotEmpty()
         return added
     }
 

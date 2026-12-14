@@ -106,6 +106,8 @@
     <string name="nav_search">Suche</string>
     <string name="ask_ai">KI fragen</string>
     <string name="ai_hint">Nenne eine Stimmung, Handlung oder ein Genre</string>
+    <string name="ai_mic_required">Mikrofonzugriff erforderlich</string>
+    <string name="ai_mic_help">Erlaube ChadFlix in den TV-Einstellungen den Zugriff auf das Mikrofon und versuche es erneut.</string>
     <string name="ai_voice_unavailable">Sprachsuche nicht verfügbar</string>
     <string name="ai_voice_error">Die Sprachsuche reagiert gerade nicht. Versuche es gleich noch einmal.</string>
     <string name="ai_missed">Sprich deutlich in die Fernbedienung und versuche es erneut.</string>

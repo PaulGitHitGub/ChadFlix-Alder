@@ -956,7 +956,7 @@ class SearchActivity : ExploreScreen() {
         heardSpeech = false
         listening = true
         styleVoice()
-        if (!aiSearch) updateHeading()
+        if (aiSearch) ai?.awaitSpeech() else updateHeading()
         Log.i(VOICE_TAG, "startListening (" + (recognizerService?.flattenToShortString() ?: "default service") + ")")
         runCatching {
             r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -971,6 +971,7 @@ class SearchActivity : ExploreScreen() {
     /** OK while listening: the service stops and answers with what it heard (results or no match). */
     private fun stopVoice() {
         Log.i(VOICE_TAG, "stopListening")
+        ai?.awaitSpeech(5_000L)
         runCatching { recognizer?.stopListening() }.onFailure { ai?.missed(true) }
         if (aiSearch) return // keep the listening stage until the answer
         listening = false
@@ -979,6 +980,7 @@ class SearchActivity : ExploreScreen() {
 
     /** Back, Clear, leaving the page: drop the session and put the query back. */
     private fun cancelVoice() {
+        ai?.let { main.removeCallbacks(it.speechTimeout) }
         if (listening) Log.i(VOICE_TAG, "cancel")
         runCatching { recognizer?.cancel() }
         if (aiSearch) { runCatching { recognizer?.destroy() }; recognizer = null }
@@ -992,7 +994,10 @@ class SearchActivity : ExploreScreen() {
         override fun onBeginningOfSpeech() { Log.i(VOICE_TAG, "onBeginningOfSpeech") }
         override fun onRmsChanged(rmsdB: Float) {}
         override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() { Log.i(VOICE_TAG, "onEndOfSpeech") }
+        override fun onEndOfSpeech() {
+            if (source === recognizer) ai?.awaitSpeech(5_000L)
+            Log.i(VOICE_TAG, "onEndOfSpeech")
+        }
         override fun onEvent(eventType: Int, params: Bundle?) { Log.i(VOICE_TAG, "onEvent $eventType") }
 
         override fun onPartialResults(partialResults: Bundle?) {
@@ -1052,7 +1057,7 @@ class SearchActivity : ExploreScreen() {
         if (requestCode != MIC_REQUEST) return
         if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
             main.post { if (!aiSearch || ai?.onStage == true) startVoice() }
-        else ai?.missed(true)
+        else ai?.permissionDenied()
     }
 
     private fun keyRow() = LinearLayout(this).apply {
@@ -1290,10 +1295,13 @@ class SearchActivity : ExploreScreen() {
             setContentView(root)
             root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
                 listFocusMoved(now)
-                if (!onStage && hasList && now != null) arrive(now)
+                if (!onStage && hasList && now != null) {
+                    arrive(now)
+                    if (results.hasFocus()) followRow()
+                }
                 if (listening && now != button && now != null) idle()
             }
-            results.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (hasList) followPoster() }
+            results.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (hasList) followRow() }
             listen()
         }
 
@@ -1310,7 +1318,8 @@ class SearchActivity : ExploreScreen() {
             } else null, null, null, null)
         }
 
-        private fun showStage(live: Boolean, error: Boolean? = null) {
+        private fun showStage(live: Boolean, heading: Int = if (live) R.string.search_listening else R.string.ask_ai,
+                              hint: Int = R.string.ai_hint) {
             arrivalAnim.cancel()
             arrivalTo = 0f
             setArrival(0f)
@@ -1326,24 +1335,24 @@ class SearchActivity : ExploreScreen() {
             title.textSize = 21f
             title.typeface = heavyFace
             title.setTextColor(HomeStyle.WHITE)
-            title.text = getString(when (error) {
-                true -> R.string.ai_voice_unavailable
-                false -> R.string.search_voice_missed
-                null -> if (live) R.string.search_listening else R.string.ask_ai
-            })
+            title.setText(heading)
             subtitle.textSize = 13f
             subtitle.typeface = mediumFace
             subtitle.setTextColor(TEXT_2)
-            subtitle.text = getString(when (error) {
-                true -> R.string.ai_voice_error
-                false -> R.string.ai_missed
-                null -> R.string.ai_hint
-            })
+            subtitle.setText(hint)
             retry.visibility = if (live) View.GONE else View.VISIBLE
             suggestions.alpha = 1f
         }
 
+        // A silent service can omit both onResults and onError, even after OK.
+        val speechTimeout = Runnable { if (listening) missed(false) }
+        fun awaitSpeech(delay: Long = 20_000L) {
+            main.removeCallbacks(speechTimeout)
+            main.postDelayed(speechTimeout, delay)
+        }
+
         fun partial(words: String) {
+            awaitSpeech()
             title.textSize = 11f
             title.setTextColor(HomeStyle.PLOT)
             subtitle.textSize = 23f
@@ -1363,9 +1372,14 @@ class SearchActivity : ExploreScreen() {
             requestVoice()
         }
 
-        fun missed(service: Boolean) {
+        fun missed(service: Boolean) = if (service) voiceError(R.string.ai_voice_unavailable, R.string.ai_voice_error)
+            else voiceError(R.string.search_voice_missed, R.string.ai_missed)
+
+        fun permissionDenied() = voiceError(R.string.ai_mic_required, R.string.ai_mic_help)
+
+        private fun voiceError(heading: Int, hint: Int) {
             cancelVoice()
-            showStage(false, service)
+            showStage(false, heading, hint)
             retry.requestFocus()
         }
 
@@ -1554,7 +1568,7 @@ class SearchActivity : ExploreScreen() {
                     footer.removeAllViews()
                     footer.addView(spinner(16))
                     footer.addView(text(R.string.ai_more, SMALL, color = HomeStyle.PLOT))
-                    section.load(main, searchPool, prompt) { append(it); followPoster(refresh = true) }
+                    section.load(main, searchPool, prompt) { append(it); followRow(refresh = true) }
                 }
                 if (section.failure != null) {
                     footer.addView(action(R.string.action_try_again) {
@@ -1569,24 +1583,26 @@ class SearchActivity : ExploreScreen() {
                     card.setOnFocusChanged { focused ->
                         if (!focused) return@setOnFocusChanged
                         showInfo(meta)
-                        followPoster()
                         if (section.more && !section.loading && section.failure == null &&
                             results.indexOfChild(footer) - results.indexOfChild(card.parent as View) <= 2) load()
                     }
                 }
+                // A tiny page may have filled only the focused row. There is no next row to focus yet.
+                if (items.isNotEmpty() && section.more && results.focusedChild === results.getChildAt(results.indexOfChild(footer) - 1)
+                    && results.hasFocus()) load()
             }
             append(first)
         }
 
         private var nearby = emptyList<LinearLayout>()
-        private fun followPoster(refresh: Boolean = false) {
-            val card = results.findFocus() as? MediaCardView ?: return
-            val row = card.parent as LinearLayout
+        private fun followRow(refresh: Boolean = false) {
+            // A failed section's retry row needs the same scrolling and D-pad steps as a poster row.
+            val row = results.focusedChild as? LinearLayout ?: return
             val index = results.indexOfChild(row)
             val before = results.getChildAt(index - 1)
             val top = if (before is LinearLayout && before.getChildAt(0) is TextView) before.top - dp(14) else row.top - dp(4)
             resultsScroll.scrollTo(0, top.coerceAtLeast(0))
-            if (row === nearby.firstOrNull() && !refresh) return
+            if (row.getChildAt(0) !is MediaCardView || (row === nearby.firstOrNull() && !refresh)) return
             val rows = mutableListOf(row)
             for (step in intArrayOf(-1, 1)) {
                 var found = 0
@@ -1616,6 +1632,7 @@ class SearchActivity : ExploreScreen() {
             val up = event.keyCode == KeyEvent.KEYCODE_DPAD_UP
             if (!down && !up) return false
             if (onStage) {
+                if (down && headerBar.hasFocus() && retry.isShown) return retry.requestFocus()
                 if (down && (retry.isFocused || headerBar.hasFocus())) {
                     if (listening) idle()
                     firstChoice().requestFocus()
@@ -1625,9 +1642,8 @@ class SearchActivity : ExploreScreen() {
             }
             if (!hasList) return false
             if (headerBar.hasFocus() && down) return heroButton.requestFocus()
-            val card = results.findFocus() as? MediaCardView ?: return false
-            val row = card.parent as LinearLayout
-            val col = row.indexOfChild(card)
+            val row = results.focusedChild as? LinearLayout ?: return false
+            val col = row.indexOfChild(row.focusedChild).coerceAtLeast(0)
             val step = if (down) 1 else -1
             var i = results.indexOfChild(row) + step
             while (i in 0 until results.childCount) {

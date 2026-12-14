@@ -114,6 +114,8 @@
     <string name="nav_search">بحث</string>
     <string name="ask_ai">اسأل الذكاء الاصطناعي</string>
     <string name="ai_hint">اذكر أجواءً أو حبكةً أو نوعًا</string>
+    <string name="ai_mic_required">يلزم السماح باستخدام الميكروفون</string>
+    <string name="ai_mic_help">اسمح لتطبيق ChadFlix باستخدام الميكروفون في إعدادات التلفزيون، ثم حاول مجددًا.</string>
     <string name="ai_voice_unavailable">البحث الصوتي غير متاح</string>
     <string name="ai_voice_error">البحث الصوتي لا يستجيب الآن. حاول مجددًا بعد قليل.</string>
     <string name="ai_missed">تحدث بوضوح في جهاز التحكم وحاول مجددًا.</string>
