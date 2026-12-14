@@ -1748,6 +1748,7 @@ class MainActivity : Screen() {
         val x = navBar.left + tab.left - pill.left
         val y = navBar.top + tab.top - pill.top
         friendGlass.setBounds(x + minOf(0, extra), y, x + tab.width + maxOf(0, extra), y + tab.height)
+        if (friendGlass.callback != null) friendGlass.invalidateSelf()
     }
 
     private fun header(): View {
@@ -1941,10 +1942,24 @@ class MainActivity : Screen() {
         // ChadFlix: Home shows only when it's the start page (Settings › Default tab) or open.
         navItems[Page.HOME]?.visibility = if (page == Page.HOME || Settings.startTab(this) == "home") View.VISIBLE else View.GONE
         // Keep horizontal navigation in the header after tabs are hidden, revealed or reordered.
+        val letterboxd = navItems.getValue(Page.LETTERBOXD)
         var right: View = settingsGear
         for (i in navBar.childCount - 1 downTo 0) {
             val item = navBar.getChildAt(i)
             if (item.visibility != View.VISIBLE) continue
+            if (item === letterboxd) {
+                // Keep the full NAV_GAP after the widest pill, even while the count is hidden.
+                val space = if (right === settingsGear) 0 else {
+                    val textWidth = kotlin.math.ceil(friendBadge.paint.measureText(FriendsBadge.CAP)).toInt()
+                    val width = maxOf(friendBadge.minWidth, textWidth + friendBadge.paddingLeft + friendBadge.paddingRight)
+                    FriendsBadge.pillExtension(item.paddingEnd - dp(4), width, dp(8), rtl = false)
+                }
+                val params = item.layoutParams as LinearLayout.LayoutParams
+                if (params.marginEnd != space) {
+                    params.marginEnd = space
+                    item.layoutParams = params
+                }
+            }
             item.nextFocusRightId = right.id
             right.nextFocusLeftId = item.id
             right = item

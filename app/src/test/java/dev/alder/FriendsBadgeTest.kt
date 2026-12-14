@@ -5,6 +5,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FriendsBadgeTest {
+    @Test fun unmeasuredBadgeDoesNotExtendTheOppositeEdge() {
+        assertEquals(0, FriendsBadge.pillExtension(24, 0, 16, rtl = false))
+        assertEquals(0, FriendsBadge.pillExtension(24, 0, 16, rtl = true))
+    }
+
     @Test fun inlineBadgeKeepsItsNearEdgeAndExtendsOnlyTheFarEndOfThePill() {
         fun check(wordEnd: Int, padding: Int, gap: Int, spare: Int, width: Int) {
             val end = wordEnd + padding
@@ -21,6 +26,7 @@ class FriendsBadgeTest {
         check(1444, 32, 8, 16, 43)
         check(1502, 36, 9, 18, 36)
         check(1502, 36, 9, 18, 49)
+        check(1502, 36, 9, 18, 80) // Wider text at a higher system font scale.
     }
 
     private fun film(id: String, event: String = "Watched by Maya on 2026-12-12") =
