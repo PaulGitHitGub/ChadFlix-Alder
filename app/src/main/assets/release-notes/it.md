@@ -1,3 +1,21 @@
+## 1.4-chadflix.22
+
+### Novità
+<!-- Spotlight -->
+- **Chiedi all’IA.** Con BingeCat e la ricerca vocale, scegli **AI** accanto a **Cerca**. Di’ «gialli britannici leggeri» per trovare film e serie.
+<!-- Spotlight -->
+- **Qualità di Trailer e Anteprime.** Scegli fino a 4K per i trailer e 1440p per le anteprime, se disponibili. Entrambi partono da 1080p. **Impostazioni → Immagine e suono**.
+
+### Più facile da usare
+- **Novità su Letterboxd.** Un numero rosso indica le nuove attività degli **Amici**. In **Ordina**, premi sinistra o destra per invertire l’ordine e **OK** per confermare.
+- **Serie Viste.** Quando hai visto tutti gli episodi usciti, sulla locandina compare **Visto** fino all’uscita di un nuovo episodio.
+- **Indietro Durante i Titoli di Coda.** Premi **Indietro** una volta durante i titoli di coda per uscire dal lettore senza conferma.
+- **Impostazioni e Sottotitoli.** Vedi le opzioni prima di cambiare un’impostazione. Un’anteprima più grande mostra dove entrano i sottotitoli, anche nella **Banda nera** se c’è spazio.
+
+### Correzioni
+- **Meno Ripetizioni nella Home.** I titoli di **Continua a guardare** compaiono meno spesso nelle altre righe. Vedrai anche meno film ancora disponibili solo al cinema.
+- **Cast e Regia.** Scegli un regista per vedere i titoli che ha diretto. I nomi degli attori sono centrati sotto le foto nelle ricerche e negli elenchi.
+
 ## 1.4-chadflix.21
 
 ### Più facile da usare

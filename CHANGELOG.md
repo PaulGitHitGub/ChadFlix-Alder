@@ -17,6 +17,24 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.22
+
+### New
+<!-- Spotlight -->
+- **Ask AI.** With BingeCat and voice search, select **AI** beside **Search**. Say “cozy British mysteries” to find movies and shows.
+<!-- Spotlight -->
+- **Trailer and Preview Quality.** Choose up to 4K for trailers and 1440p for previews when available. Both start at 1080p. **Settings → Picture & Sound**.
+
+### Easier to use
+- **Catch Up on Letterboxd.** A red number counts new updates from **Friends**. In lists with **Sort**, press Left or Right to switch direction, then **OK** to apply.
+- **Watched Shows.** When you’ve seen every episode so far, the poster says **Watched** until a new episode airs.
+- **Back During the Credits.** Press **Back** once during the credits to leave the player without a confirmation.
+- **Settings and Subtitles.** See your choices before changing a setting. A larger preview shows where subtitles fit, including in the **Black Bar** when there’s room.
+
+### Fixes
+- **Fewer Repeats on Home.** Movies and shows in **Continue Watching** appear less often in other rows. You’ll also see fewer films that are still only in theaters.
+- **Cast and Directors.** Select a director to see titles they directed. Cast names now line up with their photos in search results and lists.
+
 ## 1.4-chadflix.21
 
 ### Easier to use

@@ -150,7 +150,7 @@ class ScreenDesignTest {
         assertEquals("See it.", titleCase.summary)
     }
 
-    @Test fun newestChadFlixSpotlightsShowABundledPicture() {
+    @Test fun newestChadFlixSpotlightsMatchTheRelease() {
         // The app shows only the installed version's section; a plain Spotlight or a GitHub image shows no picture on the TV.
         val root = listOf(java.io.File("."), java.io.File("..")).first { java.io.File(it, "CHANGELOG.md").isFile }
         val log = java.io.File(root, "CHANGELOG.md").readText()
@@ -161,6 +161,14 @@ class ScreenDesignTest {
             .replace(Regex("""(chadflix\.\d+)\.\d+$"""), "$1") // a hotfix (1.4-chadflix.17.1) of its release
         val spotlights = changesFor(log, version).filter { it.spotlight }
         assertTrue("$version has no Spotlight", spotlights.isNotEmpty())
+        if (version == "1.4-chadflix.22") {
+            val entries = changesFor(log, build)
+            assertEquals(changesFor(log, version).map { it.text }, entries.map { it.text })
+            assertEquals("Ask AI", showcaseHighlights(entries).first().title)
+            assertTrue(entries.all { it.title.isNotBlank() && it.description.isNotBlank() })
+            spotlights.forEach { assertNull(it.image) }
+            return
+        }
         if (version == "1.4-chadflix.21") {
             for (language in listOf("en", "ar", "de", "es", "fr", "hi", "it", "pt")) {
                 val notes = if (language == "en") log else java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
