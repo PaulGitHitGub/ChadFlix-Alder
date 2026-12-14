@@ -110,7 +110,10 @@ internal class SearchPill(
         if (extendedName === name && extension == pixels) return
         extendedName = name
         extension = pixels
-        if (on === name) relayout()
+        if (on === name) {
+            // A running glide still targets the old width. Settle on the new bounds immediately.
+            if (running != null) restOn(name, lit) else relayout()
+        }
     }
 
     private fun pillRect(name: View) = rectOf(name).apply {

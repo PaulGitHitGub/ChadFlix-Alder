@@ -3,7 +3,7 @@ package dev.alder
 import java.util.Locale
 
 internal object FriendsBadge {
-    // Offset inward from the tab's end to the near edge of the badge, in pixels.
+    // Badge's left x, with its near edge inset from the tab's end and mirrored in RTL.
     fun left(tabEnd: Int, inset: Int, width: Int, rtl: Boolean) =
         if (rtl) tabEnd + inset - width else tabEnd - inset
 

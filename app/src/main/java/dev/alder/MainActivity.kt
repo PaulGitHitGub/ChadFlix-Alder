@@ -1731,15 +1731,23 @@ class MainActivity : Screen() {
 
     // ---------- top bar ----------
 
+    private val friendGlass = HomeStyle.pill(GLASS_EDGE)
+
     private fun placeFriendBadge() {
         val tab = navItems.getValue(Page.LETTERBOXD)
         val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
         val inset = tab.paddingEnd - dp(4)
         val edge = FriendsBadge.left(if (rtl) tab.left else tab.right, inset, friendBadge.width, rtl)
         friendBadge.x = (navBar.left + edge).toFloat()
-        friendBadge.y = navBar.top + tab.top + (tab.height - friendBadge.height) / 2f
-        launchPill?.extendName(tab, if (friendBadge.visibility == View.VISIBLE)
-            FriendsBadge.pillExtension(inset, friendBadge.width, dp(8), rtl) else 0)
+        friendBadge.y = (navBar.top + tab.top + (tab.height - friendBadge.height) / 2).toFloat()
+        val pill = launchPill ?: return
+        val extra = if (friendBadge.visibility == View.VISIBLE)
+            FriendsBadge.pillExtension(inset, friendBadge.width, dp(8), rtl) else 0
+        pill.extendName(tab, extra)
+        // The tab would clip its own glass background. Draw it on the pill's overlay, under the text and badge.
+        val x = navBar.left + tab.left - pill.left
+        val y = navBar.top + tab.top - pill.top
+        friendGlass.setBounds(x + minOf(0, extra), y, x + tab.width + maxOf(0, extra), y + tab.height)
     }
 
     private fun header(): View {
@@ -1992,7 +2000,7 @@ class MainActivity : Screen() {
         navItems.forEach { (p, item) ->
             val lit = item.isFocused || (p == page && !inBar)
             item.background = if (pill == null && lit) HomeStyle.pill(HomeStyle.WHITE)
-                else if (aside && p == page) HomeStyle.pill(GLASS_EDGE) else null
+                else if (aside && p == page && p != Page.LETTERBOXD) HomeStyle.pill(GLASS_EDGE) else null
             if (pill == null) item.setTextColor(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
             item.text = pageName(p)
         }
@@ -2003,6 +2011,8 @@ class MainActivity : Screen() {
             it.imageAlpha = if (pill != null) 0 else 255 // the pill draws the magnifier
         }
         if (pill == null) return
+        if (aside && page == Page.LETTERBOXD) pill.overlay.add(friendGlass)
+        else if (friendGlass.callback != null) pill.overlay.remove(friendGlass)
         val target = navTarget() ?: return
         pill.moveTo(target, navLit(target))
     }
