@@ -160,6 +160,9 @@ internal fun pinnedNoticeHeight(rowTop: Int, maxHeight: Int) = if (rowTop in 1..
 
 internal fun nextCatalogSection(total: Int, loaded: Int) = minOf(total, loaded + 4)
 
+internal fun continuingAfterMark(ids: Set<String>, updated: JSONObject) =
+    if (Library.continueWatching(listOf(updated)).isEmpty()) ids - updated.optString("_id") else ids
+
 /** Services has no Continue row. Without episode details, keep the last verdict (visible on a cold start). */
 internal fun servicesContinuing(items: List<JSONObject>, known: Map<String, Meta>, previous: Set<String>) =
     Library.continueWatching(items) { item, videoId ->
@@ -4415,7 +4418,7 @@ class MainActivity : Screen() {
                     if (remove) confirmLike(item.type, false)
                     previous?.let { FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, it, recovered = true) }
                     library = library.map { if (it.optString("_id") == item.id) updated else it }
-                    if (!remove) continuingIds -= item.id
+                    if (!remove) continuingIds = continuingAfterMark(continuingIds, updated)
                     if (page == Page.LIBRARY) {
                         val stillOnTitle = ((currentFocus as? MediaCardView)?.payload as? Item)?.id == item.id || currentFocus == null
                         redrawLibrary(neighbor.takeIf { remove && stillOnTitle })

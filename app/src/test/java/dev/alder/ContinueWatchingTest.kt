@@ -6,6 +6,21 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ContinueWatchingTest {
+    @Test fun watchedEditsKeepOnlyShowsStillInContinueWatching() {
+        val ids = setOf("show", "other")
+        val show = entry("show", "series", 1, 100_000)
+        val episodes = (1..3).map { Video("show:1:$it", "", 1, it, null, null, "2020-01-01") }
+        Library.markWatched(show, episodes, "show:1:1")
+        assertEquals(ids, continuingAfterMark(ids, show)) // episode two is Up Next
+        show.state.put("timeOffset", 30_000)
+        assertEquals(ids, continuingAfterMark(ids, show)) // still in progress
+        Library.markEpisode(show, episodes, episodes[1])
+        assertEquals("show:1:3", Library.savedVideoId(show))
+        assertEquals(setOf("other"), continuingAfterMark(ids, show)) // next ID alone has no resume marker
+        Library.markTitleWatched(show, episodes)
+        assertEquals(setOf("other"), continuingAfterMark(ids, show))
+    }
+
     @Test fun servicesKeepsTheLastContinueVerdictForPendingShowsUntilTheEpisodeIsKnown() {
         val pending = entry("show", "series", 1, 100_000)
         val playing = entry("playing", "series", 30_000, 100_000)
