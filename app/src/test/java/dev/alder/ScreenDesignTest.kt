@@ -814,6 +814,17 @@ class ScreenDesignTest {
         assertEquals("1080p", titleTrailerStreams(streams, 1080).first().description)
     }
 
+    @Test fun imdbHlsWithoutDisplayNameShowsLocalizedAuto() {
+        val streams = parseImdbTrailerStreams(org.json.JSONObject("""
+            {"data":{"title":{"primaryVideos":{"edges":[{"node":{"playbackURLs":[
+                {"videoMimeType":"application/x-mpegURL","url":"https://cdn.example/master.m3u8"},
+                {"videoMimeType":"application/vnd.apple.mpegurl","url":"https://cdn.example/playlist"},
+                {"videoMimeType":"video/mp4","url":"https://cdn.example/clip.mp4"}
+            ]}}]}}}}
+        """))
+        assertEquals(listOf("ऑटो", "ऑटो", ""), streams.map { trailerResolution(null, it, "ऑटो") })
+    }
+
     @Test fun croppedImdbMp4sUseTheirEncodedRungAndAutoCanFallBackOnce() {
         val streams = parseImdbTrailerStreams(org.json.JSONObject("""
             {"data":{"title":{"primaryVideos":{"edges":[{"node":{"playbackURLs":[

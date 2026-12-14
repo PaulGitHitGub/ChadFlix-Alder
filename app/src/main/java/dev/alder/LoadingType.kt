@@ -17,12 +17,12 @@ import android.view.animation.LinearInterpolator
 import dev.alder.Screen.Companion.TEXT
 import dev.alder.Screen.Companion.TUNGSTEN
 
-/** IMDb's encoded tier is in the description, even when the trailer title advertises a different quality. */
+/** IMDb supplies the tier or MIME type in the description. Add-ons with no description use title hints like films. */
 internal fun trailerResolution(youtubeTier: Int?, stream: Stream?, auto: String): String = when {
     youtubeTier != null -> heightLabel(youtubeTier)
     stream == null -> null
-    stream.description.equals("auto", true) -> auto
-    stream.description.isBlank() || stream.description.equals("4K", true) -> heightLabel(stream.height)
+    stream.description.equals("auto", true) || stream.description.endsWith("mpegurl", true) -> auto
+    stream.description.isBlank() -> heightLabel(stream.height)
     // IMDb's lowest MP4 can say 240p or SD even on the 480-wide tier.
     (stream.description == "240p" || stream.description.equals("SD", true)) &&
         stream.url.substringBefore('?').endsWith("_270p.mp4", true) -> heightLabel(270)
@@ -297,7 +297,7 @@ internal class LoadingType(
         val empty get() = res.isEmpty() && size.isEmpty() && video.isEmpty() && sound.isEmpty()
 
         fun set(s: Stream?, trailerRes: String = "") {
-            res = s?.height?.let(::heightLabel) ?: trailerRes
+            res = if (s != null) heightLabel(s.height).orEmpty() else trailerRes
             size = s?.size?.takeIf { it > 0 }?.let(::sourceSize).orEmpty()
             video = s?.videoFormat.orEmpty()
             sound = s?.soundFormat?.let { soundWords(it, stereo) }.orEmpty()
