@@ -3356,10 +3356,10 @@ class PlayerActivity : Screen() {
     /** A row's place in its column: as wide as the column, [MENU_ROW_H] high, [MENU_ROW_PITCH] apart. */
     private fun menuRowParams() = LinearLayout.LayoutParams(-1, dp(MENU_ROW_H)).apply { setMargins(0, dp(1), 0, dp(1)) }
 
-    /** A column's title, smaller and quieter than its rows, at the rows' pad, over an inset hairline; [MENU_HEAD_H] high. */
+    /** A [MENU_HEAD_H] high header with the title centred between the row pads above the inset hairline. */
     private fun columnHeader(title: Int) = FrameLayout(this).apply {
-        addView(text(title, SMALL, bold = true, color = TEXT_2).onArt(),
-            FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { marginStart = dp(MENU_ROW_PAD); marginEnd = dp(MENU_ROW_PAD) })
+        addView(text(title, SMALL, bold = true, color = TEXT_2).onArt().apply { gravity = Gravity.CENTER_HORIZONTAL },
+            FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { marginStart = dp(MENU_ROW_PAD); marginEnd = dp(MENU_ROW_PAD) })
         addView(View(context).apply { setBackgroundColor(GLASS_EDGE) }, FrameLayout.LayoutParams(-1, dp(1), Gravity.TOP).apply {
             topMargin = dp(22)
             marginStart = dp(MENU_ROW_PAD)
