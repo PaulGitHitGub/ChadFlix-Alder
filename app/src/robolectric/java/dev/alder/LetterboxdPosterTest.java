@@ -85,15 +85,24 @@ public class LetterboxdPosterTest {
                 assertTrue(((LinearLayout) grid.getChildAt(index)).getChildAt(3).requestFocus());
                 checkFront(grid, index, 3);
                 if (index == 10) {
-                    try (Socket client = server.accept()) {
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+                    boolean sent = false;
+                    while (!sent && System.nanoTime() < deadline) try (Socket client = server.accept()) {
                         client.setSoTimeout(3000);
                         var headers = new BufferedReader(new InputStreamReader(client.getInputStream()));
-                        assertTrue(headers.readLine().contains("/catalog/movie/list/skip=100.json"));
+                        String request = headers.readLine();
+                        if (request == null) continue;
                         while (!headers.readLine().isEmpty()) {}
                         var out = client.getOutputStream();
+                        if (!request.startsWith("GET /catalog/movie/list/skip=100.json ")) {
+                            out.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".getBytes());
+                            continue;
+                        }
                         out.write(("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + page.length + "\r\n\r\n").getBytes());
                         out.write(page);
+                        sent = true;
                     }
+                    assertTrue("Expected the second catalog page request", sent);
                     await(() -> ((LinearLayout) grid.getChildAt(11)).getChildCount() == 9);
                     checkFront(grid, index, 3);
                 }

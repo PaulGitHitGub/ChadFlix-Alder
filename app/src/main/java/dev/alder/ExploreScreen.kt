@@ -886,7 +886,7 @@ abstract class ExploreScreen : Screen() {
                     if (letterboxdList) {
                         // An add-on that ignores skip can repeat its full last page.
                         if (before == catalogueCards.size) done = true
-                        else if (before > 0 && watchlist == null) (results.focusedChild as? LinearLayout)?.let { prioritizePosters(it) }
+                        else if (before > 0 && watchlistName == null) (results.focusedChild as? LinearLayout)?.let { prioritizePosters(it) }
                     }
                     onPage?.invoke(catalogueCards.size, done)
                     // A list takes the remote on entry or after an edit; a sort just picked leaves it on Sort (A-907).
