@@ -3117,7 +3117,7 @@ class PlayerActivity : Screen() {
     private var menuRows = MENU_MAX_ROWS
     private var foldedRows = MENU_MAX_ROWS // the menu's rows before a More opened: an open More grows down from there, its top staying put (A-029)
     /** A column's rows: its defaults, or with More open every track, the defaults first and the others A to Z (A-029). */
-    private fun visibleItems(col: MenuColumn, shownIds: Set<String>) = col.items.filter { it.track.id in shownIds } +
+    private fun visibleItems(col: MenuColumn, shownIds: Set<String>) = shownIds.map { id -> col.items.first { it.track.id == id } } +
         if (col.expanded) java.text.Collator.getInstance().let { order -> col.items.filter { it.track.id !in shownIds }.sortedWith { a, b -> order.compare(a.name, b.name) } }
         else emptyList()
     private var menuPanel: LinearLayout? = null
@@ -3265,18 +3265,25 @@ class PlayerActivity : Screen() {
     private fun currentMenuDim() = menuDimColor(pictureIsHdr, screen.highlightTint != 0)
 
     private fun makeRow(col: MenuColumn, key: String, item: MenuItem?, shownDetail: String = ""): MenuRow {
+        val reverse = menuCheckFirst(resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL, isRtl())
+        val align = if (reverse) View.TEXT_ALIGNMENT_VIEW_END else View.TEXT_ALIGNMENT_VIEW_START
         val check = ImageView(this).apply { setImageResource(R.drawable.ic_check); visibility = View.INVISIBLE }
         val name = text(item?.name ?: getString(R.string.menu_more), BODY).apply {
-            maxLines = 1; ellipsize = TextUtils.TruncateAt.END; textAlignment = View.TEXT_ALIGNMENT_VIEW_START // an Arabic name sits at the start too
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END; textAlignment = align
         }
-        val detail = text(shownDetail, SMALL).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; textAlignment = View.TEXT_ALIGNMENT_VIEW_START }
+        val detail = text(shownDetail, SMALL).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; textAlignment = align }
         val view = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             isFocusable = true
-            setPaddingRelative(0, 0, dp(MENU_ROW_PAD), 0)
-            addView(check, LinearLayout.LayoutParams(dp(MENU_CHECK_SIZE), dp(MENU_CHECK_SIZE)).apply { marginStart = dp(MENU_CHECK_START); marginEnd = dp(MENU_CHECK_END) })
+            setPaddingRelative(dp(MENU_ROW_PAD), 0, dp(MENU_ROW_PAD), 0)
             addView(name, wrap())
-            addView(detail, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(MENU_DETAIL_GAP) })
+            val end = if (reverse) 0 else -1
+            addView(detail, end, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                if (reverse) marginEnd = dp(MENU_DETAIL_GAP) else marginStart = dp(MENU_DETAIL_GAP)
+            })
+            addView(check, end, LinearLayout.LayoutParams(dp(MENU_CHECK_SIZE), dp(MENU_CHECK_SIZE)).apply {
+                if (reverse) marginEnd = dp(MENU_CHECK_GAP) else marginStart = dp(MENU_CHECK_GAP)
+            })
         }
         val row = MenuRow(key, item, view, check, name, detail)
         if (shownDetail.isEmpty()) detail.visibility = View.GONE
@@ -3454,7 +3461,7 @@ class PlayerActivity : Screen() {
         placeMenuCaptions()
     }
 
-    /** The language the title was made in, asked once for this title and never waited for: until it is known the menu shows English and the track in use. */
+    /** Ask once without waiting. Until then the menu shows English, Spanish and the track in use. */
     private fun askOriginalLanguage() {
         if (askedOriginal || !metaId.startsWith("tt")) return
         askedOriginal = true

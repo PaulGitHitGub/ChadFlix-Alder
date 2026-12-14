@@ -18,9 +18,9 @@ class PlayerMenuTest {
     private val off = MenuTrack("off", null, off = true)
 
     /** Parasite: original Korean, with English, French, Spanish and German dubs and many subtitles. */
-    @Test fun parasiteShowsTheTrackInUseEnglishAndKorean() {
+    @Test fun parasiteShowsEnglishSpanishThenTheKoreanTrackInUse() {
         val audio = listOf(t("ko", "ko", selected = true), t("en", "en"), t("fr", "fr"), t("es", "es"), t("de", "de"))
-        assertEquals(setOf("ko", "en"), defaultTrackIds(audio, "ko"))
+        assertEquals(listOf("en", "es", "ko"), defaultTrackIds(audio, "ko").toList())
         val subs = listOf(off, t("en-sdh", "en", plain = false), t("en", "en"), t("en-forced", "en", plain = false), t("ko", "ko"),
             t("fr", "fr"), t("en-os", "en", addon = true))
         // Off, the best plain English (not the SDH one before it) and Korean; nothing is in use but Off
@@ -29,9 +29,24 @@ class PlayerMenuTest {
 
     @Test fun anEnglishOriginalGivesNoDuplicate() {
         val audio = listOf(t("en", "en", selected = true), t("fr", "fr"), t("es", "es"))
-        assertEquals(setOf("en"), defaultTrackIds(audio, "en"))
+        assertEquals(listOf("en", "es"), defaultTrackIds(audio, "en").toList())
         val subs = listOf(off, t("en", "en"), t("fr", "fr"))
         assertEquals(setOf("off", "en"), defaultTrackIds(subs, "en"))
+    }
+
+    @Test fun spanishPrecedesTheOriginalAndTheTrackInUseEvenWithoutEnglish() {
+        val tracks = listOf(t("fr", "fr", selected = true), t("ko", "ko"), t("sdh", "es", plain = false),
+            t("addon", "es-ES", addon = true), t("mx", "es-MX"), t("en", "en"))
+        assertEquals(listOf("off", "en", "mx", "ko", "fr"), defaultTrackIds(listOf(off) + tracks, "ko").toList())
+        assertEquals(listOf("mx", "ko", "fr"), defaultTrackIds(tracks.dropLast(1), "ko").toList())
+        assertEquals(listOf("en", "mx", "fr"), defaultTrackIds(tracks, null).toList())
+    }
+
+    @Test fun spanishUsesThePreferredTrackUnlessAnotherRegionIsSelected() {
+        val audio = listOf(t("mx", "es-MX"), t("es", "es", preferred = true), t("en", "en"))
+        assertEquals(listOf("en", "es"), defaultTrackIds(audio, "es-AR").toList())
+        val selected = t("chosen", "es-419", selected = true, plain = false, addon = true)
+        assertEquals(listOf("off", "en", "chosen"), defaultTrackIds(listOf(off, selected) + audio, "es").toList())
     }
 
     @Test fun withNoEnglishTheOriginalAndTheTrackInUseShow() {
@@ -63,7 +78,7 @@ class PlayerMenuTest {
 
     @Test fun theTrackInUseShowsEvenWhenItIsHidden() {
         val audio = listOf(t("en", "en"), t("fr", "fr", selected = true), t("es", "es"))
-        assertEquals(setOf("en", "fr"), defaultTrackIds(audio, "en"))
+        assertEquals(listOf("en", "es", "fr"), defaultTrackIds(audio, "en").toList())
         val untagged = listOf(off, t("en", "en"), t("x", null, selected = true), t("y", "und"))
         assertEquals(setOf("off", "en", "x"), defaultTrackIds(untagged, "ko")) // untagged and unknown show only when in use
     }
@@ -97,9 +112,9 @@ class PlayerMenuTest {
 
     @Test fun aThirdLanguageInUseShowsBesideEnglishAndTheOriginal() {
         val audio = listOf(t("ko", "ko"), t("en", "en"), t("fr", "fr", selected = true), t("de", "de"))
-        assertEquals(setOf("ko", "en", "fr"), defaultTrackIds(audio, "ko"))
+        assertEquals(listOf("en", "ko", "fr"), defaultTrackIds(audio, "ko").toList())
         val subs = listOf(off, t("ko", "ko"), t("en", "en"), t("fr", "fr", selected = true), t("de", "de"))
-        assertEquals(setOf("off", "ko", "en", "fr"), defaultTrackIds(subs, "ko"))
+        assertEquals(listOf("off", "en", "ko", "fr"), defaultTrackIds(subs, "ko").toList())
         assertEquals(setOf("off", "en", "fr"), defaultTrackIds(subs, null))
     }
 
@@ -152,7 +167,7 @@ class PlayerMenuTest {
         // More shows exactly when a track is left out; the left-out ones are the rest
         val audio = listOf(t("ko", "ko", selected = true), t("en", "en"), t("fr", "fr"), t("es", "es"))
         val shown = defaultTrackIds(audio, "ko")
-        assertEquals(listOf("fr", "es"), audio.map { it.id }.filter { it !in shown })
+        assertEquals(listOf("fr"), audio.map { it.id }.filter { it !in shown })
     }
 
     @Test fun plainTracksAreNotForcedSdhOrCommentary() {
@@ -351,26 +366,37 @@ class PlayerMenuTest {
     }
 
     @Test fun collapsedColumnsFitVisibleRowsAndTranslatedHeaders() {
-        assertEquals(80, menuColumnWidthDp(true, false, 23)) // Off
-        assertEquals(94, menuColumnWidthDp(true, false, 50)) // English
+        assertEquals(88, menuColumnWidthDp(true, false, 23)) // Off
+        assertEquals(102, menuColumnWidthDp(true, false, 50)) // English
         assertEquals(101, menuColumnWidthDp(false, false, 23, headerWidthDp = 101))
-        assertEquals(176, menuColumnWidthDp(true, false, 132)) // Portuguese (Brazil)
-        assertEquals(213, menuColumnWidthDp(false, false, 169)) // Portugiesisch (Brasilien)
-        assertEquals(268, menuColumnWidthDp(true, false, 300))
-        assertEquals(344, menuColumnWidthDp(false, false, 300)) // image label and role
-        assertEquals(344, menuColumnWidthDp(false, true, 300))
+        assertEquals(184, menuColumnWidthDp(true, false, 132)) // Portuguese (Brazil)
+        assertEquals(221, menuColumnWidthDp(false, false, 169)) // Portugiesisch (Brasilien)
+        assertEquals(276, menuColumnWidthDp(true, false, 300))
+        assertEquals(276, menuColumnWidthDp(true, true, 300))
+        assertEquals(352, menuColumnWidthDp(false, false, 300)) // image label and role
+        assertEquals(352, menuColumnWidthDp(false, true, 300))
+    }
+
+    @Test fun theCheckEndsTheRowOnTheRightOrOnTheLeftInRtl() {
+        assertFalse(menuCheckFirst(rtl = false, layoutRtl = false))
+        assertTrue(menuCheckFirst(rtl = true, layoutRtl = false))
+        assertFalse(menuCheckFirst(rtl = true, layoutRtl = true)) // LinearLayout already mirrors
+        assertEquals(12, MENU_ROW_PAD)
+        assertTrue(MENU_CHECK_GAP >= 12)
+        assertEquals(12 + 50 + MENU_CHECK_GAP + MENU_CHECK_SIZE + 12, menuColumnWidthDp(false, false, 50))
     }
 
     @Test fun openingAndExpandingRespectTheCentreAndRightPad() {
         val english = menuColumnWidthDp(true, false, 50) + menuColumnWidthDp(false, false, 50) + 2 * MENU_COL_GAP + 190
-        assertEquals(243, menuStartMarginPx(960, english))
+        assertEquals(235, menuStartMarginPx(960, english))
         fun rightEdge(appearance: Int, subs: Int): Int {
             val fixed = subs + 2 * MENU_COL_GAP + appearance
             val start = menuStartMarginPx(960, menuColumnWidthDp(true, false) + fixed)
             val width = MENU_AUDIO_MORE_W + fixed
             return menuExpandedStartPx(960, width, start, Screen.PAD) + width
         }
-        assertEquals(910, rightEdge(228, 80)) // Italian Appearance, short subtitle names
+        assertEquals(899, rightEdge(190, 88)) // short subtitle names, initial anchor still fits
+        assertEquals(960 - Screen.PAD, rightEdge(228, 88)) // Italian Appearance
         assertEquals(960 - Screen.PAD, rightEdge(181, menuColumnWidthDp(false, false, 169))) // German
         assertEquals(960 - Screen.PAD, rightEdge(228, MENU_SUBS_MORE_W)) // Italian, longest subtitle
         assertEquals(0, menuStartMarginPx(500, 568))
@@ -390,12 +416,11 @@ class PlayerMenuTest {
     }
 
     @Test fun theAudioColumnHasRoomForACodecUnderMore() {
-        // after the check (its box at the pad less 2, 16 wide, 6 to the name) and the end pad, a 50 dp name ("English") and the gap
-        // leave the detail its room: "Dolby Digital Plus Atmos 5.1" is 164 dp, "Dolby TrueHD Atmos 7.1" 142
-        val textRoom = menuColumnWidthDp(audio = true, expanded = true) - (MENU_CHECK_START + MENU_CHECK_SIZE + MENU_CHECK_END) - MENU_ROW_PAD
+        val insets = 2 * MENU_ROW_PAD + MENU_CHECK_GAP + MENU_CHECK_SIZE
+        val textRoom = menuColumnWidthDp(audio = true, expanded = true) - insets
         assertTrue(textRoom - 50 - MENU_DETAIL_GAP >= 165)
         // German "Portugiesisch (Brasilien)" (168.5 dp) fits Subtitles
-        assertTrue(menuColumnWidthDp(audio = false, expanded = true) - (MENU_CHECK_START + MENU_CHECK_SIZE + MENU_CHECK_END) - MENU_ROW_PAD >= 169)
+        assertTrue(menuColumnWidthDp(audio = false, expanded = true) - insets >= 169)
     }
 
     @Test fun appearanceStepsWrapAtBothEnds() {
@@ -537,10 +562,10 @@ class PlayerMenuTest {
     @Test fun theThreeColumnsFitA960DpScreenWithAnOrdinarySubtitleName() {
         // Check the ordinary More widths with the largest Appearance column.
         val widest = MENU_AUDIO_MORE_W + MENU_SUBS_MORE_W + appearanceColumnDp(400) + 2 * MENU_COL_GAP
-        assertEquals(878, widest)
-        val start = menuExpandedStartPx(960, widest, 243, Screen.PAD)
-        assertEquals(41, start)
-        assertEquals(41, 960 - start - widest)
+        assertEquals(894, widest)
+        val start = menuExpandedStartPx(960, widest, 235, Screen.PAD)
+        assertEquals(33, start)
+        assertEquals(33, 960 - start - widest)
         assertEquals(0, menuExpandedStartPx(800, widest, 100, Screen.PAD))
     }
 

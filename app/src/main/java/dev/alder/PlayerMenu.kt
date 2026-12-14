@@ -20,21 +20,18 @@ internal data class MenuTrack(
 )
 
 /**
- * The rows a column shows before "More": Off, the track in use, the best plain English track, and the best plain track
- * in the title's [originalLanguage] (null: unknown, so only English and the track in use). "English" is literal, not the
- * TV's language. The best track of a language is a plain one, then the one Alder would play ([MenuTrack.preferred]), from the file before an add-on, then in file order; a
- * language with no plain track gives its first. A language never shows twice: when the track in use is of that language
- * it is the one shown. A track with no language shows only when it is in use. Every track not listed here is behind More.
+ * In display order before More: Off, English, Spanish, the original language and any other track in use.
+ * The selected track represents its language. Otherwise prefer plain, then Alder's pick, then the file
+ * over an add-on, breaking ties in file order.
  */
 internal fun defaultTrackIds(tracks: List<MenuTrack>, originalLanguage: String?): Set<String> {
-    val shown = HashSet<String>()
-    tracks.forEach { if (it.off || it.selected) shown += it.id }
-    fun best(language: String?) = language?.let { code ->
-        if (tracks.any { it.id in shown && !it.off && Languages.match(it.language, code) > 0 }) null
-        else tracks.filter { !it.off && Languages.match(it.language, code) > 0 }.sortedWith(compareBy({ !it.plain }, { !it.preferred }, { it.addon })).firstOrNull()
+    val shown = linkedSetOf<String>()
+    tracks.firstOrNull { it.off }?.let { shown += it.id }
+    for (code in listOfNotNull("en", "es", originalLanguage)) {
+        tracks.filter { !it.off && Languages.match(it.language, code) > 0 }
+            .minWithOrNull(compareBy({ !it.selected }, { !it.plain }, { !it.preferred }, { it.addon }))?.let { shown += it.id }
     }
-    best("en")?.let { shown += it.id }
-    best(originalLanguage)?.let { shown += it.id }
+    tracks.forEach { if (it.selected) shown += it.id }
     return shown
 }
 
@@ -149,15 +146,22 @@ internal fun trackRole(audio: Boolean, selectionFlags: Int, roleFlags: Int, labe
     else -> null
 }
 
-// Collapsed columns grow to fit visible names. More reserves room for audio formats and long subtitle names.
-private const val MENU_COMPACT_MIN = 80 // check slot, a short name or More, and the end pad
-internal const val MENU_AUDIO_MORE_W = 268 // English + Dolby Digital Plus Atmos 5.1
-internal const val MENU_SUBS_MORE_W = 214 // Portugiesisch (Brasilien)
+// Track names and Appearance labels start at the same pad. The check sits inside the opposite pad.
+internal const val MENU_ROW_PAD = 12
+internal const val MENU_CHECK_GAP = 12
+internal const val MENU_CHECK_SIZE = 16
+internal const val MENU_DETAIL_GAP = 8 // between a name and its role word or format
+private const val MENU_ROW_INSETS = 2 * MENU_ROW_PAD + MENU_CHECK_GAP + MENU_CHECK_SIZE
+private const val MENU_COMPACT_MIN = MENU_ROW_INSETS + 36 // a short name or More
+internal const val MENU_AUDIO_MORE_W = MENU_ROW_INSETS + 224 // English + Dolby Digital Plus Atmos 5.1
+internal const val MENU_SUBS_MORE_W = MENU_ROW_INSETS + 170 // Portugiesisch (Brasilien)
+
+// Without supportsRtl, LinearLayout stays LTR even for Arabic. Reverse the children only when needed.
+internal fun menuCheckFirst(rtl: Boolean, layoutRtl: Boolean) = rtl != layoutRtl
 
 internal fun menuColumnWidthDp(audio: Boolean, expanded: Boolean, textWidthDp: Int = 0, headerWidthDp: Int = 0): Int {
     if (audio && expanded) return MENU_AUDIO_MORE_W
-    val rowWidth = MENU_CHECK_START + MENU_CHECK_SIZE + MENU_CHECK_END + textWidthDp + MENU_ROW_PAD
-    val width = maxOf(rowWidth, headerWidthDp, MENU_COMPACT_MIN)
+    val width = maxOf(MENU_ROW_INSETS + textWidthDp, headerWidthDp, MENU_COMPACT_MIN)
     return when {
         audio -> width.coerceAtMost(MENU_AUDIO_MORE_W)
         expanded -> maxOf(width, MENU_SUBS_MORE_W)
@@ -316,14 +320,6 @@ internal fun appearanceKeyAction(code: Int, rtl: Boolean, index: Int, lastIndex:
     }
 }
 
-// Inside a row (the white pill when focused), in dp from the column's edge: [MENU_ROW_PAD] at both ends in every column. A column's title, a
-// check's glyph and an Appearance label start there; a track's name starts at 32, past the check and 8 dp. Appearance has no check: its
-// label starts at the pad and its "dot value ›" ends at the pad on the other side, so the values and arrows of the four rows line up.
-internal const val MENU_ROW_PAD = 12
-internal const val MENU_CHECK_START = MENU_ROW_PAD - 2 // the check's box: its glyph has 2 dp of air at each side, so the glyph starts at the pad
-internal const val MENU_CHECK_SIZE = 16
-internal const val MENU_CHECK_END = 6 // to the name: 8 from the glyph
-internal const val MENU_DETAIL_GAP = 8 // between a name and its role word or format
 internal const val APPEARANCE_W = 176 // the Appearance column's width, unless a translation needs more
 internal const val APPEARANCE_LABEL_GAP = 16 // dp at least from a label to its row's value
 internal const val APPEARANCE_CHEVRON_GAP = 6 // dp from a value to its arrow's glyph
