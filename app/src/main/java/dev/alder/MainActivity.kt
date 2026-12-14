@@ -1154,10 +1154,12 @@ class MainActivity : Screen() {
         if (item.cover != null) return
         askCertificate(item) // the card the remote lands on after Up or Down has its age rating ready (review-rc6b A)
         val still = { round == landingTargets && wanted() }
+        val card = row.cards[row.selected]
+        fun prefetch(url: String) = Images.prefetch(url, dp(HomeStyle.WIDE_W), look = card.look.picture, wide = true, still = still)
         val url = item.art
-        if (url != null) return Images.prefetch(url, dp(HomeStyle.WIDE_W), wide = true, still = still)
+        if (url != null) return prefetch(url)
         if (item.filled || HomeStyle.isTile(item.id)) return
-        item.onFill += { if (still()) item.art?.let { Images.prefetch(it, dp(HomeStyle.WIDE_W), wide = true, still = still) } }
+        item.onFill += { if (still()) item.art?.let(::prefetch) }
         fill(item)
     }
 
@@ -1258,7 +1260,7 @@ class MainActivity : Screen() {
         android.os.Trace.endSection()
         val wideW = dp(HomeStyle.WIDE_W)
         for (r in below.take(page.preloadRows).asReversed()) {
-            r.landing?.takeIf { r.homeRow && it.cover == null }?.logo?.let { Images.prefetch(it, wideW / 2, look = Images.cardLogo, still = still) }
+            r.landing?.takeIf { r.homeRow && it.cover == null }?.logo?.let { Images.prefetch(it, wideW / 2, look = r.cards[r.selected].look.logo, still = still) }
             prefetchLanding(r, landingTargets, still)
         }
     }
@@ -5080,7 +5082,9 @@ class MainActivity : Screen() {
                     return
                 }
                 if (quietCard !== cards[index]) cards[index].expand(true, animate = !entering)
-                if (items[index].cover == null) listOf(index - 1, index + 1).mapNotNull { items.getOrNull(it)?.art }.forEach { Images.prefetch(it, dp(HomeStyle.WIDE_W), wide = true) }
+                if (items[index].cover == null) for (i in listOf(index - 1, index + 1)) {
+                    items.getOrNull(i)?.art?.let { Images.prefetch(it, dp(HomeStyle.WIDE_W), look = cards[i].look.picture, wide = true) }
+                }
             }
             if (homeRow) { // (My Lists' compact rows never show a badge)
                 hideBadge()

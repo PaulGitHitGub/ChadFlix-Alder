@@ -12,6 +12,16 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
+
+// Keep the actual URL for fallback titles and trailer readiness, even when callbacks match the whole variant.
+internal data class ImageVariant(val url: String, val widthPx: Int, val look: Images.Look?)
+
+internal fun greyPixel(argb: Int): Int {
+    // ColorMatrix.setSaturation(0f), leaving the logo's alpha untouched.
+    val y = (0.213f * (argb ushr 16 and 255) + 0.715f * (argb ushr 8 and 255) + 0.072f * (argb and 255)).roundToInt()
+    return (argb and 0xff000000.toInt()) or (y * 0x010101)
+}
 
 /** Posters and backgrounds: downloaded off the main thread, scaled down to the size shown, kept in memory. */
 object Images {
@@ -83,8 +93,7 @@ object Images {
             return
         }
         val key = key(url, widthPx, look)
-        // Episodes without a still share the series artwork, which is blurred for some episodes and clear for others.
-        val tag = if (tagByVariant) key else url
+        val tag: Any = if (tagByVariant) ImageVariant(url, widthPx, look) else url
         into.tag = tag
         cache(widthPx, wide).get(key)?.let { into.setImageBitmap(it); done?.invoke(); return }
         into.setImageDrawable(null)
@@ -116,7 +125,7 @@ object Images {
      */
     // fetchPx: ChadFlix, the copy to download when it isn't the decode width (Home's wash downloads the copy the widened
     // card already did, so it comes from the disk cache, then decodes it tiny).
-    class Look(val name: String, val fetchPx: Int = 0, val paint: (Bitmap) -> Bitmap)
+    class Look(val name: String, val fetchPx: Int = 0, val mutable: Boolean = false, val paint: (Bitmap) -> Bitmap)
     val blurred = Look("blurred") { src -> frost(src).also { if (it !== src) src.recycle() } }
     /** ChadFlix: the width the title page decodes its logo at ([trimmedLogo]); Home fetches it ahead at the same size. */
     const val TITLE_LOGO_PX = 1000
@@ -126,21 +135,36 @@ object Images {
      * touch the GPU there: the page that shows it uploads it on its first frame.
      */
     val trimmedLogo = Look("trimmed") { src -> trimToInk(src).also(::markDim) } // its darkness read here, off the main thread
-    /**
-     * ChadFlix: Home's widened card logo: the same crop, then moved to GPU memory here on the pool thread (API 26+), as an
-     * untrimmed card logo was decoded straight there: one decode and one upload per logo, and the frame that first draws
-     * it on a moving row uploads nothing.
-     */
-    val cardLogo = Look("card-trimmed") { src ->
-        val cut = trimToInk(src)
-        val dark = samplePixels(cut, 48, 16)?.let(::dimInk) == true // read here, before it leaves software
-        val shown = if (cut.config == GPU_BITMAP) cut else cut.copy(GPU_BITMAP, false)?.also { cut.recycle() } ?: cut
-        shown.also { if (dark) darkLogos[it] = true }
+    internal enum class CardLook(grey: Boolean) {
+        COLOUR(false), GREY(true);
+
+        val picture = if (grey) Look("grey", mutable = true) { cardBitmap(it, true) } else null
+        val logo = Look(if (grey) "card-trimmed-grey" else "card-trimmed", mutable = grey) { src ->
+            val cut = trimToInk(src)
+            val dark = samplePixels(cut, 48, 16)?.let(::dimInk) == true // judge the original ink, before conversion
+            cardBitmap(cut, grey).also { if (dark) darkLogos[it] = true }
+        }
+    }
+
+    // Convert bounded strips in software, then upload on the same worker as a colour card logo.
+    private fun cardBitmap(src: Bitmap, grey: Boolean): Bitmap {
+        val out = if (!grey || src.isMutable) src else src.copy(Bitmap.Config.ARGB_8888, true).also { src.recycle() }
+        if (grey) {
+            val w = out.width
+            val pixels = IntArray(w * minOf(32, out.height))
+            for (y in 0 until out.height step 32) {
+                val rows = minOf(32, out.height - y)
+                out.getPixels(pixels, 0, w, 0, y, w, rows)
+                for (i in 0 until w * rows) pixels[i] = greyPixel(pixels[i])
+                out.setPixels(pixels, 0, w, 0, y, w, rows)
+            }
+        }
+        return if (out.config == GPU_BITMAP) out else out.copy(GPU_BITMAP, false)?.also { out.recycle() } ?: out
     }
     private val darkLogos = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Bitmap, Boolean>())
     private fun markDim(logo: Bitmap) { if (samplePixels(logo, 48, 16)?.let(::dimInk) == true) darkLogos[logo] = true }
     /**
-     * A [cardLogo] or [trimmedLogo] too dim to read ([dimInk]): the white name stands in, on Home's card, the title page and
+     * A [CardLook.logo] or [trimmedLogo] too dim to read ([dimInk]): the white name stands in, on Home's card, the title page and
      * in the player's Info alike.
      */
     fun darkLogo(logo: Bitmap) = darkLogos.containsKey(logo)
@@ -174,7 +198,7 @@ object Images {
         val mine = FutureTask {
             runCatching {
                 val bytes = Http.bytes(sized(url, look?.fetchPx?.takeIf { it > 0 } ?: widthPx), strict = true)
-                val picture = if (look == null) decode(bytes, widthPx) else decode(bytes, widthPx, Bitmap.Config.ARGB_8888)
+                val picture = if (look == null) decode(bytes, widthPx) else decode(bytes, widthPx, Bitmap.Config.ARGB_8888, look.mutable)
                 if (picture == null) gone.add(url)
                 if (look == null) picture else picture?.let(look.paint)
             }.onFailure { if (it is HttpError && (it.code == 404 || it.code == 410)) gone.add(url) }
@@ -272,7 +296,7 @@ object Images {
     // One copy per size: a card's small copy must never stand in for the full-screen art (it would be blurry).
     private fun key(url: String, widthPx: Int, look: Look? = null) = "$url#$widthPx" + (look?.name?.let { "#$it" } ?: "")
 
-    private fun decode(bytes: ByteArray, widthPx: Int, config: Bitmap.Config = GPU_BITMAP): Bitmap? {
+    private fun decode(bytes: ByteArray, widthPx: Int, config: Bitmap.Config = GPU_BITMAP, mutable: Boolean = false): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
@@ -285,6 +309,7 @@ object Images {
         val options = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = config
+            inMutable = mutable // convert a grey card in place, without copying a whole poster or backdrop
             if (sampled > widthPx) { inScaled = true; inDensity = sampled; inTargetDensity = widthPx }
         }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)

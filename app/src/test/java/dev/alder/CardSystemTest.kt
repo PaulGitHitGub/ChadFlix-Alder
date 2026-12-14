@@ -9,6 +9,33 @@ import org.junit.Test
 
 class CardSystemTest {
     @Test
+    fun zeroSaturationUsesAndroidLuminanceAndPreservesAlpha() {
+        assertEquals(0xff363636.toInt(), greyPixel(0xffff0000.toInt()))
+        assertEquals(0xffb6b6b6.toInt(), greyPixel(0xff00ff00.toInt()))
+        assertEquals(0xff121212.toInt(), greyPixel(0xff0000ff.toInt()))
+        assertEquals(0x7f606060, greyPixel(0x7f407020))
+        assertEquals(0, greyPixel(0))
+        assertEquals(-1, greyPixel(-1))
+    }
+
+    @Test
+    fun changingAMarkRejectsLateArtAndLogoLoadsInBothDirections() {
+        fun tags(label: String?) = cardLook(label).let {
+            listOf(ImageVariant("poster", 228, it.picture), ImageVariant("art", 662, it.picture), ImageVariant("logo", 331, it.logo))
+        }
+        val colour = tags(null)
+        val watched = tags("Watched")
+        assertNull(colour.first().look)
+        assertEquals("grey", watched.first().look?.name)
+        assertFalse(colour.last().look?.name == watched.last().look?.name)
+        assertEquals("art", watched[1].url)
+        assertEquals(watched, tags("In Cinemas"))
+        assertTrue(colour.none { it in watched })
+        assertTrue(watched.none { it in tags(null) })
+        assertEquals(colour, tags(null))
+    }
+
+    @Test
     fun cardReleaseUsesTheRemoteHoldDuration() {
         val ok = KeyEvent.KEYCODE_DPAD_CENTER
         assertFalse(heldCardConfirm(ok, KeyEvent.ACTION_UP, 399, 400))
