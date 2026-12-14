@@ -1825,12 +1825,12 @@ class MainActivity : Screen() {
         // As tall as the words' pills (match parent), the glyph 18 dp inside it.
         fun searchButton(ai: Boolean) = ImageView(this).apply {
             id = View.generateViewId()
-            setImageResource(if (ai) R.drawable.ic_lbx_star else R.drawable.ic_search)
+            if (ai) setImageDrawable(AiLetters(heavyFace).apply { setTint(HomeStyle.WHITE) }) else setImageResource(R.drawable.ic_search)
             contentDescription = getString(if (ai) R.string.ask_ai else R.string.nav_search)
             setPadding(dp(13), dp(7), dp(13), dp(7))
             // No system focus overlay: the bar's moving pill ([SearchPill]) is the magnifier's focus.
             if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
-            // Only the magnifier opens on landing. The remote passes through the star to reach it.
+            // Only the magnifier opens on landing. The remote passes through AI to reach it.
             setOnFocusChangeListener { _, has ->
                 if (has || !askAi.isShown) styleNav() else main.post { styleNav() }
                 main.removeCallbacks(openSearch)
@@ -1999,7 +1999,8 @@ class MainActivity : Screen() {
 
     private var pending = Page.HOME
     private var jump = false // OK on a page's name: go down into its rows once they're in
-    private fun showAskAi(available: Boolean) {
+    private fun showAskAi(installed: Boolean) {
+        val available = installed && android.speech.SpeechRecognizer.isRecognitionAvailable(this)
         if (!available && askAi.isFocused) navItems[page]?.requestFocus()
         askAi.visibility = if (available) View.VISIBLE else View.GONE
     }

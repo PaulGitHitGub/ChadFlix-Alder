@@ -6,16 +6,12 @@ import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
-import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
-import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Locale
 
@@ -27,8 +23,6 @@ import java.util.Locale
  * grid keeps its nine columns, its sides and gaps growing (so its posters get a little narrower, as in release).
  */
 class LetterboxdListActivity : ExploreScreen() {
-    override lateinit var results: LinearLayout
-    override lateinit var resultsScroll: ScrollView
     private lateinit var catalog: Addon.Catalog
     private var sorts = emptyList<LetterboxdSortRow>()
     @Volatile private var sort: LetterboxdSort? = null // null: the list's own order
@@ -149,23 +143,7 @@ class LetterboxdListActivity : ExploreScreen() {
         headingCount(null) // the owner at once; the count with the first page
         sortButton.view.visibility = View.GONE
         heroButton = sortButton.view // where a failed first page's Try Again leaves the remote
-        results = column(Gravity.START).apply {
-            setPadding(0, 0, 0, dp(32))
-        }
-        resultsScroll = object : ScrollView(this) {
-            override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect) = 0
-        }.apply {
-            isVerticalScrollBarEnabled = false
-            outlineProvider = ViewOutlineProvider.BOUNDS
-            clipToOutline = true
-            addView(results)
-        }
-        // The posters' first column keeps 2 dp at its left for its ring, and the first row 4 dp above it, as in Search.
-        val x = dp(SearchLayout.SIDE - 2)
-        root.addView(resultsScroll, FrameLayout.LayoutParams(resources.displayMetrics.widthPixels - x, -1).apply {
-            leftMargin = x
-            topMargin = (dp(SearchLayout.LIST_GRID_TOP + SearchLayout.LIST_HEADING) / grow).toInt() - dp(4) // under the 100% hero
-        })
+        listGrid(root)
         addResultsRail(root)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(HomeStyle.BLACK))
         setContentView(root)

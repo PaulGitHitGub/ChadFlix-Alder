@@ -150,10 +150,10 @@ class Addon(val descriptor: JSONObject) {
                 val type = c.optString("type")
                 val catalog = c.optString("id")
                 val eligible = when {
-                    bingeCat && catalog == "aicat_search_movie" -> ai && type == "movie"
-                    bingeCat && catalog == "aicat_search_series" -> ai && type == "series"
-                    bingeCat && catalog == "aicat_search_exact_all" -> !ai && type == "all"
-                    else -> !ai && (type == "movie" || type == "series")
+                    ai -> type.isNotBlank() && catalog.isNotBlank() && c.optBoolean("isSearch", true) && c.optBoolean("enabled", true)
+                    bingeCat && (catalog == "aicat_search_movie" || catalog == "aicat_search_series") -> false
+                    bingeCat && catalog == "aicat_search_exact_all" -> type == "all"
+                    else -> type == "movie" || type == "series"
                 }
                 eligible &&
                     "search" in (c.optJSONArray("extraRequired").strings() + c.optJSONArray("extraSupported").strings() +
@@ -164,14 +164,29 @@ class Addon(val descriptor: JSONObject) {
             .distinctBy { it.optString("type") to it.optString("id") }
     }
 
-    internal fun searchCatalogs(query: String, ai: Boolean = false): Pair<List<Meta>, Throwable?> {
+    internal fun aiCatalogs() = searchTargets(true).map { c ->
+        val extras = c.optJSONArray("extraSupported").strings() + c.optJSONArray("extra").objects().map { it.optString("name") }
+        Catalog(this, c.getString("type"), c.getString("id"), c.text("name") ?: name, "skip" in extras, emptyList())
+    }
+
+    internal fun aiPage(c: Catalog, query: String, skip: Int, onOpen: (java.net.HttpURLConnection) -> Unit): List<JSONObject> {
+        val path = searchUrl(c.type, c.id, query, skip)
+        return JSONObject(Http.get(path, timeoutMs = AI_SEARCH_WAIT, strict = true, onOpen = onOpen)).getJSONArray("metas").objects()
+    }
+
+    private fun searchUrl(type: String, id: String, query: String, skip: Int = 0): String {
+        val path = url(arrayOf("catalog", type, id)).removeSuffix(".json")
+        val offset = if (skip == 0) "" else "&skip=$skip"
+        return "$path/search=${Uri.encode(query)}$offset.json"
+    }
+
+    internal fun searchCatalogs(query: String): Pair<List<Meta>, Throwable?> {
         require(query.isNotBlank())
-        val catalogs = searchTargets(ai)
+        val catalogs = searchTargets(false)
         val deadline = System.currentTimeMillis() + 5_000
         fun fetch(c: JSONObject): List<Meta> {
-            val path = url(arrayOf("catalog", c.getString("type"), c.getString("id"))).removeSuffix(".json")
-            val searchUrl = "$path/search=${Uri.encode(query)}.json"
-            val answer = JSONObject(Http.get(searchUrl, timeoutMs = 5_000, strict = true))
+            val path = searchUrl(c.getString("type"), c.getString("id"), query)
+            val answer = JSONObject(Http.get(path, timeoutMs = 5_000, strict = true))
             // Translation waits at most 1.5 s, and never past the search's own deadline: English results beat none.
             val budget = minOf(1_500L, deadline - System.currentTimeMillis() - 300).coerceAtLeast(0)
             return answer.getJSONArray("metas").objects().inLanguage(budgetMs = budget).metas()
