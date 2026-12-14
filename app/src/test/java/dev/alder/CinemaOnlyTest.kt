@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Films only in cinemas: hidden only when TMDB and the add-ons agree; anything unknown shows the film. */
+/** Unreleased films and films only in cinemas. Failed checks show the film. */
 class CinemaOnlyTest {
     private val today = epochDay("2026-12-08")!!
 
@@ -227,9 +227,31 @@ class CinemaOnlyTest {
         assertEquals(epochDay("2027-01-12"), digital)
     }
 
-    @Test fun noTmdbDataShowsTheFilm() {
+    @Test fun failedOrMalformedTmdbDataShowsTheFilm() {
         assertEquals(CinemaOnly.OPEN, judgeWith(null, 0)!!.first)
-        assertEquals(CinemaOnly.OPEN, judgeWith(JSONObject().put("results", JSONArray()), 0)!!.first)
+        assertEquals(CinemaOnly.OPEN, judgeWith(JSONObject(), 0)!!.first)
+        assertEquals(CinemaOnly.OPEN, judgeWith(dates(Triple("US", 3, "unknown")), 0)!!.first)
+    }
+
+    @Test fun noDatesOrOnlyFutureDatesHideWithoutAskingSourcesOrAddingALabel() {
+        val digital = Triple("GB", 4, "2026-12-15")
+        for (answer in listOf(dates(), dates(digital), dates(Triple("FR", 1, "2026-12-09"),
+                Triple("US", 3, "2026-12-11"), digital))) {
+            val (state, day) = judge(year, year, answer, today) { error("unreleased") }!!
+            assertEquals(CinemaOnly.HIDDEN, state)
+            val c = CinemaOnly.Check(state, day, 0, opens = opensOn(answer, "US"))
+            assertFalse(saysInTheaters(c, 0, today))
+        }
+        assertNull(judge(year - 2, year, dates(), today) { error("old film") })
+    }
+
+    @Test fun aPremiereAnywhereOrTheatricalOpeningCountsAsReleased() {
+        for (type in 1..3) {
+            val answer = dates(Triple("FR", type, "2026-12-07"), Triple("US", 3, "2027-01-01"))
+            assertEquals(CinemaOnly.OUT, judgeWith(answer, 1)!!.first)
+            assertEquals(CinemaOnly.HIDDEN, judgeWith(answer, 0)!!.first)
+        }
+        assertEquals(CinemaOnly.OUT, judge(year, year, dates(Triple("GB", 4, "2026-12-07")), today) { error("out") }!!.first)
     }
 
     @Test fun aTheatricalDateLongAgoIsNotInCinemas() {
@@ -329,6 +351,32 @@ class CinemaOnlyTest {
     }.toString()
 
     private fun film(id: String, year: Int) = Meta(JSONObject().put("id", id).put("type", "movie").put("releaseInfo", "$year"))
+
+    @Test fun typedSearchKeepsShownCardsThenFiltersBeforeTheLimitOnTheNextSearch() = withSaved {
+        val now = System.currentTimeMillis()
+        val y = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).get(java.util.Calendar.YEAR)
+        val a = profile()
+        Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "key")), null, saved(
+            "tt1" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now, 11, y),
+            "tmdb:22" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now, 22, y)))
+        CinemaOnly.load(a, "key")
+        val hidden = film("tt1", y)
+        val fresh = film("tt2", y)
+        assertEquals(listOf(hidden), searchMovies(listOf(hidden), setOf("movie:tt1"), 1))
+        assertTrue(searchMovies(listOf(hidden), null, 1).isEmpty())
+        assertTrue(searchMovies(listOf(film("tmdb:11", y), film("tmdb:22", y)), null, 2).isEmpty())
+        val tmdb = film("tmdb:33", y)
+        val movies = searchMovies(listOf(hidden, fresh, tmdb, film("tt3", y)), null, 2)
+        assertEquals(listOf(fresh, tmdb), movies)
+        CinemaOnly.note(movies)
+        assertEquals(listOf("tt2" to y, "tmdb:33" to y), CinemaOnly.takePending())
+        val list = Watchlist("Saved", listOf(WatchTitle("tt1", "movie", "Saved film", null, null)))
+        assertEquals("tt1", list.page(0, 0).metas!!.single().id)
+        val rows = listOf(11, 22).map { JSONObject().put("id", it) }
+        assertTrue(ExploreCatalogue.catalogueTitles(ExploreQuery(), rows).isEmpty())
+        assertEquals(rows, ExploreCatalogue.catalogueTitles(ExploreQuery(type = "series"), rows))
+        assertEquals(rows, ExploreCatalogue.catalogueTitles(ExploreQuery(person = Person(1, "Actor", "actor", null)), rows))
+    }
 
     @Test fun onlyRecentOldOutVerdictsAreQueuedOnceAndRollbackKeepsTheOldCache() = withSaved {
         val now = System.currentTimeMillis()

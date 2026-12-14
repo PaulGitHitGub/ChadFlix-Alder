@@ -70,6 +70,12 @@ internal fun voiceErrorName(code: Int): String = when (code) {
 
 internal fun <T> searchAnswersInAddonOrder(answers: Array<List<T>?>): List<T> = answers.filterNotNull().flatten()
 
+/** Keep this search's cards across late answers, even if its only film just got a hidden verdict. */
+internal fun searchMovies(ranked: List<Meta>, shown: Set<String>?, limit: Int) =
+    ranked.asSequence().filter { it.type == "movie" }.filter {
+        !CinemaOnly.hides(CinemaOnly.movieKey(it.id) ?: it.id) || shown?.contains("movie:${it.id}") == true
+    }.take(limit).toList()
+
 /** Search's Keyboard | Voice capsule in [room] px: which words show and the items' sides. Whole while it fits; else Keyboard is its
  *  icon alone, then Voice too; then the two icons' sides narrow from [pad] to [minPad] at least. An item is its sides, its
  *  [icon] and, with its words, a [gap] and the words ([keyWords], [voiceWords] px; no Voice: null). */
@@ -1348,7 +1354,8 @@ class SearchActivity : ExploreScreen() {
                     .filterNot { isAddonMessage(it.name) }
                     .distinctBy { it.type to it.id }
                 val ranked = rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
-                val sections = linkedMapOf(getString(R.string.tab_movies) to ranked.filter { it.type == "movie" }.take(PER_TYPE),
+                val movies = getString(R.string.tab_movies)
+                val sections = linkedMapOf(movies to searchMovies(ranked, shownGroups[movies]?.ids, PER_TYPE),
                     getString(R.string.tab_shows) to ranked.filter { it.type == "series" }.take(PER_TYPE)).filterValues { it.isNotEmpty() }
                 // The posters come first, so a card never shows and then goes: the rows wait for them, though never past the
                 // hold's limit from the search's start (SwapHold.LIMIT_MS, as Home's pages). A longer wait kept the loading
@@ -1450,7 +1457,7 @@ class SearchActivity : ExploreScreen() {
                 if (top) { firstResult = null; movedDown = true } // Right from the keys lands on the top row's first title
                 resultGroup(label, top)
             }
-            CinemaOnly.note(list) // ChadFlix: typed results are never hidden, but are marked "In Cinemas" once checked
+            CinemaOnly.note(list) // queue new films without waiting; a hidden verdict applies on the next search
             list.forEach { meta ->
                 val rail = shown.rail
                 if (rail.cards.size < PER_TYPE && shown.ids.add("${meta.type}:${meta.id}"))

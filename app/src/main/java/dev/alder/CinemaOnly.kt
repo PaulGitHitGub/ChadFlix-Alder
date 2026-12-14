@@ -8,10 +8,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * ChadFlix: films still only in cinemas stay out of Home's rows and Search's catalogue until they can be streamed; typing
- * a title in Search still finds them. A film is hidden only when TMDB and the stream add-ons agree ([judge]); anything
- * missing or unknown shows it. Verdicts are kept on disk per profile by IMDb id and applied when a row is built, so a card
- * never leaves a row on screen; the checks run on one low-priority thread once Home has drawn ([start]).
+ * ChadFlix: Home discovery and Search leave out unreleased films and those only in cinemas with no ready source ([judge]).
+ * Lists and More Like This keep them. Failed checks show the film. Verdicts are kept per profile by IMDb or TMDB id
+ * and applied when a row is built, so a card never leaves a row on screen. The checks run on one low-priority
+ * thread once Home has drawn ([start]).
  */
 object CinemaOnly {
     // ---------- The tunables, all here ----------
@@ -27,10 +27,10 @@ object CinemaOnly {
     internal const val STALE_MS = 48 * 3600_000L
     /** Each stream add-on's wait; one that doesn't answer in time makes the film "unknown", so it shows. */
     internal const val SOURCES_WAIT_MS = 15_000
-    /** Only films from this year or the last are checked; older ones skip everything. */
+    /** Only films from last year onwards are checked. */
     internal const val RECENT_YEARS = 1
 
-    internal const val HIDDEN = "cinema" // TMDB says only in cinemas and the add-ons had nothing
+    internal const val HIDDEN = "cinema" // unreleased, or only in cinemas and the add-ons had nothing
     internal const val OUT = "out" // streamable: never checked again
     internal const val OPEN = "open" // shown, and checked again later
     internal const val DAY_MS = 24 * 3600_000L
@@ -110,11 +110,18 @@ object CinemaOnly {
 
     /** Whether a row leaves this film out. Memory only: safe on the main thread. */
     fun hides(id: String) = checks[id]?.let { hidden(it, System.currentTimeMillis()) } == true
-    fun hidesTmdb(id: Int) = byTmdb[id]?.let(::hides) == true
+    fun hidesTmdb(id: Int) = hides(byTmdb[id] ?: "tmdb:$id") // unreleased: no IMDb lookup for sources
+
+    /** An add-on can identify a movie by either id. Reuse the catalogue's verdict when the two are linked. */
+    internal fun movieKey(id: String): String? = when {
+        id.startsWith("tt") -> id
+        id.startsWith("tmdb:") -> id.substringAfter(':').toIntOrNull()?.takeIf { it > 0 }?.let { byTmdb[it] ?: id }
+        else -> null
+    }
 
     /**
      * Marks [card] "In Theaters Only" when its film [hides] and is in theaters by now ([saysInTheaters]; the poster cards where a
-     * hidden film still shows: typed Search, Letterboxd, lists), with the widened card's "Streaming in 5 Days", else
+     * hidden film still shows: lists, More Like This, results already on screen), with the widened card's "Streaming in 5 Days", else
      * "Watched" when it's [Watched] ([markOf]); else clears it. The one place a card is marked
      * ([MediaCardView.markCinema] draws it), and again by [remark] once a verdict changes. [id] an IMDb id, or "tmdb:<id>".
      */
@@ -216,7 +223,7 @@ object CinemaOnly {
     /** Checks the recent films in a row being built that have no verdict yet, or one due again. Cheap: safe on the main thread. */
     fun note(metas: List<Meta>) {
         val year = thisYear()
-        metas.forEach { m -> if (m.type == "movie" && m.id.startsWith("tt")) ask(m.id, m.year?.take(4)?.toIntOrNull() ?: return@forEach, year) }
+        for (m in metas) if (m.type == "movie") ask(movieKey(m.id) ?: continue, m.year?.take(4)?.toIntOrNull() ?: continue, year)
     }
 
     /** [note] for Search's catalogue: TMDB's own results, by TMDB id. */
@@ -355,7 +362,7 @@ object CinemaOnly {
         val check = Check(state, digital, now, answer?.optInt("id") ?: 0, year, opensOn(answer, Tmdb.region))
         synchronized(this) {
             if (profile != mine) return // the profile changed while this was asked
-            val was = checks[key]
+            val was = checks[key] ?: checks[asked] // a TMDB-only check can gain an IMDb id once released
             if (was?.state == HIDDEN && state != HIDDEN) unhidden++
             checks[key] = check
             // A card's mark follows: it comes, goes, or its date moves.
@@ -465,33 +472,39 @@ internal fun streamCount(answers: List<() -> Int>): Int? {
 }
 
 /** What TMDB's release dates say on a day. */
-internal enum class Release { CINEMAS, OUT, OTHER }
+internal enum class Release { UNRELEASED, CINEMAS, OUT, OTHER }
 
 /**
  * TMDB's `release_dates` [answer] on [today] (the TV's calendar day): [Release.OUT] when a digital, physical or TV date (types
- * 4–6) in any country is today or before; else [Release.CINEMAS] when a theatrical date (types 1–3) falls in the last
+ * 4–6) in any country is today or before; [Release.UNRELEASED] with no dates or only future dates. Otherwise
+ * [Release.CINEMAS] when a theatrical date (types 1–3) falls in the last
  * [CinemaOnly.THEATRICAL_DAYS] or later; else [Release.OTHER]. With the first digital date still to come. null: no data.
  */
 internal fun release(answer: JSONObject?, today: Long): Pair<Release, Long?>? {
     val theatrical = mutableListOf<Long>()
     val home = mutableListOf<Long>()
-    answer?.optJSONArray("results").objects().forEach { country ->
-        country.optJSONArray("release_dates").objects().forEach { r ->
+    val countries = answer?.optJSONArray("results") ?: return null
+    var listed = false
+    for (i in 0 until countries.length()) {
+        val dates = countries.optJSONObject(i)?.optJSONArray("release_dates") ?: return null
+        if (dates.length() > 0) listed = true
+        dates.objects().forEach { r ->
             val day = epochDay(r.optString("release_date")) ?: return@forEach
             when (r.optInt("type")) { 1, 2, 3 -> theatrical += day; 4, 5, 6 -> home += day }
         }
     }
-    if (theatrical.isEmpty() && home.isEmpty()) return null
+    if (listed && theatrical.isEmpty() && home.isEmpty()) return null // unrecognised data, not an empty response
     val next = home.filter { it > today }.minOrNull()
     return when {
         home.any { it <= today } -> Release.OUT
+        theatrical.none { it <= today } -> Release.UNRELEASED
         theatrical.any { it >= today - CinemaOnly.THEATRICAL_DAYS } -> Release.CINEMAS
         else -> Release.OTHER
     } to next
 }
 
 /**
- * The rule: a recent film ([year]) is hidden only when TMDB says it's only in cinemas and [streams] (the add-ons' count,
+ * A recent film ([year]) is hidden before any release, or when it's only in cinemas and [streams] (the add-ons' count,
  * null when unknown) is 0. Returns the state and TMDB's next digital date, or null for an old film (not checked).
  */
 internal fun judge(year: Int?, thisYear: Int, answer: JSONObject?, today: Long, streams: () -> Int?): Pair<String, Long?>? {
@@ -499,6 +512,7 @@ internal fun judge(year: Int?, thisYear: Int, answer: JSONObject?, today: Long, 
     val (release, digital) = release(answer, today) ?: return CinemaOnly.OPEN to null
     return when (release) {
         Release.OUT -> CinemaOnly.OUT
+        Release.UNRELEASED -> CinemaOnly.HIDDEN
         Release.OTHER -> CinemaOnly.OPEN
         Release.CINEMAS -> when (streams()) {
             null -> CinemaOnly.OPEN

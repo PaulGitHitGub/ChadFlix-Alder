@@ -199,6 +199,15 @@ internal object ExploreCatalogue {
         }
     }
 
+    /** Filmographies keep every entry with its mark, like other lists. */
+    internal fun catalogueTitles(q: ExploreQuery, found: List<JSONObject>): List<JSONObject> {
+        if (!q.movie) return found
+        CinemaOnly.noteTmdb(found)
+        return if (q.person != null) found else found.filterNot {
+            it.optInt("id").let { id -> CinemaOnly.hidesTmdb(id) || Watched.hidesTmdb(id) }
+        }
+    }
+
     fun page(q: ExploreQuery, page: Int): Page {
         if (!q.movie && q.person != null) {
             val params = q.discover().filters
@@ -213,13 +222,7 @@ internal object ExploreCatalogue {
             return Page(sorted.drop((page-1)*20).take(20), sorted.size, page*20 >= sorted.size)
         }
         val answer = Tmdb.discoverPage(q.discover(), page)
-        // ChadFlix: films only in cinemas stay out of the catalogue ([CinemaOnly]), and watched ones too except in a person's
-        // filmography, where they're marked ([Watched]); typing a title still finds them.
-        val titles = answer.optJSONArray("results").objects().let { found ->
-            if (!q.movie) found else found.also(CinemaOnly::noteTmdb).filterNot {
-                it.optInt("id").let { id -> CinemaOnly.hidesTmdb(id) || (q.person == null && Watched.hidesTmdb(id)) }
-            }
-        }
+        val titles = catalogueTitles(q, answer.optJSONArray("results").objects())
         if (q.movie && q.person?.role in listOf("director", "writer")) {
             val ids = credits(q).map { it.getInt("id") }.toSet()
             return Page(titles.filter { it.getInt("id") in ids }, -1, page >= minOf(500, answer.optInt("total_pages")))
