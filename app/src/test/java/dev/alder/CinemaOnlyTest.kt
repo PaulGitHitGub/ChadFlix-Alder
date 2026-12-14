@@ -382,7 +382,12 @@ class CinemaOnlyTest {
         CinemaOnly.load(a, "key")
         for (id in listOf("tmdb:22", "tmdb:33")) {
             assertTrue(leftOut(film(id, year)))
-            assertFalse(leftOut(Meta(JSONObject().put("id", id).put("type", "series"))))
+            val show = Meta(JSONObject().put("id", id).put("type", "series"))
+            assertFalse(leftOut(show))
+            assertTrue(leftOutOfRow(film(id, year), emptySet()))
+            assertFalse(leftOutOfRow(show, emptySet()))
+            assertTrue(leftOutOfRow(show, setOf(id)))
+            assertFalse(leftOutOfRow(show, setOf(id), ownList = true))
         }
     }
 

@@ -6,6 +6,77 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ContinueWatchingTest {
+    @Test fun watchedEditsKeepOnlyShowsStillInContinueWatching() {
+        val ids = setOf("show", "other")
+        val show = entry("show", "series", 1, 100_000)
+        val episodes = (1..3).map { Video("show:1:$it", "", 1, it, null, null, "2020-01-01") }
+        Library.markWatched(show, episodes, "show:1:1")
+        assertEquals(ids, continuingAfterMark(ids, show)) // episode two is Up Next
+        show.state.put("timeOffset", 30_000)
+        assertEquals(ids, continuingAfterMark(ids, show)) // still in progress
+        Library.markEpisode(show, episodes, episodes[1])
+        assertEquals("show:1:3", Library.savedVideoId(show))
+        assertEquals(setOf("other"), continuingAfterMark(ids, show)) // next ID alone has no resume marker
+        Library.markTitleWatched(show, episodes)
+        assertEquals(setOf("other"), continuingAfterMark(ids, show))
+    }
+
+    @Test fun servicesKeepsTheLastContinueVerdictForPendingShowsUntilTheEpisodeIsKnown() {
+        val pending = entry("show", "series", 1, 100_000)
+        val playing = entry("playing", "series", 30_000, 100_000)
+        val items = listOf(pending, playing)
+        val previous = setOf("show")
+        fun known(date: String) = mapOf("show" to Meta(org.json.JSONObject("""{"id":"show","type":"series",
+            "videos":[{"id":"show:1:2","released":"$date"}]}""")))
+
+        assertEquals(listOf(playing), servicesContinuing(items, emptyMap(), emptySet()))
+        assertEquals(items, servicesContinuing(items, emptyMap(), previous))
+        assertEquals(listOf(playing), servicesContinuing(items, known("2099-01-01"), previous))
+        assertEquals(items, servicesContinuing(items, known("2020-01-01"), emptySet()))
+        Library.hideFromContinueWatching(pending)
+        assertEquals(listOf(playing), servicesContinuing(items, emptyMap(), previous))
+    }
+
+    @Test fun homeDiscoveryLeavesOutContinueTitlesUntilTheNextBuildAfterRemovalOrCompletion() {
+        val film = entry("film", "movie", 10_000, 100_000)
+        val show = entry("show", "series", 30_000, 100_000)
+        val next = entry("next", "series", 1, 100_000)
+        val future = entry("future", "series", 1, 100_000)
+        val library = listOf(film, show, next, future)
+        library.forEach { Library.setInList(it, true) }
+        fun ids() = Library.continueWatching(library) { _, video -> video == "future:1:2" }.mapTo(HashSet()) { it.getString("_id") }
+        val cw = ids()
+        assertEquals(setOf("film", "show", "next"), cw)
+        val all = library.map { it.getString("_id") }
+        fun meta(id: String) = Meta(org.json.JSONObject().put("id", id).put("type", if (id == "film") "movie" else "series"))
+        fun addon(hidden: Set<String>, list: Boolean) = all.filterNot { leftOutOfRow(meta(it), hidden, list) }
+        assertEquals(listOf("future"), addon(cw, ownList(true, "trakt.addon", 2, "trending", "Trending")))
+        assertEquals(all, addon(cw, list = true)) // Letterboxd and Friends
+        assertEquals(all, addon(cw, ownList(true, "trakt.addon", 3, "trakt_history", "History")))
+        assertEquals(all, addon(cw, ownList(true, "trakt.addon", 3, "trakt_collection", "Collection")))
+        assertEquals(library, library.filter(Library::inList))
+        val saved = library.map { WatchTitle(it.getString("_id"), it.getString("type"), it.getString("name"), null, null) }
+        assertEquals(all, Watchlist("Mixed", saved).page(0, 0).metas!!.map { it.id })
+
+        val tile = HomeStyle.tileId("g")
+        val more = HomeStyle.tileId("more:g")
+        fun genre(kept: List<Meta>, hidden: Set<String>, picked: Boolean = false) =
+            tmdbRowItems(listOf(tile) + kept.map { it.id } + more, HomeStyle::isTile, HomeStyle::isMore,
+                { leftOutOfRow(meta(it), hidden) }, picked)
+        val movies = homeRowPick(listOf(meta("film")) + (1..20).map { meta("other$it") }, true, cw, DailyRow(4, 1))
+        val shows = homeRowPick(listOf(meta("show"), meta("next")), false, cw, DailyRow(4, 1))
+        assertEquals(22, genre(movies, cw).size) // 20 other titles, Showing and More
+        assertFalse("film" in genre(movies, cw))
+        assertEquals(emptyList<String>(), genre(shows, cw))
+        assertEquals(listOf(tile), genre(shows, cw, picked = true))
+        Library.hideFromContinueWatching(film)
+        Library.markTitleWatched(show)
+        Library.hideFromContinueWatching(next)
+        assertEquals(all, addon(ids(), list = false))
+        assertEquals("film", genre(movies, ids()).dropLast(1).last())
+        assertEquals(listOf(tile, "show", "next", more), genre(shows, ids()))
+    }
+
     @Test fun posterMarksFollowTheSavedStateAcrossWatchingAndRewatching() {
         val movie = entry("movie", "movie", 25_000, 100_000)
         fun bar(): Float {
