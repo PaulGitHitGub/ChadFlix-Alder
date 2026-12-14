@@ -172,6 +172,10 @@ class CinemaOnlyTest {
 
     @Test fun evenCachedCameraRecordingsKeepTheFilmHidden() {
         assertEquals(CinemaOnly.HIDDEN, theatrical("[RD+] CAM", "TS", "TeleSync", "telecine", "screener"))
+        for (tag in listOf("HDTC", "HQCAM", "HDCAMRip", "TSRip", "HDTSRip", "PreDVDRip", "PreDVD",
+                "HQ.Cam-Rip", "HD-TC", "HD_TS_Rip", "Pre-DVD-Rip", "Tele Sync", "DVD Screener")) {
+            assertEquals(tag, CinemaOnly.HIDDEN, theatrical("[RD+] Movie.2026.$tag.x264"))
+        }
     }
 
     @Test fun oneReadyNonCameraVideoIsEnough() {

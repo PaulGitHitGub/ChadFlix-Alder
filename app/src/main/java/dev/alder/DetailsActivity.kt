@@ -485,7 +485,7 @@ class DetailsActivity : Screen() {
                     }
                 }
             }
-            // ChadFlix: the page asks about its own film, so one no row has shown (typed in Search) says "In Cinemas" too.
+            // ChadFlix: the page asks about its own film, so one no row has shown (typed in Search) says "In Theaters Only" too.
             if (!cinemaRequested && type == "movie" && m.id.startsWith("tt")) {
                 cinemaRequested = true
                 val shown = CinemaOnly.line(this, m.id)
@@ -1029,7 +1029,7 @@ class DetailsActivity : Screen() {
         }
         val length = titleLength(episodic, m.runtime) { factsDuration(HomeStyle.factsTiming(type, m, item), m.runtime) }
         val lengthParts = if (detailed) listOfNotNull(seasonCount, length) else listOfNotNull(seasonCount ?: length)
-        // ChadFlix: a film only in cinemas says so: "In Theaters · Streaming in 5 Days" ([CinemaOnly]). A watched film's line
+        // ChadFlix: a film only in cinemas says so: "In Theaters Only · Streaming in 5 Days" ([CinemaOnly]). A watched film's line
         // doesn't say "Watched" (owner, .18): the poster corners and More Episodes still do.
         val facts = factsLine(m.year, CinemaOnly.line(this, m.id), genreText, *lengthParts.toTypedArray())
         val (row, inline) = if (detailed) emptyList<Pair<String, String>>() to ratingsFor(m)

@@ -98,6 +98,19 @@ class StreamsResolverTest {
         assertFalse(nonCam.cam)
     }
 
+    @Test fun titlesAndTransportStreamExtensionsAreNotCameraTags() {
+        for (file in listOf("Body.Cam.2026.1080p.WEB-DL.ts", "Cam (2018) BluRay.mkv", "Movie.2026.WEB-DL.ts",
+                "Camera.Cameron.Camelot.Cats.DTS-HD.mkv")) {
+            assertFalse(file, stream(filename = file).cam)
+            assertFalse(file, stream(file).cam)
+        }
+        assertTrue(stream("Torrentio CAM", filename = "Body.Cam.2026.ts").cam)
+        assertTrue(stream(filename = "Body.Cam.2026.CAM.x264.mkv").cam)
+        assertTrue(stream(filename = "Movie.2026.TS.x264.ts").cam)
+        assertTrue(stream("Movie.2026.TS 1080p").cam)
+        assertTrue(stream("TS", filename = "Movie.ts").cam)
+    }
+
     @Test
     fun cancellableCanBeCanceled() {
         var canceled = false

@@ -113,7 +113,7 @@ object CinemaOnly {
     fun hidesTmdb(id: Int) = byTmdb[id]?.let(::hides) == true
 
     /**
-     * Marks [card] "In Cinemas" when its film [hides] and is in theaters by now ([saysInTheaters]; the poster cards where a
+     * Marks [card] "In Theaters Only" when its film [hides] and is in theaters by now ([saysInTheaters]; the poster cards where a
      * hidden film still shows: typed Search, Letterboxd, lists), with the widened card's "Streaming in 5 Days", else
      * "Watched" when it's [Watched] ([markOf]); else clears it. The one place a card is marked
      * ([MediaCardView.markCinema] draws it), and again by [remark] once a verdict changes. [id] an IMDb id, or "tmdb:<id>".
@@ -156,7 +156,7 @@ object CinemaOnly {
         else if (root is android.view.ViewGroup) for (i in 0 until root.childCount) remark(root.getChildAt(i), focused)
     }
 
-    /** The title page's words for a hidden film in theaters: "In Theaters", or "In Theaters · Streaming in 5 Days" with a date. */
+    /** The title page shows "In Theaters Only" or, with a date, "In Theaters Only · Streaming in 5 Days". */
     fun line(context: Context, id: String): String? {
         val check = checks[id]?.takeIf { saysInTheaters(it, System.currentTimeMillis(), today()) } ?: return null
         val cinemas = context.getString(R.string.in_cinemas)
@@ -285,7 +285,7 @@ object CinemaOnly {
 
     /**
      * A screen back on (resumed, or the TV woken): hidden films due by now are asked at once. A timer counts only the time
-     * the TV is awake, so one slept across a film's streaming date would still say "In Theaters" until its timer caught up.
+     * the TV is awake, so one slept across a film's streaming date would still say "In Theaters Only" until its timer caught up.
      */
     fun recheck() {
         if (sources != null) askDue()
@@ -404,7 +404,7 @@ internal fun fresh(check: CinemaOnly.Check, now: Long) = check.at <= now && now 
 internal fun hidden(check: CinemaOnly.Check, now: Long) = check.state == CinemaOnly.HIDDEN && fresh(check, now)
 
 /**
- * Whether a film says "In Theaters" at [now]: [hidden], and its opening day has come ([today], the TV's calendar day). One
+ * Whether a film says "In Theaters Only" at [now]: [hidden], and its opening day has come ([today], the TV's calendar day). One
  * still to open stays out of the rows without the words.
  */
 internal fun saysInTheaters(check: CinemaOnly.Check, now: Long, today: Long) =
