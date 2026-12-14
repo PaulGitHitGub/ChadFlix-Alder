@@ -17,6 +17,29 @@ import kotlin.math.roundToInt
 // Keep the actual URL for fallback titles and trailer readiness, even when callbacks match the whole variant.
 internal data class ImageVariant(val url: String, val widthPx: Int, val look: Images.Look?)
 
+internal interface ImageJob : Runnable { val request: Any }
+
+/** Only the exact tag currently on each card counts, even if another request has the same URL and look. */
+internal fun promotePosters(queue: LinkedBlockingDeque<Runnable>, row: Array<ImageVariant?>, selected: Int) {
+    if (selected !in row.indices || queue.isEmpty()) return
+    val jobs = arrayOfNulls<ImageJob>(row.size)
+    for (job in queue) if (job is ImageJob) {
+        val request = job.request
+        val column = row.indexOfFirst { it === request }
+        if (column >= 0) jobs[column] = job
+    }
+    fun move(column: Int) {
+        val job = jobs.getOrNull(column) ?: return
+        // A worker may have taken it since the scan. Only reinsert what we removed.
+        if (queue.remove(job)) queue.addFirst(job)
+    }
+    for (distance in maxOf(selected, row.lastIndex - selected) downTo 1) {
+        move(selected + distance)
+        move(selected - distance)
+    }
+    move(selected)
+}
+
 internal inline fun ifCurrentImage(current: Any?, requested: Any, deliver: () -> Unit) {
     if (current == requested) deliver()
 }
@@ -45,6 +68,8 @@ object Images {
     /** Threads in the card pool: the first this many requests start at once, ahead of the newest-first queue. */
     const val THREADS = 8
     private val pool = newestFirst(THREADS)
+    internal fun prioritizeRow(row: Array<ImageVariant?>, selected: Int) =
+        promotePosters(pool.queue as LinkedBlockingDeque<Runnable>, row, selected)
     // The picture on screen right now (the full-screen art, a logo) skips the queue of cards loading behind it.
     private val urgentPool = newestFirst(2)
     // Art fetched ahead for where the remote may go next never holds up the cards on screen.
@@ -102,17 +127,20 @@ object Images {
         into.tag = tag
         cache(widthPx, wide).get(key)?.let { into.setImageBitmap(it); done?.invoke(); return }
         if (!keep) into.setImageDrawable(null)
-        (if (inFlight.containsKey(key)) joiners else if (urgent) urgentPool else pool).execute {
-            if (into.tag != tag) return@execute // the view moved on (scrolled away, another title) while this waited
-            val bitmap = bitmap(url, widthPx, look, wide)
-            main.post {
-                ifCurrentImage(into.tag, tag) {
-                    if (bitmap != null) { into.setImageBitmap(bitmap); done?.invoke() }
-                    else if (orElse != null) load(orElse, into, widthPx, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
-                    else failed?.invoke()
+        (if (inFlight.containsKey(key)) joiners else if (urgent) urgentPool else pool).execute(object : ImageJob {
+            override val request get() = tag
+            override fun run() {
+                if (into.tag != tag) return // the view moved on while this waited
+                val bitmap = bitmap(url, widthPx, look, wide)
+                main.post {
+                    ifCurrentImage(into.tag, tag) {
+                        if (bitmap != null) { into.setImageBitmap(bitmap); done?.invoke() }
+                        else if (orElse != null) load(orElse, into, widthPx, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
+                        else failed?.invoke()
+                    }
                 }
             }
-        }
+        })
     }
 
     /**
