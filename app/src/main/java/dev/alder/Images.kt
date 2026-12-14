@@ -17,6 +17,10 @@ import kotlin.math.roundToInt
 // Keep the actual URL for fallback titles and trailer readiness, even when callbacks match the whole variant.
 internal data class ImageVariant(val url: String, val widthPx: Int, val look: Images.Look?)
 
+internal inline fun ifCurrentImage(current: Any?, requested: Any, deliver: () -> Unit) {
+    if (current == requested) deliver()
+}
+
 internal fun greyPixel(argb: Int): Int {
     // ColorMatrix.setSaturation(0f), leaving the logo's alpha untouched.
     val y = (0.213f * (argb ushr 16 and 255) + 0.715f * (argb ushr 8 and 255) + 0.072f * (argb and 255)).roundToInt()
@@ -81,30 +85,33 @@ object Images {
     /**
      * Shows [url] in [into]; [done] runs once it's showing (right away when cached), for fading it in. When [url] is
      * missing or won't load, [orElse] is shown instead (an episode without a working still gets the series' art), or
-     * else [failed] runs.
+     * else [failed] runs. [keep] leaves the previous look visible until its replacement arrives.
      */
     fun load(
         url: String?, into: ImageView, widthPx: Int, orElse: String? = null, urgent: Boolean = false, look: Look? = null,
-        failed: (() -> Unit)? = null, wide: Boolean = false, tagByVariant: Boolean = false, done: (() -> Unit)? = null,
+        failed: (() -> Unit)? = null, wide: Boolean = false, tagByVariant: Boolean = false, keep: Boolean = false, done: (() -> Unit)? = null,
     ) {
         if (url == null) {
-            if (orElse != null) load(orElse, into, widthPx, look = look, failed = failed, tagByVariant = tagByVariant, done = done)
+            if (orElse != null) load(orElse, into, widthPx, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
             else { into.tag = null; into.setImageDrawable(null); failed?.invoke() }
             return
         }
         val key = key(url, widthPx, look)
+        // Episodes without a still share the series art, blurred for some and clear for others.
         val tag: Any = if (tagByVariant) ImageVariant(url, widthPx, look) else url
         into.tag = tag
         cache(widthPx, wide).get(key)?.let { into.setImageBitmap(it); done?.invoke(); return }
-        into.setImageDrawable(null)
+        if (!keep) into.setImageDrawable(null)
         (if (inFlight.containsKey(key)) joiners else if (urgent) urgentPool else pool).execute {
             if (into.tag != tag) return@execute // the view moved on (scrolled away, another title) while this waited
             val bitmap = bitmap(url, widthPx, look, wide)
-            if (bitmap == null) {
-                main.post { if (into.tag == tag) { if (orElse != null) load(orElse, into, widthPx, look = look, failed = failed, tagByVariant = tagByVariant, done = done) else failed?.invoke() } }
-                return@execute
+            main.post {
+                ifCurrentImage(into.tag, tag) {
+                    if (bitmap != null) { into.setImageBitmap(bitmap); done?.invoke() }
+                    else if (orElse != null) load(orElse, into, widthPx, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
+                    else failed?.invoke()
+                }
             }
-            main.post { if (into.tag == tag) { into.setImageBitmap(bitmap); done?.invoke() } }
         }
     }
 

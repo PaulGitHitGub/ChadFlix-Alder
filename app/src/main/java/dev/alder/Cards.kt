@@ -325,7 +325,7 @@ internal class MediaCardView(
         cinemaDate = date
         // Reissue even an unfinished load. A late colour poster or logo must never cover a grey one (or vice versa).
         if (changeLook) shownUrl?.let {
-            clearLogo()
+            if (logoMade.isInitialized()) logoView.tag = null
             loadUrl(it, retry = retryOnFailure, rebind = image.drawable != null || previewArtAlpha != 1f)
         }
         if (dimmed) veil.run { animate().cancel(); visibility = View.VISIBLE; alpha = veilAlpha }
@@ -1003,22 +1003,22 @@ internal class MediaCardView(
             image.animate().cancel()
             image.alpha = 1f
         }
-        if ((grid || live) && !Images.cached(url, imageWidth, look.picture, wide = backdrop)) {
+        if (!rebind && (grid || live) && !Images.cached(url, imageWidth, look.picture, wide = backdrop)) {
             nameView.visibility = View.VISIBLE
             face.alpha = 1f
         }
         var now = true // from memory: no fade, it's simply there
         val fallbackArt = posterFallback?.takeIf { url == posterUrl } ?: artUrl?.takeIf { it != url && !wide }
-        Images.load(url, image, imageWidth, orElse = fallbackArt, wide = backdrop, look = look.picture, tagByVariant = true, failed = {
+        Images.load(url, image, imageWidth, orElse = fallbackArt, wide = backdrop, look = look.picture, tagByVariant = true, keep = rebind, failed = {
             if (retryOnFailure) {
                 android.util.Log.w("Alder", "search poster failed: ${android.net.Uri.parse(url).host ?: "none"}" +
                     if (retry) ", trying again" else "")
             }
             if (retry) {
                 val failedTag = image.tag
-                postDelayed({ if (isAttachedToWindow && image.tag === failedTag) loadUrl(url, retry = false) }, 2_000L)
+                postDelayed({ if (isAttachedToWindow && image.tag === failedTag) loadUrl(url, retry = false, rebind = rebind) }, 2_000L)
             } else if (onImageFailed != null) onImageFailed?.invoke()
-            else {
+            else if (image.drawable == null) {
                 if (live) face.background = screen.glass(HomeStyle.CARD_RADIUS)
                 nameView.visibility = View.VISIBLE
                 face.alpha = 1f
@@ -1028,9 +1028,10 @@ internal class MediaCardView(
             val showTitle = (posterFallback == null || loadedUrl != posterFallback) && cardNeedsTitle(live, wide, loadedUrl, posterUrl)
             if (showTitle) titleShade.visibility = View.VISIBLE
             else if (titleShadeMade.isInitialized()) titleShade.visibility = View.GONE
-            if (showTitle || nameMade.isInitialized()) nameView.visibility = if (showTitle) View.VISIBLE else View.INVISIBLE
+            val keepingLogo = rebind && logoMade.isInitialized() && logoView.visibility == View.VISIBLE
+            if (showTitle || nameMade.isInitialized()) nameView.visibility = if (showTitle && !keepingLogo) View.VISIBLE else View.INVISIBLE
             if (expanded) logoUrl?.let { logo ->
-                Images.load(logo, logoView, wideW / 2, look = look.logo, tagByVariant = true) {
+                Images.load(logo, logoView, wideW / 2, look = look.logo, tagByVariant = true, keep = true) {
                     val b = (logoView.drawable as? BitmapDrawable)?.bitmap
                     if (expanded && b != null && Images.darkLogo(b)) nameView.visibility = View.VISIBLE
                     else if (expanded && b != null) {

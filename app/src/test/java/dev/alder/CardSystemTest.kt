@@ -36,6 +36,19 @@ class CardSystemTest {
     }
 
     @Test
+    fun lateResultsCannotReplaceTheCurrentLookOrAnUnloadedImage() {
+        val colour = ImageVariant("art", 662, null)
+        val grey = colour.copy(look = cardLook("Watched").picture)
+        var deliveries = 0
+        ifCurrentImage(grey, colour) { deliveries++ }
+        ifCurrentImage(colour, grey) { deliveries++ }
+        ifCurrentImage(null, grey) { deliveries++ }
+        assertEquals(0, deliveries)
+        ifCurrentImage(grey.copy(), grey) { deliveries++ }
+        assertEquals(1, deliveries)
+    }
+
+    @Test
     fun cardReleaseUsesTheRemoteHoldDuration() {
         val ok = KeyEvent.KEYCODE_DPAD_CENTER
         assertFalse(heldCardConfirm(ok, KeyEvent.ACTION_UP, 399, 400))
