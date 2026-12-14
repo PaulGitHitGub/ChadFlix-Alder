@@ -308,7 +308,7 @@
     <string name="no_limit">Aucune limite</string>
     <string name="max_size">Fichier le plus lourd</string>
     <string name="max_size_hint">Pour les connexions lentes : les gros fichiers mettent plus de temps à démarrer.</string>
-    <string name="in_cinemas">Au cinéma</string>
+    <string name="in_cinemas">Uniquement au cinéma</string>
     <string name="streaming_from">En streaming dès le %s</string>
     <string name="streaming_today">En streaming dès aujourd\'hui</string>
     <string name="streaming_tomorrow">En streaming dès demain</string>

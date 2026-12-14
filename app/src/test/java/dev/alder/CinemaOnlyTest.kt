@@ -114,6 +114,7 @@ class CinemaOnlyTest {
 
     @Test fun theDateLineReadsAsTheOwnerAskedInEnglish() {
         val strings = (java.io.File("src/main/res").takeIf { it.exists() } ?: java.io.File("app/src/main/res")).resolve("values/strings.xml").readText()
+        assertTrue(strings.contains("<string name=\"in_cinemas\">In Theaters Only</string>"))
         assertTrue(strings.contains("<string name=\"streaming_from\">Streaming %s</string>"))
         assertTrue(strings.contains("<string name=\"streaming_today\">Streaming Today</string>"))
         assertTrue(strings.contains("<string name=\"streaming_tomorrow\">Streaming Tomorrow</string>"))
@@ -158,6 +159,25 @@ class CinemaOnlyTest {
 
     @Test fun theatricalOnlyWithSourcesIsShownForGood() {
         assertEquals(CinemaOnly.OUT, judgeWith(dates(Triple("US", 3, "2026-11-20")), streams = 4)!!.first)
+    }
+
+    @Test fun pickpocketTheatricalDatesAndCameraOnlyAnswer() {
+        // tt36482679, 13 Dec 2026. The January premiere doesn't override the October theatrical dates.
+        val answer = dates(Triple("US", 1, "2026-01-27"), Triple("US", 2, "2026-10-16"), Triple("US", 3, "2026-10-30"))
+        val day = epochDay("2026-12-13")!!
+        val opens = opensOn(answer, "US")
+        assertEquals(epochDay("2026-10-16"), opens)
+        fun verdict(n: Int?) = judge(2026, 2026, answer, day) { n }!!.first
+        val empty = CinemaOnly.Check(verdict(0), null, day * CinemaOnly.DAY_MS, opens = opens)
+        assertTrue(saysInTheaters(empty, empty.at, day))
+        assertTrue(leftOut(hidden(empty, empty.at), watched = false, hiding = false))
+        // Public Torrentio returned six CAMs and a TeleSync. Automatic play skips them, but they are still torrents.
+        val streams = (List(6) { "CAM" } + "TeleSync").map { name ->
+            Stream.from(JSONObject().put("name", "Torrentio $name").put("infoHash", "a".repeat(40)), allowTorrents = true)!!
+        }
+        assertTrue(streams.all { it.cam && it.torrent != null })
+        assertEquals(CinemaOnly.OUT, verdict(streamCount(listOf({ streams.size }))))
+        assertEquals(CinemaOnly.OPEN, verdict(streamCount(emptyList())))
     }
 
     @Test fun aSourceTimeoutShowsTheFilm() {
