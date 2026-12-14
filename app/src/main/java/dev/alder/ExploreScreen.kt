@@ -804,6 +804,12 @@ abstract class ExploreScreen : Screen() {
         }
     }
 
+    protected fun prioritizePosters(row: LinearLayout) {
+        val selected = row.focusedChild as? MediaCardView ?: return
+        Images.prioritizeRow(Array(row.childCount) { (row.getChildAt(it) as MediaCardView).posterRequest },
+            row.indexOfChild(selected))
+    }
+
     internal fun catalogue(listName: String = "", focusIndex: Int = 0, onPage: ((Int, Boolean) -> Unit)? = null) {
         val watchlist = shownWatchlist
         val g = generation
@@ -862,6 +868,7 @@ abstract class ExploreScreen : Screen() {
                                         if (kotlin.math.abs(i/cols-bandIndex)>2) catalogueCards[i].unload()
                                     }
                                     for (i in maxOf(0,bandIndex-2)*cols until minOf(catalogueCards.size,(bandIndex+3)*cols)) catalogueCards[i].load()
+                                    if (letterboxdList && watchlistName == null) prioritizePosters(band)
                                 }
                                 // The focused row to the top of the posters, every row the same step (rows are all one
                                 // height, so it's counted); the hero stays where it is.
@@ -876,8 +883,11 @@ abstract class ExploreScreen : Screen() {
                     page.metas?.forEach(::addFilm) ?: page.titles.forEach { json ->
                         addFilm(discoverMeta(json,"tmdb:${json.getInt("id")}",q.movie,names))
                     }
-                    // An add-on that ignores skip can repeat its full last page.
-                    if (letterboxdList && before == catalogueCards.size) done = true
+                    if (letterboxdList) {
+                        // An add-on that ignores skip can repeat its full last page.
+                        if (before == catalogueCards.size) done = true
+                        else if (before > 0 && watchlist == null) (results.focusedChild as? LinearLayout)?.let { prioritizePosters(it) }
+                    }
                     onPage?.invoke(catalogueCards.size, done)
                     // A list takes the remote on entry or after an edit; a sort just picked leaves it on Sort (A-907).
                     if (before == 0 && ((letterboxdList && !sortButton.view.hasFocus()) || (land && currentFocus === from))) {
