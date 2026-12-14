@@ -16,6 +16,9 @@ internal const val CINEMETA = "com.linvo.cinemeta"
  * One installed addon, spoken to with the Stremio addon protocol: plain GETs for catalogs, metadata and streams.
  * [descriptor] is the account's entry for it as Stremio stores it, kept whole so it can be copied to another profile.
  */
+/** ms: Ask AI waits this long for BingeCat, as Stremio waits for an add-on. */
+internal const val AI_SEARCH_WAIT = 60_000
+
 class Addon(val descriptor: JSONObject) {
     // An entry with a broken manifest stays in the list with nothing to show: dropping it would drop it from the
     // account too, the next time My add-ons saves the list.
@@ -167,11 +170,14 @@ class Addon(val descriptor: JSONObject) {
     internal fun searchCatalogs(query: String, ai: Boolean = false): Pair<List<Meta>, Throwable?> {
         require(query.isNotBlank())
         val catalogs = searchTargets(ai)
-        val deadline = System.currentTimeMillis() + 5_000
+        // Ask AI waits for BingeCat as Stremio does (an AI answer often takes longer than 5 s), and shows its titles as sent.
+        val wait = if (ai) AI_SEARCH_WAIT else 5_000
+        val deadline = System.currentTimeMillis() + wait
         fun fetch(c: JSONObject): List<Meta> {
             val path = url(arrayOf("catalog", c.getString("type"), c.getString("id"))).removeSuffix(".json")
             val searchUrl = "$path/search=${Uri.encode(query)}.json"
-            val answer = JSONObject(Http.get(searchUrl, timeoutMs = 5_000, strict = true))
+            val answer = JSONObject(Http.get(searchUrl, timeoutMs = wait, strict = true))
+            if (ai) return answer.getJSONArray("metas").objects().metas()
             // Translation waits at most 1.5 s, and never past the search's own deadline: English results beat none.
             val budget = minOf(1_500L, deadline - System.currentTimeMillis() - 300).coerceAtLeast(0)
             return answer.getJSONArray("metas").objects().inLanguage(budgetMs = budget).metas()

@@ -1825,7 +1825,7 @@ class MainActivity : Screen() {
         // As tall as the words' pills (match parent), the glyph 18 dp inside it.
         fun searchButton(ai: Boolean) = ImageView(this).apply {
             id = View.generateViewId()
-            setImageResource(if (ai) R.drawable.ic_lbx_star else R.drawable.ic_search)
+            if (ai) setImageDrawable(AiLetters(heavyFace).apply { setTint(HomeStyle.WHITE) }) else setImageResource(R.drawable.ic_search)
             contentDescription = getString(if (ai) R.string.ask_ai else R.string.nav_search)
             setPadding(dp(13), dp(7), dp(13), dp(7))
             // No system focus overlay: the bar's moving pill ([SearchPill]) is the magnifier's focus.

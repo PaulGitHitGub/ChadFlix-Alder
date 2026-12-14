@@ -159,15 +159,15 @@ internal class SearchPill(
     private val box = RectF()
     private val round = android.graphics.Path() // the white pill's outline, for the names' black pass
     /** An icon with its own tint, set only when it changes (each pass has its own, so they don't alternate). */
-    private inner class Ink(res: Int) {
-        val d: Drawable = context.getDrawable(res)!!.mutate()
+    private inner class Ink(val d: Drawable) {
+        constructor(res: Int) : this(context.getDrawable(res)!!.mutate())
         private var color = 0
         fun tint(c: Int) = d.also { if (c != color) { color = c; it.setTint(c) } }
     }
     private val micOn = Ink(R.drawable.ic_mic); private val micUnder = Ink(R.drawable.ic_mic)
     private val keysOn = Ink(R.drawable.ic_search); private val keysUnder = Ink(R.drawable.ic_search)
     private val glyph = Ink(R.drawable.ic_search)
-    private val star = Ink(R.drawable.ic_lbx_star)
+    private val star = Ink(AiLetters((context as Screen).heavyFace))
 
     private fun searchIcon(canvas: Canvas, ink: Ink, bounds: RectF, size: Float) {
         val covered = inked && bounds.centerX() in pillL..pillR
@@ -649,4 +649,20 @@ internal class SearchPill(
         val K_WORDS_A = F("kWordsA", { it.kWordsA }, { o, v -> o.kWordsA = v })
         val K_WORDS_X = F("kWordsX", { it.kWordsX }, { o, v -> o.kWordsX = v })
     }
+}
+
+/** Ask AI's mark (owner 2026-12-14): the letters "AI" in Inter Bold, filling the glyph's height and tinted like an icon. */
+internal class AiLetters(face: android.graphics.Typeface) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = face; textAlign = Paint.Align.CENTER; color = HomeStyle.WHITE }
+    private val ink = android.graphics.Rect()
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        paint.textSize = b.height() * 0.95f
+        paint.getTextBounds("AI", 0, 2, ink)
+        canvas.drawText("AI", b.exactCenterX(), b.exactCenterY() - ink.exactCenterY(), paint)
+    }
+    override fun setTintList(tint: android.content.res.ColorStateList?) { paint.color = tint?.defaultColor ?: HomeStyle.WHITE; invalidateSelf() }
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
+    override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter; invalidateSelf() }
+    @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }

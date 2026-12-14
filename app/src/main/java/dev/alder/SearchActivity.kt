@@ -1369,14 +1369,17 @@ class SearchActivity : ExploreScreen() {
                 // A card with no poster, or a broken link to one, is a stub (an add-on's "Inception" that opened "Untitled
                 // Project", owner A-020): left out before the duplicates, so a title another add-on also names keeps the
                 // copy with its poster.
-                val found = searchAnswersInAddonOrder(answers)
+                // Ask AI (owner 2026-12-14): BingeCat's answer exactly as Stremio shows it, every title in its order, none left out.
+                val found = if (aiSearch) searchAnswersInAddonOrder(answers) else searchAnswersInAddonOrder(answers)
                     .filter { (it.type == "movie" || it.type == "series") && !it.poster.isNullOrBlank() && !Images.missing(it.poster) }
                     .filterNot { isAddonMessage(it.name) }
                     .distinctBy { it.type to it.id }
                 val ranked = rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }, ai = aiSearch) { it.name }
                 val movies = getString(R.string.tab_movies)
-                val sections = linkedMapOf(movies to searchMovies(ranked, shownGroups[movies]?.ids, PER_TYPE),
-                    getString(R.string.tab_shows) to ranked.filter { it.type == "series" }.take(PER_TYPE)).filterValues { it.isNotEmpty() }
+                val sections = linkedMapOf(
+                    movies to if (aiSearch) ranked.filter { it.type == "movie" } else searchMovies(ranked, shownGroups[movies]?.ids, PER_TYPE),
+                    getString(R.string.tab_shows) to ranked.filter { it.type == "series" }.let { if (aiSearch) it else it.take(PER_TYPE) })
+                    .filterValues { it.isNotEmpty() }
                 // The posters come first, so a card never shows and then goes: the rows wait for them, though never past the
                 // hold's limit from the search's start (SwapHold.LIMIT_MS, as Home's pages). A longer wait kept the loading
                 // ring up to 1.9 s after the last key (Shield, rc4); later rows go in without waiting, their posters following.
@@ -1412,7 +1415,7 @@ class SearchActivity : ExploreScreen() {
                 }
             }
             if (addons.isEmpty()) { update(); return@background }
-            main.postDelayed({ finished = true; update() }, SEARCH_WAIT)
+            main.postDelayed({ finished = true; update() }, if (aiSearch) AI_SEARCH_WAIT + 1_000L else SEARCH_WAIT)
             addons.forEachIndexed { index, addon ->
                 searchTasks += searchPool.submit {
                     val answer = runCatching { addon.searchCatalogs(query, aiSearch) }
@@ -1480,7 +1483,7 @@ class SearchActivity : ExploreScreen() {
             CinemaOnly.note(list) // queue new films without waiting; a hidden verdict applies on the next search
             list.forEach { meta ->
                 val rail = shown.rail
-                if (rail.cards.size < PER_TYPE && shown.ids.add("${meta.type}:${meta.id}"))
+                if ((aiSearch || rail.cards.size < PER_TYPE) && shown.ids.add("${meta.type}:${meta.id}"))
                     rail.appendCard(card(meta, shown.caption, rail, rail.cards.size, rail.cards.isEmpty(), posters))
             }
         }
