@@ -245,8 +245,7 @@ internal class MediaCardView(
     private fun footSpot(w: Int, last: TextView) = LayoutParams(w, -2, Gravity.BOTTOM or Gravity.START).apply {
         setMargins(screen.dp(8), 0, 0, screen.dp(14) - last.paint.fontMetricsInt.descent)
     }
-    // Continue Watching's corner pill, focused or not: the time left ("53m Left"), or "3 New" when that has the corner. A pill, not
-    // the shaded corner words: those sat on a poster's own printed title (Severance, PABLO ESCOBAR: rc18 34-shows).
+    // Continue Watching's "3 New" pill when the poster has no time or the next episode hasn't started.
     private val countMade = lazy {
         val inset = screen.dp(6)
         screen.footText(Screen.SMALL, true, Screen.TEXT).apply {
@@ -610,8 +609,11 @@ internal class MediaCardView(
             if (!TextUtils.equals(it.text, fullTimeLabel.orEmpty())) it.text = fullTimeLabel
         }
 
-        val corner = posterTime ?: count
-        if (corner != null && !TextUtils.equals(countView.text, corner)) countView.text = corner
+        val poster = posterTime
+        if (poster != null) {
+            val first = leftView.getChildAt(0) as TextView
+            if (!TextUtils.equals(first.text, poster)) first.text = poster
+        } else if (count != null && !TextUtils.equals(countView.text, count)) countView.text = count
     }
 
     // Continue Watching keeps its one-line corner until the card widens, so a held scroll builds nothing.
@@ -659,15 +661,17 @@ internal class MediaCardView(
                 timeStack.visibility = if (into > 0f) View.VISIBLE else View.INVISIBLE
             } else if (timeStackMade.isInitialized()) timeStack.visibility = View.INVISIBLE
             if (wideMade.isInitialized()) wideTime.visibility = View.INVISIBLE
-            if (countMade.isInitialized()) countView.visibility = View.INVISIBLE // the label has the corner, as it had the time's
             return
         }
-        if (leftMade.isInitialized()) leftView.visibility = View.INVISIBLE // the corner words are a label's only
+        if (leftMade.isInitialized()) {
+            leftView.alpha = 1f - fraction
+            leftView.visibility = if (continueRow && posterTime != null && fraction < 1f) View.VISIBLE else View.INVISIBLE
+        }
         if (countMade.isInitialized()) {
             // Beside a time ("3 New · 55m Left" on the widened card) the poster's pill fades out as the card widens.
             val fades = leftLabel != null
             countView.alpha = if (fades) 1f - fraction else 1f
-            countView.visibility = if ((posterTime != null || shownNewEpisodes > 0) && (!fades || fraction < 1f)) View.VISIBLE else View.INVISIBLE
+            countView.visibility = if (posterTime == null && shownNewEpisodes > 0 && (!fades || fraction < 1f)) View.VISIBLE else View.INVISIBLE
         }
         if (wideMade.isInitialized()) {
             wideTime.alpha = fraction * previewArtAlpha
