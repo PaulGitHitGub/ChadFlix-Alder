@@ -93,7 +93,7 @@
     <string name="lbx_newest_release">Newest Release</string>
     <string name="lbx_oldest_release">Oldest Release</string>
     <string name="lbx_recently_watched">Recently Watched</string>
-    <string name="lbx_first_watched">Watched First</string>
+    <string name="lbx_first_watched">First Watched</string>
     <string name="lbx_sort_oldest">Oldest Added</string>
     <string name="lbx_sort_popular">Popularity</string>
     <string name="lbx_sort_shortest">Shortest</string>

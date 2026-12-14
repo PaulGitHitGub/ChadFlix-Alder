@@ -6,7 +6,8 @@ internal class LetterboxdSortRow(val label: Int, val choices: List<LetterboxdSor
 
 /** In menu order, independent of manifest order. An empty menu hides the pill. */
 internal fun letterboxdSortRows(id: String, offered: List<String>): List<LetterboxdSortRow> {
-    if (id == "letterboxd-popular") return emptyList()
+    val base = id.substringBefore("--")
+    if (base == "letterboxd-popular") return emptyList()
     val rows = mutableListOf(LetterboxdSortRow(R.string.lbx_list_order, listOf(LetterboxdSort(null, R.string.lbx_list_order))))
     fun row(label: Int, vararg options: LetterboxdSort) {
         val available = options.filter { it.key in offered }
@@ -21,7 +22,6 @@ internal fun letterboxdSortRows(id: String, offered: List<String>): List<Letterb
     row(R.string.list_sort_name, LetterboxdSort("Film Name", R.string.list_sort_name))
     if (!id.startsWith("letterboxd-contributor-") || Stremboxd.variant(id))
         row(R.string.lbx_sort_popular, LetterboxdSort("Popularity", R.string.lbx_sort_popular))
-    val base = id.substringBefore("--")
     if (base == "letterboxd-watched")
         row(R.string.lbx_sort_watched, LetterboxdSort("Recently Added", R.string.lbx_recently_watched, R.string.lbx_newest),
             LetterboxdSort("Oldest Added", R.string.lbx_first_watched, R.string.lbx_oldest))
