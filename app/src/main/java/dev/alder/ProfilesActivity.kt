@@ -1,6 +1,7 @@
 package dev.alder
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
@@ -26,7 +27,7 @@ class ProfilesActivity : Screen() {
     private var signingIn = false
     private var draftName = ""
     private var draftColor = Profiles.COLORS[0]
-    private var pickerGeneration = 0
+    private val pickerArt = PickerArt<Bitmap>()
     private var signInGeneration = 0
     private var nameInput: EditText? = null
     // The originating profile, if any. Back goes through enter(), including its PIN check.
@@ -66,6 +67,7 @@ class ProfilesActivity : Screen() {
     }
 
     override fun onDestroy() {
+        pickerArt.reset()
         waitingCode = null
         super.onDestroy()
     }
@@ -130,35 +132,44 @@ class ProfilesActivity : Screen() {
         // Left a sign-in: stop its polling, or approving the abandoned code would still change the profile.
         signingIn = false
         waitingCode = null
-        val generation = ++pickerGeneration
         val art = onboardingBackdrop(false).apply { alpha = 0.42f }
-        var selected = profiles.firstOrNull { it.id == Profiles.active(this)?.id } ?: profiles.first()
+        val selected = profiles.firstOrNull { it.id == Profiles.active(this)?.id } ?: profiles.first()
+        val generation = pickerArt.reset(selected.id)
         // Top-aligned, so Add (no "last watched" line) sits level with the portraits; padding above for the 10% lift.
         val tiles = LinearLayout(this).apply {
             gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP; clipChildren = false; clipToPadding = false
             setPadding(0, dp(LIFT_ROOM), 0, 0)
         }
-        fun showArt(p: Profile, item: org.json.JSONObject?) {
-            if (generation != pickerGeneration || selected.id != p.id) return
-            val url = item?.optString("_id")?.let(Images::backgroundFor) ?: return
-            Images.load(url, art, resources.displayMetrics.widthPixels, urgent = true) {
-                val bitmap = (art.drawable as? BitmapDrawable)?.bitmap ?: return@load
-                background({ Images.frost(bitmap, 160) }) { result ->
-                    if (generation == pickerGeneration && selected.id == p.id && art.tag == url)
-                        result.getOrNull()?.let { art.setImageBitmap(it); art.alpha = 0.5f }
-                }
+        val urls = mutableMapOf<String, String?>()
+        fun display(frost: Bitmap?) {
+            if (frost == null) {
+                art.setImageResource(R.drawable.onboarding_scene)
+                art.alpha = 0.42f
+            } else if ((art.drawable as? BitmapDrawable)?.bitmap !== frost) {
+                art.setImageBitmap(frost)
+                art.alpha = 0.5f
             }
         }
-        val recent = mutableMapOf<String, org.json.JSONObject?>()
-        fun focus(p: Profile) {
-            selected = p
-            if (p.id !in recent) { art.tag = null; art.setImageResource(R.drawable.onboarding_scene); art.alpha = 0.42f }
-            else showArt(p, recent[p.id])
+        fun showArt(id: String) {
+            if (generation != pickerArt.generation || pickerArt.selected != id || id !in urls) return
+            val url = urls[id] ?: return display(null)
+            pickerArt[id]?.let { return display(it) }
+            if (!pickerArt.begin(id)) return
+            fun complete(frost: Bitmap?) {
+                if (pickerArt.complete(generation, id, frost)) display(frost)
+            }
+            // Images.load writes the sharp source before its callback, even on a cache hit.
+            val source = ImageView(this)
+            Images.load(url, source, resources.displayMetrics.widthPixels, urgent = true, failed = { complete(null) }) {
+                if (generation != pickerArt.generation) return@load
+                val bitmap = (source.drawable as? BitmapDrawable)?.bitmap ?: return@load complete(null)
+                background({ Images.frost(bitmap, 160) }) { complete(it.getOrNull()) }
+            }
         }
         profiles.forEach { p ->
             val signedOut = Profiles.signedOut(this, p.id).takeIf { it }
                 ?.let { text(R.string.profiles_sign_in_again, SMALL, color = TUNGSTEN).apply { gravity = Gravity.CENTER } }
-            tiles.addView(tile(p, signedOut) { focus(p) }.apply {
+            tiles.addView(tile(p, signedOut) { pickerArt.selected = p.id; showArt(p.id) }.apply {
                 setOnClickListener { enter(p) }
                 setOnLongClickListener { showMenu(p); true }
             }, LinearLayout.LayoutParams(dp(124), -2).apply { marginStart = dp(10); marginEnd = dp(10) })
@@ -168,14 +179,13 @@ class ProfilesActivity : Screen() {
                     ?: items.filter { !it.optJSONObject("state")?.optString("lastWatched").isNullOrBlank() }
                         .maxByOrNull { it.optJSONObject("state")?.optString("lastWatched").orEmpty() }
             }) { result ->
-                if (generation != pickerGeneration) return@background
-                val item = result.getOrNull()
-                recent[p.id] = item
-                showArt(p, item)
+                if (generation != pickerArt.generation) return@background
+                urls[p.id] = result.getOrNull()?.optString("_id")?.let(Images::backgroundFor)
+                showArt(p.id)
             }
         }
         if (profiles.size < Profiles.MAX) {
-            tiles.addView(tile(null, null) {}.apply { setOnClickListener { showName() } },
+            tiles.addView(tile(null, null) { pickerArt.selected = null }.apply { setOnClickListener { showName() } },
                 LinearLayout.LayoutParams(dp(124), -2).apply { marginStart = dp(10); marginEnd = dp(10) })
         }
         val content = FrameLayout(this).apply {
@@ -286,7 +296,7 @@ class ProfilesActivity : Screen() {
     }
 
     private fun rename(p: Profile) {
-        ++pickerGeneration
+        pickerArt.reset()
         backTo = ::showPicker
         val previewName = text(p.name, BODY, bold = true).apply { gravity = Gravity.CENTER }
         val avatar = onboardingAvatar(p.name.firstOrNull()?.uppercase().orEmpty(), 100, p.color)
@@ -323,6 +333,7 @@ class ProfilesActivity : Screen() {
      * type and move on. OK (or the fourth number key) hands the PIN to [check]; false shakes the boxes and clears them.
      */
     private fun askPin(title: String, back: () -> Unit, errorMessage: String = getString(R.string.profiles_pin_wrong), check: (String) -> Boolean) {
+        pickerArt.reset()
         backTo = back
         val digits = IntArray(4) { -1 }
         var at = 0
@@ -398,7 +409,7 @@ class ProfilesActivity : Screen() {
     // ---------- add a profile ----------
 
     private fun showName() {
-        ++pickerGeneration
+        pickerArt.reset()
         ++signInGeneration // a sign-in still on the way is left behind
         backTo = if (Profiles.all(this).isEmpty()) null else ::showPicker
         signingIn = false
@@ -540,7 +551,7 @@ class ProfilesActivity : Screen() {
 
     /** Sign-in with a code: for a new profile called [name], or for [again], a profile Stremio signed out. */
     private fun showSignIn(name: String, again: Profile? = null) {
-        ++pickerGeneration
+        pickerArt.reset()
         nameInput = null
         backTo = if (again != null) ::showPicker else ::showName
         signingIn = true
@@ -800,6 +811,33 @@ class ProfilesActivity : Screen() {
         const val KEY_H = 25 // dp a key row on the name step, so Continue fits under the colours
     }
 
+}
+
+/** Main-thread picker cache. A null entry reserves the profile while its frost is being made. */
+internal class PickerArt<T : Any> {
+    private val images = mutableMapOf<String, T?>()
+    var selected: String? = null
+    var generation = 0
+        private set
+
+    fun reset(id: String? = null): Int {
+        images.clear()
+        selected = id
+        return ++generation
+    }
+
+    operator fun get(id: String) = images[id]
+    fun begin(id: String): Boolean {
+        if (id in images || images.size >= Profiles.MAX) return false
+        images[id] = null
+        return true
+    }
+
+    fun complete(request: Int, id: String, frost: T?): Boolean {
+        if (request != generation || id !in images) return false
+        if (frost == null) images.remove(id) else images[id] = frost
+        return selected == id
+    }
 }
 
 /** Back can re-enter only the explicit origin. enter() asks for its current PIN. */
