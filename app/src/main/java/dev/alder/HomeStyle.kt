@@ -902,7 +902,7 @@ internal object HomeStyle {
      * A genre row's titles, after its Showing tile (a card with no picture: "Showing" over the list's
      * name), and whether it's worth keeping (most titles found their IMDb id). Blocks: run it off the main thread.
      */
-    fun genreTitles(c: Context, movie: Boolean, source: String, epochDay: Long): Pair<List<Meta>, Boolean> {
+    fun genreTitles(continuing: Set<String>, movie: Boolean, source: String, epochDay: Long): Pair<List<Meta>, Boolean> {
         val parts = source.removePrefix(TMDB).split(":")
         // No name: the card's own title would draw over the tile's words ([dressTile]).
         fun card(id: String) = Meta(org.json.JSONObject().put("id", id).put("type", if (movie) "movie" else "series").put("name", ""))
@@ -927,7 +927,7 @@ internal object HomeStyle {
         val dateFloor = if (movie) "primary_release_date.gte" else "first_air_date.gte"
         val query = if (recent) params + (dateFloor to rowDate(epochDay - 60)) else params
         val (titles, complete) = Tmdb.discoverRow(movie, query, genres(movie).toMap(),
-            only?.let { p -> { flatrate: List<Pair<Int, String>> -> onlyOn(flatrate, p) } }, rotation, if (recent) dateFloor else null, source)
+            only?.let { p -> { flatrate: List<Pair<Int, String>> -> onlyOn(flatrate, p) } }, rotation, if (recent) dateFloor else null, source, continuing)
         // ChadFlix: a populated genre row ends with More. Services rows omit that tile.
         val more = if (titles.isEmpty() || parts[0].startsWith("p")) emptyList() else listOf(card(MORE + source.removePrefix(TMDB)))
         return listOf(tile) + titles + more to complete

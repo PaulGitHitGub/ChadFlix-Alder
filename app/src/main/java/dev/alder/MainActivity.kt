@@ -598,6 +598,7 @@ class MainActivity : Screen() {
     private lateinit var warningHost: FrameLayout
     private var mode = Mode.BROWSE
     private var libraryById: Map<String, JSONObject> = emptyMap()
+    private var continuingIds: Set<String> = emptySet()
     private var showsReady = false
     private var pendingShows: List<JSONObject>? = null
 
@@ -3040,6 +3041,7 @@ class MainActivity : Screen() {
                 if (what == shown || (shown != null && touched && !force)) return
                 val firstShow = shown == null
                 shown = what
+                if (!savedLists) continuingIds = prepared.continuingIds
                 // The remote was on one of these titles: it stays on that title wherever it moved (watched: to the front).
                 val inSlot = currentFocus?.let { isInside(it, slot) } == true
                 val was = if (inSlot) currentFocus?.tag else null
@@ -3128,14 +3130,22 @@ class MainActivity : Screen() {
             refreshLibrary = {
                 val request = ++refreshNumber
                 fun current() = g == generation && request == refreshNumber
-                fun showLibrary(items: List<JSONObject>) {
-                    library = items
+                // Services has no Continue row of its own. Use only episode details already in memory.
+                val known = if (p == Page.SERVICES) metas.toMap() else emptyMap()
+                fun prepare(items: List<JSONObject>) = if (p != Page.SERVICES) HomeLibrary(items) else
+                    HomeLibrary(items, Library.continueWatching(items) { item, videoId ->
+                        val video = known[item.optString("_id")]?.videos?.firstOrNull { it.id == videoId }
+                        video != null && !isEpisodeAired(video.released)
+                    })
+                fun showLibrary(prepared: HomeLibrary) {
+                    library = prepared.list
+                    if (p == Page.SERVICES) continuingIds = prepared.continuingIds
                     heroItem?.let(::showHero)
                 }
-                background({ Stremio.savedLibrary(key) }, cacheReads) { cached ->
+                background({ Stremio.savedLibrary(key)?.let(::prepare) }, cacheReads) { cached ->
                     if (current()) {
                         cached.getOrNull()?.let(::showLibrary)
-                        background({ Stremio.library(key) }) { fresh ->
+                        background({ prepare(Stremio.library(key)) }) { fresh ->
                             if (current()) fresh.onSuccess(::showLibrary)
                         }
                     }
@@ -3324,12 +3334,6 @@ class MainActivity : Screen() {
                 // Collection; not their picks or trending: [ownList]), show everything (their cards are marked instead: makeCard).
                 val ownLists = letterboxd || (rowCatalogs.isNotEmpty() && rowCatalogs.all { ownList(it.addon.personal, it.addon.id, shelf(it)?.rank, it.id, it.name) })
                 val tmdbRow = picked?.startsWith(HomeStyle.TMDB) == true
-                fun catalogItems(metas: List<Meta>, unseen: Set<String> = emptySet()) = metas.also(CinemaOnly::note).let { all ->
-                    // A TMDb row with no film to show keeps its Showing tile only if the owner picked that Showing ([tmdbRowItems]).
-                    if (tmdbRow) tmdbRowItems(all, { HomeStyle.isTile(it.id) }, { HomeStyle.isMore(it.id) }, { leftOut(it.id) },
-                        HomeStyle.ownerPicked(picked.orEmpty(), movie))
-                    else if (ownLists) all.filterNot { Stremboxd.expired(it.id) } else all.filterNot { leftOut(it.id) }
-                }.map { meta -> metaItem(meta, rowGenres, unseen.isNotEmpty() && FriendsBadge.key(meta) in unseen) }
                 val catalog = rowCatalogs.singleOrNull()
                 val coverItem = if (letterboxd) coverItems[catalog] else null
                 val friends = letterboxd && catalog != null && LetterboxdLanding.friends(catalog.id)
@@ -3360,6 +3364,13 @@ class MainActivity : Screen() {
                     val entries = if (friends) films else films.distinctBy { it.id }
                     val expired = letterboxd && entries.any { Stremboxd.expired(it.id) }
                     val unseen = if (friends) FriendsBadge.unseen(entries, seenAtVisit) else emptySet()
+                    // The same snapshot for this row and its later pages. A library refresh leaves drawn rows alone.
+                    val continuing = if (p.hasGenreShortcuts || services) continuingIds else emptySet()
+                    fun catalogItems(metas: List<Meta>, unseen: Set<String> = emptySet()) = metas.also(CinemaOnly::note).let { all ->
+                        if (tmdbRow) tmdbRowItems(all, { HomeStyle.isTile(it.id) }, { HomeStyle.isMore(it.id) },
+                            { leftOutOfRow(it.id, continuing) }, HomeStyle.ownerPicked(picked.orEmpty(), movie))
+                        else all.filterNot { leftOutOfRow(it.id, continuing, ownLists) }
+                    }.map { meta -> metaItem(meta, rowGenres, unseen.isNotEmpty() && FriendsBadge.key(meta) in unseen) }
                     val items = if (coverItem != null) emptyList() else catalogItems(entries, unseen)
                     if (p == Page.HOME && cinema.isEmpty() && items.isNotEmpty()) startCinema(items.take(CINEMA_MAX))
                     if (completed == rowCatalogs.size && !reported) {
@@ -3629,11 +3640,12 @@ class MainActivity : Screen() {
                 }
                 if (picked?.startsWith(HomeStyle.TMDB) == true) { // ChadFlix: a TMDb row, kept for the day (genre) or session (platform)
                     if (kept != null) return onAnswer(Result.success(kept))
-                    background({ HomeStyle.genreTitles(applicationContext, p == Page.MOVIES, picked, today) }, HomeStyle.rowPool) { r ->
+                    val continuing = continuingIds
+                    background({ HomeStyle.genreTitles(continuing, movie, picked, today) }, HomeStyle.rowPool) { r ->
                         // Kept even if the page moved on; a row whose titles mostly lacked IMDb ids is asked again next time.
                         r.getOrNull()?.takeIf { it.second }?.let { answers[key] = listOf(it.first to false) }
                         if (g != generation || build != catalogBuild) return@background
-                        if (noFilms(r.getOrNull()?.first.orEmpty(), { HomeStyle.isTile(it.id) }, { leftOut(it.id) })) showingChanged.remove("${p.label}:$title")?.let { (rowKey, was) ->
+                        if (noFilms(r.getOrNull()?.first.orEmpty(), { HomeStyle.isTile(it.id) }, { leftOutOfRow(it.id, continuingIds) })) showingChanged.remove("${p.label}:$title")?.let { (rowKey, was) ->
                             // the new choice failed: the old row stays,
                             HomeStyle.restoreChoice(this@MainActivity, p.label, rowKey, was)
                             // The row's Showing menu, if it's still open, shows the choice put back (on its Genre line).
@@ -5371,7 +5383,9 @@ class MainActivity : Screen() {
         val list: List<JSONObject>,
         val continuing: List<JSONObject> = emptyList(),
         val metadata: Map<String, MetaResolution> = emptyMap(),
-    )
+    ) {
+        val continuingIds = continuing.mapTo(HashSet()) { it.optString("_id") }
+    }
 
     private fun prepareLibrary(
         list: List<JSONObject>,

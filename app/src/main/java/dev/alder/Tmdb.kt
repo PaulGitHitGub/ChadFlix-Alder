@@ -205,7 +205,7 @@ object Tmdb {
      */
     internal fun discoverRow(movie: Boolean, params: Map<String, String>, genreNames: Map<Int, String>,
                     only: ((List<Pair<Int, String>>) -> Boolean)? = null, rotation: DailyRow? = null,
-                    dateFloor: String? = null, source: String): Pair<List<Meta>, Boolean> {
+                    dateFloor: String? = null, source: String, continuing: Set<String>): Pair<List<Meta>, Boolean> {
         val media = if (movie) "movie" else "tv"
         // Fresh within [maxAgeMs], else asked again; a failed or slow refresh falls back to the last answer of any age.
         var staleDiscovery = false
@@ -288,9 +288,8 @@ object Tmdb {
                 if (next > answer.optInt("total_pages")) break
             }
         }
-        // The day's 20 are picked from the films shown; the ones left out follow, so the answer kept for the day doesn't
-        // bake them out ([withLeftOut]): the row's build drops them while hidden, and one shown again comes back.
-        val selected = withLeftOut(titles.distinctBy { it.id }, { movie && leftOut(it.id) }) { shown -> rotation?.sample(shown, 20) ?: shown }
+        // Only the final pick considers Continue Watching, so it never triggers a top-up.
+        val selected = homeRowPick(titles.distinctBy { it.id }, movie, continuing, rotation)
         return selected to (daily?.complete != false && (rotation == null || !staleDiscovery) && titles.size * 2 >= counted && counted > 0)
     }
 

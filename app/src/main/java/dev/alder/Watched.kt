@@ -319,6 +319,10 @@ internal fun markOf(inCinemas: Boolean, watched: Boolean): Int? = when {
 /** Whether discovery (Home's rows, Discover, Search's catalogue) leaves a film out: only in cinemas, or watched. One pass. */
 internal fun leftOut(id: String) = leftOut(CinemaOnly.hides(id), Watched.has(id), Watched.hiding)
 
+/** Only Home discovery rows also leave out Continue Watching. Lists keep even watched and in-progress titles. */
+internal fun leftOutOfRow(id: String, continuing: Set<String>, ownList: Boolean = false) =
+    if (ownList) Stremboxd.expired(id) else id in continuing || leftOut(id)
+
 /** The rule: a film only in cinemas always, a watched one only while Settings › Hide Watched Movies is on ([hiding]). */
 internal fun leftOut(inCinemas: Boolean, watched: Boolean, hiding: Boolean) = inCinemas || (hiding && watched)
 
@@ -330,6 +334,12 @@ internal fun leftOut(inCinemas: Boolean, watched: Boolean, hiding: Boolean) = in
  */
 internal fun <T> withLeftOut(all: List<T>, out: (T) -> Boolean, pick: (List<T>) -> List<T>): List<T> =
     all.partition(out).let { (gone, shown) -> pick(shown).let { if (it.isEmpty()) it else it + gone } }
+
+/** Even an all-Continue answer can be reused after removal. [tmdbRowItems] treats it as empty while hidden. */
+internal fun homeRowPick(titles: List<Meta>, movie: Boolean, continuing: Set<String>, rotation: DailyRow?) =
+    withLeftOut(titles, { it.id in continuing || movie && leftOut(it.id) }) { shown ->
+        rotation?.sample(shown, 20) ?: shown
+    }.ifEmpty { titles.filter { it.id in continuing } }
 
 /**
  * A TMDb row's answer with no film left once the [out] ones go (only its Showing and More tiles, or nothing): the row isn't
