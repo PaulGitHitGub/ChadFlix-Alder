@@ -151,7 +151,7 @@ object Library {
     /** Stopped here, it's finished: [stopped] moves a show on to the next episode, and the episode counts as watched. */
     internal fun pastCredits(offset: Long, duration: Long) = duration > 0 && offset >= duration * CREDITS
 
-    private class WatchedBits(val anchor: String, val anchorLength: Int, val bits: ByteArray)
+    internal class WatchedBits(val anchor: String, val anchorLength: Int, val bits: ByteArray)
 
     @SuppressLint("NewApi")
     private fun decodeBase64(raw: String): ByteArray =
@@ -163,7 +163,7 @@ object Library {
         runCatching { Base64.encodeToString(bytes, Base64.NO_WRAP) }.getOrNull()
             ?: java.util.Base64.getEncoder().encodeToString(bytes)
 
-    private fun parseWatched(field: String?): WatchedBits? {
+    internal fun parseWatched(field: String?): WatchedBits? {
         if (field.isNullOrBlank()) return null
         val parts = field.split(":")
         if (parts.size < 3) return null
@@ -253,8 +253,11 @@ object Library {
      * `{anchor video id}:{anchor length}:{base64 zlib bits}`, one bit per episode in season-then-episode order, shifted
      * so the anchor (the last one watched) lines up even after new episodes come out.
      */
-    fun watched(item: JSONObject?, videos: List<Video>): Set<String> {
-        val parsed = parseWatched(item?.optJSONObject("state")?.text("watched")) ?: return emptySet()
+    fun watched(item: JSONObject?, videos: List<Video>): Set<String> =
+        watchedIds(parseWatched(item?.optJSONObject("state")?.text("watched")), videos)
+
+    internal fun watchedIds(parsed: WatchedBits?, videos: List<Video>): Set<String> {
+        if (parsed == null) return emptySet()
         val ids = videos.sortedWith(compareBy({ it.season }, { it.episode })).map { it.id }
         val anchorAt = ids.indexOf(parsed.anchor)
         if (anchorAt < 0) return emptySet() // stremio-core: anchor gone, nothing counts as watched

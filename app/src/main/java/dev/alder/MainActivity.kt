@@ -598,10 +598,18 @@ class MainActivity : Screen() {
     private lateinit var warningHost: FrameLayout
     private var mode = Mode.BROWSE
     private var libraryById: Map<String, JSONObject> = emptyMap()
+    private var showsReady = false
+    private var pendingShows: List<JSONObject>? = null
+
+    private fun indexShows(items: List<JSONObject>) {
+        if (showsReady) Watched.series(profile.authKey, items) else pendingShows = items
+    }
+
     private var library: List<JSONObject> = emptyList()
         set(value) {
             field = value
             libraryById = value.associateBy { it.optString("_id") }
+            indexShows(value)
             Watched.library(value) // ChadFlix: its finished films leave discovery and say "Watched" elsewhere
         }
     // ponytail: row answers this session, including their catalogs; unbounded, but a few hundred titles per page.
@@ -652,6 +660,9 @@ class MainActivity : Screen() {
     private fun cacheMeta(id: String, meta: Meta, fetchedAtMs: Long = System.currentTimeMillis()) {
         metas[id] = meta
         metaFetchedAt[id] = fetchedAtMs
+        val entry = libraryById[id] ?: return
+        if (meta.videos.isNotEmpty() && entry.optJSONObject("state")?.text("watched") != null)
+            Watched.series(profile.authKey, listOf(entry), meta.videos)
     }
 
     // ChadFlix: waiting Continue Watching cards by title, and those whose kept runtimes were looked for since Home came back.
@@ -861,6 +872,7 @@ class MainActivity : Screen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         profile = Profiles.active(this) ?: return switchProfile()
+        Watched.selectShows(profile.authKey)
         HomeStyle.forgetPlatformsOnMoviesAndShows(this) // ChadFlix: the platform rows moved to the Services tab
         ratingPick = Settings.ratings(this)
         main.postDelayed({
@@ -1050,7 +1062,15 @@ class MainActivity : Screen() {
         if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
         if (savedInstanceState?.getBoolean("onGear") == true) settingsGear.requestFocus()
         main.postDelayed(::warmPages, WARM_AFTER)
-        main.postDelayed({ if (!isDestroyed) { CinemaOnly.start(this, profile.authKey, profile.id); Watched.start(profile.authKey, profile.id, first = true) } }, WARM_AFTER)
+        main.postDelayed({
+            if (isDestroyed) return@postDelayed
+            CinemaOnly.start(this, profile.authKey, profile.id)
+            Watched.start(profile.authKey, profile.id, first = true)
+            // Only the latest library needs a full scan after Home warms up.
+            showsReady = true
+            pendingShows?.let(::indexShows)
+            pendingShows = null
+        }, WARM_AFTER)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1219,10 +1239,12 @@ class MainActivity : Screen() {
         if (item.cover != null) return
         askCertificate(item) // the card the remote lands on after Up or Down has its age rating ready (review-rc6b A)
         val still = { round == landingTargets && wanted() }
+        val card = row.cards[row.selected]
+        fun prefetch(url: String) = Images.prefetch(url, dp(HomeStyle.WIDE_W), look = card.look.picture, wide = true, still = still)
         val url = item.art
-        if (url != null) return Images.prefetch(url, dp(HomeStyle.WIDE_W), wide = true, still = still)
+        if (url != null) return prefetch(url)
         if (item.filled || HomeStyle.isTile(item.id)) return
-        item.onFill += { if (still()) item.art?.let { Images.prefetch(it, dp(HomeStyle.WIDE_W), wide = true, still = still) } }
+        item.onFill += { if (still()) item.art?.let(::prefetch) }
         fill(item)
     }
 
@@ -1323,7 +1345,7 @@ class MainActivity : Screen() {
         android.os.Trace.endSection()
         val wideW = dp(HomeStyle.WIDE_W)
         for (r in below.take(page.preloadRows).asReversed()) {
-            r.landing?.takeIf { r.homeRow && it.cover == null }?.logo?.let { Images.prefetch(it, wideW / 2, look = Images.cardLogo, still = still) }
+            r.landing?.takeIf { r.homeRow && it.cover == null }?.logo?.let { Images.prefetch(it, wideW / 2, look = r.cards[r.selected].look.logo, still = still) }
             prefetchLanding(r, landingTargets, still)
         }
     }
@@ -3120,6 +3142,11 @@ class MainActivity : Screen() {
                 }
             }
             refreshLibrary?.invoke()
+        } else if (p == Page.DISCOVER && library.isEmpty()) {
+            // Discover can be the start tab, without a Home library read before its first posters.
+            background({ Stremio.savedLibrary(key) }, cacheReads) { cached ->
+                if (g == generation) cached.getOrNull()?.let(::indexShows)
+            }
         }
         if (p == Page.LIBRARY) return
         if (p == Page.DISCOVER) return showDiscover(g)
@@ -4905,7 +4932,7 @@ class MainActivity : Screen() {
             grid = grid,
             dimAlpha = if (grid) GRID_DIM else if (feed) 0f else HomeStyle.ROW_DIM,
             progress = item.progress,
-            finished = item.finished,
+            finished = item.type != "series" && item.finished,
             newEpisodes = item.newEpisodeCount,
             continueRow = continueRow.also { item.onContinue = it },
             live = item.live,
@@ -5183,7 +5210,9 @@ class MainActivity : Screen() {
                     return
                 }
                 if (quietCard !== cards[index]) cards[index].expand(true, animate = !entering)
-                if (items[index].cover == null) listOf(index - 1, index + 1).mapNotNull { items.getOrNull(it)?.art }.forEach { Images.prefetch(it, dp(HomeStyle.WIDE_W), wide = true) }
+                if (items[index].cover == null) for (i in listOf(index - 1, index + 1)) {
+                    items.getOrNull(i)?.art?.let { Images.prefetch(it, dp(HomeStyle.WIDE_W), look = cards[i].look.picture, wide = true) }
+                }
             }
             if (homeRow) { // (My Lists' compact rows never show a badge)
                 hideBadge()

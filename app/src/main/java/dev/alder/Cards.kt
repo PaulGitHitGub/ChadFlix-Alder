@@ -2,8 +2,6 @@ package dev.alder
 
 import android.animation.ValueAnimator
 import android.graphics.Color
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.RadialGradient
@@ -69,8 +67,8 @@ internal fun Screen.cornerWords(first: TextView, words: String?, wrap: Boolean =
     first.layoutParams = first.layoutParams.apply { height = lines * posterCaptionLineHeight }
 }
 
-// ChadFlix: a film still only in cinemas, in black and white ([MediaCardView.markCinema]); one filter for every card.
-private val inCinemasFilter by lazy { ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }) }
+internal fun cardLook(label: String?) = if (label == null) Images.CardLook.COLOUR else Images.CardLook.GREY
+
 internal val Screen.posterCaptionLineHeight get() =
     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics).toInt()
 
@@ -228,11 +226,13 @@ internal class MediaCardView(
         ImageView(screen).apply {
             scaleType = ImageView.ScaleType.FIT_START
             visibility = View.GONE
-            if (dimmed) colorFilter = inCinemasFilter
         }.also { face.addView(it, if (veilMade.isInitialized()) face.indexOfChild(veil) else -1, // under an "In Cinemas" veil
             LayoutParams(0, 0, Gravity.BOTTOM or Gravity.START).apply { setMargins(screen.dp(14), 0, 0, screen.dp(14)) }) }
     }
     private val logoView by logoMade
+    private fun clearLogo() {
+        if (logoMade.isInitialized()) logoView.run { visibility = View.GONE; tag = null; setImageDrawable(null) }
+    }
 
     var leftLabel: String? = null // ChadFlix: Continue Watching's time left ("1h 56m Left")
         private set
@@ -285,8 +285,9 @@ internal class MediaCardView(
     private val timeStack by timeStackMade
     private val endsTick = Runnable { stampEnds() }
 
-    /** ChadFlix: the film [CinemaOnly.mark] looks up for this card, so it can mark it again ([CinemaOnly.remark]). */
-    var cinemaFilm: String? = null
+    /** The title [CinemaOnly.mark] looks up again when watch state changes. */
+    var cinemaId: String? = null
+    var cinemaType = "movie"
     private var cinemaLabel: String? = null // "In Cinemas" while marked ([markCinema])
     private var cinemaDate: String? = null // "Streaming in 5 Days" or "Streaming 12 Jan", on the widened card
     // Over the picture (and the logo), under the corner, the title, pills and ring: CARD_DIM at rest, GRID_DIM focused.
@@ -299,30 +300,33 @@ internal class MediaCardView(
     /** What [CinemaOnly.mark] last put on this card ([markOf]), and the countdown day or date it formatted the line for ([streamingKey]): nothing changed formats nothing. */
     var markWord: Int? = null
     var cinemaDay = CinemaOnly.NO_DAY
-    private var dimmed = false // black and white under the veil (a film); a finished show's word is [plain]
+    private val dimmed get() = cinemaLabel != null
+    val look get() = cardLook(cinemaLabel)
     /**
      * Finished as this card knows it: where the tick stood (a grid card, or one whose watch state is bound, [updateWatchState]),
-     * so a film finished from a watchlist grid says "Watched" at once. A show's only "Watched".
+     * so a film finished from a watchlist grid says "Watched" at once.
      */
     private var tickable = grid
     val finishedHere get() = finished && tickable
 
     /**
-     * ChadFlix: a film still only in cinemas, or watched ([CinemaOnly.mark]): its picture and logo in black and white under a
+     * ChadFlix: a film still only in cinemas, or a watched title ([CinemaOnly.mark]): its picture and logo in black and white under a
      * black veil, and [label] ("In Cinemas", "Watched") in the corner time's own view ("1h 25m Left"). The widened card
      * crossfades it to the two-line corner with [date] under it, when there is one. A trailer plays in colour: the veil and
      * words fade out with the picture ([previewArtAlpha]). [fade]: a new mark on a card showing its picture eases in over
-     * [Screen.FOCUS_MS], as focus does. [plain]: the words only, in colour (a finished show). null clears it all.
+     * [Screen.FOCUS_MS], as focus does. null clears it all.
      */
-    fun markCinema(label: String?, date: String?, fade: Boolean = false, plain: Boolean = false) {
-        if (label == cinemaLabel && date == cinemaDate && plain == !dimmed) return
+    fun markCinema(label: String?, date: String?, fade: Boolean = false) {
+        if (label == cinemaLabel && date == cinemaDate) return
         val easeIn = fade && cinemaLabel == null && label != null && isShown && face.alpha == 1f && animationsOn()
+        val changeLook = dimmed != (label != null)
         cinemaLabel = label
         cinemaDate = date
-        dimmed = label != null && !plain
-        val filter = if (dimmed) inCinemasFilter else null
-        image.colorFilter = filter
-        if (logoMade.isInitialized()) logoView.colorFilter = filter
+        // Reissue even an unfinished load. A late colour poster or logo must never cover a grey one (or vice versa).
+        if (changeLook) shownUrl?.let {
+            if (logoMade.isInitialized()) logoView.tag = null
+            loadUrl(it, retry = retryOnFailure, rebind = image.drawable != null || previewArtAlpha != 1f)
+        }
         if (dimmed) veil.run { animate().cancel(); visibility = View.VISIBLE; alpha = veilAlpha }
         else if (veilMade.isInitialized()) veil.run { animate().cancel(); visibility = View.GONE }
         if (leftMade.isInitialized()) leftView.animate().cancel()
@@ -330,7 +334,7 @@ internal class MediaCardView(
         if ((label != null && date != null && wideW > 0) || timeStackMade.isInitialized()) cinemaLines(timeStack, label, date)
         describeProgress()
         placeTime()
-        if (easeIn) for (view in if (dimmed) listOf(veil, leftView) else listOf(leftView)) view.run {
+        if (easeIn) for (view in listOf(veil, leftView)) view.run {
             val to = alpha
             alpha = 0f
             animate().alpha(to).setDuration(Screen.FOCUS_MS).start()
@@ -373,7 +377,8 @@ internal class MediaCardView(
 
     val resizing get() = widthAnim?.isRunning == true
     val fullyWidened get() = expanded && width == wideW && !resizing
-    val hasBackdrop get() = face.alpha == 1f && shownWide && image.tag == artUrl && image.drawable != null
+    private val loadedUrl get() = (image.tag as? ImageVariant)?.url
+    val hasBackdrop get() = face.alpha == 1f && shownWide && loadedUrl == artUrl && image.drawable != null
     private var timeWideFraction = 0f
     var previewArtAlpha = 1f
         set(value) {
@@ -550,7 +555,7 @@ internal class MediaCardView(
             else screen.run { lift(has, if (grid) Screen.GRID_GROW else Screen.CARD_GROW, shadow = liftShadow) }
             onFocusHandler?.invoke(has)
             // A verdict that came while the remote was here marks the card as it leaves ([CinemaOnly.remark] skipped it).
-            if (!has) cinemaFilm?.let { CinemaOnly.mark(this, "movie", it, fade = true) }
+            if (!has) cinemaId?.let { CinemaOnly.mark(this, cinemaType, it, fade = true) }
             if (dimmed) veil.animate().alpha(veilAlpha).setDuration(Screen.FOCUS_MS).start() // as [dim] does
             if (timeBound && !expanded) placeTime()
         }
@@ -718,7 +723,7 @@ internal class MediaCardView(
         if (wideW <= 0 || wantWide == on) return
         wantWide = on
         widen(animate)
-        if (logoMade.isInitialized()) logoView.run { visibility = View.GONE; tag = null; setImageDrawable(null) }
+        clearLogo()
         if (wanted) load()
     }
 
@@ -940,7 +945,7 @@ internal class MediaCardView(
         wanted = true
         shownUrl = url
         shownWide = false
-        Images.load(url, image, widthPx, orElse = posterFallback, failed = { shownUrl = null }) {
+        Images.load(url, image, widthPx, orElse = posterFallback, look = look.picture, tagByVariant = true, failed = { shownUrl = null }) {
             if (nameMade.isInitialized()) nameView.visibility = View.INVISIBLE
             if (titleShadeMade.isInitialized()) titleShade.visibility = View.GONE
             image.alpha = 1f
@@ -986,47 +991,51 @@ internal class MediaCardView(
     fun prefetch(still: () -> Boolean): Boolean {
         if (wanted || expanded || watchlistPictures != null) return false
         val url = pickCardImageUrl(live, wide, settled, posterUrl, artUrl) ?: return false
-        if (Images.cached(url, posterWidth)) return false
-        Images.prefetch(url, posterWidth, still = still)
+        if (Images.cached(url, posterWidth, look.picture)) return false
+        Images.prefetch(url, posterWidth, look = look.picture, still = still)
         return true // asked for (Home's rest preload counts them)
     }
 
     private val posterWidth get() = if (home) widthPx else (widthPx * Screen.CARD_GROW).toInt()
 
-    private fun loadUrl(url: String, retry: Boolean) {
+    private fun loadUrl(url: String, retry: Boolean, rebind: Boolean = false) {
         // ChadFlix home cards don't grow: decoded at their own width (as Home prefetches them); a widened card's backdrop
         // at its own, kept with the full-screen art rather than pushing posters out.
         val backdrop = expanded && url == artUrl
         val imageWidth = if (backdrop) wideW else posterWidth
-        image.animate().cancel()
-        image.alpha = 1f
-        if (!Images.cached(url, imageWidth, wide = backdrop) && (grid || live)) {
+        if (!rebind) {
+            image.animate().cancel()
+            image.alpha = 1f
+        }
+        if (!rebind && (grid || live) && !Images.cached(url, imageWidth, look.picture, wide = backdrop)) {
             nameView.visibility = View.VISIBLE
             face.alpha = 1f
         }
         var now = true // from memory: no fade, it's simply there
         val fallbackArt = posterFallback?.takeIf { url == posterUrl } ?: artUrl?.takeIf { it != url && !wide }
-        Images.load(url, image, imageWidth, orElse = fallbackArt, wide = backdrop, failed = {
+        Images.load(url, image, imageWidth, orElse = fallbackArt, wide = backdrop, look = look.picture, tagByVariant = true, keep = rebind, failed = {
             if (retryOnFailure) {
                 android.util.Log.w("Alder", "search poster failed: ${android.net.Uri.parse(url).host ?: "none"}" +
                     if (retry) ", trying again" else "")
             }
             if (retry) {
-                postDelayed({ if (isAttachedToWindow && shownUrl == url) loadUrl(url, retry = false) }, 2_000L)
+                val failedTag = image.tag
+                postDelayed({ if (isAttachedToWindow && image.tag === failedTag) loadUrl(url, retry = false, rebind = rebind) }, 2_000L)
             } else if (onImageFailed != null) onImageFailed?.invoke()
-            else {
+            else if (image.drawable == null) {
                 if (live) face.background = screen.glass(HomeStyle.CARD_RADIUS)
                 nameView.visibility = View.VISIBLE
                 face.alpha = 1f
             }
         }) {
             if (live) fitLogo()
-            val showTitle = (posterFallback == null || image.tag != posterFallback) && cardNeedsTitle(live, wide, image.tag as? String, posterUrl)
+            val showTitle = (posterFallback == null || loadedUrl != posterFallback) && cardNeedsTitle(live, wide, loadedUrl, posterUrl)
             if (showTitle) titleShade.visibility = View.VISIBLE
             else if (titleShadeMade.isInitialized()) titleShade.visibility = View.GONE
-            if (showTitle || nameMade.isInitialized()) nameView.visibility = if (showTitle) View.VISIBLE else View.INVISIBLE
+            val keepingLogo = rebind && logoMade.isInitialized() && logoView.visibility == View.VISIBLE
+            if (showTitle || nameMade.isInitialized()) nameView.visibility = if (showTitle && !keepingLogo) View.VISIBLE else View.INVISIBLE
             if (expanded) logoUrl?.let { logo ->
-                Images.load(logo, logoView, wideW / 2, look = Images.cardLogo) {
+                Images.load(logo, logoView, wideW / 2, look = look.logo, tagByVariant = true, keep = true) {
                     val b = (logoView.drawable as? BitmapDrawable)?.bitmap
                     if (expanded && b != null && Images.darkLogo(b)) nameView.visibility = View.VISIBLE
                     else if (expanded && b != null) {
@@ -1041,12 +1050,12 @@ internal class MediaCardView(
                 }
             }
             face.alpha = 1f
-            if (!now && fadeIn) {
+            if (!now && fadeIn && !rebind) {
                 image.alpha = 0f
                 screen.run { image.enter(Screen.QUICK_MS) }.alpha(1f).start()
             }
             onPreviewData?.invoke()
-            if (isFocused && ring == null) screen.run { lift(true, if (grid) Screen.GRID_GROW else Screen.CARD_GROW, shadow = liftShadow) }
+            if (!rebind && isFocused && ring == null) screen.run { lift(true, if (grid) Screen.GRID_GROW else Screen.CARD_GROW, shadow = liftShadow) }
         }
         now = false
     }
@@ -1074,7 +1083,7 @@ internal class MediaCardView(
         image.tag = null
         image.setImageDrawable(null)
         image.setPadding(0, 0, 0, 0)
-        if (logoMade.isInitialized()) logoView.run { tag = null; setImageDrawable(null) } // ChadFlix: logos let go too
+        clearLogo()
         face.background = null
         face.alpha = 0f
     }

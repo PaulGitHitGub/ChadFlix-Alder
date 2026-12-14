@@ -37,6 +37,20 @@ internal object Watched {
     /** Memory only: safe on the main thread. */
     fun has(id: String) = watched(id in here, id in logged) && id !in started
     fun hasTmdb(id: Int) = id in tmdbWatched
+    var shows = WatchedShows("")
+        private set
+
+    /** Switch immediately. A queued read for another profile can only update its old index. */
+    fun selectShows(key: String) {
+        if (shows.key != key) shows = WatchedShows(key)
+    }
+
+    fun series(key: String, items: List<JSONObject>, videos: List<Video>? = null) {
+        val index = shows
+        // A concurrent main-thread JSONObject edit can briefly give the old mark; the next queued update corrects it.
+        if (key == index.key) worker.execute { index.update(items, videos) }
+    }
+
     /** Whether discovery leaves this film out for being watched ([hiding]): More Like This, and Search's catalogue by TMDB id. */
     fun hides(id: String) = leftOut(false, has(id), hiding)
     fun hidesTmdb(id: Int) = leftOut(false, hasTmdb(id), hiding)
@@ -229,6 +243,66 @@ internal object Watched {
         tmdbWatched = watchedTmdb()
         save(who)
         CinemaOnly.onChange?.invoke()
+    }
+}
+
+/** One profile, written on Watched's worker. The UI only looks up a title and checks the clock. */
+internal class WatchedShows(val key: String) {
+    private class Show(val field: String) {
+        val ticks = Library.parseWatched(field)
+        var window: LongRange? = null
+        var checkedTmdb = false
+        var tmdb: String? = null
+    }
+    private val shows = mutableMapOf<String, Show>()
+    @Volatile private var marks = emptyMap<String, LongRange>()
+    fun has(id: String, now: Long = System.currentTimeMillis()) = marks[id]?.contains(now) == true
+
+    /** A whole library, or one title with its episode list just read by Home or Details. */
+    fun update(items: List<JSONObject>, videos: List<Video>? = null) {
+        val addons by lazy { Stremio.savedAddons(key).orEmpty() }
+        val next = if (videos == null) mutableMapOf() else marks.toMutableMap()
+        if (videos == null) shows.keys.retainAll(items.mapTo(HashSet()) { it.optString("_id") })
+        for (item in items) {
+            if (item.optString("type") != "series") continue
+            val id = item.optString("_id")
+            next.remove(id)
+            shows[id]?.tmdb?.let { next.remove(it) }
+            val field = item.optJSONObject("state")?.text("watched")
+            if (field == null || (!Library.inList(item) && !item.optBoolean("temp"))) {
+                shows.remove(id)
+                continue
+            }
+            val show = shows[id]?.takeIf { it.field == field } ?: Show(field).also { shows[id] = it }
+            if (show.ticks == null) continue
+            if (videos != null || show.window == null) {
+                val episodes = videos ?: addons.firstNotNullOfOrNull {
+                    if (it.serves("meta", "series", id)) runCatching { it.savedEpisodes(id) }.getOrNull() else null
+                }.orEmpty() // Remember a miss as an empty window until new ticks or explicit metadata.
+                val seen = Library.watchedIds(show.ticks, episodes)
+                var first = Long.MAX_VALUE
+                var missing = Long.MAX_VALUE
+                for (video in episodes) if (video.season > 0) {
+                    val at = episodeAirsAt(video.released)
+                    if (video.id in seen) first = minOf(first, at) else missing = minOf(missing, at)
+                }
+                // At least one aired tick and no aired gap, even before the anchor. Expire without a new library write.
+                show.window = first until missing
+            }
+            val window = show.window?.takeUnless { it.isEmpty() || Library.rewatching(item) } ?: continue
+            next[id] = window
+            if (!show.checkedTmdb && id.startsWith("tt")) {
+                show.checkedTmdb = true
+                val raw = Http.savedAnswer(Tmdb.findUrl(id))
+                show.tmdb = raw?.let { runCatching { JSONObject(it).getJSONArray("tv_results").getJSONObject(0).getInt("id") }.getOrNull() }
+                    ?.takeIf { it > 0 }?.let { "tmdb:$it" }
+            }
+            show.tmdb?.let { next[it] = window }
+        }
+        if (next != marks) {
+            marks = next
+            CinemaOnly.onChange?.invoke()
+        }
     }
 }
 

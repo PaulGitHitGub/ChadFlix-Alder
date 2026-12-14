@@ -1199,7 +1199,7 @@ abstract class ExploreScreen : Screen() {
     private fun bindWatchState(card: MediaCardView, meta: Meta) {
         val entry = libraryEntries[meta.id]?.takeIf { it.optString("type") == meta.type }
         val timing = HomeStyle.factsTiming(meta.type, meta, entry)
-        card.updateWatchState(Library.progress(timing.total, timing.offset), Library.finished(entry))
+        card.updateWatchState(Library.progress(timing.total, timing.offset), meta.type != "series" && Library.finished(entry))
         CinemaOnly.mark(card, meta.type, meta.id) // ChadFlix: "Watched" follows a film or show finished since, and goes on a rewatch
     }
 
