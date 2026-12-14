@@ -303,7 +303,7 @@ internal fun isSettingSwitch(values: List<Pair<Any, String>>, on: String, off: S
 class SettingsActivity : Screen() {
     /** [hints]: one help per value, each quoting that value's label (%1$s), in place of [hint] (A-710). */
     private class Choice(val key: String, val label: String, val hint: String, val values: List<Pair<Any, String>>, val perProfile: Boolean = false,
-                         val hints: List<Int> = emptyList()) {
+                         val hints: List<Int> = emptyList(), val shortLabel: String = label) {
         init { require(values.isNotEmpty() && values.all { it.first.javaClass == values[0].first.javaClass }) }
     }
     private enum class Group(val words: Int, val icon: Int) {
@@ -375,16 +375,17 @@ class SettingsActivity : Screen() {
     private val subtitleLooks by lazy { listOf(
         Choice("subSize", getString(R.string.subtitle_size), getString(R.string.subtitle_size_hint),
             listOf(80 to getString(R.string.size_small), 100 to getString(R.string.size_medium),
-                130 to getString(R.string.size_large), 160 to getString(R.string.size_extra_large))),
+                130 to getString(R.string.size_large), 160 to getString(R.string.size_extra_large)), shortLabel = getString(R.string.streams_size)),
         Choice("subColor", getString(R.string.subtitle_color), getString(R.string.subtitle_color_hint),
             listOf("white" to getString(R.string.color_white), "gray" to getString(R.string.color_gray),
                 "yellow" to getString(R.string.color_yellow),
-                "cyan" to getString(R.string.color_cyan), "cream" to getString(R.string.color_cream))),
-        Choice("subBackground", getString(R.string.subtitle_background), getString(R.string.subtitle_background_hint), onOff()),
+                "cyan" to getString(R.string.color_cyan), "cream" to getString(R.string.color_cream)), shortLabel = getString(R.string.color)),
+        Choice("subBackground", getString(R.string.subtitle_background), getString(R.string.subtitle_background_hint), onOff(),
+            shortLabel = getString(R.string.appearance_background)),
         Choice("subPosition", getString(R.string.subtitle_position), getString(R.string.subtitle_position_hint),
             listOf("low" to getString(R.string.position_low), "standard" to getString(R.string.position_standard),
                 "high" to getString(R.string.position_high), "highest" to getString(R.string.position_highest),
-                "bar" to getString(R.string.position_bar))),
+                "bar" to getString(R.string.position_bar)), shortLabel = getString(R.string.position)),
     ) }
 
     private lateinit var groups: LinearLayout
@@ -889,11 +890,18 @@ class SettingsActivity : Screen() {
         return rows.getChildAt(rows.childCount - 1)?.takeIf { it is SettingView } ?: last
     }
 
-    /**
-     * Settings → Subtitles (A-709, owner option B): Size, Color, Background and Position share the page with a small TV as tall as those four
-     * rows, 24 dp from them and at most half the page wide (299 x 168 dp; 242 x 136 at Large), that shows their values at once. It redraws
-     * with the rows ([refresh]); nothing in it takes focus.
-     */
+    /** Measure each row once, including both insets, its widest value and the switch or chevron. */
+    private val subtitleWidths by lazy {
+        val label = text("", BODY, bold = true).paint
+        val value = text("", BODY).paint
+        subtitleLooks.map { c ->
+            val end = if (isSettingSwitch(c.values, on, off)) 32 else 12
+            kotlin.math.ceil(label.measureText(c.shortLabel) + c.values.maxOf { value.measureText(it.second) }).toInt() +
+                dp(12) * 2 + dp(8) + dp(end)
+        }
+    }
+
+    /** Size, Color, Background and Position share the page with a top-aligned 16:9 preview. */
     private fun subtitlePreview() {
         val looks = (detailRows.childCount - subtitleLooks.size until detailRows.childCount).map(detailRows::getChildAt)
         looks.forEach(detailRows::removeView)
@@ -902,10 +910,7 @@ class SettingsActivity : Screen() {
         detailRows.addView(smallTv(rows), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
     }
 
-    /**
-     * The small TV, at most half the page wide less 24 dp (299 dp at most), 16:9, after [rows] (centred on them) or alone at the
-     * start. Quick Settings shows it alone under its rows while any of the four looks is pinned there (owner, rc5).
-     */
+    /** Quick Settings keeps its half-width preview below the pinned rows. */
     private fun smallTv(rows: View?): LinearLayout {
         val tv = SubtitleScreen(this)
         subtitleStill?.let(tv::setPicture)
@@ -913,12 +918,19 @@ class SettingsActivity : Screen() {
         refresh += tv::draw
         return object : LinearLayout(this) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-                val width = minOf(dp(299), (MeasureSpec.getSize(widthSpec) - dp(24)) / 2).coerceAtLeast(0)
+                val space = MeasureSpec.getSize(widthSpec) - dp(24)
+                val width = if (rows == null) minOf(dp(299), space / 2) else {
+                    // Leave 16 dp between words, or room for the pin and 8 dp on either side.
+                    val need = subtitleLooks.indices.maxOf { i ->
+                        subtitleWidths[i] + dp(if (subtitleLooks[i].key in quick.ids) 30 else 16)
+                    }
+                    minOf(dp(384), space - maxOf(dp(200), need))
+                }.coerceAtLeast(0)
                 (tv.layoutParams as LayoutParams).apply { this.width = width; height = width * 9 / 16 }
                 super.onMeasure(widthSpec, heightSpec)
             }
         }.apply {
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.TOP
             rows?.let { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
             addView(tv, LinearLayout.LayoutParams(0, 0).apply { if (rows != null) marginStart = dp(24) else marginStart = dp(12) })
         }
@@ -938,7 +950,9 @@ class SettingsActivity : Screen() {
         if (!sample.intersects(left, top, left + width, screen.heightPixels - top)) return
         menu.attributes = menu.attributes.apply {
             gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
-            x = if (sample.left >= screen.widthPixels - sample.right) sample.left - width - dp(24) else sample.right + dp(24)
+            val right = screen.widthPixels - sample.right
+            this.width = minOf(width, maxOf(sample.left, right) - dp(24))
+            x = if (sample.left >= right) sample.left - this.width - dp(24) else sample.right + dp(24)
         }
     }
 
@@ -1521,7 +1535,8 @@ class SettingsActivity : Screen() {
             write(selected)
             refresh.forEach { it() }
         }
-        row = settingRow(c.label, value, c.hint, c.perProfile, openOnRight = !isSwitch, focus = { has -> focused = has; draw() }) {
+        val label = if (selectedGroup == Group.SUBTITLES) c.shortLabel else c.label
+        row = settingRow(label, value, c.hint, c.perProfile, openOnRight = !isSwitch, focus = { has -> focused = has; draw() }) {
             if (isSwitch) select(1 - current())
             else {
                 choose(c.label, c.values.map { it.second }, checked = current(), pick = ::select)
@@ -1546,6 +1561,7 @@ class SettingsActivity : Screen() {
                 prefs.edit().putString(Settings.profileKey(this, key), codes[i]).apply()
                 refresh.forEach { it() }
             }
+            if (key == "subLang") keepSampleVisible()
         }
         refresh += ::draw
         draw()
