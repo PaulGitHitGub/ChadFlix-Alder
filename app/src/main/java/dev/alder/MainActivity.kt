@@ -194,11 +194,13 @@ internal fun homeSectionTitle(title: String, isMovie: Boolean): String {
 internal fun catalogAnswerKey(page: String, title: String, genre: String?, sources: List<String>) =
     (listOf(page, title, genre.orEmpty()) + sources).joinToString("\u0000")
 
+private val liveTypes = setOf("tv", "live", "sport", "sports", "event", "events")
+
 /**
  * Catalog and title types that are live: TV channels, sport and events. Other types (anime, YouTube's video channels,
  * podcasts) get a page each ([extraPageTypes]).
  */
-internal fun isLiveType(type: String) = type.lowercase() in setOf("tv", "live", "sport", "sports", "event", "events")
+internal fun isLiveType(type: String) = type.lowercase() in liveTypes
 
 /**
  * A channel logo's colour, for the wash behind it when the channel has no art: the average of its colourful opaque
@@ -219,6 +221,12 @@ internal fun logoTint(pixels: IntArray): Int? {
     return (0xFF shl 24) or ((r * scale).toInt().coerceAtMost(255) shl 16) or
         ((g * scale).toInt().coerceAtMost(255) shl 8) or (b * scale).toInt().coerceAtMost(255)
 }
+
+internal fun Context.homeDetailsIntent(type: String, id: String, name: String?, poster: String?, art: String?, videoId: String?, logo: String?) =
+    Intent(this, DetailsActivity::class.java)
+        .putExtra("type", type).putExtra("id", id).putExtra("name", name)
+        .putExtra("poster", poster).putExtra("background", art).putExtra("videoId", videoId)
+        .putExtra("logo", logo).putExtra("fromHome", true)
 
 // Home for the profile in use, built to feel like a cinema rather than a catalogue. The whole screen is one title's
 // art: sharp where nothing sits on it, with light shading behind text and cards.
@@ -5440,6 +5448,7 @@ class MainActivity : Screen() {
         val next = videos.getOrNull(videos.indexOfFirst { it.id == videoId } + 1)?.takeIf { videos.any { it.id == videoId } }
         val episode = episodeLabel(item)
         val intent = Intent(this, StreamsActivity::class.java)
+            .putExtra("fromHome", true) // no title page under the player, even through Sources
             .putExtra("type", item.type).putExtra("id", item.id).putExtra("name", item.name).putExtra("poster", item.poster)
             .putExtra("videoId", videoId).putExtra("nextVideoId", next?.id).putExtra("pick", pick)
             .putExtra("background", item.art ?: metas[item.id]?.background) // the title-free picture the card shows (review-rc6)
@@ -5465,10 +5474,7 @@ class MainActivity : Screen() {
         leftForTitle = true
         main.removeCallbacks(factsTask)
         main.removeCallbacks(titleTask) // ChadFlix: the title page asks for its pictures itself now
-        startActivity(Intent(this, DetailsActivity::class.java)
-            .putExtra("type", item.type).putExtra("id", item.id).putExtra("name", item.name)
-            .putExtra("poster", item.poster).putExtra("background", item.art).putExtra("videoId", item.videoId)
-            .putExtra("logo", item.logo).putExtra("fromHome", true))
+        startActivity(homeDetailsIntent(item.type, item.id, item.name, item.poster, item.art, item.videoId, item.logo))
     }
 
     // ---------- vertical movement ----------

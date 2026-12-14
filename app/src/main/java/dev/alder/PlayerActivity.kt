@@ -829,7 +829,7 @@ class PlayerActivity : Screen() {
                 traceExit("stateChanged $state")
                 // At the real end the next episode starts (also when Next Episode was hidden),
                 // or this is the third episode in a row with no key pressed: then "Still watching?" waits.
-                if (state == Player.STATE_ENDED) {
+                if (state == Player.STATE_ENDED && !isFinishing) { // Back can beat autoplay by a frame
                     if (youtube != null && !started) return trailerFailed("ended before first frame")
                     if (isTrailer) {
                         finish()
@@ -841,7 +841,7 @@ class PlayerActivity : Screen() {
                         getSharedPreferences("sources", MODE_PRIVATE).edit().remove("file:$videoId").remove("binge:$metaId").apply() // not this release next time
                         started = false // retry from the original resume point, not the placeholder's short ending
                         next(Failure.MISSING)
-                    } else if (upcoming == null) finish() // Next Episode hidden with Back still plays on: Back only hides it
+                    } else if (upcoming == null) finish()
                     else if (askStillWatching(quiet + 1)) showStillWatching(upcoming)
                     else playNext(quiet + 1)
                 }
@@ -1932,6 +1932,7 @@ class PlayerActivity : Screen() {
         // be the only one. The position and length stay for the checkpoint saved when it pauses.
         player.stop()
         startActivity(Intent(this, newPlayerScreen(Settings.alwaysList(this)))
+            .putExtra("fromHome", intent.getBooleanExtra("fromHome", false))
             .putExtra("type", type).putExtra("id", metaId).putExtra("name", name)
             .putExtra("poster", intent.getStringExtra("poster")).putExtra("background", intent.getStringExtra("background"))
             .putExtra("videoId", next.id).putExtra("nextVideoId", after?.id)
@@ -2195,6 +2196,30 @@ class PlayerActivity : Screen() {
         }
     }
 
+    private fun backAtCredits(): Boolean {
+        val episode = episodic
+        val mark = when {
+            episode -> creditsAt
+            type == "movie" || meta != null -> filmChapter
+            else -> 0L // an add-on type still waiting for its videos
+        }
+        return atCredits(episode, player.duration, player.currentPosition, mark)
+    }
+
+    private fun leaveAtCredits() {
+        traceBack("credits")
+        val picked = sourcesPageUnder(callingActivity?.className)
+        if (picked) setResult(StreamsActivity.RESULT_CREDITS)
+        // Open the missing title page while the player still covers Home. Other entries keep their own Details and episode list.
+        if ((type == "movie" || picked) && intent.getBooleanExtra("fromHome", false)) {
+            // Close Sources under the player so it can't flash when backing out of Details.
+            if (picked) StreamsActivity.closeUnderPlayer()
+            startActivity(homeDetailsIntent(type, metaId, intent.getStringExtra("name"), intent.getStringExtra("poster"),
+                intent.getStringExtra("background"), videoId, intent.getStringExtra("logo")))
+        }
+        actOnExit(ExitAction.LEAVE)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (exitPanel != null || exitTraceTicks > 0 || event.keyCode == KeyEvent.KEYCODE_BACK) {
             traceExit("key ${KeyEvent.keyCodeToString(event.keyCode)} action=${event.action} repeat=${event.repeatCount} " +
@@ -2220,10 +2245,19 @@ class PlayerActivity : Screen() {
             }
             return super.dispatchKeyEvent(event)
         }
-        // Next Episode up: Back hides it (the next episode still starts at the end); Play/Pause pauses and resumes under it,
-        // the fill holding; Left, Right and the seek keys hide it and do what they do with the controls down. OK plays next.
-        // Back, Left, Right and the seek keys hide it only when the viewer can see it (decided on the press); otherwise they
-        // go on as normal below and the button still comes.
+        // ChadFlix (owner 2026-12-12): Back at the credits leaves at once, with no prompt, ahead of Next Episode and controls.
+        // Use the checkpoint's position and recheck on an armed release in case a credits mark arrived late.
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && started && !panelUp() && !chapterSnapMode && !isTrailer) {
+            if (isFinishing) return true
+            if ((firstDown || event.action == KeyEvent.ACTION_UP && exitKeyDown == event.keyCode) &&
+                !isLive() && backAtCredits()) {
+                exitKeyDown = KeyEvent.KEYCODE_UNKNOWN
+                if (!event.isCanceled) leaveAtCredits()
+                return true
+            }
+        }
+        // Next Episode can still be visible just after a seek out of the credits. Back then hides it as before.
+        // Play/Pause holds the fill, seek keys hide the button once seen, and OK plays next.
         if (upNextPanel.visibility == View.VISIBLE) when (event.keyCode) {
             KeyEvent.KEYCODE_BACK -> if (firstDown && upNextSeen()) {
                 traceBack("hideNextEpisode")
@@ -2353,7 +2387,7 @@ class PlayerActivity : Screen() {
         return keyHidesUpNext(upNextPanel.visibility == View.VISIBLE, button.isLaidOut, button.isShown, button.alpha)
     }
 
-    /** One AlderExit line per Back press: the path it took and Next Episode's state then (for the TV check). */
+    /** The Back path and Next Episode's state. A late credits mark can change the path on release. */
     private fun traceBack(path: String) {
         val button = upNextPanel.getChildAt(0)
         traceExit("back path=$path upNextShown=${upNextPanel.visibility == View.VISIBLE} upNextSeen=${upNextSeen()} " +
@@ -2372,6 +2406,7 @@ class PlayerActivity : Screen() {
     private var outroAt = 0L
     // Where the credits start (a chapter named for them, else IntroDB's outro), 0 when not known: Next Episode opens there.
     private var creditsAt = 0L
+    private var filmChapter = 0L // Back alone accepts longer credits. Match chapter names off the key path.
     // Where the Next Episode button up now opened: it holds there (no out and back, no fill jump) if the credits time changes.
     private var upNextAt = 0L
     private val skipped = mutableSetOf<IntroSegment>() // passed on with Back: not offered again until a seek lands before its intro, at 0:00, or in it from outside
@@ -2419,6 +2454,7 @@ class PlayerActivity : Screen() {
     private fun updateMarkers() {
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
         creditsAt = creditsStart(mkvChapters, outroAt, duration)
+        filmChapter = if (episodic) 0L else MkvChapters.findCreditsStart(mkvChapters)
         markers = TimelineMarkers.merge(mkvChapters, segments, creditsAt, duration) // the Credits mark is where Next Episode opens
         bar.setMarkers(markers)
         if (shown) updateProgress()

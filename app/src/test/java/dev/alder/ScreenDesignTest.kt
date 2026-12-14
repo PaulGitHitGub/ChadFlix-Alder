@@ -487,10 +487,10 @@ class ScreenDesignTest {
         assertEquals(false, rearmUpNextAfterSeek(0L, 115_000, 0))
     }
 
-    @Test fun backHidesNextEpisodeOnlyOnceTheViewerCanSeeIt() {
+    @Test fun nextEpisodeCountsAsSeenOnlyOnceTheViewerCanSeeIt() {
         assertEquals(true, keyHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 0.05f))
         assertEquals(true, keyHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 1f))
-        // Before it appears, or marked shown but not yet drawn: Back acts as normal (Exit prompt), the button still comes.
+        // Marked shown but not yet drawn: a seek still lets the button come back.
         assertEquals(false, keyHidesUpNext(panelShown = false, laidOut = true, onScreen = true, alpha = 1f))
         assertEquals(false, keyHidesUpNext(panelShown = true, laidOut = true, onScreen = true, alpha = 0f))
         assertEquals(false, keyHidesUpNext(panelShown = true, laidOut = false, onScreen = true, alpha = 1f))
