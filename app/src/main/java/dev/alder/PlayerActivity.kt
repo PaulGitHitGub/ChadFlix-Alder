@@ -1174,7 +1174,11 @@ class PlayerActivity : Screen() {
         loading.visibility = View.VISIBLE // first: the wait's animation starts only while it shows
         if (!started) view.subtitleView?.visibility = View.INVISIBLE // no subtitle line over the black before the picture (A-036)
         if (skip.visibility == View.VISIBLE) closeSkip(passOn = false, instant = true) // not over the wait; back when it ends (hideLoading)
-        loadingType.show(started, videoTitle, videoOver, message, if (started) clock(player.currentPosition) else "", currentSource?.stream?.takeUnless { isTrailer })
+        val stream = currentSource?.stream
+        val trailerRes = if (isTrailer && !started && message.isEmpty())
+            trailerResolution(youtube?.selectedTier, stream, getString(R.string.streams_auto)) else ""
+        loadingType.show(started, videoTitle, videoOver, message, if (started) clock(player.currentPosition) else "",
+            stream.takeUnless { isTrailer }, trailerRes)
         main.removeCallbacks(loadingTask)
         if (player.playbackState == Player.STATE_BUFFERING) main.postDelayed(loadingTask, 500)
     }

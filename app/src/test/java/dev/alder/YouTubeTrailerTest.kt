@@ -33,6 +33,23 @@ class YouTubeTrailerTest {
         assertEquals(listOf(1440, 2160), listOf(0, 480, 720, 1080, 1440, 2160, 4320).filter(::youtubeQuality))
     }
 
+    @Test fun loadingResolutionFollowsSelectedVideoThenImdbFallback() {
+        val imdb = orderTrailerStreams("Official Trailer in 4K", listOf("1080p" to "hd", "720p" to "sd"))
+        val uhd = video(3840, "2072p")
+        val qhd = video(2560, "1382p")
+        fun label(vararg tracks: VideoStream) = trailerResolution(
+            trailerVideo(tracks.toList(), 2160)?.let(::trailerTier), imdb.first(), "Auto")
+        assertEquals("4K", label(uhd, qhd))
+        assertEquals("1440p", label(qhd))
+        assertEquals("1080p", label())
+        assertEquals("720p", trailerResolution(null, imdb.last(), "Auto"))
+        val low = orderTrailerStreams("Official Trailer in 4K", listOf("240p" to "vi1_270p.mp4?t=1", "SD" to "sd"))
+            .associateBy { it.description }
+        assertEquals("270p", trailerResolution(null, low.getValue("240p"), "Auto"))
+        assertEquals("", trailerResolution(null, low.getValue("SD"), "Auto"))
+        assertEquals("", trailerResolution(null, null, "Auto"))
+    }
+
     @Test fun tierAndCroppedWidthRespectCeilingAndFallback() {
         val hd = video(1920, "1036p")
         val qhd = video(2560, "1382p")

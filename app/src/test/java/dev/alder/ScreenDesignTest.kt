@@ -824,6 +824,7 @@ class ScreenDesignTest {
             ]}}]}}}}
         """))
         assertEquals(listOf("1080p", "AUTO", "720p", "480p"), streams.map { it.description })
+        assertEquals(listOf("1080p", "ऑटो", "720p", "480p"), streams.map { trailerResolution(null, it, "ऑटो") })
         assertEquals(streams.first(), titleTrailerStreams(streams, 1080).first())
         assertEquals("https://cdn.example/vi1_720p.mp4", imdbPreviewStream(streams, 720)?.url)
         val auto = imdbPreviewStream(streams, 0)

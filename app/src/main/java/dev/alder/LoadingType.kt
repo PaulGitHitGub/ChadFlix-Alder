@@ -17,6 +17,18 @@ import android.view.animation.LinearInterpolator
 import dev.alder.Screen.Companion.TEXT
 import dev.alder.Screen.Companion.TUNGSTEN
 
+/** IMDb's encoded tier is in the description, even when the trailer title advertises a different quality. */
+internal fun trailerResolution(youtubeTier: Int?, stream: Stream?, auto: String): String = when {
+    youtubeTier != null -> heightLabel(youtubeTier)
+    stream == null -> null
+    stream.description.equals("auto", true) -> auto
+    stream.description.isBlank() || stream.description.equals("4K", true) -> heightLabel(stream.height)
+    // IMDb's lowest MP4 can say 240p or SD even on the 480-wide tier.
+    (stream.description == "240p" || stream.description.equals("SD", true)) &&
+        stream.url.substringBefore('?').endsWith("_270p.mp4", true) -> heightLabel(270)
+    else -> stream.description.removeSuffix("p").toIntOrNull()?.let(::heightLabel)
+}.orEmpty()
+
 /**
  * ChadFlix: the player's wait, carried by the type ("the title itself"). Before the picture: the title at the bottom
  * left, a slow tungsten glint reading across it, a hairline under it that fills as the buffer gets ready, and the
@@ -117,7 +129,8 @@ internal class LoadingType(
     /** Shows (or updates) the wait: [midPlay] false for a title starting, true for buffering during playback, with
      *  [time] the position ("" before the picture). With no [status] before the picture, [stream]'s facts take its
      *  place. Long words are ellipsized and the facts laid out here, once, not in onDraw. */
-    fun show(midPlay: Boolean, title: CharSequence, over: CharSequence, status: String, time: String, stream: Stream?) {
+    fun show(midPlay: Boolean, title: CharSequence, over: CharSequence, status: String, time: String,
+             stream: Stream?, trailerRes: String) {
         val now = SystemClock.uptimeMillis()
         if (!active || midPlay != this.midPlay) {
             active = true
@@ -132,12 +145,12 @@ internal class LoadingType(
         }
         retitle(title, over)
         val shown = stream.takeUnless { midPlay || status.isNotEmpty() }
-        if (status != rawStatus || shown !== rawStream) {
+        if (status != rawStatus || shown !== rawStream || (shown == null && trailerRes != facts.res)) {
             rawStatus = status
             rawStream = shown
             prevStatus = this.status; prevSplit = statusSplit; prevWidth = statusWidth
             val last = prevFacts; prevFacts = facts; facts = last
-            facts.set(shown)
+            facts.set(shown, trailerRes)
             val split = status.indexOf(SPLIT)
             val main = TextUtils.ellipsize(if (split < 0) status else status.substring(0, split), statusPaint, lineWidth, TextUtils.TruncateAt.END)
             statusWidth = statusPaint.measureText(main, 0, main.length)
@@ -283,8 +296,8 @@ internal class LoadingType(
         var sizeAt = 0f; var cardsAt = 0f; var soundAt = 0f; var videoWidth = 0f; var soundWidth = 0f // from the line's start
         val empty get() = res.isEmpty() && size.isEmpty() && video.isEmpty() && sound.isEmpty()
 
-        fun set(s: Stream?) {
-            res = s?.height?.let(::heightLabel).orEmpty()
+        fun set(s: Stream?, trailerRes: String = "") {
+            res = s?.height?.let(::heightLabel) ?: trailerRes
             size = s?.size?.takeIf { it > 0 }?.let(::sourceSize).orEmpty()
             video = s?.videoFormat.orEmpty()
             sound = s?.soundFormat?.let { soundWords(it, stereo) }.orEmpty()
