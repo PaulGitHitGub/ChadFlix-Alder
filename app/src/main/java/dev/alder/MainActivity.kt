@@ -1830,14 +1830,11 @@ class MainActivity : Screen() {
             setPadding(dp(13), dp(7), dp(13), dp(7))
             // No system focus overlay: the bar's moving pill ([SearchPill]) is the magnifier's focus.
             if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
-            // ChadFlix (owner): exactly like a page's name: the pill glides here on the key press (the Taffy) and Search
-            // opens once the remote rests here, after the move has landed, so its launch never holds a moving pill.
+            // Only the magnifier opens on landing. The remote passes through the star to reach it.
             setOnFocusChangeListener { _, has ->
-                if (ai) setColorFilter(if (has) HomeStyle.BLACK else HomeStyle.WHITE)
                 if (has || !askAi.isShown) styleNav() else main.post { styleNav() }
                 main.removeCallbacks(openSearch)
-                // With motion off the pill lands instantly. Keep Left through Ask AI to Search possible.
-                if (has && (!ai || animationsOn())) main.postDelayed(openSearch, launchPill?.landsIn ?: 0L)
+                if (has && !ai) main.postDelayed(openSearch, launchPill?.landsIn ?: 0L)
             }
             setOnClickListener { main.removeCallbacks(openSearch); startSearch(ai = ai) }
         }.inNav(width = dp(44), height = -1)
@@ -1888,7 +1885,7 @@ class MainActivity : Screen() {
         }
         header.addView(friendBadge, FrameLayout.LayoutParams(-2, dp(16), Gravity.START or Gravity.TOP))
         // The bar's moving pill, laid out with the bar (so its places are right), on its name from the first layout.
-        launchPill = SearchPill(this, header, null, null, null, search!!, avatarSlot) { navItems.values.filter { it.isShown } }
+        launchPill = SearchPill(this, header, null, null, null, search!!, askAi, avatarSlot) { navItems.values.filter { it.isShown } }
             .also { header.addView(it, 0, FrameLayout.LayoutParams(-1, -1)) }
         navBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> startNavPill() }
         arrangeTabs()
@@ -2007,9 +2004,7 @@ class MainActivity : Screen() {
         askAi.visibility = if (available) View.VISIBLE else View.GONE
     }
 
-    private val openSearch = Runnable {
-        if (hasWindowFocus() && (search?.isFocused == true || askAi.isFocused)) startSearch(ai = askAi.isFocused)
-    }
+    private val openSearch = Runnable { if (search?.isFocused == true && hasWindowFocus()) startSearch() }
     private lateinit var avatarSlot: View
     private var launchPill: SearchPill? = null // the bar's one white pill, gliding between the names and the magnifier
 
@@ -2055,12 +2050,14 @@ class MainActivity : Screen() {
             if (pill == null) item.setTextColor(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
             item.text = pageName(p)
         }
-        search?.let {
-            val lit = it.isFocused && pill == null
-            it.background = if (lit) HomeStyle.pill(HomeStyle.WHITE) else null
-            it.setColorFilter(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
-            it.imageAlpha = if (pill != null) 0 else 255 // the pill draws the magnifier
+        fun ImageView.styleSearch() {
+            val lit = isFocused && pill == null
+            background = if (lit) HomeStyle.pill(HomeStyle.WHITE) else null
+            setColorFilter(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
+            imageAlpha = if (pill != null) 0 else 255 // the pill draws both icons
         }
+        search?.styleSearch()
+        askAi.styleSearch()
         if (pill == null) return
         if (aside && page == Page.LETTERBOXD) pill.overlay.add(friendGlass)
         else if (friendGlass.callback != null) pill.overlay.remove(friendGlass)

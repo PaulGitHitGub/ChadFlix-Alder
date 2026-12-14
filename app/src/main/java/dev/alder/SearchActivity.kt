@@ -106,7 +106,7 @@ class SearchActivity : ExploreScreen() {
     private lateinit var headerBar: View
     private lateinit var nav: LinearLayout
     private lateinit var avatar: View
-    private lateinit var tabSlot: View // the magnifier tab's room in the top bar, under the capsule
+    private lateinit var tabSlot: LinearLayout // the search buttons' room under the capsule
     private lateinit var capsule: LinearLayout // Voice and Keyboard in the top bar ([attachCapsule])
     private lateinit var topPill: SearchPill // draws and moves the top bar's pill ([attachCapsule])
     private var arrived = false // the capsule has been put at rest ([SearchPill.openAtRest])
@@ -380,7 +380,9 @@ class SearchActivity : ExploreScreen() {
                     main.removeCallbacks(restoreHeader)
                     beforeVoice = null
                 }
-                updateHeading()
+                // Ask AI has no catalogue to return to after clearing a voice or typed query.
+                if (aiSearch && keyboard.visibility != View.VISIBLE && s.isNullOrBlank()) toggleKeys(true, keyboardButton)
+                else updateHeading()
                 if (quiet) return
                 invalidateCatalogue()
                 ++request
@@ -492,7 +494,8 @@ class SearchActivity : ExploreScreen() {
             addView(keyboardButton, LinearLayout.LayoutParams(-2, dp(CAPSULE_H - 4)))
             voice?.let { addView(it, LinearLayout.LayoutParams(-2, dp(CAPSULE_H - 4))) }
         }
-        topPill = SearchPill(this, headerBar, capsule, voice as? LinearLayout, keyboardButton, tabSlot, avatar.parent as View) {
+        topPill = SearchPill(this, headerBar, capsule, voice as? LinearLayout, keyboardButton,
+            tabSlot.getChildAt(0), tabSlot.getChildAt(1), avatar.parent as View) {
             (1 until nav.childCount).mapNotNull { nav.getChildAt(it) as? TextView }
         }
         val bar = headerBar as FrameLayout
@@ -702,10 +705,12 @@ class SearchActivity : ExploreScreen() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
-        // The magnifier tab's room, kept so the pages' names sit where they do on Home; the capsule covers it.
-        tabSlot = View(this)
-        // Reserve both 44 dp buttons and their gap when Home showed Ask AI, in either search mode.
-        nav.addView(tabSlot, LinearLayout.LayoutParams(dp(if (intent.hasExtra("aiSearch")) 44 + 10 + 44 else 44), -1))
+        // When the capsule closes onto a page name, reveal both icons at their exact Home positions.
+        tabSlot = LinearLayout(this).apply {
+            addView(View(context), LinearLayout.LayoutParams(dp(44), -1))
+            if (intent.hasExtra("aiSearch")) addView(View(context), LinearLayout.LayoutParams(dp(44), -1).apply { marginStart = dp(10) })
+        }
+        nav.addView(tabSlot, LinearLayout.LayoutParams(-2, -1))
         // Last time's types first, so the first layout has the same names (and capsule place) as Home's bar expects.
         availableTabs = searchTabs(this)
         updateNavTabs()
@@ -1110,6 +1115,8 @@ class SearchActivity : ExploreScreen() {
             if (event.keyCode == KeyEvent.KEYCODE_BACK && listening) { cancelVoice(); return true }
             // Back in the Filters pop-up steps back a page, or closes it.
             if (event.keyCode == KeyEvent.KEYCODE_BACK && backFromPicker()) return true
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && aiSearch && (beforeVoice ?: input.text).isBlank())
+                return super.dispatchKeyEvent(event)
             if (event.keyCode == KeyEvent.KEYCODE_BACK && keyboard.visibility == View.VISIBLE) {
                 when {
                     lookupMode != null -> lookup(null)

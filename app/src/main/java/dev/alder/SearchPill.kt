@@ -67,6 +67,7 @@ internal class SearchPill(
     private val voice: ViewGroup?,
     private val keyboard: ViewGroup?,
     private val slot: View, // the magnifier tab's room
+    private val starSlot: View?, // Ask AI, when installed
     private val avatar: View, // the pill never draws over it, even overshooting
     private val names: () -> List<TextView>, // the pages' names, coloured by whether the pill covers them
 ) : View(context) {
@@ -99,6 +100,7 @@ internal class SearchPill(
     private val here = IntArray(2)
     private val there = IntArray(2)
     private val slotR = RectF(); private val capR = RectF(); private val voiceR = RectF(); private val keyR = RectF()
+    private val starR = RectF()
     private var floor = 0f // the avatar's right edge and a gap: the pill's left edge is drawn no further left
     private var nameViews = emptyList<TextView>()
     private var nameRects = emptyList<RectF>()
@@ -132,14 +134,19 @@ internal class SearchPill(
         return out
     }
 
-    private fun measure() {
+    private fun measureTabs() {
         rectOf(slot, slotR)
+        if (starSlot?.visibility == VISIBLE) rectOf(starSlot, starR) else starR.setEmpty()
+        nameViews = names()
+        nameRects = nameViews.map { rectOf(it) }
+    }
+
+    private fun measure() {
+        measureTabs()
         keyboard?.let { rectOf(it, keyR) }
         voice?.let { rectOf(it, voiceR) }
         capsule?.let { rectOf(it, capR) }
         floor = rectOf(avatar, box).right + dp(4f)
-        nameViews = names()
-        nameRects = nameViews.map { rectOf(it) }
         ((keyboard ?: voice)?.getChildAt(1) as? TextView)?.let { words.textSize = it.textSize; words.typeface = it.typeface }
     }
 
@@ -160,6 +167,12 @@ internal class SearchPill(
     private val micOn = Ink(R.drawable.ic_mic); private val micUnder = Ink(R.drawable.ic_mic)
     private val keysOn = Ink(R.drawable.ic_search); private val keysUnder = Ink(R.drawable.ic_search)
     private val glyph = Ink(R.drawable.ic_search)
+    private val star = Ink(R.drawable.ic_lbx_star)
+
+    private fun searchIcon(canvas: Canvas, ink: Ink, bounds: RectF, size: Float) {
+        val covered = inked && bounds.centerX() in pillL..pillR
+        icon(canvas, ink.tint(if (covered) HomeStyle.BLACK else HomeStyle.WHITE), bounds.centerX(), bounds.centerY(), size, size, glyphA, glyphS)
+    }
 
     override fun onDraw(canvas: Canvas) {
         if (!started) return
@@ -177,11 +190,11 @@ internal class SearchPill(
             }
             drawNames(canvas)
         }
-        // The magnifier, black while the white pill covers it.
+        // Each icon turns black as the white pill crosses its centre.
         if (glyphA > 0.01f) {
             val size = resources.displayMetrics.density * GLYPH_DP
-            val covered = inked && slotR.centerX() in pillL..pillR
-            icon(canvas, glyph.tint(if (covered) HomeStyle.BLACK else HomeStyle.WHITE), slotR.centerX(), slotR.centerY(), size, size, glyphA, glyphS)
+            searchIcon(canvas, glyph, slotR, size)
+            if (!starR.isEmpty) searchIcon(canvas, star, starR, size)
         }
         // The black pill, popping from its centre and squashing as it moves.
         if (blackA > 0.01f) {
@@ -586,9 +599,8 @@ internal class SearchPill(
     /** The places moved (the capsule widened for "Listening…", the names changed): at rest, the pill follows at once. */
     fun relayout() {
         if (!started) return
-        if (running?.isRunning == true) { // mid-move: only the names (rebuilt meanwhile) get their new places
-            nameViews = names()
-            nameRects = nameViews.map { rectOf(it) }
+        if (running?.isRunning == true) { // Add-ons can change the names and icons mid-move.
+            measureTabs()
             return invalidate()
         }
         measure()
