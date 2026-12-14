@@ -50,7 +50,7 @@ object CinemaOnly {
     private val queued = AtomicInteger()
     @Volatile private var dirty = false
     @Volatile private var profile: String? = null
-    @Volatile private var sources: ((String) -> List<Addon>)? = null
+    @Volatile private var sources: ((String) -> Int?)? = null
     /** How many hidden films have been shown again: a row built before a change is built again, not kept. */
     @Volatile var unhidden = 0
         private set
@@ -73,14 +73,17 @@ object CinemaOnly {
      */
     internal fun owner(profileId: String, authKey: String) = "$profileId:${Integer.toHexString(authKey.hashCode())}"
 
-    internal fun file(owner: String) = "chadflix:cinema-only:$owner" // a name for [Http.keep], not a request
+    // Keep the old cache intact for rollback. Once this profile's queue drains, only the ready-source cache is read.
+    internal fun file(owner: String) = "chadflix:cinema-ready:$owner"
 
     /** This profile's verdicts from disk, once; off the main thread, before the first row is built from disk. */
     fun load(profileId: String, authKey: String) {
         val who = owner(profileId, authKey)
         if (who == profile) return
-        val kept = runCatching { JSONObject(Http.savedAnswer(file(who)) ?: "{}") }.getOrDefault(JSONObject())
+        val current = Http.savedAnswer(file(who))
+        val kept = runCatching { JSONObject(current ?: Http.savedAnswer("chadflix:cinema-only:$who") ?: "{}") }.getOrDefault(JSONObject())
         val now = System.currentTimeMillis()
+        val year = thisYear()
         synchronized(this) {
             if (who == profile) return
             // Another profile: its own add-ons made its verdicts, so none carry over; a check still running for the last one is dropped.
@@ -98,6 +101,9 @@ object CinemaOnly {
                 if (now - check.at > 365 * DAY_MS) return@forEach
                 checks[id] = check
                 if (check.tmdb > 0 && id.startsWith("tt")) byTmdb[check.tmdb] = id
+                // Old OUT included camera recordings and uncached links. Queue once, even off the current rows.
+                if (current == null && check.state == OUT && now - at < THEATRICAL_DAYS * DAY_MS &&
+                    recent(check.year, year) && asked.add(id)) pending += id to check.year
             }
         }
     }
@@ -245,15 +251,19 @@ object CinemaOnly {
                 val lent = Profiles.streamLenders(app).flatMap { lender ->
                     (Stremio.savedAddons(lender.authKey) ?: Stremio.addons(lender.authKey)).filter { it.shareable }
                 }
-                StreamsResolver.mergeStreamAddons(own, lent, "movie", imdb).filter { !it.official && !onThisDevice(it.transportUrl) }
+                val addons = StreamsResolver.mergeStreamAddons(own, lent, "movie", imdb).filter { !it.official && !onThisDevice(it.transportUrl) }
+                countStreams(imdb, addons, Device.of(app))
             }
-            pending.toList().also { pending.clear() }
+            takePending()
         }
         // Hidden films first, so one that can be streamed now is back before anything else is asked; the rest when due.
         val waitingIds = waiting.mapTo(HashSet()) { it.first }
         val dueIds = askDue { it in waitingIds }
         waiting.forEach { (id, year) -> if (id !in dueIds) queue(id, year) }
     }
+
+    /** Called under the profile lock, once at start. */
+    internal fun takePending() = pending.toList().also { pending.clear() }
 
     /**
      * The hidden films whose check is due, asked now; the others' timers set, but never later than one already set
@@ -306,7 +316,13 @@ object CinemaOnly {
         }
     }
 
-    private fun queue(id: String, year: Int) = onWorker { try { check(id, year) } finally { asked.remove(id) } }
+    private fun queue(id: String, year: Int) {
+        val who = profile
+        onWorker {
+            // A profile switch can leave a batch of old OUT checks waiting on the worker.
+            if (who == profile) try { check(id, year) } finally { if (who == profile) asked.remove(id) }
+        }
+    }
 
     /** [id]'s next check, after [delayMs]: a timer that replaces any earlier one, so each film has one; with [sooner], only one that fires later. */
     private fun later(id: String, year: Int, delayMs: Long, sooner: Boolean = false) {
@@ -333,7 +349,7 @@ object CinemaOnly {
         val answer = Tmdb.releaseDates(tmdbId ?: asked)
         val (state, digital) = judge(year, thisYear(), answer, localEpochDay(now)) {
             imdb = imdb ?: Tmdb.movieImdb(tmdbId!!.toInt())
-            imdb?.let { countStreams(it) }
+            imdb?.let { runCatching { sources?.invoke(it) }.getOrNull() }
         } ?: return
         val key = imdb ?: asked
         val check = Check(state, digital, now, answer?.optInt("id") ?: 0, year, opensOn(answer, Tmdb.region))
@@ -353,10 +369,10 @@ object CinemaOnly {
     }
 
     /** The add-ons' stream count for a film; null when unknown. */
-    private fun countStreams(imdb: String): Int? = streamCount(runCatching { sources?.invoke(imdb) }.getOrNull().orEmpty().map { addon ->
+    private fun countStreams(imdb: String, addons: List<Addon>, tv: Device): Int? = streamCount(addons.map { addon ->
         {
-            val s = addon.streams("movie", imdb, allowTorrents = true, timeoutMs = SOURCES_WAIT_MS, missingIsEmpty = false)
-            s.playable.size + s.torrents + s.links
+            val s = addon.streams("movie", imdb, allowTorrents = supportsTorrentPlayback, timeoutMs = SOURCES_WAIT_MS, missingIsEmpty = false)
+            readyCount(s.playable, tv)
         }
     })
 
@@ -373,6 +389,10 @@ object CinemaOnly {
 
     private fun thisYear() = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).get(java.util.Calendar.YEAR)
 }
+
+/** Videos the Sources page can offer on this TV, excluding camera recordings even when cached. */
+internal fun readyCount(streams: List<Stream>, tv: Device) =
+    streams.count { it.isVideo && it.playableOn(tv) && StreamsResolver.notUncached(it) && !it.cam }
 
 /** Whether a film from [year] is recent enough to be checked at all. */
 internal fun recent(year: Int?, thisYear: Int) = year != null && year >= thisYear - CinemaOnly.RECENT_YEARS
