@@ -2193,42 +2193,13 @@ class DetailsActivity : Screen() {
         loadingView.visibility = View.VISIBLE
         loadingView.bringToFront()
         background({
-            val creditedTitles = runCatching {
-                Tmdb.personCredits(actor.tmdbId, actor.name, actor.isDirector)
-            }.getOrDefault(emptySet())
+            val credits = Tmdb.personCredits(actor.tmdbId, actor.name, actor.isDirector)
+            if (credits.isEmpty()) return@background emptyList()
 
             val searches = Stremio.addons(key).map { addon -> runCatching { addon.search(actor.name) } }
             // Every add-on failed: the viewer hears why, not an empty list.
             searches.takeIf { it.isNotEmpty() && it.all { r -> r.isFailure } }?.let { throw it.first().exceptionOrNull()!! }
-            val allMetas = searches.flatMap { it.getOrNull().orEmpty() }.distinctBy { it.id }.filter { it.id != metaId }
-
-            val actorLower = actor.name.lowercase().trim()
-
-            allMetas.sortedWith(compareByDescending<Meta> { meta ->
-                val metaTitleLower = meta.name.lowercase().trim()
-                var score = 0
-                if (metaTitleLower in creditedTitles || creditedTitles.any { it.contains(metaTitleLower) || metaTitleLower.contains(it) }) {
-                    score += 100
-                }
-                if (actor.isDirector) {
-                    if (meta.directors.any { it.lowercase().contains(actorLower) || actorLower.contains(it.lowercase()) }) {
-                        score += 80
-                    }
-                } else {
-                    if (meta.cast.any { it.lowercase().contains(actorLower) || actorLower.contains(it.lowercase()) }) {
-                        score += 80
-                    }
-                }
-                if (score == 0 && metaTitleLower.contains(actorLower)) {
-                    score -= 50
-                }
-                score
-            }.thenByDescending { it.year ?: "" }).filter { meta ->
-                val metaTitleLower = meta.name.lowercase().trim()
-                val isCredited = metaTitleLower in creditedTitles || creditedTitles.any { it.contains(metaTitleLower) || metaTitleLower.contains(it) }
-                    || (if (actor.isDirector) meta.directors.any { it.lowercase().contains(actorLower) } else meta.cast.any { it.lowercase().contains(actorLower) })
-                isCredited || allMetas.size <= 4 || !metaTitleLower.contains(actorLower)
-            }.take(16)
+            filmography(searches.flatMap { it.getOrNull().orEmpty() }, metaId, credits)
         }) { result ->
             if (canceled) return@background
             cancelStreamResolution()

@@ -1,10 +1,13 @@
 package dev.alder
 
+import org.json.JSONException
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class CastTest {
 
@@ -53,9 +56,138 @@ class CastTest {
     fun tmdbInvalidId() {
         assertEquals(emptyList<CastMember>(), Tmdb.cast("invalid_id", "movie"))
         assertEquals(emptyList<CastMember>(), Tmdb.cast("", "series"))
-        assertEquals(emptySet<String>(), Tmdb.personCredits(null, "", false))
+        assertTrue(Tmdb.personCredits(null, "", false).isEmpty())
         assertEquals(emptyList<Meta>(), Tmdb.similar("invalid_id", "movie"))
         assertEquals(emptyList<Meta>(), Tmdb.similar("", "series"))
+    }
+
+    private fun card(name: String, year: String? = null, type: String = "movie") = Meta(JSONObject()
+        .put("id", "$name-$year-$type").put("name", name).put("type", type).putOpt("releaseInfo", year))
+
+    @Test fun nazaExcludesItselfAndUncreditedMartySupremeEvenInShortRows() {
+        val credits = parsePersonCredits(JSONObject("""{"crew":[
+            {"job":"Director","media_type":"movie","title":"NAZA","release_date":"2026-09-01"},
+            {"job":"Director","media_type":"movie","title":"No Other Land","release_date":"2024-02-01"}]}"""), true)
+        val naza = card("NAZA", "2026")
+        val other = card(" no  OTHER Land ", "2024")
+        val cards = listOf(naza, other, other, card("Marty Supreme", "2025"))
+        assertEquals(listOf(other), filmography(cards, naza.id, credits))
+        assertTrue(filmography(cards, naza.id, emptySet()).isEmpty())
+    }
+
+    @Test fun gerwigWhiteNoiseIsCastOnlyAndNamesCannotAdmitCards() {
+        val combined = JSONObject("""{"crew":[
+            {"job":"Director","media_type":"movie","title":"Barbie"},
+            {"job":"Assistant Director","department":"Directing","media_type":"movie","title":"Unrelated"}],
+            "cast":[{"media_type":"movie","title":"White Noise"}]}""")
+        val whiteNoise = Meta(JSONObject("""{"id":"wn","type":"movie","name":"White Noise","director":"Greta Gerwig"}"""))
+        val barbie = card("Barbie", "2023")
+        val cards = listOf(whiteNoise, barbie, card("Unrelated"), card("Other"), card("Greta Gerwig"), card("Another"))
+        assertEquals(listOf(barbie), filmography(cards, "", parsePersonCredits(combined, true)))
+        assertEquals(listOf(whiteNoise), filmography(cards, "", parsePersonCredits(combined, false)))
+    }
+
+    @Test fun wholeTitleTypeAndKnownYearsMustMatch() {
+        val credits = parsePersonCredits(JSONObject("""{"cast":[
+            {"media_type":"movie","title":"Us","release_date":"2019-03-22"},
+            {"media_type":"tv","name":"The Office","first_air_date":"2005-03-24"}]}"""), false)
+        val us = card("Us", "2020")
+        val show = card("The Office", "2005–2013", "series")
+        val undated = card("Us")
+        val cards = listOf(card("Just for Laughs"), card("U"), card("Us", "2019", "series"), card("Us", "2017"),
+            card("The Office", "2005"), card("The Office", "2001–2003", "series"), undated, show, us)
+        assertEquals(listOf(us, show, undated), filmography(cards, "", credits))
+    }
+
+    @Test fun titleVariantsStillRequireTheWholeCredit() {
+        val credits = parsePersonCredits(JSONObject("""{"cast":[
+            {"media_type":"movie","title":"The 40 Year-Old Virgin"},
+            {"media_type":"tv","name":"Key & Peele"},
+            {"media_type":"movie","title":"Maelström"},
+            {"media_type":"movie","title":"The Intouchables"},
+            {"media_type":"movie","title":"A Hero"},
+            {"media_type":"movie","title":"An Education"},
+            {"media_type":"movie","title":"Schindler’s List"},
+            {"media_type":"movie","title":"Us"},
+            {"media_type":"movie","title":"..."}]}"""), false)
+        val matches = listOf(card("The 40-Year-Old Virgin"), card("Key and Peele", type = "series"),
+            card("Maelstrom"), card("Intouchables"), card("Hero"), card("Education"), card("Schindler's List"), card("Us"))
+        val other = listOf(card("Just for Laughs"), card("Us – Again"), card("Key"), card("!!!"))
+        assertEquals(matches, filmography(matches + other, "", credits))
+    }
+
+    @Test fun localizedAndOriginalNamesShareRoleTypeAndYearChecks() {
+        val credits = parsePersonCredits(JSONObject("""{"crew":[
+            {"job":"Director","media_type":"movie","title":"Origen","original_title":"Inception","release_date":"2010-07-16"},
+            {"job":"Director","media_type":"tv","name":"Shōgun","original_name":"将軍","first_air_date":"2024-02-27"},
+            {"job":"Producer","media_type":"movie","title":"Otro","original_title":"Other"}]}"""), true)
+        val matches = listOf(card("Shogun", "2024", "series"), card("将軍", "2024", "series"),
+            card("Origen", "2010"), card("Inception", "2010"))
+        val other = listOf(card("Inception", "2000"), card("将軍", "2024"), card("別名", "2024", "series"), card("Other"))
+        assertEquals(matches, filmography(matches + other, "", credits))
+    }
+
+    @Test fun untranslatedCardNeedsEnglishCreditsEvenWhenTheOriginalIsFrench() {
+        val local = JSONObject("""{"crew":[{"media_type":"movie","job":"Director","release_date":"2001-04-25",
+            "title":"Die fabelhafte Welt der Amélie","original_title":"Le Fabuleux Destin d'Amélie Poulain"}],"cast":[]}""")
+        val english = JSONObject("""{"crew":[{"media_type":"movie","job":"Director","release_date":"2001-04-25",
+            "title":"Amélie"}],"cast":[{"media_type":"movie","title":"Other"}]}""")
+        val original = Locale.getDefault()
+        val calls = mutableListOf<String>()
+        fun lookup(director: Boolean = true) = Tmdb.personCredits(987654321, "Test", director) { url ->
+            val tag = url.substringAfter("&language=", "default")
+            calls.add(tag)
+            if (tag == "default") english else local
+        }
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            val kept = card("Amélie", "2001")
+            val translated = card("Die fabelhafte Welt der Amélie", "2001")
+            val cards = listOf(kept, translated, card("Amélie Again"), card("Other"),
+                card("Amélie", "2020"), card("Amélie", "2001", "series"))
+            assertEquals(listOf(translated), filmography(cards, "", parsePersonCredits(local, true)))
+            repeat(2) { assertEquals(listOf(kept, translated), filmography(cards, "", lookup())) }
+            assertEquals(listOf("other"), lookup(false).map { it.title })
+            Locale.setDefault(Locale.FRANCE)
+            assertEquals(listOf(kept, translated), filmography(cards, "", lookup()))
+            Locale.setDefault(Locale.US)
+            assertEquals(listOf(kept), filmography(cards, "", lookup()))
+            assertEquals(listOf("de-DE", "default", "de-DE", "fr-FR"), calls)
+        } finally { Locale.setDefault(original) }
+    }
+
+    @Test fun failedEnglishLookupLeavesNoPartialRow() {
+        val original = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            var calls = 0
+            fun lookup() = Tmdb.personCredits(987654322, "Test", false) {
+                if (++calls == 2) throw HttpError(503)
+                JSONObject("""{"cast":[{"media_type":"movie","title":"Film"}]}""")
+            }
+            assertTrue(runCatching { lookup() }.exceptionOrNull() is HttpError)
+            assertEquals(1, lookup().size)
+            assertEquals(4, calls)
+        } finally { Locale.setDefault(original) }
+    }
+
+    @Test fun limitAppliesAfterFiltering() {
+        val cards = (1..20).map { card("Film $it") }
+        val credits = cards.map { PersonCredit(it.name.lowercase(), it.type, null) }.toSet()
+        assertEquals(cards.take(16), filmography(listOf(card("Noise")) + cards, "", credits))
+    }
+
+    @Test fun nameFallbackDeclinesSubstringAndAmbiguousPeople() {
+        val people = JSONObject("""{"results":[{"id":1,"name":"John Carpenter"},{"id":2,"name":"John Carpenter"}]}""")
+        assertNull(matchingPersonId(people, "John Carpenter"))
+        people.getJSONArray("results").remove(1)
+        assertNull(matchingPersonId(people, "John"))
+        assertEquals(1, matchingPersonId(people, "john carpenter"))
+    }
+
+    @Test(expected = JSONException::class) fun lookupErrorIsDifferentFromEmptyCredits() {
+        assertTrue(parsePersonCredits(JSONObject("""{"cast":[]}"""), false).isEmpty())
+        parsePersonCredits(JSONObject("""{"success":false}"""), false)
     }
 
     @Test

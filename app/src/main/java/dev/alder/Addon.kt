@@ -344,7 +344,6 @@ class Meta(json: JSONObject, stremboxdCatalog: String? = null) {
             else -> null
         }
     } ?: emptyList()
-    val cast: List<String> = castMembers.map { it.name }
     val info = listOfNotNull(year, runtime, genres.joinToString(" · ").ifEmpty { null }).joinToString("   ")
     val trailerStreams: List<Stream> = parseTrailerStreams(json)
     val trailerYtId: String? = parseTrailerYtId(json)

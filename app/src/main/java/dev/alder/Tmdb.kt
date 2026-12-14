@@ -1,6 +1,7 @@
 package dev.alder
 
 import org.json.JSONObject
+import java.text.Normalizer
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -10,7 +11,7 @@ object Tmdb {
     private const val KEY = "844dba0bfd8f3a4f3799f6130ef9e335"
     private const val BASE = "https://api.themoviedb.org/3"
     private val memoryCache = ConcurrentHashMap<String, List<CastMember>>()
-    private val creditsCache = ConcurrentHashMap<String, Set<String>>()
+    private val creditsCache = ConcurrentHashMap<String, Set<PersonCredit>>()
     private val similarCache = ConcurrentHashMap<String, List<Meta>>()
 
     /** TMDb's /find answer for an IMDb id; the cast, the similar titles and the original language all read (and keep) this one. */
@@ -102,52 +103,33 @@ object Tmdb {
         }.getOrDefault(emptyList())
     }
 
-    /**
-     * Resolves credited movie and TV titles for a person from TMDB to filter out search false-positives.
-     */
-    fun personCredits(personId: Int?, personName: String, isDirector: Boolean): Set<String> {
-        val cacheKey = "${personId ?: personName}_$isDirector".lowercase()
+    internal fun personCredits(personId: Int?, personName: String, isDirector: Boolean,
+                              fetch: (String) -> JSONObject = { JSONObject(Http.get(it, keep = true, strict = true)) }): Set<PersonCredit> {
+        val id = personId?.takeIf { it > 0 }
+        val person = id?.toString() ?: "name:${personName.trim().lowercase()}"
+        val translation = if (translates) "&language=$language" else ""
+        val cacheKey = "${person}_$isDirector$translation"
         creditsCache[cacheKey]?.let { return it }
 
-        return runCatching {
-            var targetId = personId
-            if (targetId == null || targetId <= 0) {
-                val searchUrl = "$BASE/search/person?api_key=$KEY&query=${android.net.Uri.encode(personName)}"
-                val searchJson = JSONObject(Http.get(searchUrl, keep = true))
-                val first = searchJson.optJSONArray("results")?.optJSONObject(0)
-                targetId = first?.optInt("id")?.takeIf { it > 0 }
-            }
-            if (targetId == null || targetId <= 0) return emptySet()
-
-            val combinedUrl = "$BASE/person/$targetId/combined_credits?api_key=$KEY"
-            val combinedJson = JSONObject(Http.get(combinedUrl, keep = true))
-            val set = mutableSetOf<String>()
-
-            if (isDirector) {
-                val crew = combinedJson.optJSONArray("crew")
-                if (crew != null) {
-                    for (i in 0 until crew.length()) {
-                        val item = crew.optJSONObject(i) ?: continue
-                        val job = item.optString("job")
-                        val dept = item.optString("department")
-                        if (job.equals("Director", ignoreCase = true) || dept.equals("Directing", ignoreCase = true)) {
-                            val title = item.optString("title").ifEmpty { item.optString("name") }.trim().lowercase()
-                            if (title.isNotBlank()) set.add(title)
-                        }
-                    }
-                }
-            } else {
-                val cast = combinedJson.optJSONArray("cast")
-                if (cast != null) {
-                    for (i in 0 until cast.length()) {
-                        val item = cast.optJSONObject(i) ?: continue
-                        val title = item.optString("title").ifEmpty { item.optString("name") }.trim().lowercase()
-                        if (title.isNotBlank()) set.add(title)
-                    }
-                }
-            }
-            set.also { creditsCache[cacheKey] = it }
-        }.getOrDefault(emptySet())
+        val targetId = id ?: run {
+            if (personName.isBlank()) return emptySet()
+            val searchUrl = "$BASE/search/person?api_key=$KEY&query=${android.net.Uri.encode(personName)}"
+            matchingPersonId(fetch(searchUrl), personName) ?: return emptySet()
+        }
+        val url = "$BASE/person/$targetId/combined_credits?api_key=$KEY"
+        val local = if (translation.isEmpty()) emptySet() else parsePersonCredits(fetch(url + translation), isDirector)
+        // Cinemeta can keep an English name that differs from both the localized and original titles.
+        val englishKey = "${targetId}_$isDirector"
+        val english = creditsCache[englishKey] ?: run {
+            val combined = fetch(url)
+            val selected = parsePersonCredits(combined, isDirector)
+            // The same response covers both roles, across all device languages.
+            if (combined.optJSONArray(if (isDirector) "cast" else "crew") != null)
+                creditsCache["${targetId}_${!isDirector}"] = parsePersonCredits(combined, !isDirector)
+            creditsCache[englishKey] = selected
+            selected
+        }
+        return (if (local.isEmpty()) english else local + english).also { creditsCache[cacheKey] = it }
     }
 
     // ---------- Discover: every film and show, by TMDB's discover search ----------
@@ -644,6 +626,47 @@ object Tmdb {
         }
     }
 }
+
+// Add-on cast chips can lack an ID. Don't guess between people who share a name.
+internal fun matchingPersonId(search: JSONObject, name: String): Int? =
+    search.getJSONArray("results").objects().singleOrNull { it.optString("name").trim().equals(name.trim(), true) }
+        ?.getInt("id")?.takeIf { it > 0 }
+
+internal data class PersonCredit(val title: String, val type: String, val year: Int?)
+
+private val creditMarks = Regex("[\\p{M}'’]+")
+private val creditSeparators = Regex("[^\\p{L}\\p{N}]+")
+private val creditArticle = Regex("^(?:the|a|an) ")
+private fun creditTitle(name: String) = Normalizer.normalize(name.lowercase(), Normalizer.Form.NFD)
+    .replace(creditMarks, "").replace("&", " and ").replace(creditSeparators, " ").trim().replace(creditArticle, "")
+private fun creditYear(date: String?) = date?.trim()?.take(4)?.toIntOrNull()?.takeIf { it >= 1000 }
+
+internal fun parsePersonCredits(combined: JSONObject, isDirector: Boolean): Set<PersonCredit> = buildSet {
+    for (item in combined.getJSONArray(if (isDirector) "crew" else "cast").objects()) {
+        if (isDirector && !item.optString("job").equals("Director", true)) continue
+        val movie = when (item.optString("media_type")) {
+            "movie" -> true
+            "tv" -> false
+            else -> continue
+        }
+        val key = if (movie) "title" else "name"
+        val year = creditYear(item.text(if (movie) "release_date" else "first_air_date"))
+        // A catalog card may still use the original title if translation missed its deadline.
+        for (name in listOfNotNull(item.text(key), item.text("original_$key")).distinct()) {
+            val title = creditTitle(name)
+            if (title.isNotEmpty()) add(PersonCredit(title, if (movie) "movie" else "series", year))
+        }
+    }
+}
+
+internal fun filmography(cards: List<Meta>, currentId: String, credits: Set<PersonCredit>): List<Meta> =
+    cards.filter { card ->
+        val title = creditTitle(card.name)
+        val year = creditYear(card.year)
+        card.id != currentId && credits.any {
+            it.title == title && it.type == card.type && (year == null || it.year == null || kotlin.math.abs(it.year - year) <= 1)
+        }
+    }.distinctBy { it.id }.sortedByDescending { it.year.orEmpty() }.take(16)
 
 /** Discover's filters: [type] is movie, series or anime; [decade] a year like 2010 (0: before 1980); [year] an exact year; [sort] popular, top or new. */
 data class DiscoverQuery(val type: String = "movie", val genre: Int? = null, val decade: Int? = null,
