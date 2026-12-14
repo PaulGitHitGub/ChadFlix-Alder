@@ -64,6 +64,10 @@ internal object SearchLayout {
     const val LIST_PICTURE_TOP = 16 // Home's widened card (HomeStyle.WIDE_W x CARD_H), 32 px from the top
     const val LIST_GRID_TOP = 276
     const val LIST_HEADING = 32 // a list names itself on a line at the top (A-915): its hero and posters start this much lower
+    const val CAST_FACE = 44
+    const val CAST_STEP = CAST_FACE + 12
+    const val CAST_NAME = CAST_STEP - 6 // same 50 dp for whole names, now 3 dp beyond each edge of the face
+    const val CAST_INSET = (CAST_STEP - CAST_FACE) / 2
 }
 
 /**
@@ -938,30 +942,30 @@ abstract class ExploreScreen : Screen() {
      */
     private fun castFaces() = LinearLayout(this).apply {
         repeat(CAST_FACES) {
-            addView(column(Gravity.START).apply {
+            addView(column(Gravity.CENTER_HORIZONTAL).apply {
                 addView(FaceView(this@ExploreScreen).apply {
                     background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PLACEHOLDER) }
                     clipToOutline = true
-                }, LinearLayout.LayoutParams(dp(LIST_FACE), dp(LIST_FACE)))
+                }, LinearLayout.LayoutParams(dp(SearchLayout.CAST_FACE), dp(SearchLayout.CAST_FACE)))
                 addView(text("", LIST_CAST_SP, color = HomeStyle.WHITE).onArt().apply {
-                    gravity = Gravity.START; maxLines = 2
+                    gravity = Gravity.CENTER_HORIZONTAL; maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END // only if even the smallest shared size overflows
                     hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
                     breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE // as nameWhole measures
-                    setPadding(0, 0, dp(6), 0) // a clear gap before the next face's name ("Özyağcılar Devrim", tv5-main)
-                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+                }, LinearLayout.LayoutParams(dp(SearchLayout.CAST_NAME), -2).apply { topMargin = dp(4) })
                 visibility = View.INVISIBLE
-            }, LinearLayout.LayoutParams(dp(LIST_FACE_STEP), -2))
+            }, LinearLayout.LayoutParams(dp(SearchLayout.CAST_STEP), -2))
         }
     }
 
     /**
      * The strip's names (A-017, as the title page's): one size for the whole strip, the largest at which every name sits whole in
-     * its two lines, words never split or cut with "…". Two lines, not three: the grid starts right under the strip.
+     * its two lines. Measure the same fixed caption width we draw, regardless of the name or text scale.
      */
     private fun faceNames(views: List<TextView>, names: List<String>) {
         val probe = views.firstOrNull() ?: return
         probe.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, LIST_CAST_SP)
-        val room = dp(LIST_FACE_STEP) - probe.totalPaddingLeft - probe.totalPaddingRight
+        val room = probe.layoutParams.width - probe.totalPaddingLeft - probe.totalPaddingRight
         val size = probe.sharedNameSize(names.filter { it.isNotEmpty() }, room, 2)
         views.forEachIndexed { i, v ->
             v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
@@ -1009,10 +1013,14 @@ abstract class ExploreScreen : Screen() {
                 addView(infoScores, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(14) })
             }, LinearLayout.LayoutParams(-2, dp(18)).apply { topMargin = dp(4) })
             addView(infoOverview, LinearLayout.LayoutParams(textW, dp(LIST_OVERVIEW_H)).apply { topMargin = dp(6) })
-            addView(infoFaces, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(7) })
+            addView(infoFaces, LinearLayout.LayoutParams(-2, -2).apply {
+                marginStart = -dp(SearchLayout.CAST_INSET) // keep the first face aligned with the plot
+                topMargin = dp(7)
+            })
             visibility = View.INVISIBLE
         }
         val heroFull = FrameLayout(this).apply {
+            clipChildren = false // the first centred cast name extends 3 dp past infoBody
             addView(picture, FrameLayout.LayoutParams(dp(HomeStyle.WIDE_W), dp(HomeStyle.CARD_H), Gravity.END).apply {
                 marginEnd = dp(SearchLayout.SIDE); topMargin = dp(SearchLayout.LIST_PICTURE_TOP)
             })
@@ -1335,7 +1343,7 @@ abstract class ExploreScreen : Screen() {
                 val slot = infoFaces.getChildAt(i) as LinearLayout
                 val person = cast.getOrNull(i)
                 slot.visibility = if (person == null) View.INVISIBLE else View.VISIBLE
-                Images.load(person?.text("profile_path")?.let { "https://image.tmdb.org/t/p/w185$it" }, slot.getChildAt(0) as ImageView, dp(LIST_FACE))
+                Images.load(person?.text("profile_path")?.let { "https://image.tmdb.org/t/p/w185$it" }, slot.getChildAt(0) as ImageView, dp(SearchLayout.CAST_FACE))
             }
             faceNames((0 until infoFaces.childCount).map { (infoFaces.getChildAt(it) as LinearLayout).getChildAt(1) as TextView },
                 cast.map { it.text("name").orEmpty() })
@@ -1834,13 +1842,11 @@ abstract class ExploreScreen : Screen() {
         const val LIST_LINE = 20.5f // dp from one plot line to the next
         const val LIST_OVERVIEW_LINES = 5 // 5 × 20.5 = 102.5 dp of the 106
         const val LIST_OVERVIEW_H = 106
-        const val LIST_FACE = 44
-        const val LIST_FACE_STEP = 56 // design A: names 52 dp wide
         const val LIST_CAST_SP = 11f
         // Beside the cast (Neon's layout), a list's count or Search's Filters over Sort: one block 140 wide, 18 dp past
         // the fifth face and 21 before the picture. Its top slot 196 to 222 on the faces' line (190 to 234; the count's
         // words 206 to 222), Sort 12 under it, 234 to 260 on the names' line, 12 over the first row's focus ring (272).
-        const val LIST_BLOCK_X = SearchLayout.SIDE + (CAST_FACES - 1) * LIST_FACE_STEP + LIST_FACE + 18 // 322
+        const val LIST_BLOCK_X = SearchLayout.SIDE + (CAST_FACES - 1) * SearchLayout.CAST_STEP + SearchLayout.CAST_FACE + 18 // 322
         const val LIST_BLOCK_W = 140
         const val LIST_BLOCK_TOP = 196
         const val LIST_BLOCK_GAP = 12

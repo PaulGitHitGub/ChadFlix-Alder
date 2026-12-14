@@ -220,6 +220,35 @@ class CastTest {
     }
 
     @Test
+    fun searchAndListCastKeepTheSameCentresAndGuttersAtLarge() {
+        for (density in listOf(2f, 2.3f)) { // 1080p, Text and Poster Size 100% and 115%
+            fun px(dp: Int) = (dp * density).toInt()
+            val step = px(SearchLayout.CAST_STEP)
+            val face = px(SearchLayout.CAST_FACE)
+            val name = px(SearchLayout.CAST_NAME)
+            val first = px(SearchLayout.SIDE) - px(SearchLayout.CAST_INSET)
+            assertEquals(px(SearchLayout.SIDE), first + (step - face) / 2)
+            assertEquals(px(56), step)
+            assertTrue(step - face >= px(12))
+            assertEquals(step - px(6), name) // retain all the room formerly available with end padding
+            assertEquals(3 * density, (name - face) / 2f, 0.5f)
+        }
+    }
+
+    @Test
+    fun longHeroNamesFitTheCaptionInsteadOfChangingThePitch() {
+        // Inter Medium advances in em, rounded up, for the wider of two whole-word lines.
+        val widths = mapOf("Robert Downey Jr." to 5.5f, "Chris Hemsworth" to 5.6f,
+            "Mary Elizabeth Winstead" to 7.1f, "Joseph Gordon-Levitt" to 6.7f, "Zendaya" to 4.2f)
+        for (scale in listOf(1f, 1.15f)) {
+            val fits = { name: String, size: Float -> widths.getValue(name) * size <= SearchLayout.CAST_NAME }
+            val size = sharedNameSize(widths.keys.toList(), 11f * scale, fits)
+            assertTrue(widths.keys.all { fits(it, size) })
+            assertFalse(fits("Mary Elizabeth Winstead", size / 0.95f))
+        }
+    }
+
+    @Test
     fun castNamesShareTheLargestSizeAtWhichEveryNameIsWhole() {
         // One "px" per letter at size 10, a 10 px line: "Castellaneta" (12) needs 8.33 or less, and every name gets it.
         val whole = { name: String, size: Float -> name.split(' ').all { it.length * size / 10f <= 10f } }
