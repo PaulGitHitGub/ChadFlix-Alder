@@ -692,6 +692,7 @@ class SearchActivity : ExploreScreen() {
             setOnFocusChangeListener { _, has -> style(has) }
             setOnClickListener {
                 startActivityForResult(Intent(this@SearchActivity, ProfilesActivity::class.java).putExtra("pick", true), PICK_PROFILE)
+                @Suppress("DEPRECATION") overridePendingTransition(0, 0)
             }
         }
         val avatarBox = FrameLayout(this).apply {
