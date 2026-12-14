@@ -73,7 +73,7 @@ internal fun <T> searchAnswersInAddonOrder(answers: Array<List<T>?>): List<T> = 
 /** Keep this search's cards across late answers, even if its only film just got a hidden verdict. */
 internal fun searchMovies(ranked: List<Meta>, shown: Set<String>?, limit: Int) =
     ranked.asSequence().filter { it.type == "movie" }.filter {
-        !CinemaOnly.hides(CinemaOnly.movieKey(it.id) ?: it.id) || shown?.contains("movie:${it.id}") == true
+        !CinemaOnly.hides(it.id) || shown?.contains("movie:${it.id}") == true
     }.take(limit).toList()
 
 /** Search's Keyboard | Voice capsule in [room] px: which words show and the items' sides. Whole while it fits; else Keyboard is its

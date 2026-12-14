@@ -233,9 +233,21 @@ class CinemaOnlyTest {
         assertEquals(CinemaOnly.OPEN, judgeWith(dates(Triple("US", 3, "unknown")), 0)!!.first)
     }
 
-    @Test fun noDatesOrOnlyFutureDatesHideWithoutAskingSourcesOrAddingALabel() {
+    @Test fun emptyReleaseListsLetReadySourcesDecideWithoutATheaterLabel() {
+        val country = JSONObject().put("release_dates", JSONArray())
+        for (answer in listOf(dates(), dates().put("results", JSONArray().put(country)))) {
+            val ready = readyCount(listOf(source("[RD+] 1080p WEB-DL")), tv)
+            assertEquals(CinemaOnly.OUT, judgeWith(answer, ready)!!.first)
+            assertEquals(CinemaOnly.OPEN, judgeWith(answer, null)!!.first)
+            val state = judgeWith(answer, readyCount(listOf(source("HDCAM")), tv))!!.first
+            assertEquals(CinemaOnly.HIDDEN, state)
+            assertFalse(saysInTheaters(CinemaOnly.Check(state, null, 0, opens = opensOn(answer, "US")), 0, today))
+        }
+    }
+
+    @Test fun onlyFutureDatesHideWithoutAskingSourcesOrAddingALabel() {
         val digital = Triple("GB", 4, "2026-12-15")
-        for (answer in listOf(dates(), dates(digital), dates(Triple("FR", 1, "2026-12-09"),
+        for (answer in listOf(dates(digital), dates(Triple("FR", 1, "2026-12-09"),
                 Triple("US", 3, "2026-12-11"), digital))) {
             val (state, day) = judge(year, year, answer, today) { error("unreleased") }!!
             assertEquals(CinemaOnly.HIDDEN, state)
@@ -351,6 +363,28 @@ class CinemaOnlyTest {
     }.toString()
 
     private fun film(id: String, year: Int) = Meta(JSONObject().put("id", id).put("type", "movie").put("releaseInfo", "$year"))
+
+    @Test fun discoveryResolvesLinkedTmdbMoviesToTheirImdbVerdict() = withSaved {
+        val a = profile()
+        Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "key")), null,
+            saved("tt11" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, System.currentTimeMillis(), 11, year)))
+        CinemaOnly.load(a, "key")
+        assertTrue(leftOut(film("tmdb:11", year)))
+        assertTrue(CinemaOnly.hides("tmdb:11"))
+    }
+
+    @Test fun seriesNeverInheritsAHiddenMoviesTmdbVerdict() = withSaved {
+        val a = profile()
+        val now = System.currentTimeMillis()
+        Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "key")), null, saved(
+            "tmdb:22" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now, 22, year),
+            "tt33" to CinemaOnly.Check(CinemaOnly.HIDDEN, null, now, 33, year)))
+        CinemaOnly.load(a, "key")
+        for (id in listOf("tmdb:22", "tmdb:33")) {
+            assertTrue(leftOut(film(id, year)))
+            assertFalse(leftOut(Meta(JSONObject().put("id", id).put("type", "series"))))
+        }
+    }
 
     @Test fun typedSearchKeepsShownCardsThenFiltersBeforeTheLimitOnTheNextSearch() = withSaved {
         val now = System.currentTimeMillis()

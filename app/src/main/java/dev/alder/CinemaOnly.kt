@@ -109,11 +109,11 @@ object CinemaOnly {
     }
 
     /** Whether a row leaves this film out. Memory only: safe on the main thread. */
-    fun hides(id: String) = checks[id]?.let { hidden(it, System.currentTimeMillis()) } == true
-    fun hidesTmdb(id: Int) = hides(byTmdb[id] ?: "tmdb:$id") // unreleased: no IMDb lookup for sources
+    fun hides(id: String) = checks[movieKey(id) ?: id]?.let { hidden(it, System.currentTimeMillis()) } == true
+    fun hidesTmdb(id: Int) = hides("tmdb:$id")
 
     /** An add-on can identify a movie by either id. Reuse the catalogue's verdict when the two are linked. */
-    internal fun movieKey(id: String): String? = when {
+    private fun movieKey(id: String): String? = when {
         id.startsWith("tt") -> id
         id.startsWith("tmdb:") -> id.substringAfter(':').toIntOrNull()?.takeIf { it > 0 }?.let { byTmdb[it] ?: id }
         else -> null
@@ -350,7 +350,7 @@ object CinemaOnly {
         val mine = profile
         if (!recent(year, thisYear())) return synchronized(this) { if (profile == mine) forget(asked) }
         val now = System.currentTimeMillis()
-        // Search's catalogue asks by TMDB id; the IMDb id the add-ons need is looked up only for a film TMDB puts in cinemas.
+        // Resolve a TMDB id only when the verdict needs a source check.
         val tmdbId = asked.removePrefix("tmdb:").takeIf { it != asked }
         var imdb = if (tmdbId == null) asked else null
         val answer = Tmdb.releaseDates(tmdbId ?: asked)
@@ -368,7 +368,10 @@ object CinemaOnly {
             // A card's mark follows: it comes, goes, or its date moves.
             val before = was != null && hidden(was, now)
             if (before != (state == HIDDEN) || (before && (was?.digitalDay != digital || was?.opens != check.opens))) changed()
-            if (key != asked) checks.remove(asked)
+            if (key != asked) {
+                checks.remove(asked)
+                timers.remove(asked)?.cancel(false)
+            }
             if (check.tmdb > 0 && key.startsWith("tt")) byTmdb[check.tmdb] = key
             dirty = true
             if (state == OUT) timers.remove(key)?.cancel(false) else later(key, year, recheckIn(was, check, now))
@@ -472,11 +475,11 @@ internal fun streamCount(answers: List<() -> Int>): Int? {
 }
 
 /** What TMDB's release dates say on a day. */
-internal enum class Release { UNRELEASED, CINEMAS, OUT, OTHER }
+internal enum class Release { UNDATED, UNRELEASED, CINEMAS, OUT, OTHER }
 
 /**
  * TMDB's `release_dates` [answer] on [today] (the TV's calendar day): [Release.OUT] when a digital, physical or TV date (types
- * 4–6) in any country is today or before; [Release.UNRELEASED] with no dates or only future dates. Otherwise
+ * 4–6) in any country is today or before; [Release.UNDATED] with no dates, [Release.UNRELEASED] with only future dates.
  * [Release.CINEMAS] when a theatrical date (types 1–3) falls in the last
  * [CinemaOnly.THEATRICAL_DAYS] or later; else [Release.OTHER]. With the first digital date still to come. null: no data.
  */
@@ -493,7 +496,8 @@ internal fun release(answer: JSONObject?, today: Long): Pair<Release, Long?>? {
             when (r.optInt("type")) { 1, 2, 3 -> theatrical += day; 4, 5, 6 -> home += day }
         }
     }
-    if (listed && theatrical.isEmpty() && home.isEmpty()) return null // unrecognised data, not an empty response
+    if (!listed) return Release.UNDATED to null
+    if (theatrical.isEmpty() && home.isEmpty()) return null // unrecognised data
     val next = home.filter { it > today }.minOrNull()
     return when {
         home.any { it <= today } -> Release.OUT
@@ -504,7 +508,7 @@ internal fun release(answer: JSONObject?, today: Long): Pair<Release, Long?>? {
 }
 
 /**
- * A recent film ([year]) is hidden before any release, or when it's only in cinemas and [streams] (the add-ons' count,
+ * A recent film ([year]) is hidden before any listed release, or when it's undated or only in cinemas and [streams] (the add-ons' count,
  * null when unknown) is 0. Returns the state and TMDB's next digital date, or null for an old film (not checked).
  */
 internal fun judge(year: Int?, thisYear: Int, answer: JSONObject?, today: Long, streams: () -> Int?): Pair<String, Long?>? {
@@ -514,7 +518,7 @@ internal fun judge(year: Int?, thisYear: Int, answer: JSONObject?, today: Long, 
         Release.OUT -> CinemaOnly.OUT
         Release.UNRELEASED -> CinemaOnly.HIDDEN
         Release.OTHER -> CinemaOnly.OPEN
-        Release.CINEMAS -> when (streams()) {
+        Release.UNDATED, Release.CINEMAS -> when (streams()) {
             null -> CinemaOnly.OPEN
             0 -> CinemaOnly.HIDDEN
             else -> CinemaOnly.OUT

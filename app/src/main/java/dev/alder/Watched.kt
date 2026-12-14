@@ -316,10 +316,13 @@ internal fun markOf(inCinemas: Boolean, watched: Boolean): Int? = when {
     else -> null
 }
 
-/** Whether discovery (Home's rows, Discover, Search's catalogue) leaves a film out: only in cinemas, or watched. One pass. */
+/** TMDB movie and series numbers can coincide. Only movies have a film verdict. */
+internal fun leftOut(meta: Meta) = meta.type == "movie" && leftOut(meta.id)
+
+/** Discovery skips unavailable films and, when enabled, watched films. */
 internal fun leftOut(id: String) = leftOut(CinemaOnly.hides(id), Watched.has(id), Watched.hiding)
 
-/** The rule: a film only in cinemas always, a watched one only while Settings › Hide Watched Movies is on ([hiding]). */
+/** Unavailable films always, watched ones only while Settings › Hide Watched Movies is on ([hiding]). */
 internal fun leftOut(inCinemas: Boolean, watched: Boolean, hiding: Boolean) = inCinemas || (hiding && watched)
 
 /**

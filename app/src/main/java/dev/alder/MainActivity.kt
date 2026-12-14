@@ -3319,16 +3319,16 @@ class MainActivity : Screen() {
                     services -> emptySet()
                     else -> HomeStyle.rowGenreNames(listOf(title))
                 }
-                // ChadFlix: films only in cinemas or watched are left out as the row is built ([leftOut]), never from a row on
+                // ChadFlix: unavailable or watched films are left out as the row is built ([leftOut]), never from a row on
                 // screen; lists the owner or friends keep on Letterboxd, and personal add-ons' own lists (Trakt History,
                 // Collection; not their picks or trending: [ownList]), show everything (their cards are marked instead: makeCard).
                 val ownLists = letterboxd || (rowCatalogs.isNotEmpty() && rowCatalogs.all { ownList(it.addon.personal, it.addon.id, shelf(it)?.rank, it.id, it.name) })
                 val tmdbRow = picked?.startsWith(HomeStyle.TMDB) == true
                 fun catalogItems(metas: List<Meta>, unseen: Set<String> = emptySet()) = metas.also(CinemaOnly::note).let { all ->
                     // A TMDb row with no film to show keeps its Showing tile only if the owner picked that Showing ([tmdbRowItems]).
-                    if (tmdbRow) tmdbRowItems(all, { HomeStyle.isTile(it.id) }, { HomeStyle.isMore(it.id) }, { leftOut(it.id) },
+                    if (tmdbRow) tmdbRowItems(all, { HomeStyle.isTile(it.id) }, { HomeStyle.isMore(it.id) }, ::leftOut,
                         HomeStyle.ownerPicked(picked.orEmpty(), movie))
-                    else if (ownLists) all.filterNot { Stremboxd.expired(it.id) } else all.filterNot { leftOut(it.id) }
+                    else if (ownLists) all.filterNot { Stremboxd.expired(it.id) } else all.filterNot(::leftOut)
                 }.map { meta -> metaItem(meta, rowGenres, unseen.isNotEmpty() && FriendsBadge.key(meta) in unseen) }
                 val catalog = rowCatalogs.singleOrNull()
                 val coverItem = if (letterboxd) coverItems[catalog] else null
@@ -3594,7 +3594,7 @@ class MainActivity : Screen() {
                         // left out (a page of add-on messages asks nothing more); a failed page keeps what arrived.
                         var asked = 0
                         if (!ownLists && option == null && catalog.pages && rowCatalogs.size == 1)
-                            while (items.any { !isAddonMessage(it.name) } && items.all { leftOut(it.id) || isAddonMessage(it.name) } && asked++ < 5) {
+                            while (items.any { !isAddonMessage(it.name) } && items.all { leftOut(it) || isAddonMessage(it.name) } && asked++ < 5) {
                                 val next = runCatching { catalog.addon.catalog(catalog, items.size) }.getOrNull()
                                 if (next.isNullOrEmpty()) break
                                 items = items + next
@@ -3633,7 +3633,7 @@ class MainActivity : Screen() {
                         // Kept even if the page moved on; a row whose titles mostly lacked IMDb ids is asked again next time.
                         r.getOrNull()?.takeIf { it.second }?.let { answers[key] = listOf(it.first to false) }
                         if (g != generation || build != catalogBuild) return@background
-                        if (noFilms(r.getOrNull()?.first.orEmpty(), { HomeStyle.isTile(it.id) }, { leftOut(it.id) })) showingChanged.remove("${p.label}:$title")?.let { (rowKey, was) ->
+                        if (noFilms(r.getOrNull()?.first.orEmpty(), { HomeStyle.isTile(it.id) }, ::leftOut)) showingChanged.remove("${p.label}:$title")?.let { (rowKey, was) ->
                             // the new choice failed: the old row stays,
                             HomeStyle.restoreChoice(this@MainActivity, p.label, rowKey, was)
                             // The row's Showing menu, if it's still open, shows the choice put back (on its Genre line).
@@ -3979,7 +3979,7 @@ class MainActivity : Screen() {
                 r.fold({ answer ->
                     next = at + 1
                     done = answer.last
-                    val fresh = answer.titles.also(CinemaOnly::note).filter { !leftOut(it.id) && known.add(it.id) }.map(::metaItem)
+                    val fresh = answer.titles.also(CinemaOnly::note).filter { !leftOut(it) && known.add(it.id) }.map(::metaItem)
                     val chunks = (waiting + fresh).chunked(LIST_COLUMNS).toMutableList()
                     waiting.clear()
                     if (!done && chunks.lastOrNull()?.let { it.size < LIST_COLUMNS } == true) waiting += chunks.removeAt(chunks.lastIndex)
