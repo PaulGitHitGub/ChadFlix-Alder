@@ -104,6 +104,7 @@
     <string name="lbx_expired">Freunde sind abgemeldet ausgeblendet · Erneut anmelden auf stremboxd.com/configure</string>
     <string name="nav_profile">Profil</string>
     <string name="nav_search">Suche</string>
+    <string name="ask_ai">KI fragen</string>
     <string name="updates_ready">ChadFlix %1$s ist bereit</string>
     <string name="updates_ready_desc">Jetzt installieren? Es dauert eine Minute, und deine Profile und Einstellungen bleiben erhalten.</string>
     <string name="action_later">Später</string>

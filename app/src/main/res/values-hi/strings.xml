@@ -104,6 +104,7 @@
     <string name="lbx_expired">साइन आउट होने पर दोस्त छिपे रहते हैं · stremboxd.com/configure पर फिर से जुड़ें</string>
     <string name="nav_profile">प्रोफ़ाइल</string>
     <string name="nav_search">खोजें</string>
+    <string name="ask_ai">एआई से पूछें</string>
     <string name="updates_ready">ChadFlix %1$s तैयार है</string>
     <string name="updates_ready_desc">अभी इंस्टॉल करें? इसमें एक मिनट लगता है, और आपकी प्रोफ़ाइलें और सेटिंग बनी रहती हैं।</string>
     <string name="action_later">बाद में</string>

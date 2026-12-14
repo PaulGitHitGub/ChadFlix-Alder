@@ -105,6 +105,7 @@
     <string name="lbx_expired">Amigos ocultos sin sesión iniciada · Vuelve a conectarte en stremboxd.com/configure</string>
     <string name="nav_profile">Perfil</string>
     <string name="nav_search">Buscar</string>
+    <string name="ask_ai">Preguntar a la IA</string>
     <string name="updates_ready">ChadFlix %1$s está listo</string>
     <string name="updates_ready_desc">¿Instalar ahora? Tarda un minuto y tus perfiles y ajustes se conservan.</string>
     <string name="action_later">Más tarde</string>

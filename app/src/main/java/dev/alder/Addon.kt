@@ -133,23 +133,40 @@ class Addon(val descriptor: JSONObject) {
         return path.removeSuffix(".json") + "/" + extras.entries.joinToString("&") { (k, v) -> "$k=${Uri.encode(v)}" } + ".json"
     }
 
-    /** Every search catalog the addon advertises, as Stremio's catalog protocol specifies. */
+    /** Ordinary title search, including cast lookups. */
     fun search(query: String): List<Meta> = searchCatalogs(query).let { (titles, failure) ->
         if (titles.isEmpty() && failure != null) throw failure
         titles
     }
 
-    internal fun searchCatalogs(query: String): Pair<List<Meta>, Throwable?> {
-        require(query.isNotBlank())
-        val catalogs = manifest.optJSONArray("catalogs").objects()
+    // Required search extras exclude these from Home's catalogs. Use the manifest for both the button and requests.
+    internal val hasAiSearch get() = searchTargets(ai = true).isNotEmpty()
+
+    internal fun searchTargets(ai: Boolean): List<JSONObject> {
+        val bingeCat = id.startsWith("com.aicat.")
+        if (ai && !bingeCat) return emptyList()
+        return manifest.optJSONArray("catalogs").objects()
             .filter { c ->
-                c.optString("type") in listOf("movie", "series") &&
+                val type = c.optString("type")
+                val catalog = c.optString("id")
+                val eligible = when {
+                    bingeCat && catalog == "aicat_search_movie" -> ai && type == "movie"
+                    bingeCat && catalog == "aicat_search_series" -> ai && type == "series"
+                    bingeCat && catalog == "aicat_search_exact_all" -> !ai && type == "all"
+                    else -> !ai && (type == "movie" || type == "series")
+                }
+                eligible &&
                     "search" in (c.optJSONArray("extraRequired").strings() + c.optJSONArray("extraSupported").strings() +
                         c.optJSONArray("extra").objects().map { it.optString("name") }) &&
                     c.optJSONArray("extraRequired").strings().all { it == "search" } &&
                     c.optJSONArray("extra").objects().none { it.optBoolean("isRequired") && it.optString("name") != "search" }
             }
             .distinctBy { it.optString("type") to it.optString("id") }
+    }
+
+    internal fun searchCatalogs(query: String, ai: Boolean = false): Pair<List<Meta>, Throwable?> {
+        require(query.isNotBlank())
+        val catalogs = searchTargets(ai)
         val deadline = System.currentTimeMillis() + 5_000
         fun fetch(c: JSONObject): List<Meta> {
             val path = url(arrayOf("catalog", c.getString("type"), c.getString("id"))).removeSuffix(".json")

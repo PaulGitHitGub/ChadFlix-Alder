@@ -33,7 +33,8 @@ import java.text.Normalizer
 import java.util.concurrent.Future
 
 /** More complete title matches lead; ties retain the installed add-ons' order. */
-internal fun <T> rankSearchTitles(items: List<T>, query: String, rating: (T) -> Double? = { null }, title: (T) -> String): List<T> {
+internal fun <T> rankSearchTitles(items: List<T>, query: String, rating: (T) -> Double? = { null }, ai: Boolean = false, title: (T) -> String): List<T> {
+    if (ai) return items // BingeCat already ordered the suggestions for this prompt.
     fun words(s: String) = Normalizer.normalize(s.lowercase(Locale.ROOT), Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"), "").split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
     val wanted = words(query)
@@ -96,6 +97,7 @@ internal fun capsuleFit(room: Int, keyWords: Float, voiceWords: Float?, icon: In
  * left and Alder's Movies and Shows rows of home posters on the right.
  */
 class SearchActivity : ExploreScreen() {
+    private var aiSearch = false
     private lateinit var input: EditText // the header's words: the typed query, or the catalogue's name as a hint
     private lateinit var recentBox: LinearLayout
     override lateinit var results: LinearLayout
@@ -290,6 +292,7 @@ class SearchActivity : ExploreScreen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val key = authKey ?: return finish()
+        aiSearch = intent.getBooleanExtra("aiSearch", false)
         // ChadFlix: from a Movies or Shows row's More tile, the catalogue starts on that row's filters and sort, with the
         // remote on its first poster once it's in.
         intent.getStringExtra("row")?.let { query = ExploreQuery.forRow(intent.getStringExtra("type") ?: "movie", it); rowQuery = query; postersFirst = true }
@@ -396,7 +399,7 @@ class SearchActivity : ExploreScreen() {
         // Our keyboard only: the Android one never opens.
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         updateHeading()
-        toggleKeys(false)
+        toggleKeys(aiSearch)
         // The remote starts on Keyboard (tv-second, as A-027): one stray OK never asks for the microphone.
         keyboardButton.let { start -> start.post { start.requestFocus() } }
         // The first frame is only the top bar and its pill (the page is hidden under it): the catalogue and the recent
@@ -450,6 +453,8 @@ class SearchActivity : ExploreScreen() {
         })
         headingRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
+            if (aiSearch) addView(text(R.string.ask_ai, HomeStyle.ROW_TITLE, bold = true, color = TEXT_2),
+                LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(12) })
             addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         }
         resultsColumn = column(Gravity.START).apply {
@@ -699,7 +704,8 @@ class SearchActivity : ExploreScreen() {
         }
         // The magnifier tab's room, kept so the pages' names sit where they do on Home; the capsule covers it.
         tabSlot = View(this)
-        nav.addView(tabSlot, LinearLayout.LayoutParams(dp(44), -1))
+        // Reserve both 44 dp buttons and their gap when Home showed Ask AI, in either search mode.
+        nav.addView(tabSlot, LinearLayout.LayoutParams(dp(if (intent.hasExtra("aiSearch")) 44 + 10 + 44 else 44), -1))
         // Last time's types first, so the first layout has the same names (and capsule place) as Home's bar expects.
         availableTabs = searchTabs(this)
         updateNavTabs()
@@ -882,7 +888,7 @@ class SearchActivity : ExploreScreen() {
         val catalogue = lookupMode == null && (beforeVoice ?: input.text.toString()).isBlank()
         if (::peopleField.isInitialized) peopleField.text = input.text
         val keysClosed = keyboard.visibility != View.VISIBLE
-        arrange(catalogue && keysClosed, open = !catalogue && keysClosed && lookupMode == null)
+        arrange(!aiSearch && catalogue && keysClosed, open = (aiSearch || !catalogue) && keysClosed && lookupMode == null)
         showCatalogueControls(wide)
         if (catalogue && input.hasFocus()) (firstKey?.takeIf { keyboard.visibility == View.VISIBLE } ?: keyboardButton).requestFocus() // A-027
         input.isFocusable = !catalogue
@@ -1158,7 +1164,7 @@ class SearchActivity : ExploreScreen() {
         return super.dispatchKeyEvent(event)
     }
 
-    private fun recentKey() = "recent:${Profiles.active(this)?.id.orEmpty()}"
+    private fun recentKey() = (if (aiSearch) "recentAI:" else "recent:") + Profiles.active(this)?.id.orEmpty()
 
     private fun recent() = getSharedPreferences("search", MODE_PRIVATE).getString(recentKey(), "").orEmpty()
         .split("\n").filter { it.isNotBlank() }
@@ -1314,7 +1320,11 @@ class SearchActivity : ExploreScreen() {
         resultsScroll.scrollTo(0, 0)
         clearGrid()
         val mode = lookupMode
-        input.hint = if (mode != null) getString(R.string.ex_people) else heading
+        input.hint = if (aiSearch) null else if (mode != null) getString(R.string.ex_people) else heading
+        if (aiSearch && query.isEmpty()) {
+            results.removeAllViews()
+            return
+        }
         if (mode != null) {
             findPeople(query, moveFocus)
             return
@@ -1325,7 +1335,10 @@ class SearchActivity : ExploreScreen() {
             catalogue()
             return
         }
-        background({ Stremio.savedAddons(authKey.orEmpty()) ?: Stremio.addons(authKey.orEmpty()) }) { loaded ->
+        background({
+            val installed = Stremio.searchAddons(authKey.orEmpty())
+            if (aiSearch) installed.filter { it.hasAiSearch } else installed
+        }) { loaded ->
             if (token != request) return@background
             val addons = loaded.getOrElse {
                 val failure = failureOf(it)
@@ -1353,7 +1366,7 @@ class SearchActivity : ExploreScreen() {
                     .filter { (it.type == "movie" || it.type == "series") && !it.poster.isNullOrBlank() && !Images.missing(it.poster) }
                     .filterNot { isAddonMessage(it.name) }
                     .distinctBy { it.type to it.id }
-                val ranked = rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
+                val ranked = rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }, ai = aiSearch) { it.name }
                 val movies = getString(R.string.tab_movies)
                 val sections = linkedMapOf(movies to searchMovies(ranked, shownGroups[movies]?.ids, PER_TYPE),
                     getString(R.string.tab_shows) to ranked.filter { it.type == "series" }.take(PER_TYPE)).filterValues { it.isNotEmpty() }
@@ -1395,7 +1408,7 @@ class SearchActivity : ExploreScreen() {
             main.postDelayed({ finished = true; update() }, SEARCH_WAIT)
             addons.forEachIndexed { index, addon ->
                 searchTasks += searchPool.submit {
-                    val answer = runCatching { addon.searchCatalogs(query) }
+                    val answer = runCatching { addon.searchCatalogs(query, aiSearch) }
                     main.post {
                         if (isDestroyed || token != request || finished) return@post
                         completed++

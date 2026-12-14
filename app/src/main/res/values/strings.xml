@@ -106,6 +106,7 @@
     <string name="lbx_expired">Friends Are Hidden While Signed Out · Reconnect at stremboxd.com/configure</string>
     <string name="nav_profile">Profile</string>
     <string name="nav_search">Search</string>
+    <string name="ask_ai">Ask AI</string>
     <string name="updates_ready">ChadFlix %1$s Is Ready</string>
     <string name="updates_ready_desc">Install it now? It takes a minute, and your profiles and settings stay.</string>
     <string name="action_later">Later</string>

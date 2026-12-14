@@ -105,6 +105,7 @@
     <string name="lbx_expired">Amici nascosti quando sei disconnesso · Riconnettiti su stremboxd.com/configure</string>
     <string name="nav_profile">Profilo</string>
     <string name="nav_search">Cerca</string>
+    <string name="ask_ai">Chiedi all’IA</string>
     <string name="updates_ready">ChadFlix %1$s è pronto</string>
     <string name="updates_ready_desc">Installarlo ora? Ci vuole un minuto e i tuoi profili e impostazioni restano.</string>
     <string name="action_later">Più tardi</string>

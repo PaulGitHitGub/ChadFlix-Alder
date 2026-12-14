@@ -112,6 +112,7 @@
     <string name="lbx_expired">الأصدقاء مخفيون أثناء تسجيل الخروج · أعد الاتصال على stremboxd.com/configure</string>
     <string name="nav_profile">الملف الشخصي</string>
     <string name="nav_search">بحث</string>
+    <string name="ask_ai">اسأل الذكاء الاصطناعي</string>
     <string name="updates_ready">ChadFlix %1$s جاهز للتثبيت</string>
     <string name="updates_ready_desc">هل تريد تثبيته الآن؟ يستغرق ذلك دقيقة وتبقى ملفاتك الشخصية وإعداداتك محفوظة.</string>
     <string name="action_later">لاحقًا</string>
