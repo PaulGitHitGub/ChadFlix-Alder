@@ -1615,6 +1615,8 @@ class SearchActivity : ExploreScreen() {
             }
             for (old in nearby) if (old !in rows) for (i in 0 until old.childCount) (old.getChildAt(i) as MediaCardView).unload()
             for (band in rows) for (i in 0 until band.childCount) (band.getChildAt(i) as MediaCardView).load()
+            Images.prioritizeRow(Array(row.childCount) { (row.getChildAt(it) as MediaCardView).posterRequest },
+                row.indexOfChild(row.focusedChild))
             nearby = rows
         }
 

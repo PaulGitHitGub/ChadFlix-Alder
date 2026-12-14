@@ -389,6 +389,7 @@ internal class MediaCardView(
 
     val resizing get() = widthAnim?.isRunning == true
     val fullyWidened get() = expanded && width == wideW && !resizing
+    val posterRequest get() = image.tag as? ImageVariant
     private val loadedUrl get() = (image.tag as? ImageVariant)?.url
     val hasBackdrop get() = face.alpha == 1f && shownWide && loadedUrl == artUrl && image.drawable != null
     private var timeWideFraction = 0f
