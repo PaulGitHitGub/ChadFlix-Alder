@@ -348,6 +348,18 @@ internal class MediaCardView(
     private fun cinemaLines(corner: LinearLayout, label: String?, date: String?) {
         val first = corner.getChildAt(0) as TextView
         val second = corner.getChildAt(1) as? TextView
+        // Lists keep nine columns at Large. Fit the best two-line break ("Uniquement / au cinéma")
+        // only if needed, as fitName does for long words. Restore the normal size for Watched.
+        if (screen is ExploreScreen && screen.largeText) {
+            first.textSize = Screen.SMALL
+            if (label != null && markWord == R.string.in_cinemas) {
+                val line = first.layoutParams.width
+                var needed = first.paint.measureText(label)
+                for (i in label.indices) if (label[i] == ' ') needed = minOf(needed,
+                    maxOf(first.paint.measureText(label, 0, i), first.paint.measureText(label, i + 1, label.length)))
+                if (needed > line) first.setTextSize(TypedValue.COMPLEX_UNIT_PX, first.textSize * line / needed * 0.98f)
+            }
+        }
         if (second != null) {
             val block = if (label != null && date != null) minOf(heightPx - screen.dp(16),
                 kotlin.math.ceil(maxOf(first.paint.measureText(label), second.paint.measureText(date))).toInt()) else -1

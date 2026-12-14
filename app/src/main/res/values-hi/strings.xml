@@ -304,7 +304,7 @@
     <string name="no_limit">कोई सीमा नहीं</string>
     <string name="max_size">सबसे बड़ी फ़ाइल</string>
     <string name="max_size_hint">धीमे कनेक्शन के लिए: बड़ी फ़ाइलें शुरू होने में ज़्यादा समय लेती हैं।</string>
-    <string name="in_cinemas">सिनेमाघरों में</string>
+    <string name="in_cinemas">केवल सिनेमाघरों में</string>
     <string name="streaming_from">%s से स्ट्रीमिंग</string>
     <string name="streaming_today">आज से स्ट्रीमिंग</string>
     <string name="streaming_tomorrow">कल से स्ट्रीमिंग</string>

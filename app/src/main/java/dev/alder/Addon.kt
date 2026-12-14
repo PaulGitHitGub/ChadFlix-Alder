@@ -469,6 +469,12 @@ class Opened(
 
 private val DVD_WORDS = Regex("\\bdvd")
 private val DISC_WORDS = Regex("\\b(uhd|bdmv|bd(25|50|66|100)|iso)\\b")
+// Match each field separately. A bare Cam before the year can be the title ("Body Cam"), and a
+// dotted TS at the end of a line is a file extension. Explicit tags like HDTC and TSRip still count.
+private val CAMERA_TAG = Regex(
+    """(?im)(?<![\p{L}\d])(?:(?:hd|hq)[ ._-]?(?:cam|ts|tc)(?:rip)?|(?:cam|ts|tc)rip|""" +
+        """cam(?![ ._-]+[\[(]?(?:19|20)\d{2}(?!\d))|(?<!\.)ts|ts(?![ \t]*$)|tc|""" +
+        """tele[ ._-]?(?:sync|cine)|(?:dvd[ ._-]?)?scr(?:eener)?|pre[ ._-]?dvd(?:rip)?)(?![\p{L}\d])""")
 
 class Stream(
     val title: String, val description: String, val url: String, val headers: Map<String, String>,
@@ -521,7 +527,8 @@ class Stream(
     val bluray = !remux && Regex("blu.?ray|\\bbd.?rip|\\bbr.?rip").containsMatchIn(words)
     val web = Regex("web.?(dl|rip)|\\bweb\\b").containsMatchIn(words)
     /** Filmed in a cinema or a screener: never picked. */
-    val cam = Regex("\\b(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|scr|screener|dvdscr)\\b").containsMatchIn(words)
+    val cam = CAMERA_TAG.containsMatchIn(filename.orEmpty()) || CAMERA_TAG.containsMatchIn(title) ||
+        CAMERA_TAG.containsMatchIn(description)
     private val threeD = Regex("\\b3d\\b").containsMatchIn(words)
     private val hardSubs = Regex("\\bhc\\b|hardcoded|hardsub").containsMatchIn(words)
     /** 3D or subtitles burnt into the picture: picked last. */

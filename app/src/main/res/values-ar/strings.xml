@@ -350,7 +350,7 @@
     <string name="no_limit">بلا حد</string>
     <string name="max_size">أقصى حجم للملف</string>
     <string name="max_size_hint">للاتصالات البطيئة، تستغرق الملفات الكبيرة وقتًا أطول لبدء التشغيل.</string>
-    <string name="in_cinemas">في دور السينما</string>
+    <string name="in_cinemas">في دور السينما فقط</string>
     <string name="streaming_from">للبث من %s</string>
     <string name="streaming_today">للبث من اليوم</string>
     <string name="streaming_tomorrow">للبث من الغد</string>
