@@ -296,17 +296,14 @@ internal fun trailerMinWidth(imdb: Stream?, preview: Boolean) = when {
     else -> 1920
 }
 
-/** OK steps a setting to its next value, wrapping; a value not in the list (custom) starts at the first. */
-internal fun nextSettingIndex(current: Int, size: Int): Int {
-    require(size > 0)
-    return if (current < 0) 0 else (current + 1) % size
-}
+/** Only On/Off switches change in place. Named choices can also be stored as Booleans. */
+internal fun isSettingSwitch(values: List<Pair<Any, String>>, on: String, off: String) =
+    values.size == 2 && (true to on) in values && (false to off) in values
 
 class SettingsActivity : Screen() {
-    /** [list]: OK opens a pick list of [values] (owner A-703) instead of stepping to the next one. [hints]: one help per
-     *  value, each quoting that value's label (%1$s), in place of [hint] (A-710). */
+    /** [hints]: one help per value, each quoting that value's label (%1$s), in place of [hint] (A-710). */
     private class Choice(val key: String, val label: String, val hint: String, val values: List<Pair<Any, String>>, val perProfile: Boolean = false,
-                         val list: Boolean = false, val hints: List<Int> = emptyList()) {
+                         val hints: List<Int> = emptyList()) {
         init { require(values.isNotEmpty() && values.all { it.first.javaClass == values[0].first.javaClass }) }
     }
     private enum class Group(val words: Int, val icon: Int) {
@@ -331,16 +328,16 @@ class SettingsActivity : Screen() {
             listOf(false to getString(R.string.play_best_source), true to getString(R.string.play_show_sources))),
         // My TV's Resolution: which sources fit this TV, beside the limit it works with (owner A-707; its key carries over).
         Choice("displayHeight", getString(R.string.display_resolution), getString(R.string.display_resolution_hint),
-            listOf(0 to getString(R.string.streams_auto), 2160 to "4K", 1080 to "1080p"), list = true),
+            listOf(0 to getString(R.string.streams_auto), 2160 to "4K", 1080 to "1080p")),
         Choice("maxHeight", getString(R.string.max_quality), getString(R.string.max_quality_hint),
-            listOf(0 to getString(R.string.no_limit), 2160 to "4K", 1080 to "1080p", 720 to "720p"), list = true),
+            listOf(0 to getString(R.string.no_limit), 2160 to "4K", 1080 to "1080p", 720 to "720p")),
         Choice("maxSizeGb", getString(R.string.max_size), getString(R.string.max_size_hint),
-            listOf(0 to getString(R.string.no_limit), 40 to "40 GB", 30 to "30 GB", 20 to "20 GB", 10 to "10 GB", 5 to "5 GB"), list = true),
+            listOf(0 to getString(R.string.no_limit), 40 to "40 GB", 30 to "30 GB", 20 to "20 GB", 10 to "10 GB", 5 to "5 GB")),
     ) }
     // ChadFlix: Advanced. The Source Choice presets still set Release Type and HDR (see choice()).
     private val playerChoice by lazy {
         Choice("videoPlayer", getString(R.string.video_player), getString(R.string.video_player_hint),
-            listOf("" to getString(R.string.video_player_alder)) + ExternalPlayer.installed(this), list = true)
+            listOf("" to getString(R.string.video_player_alder)) + ExternalPlayer.installed(this))
     }
     private val advanced by lazy { listOf(
         Choice("confirmBeforeExit", getString(R.string.confirm_before_exit), getString(R.string.confirm_before_exit_hint), onOff()),
@@ -377,8 +374,8 @@ class SettingsActivity : Screen() {
     ) }
     private val subtitleLooks by lazy { listOf(
         Choice("subSize", getString(R.string.subtitle_size), getString(R.string.subtitle_size_hint),
-            listOf(100 to getString(R.string.size_medium), 130 to getString(R.string.size_large),
-                160 to getString(R.string.size_extra_large), 80 to getString(R.string.size_small))),
+            listOf(80 to getString(R.string.size_small), 100 to getString(R.string.size_medium),
+                130 to getString(R.string.size_large), 160 to getString(R.string.size_extra_large))),
         Choice("subColor", getString(R.string.subtitle_color), getString(R.string.subtitle_color_hint),
             listOf("white" to getString(R.string.color_white), "gray" to getString(R.string.color_gray),
                 "yellow" to getString(R.string.color_yellow),
@@ -554,8 +551,8 @@ class SettingsActivity : Screen() {
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         val row = currentFocus as? SettingView
         if (row != null && event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            // Right opens a row's list; on a step or switch row it does nothing: only OK changes a value (A-701).
-            if (row.openOnRight && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) row.performClick()
+            // Right opens lists. Only OK picks up or drops a pinned row in Reorder.
+            if (row.openOnRight && !reordering && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) row.performClick()
             return true
         }
         if (row != null && pickedSetting === row && (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
@@ -691,7 +688,7 @@ class SettingsActivity : Screen() {
             Group.ADVANCED -> {
                 drawSettings(group)
                 lateinit var reloadValue: TextView
-                reloadValue = actionRow(getString(R.string.reload_addons), "", getString(R.string.reload_addons_hint)) {
+                reloadValue = actionRow(getString(R.string.reload_addons), "", getString(R.string.reload_addons_hint), chevron = false) {
                     val key = authKey ?: return@actionRow
                     reloadValue.text = getString(R.string.reloading)
                     reloadValue.busy(true)
@@ -719,7 +716,7 @@ class SettingsActivity : Screen() {
                 actionRow(getString(R.string.about_credit), "", getString(R.string.about_credit_desc), chevron = false) {} // ChadFlix: GPL credit
                 actionRow(getString(R.string.whats_new), getString(R.string.version, Updates.mine(this)), getString(R.string.whats_new_hint)) { whatsNew() }
                 // Only while a crash waits to be sent: answered "No" on Home, or the send failed.
-                if (Crashes.sendable(this)) actionRow(getString(R.string.report_send), "", getString(R.string.report_send_hint)) {
+                if (Crashes.sendable(this)) actionRow(getString(R.string.report_send), "", getString(R.string.report_send_hint), chevron = false) {
                     sendReport { showGroup(Group.ABOUT) }
                 }
                 if (Updates.ENABLED) { // ChadFlix fork: the switch for self-updates is in Updates.kt
@@ -730,7 +727,6 @@ class SettingsActivity : Screen() {
                 fun check(byHand: Boolean) {
                     checking = true
                     value.text = getString(R.string.updates_checking)
-                    value.setCompoundDrawablesRelative(null, null, null, null)
                     value.busy(true)
                     background({ Updates.latest(applicationContext) }) { r ->
                         checking = false
@@ -744,7 +740,6 @@ class SettingsActivity : Screen() {
                             byHand -> getString(R.string.updates_checked_now)
                             else -> getString(R.string.updates_up_to_date)
                         }
-                        if (found != null || release == null) value.opens() // OK installs, or checks again
                         // "Checked Just Now" is true for a minute, then the row says Up to Date again
                         if (byHand && found == null && release != null) value.postDelayed({
                             if (!checking && found == null) value.text = getString(R.string.updates_up_to_date)
@@ -777,10 +772,10 @@ class SettingsActivity : Screen() {
                 option(Choice("trailerPreviews", getString(R.string.trailer_previews), getString(R.string.trailer_previews_hint),
                     listOf(false to off, true to on)))
                 option(Choice("trailerQuality", getString(R.string.trailer_quality), getString(R.string.trailer_quality_hint),
-                    trailerQualityOptions(false, getString(R.string.streams_auto)), list = true))
+                    trailerQualityOptions(false, getString(R.string.streams_auto))))
                 add("previewQuality") {
                     choiceRow(Choice("previewQuality", getString(R.string.preview_quality), getString(R.string.preview_quality_hint),
-                        trailerQualityOptions(true, getString(R.string.streams_auto)), list = true), read = { Settings.previewQuality(this) })
+                        trailerQualityOptions(true, getString(R.string.streams_auto))), read = { Settings.previewQuality(this) })
                 }
             }
             Group.SUBTITLES -> {
@@ -824,7 +819,7 @@ class SettingsActivity : Screen() {
                     listOf(true to on, false to off), perProfile = true)) // ChadFlix
                 add("tabs") {
                     lateinit var tabsValue: TextView
-                    tabsValue = actionRow(getString(R.string.tabs), "…", getString(R.string.tabs_hint), perProfile = true) {
+                    tabsValue = actionRow(getString(R.string.tabs), "…", getString(R.string.tabs_hint), perProfile = true, openOnRight = true) {
                         tabsMenu { tabs -> tabsValue.text = tabsSummary(tabs) }
                     }
                     withAddons { addons ->
@@ -845,7 +840,7 @@ class SettingsActivity : Screen() {
                     listOf(false to off, true to on), perProfile = true))
                 if (Settings.hiddenRows(this).isNotEmpty()) add("hiddenRows") {
                     lateinit var value: TextView
-                    value = actionRow(getString(R.string.hidden_rows), Settings.hiddenRows(this).size.toString(), getString(R.string.hidden_rows_hint)) {
+                    value = actionRow(getString(R.string.hidden_rows), Settings.hiddenRows(this).size.toString(), getString(R.string.hidden_rows_hint), openOnRight = true) {
                         unhideRowsMenu {
                             val count = Settings.hiddenRows(this).size
                             if (count == 0 && selectedGroup == Group.QUICK) removeQuick("hiddenRows")
@@ -862,7 +857,7 @@ class SettingsActivity : Screen() {
                 add("hiddenContinue") {
                     var hiddenValue: TextView? = null
                     fun count() { hiddenValue?.text = "${Settings.hidden(this).length()}" }
-                    hiddenValue = actionRow(getString(R.string.hidden_continue), "", getString(R.string.hidden_continue_hint)) {
+                    hiddenValue = actionRow(getString(R.string.hidden_continue), "", getString(R.string.hidden_continue_hint), openOnRight = true) {
                         unhideMenu(::count)
                     }
                     count()
@@ -926,6 +921,24 @@ class SettingsActivity : Screen() {
             gravity = Gravity.CENTER_VERTICAL
             rows?.let { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
             addView(tv, LinearLayout.LayoutParams(0, 0).apply { if (rows != null) marginStart = dp(24) else marginStart = dp(12) })
+        }
+    }
+
+    /** Keep the standard centred list unless it overlaps the sample, which sits below the pins in Quick Settings. */
+    private fun keepSampleVisible() {
+        val sample = android.graphics.Rect()
+        if (shownTv?.takeIf { it.isAttachedToWindow }?.getGlobalVisibleRect(sample) != true) return
+        val menu = lastChoose?.window ?: return
+        val screen = resources.displayMetrics
+        val width = menu.attributes.width
+        val left = (screen.widthPixels - width) / 2
+        if (left >= sample.right || left + width <= sample.left) return
+        menu.decorView.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), 0)
+        val top = (screen.heightPixels - menu.decorView.measuredHeight) / 2
+        if (!sample.intersects(left, top, left + width, screen.heightPixels - top)) return
+        menu.attributes = menu.attributes.apply {
+            gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
+            x = if (sample.left >= screen.widthPixels - sample.right) sample.left - width - dp(24) else sample.right + dp(24)
         }
     }
 
@@ -1035,6 +1048,7 @@ class SettingsActivity : Screen() {
             addView(value, LinearLayout.LayoutParams(-2, -2))
             setPadding(dp(12), 0, dp(12), 0)
         }
+        val chevron = (value as? TextView)?.compoundDrawablesRelative?.get(2)
         val row = SettingView(label, openOnRight, help).apply {
             name = nameView
             addView(line, FrameLayout.LayoutParams(-1, -1))
@@ -1043,6 +1057,7 @@ class SettingsActivity : Screen() {
                 if (!has && pickedSetting === this) { foreground = null; pickedSetting = null }
                 elevation = if (has) dp(8).toFloat() else 0f
                 if (has && android.os.Build.VERSION.SDK_INT >= 28) outlineSpotShadowColor = TUNGSTEN_GLOW
+                chevron?.setTint(if (has) TUNGSTEN else TEXT_2)
                 focus(has)
             }
             setOnClickListener {
@@ -1461,6 +1476,7 @@ class SettingsActivity : Screen() {
 
     private fun key(c: Choice) = if (c.perProfile) Settings.profileKey(this, c.key) else c.key
     private fun stored(c: Choice): Any = if (c.key == "subColor") Settings.subtitleColorName(this) /* a saved Warm White reads Cream (A-030) */
+        else if (c.key == "subSize") Settings.subtitleSize(this) // Medium even though the list starts at Small
         else when (val default = c.values[0].first) {
         is Boolean -> prefs.getBoolean(key(c), default)
         is String -> prefs.getString(key(c), default).orEmpty()
@@ -1477,10 +1493,9 @@ class SettingsActivity : Screen() {
 
     private fun choiceRow(c: Choice, read: () -> Any = { stored(c) }, write: (Any) -> Unit = { store(c, it) }) {
         fun current() = c.values.indexOfFirst { it.first == read() }.coerceAtLeast(0)
-        // A switch only where the choice is On or Off; "Best source / Show sources" is a choice with words.
-        val isSwitch = c.values.map { it.second }.toSet() == setOf(on, off)
+        val isSwitch = isSettingSwitch(c.values, on, off)
         val words = text("", BODY, color = TEXT_2)
-        if (c.list) words.opens() // the chevron says OK opens a list (D24); a row that steps in place shows its value alone
+        if (!isSwitch) words.opens()
         val track = View(this)
         val value = if (isSwitch) LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -1492,14 +1507,13 @@ class SettingsActivity : Screen() {
         fun draw() {
             val index = current()
             if (c.hints.isNotEmpty()) row.swapHelp(getString(c.hints[index], c.values[index].second))
-            val on = isSwitch && (c.values[index].first == true || c.values[index].second == this@SettingsActivity.on)
             words.setTextColor(when {
                 !focused -> TEXT_2
                 isSwitch -> TEXT
                 else -> TUNGSTEN
             })
             words.text = c.values[index].second
-            if (isSwitch) track.background = switchFace(on)
+            if (isSwitch) track.background = switchFace(c.values[index].first == true)
         }
         fun select(index: Int) {
             val selected = c.values[index].first
@@ -1507,9 +1521,12 @@ class SettingsActivity : Screen() {
             write(selected)
             refresh.forEach { it() }
         }
-        row = settingRow(c.label, value, c.hint, c.perProfile, openOnRight = c.list, focus = { has -> focused = has; draw() }) {
-            if (c.list) choose(c.label, c.values.map { it.second }, checked = current()) { select(it) }
-            else select(nextSettingIndex(current(), c.values.size))
+        row = settingRow(c.label, value, c.hint, c.perProfile, openOnRight = !isSwitch, focus = { has -> focused = has; draw() }) {
+            if (isSwitch) select(1 - current())
+            else {
+                choose(c.label, c.values.map { it.second }, checked = current(), pick = ::select)
+                if (c.key.startsWith("sub")) keepSampleVisible()
+            }
         }
         refresh += ::draw
         draw()
@@ -1544,21 +1561,23 @@ class SettingsActivity : Screen() {
     }
 
     private fun presetRow() {
-        val value = text("", BODY, color = TEXT_2)
+        val value = text("", BODY, color = TEXT_2).apply { opens() }
         fun current() = PRESETS.indexOfFirst { (_, _, rows) -> rows.all { (key, v) -> stored(choice(key)) == v } }
         lateinit var row: SettingView
-        fun draw() { // steps in place: no chevron (D24); the help is the shown preset's own, with what it sets (A-702)
+        fun draw() { // the help is the shown preset's own, with what it sets (A-702)
             val preset = PRESETS.getOrNull(current())
             value.text = getString(preset?.first ?: R.string.custom)
             row.swapHelp(if (preset != null) getString(preset.second, value.text) else getString(R.string.custom_hint, value.text,
                 getString(R.string.max_quality), getString(R.string.max_size), getString(R.string.release_type), getString(R.string.hdr_choice)))
         }
         val label = getString(R.string.source_choice)
-        row = settingRow(label, value, "",
+        row = settingRow(label, value, "", openOnRight = true,
             focus = { value.setTextColor(if (it) TUNGSTEN else TEXT_2) }) {
-            val next = nextSettingIndex(current(), PRESETS.size)
-            PRESETS[next].third.forEach { (key, v) -> store(choice(key), v) }
-            refresh.forEach { it() }
+            choose(label, PRESETS.map { getString(it.first) }, checked = current()) { index ->
+                if (index == current()) return@choose
+                PRESETS[index].third.forEach { (key, v) -> store(choice(key), v) }
+                refresh.forEach { it() }
+            }
         }
         refresh += ::draw
         draw()

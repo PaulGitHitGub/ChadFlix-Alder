@@ -406,10 +406,15 @@ class ScreenDesignTest {
         assertEquals(false, shouldBlur(false, "tt123:1:1"))
     }
 
-    @Test fun settingsChoicesStepForwardWrapAndCustomStartsAtTheFirst() {
-        assertEquals(0, nextSettingIndex(-1, 4))
-        assertEquals(2, nextSettingIndex(1, 4))
-        assertEquals(0, nextSettingIndex(3, 4))
+    @Test fun onlyOnOffSettingsSwitchInPlace() {
+        fun switches(vararg values: Pair<Any, String>) = isSettingSwitch(values.toList(), "On", "Off")
+        assertEquals(true, switches(true to "On", false to "Off"))
+        assertEquals(true, switches(false to "Off", true to "On"))
+        assertEquals(false, switches(false to "Best Source", true to "Show Sources"))
+        assertEquals(false, switches(false to "Clean", true to "As the Add-on Writes It"))
+        assertEquals(false, switches(false to "Auto", true to "PCM"))
+        assertEquals(false, switches("" to "On", "dv" to "Dolby Vision First", "hdr10" to "HDR10 First", "off" to "Off"))
+        assertEquals(false, switches(100 to "Normal", 115 to "Large"))
     }
 
     @Test fun searchRanksTitleMatchesAndKeepsTiesInAddonOrder() {
