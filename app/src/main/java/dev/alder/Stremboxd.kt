@@ -54,11 +54,9 @@ internal object Stremboxd {
 
     enum class Action { RATED, WATCHED, LIKED, WATCHLIST }
     data class Activity(val name: String?, val action: Action?, val stars: String?, val liked: Boolean,
-                        val day: Long?, val review: String?) {
-        fun isNew(visitDay: Long) = visitDay > 0 && day != null && day >= visitDay
-    }
+                        val day: Long?, val review: String?)
 
-    // The wire carries a local day, not an event time. Compute the boundary once when entering the tab.
+    // The wire carries a local day, not an event time. Group activities by local midnight.
     fun visitDay(time: Long): Long = if (time <= 0) 0 else Calendar.getInstance().apply {
         timeInMillis = time
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
