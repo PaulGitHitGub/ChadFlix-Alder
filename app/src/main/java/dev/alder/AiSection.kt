@@ -1,0 +1,68 @@
+package dev.alder
+
+import android.os.Handler
+import java.net.HttpURLConnection
+import java.util.concurrent.ExecutorService
+
+internal const val AI_SEARCH_WAIT = 60_000
+
+/** A BingeCat row. Skip counts provider slots, even when a repeat didn't get another card. */
+internal class AiSection(val catalog: Addon.Catalog) {
+    private val seen = mutableSetOf<Pair<String, String>>()
+    private var skip = 0
+    var more = true
+        private set
+    val count get() = seen.size
+    val label get() = if (more && count > 0) "$count+" else "$count"
+    var failure: Failure? = null
+        private set
+
+    fun append(page: List<Meta>, slots: Int = page.size): List<Meta> {
+        skip += slots
+        val added = page.filter { seen.add(it.type to it.id) }
+        // Some add-ons ignore skip and repeat the whole page.
+        more = catalog.pages && slots >= 50 && added.isNotEmpty()
+        return added
+    }
+
+    private var cancelRequest: (() -> Unit)? = null
+    val loading get() = cancelRequest != null
+    fun cancel() = cancelRequest?.invoke()
+
+    /** One active request per section. Retire its callback before disconnecting off the UI thread. */
+    fun load(main: Handler, pool: ExecutorService, prompt: String, done: (List<Meta>) -> Unit) {
+        if (loading || !more) return
+        failure = null
+        val offset = skip
+        val connection = java.util.concurrent.atomic.AtomicReference<HttpURLConnection>()
+        val timeout = Runnable {
+            cancel()
+            failure = Failure.TIMEOUT
+            done(emptyList())
+        }
+        lateinit var cancelPage: () -> Unit
+        val task = pool.submit {
+            val answer = runCatching {
+                catalog.addon.aiPage(catalog, prompt, offset) {
+                    connection.set(it)
+                    if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                }.let { it.metas() to it.size }
+            }
+            main.post {
+                if (cancelRequest !== cancelPage) return@post
+                main.removeCallbacks(timeout)
+                cancelRequest = null
+                failure = answer.exceptionOrNull()?.let(::failureOf)
+                done(answer.getOrNull()?.let { (items, slots) -> append(items, slots) }.orEmpty())
+            }
+        }
+        cancelPage = {
+            cancelRequest = null
+            main.removeCallbacks(timeout)
+            task.cancel(true)
+            connection.get()?.let { pool.execute { runCatching { it.disconnect() } } }
+        }
+        cancelRequest = cancelPage
+        main.postDelayed(timeout, AI_SEARCH_WAIT.toLong())
+    }
+}

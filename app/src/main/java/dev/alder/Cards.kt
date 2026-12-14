@@ -1100,10 +1100,15 @@ internal class MediaCardView(
         face.alpha = 0f
     }
 
+    /** A channel's portrait poster in a wide hero keeps its full frame. */
+    fun fitArtwork(fit: Boolean) {
+        image.scaleType = if (fit) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+    }
+
     private fun fitLogo() {
         val bitmap = (image.drawable as? BitmapDrawable)?.bitmap ?: return
         val logo = isLogoImage(bitmap.hasAlpha(), bitmap.width, bitmap.height, widthPx, heightPx)
-        image.scaleType = if (logo) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+        fitArtwork(logo)
         val inset = if (logo) screen.dp(if (wide) 8 else 14) else 0
         image.setPadding(inset, inset, inset, inset)
         face.background = if (logo) screen.glass(HomeStyle.CARD_RADIUS) else null
