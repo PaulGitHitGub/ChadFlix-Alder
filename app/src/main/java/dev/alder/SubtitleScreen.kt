@@ -22,7 +22,31 @@ internal fun subtitleStyle(context: Context) = CaptionStyleCompat(Settings.subti
     CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, Color.BLACK, null)
 
 /** Subtitle Size as Media3's fraction of the picture's height. */
-internal fun subtitleSizeFraction(context: Context) = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * Settings.subtitleSize(context) / 100f
+internal fun subtitleSizeFraction(context: Context) = subtitleSizeFraction(Settings.subtitleSize(context))
+private fun subtitleSizeFraction(sizePercent: Int) = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * sizePercent / 100f
+
+private const val WIDE_ASPECT = 2.39f
+private const val WIDE_HEIGHT = 1920 / WIDE_ASPECT
+private const val TV_MARGIN = CAPTION_BAR_MARGIN * 2
+
+/** The preview's 1080p TV at 2 px per dp. Only Black Bar needs a wide picture and the two lines' height. */
+internal fun previewPlace(position: String, twoLinesPx: Int): CaptionPlace {
+    val picH = if (position == "bar") WIDE_HEIGHT else 1080f
+    return captionPlace(position, false, 1080, ((1080 + picH) / 2).roundToInt(), picH.roundToInt(),
+        twoLinesPx, TV_MARGIN, CAPTION_MIN_BAR * 2)
+}
+
+/** Measure Media3's default face once per size. The menus and preview use the same result. */
+private val barPlaces by lazy {
+    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
+    SUBTITLE_SIZES.associateWith { size ->
+        paint.textSize = subtitleSizeFraction(size) * WIDE_HEIGHT
+        val m = paint.fontMetricsInt
+        previewPlace("bar", (m.bottom - m.top) + (m.descent - m.ascent))
+    }
+}
+
+internal fun blackBarFits(sizePercent: Int) = barPlaces[sizePercent]?.inBar == true
 
 /**
  * Settings → Subtitles' small TV: the sample in two lines ([twoLines]) on Grey Lake, placed by the
@@ -33,7 +57,6 @@ internal class SubtitleScreen(context: Context) : FrameLayout(context) {
     // The still, decoded once per Settings screen off the main thread ([still]) and shared: black until it's in.
     private val picture = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val line = SubtitleView(context)
-    private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG) // Media3's painter's, for the two lines' height
     private val radius = 8 * resources.displayMetrics.density
 
     init {
@@ -65,22 +88,17 @@ internal class SubtitleScreen(context: Context) : FrameLayout(context) {
         if (w <= 0 || h <= 0) return
         val position = Settings.subtitlePosition(context)
         val wide = position == "bar"
-        val picH = if (wide) w / 2.39f else h.toFloat()
+        val picH = if (wide) w / WIDE_ASPECT else h.toFloat()
         (picture.layoutParams as LayoutParams).let { lp ->
             if (lp.height != picH.roundToInt()) { lp.height = picH.roundToInt(); picture.layoutParams = lp }
         }
-        val fraction = subtitleSizeFraction(context)
-        // Where the player puts them on a 1080p TV with the controls hidden.
-        val tvPicH = if (wide) 1920 / 2.39f else 1080f
-        paint.textSize = fraction * tvPicH
-        val m = paint.fontMetricsInt
-        val tvMargin = CAPTION_BAR_MARGIN * 2
-        val place = captionPlace(position, false, 1080, ((1080 + tvPicH) / 2).roundToInt(), tvPicH.roundToInt(),
-            (m.bottom - m.top) + (m.descent - m.ascent), tvMargin, CAPTION_MIN_BAR * 2)
+        val size = Settings.subtitleSize(context)
+        val fraction = subtitleSizeFraction(size)
+        val place = if (wide) barPlaces.getValue(size) else previewPlace(position, 0)
         val cue = Cue.Builder().setText(twoLines(context.getString(R.string.appearance_sample)))
         line.setStyle(subtitleStyle(context))
         if (place.inBar) {
-            val margin = (tvMargin * h / 1080f).roundToInt()
+            val margin = (TV_MARGIN * h / 1080f).roundToInt()
             line.setPadding(0, 0, 0, margin)
             line.setFractionalTextSize(fraction * picH / (h - margin))
             cue.setLine(place.fraction, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_MIDDLE)

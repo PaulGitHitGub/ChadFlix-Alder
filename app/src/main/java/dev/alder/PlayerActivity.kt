@@ -3640,7 +3640,8 @@ class PlayerActivity : Screen() {
     }
 
     private fun stepLook(row: AppearanceRow, delta: Int) {
-        val index = if (row.look == Look.POSITION) SUBTITLE_POSITIONS.indexOf(nextPosition(shownPosition(), placeFor("bar", controlsUp = false)?.inBar == true))
+        val index = if (row.look == Look.POSITION) SUBTITLE_POSITIONS.indexOf(nextPosition(shownPosition(),
+            blackBarFits(Settings.subtitleSize(this)) && placeFor("bar", controlsUp = false)?.inBar == true))
             else steppedIndex(lookIndex(row.look), delta, row.names.size)
         applyLook(row.look, index)
         paintAppearance(row)
@@ -4208,7 +4209,7 @@ class PlayerActivity : Screen() {
 
     /**
      * In the bar: an ordinary cue is centred on the bar, or, when it has more lines than the bar holds (a rare third line), sits wholly in the
-     * picture 8 dp above the edge, just that cue; a cue the file places keeps its place in the picture. Runs once per cue.
+     * picture [CAPTION_BAR_MARGIN] dp above the edge, just that cue; a cue the file places keeps its place in the picture. Runs once per cue.
      */
     private fun barCues(cues: List<Cue>): List<Cue> = if (cues.isEmpty()) cues else cues.map { cue ->
         when {

@@ -350,6 +350,7 @@
     <string name="subtitle_background_hint">Ein dunkler Kasten hinter den Untertiteln hält sie in hellen Szenen lesbar.</string>
     <string name="subtitle_position">Untertitel-Position</string>
     <string name="subtitle_position_hint">Wo Untertitel stehen. Schwarzer Balken setzt sie in den Balken unter einem Breitbildfilm.</string>
+    <string name="subtitle_position_picture_hint">Wo Untertitel stehen.</string>
     <string name="position">Position</string>
     <string name="position_bar">Schwarzer Balken</string>
     <string name="position_low">Tief</string>
