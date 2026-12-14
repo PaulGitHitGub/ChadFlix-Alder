@@ -203,7 +203,7 @@ internal val SUBTITLE_BACKGROUNDS = listOf(true, false) // On, Off
 internal val SUBTITLE_POSITIONS = listOf("bar", "low", "standard", "high", "highest") // bottom up: Black Bar, Low, Standard, High, Highest
 
 internal const val CONTROLS_CAPTION_PADDING = 0.28f // with the controls up, subtitles sit this much of the picture above its bottom
-internal const val CAPTION_BAR_MARGIN = 8 // dp Black Bar keeps clear above and below the subtitles
+internal const val CAPTION_BAR_MARGIN = 7 // dp Black Bar keeps clear above and below the subtitles
 internal const val CAPTION_MIN_BAR = 40 // dp: a thinner bar is no bar, and Black Bar acts as Standard
 
 /** How far above the picture's bottom a step sets subtitles, as a fraction of the picture's height. Black Bar's fallback is Standard. */

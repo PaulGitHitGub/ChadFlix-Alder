@@ -1538,6 +1538,8 @@ class SettingsActivity : Screen() {
         fun draw() {
             val index = current()
             if (c.hints.isNotEmpty()) row.swapHelp(getString(c.hints[index], c.values[index].second))
+            if (c.key == "subPosition") row.swapHelp(if (blackBarFits(Settings.subtitleSize(this))) c.hint
+                else getString(R.string.subtitle_position_picture_hint))
             words.setTextColor(when {
                 !focused -> TEXT_2
                 isSwitch -> TEXT
