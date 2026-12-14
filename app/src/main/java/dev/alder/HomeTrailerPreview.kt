@@ -60,16 +60,17 @@ private fun directTrailer(url: String): URI? {
 
 private val youtubeHosts = listOf("youtube.com", "youtu.be", "youtube-nocookie.com", "googlevideo.com", "youtube.googleapis.com")
 
-internal fun imdbPreviewUrl(streams: List<Stream>, preferred: Int): String? {
+internal fun imdbPreviewStream(streams: List<Stream>, preferred: Int): Stream? {
     val order = when (preferred) {
-        1080 -> listOf("1080p", "720p", "480p", "SD")
-        480 -> listOf("480p", "SD", "720p", "1080p")
-        else -> listOf("720p", "480p", "SD") // Keep the default preview within 720p.
+        0 -> listOf("auto", "1080p", "720p", "480p", "SD", "360p", "240p")
+        720 -> listOf("720p", "1080p", "480p", "SD", "360p", "240p")
+        else -> listOf("1080p", "720p", "480p", "SD", "360p", "240p")
     }
     for (quality in order) {
+        val extension = if (quality == "auto") ".m3u8" else ".mp4"
         streams.firstOrNull {
-            it.description.equals(quality, true) && directTrailer(it.url)?.path?.endsWith(".mp4", true) == true
-        }?.let { return it.url }
+            it.description.equals(quality, true) && directTrailer(it.url)?.path?.endsWith(extension, true) == true
+        }?.let { return it }
     }
     return null
 }
@@ -305,8 +306,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
                 if (!card.awaitMotion(motionSettled) || !still() || !fullyVisible(card)) return@launch
                 runInterruptible(lookupDispatcher) { imdbTrailerStreams(id) }
             }
-            val quality = Settings.previewQuality(context)
-            val imdb = imdbPreviewUrl(streams, quality)
+            val imdb = imdbPreviewStream(streams, Settings.previewQuality(context))
             if (!still()) return@launch
             delay(titleDwellAt + remainingDwell - SystemClock.uptimeMillis())
             // Image and metadata callbacks also fire when the answer doesn't change the layout.
@@ -321,15 +321,19 @@ internal class HomeTrailerPreview(private val context: Context, private val held
                     card.onPreviewData = null
                 }
             }
-            val url = imdb ?: addonUrl() ?: return@launch
+            val url = imdb?.url ?: addonUrl() ?: return@launch
             if (!card.awaitMotion(motionSettled) || !still() || !card.hasBackdrop || !fullyVisible(card)) return@launch
             val p = player ?: createPlayer().also { player = it }
-            // The player is reused. Restore the 720p cap for add-ons and lower-resolution previews.
-            val fullHd = quality != 720 && imdb != null && streams.any { it.url == imdb && it.description.equals("1080p", true) }
-            val height = if (fullHd) 1080 else 720
-            if (p.trackSelectionParameters.maxVideoHeight != height) {
-                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
-                    .setMaxVideoSize(if (fullHd) 1920 else 1280, height).build()
+            // IMDb can label a cropped 1920×1036 MP4 "720p". Only add-ons keep the old 1280×720 cap.
+            val height = if (imdb == null) 720 else 1080
+            val floor = trailerVideoFloor(imdb, preview = true)
+            val params = p.trackSelectionParameters
+            if (params.maxVideoHeight != height || params.minVideoHeight != floor) {
+                p.trackSelectionParameters = params.buildUpon().apply {
+                    setMinVideoSize(0, floor)
+                    setMaxVideoSize(if (imdb == null) 1280 else 1920, height)
+                    if (floor > 0) clearViewportSizeConstraints() else setViewportSizeToPhysicalDisplaySize(true)
+                }.build()
             }
             main.removeCallbacks(detach)
             if (output?.parent != null) detachOutput()

@@ -1208,6 +1208,13 @@ class PlayerActivity : Screen() {
             // Keep audio quiet until Media3 reports a supported track in the required language.
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                 .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                .apply {
+                    if (isTrailer && at >= intent.getIntExtra("autoTrailerFrom", Int.MAX_VALUE)) {
+                        val floor = trailerVideoFloor(s, preview = false)
+                        setMinVideoSize(0, floor)
+                        if (floor > 0) clearViewportSizeConstraints() else setViewportSizeToPhysicalDisplaySize(true)
+                    }
+                }
                 .setPreferredAudioLanguage(attempt.language ?: wantAudio)
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, attempt.language != null).build()
             closeInFlightOpened()

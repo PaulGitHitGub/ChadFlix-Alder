@@ -203,18 +203,8 @@ internal fun resolveHeroFocusTarget(
 internal fun <T : Any> titlePills(play: T, trailer: T?, guide: T?): List<T> = listOfNotNull(play, trailer, guide).distinct()
 
 /** Only the Trailer button reorders IMDb streams. Previews share the original list from [orderTrailerStreams]. */
-internal fun titleTrailerStreams(streams: List<Stream>, quality: Int): List<Stream> {
-    val order = when (quality) {
-        720 -> listOf("720p", "480p", "sd", "1080p", "auto")
-        480 -> listOf("480p", "sd", "720p", "1080p", "auto")
-        0 -> listOf("auto", "1080p", "720p", "480p", "sd")
-        else -> return streams // 1080p keeps the original order
-    }
-    return streams.sortedBy { stream ->
-        val rank = order.indexOf(stream.description.lowercase())
-        if (rank < 0) order.size else rank
-    }
-}
+internal fun titleTrailerStreams(streams: List<Stream>, quality: Int): List<Stream> =
+    if (quality == 0) streams.sortedByDescending { it.description.equals("auto", true) } else streams
 
 /** The word button Down from the icons and Up from the faces go to: the one last focused while it is still shown, else the first. */
 internal fun <T> rememberedPill(pills: List<T>, remembered: T?): T = remembered?.takeIf { it in pills } ?: pills.first()
@@ -2358,7 +2348,8 @@ class DetailsActivity : Screen() {
     }
 
     private fun startTrailerPlayer(m: Meta) {
-        val streams = m.trailerStreams + titleTrailerStreams(imdbTrailers, Settings.trailerQuality(this))
+        val quality = Settings.trailerQuality(this)
+        val streams = m.trailerStreams + titleTrailerStreams(imdbTrailers, quality)
         startActivity(Intent(this, PlayerActivity::class.java)
             .putExtra("type", type)
             .putExtra("id", metaId)
@@ -2368,6 +2359,7 @@ class DetailsActivity : Screen() {
             .putExtra("background", m.background)
             .putExtra("logo", m.logo)
             .putExtra("isTrailer", true)
+            .putExtra("autoTrailerFrom", if (quality == 0) m.trailerStreams.size else Int.MAX_VALUE)
             .putExtra("trailerYtId", m.trailerYtId)
             .putExtra("sources", org.json.JSONArray(streams.map { it.toJson() }).toString()))
     }

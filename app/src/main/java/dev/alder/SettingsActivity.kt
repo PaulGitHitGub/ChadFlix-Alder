@@ -145,8 +145,9 @@ object Settings {
         if (settings.contains("highlightLevel")) settings.edit().remove("highlightLevel").apply()
     }
     fun trailerPreviews(c: Context) = prefs(c).getBoolean("trailerPreviews", false)
-    fun trailerQuality(c: Context) = prefs(c).getInt("trailerQuality", 1080)
-    fun previewQuality(c: Context) = prefs(c).getInt("previewQuality", 720)
+    fun trailerQuality(c: Context) = prefs(c).getInt("trailerQuality", DEFAULT_TRAILER_QUALITY)
+    fun previewQuality(c: Context) = prefs(c).getInt("previewQuality", DEFAULT_TRAILER_QUALITY)
+        .let { if (it == 720 || it == 0) it else DEFAULT_TRAILER_QUALITY }
     /** ChadFlix: Settings › Picture & Sound › Show FPS, for this TV: a frame counter in Home's top-left corner. */
     fun showFps(c: Context) = prefs(c).getBoolean("showFps", false)
     /** ChadFlix: Settings › Picture & Sound › Background wash, for this TV: Home's soft wash behind the rows, or black. */
@@ -270,6 +271,17 @@ object Languages {
     }
     /** Every language, the common ones first, the rest by name. */
     val all: List<String> by lazy { common + iso.filter { it !in common && name(it) != it }.sortedBy(::name) }
+}
+
+internal const val DEFAULT_TRAILER_QUALITY = 1080
+
+internal fun trailerQualityOptions(preview: Boolean, auto: String) = if (preview)
+    listOf(720 to "720p", 1080 to "1080p", 0 to auto) else listOf(1080 to "1080p", 0 to auto)
+
+internal fun trailerVideoFloor(imdb: Stream?, preview: Boolean) = when {
+    !imdb?.description.equals("auto", true) -> 0
+    preview -> 720
+    else -> 1080
 }
 
 /** OK steps a setting to its next value, wrapping; a value not in the list (custom) starts at the first. */
@@ -753,10 +765,10 @@ class SettingsActivity : Screen() {
                 option(Choice("trailerPreviews", getString(R.string.trailer_previews), getString(R.string.trailer_previews_hint),
                     listOf(false to off, true to on)))
                 option(Choice("trailerQuality", getString(R.string.trailer_quality), getString(R.string.trailer_quality_hint),
-                    listOf(1080 to "1080p", 720 to "720p", 480 to "480p", 0 to getString(R.string.streams_auto)), list = true))
+                    trailerQualityOptions(false, getString(R.string.streams_auto)), list = true))
                 add("previewQuality") {
                     choiceRow(Choice("previewQuality", getString(R.string.preview_quality), getString(R.string.preview_quality_hint),
-                        listOf(1080 to "1080p", 720 to "720p", 480 to "480p"), list = true), read = { Settings.previewQuality(this) })
+                        trailerQualityOptions(true, getString(R.string.streams_auto)), list = true), read = { Settings.previewQuality(this) })
                 }
             }
             Group.SUBTITLES -> {
