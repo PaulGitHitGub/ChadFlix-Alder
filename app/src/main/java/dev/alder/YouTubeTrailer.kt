@@ -41,22 +41,24 @@ internal fun trailerId(videos: List<JSONObject>, addon: String?): String? {
 private fun Track.playable() = isUrl && content.startsWith("https://") &&
     deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && (itagItem?.contentLength ?: 0) > 0
 
+internal fun trailerTier(video: VideoStream) = when (video.itag) {
+    313, 315 -> 2160
+    271, 308 -> 1440
+    248, 303 -> 1080
+    else -> when (video.width) {
+        3840 -> 2160
+        2560 -> 1440
+        1920 -> 1080
+        else -> video.getResolution().substringBefore('p').toIntOrNull()
+    }
+}
+
 internal fun trailerVideo(videos: List<VideoStream>, quality: Int): VideoStream? =
     videos.filter { it.isVideoOnly() && it.playable() }.mapNotNull { video ->
         // The Shield needs SDR VP9. Profile 2 is 10-bit, even when the tier matches.
         val codec = video.codec?.lowercase() ?: return@mapNotNull null
         if (codec != "vp9" && codec != "vp09" && !codec.startsWith("vp09.00.")) return@mapNotNull null
-        val tier = when (video.itag) {
-            313, 315 -> 2160
-            271, 308 -> 1440
-            248, 303 -> 1080
-            else -> when (video.width) {
-                3840 -> 2160
-                2560 -> 1440
-                1920 -> 1080
-                else -> video.getResolution().substringBefore('p').toIntOrNull()
-            }
-        } ?: return@mapNotNull null
+        val tier = trailerTier(video) ?: return@mapNotNull null
         // Leave HD to the regular IMDb list.
         if (tier <= quality && youtubeQuality(tier)) tier to video else null
     }.maxWithOrNull(compareBy({ it.first }, { it.second.bitrate }, { it.second.itag }))?.second
@@ -72,6 +74,8 @@ internal fun trailerAudio(audio: List<AudioStream>): AudioStream? = audio.filter
 /** One click owns one retry budget, shared between extraction and both media tracks. */
 internal class YouTubeTrailer(private val quality: Int) {
     var id: String? = null
+        private set
+    var selectedTier: Int? = null
         private set
     private var refreshed = false
     @Volatile internal var connection: HttpURLConnection? = null
@@ -99,6 +103,7 @@ internal class YouTubeTrailer(private val quality: Int) {
             extractor.fetchPage()
             val video = trailerVideo(extractor.videoOnlyStreams, quality) ?: return null
             val audio = trailerAudio(extractor.audioStreams) ?: return null
+            selectedTier = trailerTier(video)
             android.util.Log.i("Alder", "YouTube trailer video itag=${video.id} ${video.width}x${video.height} " +
                 "${video.itagItem?.contentLength} bytes, audio itag=${audio.id} ${audio.itagItem?.contentLength} bytes")
             return MergingMediaSource(true, true, video.source(), audio.source())

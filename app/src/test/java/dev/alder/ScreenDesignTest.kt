@@ -150,7 +150,8 @@ class ScreenDesignTest {
         val log = java.io.File(root, "CHANGELOG.md").readText()
         val gradle = java.io.File(root, "app/build.gradle.kts").readText()
         // A test build's label (1.4-chadflix.17-cinema25, -rc1, -b15B) is the release it leads to.
-        val version = Regex("""versionName = "([^"]+)"""").find(gradle)!!.groupValues[1].replace(Regex("""-[a-z]+\d+[A-Z]?$"""), "")
+        val build = Regex("""versionName = "([^"]+)"""").find(gradle)!!.groupValues[1]
+        val version = build.replace(Regex("""-(?:rc\d+\w*|[a-z]+\d+[A-Z]?)$"""), "")
             .replace(Regex("""(chadflix\.\d+)\.\d+$"""), "$1") // a hotfix (1.4-chadflix.17.1) of its release
         val spotlights = changesFor(log, version).filter { it.spotlight }
         assertTrue("$version has no Spotlight", spotlights.isNotEmpty())
@@ -158,6 +159,7 @@ class ScreenDesignTest {
             for (language in listOf("en", "ar", "de", "es", "fr", "hi", "it", "pt")) {
                 val notes = if (language == "en") log else java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
                 val entry = changesFor(notes, "$version-rc1").single()
+                if (build.startsWith("$version-rc")) assertEquals(language, entry.title, changesFor(notes, build).single().title)
                 assertTrue(language, entry.spotlight && entry.title.isNotBlank() && entry.description.isNotBlank())
                 assertNull(language, entry.image)
             }
@@ -814,6 +816,17 @@ class ScreenDesignTest {
         assertEquals("1080p", titleTrailerStreams(streams, 1080).first().description)
     }
 
+    @Test fun imdbHlsWithoutDisplayNameShowsLocalizedAuto() {
+        val streams = parseImdbTrailerStreams(org.json.JSONObject("""
+            {"data":{"title":{"primaryVideos":{"edges":[{"node":{"playbackURLs":[
+                {"videoMimeType":"application/x-mpegURL","url":"https://cdn.example/master.m3u8"},
+                {"videoMimeType":"application/vnd.apple.mpegurl","url":"https://cdn.example/playlist"},
+                {"videoMimeType":"video/mp4","url":"https://cdn.example/clip.mp4"}
+            ]}}]}}}}
+        """))
+        assertEquals(listOf("ऑटो", "ऑटो", ""), streams.map { trailerResolution(null, it, "ऑटो") })
+    }
+
     @Test fun croppedImdbMp4sUseTheirEncodedRungAndAutoCanFallBackOnce() {
         val streams = parseImdbTrailerStreams(org.json.JSONObject("""
             {"data":{"title":{"primaryVideos":{"edges":[{"node":{"playbackURLs":[
@@ -824,6 +837,7 @@ class ScreenDesignTest {
             ]}}]}}}}
         """))
         assertEquals(listOf("1080p", "AUTO", "720p", "480p"), streams.map { it.description })
+        assertEquals(listOf("1080p", "ऑटो", "720p", "480p"), streams.map { trailerResolution(null, it, "ऑटो") })
         assertEquals(streams.first(), titleTrailerStreams(streams, 1080).first())
         assertEquals("https://cdn.example/vi1_720p.mp4", imdbPreviewStream(streams, 720)?.url)
         val auto = imdbPreviewStream(streams, 0)
