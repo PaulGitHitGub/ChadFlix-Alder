@@ -145,6 +145,7 @@ object Settings {
         if (settings.contains("highlightLevel")) settings.edit().remove("highlightLevel").apply()
     }
     fun trailerPreviews(c: Context) = prefs(c).getBoolean("trailerPreviews", false)
+    fun trailerQuality(c: Context) = prefs(c).getInt("trailerQuality", 1080)
     /** ChadFlix: Settings › Picture & Sound › Show FPS, for this TV: a frame counter in Home's top-left corner. */
     fun showFps(c: Context) = prefs(c).getBoolean("showFps", false)
     /** ChadFlix: Settings › Picture & Sound › Background wash, for this TV: Home's soft wash behind the rows, or black. */
@@ -750,6 +751,8 @@ class SettingsActivity : Screen() {
                 option(Choice("wash", getString(R.string.background_wash), getString(R.string.background_wash_hint), listOf(true to on, false to off))) // ChadFlix
                 option(Choice("trailerPreviews", getString(R.string.trailer_previews), getString(R.string.trailer_previews_hint),
                     listOf(false to off, true to on)))
+                option(Choice("trailerQuality", getString(R.string.trailer_quality), getString(R.string.trailer_quality_hint),
+                    listOf(1080 to "1080p", 720 to "720p", 480 to "480p", 0 to getString(R.string.streams_auto)), list = true))
             }
             Group.SUBTITLES -> {
                 subtitles.forEach(::option)

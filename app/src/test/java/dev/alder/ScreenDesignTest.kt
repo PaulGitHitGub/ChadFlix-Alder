@@ -771,6 +771,22 @@ class ScreenDesignTest {
         )
     }
 
+    @Test fun titleTrailerQualityKeepsTheDefaultAndFallsBackWithoutChangingTheCachedList() {
+        val streams = orderTrailerStreams("Trailer", listOf("SD", "720p", "other", "AUTO", "480p", "1080p")
+            .map { it to "https://cdn.example/$it.mp4" })
+        fun order(quality: Int, available: List<Stream> = streams) = titleTrailerStreams(available, quality).map { it.description }
+
+        assertTrue(titleTrailerStreams(streams, 1080) === streams)
+        assertEquals(listOf("720p", "480p", "SD", "1080p", "AUTO", "other"), order(720))
+        assertEquals(listOf("480p", "SD", "720p", "1080p", "AUTO", "other"), order(480))
+        assertEquals(listOf("AUTO", "1080p", "720p", "480p", "SD", "other"), order(0))
+        assertEquals(listOf("1080p", "AUTO", "720p", "480p", "SD", "other"), streams.map { it.description })
+        assertEquals("480p", order(720, streams.filterNot { it.description == "720p" }).first())
+        assertEquals("720p", order(480, streams.filterNot { it.description in listOf("480p", "SD") }).first())
+        assertEquals("1080p", order(0, streams.filterNot { it.description == "AUTO" }).first())
+        assertEquals("AUTO", order(1080, streams.filterNot { it.description == "1080p" }).first())
+    }
+
     @Test fun homePreviewPrefers720pMp4Then480pThenSdAndSkipsYoutube() {
         val sd = "https://cdn.example/sd.mp4"
         val small = "https://cdn.example/480.MP4?Expires=123"
