@@ -698,6 +698,8 @@
     <string name="trailer_previews_hint">Spielt einen Trailer mit Ton ab, wenn du auf einem Titel bleibst.</string>
     <string name="trailer_quality">Trailerqualität</string>
     <string name="trailer_quality_hint">Für die Trailer-Taste auf der Titelseite. Die Vorschau bleibt unverändert.</string>
+    <string name="preview_quality">Vorschauqualität</string>
+    <string name="preview_quality_hint">Für Trailer-Vorschauen auf der Startseite. Höhere Qualität verbraucht mehr Strom.</string>
     <string name="highlight_reduction">Spitzenhelligkeit reduzieren</string>
     <string name="highlight_reduction_hint">Dimmt die Bedienelemente und Untertitel von ChadFlix bei der Wiedergabe von HDR und Dolby Vision.</string>
     <string name="quick_settings">Schnelleinstellungen</string>

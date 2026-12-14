@@ -787,17 +787,35 @@ class ScreenDesignTest {
         assertEquals("AUTO", order(1080, streams.filterNot { it.description == "1080p" }).first())
     }
 
+    @Test fun previewQualitySelectsOnlyDirectMp4AndLeavesTitleTrailerOrderAlone() {
+        val streams = orderTrailerStreams("Trailer", listOf("1080p" to "https://youtube.com/watch.mp4",
+            "480p" to "https://cdn.example/480.m3u8") + listOf("1080p", "AUTO", "720p", "480p", "SD")
+            .map { it to "https://cdn.example/$it.mp4" })
+        fun pick(quality: Int, vararg missing: String) =
+            imdbPreviewUrl(streams.filterNot { it.description in missing }, quality)
+        assertEquals("https://cdn.example/1080p.mp4", pick(1080))
+        assertEquals("https://cdn.example/720p.mp4", pick(1080, "1080p"))
+        assertEquals("https://cdn.example/480p.mp4", pick(480))
+        assertEquals("https://cdn.example/SD.mp4", pick(480, "480p"))
+        assertEquals("https://cdn.example/720p.mp4", pick(480, "480p", "SD"))
+        assertEquals("https://cdn.example/1080p.mp4", pick(480, "480p", "SD", "720p"))
+        assertNull(pick(1080, "1080p", "720p", "480p", "SD"))
+        assertEquals("480p", titleTrailerStreams(streams, 480).first().description)
+        assertEquals("https://cdn.example/720p.mp4", pick(720))
+        assertEquals("1080p", titleTrailerStreams(streams, 1080).first().description)
+    }
+
     @Test fun homePreviewPrefers720pMp4Then480pThenSdAndSkipsYoutube() {
         val sd = "https://cdn.example/sd.mp4"
         val small = "https://cdn.example/480.MP4?Expires=123"
         val hd = "https://cdn.example/720.mp4"
         val streams = orderTrailerStreams("Trailer", listOf("1080p" to "https://cdn.example/1080.mp4", "SD" to sd,
             "720p" to "https://cdn.example/master.m3u8", "480p" to small, "720p" to hd))
-        assertEquals(hd, imdbPreviewUrl(streams))
+        assertEquals(hd, imdbPreviewUrl(streams, 720))
         val withoutHd = streams.filter { it.url != hd }
-        assertEquals(small, imdbPreviewUrl(withoutHd))
-        assertEquals(sd, imdbPreviewUrl(withoutHd.filter { it.url != small }))
-        assertNull(imdbPreviewUrl(withoutHd.filter { it.url != small && it.url != sd }))
+        assertEquals(small, imdbPreviewUrl(withoutHd, 720))
+        assertEquals(sd, imdbPreviewUrl(withoutHd.filter { it.url != small }, 720))
+        assertNull(imdbPreviewUrl(withoutHd.filter { it.url != small && it.url != sd }, 720))
 
         fun addon(vararg urls: String) = orderTrailerStreams("Trailer", urls.map { "" to it })
         val indirect = arrayOf("https://m.youtube.com/watch?v=abc", "https://youtu.be/abc",

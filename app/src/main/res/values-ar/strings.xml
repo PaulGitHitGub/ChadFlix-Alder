@@ -754,6 +754,8 @@
     <string name="trailer_previews_hint">يشغّل إعلانًا تشويقيًا مع الصوت عند التوقف على عنوان.</string>
     <string name="trailer_quality">جودة الإعلان التشويقي</string>
     <string name="trailer_quality_hint">لزر «إعلان تشويقي» في صفحة العنوان فقط. لا تتأثر المعاينات.</string>
+    <string name="preview_quality">جودة المعاينة</string>
+    <string name="preview_quality_hint">لمعاينات الإعلانات على الصفحة الرئيسية. تستهلك الجودة الأعلى طاقة أكبر.</string>
     <string name="highlight_reduction">خفض سطوع العناصر المضيئة</string>
     <string name="highlight_reduction_hint">يخفّض سطوع عناصر تحكّم ChadFlix والترجمة أثناء تشغيل فيديو HDR أو Dolby Vision.</string>
     <string name="quick_settings">الإعدادات السريعة</string>

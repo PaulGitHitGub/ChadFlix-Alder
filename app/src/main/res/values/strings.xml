@@ -725,6 +725,8 @@
     <string name="trailer_previews_hint">Play a trailer with sound when you pause on a title.</string>
     <string name="trailer_quality">Trailer Quality</string>
     <string name="trailer_quality_hint">For the Trailer button on title pages. Previews are not affected.</string>
+    <string name="preview_quality">Preview Quality</string>
+    <string name="preview_quality_hint">For trailer previews on Home. Higher quality uses more power.</string>
     <string name="highlight_reduction">Highlight Reduction</string>
     <string name="highlight_reduction_hint">Dims ChadFlix controls and subtitles during HDR and Dolby Vision playback.</string>
     <string name="quick_settings">Quick Settings</string>
