@@ -803,16 +803,22 @@ abstract class Screen : Activity() {
      * [ratings] as white logos, each with its score, into [row] (the title page): "IMDb" box, tomato, three dots.
      * Logos as tall as the letters (13 dp), 5 dp from logo to score, 12 dp between pairs.
      */
-    protected fun addRatingLogos(row: LinearLayout, ratings: List<Pair<String, String>>, firstGap: Int = 0, gap: Int = 12, scoreGap: Int = 5) =
+    protected fun addRatingLogos(row: LinearLayout, ratings: List<Pair<String, String>>, firstGap: Int = 0, gap: Int = 12,
+                                 scoreGap: Int = 5, previous: List<Pair<String, String>>? = null) =
         ratings.forEachIndexed { i, (source, value) ->
             val (logo, width) = when (source) {
                 ROTTEN -> R.drawable.ic_rating_tomato to 14
                 LETTERBOXD -> R.drawable.ic_rating_letterboxd to 38
                 else -> R.drawable.ic_rating_imdb to 27
             }
-            row.addView(ImageView(this).apply { setImageResource(logo) },
-                LinearLayout.LayoutParams(dp(width), dp(13)).apply { marginStart = dp(if (i == 0) firstGap else gap) })
-            row.addView(text(value, SMALL, color = TEXT_2).onArt(), wrap().apply { marginStart = dp(scoreGap) })
+            val image = ImageView(this).apply { setImageResource(logo) }
+            val score = text(value, SMALL, color = TEXT_2).onArt()
+            row.addView(image, LinearLayout.LayoutParams(dp(width), dp(13)).apply { marginStart = dp(if (i == 0) firstGap else gap) })
+            row.addView(score, wrap().apply { marginStart = dp(scoreGap) })
+            if (previous != null && previous.none { it.first == source }) {
+                image.alpha = 0f; image.enter(FOCUS_MS).alpha(1f).start()
+                score.alpha = 0f; score.enter(FOCUS_MS).alpha(1f).start()
+            }
         }
 
     /** One line of typing (an addon address, an API key) on glass; OK on the keyboard or the button hands it over, trimmed. */

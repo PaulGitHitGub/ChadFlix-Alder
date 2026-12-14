@@ -93,6 +93,17 @@ private fun askMdbList(imdbId: String, url: String, apiKey: String): String? =
 private fun answeredRatings(raw: String?): Map<String, String>? =
     raw?.let { runCatching { JSONObject(it) }.getOrNull() }?.takeIf { it.has("ratings") }?.let { runCatching { parseRatings(it) }.getOrNull().orEmpty() }
 
+private fun ratingsUrl(imdbId: String, apiKey: String, type: String): String {
+    val kind = if (type == "movie") "movie" else "show"
+    return "https://api.mdblist.com/imdb/$kind/$imdbId?apikey=${android.net.Uri.encode(apiKey)}"
+}
+
+/** Warm the first title layout from disk, regardless of age. Both metadata workers can finish first. */
+internal fun readSavedRatings(imdbId: String, apiKey: String, type: String) {
+    if (!imdbId.startsWith("tt") || apiKey.isBlank() || ratingsCache.containsKey(imdbId)) return
+    answeredRatings(Http.savedAnswer(ratingsUrl(imdbId, apiKey, type)))?.let { ratingsCache.putIfAbsent(imdbId, it) }
+}
+
 /**
  * A title's Rotten Tomatoes and Letterboxd scores through MDBList, with the viewer's own API key (free, 1,000 requests
  * a day), one request for both. Answers are kept on disk ([ratingsStale] says when one is asked again). [fresh] (the title page,
@@ -103,8 +114,7 @@ private fun answeredRatings(raw: String?): Map<String, String>? =
 internal fun mdbRatings(imdbId: String, apiKey: String, type: String = "movie", fresh: Boolean = false): Map<String, String>? {
     if (!imdbId.startsWith("tt") || apiKey.isBlank()) return null
     if (!fresh) ratingsCache[imdbId]?.let { return it.ifEmpty { null } }
-    val kind = if (type == "movie") "movie" else "show"
-    val url = "https://api.mdblist.com/imdb/$kind/$imdbId?apikey=${android.net.Uri.encode(apiKey)}"
+    val url = ratingsUrl(imdbId, apiKey, type)
     val saved = Http.savedAnswerWithAge(url)
     val savedFound = answeredRatings(saved?.first)
     val stale = ratingsStale(saved?.second?.takeIf { savedFound != null }, !savedFound.isNullOrEmpty(), titlePage = fresh)
@@ -113,12 +123,13 @@ internal fun mdbRatings(imdbId: String, apiKey: String, type: String = "movie", 
         if (stale && refreshing.add(imdbId)) ratingsRefresher.execute {
             try { answeredRatings(askMdbList(imdbId, url, apiKey))?.let { ratingsCache[imdbId] = it } } finally { refreshing.remove(imdbId) }
         }
-        return savedFound.ifEmpty { null }
+        return if (fresh) savedFound else savedFound.ifEmpty { null }
     }
     val found = answeredRatings(askMdbList(imdbId, url, apiKey)) ?: savedFound
     // ChadFlix: only a real answer is remembered; an error body (429, 404) must not hide a good saved one.
     if (found != null) ratingsCache[imdbId] = found
-    return found.orEmpty().ifEmpty { null }
+    // A valid empty refresh withdraws old title scores. A failed request leaves them alone.
+    return if (fresh) found else found?.ifEmpty { null }
 }
 
 internal fun letterboxd(imdbId: String, apiKey: String, fresh: Boolean = false): String? =

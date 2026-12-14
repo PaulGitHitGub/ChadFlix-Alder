@@ -246,6 +246,10 @@ internal fun episodeBar(started: Boolean, resume: Long, duration: Long, watched:
 /** ChadFlix: the most lines a title page's plot shows (fewer when the page must fit), Normal and Large text ([isLargeText]). */
 internal fun titlePlotLines(large: Boolean) = if (large) 6 else 7
 
+/** Separate row first, inline second. After reveal all scores stay together in the chosen location. */
+internal fun titleRatings(ratings: List<Pair<String, String>>, revealedRow: Boolean?) =
+    ratings.partition { revealedRow ?: (ratings.size >= 2) }
+
 /** ChadFlix: an episode's plot in More Episodes (owner: 4 lines, 3 at Large). */
 internal fun episodeStoryLines(large: Boolean) = if (large) 3 else 4
 
@@ -335,6 +339,9 @@ class DetailsActivity : Screen() {
     private var plot: TextView? = null
     // ChadFlix: the column fades in once (option A); later arrivals ease in where they belong instead of rebuilding it.
     private var revealed = false
+    private lateinit var heroMetadata: LinearLayout
+    private var heroRatings = emptyList<Pair<String, String>>()
+    private var hasRatingRow = false
     private var heroKey: List<Any?>? = null // what the column was last built from: the same again is no rebuild
     private var heroColumn: View? = null
     private val revealAnyway = Runnable { revealHero(force = true) }
@@ -443,11 +450,15 @@ class DetailsActivity : Screen() {
         // ChadFlix: the logo is fetched alongside the art, not after the details arrive.
         cardLogo?.let { Images.prefetch(it, Images.TITLE_LOGO_PX, urgent = true, look = Images.trimmedLogo) }
 
+        val ratingsKey = Settings.mdblistKey(this)
+        fun readRatings(m: Meta) = readSavedRatings(m.id, ratingsKey, type)
         fun show(m: Meta) {
             meta = m
             showArt(pageArt(m))
             richCast = m.castMembers
             certificate = m.certification ?: certificate
+            val askRatings = !letterboxdRequested && m.id.startsWith("tt") && ratingsKey.isNotBlank()
+            if (askRatings) mdbScores = knownRatings(m.id).orEmpty()
             if (anyOverlayOpen()) heroNeedsRefresh = true else showHero(m)
             if (hasEpisodes(type, m.videos) && m.videos.isNotEmpty()) buildGuide(m.videos)
             if (!similarRequested) { similarRequested = true; loadSimilar() }
@@ -466,11 +477,9 @@ class DetailsActivity : Screen() {
                 }
             }
             // With an MDBList key every available rating shows, films and shows alike; one request per page open.
-            if (!letterboxdRequested && m.id.startsWith("tt") && Settings.mdblistKey(this).isNotEmpty()) {
+            if (askRatings) {
                 letterboxdRequested = true
-                mdbScores = knownRatings(m.id).orEmpty()
-                val key = Settings.mdblistKey(this)
-                background({ mdbRatings(m.id, key, type, fresh = true) }) { r ->
+                background({ mdbRatings(m.id, ratingsKey, type, fresh = true) }) { r ->
                     val scores = r.getOrNull()
                     if (scores != null && scores != mdbScores) {
                         mdbScores = scores
@@ -504,7 +513,8 @@ class DetailsActivity : Screen() {
         }
         background({
             Plots.readSaved(type, metaId)
-            (Stremio.savedAddons(key) ?: Stremio.addons(key)).savedMeta(type, metaId, episodes = true) to Stremio.savedLibrary(key)?.firstOrNull { it.optString("_id") == metaId }
+            (Stremio.savedAddons(key) ?: Stremio.addons(key)).savedMeta(type, metaId, episodes = true)?.also(::readRatings) to
+                Stremio.savedLibrary(key)?.firstOrNull { it.optString("_id") == metaId }
         }) { result ->
             result.getOrNull()?.let { (saved, libraryItem) ->
                 if (!itemChangedHere && item == null && libraryItem != null) {
@@ -516,7 +526,7 @@ class DetailsActivity : Screen() {
                 if (meta == null) saved?.let(::show)
             }
         }
-        background({ Stremio.addons(key).meta(type, metaId, together = true, reportFailure = true, episodes = true) }) { result ->
+        background({ Stremio.addons(key).meta(type, metaId, together = true, reportFailure = true, episodes = true)?.also(::readRatings) }) { result ->
             val fresh = result.getOrNull()
             if (fresh != null) show(fresh)
             else if (meta == null) {
@@ -611,11 +621,22 @@ class DetailsActivity : Screen() {
         // Details, library, certificate, ratings and trailer each ask for the column again as they arrive: one that
         // changes nothing it shows (the library answer usually) leaves the column as it is.
         val target = m?.let(::playTarget)
-        val key = listOf(m?.id, m?.name, m?.let { Plots.best(metaId, it.description) }, m?.logo,m?.runtime, m?.genres, m?.rating, m?.directors, m?.castMembers?.size,
+        val key = listOf(m?.id, m?.name, m?.let { Plots.best(metaId, it.description) }, m?.logo,m?.runtime, m?.genres, m?.directors, m?.castMembers?.size,
             m?.videos?.size, m?.trailerStreams?.size, m?.trailerYtId, failure,
-            certificate, mdbScores, imdbTrailers.isNotEmpty(), richCast.size, target?.first, Library.inList(item),
+            certificate, imdbTrailers.isNotEmpty(), richCast.size, target?.first, Library.inList(item),
             item?.let { Library.resumeAt(it, target?.first ?: metaId) }, item?.optJSONObject("state")?.text("video_id"), item?.optJSONObject("state")?.optLong("duration"))
-        if (preferredFocus == null && key == heroKey && hero.childCount > 0) return
+        val ratings = m?.let(::ratingsFor).orEmpty()
+        val previous = heroRatings.takeIf { revealed && ratings != it && animationsOn() }
+        if (preferredFocus == null && key == heroKey && hero.childCount > 0) {
+            // Keep the scroller, focus and reveal deadline when only scores change.
+            if (m != null && ratings != heroRatings) {
+                heroRatings = ratings
+                buildMetadataRow(m, heroMetadata, previous)
+                if (!revealed) fitPlot()
+            }
+            return
+        }
+        heroRatings = ratings
         heroKey = key
         val savedFocus = preferredFocus ?: captureHeroFocus() ?: HeroFocusState(HeroControlFocus.PLAY)
         castChips.clear()
@@ -730,7 +751,8 @@ class DetailsActivity : Screen() {
             error.post { if (!anyOverlayOpen() && error.isAttachedToWindow) error.getChildAt(1).requestFocus() }
         } else {
             // A certificate or scores arriving later change the line in place: fading the whole line again blinked it.
-            stack.addView(buildMetadataRow(m, detailed = false), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(11) })
+            heroMetadata = column(Gravity.START)
+            stack.addView(buildMetadataRow(m, heroMetadata, previous), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(11) })
             Plots.best(metaId, m.description)?.let {
                 val story = plotText(it, BODY).onArt().apply {
                     maxLines = plotLines(); ellipsize = TextUtils.TruncateAt.END
@@ -738,7 +760,7 @@ class DetailsActivity : Screen() {
                 plot = story
                 // Its params before measuring: a long plot's cut sets its text, and TextView reads them then.
                 val params = LinearLayout.LayoutParams(dp(PLOT_W), -2).also { p -> story.layoutParams = p }
-                // 13 dp from the logos' bottom to the first line's caps (12 ink to ink at Large).
+                // 13 dp from the facts' descenders or the logos' bottom to the first line's caps.
                 if (inkKey != inkCacheKey() || inkPlotCap == 0) {
                     story.measure(View.MeasureSpec.makeMeasureSpec(dp(PLOT_W), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
                     inkPlotCap = story.baseline + android.graphics.Rect().also { r -> story.paint.getTextBounds("H", 0, 1, r) }.top
@@ -994,7 +1016,10 @@ class DetailsActivity : Screen() {
     private fun seasonCountLabel(count: Int): String? = if (count > 0)
         resources.getQuantityString(R.plurals.seasons, count, count) else null
 
-    private fun buildMetadataRow(m: Meta, detailed: Boolean): LinearLayout {
+    private fun ratingsFor(m: Meta) = shownRatings("both", m.rating, mdbScores["letterboxd"], mdbScores["tomatoes"])
+
+    private fun buildMetadataRow(m: Meta, group: LinearLayout? = null, previous: List<Pair<String, String>>? = null): LinearLayout {
+        val detailed = group == null
         val episodic = hasEpisodes(type, m.videos)
         val seasonCount = if (episodic) {
             seasonCountLabel(m.videos.map { it.season }.distinct().count { it > 0 })
@@ -1012,7 +1037,12 @@ class DetailsActivity : Screen() {
         // ChadFlix: a film only in cinemas says so: "In Theaters · Streaming in 5 Days" ([CinemaOnly]). A watched film's line
         // doesn't say "Watched" (owner, .18): the poster corners and More Episodes still do.
         val facts = factsLine(m.year, CinemaOnly.line(this, m.id), genreText, *lengthParts.toTypedArray())
-        return LinearLayout(this).apply {
+        val (row, inline) = if (detailed) emptyList<Pair<String, String>>() to ratingsFor(m)
+            else titleRatings(heroRatings, hasRatingRow.takeIf { revealed })
+        val factsView = text(facts, SMALL, color = TEXT_2).onArt().apply {
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+        }
+        val metadata = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             if (!detailed) minimumHeight = dp(17) // ChadFlix: a missing certificate or facts doesn't shift the rows below
             certificate?.let { cert ->
@@ -1027,50 +1057,48 @@ class DetailsActivity : Screen() {
                 })
                 if (facts.isNotBlank()) addView(text(HomeStyle.SEP, SMALL, color = TEXT_2).onArt())
             }
-            if (facts.isNotBlank()) {
-                addView(text(facts, SMALL, color = TEXT_2).onArt().apply {
-                    maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-                })
-            }
-            val ratings = shownRatings("both", m.rating, mdbScores["letterboxd"], mdbScores["tomatoes"])
-            if (!detailed) {
-                // ChadFlix: the ratings line's room is kept (an unseen IMDb line) while scores may still arrive, so they
-                // never push the page down.
-                val metadata = this
-                val line = LinearLayout(this@DetailsActivity).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    addRatingLogos(this, ratings.ifEmpty { listOf("IMDb" to " ") }, scoreGap = 4)
-                    // A film from a later year with no IMDb score yet ("Narnia: The Magician's Nephew", 2027) has no scores to
-                    // wait for: no empty line between its facts and the story (tv5-second).
-                    val unreleased = m.rating == null && (m.year?.take(4)?.toIntOrNull() ?: 0) > java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
-                    if (ratings.isEmpty()) visibility = if (unreleased) View.GONE else View.INVISIBLE
-                }
-                return column(Gravity.START).apply { addView(metadata); addView(line, ratingsMargins(metadata, line)) }
-            }
-            if (ratings.isNotEmpty()) {
+            // Wrap short facts snugly. Only the facts give up width to the scores on a long line.
+            if (!detailed || facts.isNotBlank()) addView(factsView, wrap().apply { weight = 1f })
+            if (inline.isNotEmpty()) {
                 if (facts.isNotBlank() || certificate != null) addView(text(HomeStyle.SEP, SMALL, color = TEXT_2).onArt())
-                addRatingLogos(this, ratings, scoreGap = 4)
+                addRatingLogos(this, inline, scoreGap = 4, previous = previous)
             }
         }
+        if (group == null) return metadata
+        if (!revealed) hasRatingRow = row.isNotEmpty()
+        val line = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            if (row.isEmpty()) visibility = View.GONE else addRatingLogos(this, row, scoreGap = 4, previous = previous)
+        }
+        group.removeAllViews()
+        group.addView(metadata, wrap())
+        group.addView(line, ratingsMargins(metadata, factsView, line))
+        return group
     }
 
     /**
-     * ChadFlix: the meta line and the ratings are one group: the logos' top sits 16 dp under the facts' baseline (12 dp under
-     * their descenders' ink), as the eye measures it, not the views' boxes. The bottom margin pulls the group's edge up to the logos' bottom (13 dp, taller
-     * than the scores' caps), so whatever comes next sets its gap from the ink.
+     * The plot's 13 dp gap starts at the facts' descenders on a compact page. With a separate row it starts
+     * at the bottom of the 13 dp logos, whose tops sit 16 dp below the facts' baseline.
      */
-    private fun ratingsMargins(meta: LinearLayout, line: LinearLayout) = wrap().apply {
+    private fun ratingsMargins(meta: LinearLayout, facts: TextView, line: LinearLayout) = wrap().apply {
         val key = inkCacheKey()
         if (inkKey != key) { inkKey = key; inkMeta = null; inkPlotCap = 0 }
-        val facts = (meta.childCount - 1 downTo 0).map(meta::getChildAt).firstOrNull { it is TextView } as TextView?
-        val ink = inkMeta.takeIf { facts != null } ?: run {
+        val compact = line.visibility == View.GONE
+        val ink = inkMeta?.takeIf { compact || it.size == 3 } ?: run {
             val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             meta.measure(any, any)
+            val baseline = (meta.measuredHeight - facts.measuredHeight) / 2 + facts.baseline
+            if (compact) return@run intArrayOf(meta.measuredHeight - baseline)
             line.measure(any, any)
-            val baseline = facts?.let { (meta.measuredHeight - it.measuredHeight) / 2 + it.baseline } ?: meta.measuredHeight
             val logo = line.getChildAt(0).layoutParams.height // addRatingLogos' logo height
             val logoTop = (line.measuredHeight - logo) / 2
-            intArrayOf(meta.measuredHeight - baseline, logoTop, line.measuredHeight - logoTop - logo).also { if (facts != null) inkMeta = it }
+            intArrayOf(meta.measuredHeight - baseline, logoTop, line.measuredHeight - logoTop - logo)
+        }.also { if (it.size == 3 || inkMeta == null) inkMeta = it }
+        if (compact) {
+            // A withdrawn row keeps its revealed depth.
+            val depth = if (hasRatingRow) dp(16) + dp(13) else Math.round(facts.paint.fontMetrics.descent)
+            (meta.layoutParams as LinearLayout.LayoutParams).bottomMargin = depth - ink[0]
+            return@apply
         }
         topMargin = dp(16) - ink[0] - ink[1]
         bottomMargin = -ink[2]
@@ -1686,7 +1714,7 @@ class DetailsActivity : Screen() {
         content.addView(text(m.name, SERIF_TITLE, bold = true, serif = true).onArt().apply {
             maxLines = 2; ellipsize = TextUtils.TruncateAt.END
         })
-        content.addView(buildMetadataRow(m, detailed = true), wrap().apply { topMargin = dp(8) })
+        content.addView(buildMetadataRow(m), wrap().apply { topMargin = dp(8) })
 
         Plots.best(metaId, m.description)?.let { desc ->
             content.addView(caps(R.string.details_the_story, TEXT_2).onArt().marginTop(24))
@@ -2477,7 +2505,7 @@ class DetailsActivity : Screen() {
         /** The ink offsets the meta, ratings and plot margins need: fixed for a text size, so measured once per process
          *  (a page builds its column several times as answers arrive; measuring each one stalled opening). */
         var inkKey = ""
-        var inkMeta: IntArray? = null // meta row below its facts' baseline, logo top in the ratings line, line below the logo
+        var inkMeta: IntArray? = null // height below the facts' baseline, plus space above and below logos if measured
         var inkPlotCap = 0 // the plot's first cap top inside its view
     }
 }
