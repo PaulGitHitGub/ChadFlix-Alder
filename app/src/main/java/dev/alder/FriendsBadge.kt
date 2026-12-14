@@ -3,6 +3,15 @@ package dev.alder
 import java.util.Locale
 
 internal object FriendsBadge {
+    // Offset inward from the tab's end to the near edge of the badge, in pixels.
+    fun left(tabEnd: Int, inset: Int, width: Int, rtl: Boolean) =
+        if (rtl) tabEnd + inset - width else tabEnd - inset
+
+    fun pillExtension(inset: Int, width: Int, gap: Int, rtl: Boolean): Int {
+        val extra = width + gap - inset
+        return if (rtl) -extra else extra
+    }
+
     fun label(count: Int) = when {
         count <= 0 -> ""
         count > 9 -> "9+"

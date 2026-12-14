@@ -518,7 +518,11 @@ class MainActivity : Screen() {
             if (friendBadge.text != label) friendBadge.text = label
             tab.contentDescription = "${tab.text}, ${getString(R.string.lbx_new_count, count)}"
         } else tab.contentDescription = null
-        friendBadge.visibility = if (count > 0) View.VISIBLE else View.INVISIBLE
+        val visibility = if (count > 0) View.VISIBLE else View.INVISIBLE
+        if (friendBadge.visibility != visibility) {
+            friendBadge.visibility = visibility
+            placeFriendBadge() // INVISIBLE keeps its size, so a visibility change alone needs no layout.
+        }
     }
 
     // Serialize the initial seed and real row visits with other small cache reads. Never wait on network here.
@@ -1727,15 +1731,22 @@ class MainActivity : Screen() {
 
     // ---------- top bar ----------
 
+    private fun placeFriendBadge() {
+        val tab = navItems.getValue(Page.LETTERBOXD)
+        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val inset = tab.paddingEnd - dp(4)
+        val edge = FriendsBadge.left(if (rtl) tab.left else tab.right, inset, friendBadge.width, rtl)
+        friendBadge.x = (navBar.left + edge).toFloat()
+        friendBadge.y = navBar.top + tab.top + (tab.height - friendBadge.height) / 2f
+        launchPill?.extendName(tab, if (friendBadge.visibility == View.VISIBLE)
+            FriendsBadge.pillExtension(inset, friendBadge.width, dp(8), rtl) else 0)
+    }
+
     private fun header(): View {
         header = object : FrameLayout(this) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
-                val tab = navItems.getValue(Page.LETTERBOXD)
-                val rtl = resources.configuration.layoutDirection == LAYOUT_DIRECTION_RTL
-                val edge = if (rtl) tab.left + dp(3) - friendBadge.width else tab.right - dp(3)
-                friendBadge.x = (navBar.left + edge).toFloat()
-                friendBadge.y = (navBar.top + tab.top - dp(12)).toFloat()
+                placeFriendBadge()
             }
 
             // Coming up from below, the remote lands on the page you're on.

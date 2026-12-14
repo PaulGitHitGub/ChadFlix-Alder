@@ -5,6 +5,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FriendsBadgeTest {
+    @Test fun inlineBadgeKeepsItsNearEdgeAndExtendsOnlyTheFarEndOfThePill() {
+        fun check(wordEnd: Int, padding: Int, gap: Int, spare: Int, width: Int) {
+            val end = wordEnd + padding
+            val inset = padding - gap
+            val left = FriendsBadge.left(end, inset, width, false)
+            val extra = FriendsBadge.pillExtension(inset, width, spare, false)
+            assertEquals(wordEnd + gap, left)
+            assertEquals(left + width + spare, end + extra)
+            assertEquals(1920 - left - width, FriendsBadge.left(1920 - end, inset, width, true))
+            assertEquals(-extra, FriendsBadge.pillExtension(inset, width, spare, true))
+        }
+        // Normal and Large at 1080p, for a digit and the wider 9+.
+        check(1444, 32, 8, 16, 32)
+        check(1444, 32, 8, 16, 43)
+        check(1502, 36, 9, 18, 36)
+        check(1502, 36, 9, 18, 49)
+    }
+
     private fun film(id: String, event: String = "Watched by Maya on 2026-12-12") =
         Meta(JSONObject().put("id", id).put("name", "Film").put("description", event), Stremboxd.FRIENDS)
 
