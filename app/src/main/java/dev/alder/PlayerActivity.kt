@@ -1210,8 +1210,8 @@ class PlayerActivity : Screen() {
                 .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
                 .apply {
                     if (isTrailer && at >= intent.getIntExtra("autoTrailerFrom", Int.MAX_VALUE)) {
-                        val floor = trailerVideoFloor(s, preview = false)
-                        setMinVideoSize(0, floor)
+                        val floor = trailerMinWidth(s, preview = false)
+                        setMinVideoSize(floor, 0)
                         if (floor > 0) clearViewportSizeConstraints() else setViewportSizeToPhysicalDisplaySize(true)
                     }
                 }

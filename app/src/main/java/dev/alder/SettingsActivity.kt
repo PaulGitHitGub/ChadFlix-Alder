@@ -278,10 +278,11 @@ internal const val DEFAULT_TRAILER_QUALITY = 1080
 internal fun trailerQualityOptions(preview: Boolean, auto: String) = if (preview)
     listOf(720 to "720p", 1080 to "1080p", 0 to auto) else listOf(1080 to "1080p", 0 to auto)
 
-internal fun trailerVideoFloor(imdb: Stream?, preview: Boolean) = when {
+/** IMDb keeps the encoded width when it crops the bars off 1280×690 and 1920×1036 trailers. */
+internal fun trailerMinWidth(imdb: Stream?, preview: Boolean) = when {
     !imdb?.description.equals("auto", true) -> 0
-    preview -> 720
-    else -> 1080
+    preview -> 1280
+    else -> 1920
 }
 
 /** OK steps a setting to its next value, wrapping; a value not in the list (custom) starts at the first. */

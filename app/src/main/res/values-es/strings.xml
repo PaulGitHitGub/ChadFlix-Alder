@@ -707,7 +707,7 @@
     <string name="trailer_quality">Calidad del tráiler</string>
     <string name="trailer_quality_hint">Para el botón Tráiler en la ficha del título. No afecta a las vistas previas.</string>
     <string name="preview_quality">Calidad de la vista previa</string>
-    <string name="preview_quality_hint">Para las vistas previas de tráileres en Inicio. A mayor calidad, mayor consumo de energía.</string>
+    <string name="preview_quality_hint">Para las vistas previas en Inicio, Explorar y las listas. A mayor calidad, mayor consumo de energía.</string>
     <string name="highlight_reduction">Reducir el brillo de las altas luces</string>
     <string name="highlight_reduction_hint">Atenúa los controles y los subtítulos de ChadFlix al reproducir vídeos en HDR o Dolby Vision.</string>
     <string name="quick_settings">Ajustes rápidos</string>

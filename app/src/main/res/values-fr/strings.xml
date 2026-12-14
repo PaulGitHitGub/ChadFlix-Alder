@@ -707,7 +707,7 @@
     <string name="trailer_quality">Qualité des bandes-annonces</string>
     <string name="trailer_quality_hint">Pour le bouton Bande-annonce sur la fiche du titre. Les aperçus restent inchangés.</string>
     <string name="preview_quality">Qualité des aperçus</string>
-    <string name="preview_quality_hint">Pour les aperçus sur l’accueil. Une qualité plus élevée consomme plus d’énergie.</string>
+    <string name="preview_quality_hint">Pour les aperçus dans Accueil, Explorer et les listes. Une qualité plus élevée consomme plus d’énergie.</string>
     <string name="highlight_reduction">Atténuer les hautes lumières</string>
     <string name="highlight_reduction_hint">Atténue les commandes et les sous-titres de ChadFlix pendant la lecture en HDR ou Dolby Vision.</string>
     <string name="quick_settings">Réglages rapides</string>

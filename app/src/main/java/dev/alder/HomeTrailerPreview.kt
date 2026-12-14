@@ -63,6 +63,7 @@ private val youtubeHosts = listOf("youtube.com", "youtu.be", "youtube-nocookie.c
 internal fun imdbPreviewStream(streams: List<Stream>, preferred: Int): Stream? {
     val order = when (preferred) {
         0 -> listOf("auto", "1080p", "720p", "480p", "SD", "360p", "240p")
+        // Keep previews at least 720p whenever possible, even if that means stepping up to 1080p.
         720 -> listOf("720p", "1080p", "480p", "SD", "360p", "240p")
         else -> listOf("1080p", "720p", "480p", "SD", "360p", "240p")
     }
@@ -74,6 +75,9 @@ internal fun imdbPreviewStream(streams: List<Stream>, preferred: Int): Stream? {
     }
     return null
 }
+
+internal fun imdbPreviewFallback(selected: Stream?, streams: List<Stream>): Stream? =
+    if (selected?.description.equals("auto", true)) imdbPreviewStream(streams, DEFAULT_TRAILER_QUALITY) else null
 
 internal fun addonPreviewUrl(streams: List<Stream>): String? = streams.firstOrNull { directTrailer(it.url) != null }?.url
 
@@ -189,6 +193,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     private val visible = Rect()
     private var activeCard: MediaCardView? = null
     private var mayPlay: (() -> Boolean)? = null
+    private var fallbackMp4: Stream? = null
     private var fade: ValueAnimator? = null
     private var ratingFade: ValueAnimator? = null
     private val hideRating = Runnable {
@@ -323,35 +328,40 @@ internal class HomeTrailerPreview(private val context: Context, private val held
             }
             val url = imdb?.url ?: addonUrl() ?: return@launch
             if (!card.awaitMotion(motionSettled) || !still() || !card.hasBackdrop || !fullyVisible(card)) return@launch
-            val p = player ?: createPlayer().also { player = it }
-            // IMDb can label a cropped 1920×1036 MP4 "720p". Only add-ons keep the old 1280×720 cap.
-            val height = if (imdb == null) 720 else 1080
-            val floor = trailerVideoFloor(imdb, preview = true)
-            val params = p.trackSelectionParameters
-            if (params.maxVideoHeight != height || params.minVideoHeight != floor) {
-                p.trackSelectionParameters = params.buildUpon().apply {
-                    setMinVideoSize(0, floor)
-                    setMaxVideoSize(if (imdb == null) 1280 else 1920, height)
-                    if (floor > 0) clearViewportSizeConstraints() else setViewportSizeToPhysicalDisplaySize(true)
-                }.build()
-            }
-            main.removeCallbacks(detach)
-            if (output?.parent != null) detachOutput()
-            activeCard = card
-            mayPlay = { still() && motionSettled() && fullyVisible(card) }
-            val texture = output ?: TextureView(card.context).also { output = it }
-            texture.setTransform(null)
-            texture.visibility = View.VISIBLE
-            card.attachPreview(texture)
-            crop = null
-            zoom = 1f
-            barsRead = false
-            awaitingStart = true
-            p.pause()
-            p.addListener(this@HomeTrailerPreview)
-            p.setMediaItem(MediaItem.fromUri(url), previewStartMs(C.TIME_UNSET))
-            p.prepare()
+            fallbackMp4 = imdbPreviewFallback(imdb, streams)
+            playPreview(card, imdb, url) { still() && motionSettled() && fullyVisible(card) }
         }
+    }
+
+    private fun playPreview(card: MediaCardView, imdb: Stream?, url: String, valid: () -> Boolean) {
+        val p = player ?: createPlayer().also { player = it }
+        // IMDb can label a cropped 1920×1036 MP4 "720p". Only add-ons keep the old 1280×720 cap.
+        val height = if (imdb == null) 720 else 1080
+        val floor = trailerMinWidth(imdb, preview = true)
+        val params = p.trackSelectionParameters
+        if (params.maxVideoHeight != height || params.minVideoWidth != floor) {
+            p.trackSelectionParameters = params.buildUpon().apply {
+                setMinVideoSize(floor, 0)
+                setMaxVideoSize(if (imdb == null) 1280 else 1920, height)
+                if (floor > 0) clearViewportSizeConstraints() else setViewportSizeToPhysicalDisplaySize(true)
+            }.build()
+        }
+        main.removeCallbacks(detach)
+        if (output?.parent != null) detachOutput()
+        activeCard = card
+        mayPlay = valid
+        val texture = output ?: TextureView(card.context).also { output = it }
+        texture.setTransform(null)
+        texture.visibility = View.VISIBLE
+        card.attachPreview(texture)
+        crop = null
+        zoom = 1f
+        barsRead = false
+        awaitingStart = true
+        p.pause()
+        p.addListener(this)
+        p.setMediaItem(MediaItem.fromUri(url), previewStartMs(C.TIME_UNSET))
+        p.prepare()
     }
 
     private fun createPlayer(): ExoPlayer {
@@ -503,7 +513,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         if (playbackState == Player.STATE_READY) {
-            if (player?.currentTracks?.isTypeSelected(C.TRACK_TYPE_VIDEO) == true) attachAtStart() else stop()
+            if (player?.currentTracks?.isTypeSelected(C.TRACK_TYPE_VIDEO) == true) attachAtStart() else previewFailed()
         } else if (playbackState == Player.STATE_ENDED) {
             // A clip shorter than the provisional offset can hit its end while preparing.
             if (awaitingStart) attachAtStart()
@@ -513,7 +523,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     }
 
     override fun onTracksChanged(tracks: Tracks) {
-        if (!tracks.isEmpty && !tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) stop()
+        if (!tracks.isEmpty && !tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) previewFailed()
         else if (tracks.isTypeSelected(C.TRACK_TYPE_AUDIO)) startSound()
         else if (focusRequest != null) {
             silence()
@@ -527,7 +537,15 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         applyCrop()
     }
 
-    override fun onPlayerError(error: PlaybackException) = stop()
+    override fun onPlayerError(error: PlaybackException) = previewFailed()
+
+    private fun previewFailed() {
+        val next = fallbackMp4 ?: return stop()
+        val card = activeCard ?: return stop()
+        val valid = mayPlay ?: return stop()
+        stopPlayback() // clears the one fallback, restores the art and silences the failed source
+        if (valid() && card.hasBackdrop) playPreview(card, next, next.url, valid)
+    }
 
     // The decoder is already stopping on its playback thread. Detach the hidden texture after navigation settles.
     private val detach = Runnable {
@@ -555,6 +573,11 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     fun stop() {
         watchJob?.cancel()
         watchJob = null
+        stopPlayback()
+    }
+
+    private fun stopPlayback() {
+        fallbackMp4 = null
         fade?.cancel()
         fade = null
         activeCard?.let { card ->

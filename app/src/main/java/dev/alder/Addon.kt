@@ -878,8 +878,13 @@ internal fun parseImdbTrailerStreams(json: JSONObject): List<Stream> {
     val urls = bestNode.optJSONArray("playbackURLs")?.objects().orEmpty()
         .mapNotNull { u ->
             val url = u.text("url") ?: return@mapNotNull null
-            val quality = u.optJSONObject("displayName")?.text("value")
-                ?: u.text("videoMimeType") ?: ""
+            // IMDb labels a cropped 1920×1036 file "720p". Its MP4 filename keeps the encoded rung.
+            val quality = when (url.substringBefore('?').substringAfterLast('_').lowercase()) {
+                "1080p.mp4" -> "1080p"
+                "720p.mp4" -> "720p"
+                "480p.mp4" -> "480p"
+                else -> u.optJSONObject("displayName")?.text("value") ?: u.text("videoMimeType") ?: ""
+            }
             quality to url
         }
     return orderTrailerStreams(videoTitle, urls)

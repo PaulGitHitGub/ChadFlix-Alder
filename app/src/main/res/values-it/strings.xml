@@ -707,7 +707,7 @@
     <string name="trailer_quality">Qualità dei trailer</string>
     <string name="trailer_quality_hint">Per il pulsante Trailer nella scheda del titolo. Le anteprime restano invariate.</string>
     <string name="preview_quality">Qualità delle anteprime</string>
-    <string name="preview_quality_hint">Per le anteprime dei trailer nella Home. Una qualità più alta consuma più energia.</string>
+    <string name="preview_quality_hint">Per le anteprime in Home, Esplora e nelle liste. Una qualità più alta consuma più energia.</string>
     <string name="highlight_reduction">Riduci le alte luci</string>
     <string name="highlight_reduction_hint">Attenua i controlli e i sottotitoli di ChadFlix durante la riproduzione in HDR o Dolby Vision.</string>
     <string name="quick_settings">Impostazioni rapide</string>

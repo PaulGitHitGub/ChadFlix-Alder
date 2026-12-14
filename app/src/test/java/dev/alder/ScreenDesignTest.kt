@@ -784,8 +784,8 @@ class ScreenDesignTest {
         val auto = titleTrailerStreams(streams, 0)
         assertEquals(listOf("AUTO", "1080p", "720p", "480p", "SD", "other"), auto.map { it.description })
         assertEquals(listOf("1080p", "AUTO", "720p", "480p", "SD", "other"), streams.map { it.description })
-        assertEquals(1080, trailerVideoFloor(auto.first(), preview = false))
-        assertEquals(0, trailerVideoFloor(auto[1], preview = false))
+        assertEquals(1920, trailerMinWidth(auto.first(), preview = false))
+        assertEquals(0, trailerMinWidth(auto[1], preview = false))
         val fixed = streams.filterNot { it.description == "AUTO" }
         assertEquals(fixed, titleTrailerStreams(fixed, 0))
         assertEquals("720p", titleTrailerStreams(fixed.drop(1), 1080).first().description)
@@ -799,9 +799,9 @@ class ScreenDesignTest {
         fun pick(quality: Int, vararg missing: String) =
             imdbPreviewStream(streams.filterNot { it.description in missing }, quality)
         assertEquals(hls, pick(0)?.url)
-        assertEquals(720, trailerVideoFloor(pick(0), preview = true))
-        assertEquals(0, trailerVideoFloor(pick(0, "AUTO"), preview = true))
-        assertEquals(0, trailerVideoFloor(null, preview = true))
+        assertEquals(1280, trailerMinWidth(pick(0), preview = true))
+        assertEquals(0, trailerMinWidth(pick(0, "AUTO"), preview = true))
+        assertEquals(0, trailerMinWidth(null, preview = true))
         assertEquals("https://cdn.example/1080p.mp4", pick(DEFAULT_TRAILER_QUALITY)?.url)
         assertEquals("1080p", pick(0, "AUTO")?.description)
         assertEquals("720p", pick(1080, "1080p")?.description)
@@ -812,6 +812,27 @@ class ScreenDesignTest {
         assertEquals("240p", pick(720, "1080p", "720p", "480p", "SD")?.description)
         assertNull(pick(1080, "1080p", "720p", "480p", "SD", "240p"))
         assertEquals("1080p", titleTrailerStreams(streams, 1080).first().description)
+    }
+
+    @Test fun croppedImdbMp4sUseTheirEncodedRungAndAutoCanFallBackOnce() {
+        val streams = parseImdbTrailerStreams(org.json.JSONObject("""
+            {"data":{"title":{"primaryVideos":{"edges":[{"node":{"playbackURLs":[
+                {"displayName":{"value":"AUTO"},"url":"https://cdn.example/master.m3u8"},
+                {"displayName":{"value":"480p"},"url":"https://cdn.example/vi1_720p.mp4"},
+                {"displayName":{"value":"720p"},"url":"https://cdn.example/vi1_1080p.mp4?Expires=123"},
+                {"displayName":{"value":"240p"},"url":"https://cdn.example/vi1_480p.mp4"}
+            ]}}]}}}}
+        """))
+        assertEquals(listOf("1080p", "AUTO", "720p", "480p"), streams.map { it.description })
+        assertEquals(streams.first(), titleTrailerStreams(streams, 1080).first())
+        assertEquals("https://cdn.example/vi1_720p.mp4", imdbPreviewStream(streams, 720)?.url)
+        val auto = imdbPreviewStream(streams, 0)
+        val fallback = imdbPreviewFallback(auto, streams)
+        assertEquals("https://cdn.example/vi1_1080p.mp4?Expires=123", fallback?.url)
+        assertEquals("720p", imdbPreviewFallback(auto, streams.drop(1))?.description)
+        assertNull(imdbPreviewFallback(fallback, streams))
+        assertNull(imdbPreviewFallback(auto, listOfNotNull(auto)))
+        assertNull(imdbPreviewFallback(null, streams))
     }
 
     @Test fun homePreviewChecksMp4PathsAndSkipsYoutube() {
