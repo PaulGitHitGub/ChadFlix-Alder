@@ -160,6 +160,14 @@ internal fun pinnedNoticeHeight(rowTop: Int, maxHeight: Int) = if (rowTop in 1..
 
 internal fun nextCatalogSection(total: Int, loaded: Int) = minOf(total, loaded + 4)
 
+/** Services has no Continue row. Without episode details, keep the last verdict (visible on a cold start). */
+internal fun servicesContinuing(items: List<JSONObject>, known: Map<String, Meta>, previous: Set<String>) =
+    Library.continueWatching(items) { item, videoId ->
+        val id = item.optString("_id")
+        val episode = known[id]?.videos?.firstOrNull { it.id == videoId }
+        if (episode == null) id !in previous else !isEpisodeAired(episode.released)
+    }
+
 /**
  * The card Up or Down lands on in the next row: in My List's grid, the same column; in a row of titles, the card that
  * row had last (the first, if new). Each catalog is its own list, so the place in one says nothing about another.
@@ -3130,13 +3138,10 @@ class MainActivity : Screen() {
             refreshLibrary = {
                 val request = ++refreshNumber
                 fun current() = g == generation && request == refreshNumber
-                // Services has no Continue row of its own. Use only episode details already in memory.
                 val known = if (p == Page.SERVICES) metas.toMap() else emptyMap()
+                val previous = continuingIds
                 fun prepare(items: List<JSONObject>) = if (p != Page.SERVICES) HomeLibrary(items) else
-                    HomeLibrary(items, Library.continueWatching(items) { item, videoId ->
-                        val video = known[item.optString("_id")]?.videos?.firstOrNull { it.id == videoId }
-                        video != null && !isEpisodeAired(video.released)
-                    })
+                    HomeLibrary(items, servicesContinuing(items, known, previous))
                 fun showLibrary(prepared: HomeLibrary) {
                     library = prepared.list
                     if (p == Page.SERVICES) continuingIds = prepared.continuingIds
@@ -3270,6 +3275,7 @@ class MainActivity : Screen() {
             // turns them on; rows that are off are never built or fetched. Customize Home sets the order.
             val movie = p == Page.MOVIES
             val services = p == Page.SERVICES // ChadFlix: the Services tab: one row of shows per streaming service
+            fun rowContinuingIds() = if (p.hasGenreShortcuts || services) continuingIds else emptySet()
             val allGenres = listOf(HomeStyle.ALL_GENRES, HomeStyle.rowName(this@MainActivity, HomeStyle.ALL_GENRES)) // an add-on row of that name gives way
             val candidates = if (services) HomeStyle.platforms.mapIndexed { i, platform ->
                     Triple(platform.name, emptyList<Pair<Addon.Catalog, Shelf>>(), HomeStyle.platformSource(this@MainActivity, p.label, i, false) as String?)
@@ -3364,8 +3370,8 @@ class MainActivity : Screen() {
                     val entries = if (friends) films else films.distinctBy { it.id }
                     val expired = letterboxd && entries.any { Stremboxd.expired(it.id) }
                     val unseen = if (friends) FriendsBadge.unseen(entries, seenAtVisit) else emptySet()
-                    // The same snapshot for this row and its later pages. A library refresh leaves drawn rows alone.
-                    val continuing = if (p.hasGenreShortcuts || services) continuingIds else emptySet()
+                    // One snapshot per answer and its later pages. A library refresh leaves drawn rows alone.
+                    val continuing = rowContinuingIds()
                     fun catalogItems(metas: List<Meta>, unseen: Set<String> = emptySet()) = metas.also(CinemaOnly::note).let { all ->
                         if (tmdbRow) tmdbRowItems(all, { HomeStyle.isTile(it.id) }, { HomeStyle.isMore(it.id) },
                             { leftOutOfRow(it.id, continuing) }, HomeStyle.ownerPicked(picked.orEmpty(), movie))
@@ -3595,17 +3601,18 @@ class MainActivity : Screen() {
                     val catalog = rowCatalogs[index]
                     val option = if (genreFallback) genreOption(catalog.genres, picked!!) else picked
                     val previous = if (letterboxd) sourceAnswers[index]?.first else null
+                    val continuing = rowContinuingIds()
                     var freshFriends: List<Meta>? = null
                     background({
                         if (letterboxd && g != generation) return@background emptyList()
                         var items = catalog.addon.catalog(catalog, option, if (letterboxd) 20_000 else CATALOG_WAIT, freshOnly = friends)
                         if (friends) freshFriends = items
-                        // ChadFlix: a first page all left out ([leftOut]: all watched, say) asks for the next few, as the row's
+                        // ChadFlix: a first page all left out ([leftOutOfRow]) asks for the next few, as the row's
                         // paging does, so the row isn't dropped while its catalogue has films to show. Only when a real film was
                         // left out (a page of add-on messages asks nothing more); a failed page keeps what arrived.
                         var asked = 0
                         if (!ownLists && option == null && catalog.pages && rowCatalogs.size == 1)
-                            while (items.any { !isAddonMessage(it.name) } && items.all { leftOut(it.id) || isAddonMessage(it.name) } && asked++ < 5) {
+                            while (items.any { !isAddonMessage(it.name) } && items.all { leftOutOfRow(it.id, continuing) || isAddonMessage(it.name) } && asked++ < 5) {
                                 val next = runCatching { catalog.addon.catalog(catalog, items.size) }.getOrNull()
                                 if (next.isNullOrEmpty()) break
                                 items = items + next
@@ -4408,6 +4415,7 @@ class MainActivity : Screen() {
                     if (remove) confirmLike(item.type, false)
                     previous?.let { FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, it, recovered = true) }
                     library = library.map { if (it.optString("_id") == item.id) updated else it }
+                    if (!remove) continuingIds -= item.id
                     if (page == Page.LIBRARY) {
                         val stillOnTitle = ((currentFocus as? MediaCardView)?.payload as? Item)?.id == item.id || currentFocus == null
                         redrawLibrary(neighbor.takeIf { remove && stillOnTitle })
@@ -4452,6 +4460,7 @@ class MainActivity : Screen() {
                 Settings.setHidden(this, Settings.hidden(this)
                     .put(item.id, JSONObject().put("name", item.name).put("timeOffset", offset)))
                 library = library.map { if (it.optString("_id") == item.id) updated else it }
+                continuingIds -= item.id
                 removedAt = rows.firstOrNull { it.continueRow }?.items?.indexOf(item) ?: -1
                 android.widget.Toast.makeText(this, getString(R.string.continue_removed, item.name, // owner (A-821): where to put it back, in place of an Undo
                     getString(R.string.menu_settings), getString(R.string.customize_home), getString(R.string.hidden_continue)), android.widget.Toast.LENGTH_LONG).show()

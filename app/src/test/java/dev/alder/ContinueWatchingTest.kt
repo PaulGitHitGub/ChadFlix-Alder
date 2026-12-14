@@ -6,6 +6,22 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ContinueWatchingTest {
+    @Test fun servicesKeepsTheLastContinueVerdictForPendingShowsUntilTheEpisodeIsKnown() {
+        val pending = entry("show", "series", 1, 100_000)
+        val playing = entry("playing", "series", 30_000, 100_000)
+        val items = listOf(pending, playing)
+        val previous = setOf("show")
+        fun known(date: String) = mapOf("show" to Meta(org.json.JSONObject("""{"id":"show","type":"series",
+            "videos":[{"id":"show:1:2","released":"$date"}]}""")))
+
+        assertEquals(listOf(playing), servicesContinuing(items, emptyMap(), emptySet()))
+        assertEquals(items, servicesContinuing(items, emptyMap(), previous))
+        assertEquals(listOf(playing), servicesContinuing(items, known("2099-01-01"), previous))
+        assertEquals(items, servicesContinuing(items, known("2020-01-01"), emptySet()))
+        Library.hideFromContinueWatching(pending)
+        assertEquals(listOf(playing), servicesContinuing(items, emptyMap(), previous))
+    }
+
     @Test fun homeDiscoveryLeavesOutContinueTitlesUntilTheNextBuildAfterRemovalOrCompletion() {
         val film = entry("film", "movie", 10_000, 100_000)
         val show = entry("show", "series", 30_000, 100_000)
