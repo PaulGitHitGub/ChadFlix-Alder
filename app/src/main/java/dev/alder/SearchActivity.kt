@@ -1265,6 +1265,7 @@ class SearchActivity : ExploreScreen() {
                 setOnClickListener {
                     startActivity(Intent(screen, SearchActivity::class.java).putExtra("aiSearch", false))
                     finish()
+                    @Suppress("DEPRECATION") overridePendingTransition(0, 0)
                 }
             }
             tabSlot.gravity = Gravity.CENTER_VERTICAL

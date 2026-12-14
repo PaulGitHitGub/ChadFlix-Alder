@@ -380,9 +380,9 @@ object Library {
     }
 
     /** When playback stops: past the credits it's finished, and a series moves on to [nextVideoId]. */
-    fun stopped(item: JSONObject, nextVideoId: String?) {
+    fun stopped(item: JSONObject, nextVideoId: String?, creditsExit: Boolean = false) {
         val s = item.state
-        if (!pastCredits(s.optLong("timeOffset"), s.optLong("duration"))) return
+        if (!creditsExit && !pastCredits(s.optLong("timeOffset"), s.optLong("duration"))) return
         s.put("timeOffset", 0)
         if (nextVideoId != null) {
             s.put("video_id", nextVideoId)

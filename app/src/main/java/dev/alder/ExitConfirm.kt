@@ -17,7 +17,7 @@ internal fun atCredits(episodic: Boolean, durationMs: Long, positionMs: Long, cr
     episodic -> inUpNextWindow(durationMs, positionMs, creditsAtMs)
     durationMs <= 0 || positionMs !in 0L..durationMs -> false
     creditsAtMs in maxOf(1L, durationMs - 15 * 60_000L) until durationMs -> positionMs >= creditsAtMs
-    else -> positionMs >= durationMs - 5 * 60_000L
+    else -> durationMs > 10 * 60_000L && positionMs >= durationMs - 5 * 60_000L
 }
 
 /** A missing or uncached still can fall back to the title backdrop. A miss on both keeps the scrim. */

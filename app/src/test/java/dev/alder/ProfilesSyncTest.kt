@@ -189,6 +189,8 @@ class ProfilesSyncTest {
         homePrefs.edit()
             .putString("letterboxdSeen:1", "first")
             .putString("letterboxdSeen:2", "second")
+            .putLong("letterboxdVisit:1", 123L)
+            .putLong("letterboxdVisit:2", 456L)
             .putString("art:1", "https://img.example/art1.jpg")
             .putString("logo:1", "https://img.example/logo1.png")
             .putString("discover:1", """{"type":"movie"}""")
@@ -212,6 +214,8 @@ class ProfilesSyncTest {
         assertFalse(homePrefs.contains("discover:1"))
         assertFalse(homePrefs.contains("letterboxdSeen:1"))
         assertEquals("second", homePrefs.getString("letterboxdSeen:2", null))
+        assertFalse(homePrefs.contains("letterboxdVisit:1"))
+        assertEquals(456L, homePrefs.getLong("letterboxdVisit:2", 0L))
 
         assertTrue(accountPrefs.getBoolean("shareStreams:2", false))
         assertEquals("on", settingsPrefs.getString("subPref@2", null))

@@ -72,7 +72,8 @@ object Profiles {
         }.apply()
         Settings.forgetPrefs(settingsPrefs, id)
         searchPrefs.edit().remove("recent:$id").remove("recentAI:$id").apply()
-        homePrefs.edit().remove("art:$id").remove("logo:$id").remove("discover:$id").remove("letterboxdSeen:$id").apply()
+        homePrefs.edit().remove("art:$id").remove("logo:$id").remove("discover:$id")
+            .remove("letterboxdSeen:$id").remove("letterboxdVisit:$id").apply()
         WatchNext.invalidate()
     }
 

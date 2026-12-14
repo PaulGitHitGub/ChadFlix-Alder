@@ -382,11 +382,12 @@ internal fun commitStopCheckpoint(
     record: () -> JSONObject?,
     nextVideoId: String?,
     push: (JSONObject) -> Unit,
-    stop: (JSONObject, String?) -> Unit = Library::stopped,
+    creditsExit: Boolean = false,
+    stop: (JSONObject, String?, Boolean) -> Unit = Library::stopped,
 ): Boolean {
     val recorded = record() ?: return false
     val snapshot = JSONObject(recorded.toString())
-    stop(snapshot, nextVideoId)
+    stop(snapshot, nextVideoId, creditsExit)
     push(snapshot)
     return true
 }
@@ -580,6 +581,7 @@ class PlayerActivity : Screen() {
     private var exitPanel: FrameLayout? = null
     private val playBeforeExit: Boolean? get() = exitPanel?.tag as? Boolean
     private var exitKeyDown = KeyEvent.KEYCODE_UNKNOWN
+    private var leavingAtCredits = false
     private var exitTraceTicks = 0
 
     private fun traceExit(event: String) {
@@ -2024,6 +2026,7 @@ class PlayerActivity : Screen() {
         commitStopCheckpoint(
             record = { (if (started) record()?.also(::keepLeftOff) else null) ?: item },
             nextVideoId = nextId,
+            creditsExit = leavingAtCredits,
             push = ::push,
         )
     }
@@ -2211,6 +2214,7 @@ class PlayerActivity : Screen() {
     }
 
     private fun leaveAtCredits() {
+        leavingAtCredits = true // The pause checkpoint must finish even when credits start before 90%.
         traceBack("credits")
         val picked = sourcesPageUnder(callingActivity?.className)
         if (picked) setResult(StreamsActivity.RESULT_CREDITS)

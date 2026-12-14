@@ -28,7 +28,9 @@ each entry that does not follow these rules. Then rename that heading to the ver
 ### Easier to use
 - **Catch Up on Letterboxd.** A red number counts new updates from **Friends**. In lists with **Sort**, press Left or Right to switch direction, then **OK** to apply.
 - **Watched Shows.** When you’ve seen every episode so far, the poster says **Watched** until a new episode airs.
-- **Back During the Credits.** Press **Back** once during the credits to leave the player without a confirmation.
+- **Back During the Credits.** Press **Back** once during the credits to exit without a prompt. **Continue Watching** drops the movie or moves to the next episode.
+- **Time Left on Posters.** Shading behind the time left makes it easier to read on **Continue Watching** posters.
+- **Player Menus.** In **Audio** and **Subtitles**, Spanish follows English. Headings are centered, and the checkmark sits at the end of the selected row.
 - **Settings and Subtitles.** See your choices before changing a setting. A larger preview shows where subtitles fit, including in the **Black Bar** when there’s room.
 
 ### Fixes

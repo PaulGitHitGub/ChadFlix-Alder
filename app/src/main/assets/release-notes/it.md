@@ -9,7 +9,9 @@
 ### Più facile da usare
 - **Novità su Letterboxd.** Un numero rosso indica le nuove attività degli **Amici**. In **Ordina**, premi sinistra o destra per invertire l’ordine e **OK** per confermare.
 - **Serie Viste.** Quando hai visto tutti gli episodi usciti, sulla locandina compare **Visto** fino all’uscita di un nuovo episodio.
-- **Indietro Durante i Titoli di Coda.** Premi **Indietro** una volta durante i titoli di coda per uscire dal lettore senza conferma.
+- **Indietro Durante i Titoli di Coda.** Premi **Indietro** una volta durante i titoli di coda per uscire senza conferma. In **Continua a guardare** il film scompare o appare l’episodio successivo.
+- **Tempo Rimanente sulle Locandine.** Una leggera ombra rende più leggibile il tempo rimanente sulle locandine di **Continua a guardare**.
+- **Menu del Lettore.** In **Audio** e **Sottotitoli** lo spagnolo segue l’inglese. I titoli sono centrati e il segno di spunta è alla fine della riga selezionata.
 - **Impostazioni e Sottotitoli.** Vedi le opzioni prima di cambiare un’impostazione. Un’anteprima più grande mostra dove entrano i sottotitoli, anche nella **Banda nera** se c’è spazio.
 
 ### Correzioni

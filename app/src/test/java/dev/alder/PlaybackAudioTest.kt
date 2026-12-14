@@ -104,9 +104,10 @@ class PlaybackAudioTest {
                     item
                 },
                 nextVideoId = "tt1:1:2",
-                stop = { snapshot, nextId ->
+                stop = { snapshot, nextId, creditsExit ->
                     events += "stopped"
-                    Library.stopped(snapshot, nextId)
+                    assertFalse(creditsExit)
+                    Library.stopped(snapshot, nextId, creditsExit)
                 },
                 push = { snapshot ->
                     events += "push"
@@ -133,6 +134,29 @@ class PlaybackAudioTest {
         checkpoint.onResume(finishing = false)
         assertTrue(checkpoint.commitOnPause(eligible = true) { events += "second-pause" })
         assertEquals(listOf("record", "stopped", "push", "second-pause"), events)
+    }
+
+    @Test fun creditsBackFinishesEarlyCreditsButOrdinaryStopsStillResume() {
+        fun save(episode: Boolean, minutes: Long, credits: Long, back: Boolean): JSONObject {
+            val item = Library.newItem("tt1", if (episode) "series" else "movie", "Title", null)
+            val position = credits * 60_000
+            val duration = minutes * 60_000
+            Library.record(item, if (episode) "tt1:1:1" else "tt1", position, duration, position)
+            lateinit var saved: JSONObject
+            commitStopCheckpoint(record = { item }, nextVideoId = if (episode) "tt1:1:2" else null,
+                push = { saved = it }, creditsExit = back && atCredits(episode, duration, position, position))
+            assertEquals(position, item.state.getLong("timeOffset"))
+            return saved
+        }
+        val film = save(false, 100, 86, back = true)
+        assertTrue(Library.finished(film))
+        assertTrue(Library.continueWatching(listOf(film)).isEmpty())
+        val show = save(true, 30, 26, back = true)
+        assertTrue(Library.nextEpisodePending(show))
+        assertEquals("tt1:1:2", Library.savedVideoId(show))
+        assertEquals(listOf(show), Library.continueWatching(listOf(show)))
+        assertEquals(86 * 60_000L, Library.resumeAt(save(false, 100, 86, back = false), "tt1"))
+        assertEquals(26 * 60_000L, Library.resumeAt(save(true, 30, 26, back = false), "tt1:1:1"))
     }
 
     @Test fun externalPlayerCommitsOnceAndSkipsPauseAndFinishingLifecycle() {

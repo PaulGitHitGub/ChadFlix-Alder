@@ -59,6 +59,13 @@ class ExitConfirmTest {
         assertFalse(atCredits(false, duration, duration + 1, 0))
     }
 
+    @Test fun shortFilmsRequireARealCreditsChapter() {
+        assertFalse(atCredits(false, 240_000, 0, 0))
+        assertFalse(atCredits(false, 600_000, 599_999, 0))
+        assertTrue(atCredits(false, 600_001, 300_001, 0))
+        assertTrue(atCredits(false, 240_000, 210_000, 210_000))
+    }
+
     @Test fun artworkPrefersAvailableEpisodeStillThenBackdropThenScrim() {
         val tried = mutableListOf<String>()
         fun load(url: String) = url.also { tried.add(it) }.takeIf { it != "missing" }
