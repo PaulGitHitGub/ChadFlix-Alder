@@ -1,5 +1,7 @@
 package dev.alder
 
+import org.json.JSONException
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -53,9 +55,66 @@ class CastTest {
     fun tmdbInvalidId() {
         assertEquals(emptyList<CastMember>(), Tmdb.cast("invalid_id", "movie"))
         assertEquals(emptyList<CastMember>(), Tmdb.cast("", "series"))
-        assertEquals(emptySet<String>(), Tmdb.personCredits(null, "", false))
+        assertTrue(Tmdb.personCredits(null, "", false).isEmpty())
         assertEquals(emptyList<Meta>(), Tmdb.similar("invalid_id", "movie"))
         assertEquals(emptyList<Meta>(), Tmdb.similar("", "series"))
+    }
+
+    private fun card(name: String, year: String? = null, type: String = "movie") = Meta(JSONObject()
+        .put("id", "$name-$year-$type").put("name", name).put("type", type).putOpt("releaseInfo", year))
+
+    @Test fun nazaExcludesItselfAndUncreditedMartySupremeEvenInShortRows() {
+        val credits = parsePersonCredits(JSONObject("""{"crew":[
+            {"job":"Director","media_type":"movie","title":"NAZA","release_date":"2026-09-01"},
+            {"job":"Director","media_type":"movie","title":"No Other Land","release_date":"2024-02-01"}]}"""), true)
+        val naza = card("NAZA", "2026")
+        val other = card(" no  OTHER Land ", "2024")
+        val cards = listOf(naza, other, other, card("Marty Supreme", "2025"))
+        assertEquals(listOf(other), filmography(cards, naza.id, credits))
+        assertTrue(filmography(cards, naza.id, emptySet()).isEmpty())
+    }
+
+    @Test fun gerwigWhiteNoiseIsCastOnlyAndNamesCannotAdmitCards() {
+        val combined = JSONObject("""{"crew":[
+            {"job":"Director","media_type":"movie","title":"Barbie"},
+            {"job":"Assistant Director","department":"Directing","media_type":"movie","title":"Unrelated"}],
+            "cast":[{"media_type":"movie","title":"White Noise"}]}""")
+        val whiteNoise = Meta(JSONObject("""{"id":"wn","type":"movie","name":"White Noise","director":"Greta Gerwig"}"""))
+        val barbie = card("Barbie", "2023")
+        val cards = listOf(whiteNoise, barbie, card("Unrelated"), card("Other"), card("Greta Gerwig"), card("Another"))
+        assertEquals(listOf(barbie), filmography(cards, "", parsePersonCredits(combined, true)))
+        assertEquals(listOf(whiteNoise), filmography(cards, "", parsePersonCredits(combined, false)))
+    }
+
+    @Test fun wholeTitleTypeAndKnownYearsMustMatch() {
+        val credits = parsePersonCredits(JSONObject("""{"cast":[
+            {"media_type":"movie","title":"Us","release_date":"2019-03-22"},
+            {"media_type":"tv","name":"The Office","first_air_date":"2005-03-24"}]}"""), false)
+        val us = card("Us", "2020")
+        val show = card("The Office", "2005–2013", "series")
+        val undated = card("Us")
+        val cards = listOf(card("Just for Laughs"), card("U"), card("Us", "2019", "series"), card("Us", "2017"),
+            card("The Office", "2005"), card("The Office", "2001–2003", "series"), undated, show, us)
+        assertEquals(listOf(us, show, undated), filmography(cards, "", credits))
+    }
+
+    @Test fun limitAppliesAfterFiltering() {
+        val cards = (1..20).map { card("Film $it") }
+        val credits = cards.map { PersonCredit(it.name.lowercase(), it.type, null) }.toSet()
+        assertEquals(cards.take(16), filmography(listOf(card("Noise")) + cards, "", credits))
+    }
+
+    @Test fun nameFallbackDeclinesSubstringAndAmbiguousPeople() {
+        val people = JSONObject("""{"results":[{"id":1,"name":"John Carpenter"},{"id":2,"name":"John Carpenter"}]}""")
+        assertNull(matchingPersonId(people, "John Carpenter"))
+        people.getJSONArray("results").remove(1)
+        assertNull(matchingPersonId(people, "John"))
+        assertEquals(1, matchingPersonId(people, "john carpenter"))
+    }
+
+    @Test(expected = JSONException::class) fun lookupErrorIsDifferentFromEmptyCredits() {
+        assertTrue(parsePersonCredits(JSONObject("""{"cast":[]}"""), false).isEmpty())
+        parsePersonCredits(JSONObject("""{"success":false}"""), false)
     }
 
     @Test
