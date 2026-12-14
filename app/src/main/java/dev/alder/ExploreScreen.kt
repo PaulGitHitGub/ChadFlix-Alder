@@ -855,8 +855,9 @@ abstract class ExploreScreen : Screen() {
                         clearInfo()
                         val message = if (page.metas.orEmpty().any { Stremboxd.expired(it.id) }) getString(R.string.lbx_catalog_expired, listName)
                             else getString(R.string.lbx_no_films)
-                        results.addView(emptyState(message))
-                        heroButton.requestFocus()
+                        val empty = emptyState(message)
+                        results.addView(empty)
+                        if (!heroButton.requestFocus()) { empty.isFocusable = true; empty.requestFocus() }
                     } else if (catalogueCards.isEmpty()) emptySuggestions(g,q)
                 }, {
                     if (catalogueCards.isEmpty()) clearInfo()
@@ -864,9 +865,16 @@ abstract class ExploreScreen : Screen() {
                     // keeps the viewer's place; on the first it rebuilds the results, so the remote waits in the hero.
                     val message = if (letterboxdList) getString(R.string.lbx_unavailable, listName) else getString(R.string.search_popular_unavailable)
                     if (failure == null) failure = failed(message) {
-                        if (next == 1) { heroButton.requestFocus(); refreshCatalogue() }
+                        if (next == 1) {
+                            heroButton.requestFocus()
+                            refreshCatalogue()
+                            if (letterboxdList && !heroButton.isShown) resultsScroll.requestFocus()
+                        }
                         else { catalogueCards.lastOrNull()?.requestFocus(); more() }
-                    }.also { results.addView(it) }
+                    }.also {
+                        results.addView(it)
+                        if (letterboxdList && catalogueCards.isEmpty() && !heroButton.isShown) it.requestFocus()
+                    }
                 })
             }
         }
@@ -1132,9 +1140,10 @@ abstract class ExploreScreen : Screen() {
     }
 
     /** Sort's list beside it, centred top to bottom. */
-    protected fun chooseSort(names: List<String>, checked: Int, pick: (Int) -> Unit) {
+    protected fun chooseSort(names: List<String>, checked: Int, shown: ((List<TextView>) -> Unit)? = null, pick: (Int) -> Unit) {
         val at = IntArray(2).also(sortButton.view::getLocationOnScreen)
-        choose(getString(R.string.list_sort), names, checked = checked, boxed = names.indices,
+        choose(getString(R.string.list_sort), names, checked = checked, boxed = names.indices, shown = shown ?: {},
+            directionRows = shown != null,
             anchorStartDp = ((at[0] + sortButton.view.width / grow) / resources.displayMetrics.density).toInt() + DROP, pick = pick)
     }
 
