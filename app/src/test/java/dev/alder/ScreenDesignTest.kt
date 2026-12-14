@@ -774,7 +774,34 @@ class ScreenDesignTest {
     @Test fun trailerQualityMenusHaveIndependentChoicesAndDefaultTo1080p() {
         assertEquals(1080, DEFAULT_TRAILER_QUALITY)
         assertEquals(listOf(1080 to "1080p", 1440 to "1440p", 2160 to "4K", 0 to "Auto"), trailerQualityOptions(false, "Auto"))
-        assertEquals(listOf(720 to "720p", 1080 to "1080p", 0 to "Auto"), trailerQualityOptions(true, "Auto"))
+        assertEquals(listOf(720 to "720p", 1080 to "1080p", 1440 to "1440p", 0 to "Auto"), trailerQualityOptions(true, "Auto"))
+    }
+
+    @Test fun previewQualityPreservesSavedValuesAndDefaultsObsoleteSettingsToImdb() {
+        for (value in listOf(0, 720, 1080, 1440)) assertEquals(value, savedPreviewQuality(value))
+        for (value in listOf(-1, 480, 2160)) assertEquals(1080, savedPreviewQuality(value))
+    }
+
+    @Test fun previewLookupTakesOnlyAnOnTimeResultAndCancelsSlowWork() {
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            kotlinx.coroutines.runBlocking {
+                var cancelled = false
+                fun cancel() { cancelled = true }
+                assertEquals(1440, previewLookup(1600, pool, ::cancel) { 1440 })
+                assertNull(previewLookup<Int>(1600, pool, ::cancel) { error("extraction failed") })
+                assertNull(previewLookup(0, pool, ::cancel) { 1440 })
+                assertFalse(cancelled)
+                val blocked = java.util.concurrent.CountDownLatch(1)
+                assertNull(previewLookup(50, pool, ::cancel) {
+                    blocked.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    1440
+                })
+                assertTrue(cancelled)
+            }
+        } finally {
+            pool.shutdownNow()
+        }
     }
 
     @Test fun titleTrailerQualityKeepsTheDefaultAndFallsBackWithoutChangingTheCachedList() {
@@ -803,6 +830,8 @@ class ScreenDesignTest {
         assertEquals(0, trailerMinWidth(pick(0, "AUTO"), preview = true))
         assertEquals(0, trailerMinWidth(null, preview = true))
         assertEquals("https://cdn.example/1080p.mp4", pick(DEFAULT_TRAILER_QUALITY)?.url)
+        assertEquals(pick(1080), pick(1440))
+        assertEquals("720p", pick(1440, "1080p")?.description)
         assertEquals("1080p", pick(0, "AUTO")?.description)
         assertEquals("720p", pick(1080, "1080p")?.description)
         assertEquals("720p", pick(720)?.description)

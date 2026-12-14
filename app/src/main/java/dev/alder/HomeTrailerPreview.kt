@@ -36,10 +36,13 @@ import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import java.net.URI
+import java.util.concurrent.ExecutorService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -80,6 +83,15 @@ internal fun imdbPreviewFallback(selected: Stream?, streams: List<Stream>): Stre
     if (selected?.description.equals("auto", true)) imdbPreviewStream(streams, DEFAULT_TRAILER_QUALITY) else null
 
 internal fun addonPreviewUrl(streams: List<Stream>): String? = streams.firstOrNull { directTrailer(it.url) != null }?.url
+
+// A socket can outlive interruption. Never join its worker when the dwell ends or focus moves.
+internal suspend fun <T> previewLookup(budgetMs: Long, pool: ExecutorService, disconnect: () -> Unit,
+                                     extract: () -> T?): T? = withTimeoutOrNull(budgetMs) {
+    suspendCancellableCoroutine { result ->
+        val future = pool.submit { result.resume(runCatching(extract).getOrNull()) }
+        result.invokeOnCancellation { if (future.cancel(true)) disconnect() }
+    }
+}
 
 private const val PREVIEW_LONGER_THAN_MS = 60_000L
 private const val PREVIEW_SKIP_MS = 6_000L
@@ -194,6 +206,8 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     private var activeCard: MediaCardView? = null
     private var mayPlay: (() -> Boolean)? = null
     private var fallbackMp4: Stream? = null
+    private var youtubeStarting = false
+    private val youtubeTimeout = Runnable { if (youtubeStarting) previewFailed() }
     private var fade: ValueAnimator? = null
     private var ratingFade: ValueAnimator? = null
     private val hideRating = Runnable {
@@ -298,12 +312,21 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         return Math.abs(visible.width() - card.width * drawn) < 2f && Math.abs(visible.height() - card.height * drawn) < 2f
     }
 
-    fun watch(card: MediaCardView, id: String, remainingDwell: Long, motionSettled: () -> Boolean, still: () -> Boolean,
+    fun watch(card: MediaCardView, id: String, type: String, addonId: String?, remainingDwell: Long,
+              motionSettled: () -> Boolean, still: () -> Boolean,
               metadataSettled: () -> Boolean, addonUrl: () -> String?) {
         if (watchJob != null) stop()
         val titleDwellAt = SystemClock.uptimeMillis()
         watchJob = scope.launch {
             if (!still() || !card.awaitMotion(motionSettled) || !still() || !fullyVisible(card)) return@launch
+            val quality = Settings.previewQuality(context)
+            val deadline = titleDwellAt + remainingDwell
+            val lookup = if (quality == 1440) async {
+                val attempt = YouTubeTrailer(quality)
+                previewLookup(deadline - SystemClock.uptimeMillis(), Screen.pool, attempt::disconnect) {
+                    attempt.extract(id, type, addonId)?.takeIf { SystemClock.uptimeMillis() <= deadline }
+                }
+            } else null
             val cached = cachedImdbTrailerStreams(id)
             val streams = cached ?: run {
                 // Cold requests wait until roughly 900 ms of focus; cache hits never queue behind HTTP.
@@ -311,12 +334,15 @@ internal class HomeTrailerPreview(private val context: Context, private val held
                 if (!card.awaitMotion(motionSettled) || !still() || !fullyVisible(card)) return@launch
                 runInterruptible(lookupDispatcher) { imdbTrailerStreams(id) }
             }
-            val imdb = imdbPreviewStream(streams, Settings.previewQuality(context))
+            val imdb = imdbPreviewStream(streams, quality)
             if (!still()) return@launch
-            delay(titleDwellAt + remainingDwell - SystemClock.uptimeMillis())
+            delay(deadline - SystemClock.uptimeMillis())
+            val youtube = lookup?.await()
+            if (lookup != null) android.util.Log.i("Alder", "1440p preview selected YouTube=${youtube != null}")
             // Image and metadata callbacks also fire when the answer doesn't change the layout.
-            fun ready() = (imdb == null && metadataSettled() && addonUrl() == null) ||
-                (card.hasBackdrop && (imdb != null || addonUrl() != null))
+            fun ready() = if (youtube != null) card.hasBackdrop else
+                (imdb == null && metadataSettled() && addonUrl() == null) ||
+                    (card.hasBackdrop && (imdb != null || addonUrl() != null))
             if (!ready()) {
                 val arrived = CompletableDeferred<Unit>()
                 card.onPreviewData = { if (ready()) arrived.complete(Unit) }
@@ -326,24 +352,24 @@ internal class HomeTrailerPreview(private val context: Context, private val held
                     card.onPreviewData = null
                 }
             }
-            val url = imdb?.url ?: addonUrl() ?: return@launch
+            val url = if (youtube != null) null else imdb?.url ?: addonUrl() ?: return@launch
             if (!card.awaitMotion(motionSettled) || !still() || !card.hasBackdrop || !fullyVisible(card)) return@launch
-            fallbackMp4 = imdbPreviewFallback(imdb, streams)
-            playPreview(card, imdb, url) { still() && motionSettled() && fullyVisible(card) }
+            fallbackMp4 = if (youtube != null) imdb else imdbPreviewFallback(imdb, streams)
+            playPreview(card, imdb, url, youtube) { still() && motionSettled() && fullyVisible(card) }
         }
     }
 
-    private fun playPreview(card: MediaCardView, imdb: Stream?, url: String, valid: () -> Boolean) {
+    private fun playPreview(card: MediaCardView, imdb: Stream?, url: String?, youtube: MergingMediaSource?, valid: () -> Boolean) {
         val p = player ?: createPlayer().also { player = it }
         // IMDb can label a cropped 1920×1036 MP4 "720p". Only add-ons keep the old 1280×720 cap.
-        val height = if (imdb == null) 720 else 1080
+        val height = if (youtube != null) 1440 else if (imdb == null) 720 else 1080
         val floor = trailerMinWidth(imdb, preview = true)
         val params = p.trackSelectionParameters
         if (params.maxVideoHeight != height || params.minVideoWidth != floor) {
             p.trackSelectionParameters = params.buildUpon().apply {
                 setMinVideoSize(floor, 0)
-                setMaxVideoSize(if (imdb == null) 1280 else 1920, height)
-                if (floor > 0) clearViewportSizeConstraints() else setViewportSizeToPhysicalDisplaySize(true)
+                setMaxVideoSize(height * 16 / 9, height)
+                if (floor > 0 || youtube != null) clearViewportSizeConstraints() else setViewportSizeToPhysicalDisplaySize(true)
             }.build()
         }
         main.removeCallbacks(detach)
@@ -360,7 +386,11 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         awaitingStart = true
         p.pause()
         p.addListener(this)
-        p.setMediaItem(MediaItem.fromUri(url), previewStartMs(C.TIME_UNSET))
+        youtubeStarting = youtube != null
+        if (youtube != null) {
+            p.setMediaSource(youtube, previewStartMs(C.TIME_UNSET))
+            main.postDelayed(youtubeTimeout, 2_000L)
+        } else p.setMediaItem(MediaItem.fromUri(requireNotNull(url)), previewStartMs(C.TIME_UNSET))
         p.prepare()
     }
 
@@ -428,6 +458,12 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         }
         awaitingStart = false
         firstFrameShown = true
+        if (youtubeStarting) {
+            android.util.Log.i("Alder", "YouTube preview first frame")
+            main.removeCallbacks(youtubeTimeout)
+            youtubeStarting = false
+            fallbackMp4 = null
+        }
         revealTries = 0
         revealed = false
         returned = false
@@ -518,11 +554,13 @@ internal class HomeTrailerPreview(private val context: Context, private val held
             // A clip shorter than the provisional offset can hit its end while preparing.
             if (awaitingStart) attachAtStart()
             if (player?.playbackState != Player.STATE_ENDED) return
+            if (youtubeStarting) return previewFailed()
             stop()
         }
     }
 
     override fun onTracksChanged(tracks: Tracks) {
+        if (youtubeStarting && !tracks.isEmpty && !tracks.isTypeSelected(C.TRACK_TYPE_AUDIO)) return previewFailed()
         if (!tracks.isEmpty && !tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) previewFailed()
         else if (tracks.isTypeSelected(C.TRACK_TYPE_AUDIO)) startSound()
         else if (focusRequest != null) {
@@ -544,7 +582,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         val card = activeCard ?: return stop()
         val valid = mayPlay ?: return stop()
         stopPlayback() // clears the one fallback, restores the art and silences the failed source
-        if (valid() && card.hasBackdrop) playPreview(card, next, next.url, valid)
+        if (valid() && card.hasBackdrop) playPreview(card, next, next.url, null, valid)
     }
 
     // The decoder is already stopping on its playback thread. Detach the hidden texture after navigation settles.
@@ -577,6 +615,8 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     }
 
     private fun stopPlayback() {
+        if (youtubeStarting) main.removeCallbacks(youtubeTimeout)
+        youtubeStarting = false
         fallbackMp4 = null
         fade?.cancel()
         fade = null
