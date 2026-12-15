@@ -837,12 +837,16 @@ abstract class ExploreScreen : Screen() {
                 if (generation != g) return@background
                 loading = false
                 if (list !== shownWatchlist) return@background more()
+                // Retain just the visible slots, never the old cards or their focus and click handlers.
+                val previous = if (next == 1 && letterboxdList && watchlist == null && catalogueCards.isNotEmpty())
+                    List(minOf(2 * cols, catalogueCards.size)) { catalogueCards[it].displayedBitmap } else emptyList()
                 if (next == 1) {
                     if (letterboxdList) {
                         if (watchlist == null) {
                             results.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
                             resultsScroll.scrollTo(0, 0)
-                            clearListHero("")
+                            lastPoster = null
+                            if (result.getOrNull()?.metas.orEmpty().none { !Stremboxd.expired(it.id) }) clearListHero("")
                         }
                         catalogueCards.forEach { it.unload() }
                         catalogueCards.clear()
@@ -886,7 +890,8 @@ abstract class ExploreScreen : Screen() {
                                 if (results.indexOfChild(band) >= results.childCount-2) more()
                             }
                         }
-                        if (kotlin.math.abs(bandIndex - (loadedBand.takeIf { it >= 0 } ?: (focusIndex / cols))) <= 2) card.load()
+                        if (kotlin.math.abs(bandIndex - (loadedBand.takeIf { it >= 0 } ?: (focusIndex / cols))) <= 2)
+                            card.load(previous.getOrNull(catalogueCards.lastIndex))
                     }
                     if (letterboxdList) page.metas?.let(CinemaOnly::note) // ChadFlix: so a list's (or watchlist's) films are marked once checked
                     page.metas?.forEach(::addFilm) ?: page.titles.forEach { json ->
@@ -1214,7 +1219,7 @@ abstract class ExploreScreen : Screen() {
     }
 
     /** After the rest on a poster: its backdrop in the picture and the wash, then its trailer after Home's 2 s. */
-    private fun listArt(meta: Meta) {
+    private fun listArt(meta: Meta, keepPicture: Boolean = false) {
         heroMeta = meta
         heroImdb = null
         val exact = aiSearch && meta.type != "movie" && meta.type != "series"
@@ -1226,7 +1231,7 @@ abstract class ExploreScreen : Screen() {
             return
         }
         picture.visibility = View.VISIBLE
-        picture.refresh(art, art)
+        picture.refresh(art, art, keepPicture = keepPicture)
         picture.load()
         if (heroMeta !== meta) return // a failed backdrop has already cleared the picture
         showWash(art, meta)
@@ -1353,9 +1358,12 @@ abstract class ExploreScreen : Screen() {
             placeholders.forEach(infoScores::addView)
         }
         infoOverview.text = if (meta.activity != null) "" else Plots.best(meta.id, meta.description).orEmpty()
+        // A sort already chose its first film. Start the new picture now, without the scrolling dwell.
+        val replacing = letterboxdList && watchlistName == null && catalogueCards.isEmpty() && heroMeta != null
+        if (replacing) listArt(meta, keepPicture = true)
         pending = Runnable {
             if (shown !== meta) return@Runnable
-            listArt(meta)
+            if (!replacing) listArt(meta)
             if ((watchlistName == null && !aiSearch) || meta.id.startsWith("tt") || meta.id.startsWith("tmdb:")) infoDetails(meta)
             else if (aiSearch) infoScores.removeAllViews()
             if (watchlistName != null && score == null && meta.id.startsWith("tt")) infoRatings(meta, meta.id)

@@ -1,6 +1,7 @@
 package dev.alder
 
 import android.animation.ValueAnimator
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Outline
@@ -391,7 +392,15 @@ internal class MediaCardView(
     val fullyWidened get() = expanded && width == wideW && !resizing
     val posterRequest get() = image.tag as? ImageVariant
     private val loadedUrl get() = (image.tag as? ImageVariant)?.url
-    val hasBackdrop get() = face.alpha == 1f && shownWide && loadedUrl == artUrl && image.drawable != null
+    val hasBackdrop get() = !holdingPicture && face.alpha == 1f && shownWide && loadedUrl == artUrl && image.drawable != null
+    val displayedBitmap get() = (image.drawable as? BitmapDrawable)?.bitmap
+    private var holdingPicture = false
+
+    private fun dropHeldPicture() {
+        holdingPicture = false
+        image.setImageDrawable(null)
+        nameView.visibility = View.VISIBLE
+    }
     private var timeWideFraction = 0f
     var previewArtAlpha = 1f
         set(value) {
@@ -564,6 +573,7 @@ internal class MediaCardView(
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         face.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         setOnFocusChangeListener { _, has ->
+            if (has && holdingPicture) dropHeldPicture() // never offer the previous film as the selection
             if (ring != null) ring.visibility = if (has) View.VISIBLE else View.INVISIBLE
             else screen.run { lift(has, if (grid) Screen.GRID_GROW else Screen.CARD_GROW, shadow = liftShadow) }
             onFocusHandler?.invoke(has)
@@ -774,12 +784,12 @@ internal class MediaCardView(
         onFocusHandler = handler
     }
 
-    fun refresh(poster: String? = posterUrl, art: String? = artUrl, isSettled: Boolean = settled) {
+    fun refresh(poster: String? = posterUrl, art: String? = artUrl, isSettled: Boolean = settled, keepPicture: Boolean = false) {
         posterUrl = poster
         artUrl = art
         settled = isSettled
         if (wantWide) widen() // ChadFlix: the backdrop came: the focused card widens now
-        if (wanted) load()
+        if (wanted) load(if (keepPicture) displayedBitmap else null)
     }
 
     fun setNewEpisodes(count: Int) {
@@ -971,8 +981,8 @@ internal class MediaCardView(
         bindTile?.let { bindTile = null; it() }
     }
 
-    /** On screen (or nearly): show the title until its picture is ready. */
-    fun load() {
+    /** A sorted list keeps the previous slot's bitmap until this card's own picture is ready. */
+    fun load(previous: Bitmap? = null) {
         bindTileIfNeeded()
         watchlistPictures?.let { pictures ->
             if (!wanted) pictures.forEach {
@@ -997,7 +1007,13 @@ internal class MediaCardView(
         shownWide = backdrop
         face.animate().cancel()
         face.alpha = 0f
-        loadUrl(url, retry = retryOnFailure)
+        if (previous != null) settleFade()
+        loadUrl(url, retry = retryOnFailure, rebind = previous != null)
+        if (previous != null && !pictureShown) { // cache miss, including a wrapper fallback
+            holdingPicture = true
+            if (displayedBitmap !== previous) image.setImageBitmap(previous)
+            face.alpha = 1f
+        }
     }
 
     /** ChadFlix: the poster [load] would show, decoded ahead into memory under the same key (Home's rest preload). */
@@ -1035,6 +1051,7 @@ internal class MediaCardView(
                 val failedTag = image.tag
                 postDelayed({ if (isAttachedToWindow && image.tag === failedTag) loadUrl(url, retry = false, rebind = rebind) }, 2_000L)
             } else if (onImageFailed != null) onImageFailed?.invoke()
+            else if (holdingPicture) dropHeldPicture()
             else if (image.drawable == null) {
                 if (live) face.background = screen.glass(HomeStyle.CARD_RADIUS)
                 nameView.visibility = View.VISIBLE
@@ -1067,6 +1084,7 @@ internal class MediaCardView(
                 image.alpha = 0f
                 screen.run { image.enter(Screen.QUICK_MS) }.alpha(1f).start()
             }
+            holdingPicture = false
             onPreviewData?.invoke()
             if (!rebind && isFocused && ring == null) screen.run { lift(true, if (grid) Screen.GRID_GROW else Screen.CARD_GROW, shadow = liftShadow) }
         }
@@ -1091,6 +1109,7 @@ internal class MediaCardView(
         if (!wanted && shownUrl == null && image.drawable == null) return
         wanted = false
         shownUrl = null
+        holdingPicture = false
         face.animate().cancel()
         image.animate().cancel()
         image.tag = null

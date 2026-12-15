@@ -10,6 +10,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.drawable.BitmapDrawable;
+import android.widget.ImageView;
+import java.io.ByteArrayOutputStream;
 import java.io.FileOutputStream;
 import android.widget.TextView;
 import java.net.ServerSocket;
@@ -35,6 +38,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import static org.robolectric.Shadows.shadowOf;
+import static org.robolectric.util.ReflectionHelpers.getField;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
@@ -47,6 +51,8 @@ public class SortDialogTest {
     volatile String failKey = "";
     volatile String metas = "[]";
     volatile CountDownLatch respond = new CountDownLatch(0);
+    final CountDownLatch art = new CountDownLatch(1);
+    volatile byte[] picture;
     LetterboxdListActivity activity;
     ActivityController<LetterboxdListActivity> controller;
     Dialog dialog;
@@ -61,6 +67,13 @@ public class SortDialogTest {
                 String path = URI.create(reader.readLine().split(" ")[1]).getPath();
                 while (!reader.readLine().isEmpty()) {}
                 paths.add(path);
+                if (path.startsWith("/art/")) {
+                    if (path.startsWith("/art/new")) art.await(5, TimeUnit.SECONDS);
+                    byte[] data = path.endsWith("broken") ? new byte[0] : picture;
+                    socket.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: "+data.length+"\r\nConnection: close\r\n\r\n").getBytes());
+                    socket.getOutputStream().write(data);
+                    continue;
+                }
                 respond.await(5, TimeUnit.SECONDS);
                 String body = "{\"metas\":"+metas+"}";
                 int code=!failKey.isEmpty() && path.contains(failKey) ? 500 : status;
@@ -70,6 +83,7 @@ public class SortDialogTest {
     }
     @After public void close() throws Exception {
         respond.countDown();
+        art.countDown();
         if (dialog != null) dialog.dismiss();
         if (controller != null) controller.pause().stop().destroy();
         server.close();
@@ -149,6 +163,52 @@ public class SortDialogTest {
         dialog.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code));
         dialog.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code));
         shadowOf(Looper.getMainLooper()).idle();
+    }
+    Bitmap bitmap(MediaCardView card) {
+        ImageView image = getField(card,"image");
+        if (!image.isShown() || !card.getPictureShown() || image.getAlpha() == 0f || image.getDrawable() == null) return null;
+        return ((BitmapDrawable)image.getDrawable()).getBitmap();
+    }
+    @Test public void coldSortKeepsDrawnArtUntilDecoded() throws Exception {
+        var png = new ByteArrayOutputStream();
+        Bitmap sample = Bitmap.createBitmap(24,36,Bitmap.Config.ARGB_8888);
+        sample.eraseColor(0xff976324);
+        sample.compress(Bitmap.CompressFormat.PNG,100,png);
+        picture = png.toByteArray();
+        String base = "http://127.0.0.1:"+server.getLocalPort()+"/art/";
+        metas = "[{\"id\":\"one\",\"name\":\"First\",\"poster\":\""+base+"oldP\",\"background\":\""+base+"oldH\"},"
+            +"{\"id\":\"two\",\"name\":\"Fallback\",\"poster\":\""+base+"oldP\"},{\"id\":\"three\"},{\"id\":\"four\"}]";
+        launch("letterboxd-top250","en",100);
+        MediaCardView hero = getField(activity,"picture");
+        ViewGroup grid = activity.getResults();
+        ViewGroup row = (ViewGroup)grid.getChildAt(0);
+        MediaCardView first = (MediaCardView)row.getChildAt(0);
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(310));
+        await(() -> hero.getHasBackdrop() && first.getPictureShown() && ((MediaCardView)row.getChildAt(1)).getPictureShown());
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300));
+        Bitmap oldHero = bitmap(hero), oldPoster = bitmap(first);
+        assertNotNull(oldHero);
+        assertNotNull(oldPoster);
+        metas = metas.replaceFirst("oldP","newP").replace("oldP","new-broken").replace("oldH","newH")
+            .replace("First","Second").replace("\"one\"","\"next\"");
+        assertTrue(open().getChildAt(2).requestFocus());
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        await(() -> !row.isAttachedToWindow());
+        MediaCardView next = (MediaCardView)((ViewGroup)grid.getChildAt(0)).getChildAt(0);
+        MediaCardView broken = (MediaCardView)((ViewGroup)grid.getChildAt(0)).getChildAt(1);
+        assertEquals("Second",activity.getBand().getText().toString());
+        assertSame(oldPoster,bitmap(next));
+        assertSame(oldPoster,bitmap(broken));
+        assertSame(oldHero,bitmap(hero));
+        assertFalse(hero.getHasBackdrop());
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400));
+        assertSame(oldHero,bitmap(hero));
+        art.countDown();
+        await(() -> hero.getHasBackdrop() && bitmap(next) != oldPoster && bitmap(broken) == null);
+        assertTrue(broken.getPictureShown());
+        assertNotNull(bitmap(next));
+        assertNotNull(bitmap(hero));
+        assertNotSame(oldHero,bitmap(hero));
     }
     @Test public void sortKeepsPostersAndHeroUntilReplacement() throws Exception {
         metas="[{\"id\":\"one\",\"name\":\"First\"},{\"id\":\"two\"},{\"id\":\"three\"},{\"id\":\"four\"}]";
