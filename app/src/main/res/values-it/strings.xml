@@ -856,7 +856,7 @@
     <string name="notify_found">%1$s · Fonte non cam trovata</string>
     <string name="notify_found_any">Fonte non cam trovata</string>
     <string name="notify_last_found">Ultima trovata</string>
-    <string name="notify_last_note">Ultima trovata: %1$s. Nuovo controllo dei tuoi componenti aggiuntivi.</string>
+    <string name="notify_last_note">Ultima trovata: %1$s. Non ancora riconfermata.</string>
     <string name="notify_ready_in">Pronto in Le mie liste › Avvisami</string>
     <plurals name="notify_in_days">
         <item quantity="one">Tra %1$d giorno</item>

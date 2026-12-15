@@ -971,12 +971,13 @@ abstract class Screen : Activity() {
             busy = true
             val profile = Profiles.active(this)?.id
             card.alpha = 0.65f
-            background({ Releases.details(movie, retry) }) { result ->
+            // The dates worked out here, off the main thread; kept only for the poster still focused.
+            background({ Releases.details(movie, retry).let { it to CinemaOnly.calendarDates(it) } }) { result ->
                 busy = false
                 if (card.alpha == 0.65f) card.alpha = 1f
                 if (!resumedNow || isFinishing || !card.isFocused || !hasWindowFocus() || Profiles.active(this)?.id != profile) return@background
                 val m = movie.meta
-                val record = result.getOrNull()
+                val record = result.getOrNull()?.first
                 val id = record?.releaseImdb()
                 if (id == null || record.optInt("id") != m.id.substringAfter(':').toInt() ||
                     record.opt("adult") != false || record.optBoolean("video")) {
@@ -985,7 +986,7 @@ abstract class Screen : Activity() {
                     }
                 } else {
                     movie.imdb = id
-                    CinemaOnly.noteDates(id, m.id.substringAfter(':').toInt(), record) // Notify Me goes by these dates
+                    CinemaOnly.noteDates(id, m.id.substringAfter(':').toInt(), result.getOrThrow().second) // Notify Me goes by these dates
                     if (hold) {
                         val title = WatchTitle(id, "movie", m.name, m.poster, m.background).withMeta(m)
                             .copy(year = record.text("release_date")?.take(4))

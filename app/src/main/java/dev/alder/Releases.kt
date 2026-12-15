@@ -158,8 +158,8 @@ internal object Releases {
     }
 
     fun load(c: Context, window: ReleaseWindow, filters: ReleaseFilters, before: ReleasePage = ReleasePage(),
-             refresh: Boolean = false, current: () -> Boolean): ReleasePage {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+             refresh: Boolean = false, deadline: Long = System.nanoTime() + TimeUnit.SECONDS.toNanos(10),
+             current: () -> Boolean): ReleasePage {
         val names = HomeStyle.genres(true).associate { it.first to HomeStyle.genreName(c, it.second) }
         val tracked = mutableSetOf<String>()
         var partial = false
@@ -212,14 +212,15 @@ internal object Releases {
     }
 
     /**
-     * [from] with the rest of its pages, for the week's count (the Movies tile, Show 12 Movies): at most [COUNT_PAGES]. null
-     * when it fails, is stale or has more past that.
+     * [from] (page 1 on, or nothing read yet) with the rest of its pages, for the week's count (the Movies tile, Show 12 Movies):
+     * at most [COUNT_PAGES], all within one ten-second budget. null when it fails, runs out of time, is stale or has more past that.
      */
     fun whole(c: Context, window: ReleaseWindow, filters: ReleaseFilters, from: ReleasePage, current: () -> Boolean): ReleasePage? {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         var page = from
         while (page.more && !page.failed && page.staleHours == null && page.next <= COUNT_PAGES && current())
-            page = load(c, window, filters, page, current = current)
-        return page.takeIf { it.weekCount != null }
+            page = load(c, window, filters, page, deadline = deadline, current = current)
+        return page.takeIf { it.weekCount != null && current() }
     }
 
     private const val COUNT_PAGES = 15

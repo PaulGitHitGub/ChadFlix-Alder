@@ -853,7 +853,7 @@
     <string name="notify_found">%1$s · Non-Cam Source Found</string>
     <string name="notify_found_any">Non-Cam Source Found</string>
     <string name="notify_last_found">Last Found</string>
-    <string name="notify_last_note">Last found %1$s. Checking your add-ons again.</string>
+    <string name="notify_last_note">Last found %1$s. Not confirmed since.</string>
     <string name="notify_ready_in">Ready in My Lists › Notify Me</string>
     <plurals name="notify_in_days">
         <item quantity="one">In %1$d Day</item>

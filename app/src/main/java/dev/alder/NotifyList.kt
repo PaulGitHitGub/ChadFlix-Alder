@@ -26,6 +26,8 @@ internal data class NotifyFilm(
     /** A hit the last check confirmed; else ([lastKnown]) one kept through the add-ons changing or a check that couldn't finish. */
     val verified get() = ready && attempt != 0L && !incomplete
     val lastKnown get() = ready && !verified
+    /** New and confirmed: Ready from Notify Me, the red dot and the count. A hit not reconfirmed claims nothing. */
+    val news get() = unread && verified
     val poster get() = path?.let { "https://image.tmdb.org/t/p/w342$it" }
     val needsId get() = id.startsWith("tmdb:")
     fun matches(key: String) = key == id || key == tmdb
@@ -61,12 +63,12 @@ internal data class NotifyFilm(
 
 internal data class NotifyList(val films: List<NotifyFilm> = emptyList(), val batch: Long = 0, val cooldown: Long = 0,
                                val rotation: Int = 0, val retries: Map<Int, Long> = emptyMap()) {
-    val unread = films.count { it.unread }
+    val unread = films.count { it.news }
     fun find(id: String): NotifyFilm? {
         for (i in films.indices) if (films[i].matches(id)) return films[i]
         return null
     }
-    fun sorted() = films.sortedWith(compareByDescending<NotifyFilm> { it.match }.thenBy { it.day ?: Long.MAX_VALUE }.thenBy { it.added })
+    fun sorted() = films.sortedWith(compareByDescending<NotifyFilm> { if (it.verified) it.match else 0L }.thenBy { it.day ?: Long.MAX_VALUE }.thenBy { it.added })
     fun replace(old: NotifyFilm, next: NotifyFilm?) = copy(films = films.mapNotNull { if (it === old) next else it })
     fun read(id: String): NotifyList = find(id)?.takeIf { it.unread }?.let { replace(it, it.copy(unread = false)) } ?: this
 

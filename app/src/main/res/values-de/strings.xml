@@ -848,7 +848,7 @@
     <string name="notify_found">%1$s · Quelle ohne Mitschnitt gefunden</string>
     <string name="notify_found_any">Quelle ohne Mitschnitt gefunden</string>
     <string name="notify_last_found">Zuletzt gefunden</string>
-    <string name="notify_last_note">Zuletzt gefunden: %1$s. Deine Add-ons werden erneut geprüft.</string>
+    <string name="notify_last_note">Zuletzt gefunden: %1$s. Seitdem nicht bestätigt.</string>
     <string name="notify_ready_in">Bereit in Meine Listen › Benachrichtigen</string>
     <plurals name="notify_in_days">
         <item quantity="one">In %1$d Tag</item>

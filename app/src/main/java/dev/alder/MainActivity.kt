@@ -4356,7 +4356,7 @@ class MainActivity : Screen() {
             rows.remove(previous)
             host.removeAllViews()
         }
-        val items = notifyList?.sorted()?.filter { it.unread }?.map(::notifyItem).orEmpty()
+        val items = notifyList?.sorted()?.filter { it.news }?.map(::notifyItem).orEmpty()
         if (items.isEmpty()) {
             content.removeView(host)
             notifyHome = null
@@ -4399,8 +4399,8 @@ class MainActivity : Screen() {
     private fun drawNotifyList(column: LinearLayout, focusTag: Any?) {
         val all = notifyList?.sorted().orEmpty()
         if (all.isEmpty()) return
-        val ready = all.count { it.ready }
-        val visible = all.filter { notifyFilter == 0 || it.ready == (notifyFilter == 1) }
+        val ready = all.count { it.verified } // a hit not reconfirmed (Last Found) waits with the others
+        val visible = all.filter { notifyFilter == 0 || it.verified == (notifyFilter == 1) }
         val tile = Item(NOTIFY_TILE, "movie", "", null, null, null, "", emptyList(), null, 0f, false)
         val items = listOf(tile) + visible.map(::notifyItem)
         val first = items.take(maxOf(START, 1 + items.indexOfFirst { it.cardTag == focusTag }))
@@ -4409,7 +4409,7 @@ class MainActivity : Screen() {
         val row = row(getString(R.string.notify_me), first, later(items), subtitle = plural(R.plurals.notify_ready, ready).takeIf { ready > 0 },
             tileLabel = label + DOT + visible.size, tileSub = counts)
         // Between the last ready poster and the first waiting one: a hairline in the gap and "WAITING · 3" over the posters.
-        val firstWaiting = items.indexOfFirst { it.notify?.ready == false }
+        val firstWaiting = items.indexOfFirst { it.notify?.verified == false }
         if (firstWaiting > 1 && firstWaiting < row.cards.size) {
             row.rail.strip.addView(WaitingDivider(this, dp(HomeStyle.CARD_GAP), row.cards[0].heightPx,
                 (getString(R.string.notify_wait) + DOT + (all.size - ready)).uppercase(java.util.Locale.getDefault())),
@@ -5215,6 +5215,8 @@ class MainActivity : Screen() {
         private val tileRow = (homeRow || compact) && !collections && first.firstOrNull()?.id?.let(HomeStyle::isTile) == true
         private var tileLook: ((Int) -> Unit)? = null
         private var calendarCount: TextView? = null
+        private var uncounted: TextView? = null // the tile's week count, still to come after its posters ([countWeek])
+        private var counting = false
         private fun pinOf(i: Int) = if (tileRow && i <= 1) 0 else i
         private fun styleTile() = tileLook?.invoke(when { cards.firstOrNull()?.isFocused == true -> 2; active -> 1; else -> 0 })
 
@@ -5574,33 +5576,57 @@ class MainActivity : Screen() {
             if (!touched || compact || fetching) return
             val g = generation
             fetching = true
-            background<Triple<Int?, Pair<Int, Int>?, List<Item>>?>({
-                val window = ReleaseWindow(java.time.LocalDate.now())
-                val data = Releases.load(this@MainActivity, window, ReleaseFilters()) { generation == g }
+            background<Pair<ReleasePage, List<Item>>?>({
+                val data = Releases.load(this@MainActivity, ReleaseWindow(java.time.LocalDate.now()), ReleaseFilters()) { generation == g }
                 if (data.failed) return@background null // next visit to the tile can try again
-                val saved = Settings.watchlists(this@MainActivity).all().flatMap { list -> list.items.map { it.id } }.toSet()
-                // The count is the whole week's (design c5): the pages past the first few too.
-                val all = if (data.weekCount != null) data else Releases.whole(this@MainActivity, window, ReleaseFilters(), data) { generation == g }
-                val week = all?.weekCount?.let { it to all.movies.count { f -> f.meta.id in saved || f.imdb in saved } }
-                Triple(all?.weekCount, week, data.movies.take(12).map { film ->
+                data to data.movies.take(12).map { film ->
                     val m = film.meta
                     Item(m.id, "movie", m.name, m.poster, null, null, m.description.orEmpty(), film.rowFacts,
                         null, 0f, false, release = film).apply { filled = true; settled = true }
-                })
+                }
             }) { result ->
                 fetching = false
                 if (generation != g) return@background
-                val (total, week, fresh) = result.getOrNull() ?: return@background
-                calendarWeek = week // this window's, or none: a partial week never pairs with an earlier count
+                val (data, fresh) = result.getOrNull() ?: return@background
                 calendarCount = null
-                total?.let { count.text = plural(R.plurals.cal_count, it) }
+                if (fresh.isNotEmpty()) appendItems(fresh) // the posters first: the count may read more pages
+                if (data.weekCount == null && calendarWeek != null) {
+                    calendarWeek = null // until this window's count lands: a partial week never pairs with an earlier count
+                    heroItem?.takeIf { it.id == CALENDAR_TILE }?.let { showHero(it) }
+                }
+                countWeek(count, data)
+            }
+        }
+
+        /**
+         * The tile's count is the whole week's (design c5): the pages past the first few too, within one budget, while this page
+         * is on screen. One at a time; one stopped (the page left, or out of time) is asked again on a later visit ([fetchMore]).
+         */
+        private fun countWeek(count: TextView, from: ReleasePage) {
+            uncounted = count
+            if (counting) return
+            counting = true
+            val g = generation
+            background({
+                val window = ReleaseWindow(java.time.LocalDate.now())
+                val all = if (from.weekCount != null) from
+                    else Releases.whole(this@MainActivity, window, ReleaseFilters(), from) { generation == g && resumedNow }
+                val saved = Settings.watchlists(this@MainActivity).all().flatMap { list -> list.items.map { it.id } }.toSet()
+                all?.weekCount?.let { it to all.movies.count { f -> f.meta.id in saved || f.imdb in saved } }
+            }) { result ->
+                counting = false
+                if (generation != g) return@background
+                val week = result.getOrNull() ?: return@background
+                uncounted = null
+                calendarWeek = week
+                count.text = plural(R.plurals.cal_count, week.first)
                 heroItem?.takeIf { it.id == CALENDAR_TILE }?.let { showHero(it) }
-                if (fresh.isNotEmpty()) appendItems(fresh)
             }
         }
 
         private fun fetchMore() {
             calendarCount?.let { return calendarPreview(it) }
+            uncounted?.let { countWeek(it, ReleasePage()) }
             val more = more ?: return
             if (fetching) return
             fetching = true

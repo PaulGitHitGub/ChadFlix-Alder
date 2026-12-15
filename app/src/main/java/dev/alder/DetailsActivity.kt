@@ -312,6 +312,7 @@ class DetailsActivity : Screen() {
     private val endsTick = object : Runnable {
         override fun run() {
             showEnds()
+            if (shownVerdict != null) verdictsChanged() // past midnight a date can be reached: Play takes Notify Me's place
             root.postDelayed(this, 60_000 - (System.currentTimeMillis() + endsLeftMs) % 60_000) // when the end time's minute turns
         }
     }
@@ -338,25 +339,29 @@ class DetailsActivity : Screen() {
     private var notifyFilm: NotifyFilm? = null
     private var awaiting = false
     private var upcoming = false
+    private var withSources = true // Sources beside Notify Me: once in theaters, or with an early copy confirmed
     private var note: TextView? = null
     private var updateBell: (() -> Unit)? = null // the Notify Me button's look, set or not
     private var waitingForCinema = false // a recent film's first verdict: the column waits for it (at most REVEAL_WAIT_MS)
 
     /**
      * Notify Me takes Play's place while the film's release is still to come, by TMDB's dates alone ([CinemaOnly.Slate], owner
-     * 2026-12-15): a date reached is out, add-ons or not. A source Notify Me has confirmed leads with Play. Worked out again as
-     * each answer arrives: a calendar film's first visit waits (at most REVEAL_WAIT_MS) for its dates. True when the buttons change.
+     * 2026-12-15): a date reached is out, and one still to come keeps Notify Me even when an add-on has a copy early (its Sources
+     * button stays). Worked out again as each answer arrives and each minute (midnight): a calendar film's first visit waits (at
+     * most REVEAL_WAIT_MS) for its dates. True when the buttons change.
      */
     private fun movieLayout(): Boolean {
         if (type != "movie") return false
         val today = localEpochDay()
         val slate = CinemaOnly.slate(metaId)?.takeIf { it.on(today) }
         shownVerdict = verdictKey(slate, today)
-        val wait = slate != null && notifyFilm?.verified != true
+        val wait = slate != null
         val ahead = wait && (slate?.opens ?: Long.MAX_VALUE) > today
-        if (wait == awaiting && ahead == upcoming) return false
+        val sources = !ahead || notifyFilm?.verified == true
+        if (wait == awaiting && ahead == upcoming && sources == withSources) return false
         awaiting = wait
         upcoming = ahead
+        withSources = sources
         return true
     }
 
@@ -587,7 +592,8 @@ class DetailsActivity : Screen() {
                 val year = m.year?.take(4)?.toIntOrNull()
                 // Its dates first (TMDB alone, no add-on): Notify Me or Play by them. Then the full check for "In Theaters Only".
                 waitingForCinema = profileId != null && CinemaOnly.waitsForDates(m.id, year)
-                if (waitingForCinema) background({ CinemaOnly.dates(m.id, year) }, CinemaOnly.titlePage) { cinemaAnswered() }
+                // On the app's pool: TMDB alone, never behind an add-on still answering an earlier page's check.
+                if (waitingForCinema) background({ CinemaOnly.dates(m.id, year) }) { cinemaAnswered() }
                 if (profileId != null) background({ CinemaOnly.lookup(this, key, profileId, m.id, year) },
                     CinemaOnly.titlePage) { verdictsChanged() }
             }
@@ -716,7 +722,7 @@ class DetailsActivity : Screen() {
         // changes nothing it shows (the library answer usually) leaves the column as it is.
         val target = m?.let(::playTarget)
         if (m != null) movieLayout()
-        val key = listOf(awaiting, upcoming, m?.id, m?.name, m?.let { Plots.best(metaId, it.description) }, m?.logo,m?.runtime, m?.genres, m?.directors, m?.castMembers?.size,
+        val key = listOf(awaiting, upcoming, withSources, m?.id, m?.name, m?.let { Plots.best(metaId, it.description) }, m?.logo,m?.runtime, m?.genres, m?.directors, m?.castMembers?.size,
             m?.videos?.size, m?.trailerStreams?.size, m?.trailerYtId, failure,
             certificate, imdbTrailers.isNotEmpty(), richCast.size, target?.first, Library.inList(item),
             item?.let { Library.resumeAt(it, target?.first ?: metaId) }, item?.optJSONObject("state")?.text("video_id"), item?.optJSONObject("state")?.optLong("duration"))
@@ -1056,7 +1062,7 @@ class DetailsActivity : Screen() {
                 updateBell = { look(isFocused) }
                 setOnClickListener { watchTitle?.let { notifyToggle(it) } }
             }
-            guideButton = if (upcoming) null else titleAction(getString(R.string.group_streams), rest = rest).apply {
+            guideButton = if (!withSources) null else titleAction(getString(R.string.group_streams), rest = rest).apply {
                 setOnClickListener { openSources(metaId, startOver = false, pick = true) }
                 onCardHold { openSources(metaId, startOver = false) }
             }
@@ -1175,9 +1181,9 @@ class DetailsActivity : Screen() {
         // ChadFlix: a film only in cinemas says so: "In Theaters Only · Streaming in 5 Days" ([CinemaOnly]). A watched film's line
         // doesn't say "Watched" (owner, .18): the poster corners and More Episodes still do.
         val status = when {
-            notifyFilm?.ready == true -> null
             upcoming -> getString(R.string.notify_upcoming)
             awaiting -> CinemaOnly.slate(m.id)?.opens?.takeIf { it <= localEpochDay() }?.let { getString(R.string.in_cinemas) }
+            notifyFilm?.verified == true -> null
             else -> CinemaOnly.line(this, m.id)
         }
         // An announced film leads with Upcoming (tbd-C b); the status is tungsten, as on the posters.
@@ -2563,7 +2569,7 @@ class DetailsActivity : Screen() {
     // Back from the player: progress, the resume point and My List may have changed.
     override fun onRestart() {
         super.onRestart()
-        if (type == "movie") notifyFilm = NotifyMe.store(this).list?.find(metaId) // the player takes a started film out of Notify Me
+        if (type == "movie") notifyChanged() // the player takes a started film out of Notify Me: its note goes too
         background({ runCatching { Stremio.library(key, listOf(metaId)).firstOrNull() }.getOrNull()
             ?: Stremio.savedLibrary(key)?.firstOrNull { it.optString("_id") == metaId } }) { result ->
             item = result.getOrNull() ?: item
@@ -2583,8 +2589,8 @@ class DetailsActivity : Screen() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // Until its verdict or the deadline, the column is unseen and Play only provisional: OK on it does nothing.
-        if (waitingForCinema && !revealed && cardConfirm(event.keyCode) && heroColumn?.findFocus() != null)
+        // Until the column shows (its dates, logo and certificate, or the deadline), Play is only provisional: OK on it does nothing.
+        if (!revealed && cardConfirm(event.keyCode) && heroColumn?.findFocus() != null)
             return true
         if (event.action == KeyEvent.ACTION_DOWN) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK && resolvingStreams != null) {

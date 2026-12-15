@@ -111,6 +111,8 @@ internal fun Screen.notifyToggle(title: WatchTitle, tmdb: String? = null) {
         if (update(list.replace(old, null))) say(R.string.removed_from_liked_list)
         return
     }
+    // One date rule for the title page, the menu and this: a menu left open past the film's date adds nothing.
+    if (!CinemaOnly.slated(title.id) && !CinemaOnly.slated(tmdb)) return
     val film = NotifyFilm.from(title, System.currentTimeMillis())?.copy(tmdb = tmdb, day = (CinemaOnly.slate(title.id) ?: tmdb?.let(CinemaOnly::slate))?.next)
         ?: return notifyToast(R.string.notify_storage)
     if (update(list.copy(films = list.films + film))) {
@@ -143,7 +145,7 @@ internal fun Screen.notifyMenu(title: WatchTitle, play: () -> Unit) {
         if (store.write(latest.replace(f, null))) notifyChanged()
     }
     val actions = mutableListOf<Pair<String, () -> Unit>>()
-    if (old.ready) {
+    if (old.verified) {
         actions += getString(R.string.notify_play_now) to play
         actions += getString(R.string.notify_move) to {
             saveToWatchlist(title) { if (Settings.watchlists(this).all().any { l -> l.items.any(title::matches) }) remove() }

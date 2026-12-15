@@ -940,9 +940,9 @@ internal class MediaCardView(
         notifyWaiting = !f.ready
         if (notifyWaiting) veil.alpha = veilAlpha
         // A date still to come (or a confirmed source) in tungsten; Date TBD, and a source not reconfirmed, muted.
-        cornerLines(status, detail, if (f.verified || f.day != null && f.day >= localEpochDay()) Screen.TUNGSTEN else Screen.TEXT_2)
+        cornerLines(status, detail, if (f.verified || !f.ready && f.day != null && f.day >= localEpochDay()) Screen.TUNGSTEN else Screen.TEXT_2)
         if (!f.ready) showBellBadge()
-        else if (f.unread) face.addView(View(screen).apply {
+        else if (f.news) face.addView(View(screen).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(HomeStyle.LIST_RED)

@@ -439,11 +439,13 @@ public class NotifyProbeTest {
         var home = Robolectric.buildActivity(TestScreen.class).setup().get();
         home.getSharedPreferences("account",0).edit().putString("authKey","fixture").apply();
         NotifyMe.INSTANCE.setScreen(home);
+        slates().put("tmdb:2",new CinemaOnly.Slate(true,java.time.LocalDate.now().toEpochDay()+5,null)); // still to come
         NotifyMeKt.notifyToggle(home,new WatchTitle("tmdb:2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null),"tmdb:2");
         assertNull(ShadowDialog.getLatestDialog());
         assertTrue(NotifyMe.INSTANCE.isSet("tmdb:2"));
         NotifyMeKt.notifyToggle(home,new WatchTitle("tmdb:2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null),"tmdb:2");
         assertFalse(NotifyMe.INSTANCE.isSet("tmdb:2"));
+        slates().remove("tmdb:2");
         NotifyMe.INSTANCE.leave(home);
     }
 
@@ -599,14 +601,67 @@ public class NotifyProbeTest {
         slates().put("tt2",new CinemaOnly.Slate(true,today+5,today-1));
         setField(a,"notifyFilm",ready);
         callInstanceMethod(a,"movieLayout");
-        assertFalse((boolean)getField(a,"awaiting")); // a confirmed source: Play
+        assertTrue((boolean)getField(a,"awaiting")); // owner: the date alone, even with a confirmed early copy
         setField(a,"notifyFilm",changed);
         callInstanceMethod(a,"movieLayout");
-        assertTrue((boolean)getField(a,"awaiting")); // a kept one gives way to dates still to come
+        assertTrue((boolean)getField(a,"awaiting"));
         slates().remove("tt2");
         callInstanceMethod(a,"movieLayout");
         kotlin.Pair<String,Integer> note = callInstanceMethod(a,"movieNote");
-        assertEquals("Last found 4K · Web. Checking your add-ons again.",note.getFirst());
+        assertEquals("Last found 4K · Web. Not confirmed since.",note.getFirst());
+    }
+
+    /**
+     * Recheck must-fix 2 (owner: TMDB's date alone): a confirmed early copy keeps Notify Me while the date is to come, with
+     * Sources beside it; the minute tick past midnight swaps in Play; a menu left open adds nothing then, and removes still.
+     */
+    @Test public void theDateAloneDecidesPastMidnightToo() throws Exception {
+        long today = java.time.LocalDate.now().toEpochDay();
+        slates().put("tt2",new CinemaOnly.Slate(true,today+1,null));
+        var a = column("tt2",false);
+        setField(a,"notifyFilm",ready);
+        callInstanceMethod(a,"updateMovieStatus");
+        assertEquals("Notify Me",((TextView)getField(a,"playButton")).getText().toString().replace("Notifying","Notify Me"));
+        assertTrue((boolean)getField(a,"upcoming"));
+        assertNotNull(getField(a,"guideButton")); // the early copy stays one press away
+        slates().put("tt2",new CinemaOnly.Slate(true,today,null)); // midnight: the date is reached
+        ((Runnable)getField(a,"endsTick")).run();
+        assertEquals("Play",((TextView)getField(a,"playButton")).getText().toString());
+        var home = Robolectric.buildActivity(TestScreen.class).setup().get();
+        var title = new WatchTitle("tt2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null);
+        NotifyMeKt.notifyToggle(home,title,null); // the menu's Notify Me, pressed after midnight
+        assertNull(own(home).getList().find("tt2"));
+        slates().put("tt2",new CinemaOnly.Slate(true,today+1,null));
+        NotifyMeKt.notifyToggle(home,title,null);
+        assertNotNull(own(home).getList().find("tt2"));
+        slates().put("tt2",new CinemaOnly.Slate(true,today,null));
+        NotifyMeKt.notifyToggle(home,title,null); // Stop Notifying works whatever the date
+        assertNull(own(home).getList().find("tt2"));
+        slates().remove("tt2");
+    }
+
+    /** Recheck must-fix 5: OK does nothing while the column is unseen for any reason (here its certificate), dates in or not. */
+    @Test public void okWaitsForTheWholeColumn() throws Exception {
+        var a = column("tt1",false);
+        setField(a,"revealed",false);
+        assertTrue(((View)getField(a,"playButton")).requestFocus());
+        press(a,android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+        assertNull(shadowOf(a).getNextStartedActivity());
+    }
+
+    /** Recheck must-fix 6: a hit not reconfirmed (Last Found) is no Ready count, dot, Ready from Notify Me or Play Now. */
+    @Test public void aLastFoundHitClaimsNothing() throws Exception {
+        var home = Robolectric.buildActivity(TestScreen.class).setup().get();
+        var kept = new NotifyFilm("tt4","Movie Four",now,"2026",null,null,null,0,now,now,true,true,null,"4K · Web");
+        var list = new NotifyList(List.of(kept,ready),0,0,0,Map.of());
+        assertEquals(1,list.getUnread()); // ready's alone
+        assertSame(ready,list.sorted().get(0));
+        assertTrue(own(home).write(list));
+        NotifyMeKt.notifyMenu(home,new WatchTitle("tt4","movie","Movie Four",null,null,"2026",null,List.of(),null,null,null),
+            () -> kotlin.Unit.INSTANCE);
+        String menu = words(ShadowDialog.getLatestDialog().getWindow().getDecorView());
+        assertFalse(menu,menu.contains("Play Now"));
+        assertTrue(menu,menu.contains("Last found 4K · Web. Not confirmed since."));
     }
 
     /** Review must-fix 5: another film's verdict leaves this column alone; this film's own new date redraws its lines. */

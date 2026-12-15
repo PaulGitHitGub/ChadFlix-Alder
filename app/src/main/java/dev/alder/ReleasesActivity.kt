@@ -42,7 +42,8 @@ class ReleasesActivity : Screen() {
     private lateinit var filters: ReleaseFilters
     private var page = ReleasePage()
     private var block = 1
-    private var weekTotal: Pair<Pair<ReleaseWindow, ReleaseFilters>, Int>? = null // the whole window's count, when it has more pages
+    private var weekTotal: Pair<Pair<ReleaseWindow, ReleaseFilters>, Int>? = null // the whole window's count, from page 1 ([countAll])
+    private var panelValues: (() -> Unit)? = null // the open Filters panel's words: a count that lands updates its Show N
     @Volatile private var generation = 0
     private var loading = false
     private var selected: ReleaseMovie? = null
@@ -174,13 +175,17 @@ class ReleasesActivity : Screen() {
             dates = ReleaseWindow(today.plusWeeks((anchor.toEpochDay() - today.toEpochDay()) / 7), filters.month,
                 dates.day?.takeIf { it >= today })
             load()
-        } else if (loading || page.next == 1 || filters.watchlists) load(start = block)
+        } else if (loading || page.next == 1 || filters.watchlists) {
+            if (filters.watchlists) weekTotal = null // a watchlist edited meanwhile: counted again
+            load(start = block)
+        } else countAll(dates, filters) // one stopped by leaving (a title page, the player) goes on
     }
 
     private fun load(start: Int = 1, merge: Boolean = false, refresh: Boolean = false, keepWeek: Boolean = false) {
         val token = ++generation
         val query = filters
         val window = dates
+        if (refresh) weekTotal = null
         block = start
         loading = true
         val prior = if (merge) page else ReleasePage(next = start)
@@ -209,13 +214,23 @@ class ReleasesActivity : Screen() {
         }
     }
 
-    /** Design cal2's "Show 12 Movies" counts the whole window: its other pages are read once, quietly, when it has more. */
+    /**
+     * Design cal2's "Show 12 Movies" counts the whole window, from page 1 only: a later block's pages (Later Results, Down past
+     * the last card) aren't the week. Its other pages are read once, quietly, while nothing else is asked ([generation]); an
+     * open Filters panel shows the count as it lands.
+     */
     private fun countAll(window: ReleaseWindow, query: ReleaseFilters) {
         val asked = window to query
-        if (!page.more || page.failed || weekTotal?.first == asked) return
-        val from = page
-        background({ Releases.whole(this, window, query, from) { dates == window && filters == query && !isFinishing } }) { result ->
-            result.getOrNull()?.weekCount?.let { weekTotal = asked to it }
+        if (loading || weekTotal?.first == asked) return // loading: render went on to the next block, which counts then
+        if (block == 1) {
+            page.weekCount?.let { weekTotal = asked to it; panelValues?.invoke(); return }
+            if (page.failed || page.staleHours != null) return
+        }
+        val from = if (block == 1) page else ReleasePage()
+        val token = generation
+        background({ Releases.whole(this, window, query, from) { token == generation } }) { result ->
+            if (token != generation) return@background
+            result.getOrNull()?.weekCount?.let { weekTotal = asked to it; panelValues?.invoke() }
         }
     }
 
@@ -372,12 +387,13 @@ class ReleasesActivity : Screen() {
     /** Design B's facts add the length and US certificate, from the movie's details (kept a day): once the remote rests on it. */
     private val moreFacts = Runnable {
         val movie = selected ?: return@Runnable
-        background({ Releases.details(movie, false) }) { result ->
-            result.getOrNull()?.let {
-                movie.withDetails(it)
-                CinemaOnly.noteDates(it.releaseImdb(), movie.meta.id.substringAfter(':').toInt(), it)
-            }
-            if (selected === movie) facts.text = movie.facts
+        // The dates worked out off the main thread, and kept only while the movie is still the one selected.
+        background({ Releases.details(movie, false).let { it to CinemaOnly.calendarDates(it) } }) { result ->
+            val (details, dates) = result.getOrNull() ?: return@background
+            movie.withDetails(details)
+            if (selected !== movie) return@background
+            CinemaOnly.noteDates(details.releaseImdb(), movie.meta.id.substringAfter(':').toInt(), dates)
+            facts.text = movie.facts
         }
     }
 
@@ -535,7 +551,7 @@ class ReleasesActivity : Screen() {
         // "Show 12 Movies" when the draft is what's on screen and its count is known; the chevron at the row's end.
         val count = text("", 13.5f, true)
         values += {
-            val known = (page.weekCount ?: weekTotal?.takeIf { it.first == dates to filters }?.second)
+            val known = weekTotal?.takeIf { it.first == dates to filters }?.second
                 .takeIf { draft == filters && !loading && !page.failed }
             count.text = known?.let { resources.getQuantityString(R.plurals.cal_show, it, it) } ?: getString(R.string.cal_apply)
         }
@@ -549,6 +565,8 @@ class ReleasesActivity : Screen() {
         }
         panel.addView(show, LinearLayout.LayoutParams(-1, dp(40)))
         values.forEach { it() }
+        panelValues = { values.forEach { it() } }
+        dialog.setOnDismissListener { panelValues = null }
         dialog.setContentView(scroll)
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(0))

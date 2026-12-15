@@ -912,7 +912,7 @@
     <string name="notify_found">%1$s · وُجد مصدر غير مصوَّر</string>
     <string name="notify_found_any">وُجد مصدر غير مصوَّر</string>
     <string name="notify_last_found">آخر ما وُجد</string>
-    <string name="notify_last_note">آخر ما وُجد: %1$s. جارٍ التحقق من إضافاتك مجددًا.</string>
+    <string name="notify_last_note">آخر ما وُجد: %1$s. لم يُؤكَّد منذ ذلك الحين.</string>
     <string name="notify_ready_in">جاهز في قوائمي › أبلغني</string>
     <plurals name="notify_in_days">
         <item quantity="zero">اليوم</item>

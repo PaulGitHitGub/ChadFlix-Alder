@@ -554,4 +554,41 @@ class CinemaOnlyTest {
         assertTrue(due(check, today * CinemaOnly.DAY_MS + CinemaOnly.RECHECK_MS))
         assertFalse(due(CinemaOnly.Check(CinemaOnly.OUT, null, today * CinemaOnly.DAY_MS), today * CinemaOnly.DAY_MS + CinemaOnly.RECHECK_MS))
     }
+
+    /**
+     * Recheck must-fix 1: a calendar film's dates, then the title page's check (the calendar's answer, nothing asked again),
+     * then a check that fails: its dates and Notify Me stay. A film with no dates and a failed ask stays unknown, never "out".
+     */
+    @Test fun aFailedCheckKeepsTheCalendarsDatesAndReusesItsAnswer() {
+        val now = localEpochDay()
+        val year = java.time.LocalDate.ofEpochDay(now).year
+        val us = JSONObject().put("iso_3166_1", "US").put("release_dates", JSONArray()
+            .put(JSONObject().put("type", 4).put("release_date", java.time.LocalDate.ofEpochDay(now + 20).toString() + "T00:00:00.000Z")))
+        val details = JSONObject().put("release_dates", JSONObject().put("results", JSONArray().put(us)))
+        val check = CinemaOnly::class.java.getDeclaredMethod("check", String::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
+        var asked = 0
+        val tmdb = CinemaOnly.askDates
+        try {
+            CinemaOnly.askDates = { asked++; null } // TMDB times out
+            CinemaOnly.noteDates("tt9001", 9001, CinemaOnly.calendarDates(details))
+            assertTrue(CinemaOnly.slated("tt9001"))
+            check.invoke(CinemaOnly, "tt9001", year)
+            assertEquals(0, asked)
+            assertTrue(CinemaOnly.slated("tt9001"))
+            check.invoke(CinemaOnly, "tt9001", year) // the next check fails
+            assertEquals(1, asked)
+            assertTrue(CinemaOnly.slated("tt9001"))
+            assertFalse(CinemaOnly.waitsForDates("tt9001", year))
+            check.invoke(CinemaOnly, "tt9002", year)
+            assertNull(CinemaOnly.slate("tt9002"))
+            assertTrue(CinemaOnly.waitsForDates("tt9002", year)) // the title page still asks for its dates
+        } finally { CinemaOnly.askDates = tmdb }
+    }
+
+    /** Recheck must-fix 7: dates are read without a date formatter, as strictly as before. */
+    @Test fun releaseDatesParseStrictly() {
+        assertEquals(java.time.LocalDate.of(2026, 1, 12).toEpochDay(), epochDay("2026-01-12T00:00:00.000Z"))
+        assertNull(epochDay("2026-02-30T00:00:00.000Z"))
+        assertNull(epochDay("soon"))
+    }
 }

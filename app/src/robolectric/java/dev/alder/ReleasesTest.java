@@ -374,7 +374,7 @@ public class ReleasesTest {
             Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/movie",filters.params(window,page)),null,
                 new JSONObject().put("total_pages",5).put("results",films).toString());
         }
-        ReleasePage first = Releases.INSTANCE.load(app,window,filters,new ReleasePage(),false,() -> true);
+        ReleasePage first = Releases.INSTANCE.load(app,window,filters,new ReleasePage(),false,System.nanoTime() + 10_000_000_000L,() -> true);
         assertNull(first.getWeekCount()); // 9 from pages 1–3, two pages to go
         assertEquals(Integer.valueOf(15),Releases.INSTANCE.whole(app,window,filters,first,() -> true).getWeekCount());
         controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
@@ -383,6 +383,32 @@ public class ReleasesTest {
         ((TextView)getField(activity,"filter")).performClick();
         View panel = ShadowDialog.getLatestDialog().getWindow().getDecorView();
         assertNotNull(text(panel,"Show 15 Movies"));
+        ShadowDialog.getLatestDialog().dismiss();
+        // Recheck must-fix 3: Later Results shows pages 4–5 alone (6 matches); the week is still 15.
+        View later = text(openDates(),"Later Results");
+        (later.isClickable() ? later : (View)later.getParent()).performClick();
+        await(() -> !(boolean)getField(activity,"loading") && (int)getField(activity,"block") == 4);
+        ((TextView)getField(activity,"filter")).performClick();
+        assertNotNull(text(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Show 15 Movies"));
+        ShadowDialog.getLatestDialog().dismiss();
+        // Refresh after page 5 gains three matches (TMDB unreachable: the kept pages): counted again from page 1, and the
+        // panel already open shows the new count as it lands.
+        JSONArray more = new JSONArray();
+        for (int i = 0; i < 6; i++) more.put(new JSONObject().put("id",50+i).put("adult",false).put("title","Film 5"+i)
+            .put("poster_path","/poster").put("popularity",9).put("release_date",today.toString()));
+        Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/movie",filters.params(window,5)),null,
+            new JSONObject().put("total_pages",5).put("results",more).toString());
+        java.lang.reflect.Field retry = Releases.class.getDeclaredField("retryAt");
+        retry.setAccessible(true);
+        retry.setLong(null, System.currentTimeMillis() + 60_000);
+        try {
+            View refresh = text(openDates(),"Refresh");
+            (refresh.isClickable() ? refresh : (View)refresh.getParent()).performClick();
+            await(() -> !(boolean)getField(activity,"loading"));
+            ((TextView)getField(activity,"filter")).performClick();
+            View open = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+            await(() -> text(open,"Show 18 Movies") != null);
+        } finally { retry.setLong(null,0); }
     }
 
     @Test public void watchlistsLimitColdLookupsAndStillReadLaterCachedIds() throws Exception {
@@ -401,7 +427,7 @@ public class ReleasesTest {
         retry.setLong(null, System.currentTimeMillis() + 60_000);
         try {
             ReleaseFilters filters = new ReleaseFilters(true,false,0,true,true,false);
-            ReleasePage page = Releases.INSTANCE.load(app,window,filters,new ReleasePage(),false,() -> true);
+            ReleasePage page = Releases.INSTANCE.load(app,window,filters,new ReleasePage(),false,System.nanoTime() + 10_000_000_000L,() -> true);
             assertEquals(3, pool.getTaskCount() - before);
             assertTrue(page.getPartialLists());
             assertEquals(1,page.getMovies().size());

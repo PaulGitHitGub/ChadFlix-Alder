@@ -52,7 +52,10 @@ object CinemaOnly {
     }
 
     private val slates = ConcurrentHashMap<String, Slate>() // the title page's and the calendar's, ahead of a full check
-    private val answers = ConcurrentHashMap<String, Pair<JSONObject, Long>>() // [dates]' TMDB answer, for the check after it
+    private val answers = ConcurrentHashMap<String, Pair<JSONObject, Long>>() // [dates]' and the calendar's TMDB answer, for the check after it ([keep])
+    private val owners = ConcurrentHashMap<String, Any>() // one check of a film at a time ([owning])
+    /** TMDB's release dates for a film (null: no answer); a test's own in place of TMDB. */
+    @Volatile internal var askDates: (String) -> JSONObject? = Tmdb::releaseDates
 
     private val checks = ConcurrentHashMap<String, Check>()
     private val byTmdb = ConcurrentHashMap<Int, String>()
@@ -102,7 +105,7 @@ object CinemaOnly {
             profile = who
             sources = null
             timers.values.forEach { it.cancel(false) }
-            timers.clear(); checks.clear(); byTmdb.clear(); asked.clear(); pending.clear(); slates.clear(); answers.clear()
+            timers.clear(); checks.clear(); byTmdb.clear(); asked.clear(); pending.clear(); slates.clear(); answers.clear(); owners.clear()
             dirty = false
             kept.keys().forEach { id ->
                 val c = kept.optJSONObject(id) ?: return@forEach
@@ -123,7 +126,6 @@ object CinemaOnly {
 
     /** Whether a row leaves this film out. Memory only: safe on the main thread. */
     fun hides(id: String) = checks[movieKey(id) ?: id]?.let { hidden(it, System.currentTimeMillis()) } == true
-    internal fun pending(id: String) = checks[movieKey(id) ?: id]?.takeIf { hidden(it, System.currentTimeMillis()) }
     fun hidesTmdb(id: Int) = hides("tmdb:$id")
 
     /** [id]'s [Slate], when its dates are known (a check, the title page's [dates], the calendar's [noteDates]). Memory only. */
@@ -143,16 +145,32 @@ object CinemaOnly {
      */
     internal fun dates(id: String, year: Int?): Slate? {
         if (!recent(year ?: thisYear(), thisYear())) return null
-        val answer = Tmdb.releaseDates(id) ?: return null
-        answers[id] = answer to System.currentTimeMillis()
+        val answer = askDates(id) ?: return null
+        keep(id, answer)
         return slateOf(answer, localEpochDay()).also { slates[id] = it }
     }
 
-    /** A calendar film's details carry its dates: its [Slate] is known before its poster's menu or title page opens. */
-    fun noteDates(imdb: String?, tmdb: Int, details: JSONObject) {
-        val slate = slateOf(details.optJSONObject("release_dates"), localEpochDay())
-        if (imdb != null) slates[imdb] = slate
-        slates["tmdb:$tmdb"] = slate
+    /** A TMDB answer kept for the check after it, for ten minutes: older ones, never used, go as another is kept. */
+    private fun keep(id: String, answer: JSONObject) {
+        val now = System.currentTimeMillis()
+        answers.values.removeIf { now - it.second !in 0 until 600_000L }
+        answers[id] = answer to now
+    }
+
+    /** A calendar film's dates from its details ([Releases.details]): worked out off the main thread, published by [noteDates]. */
+    internal fun calendarDates(details: JSONObject): Pair<JSONObject?, Slate> =
+        details.optJSONObject("release_dates").let { it to slateOf(it, localEpochDay()) }
+
+    /**
+     * The film still selected: its [Slate] known before its poster's menu or title page opens, and its answer kept, so the
+     * title page's check asks TMDB nothing again. Main thread, memory only.
+     */
+    internal fun noteDates(imdb: String?, tmdb: Int, dates: Pair<JSONObject?, Slate>) {
+        val answer = dates.first?.put("id", tmdb)
+        for (id in listOfNotNull(imdb, "tmdb:$tmdb")) {
+            slates[id] = dates.second
+            if (answer != null) keep(id, answer)
+        }
     }
 
     /** An add-on can identify a movie by either id. Reuse the catalogue's verdict when the two are linked. */
@@ -351,10 +369,10 @@ object CinemaOnly {
         if (!recent(y, thisYear())) { forget(id); return null }
         val check = checks[id]
         // One already queued (a row's, or a cache upgrade's recheck) may wait behind many: the page asks now, and the queued
-        // one finds a fresh verdict ([queue]) and stops.
+        // one finds a fresh verdict ([queue]) and stops. One already running is waited for, not asked again.
         if (check == null || due(check, System.currentTimeMillis()) || id in asked) {
             val mine = asked.add(id)
-            try { check(id, y) } finally { if (mine) asked.remove(id) }
+            try { owning(id) { if (checks[id] === check) check(id, y) } } finally { if (mine) asked.remove(id) }
             onWorker {} // saved with the others once the queue drains
         }
         return line(context, id)
@@ -376,7 +394,7 @@ object CinemaOnly {
             // A profile switch can leave a batch of old OUT checks waiting on the worker. One the title page has answered
             // since it was queued ([lookup]) isn't asked twice.
             if (who == profile) try {
-                if ((checks[id]?.at ?: Long.MIN_VALUE) < since) check(id, year)
+                owning(id) { if ((checks[id]?.at ?: Long.MIN_VALUE) < since) check(id, year) }
             } finally { if (who == profile) asked.remove(id) }
         }
     }
@@ -396,6 +414,9 @@ object CinemaOnly {
 
     private fun changed() = onChange?.invoke()
 
+    /** [job] as [id]'s only check: a second waits, then finds the first one's verdict, so an older answer never lands last. */
+    private inline fun owning(id: String, job: () -> Unit) = synchronized(owners.getOrPut(id) { Any() }, job)
+
     private fun check(asked: String, year: Int) {
         val mine = profile
         if (!recent(year, thisYear())) return synchronized(this) { if (profile == mine) forget(asked) }
@@ -403,23 +424,24 @@ object CinemaOnly {
         // Resolve a TMDB id only when the verdict needs a source check.
         val tmdbId = asked.removePrefix("tmdb:").takeIf { it != asked }
         var imdb = if (tmdbId == null) asked else null
-        val answer = answers.remove(asked)?.takeIf { now - it.second in 0 until 600_000L }?.first ?: Tmdb.releaseDates(tmdbId ?: asked)
+        val answer = answers.remove(asked)?.takeIf { now - it.second in 0 until 600_000L }?.first ?: askDates(tmdbId ?: asked)
         val (state, digital) = judge(year, thisYear(), answer, localEpochDay(now)) {
             imdb = imdb ?: Tmdb.movieImdb(tmdbId!!.toInt())
             imdb?.let { runCatching { sources?.invoke(it) }.getOrNull() }
         } ?: return
         val key = imdb ?: asked
-        val slate = slateOf(answer, localEpochDay(now))
-        val check = Check(state, digital, now, answer?.optInt("id") ?: 0, year, opensOn(answer, Tmdb.region), slate)
+        val slate = answer?.let { slateOf(it, localEpochDay(now)) } // no answer: unknown, the dates known before stay
         synchronized(this) {
             if (profile != mine) return // the profile changed while this was asked
             val was = checks[key] ?: checks[asked] // a TMDB-only check can gain an IMDb id once released
+            val check = Check(state, digital, now, answer?.optInt("id")?.takeIf { it > 0 } ?: was?.tmdb ?: 0, year,
+                if (answer != null) opensOn(answer, Tmdb.region) else was?.opens, slate ?: was?.slate)
             if (was?.state == HIDDEN && state != HIDDEN) unhidden++
             checks[key] = check
             // A card's mark follows: it comes, goes, or its date moves.
             val before = was != null && hidden(was, now)
             if (before != (state == HIDDEN) || (before && (was?.digitalDay != digital || was?.opens != check.opens))) changed()
-            slates.remove(key); slates.remove(asked) // the check's own slate from now on
+            if (slate != null) { slates.remove(key); slates.remove(asked) } // the check's own slate from now on
             if (key != asked) {
                 checks.remove(asked)
                 timers.remove(asked)?.cancel(false)
@@ -427,7 +449,7 @@ object CinemaOnly {
             if (check.tmdb > 0 && key.startsWith("tt")) byTmdb[check.tmdb] = key
             dirty = true
             // A film out with a source but still slated (a copy ahead of its date) is asked again until its date: its title page goes by the slate.
-            if (state == OUT && slate?.slated != true) timers.remove(key)?.cancel(false) else later(key, year, recheckIn(was, check, now))
+            if (state == OUT && check.slate?.slated != true) timers.remove(key)?.cancel(false) else later(key, year, recheckIn(was, check, now))
         }
     }
 
@@ -627,7 +649,4 @@ internal fun slateOf(answer: JSONObject?, today: Long): CinemaOnly.Slate {
 }
 
 /** "2026-01-12T00:00:00.000Z" as a UTC epoch day, or null. */
-internal fun epochDay(date: String): Long? = runCatching {
-    java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC"); isLenient = false }
-        .parse(date.take(10))!!.time / CinemaOnly.DAY_MS
-}.getOrNull()
+internal fun epochDay(date: String): Long? = runCatching { java.time.LocalDate.parse(date.take(10)).toEpochDay() }.getOrNull()
