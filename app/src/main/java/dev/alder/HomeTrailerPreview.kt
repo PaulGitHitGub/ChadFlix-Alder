@@ -323,7 +323,6 @@ private class PreviewPlayer(private val context: Context, private val held: () -
     private var output: TextureView? = null
     private var activeCard: MediaCardView? = null
     private var claimed = false
-    private var youtubeReleased: CompletableDeferred<Unit>? = null
 
     suspend fun awaitYoutubeRelease(): Boolean {
         val released = youtubeReleased ?: return true
@@ -782,6 +781,9 @@ private class PreviewPlayer(private val context: Context, private val held: () -
     }
 
     private companion object {
+        // Home and Explore recreate their controllers on resume. The old playback looper
+        // may still be draining, so every preview waits for the same main-thread release.
+        var youtubeReleased: CompletableDeferred<Unit>? = null
         val movieAudio = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
     }
 }
