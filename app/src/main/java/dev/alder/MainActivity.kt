@@ -5781,7 +5781,7 @@ class MainActivity : Screen() {
             val g = generation
             fetching = true
             background<Pair<ReleasePage, List<Item>>?>({
-                val data = Releases.load(this@MainActivity, ReleaseWindow(java.time.LocalDate.now()), ReleaseFilters.preview(this@MainActivity)) { generation == g }
+                val data = Releases.load(this@MainActivity, ReleaseWindow(java.time.LocalDate.now()), ReleaseFilters()) { generation == g }
                 if (data.failed) return@background null // next visit to the tile can try again
                 data to data.movies.take(12).map { film ->
                     val m = film.meta
@@ -5815,7 +5815,7 @@ class MainActivity : Screen() {
             background({
                 val window = ReleaseWindow(java.time.LocalDate.now())
                 val all = if (from.weekCount != null) from
-                    else Releases.whole(this@MainActivity, window, ReleaseFilters.preview(this@MainActivity), from) { generation == g && pauses == p }
+                    else Releases.whole(this@MainActivity, window, ReleaseFilters(), from) { generation == g && pauses == p }
                 val saved = Settings.watchlists(this@MainActivity).all().flatMap { list -> list.items.map { it.id } }.toSet()
                 all?.weekCount?.let { it to all.movies.count { f -> f.meta.id in saved || f.imdb in saved } }
             }) { result ->

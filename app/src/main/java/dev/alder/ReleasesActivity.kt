@@ -351,9 +351,6 @@ class ReleasesActivity : Screen() {
         if (searchOut) { searchOut = false; if (tab) calendarName.requestFocus() }
         notifyChanged()
         if (NotifyMe.tracking) NotifyChecks.start(this)
-        val votes = Settings.foreignVotes(this)
-        val changed = votes != filters.foreignVotes
-        if (changed) filters = filters.copy(foreignVotes = votes)
         val now = LocalDate.now()
         if (today != now) {
             today = now
@@ -361,8 +358,6 @@ class ReleasesActivity : Screen() {
             val anchor = if (filters.month && (keep.month != today.month || keep.year != today.year)) today else keep
             dates = ReleaseWindow(today.plusWeeks((anchor.toEpochDay() - today.toEpochDay()) / 7), filters.month,
                 dates.day?.takeIf { it >= today })
-            load()
-        } else if (changed) {
             load()
         } else if (loading || page.next == 1 || filters.watchlists) {
             if (filters.watchlists) weekTotal = null // a watchlist edited meanwhile: counted again
@@ -721,7 +716,6 @@ class ReleasesActivity : Screen() {
     }
 
     private fun apply(value: ReleaseFilters) {
-        if (filters.foreignVotes != value.foreignVotes) Settings.setForeignVotes(this, value.foreignVotes)
         filters = value
         filters.save(this)
         if (dates.month != value.month) dates = ReleaseWindow(today, value.month)
@@ -789,11 +783,7 @@ class ReleasesActivity : Screen() {
         }
         val type = option(R.string.release_type, { getString(draft.label) }) { draft = draft.copy(theatrical = !draft.theatrical) }
         option(R.string.discover_genre, { genres[genre()].second }) { draft = draft.copy(genre = genres[(genre() + it).mod(genres.size)].first) }
-        val votes = Settings.foreignVoteOptions(this)
-        fun cutoff() = votes.indexOfFirst { it.first == draft.foreignVotes }.coerceAtLeast(0)
-        option(R.string.hide_foreign, { votes[cutoff()].second }) {
-            draft = draft.copy(foreignVotes = votes[(cutoff() + it).mod(votes.size)].first)
-        }
+        option(R.string.cal_foreign, { getString(if (draft.foreign) R.string.tab_show else R.string.tab_hide) }) { draft = draft.copy(foreign = !draft.foreign) }
         toggle(R.string.cal_popular, { draft.popular }) { draft = draft.copy(popular = !draft.popular) }
         toggle(R.string.cal_us, { draft.us }) { draft = draft.copy(us = !draft.us) }
         toggle(R.string.cal_lists, { draft.watchlists }) { draft = draft.copy(watchlists = !draft.watchlists) }

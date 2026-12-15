@@ -82,11 +82,7 @@ object Settings {
     fun featuredHome(c: Context) = prefs(c).getBoolean(profileKey(c, "featuredHome"), false)
     /** ChadFlix: discovery leaves out films this profile has watched ([Watched.hiding]); on unless turned off. */
     fun hideWatched(c: Context) = prefs(c).getBoolean(profileKey(c, "hideWatched"), true)
-    const val DEFAULT_FOREIGN_VOTES = 300
-    fun foreignVotes(c: Context) = prefs(c).getInt(profileKey(c, "foreignVotes"), DEFAULT_FOREIGN_VOTES)
-    fun setForeignVotes(c: Context, votes: Int) = prefs(c).edit().putInt(profileKey(c, "foreignVotes"), votes).apply()
-    fun foreignVoteOptions(c: Context) = listOf(0 to c.getString(R.string.state_off)) +
-        listOf(100, DEFAULT_FOREIGN_VOTES, 1000).map { it to c.getString(R.string.under_votes, it) }
+    fun foreignVotes(c: Context) = prefs(c).getInt(profileKey(c, "foreignVotes"), 300)
     /** "imdb", "letterboxd" or "both"; Letterboxd needs [mdblistKey] and covers films only. */
     fun ratings(c: Context) = prefs(c).getString("ratings", "imdb").orEmpty().ifEmpty { "imdb" }
     /** Series badge rule for [Library.newEpisodeCount]: "aired", "season" or "off". */
@@ -842,7 +838,7 @@ class SettingsActivity : Screen() {
                 option(Choice("hideWatched", getString(R.string.hide_watched), getString(R.string.hide_watched_hint),
                     listOf(true to on, false to off), perProfile = true)) // ChadFlix
                 option(Choice("foreignVotes", getString(R.string.hide_foreign), getString(R.string.hide_foreign_hint),
-                    Settings.foreignVoteOptions(this), perProfile = true))
+                    listOf(0 to off) + listOf(100, 300, 1000).map { it to getString(R.string.under_votes, it) }, perProfile = true))
                 add("tabs") {
                     lateinit var tabsValue: TextView
                     tabsValue = actionRow(getString(R.string.tabs), "…", getString(R.string.tabs_hint), perProfile = true, openOnRight = true) {

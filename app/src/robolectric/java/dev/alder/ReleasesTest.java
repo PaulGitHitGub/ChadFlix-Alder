@@ -310,12 +310,19 @@ public class ReleasesTest {
             org.robolectric.util.ReflectionHelpers.ClassParameter.from(ReleasePage.class,week));
         assertFalse((boolean)getField(row,"counting")); // Home paused: nothing started
         assertSame(count,getField(row,"uncounted"));
-        seed(new ReleaseWindow(today,false,null), new JSONArray());
+        // The preview counts by popularity even with browse filtering off and Calendar set to Show.
+        app.getSharedPreferences("settings",0).edit().putInt(Settings.INSTANCE.profileKey(app,"foreignVotes"),0).commit();
+        new ReleaseFilters(true,false,0,false,true,false,true).save(app);
+        JSONArray films = new JSONArray();
+        for (int i = 0; i < 2; i++) films.put(new JSONObject().put("id",i+1).put("adult",false).put("title","Upcoming "+i)
+            .put("release_date",today).put("poster_path","/poster").put("original_language","ko").put("popularity",24+i));
+        seed(new ReleaseWindow(today,false,null), films);
         org.robolectric.util.ReflectionHelpers.setField(home,"resumedNow",true);
         org.robolectric.util.ReflectionHelpers.callInstanceMethod(row,"retryCount"); // back on screen
         assertTrue((boolean)getField(row,"counting")); // started now
         await(() -> !(boolean)getField(row,"counting")); // finish before the next test measures the shared pool
         assertNull(getField(row,"uncounted"));
+        assertEquals("1 This Week",count.getText().toString());
     }
 
     /** Recheck6 must-fix 4: Notify Me from Calendar puts the remote on My Lists' Notify Me row, else on My Lists' name. */
@@ -390,7 +397,7 @@ public class ReleasesTest {
     /** Recheck5 must-fix 3: a watchlist edited from a poster's menu, with My Watchlists Only, counts the week again. */
     @Test public void aWatchlistEditCountsTheWeekAgain() throws Exception {
         calendarTab(new android.content.Intent());
-        org.robolectric.util.ReflectionHelpers.setField(activity,"filters",new ReleaseFilters(true,false,0,true,true,false,300));
+        org.robolectric.util.ReflectionHelpers.setField(activity,"filters",new ReleaseFilters(true,false,0,true,true,false,false));
         Object counted = new kotlin.Pair<>(new kotlin.Pair<>(getField(activity,"dates"),getField(activity,"filters")),12);
         org.robolectric.util.ReflectionHelpers.setField(activity,"weekTotal",counted);
         int generation = getField(activity,"generation");
@@ -495,17 +502,20 @@ public class ReleasesTest {
         assertEquals("Filters",((TextView)filter).getText().toString()); // owner: the default shows no word (the chevron is drawn)
         filter.performClick();
         popup = ShadowDialog.getLatestDialog().getWindow().getDecorView();
-        assertNotNull(text(popup,"Under 300 Votes"));
-        ((View)text(popup,"Hide Lesser-Known Foreign Titles").getParent()).performClick();
-        assertEquals(300, Settings.INSTANCE.foreignVotes(activity)); // still a draft
+        View foreign = (View)text(popup,"Lesser-Known Foreign Films").getParent();
+        assertNotNull(text(foreign,"Hide"));
+        foreign.performClick();
+        assertNotNull(text(foreign,"Show"));
+        assertFalse(ReleaseFilters.Companion.read(activity).getForeign()); // still a draft
         ((View)text(popup,"Popular Movies Only").getParent()).performClick();
         assertNotNull(text(popup,"Off"));
         ((View)text(popup,"Show ").getParent()).performClick();
         await(() -> activity.getWindow().getDecorView().findFocus() instanceof MediaCardView);
         assertFalse(ReleaseFilters.Companion.read(activity).getPopular());
-        assertEquals(1000, Settings.INSTANCE.foreignVotes(activity));
-        assertEquals(1000, ReleaseFilters.Companion.preview(activity).getForeignVotes());
-        assertEquals(1000, ReleaseFilters.Companion.read(activity).getForeignVotes());
+        assertTrue(ReleaseFilters.Companion.read(activity).getForeign());
+        assertEquals(300, Settings.INSTANCE.foreignVotes(activity));
+        app.getSharedPreferences("settings",0).edit().putInt(Settings.INSTANCE.profileKey(app,"foreignVotes"),1000).commit();
+        assertTrue(ReleaseFilters.Companion.read(activity).getForeign());
         assertTrue(activity.getWindow().getDecorView().findFocus().getContentDescription().toString().contains("Dune: Part Two"));
         seed(new ReleaseWindow(today.plusDays(7),false,null), new JSONArray());
         key(KeyEvent.KEYCODE_DPAD_UP);
@@ -699,7 +709,7 @@ public class ReleasesTest {
         long before = pool.getTaskCount();
         retry.setLong(null, System.currentTimeMillis() + 60_000);
         try {
-            ReleaseFilters filters = new ReleaseFilters(true,false,0,true,true,false,300);
+            ReleaseFilters filters = new ReleaseFilters(true,false,0,true,true,false,false);
             ReleasePage page = Releases.INSTANCE.load(app,window,filters,new ReleasePage(),false,System.nanoTime() + 10_000_000_000L,() -> true);
             assertEquals(3, pool.getTaskCount() - before);
             assertTrue(page.getPartialLists());
