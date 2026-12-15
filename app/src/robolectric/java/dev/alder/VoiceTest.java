@@ -54,7 +54,7 @@ public class VoiceTest {
         shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
         app.getSharedPreferences("account", 0).edit().putString("authKey", "fixture").commit();
         Profiles.INSTANCE.update(app, Profiles.INSTANCE.active(app).getId(), "D", null, false, null);
-        SearchPillKt.searchTabs(app, List.of("movies","shows","services","library","letterboxd"));
+        SearchPillKt.searchTabs(app, MainActivityKt.tabsFor(List.of(),true));
         app.getSharedPreferences("search", 0).edit().putString("recentAI:" + Profiles.INSTANCE.active(app).getId(),
             "90s Courtroom Thrillers Under 2 Hours\nMind-Bending Workplace Mysteries\nRainy-Night Detective Noir").commit();
         Http.INSTANCE.setSaved(new File(app.getCacheDir(), "answers"));
@@ -377,7 +377,7 @@ public class VoiceTest {
         assertTrue(activity.isFinishing());
     }
 
-    private void assertHomeTabs(boolean installed) throws Exception {
+    private MainActivity homeBar(boolean installed, boolean counts) throws Exception {
         var home = Robolectric.buildActivity(MainActivity.class).get();
         setField(home, "profile", Profiles.INSTANCE.active(app));
         setField(home, "page", getStaticField(Class.forName("dev.alder.MainActivity$Page"), "MOVIES"));
@@ -385,11 +385,28 @@ public class VoiceTest {
             .put("manifest",new JSONObject().put("id","community.stremboxd")))));
         View header = callInstanceMethod(home, "header");
         callInstanceMethod(home, "showAskAi", ClassParameter.from(boolean.class, installed));
+        if (counts) {
+            long now = System.currentTimeMillis();
+            var ready = new NotifyFilm("tt2","Movie Two",now,"2026",null,null,null,now,now,now,true,true,"4K","4K");
+            var store = NotifyMe.INSTANCE.store(home, Settings.INSTANCE.profileKey(home, NotifyListKt.NOTIFY_KEY));
+            assertTrue(store.write(new NotifyList(List.of(ready),now,0,0,Map.of())));
+            callInstanceMethod(home,"readNotify");
+            callInstanceMethod(home,"showFriendCount",ClassParameter.from(int.class,12),
+                ClassParameter.from(int.class,(int)getField(home,"badgeRevision")));
+        }
+        layoutBar(header);
+        return home;
+    }
+
+    private void layoutBar(View header) {
         header.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(152, View.MeasureSpec.EXACTLY));
         header.layout(0,0,1920,152);
-        LinearLayout bar = getField(home,"navBar"), nav = getField(activity,"nav");
-        int next = 1;
+    }
+
+    private void assertHomeTabs(MainActivity home, Screen screen) {
+        LinearLayout bar = getField(home,"navBar"), nav = getField(screen,"nav");
+        int next = screen instanceof ReleasesActivity ? 2 : 1;
         for (int i = 2; i < bar.getChildCount(); i++) {
             TextView original = (TextView)bar.getChildAt(i);
             if (original.getVisibility() == View.GONE) continue;
@@ -401,7 +418,7 @@ public class VoiceTest {
         assertEquals(nav.getChildCount(), next);
     }
 
-    @Test public void searchCapsuleWithAndWithoutAddon() throws Exception {
+    private void enableSpeech() {
         var service = new android.content.pm.ResolveInfo();
         service.serviceInfo = new android.content.pm.ServiceInfo();
         service.serviceInfo.packageName = "test.recognizer";
@@ -410,14 +427,60 @@ public class VoiceTest {
         shadowOf(app.getPackageManager()).addResolveInfoForIntent(
             new Intent(android.speech.RecognitionService.SERVICE_INTERFACE), service);
         assertTrue(SpeechRecognizer.isRecognitionAvailable(app));
+    }
+
+    @Test public void homeSearchAskAiAndCalendarKeepEveryTabAndBadgeInPlace() throws Exception {
+        enableSpeech();
+        Settings.INSTANCE.setTabShown(app,"discover",true);
+        Settings.INSTANCE.setTabShown(app,"services",false);
+        for (int pass = 0; pass < 3; pass++) {
+            boolean counts = pass > 0;
+            if (pass == 2) Settings.INSTANCE.setTabOrder(app,List.of("movies","shows","calendar","letterboxd","discover","library"));
+            var home = homeBar(true, counts);
+            Intent intent = callInstanceMethod(home,"withBarCounts",ClassParameter.from(Intent.class,
+                new Intent(app,SearchActivity.class).putExtra("aiSearch",false)));
+            var regular = Robolectric.buildActivity(SearchActivity.class,intent).create();
+            ((View)getField(regular.get(),"aiButton")).performClick();
+            var ask = Robolectric.buildActivity(SearchActivity.class,shadowOf(regular.get()).getNextStartedActivity()).create();
+            SearchPillKt.openTab(ask.get(),"calendar");
+            var calendar = Robolectric.buildActivity(ReleasesActivity.class,shadowOf(ask.get()).getNextStartedActivity()).create();
+            for (Screen screen : List.of(regular.get(),ask.get(),calendar.get())) {
+                layoutBar(getField(screen, screen instanceof ReleasesActivity ? "bar" : "headerBar"));
+                assertHomeTabs(home, screen);
+                LinearLayout nav = getField(screen,"nav");
+                View library = nav.findViewWithTag("library");
+                assertEquals(pass == 1, ((LinearLayout.LayoutParams)library.getLayoutParams()).getMarginEnd() > 0);
+                Object badges = getField(screen,"barBadges");
+                for (String key : List.of("friends","notify")) {
+                    TextView badge = getField(badges,key);
+                    assertEquals(counts ? View.VISIBLE : View.INVISIBLE, badge.getVisibility());
+                    if (counts) {
+                        TextView original = getField(home,key.equals("friends") ? "friendBadge" : "notifyBadge");
+                        assertEquals(key.equals("friends") ? "9+" : "1",badge.getText().toString());
+                        assertEquals(original.getX(),badge.getX(),0f);
+                    }
+                }
+            }
+            ((View)getField(calendar.get(),"magnifier")).performClick();
+            Intent back = shadowOf(calendar.get()).getNextStartedActivity();
+            assertEquals(counts ? "9+" : null, back.getStringExtra("friendsBadge"));
+            assertEquals(counts ? "1" : null, back.getStringExtra("notifyBadge"));
+            calendar.destroy();
+            ask.destroy();
+            regular.destroy();
+        }
+    }
+
+    @Test public void searchCapsuleWithAndWithoutAddon() throws Exception {
+        enableSpeech();
         var credits = new JSONObject().put("crew",new JSONArray().put(new JSONObject().put("job","Director").put("name","Denis Villeneuve")));
         var cast = new JSONArray();
-        var actors = List.of("Timothée Chalamet","Zendaya","Rebecca Ferguson");
+        var actors = List.of("Timothée Chalamet","Zendaya","Rebecca Ferguson","Josh Brolin","Dave Bautista");
         android.util.LruCache<String,Bitmap> cache = getStaticField(Images.class,"cards");
         for (int i=0;i<actors.size();i++) {
             String file = "dune2-c"+i+".jpg";
             var person = new JSONObject().put("name",actors.get(i));
-            if (art != null) {
+            if (art != null && new File(art,file).isFile()) {
                 person.put("profile_path","/"+file);
                 cache.put("https://image.tmdb.org/t/p/w185/"+file+"#88",
                     android.graphics.BitmapFactory.decodeFile(new File(art,file).getPath()));
@@ -459,7 +522,15 @@ public class VoiceTest {
             LinearLayout slots = getField(activity, "tabSlot");
             assertEquals(installed ? View.VISIBLE : View.GONE, slots.getChildAt(1).getVisibility());
             assertEquals(installed ? 196 : 88, slots.getWidth());
-            assertHomeTabs(installed);
+            assertHomeTabs(homeBar(installed,false),activity);
+            LinearLayout faces = getField(activity,"infoFaces");
+            until(() -> faces.getChildAt(0).getVisibility() == View.VISIBLE);
+            assertEquals(actors.get(0), ((TextView)((LinearLayout)faces.getChildAt(0)).getChildAt(1)).getText().toString());
+            LinearLayout controls = (LinearLayout)((View)getField(activity,"heroButton")).getParent();
+            assertEquals(644,controls.getLeft());
+            assertEquals(392,controls.getTop());
+            assertEquals(280,controls.getWidth());
+            assertEquals(24,controls.getChildAt(1).getTop()-controls.getChildAt(0).getBottom());
             int[] xy = new int[2];
             movies.getLocationOnScreen(xy);
             int anchor = xy[0];
@@ -482,6 +553,17 @@ public class VoiceTest {
             assertEquals(movies.getId(), voice.getNextFocusRightId());
             movies.getLocationOnScreen(xy);
             assertEquals(anchor, xy[0]);
+            for (int count : new int[]{5,4}) {
+                var people = new ArrayList<JSONObject>();
+                for (int i=0;i<5;i++) people.add(new JSONObject().put("name",
+                    count == 4 && i == 1 ? "Benedict Cumberbatch" : "Tom Hanks"));
+                callInstanceMethod(activity,"faceNames",ClassParameter.from(List.class,people));
+                for (int i=0;i<5;i++) {
+                    LinearLayout slot = (LinearLayout)faces.getChildAt(i);
+                    assertEquals(i < count ? View.VISIBLE : View.GONE,slot.getVisibility());
+                    assertEquals(22f,((TextView)slot.getChildAt(1)).getTextSize(),0.1f);
+                }
+            }
             LinearLayout scores = getField(activity, "infoScores");
             View imdb = scores.getChildAt(0);
             activity.showInfo(new Meta(new JSONObject().put("name","Other").put("type","movie")

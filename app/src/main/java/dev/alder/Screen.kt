@@ -323,6 +323,64 @@ abstract class Screen : Activity() {
     protected fun plural(words: Int, count: Int, vararg more: Any): String =
         resources.getQuantityString(words, count, count, *more)
 
+    internal fun placeBadge(tab: TextView, badge: TextView, pill: SearchPill?, glass: android.graphics.drawable.Drawable? = null) {
+        val navBar = tab.parent as View
+        badge.alpha = if (tab.visibility == View.VISIBLE) 1f else 0f
+        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val inset = tab.paddingEnd - dp(4)
+        val edge = FriendsBadge.left(if (rtl) tab.left else tab.right, inset, badge.width, rtl)
+        badge.x = (navBar.left + edge).toFloat()
+        badge.y = (navBar.top + tab.top + (tab.height - badge.height) / 2).toFloat()
+        if (pill == null) return
+        val extra = if (badge.visibility == View.VISIBLE)
+            FriendsBadge.pillExtension(inset, badge.width, dp(8), rtl) else 0
+        pill.extendName(tab, extra)
+        if (glass == null) return
+        // The tab would clip its own glass background. Draw it on the pill's overlay, under the text and badge.
+        val x = navBar.left + tab.left - pill.left
+        val y = navBar.top + tab.top - pill.top
+        glass.setBounds(x + minOf(0, extra), y, x + tab.width + maxOf(0, extra), y + tab.height)
+        if (glass.callback != null) glass.invalidateSelf()
+    }
+
+    /** Home keeps Letterboxd's space even at zero. My Lists needs it only while a film is ready. */
+    internal fun badgeGap(id: String, last: Boolean, notify: Boolean, badge: TextView): Int {
+        if (last || id != "letterboxd" && (id != "library" || !notify)) return 0
+        val cap = kotlin.math.ceil(badge.paint.measureText(FriendsBadge.CAP)).toInt()
+        val width = maxOf(badge.minWidth, cap + badge.paddingLeft + badge.paddingRight)
+        return FriendsBadge.pillExtension(dp(16) - dp(4), width, dp(8), rtl = false)
+    }
+
+    /** Search, Ask AI and Calendar keep Home's count snapshots outside the measured tab names. */
+    internal inner class BarBadges(header: FrameLayout, nav: LinearLayout, pill: () -> SearchPill?) {
+        private val friends = countBadge(header).apply { text = intent.getStringExtra("friendsBadge").orEmpty() }
+        private val notify = countBadge(header).apply { text = intent.getStringExtra("notifyBadge").orEmpty() }
+
+        init {
+            fun position(id: String, badge: TextView) {
+                val tab = nav.findViewWithTag<TextView>(id)
+                badge.visibility = if (tab != null && badge.text.isNotEmpty()) View.VISIBLE else View.INVISIBLE
+                if (tab != null) placeBadge(tab, badge, pill())
+            }
+            header.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                position("letterboxd", friends)
+                position("library", notify)
+            }
+        }
+
+        fun name(key: String, words: String, last: Boolean) = text(words, HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
+            id = View.generateViewId()
+            tag = key
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(5), dp(16), dp(5))
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+                marginStart = dp(10)
+                marginEnd = badgeGap(key, last, notify.text.isNotEmpty(), friends)
+            }
+        }
+    }
+
     protected fun countBadge(header: FrameLayout) = text("", LABEL_SP, color = Color.BLACK).apply {
         typeface = heavyFace
         fontFeatureSettings = "'tnum'"

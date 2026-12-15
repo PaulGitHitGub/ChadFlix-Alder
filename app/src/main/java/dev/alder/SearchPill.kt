@@ -80,6 +80,9 @@ internal fun Screen.barTabs(available: List<String>): List<Pair<String, String>>
     }
 }
 
+internal fun Intent.withBarCounts(from: Intent) = putExtra("friendsBadge", from.getStringExtra("friendsBadge"))
+    .putExtra("notifyBadge", from.getStringExtra("notifyBadge"))
+
 /**
  * A name in a bar drawn off Home: its page opens with no screen change (the pill is already on its name) and this one
  * goes. Home's pages by their English names; the Calendar tab is its own page.
@@ -100,7 +103,7 @@ internal fun Screen.openTab(id: String) {
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
         return
     }
-    startActivity(if (page == null) Intent(this, ReleasesActivity::class.java).putExtra("tab", true).putExtra("ai", intent.hasExtra("aiSearch"))
+    startActivity(if (page == null) Intent(this, ReleasesActivity::class.java).withBarCounts(intent).putExtra("tab", true).putExtra("ai", intent.hasExtra("aiSearch"))
         else Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("page", page))
     finish()
     @Suppress("DEPRECATION") overridePendingTransition(0, 0)

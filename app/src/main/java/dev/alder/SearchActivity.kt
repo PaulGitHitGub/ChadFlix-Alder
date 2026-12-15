@@ -488,7 +488,7 @@ class SearchActivity : ExploreScreen() {
                 startActivity(Intent(this@SearchActivity, SearchActivity::class.java)
                     .putExtra("aiSearch", true).putExtra("fromSearch", true)
                     .putExtra("calendar", intent.getBooleanExtra("calendar", false))
-                    .putExtra("friendsBadge", intent.getStringExtra("friendsBadge")))
+                    .withBarCounts(intent))
                 @Suppress("DEPRECATION") overridePendingTransition(0, 0)
             }
         }
@@ -599,7 +599,7 @@ class SearchActivity : ExploreScreen() {
         val screenW = resources.displayMetrics.widthPixels
         // The posters' first column keeps 2 dp at its left for its ring. Typed results with the keys closed (Back from the
         // results, a voice search) start where the catalogue's posters do: no empty column where the keys were.
-        val x = dp(when { w -> 31; open -> SearchLayout.SIDE - 2; people -> PANEL_RESULTS_X; else -> RESULTS_X })
+        val x = dp(when { w || open -> SearchLayout.SIDE - 2; people -> PANEL_RESULTS_X; else -> RESULTS_X })
         // Laid out once at the new place; the move left is only a translation from the old one, eased.
         resultsSlide.cancel()
         resultsColumn.translationX = 0f
@@ -613,7 +613,7 @@ class SearchActivity : ExploreScreen() {
         val resultsW = if (people) minOf(dp(PANEL_RESULTS_W), screenW - x - dp(PANEL_INSET + 16)) else screenW - x
         (resultsColumn.layoutParams as FrameLayout.LayoutParams).apply {
             // Under the 100% hero, the first row's ring 4 dp above it, as on a list.
-            leftMargin = x; topMargin = if (w) (dp(248) / grow).toInt() - dp(4) else dp(if (people) PANEL_TOP else SearchLayout.ROW_TOP)
+            leftMargin = x; topMargin = if (w) (dp(SearchLayout.LIST_GRID_TOP) / grow).toInt() - dp(4) else dp(if (people) PANEL_TOP else SearchLayout.ROW_TOP)
             width = resultsW; bottomMargin = if (people) dp(PANEL_TOP) else 0
         }
         (resultsScroll.layoutParams as LinearLayout.LayoutParams).width = resultsW
@@ -732,19 +732,7 @@ class SearchActivity : ExploreScreen() {
             addView(View(context), LinearLayout.LayoutParams(dp(44), -1).apply { marginStart = dp(10) })
         }
         nav.addView(tabSlot, LinearLayout.LayoutParams(-2, -1))
-        // Position the count outside the tab's measured width, as Home does.
-        val badge = countBadge(bar).apply { text = intent.getStringExtra("friendsBadge").orEmpty() }
-        friendBadge = badge
-        bar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (badge.visibility == View.VISIBLE) {
-                val tab = nav.getChildAt(navTabIds.indexOf("letterboxd") + 1)
-                val rtl = tab.layoutDirection == View.LAYOUT_DIRECTION_RTL
-                val inset = tab.paddingEnd - dp(4)
-                badge.x = nav.x + FriendsBadge.left(if (rtl) tab.left else tab.right, inset, badge.width, rtl)
-                badge.y = nav.y + tab.top + (tab.height - badge.height) / 2
-                if (::topPill.isInitialized) topPill.extendName(tab, FriendsBadge.pillExtension(inset, badge.width, dp(8), rtl))
-            }
-        }
+        barBadges = BarBadges(bar, nav) { if (::topPill.isInitialized) topPill else null }
         // Last time's types first, so the first layout has the same names (and capsule place) as Home's bar expects.
         availableTabs = searchTabs(this)
         updateNavTabs()
@@ -780,7 +768,7 @@ class SearchActivity : ExploreScreen() {
         return bar
     }
 
-    private lateinit var friendBadge: TextView
+    private lateinit var barBadges: BarBadges
 
     private fun updateNavTabs() {
         val tabs = barTabs(availableTabs)
@@ -788,21 +776,9 @@ class SearchActivity : ExploreScreen() {
         if (ids == navTabIds) return
         val focusedId = nav.focusedChild?.let { navTabIds.getOrNull(nav.indexOfChild(it) - 1) }
         navTabIds = ids
-        friendBadge.visibility = if ("letterboxd" in ids && friendBadge.text.isNotEmpty()) View.VISIBLE else View.INVISIBLE
         nav.removeViews(1, nav.childCount - 1)
         tabs.forEach { (id, words) ->
-            val params = LinearLayout.LayoutParams(-2, -2).apply {
-                marginStart = dp(10)
-                if (id == "letterboxd" && id != ids.last()) {
-                    val width = kotlin.math.ceil(friendBadge.paint.measureText(FriendsBadge.CAP)).toInt() + dp(8)
-                    marginEnd = FriendsBadge.pillExtension(dp(12), maxOf(friendBadge.minWidth, width), dp(8), rtl = false)
-                }
-            }
-            nav.addView(text(words, HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
-                this.id = View.generateViewId() // for the capsule's Right ([linkCapsule])
-                gravity = Gravity.CENTER
-                setPadding(dp(16), dp(5), dp(16), dp(5))
-                isFocusable = true
+            nav.addView(barBadges.name(id, words, id == ids.last()).apply {
                 val open = Runnable { openTab(id) }
                 // The white pill under the name and its colour are [SearchPill]'s.
                 setOnFocusChangeListener { _, has ->
@@ -815,7 +791,7 @@ class SearchActivity : ExploreScreen() {
                     pendingTab = if (has) Runnable { if (hasWindowFocus()) open.run() }.also { main.postDelayed(it, HomeStyle.NAV_WAIT) } else null
                 }
                 setOnClickListener { pendingTab?.let(main::removeCallbacks); open.run() }
-            }, params)
+            })
         }
         if (focusedId != null) nav.getChildAt(ids.indexOf(focusedId) + 1).requestFocus()
         linkCapsule()
@@ -1302,7 +1278,7 @@ class SearchActivity : ExploreScreen() {
             if (!intent.getBooleanExtra("fromSearch", false))
                 startActivity(Intent(screen, SearchActivity::class.java).putExtra("aiSearch", false)
                     .putExtra("calendar", intent.getBooleanExtra("calendar", false))
-                    .putExtra("friendsBadge", intent.getStringExtra("friendsBadge")))
+                    .withBarCounts(intent))
             finish()
             @Suppress("DEPRECATION") overridePendingTransition(0, 0)
         }

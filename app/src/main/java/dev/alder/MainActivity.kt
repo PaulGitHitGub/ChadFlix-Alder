@@ -547,7 +547,7 @@ class MainActivity : Screen() {
         val visibility = if (count > 0) View.VISIBLE else View.INVISIBLE
         if (badge.visibility != visibility) {
             badge.visibility = visibility
-            placeBadge(tab, badge, glass) // INVISIBLE keeps its size, so a visibility change alone needs no layout.
+            placeBadge(tab, badge, launchPill, glass) // INVISIBLE keeps its size, so a visibility change alone needs no layout.
         }
     }
 
@@ -1795,30 +1795,12 @@ class MainActivity : Screen() {
     private var notifyBadge: TextView? = null
     private val notifyGlass by lazy { HomeStyle.pill(GLASS_EDGE) }
 
-    private fun placeBadge(tab: TextView, badge: TextView, glass: android.graphics.drawable.Drawable) {
-        badge.alpha = if (tab.visibility == View.VISIBLE) 1f else 0f
-        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
-        val inset = tab.paddingEnd - dp(4)
-        val edge = FriendsBadge.left(if (rtl) tab.left else tab.right, inset, badge.width, rtl)
-        badge.x = (navBar.left + edge).toFloat()
-        badge.y = (navBar.top + tab.top + (tab.height - badge.height) / 2).toFloat()
-        val pill = launchPill ?: return
-        val extra = if (badge.visibility == View.VISIBLE)
-            FriendsBadge.pillExtension(inset, badge.width, dp(8), rtl) else 0
-        pill.extendName(tab, extra)
-        // The tab would clip its own glass background. Draw it on the pill's overlay, under the text and badge.
-        val x = navBar.left + tab.left - pill.left
-        val y = navBar.top + tab.top - pill.top
-        glass.setBounds(x + minOf(0, extra), y, x + tab.width + maxOf(0, extra), y + tab.height)
-        if (glass.callback != null) glass.invalidateSelf()
-    }
-
     private fun header(): View {
         header = object : FrameLayout(this) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
-                placeBadge(navItems.getValue(Page.LETTERBOXD), friendBadge, friendGlass)
-                notifyBadge?.let { placeBadge(navItems.getValue(Page.LIBRARY), it, notifyGlass) }
+                placeBadge(navItems.getValue(Page.LETTERBOXD), friendBadge, launchPill, friendGlass)
+                notifyBadge?.let { placeBadge(navItems.getValue(Page.LIBRARY), it, launchPill, notifyGlass) }
             }
 
             // Coming up from below, the remote lands on the page you're on.
@@ -2001,12 +1983,8 @@ class MainActivity : Screen() {
             val item = navBar.getChildAt(i)
             if (item.visibility != View.VISIBLE) continue
             if (item === letterboxd || item === navItems[Page.LIBRARY]) {
-                // Keep .22's exact spacing until My Lists actually has a count.
-                val space = if (right === settingsGear || item !== letterboxd && notifyCount == 0) 0 else {
-                    val textWidth = kotlin.math.ceil(friendBadge.paint.measureText(FriendsBadge.CAP)).toInt()
-                    val width = maxOf(friendBadge.minWidth, textWidth + friendBadge.paddingLeft + friendBadge.paddingRight)
-                    FriendsBadge.pillExtension(item.paddingEnd - dp(4), width, dp(8), rtl = false)
-                }
+                val id = if (item === letterboxd) "letterboxd" else "library"
+                val space = badgeGap(id, right === settingsGear, notifyCount > 0, friendBadge)
                 val params = item.layoutParams as LinearLayout.LayoutParams
                 if (params.marginEnd != space) {
                     params.marginEnd = space
@@ -2048,14 +2026,18 @@ class MainActivity : Screen() {
     private fun navLit(target: View) = header.findFocus() == null || target.isFocused
     private var searching = false // Search is opening: OK or another landing before it shows starts nothing more
 
+    private fun Intent.withBarCounts() = apply {
+        if (friendBadge.visibility == View.VISIBLE) putExtra("friendsBadge", friendBadge.text.toString())
+        if (notifyCount > 0) putExtra("notifyBadge", FriendsBadge.label(notifyCount))
+    }
+
     /** Search, with no screen change: its capsule is at rest in the same top bar. ChadFlix: from a row's [more] tile, on its filters. */
     private fun startSearch(more: Item? = null, ai: Boolean = false) {
         if (searching) return
         releasePreview()
         searching = true
-        startActivity(Intent(this, SearchActivity::class.java).apply {
+        startActivity(Intent(this, SearchActivity::class.java).withBarCounts().apply {
             if (askAi.isShown) putExtra("aiSearch", ai)
-            if (friendBadge.isShown) putExtra("friendsBadge", friendBadge.text.toString())
             if (more != null) putExtra("row", HomeStyle.moreRow(more.id)).putExtra("type", more.type)
         })
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
@@ -2954,7 +2936,7 @@ class MainActivity : Screen() {
         calendarOut = true
         jump = false // OK on its name: Calendar takes the remote, not a row of this page later
         releasePreview()
-        startActivity(Intent(this, ReleasesActivity::class.java).putExtra("tab", true).putExtra("ai", askAi.isShown))
+        startActivity(Intent(this, ReleasesActivity::class.java).withBarCounts().putExtra("tab", true).putExtra("ai", askAi.isShown))
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
     private var calendarOut = false

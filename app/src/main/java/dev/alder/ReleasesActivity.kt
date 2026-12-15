@@ -73,6 +73,7 @@ class ReleasesActivity : Screen() {
     private val tab by lazy { intent.getBooleanExtra("tab", false) }
     private lateinit var bar: FrameLayout
     private lateinit var calendarName: TextView
+    private lateinit var barBadges: BarBadges
     private val barNames = mutableListOf<TextView>()
     private lateinit var magnifier: ImageView
     private var askAi: ImageView? = null
@@ -213,7 +214,7 @@ class ReleasesActivity : Screen() {
         fun search(askingAi: Boolean) {
             pendingTab?.let(main::removeCallbacks)
             searchOut = true
-            startActivity(Intent(this, SearchActivity::class.java).putExtra("calendar", true).apply { if (ai) putExtra("aiSearch", askingAi) })
+            startActivity(Intent(this, SearchActivity::class.java).withBarCounts(intent).putExtra("calendar", true).apply { if (ai) putExtra("aiSearch", askingAi) })
             @Suppress("DEPRECATION") overridePendingTransition(0, 0)
         }
         fun icon(image: android.graphics.drawable.Drawable, words: Int) = ImageView(this).apply {
@@ -235,6 +236,7 @@ class ReleasesActivity : Screen() {
             setOnClickListener { search(true) }
             nav.addView(this, LinearLayout.LayoutParams(dp(44), -1).apply { marginStart = dp(10) })
         }
+        barBadges = BarBadges(bar, nav) { barPill }
         available = searchTabs(this)
         background({ Stremio.savedAddons(authKey.orEmpty())?.availableTabs() }) { r -> // as Search: last time's types until then
             r.getOrNull()?.let { available = searchTabs(this, save = it); updateBarTabs() }
@@ -298,10 +300,7 @@ class ReleasesActivity : Screen() {
         barNames.forEach(nav::removeView)
         barNames.clear()
         for ((id, words) in tabs) {
-            val name = text(words, HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
-                gravity = Gravity.CENTER
-                setPadding(dp(16), dp(5), dp(16), dp(5))
-                isFocusable = true
+            val name = barBadges.name(id, words, id == ids.last()).apply {
                 if (id == "calendar") {
                     calendarName = this
                     setOnFocusChangeListener { _, _ -> main.post { styleBar() }; pendingTab?.let(main::removeCallbacks) }
@@ -312,7 +311,7 @@ class ReleasesActivity : Screen() {
                 }
             }
             barNames += name
-            nav.addView(name, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
+            nav.addView(name)
         }
         if (focused != null) barNames[ids.indexOf(focused).takeIf { it >= 0 } ?: ids.indexOf("calendar")].requestFocus()
         return true

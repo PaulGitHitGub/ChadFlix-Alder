@@ -16,16 +16,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 
-/** Rasterize the initials once when binding a missing portrait. */
-internal fun android.widget.TextView.asIcon(size: Int): android.graphics.drawable.BitmapDrawable {
-    val spec = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
-    measure(spec, spec)
-    layout(0, 0, measuredWidth, measuredHeight)
-    val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
-    draw(android.graphics.Canvas(bitmap))
-    return android.graphics.drawable.BitmapDrawable(resources, bitmap)
-}
-
 internal enum class AiStage { IDLE, LISTEN, TYPE, WAIT, EMPTY, ERROR, MIC, RESULTS }
 
 internal val Screen.aiFace: Typeface get() = if (Build.VERSION.SDK_INT >= 28) Typeface.create(heavyFace, 800, false) else heavyFace
