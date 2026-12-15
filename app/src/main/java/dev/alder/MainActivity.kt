@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
@@ -1796,20 +1795,6 @@ class MainActivity : Screen() {
     private var notifyBadge: TextView? = null
     private val notifyGlass by lazy { HomeStyle.pill(GLASS_EDGE) }
 
-    private fun countBadge() = text("", LABEL_SP, color = Color.BLACK).apply {
-        typeface = heavyFace
-        fontFeatureSettings = "'tnum'"
-        textDirection = View.TEXT_DIRECTION_LTR
-        gravity = Gravity.CENTER
-        includeFontPadding = false
-        minWidth = dp(16)
-        setPadding(dp(4), 0, dp(4), 0)
-        background = rounded(HomeStyle.LIST_RED, 8)
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        visibility = View.INVISIBLE
-        header.addView(this, FrameLayout.LayoutParams(-2, dp(16), Gravity.START or Gravity.TOP))
-    }
-
     private fun placeBadge(tab: TextView, badge: TextView, glass: android.graphics.drawable.Drawable) {
         badge.alpha = if (tab.visibility == View.VISIBLE) 1f else 0f
         val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
@@ -1927,7 +1912,7 @@ class MainActivity : Screen() {
             marginEnd = dp(1)
         })
         dot.translationY = -dp(11).toFloat()
-        friendBadge = countBadge()
+        friendBadge = countBadge(header)
         // The bar's moving pill, laid out with the bar (so its places are right), on its name from the first layout.
         launchPill = SearchPill(this, header, null, null, null, search!!, askAi, avatarSlot) { navItems.values.filter { it.isShown } }
             .also { header.addView(it, 0, FrameLayout.LayoutParams(-1, -1)) }
@@ -4355,7 +4340,7 @@ class MainActivity : Screen() {
             val changedWidth = notifyCount == 0 || count == 0
             notifyCount = count
             if (changedWidth) arrangeTabs()
-            val badge = notifyBadge ?: countBadge().also { notifyBadge = it }
+            val badge = notifyBadge ?: countBadge(header).also { notifyBadge = it }
             showCount(navItems.getValue(Page.LIBRARY), badge, notifyGlass, count)
             if (page == Page.LIBRARY && launchPill != null) styleNav()
         }

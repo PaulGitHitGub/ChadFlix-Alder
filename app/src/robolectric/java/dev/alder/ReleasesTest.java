@@ -292,6 +292,7 @@ public class ReleasesTest {
         org.robolectric.util.ReflectionHelpers.setField(home,"profile",new Profile("1","Alice",0,"fixture",null));
         org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"header");
         org.robolectric.util.ReflectionHelpers.setField(home,"scroller",new android.widget.ScrollView(home));
+        org.robolectric.util.ReflectionHelpers.setField(home,"nextRowHint",new TextView(home));
         Object row = org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"row",
             org.robolectric.util.ReflectionHelpers.ClassParameter.from(String.class,"Coming This Week"),
             org.robolectric.util.ReflectionHelpers.ClassParameter.from(java.util.List.class,java.util.List.of()),
@@ -309,9 +310,12 @@ public class ReleasesTest {
             org.robolectric.util.ReflectionHelpers.ClassParameter.from(ReleasePage.class,week));
         assertFalse((boolean)getField(row,"counting")); // Home paused: nothing started
         assertSame(count,getField(row,"uncounted"));
+        seed(new ReleaseWindow(today,false,null), new JSONArray());
         org.robolectric.util.ReflectionHelpers.setField(home,"resumedNow",true);
         org.robolectric.util.ReflectionHelpers.callInstanceMethod(row,"retryCount"); // back on screen
         assertTrue((boolean)getField(row,"counting")); // started now
+        await(() -> !(boolean)getField(row,"counting")); // finish before the next test measures the shared pool
+        assertNull(getField(row,"uncounted"));
     }
 
     /** Recheck6 must-fix 4: Notify Me from Calendar puts the remote on My Lists' Notify Me row, else on My Lists' name. */

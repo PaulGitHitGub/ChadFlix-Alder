@@ -733,16 +733,8 @@ class SearchActivity : ExploreScreen() {
         }
         nav.addView(tabSlot, LinearLayout.LayoutParams(-2, -1))
         // Position the count outside the tab's measured width, as Home does.
-        val badge = aiText(intent.getStringExtra("friendsBadge").orEmpty(), LABEL_SP, face = heavyFace).apply {
-            background = HomeStyle.pill(HomeStyle.RED)
-            fontFeatureSettings = "'tnum'"
-            minWidth = dp(16)
-            setPadding(dp(4), 0, dp(4), 0)
-            gravity = Gravity.CENTER
-            visibility = View.INVISIBLE
-        }
+        val badge = countBadge(bar).apply { text = intent.getStringExtra("friendsBadge").orEmpty() }
         friendBadge = badge
-        bar.addView(badge, FrameLayout.LayoutParams(-2, dp(16)))
         bar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (badge.visibility == View.VISIBLE) {
                 val tab = nav.getChildAt(navTabIds.indexOf("letterboxd") + 1)

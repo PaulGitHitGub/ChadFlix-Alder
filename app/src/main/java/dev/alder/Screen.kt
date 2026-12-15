@@ -323,6 +323,20 @@ abstract class Screen : Activity() {
     protected fun plural(words: Int, count: Int, vararg more: Any): String =
         resources.getQuantityString(words, count, count, *more)
 
+    protected fun countBadge(header: FrameLayout) = text("", LABEL_SP, color = Color.BLACK).apply {
+        typeface = heavyFace
+        fontFeatureSettings = "'tnum'"
+        textDirection = View.TEXT_DIRECTION_LTR
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        minWidth = dp(16)
+        setPadding(dp(4), 0, dp(4), 0)
+        background = rounded(HomeStyle.LIST_RED, 8)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = View.INVISIBLE
+        header.addView(this, FrameLayout.LayoutParams(-2, dp(16), Gravity.START or Gravity.TOP))
+    }
+
     protected fun column(gravity: Int, vararg views: View) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         clipChildren = false // focused pills and pictures grow past their own bounds

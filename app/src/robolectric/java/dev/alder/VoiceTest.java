@@ -493,6 +493,21 @@ public class VoiceTest {
         }
     }
 
+    @Test public void calendarViaSearchAndAskAiReusesTheOriginalCalendar() {
+        var regular = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class)
+            .putExtra("aiSearch", false).putExtra("calendar", true)).create().get();
+        ((View)getField(regular, "aiButton")).performClick();
+        Intent next = shadowOf(regular).getNextStartedActivity();
+        assertTrue(next.getBooleanExtra("calendar", false));
+        assertTrue(next.getBooleanExtra("fromSearch", false));
+        activity.setIntent(next);
+        SearchPillKt.openTab(activity, "calendar");
+        Intent back = shadowOf(activity).getNextStartedActivity();
+        assertEquals(ReleasesActivity.class.getName(), back.getComponent().getClassName());
+        int reuse = Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP;
+        assertEquals(reuse, back.getFlags() & reuse);
+    }
+
     @Test public void ordinarySearchRetainsTyping() {
         var regular = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class)
             .putExtra("aiSearch", false)).create().get();
