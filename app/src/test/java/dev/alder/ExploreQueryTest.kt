@@ -1,10 +1,53 @@
 package dev.alder
 
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
 class ExploreQueryTest {
     private val genres = listOf(Pick("35", "Comedy"), Pick("27", "Horror"))
+
+    @Test fun foreignTitlesUseAnInclusiveVoteFloorOutsideAnime() {
+        fun title(language: String, votes: Int) = JSONObject().put("original_language", language).put("vote_count", votes)
+        assertTrue(title("ja", 0).inBrowse(0))
+        assertTrue(title("ja", 0).inBrowse(-1))
+        for (floor in listOf(100, 300, 1000)) {
+            assertTrue(title("en", 0).inBrowse(floor))
+            assertFalse(title("ja", floor - 1).inBrowse(floor))
+            assertTrue(title("ko", floor).inBrowse(floor))
+            assertTrue(title("de", floor + 1).inBrowse(floor))
+        }
+    }
+
+    @Test fun explicitLanguagesAnimeAndFilmographiesBypassTheFloor() {
+        assertEquals(0, foreignVoteFloor(animeParams(false, "airing", 0, "", "", ""), 300))
+        assertEquals(0, DiscoverQuery(type = "anime").foreignVoteFloor(300))
+        assertEquals(0, ExploreQuery.forRow("series", "a:trending").discover().foreignVoteFloor(300))
+        val more = ExploreQuery.forRow("series", "16:trending")
+        assertEquals(300, more.discover().foreignVoteFloor(300))
+        assertEquals(0, more.copy(choices = mapOf(Facet.LANGUAGE to Pick("ko", "Korean"))).discover().foreignVoteFloor(300))
+        for (role in listOf("actor", "director", "writer", "any"))
+            assertEquals(0, ExploreQuery(person = Person(1, "Name", role, null)).discover().foreignVoteFloor(300))
+    }
+
+    @Test fun ghibliPickKeepsJapaneseFilmsWithoutExemptingServiceRowsOrA24() {
+        val ghibli = ExploreQuery(choices = mapOf(Facet.STUDIO to Pick(STUDIO_GHIBLI, "Studio Ghibli")))
+        assertEquals(0, ghibli.discover().foreignVoteFloor(300))
+        assertEquals(300, ghibli.without(Facet.STUDIO).discover().foreignVoteFloor(300))
+        assertEquals(300, ExploreQuery.forRow("movie", "-41077:new").discover().foreignVoteFloor(300))
+        val exclusive = platformParams(false, "8", "213", null, "new", true, "US", "2026-12-15")
+        assertEquals(300, foreignVoteFloor(exclusive, 300))
+    }
+
+    @Test fun dailyFilteringKeepsSourcePageRotationAndPrecedesSampling() {
+        val pages = mutableListOf<Int>()
+        val pick = DailyRow(20_001, 0).select(null, false, { page, _ ->
+            pages += page
+            RowPage((page * 20 - 19..page * 20).toList(), 100)
+        }, { it }, { it % 2 == 0 })
+        assertEquals(listOf(3, 4), pages)
+        assertEquals((42..80 step 2).toList(), pick.items)
+    }
 
     @Test fun matchModeAndStudioReachTheDiscoverRequest() {
         val q = ExploreQuery(genres = genres, choices = mapOf(Facet.STUDIO to Pick("1632|35", "Lionsgate")))

@@ -3257,6 +3257,7 @@ class MainActivity : Screen() {
         // ChadFlix: one day per tab visit for genre rows' pages and answers, so a rebuild after midnight keeps the rows in
         // place; other days' answers go.
         val today = localEpochDay()
+        val foreignVotes = Settings.foreignVotes(this)
         answers.keys.removeAll { k -> k.split('\u0000').getOrNull(2)?.let { turnsDaily(it) && it.substringAfterLast('@', "$today") != "$today" } == true }
         var noCatalogs: View? = null
         var catalogWarning: View? = null
@@ -3427,7 +3428,8 @@ class MainActivity : Screen() {
                 val friends = letterboxd && catalog != null && LetterboxdLanding.friends(catalog.id)
                 val genreFallback = p.hasGenreShortcuts && picked != null
                 // ChadFlix: a TMDb genre row's answers are kept for the day only, so its page turns at midnight ([rowPage]).
-                val key = catalogAnswerKey(p.label, title, if (turnsDaily(picked)) "$picked@$today" else picked, rowCatalogs.map { c ->
+                val source = if (tmdbRow && title != HomeStyle.ANIME) "$picked/$foreignVotes" else picked
+                val key = catalogAnswerKey(p.label, title, if (turnsDaily(picked)) "$source@$today" else source, rowCatalogs.map { c ->
                     "${c.addon.transportUrl}/${c.type}/${c.id}"
                 })
                 // ChadFlix: a genre row keeps its slot when its Showing list changes; only its answers are per list.
@@ -3730,7 +3732,7 @@ class MainActivity : Screen() {
                 if (picked?.startsWith(HomeStyle.TMDB) == true) { // ChadFlix: a TMDb row, kept for the day (genre) or session (platform)
                     if (kept != null) return onAnswer(Result.success(kept))
                     val continuing = continuingIds
-                    background({ HomeStyle.genreTitles(continuing, movie, picked, today) }, HomeStyle.rowPool) { r ->
+                    background({ HomeStyle.genreTitles(continuing, movie, picked, today, foreignVotes) }, HomeStyle.rowPool) { r ->
                         // Kept even if the page moved on; a row whose titles mostly lacked IMDb ids is asked again next time.
                         r.getOrNull()?.takeIf { it.second }?.let { answers[key] = listOf(it.first to false) }
                         if (g != generation || build != catalogBuild) return@background
@@ -4060,6 +4062,7 @@ class MainActivity : Screen() {
         resetArt()
         val build = ++listBuild
         val query = discover
+        val foreignVotes = Settings.foreignVotes(this)
         val names = genres.toMap()
         val column = column(Gravity.START).apply { setPadding(0, 0, 0, dp(SAFE_BOTTOM)) }
         content.addView(column)
@@ -4074,7 +4077,7 @@ class MainActivity : Screen() {
             if (loading || done || !current()) return
             loading = true
             val at = next
-            background({ Tmdb.discover(query, at, names) }) { r ->
+            background({ Tmdb.discover(query, at, names, foreignVotes) }) { r ->
                 if (!current()) return@background
                 loading = false
                 r.fold({ answer ->

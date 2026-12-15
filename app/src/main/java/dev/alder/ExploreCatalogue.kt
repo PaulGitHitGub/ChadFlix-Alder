@@ -3,6 +3,7 @@ package dev.alder
 import org.json.JSONObject
 
 internal data class Pick(val key: String, val label: String)
+internal const val STUDIO_GHIBLI = "10342"
 internal data class Person(val id: Int, val name: String, val role: String, val photo: String?)
 /** The filter panel's rows, top to bottom. Sort isn't one: it lives on the results heading. */
 internal enum class Facet(val title: Int) {
@@ -93,7 +94,8 @@ internal data class ExploreQuery(
 
 internal object ExploreCatalogue {
     /** [metas]: a list's own films (an add-on's catalog), in place of TMDb's [titles]. */
-    data class Page(val titles: List<JSONObject>, val count: Int, val last: Boolean, val metas: List<Meta>? = null, val nextOffset: Int? = null)
+    data class Page(val titles: List<JSONObject>, val count: Int, val last: Boolean, val metas: List<Meta>? = null,
+                    val nextOffset: Int? = null, val filtered: Boolean = false)
 
     fun people(query: String): List<Person> {
         val list = Tmdb.exploreRequest("search/person", mapOf("query" to query)).optJSONArray("results").objects()
@@ -208,7 +210,7 @@ internal object ExploreCatalogue {
         }
     }
 
-    fun page(q: ExploreQuery, page: Int): Page {
+    fun page(q: ExploreQuery, page: Int, foreignVotes: Int): Page {
         if (!q.movie && q.person != null) {
             val params = q.discover().filters
             val rows = credits(q).filter {
@@ -221,13 +223,16 @@ internal object ExploreCatalogue {
             val sorted = localOrder(rows,q)
             return Page(sorted.drop((page-1)*20).take(20), sorted.size, page*20 >= sorted.size)
         }
-        val answer = Tmdb.discoverPage(q.discover(), page)
-        val titles = catalogueTitles(q, answer.optJSONArray("results").objects())
+        val query = q.discover()
+        val answer = Tmdb.discoverPage(query, page)
+        val floor = query.foreignVoteFloor(foreignVotes)
+        val titles = catalogueTitles(q, answer.optJSONArray("results").objects().filter { it.inBrowse(floor) })
         if (q.movie && q.person?.role in listOf("director", "writer")) {
             val ids = credits(q).map { it.getInt("id") }.toSet()
             return Page(titles.filter { it.getInt("id") in ids }, -1, page >= minOf(500, answer.optInt("total_pages")))
         }
-        return Page(titles, answer.optInt("total_results"), page >= minOf(500, answer.optInt("total_pages")))
+        // The rail plans against all source pages. A filtered suggestion can only count titles actually seen.
+        return Page(titles, answer.optInt("total_results"), page >= minOf(500, answer.optInt("total_pages")), filtered = floor > 0)
     }
 
     /** A title's details for the info panel and OK: IMDb id, cast, certificate. Its logo comes by IMDb id (Images.logoFor). */

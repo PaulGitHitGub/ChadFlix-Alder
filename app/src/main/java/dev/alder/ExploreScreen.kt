@@ -111,8 +111,9 @@ abstract class ExploreScreen : Screen() {
         }, plannedRows = { plannedGridLines }, offsetY = offsetY) { !menuOpen && settled() }
     protected abstract fun lookup(facet: String?, restoreTitle: Boolean = true)
     protected abstract fun refreshCatalogue()
-    /** The grid's [page], off the main thread: TMDb's discover here; a list's own films on a Letterboxd list. */
-    internal open fun page(q: ExploreQuery, page: Int) = ExploreCatalogue.page(q, page)
+    /** Keep the same cutoff for the whole grid, including later pages and suggestions. */
+    protected var catalogueVotes = 0
+    internal open fun page(q: ExploreQuery, page: Int) = ExploreCatalogue.page(q, page, catalogueVotes)
     /** A Letterboxd list's own films (its add-on's data: its own score, no lookups), not TMDb's catalogue. */
     protected open val letterboxdList = false
     protected open val aiSearch = false
@@ -646,7 +647,7 @@ abstract class ExploreScreen : Screen() {
         // TMDb: 1632 is Lionsgate (The Hunger Games, John Wick), 35 the older "Lions Gate Films"; either matches.
         Facet.STUDIO -> if (query.movie) listOf(Pick(HomeStyle.A24_COMPANY.toString(),"A24"),Pick("420","Marvel Studios"),Pick("3","Pixar"),
             Pick("2","Walt Disney Pictures"),Pick("174","Warner Bros."),Pick("33","Universal Pictures"),Pick("4","Paramount Pictures"),
-            Pick("521","DreamWorks Animation"),Pick("10342","Studio Ghibli"),Pick("1632|35","Lionsgate"),Pick("3172","Blumhouse"),
+            Pick("521","DreamWorks Animation"),Pick(STUDIO_GHIBLI,"Studio Ghibli"),Pick("1632|35","Lionsgate"),Pick("3172","Blumhouse"),
             // A-507: the streamers' and newer studios. Netflix and its two film arms; Sony is Columbia, Sony Pictures and its
             // animation; Amazon Studios and Amazon MGM Studios; Apple Studios; NEON.
             Pick("178464|145174|171251","Netflix"),Pick("5|34|2251","Sony Pictures"),Pick("20580|210099","Amazon MGM Studios"),
@@ -1049,13 +1050,13 @@ abstract class ExploreScreen : Screen() {
             if (!q.any && q.genres.size>1) listOf(getString(R.string.ex_match)+" · "+getString(R.string.ex_any) to q.copy(any=true)) else emptyList()
         alternatives.forEach { (name,alternative) ->
             background({
-                var page = ExploreCatalogue.page(alternative,1)
-                // Director/writer lists have no total: count at most a few pages and say "+" past them.
-                if (page.count >= 0) page.count to false else {
+                var page = page(alternative, 1)
+                // Filtered searches count the first page only. Director/writer lists already check a few pages.
+                if (!page.filtered && page.count >= 0) page.count to false else {
                     var n = 1
                     var count = page.titles.size
-                    while (!page.last && n < COUNT_PAGES && generation == g) {
-                        page = ExploreCatalogue.page(alternative,++n)
+                    while (alternative.person != null && !page.last && n < COUNT_PAGES && generation == g) {
+                        page = page(alternative, ++n)
                         count += page.titles.size
                     }
                     count to !page.last

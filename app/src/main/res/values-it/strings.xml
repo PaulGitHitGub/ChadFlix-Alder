@@ -441,6 +441,9 @@
     <string name="featured_home_hint">Mostra i migliori consigli e le tendenze sotto Continua a guardare.</string>
     <string name="hide_watched">Nascondi film visti</string>
     <string name="hide_watched_hint">Esclude dalla Home, da Scopri e dal catalogo di Cerca i film che hai finito. Visto significa finito su ChadFlix o registrato nel tuo diario Letterboxd. Le tue liste, i risultati della ricerca e Letterboxd li mostrano ancora, segnati come Visto.</string>
+    <string name="hide_foreign">Nascondi titoli stranieri poco noti</string>
+    <string name="hide_foreign_hint">Nasconde film e serie in lingua originale diversa dall’inglese se hanno meno voti su TMDB della soglia scelta. La riga Anime, i filtri per lingua, la ricerca per nome e le tue liste restano invariati.</string>
+    <string name="under_votes">Meno di %1$,d voti</string>
     <string name="blur_thumbnails">Sfoca le miniature degli episodi</string>
     <string name="blur_thumbnails_hint">Sfoca le immagini e nasconde le trame degli episodi che non hai iniziato, per evitare spoiler.</string>
     <string name="ratings_source">Valutazioni</string>

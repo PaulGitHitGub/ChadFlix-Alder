@@ -82,6 +82,7 @@ object Settings {
     fun featuredHome(c: Context) = prefs(c).getBoolean(profileKey(c, "featuredHome"), false)
     /** ChadFlix: discovery leaves out films this profile has watched ([Watched.hiding]); on unless turned off. */
     fun hideWatched(c: Context) = prefs(c).getBoolean(profileKey(c, "hideWatched"), true)
+    fun foreignVotes(c: Context) = prefs(c).getInt(profileKey(c, "foreignVotes"), 300)
     /** "imdb", "letterboxd" or "both"; Letterboxd needs [mdblistKey] and covers films only. */
     fun ratings(c: Context) = prefs(c).getString("ratings", "imdb").orEmpty().ifEmpty { "imdb" }
     /** Series badge rule for [Library.newEpisodeCount]: "aired", "season" or "off". */
@@ -98,7 +99,7 @@ object Settings {
         listOf(
             "release", "dub", "audioLang", "audioFallback", "subLang", "subPref", "hidden", "blurThumbnails",
             "hiddenRows", "hiddenRowsMoved", "startTab", "showMovies", "showShows", "showLive", "showLibrary",
-            "watchlists", "likedParts", "quickSettings", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs", "hideWatched",
+            "watchlists", "likedParts", "quickSettings", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs", "hideWatched", "foreignVotes",
         ).forEach { remove("$it@$profileId") }
         prefs.all.keys.filter { (it.startsWith("title:") || it.startsWith("showTab:") || it.startsWith("rowOrder:") ||
             it.startsWith("rowsOn:") || it.startsWith("rowsKnown:") || it.startsWith("showing:") ||
@@ -836,6 +837,8 @@ class SettingsActivity : Screen() {
                         "shows" to getString(R.string.tab_shows), "library" to getString(R.string.tab_my_list)), perProfile = true))
                 option(Choice("hideWatched", getString(R.string.hide_watched), getString(R.string.hide_watched_hint),
                     listOf(true to on, false to off), perProfile = true)) // ChadFlix
+                option(Choice("foreignVotes", getString(R.string.hide_foreign), getString(R.string.hide_foreign_hint),
+                    listOf(0 to off) + listOf(100, 300, 1000).map { it to getString(R.string.under_votes, it) }, perProfile = true))
                 add("tabs") {
                     lateinit var tabsValue: TextView
                     tabsValue = actionRow(getString(R.string.tabs), "…", getString(R.string.tabs_hint), perProfile = true, openOnRight = true) {
@@ -1510,6 +1513,7 @@ class SettingsActivity : Screen() {
     private fun stored(c: Choice): Any = if (c.key == "subColor") Settings.subtitleColorName(this) /* a saved Warm White reads Cream (A-030) */
         else if (c.key == "subSize") Settings.subtitleSize(this) // Medium even though the list starts at Small
         else if (c.key == "subPosition") Settings.subtitlePosition(this)
+        else if (c.key == "foreignVotes") Settings.foreignVotes(this)
         else when (val default = c.values[0].first) {
         is Boolean -> prefs.getBoolean(key(c), default)
         is String -> prefs.getString(key(c), default).orEmpty()
