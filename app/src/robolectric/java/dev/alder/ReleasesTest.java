@@ -136,6 +136,34 @@ public class ReleasesTest {
         return null;
     }
 
+    @Test public void savedCountFits100() throws Exception { savedCountFits(100); }
+    @Test public void savedCountFits115() throws Exception { savedCountFits(115); }
+
+    private void savedCountFits(int scale) throws Exception {
+        launch(scale);
+        for (int i=0; i<3; i++) key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        long now = System.currentTimeMillis();
+        var films = new java.util.ArrayList<NotifyFilm>();
+        for (int i = 1; i <= 12; i++) {
+            films.add(new NotifyFilm("tt100"+i,"Fixture "+i,now,null,null,null,null,now,now,0,false,false,null));
+        }
+        var store = NotifyMe.INSTANCE.store(activity,"showing:Releases:notify@1");
+        assertTrue(store.write(new NotifyList(films,now,0,0,java.util.Map.of())));
+        activity.notifyChanged$app();
+        View root = activity.getWindow().getDecorView();
+        frame(root,"notify-12-"+scale);
+        TextView pill = text(root,"Notify Me · 12");
+        assertNotNull(pill);
+        assertEquals(1,pill.getLineCount());
+        assertEquals(0,pill.getLayout().getEllipsisCount(0));
+        int room = pill.getWidth() - pill.getCompoundPaddingLeft() - pill.getCompoundPaddingRight();
+        assertTrue(pill.getPaint().measureText(pill.getText().toString()) <= room);
+        TextView filter = text(root,"Filters");
+        int filterRoom = filter.getWidth() - filter.getCompoundPaddingLeft() - filter.getCompoundPaddingRight();
+        String longest = filter.getText().toString().replace("Digital","Theatrical");
+        assertTrue(filter.getPaint().measureText(longest) <= filterRoom);
+    }
+
     @Test public void notificationPillAndPosterUpdateInPlace() throws Exception {
         launch(100);
         View root = activity.getWindow().getDecorView();

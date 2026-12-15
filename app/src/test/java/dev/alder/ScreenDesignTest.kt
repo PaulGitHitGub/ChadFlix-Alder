@@ -796,12 +796,12 @@ class ScreenDesignTest {
     @Test fun trailerQualityMenusHaveIndependentChoicesAndDefaultTo1080p() {
         assertEquals(1080, DEFAULT_TRAILER_QUALITY)
         assertEquals(listOf(1080 to "1080p", 1440 to "1440p", 2160 to "4K", 0 to "Auto"), trailerQualityOptions(false, "Auto"))
-        assertEquals(listOf(720 to "720p", 1080 to "1080p", 1440 to "1440p", 0 to "Auto"), trailerQualityOptions(true, "Auto"))
+        assertEquals(listOf(720 to "720p", 1080 to "1080p", 0 to "Auto"), trailerQualityOptions(true, "Auto"))
     }
 
     @Test fun previewQualityPreservesSavedValuesAndDefaultsObsoleteSettingsToImdb() {
-        for (value in listOf(0, 720, 1080, 1440)) assertEquals(value, savedPreviewQuality(value))
-        for (value in listOf(-1, 480, 2160)) assertEquals(1080, savedPreviewQuality(value))
+        for (value in listOf(0, 720, 1080)) assertEquals(value, savedPreviewQuality(value))
+        for (value in listOf(-1, 480, 1440, 2160)) assertEquals(1080, savedPreviewQuality(value))
     }
 
     @Test fun youtubeFirstFrameBudgetEndsWithinDwellAndTimingPreservesItsSign() {

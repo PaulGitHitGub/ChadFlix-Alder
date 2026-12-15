@@ -124,12 +124,12 @@ class ReleasesActivity : Screen() {
             })
         }
         week = control("", 130, ::datesMenu)
-        filter = control("", 165, ::filtersMenu)
-        notify = control(getString(R.string.notify_me), 128) { NotifyMe.open(this) }.apply {
+        filter = control("", 153, ::filtersMenu)
+        notify = control(getString(R.string.notify_me), 140) { NotifyMe.open(this) }.apply {
             setCompoundDrawablesRelative(getDrawable(R.drawable.ic_release_bell)?.mutate()?.apply {
                 setBounds(0, 0, px(15), px(15)); setTint(HomeStyle.WHITE)
             }, null, null, null)
-            setPaddingRelative(px(13), 0, px(9), 0)
+            setPaddingRelative(px(11), 0, px(7), 0)
         }
         action = line(12f, true, TUNGSTEN).apply {
             gravity = Gravity.CENTER

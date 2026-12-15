@@ -847,7 +847,7 @@
     <string name="notify_storage">Mise à jour des alertes impossible. Gardez vos données et essayez la dernière version.</string>
     <string name="notify_account">Actualisez vos extensions ou reconnectez-vous.</string>
     <string name="notify_help">Vérifiez le lien IMDb, la connexion et les extensions compatibles, puis réessayez.</string>
-    <string name="notify_privacy">À l’enregistrement ou dans Mes listes et Sorties, les identifiants sont envoyés aux extensions de ce profil. Contrairement à la lecture, les extensions partagées sont exclues. Les copies en salle et de presse ne comptent pas.</string>
+    <string name="notify_privacy">À l’enregistrement ou dans Mes listes ou dans le Calendrier des sorties, les identifiants sont envoyés aux extensions de ce profil. Contrairement à la lecture, les extensions partagées sont exclues. Les copies en salle et de presse ne comptent pas.</string>
     <plurals name="notify_ready">
         <item quantity="one">%1$d disponible</item>
         <item quantity="other">%1$d disponibles</item>

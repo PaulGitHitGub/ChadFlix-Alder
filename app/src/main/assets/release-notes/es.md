@@ -4,7 +4,7 @@
 <!-- Spotlight -->
 - **Preguntar a la IA.** Con BingeCat y la búsqueda por voz, selecciona **AI** junto a **Buscar**. Di «misterios británicos ligeros» para encontrar películas y series.
 <!-- Spotlight -->
-- **Calidad de Tráilers y Vistas Previas.** Elige hasta 4K para tráilers y 1440p para vistas previas, según disponibilidad. Ambos usan 1080p de forma predeterminada. **Configuración → Imagen y sonido**.
+- **Calidad de Tráilers y Vistas Previas.** Los tráilers y las vistas previas usan 1080p de forma predeterminada. Elige hasta 4K para los tráilers cuando esté disponible. **Configuración → Imagen y sonido**.
 
 ### Más fácil de usar
 - **Novedades en Letterboxd.** Un número rojo indica cuántas novedades hay en **Amigos**. En **Ordenar**, pulsa izquierda o derecha para invertir el orden y **Aceptar** para aplicarlo.

@@ -847,7 +847,7 @@
     <string name="notify_storage">Aggiornamento avvisi non riuscito. Conserva i dati e prova con la versione più recente.</string>
     <string name="notify_account">Aggiorna i componenti aggiuntivi o accedi di nuovo.</string>
     <string name="notify_help">Controlla il codice IMDb, la connessione e i componenti compatibili e riprova.</string>
-    <string name="notify_privacy">Al salvataggio o in Le mie liste e Uscite inviamo gli ID ai componenti di questo profilo. A differenza della riproduzione escludiamo quelli condivisi. Le riprese in sala e le copie stampa non contano.</string>
+    <string name="notify_privacy">Al salvataggio o in Le mie liste o nel Calendario delle uscite inviamo gli ID ai componenti di questo profilo. A differenza della riproduzione escludiamo quelli condivisi. Le riprese in sala e le copie stampa non contano.</string>
     <plurals name="notify_ready">
         <item quantity="one">%1$d disponibile</item>
         <item quantity="other">%1$d disponibili</item>

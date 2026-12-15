@@ -847,7 +847,7 @@
     <string name="notify_storage">Não foi possível atualizar Avise-me. Mantenha os dados e tente na versão mais recente.</string>
     <string name="notify_account">Atualize seus complementos ou entre novamente.</string>
     <string name="notify_help">Confira o ID do IMDb, a conexão e os complementos compatíveis e tente de novo.</string>
-    <string name="notify_privacy">Ao salvar ou visitar Minhas listas ou Lançamentos, enviamos o ID aos complementos deste perfil. Ao contrário da reprodução, ignoramos os compartilhados, gravações de cinema e cópias de imprensa.</string>
+    <string name="notify_privacy">Ao salvar ou visitar Minhas listas ou o Calendário de lançamentos, enviamos o ID aos complementos deste perfil. Ao contrário da reprodução, ignoramos os compartilhados, gravações de cinema e cópias de imprensa.</string>
     <plurals name="notify_ready">
         <item quantity="one">%1$d disponível</item>
         <item quantity="other">%1$d disponíveis</item>

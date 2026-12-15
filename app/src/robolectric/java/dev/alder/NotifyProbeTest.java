@@ -409,7 +409,9 @@ public class NotifyProbeTest {
         NotifyMe.INSTANCE.setScreen(home);
         assertFalse(NotifyMe.INSTANCE.toggle("tmdb:2"));
         var dialog = ShadowDialog.getLatestDialog();
-        assertTrue(words(dialog.getWindow().getDecorView()).contains("movie IDs"));
+        String privacy = words(dialog.getWindow().getDecorView());
+        assertTrue(privacy.contains("movie IDs"));
+        assertTrue(privacy.contains("My Lists or the Release Calendar"));
         dialog.cancel();
         assertFalse(NotifyMe.INSTANCE.isSet("tmdb:2"));
         NotifyMe.INSTANCE.leave(home);
