@@ -177,11 +177,15 @@ object Tmdb {
 
     /** Search's catalogue: TMDB's [path] with [params], kept on disk for a day. */
     internal fun exploreRequest(path: String, params: Map<String, String> = emptyMap()): JSONObject {
+        val url = exploreUrl(path, params)
+        return JSONObject(Http.savedAnswer(url, maxAgeMs = 24 * 3600_000L) ?: Http.get(url, keep = true, timeoutMs = 6000, strict = true))
+    }
+
+    internal fun exploreUrl(path: String, params: Map<String, String>): String {
         val query = (mapOf("language" to language, "api_key" to KEY) + params).entries.joinToString("&") {
             it.key + "=" + java.net.URLEncoder.encode(it.value, "UTF-8")
         }
-        val url = "$BASE/$path?$query"
-        return JSONObject(Http.savedAnswer(url, maxAgeMs = 24 * 3600_000L) ?: Http.get(url, keep = true, timeoutMs = 6000, strict = true))
+        return "$BASE/$path?$query"
     }
 
     /** One raw page of TMDB's discover for [q], as Discover and Search's catalogue ask it; an error answer throws. */
@@ -706,9 +710,9 @@ internal fun discoverUrl(q: DiscoverQuery, page: Int, region: String, language: 
 }
 
 /** A TMDB result as a Stremio meta, under its IMDb id; the meta add-on fills in the logo, runtime and rating. */
-internal fun discoverMeta(t: JSONObject, imdb: String, movie: Boolean, genreNames: Map<Int, String>): Meta {
+internal fun discoverMeta(t: JSONObject, imdb: String, movie: Boolean, genreNames: Map<Int, String>,
+                          date: String? = t.text(if (movie) "release_date" else "first_air_date")): Meta {
     val image = { path: String?, size: String -> path?.takeIf { it.startsWith("/") }?.let { "https://image.tmdb.org/t/p/$size$it" } }
-    val date = t.text(if (movie) "release_date" else "first_air_date")
     return Meta(JSONObject()
         .put("id", imdb).put("type", if (movie) "movie" else "series")
         .put("name", t.text(if (movie) "title" else "name") ?: t.text("original_title") ?: t.text("original_name") ?: imdb)

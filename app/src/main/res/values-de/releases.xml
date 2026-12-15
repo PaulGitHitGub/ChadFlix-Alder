@@ -1,0 +1,33 @@
+<resources>
+    <string name="cal_title">Veröffentlichungskalender</string>
+    <string name="cal_coming">Neu diese Woche</string>
+    <string name="cal_digital">Digital</string>
+    <string name="cal_theatrical">Kino</string>
+    <string name="cal_highlights">Highlights</string>
+    <string name="cal_all">Alle Veröffentlichungen</string>
+    <string name="cal_notify">Benachrichtigen</string>
+    <string name="cal_alert_stub">Benachrichtigungen sind in dieser Version nicht verfügbar.</string>
+    <string name="cal_unavailable">Filmdetails sind nicht verfügbar.</string>
+    <string name="cal_dates">Zeitraum</string>
+    <string name="cal_month">Dieser Monat</string>
+    <string name="cal_lists">Nur meine Merklisten</string>
+    <string name="cal_hint">Digital umfasst auch Leihe und Kauf. Das Datum garantiert keine Quelle in deinen Add-ons.</string>
+    <string name="cal_apply">Filme anzeigen</string>
+    <string name="cal_previous">Vorige Woche</string>
+    <string name="cal_next">Nächste Woche</string>
+    <string name="cal_more">Weitere Veröffentlichungen</string>
+    <string name="cal_back">Vorige Ergebnisse</string>
+    <string name="cal_selection">Auswahl</string>
+    <string name="cal_incomplete">Merklisten evtl. unvollständig.</string>
+    <string name="cal_empty">Keine Veröffentlichungen</string>
+    <string name="cal_none">Keine Treffer</string>
+    <string name="cal_failed">Laden fehlgeschlagen</string>
+    <string name="cal_refresh">Aktualisieren</string>
+    <string name="cal_age">Offline · vor %1$d Std.</string>
+    <string name="cal_any">Alle Längen</string>
+    <string name="cal_hour">Ab 60 Minuten</string>
+    <string name="cal_length_hint">Filme ohne Laufzeitangabe können fehlen.</string>
+    <string name="cal_language">Originalsprache</string>
+    <string name="cal_on">%1$s am %2$s</string>
+    <string name="cal_show_all">Alle Veröffentlichungen anzeigen</string>
+</resources>

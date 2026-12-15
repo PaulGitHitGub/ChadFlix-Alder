@@ -230,6 +230,13 @@ internal object ExploreCatalogue {
         return Page(titles, answer.optInt("total_results"), page >= minOf(500, answer.optInt("total_pages")))
     }
 
+    private fun detailParams(media: String): Map<String, String> {
+        val cert = if (media == "movie") "release_dates" else "content_ratings"
+        return mapOf("append_to_response" to "external_ids,credits,$cert")
+    }
+
+    fun movieDetailsUrl(id: Int) = Tmdb.exploreUrl("movie/$id", detailParams("movie"))
+
     /** A title's details for the info panel and OK: IMDb id, cast, certificate. Its logo comes by IMDb id (Images.logoFor). */
     fun details(meta: Meta): JSONObject {
         var media = if (meta.type == "movie") "movie" else "tv"
@@ -242,8 +249,7 @@ internal object ExploreCatalogue {
                 match() ?: throw java.io.IOException("Not on TMDb")
             }
         }
-        val cert = if (media == "movie") "release_dates" else "content_ratings"
-        return Tmdb.exploreRequest("$media/$id", mapOf("append_to_response" to "external_ids,credits,$cert"))
+        return Tmdb.exploreRequest("$media/$id", detailParams(media))
     }
 
     /** A sparse Letterboxd entry can lack a plot even after the localized details request. The IMDb lookup

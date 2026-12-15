@@ -1,0 +1,133 @@
+package dev.alder
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+class ReleaseRulesTest {
+    private val start = LocalDate.of(2028, 2, 28)
+    private val window = ReleaseWindow(start)
+    private val defaults = ReleaseFilters()
+    private fun film(id: Int = 17, day: LocalDate = start) = JSONObject()
+        .put("id", id).put("original_title", "Original").put("original_language", "ko")
+        .put("poster_path", "/a").put("popularity", 5.0).put("adult", false)
+        .put("release_date", day.toString()).put("genre_ids", JSONArray().put(28))
+
+    private fun dates(country: String = "US", type: Int = 4, day: LocalDate = start) = JSONObject()
+        .put("release_dates", JSONObject().put("results", JSONArray().put(JSONObject()
+            .put("iso_3166_1", country).put("release_dates", JSONArray().put(JSONObject()
+                .put("type", type).put("release_date", "${day}T00:00:00.000Z"))))))
+
+    private fun read(title: JSONObject = film(), filters: ReleaseFilters = defaults, record: JSONObject? = null,
+                     tracked: Set<String> = emptySet()) = filters.movie(title, window, emptyMap(), tracked) { record }
+
+    @Test fun inclusiveLocalWeekLeapYearMonthAndDay() {
+        assertEquals(LocalDate.of(2028, 3, 5), window.last)
+        assertEquals(window, window.step(-1, start))
+        assertEquals(start.plusDays(7), window.step(1, start).first)
+        assertEquals(window, window.step(1, start).step(-1, start))
+        val leap = LocalDate.of(2028, 2, 29)
+        assertEquals(leap, window.copy(month = true).last)
+        assertEquals(leap, window.copy(day = leap).first)
+        assertEquals(leap, window.copy(day = leap).last)
+        assertEquals(LocalDate.of(2029, 1, 6), ReleaseWindow(LocalDate.of(2028, 12, 31)).last)
+        assertNotNull(read(film(day = window.last)))
+        assertNull(read(film(day = window.last.plusDays(1))))
+    }
+
+    @Test fun dstAndMidnightAreLocalButProviderDatesStayLiteral() {
+        val la = ZoneId.of("America/Los_Angeles")
+        fun week(at: String) = ReleaseWindow(Instant.parse(at).atZone(la).toLocalDate())
+        assertEquals("2026-03-07", week("2026-03-08T07:59:59Z").first.toString())
+        assertEquals("2026-03-14", week("2026-03-08T08:00:00Z").last.toString())
+        assertEquals("2026-11-07", week("2026-11-01T08:00:00Z").last.toString())
+        assertEquals(true, confirmsRelease(dates(), start, 4))
+        listOf("2027-02-29", "2028-2-01", "2028-02-30", "2028-02-28Z", "").forEach { assertNull(releaseDay(it)) }
+    }
+
+    @Test fun usDigitalByDefaultWithNoVoteLanguageOrPrimaryReleaseFloor() {
+        val params = defaults.params(window, 2)
+        assertEquals("US", params["region"])
+        assertEquals("4", params["with_release_type"])
+        assertEquals("2", params["page"])
+        assertEquals("false", params["include_adult"])
+        assertEquals("false", params["include_video"])
+        assertEquals("2028-02-28", params["release_date.gte"])
+        assertEquals("2028-03-05", params["release_date.lte"])
+        assertFalse(params.keys.any { "primary" in it || "vote" in it || "language" in it })
+        val narrowed = defaults.copy(theatrical = true, language = "ja", hour = true, genre = 28).params(window, 1)
+        assertEquals("3", narrowed["with_release_type"])
+        assertEquals("60", narrowed["with_runtime.gte"])
+        assertEquals("ja", narrowed["with_original_language"])
+        assertEquals("28", narrowed["with_genres"])
+    }
+
+    @Test fun territoryAndTypeBeatOriginAndRerunsKeepTheirDay() {
+        val usFilm = film().put("origin_country", JSONArray().put("US"))
+        assertNull(read(usFilm, record = dates("GB")))
+        assertNotNull(read(film().put("origin_country", JSONArray().put("KR")), record = dates()))
+        assertNull(read(record = dates(type = 2)))
+        assertNull(read(record = dates(type = 3)))
+        assertNotNull(read(filters = defaults.copy(theatrical = true), record = dates(type = 3)))
+        assertNull(read(record = dates(day = start.plusDays(1))))
+        assertNull(confirmsRelease(JSONObject(), start, 4))
+    }
+
+    @Test fun thresholdsUseOrAndArtIsOptionalOnlyForAll() {
+        val highlights = ReleasePreset.HIGHLIGHTS
+        val popular = ReleasePreset.POPULAR
+        assertTrue(highlights.admits(true,5.0,0))
+        assertTrue(highlights.admits(true,0.0,25))
+        assertFalse(highlights.admits(true,4.99,24))
+        assertTrue(popular.admits(true,15.0,0))
+        assertTrue(popular.admits(true,0.0,100))
+        assertFalse(popular.admits(true,14.99,99))
+        assertFalse(popular.admits(false,500.0,500))
+        assertFalse(highlights.admits(false,500.0,500))
+        assertTrue(ReleasePreset.ALL.admits(false,0.0,0))
+    }
+
+    @Test fun safetyTitleAndFilterRulesEvenForAll() {
+        val all = defaults.copy(preset = ReleasePreset.ALL)
+        assertEquals("Original", read()!!.meta.name)
+        assertNull(read()!!.meta.description)
+        assertNull(read(film().apply { remove("adult") }, all))
+        assertNull(read(film().put("adult",true), all))
+        assertNull(read(film().put("video",true), all))
+        assertNull(read(film().put("original_title"," "), all))
+        assertNull(read(film(0), all))
+        assertNull(read(filters = all.copy(language = "en")))
+        assertNull(read(filters = all.copy(genre = 35)))
+        assertNotNull(read(filters = all.copy(genre = 28)))
+        val only = all.copy(watchlists = true)
+        assertNull(read(filters = only, tracked = setOf("tt8")))
+        assertNotNull(read(filters = only, tracked = setOf("tmdb:17")))
+        assertNotNull(read(filters = only, record = dates().put("imdb_id", "tt8"), tracked = setOf("tt8")))
+    }
+
+    @Test fun duplicatesAcrossPagesButSeparateRerunsAndStableTieBreaks() {
+        val a = read(film(1))!!
+        val b = read(film(2))!!
+        val rerun = read(film(1, start.plusDays(1)).put("popularity", 20))!!
+        val films = listOf(rerun,b,a,b,a)
+        assertEquals(listOf(a,b,rerun), releaseOrder(films,0))
+        assertEquals(rerun,releaseOrder(films,1).first())
+    }
+
+    @Test fun staleCutoffsRateLimitAndFilteredPages() {
+        assertTrue(releaseCacheUsable(24 * RELEASE_HOUR,false))
+        assertFalse(releaseCacheUsable(24 * RELEASE_HOUR + 1,false))
+        assertTrue(releaseCacheUsable(48 * RELEASE_HOUR,true))
+        assertFalse(releaseCacheUsable(48 * RELEASE_HOUR + 1,true))
+        assertFalse(releaseCacheUsable(-1,true))
+        assertEquals(42_100L, releaseRetryAt("42",100))
+        assertEquals(60_100L, releaseRetryAt(null,100))
+        assertEquals(120_000L, releaseRetryAt("Thu, 1 Jan 1970 00:02:00 GMT",0))
+        assertTrue(ReleasePage(emptyList(), 4, 5, true).more)
+        assertFalse(ReleasePage(emptyList(), 6, 5, true).more)
+    }
+}

@@ -477,7 +477,7 @@ internal object HomeStyle {
     fun rowOrder(c: Context, page: String): List<String> =
         runCatching { org.json.JSONArray(prefs(c).getString(key(c, page), "[]")).strings() }.getOrDefault(emptyList())
             .let { when (page) {
-                "Movies" -> { val on by lazy { rowsOn(c, page) }; withA24(allGenresFirst(it)) { t -> isOn(on, t, true) } }
+                "Movies" -> { val on by lazy { rowsOn(c, page) }; withCalendar(withA24(allGenresFirst(it)) { t -> isOn(on, t, true) }) }
                 "Shows" -> allGenresFirst(it); else -> it } }
 
     fun saveRowOrder(c: Context, page: String, titles: List<String>) =
@@ -548,7 +548,7 @@ internal object HomeStyle {
     }
 
     private fun onByDefault(title: String, movie: Boolean) = title == ALL_GENRES ||
-        if (movie) title == A24 || title in defaultMovieGenres else showGenres.take(9).any { it.second == title }
+        if (movie) title == CALENDAR || title == A24 || title in defaultMovieGenres else showGenres.take(9).any { it.second == title }
 
     /** This page's on/off choices by row title; a row never chosen is on only if it's a default genre. */
     fun rowsOn(c: Context, page: String): org.json.JSONObject =
@@ -642,7 +642,10 @@ internal object HomeStyle {
     fun rememberRows(c: Context, page: String, titles: List<String>) =
         prefs(c).edit().putString(Settings.profileKey(c, "rowsKnown:$page"), org.json.JSONArray(titles).toString()).apply()
 
-    fun knownRows(c: Context, page: String, movie: Boolean): List<String> {
+    fun knownRows(c: Context, page: String, movie: Boolean): List<String> =
+        known(c, page, movie).let { if (movie) withCalendar(it) else it }
+
+    private fun known(c: Context, page: String, movie: Boolean): List<String> {
         val known = runCatching { org.json.JSONArray(prefs(c).getString(Settings.profileKey(c, "rowsKnown:$page"), null)!!).strings() }
             .getOrNull() ?: return if (page == SERVICES) platforms.map { it.name } else listOf(ALL_GENRES) + genreRows(movie).map { it.second } + ANIME
         if (page == SERVICES) return known
@@ -664,12 +667,15 @@ internal object HomeStyle {
     const val ALL = "g" // the All Genres row's Showing key
     /** The All Genres row's title as its on/off, order and hidden choices know it, whatever the app's language. */
     const val ALL_GENRES = "All Genres"
+    const val CALENDAR = "Coming This Week"
+    private fun withCalendar(titles: List<String>) = if (titles.isEmpty() || CALENDAR in titles) titles
+        else titles.take(1) + CALENDAR + titles.drop(1)
 
     /** A row's name as shown: All Genres and TMDb's genre rows in the app's language (their English names stay the keys). */
     fun rowName(c: Context, title: String): String = genreWords[title]?.let(c::getString) ?: dev.alder.rowName(title, c.getString(R.string.row_all_genres))
     /** A TMDb genre's name in the app's language, as its row shows it; any other name as it is. */
     fun genreName(c: Context, name: String): String = genreWords[name]?.let(c::getString) ?: name
-    private val genreWords = mapOf("Action" to R.string.genre_action, "Comedy" to R.string.genre_comedy, "Drama" to R.string.genre_drama,
+    private val genreWords = mapOf(CALENDAR to R.string.cal_coming, "Action" to R.string.genre_action, "Comedy" to R.string.genre_comedy, "Drama" to R.string.genre_drama,
         "Thriller" to R.string.genre_thriller, "Horror" to R.string.genre_horror, "Science Fiction" to R.string.genre_science_fiction,
         "Animation" to R.string.genre_animation, "Crime" to R.string.genre_crime, "Romance" to R.string.genre_romance,
         "Documentary" to R.string.genre_documentary, "Adventure" to R.string.genre_adventure, "Family" to R.string.genre_family,

@@ -1,0 +1,33 @@
+<resources>
+    <string name="cal_title">تقويم الإصدارات</string>
+    <string name="cal_coming">قريبًا هذا الأسبوع</string>
+    <string name="cal_digital">رقمي</string>
+    <string name="cal_theatrical">في السينما</string>
+    <string name="cal_highlights">أبرز الأفلام</string>
+    <string name="cal_all">كل الإصدارات</string>
+    <string name="cal_notify">أبلغني</string>
+    <string name="cal_alert_stub">التنبيهات غير متاحة في هذا الإصدار.</string>
+    <string name="cal_unavailable">تفاصيل الفيلم غير متاحة.</string>
+    <string name="cal_dates">التواريخ</string>
+    <string name="cal_month">هذا الشهر</string>
+    <string name="cal_lists">قوائم المشاهدة فقط</string>
+    <string name="cal_hint">قد تشمل الإصدارات الرقمية الإيجار والشراء. لا يضمن التاريخ توفّر مصدر ضمن الإضافات.</string>
+    <string name="cal_apply">عرض الأفلام</string>
+    <string name="cal_previous">الأسبوع السابق</string>
+    <string name="cal_next">الأسبوع التالي</string>
+    <string name="cal_more">المزيد من الإصدارات</string>
+    <string name="cal_back">النتائج السابقة</string>
+    <string name="cal_selection">مختارات</string>
+    <string name="cal_incomplete">قد تكون القوائم غير مكتملة.</string>
+    <string name="cal_empty">لا إصدارات</string>
+    <string name="cal_none">لا نتائج مطابقة</string>
+    <string name="cal_failed">تعذّر التحميل</string>
+    <string name="cal_refresh">تحديث</string>
+    <string name="cal_age">دون اتصال · قبل %1$d س</string>
+    <string name="cal_any">أي مدة</string>
+    <string name="cal_hour">٦٠ دقيقة أو أكثر</string>
+    <string name="cal_length_hint">قد لا تظهر الأفلام ذات المدة المجهولة.</string>
+    <string name="cal_language">اللغة الأصلية</string>
+    <string name="cal_on">%1$s في %2$s</string>
+    <string name="cal_show_all">عرض كل الإصدارات</string>
+</resources>

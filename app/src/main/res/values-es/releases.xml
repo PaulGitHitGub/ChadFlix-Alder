@@ -1,0 +1,33 @@
+<resources>
+    <string name="cal_title">Calendario de estrenos</string>
+    <string name="cal_coming">Estrenos de esta semana</string>
+    <string name="cal_digital">Digital</string>
+    <string name="cal_theatrical">En cines</string>
+    <string name="cal_highlights">Destacados</string>
+    <string name="cal_all">Todos los estrenos</string>
+    <string name="cal_notify">Avisarme</string>
+    <string name="cal_alert_stub">Los avisos no están disponibles en esta versión.</string>
+    <string name="cal_unavailable">La información de la película no está disponible.</string>
+    <string name="cal_dates">Fechas</string>
+    <string name="cal_month">Este mes</string>
+    <string name="cal_lists">Solo mis listas</string>
+    <string name="cal_hint">Los estrenos digitales pueden ser de alquiler o compra. La fecha no garantiza una fuente en tus complementos.</string>
+    <string name="cal_apply">Mostrar películas</string>
+    <string name="cal_previous">Semana anterior</string>
+    <string name="cal_next">Semana siguiente</string>
+    <string name="cal_more">Más estrenos</string>
+    <string name="cal_back">Resultados anteriores</string>
+    <string name="cal_selection">Selección</string>
+    <string name="cal_incomplete">Tus listas pueden estar incompletas.</string>
+    <string name="cal_empty">Sin estrenos</string>
+    <string name="cal_none">Sin coincidencias</string>
+    <string name="cal_failed">No se pudo cargar</string>
+    <string name="cal_refresh">Actualizar</string>
+    <string name="cal_age">Sin conexión · Hace %1$d h</string>
+    <string name="cal_any">Cualquier duración</string>
+    <string name="cal_hour">60 minutos o más</string>
+    <string name="cal_length_hint">Pueden faltar películas de duración desconocida.</string>
+    <string name="cal_language">Idioma original</string>
+    <string name="cal_on">%1$s el %2$s</string>
+    <string name="cal_show_all">Ver todos los estrenos</string>
+</resources>

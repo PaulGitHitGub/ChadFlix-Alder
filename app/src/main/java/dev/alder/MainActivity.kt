@@ -856,6 +856,7 @@ class MainActivity : Screen() {
         val activity: Stremboxd.Activity? = null,
         val newActivity: Boolean = false,
         val rowGenres: Set<String> = emptySet(),
+        val release: ReleaseMovie? = null,
     ) {
         var onContinue = false // a Continue Watching card's title ([Row])
         var nextCode: String? = null // the episode a show's "Ends at" is about, set with [timing]
@@ -1332,7 +1333,7 @@ class MainActivity : Screen() {
         main.removeCallbacks(titleTask)
         main.removeCallbacks(preloadTask)
         preloadRound++
-        titleWanted = item?.takeIf { !it.live && it.cover == null && !HomeStyle.isTile(it.id) }
+        titleWanted = item?.takeIf { !it.live && it.cover == null && it.release == null && !HomeStyle.isTile(it.id) }
         if (titleWanted != null) {
             main.postDelayed(titleTask, TITLE_AHEAD_MS)
             main.postDelayed(preloadTask, PRELOAD_AFTER_MS)
@@ -1661,7 +1662,7 @@ class MainActivity : Screen() {
         if (event.keyCode == KeyEvent.KEYCODE_BACK && mode == Mode.BROWSE && scroller.hasFocus()) {
             if (event.action == KeyEvent.ACTION_UP) {
                 revealLeadingNotices()
-                val chip = pageChip()
+                val chip = if (rows.any { it.title == HomeStyle.CALENDAR && it.active }) null else pageChip()
                 if (chip?.isShown != true || !chip.requestFocus()) navItems[page]?.requestFocus()
                 // A-913: My Lists back at its top, Watchlists in view again, as Up from the first row leaves it.
                 // Its scroll mark goes back to the first row too: in the bar the mark keeps the row it last showed (tv-second).
@@ -3352,12 +3353,13 @@ class MainActivity : Screen() {
                 } else if (!p.hasGenreShortcuts) sections(p, shelves, featuredHome) else
                 // ChadFlix: All Genres first (after Continue Watching), then the genres, Anime and the add-on rows
                 listOf(Triple(HomeStyle.ALL_GENRES, emptyList<Pair<Addon.Catalog, Shelf>>(), HomeStyle.allGenresSource(this@MainActivity, p.label) as String?)) +
+                (if (movie) listOf(Triple(HomeStyle.CALENDAR, emptyList<Pair<Addon.Catalog, Shelf>>(), null)) else emptyList()) +
                 HomeStyle.genreRows(movie).map { (id, name) ->
                     Triple(name, emptyList<Pair<Addon.Catalog, Shelf>>(), HomeStyle.genreSource(this@MainActivity, p.label, id) as String?)
                 } + Triple(HomeStyle.ANIME, emptyList<Pair<Addon.Catalog, Shelf>>(), HomeStyle.animeSource(this@MainActivity, p.label, movie) as String?) +
                     sections(p, shelves, featuredHome).filterNot { s ->
                         HomeStyle.genreRows(movie).any { it.second.equals(s.first, true) } || s.first.equals(HomeStyle.ANIME, true) ||
-                            allGenres.any { it.equals(s.first, true) }
+                            (movie && s.first == HomeStyle.CALENDAR) || allGenres.any { it.equals(s.first, true) }
                     }
             if (p.hasGenreShortcuts || services) HomeStyle.rememberRows(this@MainActivity, p.label, candidates.map { it.first })
             val rowsOn = HomeStyle.rowsOn(this@MainActivity, p.label)
@@ -3422,6 +3424,15 @@ class MainActivity : Screen() {
                 val slotKey = if (picked?.startsWith(HomeStyle.TMDB) == true) catalogAnswerKey(p.label, title, HomeStyle.slotSource(picked), emptyList()) else key
                 val reused = oldSlots.remove(slotKey)
                 val slot = (reused ?: slot()).also { catalogSlots[slotKey] = it }
+                if (movie && title == HomeStyle.CALENDAR) {
+                    if (slot.childCount == 0) {
+                        val add = { if (g == generation && build == catalogBuild) slot.addView(calendarRow(g).view) }
+                        if (i > 0 && firstSectionPending) deferredRows.add(add) else add()
+                    }
+                    if (i == 0) { firstSectionPending = false; releaseLowerRows(); pageNews() }
+                    if (--batchPending == 0) { openingSettled(); main.post { loadMoreSections?.invoke() } }
+                    return
+                }
                 val kept = answers[key]
                 val sourceAnswers = arrayOfNulls<Pair<List<Meta>, Boolean>>(rowCatalogs.size)
                 val failures = arrayOfNulls<Failure>(rowCatalogs.size)
@@ -4244,6 +4255,23 @@ class MainActivity : Screen() {
         showLibrary(slot, was)
     }
 
+    private fun calendarRow(g: Int): Row {
+        val tile = Item(HomeStyle.tileId("calendar"), "list", "", null, null, null,
+            getString(R.string.cal_hint), emptyList(), null, 0f, false)
+        val preview: ((Int) -> List<Item>)? = if (page == Page.LIBRARY) null else { from ->
+            if (from != 1) emptyList() else {
+                val week = ReleaseWindow(java.time.LocalDate.now())
+                val data = Releases.load(this, week, ReleaseFilters()) { generation == g }
+                data.movies.take(12).map { film ->
+                    val m = film.meta
+                    Item(m.id, "movie", m.name, m.poster, null, null, m.description.orEmpty(), listOf(m.name),
+                        null, 0f, false, release = film).apply { filled = true; settled = true }
+                }
+            }
+        }
+        return row(HomeStyle.CALENDAR, listOf(tile), preview, subtitle = getString(R.string.cal_digital) + " · US")
+    }
+
     private fun showLibrary(slot: FrameLayout, focusTag: Any? = null) {
         val column = column(Gravity.START)
         slot.addView(column)
@@ -4259,6 +4287,8 @@ class MainActivity : Screen() {
         if (shownWatchlists.isEmpty()) column.addView(emptyState(R.string.watchlists_none_yet).apply {
             setPadding(dp(HomeStyle.INSET), 0, dp(PAD), 0)
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = -dp(12); bottomMargin = dp(12) })
+        if (!Settings.tabShown(this, "movies") || !HomeStyle.isOn(HomeStyle.rowsOn(this, "Movies"), HomeStyle.CALENDAR, true))
+            column.addView(calendarRow(generation).view)
         for (type in listOf("movie", "series")) {
             val titles = savedTitles(type)
             if (titles.isEmpty()) continue
@@ -5004,6 +5034,7 @@ class MainActivity : Screen() {
         // remote is on the tile or that first title the row doesn't scroll, so the tile stays in view.
         private val tileRow = (homeRow || compact) && !collections && first.firstOrNull()?.id?.let(HomeStyle::isTile) == true
         private var tileLook: ((Int) -> Unit)? = null
+        private var calendarCount: TextView? = null
         private fun pinOf(i: Int) = if (tileRow && i <= 1) 0 else i
         private fun styleTile() = tileLook?.invoke(when { cards.firstOrNull()?.isFocused == true -> 2; active -> 1; else -> 0 })
 
@@ -5030,8 +5061,24 @@ class MainActivity : Screen() {
             settled = item.settled,
             liftShadow = !page.hasGenreShortcuts,
             home = homeRow || compact,
-            wideW = if (homeRow && item.cover == null && !HomeStyle.isTile(item.id)) dp(HomeStyle.WIDE_W) else 0,
+            wideW = if (homeRow && item.cover == null && item.release == null && !HomeStyle.isTile(item.id)) dp(HomeStyle.WIDE_W) else 0,
         ).apply {
+            if (title == HomeStyle.CALENDAR && (item.release != null || HomeStyle.isTile(item.id))) {
+                payload = item
+                tag = item.cardTag
+                dim(!active, animate = false)
+                if (item.release == null) {
+                    calendarCount = calendarTile(this@MainActivity)
+                    setOnClickListener { startActivity(Intent(this@MainActivity, ReleasesActivity::class.java)) }
+                } else {
+                    releaseCaption(this@MainActivity, item.release)
+                    releaseActions(this, item.release)
+                }
+                setOnFocusChanged { has ->
+                    if (has) { focus(index); fetchTitleSoon(null); showHero(item) }
+                }
+                return@apply
+            }
             if (page == Page.LETTERBOXD) {
                 posterFallback = item.letterboxdPoster?.wrapper
                 item.activity?.takeIf { it.name != null }?.let { friend ->
@@ -5174,7 +5221,7 @@ class MainActivity : Screen() {
                 }
                 hideBadge()
                 cards.getOrNull(selected)?.expand(false, animate = false) // leaving the row: a poster again at once
-                if (tileRow && selected == 0 && cards.size > 1) rail.selectIndex(1) // back in, the remote lands on a title
+                if (tileRow && selected == 0 && cards.size > 1 && title != HomeStyle.CALENDAR) rail.selectIndex(1) // back in, the remote lands on a title
                 if (homeRow) rail.scrollToCard(selected, 0, pinOf(selected), snap = true) // and it stays put, near its end too
             }
             styleTile()
@@ -5339,6 +5386,7 @@ class MainActivity : Screen() {
 
         private fun fetchMore() {
             val more = more ?: return
+            if (title == HomeStyle.CALENDAR && !touched) return
             if (fetching) return
             fetching = true
             val from = items.size
@@ -5346,9 +5394,13 @@ class MainActivity : Screen() {
             val letterboxd = page == Page.LETTERBOXD
             background({ if (letterboxd && g != generation) emptyList() else more(from) }) { result ->
                 fetching = false
-                if (letterboxd && g != generation) return@background
+                if ((letterboxd || title == HomeStyle.CALENDAR) && g != generation) return@background
                 val known = items.map { it.cardTag }.toSet()
                 val fresh = result.getOrElse { return@background }.filter { it.cardTag !in known } // a failed page can be asked again
+                if (title == HomeStyle.CALENDAR && fresh.isNotEmpty()) {
+                    calendarCount?.text = plural(R.plurals.lbx_films, fresh.size) + " · " + getString(R.string.lbx_this_week)
+                    this.more = null
+                }
                 if (fresh.isEmpty()) { this.more = null; return@background }
                 for (item in fresh) {
                     val card = makeCard(item, items.size)

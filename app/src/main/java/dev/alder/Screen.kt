@@ -925,11 +925,11 @@ abstract class Screen : Activity() {
      * A Search or catalogue poster's hold menu ([posterActions]). The Like row says Add until the saved library says
      * the title is liked (the menu never waits), and is as wide as Remove from Liked from the start.
      */
-    internal fun holdMenu(title: WatchTitle, first: String? = null, changed: () -> Unit = {}) {
+    internal fun holdMenu(title: WatchTitle, first: String? = null, alert: Pair<String, () -> Unit>? = null, changed: () -> Unit = {}) {
         val profile = Profiles.active(this)
         var liked = false
         val like = profile?.let { likeLabel(title.type, false) to { setLiked(it, title, !liked) } }
-        val actions = posterActions(title, like, first, changed)
+        val actions = posterActions(title, like, first, changed).let { if (alert == null) it else it + alert }
         var likeRow: TextView? = null
         choose(named(title), actions.map { it.first }, shown = { rows ->
             if (like != null) likeRow = rows[1].apply {
@@ -942,6 +942,39 @@ abstract class Screen : Activity() {
             liked = result.getOrDefault(false)
             if (liked) likeRow?.text = likeLabel(title.type, true)
         }
+    }
+
+    /** A regional Discover poster only has a TMDB id. Resolve this one on OK, never its neighbours. */
+    internal fun releaseActions(card: MediaCardView, movie: ReleaseMovie, changed: () -> Unit = {}) {
+        var busy = false
+        fun resolve(hold: Boolean, retry: Boolean = false) {
+            if (busy) return
+            busy = true
+            val profile = Profiles.active(this)?.id
+            card.alpha = 0.65f
+            background({ Releases.details(movie, retry) }) { result ->
+                busy = false
+                card.alpha = 1f
+                if (!resumedNow || isFinishing || !card.isFocused || !hasWindowFocus() || Profiles.active(this)?.id != profile) return@background
+                val m = movie.meta
+                val record = result.getOrNull()
+                val id = record?.releaseImdb()
+                if (id == null || record.optInt("id") != m.id.substringAfter(':').toInt() ||
+                    record.optBoolean("adult") || record.optBoolean("video")) {
+                    choose(m.name, listOf(getString(R.string.action_try_again)), getString(R.string.cal_unavailable)) {
+                        resolve(hold, true)
+                    }
+                } else if (hold) {
+                    val title = WatchTitle(id, "movie", m.name, m.poster, m.background).withMeta(m)
+                        .copy(year = record.text("release_date")?.take(4))
+                    holdMenu(title, alert = getString(R.string.cal_notify) to {
+                        if (NotifyMe.toggle(id) == null) toast(getString(R.string.cal_alert_stub))
+                    }, changed = changed)
+                } else startActivity(homeDetailsIntent("movie", id, m.name, m.poster, m.background, null, null))
+            }
+        }
+        card.setOnClickListener { resolve(false) }
+        card.onCardHold { resolve(true) }
     }
 
     /** Likes or unlikes [title]: the toast says which list; a failure offers Try Again. */
@@ -1982,7 +2015,7 @@ internal fun changesFor(changelog: String, version: String): List<Change> {
     val lines = changelog.lines()
     fun heading(of: String) = lines.indexOfFirst { it.trim() == "## $of" }.takeIf { it >= 0 }
     // A test build (1.4-chadflix.17-audit7, -rc1, -b15A) reads its release's section.
-    val start = heading(version) ?: heading(version.replace(Regex("-(rc|audit|tp\\d|b\\d)\\w*$"), "")) ?: return emptyList()
+    val start = heading(version) ?: heading(version.replace(Regex("-(rc|audit|cal|tp\\d|b\\d)\\w*$"), "")) ?: return emptyList()
     var group: String? = null
     var spotlight = false
     var image: String? = null

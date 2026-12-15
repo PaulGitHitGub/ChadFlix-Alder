@@ -1,0 +1,33 @@
+<resources>
+    <string name="cal_title">Release Calendar</string>
+    <string name="cal_coming">Coming This Week</string>
+    <string name="cal_digital">Digital</string>
+    <string name="cal_theatrical">Theatrical</string>
+    <string name="cal_highlights">Highlights</string>
+    <string name="cal_all">All Releases</string>
+    <string name="cal_notify">Notify Me</string>
+    <string name="cal_alert_stub">Alerts are unavailable in this build.</string>
+    <string name="cal_unavailable">Movie details are unavailable.</string>
+    <string name="cal_dates">Dates</string>
+    <string name="cal_month">This Month</string>
+    <string name="cal_lists">My Watchlists Only</string>
+    <string name="cal_hint">Digital releases may include rentals and purchases. A date doesn’t guarantee a source in your add-ons.</string>
+    <string name="cal_apply">Show Movies</string>
+    <string name="cal_previous">Previous Week</string>
+    <string name="cal_next">Next Week</string>
+    <string name="cal_more">More Releases</string>
+    <string name="cal_back">Previous Results</string>
+    <string name="cal_selection">Selection</string>
+    <string name="cal_incomplete">Watchlists may be incomplete.</string>
+    <string name="cal_empty">No Releases</string>
+    <string name="cal_none">No Matches</string>
+    <string name="cal_failed">Couldn’t Load</string>
+    <string name="cal_refresh">Refresh</string>
+    <string name="cal_age">Offline · %1$d h old</string>
+    <string name="cal_any">Any Length</string>
+    <string name="cal_hour">60 Minutes or More</string>
+    <string name="cal_length_hint">Movies with unknown runtimes may be missing.</string>
+    <string name="cal_language">Original Language</string>
+    <string name="cal_on">%1$s on %2$s</string>
+    <string name="cal_show_all">Show All Releases</string>
+</resources>
