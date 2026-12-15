@@ -4,7 +4,7 @@
 <!-- Spotlight -->
 - **Perguntar à IA.** Com o BingeCat e a pesquisa por voz, selecione **AI** ao lado de **Buscar**. Diga “mistérios britânicos leves” para encontrar filmes e séries.
 <!-- Spotlight -->
-- **Qualidade de Trailers e Prévias.** Escolha até 4K para trailers e 1440p para prévias, quando disponíveis. A qualidade padrão de ambos é 1080p. **Configurações → Imagem e som**.
+- **Qualidade de Trailers e Prévias.** A qualidade padrão dos trailers e das prévias é 1080p. Para trailers, escolha até 4K quando disponível. **Configurações → Imagem e som**.
 
 ### Mais fácil de usar
 - **Novidades no Letterboxd.** Um número vermelho indica quantas novidades há em **Amigos**. Em **Ordenar**, pressione esquerda ou direita para inverter a ordem e **OK** para aplicar.

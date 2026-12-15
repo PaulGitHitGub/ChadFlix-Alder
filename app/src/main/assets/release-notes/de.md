@@ -4,7 +4,7 @@
 <!-- Spotlight -->
 - **KI fragen.** Mit BingeCat und Sprachsuche wählst du **AI** neben **Suche**. Sag „gemütliche britische Krimis“, um Filme und Serien zu finden.
 <!-- Spotlight -->
-- **Qualität von Trailern und Vorschauen.** Wähle je nach Verfügbarkeit bis zu 4K für Trailer und 1440p für Vorschauen. Beide sind auf 1080p voreingestellt. **Einstellungen → Bild und Ton**.
+- **Qualität von Trailern und Vorschauen.** Trailer und Vorschauen sind auf 1080p voreingestellt. Für Trailer kannst du je nach Verfügbarkeit bis zu 4K wählen. **Einstellungen → Bild und Ton**.
 
 ### Einfachere Bedienung
 - **Neues auf Letterboxd.** Eine rote Zahl zeigt neue Aktivitäten unter **Freunde** an. Unter **Sortieren** wechselst du mit Links oder Rechts die Richtung und bestätigst mit **OK**.

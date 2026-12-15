@@ -23,7 +23,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
 <!-- Spotlight -->
 - **Ask AI.** With BingeCat and voice search, select **AI** beside **Search**. Say “cozy British mysteries” to find movies and shows.
 <!-- Spotlight -->
-- **Trailer and Preview Quality.** Choose up to 4K for trailers and 1440p for previews when available. Both start at 1080p. **Settings → Picture & Sound**.
+- **Trailer and Preview Quality.** Trailers and previews default to 1080p. Choose up to 4K for trailers when available. **Settings → Picture & Sound**.
 
 ### Easier to use
 - **Catch Up on Letterboxd.** A red number counts new updates from **Friends**. In lists with **Sort**, press Left or Right to switch direction, then **OK** to apply.
