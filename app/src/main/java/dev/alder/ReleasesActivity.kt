@@ -109,9 +109,12 @@ class ReleasesActivity : Screen() {
         val top = if (tab) TAB_TOP else 0 // under the bar: everything above the dates moves down; the plot gives a line back
         val lift = if (tab) 29 else 0
         // Design B's ambient backdrop: the art mirrored, frosted, at 52%, past the screen's edges, shaded to black by 94% down.
-        wash = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; scaleX = -1f; alpha = 0.52f }.at(-60, -60, 1080, 660)
+        // Home's wash ([HomeStyle.wash]) is already dimmed to 70%: 74% of it is B's 52%.
+        wash = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; scaleX = -1f; alpha = 0.74f }.at(-60, -60, 1080, 660)
         View(this).apply {
+            // A shape, or the drawable never asks its factory for the gradient and paints its plain black over the wash.
             background = android.graphics.drawable.PaintDrawable().apply {
+                shape = android.graphics.drawable.shapes.RectShape()
                 shaderFactory = object : android.graphics.drawable.ShapeDrawable.ShaderFactory() {
                     override fun resize(width: Int, height: Int) = android.graphics.LinearGradient(0f, 0f, 0f, height.toFloat(),
                         intArrayOf(0x22000000, 0x88000000.toInt(), HomeStyle.BLACK, HomeStyle.BLACK), floatArrayOf(0f, 0.48f, 0.94f, 1f),
@@ -543,7 +546,6 @@ class ReleasesActivity : Screen() {
                 else -> R.string.cal_empty
             })
             date.text = if (filters.theatrical) getString(R.string.cal_theatrical) else null
-            plot.setText(R.string.cal_hint)
             if (!keepWeek && !inBar()) filter.requestFocus() // design B: nothing matches, Filters
         } else {
             columnIndex = days.indexOfFirst { it.cards.getOrNull(it.index)?.payload === nearest }
@@ -731,9 +733,9 @@ class ReleasesActivity : Screen() {
             background = rounded(0xff1e1a16.toInt(), 15).apply { setStroke(dp(1), GLASS_EDGE) }
             addView(panel)
         }
-        // Design B's measures: 24 px in from the rows' edges, rows 7 px apart, the title 5 dp lower than before.
+        // Design B's measures: 24 px in from the rows' edges, rows 7 px apart, the title 14 px under the top and over the rows.
         val inset = dp(27) / 2
-        panel.addView(text(R.string.ex_filters, 14.5f, true).apply { setPadding(inset, dp(12), 0, dp(10)); cut(625) })
+        panel.addView(text(R.string.ex_filters, 14.5f, true).apply { setPadding(inset, dp(7), 0, dp(7)); cut(625) })
         val values = mutableListOf<() -> Unit>()
         fun row(title: Int, end: TextView, click: () -> Unit, side: (Int) -> Unit) = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -787,7 +789,7 @@ class ReleasesActivity : Screen() {
         toggle(R.string.cal_popular, { draft.popular }) { draft = draft.copy(popular = !draft.popular) }
         toggle(R.string.cal_us, { draft.us }) { draft = draft.copy(us = !draft.us) }
         toggle(R.string.cal_lists, { draft.watchlists }) { draft = draft.copy(watchlists = !draft.watchlists) }
-        panel.addView(text(R.string.cal_hint, 12f, color = TEXT_2).apply { setPadding(inset, dp(10), inset, dp(10)); setLineSpacing(0f, 1.17f); cut(420) })
+        panel.addView(text(R.string.cal_hint, 12f, color = TEXT_2).apply { setPadding(inset, dp(9), inset, dp(10)); setLineSpacing(0f, 1.14f); cut(420) }) // B: 34 px lines
         // "Show 12 Movies" when the draft is what's on screen and its count is known; the chevron at the row's end.
         val count = text("", 13.5f, true).apply { cut(620) }
         values += {
@@ -807,12 +809,21 @@ class ReleasesActivity : Screen() {
         values.forEach { it() }
         panelValues = { values.forEach { it() } }
         dialog.setOnDismissListener { panelValues = null }
-        dialog.setContentView(scroll)
+        // B's soft shadow (16 px down, a 36 px blur, 47% black), drawn with the window in the room around the panel.
+        val shadow = android.graphics.drawable.ShapeDrawable(android.graphics.drawable.shapes.RoundRectShape(FloatArray(8) { dp(15).toFloat() }, null, null)).apply {
+            paint.color = 0x78000000
+            paint.maskFilter = android.graphics.BlurMaskFilter(dp(15).toFloat(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+        }
+        dialog.setContentView(FrameLayout(this).apply {
+            background = android.graphics.drawable.InsetDrawable(shadow, dp(18), dp(18), dp(18), dp(6))
+            setPadding(dp(18), dp(10), dp(18), dp(14)) // after the background, whose insets would be the padding
+            addView(scroll)
+        })
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(0))
-            setLayout(dp(343), -2)
+            setLayout(dp(343 + 36), -2)
             // B: the panel's top 134 px down, the page behind dimmed 20% (the white Filters pill stays light).
-            attributes = attributes.apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; x = if (rtl) -dp(16) else dp(16); y = px(67) }
+            attributes = attributes.apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; x = if (rtl) -dp(16) else dp(16); y = px(67) - dp(10) }
             setDimAmount(0.2f)
         }
         dialog.show()
