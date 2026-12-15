@@ -98,7 +98,7 @@ object Settings {
         listOf(
             "release", "dub", "audioLang", "audioFallback", "subLang", "subPref", "hidden", "blurThumbnails",
             "hiddenRows", "hiddenRowsMoved", "startTab", "showMovies", "showShows", "showLive", "showLibrary",
-            "watchlists", "quickSettings", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs", "hideWatched",
+            "watchlists", "likedParts", "quickSettings", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs", "hideWatched",
         ).forEach { remove("$it@$profileId") }
         prefs.all.keys.filter { (it.startsWith("title:") || it.startsWith("showTab:") || it.startsWith("rowOrder:") ||
             it.startsWith("rowsOn:") || it.startsWith("rowsKnown:") || it.startsWith("showing:") ||

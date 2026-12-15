@@ -169,6 +169,22 @@
     <string name="list_sort_unwatched">पहले बिना देखे</string>
     <string name="saved_movies">पसंद की गई फ़िल्में</string>
     <string name="saved_shows">पसंद किए गए शो</string>
+    <string name="saved_seasons">पसंदीदा सीज़न</string>
+    <string name="saved_episodes">पसंदीदा एपिसोड</string>
+    <string name="add_liked_seasons">पसंदीदा सीज़न में जोड़ें</string>
+    <string name="add_liked_episodes">पसंदीदा एपिसोड में जोड़ें</string>
+    <string name="remove_liked_seasons">पसंदीदा सीज़न से हटाएँ</string>
+    <string name="remove_liked_episodes">पसंदीदा एपिसोड से हटाएँ</string>
+    <string name="section_titles">टाइटल</string>
+    <string name="section_seasons">सीज़न</string>
+    <string name="section_episodes">एपिसोड</string>
+    <string name="saved_watchlist">वॉचलिस्ट</string>
+    <string name="save_to_watchlist">वॉचलिस्ट में सेव करें</string>
+    <string name="remove_watchlist">वॉचलिस्ट से हटाएँ</string>
+    <plurals name="saved_items">
+        <item quantity="one">%1$d आइटम</item>
+        <item quantity="other">%1$d आइटम</item>
+    </plurals>
     <string name="watchlists">वॉचलिस्ट</string>
     <string name="new_watchlist">नई वॉचलिस्ट</string>
     <string name="watchlist_name_empty">सूची के लिए एक नाम लिखें।</string>
@@ -178,10 +194,7 @@
     <string name="open_search">खोज खोलें</string>
     <string name="watchlist_default_name">मेरी वॉचलिस्ट</string>
     <string name="watchlist_create">बनाएँ</string>
-    <plurals name="delete_watchlist_note">
-        <item quantity="one">%1$d टाइटल · इसे वापस नहीं किया जा सकता</item>
-        <item quantity="other">%1$d टाइटल · इसे वापस नहीं किया जा सकता</item>
-    </plurals>
+    <string name="delete_watchlist_note">%1$s · इसे वापस नहीं किया जा सकता</string>
     <plurals name="watchlist_count">
         <item quantity="one">%1$d सूची</item>
         <item quantity="other">%1$d सूचियाँ</item>

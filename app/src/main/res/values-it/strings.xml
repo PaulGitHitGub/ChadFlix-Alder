@@ -171,6 +171,22 @@
     <string name="list_sort_unwatched">Prima i non visti</string>
     <string name="saved_movies">Film che mi piacciono</string>
     <string name="saved_shows">Serie che mi piacciono</string>
+    <string name="saved_seasons">Stagioni preferite</string>
+    <string name="saved_episodes">Episodi preferiti</string>
+    <string name="add_liked_seasons">Aggiungi alle stagioni preferite</string>
+    <string name="add_liked_episodes">Aggiungi agli episodi preferiti</string>
+    <string name="remove_liked_seasons">Rimuovi dalle stagioni preferite</string>
+    <string name="remove_liked_episodes">Rimuovi dagli episodi preferiti</string>
+    <string name="section_titles">Titoli</string>
+    <string name="section_seasons">Stagioni</string>
+    <string name="section_episodes">Episodi</string>
+    <string name="saved_watchlist">Lista</string>
+    <string name="save_to_watchlist">Salva in una lista</string>
+    <string name="remove_watchlist">Rimuovi dalla lista</string>
+    <plurals name="saved_items">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="other">%1$d elementi</item>
+    </plurals>
     <string name="watchlists">Liste da guardare</string>
     <string name="new_watchlist">Nuova lista</string>
     <string name="watchlist_name_empty">Scrivi un nome per la lista.</string>
@@ -180,10 +196,7 @@
     <string name="open_search">Apri la ricerca</string>
     <string name="watchlist_default_name">La mia lista</string>
     <string name="watchlist_create">Crea</string>
-    <plurals name="delete_watchlist_note">
-        <item quantity="one">%1$d titolo · Non si può annullare</item>
-        <item quantity="other">%1$d titoli · Non si può annullare</item>
-    </plurals>
+    <string name="delete_watchlist_note">%1$s · Non si può annullare</string>
     <plurals name="watchlist_count">
         <item quantity="one">%1$d lista</item>
         <item quantity="other">%1$d liste</item>

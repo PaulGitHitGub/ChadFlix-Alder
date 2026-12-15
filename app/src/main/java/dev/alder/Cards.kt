@@ -774,7 +774,11 @@ internal class MediaCardView(
         onFocusHandler = handler
     }
 
-    fun refresh(poster: String? = posterUrl, art: String? = artUrl, isSettled: Boolean = settled) {
+    private var blurStill = false
+    private val pictureLook get() = if (blurStill) Images.blurred else look.picture
+
+    fun refresh(poster: String? = posterUrl, art: String? = artUrl, isSettled: Boolean = settled, blur: Boolean = false) {
+        if (blur != blurStill) { blurStill = blur; shownUrl = null }
         posterUrl = poster
         artUrl = art
         settled = isSettled
@@ -831,14 +835,61 @@ internal class MediaCardView(
         else shade.alpha = target
     }
 
-    private class Picture(val url: String, val view: ImageView, val fallback: String? = null)
+    private class Picture(val url: String, val view: ImageView, val fallback: String? = null, val title: WatchTitle? = null) {
+        var blur = false
+    }
     private var watchlistPictures: List<Picture>? = null
     private var emptyCoverCells: List<ImageView>? = null
+
+    fun showPart(part: SavedPart) {
+        // A missing picture leaves the show name in the middle, clear of both chips.
+        nameView.gravity = Gravity.CENTER
+        nameView.setTextColor(HomeStyle.LABEL_GREY)
+        (nameView.layoutParams as LayoutParams).apply { gravity = Gravity.CENTER; bottomMargin = 0 }
+        if (part.episode == null) posterFallback = part.showPoster?.takeUnless { it == posterUrl }
+        val label = screen.partLabel(part)
+        face.addView(screen.partChip(label), LayoutParams(-2, screen.dp(17), Gravity.BOTTOM or Gravity.START).apply {
+            marginStart = screen.dp(8); marginEnd = screen.dp(8)
+            bottomMargin = screen.dp(if (part.episode == null) 8 else 12)
+        })
+        contentDescription = "$titleName, $label, ${screen.partCaption(part)}"
+    }
+
+    fun partProgress(part: SavedPart, entry: org.json.JSONObject?, seen: Boolean, leftOff: android.content.SharedPreferences?) {
+        val video = part.video ?: return
+        val state = entry?.optJSONObject("state")?.takeIf { it.text("video_id") == video }
+        val duration = state?.optLong("duration") ?: 0L
+        val resume = entry?.let { Library.resumeAt(it, video) } ?: 0L
+        val left = screen.timeLeft(duration, resume)
+        val word = episodeCorner(seen, left, screen.getString(R.string.card_watched))
+        val progress = episodeBar(resume in 1 until duration, resume, duration, seen, leftOff?.getFloat(video, 0f)?.takeIf { it > 0f })
+        if (progress != shownProgress) { setProgress(progress); shownProgress = progress }
+        if (word != null || leftMade.isInitialized()) {
+            screen.cornerWords(leftView.getChildAt(0) as TextView, word)
+            leftView.visibility = if (word == null) View.INVISIBLE else View.VISIBLE
+        }
+    }
+
+    fun blurCover(entries: Map<String, org.json.JSONObject>, ticks: Set<String>) {
+        val pictures = watchlistPictures ?: return
+        for (p in pictures) {
+            val blur = p.title?.spoils(true, entries, ticks) == true
+            if (blur == p.blur) continue
+            p.blur = blur
+            if (wanted) loadPicture(p, pictures.size)
+        }
+    }
+
+    private fun loadPicture(p: Picture, count: Int) {
+        Images.load(p.url, p.view, if (count <= 2) widthPx else widthPx / 2, orElse = p.fallback,
+            look = if (p.blur) Images.blurred else null, tagByVariant = p.title?.part?.episode != null)
+    }
 
     /** Give a collection its own face while retaining the rail's focus ring and image lifecycle. */
     fun showWatchlist(list: Watchlist?, count: String, collage: List<Meta>? = null, placeholder: String? = null) {
         val urls = collage?.mapNotNull { film -> (film.letterboxdPoster?.picture ?: film.poster)?.let { it to film.letterboxdPoster?.wrapper } }
-            ?: list?.items.orEmpty().asSequence().mapNotNull { it.poster?.takeIf(String::isNotBlank) }.take(4).map { it to null }.toList()
+            .orEmpty()
+        val cover = list?.cover()
         val empty = emptyCoverCells
         emptyCoverCells = null
         if (empty != null && collage != null && urls.size == empty.size && placeholder == null) {
@@ -900,8 +951,9 @@ internal class MediaCardView(
         val seam = screen.dp(1)
         val loading = collage != null && count.isEmpty() && placeholder == null
         val emptyCells = if (loading && urls.isEmpty()) ArrayList<ImageView>(4) else null
-        val cells = if (loading) 4 else minOf(urls.size, 4)
+        val cells = if (loading) 4 else cover?.size ?: minOf(urls.size, 4)
         val grid = cells == 4
+        val crop = grid || list?.mixed == true
         if (grid) pictures.orientation = LinearLayout.VERTICAL
         if (cells > 0) pictures.setBackgroundColor(HomeStyle.BLACK)
         val images = ArrayList<Picture>(cells)
@@ -913,12 +965,13 @@ internal class MediaCardView(
             }
             val view = ImageView(screen).apply {
                 // Up to three side by side whole (A-814), not cut to strips; four make the 2 x 2 mosaic.
-                scaleType = if (grid) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+                scaleType = if (crop) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
                 setBackgroundColor(HomeStyle.PLACEHOLDER)
             }
             emptyCells?.add(view)
             strip.addView(view, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = if (i % 2 == 0) 0 else seam })
-            urls.getOrNull(i)?.let { (url, fallback) -> images.add(Picture(url, view, fallback)) }
+            if (cover != null) images.add(Picture(requireNotNull(cover[i].poster), view, title = cover[i]))
+            else urls.getOrNull(i)?.let { (url, fallback) -> images.add(Picture(url, view, fallback)) }
         }
         emptyCoverCells = emptyCells
         watchlistPictures = images
@@ -958,7 +1011,7 @@ internal class MediaCardView(
         wanted = true
         shownUrl = url
         shownWide = false
-        Images.load(url, image, widthPx, orElse = posterFallback, look = look.picture, tagByVariant = true, failed = { shownUrl = null }) {
+        Images.load(url, image, widthPx, orElse = posterFallback, look = pictureLook, tagByVariant = true, failed = { shownUrl = null }) {
             if (nameMade.isInitialized()) nameView.visibility = View.INVISIBLE
             if (titleShadeMade.isInitialized()) titleShade.visibility = View.GONE
             image.alpha = 1f
@@ -975,9 +1028,7 @@ internal class MediaCardView(
     fun load() {
         bindTileIfNeeded()
         watchlistPictures?.let { pictures ->
-            if (!wanted) pictures.forEach {
-                Images.load(it.url, it.view, if (pictures.size <= 2) widthPx else widthPx / 2, orElse = it.fallback)
-            }
+            if (!wanted) pictures.forEach { loadPicture(it, pictures.size) }
             wanted = true
             return
         }
@@ -1004,8 +1055,8 @@ internal class MediaCardView(
     fun prefetch(still: () -> Boolean): Boolean {
         if (wanted || expanded || watchlistPictures != null) return false
         val url = pickCardImageUrl(live, wide, settled, posterUrl, artUrl) ?: return false
-        if (Images.cached(url, posterWidth, look.picture)) return false
-        Images.prefetch(url, posterWidth, look = look.picture, still = still)
+        if (Images.cached(url, posterWidth, pictureLook)) return false
+        Images.prefetch(url, posterWidth, look = pictureLook, still = still)
         return true // asked for (Home's rest preload counts them)
     }
 
@@ -1020,13 +1071,13 @@ internal class MediaCardView(
             image.animate().cancel()
             image.alpha = 1f
         }
-        if (!rebind && (grid || live) && !Images.cached(url, imageWidth, look.picture, wide = backdrop)) {
+        if (!rebind && (grid || live) && !Images.cached(url, imageWidth, pictureLook, wide = backdrop)) {
             nameView.visibility = View.VISIBLE
             face.alpha = 1f
         }
         var now = true // from memory: no fade, it's simply there
         val fallbackArt = posterFallback?.takeIf { url == posterUrl } ?: artUrl?.takeIf { it != url && !wide }
-        Images.load(url, image, imageWidth, orElse = fallbackArt, wide = backdrop, look = look.picture, tagByVariant = true, keep = rebind, failed = {
+        Images.load(url, image, imageWidth, orElse = fallbackArt, wide = backdrop, look = pictureLook, tagByVariant = true, keep = rebind, failed = {
             if (retryOnFailure) {
                 android.util.Log.w("Alder", "search poster failed: ${android.net.Uri.parse(url).host ?: "none"}" +
                     if (retry) ", trying again" else "")
@@ -1207,10 +1258,16 @@ internal class HorizontalCardRail(
         held = false
     }
 
-    fun appendCard(card: MediaCardView) {
+    fun appendCard(card: MediaCardView, caption: View? = null) {
         val index = cards.size
         cards += card
-        strip.addView(card, LinearLayout.LayoutParams(card.widthPx, card.heightPx).apply {
+        val cell = if (caption == null) card else LinearLayout(card.context).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            addView(card, LinearLayout.LayoutParams(card.widthPx, card.heightPx))
+            addView(caption, LinearLayout.LayoutParams(-1, -2))
+        }
+        strip.addView(cell, LinearLayout.LayoutParams(card.widthPx, if (caption == null) card.heightPx else -2).apply {
             if (index > 0) marginStart = cardGapPx
         })
     }
@@ -1224,8 +1281,11 @@ internal class HorizontalCardRail(
     fun showVisibleCards() {
         if (!cullLeft) return
         val x = scroller.scrollX
-        cards.forEach { card ->
-            card.show(isCardVisibleInRail(card.isFocused, card.left, card.right, x, scroller.width, paddingStartPx, cullLeft))
+        cards.forEachIndexed { i, card ->
+            val cell = if (card.parent === strip) card else strip.getChildAt(i)
+            val visible = isCardVisibleInRail(card.isFocused, cell.left, cell.right, x, scroller.width, paddingStartPx, cullLeft)
+            card.show(visible)
+            if (cell !== card) cell.alpha = if (visible) 1f else 0f
         }
     }
 
@@ -1280,6 +1340,9 @@ internal class HorizontalCardRail(
         return targetScroll
     }
 
-    fun hasCardsBeyond(targetScroll: Int, rightMarginPx: Int): Boolean =
-        cards.any { it.right - targetScroll > scroller.width - rightMarginPx }
+    fun hasCardsBeyond(targetScroll: Int, rightMarginPx: Int): Boolean {
+        val edge = targetScroll + scroller.width - rightMarginPx
+        for (i in 0 until strip.childCount) if (strip.getChildAt(i).right > edge) return true
+        return false
+    }
 }

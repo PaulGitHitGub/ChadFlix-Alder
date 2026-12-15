@@ -171,6 +171,22 @@
     <string name="list_sort_unwatched">Non vus d’abord</string>
     <string name="saved_movies">Films que j’aime</string>
     <string name="saved_shows">Séries que j’aime</string>
+    <string name="saved_seasons">Saisons aimées</string>
+    <string name="saved_episodes">Épisodes aimés</string>
+    <string name="add_liked_seasons">Ajouter aux saisons aimées</string>
+    <string name="add_liked_episodes">Ajouter aux épisodes aimés</string>
+    <string name="remove_liked_seasons">Retirer des saisons aimées</string>
+    <string name="remove_liked_episodes">Retirer des épisodes aimés</string>
+    <string name="section_titles">Titres</string>
+    <string name="section_seasons">Saisons</string>
+    <string name="section_episodes">Épisodes</string>
+    <string name="saved_watchlist">Liste</string>
+    <string name="save_to_watchlist">Enregistrer dans une liste</string>
+    <string name="remove_watchlist">Retirer de la liste</string>
+    <plurals name="saved_items">
+        <item quantity="one">%1$d élément</item>
+        <item quantity="other">%1$d éléments</item>
+    </plurals>
     <string name="watchlists">Listes à regarder</string>
     <string name="new_watchlist">Nouvelle liste</string>
     <string name="watchlist_name_empty">Saisissez un nom pour la liste.</string>
@@ -180,10 +196,7 @@
     <string name="open_search">Ouvrir la recherche</string>
     <string name="watchlist_default_name">Ma liste</string>
     <string name="watchlist_create">Créer</string>
-    <plurals name="delete_watchlist_note">
-        <item quantity="one">%1$d titre · Action irréversible</item>
-        <item quantity="other">%1$d titres · Action irréversible</item>
-    </plurals>
+    <string name="delete_watchlist_note">%1$s · Action irréversible</string>
     <plurals name="watchlist_count">
         <item quantity="one">%1$d liste</item>
         <item quantity="other">%1$d listes</item>

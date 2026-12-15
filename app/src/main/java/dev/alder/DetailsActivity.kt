@@ -364,7 +364,7 @@ class DetailsActivity : Screen() {
         revealed = true
         main.removeCallbacks(revealAnyway)
         // Older TVs have no focusedByDefault: until the remote is used, the column opens on its main action.
-        heroTarget?.takeIf { !remoteUsed && currentFocus !== it && it.isAttachedToWindow }?.requestFocus()
+        heroTarget?.takeIf { !remoteUsed && !anyOverlayOpen() && currentFocus !== it && it.isAttachedToWindow }?.requestFocus()
         heroColumn?.enter()?.alpha(1f)?.start()
     }
     private var guideButton: TextView? = null
@@ -374,6 +374,17 @@ class DetailsActivity : Screen() {
     private var startOverButton: TextView? = null
     private lateinit var infoOverlay: FrameLayout
     private var guideOpen = false
+    private val savedSeason by lazy { intent.getIntExtra("savedSeason", -1) }
+    private var likedParts = emptySet<String>()
+    private var listedParts = emptySet<String>()
+
+    private fun readParts() {
+        val store = Settings.watchlists(this)
+        likedParts = store.likes().mapTo(hashSetOf()) { it.id }
+        listedParts = buildSet {
+            store.all().forEach { list -> list.items.forEach { if (it.part != null) add(it.id) } }
+        }
+    }
     private var similarOpen = false
     private var infoOpen = false
     private var heroNeedsRefresh = false
@@ -404,7 +415,9 @@ class DetailsActivity : Screen() {
         super.onCreate(savedInstanceState)
         key = authKey ?: return finish()
         val artWidth = resources.displayMetrics.widthPixels
-        heroArt = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
+        // Saved cards open straight into the guide. Neither a cached nor a late backdrop may brighten it.
+        val directGuide = savedSeason >= 0
+        heroArt = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = if (directGuide) GUIDE_ART else 0f }
         hero = FrameLayout(this).apply { clipChildren = false }
         root = FrameLayout(this).apply {
             clipChildren = false
@@ -421,13 +434,14 @@ class DetailsActivity : Screen() {
         fun arrive() {
             if (arrived) return refrost()
             arrived = true
-            heroArt.alpha = 1f; heroArt.scaleX = ARRIVE; heroArt.scaleY = ARRIVE
+            if (!directGuide && !guideOpen) heroArt.alpha = 1f
+            heroArt.scaleX = ARRIVE; heroArt.scaleY = ARRIVE
             heroArt.enter(ART_MS).scaleX(1f).scaleY(1f).start()
             refrost()
         }
         fun showArt(art: String?) {
             if (heroArt.tag != art) Images.load(art, heroArt, artWidth, urgent = true) {
-                heroArt.enter().alpha(1f).start()
+                if (!directGuide && !guideOpen) heroArt.enter().alpha(1f).start()
                 refrost()
             }
         }
@@ -461,8 +475,9 @@ class DetailsActivity : Screen() {
             certificate = m.certification ?: certificate
             val askRatings = !letterboxdRequested && m.id.startsWith("tt") && ratingsKey.isNotBlank()
             if (askRatings) mdbScores = knownRatings(m.id).orEmpty()
-            if (anyOverlayOpen()) heroNeedsRefresh = true else showHero(m)
-            if (hasEpisodes(type, m.videos) && m.videos.isNotEmpty()) buildGuide(m.videos)
+            val hasGuide = hasEpisodes(type, m.videos) && m.videos.isNotEmpty()
+            if (anyOverlayOpen() || (savedSeason >= 0 && hasGuide)) heroNeedsRefresh = true else showHero(m)
+            if (hasGuide) buildGuide(m.videos)
             if (!similarRequested) { similarRequested = true; loadSimilar() }
             loadRichCast()
             if (!certificateRequested && certificate == null && m.id.startsWith("tt")) {
@@ -620,6 +635,7 @@ class DetailsActivity : Screen() {
         preferredFocus: HeroFocusState? = null,
     ) {
         heroNeedsRefresh = false
+        if (savedSeason >= 0) heroArt.alpha = 1f // missing episodes: fall back to the normal title page
         // Details, library, certificate, ratings and trailer each ask for the column again as they arrive: one that
         // changes nothing it shows (the library answer usually) leaves the column as it is.
         val target = m?.let(::playTarget)
@@ -1120,7 +1136,6 @@ class DetailsActivity : Screen() {
         Regex("""^\s*(?:Episode|$word)\s*\d+\b\s*(?:[:.\-–—]\s*)?""", RegexOption.IGNORE_CASE)
     }
 
-    private fun seasonName(season: Int) = if (season == 0) getString(R.string.season_specials) else getString(R.string.season_number, season)
 
     /** What Play opens: the episode Continue Watching points at, or the first episode, or the movie itself. */
     private fun playTarget(m: Meta?): Pair<String, Video?>? {
@@ -1185,8 +1200,14 @@ class DetailsActivity : Screen() {
 
     private fun buildGuide(videos: List<Video>) {
         // Rebuilding an open guide should keep the viewer on the same season and episode.
-        val browsingSeason = selectedSeason.takeIf { guideOpen }
-        val browsingEpisode = if (guideOpen && !seasonStrip.hasFocus()) guideRows.selectedItem as? Video else null
+        val browsingSeason = if (guideOpen) selectedSeason else savedSeason.takeIf { it >= 0 }
+        val browsingEpisode = if (guideOpen) {
+            if (!seasonStrip.hasFocus()) guideRows.selectedItem as? Video else null
+        } else if (browsingSeason != null) {
+            val number = intent.getIntExtra("savedEpisode", -1)
+            videos.firstOrNull { it.season == browsingSeason && it.episode == number }
+        } else null
+        readParts()
         if (::guide.isInitialized) root.removeView(guide)
         guideOpen = false
         val x = dp(PAD)
@@ -1296,7 +1317,7 @@ class DetailsActivity : Screen() {
             }
             setOnItemLongClickListener { _, _, position, _ ->
                 val video = getItemAtPosition(position) as Video
-                if (isEpisodeAired(video.released)) episodeMenu(video)
+                episodeMenu(video)
                 true
             }
         }
@@ -1309,7 +1330,8 @@ class DetailsActivity : Screen() {
             ?: browsingSeason?.takeIf { it in groups } ?: playTarget(meta)?.second?.season ?: videos.first().season
         seasonButtons = groups.mapValues { (season, episodes) ->
             val row = titleAction(seasonName(season), height = 37, sidePadding = 18)
-            val number = text(resources.getQuantityString(R.plurals.guide_episodes, episodes.size, episodes.size), SMALL)
+            val number = text("", SMALL).apply { setSingleLine() }
+            seasonCount(row, number, season, episodes.size)
             val tile = FrameLayout(this).apply {
                 addView(row, FrameLayout.LayoutParams(-1, -2))
                 addView(number, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(16) })
@@ -1323,7 +1345,6 @@ class DetailsActivity : Screen() {
                 row.setTextColor(if (focused) BASE else TEXT)
                 number.setTextColor(if (focused) BASE else TEXT_2)
             }
-            row.contentDescription = "${row.text}, ${number.text}"
             row.setOnFocusChangeListener { _, focused ->
                 if (focused && season != selectedSeason) {
                     val previous = selectedSeason
@@ -1370,6 +1391,19 @@ class DetailsActivity : Screen() {
         val badge = text("", SMALL, bold = true).onArt().apply {
             background = rounded(0xB0000000.toInt(), 4); setPadding(dp(4), 0, dp(4), 0)
         }
+        val saved = partChip("", TUNGSTEN)
+        fun savedMark(video: Video) {
+            val id = "$metaId:${video.season}:${video.episode}"
+            val liked = id in likedParts
+            val listed = id in listedParts
+            saved.visibility = if (liked || listed) View.VISIBLE else View.GONE
+            saved.text = when {
+                liked && listed -> getString(R.string.lbx_liked) + " · " + getString(R.string.saved_watchlist)
+                liked -> getString(R.string.lbx_liked)
+                listed -> getString(R.string.saved_watchlist)
+                else -> null
+            }
+        }
         val corner = dp(EPISODE_WIDTH * 9 / 16).let { h -> cornerTime(h, h - dp(16), 64, showEnd = false) }
         // One line, cut by letter, not wrapped at a word (tv10). The cut stops short of the room it was given, by the space it
         // drops before "…" and the part of a letter that didn't fit, and the runtime came after the room, not the "…" (tv11:
@@ -1413,6 +1447,13 @@ class DetailsActivity : Screen() {
             title.maxLines = if (on) 2 else 1 // the chosen row's whole name ("The Happiness of All Mankind" at Large, tv5-main)
             title.setHorizontallyScrolling(!on) // the others: one line cut by letter, the runtime right after it
             badge.text = if (on) opened else shut
+            if (saved.visibility == View.VISIBLE) {
+                // Keep the full air date. Stack the mark above it only when both chips won't fit.
+                badge.measure(0, 0)
+                saved.measure(0, 0)
+                saved.translationY = if (badge.measuredWidth + saved.measuredWidth > dp(EPISODE_WIDTH - 20))
+                    -(badge.measuredHeight + dp(4)).toFloat() else 0f
+            }
             // Its name may wrap: the runtime follows the last word ("Mankind  ·  1h 7m"), not the far edge (tv7-main).
             val inline = on && name.isNotEmpty() && time != null
             val words: CharSequence = if (!inline) name else android.text.SpannableStringBuilder(name).apply {
@@ -1431,6 +1472,9 @@ class DetailsActivity : Screen() {
             frame.addView(corner, FrameLayout.LayoutParams(dp(EPISODE_WIDTH * 9 / 16), dp(64), Gravity.TOP or Gravity.END))
             frame.addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
                 marginStart = dp(8); bottomMargin = dp(12) // 4 dp above the bar, on every row
+            })
+            frame.addView(saved, FrameLayout.LayoutParams(-2, dp(17), Gravity.BOTTOM or Gravity.END).apply {
+                marginStart = dp(8); marginEnd = dp(8); bottomMargin = dp(12)
             })
             addView(frame, LayoutParams(dp(EPISODE_WIDTH), dp(EPISODE_WIDTH * 9 / 16)))
             addView(column(Gravity.START).apply {
@@ -1509,6 +1553,7 @@ class DetailsActivity : Screen() {
                 val airs = if (aired) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
                 shut = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
                 opened = listOfNotNull(episodeLabel(video), airs ?: airDay(video.released, year = true)).joinToString(DOT)
+                savedMark(video)
                 open(position == guideRows.selectedItemPosition)
                 mark(episodeCorner(seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched)),
                     episodeBar(started, resume, duration, seen, leftOff?.getFloat(video.id, 0f)?.takeIf { it > 0f }))
@@ -1524,11 +1569,17 @@ class DetailsActivity : Screen() {
         guideOpen = true
         hero.visibility = View.INVISIBLE
         guide.visibility = View.VISIBLE
-        guide.alpha = 0f
-        guide.translationY = dp(28).toFloat()
-        guide.enter().alpha(1f).translationY(0f).start()
-        // Dim the backdrop enough for the episode stories to read over bright artwork.
-        heroArt.animate().alpha(GUIDE_ART).setDuration(ENTER_MS).withEndAction { refrost() }.start()
+        if (savedSeason < 0 && animationsOn()) {
+            guide.alpha = 0f
+            guide.translationY = dp(28).toFloat()
+            guide.enter().alpha(1f).translationY(0f).start()
+            heroArt.animate().alpha(GUIDE_ART).setDuration(ENTER_MS).withEndAction { refrost() }.start()
+        } else {
+            guide.alpha = 1f
+            guide.translationY = 0f
+            heroArt.alpha = GUIDE_ART
+            refrost()
+        }
         leftShade(false)
         seasonButtons[initialSeason]?.requestFocus()
     }
@@ -1589,9 +1640,11 @@ class DetailsActivity : Screen() {
         val isWatched = video.id in watched
         val prior = Library.priorEpisodes(videos, video)
 
-        val options = mutableListOf(R.string.action_choose_source, if (isWatched) R.string.action_mark_unwatched else R.string.action_mark_watched)
-        if (prior.isNotEmpty()) {
-            options.add(R.string.action_mark_previous_watched)
+        val options = mutableListOf<Int>()
+        if (isEpisodeAired(video.released)) {
+            options += R.string.action_choose_source
+            options += if (isWatched) R.string.action_mark_unwatched else R.string.action_mark_watched
+            if (prior.isNotEmpty()) options += R.string.action_mark_previous_watched
         }
 
         val epNumber = episodeLabel(video)
@@ -1599,6 +1652,9 @@ class DetailsActivity : Screen() {
         val title = name.ifEmpty { epNumber }
         val message = if (name.isNotEmpty()) epNumber else null
 
+        val part = SavedPart(metaId, video.season, video.episode, video.id, name, showPoster = meta?.poster ?: poster)
+        options += R.string.add_to_a_watchlist
+        options += part.likeLabel(part.id in likedParts)
         choose(title, options.map(::getString), message = message, header = true, wideHeading = true) { selected ->
             when (options[selected]) {
                 R.string.action_choose_source -> {
@@ -1609,6 +1665,9 @@ class DetailsActivity : Screen() {
                 R.string.action_mark_watched -> markEpisodeWatched(video, true)
                 R.string.action_mark_unwatched -> markEpisodeWatched(video, false)
                 R.string.action_mark_previous_watched -> markPreviousEpisodesWatched(video, prior)
+                else -> savePart(WatchTitle(part.id, type, meta?.name ?: this.name, video.thumbnail ?: meta?.background,
+                    video.thumbnail ?: meta?.background, video.released?.take(4), video.runtime, description = video.overview,
+                    part = part), options[selected] == R.string.add_to_a_watchlist)
             }
         }
     }
@@ -1645,46 +1704,63 @@ class DetailsActivity : Screen() {
         val watched = Library.watched(item, videos)
         val allWatched = seasonVideos.all { it.id in watched }
         val title = seasonName(season)
-        // A-737: the row says how many episodes it changes, and the list opens on Cancel (Back closes it too).
+        val part = SavedPart(metaId, season, count = seasonVideos.size, showPoster = meta?.poster ?: poster)
+        // A-737: count the episodes affected, and keep a stray OK on Cancel.
         val changes = if (allWatched) seasonVideos.size else seasonVideos.count { it.id !in watched }
         val option = plural(if (allWatched) R.plurals.mark_episodes_unwatched else R.plurals.mark_episodes_watched, changes)
-        choose(title, listOf(option, getString(R.string.action_cancel)), focus = 1) { selected ->
-            if (selected == 0) {
-                markSeasonWatched(season, !allWatched)
+        val labels = listOf(option, getString(R.string.add_to_a_watchlist), getString(part.likeLabel(part.id in likedParts)),
+            getString(R.string.action_cancel))
+        choose(title, labels, focus = labels.lastIndex, guideMenu = true) { selected ->
+            if (selected == labels.lastIndex) return@choose
+            if (selected == 0) markSeasonWatched(season, !allWatched)
+            else background({ Tmdb.savedSeason(metaId, season) }) { result ->
+                if (isFinishing || (selected == 1 && (!guideOpen || selectedSeason != season))) return@background
+                val info = result.getOrNull()
+                val picture = info?.text("poster_path")?.let { "https://image.tmdb.org/t/p/w342$it" } ?: part.showPoster
+                val year = (info?.text("air_date") ?: seasonVideos.first().released)?.take(4)
+                savePart(WatchTitle(part.id, type, meta?.name ?: name, picture, picture, year,
+                    description = info?.text("overview"), part = part), selected == 1)
             }
+        }
+    }
+
+    private fun seasonCount(row: TextView, number: TextView, season: Int, count: Int) {
+        val words = plural(R.plurals.guide_episodes, count)
+        val liked = getString(R.string.lbx_liked)
+        number.text = if ("$metaId:$season" !in likedParts) words else android.text.SpannableString("$liked · $words").apply {
+            // The count already follows the pill's focus colour. Accent only the unfocused prefix.
+            setSpan(object : android.text.style.CharacterStyle() {
+                override fun updateDrawState(paint: android.text.TextPaint) {
+                    if (!row.isFocused) paint.color = TUNGSTEN
+                }
+            }, 0, liked.length, 0)
+        }
+        row.contentDescription = "${row.text}, ${number.text}"
+    }
+
+    private fun savePart(title: WatchTitle, watchlist: Boolean) {
+        val part = requireNotNull(title.part)
+        fun refresh() {
+            readParts()
+            if (part.episode == null) {
+                val row = seasonButtons[part.season] ?: return
+                seasonCount(row, (row.parent as FrameLayout).getChildAt(1) as TextView, part.season, part.count)
+            } else {
+                val position = guideAdapter.episodes.indexOfFirst { it.id == part.video }
+                val card = guideRows.getChildAt(position - guideRows.firstVisiblePosition) as? EpisodeCard ?: return
+                card.savedMark(guideAdapter.getItem(position))
+                card.open(position == guideRows.selectedItemPosition)
+            }
+        }
+        if (watchlist) saveToWatchlist(title, ::refresh) else {
+            confirmLike(part.likedList, Settings.watchlists(this).toggleLike(title))
+            refresh()
         }
     }
 
     private fun markSeasonWatched(season: Int, watched: Boolean) {
         val videos = meta?.videos.orEmpty()
-        val seasonVideos = videos.filter { it.season == season }
-        val seasonIds = seasonVideos.map { it.id }.toSet()
-        editLibrary({ entry ->
-            val s = entry.state
-
-            if (watched) {
-                Library.markEpisodesWatched(entry, videos, seasonIds)
-                s.put("timesWatched", maxOf(1, s.optInt("timesWatched")))
-                val nextEp = Library.nextEpisodeAfterSeason(videos, season)
-                if (nextEp != null) {
-                    s.put("video_id", nextEp.id)
-                    s.put("timeOffset", 0L)
-                    s.put("flaggedWatched", 0)
-                } else {
-                    seasonVideos.lastOrNull()?.let { s.put("video_id", it.id) }
-                    s.put("timeOffset", 0L)
-                    s.put("flaggedWatched", 1)
-                }
-            } else {
-                Library.unmarkEpisodesWatched(entry, videos, seasonIds)
-                seasonVideos.firstOrNull()?.let { firstEp ->
-                    s.put("video_id", firstEp.id)
-                    s.put("timeOffset", 0L)
-                    s.put("flaggedWatched", 0)
-                }
-            }
-            entry.put("_mtime", Library.now())
-        }) { refreshAfterEdit(focusSeason = season) }
+        editLibrary({ entry -> Library.markSeason(entry, videos, season, watched) }) { refreshAfterEdit(focusSeason = season) }
     }
 
     /**
@@ -2462,7 +2538,7 @@ class DetailsActivity : Screen() {
         when {
             filmographyOpen -> hideFilmography()
             infoOpen -> hideInfo()
-            guideOpen -> hideGuide()
+            guideOpen -> if (savedSeason >= 0) finish() else hideGuide()
             similarOpen -> hideSimilar()
             else -> super.onBackPressed()
         }

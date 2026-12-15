@@ -169,6 +169,22 @@
     <string name="list_sort_unwatched">Ungesehene zuerst</string>
     <string name="saved_movies">Filme, die mir gefallen</string>
     <string name="saved_shows">Serien, die mir gefallen</string>
+    <string name="saved_seasons">Gelikte Staffeln</string>
+    <string name="saved_episodes">Gelikte Folgen</string>
+    <string name="add_liked_seasons">Zu gelikten Staffeln hinzufügen</string>
+    <string name="add_liked_episodes">Zu gelikten Folgen hinzufügen</string>
+    <string name="remove_liked_seasons">Aus gelikten Staffeln entfernen</string>
+    <string name="remove_liked_episodes">Aus gelikten Folgen entfernen</string>
+    <string name="section_titles">Titel</string>
+    <string name="section_seasons">Staffeln</string>
+    <string name="section_episodes">Folgen</string>
+    <string name="saved_watchlist">Merkliste</string>
+    <string name="save_to_watchlist">Auf Merkliste speichern</string>
+    <string name="remove_watchlist">Von Merkliste entfernen</string>
+    <plurals name="saved_items">
+        <item quantity="one">%1$d Eintrag</item>
+        <item quantity="other">%1$d Einträge</item>
+    </plurals>
     <string name="watchlists">Merklisten</string>
     <string name="new_watchlist">Neue Merkliste</string>
     <string name="watchlist_name_empty">Gib einen Namen für die Liste ein.</string>
@@ -178,10 +194,7 @@
     <string name="open_search">Suche öffnen</string>
     <string name="watchlist_default_name">Meine Merkliste</string>
     <string name="watchlist_create">Erstellen</string>
-    <plurals name="delete_watchlist_note">
-        <item quantity="one">%1$d Titel · Kann nicht rückgängig gemacht werden</item>
-        <item quantity="other">%1$d Titel · Kann nicht rückgängig gemacht werden</item>
-    </plurals>
+    <string name="delete_watchlist_note">%1$s · Kann nicht rückgängig gemacht werden</string>
     <plurals name="watchlist_count">
         <item quantity="one">%1$d Liste</item>
         <item quantity="other">%1$d Listen</item>

@@ -177,6 +177,22 @@
     <string name="list_sort_unwatched">Unwatched First</string>
     <string name="saved_movies">Liked Movies</string>
     <string name="saved_shows">Liked Shows</string>
+    <string name="saved_seasons">Liked Seasons</string>
+    <string name="saved_episodes">Liked Episodes</string>
+    <string name="add_liked_seasons">Add to Liked Seasons</string>
+    <string name="add_liked_episodes">Add to Liked Episodes</string>
+    <string name="remove_liked_seasons">Remove from Liked Seasons</string>
+    <string name="remove_liked_episodes">Remove from Liked Episodes</string>
+    <string name="section_titles">Titles</string>
+    <string name="section_seasons">Seasons</string>
+    <string name="section_episodes">Episodes</string>
+    <string name="saved_watchlist">Watchlist</string>
+    <string name="save_to_watchlist">Save to Watchlist</string>
+    <string name="remove_watchlist">Remove from Watchlist</string>
+    <plurals name="saved_items">
+        <item quantity="one">%1$d Item</item>
+        <item quantity="other">%1$d Items</item>
+    </plurals>
     <string name="watchlists">Watchlists</string>
     <string name="new_watchlist">New Watchlist</string>
     <string name="watchlist_name_empty">Type a name for the list.</string>
@@ -186,10 +202,7 @@
     <string name="open_search">Open Search</string>
     <string name="watchlist_default_name">My Watchlist</string>
     <string name="watchlist_create">Create</string>
-    <plurals name="delete_watchlist_note">
-        <item quantity="one">%1$d Title · This Can\'t Be Undone</item>
-        <item quantity="other">%1$d Titles · This Can\'t Be Undone</item>
-    </plurals>
+    <string name="delete_watchlist_note">%1$s · This Can\'t Be Undone</string>
     <plurals name="watchlist_count">
         <item quantity="one">%1$d List</item>
         <item quantity="other">%1$d Lists</item>

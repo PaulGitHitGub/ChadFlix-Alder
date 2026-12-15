@@ -530,6 +530,13 @@ object Tmdb {
      *  ([applyEpisodes]). An episode with no season named is left out, not taken for a special. */
     private fun seasons(videos: List<JSONObject>) = videos.filter { it.has("season") }.map { it.optInt("season") }.filter { it >= 0 }.distinct()
 
+    /** The season answer already kept for the guide's runtimes or translations. Disk only. */
+    internal fun savedSeason(show: String, season: Int): JSONObject? {
+        val id = show.removePrefix("tmdb:").toIntOrNull()
+            ?: tmdbId(JSONObject().put("id", show).put("type", "series"), offline = true, warm = false) ?: return null
+        return answer(seasonUrl(id, season), offline = true, warm = false)
+    }
+
     internal fun seasonUrl(id: Int, season: Int) = "$BASE/tv/$id/season/$season?api_key=$KEY&language=$language"
 
     /** Where a show's episode runtimes are kept ([episodeRuntimes]): a name for [Http.keep], not a request. */

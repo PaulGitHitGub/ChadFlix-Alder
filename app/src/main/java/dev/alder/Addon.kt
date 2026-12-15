@@ -218,8 +218,8 @@ class Addon(val descriptor: JSONObject) {
         saved("meta", type, id, maxAgeMs = maxAgeMs)?.optJSONObject("meta")?.let { meta(it, id, episodes, offline = true, keptRuntimes) }
 
     /** Poster watch state needs only the saved episodes, without warming translations or runtimes. */
-    internal fun savedEpisodes(id: String) =
-        saved("meta", "series", id)?.optJSONObject("meta")?.let { Meta(it.put("id", id)).videos }
+    internal fun savedEpisodes(id: String, type: String = "series") =
+        saved("meta", type, id)?.optJSONObject("meta")?.let { Meta(it.put("id", id)).videos }
 
     /** Some add-ons leave the title's own id out of its details: it's the one asked for. */
     private fun meta(json: JSONObject, id: String, episodes: Boolean, offline: Boolean, keptRuntimes: Boolean = false): Meta {
@@ -325,6 +325,7 @@ private val metaPool = java.util.concurrent.Executors.newCachedThreadPool { r ->
 }
 
 class Meta(json: JSONObject, stremboxdCatalog: String? = null) {
+    internal var savedPart: WatchTitle? = null
     val id: String = json.getString("id")
     val type: String = json.optString("type")
     val name: String = json.optString("name")

@@ -35,7 +35,7 @@ class LetterboxdListActivity : ExploreScreen() {
         val name = watchlistName ?: intent.getStringExtra(NAME).orEmpty()
         val watchlist = watchlistName?.let { name ->
             val saved = Settings.watchlists(this).all().firstOrNull { it.name == name } ?: return finish()
-            saved.copy(items = sortedTitles(saved.items, watchSort())) // in the order shown, so paging and removal agree
+            saved.ordered(watchSort()) // in the order shown, so paging and removal agree
         }
         if (watchlist != null && watchlist == shownWatchlist) return
         val focused = results.findFocus()?.tag as? Meta
@@ -44,8 +44,10 @@ class LetterboxdListActivity : ExploreScreen() {
         shownWatchlist = watchlist
         if (watchlist != null) {
             if (previous == null || watchlist.items.isEmpty()) clearListHero("")
-            headingCount(plural(R.plurals.saved_titles, watchlist.items.size))
-            sortButton.view.visibility = if (watchlist.items.size <= HomeStyle.FEW_TITLES) View.GONE else View.VISIBLE
+            if (watchlist.mixed != (previous?.mixed == true)) sectionLayout(watchlist.mixed)
+            if (watchlist.mixed) count.text = plural(watchlist.countLabel, watchlist.items.size)
+            else headingCount(plural(watchlist.countLabel, watchlist.items.size))
+            sortButton.view.visibility = if (!watchlist.mixed && watchlist.items.size <= HomeStyle.FEW_TITLES) View.GONE else View.VISIBLE
             styleSort()
             if (watchlist.items.isEmpty()) {
                 clearGrid()
@@ -61,9 +63,9 @@ class LetterboxdListActivity : ExploreScreen() {
                 return
             }
             val removed = previous?.removedIndex(watchlist)
-            if (removed != null && removeWatchlistPoster(removed, previousIndex)) return
+            if (removed != null && !previous.mixed && removeWatchlistPoster(removed, previousIndex)) return
             invalidateCatalogue() // keep the current grid on screen until its replacement is ready
-            catalogue(name, minOf(previousIndex, watchlist.items.lastIndex).coerceAtLeast(0))
+            catalogue(name, previous?.neighbor(previousIndex, watchlist) ?: 0)
             return
         }
         clearGrid()

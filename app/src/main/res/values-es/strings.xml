@@ -171,6 +171,22 @@
     <string name="list_sort_unwatched">Sin ver primero</string>
     <string name="saved_movies">Películas que me gustan</string>
     <string name="saved_shows">Series que me gustan</string>
+    <string name="saved_seasons">Temporadas que me gustan</string>
+    <string name="saved_episodes">Episodios que me gustan</string>
+    <string name="add_liked_seasons">Añadir a temporadas que me gustan</string>
+    <string name="add_liked_episodes">Añadir a episodios que me gustan</string>
+    <string name="remove_liked_seasons">Quitar de temporadas que me gustan</string>
+    <string name="remove_liked_episodes">Quitar de episodios que me gustan</string>
+    <string name="section_titles">Títulos</string>
+    <string name="section_seasons">Temporadas</string>
+    <string name="section_episodes">Episodios</string>
+    <string name="saved_watchlist">Lista</string>
+    <string name="save_to_watchlist">Guardar en una lista</string>
+    <string name="remove_watchlist">Quitar de la lista</string>
+    <plurals name="saved_items">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="other">%1$d elementos</item>
+    </plurals>
     <string name="watchlists">Listas de seguimiento</string>
     <string name="new_watchlist">Nueva lista</string>
     <string name="watchlist_name_empty">Escribe un nombre para la lista.</string>
@@ -180,10 +196,7 @@
     <string name="open_search">Abrir búsqueda</string>
     <string name="watchlist_default_name">Mi lista</string>
     <string name="watchlist_create">Crear</string>
-    <plurals name="delete_watchlist_note">
-        <item quantity="one">%1$d título · No se puede deshacer</item>
-        <item quantity="other">%1$d títulos · No se puede deshacer</item>
-    </plurals>
+    <string name="delete_watchlist_note">%1$s · No se puede deshacer</string>
     <plurals name="watchlist_count">
         <item quantity="one">%1$d lista</item>
         <item quantity="other">%1$d listas</item>

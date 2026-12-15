@@ -317,6 +317,35 @@ object Library {
         return sorted.getOrNull(at + 1)?.takeIf { it.season != 0 || sorted[at].season == 0 }
     }
 
+    fun markSeason(entry: JSONObject, videos: List<Video>, season: Int, watched: Boolean) {
+        val seasonVideos = videos.filter { it.season == season }
+        val seasonIds = seasonVideos.map { it.id }.toSet()
+        val s = entry.state
+
+        if (watched) {
+            markEpisodesWatched(entry, videos, seasonIds)
+            s.put("timesWatched", maxOf(1, s.optInt("timesWatched")))
+            val nextEp = nextEpisodeAfterSeason(videos, season)
+            if (nextEp != null) {
+                s.put("video_id", nextEp.id)
+                s.put("timeOffset", 0L)
+                s.put("flaggedWatched", 0)
+            } else {
+                seasonVideos.lastOrNull()?.let { s.put("video_id", it.id) }
+                s.put("timeOffset", 0L)
+                s.put("flaggedWatched", 1)
+            }
+        } else {
+            unmarkEpisodesWatched(entry, videos, seasonIds)
+            seasonVideos.firstOrNull()?.let { firstEp ->
+                s.put("video_id", firstEp.id)
+                s.put("timeOffset", 0L)
+                s.put("flaggedWatched", 0)
+            }
+        }
+        entry.put("_mtime", now())
+    }
+
     /** The first episode of the next season after [season], or null if this was the last season. */
     fun nextEpisodeAfterSeason(videos: List<Video>, season: Int): Video? {
         val sorted = videos.sortedWith(compareBy({ it.season }, { it.episode }))
