@@ -5,6 +5,8 @@ import android.graphics.drawable.BitmapDrawable;
 import android.util.LruCache;
 import android.widget.ImageView;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -41,12 +43,68 @@ public class ImageTrimTest {
         }
     }
 
+    private MediaCardView makeCard(int wideWidth, boolean continuing) {
+        return new MediaCardView(home, "Movie", "poster", "art", 200, 300, false, false,
+            0.5f, 0f, false, 0, false, true, true, false, true, true, wideWidth, continuing, null);
+    }
+
     private MediaCardView card(boolean wide) {
-        var card = new MediaCardView(home, "Movie", "poster", "art", 200, 300, false, false,
-            0.5f, 0f, false, 0, false, true, true, false, true, true, 640, true, null);
+        var card = makeCard(640, true);
         card.expand(wide, false);
         card.load();
         return card;
+    }
+
+    @Test public void firstMoveAfterPlaybackRestoresPosterWithOrWithoutRebuild() {
+        for (boolean rebuild : new boolean[]{false, true}) {
+            cards.put("poster#200", poster);
+            screens.put("art#640", art);
+            var active = makeCard(640, rebuild);
+            active.load();
+            active.expand(true, false);
+            cards.remove("poster#200"); // evicted even before the trim, so no weak entry can rescue it
+            Images.INSTANCE.trim();
+            if (rebuild) {
+                active.retainForRebuild();
+                active.unload();
+                assertNull(getField(active, "posterWhileWide"));
+                assertSame(poster, cards.snapshot().get("poster#200"));
+                active = card(true);
+            }
+            active.expand(false, false);
+            ImageView image = getField(active, "image");
+            assertSame(poster, ((BitmapDrawable) image.getDrawable()).getBitmap());
+            assertTrue(active.getPictureShown());
+            assertEquals(1f, image.getAlpha(), 0f);
+            assertNull(getField(active, "posterWhileWide"));
+        }
+    }
+
+    @Test public void savedRowAndWatchlistCellsSurviveRebuild() {
+        for (int count = 0; count <= 4; count++) {
+            int width = count <= 2 ? 200 : 100;
+            var items = new ArrayList<WatchTitle>();
+            for (int i = 0; i < count; i++) {
+                items.add(new WatchTitle("id"+i, "movie", "Item", "cell"+i, null, null, null, List.of(), null, null, null));
+                cards.put("cell"+i+"#"+width, poster);
+            }
+            cards.put("poster#200", poster);
+            for (int pass = 0; pass < 2; pass++) {
+                var saved = makeCard(0, false);
+                if (count > 0) saved.showWatchlist(new Watchlist("Saved", items), "Titles", null, null);
+                saved.load();
+                assertTrue(saved.getPictureShown());
+                List<?> pictures = getField(saved, "watchlistPictures");
+                for (int i = 0; i < Math.max(1, count); i++) {
+                    ImageView image = count == 0 ? getField(saved, "image") : getField(pictures.get(i), "view");
+                    assertSame(poster, ((BitmapDrawable) image.getDrawable()).getBitmap());
+                }
+                Images.INSTANCE.trim();
+                saved.retainForRebuild();
+                saved.unload();
+                assertEquals(Math.max(1, count), cards.snapshot().size());
+            }
+        }
     }
 
     @Test public void rebuiltContinueWatchingShowsPosterAndWideArtWithoutFade() {
@@ -93,5 +151,16 @@ public class ImageTrimTest {
         Images.INSTANCE.forget("art", 640, null, true);
         assertNull(cards.get("poster#200"));
         assertNull(screens.get("art#640"));
+    }
+
+    @Test public void infoKeepsClaimedLogoWhileReplacementIsPending() {
+        var player = Robolectric.buildActivity(PlayerActivity.class).get();
+        var logo = new ImageView(player);
+        logo.setImageBitmap(poster);
+        setField(player, "playerLogo", logo);
+        // Malformed URL stays offline. Robolectric holds delivery until the main looper runs.
+        callInstanceMethod(player, "loadInfoLogo", ClassParameter.from(String.class, "replacement"));
+        assertSame(poster, ((BitmapDrawable) logo.getDrawable()).getBitmap());
+        logo.setTag(null);
     }
 }

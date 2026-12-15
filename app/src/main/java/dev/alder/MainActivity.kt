@@ -3119,11 +3119,7 @@ class MainActivity : Screen() {
                     val syncGeneration = WatchNext.currentGeneration()
                     background({ WatchNext.sync(applicationContext, me.authKey, cw, me.pin != null, syncGeneration) }) {}
                 }
-                rows.filter { isInside(it.view, slot) }.forEach { r ->
-                    r.cards.forEach { if (r.continueRow) it.retainForRebuild(); it.unload() }
-                    rows.remove(r)
-                }
-                slot.removeAllViews()
+                clearLibrarySlot(slot)
                 if (!savedLists) {
                     val items = cw.filter { p == Page.HOME || (it.optString("type") == "movie") == (p == Page.MOVIES) }.map(::libraryItem)
                     if (items.isNotEmpty()) {
@@ -4238,11 +4234,18 @@ class MainActivity : Screen() {
 
     private fun slot() = FrameLayout(this).also { content.addView(it, LinearLayout.LayoutParams(-1, -2)) }
 
+    private fun clearLibrarySlot(slot: FrameLayout) {
+        rows.filter { isInside(it.view, slot) }.forEach { row ->
+            row.cards.forEach { it.retainForRebuild(); it.unload() }
+            rows.remove(row)
+        }
+        slot.removeAllViews()
+    }
+
     private fun redrawLibrary(fallbackTag: Any? = null) {
         val slot = librarySlot ?: return
         val was = fallbackTag ?: currentFocus?.takeIf { isInside(it, slot) }?.tag
-        rows.filter { isInside(it.view, slot) }.forEach { row -> row.cards.forEach { it.unload() }; rows.remove(row) }
-        slot.removeAllViews()
+        clearLibrarySlot(slot)
         last = null
         showLibrary(slot, was)
     }
@@ -4323,7 +4326,7 @@ class MainActivity : Screen() {
         val row = showSavedRow(host, type, filter, tag)
         if (tag != null) (row.view.findViewWithTag<View>(tag) ?: row.cards.first()).requestFocus()
         rows.remove(old)
-        old.cards.forEach { it.unload() }
+        old.cards.forEach { it.retainForRebuild(); it.unload() }
         host.removeView(old.view)
     }
 

@@ -3989,7 +3989,7 @@ class PlayerActivity : Screen() {
     private fun infoLogo() = meta?.logo ?: intent.getStringExtra("logo") ?: Images.logoFor(metaId)
 
     private fun loadInfoLogo(url: String?) = Images.load(url, playerLogo, Images.TITLE_LOGO_PX, urgent = true,
-        look = Images.trimmedLogo, failed = {
+        look = Images.trimmedLogo, keep = true, failed = {
             playerLogo.visibility = View.GONE; topName.visibility = View.VISIBLE
         }) {
         (playerLogo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let(::showInfoLogo)

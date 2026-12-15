@@ -94,6 +94,19 @@ object Images {
         cachedBitmap(tag.url, tag.widthPx, tag.look, wide)
     }
 
+    // The wide backdrop replaces the poster in the same view. Keep its exact cache key with it
+    // so a later change to the URL or Watched look cannot put it under the wrong variant.
+    internal class HeldPoster(private val key: String, private val bitmap: Bitmap) {
+        fun restore() {
+            if (cards.get(key) == null) cards.put(key, bitmap)
+        }
+    }
+
+    internal fun holdPoster(url: String, widthPx: Int, look: Look?): HeldPoster? {
+        val key = key(url, widthPx, look)
+        return cards.get(key)?.let { HeldPoster(key, it) }
+    }
+
     // Home asks only for posters near the screen and lets far ones go, so this pool and cache stay small.
     /** Threads in the card pool: the first this many requests start at once, ahead of the newest-first queue. */
     const val THREADS = 8
