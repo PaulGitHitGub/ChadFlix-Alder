@@ -459,6 +459,9 @@
     <string name="ratings_source_hint">Elige las valoraciones de las páginas de títulos y el inicio. Letterboxd es solo para películas y necesita una clave de MDBList. Las series siempre usan IMDb.</string>
     <string name="ratings_both">Ambas</string>
     <string name="ratings_needs_key">%1$s · Falta la clave</string>
+    <string name="episode_alerts">Avisos de nuevos episodios</string>
+    <string name="episode_alerts_hint">Al abrir Mis listas, busca episodios nuevos de las series que has visto en los últimos 90 días. Consulta los avisos en Avisarme.</string>
+    <string name="new_episode">Nuevo episodio</string>
     <string name="episode_badges">Avisos de episodios nuevos</string>
     <string name="episode_badges_hint">Elige el número en los pósteres de series. Recién emitidos cuenta los episodios que salieron después de tu última visualización. Temporada actual cuenta los episodios que quedan en la temporada que ves.</string>
     <string name="episode_badges_aired">Recién emitidos</string>

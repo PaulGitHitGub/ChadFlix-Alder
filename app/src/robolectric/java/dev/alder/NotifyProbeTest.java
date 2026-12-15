@@ -211,6 +211,87 @@ public class NotifyProbeTest {
         assertEquals(2,store.getList().getFilms().size());
     }
 
+    @Test public void myListsCheckUsesAiredEpisodesOnlyAndDoesNotRepeatAfterSixHours() throws Exception {
+        var screen = Robolectric.buildActivity(TestScreen.class).setup().get();
+        var profile = Profiles.INSTANCE.add(screen,"Alice","fixture",0);
+        var dir = java.nio.file.Files.createTempDirectory("episode-check").toFile();
+        var previous = Http.INSTANCE.getSaved();
+        try {
+            Http.INSTANCE.setSaved(dir);
+            var today = java.time.LocalDate.now();
+            var state = new JSONObject().put("video_id","tt2:3:3").put("timeOffset",2000)
+                .put("lastWatched",java.time.Instant.now().minus(Duration.ofDays(1)).toString());
+            var item = new JSONObject().put("_id","tt2").put("type","series").put("state",state);
+            var aired = new JSONObject().put("season_number",3).put("episode_number",4).put("name","Today").put("air_date",today.toString());
+            var next = new JSONObject().put("season_number",3).put("episode_number",5).put("air_date",today.plusDays(1).toString());
+            var tv = new JSONObject().put("id",2).put("name","Series").put("adult",false)
+                .put("last_episode_to_air",aired).put("next_episode_to_air",next);
+            Http.INSTANCE.keep(Tmdb.INSTANCE.findUrl$app("tt2"),null,"{\"tv_results\":[{\"id\":2}]}");
+            Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("tv/2",Map.of("append_to_response","external_ids")),null,tv.toString());
+            Http.INSTANCE.keep(Tmdb.INSTANCE.seasonUrl$app(2,3),null,new JSONObject().put("season_number",3)
+                .put("episodes",new org.json.JSONArray().put(aired).put(next)).toString());
+            var store = NotifyMe.INSTANCE.store(screen,"showing:Releases:notify@" + profile.getId());
+            for (int pass=0; pass<2; pass++) {
+                screen.getSharedPreferences("settings",0).edit().remove("showing:Releases:notify:batch@" + profile.getId()).apply();
+                NotifyChecks.INSTANCE.startEpisodes(screen,profile,List.of(item));
+                kotlinx.coroutines.Job job = getField(NotifyChecks.INSTANCE,"episodes");
+                for (int i=0; i<200 && job.isActive(); i++) { Thread.sleep(5); idle(10); }
+                assertTrue(job.isCompleted());
+                assertEquals(1,store.getList().getUnread());
+                assertEquals(4,store.getList().getEpisodes().get(0).getEpisode().getNumber());
+                assertEquals(pass == 0,words(screen.findViewById(android.R.id.content)).contains("NEW EPISODE"));
+                idle(6100);
+            }
+        } finally {
+            Http.INSTANCE.setSaved(previous);
+            for (var f : dir.listFiles()) f.delete();
+            dir.delete();
+        }
+    }
+
+    @Test public void alertsOffNeverStartsAJobOrReadsTheLibrary() {
+        var screen = Robolectric.buildActivity(TestScreen.class).setup().get();
+        var profile = Profiles.INSTANCE.add(screen,"Alice","fixture",0);
+        var prefs = screen.getSharedPreferences("settings",0);
+        prefs.edit().putBoolean("episodeAlerts@" + profile.getId(), false).apply();
+        NotifyChecks.INSTANCE.cancel();
+        NotifyChecks.INSTANCE.startEpisodes(screen,profile,new java.util.AbstractList<JSONObject>() {
+            public int size() { return 1; }
+            public JSONObject get(int i) { throw new AssertionError("read while off"); }
+        });
+        assertNull(getField(NotifyChecks.INSTANCE,"episodes"));
+        assertFalse(prefs.contains("showing:Releases:notify:batch@" + profile.getId()));
+    }
+
+    @Test public void episodeBannerAndCardOpenTheExactGuideRowAndClearOnlyItsBadge() throws Exception {
+        var home = Robolectric.buildActivity(MainActivity.class).get();
+        var profile = Profiles.INSTANCE.add(home,"Alice","fixture",0);
+        setField(home,"profile",profile);
+        setField(home,"page",getStaticField(Class.forName("dev.alder.MainActivity$Page"),"LIBRARY"));
+        callInstanceMethod(home,"header");
+        var store = NotifyMe.INSTANCE.store(home,"showing:Releases:notify@" + profile.getId());
+        var episode = new TvEpisode("tt2",2,"Show",null,3,4,"Another Day",java.time.LocalDate.now());
+        var entry = new EpisodeNotice(episode,now,true,false);
+        assertTrue(store.write(new NotifyList(List.of(ready),now,0,0,Map.of(),List.of(entry))));
+        callInstanceMethod(home,"readNotify");
+        var column = new LinearLayout(home);
+        callInstanceMethod(home,"drawNotifyList",ClassParameter.from(LinearLayout.class,column),ClassParameter.from(Object.class,null));
+        MediaCardView card = column.findViewWithTag("notify:episode:2:3:4");
+        assertTrue(card.getContentDescription().toString().contains("Show, New Episode, S3 E4"));
+        NotifyMeKt.nowWatchable(home,List.of(entry.card()));
+        String banner = words(home.findViewById(android.R.id.content));
+        assertTrue(banner,banner.contains("NEW EPISODE") && banner.contains("S3 E4 · Another Day"));
+        card.performClick();
+        Intent details = shadowOf(home).getNextStartedActivity();
+        assertEquals(DetailsActivity.class.getName(),details.getComponent().getClassName());
+        assertEquals("series",details.getStringExtra("type"));
+        assertEquals("tt2",details.getStringExtra("id"));
+        assertEquals(3,details.getIntExtra("savedSeason",-1));
+        assertEquals(4,details.getIntExtra("savedEpisode",-1));
+        assertEquals(1,store.getList().getUnread());
+        assertTrue(store.getList().find("tt2").getUnread());
+    }
+
     @Test public void arrivalDoesNotTakeFocusAndExpires() {
         var home = Robolectric.buildActivity(TestScreen.class).setup().get();
         var focus = new TextView(home);

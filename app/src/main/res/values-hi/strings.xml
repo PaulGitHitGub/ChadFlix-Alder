@@ -454,6 +454,9 @@
     <string name="ratings_source_hint">टाइटल पेज और होम पर रेटिंग चुनें। Letterboxd केवल फ़िल्मों के लिए है और इसके लिए MDBList कुंजी चाहिए। शो हमेशा IMDb दिखाते हैं।</string>
     <string name="ratings_both">दोनों</string>
     <string name="ratings_needs_key">%1$s · की चाहिए</string>
+    <string name="episode_alerts">नए एपिसोड के अलर्ट</string>
+    <string name="episode_alerts_hint">मेरी सूचियाँ खोलने पर पिछले 90 दिनों में देखे गए शो के नए एपिसोड देखें। अलर्ट मुझे बताएँ में मिलेंगे।</string>
+    <string name="new_episode">नया एपिसोड</string>
     <string name="episode_badges">नए एपिसोड बैज</string>
     <string name="episode_badges_hint">सीरीज़ पोस्टर पर दिखने वाली संख्या चुनें। नए प्रसारित पिछली बार देखने के बाद आए एपिसोड गिनता है। मौजूदा सीज़न आपके देखे जा रहे सीज़न के बाकी एपिसोड गिनता है।</string>
     <string name="episode_badges_aired">नए प्रसारित</string>

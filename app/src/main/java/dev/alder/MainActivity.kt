@@ -881,7 +881,7 @@ class MainActivity : Screen() {
         var seasonsLabel: String? = null
         val canSave get() = (type == "movie" || type == "series") && !HomeStyle.isTile(id)
         val cardTag get() = when {
-            notify != null -> "notify:$id"
+            notify != null -> "notify:${notify.id}"
             collectionCard -> "watchlist:${watchlist?.name.orEmpty()}"
             activity?.name != null -> "card:$type:$id:${activity.hashCode()}"
             else -> "card:$type:$id"
@@ -3231,6 +3231,7 @@ class MainActivity : Screen() {
                         fresh = true
                         clearFailure()
                         show(it, force = true)
+                        if (savedLists) NotifyChecks.startEpisodes(this, profile, it.list)
                     }) { failedToLoad(it) }
                 }
             }
@@ -4355,7 +4356,7 @@ class MainActivity : Screen() {
             val film = ((currentFocus as? MediaCardView)?.payload as? Item)?.notify
             val row = if (film != null) rows.firstOrNull { it.active } else null
             val next = row?.let { it.items.getOrNull(it.selected + 1) ?: it.items.getOrNull(it.selected - 1) }
-            redrawLibrary(if (film != null && notifyList?.find(film.id) == null) next?.cardTag else null)
+            redrawLibrary(if (film != null && notifyList?.containsCard(film.id) != true) next?.cardTag else null)
         } else if (page == Page.HOME || page == Page.MOVIES) {
             if (notifyHome == null && notifyCount > 0) {
                 notifyHome = FrameLayout(this).also { content.addView(it, minOf(1, content.childCount), LinearLayout.LayoutParams(-1, -2)) }
@@ -4364,7 +4365,7 @@ class MainActivity : Screen() {
         }
     }
 
-    private fun notifyItem(f: NotifyFilm) = Item(f.id, "movie", f.name, f.poster, null, null, "",
+    private fun notifyItem(f: NotifyFilm) = Item(f.episode?.show ?: f.id, if (f.episode == null) "movie" else "series", f.name, f.poster, null, null, "",
         listOfNotNull(f.year), null, 0f, false, notify = f)
 
     private fun drawNotifyHome() {
@@ -4422,6 +4423,7 @@ class MainActivity : Screen() {
      * "In Theaters Only · Digital Release TBD · 2026", its status in tungsten.
      */
     private fun notifyFacts(f: NotifyFilm): CharSequence {
+        f.episode?.let { return factsLine(getString(R.string.new_episode), episodeCode(it.season, it.number), it.title) }
         val today = localEpochDay()
         val (status, detail) = when {
             f.verified -> getString(R.string.notify_now) to f.tier
@@ -5574,6 +5576,7 @@ class MainActivity : Screen() {
                 usedHoldOk()
                 when {
                     item.id == NOTIFY_TILE -> cycleNotify()
+                    film?.episode != null -> notifyEpisodeMenu(film) { openDetails(item) }
                     film != null -> notifyMenu(watchTitle(item)) { play(item) }
                     (compact || feed) && HomeStyle.isTile(item.id) -> showingMenu(this@Row)
                     page == Page.LIBRARY -> listMenu(item)
@@ -6046,7 +6049,13 @@ class MainActivity : Screen() {
         leftForTitle = true
         main.removeCallbacks(factsTask)
         main.removeCallbacks(titleTask) // ChadFlix: the title page asks for its pictures itself now
-        startActivity(homeDetailsIntent(item.type, item.id, item.name, item.poster, item.art, item.videoId, item.logo))
+        val details = homeDetailsIntent(item.type, item.id, item.name, item.poster, item.art, item.videoId, item.logo)
+        item.notify?.episode?.let {
+            details.putExtra("savedSeason", it.season).putExtra("savedEpisode", it.number)
+            val store = NotifyMe.store(this)
+            store.list?.let { list -> store.write(list.readEpisode(it.key)) }
+        }
+        startActivity(details)
     }
 
     // ---------- vertical movement ----------

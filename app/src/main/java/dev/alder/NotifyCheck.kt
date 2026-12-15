@@ -60,7 +60,49 @@ internal object NotifyChecks {
     private val inFlight = AtomicBoolean()
     private val last = mutableMapOf<Int, Long>() // manifest ID hashes only, across manual and automatic batches
     private var accountBlocked: String? = null
-    fun cancel() { active?.cancel(); active = null }
+    private var episodes: Job? = null
+    fun cancel() { active?.cancel(); active = null; episodes?.cancel(); episodes = null }
+
+    // My Lists has just refreshed the profile's library. Never fetch a library or probe add-ons for TV.
+    fun startEpisodes(s: Screen, profile: Profile, library: List<JSONObject>) {
+        if (!s.resumedNow || episodes?.isActive == true) return
+        val prefs = s.getSharedPreferences("settings", 0)
+        val now = System.currentTimeMillis()
+        val batch = "$NOTIFY_KEY:batch@${profile.id}"
+        val cursor = "$NOTIFY_KEY:cursor@${profile.id}"
+        if (!episodeCheckDue(prefs, profile.id, now) || library.isEmpty()) return
+        val store = NotifyMe.store(s, "$NOTIFY_KEY@${profile.id}")
+        fun valid() = s.resumedNow && !s.isFinishing && store.current() && store.list != null &&
+            Profiles.active(s)?.let { it.id == profile.id && it.authKey == profile.authKey } == true &&
+            !Profiles.signedOut(s, profile.id) && prefs.getBoolean("$EPISODE_ALERTS@${profile.id}", true)
+        if (!valid()) return
+        episodes = CoroutineScope(Dispatchers.Main.immediate).launch {
+            val shows = withContext(Dispatchers.IO) { watchingShows(library, now) }
+            if (!valid() || shows.isEmpty()) return@launch
+            val start = prefs.getInt(cursor, 0).coerceIn(0, shows.lastIndex)
+            val count = minOf(TV_BATCH, shows.size)
+            prefs.edit().putLong(batch, now).putInt(cursor, (start + count) % shows.size).apply()
+            val today = java.time.LocalDate.ofEpochDay(localEpochDay(now))
+            val window = ReleaseWindow(today.minusDays(6))
+            val releases = TvReleases { isActive && prefs.getBoolean("$EPISODE_ALERTS@${profile.id}", true) }
+            val arrivals = mutableListOf<TvEpisode>()
+            for (i in 0 until count) {
+                if (!valid()) return@launch
+                val show = shows[(start + i) % shows.size]
+                arrivals += withContext(Dispatchers.IO) {
+                    runCatching { releases.episodes(show.id, window).filter(show::newToViewer) }.getOrDefault(emptyList())
+                }
+            }
+            if (!valid()) return@launch
+            val list = store.list ?: return@launch
+            val next = list.withEpisodes(arrivals, now)
+            if (next != list && store.write(next)) {
+                s.notifyChanged()
+                val fresh = next.episodes.filter { it.at == now }
+                if (fresh.isNotEmpty()) s.nowWatchable(fresh.map { it.card() })
+            }
+        }
+    }
 
     fun refreshed() { accountBlocked = null }
 

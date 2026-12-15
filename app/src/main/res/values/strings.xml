@@ -490,6 +490,9 @@
     <string name="ratings_source_hint">Choose the ratings on title pages and Home. Letterboxd is for movies only and needs an MDBList key. Shows always use IMDb.</string>
     <string name="ratings_both">Both</string>
     <string name="ratings_needs_key">%1$s · Needs Key</string>
+    <string name="episode_alerts">New Episode Alerts</string>
+    <string name="episode_alerts_hint">Check for new episodes of shows you’ve watched in the last 90 days when you open My Lists. Find alerts in Notify Me.</string>
+    <string name="new_episode">New Episode</string>
     <string name="episode_badges">New Episode Badges</string>
     <string name="episode_badges_hint">Choose the number on series posters. Newly aired counts episodes that came out after you last watched. Current season counts the episodes left in the season you watch.</string>
     <string name="episode_badges_aired">Newly Aired</string>

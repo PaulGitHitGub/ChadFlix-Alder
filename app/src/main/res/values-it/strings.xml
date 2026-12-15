@@ -459,6 +459,9 @@
     <string name="ratings_source_hint">Sceglie le valutazioni nelle pagine dei titoli e nella Home. Letterboxd vale solo per i film e richiede una chiave MDBList. Le serie usano sempre IMDb.</string>
     <string name="ratings_both">Entrambe</string>
     <string name="ratings_needs_key">%1$s · Serve la chiave</string>
+    <string name="episode_alerts">Avvisi per i nuovi episodi</string>
+    <string name="episode_alerts_hint">Quando apri Le mie liste, cerca nuovi episodi delle serie viste negli ultimi 90 giorni. Trovi gli avvisi in Avvisami.</string>
+    <string name="new_episode">Nuovo episodio</string>
     <string name="episode_badges">Badge nuovi episodi</string>
     <string name="episode_badges_hint">Sceglie il numero sui poster delle serie. Appena usciti conta gli episodi usciti dopo l’ultima visione. Stagione attuale conta gli episodi rimasti nella stagione che guardi.</string>
     <string name="episode_badges_aired">Appena usciti</string>
