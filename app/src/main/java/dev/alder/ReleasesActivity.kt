@@ -591,6 +591,8 @@ class ReleasesActivity : Screen() {
     }
 
     private fun render(old: ReleaseMovie?, keepWeek: Boolean, merged: Boolean = false) {
+        // A merge asked from a poster (not a pick such as Later Results), the remote gone since to a pill or a dialog: it stays there.
+        val stay = merged && !agenda.hasFocus() && !refocus
         val positions = days.mapNotNull { d -> (d.cards.getOrNull(d.index)?.payload as? ReleaseMovie)?.key }
         val movies = page.movies
         val byDay = movies.groupBy { it.day }
@@ -641,7 +643,7 @@ class ReleasesActivity : Screen() {
         } else {
             rowIndex = days.indexOfFirst { it.cards.getOrNull(it.index)?.payload === nearest }
             val day = days[rowIndex]
-            if (keepWeek || inBar() || !mayFocus() || day.cards[day.index].isFocused) { shelf(day); reveal(rowIndex); select(rowIndex, day.index) }
+            if (keepWeek || inBar() || stay || !mayFocus() || day.cards[day.index].isFocused) { shelf(day); reveal(rowIndex); select(rowIndex, day.index) }
             else focus(rowIndex, day.index)
         }
     }

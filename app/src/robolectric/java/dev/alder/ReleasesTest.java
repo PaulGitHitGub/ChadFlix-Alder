@@ -743,19 +743,7 @@ public class ReleasesTest {
      * the remote on the poster it was on (the same view: unchanged rows aren't made again), and never shows No Matches.
      */
     @Test public void downPastTheLastDateAddsTheNextPages() throws Exception {
-        ReleaseWindow window = new ReleaseWindow(today,false,null);
-        ReleaseFilters filters = new ReleaseFilters();
-        for (int page = 1; page <= 6; page++) {
-            JSONArray films = new JSONArray();
-            int n = page == 1 ? 3 : 1;
-            for (int i = 0; i < n; i++) films.put(new JSONObject().put("id",page*10+i).put("adult",false)
-                .put("title","Film "+page+(char)('a'+i)).put("poster_path","/poster").put("original_language","en")
-                .put("popularity",page == 1 || page == 4 ? 5 : 0).put("release_date",today.plusDays(page == 4 ? 3 : i).toString()));
-            Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/movie",filters.params(window,page)),null,
-                new JSONObject().put("total_pages",6).put("results",films).toString());
-        }
-        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
-        activity = controller.get();
+        threeDatesThenMore(true);
         View root = activity.getWindow().getDecorView();
         await(() -> root.findFocus() instanceof MediaCardView);
         key(KeyEvent.KEYCODE_DPAD_DOWN);
@@ -770,6 +758,40 @@ public class ReleasesTest {
         assertNull(text(root,"No Matches"));
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertTrue(root.findFocus().getContentDescription().toString().startsWith("Film 4a"));
+    }
+
+    /** Review (fix 5): Down past the last date, then Left to Notify Me before the answer lands: the remote stays on the pill. */
+    @Test public void aMergeLeavesThePillItWasLeftFor() throws Exception {
+        threeDatesThenMore(false);
+        View root = activity.getWindow().getDecorView();
+        await(() -> root.findFocus() instanceof MediaCardView);
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        // Down past it and Left at once, before the main thread hears back: the answer is late for the poster.
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN));
+        assertTrue((boolean)getField(activity,"loading"));
+        View notify = (View)getField(activity,"notify");
+        assertTrue(notify.requestFocus());
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertSame(notify,root.findFocus());
+        assertNull(card(root,"Film 4a")); // pages 4–6 had none
+    }
+
+    /** Pages 1–3: three dates; pages 4–6: page 4's film on a fourth date if [match], else nothing. */
+    private void threeDatesThenMore(boolean match) throws Exception {
+        ReleaseWindow window = new ReleaseWindow(today,false,null);
+        ReleaseFilters filters = new ReleaseFilters();
+        for (int page = 1; page <= 6; page++) {
+            JSONArray films = new JSONArray();
+            int n = page == 1 ? 3 : 1;
+            for (int i = 0; i < n; i++) films.put(new JSONObject().put("id",page*10+i).put("adult",false)
+                .put("title","Film "+page+(char)('a'+i)).put("poster_path","/poster").put("original_language","en")
+                .put("popularity",page == 1 || page == 4 && match ? 5 : 0).put("release_date",today.plusDays(page == 4 ? 3 : i).toString()));
+            Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/movie",filters.params(window,page)),null,
+                new JSONObject().put("total_pages",6).put("results",films).toString());
+        }
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
     }
 
     private View card(View v, String name) {
