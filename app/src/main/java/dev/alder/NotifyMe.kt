@@ -38,8 +38,9 @@ internal object NotifyMe {
         return selected.list?.find(id) != null
     }
 
-    fun open(screen: Screen) = screen.startActivity(Intent(screen, MainActivity::class.java).putExtra("page", "My Alder").putExtra("notifyRoute", true)
-        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    // Keep Calendar under My Lists. Clearing back to the original Home would destroy the selected week and film.
+    fun open(screen: Screen) = screen.startActivity(Intent(screen, MainActivity::class.java).putExtra("page", "My Alder")
+        .putExtra("notifyRoute", true).putExtra("calendar", screen is ReleasesActivity).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
 
     fun show(s: Screen, card: View) {
         val host = s.findViewById<FrameLayout>(android.R.id.content)

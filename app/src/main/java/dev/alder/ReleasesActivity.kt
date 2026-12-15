@@ -438,10 +438,10 @@ class ReleasesActivity : Screen() {
             val anchor = if (filters.month && (keep.month != today.month || keep.year != today.year)) today else keep
             dates = ReleaseWindow(today.plusWeeks((anchor.toEpochDay() - today.toEpochDay()) / 7), filters.month,
                 dates.day?.takeIf { it >= today })
-            load()
+            load(keepWeek = notify.isFocused)
         } else if (loading || page.next == 1 || filters.watchlists) {
             if (filters.watchlists) weekTotal = null // a watchlist edited meanwhile: counted again
-            load(start = block)
+            load(start = block, keepWeek = notify.isFocused)
         } else countAll(dates, filters) // one stopped by leaving (a title page, the player) goes on
     }
 

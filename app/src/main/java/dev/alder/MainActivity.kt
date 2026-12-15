@@ -1100,6 +1100,7 @@ class MainActivity : Screen() {
         cacheReads.execute { Tmdb.readSavedBackdrops(); CinemaOnly.load(profile.id, profile.authKey); Watched.load(profile.id, profile.authKey) }
         readNotify()
         showPage(initialPage)
+        if (viaNotify() && savedInstanceState == null) header.post(::routeNotify) // the tile must be attached
         if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
         if (savedInstanceState?.getBoolean("onGear") == true) settingsGear.requestFocus()
         main.postDelayed(::warmPages, WARM_AFTER)
@@ -1121,6 +1122,7 @@ class MainActivity : Screen() {
     }
 
     private fun viaNotify() = page == Page.LIBRARY && intent.getBooleanExtra("notifyRoute", false)
+    private fun overCalendar() = viaNotify() && intent.getBooleanExtra("calendar", false)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -1694,7 +1696,7 @@ class MainActivity : Screen() {
         }
         // Back from the rows goes up, not out: to the chips on a page that has them (a genre jump left you deep in
         // the page), else to the open page's name. Back from there leaves as usual.
-        if (event.keyCode == KeyEvent.KEYCODE_BACK && mode == Mode.BROWSE && scroller.hasFocus()) {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && mode == Mode.BROWSE && scroller.hasFocus() && !overCalendar()) {
             if (event.action == KeyEvent.ACTION_UP) {
                 revealLeadingNotices()
                 val chip = pageChip()
@@ -2919,6 +2921,7 @@ class MainActivity : Screen() {
      * Search is ([ReleasesActivity] with "tab"). The page under it stays as it was; back here, the remote is on its name.
      */
     private fun openCalendar() {
+        if (overCalendar()) return finish()
         calendarOut = true
         jump = false // OK on its name: Calendar takes the remote, not a row of this page later
         releasePreview()
