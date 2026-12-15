@@ -11,6 +11,11 @@ class App : android.app.Application() {
         Crashes.install(this)
         Settings.removeLegacyHighlightLevel(this)
     }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        Images.trim()
+    }
 }
 
 /**

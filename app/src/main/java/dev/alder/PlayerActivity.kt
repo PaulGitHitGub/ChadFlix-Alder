@@ -712,6 +712,7 @@ class PlayerActivity : Screen() {
         skip = FrameLayout(this).apply { visibility = View.GONE } // holds a DrainButton (see checkSegments)
         if (!isTrailer) fetchSegments()
         val (bArt, bShade) = buildBackdrop()
+        Images.trim() // Let the loading screen claim its cached backdrop before dropping browse art.
         backdropArt = bArt
         backdropShade = bShade
         screen = HighlightLayout(this).apply {

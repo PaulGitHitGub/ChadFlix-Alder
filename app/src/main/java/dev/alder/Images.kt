@@ -64,6 +64,13 @@ object Images {
     private val cards = store(Runtime.getRuntime().maxMemory() / if (softwareBitmaps) 8 else 4)
     private val screens = store(Runtime.getRuntime().maxMemory() / if (softwareBitmaps) 12 else 6)
     private fun cache(widthPx: Int, wide: Boolean = false) = if (wide || widthPx > 1000) screens else cards // wide: ChadFlix's widened cards
+
+    // Drop only cache references. Home and the player can still be drawing these same bitmaps.
+    fun trim() {
+        cards.evictAll()
+        screens.evictAll()
+    }
+
     // Home asks only for posters near the screen and lets far ones go, so this pool and cache stay small.
     /** Threads in the card pool: the first this many requests start at once, ahead of the newest-first queue. */
     const val THREADS = 8
