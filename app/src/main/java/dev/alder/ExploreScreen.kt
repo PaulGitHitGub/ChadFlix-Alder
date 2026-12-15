@@ -69,6 +69,11 @@ internal object SearchLayout {
     const val CAST_STEP = CAST_FACE + 12
     const val CAST_NAME = CAST_STEP - 6 // same 50 dp for whole names, now 3 dp beyond each edge of the face
     const val CAST_INSET = (CAST_STEP - CAST_FACE) / 2
+    const val CAST_FACES = 5
+    const val WIDE_NAME = 69
+
+    fun castSlots(names: List<String>, fits: (String) -> Boolean) =
+        if (names.all(fits)) CAST_FACES else CAST_FACES - 1
 }
 
 /**
@@ -984,12 +989,9 @@ abstract class ExploreScreen : Screen() {
         }
     }
 
-    /**
-     * Five top-billed faces with their names, slots that keep their places while the remote moves (5A): small faces in
-     * a row under the plot, their names under them from the start, on two lines.
-     */
+    /** Up to five top-billed faces under the plot, with two lines for each name. */
     private fun castFaces() = LinearLayout(this).apply {
-        repeat(CAST_FACES) {
+        repeat(SearchLayout.CAST_FACES) {
             addView(column(Gravity.CENTER_HORIZONTAL).apply {
                 addView(FaceView(this@ExploreScreen).apply {
                     background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PLACEHOLDER) }
@@ -997,7 +999,7 @@ abstract class ExploreScreen : Screen() {
                 }, LinearLayout.LayoutParams(dp(SearchLayout.CAST_FACE), dp(SearchLayout.CAST_FACE)))
                 addView(text("", LIST_CAST_SP, color = HomeStyle.WHITE).onArt().apply {
                     gravity = Gravity.CENTER_HORIZONTAL; maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END // only if even the smallest shared size overflows
+                    ellipsize = TextUtils.TruncateAt.END
                     hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
                     breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE // as nameWhole measures
                 }, LinearLayout.LayoutParams(dp(SearchLayout.CAST_NAME), -2).apply { topMargin = dp(4) })
@@ -1006,18 +1008,34 @@ abstract class ExploreScreen : Screen() {
         }
     }
 
-    /**
-     * The strip's names (A-017, as the title page's): one size for the whole strip, the largest at which every name sits whole in
-     * its two lines. Measure the same fixed caption width we draw, regardless of the name or text scale.
-     */
-    private fun faceNames(views: List<TextView>, names: List<String>) {
-        val probe = views.firstOrNull() ?: return
-        probe.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, LIST_CAST_SP)
-        val room = probe.layoutParams.width - probe.totalPaddingLeft - probe.totalPaddingRight
-        val size = probe.sharedNameSize(names.filter { it.isNotEmpty() }, room, 2)
-        views.forEachIndexed { i, v ->
-            v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
-            v.text = names.getOrNull(i).orEmpty()
+    /** Keep 11 sp. If any name needs more room, spread four faces between the same two end points. */
+    private fun faceNames(cast: List<JSONObject>) {
+        val names = cast.map { it.text("name").orEmpty() }
+        val paint = ((infoFaces.getChildAt(0) as LinearLayout).getChildAt(1) as TextView).paint
+        val slots = SearchLayout.castSlots(names) { nameWhole(it, paint, dp(SearchLayout.CAST_NAME), 2) }
+        val wide = slots < SearchLayout.CAST_FACES
+        val caption = dp(if (wide) SearchLayout.WIDE_NAME else SearchLayout.CAST_NAME)
+        val column = if (wide) caption else dp(SearchLayout.CAST_STEP)
+        val span = dp(SearchLayout.CAST_STEP * (SearchLayout.CAST_FACES - 1))
+        fun offset(i: Int) = (i * span + (slots - 1) / 2) / (slots - 1)
+        infoFaces.layoutParams = (infoFaces.layoutParams as LinearLayout.LayoutParams).apply {
+            marginStart = -(column - dp(SearchLayout.CAST_FACE)) / 2
+        }
+        for (i in 0 until infoFaces.childCount) {
+            val slot = infoFaces.getChildAt(i) as LinearLayout
+            val person = if (i < slots) cast.getOrNull(i) else null
+            slot.visibility = if (person == null) View.GONE else View.VISIBLE
+            slot.layoutParams = (slot.layoutParams as LinearLayout.LayoutParams).apply {
+                width = column
+                marginStart = if (i == 0) 0 else offset(i) - offset(i - 1) - column
+            }
+            Images.load(person?.text("profile_path")?.let { "https://image.tmdb.org/t/p/w185$it" }, slot.getChildAt(0) as ImageView, dp(SearchLayout.CAST_FACE))
+            val label = slot.getChildAt(1) as TextView
+            label.layoutParams = label.layoutParams.apply { width = caption } // remeasure even after a one-line name
+            val name = names.getOrNull(i).orEmpty()
+            label.text = if (!wide) name else name.split(' ').joinToString(" ") {
+                TextUtils.ellipsize(it, paint, caption.toFloat(), TextUtils.TruncateAt.END)
+            }
         }
     }
 
@@ -1068,7 +1086,7 @@ abstract class ExploreScreen : Screen() {
             visibility = View.INVISIBLE
         }
         val heroFull = FrameLayout(this).apply {
-            clipChildren = false // the first centred cast name extends 3 dp past infoBody
+            clipChildren = false // the first centred cast name extends past infoBody
             addView(picture, FrameLayout.LayoutParams(dp(HomeStyle.WIDE_W), dp(HomeStyle.CARD_H), Gravity.END).apply {
                 marginEnd = dp(SearchLayout.SIDE); topMargin = dp(SearchLayout.LIST_PICTURE_TOP)
             })
@@ -1398,16 +1416,7 @@ abstract class ExploreScreen : Screen() {
             }
             if (d == null) return@background run { if (!letterboxdList) infoScores.removeAllViews() }
             val id = d.optJSONObject("external_ids")?.text("imdb_id")
-            // The top-billed cast's faces (TMDb's small profile pictures), in fixed slots.
-            val cast = d.optJSONObject("credits")?.optJSONArray("cast").objects().take(CAST_FACES)
-            for (i in 0 until infoFaces.childCount) {
-                val slot = infoFaces.getChildAt(i) as LinearLayout
-                val person = cast.getOrNull(i)
-                slot.visibility = if (person == null) View.INVISIBLE else View.VISIBLE
-                Images.load(person?.text("profile_path")?.let { "https://image.tmdb.org/t/p/w185$it" }, slot.getChildAt(0) as ImageView, dp(SearchLayout.CAST_FACE))
-            }
-            faceNames((0 until infoFaces.childCount).map { (infoFaces.getChildAt(it) as LinearLayout).getChildAt(1) as TextView },
-                cast.map { it.text("name").orEmpty() })
+            faceNames(d.optJSONObject("credits")?.optJSONArray("cast").objects().take(SearchLayout.CAST_FACES))
             val duration = d.optInt("runtime").takeIf { it>0 }?.let { runtime("$it min") }
             val seasons = d.optInt("number_of_seasons").takeIf { it>0 }?.let { resources.getQuantityString(R.plurals.seasons,it,it) }
             val year = meta.year ?: (d.text("release_date") ?: d.text("first_air_date"))?.take(4)
@@ -1864,7 +1873,6 @@ abstract class ExploreScreen : Screen() {
         const val GRID_RIGHT = 33
         const val COLUMNS = 5
         const val WIDE_GAP = 8 // the catalogue's posters: 8 dp apart both ways, the mockup's 16 px
-        const val CAST_FACES = 5
         const val HERO_OVERVIEW_SP = 13.5f // a step under body size (14.5)
         const val PANEL_RADIUS = 14 // the Directors & Cast pop-up's surface
         // Search Filters uses paired tiles on its main page and one to three columns on each filter page.
@@ -1907,7 +1915,7 @@ abstract class ExploreScreen : Screen() {
         // Beside the cast (Neon's layout), a list's count or Search's Filters over Sort: one block 140 wide, 18 dp past
         // the fifth face and 21 before the picture. Its top slot 196 to 222 on the faces' line (190 to 234; the count's
         // words 206 to 222), Sort 12 under it, 234 to 260 on the names' line, 12 over the first row's focus ring (272).
-        const val LIST_BLOCK_X = SearchLayout.SIDE + (CAST_FACES - 1) * SearchLayout.CAST_STEP + SearchLayout.CAST_FACE + 18 // 322
+        const val LIST_BLOCK_X = SearchLayout.SIDE + (SearchLayout.CAST_FACES - 1) * SearchLayout.CAST_STEP + SearchLayout.CAST_FACE + 18 // 322
         const val LIST_BLOCK_W = 140
         const val LIST_BLOCK_TOP = 196
         const val LIST_BLOCK_GAP = 12
