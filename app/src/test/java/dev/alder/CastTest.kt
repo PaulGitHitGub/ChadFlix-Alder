@@ -236,16 +236,11 @@ class CastTest {
     }
 
     @Test
-    fun longHeroNamesFitTheCaptionInsteadOfChangingThePitch() {
-        // Inter Medium advances in em, rounded up, for the wider of two whole-word lines.
-        val widths = mapOf("Robert Downey Jr." to 5.5f, "Chris Hemsworth" to 5.6f,
-            "Mary Elizabeth Winstead" to 7.1f, "Joseph Gordon-Levitt" to 6.7f, "Zendaya" to 4.2f)
-        for (scale in listOf(1f, 1.15f)) {
-            val fits = { name: String, size: Float -> widths.getValue(name) * size <= SearchLayout.CAST_NAME }
-            val size = sharedNameSize(widths.keys.toList(), 11f * scale, fits)
-            assertTrue(widths.keys.all { fits(it, size) })
-            assertFalse(fits("Mary Elizabeth Winstead", size / 0.95f))
-        }
+    fun listHeroUsesFourSlotsIfEvenTheFifthNameNeedsMoreRoom() {
+        val names = listOf("Tom Hanks", "Tim Allen", "Don Rickles", "Jim Varney", "Wallace Shawn")
+        assertEquals(5, SearchLayout.castSlots(names) { true })
+        for (long in names) assertEquals(4, SearchLayout.castSlots(names) { it != long })
+        assertEquals(4, SearchLayout.castSlots(names) { false })
     }
 
     @Test
