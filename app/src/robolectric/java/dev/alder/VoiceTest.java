@@ -607,6 +607,34 @@ public class VoiceTest {
         assertNull(shadowOf(regular).getNextStartedActivity());
     }
 
+    @Test public void coldSearchFirstFrameIncludesSavedAi() throws Exception {
+        Map<String,List<Addon>> cache = getField(Stremio.INSTANCE, "addonsCache");
+        var addon = cache.remove("fixture").get(0).getDescriptor();
+        Http.INSTANCE.keep("https://api.strem.io/api/addonCollectionGet",
+            new JSONObject().put("type", "AddonCollectionGet").put("authKey", "fixture").put("update", true).toString(),
+            new JSONObject().put("result", new JSONObject().put("addons", new JSONArray().put(addon))).toString());
+        // Hold the saved answer past layout, as on a cold My Lists or Discover start.
+        ThreadPoolExecutor pool = getStaticField(Screen.class, "pool");
+        var read = new CountDownLatch(1);
+        try (var regular = Robolectric.buildActivity(SearchActivity.class)) {
+            for (int i = 0; i < pool.getCorePoolSize(); i++) pool.execute(() -> {
+                try { read.await(5, TimeUnit.SECONDS); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            });
+            var page = regular.create().get();
+            setField(page, "searched", ""); // skip the catalogue request
+            // Dispatch directly before visible(), which drains cancelled frames up to the timeout.
+            View root = (View)((View)getField(page, "headerBar")).getParent();
+            assertTrue("Cold Search would draw without AI", root.getViewTreeObserver().dispatchOnPreDraw());
+            read.countDown();
+            regular.start().resume().visible();
+            View segment = getField(page, "aiButton");
+            until(() -> segment.getVisibility() == View.VISIBLE);
+            assertFalse(root.getViewTreeObserver().dispatchOnPreDraw());
+            assertEquals(segment.getId(), ((View)getField(page, "keyboardButton")).getNextFocusRightId());
+        } finally { read.countDown(); }
+    }
+
     @Test public void ordinarySearchRetainsTyping() {
         var regular = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class)).create().get();
         assertNull(getField(regular, "ai"));
