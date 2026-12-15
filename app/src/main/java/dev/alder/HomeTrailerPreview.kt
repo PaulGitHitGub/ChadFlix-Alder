@@ -217,14 +217,14 @@ internal fun previewAudioAllowed(mime: String?, channels: Int): Boolean =
 
 // Adapted from NuvioTV's TrailerPlayerPool, TrailerPlayer and ModernHomeContent (GPL-3.0).
 // A second player is used only for eligible 1440p pairs. IMDb keeps its normal start time,
-// even when VP9 is still preparing. The first playing, non-dark picture stops the other
-// player under the artwork, before either can acquire audio focus or begin a fade.
+// even when VP9 is still preparing. The first playable frame stops the other player
+// under the artwork, before the dark-frame checks, audio focus or fade.
 internal class HomeTrailerPreview(private val context: Context, private val held: () -> Boolean, private val moving: () -> Boolean) {
     private var watchJob: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val visible = Rect()
     private var youtube: PreviewPlayer? = null
-    private val ordinary = PreviewPlayer(context, held, moving) { youtube?.stop() }
+    private val ordinary = PreviewPlayer(context, held, moving) { youtube?.stop(lost = true) }
 
     private fun fullyVisible(card: View): Boolean {
         if (card.width <= 0 || card.height <= 0 || !card.getGlobalVisibleRect(visible)) return false
@@ -261,7 +261,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
                     tried = true
                     val hd = youtube ?: PreviewPlayer(context, held, moving) {
                         watchJob?.cancel() // IMDb may still be waiting for metadata
-                        ordinary.stop()
+                        ordinary.stop(lost = true)
                     }.also { youtube = it }
                     hd.playPreview(card, null, null, source, valid, deadline, "YouTube")
                 }
@@ -279,6 +279,8 @@ internal class HomeTrailerPreview(private val context: Context, private val held
             } finally {
                 lookup?.cancel()
             }
+            // A paused first frame can be ready before the play callback runs at the same deadline.
+            if (youtube?.hasReadyFrame == true) return@launch
             val imdb = imdbPreviewStream(streams, quality)
             // Image and metadata callbacks also fire when the answer doesn't change the layout.
             fun ready() = (imdb == null && metadataSettled() && addonUrl() == null) ||
@@ -300,6 +302,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
     }
 
     fun deferDetach() {
+        if (ordinary.claimed || youtube?.claimed == true) return
         ordinary.deferDetach()
         youtube?.deferDetach()
     }
@@ -308,7 +311,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         watchJob?.cancel()
         watchJob = null
         ordinary.stop()
-        youtube?.stop()
+        youtube?.stop(discard = true) // an interrupted race must not leave a second player on Home
     }
 
     fun release() {
@@ -331,6 +334,9 @@ private class PreviewPlayer(private val context: Context, private val held: () -
     private val main = Handler(Looper.getMainLooper())
     private var output: TextureView? = null
     private var activeCard: MediaCardView? = null
+    val hasReadyFrame get() = firstFrameAt != null && player?.playbackState == Player.STATE_READY
+    var claimed = false
+        private set
     private var mayPlay: (() -> Boolean)? = null
     private var fallbackMp4: Stream? = null
     private var youtubeCutoff = 0L
@@ -377,7 +383,6 @@ private class PreviewPlayer(private val context: Context, private val held: () -
         }
         if (!returned) {
             if (mayPlay?.invoke() != true) return@Runnable stop()
-            onPicture()
             previewDeadline?.let { deadline ->
                 val size = player?.videoSize
                 android.util.Log.i("Alder", previewTiming(previewPath, deadline, firstFrameAt ?: return@Runnable) +
@@ -550,10 +555,8 @@ private class PreviewPlayer(private val context: Context, private val held: () -
         awaitingStart = false
         val now = SystemClock.uptimeMillis()
         firstFrameAt = now
-        if (youtubeStarting) {
-            main.removeCallbacks(youtubeTimeout)
-            if (now > youtubeCutoff) return stop()
-        }
+        if (youtubeStarting && now > youtubeCutoff) return stop()
+        if (player?.isPlaying == true) claimFrame()
         revealTries = 0
         revealed = false
         returned = false
@@ -563,6 +566,21 @@ private class PreviewPlayer(private val context: Context, private val held: () -
 
     private val startYouTube = Runnable {
         if (mayPlay?.invoke() == true) player?.play() else stop()
+    }
+
+    // READY and a rendered frame can arrive in either order. A dark lead-in may keep the
+    // artwork up, but must never keep a second decoder running through the reveal checks.
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+        if (isPlaying && firstFrameAt != null && !claimed) {
+            if (mayPlay?.invoke() != true || (youtubeStarting && SystemClock.uptimeMillis() > youtubeCutoff)) return stop()
+            claimFrame()
+        }
+    }
+
+    private fun claimFrame() {
+        claimed = true
+        if (youtubeStarting) main.removeCallbacks(youtubeTimeout)
+        onPicture()
     }
 
     /** One small copy of the frame on the texture (black when it can't be read), or null without one. */
@@ -703,7 +721,7 @@ private class PreviewPlayer(private val context: Context, private val held: () -
         face.removeView(texture)
     }
 
-    fun stop() {
+    fun stop(lost: Boolean = false, discard: Boolean = lost || youtubeStarting) {
         if (youtubeStarting) {
             main.removeCallbacks(youtubeTimeout)
             main.removeCallbacks(startYouTube)
@@ -727,6 +745,7 @@ private class PreviewPlayer(private val context: Context, private val held: () -
             card.previewArtAlpha = 1f
             awaitingStart = false
             firstFrameAt = null
+            claimed = false
             revealed = false
             returned = false
             triedFocus = false
@@ -736,7 +755,19 @@ private class PreviewPlayer(private val context: Context, private val held: () -
             player?.removeListener(this)
             player?.stop()
             silence()
-            deferDetach()
+        }
+        // Keep the invisible view until navigation. Removing it during the winner's fade
+        // would force layout. Cancel even a detach queued by an earlier timeout or error.
+        if (lost) main.removeCallbacks(detach) else deferDetach()
+        if (discard) {
+            val old = player ?: return
+            player = null
+            old.clearVideoTextureView(output)
+            barBitmap = null
+            barPixels = null
+            // stop() releases codecs on the playback looper. Queue behind that work so
+            // release(), which Media3 requires on the application looper, won't wait for it.
+            Handler(old.playbackLooper).post { main.post { old.release() } }
         }
     }
 
