@@ -497,6 +497,53 @@ public class ReleasesTest {
         assertTrue(shadowOf(activity).getNextStartedActivity().getBooleanExtra("notifyRoute",false));
     }
 
+    /** Review (fix 2): an alert saved by the TMDB id before the IMDb one was known is the one Notify Me OK removes. */
+    @Test public void notifyRemovesTheSavedEntryByItsOwnId() throws Exception {
+        launch(100);
+        View root = activity.getWindow().getDecorView();
+        ReleaseMovie movie = (ReleaseMovie) ((MediaCardView) root.findFocus()).getPayload();
+        String alias = movie.getMeta().getId();
+        long now = System.currentTimeMillis();
+        var store = NotifyMe.INSTANCE.store(activity,"showing:Releases:notify@1");
+        assertTrue(store.write(new NotifyList(java.util.List.of(new NotifyFilm(alias,"Fixture",now,null,null,null,null,0,0,0,false,false,null,null)),now,0,0,java.util.Map.of())));
+        movie.setImdb("tt555"); // resolved after the alert was saved
+        movie.setNoted(true);
+        TextView pill = text(root,"Notify Me");
+        assertTrue(pill.requestFocus());
+        assertTrue(pill.performClick());
+        assertTrue(store.getList().getFilms().isEmpty());
+        assertNull(shadowOf(activity).peekNextStartedActivity());
+    }
+
+    /** Review (fix 2): OK on Notify Me before the film's dates are read, then Left and back: the first press is dropped. */
+    @Test public void aPendingNotifyOkDiesWithAFocusMove() throws Exception {
+        launch(100);
+        View root = activity.getWindow().getDecorView();
+        TextView pill = text(root,"Notify Me");
+        assertTrue(pill.requestFocus());
+        assertTrue(pill.performClick());
+        assertTrue(((View)getField(activity,"filter")).requestFocus());
+        assertTrue(pill.requestFocus());
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
+        Thread.sleep(300);
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
+        assertNull(shadowOf(activity).peekNextStartedActivity());
+    }
+
+    /** Review (fix 2): Back from a single date brings the week's pages back as they were, not page 1 read again. */
+    @Test public void singleDateBackKeepsThePages() throws Exception {
+        launch(100);
+        Object week = getField(activity,"page");
+        String day = callInstanceMethod(activity,"dayLabel",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(LocalDate.class,today.plusDays(1)));
+        View pick = text(openDates(),day);
+        (pick.isClickable() ? pick : (View)pick.getParent()).performClick();
+        await(() -> !(boolean)getField(activity,"loading") && getField(activity,"page") != week);
+        key(KeyEvent.KEYCODE_BACK);
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertSame(week,getField(activity,"page"));
+    }
+
     private void scene(int scale) throws Exception {
         launch(scale);
         for (int i=0; i<3; i++) key(KeyEvent.KEYCODE_DPAD_DOWN); // a date a press: Thursday's first
