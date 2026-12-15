@@ -18,6 +18,7 @@ class ReleaseRulesTest {
         .put("release_date", day.toString()).put("genre_ids", JSONArray().put(28))
 
     private fun dates(country: String = "US", type: Int = 4, day: LocalDate = start) = JSONObject()
+        .put("adult", false)
         .put("release_dates", JSONObject().put("results", JSONArray().put(JSONObject()
             .put("iso_3166_1", country).put("release_dates", JSONArray().put(JSONObject()
                 .put("type", type).put("release_date", "${day}T00:00:00.000Z"))))))
@@ -32,6 +33,7 @@ class ReleaseRulesTest {
         assertEquals(window, window.step(1, start).step(-1, start))
         val leap = LocalDate.of(2028, 2, 29)
         assertEquals(leap, window.copy(month = true).last)
+        assertEquals(window.copy(month = true), window.copy(month = true).step(1, start))
         assertEquals(leap, window.copy(day = leap).first)
         assertEquals(leap, window.copy(day = leap).last)
         assertEquals(LocalDate.of(2029, 1, 6), ReleaseWindow(LocalDate.of(2028, 12, 31)).last)
@@ -96,6 +98,7 @@ class ReleaseRulesTest {
         assertEquals("Original", read()!!.meta.name)
         assertNull(read()!!.meta.description)
         assertNull(read(film().apply { remove("adult") }, all))
+        assertNull(read(record = dates().apply { remove("adult") }))
         assertNull(read(film().put("adult",true), all))
         assertNull(read(film().put("video",true), all))
         assertNull(read(film().put("original_title"," "), all))
@@ -107,6 +110,20 @@ class ReleaseRulesTest {
         assertNull(read(filters = only, tracked = setOf("tt8")))
         assertNotNull(read(filters = only, tracked = setOf("tmdb:17")))
         assertNotNull(read(filters = only, record = dates().put("imdb_id", "tt8"), tracked = setOf("tt8")))
+    }
+
+    @Test fun previewUsesOriginalYearAndGenresAndCountsOnlyCompleteWeeks() {
+        val films = (1..20).map { id ->
+            val row = film(id).put("title", if (id == 1) "28 Years Later" else "Dune")
+            defaults.movie(row, window, mapOf(28 to "Action"), emptySet()) { dates().put("release_date", "2025-06-20") }!!
+        }
+        assertTrue(films.all { it.rowFacts == listOf("2025", "Action") })
+        assertTrue(read()!!.rowFacts.isEmpty())
+        val page = ReleasePage(films, next = 2, last = 1)
+        assertEquals(20, page.weekCount)
+        assertNull(page.copy(last = 2).weekCount)
+        assertNull(page.copy(failed = true).weekCount)
+        assertNull(page.copy(staleHours = 25).weekCount)
     }
 
     @Test fun duplicatesAcrossPagesButSeparateRerunsAndStableTieBreaks() {

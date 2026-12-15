@@ -160,7 +160,7 @@ class ReleasesActivity : Screen() {
         } else if (loading || page.next == 1 || filters.watchlists) load(start = block)
     }
 
-    private fun load(start: Int = 1, merge: Boolean = false, refresh: Boolean = false) {
+    private fun load(start: Int = 1, merge: Boolean = false, refresh: Boolean = false, keepWeek: Boolean = false) {
         val token = ++generation
         val query = filters
         val window = dates
@@ -194,7 +194,7 @@ class ReleasesActivity : Screen() {
             if (token != generation || isFinishing || profile != Profiles.active(this)?.id) return@background
             loading = false
             page = result.getOrElse { prior.copy(failed = true) }
-            render(if (merge) selected else old)
+            render(if (merge) selected else old, keepWeek)
         }
     }
 
@@ -204,7 +204,7 @@ class ReleasesActivity : Screen() {
         days = emptyList()
     }
 
-    private fun render(old: ReleaseMovie?) {
+    private fun render(old: ReleaseMovie?, keepWeek: Boolean) {
         val positions = days.mapNotNull { d -> (d.cards.getOrNull(d.index)?.payload as? ReleaseMovie)?.key }
         clearGrid()
         val movies = page.movies
@@ -216,7 +216,7 @@ class ReleasesActivity : Screen() {
             if (page.failed) getString(R.string.action_try_again)
             else if (page.staleHours != null) getString(R.string.cal_refresh)
             else if (page.more) getString(R.string.cal_more)
-            else if (movies.isEmpty() && filters.preset != ReleasePreset.ALL) getString(R.string.cal_show_all) else null
+            else if (page.found && movies.isEmpty() && filters.preset != ReleasePreset.ALL) getString(R.string.cal_show_all) else null
         )
         action.text = status.joinToString("  ·  ")
         action.visibility = if (status.isEmpty()) View.INVISIBLE else View.VISIBLE
@@ -270,7 +270,7 @@ class ReleasesActivity : Screen() {
             if (page.failed) action.requestFocus() else filter.requestFocus()
         } else {
             columnIndex = days.indexOfFirst { it.cards.getOrNull(it.index)?.payload === nearest }
-            currentCard()?.requestFocus()
+            if (keepWeek) select(columnIndex, days[columnIndex].index) else currentCard()?.requestFocus()
         }
     }
 
@@ -323,9 +323,9 @@ class ReleasesActivity : Screen() {
     private fun step(direction: Int) {
         if (dates.day != null) return datesMenu()
         val next = dates.step(direction, today)
-        if (next == dates || direction > 0 && next.start <= dates.last) return
+        if (next == dates) return
         dates = next
-        load()
+        load(keepWeek = week.isFocused)
     }
 
     private fun nextAction() {
@@ -333,7 +333,7 @@ class ReleasesActivity : Screen() {
             page.failed -> load(block, merge = true)
             page.staleHours != null -> load(block, refresh = true)
             page.more -> if (page.next > block + 2) load(page.next) else load(block, merge = true)
-            page.movies.isEmpty() && filters.preset != ReleasePreset.ALL -> apply(filters.copy(preset = ReleasePreset.ALL))
+            page.found && page.movies.isEmpty() && filters.preset != ReleasePreset.ALL -> apply(filters.copy(preset = ReleasePreset.ALL))
             else -> datesMenu()
         }
     }
@@ -453,7 +453,7 @@ class ReleasesActivity : Screen() {
         option(R.string.discover_genre, { arrows(genres[genre()].second) }) { draft = draft.copy(genre = genres[(genre() + it).mod(genres.size)].first) }
         val presets = ReleasePreset.entries
         option(R.string.showing, { arrows(getString(draft.preset.label)) }) { draft = draft.copy(preset = presets[(draft.preset.ordinal + it).mod(presets.size)]) }
-        option(R.string.cal_lists, { if (draft.watchlists) "✓" else getString(R.string.state_off) }) { draft = draft.copy(watchlists = !draft.watchlists) }
+        option(R.string.cal_lists, { arrows(getString(if (draft.watchlists) R.string.state_on else R.string.state_off)) }) { draft = draft.copy(watchlists = !draft.watchlists) }
         val sorts = listOf(R.string.lbx_sort_release, R.string.lbx_sort_popular, R.string.list_sort_name)
         option(R.string.list_sort, { arrows(getString(sorts[draft.sort])) }) { draft = draft.copy(sort = (draft.sort + it).mod(sorts.size)) }
         panel.addView(text(R.string.cal_hint, 12f, color = TEXT_2).apply { setPadding(dp(12), dp(9), dp(12), dp(8)) })

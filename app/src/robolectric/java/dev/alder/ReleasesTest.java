@@ -15,6 +15,9 @@ import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.time.LocalDate;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -184,6 +187,36 @@ public class ReleasesTest {
     @Test public void calendarAndDraft() throws Exception { scene(100); }
     @Test public void largeCalendarAndDraft() throws Exception { scene(115); }
 
+    @Test public void repeatedWeekStepsKeepThePillUntilDown() throws Exception {
+        launch(100);
+        for (int offset : new int[]{7,14}) {
+            LocalDate day = today.plusDays(offset);
+            seed(new ReleaseWindow(day,false,null), new JSONArray().put(new JSONObject()
+                .put("id",offset).put("adult",false).put("title","Day "+offset).put("release_date",day)
+                .put("poster_path","/matrix").put("popularity",8)));
+        }
+        View root = activity.getWindow().getDecorView();
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        View pill = root.findFocus();
+        int previous = 0;
+        for (int offset : new int[]{7,14,7}) {
+            key(offset < previous ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT);
+            previous = offset;
+            await(() -> text(root,"Day "+offset) != null);
+            assertSame(pill, root.findFocus());
+        }
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertTrue(root.findFocus() instanceof MediaCardView);
+        assertTrue(root.findFocus().getContentDescription().toString().contains("Day 7"));
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        seed(new ReleaseWindow(today.plusDays(14),false,null), new JSONArray());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        await(() -> text(root,"No Releases") != null);
+        assertNull(text(root,"Show All Releases"));
+    }
+
     @Test public void filteredPagesAndCap() throws Exception {
         ReleaseWindow window = new ReleaseWindow(today,false,null);
         ReleaseFilters filters = new ReleaseFilters();
@@ -208,11 +241,42 @@ public class ReleasesTest {
         assertTrue(root.findFocus().getContentDescription().toString().contains("Film"));
     }
 
+    @Test public void watchlistsLimitColdLookupsAndStillReadLaterCachedIds() throws Exception {
+        JSONArray titles = new JSONArray();
+        for (int i=1; i<=6; i++) titles.put(new JSONObject().put("type","movie").put("id","tt"+i).put("name","Film "+i));
+        String lists = new JSONArray().put(new JSONObject().put("name","Saved").put("items",titles)).toString();
+        app.getSharedPreferences("settings",0).edit().putString(Settings.INSTANCE.profileKey(app,"watchlists"),lists).commit();
+        Http.INSTANCE.keep(Tmdb.INSTANCE.findUrl$app("tt6"),null,"{\"movie_results\":[{\"id\":17}]}");
+        ReleaseWindow window = new ReleaseWindow(today,false,null);
+        seed(window,new JSONArray().put(new JSONObject().put("id",17).put("adult",false).put("title","Film 6")
+            .put("release_date",today).put("poster_path","/matrix").put("popularity",8)));
+        java.lang.reflect.Field retry = Releases.class.getDeclaredField("retryAt");
+        java.lang.reflect.Field calls = Releases.class.getDeclaredField("calls");
+        retry.setAccessible(true);
+        calls.setAccessible(true);
+        ThreadPoolExecutor pool = (ThreadPoolExecutor)calls.get(null);
+        long before = pool.getTaskCount();
+        retry.setLong(null, System.currentTimeMillis() + 60_000);
+        try {
+            ReleaseFilters filters = new ReleaseFilters(ReleasePreset.HIGHLIGHTS,false,0,true,"",false,0,false);
+            ReleasePage page = Releases.INSTANCE.load(app,window,filters,new ReleasePage(),false,() -> true);
+            assertEquals(3, pool.getTaskCount() - before);
+            assertTrue(page.getPartialLists());
+            assertEquals(1,page.getMovies().size());
+        } finally { retry.setLong(null,0); }
+    }
+
     @Test public void staleThenExpiredDuringRateLimit() throws Exception {
+        CountDownLatch busy = new CountDownLatch(2), release = new CountDownLatch(1);
+        for (int i=0; i<2; i++) HomeStyle.INSTANCE.getRowPool().submit(() -> {
+            busy.countDown();
+            return release.await(15,TimeUnit.SECONDS);
+        });
         java.lang.reflect.Field retry = Releases.class.getDeclaredField("retryAt");
         retry.setAccessible(true);
         retry.setLong(null, System.currentTimeMillis() + 60_000);
         try {
+            assertTrue(busy.await(2,TimeUnit.SECONDS));
             seed(new ReleaseWindow(today,false,null),new JSONArray());
             File[] saved = Http.INSTANCE.getSaved().listFiles();
             assertEquals(1,saved.length);
@@ -226,7 +290,8 @@ public class ReleasesTest {
             text(root,"Offline").performClick();
             await(() -> text(root,"Couldn’t Load") != null);
             assertTrue(((TextView)root.findFocus()).getText().toString().contains("Try Again"));
-        } finally { retry.setLong(null,0); }
+            assertTrue(((ThreadPoolExecutor)HomeStyle.INSTANCE.getRowPool()).getQueue().isEmpty());
+        } finally { release.countDown(); retry.setLong(null,0); }
     }
 
     @Test public void backDuringLoad() throws Exception {

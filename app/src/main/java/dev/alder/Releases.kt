@@ -3,6 +3,8 @@ package dev.alder
 import android.content.Context
 import org.json.JSONObject
 import java.time.LocalDate
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
@@ -10,8 +12,9 @@ internal data class ReleaseWindow(val start: LocalDate, val month: Boolean = fal
     val first = day ?: start
     val last = day ?: if (month) minOf(start.plusDays(6), start.withDayOfMonth(start.lengthOfMonth())) else start.plusDays(6)
     fun step(delta: Int, today: LocalDate): ReleaseWindow {
+        if (delta > 0 && month && last.dayOfMonth == last.lengthOfMonth()) return this
         val next = if (delta > 0) last.plusDays(1) else start.minusDays(7)
-        return copy(start = maxOf(today, if (month) minOf(next, today.withDayOfMonth(today.lengthOfMonth())) else next), day = null)
+        return copy(start = maxOf(today, next), day = null)
     }
 }
 
@@ -64,6 +67,7 @@ internal data class ReleaseFilters(
 internal data class ReleaseMovie(val meta: Meta, val day: LocalDate, val popularity: Double, val imdb: String?) {
     val key = meta.id to day
     val facts = (listOfNotNull(meta.year) + meta.genres).joinToString(HomeStyle.SEP)
+    val rowFacts get() = listOfNotNull(meta.year, meta.genres.joinToString(", ").ifEmpty { null })
 }
 
 internal fun releaseDay(text: String): LocalDate? =
@@ -92,7 +96,7 @@ internal fun ReleaseFilters.movie(t: JSONObject, window: ReleaseWindow, names: M
     if (genre != 0 && t.optJSONArray("genre_ids").items().none { it == genre }) return null
     if (language.isNotEmpty() && t.text("original_language") != language) return null
     val record = details(id)
-    if (record != null && (record.optInt("id", id) != id || record.optBoolean("adult") || record.optBoolean("video") ||
+    if (record != null && (record.optInt("id", id) != id || record.opt("adult") != false || record.optBoolean("video") ||
             confirmsRelease(record, day, type) == false)) return null
     val imdb = record?.releaseImdb()
     val key = "tmdb:$id"
@@ -115,6 +119,7 @@ internal fun releaseOrder(movies: List<ReleaseMovie>, sort: Int): List<ReleaseMo
 internal data class ReleasePage(val movies: List<ReleaseMovie> = emptyList(), val next: Int = 1, val last: Int = 500,
     val found: Boolean = false, val failed: Boolean = false, val staleHours: Long? = null, val partialLists: Boolean = false) {
     val more get() = next <= last
+    val weekCount get() = movies.size.takeUnless { more || failed || staleHours != null }
 }
 
 internal const val RELEASE_HOUR = 3600_000L
@@ -122,6 +127,20 @@ internal fun releaseCacheUsable(age: Long, offline: Boolean) = age in 0..(if (of
 
 internal object Releases {
     @Volatile private var retryAt = 0L
+    // The Movies preview and open calendar must never queue behind the genre rows, or hold them up.
+    private val calls = ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS, ArrayBlockingQueue(2)).apply {
+        allowCoreThreadTimeOut(true)
+    }
+
+    private fun fetch(url: String, deadline: Long, current: () -> Boolean): JSONObject {
+        val timeout = minOf(6000L, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())).toInt()
+        if (timeout <= 0 || !current()) throw TimeoutException()
+        val call = calls.submit<JSONObject> {
+            if (!current()) throw TimeoutException()
+            request(url, timeout)
+        }
+        return try { call.get(timeout.toLong(), TimeUnit.MILLISECONDS) } finally { call.cancel(true) }
+    }
 
     private fun request(url: String, timeout: Int): JSONObject {
         check(System.currentTimeMillis() >= retryAt)
@@ -150,12 +169,21 @@ internal object Releases {
         val names = HomeStyle.genres(true).associate { it.first to HomeStyle.genreName(c, it.second) }
         val tracked = mutableSetOf<String>()
         var partial = false
+        // Recover evicted mappings only for the opt-in filter. Reserve at least 8 seconds for Discover.
+        val findDeadline = deadline - TimeUnit.SECONDS.toNanos(8)
+        var lookups = 0
         if (filters.watchlists) for (list in Settings.watchlists(c).all()) for (item in list.items) {
             if (item.type != "movie" || !tracked.add(item.id) || !item.id.startsWith("tt")) continue
             if (!current() || System.nanoTime() >= deadline) return before.copy(failed = true)
-            val id = Http.savedAnswer(Tmdb.findUrl(item.id))?.let { runCatching {
-                JSONObject(it).optJSONArray("movie_results")?.optJSONObject(0)?.optInt("id")
-            }.getOrNull() }
+            val id = runCatching {
+                val url = Tmdb.findUrl(item.id)
+                val found = Http.savedAnswer(url)?.let(::JSONObject)
+                    ?: if (lookups < 3 && item.id.length > 2 && item.id.drop(2).all(Char::isDigit) && System.nanoTime() < findDeadline) {
+                        lookups++
+                        fetch(url, findDeadline, current)
+                    } else null
+                found?.optJSONArray("movie_results")?.optJSONObject(0)?.optInt("id")
+            }.getOrNull()
             if (id == null || id <= 0) partial = true else tracked += "tmdb:$id"
         }
         var result = before.copy(failed = false, partialLists = partial)
@@ -168,10 +196,7 @@ internal object Releases {
             val cached = saved?.let { runCatching { JSONObject(it.first) }.getOrNull() }
             var stale = result.staleHours
             val answer = if (!refresh && cached != null && releaseCacheUsable(saved.second, false)) cached else try {
-                val timeout = minOf(6000L, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())).toInt()
-                if (timeout <= 0 || !current()) throw TimeoutException()
-                val call = HomeStyle.rowPool.submit<JSONObject> { request(url, timeout) }
-                try { call.get(timeout.toLong(), TimeUnit.MILLISECONDS) } finally { call.cancel(true) }
+                fetch(url, deadline, current)
             } catch (_: Exception) {
                 if (cached == null || !releaseCacheUsable(saved.second, true)) return result.copy(failed = true)
                 stale = maxOf(stale ?: 0, saved.second / RELEASE_HOUR)

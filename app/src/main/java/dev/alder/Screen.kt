@@ -954,13 +954,13 @@ abstract class Screen : Activity() {
             card.alpha = 0.65f
             background({ Releases.details(movie, retry) }) { result ->
                 busy = false
-                card.alpha = 1f
+                if (card.alpha == 0.65f) card.alpha = 1f
                 if (!resumedNow || isFinishing || !card.isFocused || !hasWindowFocus() || Profiles.active(this)?.id != profile) return@background
                 val m = movie.meta
                 val record = result.getOrNull()
                 val id = record?.releaseImdb()
                 if (id == null || record.optInt("id") != m.id.substringAfter(':').toInt() ||
-                    record.optBoolean("adult") || record.optBoolean("video")) {
+                    record.opt("adult") != false || record.optBoolean("video")) {
                     choose(m.name, listOf(getString(R.string.action_try_again)), getString(R.string.cal_unavailable)) {
                         resolve(hold, true)
                     }
