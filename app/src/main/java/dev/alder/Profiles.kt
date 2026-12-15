@@ -51,6 +51,7 @@ object Profiles {
         NotifyChecks.refreshed()
         Library.listDates(context, id).edit().clear().apply()
         Library.leftOff(context, id).edit().clear().apply()
+        forgetSearchAi(context, id)
         removeFromPrefs(
             accountPrefs = prefs(context),
             settingsPrefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE),
@@ -95,6 +96,7 @@ object Profiles {
     /** A fresh sign-in for an existing profile: its new auth key, everything else kept. */
     fun signIn(context: Context, id: String, authKey: String) {
         NotifyChecks.refreshed()
+        forgetSearchAi(context, id)
         save(prefs(context), all(context).map { if (it.id != id) it else Profile(it.id, it.name, it.color, authKey, it.pin) })
         prefs(context).edit().remove("signedOut:$id").apply()
     }

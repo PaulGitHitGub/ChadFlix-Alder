@@ -410,7 +410,6 @@ class SearchActivity : ExploreScreen() {
         // searches start once it's drawn, so the pill moves as soon as the page opens.
         root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
-                if (!isFinishing && SystemClock.uptimeMillis() < aiCheckUntil) return false
                 root.viewTreeObserver.removeOnPreDrawListener(this)
                 root.post { if (!isDestroyed) { showRecent(); if (searched == null) search(false) } }
                 return true
@@ -558,19 +557,12 @@ class SearchActivity : ExploreScreen() {
         capsule.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place() } // "Listening…" widens Voice
         bar.addView(capsule, FrameLayout.LayoutParams(-2, dp(CAPSULE_H), Gravity.START or Gravity.CENTER_VERTICAL))
         keyboardButton.nextFocusLeftId = avatar.id
-        // My Lists and Discover can leave the cache cold. Allow header's saved read to finish
-        // before drawing, bounded like Home's holdDraw in case the queue stalls.
-        aiCheckUntil = SystemClock.uptimeMillis() + 300L
         updateAiButton()
     }
 
-    private var aiCheckUntil = 0L
-
     private fun updateAiButton() {
         if (!::aiButton.isInitialized) return
-        val cached = Stremio.cachedAiSearch(authKey.orEmpty())
-        if (cached != null) aiCheckUntil = 0L
-        val available = cached == true
+        val available = searchAiAvailable(this)
         if (!available && aiButton.hasFocus()) keyboardButton.requestFocus()
         aiButton.visibility = if (available) View.VISIBLE else View.GONE
         linkCapsule()
@@ -740,7 +732,6 @@ class SearchActivity : ExploreScreen() {
         updateNavTabs()
         // The profile's add-ons as saved (null: none saved yet, keep last time's); an empty list is kept too.
         background({ Stremio.savedAddons(authKey.orEmpty())?.availableTabs() }) { r ->
-            aiCheckUntil = 0L
             r.getOrNull()?.let { availableTabs = searchTabs(this, save = it); updateNavTabs(); updateAiButton() }
         }
         bar.addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))

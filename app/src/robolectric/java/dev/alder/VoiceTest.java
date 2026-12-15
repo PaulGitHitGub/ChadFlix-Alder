@@ -609,11 +609,10 @@ public class VoiceTest {
 
     @Test public void coldSearchFirstFrameIncludesSavedAi() throws Exception {
         Map<String,List<Addon>> cache = getField(Stremio.INSTANCE, "addonsCache");
-        var addon = cache.remove("fixture").get(0).getDescriptor();
-        Http.INSTANCE.keep("https://api.strem.io/api/addonCollectionGet",
-            new JSONObject().put("type", "AddonCollectionGet").put("authKey", "fixture").put("update", true).toString(),
-            new JSONObject().put("result", new JSONObject().put("addons", new JSONArray().put(addon))).toString());
-        // Hold the saved answer past layout, as on a cold My Lists or Discover start.
+        try (var warm = Robolectric.buildActivity(SearchActivity.class)) {
+            assertEquals(View.VISIBLE, ((View)getField(warm.create().get(), "aiButton")).getVisibility());
+        }
+        // My Lists or Discover can leave the add-on cache cold. Hold the disk read past first draw.
         ThreadPoolExecutor pool = getStaticField(Screen.class, "pool");
         var read = new CountDownLatch(1);
         try (var regular = Robolectric.buildActivity(SearchActivity.class)) {
@@ -621,17 +620,24 @@ public class VoiceTest {
                 try { read.await(5, TimeUnit.SECONDS); }
                 catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             });
+            cache.remove("fixture");
+            Http.INSTANCE.keep("https://api.strem.io/api/addonCollectionGet",
+                new JSONObject().put("type", "AddonCollectionGet").put("authKey", "fixture").put("update", true).toString(),
+                new JSONObject().put("result", new JSONObject().put("addons", new JSONArray())).toString());
             var page = regular.create().get();
             setField(page, "searched", ""); // skip the catalogue request
-            // Dispatch directly before visible(), which drains cancelled frames up to the timeout.
             View root = (View)((View)getField(page, "headerBar")).getParent();
-            assertTrue("Cold Search would draw without AI", root.getViewTreeObserver().dispatchOnPreDraw());
-            read.countDown();
-            regular.start().resume().visible();
             View segment = getField(page, "aiButton");
-            until(() -> segment.getVisibility() == View.VISIBLE);
+            assertEquals(View.VISIBLE, segment.getVisibility());
             assertFalse(root.getViewTreeObserver().dispatchOnPreDraw());
-            assertEquals(segment.getId(), ((View)getField(page, "keyboardButton")).getNextFocusRightId());
+            regular.start().resume().visible();
+            View keyboard = getField(page, "keyboardButton");
+            assertEquals(segment.getId(), keyboard.getNextFocusRightId());
+            assertTrue(segment.requestFocus());
+            read.countDown(); // Saved add-ons now show the provider was removed.
+            until(() -> segment.getVisibility() == View.GONE);
+            assertTrue(keyboard.hasFocus());
+            assertNotEquals(segment.getId(), keyboard.getNextFocusRightId());
         } finally { read.countDown(); }
     }
 
