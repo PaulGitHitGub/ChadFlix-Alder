@@ -415,7 +415,9 @@ class DetailsActivity : Screen() {
         super.onCreate(savedInstanceState)
         key = authKey ?: return finish()
         val artWidth = resources.displayMetrics.widthPixels
-        heroArt = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
+        // Saved cards open straight into the guide. Neither a cached nor a late backdrop may brighten it.
+        val directGuide = savedSeason >= 0
+        heroArt = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = if (directGuide) GUIDE_ART else 0f }
         hero = FrameLayout(this).apply { clipChildren = false }
         root = FrameLayout(this).apply {
             clipChildren = false
@@ -432,13 +434,14 @@ class DetailsActivity : Screen() {
         fun arrive() {
             if (arrived) return refrost()
             arrived = true
-            heroArt.alpha = 1f; heroArt.scaleX = ARRIVE; heroArt.scaleY = ARRIVE
+            if (!directGuide && !guideOpen) heroArt.alpha = 1f
+            heroArt.scaleX = ARRIVE; heroArt.scaleY = ARRIVE
             heroArt.enter(ART_MS).scaleX(1f).scaleY(1f).start()
             refrost()
         }
         fun showArt(art: String?) {
             if (heroArt.tag != art) Images.load(art, heroArt, artWidth, urgent = true) {
-                heroArt.enter().alpha(1f).start()
+                if (!directGuide && !guideOpen) heroArt.enter().alpha(1f).start()
                 refrost()
             }
         }
@@ -632,6 +635,7 @@ class DetailsActivity : Screen() {
         preferredFocus: HeroFocusState? = null,
     ) {
         heroNeedsRefresh = false
+        if (savedSeason >= 0) heroArt.alpha = 1f // missing episodes: fall back to the normal title page
         // Details, library, certificate, ratings and trailer each ask for the column again as they arrive: one that
         // changes nothing it shows (the library answer usually) leaves the column as it is.
         val target = m?.let(::playTarget)
@@ -1569,12 +1573,13 @@ class DetailsActivity : Screen() {
             guide.alpha = 0f
             guide.translationY = dp(28).toFloat()
             guide.enter().alpha(1f).translationY(0f).start()
+            heroArt.animate().alpha(GUIDE_ART).setDuration(ENTER_MS).withEndAction { refrost() }.start()
         } else {
             guide.alpha = 1f
             guide.translationY = 0f
+            heroArt.alpha = GUIDE_ART
+            refrost()
         }
-        // Dim the backdrop enough for the episode stories to read over bright artwork.
-        heroArt.animate().alpha(GUIDE_ART).setDuration(ENTER_MS).withEndAction { refrost() }.start()
         leftShade(false)
         seasonButtons[initialSeason]?.requestFocus()
     }
@@ -1723,7 +1728,12 @@ class DetailsActivity : Screen() {
         val words = plural(R.plurals.guide_episodes, count)
         val liked = getString(R.string.lbx_liked)
         number.text = if ("$metaId:$season" !in likedParts) words else android.text.SpannableString("$liked · $words").apply {
-            setSpan(android.text.style.ForegroundColorSpan(TUNGSTEN), 0, liked.length, 0)
+            // The count already follows the pill's focus colour. Accent only the unfocused prefix.
+            setSpan(object : android.text.style.CharacterStyle() {
+                override fun updateDrawState(paint: android.text.TextPaint) {
+                    if (!row.isFocused) paint.color = TUNGSTEN
+                }
+            }, 0, liked.length, 0)
         }
         row.contentDescription = "${row.text}, ${number.text}"
     }
