@@ -126,6 +126,8 @@ abstract class ExploreScreen : Screen() {
     private var loadedBand = -1
     @Volatile private var generation = 0
     private val catalogueCards = mutableListOf<MediaCardView>()
+    private var partTicks = emptySet<String>()
+    private val partLeftOff by lazy { Profiles.active(this)?.let { Library.leftOff(this, it.id) } }
     @Volatile private var shown: Meta? = null // the info panel's title; read off the main thread by its rating lookups
     private var pending: Runnable? = null // the info panel's lookups, after a rest on the poster
     private lateinit var infoBody: View
@@ -720,9 +722,57 @@ abstract class ExploreScreen : Screen() {
     /** The catalogue was built for the other arrangement (the keys opened or closed over it): build it again. */
     protected fun gridOutOfDate() = gridWide != null && gridWide != wide
 
+    /** A sectioned list uses the name line for the first heading and puts the count above Sort. */
+    protected fun sectionLayout(mixed: Boolean) {
+        val shift = if (mixed) -dp(SearchLayout.LIST_HEADING) else 0
+        infoPanel.translationY = shift / grow
+        listName.visibility = if (mixed) View.GONE else View.VISIBLE
+        val heading = count.parent as LinearLayout
+        heading.translationY = if (mixed) dp(196 - 12 + SearchLayout.LIST_HEADING).toFloat() else 0f
+        heading.translationX = if (mixed) -dp(12).toFloat() else 0f
+        val controls = sortButton.view.parent as View
+        controls.translationX = if (mixed) dp(SearchLayout.SIDE - LIST_BLOCK_X).toFloat() else 0f
+        controls.translationY = if (mixed) dp(218 - LIST_BLOCK_TOP - LIST_BAND_H - LIST_BLOCK_GAP).toFloat() else 0f
+        infoFaces.visibility = if (mixed) View.GONE else View.VISIBLE
+        val top = if (mixed) SearchLayout.LIST_GRID_TOP else SearchLayout.LIST_GRID_TOP + SearchLayout.LIST_HEADING
+        resultsScroll.layoutParams = (resultsScroll.layoutParams as FrameLayout.LayoutParams).apply {
+            topMargin = (dp(top) / grow).toInt() - dp(RING_ROOM)
+        }
+        results.setPadding(0, 0, 0, dp(if (mixed) 160 else 32))
+    }
+
+    private fun sectionTop(band: View): Int {
+        val header = results.getChildAt(results.indexOfChild(band) - 1) as? TextView
+        return ((header ?: band).top - dp(RING_ROOM)).coerceAtLeast(0)
+    }
+
+    private fun sectionImages(at: Int, keep: Int = -1) {
+        for (i in at - 2..at + 2) {
+            if (keep >= 0 && kotlin.math.abs(i - keep) <= 2) continue
+            val row = results.getChildAt(i) as? LinearLayout ?: continue
+            for (j in 0 until row.childCount) {
+                val card = row.getChildAt(j) as? MediaCardView ?: continue
+                if (keep >= 0) card.unload() else card.load()
+            }
+        }
+    }
+
+    private fun watchPartMenu(title: WatchTitle, list: Watchlist) {
+        val label = "${title.name} · ${partLabel(requireNotNull(title.part))}"
+        choose(label, listOf(getString(R.string.remove_watchlist), getString(R.string.add_to_a_watchlist)), guideMenu = true) {
+            if (it == 0) {
+                Settings.watchlists(this).toggle(list.name, title)
+                toast(getString(R.string.removed_from_liked_list, list.name))
+                refreshCatalogue()
+            } else saveToWatchlist(title, ::refreshCatalogue)
+        }
+    }
+
     /** Shared poster geometry, cards and title actions. A paged section inserts before its footer. */
     internal inner class PosterGrid {
         private val watchlist = shownWatchlist
+        val sections = watchlist?.takeIf { it.mixed }?.sectionCounts()
+        private var section = 0
         private val g = generation
         val wall = wide // this grid's arrangement, whatever happens to the page while its pages load
         val cols = columns(if (wall) SearchLayout.COLUMNS else COLUMNS)
@@ -732,12 +782,28 @@ abstract class ExploreScreen : Screen() {
         init { gridStep = width * 3 / 2 + rowGap; gridWide = wall }
 
         fun add(meta: Meta, at: Int = results.childCount, focusIndex: Int = 0, opened: (() -> Unit)? = null): MediaCardView {
-            var row = results.getChildAt(at - 1) as? LinearLayout
-            if (row == null || row.getChildAt(0) !is MediaCardView || row.childCount == cols) {
+            val saved = meta.savedPart
+            val still = saved?.part?.episode != null
+            val cellWidth = if (still) width * 2 + gap else width
+            val cellHeight = if (still) cellWidth * 9 / 16 else width * 3 / 2
+            var position = at
+            if (sections != null) {
+                val next = saved?.section ?: R.string.section_titles
+                if (section != next) {
+                    section = next
+                    results.addView(text("", HomeStyle.ROW_TITLE, bold = true, color = HomeStyle.WHITE).apply {
+                        text = partHeading(getString(next), sections.getValue(next).toString())
+                    }, position++, LinearLayout.LayoutParams(-2, dp(28)).apply {
+                        marginStart = dp(RING_ROOM / 2); topMargin = if (at == 0) dp(RING_ROOM) else rowGap
+                    })
+                }
+            }
+            var row = results.getChildAt(position - 1) as? LinearLayout
+            if (row == null || row.getChildAt(0) !is MediaCardView || row.childCount == (if (still) cols / 2 else cols)) {
                 // Home's ring sits just outside each card: the row lets it draw there.
                 row = LinearLayout(this@ExploreScreen).apply { clipChildren = false; clipToPadding = false }.also {
-                    results.addView(it, at, LinearLayout.LayoutParams(-2,-2).apply {
-                        if (at == 0) topMargin = dp(RING_ROOM)
+                    results.addView(it, position, LinearLayout.LayoutParams(-2,-2).apply {
+                        if (position == 0) topMargin = dp(RING_ROOM)
                         bottomMargin = rowGap
                     })
                 }
@@ -745,14 +811,15 @@ abstract class ExploreScreen : Screen() {
             val band = row
             val column = band.childCount
             val poster = meta.letterboxdPoster?.picture ?: meta.poster
-            val card = MediaCardView(this@ExploreScreen,meta.name,poster,null,widthPx = width,heightPx = width*3/2,
+            val card = MediaCardView(this@ExploreScreen,meta.name,poster,null,widthPx = cellWidth,heightPx = cellHeight,
                 dimAlpha = 0f,fadeIn = false,home = true).apply {
                 posterFallback = meta.letterboxdPoster?.wrapper
+                saved?.part?.let(::showPart)
                 if (watchlist != null) bindWatchState(this, meta)
                 // ChadFlix: "In Cinemas" or "Watched" (a Letterboxd list, a watchlist, a filmography)
-                CinemaOnly.mark(this, meta.type, meta.id)
+                else CinemaOnly.mark(this, meta.type, meta.id)
             }
-            val bandIndex = catalogueCards.size / cols
+            val bandIndex = if (sections == null) catalogueCards.size / cols else results.indexOfChild(band) - 1
             if (wall) { // the list-page layout
                 card.tag = meta
                 if (bandIndex == 0 && sortButton.view.visibility == View.VISIBLE) card.nextFocusUpId = sortButton.view.id
@@ -765,7 +832,7 @@ abstract class ExploreScreen : Screen() {
             if (catalogueCards.isEmpty() && focusIndex == 0) showInfo(meta)
             catalogueCards += card
             // The first column keeps RING_ROOM/2 at its left, inside the scroller's clip, for the ring.
-            band.addView(card,LinearLayout.LayoutParams(width,width*3/2).apply { marginStart = if (column > 0) gap else dp(RING_ROOM / 2) })
+            band.addView(card,LinearLayout.LayoutParams(cellWidth,cellHeight).apply { marginStart = if (column > 0) gap else dp(RING_ROOM / 2) })
             var resolving = false
             fun openTitle(id: String, save: Boolean) {
                 if (!save) opened?.invoke()
@@ -792,6 +859,11 @@ abstract class ExploreScreen : Screen() {
                     val id = answer.getOrNull() ?: return@background toastFailure()
                     openTitle(id, save)
                 }
+            }
+            if (saved != null && watchlist != null) {
+                card.setOnClickListener { startActivity(guideIntent(saved)) }
+                card.setOnLongClickListener { watchPartMenu(saved, watchlist); true }
+                return card
             }
             card.setOnClickListener { resolve(false) }
             card.setOnLongClickListener {
@@ -833,6 +905,8 @@ abstract class ExploreScreen : Screen() {
                 if (generation != g) return@background
                 loading = false
                 if (list !== shownWatchlist) return@background more()
+                // Removing a focused grid gives Sort temporary focus. Preserve the pre-edit target.
+                val restoreCard = watchlist != null && results.hasFocus()
                 if (next == 1) {
                     if (watchlist != null) {
                         catalogueCards.forEach { it.unload() }
@@ -864,20 +938,26 @@ abstract class ExploreScreen : Screen() {
                                 if (bandIndex != loadedBand) {
                                     val previous = loadedBand
                                     loadedBand = bandIndex
-                                    if (previous >= 0) for (i in maxOf(0,previous-2)*cols until minOf(catalogueCards.size,(previous+3)*cols)) {
-                                        if (kotlin.math.abs(i/cols-bandIndex)>2) catalogueCards[i].unload()
+                                    if (grid.sections != null) {
+                                        if (previous >= 0) sectionImages(previous, bandIndex)
+                                        sectionImages(bandIndex)
+                                    } else {
+                                        if (previous >= 0) for (i in maxOf(0,previous-2)*cols until minOf(catalogueCards.size,(previous+3)*cols)) {
+                                            if (kotlin.math.abs(i/cols-bandIndex)>2) catalogueCards[i].unload()
+                                        }
+                                        for (i in maxOf(0,bandIndex-2)*cols until minOf(catalogueCards.size,(bandIndex+3)*cols)) catalogueCards[i].load()
+                                        if (letterboxdList && watchlistName == null) prioritizePosters(band)
                                     }
-                                    for (i in maxOf(0,bandIndex-2)*cols until minOf(catalogueCards.size,(bandIndex+3)*cols)) catalogueCards[i].load()
-                                    if (letterboxdList && watchlistName == null) prioritizePosters(band)
                                 }
-                                // The focused row to the top of the posters, every row the same step (rows are all one
-                                // height, so it's counted); the hero stays where it is.
+                                // Mixed lists have two row heights and section headings. Keep the hero fixed.
                                 if (!grid.wall) band.post { if (card.hasFocus()) resultsScroll.scrollTo(0,(band.top - dp(RING_ROOM)).coerceAtLeast(0)) }
-                                else resultsScroll.scrollTo(0, bandIndex * gridStep)
+                                else resultsScroll.scrollTo(0, if (grid.sections != null) sectionTop(band) else bandIndex * gridStep)
                                 if (results.indexOfChild(band) >= results.childCount-2) more()
                             }
                         }
-                        if (kotlin.math.abs(bandIndex - (loadedBand.takeIf { it >= 0 } ?: (focusIndex / cols))) <= 2) card.load()
+                        if (grid.sections != null) {
+                            if (results.childCount <= (if (loadedBand < 0) 4 else loadedBand + 3)) card.load()
+                        } else if (kotlin.math.abs(bandIndex - (loadedBand.takeIf { it >= 0 } ?: (focusIndex / cols))) <= 2) card.load()
                     }
                     if (letterboxdList) page.metas?.let(CinemaOnly::note) // ChadFlix: so a list's (or watchlist's) films are marked once checked
                     page.metas?.forEach(::addFilm) ?: page.titles.forEach { json ->
@@ -890,13 +970,14 @@ abstract class ExploreScreen : Screen() {
                     }
                     onPage?.invoke(catalogueCards.size, done)
                     // A list takes the remote on entry or after an edit; a sort just picked leaves it on Sort (A-907).
-                    if (before == 0 && ((letterboxdList && !sortButton.view.hasFocus()) || (land && currentFocus === from))) {
+                    if (before == 0 && (restoreCard || (letterboxdList && !sortButton.view.hasFocus()) || (land && currentFocus === from))) {
                         catalogueCards.getOrNull(focusIndex)?.let { card ->
                             card.requestFocus()
-                            if (focusIndex >= cols) results.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+                            if (grid.sections != null || focusIndex >= cols) results.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
                                 override fun onPreDraw(): Boolean {
                                     results.viewTreeObserver.removeOnPreDrawListener(this)
-                                    if (card.hasFocus()) resultsScroll.scrollTo(0, focusIndex / cols * gridStep)
+                                    if (card.hasFocus()) resultsScroll.scrollTo(0, if (grid.sections != null)
+                                        sectionTop(card.parent as View) else focusIndex / cols * gridStep)
                                     return true
                                 }
                             })
@@ -1209,7 +1290,7 @@ abstract class ExploreScreen : Screen() {
         heroMeta = meta
         heroImdb = null
         val exact = aiSearch && meta.type != "movie" && meta.type != "series"
-        val art = meta.background ?: if (exact) meta.poster else Images.backgroundFor(meta.id)
+        val art = meta.background ?: if (exact || meta.savedPart != null) meta.poster else Images.backgroundFor(meta.id)
         if (aiSearch) picture.fitArtwork(exact && meta.background == null)
         if (art == null) {
             clearPicture()
@@ -1241,7 +1322,7 @@ abstract class ExploreScreen : Screen() {
 
     private fun watchPreview(dwell: Long) {
         val meta = heroMeta ?: return
-        if (currentFocus?.tag !== meta || !hasWindowFocus()) return
+        if (meta.savedPart != null || currentFocus?.tag !== meta || !hasWindowFocus()) return
         if (aiSearch && meta.type != "movie" && meta.type != "series") return
         // Trailers are found by IMDb id: Search's films (TMDb ids) wait for the one their details bring ([infoDetails]).
         val id = heroImdb ?: meta.id.takeIf { letterboxdList || it.startsWith("tt") } ?: return
@@ -1266,6 +1347,9 @@ abstract class ExploreScreen : Screen() {
     private var refreshFacts: (() -> Unit)? = null
 
     private fun bindWatchState(card: MediaCardView, meta: Meta) {
+        meta.savedPart?.part?.let {
+            return card.partProgress(it, libraryEntries[it.show], meta.id in partTicks, partLeftOff)
+        }
         val entry = libraryEntries[meta.id]?.takeIf { it.optString("type") == meta.type }
         val timing = HomeStyle.factsTiming(meta.type, meta, entry)
         card.updateWatchState(Library.progress(timing.total, timing.offset), meta.type != "series" && Library.finished(entry))
@@ -1292,7 +1376,17 @@ abstract class ExploreScreen : Screen() {
                     .associateBy { it.optString("_id") }
             }) { result -> result.onSuccess { entries ->
                 libraryEntries = entries
-                if (watchlistName != null) catalogueCards.forEach { bindWatchState(it, it.tag as Meta) }
+                if (watchlistName != null) {
+                    catalogueCards.forEach { bindWatchState(it, it.tag as Meta) }
+                    shownWatchlist?.takeIf { it.mixed }?.let { list ->
+                        background({ savedTicks(key, list.items, entries) }) { ticks ->
+                            if (libraryEntries === entries) {
+                                partTicks = ticks.getOrDefault(emptySet())
+                                catalogueCards.forEach { if ((it.tag as Meta).savedPart != null) bindWatchState(it, it.tag as Meta) }
+                            }
+                        }
+                    }
+                }
                 refreshFacts?.invoke()
             } }
         }
@@ -1335,6 +1429,17 @@ abstract class ExploreScreen : Screen() {
             listArt(meta)
             return
         }
+        meta.savedPart?.part?.let { part ->
+            refreshFacts = null
+            infoFacts.maxWidth = dp(LIST_TEXT_W)
+            infoFacts.text = listOfNotNull(partLabel(part), partCaption(part),
+                if (part.episode == null) meta.year else meta.runtime).joinToString(DOT)
+            listScore(null)
+            infoOverview.text = meta.description
+            listArt(meta)
+            return
+        }
+        if (infoFacts.maxWidth == dp(LIST_TEXT_W)) infoFacts.maxWidth = dp(LIST_TEXT_W) * 2 / 3
         bindInfoFacts(meta, null, meta.runtime)
         val score = if (letterboxdList) meta.listScore ?: watchlistName?.let { knownLetterboxd(meta.id) } else null
         if (letterboxdList) {

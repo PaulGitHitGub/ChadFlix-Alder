@@ -4,19 +4,35 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** A snapshot of the guide entry. Keep the add-on's playback id separate from the stable list key. */
+internal data class SavedPart(val show: String, val season: Int, val episode: Int? = null, val video: String? = null,
+                             val title: String? = null, val count: Int = 0, val showPoster: String? = null) {
+    val id get() = if (episode == null) "$show:$season" else "$show:$season:$episode"
+    val section get() = if (episode == null) R.string.section_seasons else R.string.section_episodes
+    val likedList get() = if (episode == null) R.string.saved_seasons else R.string.saved_episodes
+    fun likeLabel(liked: Boolean) = if (episode == null) {
+        if (liked) R.string.remove_liked_seasons else R.string.add_liked_seasons
+    } else if (liked) R.string.remove_liked_episodes else R.string.add_liked_episodes
+
+    fun json() = JSONObject().put("show", show).put("season", season).putOpt("episode", episode)
+        .putOpt("video", video).putOpt("title", title).put("count", count).putOpt("showPoster", showPoster)
+}
+
 internal data class WatchTitle(val id: String, val type: String, val name: String, val poster: String?, val background: String?,
                               val year: String? = null, val runtime: String? = null, val genres: List<String> = emptyList(),
-                              val description: String? = null, val score: String? = null, val imdb: String? = null) {
+                              val description: String? = null, val score: String? = null, val imdb: String? = null,
+                              val part: SavedPart? = null) {
+    val section get() = part?.section ?: R.string.section_titles
     /** The same title: its id, or (a catalogue's TMDb id against the IMDb id a list keeps, A-801) its name and year.
      *  Two IMDb ids never match by name: the two 2023 films called Monster are two films. */
     fun matches(other: WatchTitle) = type == other.type && (id == other.id ||
-        (id.startsWith("tt") != other.id.startsWith("tt") && name.equals(other.name, ignoreCase = true) &&
+        (part == null && other.part == null && id.startsWith("tt") != other.id.startsWith("tt") && name.equals(other.name, ignoreCase = true) &&
             year?.take(4)?.takeIf { it.length == 4 }?.let { it == other.year?.take(4) } == true))
 
     fun json(): JSONObject = JSONObject().put("id", id).put("type", type).put("name", name)
         .put("poster", poster ?: JSONObject.NULL).put("background", background ?: JSONObject.NULL)
         .putOpt("releaseInfo", year).putOpt("runtime", runtime).putOpt("genres", genres.takeIf { it.isNotEmpty() }?.let(::JSONArray))
-        .putOpt("description", description).putOpt("letterboxdScore", score).putOpt("imdbRating", imdb)
+        .putOpt("description", description).putOpt("letterboxdScore", score).putOpt("imdbRating", imdb).putOpt("part", part?.json())
 
     fun withMeta(meta: Meta?) = if (meta == null || meta.type != type) this else copy(
         year = year ?: meta.year, runtime = runtime ?: meta.runtime, genres = genres.ifEmpty { meta.genres },
@@ -32,6 +48,29 @@ internal fun sortedTitles(items: List<WatchTitle>, sort: String): List<WatchTitl
 }
 
 internal data class Watchlist(val name: String, val items: List<WatchTitle>) {
+    private var decodedMixed: Boolean? = null
+    constructor(name: String, items: List<WatchTitle>, mixed: Boolean) : this(name, items) { decodedMixed = mixed }
+    val mixed get() = decodedMixed ?: items.any { it.part != null }
+    val countLabel get() = if (mixed) R.plurals.saved_items else R.plurals.saved_titles
+
+    fun sectionCounts() = items.groupingBy { it.section }.eachCount()
+
+    fun ordered(sort: String): Watchlist {
+        val sorted = sortedTitles(items, sort)
+        return copy(items = if (!mixed) sorted else sorted.sortedBy {
+            when (it.section) { R.string.section_titles -> 0; R.string.section_seasons -> 1; else -> 2 }
+        })
+    }
+
+    fun neighbor(index: Int, updated: Watchlist): Int {
+        val old = items.getOrNull(index) ?: return 0
+        val same = updated.items.indexOfFirst(old::matches)
+        if (same >= 0) return same
+        if (updated.items.getOrNull(index)?.section != old.section &&
+            updated.items.getOrNull(index - 1)?.section == old.section) return index - 1
+        return minOf(index, updated.items.lastIndex).coerceAtLeast(0)
+    }
+
     fun removedIndex(updated: Watchlist): Int? {
         if (items.size != updated.items.size + 1) return null
         val at = updated.items.indices.firstOrNull { items[it] != updated.items[it] } ?: items.lastIndex
@@ -41,7 +80,7 @@ internal data class Watchlist(val name: String, val items: List<WatchTitle>) {
     /** Start at the current card count. Include a deep returning poster in the first page. */
     fun page(start: Int, focusIndex: Int): ExploreCatalogue.Page {
         val end = minOf(items.size, maxOf(start + 100, focusIndex + 1))
-        val posters = items.subList(start, end).map { Meta(it.json()) }
+        val posters = items.subList(start, end).map { title -> Meta(title.json()).also { if (title.part != null) it.savedPart = title } }
         return ExploreCatalogue.Page(emptyList(), items.size, end == items.size, posters, end)
     }
 }
@@ -51,15 +90,39 @@ internal class Watchlists(private val prefs: SharedPreferences, private val key:
         const val NAME_MAX = 32 // A-813: two lines of a watchlist card's footer
     }
 
+    private inline fun titles(array: JSONArray, onPart: () -> Unit = {}) = array.objects().map { it ->
+        WatchTitle(it.getString("id"), it.getString("type"), it.getString("name"), it.text("poster"), it.text("background"),
+            it.text("releaseInfo"), it.text("runtime"), it.optJSONArray("genres").strings(), it.text("description"),
+            it.text("letterboxdScore"), it.text("imdbRating"), it.optJSONObject("part")?.let { p ->
+                onPart()
+                SavedPart(p.getString("show"), p.getInt("season"), p.optInt("episode").takeIf { p.has("episode") },
+                    p.text("video"), p.text("title"), p.optInt("count"), p.text("showPoster"))
+            })
+    }
+
     fun all(): List<Watchlist> = runCatching {
         JSONArray(prefs.getString(key, "[]")).objects().map { list ->
-            Watchlist(list.getString("name"), list.getJSONArray("items").objects().map {
-                WatchTitle(it.getString("id"), it.getString("type"), it.getString("name"), it.text("poster"), it.text("background"),
-                    it.text("releaseInfo"), it.text("runtime"), it.optJSONArray("genres").strings(), it.text("description"),
-                    it.text("letterboxdScore"), it.text("imdbRating"))
-            })
+            // Fold membership into the existing decode, so title-only covers never scan the list again.
+            var mixed = false
+            val items = titles(list.getJSONArray("items")) { mixed = true }
+            Watchlist(list.getString("name"), items, mixed)
         }
     }.getOrDefault(emptyList())
+
+    private val likesKey get() = "likedParts@" + key.substringAfter('@')
+    fun likes(): List<WatchTitle> {
+        val raw = prefs.getString(likesKey, null) ?: return emptyList()
+        return runCatching { titles(JSONArray(raw)) }.getOrDefault(emptyList())
+    }
+
+    fun toggleLike(title: WatchTitle): Boolean {
+        requireNotNull(title.part)
+        val before = likes()
+        val add = before.none(title::matches)
+        val after = if (add) listOf(title) + before else before.filterNot(title::matches)
+        prefs.edit().putString(likesKey, if (after.isEmpty()) null else JSONArray(after.map(WatchTitle::json)).toString()).apply()
+        return add
+    }
 
     private fun save(lists: List<Watchlist>) {
         val json = JSONArray(lists.map {

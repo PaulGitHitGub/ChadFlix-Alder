@@ -966,8 +966,11 @@ abstract class Screen : Activity() {
         }
     }
 
-    internal fun confirmLike(type: String, liked: Boolean) {
-        val list = getString(if (type == "movie") R.string.saved_movies else R.string.saved_shows)
+    internal fun confirmLike(type: String, liked: Boolean) =
+        confirmLike(if (type == "movie") R.string.saved_movies else R.string.saved_shows, liked)
+
+    internal fun confirmLike(listId: Int, liked: Boolean) {
+        val list = getString(listId)
         toast(getString(if (liked) R.string.added_to_liked_list else R.string.removed_from_liked_list, list))
     }
 
@@ -980,6 +983,7 @@ abstract class Screen : Activity() {
         val store = Settings.watchlists(this)
         val lists = store.all()
         val holds = lists.map { list -> list.items.any(title::matches) }.toBooleanArray()
+        val part = title.part != null
         fun label(i: Int, focused: Boolean) = when {
             !holds[i] -> lists[i].name
             focused -> getString(R.string.remove_from_list, lists[i].name)
@@ -989,13 +993,15 @@ abstract class Screen : Activity() {
         // The list is as wide as each row's longest words: its name, Remove from <list> or <list> · Added.
         val paint = text("", PICKER_ROW_SP).paint
         val labels = lists.map { list ->
-            listOf(list.name, getString(R.string.remove_from_list, list.name), getString(R.string.watchlist_added, list.name))
-                .maxBy(paint::measureText)
-        } + getString(R.string.new_watchlist)
+            if (part) list.name else listOf(list.name, getString(R.string.remove_from_list, list.name),
+                getString(R.string.watchlist_added, list.name)).maxBy(paint::measureText)
+        } + ((if (part) "+ " else "") + getString(R.string.new_watchlist))
         // A-912: with no lists yet, a line under the heading says so and what OK on New Watchlist (focused) does.
-        choose(named(title), labels, stay = true, boxed = lists.indices, header = true,
+        choose(if (part) getString(R.string.save_to_watchlist) else named(title), labels, stay = !part,
+            boxed = if (part) IntRange.EMPTY else lists.indices, header = true, guideMenu = part,
             message = if (lists.isEmpty()) getString(R.string.watchlists_none_yet) else null,
             checkedRows = lists.indices.filter { holds[it] }.toSet(), shown = { r ->
+                if (part) return@choose
                 rows = r
                 fun widest(row: TextView) { row.measure(0, 0); row.minWidth = row.measuredWidth } // before its words change
                 lists.indices.forEach { i ->
@@ -1011,13 +1017,15 @@ abstract class Screen : Activity() {
                 }
             }) { i ->
             if (i == lists.size) {
-                lastChoose?.dismiss()
+                if (!part) lastChoose?.dismiss()
                 editWatchlistName(first = title) { name -> toast(getString(R.string.watchlist_added, name)); changed() }
             } else {
                 store.toggle(lists[i].name, title)
                 holds[i] = !holds[i]
-                rows[i].mark(holds[i])
-                rows[i].text = label(i, focused = false) // Added (or the name) until the remote comes back to it
+                if (!part) {
+                    rows[i].mark(holds[i])
+                    rows[i].text = label(i, focused = false)
+                }
                 toast(getString(if (holds[i]) R.string.watchlist_added else R.string.removed_from_liked_list, lists[i].name))
                 changed()
             }
@@ -1264,7 +1272,7 @@ abstract class Screen : Activity() {
         selectFactsDuration(timing, fallback, savedLeft) { timeLeft(timing.total, timing.offset) }
 
     /** [unstarted]: nothing played yet, so position 0 gives the whole [duration] rather than nothing. */
-    protected fun timeLeft(duration: Long, position: Long, unstarted: Boolean = false): String? {
+    internal fun timeLeft(duration: Long, position: Long, unstarted: Boolean = false): String? {
         if (position < 0 || (position == 0L && !unstarted) || position >= duration) return null
         @Suppress("DEPRECATION")
         val locale = resources.configuration.locale
@@ -1327,8 +1335,7 @@ abstract class Screen : Activity() {
                          extra: View? = null, stay: Boolean = false, maxHeightFraction: Float = 0.80f, shown: (List<TextView>) -> Unit = {},
                          // ChadFlix (A-919): [boxed] rows are choices marked by the filters' tick box, not a check at the end.
                          contentTint: Int = 0, boxed: IntRange = IntRange.EMPTY,
-                         // A-738 (O-2): an episode's name stays on one line, widening the menu; other headings wrap.
-                         wideHeading: Boolean = false, directionRows: Boolean = false, pick: (Int) -> Unit) {
+                         directionRows: Boolean = false, guideMenu: Boolean = false, pick: (Int) -> Unit) {
         val dialog = object : android.app.Dialog(this) {
             override fun dismiss() { // a pick, Back, or a screen closing it
                 // Only a list that held the focus hands it back: not one under another dialog or a system overlay.
@@ -1340,9 +1347,10 @@ abstract class Screen : Activity() {
         // ChadFlix (owner, .18): the spacing rules' room (R9, R11, R12): 24 dp from the glass to the words (12 here and 12 in a
         // row), rows 40 dp high and 4 dp apart, 12 dp under the heading.
         // The Letterboxd direction picker at Normal uses the compact 32 dp rows and header.
-        val compact = directionRows && !largeText
+        val compact = guideMenu || directionRows && !largeText
         val list = column(Gravity.START).apply {
-            if (compact) setPadding(dp(8), 0, dp(8), dp(8)) else setPadding(dp(12), dp(22), dp(12), dp(12))
+            if (guideMenu) setPadding(dp(8), dp(10), dp(8), dp(10))
+            else if (compact) setPadding(dp(8), 0, dp(8), dp(8)) else setPadding(dp(12), dp(22), dp(12), dp(12))
         }
         val heading = text(title, if (compact || header) PICKER_HEADING_SP else PICKER_TITLE_SP, bold = true)
         val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, heading.apply {
@@ -1350,7 +1358,8 @@ abstract class Screen : Activity() {
             maxWidth = dp(MESSAGE_W) // a long film name wraps, as the message does: the rows set the list's width
             if (header) { gravity = Gravity.CENTER; setTextColor(HomeStyle.WHITE) }
         }).apply {
-            if (compact) { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(32); setPadding(dp(12), 0, dp(12), 0) }
+            if (guideMenu) setPadding(dp(12), dp(2), dp(12), dp(8))
+            else if (compact) { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(32); setPadding(dp(12), 0, dp(12), 0) }
             else setPadding(dp(12), dp(2), dp(12), dp(12))
             if (directionRows && resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL)
                 gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
@@ -1408,16 +1417,14 @@ abstract class Screen : Activity() {
         shown(rows) // first: what it adds to the rows (a friend's initials) counts in the width
         // Rows wider than MESSAGE_W widen the list: a long title then wraps at their width, not in a narrow middle.
         val rowsWidth = rows.maxOfOrNull { it.measure(0, 0); it.measuredWidth } ?: 0
-        // A-738: an episode's name widens the list to stay on one line, up to the widest list; a heading longer than
-        // its width breaks into even lines, not one with a single word ("…Open / Fire").
-        heading.maxWidth = maxOf(dp(if (wideHeading) LIST_MAX_W - 40 else MESSAGE_W), rowsWidth - dp(24))
+        heading.maxWidth = maxOf(dp(MESSAGE_W), rowsWidth - dp(24))
         heading.breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
             // A floating window with WRAP_CONTENT can inherit the theme's minimum width: the list fits its widest row,
             // up to LIST_MAX_W (a very long list name wraps).
             list.measure(0, 0)
-            setLayout(minOf(list.measuredWidth, dp(LIST_MAX_W), resources.displayMetrics.widthPixels - dp(2 * PAD)), -2)
+            setLayout(minOf(if (guideMenu) dp(276) else list.measuredWidth, dp(LIST_MAX_W), resources.displayMetrics.widthPixels - dp(2 * PAD)), -2)
             setDimAmount(if (anchorStartDp == null) 0.6f else 0.16f)
             if (anchorStartDp != null) {
                 setGravity(Gravity.LEFT or if (anchorTopDp == null) Gravity.CENTER_VERTICAL else Gravity.TOP)
@@ -1982,7 +1989,7 @@ internal fun changesFor(changelog: String, version: String): List<Change> {
     val lines = changelog.lines()
     fun heading(of: String) = lines.indexOfFirst { it.trim() == "## $of" }.takeIf { it >= 0 }
     // A test build (1.4-chadflix.17-audit7, -rc1, -b15A) reads its release's section.
-    val start = heading(version) ?: heading(version.replace(Regex("-(rc|audit|tp\\d|b\\d)\\w*$"), "")) ?: return emptyList()
+    val start = heading(version) ?: heading(version.replace(Regex("-(rc|audit|savedeps|tp\\d|b\\d)\\w*$"), "")) ?: return emptyList()
     var group: String? = null
     var spotlight = false
     var image: String? = null

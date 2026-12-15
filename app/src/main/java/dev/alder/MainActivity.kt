@@ -641,6 +641,9 @@ class MainActivity : Screen() {
     private var genre: String? = null
     private var jumpTo: String? = null // a chip's row that wasn't made yet when OK was pressed
     private var shownWatchlists = emptyList<Watchlist>()
+    private var shownParts = emptyList<WatchTitle>()
+    private var partTicks = emptySet<String>()
+    private val partLeftOff by lazy { Library.leftOff(this, profile.id) }
     private var librarySlot: FrameLayout? = null
     private var listBuild = 0
     private lateinit var listShade: View
@@ -849,6 +852,7 @@ class MainActivity : Screen() {
         val cover: Cover? = null,
         val feedCatalog: Addon.Catalog? = null,
         val watchlist: Watchlist? = null,
+        val saved: WatchTitle? = null,
         val catalogTrailers: List<Stream> = emptyList(),
         val catalogTrailerYtId: String? = null,
         val showRowRating: Boolean = true,
@@ -1225,7 +1229,14 @@ class MainActivity : Screen() {
             lastFeaturedHome = featured
             showPage(page)
         } else {
-            if (page == Page.LIBRARY && Settings.watchlists(this).all() != shownWatchlists) redrawLibrary()
+            if (page == Page.LIBRARY) {
+                val store = Settings.watchlists(this)
+                val likes = store.likes()
+                if (store.all() != shownWatchlists || likes != shownParts) {
+                    val item = (currentFocus as? MediaCardView)?.payload as? Item
+                    redrawLibrary(if (item?.saved != null && item.saved !in likes) partNeighbor() else null)
+                }
+            }
             (backLibrary?.takeIf { leftForTitle } ?: refreshLibrary)?.invoke()
             leftForTitle = false
             refreshAddons?.invoke()
@@ -2176,7 +2187,7 @@ class MainActivity : Screen() {
      * is focused (it showed only after the title was opened once, tv5-second). Never added to a line already showing.
      */
     private fun askCertificate(item: Item) {
-        if (!item.id.startsWith("tt") || knownCertificate(item.id) != null) return
+        if (!item.id.startsWith("tt") || item.saved != null || knownCertificate(item.id) != null) return
         val m = metas[item.id]
         if (m == null) { // its details first: they may carry the rating themselves
             if (!item.certificateWaits) { item.certificateWaits = true; item.onFill += { askCertificate(item) } }
@@ -4247,7 +4258,10 @@ class MainActivity : Screen() {
     private fun showLibrary(slot: FrameLayout, focusTag: Any? = null) {
         val column = column(Gravity.START)
         slot.addView(column)
-        shownWatchlists = Settings.watchlists(this).all()
+        val store = Settings.watchlists(this)
+        shownWatchlists = store.all()
+        val likes = store.likes()
+        shownParts = likes
         val cards = (shownWatchlists + listOf(null)).map { list ->
             Item(list?.name.orEmpty(), "", list?.name ?: getString(R.string.new_watchlist), null, null, null,
                 "", emptyList(), null, 0f, false, collectionCard = true, watchlist = list)
@@ -4270,8 +4284,37 @@ class MainActivity : Screen() {
             showSavedRow(host, type, filter, focusTag, titles)
             if (filter.genre != null || filter.year != null || filter.decade != null) fillListDetails(type)
         }
+        if (likes.isNotEmpty()) {
+            val entries = libraryById
+            val (seasons, episodes) = likes.partition { it.part?.episode == null }
+            fun partRow(titles: List<WatchTitle>, wide: Boolean) {
+                val part = titles.firstOrNull()?.part ?: return
+                val items = titles.map {
+                    Item(it.id, it.type, it.name, it.poster, null, null, "", emptyList(), null, 0f, false, saved = it)
+                        .apply { filled = true; settled = true }
+                }
+                val count = plural(if (wide) R.plurals.saved_episode_count else R.plurals.saved_season_count, items.size)
+                column.addView(savedRow(getString(part.likedList), items, focusTag, count, wide = wide).view)
+            }
+            partRow(seasons, false)
+            partRow(episodes, true)
+            // Even the short last row must reach the same top edge.
+            if (episodes.isNotEmpty()) column.setPadding(0, 0, 0, dp(CARD_H - WIDE_H))
+            background({ savedTicks(profile.authKey, likes, entries) }) { result ->
+                if (shownParts !== likes || page != Page.LIBRARY) return@background
+                partTicks = result.getOrDefault(emptySet())
+                rows.forEach { row -> row.cards.forEach { card ->
+                    (card.payload as? Item)?.saved?.let { bindPart(card, it) }
+                } }
+            }
+        }
         if (focusTag != null && slot.findViewWithTag<View>(focusTag)?.requestFocus() != true &&
             firstRow()?.focusFirst() != true) navItems[page]?.requestFocus()
+    }
+
+    private fun bindPart(card: MediaCardView, title: WatchTitle) {
+        val part = title.part?.takeIf { it.episode != null } ?: return
+        card.partProgress(part, libraryById[part.show], title.id in partTicks, partLeftOff)
     }
 
     private fun savedFilter(type: String): SavedFilter {
@@ -4307,10 +4350,15 @@ class MainActivity : Screen() {
         val label = listOfNotNull(filter.genre, yearLabel).joinToString(" · ").ifEmpty { getString(filter.sort.label) }
         val tile = Item(HomeStyle.tileId("saved:$type"), type, "", null, null, null, "", emptyList(), null, 0f, false)
         val items = listOf(tile).takeIf { titles.size > HomeStyle.FEW_TITLES }.orEmpty() + ordered.map { libraryItem(it) }
-        val first = items.take(maxOf(START, 1 + items.indexOfFirst { it.cardTag == focusTag }))
         val title = getString(if (type == "movie") R.string.saved_movies else R.string.saved_shows)
-        return row(title, first, later(items), subtitle = plural(R.plurals.saved_titles, ordered.size), tileLabel = label)
+        return savedRow(title, items, focusTag, plural(R.plurals.saved_titles, ordered.size), tileLabel = label)
             .also { host.addView(it.view) }
+    }
+
+    private fun savedRow(title: String, items: List<Item>, focusTag: Any?, count: String,
+                         wide: Boolean = false, tileLabel: String? = null): Row {
+        val first = items.take(maxOf(START, 1 + items.indexOfFirst { it.cardTag == focusTag }))
+        return row(title, first, later(items), wide = wide, subtitle = count, tileLabel = tileLabel)
     }
 
     private fun refreshSavedRow(type: String, filter: SavedFilter, focusTile: Boolean = false) {
@@ -4431,7 +4479,7 @@ class MainActivity : Screen() {
         choose(list.name, listOf(rename, delete)) { action ->
             if (action == 0) editWatchlistName(list.name) { redrawLibrary("watchlist:$it") }
             else choose(list.name, listOf(getString(R.string.action_cancel), delete),
-                plural(R.plurals.delete_watchlist_note, list.items.size), header = false) {
+                getString(R.string.delete_watchlist_note, plural(list.countLabel, list.items.size)), header = false) {
                 if (it == 1) {
                     Settings.watchlists(this).delete(list.name)
                     redrawLibrary("watchlist:")
@@ -4446,6 +4494,57 @@ class MainActivity : Screen() {
     /** The card's poster rows ([posterActions], A-910) with [like] as its Like row; My Lists redraws after a change. */
     private fun posterRows(item: Item, like: Pair<String, () -> Unit>) = posterActions(watchTitle(item), like) {
         if (page == Page.LIBRARY) redrawLibrary(item.cardTag)
+    }
+
+    private fun partNeighbor(): Any? {
+        val row = rows.firstOrNull { it.view.hasFocus() } ?: return null
+        return (row.cards.getOrNull(row.selected + 1) ?: row.cards.getOrNull(row.selected - 1)
+            ?: rows.getOrNull(rows.indexOf(row) - 1)?.cards?.firstOrNull())?.tag
+    }
+
+    private fun partMenu(title: WatchTitle) {
+        val part = requireNotNull(title.part)
+        val remove = getString(part.likeLabel(true))
+        val neighbor = partNeighbor()
+        val label = "${title.name} · ${partLabel(part)}"
+        val actions = buildList<Pair<String, () -> Unit>> {
+            add(getString(R.string.add_to_a_watchlist) to { saveToWatchlist(title) { redrawLibrary() } })
+            if (title.id !in partTicks) add(getString(R.string.action_mark_watched) to { markPart(title) })
+            add(remove to {
+                choose(remove, listOf(getString(R.string.action_cancel), getString(R.string.action_remove)), label) {
+                    if (it == 1) {
+                        confirmLike(part.likedList, Settings.watchlists(this@MainActivity).toggleLike(title))
+                        redrawLibrary(neighbor)
+                    }
+                }
+            })
+        }
+        choose(label, actions.map { it.first }, guideMenu = true) { actions[it].second() }
+    }
+
+    private fun markPart(title: WatchTitle) {
+        val part = requireNotNull(title.part)
+        val key = profile.authKey
+        background({
+            val addons = Stremio.savedAddons(key) ?: Stremio.addons(key)
+            val videos = (addons.savedMeta(title.type, part.show) ?: addons.meta(title.type, part.show))?.videos.orEmpty()
+            val first = videos.first { it.season == part.season && (part.episode == null || it.episode == part.episode) }
+            val entry = Library.newItem(part.show, title.type, title.name, part.showPoster)
+            Stremio.editLibrary(key, part.show, entry) {
+                if (part.episode == null) Library.markSeason(it, videos, part.season, true)
+                else Library.markEpisode(it, videos, first)
+            }
+        }) { result ->
+            result.onSuccess { updated ->
+                library = library.filterNot { it.optString("_id") == part.show } + updated
+                if (page == Page.LIBRARY) redrawLibrary()
+            }.onFailure { error ->
+                forgetIfSessionGone(error)
+                if (page == Page.LIBRARY && !isFinishing) choose(getString(R.string.library_edit_failed),
+                    listOf(getString(R.string.action_try_again), getString(R.string.action_cancel)),
+                    getString(failureOf(error).message)) { if (it == 0) markPart(title) }
+            }
+        }
     }
 
     private fun listMenu(item: Item) {
@@ -4887,7 +4986,8 @@ class MainActivity : Screen() {
                             private val tileLabel: String? = null, private val tileSub: String? = null) {
         private val collections = first.firstOrNull()?.collectionCard == true
         private val compact = page == Page.LIBRARY
-        private val hasCaption = compact && !collections
+        private val parts = compact && first.firstOrNull()?.saved != null
+        private val hasCaption = compact && !collections && !parts
         private val coverRow = first.firstOrNull()?.cover != null // Letterboxd lists: one line of names, so the rows below rise
         private val cardWidth = if (grid) listPosterWidth else dp(if (wide) WIDE_W else CARD_W)
         private val cardHeight = if (grid) listPosterWidth * 3 / 2 else dp(if (wide) WIDE_H else CARD_H)
@@ -4913,9 +5013,9 @@ class MainActivity : Screen() {
             screen = this@MainActivity,
             cardGapPx = dp(gap),
             paddingStartPx = inset,
-            paddingTopPx = dp(when { grid -> LIST_TOP_ROOM; hasCaption -> LIST_ROW_TOP_ROOM; else -> ROW_TOP_ROOM }),
+            paddingTopPx = dp(when { grid -> LIST_TOP_ROOM; hasCaption || parts -> LIST_ROW_TOP_ROOM; else -> ROW_TOP_ROOM }),
             paddingEndPx = inset,
-            paddingBottomPx = when { hasCaption -> dp(LIST_FACTS_GAP); compact -> dp(24); grid -> dp(GRID_ROW_BOTTOM); coverRow -> rowBottom - coverSlack; else -> rowBottom },
+            paddingBottomPx = when { parts -> dp(18); hasCaption -> dp(LIST_FACTS_GAP); compact -> dp(24); grid -> dp(GRID_ROW_BOTTOM); coverRow -> rowBottom - coverSlack; else -> rowBottom },
             wideMotion = wide,
             rightFadePx = if (polishedRail) dp(30) else 0,
             cullLeft = !homeRow, // the card before the focused one peeks in at the left edge
@@ -4965,7 +5065,7 @@ class MainActivity : Screen() {
         // ChadFlix: a genre row's title names its list, "Action · Trending".
         private val list = subtitle ?: if (homeRow && (page.hasGenreShortcuts || page == Page.SERVICES)) HomeStyle.rowList(this@MainActivity, page.label, page == Page.MOVIES, title) else null
         private val shownTitle = if (page == Page.LETTERBOXD) title else HomeStyle.titleCase(HomeStyle.rowName(this@MainActivity, title)) // All Genres in the app's language
-        private val quietTitle = if (compact) android.text.SpannableString("$shownTitle  •  $subtitle").apply {
+        private val quietTitle = if (parts) partHeading(shownTitle, subtitle.orEmpty()) else if (compact) android.text.SpannableString("$shownTitle  •  $subtitle").apply {
             setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, shownTitle.length, 0)
             setSpan(android.text.style.ForegroundColorSpan(TEXT_2), shownTitle.length, length, 0)
             setSpan(android.text.style.RelativeSizeSpan(0.76f), shownTitle.length, length, 0)
@@ -4975,8 +5075,8 @@ class MainActivity : Screen() {
         val headingName = if (subtitle == null && list != null) "$shownTitle · $list" else shownTitle
         // All Activity: the next day row peeks in at full strength, so a short first row doesn't look like all there is.
         private val feed = activityCatalog != null
-        private val quiet = if (feed) 1f else QUIET
-        private val heading = text(shownTitle, HomeStyle.ROW_TITLE, bold = !compact, color = HomeStyle.WHITE).onArt().apply {
+        private val quiet = if (parts) 1f - HomeStyle.ROW_DIM else if (feed) 1f else QUIET
+        private val heading = text(shownTitle, HomeStyle.ROW_TITLE, bold = !compact || parts, color = HomeStyle.WHITE).onArt().apply {
             quietTitle?.let { text = it }
             setPadding(inset, 0, dp(PAD), 0)
             setSingleLine()
@@ -4993,7 +5093,7 @@ class MainActivity : Screen() {
             visibility = View.INVISIBLE
         } else null
         val view: View = column(Gravity.START, heading, scroller).apply {
-            if (wide) setPadding(0, dp(CARD_H - WIDE_H), 0, 0)
+            if (wide && !parts) setPadding(0, dp(CARD_H - WIDE_H), 0, 0)
             listFacts?.let { addView(it, LinearLayout.LayoutParams(cardWidth, posterCaptionLineHeight).apply {
                 marginStart = inset
                 bottomMargin = dp(LIST_ROW_GAP)
@@ -5008,8 +5108,20 @@ class MainActivity : Screen() {
         private fun styleTile() = tileLook?.invoke(when { cards.firstOrNull()?.isFocused == true -> 2; active -> 1; else -> 0 })
 
         init {
-            items.forEachIndexed { i, item -> rail.appendCard(makeCard(item, i)) }
+            items.forEachIndexed { i, item -> append(makeCard(item, i), item) }
             if (tileRow && cards.size > 1) rail.selectIndex(1)
+        }
+
+        private fun append(card: MediaCardView, item: Item) {
+            val caption = item.saved?.part?.let { part ->
+                column(Gravity.START).apply {
+                    setPadding(0, dp(14), 0, 0)
+                    alpha = if (active) 1f else quiet
+                    addView(footText(BODY, true, HomeStyle.WHITE).apply { text = item.name }, -1, dp(18))
+                    addView(footText(SMALL, false, HomeStyle.LABEL_GREY).apply { text = partCaption(part) }, -1, dp(16))
+                }
+            }
+            rail.appendCard(card, caption)
         }
 
         private fun makeCard(item: Item, index: Int) = MediaCardView(
@@ -5019,7 +5131,7 @@ class MainActivity : Screen() {
             artUrl = item.art,
             widthPx = cardWidth,
             heightPx = cardHeight,
-            wide = wide,
+            wide = wide && !parts,
             grid = grid,
             dimAlpha = if (grid) GRID_DIM else if (feed) 0f else HomeStyle.ROW_DIM,
             progress = item.progress,
@@ -5040,7 +5152,7 @@ class MainActivity : Screen() {
             }
             // ChadFlix: "In Cinemas" or "Watched" where such a film still shows (My Lists, Letterboxd); discovery rows leave
             // them out ([leftOut]). Continue Watching keeps its time: a film rewatched part-way isn't marked.
-            if (!continueRow) CinemaOnly.mark(this, item.type, item.id)
+            if (!continueRow && !parts) CinemaOnly.mark(this, item.type, item.id)
             logoUrl = item.logo
             // ChadFlix: a genre row's More tile looks like All Activity's ("More ›"), white while focused.
             val more = HomeStyle.isMore(item.id)
@@ -5064,7 +5176,7 @@ class MainActivity : Screen() {
             }
             if (item.collectionCard) {
                 val list = item.watchlist
-                showWatchlist(list, plural(R.plurals.saved_titles, list?.items?.size ?: 0))
+                showWatchlist(list, plural(list?.countLabel ?: R.plurals.saved_titles, list?.items?.size ?: 0))
                 setOnFocusChanged { has -> if (has) { focus(index); clearLibraryHero() } }
                 setOnClickListener {
                     if (list == null) editWatchlistName { redrawLibrary("watchlist:$it") }
@@ -5072,6 +5184,14 @@ class MainActivity : Screen() {
                         .putExtra(LetterboxdListActivity.WATCHLIST, list.name))
                 }
                 if (list != null) onCardHold { watchlistMenu(list) }
+                return@apply
+            }
+            item.saved?.let { title ->
+                showPart(requireNotNull(title.part))
+                bindPart(this, title)
+                setOnFocusChanged { has -> if (has) { focus(index); clearLibraryHero() } }
+                setOnClickListener { leftForTitle = true; startActivity(guideIntent(title)) }
+                onCardHold { usedHoldOk(); partMenu(title) }
                 return@apply
             }
             onRequestMeta = { if (!homeRow || !held) fill(item) }
@@ -5179,7 +5299,8 @@ class MainActivity : Screen() {
             }
             styleTile()
             heading.animate().alpha(if (on) 1f else quiet).setDuration(FOCUS_MS).start()
-            (if (on) litTitle else quietTitle)?.let { heading.text = it }
+            if (parts) cards.forEach { (it.parent as LinearLayout).getChildAt(1).alpha = if (on) 1f else quiet }
+            else (if (on) litTitle else quietTitle)?.let { heading.text = it }
             cards.forEachIndexed { i, c -> c.dim(!on || (grid && i != selected)) } // ChadFlix: the whole row lights up
         }
 
@@ -5230,7 +5351,7 @@ class MainActivity : Screen() {
 
         /** ChadFlix: scrolls to card [index], and the info line starts under it (after the Showing tile, further right). */
         fun pin(index: Int, snap: Boolean = false): Int {
-            val target = rail.scrollToCard(index, if (homeRow) cards[index].widensBy else 0, pinOf(index), snap)
+            val target = rail.scrollToCard(index, if (homeRow) cards[index].widensBy else 0, pinOf(index), snap || (parts && !animationsOn()))
             if (active) scrollRail.posterInGutter(homeRow && target > 0)
             if (homeRow && (rail.held || verticalHeld)) return target
             // Kept on screen: near a row's end the card sits far right, and the info box is wider than what's left.
@@ -5328,8 +5449,8 @@ class MainActivity : Screen() {
             loadRest(this@Row)
             val beyond = rail.hasCardsBeyond(targetScroll, dp(PAD) / 2)
             moreHint.animate().alpha(if (beyond && mode == Mode.BROWSE && !page.isBrowse) 0.9f else 0f).setDuration(FOCUS_MS).start()
-            moreHint.translationY = if (wide) dp(CARD_H - WIDE_H + WIDE_H / 2 - CARD_H / 2).toFloat() else 0f
-            if (!grid && wideRow != wide) {
+            moreHint.translationY = if (wide) dp((CARD_H - WIDE_H) / 2).toFloat() * (if (parts) -1 else 1) else 0f
+            if (!parts && !grid && wideRow != wide) {
                 wideRow = wide
                 browseInfo.layoutParams = (browseInfo.layoutParams as FrameLayout.LayoutParams).apply {
                     bottomMargin = heroBottom // ChadFlix: wide cards end on the posters' foot line, so the info line stays put
@@ -5353,7 +5474,7 @@ class MainActivity : Screen() {
                 for (item in fresh) {
                     val card = makeCard(item, items.size)
                     items += item
-                    rail.appendCard(card)
+                    append(card, item)
                     card.show(homeRow) // shows once focus moves near, like the cards past the right margin (home rows don't cull)
                 }
                 if (loaded) loadRest(this@Row, postersAhead = homeRow && (rail.held || verticalHeld))
@@ -5616,7 +5737,7 @@ class MainActivity : Screen() {
         browseInfo.animate().cancel()
         browseInfo.alpha = 0f
         // Up/Down held: the rows keep up with the remote, no eased slide per repeat; the words come back on key-up.
-        if (verticalHeld) {
+        if (verticalHeld || (page == Page.LIBRARY && shownParts.isNotEmpty() && !animationsOn())) {
             scroller.scrollTo(0, target)
             scrollRail.rowsSettled()
             return

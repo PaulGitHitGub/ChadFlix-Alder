@@ -835,6 +835,36 @@ internal class MediaCardView(
     private var watchlistPictures: List<Picture>? = null
     private var emptyCoverCells: List<ImageView>? = null
 
+    fun showPart(part: SavedPart) {
+        // A missing picture leaves the show name in the middle, clear of both chips.
+        nameView.gravity = Gravity.CENTER
+        nameView.setTextColor(HomeStyle.LABEL_GREY)
+        (nameView.layoutParams as LayoutParams).apply { gravity = Gravity.CENTER; bottomMargin = 0 }
+        if (part.episode == null) posterFallback = part.showPoster?.takeUnless { it == posterUrl }
+        val label = if (part.episode == null) screen.seasonName(part.season)
+            else screen.getString(R.string.saved_episode_chip, part.season, part.episode)
+        face.addView(screen.partChip(label), LayoutParams(-2, screen.dp(17), Gravity.BOTTOM or Gravity.START).apply {
+            marginStart = screen.dp(8); marginEnd = screen.dp(8)
+            bottomMargin = screen.dp(if (part.episode == null) 8 else 12)
+        })
+        contentDescription = "$titleName, $label, ${screen.partCaption(part)}"
+    }
+
+    fun partProgress(part: SavedPart, entry: org.json.JSONObject?, seen: Boolean, leftOff: android.content.SharedPreferences?) {
+        val video = part.video ?: return
+        val state = entry?.optJSONObject("state")?.takeIf { it.text("video_id") == video }
+        val duration = state?.optLong("duration") ?: 0L
+        val resume = entry?.let { Library.resumeAt(it, video) } ?: 0L
+        val left = screen.timeLeft(duration, resume)
+        val word = episodeCorner(seen, left, screen.getString(R.string.card_watched))
+        val progress = episodeBar(resume in 1 until duration, resume, duration, seen, leftOff?.getFloat(video, 0f)?.takeIf { it > 0f })
+        if (progress != shownProgress) { setProgress(progress); shownProgress = progress }
+        if (word != null || leftMade.isInitialized()) {
+            screen.cornerWords(leftView.getChildAt(0) as TextView, word)
+            leftView.visibility = if (word == null) View.INVISIBLE else View.VISIBLE
+        }
+    }
+
     /** Give a collection its own face while retaining the rail's focus ring and image lifecycle. */
     fun showWatchlist(list: Watchlist?, count: String, collage: List<Meta>? = null, placeholder: String? = null) {
         val urls = collage?.mapNotNull { film -> (film.letterboxdPoster?.picture ?: film.poster)?.let { it to film.letterboxdPoster?.wrapper } }
@@ -902,6 +932,7 @@ internal class MediaCardView(
         val emptyCells = if (loading && urls.isEmpty()) ArrayList<ImageView>(4) else null
         val cells = if (loading) 4 else minOf(urls.size, 4)
         val grid = cells == 4
+        val crop = grid || list?.mixed == true
         if (grid) pictures.orientation = LinearLayout.VERTICAL
         if (cells > 0) pictures.setBackgroundColor(HomeStyle.BLACK)
         val images = ArrayList<Picture>(cells)
@@ -913,7 +944,7 @@ internal class MediaCardView(
             }
             val view = ImageView(screen).apply {
                 // Up to three side by side whole (A-814), not cut to strips; four make the 2 x 2 mosaic.
-                scaleType = if (grid) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+                scaleType = if (crop) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
                 setBackgroundColor(HomeStyle.PLACEHOLDER)
             }
             emptyCells?.add(view)
@@ -1207,10 +1238,16 @@ internal class HorizontalCardRail(
         held = false
     }
 
-    fun appendCard(card: MediaCardView) {
+    fun appendCard(card: MediaCardView, caption: View? = null) {
         val index = cards.size
         cards += card
-        strip.addView(card, LinearLayout.LayoutParams(card.widthPx, card.heightPx).apply {
+        val cell = if (caption == null) card else LinearLayout(card.context).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            addView(card, LinearLayout.LayoutParams(card.widthPx, card.heightPx))
+            addView(caption, LinearLayout.LayoutParams(-1, -2))
+        }
+        strip.addView(cell, LinearLayout.LayoutParams(card.widthPx, if (caption == null) card.heightPx else -2).apply {
             if (index > 0) marginStart = cardGapPx
         })
     }
@@ -1224,8 +1261,11 @@ internal class HorizontalCardRail(
     fun showVisibleCards() {
         if (!cullLeft) return
         val x = scroller.scrollX
-        cards.forEach { card ->
-            card.show(isCardVisibleInRail(card.isFocused, card.left, card.right, x, scroller.width, paddingStartPx, cullLeft))
+        cards.forEachIndexed { i, card ->
+            val cell = if (card.parent === strip) card else strip.getChildAt(i)
+            val visible = isCardVisibleInRail(card.isFocused, cell.left, cell.right, x, scroller.width, paddingStartPx, cullLeft)
+            card.show(visible)
+            if (cell !== card) cell.alpha = if (visible) 1f else 0f
         }
     }
 
