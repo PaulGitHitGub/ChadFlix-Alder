@@ -216,15 +216,12 @@ internal fun previewAudioAllowed(mime: String?, channels: Int): Boolean =
     channels in 1..2 && (mime == MimeTypes.AUDIO_AAC || mime == MimeTypes.AUDIO_RAW)
 
 // Adapted from NuvioTV's TrailerPlayerPool, TrailerPlayer and ModernHomeContent (GPL-3.0).
-// A second player is used only for eligible 1440p pairs. IMDb keeps its normal start time,
-// even when VP9 is still preparing. The first playable frame stops the other player
-// under the artwork, before the dark-frame checks, audio focus or fade.
+// IMDb metadata can load alongside YouTube, but only one preview player may be live.
 internal class HomeTrailerPreview(private val context: Context, private val held: () -> Boolean, private val moving: () -> Boolean) {
     private var watchJob: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val visible = Rect()
-    private var youtube: PreviewPlayer? = null
-    private val ordinary = PreviewPlayer(context, held, moving) { youtube?.stop(lost = true) }
+    private val preview = PreviewPlayer(context, held, moving) { watchJob?.cancel() }
 
     private fun fullyVisible(card: View): Boolean {
         if (card.width <= 0 || card.height <= 0 || !card.getGlobalVisibleRect(visible)) return false
@@ -243,6 +240,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
         if (watchJob != null) stop()
         val titleDwellAt = SystemClock.uptimeMillis()
         watchJob = scope.launch {
+            if (!preview.awaitYoutubeRelease()) return@launch // interrupted previous card
             if (!still() || !card.awaitMotion(motionSettled) || !still() || !fullyVisible(card)) return@launch
             val quality = Settings.previewQuality(context)
             val deadline = titleDwellAt + remainingDwell
@@ -259,11 +257,7 @@ internal class HomeTrailerPreview(private val context: Context, private val held
                 if (source != null && SystemClock.uptimeMillis() < deadline &&
                     card.hasBackdrop && !card.isLayoutRequested && valid()) {
                     tried = true
-                    val hd = youtube ?: PreviewPlayer(context, held, moving) {
-                        watchJob?.cancel() // IMDb may still be waiting for metadata
-                        ordinary.stop(lost = true)
-                    }.also { youtube = it }
-                    hd.playPreview(card, null, null, source, valid, deadline, "YouTube")
+                    preview.playPreview(card, null, null, source, valid, deadline, "YouTube")
                 }
             } else null
             val streams: List<Stream>
@@ -279,8 +273,8 @@ internal class HomeTrailerPreview(private val context: Context, private val held
             } finally {
                 lookup?.cancel()
             }
-            // A paused first frame can be ready before the play callback runs at the same deadline.
-            if (youtube?.hasReadyFrame == true) return@launch
+            // A playable YouTube frame cancels this watch. Failure or cutoff releases it for fallback.
+            if (tried && !preview.awaitYoutubeRelease()) return@launch
             val imdb = imdbPreviewStream(streams, quality)
             // Image and metadata callbacks also fire when the answer doesn't change the layout.
             fun ready() = (imdb == null && metadataSettled() && addonUrl() == null) ||
@@ -297,27 +291,21 @@ internal class HomeTrailerPreview(private val context: Context, private val held
             val url = imdb?.url ?: addonUrl() ?: return@launch
             if (!card.awaitMotion(motionSettled) || !still() || !card.hasBackdrop || !fullyVisible(card)) return@launch
             val path = (if (tried) "YouTube-then-" else "") + if (imdb != null) "IMDb" else "add-on"
-            ordinary.playPreview(card, imdb, url, null, valid, deadline, path, imdbPreviewFallback(imdb, streams))
+            preview.playPreview(card, imdb, url, null, valid, deadline, path, imdbPreviewFallback(imdb, streams))
         }
     }
 
-    fun deferDetach() {
-        if (ordinary.claimed || youtube?.claimed == true) return
-        ordinary.deferDetach()
-        youtube?.deferDetach()
-    }
+    fun deferDetach() = preview.deferDetach()
 
     fun stop() {
         watchJob?.cancel()
         watchJob = null
-        ordinary.stop()
-        youtube?.stop(discard = true) // an interrupted race must not leave a second player on Home
+        preview.stop()
     }
 
     fun release() {
         stop()
-        ordinary.release()
-        youtube?.release()
+        preview.release()
         scope.cancel()
     }
 
@@ -329,14 +317,19 @@ internal class HomeTrailerPreview(private val context: Context, private val held
 }
 
 private class PreviewPlayer(private val context: Context, private val held: () -> Boolean, private val moving: () -> Boolean,
-                            private val onPicture: () -> Unit) : Player.Listener {
+                            private val onYoutubePicture: () -> Unit) : Player.Listener {
     private var player: ExoPlayer? = null
     private val main = Handler(Looper.getMainLooper())
     private var output: TextureView? = null
     private var activeCard: MediaCardView? = null
-    val hasReadyFrame get() = firstFrameAt != null && player?.playbackState == Player.STATE_READY
-    var claimed = false
-        private set
+    private var claimed = false
+    private var youtubeReleased: CompletableDeferred<Unit>? = null
+
+    suspend fun awaitYoutubeRelease(): Boolean {
+        val released = youtubeReleased ?: return true
+        return withTimeoutOrNull(15_000L) { released.await() } != null
+    }
+
     private var mayPlay: (() -> Boolean)? = null
     private var fallbackMp4: Stream? = null
     private var youtubeCutoff = 0L
@@ -479,6 +472,7 @@ private class PreviewPlayer(private val context: Context, private val held: () -
         p.pause()
         p.addListener(this)
         if (youtube != null) {
+            youtubeReleased = CompletableDeferred()
             youtubeCutoff = previewCutoff(requireNotNull(deadline))
             p.setMediaSource(youtube, previewStartMs(C.TIME_UNSET))
             main.postAtTime(youtubeTimeout, youtubeCutoff)
@@ -568,8 +562,7 @@ private class PreviewPlayer(private val context: Context, private val held: () -
         if (mayPlay?.invoke() == true) player?.play() else stop()
     }
 
-    // READY and a rendered frame can arrive in either order. A dark lead-in may keep the
-    // artwork up, but must never keep a second decoder running through the reveal checks.
+    // READY and a rendered frame can arrive in either order. Commit before the dark-frame checks.
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         if (isPlaying && firstFrameAt != null && !claimed) {
             if (mayPlay?.invoke() != true || (youtubeStarting && SystemClock.uptimeMillis() > youtubeCutoff)) return stop()
@@ -579,8 +572,10 @@ private class PreviewPlayer(private val context: Context, private val held: () -
 
     private fun claimFrame() {
         claimed = true
-        if (youtubeStarting) main.removeCallbacks(youtubeTimeout)
-        onPicture()
+        if (youtubeStarting) {
+            main.removeCallbacks(youtubeTimeout)
+            onYoutubePicture()
+        }
     }
 
     /** One small copy of the frame on the texture (black when it can't be read), or null without one. */
@@ -721,7 +716,7 @@ private class PreviewPlayer(private val context: Context, private val held: () -
         face.removeView(texture)
     }
 
-    fun stop(lost: Boolean = false, discard: Boolean = lost || youtubeStarting) {
+    fun stop() {
         if (youtubeStarting) {
             main.removeCallbacks(youtubeTimeout)
             main.removeCallbacks(startYouTube)
@@ -756,10 +751,8 @@ private class PreviewPlayer(private val context: Context, private val held: () -
             player?.stop()
             silence()
         }
-        // Keep the invisible view until navigation. Removing it during the winner's fade
-        // would force layout. Cancel even a detach queued by an earlier timeout or error.
-        if (lost) main.removeCallbacks(detach) else deferDetach()
-        if (discard) {
+        deferDetach()
+        youtubeReleased?.let { released ->
             val old = player ?: return
             player = null
             old.clearVideoTextureView(output)
@@ -767,7 +760,13 @@ private class PreviewPlayer(private val context: Context, private val held: () -
             barPixels = null
             // stop() releases codecs on the playback looper. Queue behind that work so
             // release(), which Media3 requires on the application looper, won't wait for it.
-            Handler(old.playbackLooper).post { main.post { old.release() } }
+            Handler(old.playbackLooper).post {
+                main.post {
+                    old.release()
+                    youtubeReleased = null
+                    released.complete(Unit)
+                }
+            }
         }
     }
 

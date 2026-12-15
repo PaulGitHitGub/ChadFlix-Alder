@@ -824,7 +824,7 @@ class ScreenDesignTest {
         assertEquals(0L, previewLookupDelay(2_000L, 510L))
     }
 
-    @Test fun youtubeCanFinishDuringImdbStartupAndTimingPreservesItsSign() {
+    @Test fun youtubeHasOneSecondPastDwellAndTimingPreservesItsSign() {
         assertEquals(3_000L, previewCutoff(2_000L))
         assertEquals("Preview path=YouTube deadlineToFirstFrameMs=-50", previewTiming("YouTube", 2_000L, 1_950L))
         for (path in listOf("IMDb", "YouTube-then-IMDb"))
