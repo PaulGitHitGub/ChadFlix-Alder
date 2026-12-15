@@ -76,6 +76,12 @@ private const val FACTS_WAIT_MS = 300L
 private const val MENU = 0xFF1E1A16.toInt() // the .23 menu brown: the panel, and the page's glow
 private const val VIEW = 444f // the agenda's height, dp
 
+/** Notify Me can leave Calendar below Home. Every way back must reuse that page. */
+internal fun Screen.calendarIntent(): Intent {
+    intent.removeExtra("notifyRoute") // Once Calendar is back on top, Back on Home must not reopen it.
+    return Intent(this, ReleasesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+}
+
 class ReleasesActivity : Screen() {
     private lateinit var profile: String
     private var today = LocalDate.now()
@@ -128,7 +134,7 @@ class ReleasesActivity : Screen() {
     private fun px(value: Int) = Math.round(value * scale)
     private fun px(value: Float) = Math.round(value * scale)
     // The Calendar tab (owner note 4): Home's top bar over the page while it has the remote; the page's own headings after.
-    private val tab by lazy { intent.getBooleanExtra("tab", false) }
+    private var tab = false
     private lateinit var bar: FrameLayout
     private lateinit var calendarName: TextView
     private lateinit var barBadges: BarBadges
@@ -216,9 +222,9 @@ class ReleasesActivity : Screen() {
         underline = View(this).apply { setBackgroundColor(TUNGSTEN); visibility = View.INVISIBLE }.at(0f, 24f, 52f, 1.5f, index)
         count = line(13f, color = TEXT_2).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; cut(500) }.at(0f, 3.375f, 512f, 16.25f, index)
         agenda = FrameLayout(this).apply { clipChildren = false }.at(400f, 72f, 512f, VIEW)
-        if (tab) root.addView(topBar(), FrameLayout.LayoutParams(-1, dp(76)))
+        tab = intent.getBooleanExtra("tab", false)
+        if (tab) attachBar(root)
         setContentView(root)
-        if (tab) root.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> headers() }
         if (!tab) filter.requestFocus() else if (::calendarName.isInitialized) calendarName.requestFocus() // else hidden: going
         headers()
     }
@@ -235,6 +241,11 @@ class ReleasesActivity : Screen() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
+
+    private fun attachBar(root: FrameLayout) {
+        root.addView(topBar(), FrameLayout.LayoutParams(-1, dp(76)))
+        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> headers() }
+    }
 
     /** The Calendar tab: Home's bar while it has the remote (its controls over the art), the page's headings once it goes. */
     private fun headers() {
@@ -308,7 +319,7 @@ class ReleasesActivity : Screen() {
         barBadges = BarBadges(bar, nav) { barPill }
         available = searchTabs(this)
         background({ Stremio.savedAddons(authKey.orEmpty())?.availableTabs() }) { r -> // as Search: last time's types until then
-            r.getOrNull()?.let { available = searchTabs(this, save = it); updateBarTabs() }
+            r.getOrNull()?.let { available = searchTabs(this, save = it); if (tab) updateBarTabs() }
         }
         updateBarTabs()
         bar.addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
@@ -399,6 +410,17 @@ class ReleasesActivity : Screen() {
 
     /** Saved for Notify Me by its IMDb id or its TMDB one (before the IMDb id was known). */
     private fun bell(movie: ReleaseMovie) = NotifyMe.isSet(movie.meta.id) || movie.imdb?.let(NotifyMe::isSet) == true
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!intent.hasExtra("tab")) return // Back from Notify Me keeps the pill, film and week.
+        setIntent(intent)
+        tab = intent.getBooleanExtra("tab", false)
+        if (tab) {
+            if (!::bar.isInitialized) attachBar(heading.parent as FrameLayout) // originally opened from a tile
+            if (::calendarName.isInitialized) toBar()
+        }
+    }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
