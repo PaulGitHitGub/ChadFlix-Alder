@@ -1,0 +1,175 @@
+package dev.alder
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.IOException
+
+class NotifyTest {
+    private val tv = Device(false, false, false, false, 1080)
+    private val now = 1_800_000_000_000L
+    private val film = NotifyFilm("tt42", "Body Cam", now)
+    private val prefs = ProfilesSyncTest.InMemoryPrefs()
+    private val store = NotifyStore(prefs, "$NOTIFY_KEY@1")
+    private fun link(name: String) = JSONObject().put("name", name).put("url", "https://media.invalid/file")
+    private fun answer(vararg entries: JSONObject) =
+        notifyAnswer(JSONObject().put("streams", JSONArray(entries.toList())).toString(), tv, true)
+
+    @Test fun camerasAndScreenersCannotHideBehindResolutionOrDescription() {
+        for (tag in listOf("CAM", "CAMRip", "HD-Cam", "HQ_CAM", "HDCAMRip", "TS", "TSRip", "HDTS", "HQ TS",
+                "Tele-Sync", "TeleSync", "TC", "TCRip", "HDTC", "HQ-TC", "Telecine", "Tele Cine", "SCR",
+                "Screener", "DVDSCR", "DVD Screener", "PreDVD", "Pre-DVD-Rip", "BDSCR", "BRScr", "WEBRip-SCR",
+                "HD-Screener", "HDScreener")) {
+            val release = "Wicked.For.Good.2025.$tag.1080p.HDR.x264.ts"
+            for (field in listOf("name", "title", "description", "filename")) {
+                val raw = link("[RD+] Torrentio 4K").put("description", "WEB-DL")
+                if (field == "filename") raw.put("behaviorHints", JSONObject().put(field, release)) else raw.put(field, release)
+                val result = answer(raw)
+                assertNull("$field $tag", result.hit)
+                assertTrue("$field $tag", result.complete)
+            }
+        }
+        assertNull(answer(link("WEB-DL").put("isCam", true)).hit)
+        assertNull(answer(link("4K").put("behaviorHints", JSONObject().put("isScreener", true))).hit)
+    }
+
+    @Test fun transportStreamsMovieNamesAndSdStayEligible() {
+        for (name in listOf("Body.Cam.2020.1080p.WEB-DL.ts", "Cam (2018) BluRay.mkv", "Cameron.Camelot.DTS-HD.mkv",
+                "Inside.Out.2.2024.720p.WEBRip.x264", "Movie.480p.DVD", "Film.HDTV", "The.Screenshots.2026.BDRip",
+                "Movie.Remux", "Movie.ts", "Movie.4K")) assertNotNull(name, answer(link(name)).hit)
+        assertNull(answer(link("Movie.TS.1080p.ts")).hit)
+    }
+
+    @Test fun missesAreDistinctFromUnknownAndAHappyReplyWins() {
+        assertTrue(answer().complete)
+        for (bad in listOf("", "{}", """{"streams":null}""", """{"streams":[5]}""", """{"streams":{}}"""))
+            assertFalse(notifyAnswer(bad, tv, true).complete)
+        for (bad in listOf(link("Torrentio"), link("2160p HEVC"), link("4K AV1"), link("Webster"), link("WEB").put("url", "garbage"),
+                JSONObject().put("externalUrl", "https://media.invalid/movie"), JSONObject().put("ytId", "4K"))) {
+            assertFalse(answer(bad).complete)
+            assertNotNull(answer(bad, link("1080p")).hit)
+        }
+        for (bad in listOf(link("WEB").put("cached", false), link("[RD download] Torrentio 4K"), link("Uncached 720p"),
+                link("Mark Watched 4K").put("behaviorHints", JSONObject().put("videoSize", 27000)))) {
+            assertNull(answer(bad).hit)
+            assertTrue(answer(bad).complete)
+        }
+    }
+
+    @Test fun torrentsNeedAnEngineAndNoExplicitZero() {
+        fun magnet(name: String) = JSONObject().put("name", name).put("infoHash", "a".repeat(40))
+        for (zero in listOf("👤 0", "Seeders: 0", "0 peers")) assertNull(answer(magnet("1080p $zero")).hit)
+        assertNull(answer(magnet("1080p").put("seeders", 0)).hit)
+        assertNotNull(answer(magnet("1080p 👤 10")).hit)
+        val raw = magnet("1080p")
+        assertNotNull(answer(raw).hit)
+        assertNull(notifyAnswer(JSONObject().put("streams", JSONArray().put(raw)).toString(), tv, false).hit)
+    }
+
+    @Test fun localFilesAndUnsupportedResourcesNeverReceiveIds() {
+        fun addon(host: String, official: Boolean = false) = Addon(JSONObject().put("transportUrl", "https://$host/manifest.json")
+            .put("flags", JSONObject().put("official", official)).put("manifest", JSONObject()
+                .put("resources", JSONArray().put("stream")).put("types", JSONArray().put("movie")).put("idPrefixes", JSONArray().put("tt"))))
+        for (host in listOf("localhost", "127.0.0.1", "127.1.2.3", "[::1]", "localhost.")) assertFalse(addon(host).notifyEligible("tt1"))
+        assertFalse(addon("valid.invalid", true).notifyEligible("tt1"))
+        assertFalse(addon("valid.invalid").notifyEligible("tmdb:5"))
+        assertTrue(addon("valid.invalid").notifyEligible("tt1"))
+    }
+
+    @Test fun oneAlertUntilExplicitRearmAndOnlyDetailsClearsUnread() {
+        val matched = film.checked(now, true, "private")
+        val list = NotifyList(listOf(matched))
+        assertEquals(1, list.unread)
+        assertTrue(matched.checked(now + 1, null).ready)
+        assertTrue(matched.checked(now + 1, null).incomplete)
+        val read = list.read("tt42")
+        assertEquals(0, read.unread)
+        val lost = read.films.single().checked(now + 2, false)
+        assertFalse(lost.ready)
+        assertFalse(lost.checked(now + 3, true).unread)
+        assertTrue(lost.copy(alerted = false).checked(now + 3, true).unread)
+        assertEquals(1, NotifyList.decode(list.encode())!!.unread)
+        assertEquals(0, NotifyList.decode(read.encode())!!.unread)
+    }
+
+    @Test fun strictStorageNoSecretsAndNoCrossProfileOrWatchlistMutation() {
+        val secret = "synthetic-secret"
+        val title = WatchTitle("tt1", "movie", "Film", "https://image.tmdb.org/t/p/w342/art.jpg?$secret",
+            "https://$secret.invalid", description = secret, score = secret)
+        assertNull(NotifyFilm.from(title.copy(id = secret), now))
+        assertNull(NotifyFilm.from(title.copy(type = "series"), now))
+        assertEquals("/art.jpg", notifyPoster("https://image.tmdb.org/t/p/w342/art.jpg"))
+        val entry = NotifyFilm.from(title, now)!!.checked(now, true, secret)
+        val regular = Watchlists(prefs, "watchlists@1")
+        regular.create("Notify Me", title)
+        val other = NotifyStore(prefs, "$NOTIFY_KEY@2")
+        assertTrue(store.write(NotifyList(listOf(entry))))
+        assertTrue(other.write(NotifyList(listOf(film))))
+        val raw = prefs.getString("$NOTIFY_KEY@1", null)!!
+        assertFalse(secret in raw || "https" in raw)
+        assertNull(NotifyList.decode(raw)!!.films.single().path)
+        assertEquals(1, regular.all().size)
+        assertEquals(raw, prefs.getString("$NOTIFY_KEY@1", null))
+        Profiles.removeFromPrefs(ProfilesSyncTest.InMemoryPrefs(), prefs, ProfilesSyncTest.InMemoryPrefs(),
+            ProfilesSyncTest.InMemoryPrefs(), "1")
+        assertFalse(store.write(NotifyList(listOf(film))))
+        assertTrue(NotifyStore(prefs, "$NOTIFY_KEY@1").list!!.films.isEmpty())
+        assertEquals(film, NotifyStore(prefs, "$NOTIFY_KEY@2").list!!.films.single())
+    }
+
+    @Test fun newerAndCorruptDocumentsSurviveFailedEdits() {
+        for (raw in listOf("{", """{"v":3}""", NotifyList(listOf(film.copy(id = "bad"))).encode())) {
+            prefs.edit().putString(store.key, raw).apply()
+            val next = NotifyStore(prefs, store.key)
+            assertNull(next.list)
+            assertFalse(next.write(NotifyList()))
+            assertEquals(raw, prefs.getString(store.key, null))
+        }
+    }
+
+    @Test fun aliasesMergeOnlyByIdAndUseOnlyUsDigitalDates() {
+        val other = film.copy(id = "tmdb:2")
+        val details = JSONObject("""{"id":2,"imdb_id":"tt42","release_dates":{"results":[
+            {"iso_3166_1":"GB","release_dates":[{"type":4,"release_date":"2026-12-14"}]},
+            {"iso_3166_1":"US","release_dates":[{"type":3,"release_date":"2026-12-15"},{"type":4,"release_date":"2026-12-18"}]}]}}""")
+        val matched = other.withDetails(details)
+        assertEquals(epochDay("2026-12-18"), matched.day)
+        val list = NotifyList(listOf(film.checked(now, true), other)).resolve(other, matched)
+        assertEquals(1, list.films.size)
+        assertSame(list.find("tt42"), list.find("tmdb:2"))
+        assertEquals(1, list.unread)
+        assertTrue(other.withDetails(details.put("imdb_id", JSONObject.NULL)).needsId)
+    }
+
+    @Test fun budgetsFairnessAndBackoffAcrossRestart() {
+        val today = localEpochDay(now)
+        val all = List(20) { film.copy(id = "tt$it", added = now + it, day = if (it in 1..9) today + it else null) }
+        var list = NotifyList(all)
+        val seen = mutableSetOf<String>()
+        repeat(4) { n ->
+            val at = now + n * SIX_HOURS
+            val due = list.due(at, today)
+            assertEquals(5, due.size)
+            if (n == 0) assertEquals("tt1", due.first().id)
+            due.forEach { seen += it.id; list = list.replace(it, it.checked(at, false)) }
+            list = list.copy(batch = at)
+            assertTrue(list.due(at + SIX_HOURS - 1, today).isEmpty())
+            assertTrue(list.due(at + RECHECK - 1, today, due.first().id).isEmpty())
+            assertEquals(1, list.due(at + RECHECK, today, due.first().id).size)
+        }
+        assertEquals(20, seen.size)
+        val budget = NotifyBudget()
+        assertEquals(10, (1..30).count { budget.take() })
+        val blocked = NotifyList.decode(list.copy(cooldown = notifyRetry(now, "172800")).encode())!!
+        assertTrue(blocked.due(now + CinemaOnly.DAY_MS, today, "tt1").isEmpty())
+        assertEquals(now + SIX_HOURS, notifyRetry(now, null))
+        assertEquals(now + SIX_HOURS, notifyRetry(now, "invalid"))
+        assertEquals(1893456000000L, notifyRetry(now, "Tue, 01 Jan 2030 00:00:00 GMT"))
+    }
+
+    @Test(expected = IOException::class) fun oversizedBodyIsNotAnEmptyAnswer() {
+        ByteArrayInputStream(ByteArray(1024 * 1024 + 1)).readLimited(1024 * 1024)
+    }
+}

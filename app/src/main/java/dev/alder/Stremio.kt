@@ -41,16 +41,30 @@ object Stremio {
         val body = addonsBody(authKey)
         val answer = Http.post(API + "addonCollectionGet", body)
         return result(answer).getJSONArray("addons").objects().map(::Addon)
-            .also { addonsCache[authKey] = it; Http.keep(API + "addonCollectionGet", body, answer) }
+            .also {
+                val old = addonsCache.put(authKey, it)
+                if (old != null && NotifyMe.tracking && (old.size != it.size || old.indices.any { i -> old[i].transportUrl != it[i].transportUrl }))
+                    NotifyChecks.inventoryChanged(authKey)
+                Http.keep(API + "addonCollectionGet", body, answer)
+            }
     }
 
     /** The addon list as it was last time, from disk (null if never fetched), so Home can start before the network answers. */
     fun savedAddons(authKey: String): List<Addon>? = Http.savedAnswer(API + "addonCollectionGet", addonsBody(authKey))
-        ?.let { runCatching { result(it).getJSONArray("addons").objects().map(::Addon) }.getOrNull() }
+        ?.let { runCatching { result(it).getJSONArray("addons").objects().mapTo(KeptAddons(), ::Addon) }.getOrNull() }
         ?.also { addonsCache.putIfAbsent(authKey, it) } // until the fresh list arrives, details are asked of these
 
     // My Add-ons updates memory before the next disk refresh. Never send a prompt to a just-removed provider.
     internal fun searchAddons(authKey: String) = addonsCache[authKey] ?: savedAddons(authKey) ?: addons(authKey)
+
+    // A saved inventory may be stale. Only use a fresh session answer for automatic checks.
+    private class KeptAddons : ArrayList<Addon>()
+    internal fun liveAddons(key: String) = addonsCache[key]?.takeUnless { it is KeptAddons }
+    internal fun probeAddons(key: String, opened: (java.net.HttpURLConnection) -> Unit): List<Addon> {
+        val answer = Http.probe(API + "addonCollectionGet", addonsBody(key), opened)
+        val all = result(answer).getJSONArray("addons")
+        return List(all.length()) { Addon(all.getJSONObject(it)) }
+    }
 
     private fun addonsBody(authKey: String) =
         JSONObject().put("type", "AddonCollectionGet").put("authKey", authKey).put("update", true).toString()
@@ -61,6 +75,7 @@ object Stremio {
             .put("addons", JSONArray(addons.map { it.descriptor }))
         result(post("addonCollectionSet", body))
         addonsCache[authKey] = addons
+        NotifyChecks.inventoryChanged(authKey)
     }
 
     /** Library items (watch history included): the given ids, or every item when [ids] is empty. */

@@ -241,6 +241,7 @@ abstract class Screen : Activity() {
     override fun onResume() {
         super.onResume()
         resumedNow = true
+        NotifyMe.screen = this
         CinemaOnly.onChange = cinemaChanged
         Watched.hiding = Settings.hideWatched(this) // ChadFlix: Settings › Hide Watched Movies, this profile's
         if (cinemaCards) CinemaOnly.remark(window.decorView, focused = true)
@@ -252,7 +253,12 @@ abstract class Screen : Activity() {
         if (Updates.canInstall(this)) installUpdate(release)
     }
 
+    internal var notifyStore: NotifyStore? = null
+    internal open fun notifyChanged() {}
+
     override fun onPause() {
+        NotifyMe.leave(this)
+        notifyStore = null
         resumedNow = false
         if (CinemaOnly.onChange === cinemaChanged) CinemaOnly.onChange = null
         main.removeCallbacks(remark)
@@ -912,7 +918,8 @@ abstract class Screen : Activity() {
                         changed()
                     }
                 }
-            } } }
+            } } } + if (title.type != "movie") emptyList() else listOf(
+                getString(if (NotifyMe.isSet(title.id)) R.string.notify_stop else R.string.notify_me) to { notifyAction(title) })
     }
 
     protected fun toast(words: String) = android.widget.Toast.makeText(this, words, android.widget.Toast.LENGTH_SHORT).show()
@@ -1312,7 +1319,7 @@ abstract class Screen : Activity() {
         if (window.decorView.isAttachedToWindow) window.setLocalFocus(false, window.decorView.isInTouchMode)
     }
 
-    protected fun choose(title: String, items: List<String>, message: String? = null, checked: Int = -1,
+    internal fun choose(title: String, items: List<String>, message: String? = null, checked: Int = -1,
                          focus: Int = maxOf(checked, 0),
                          // ChadFlix, for a two-level list: [right] gives what Right does on a row (null: nothing), [left]
                          // what Left does, [back] what Back does instead of only closing.
@@ -1982,7 +1989,7 @@ internal fun changesFor(changelog: String, version: String): List<Change> {
     val lines = changelog.lines()
     fun heading(of: String) = lines.indexOfFirst { it.trim() == "## $of" }.takeIf { it >= 0 }
     // A test build (1.4-chadflix.17-audit7, -rc1, -b15A) reads its release's section.
-    val start = heading(version) ?: heading(version.replace(Regex("-(rc|audit|tp\\d|b\\d)\\w*$"), "")) ?: return emptyList()
+    val start = heading(version) ?: heading(version.replace(Regex("-(rc|audit|notify\\d|tp\\d|b\\d)\\w*$"), "")) ?: return emptyList()
     var group: String? = null
     var spotlight = false
     var image: String? = null

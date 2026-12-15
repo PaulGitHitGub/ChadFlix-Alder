@@ -300,8 +300,9 @@ internal class MediaCardView(
     /** What [CinemaOnly.mark] last put on this card ([markOf]), and the countdown day or date it formatted the line for ([streamingKey]): nothing changed formats nothing. */
     var markWord: Int? = null
     var cinemaDay = CinemaOnly.NO_DAY
-    private val dimmed get() = cinemaLabel != null
-    val look get() = cardLook(cinemaLabel)
+    private var notifyWaiting = false
+    private val dimmed get() = cinemaLabel != null || notifyWaiting
+    val look get() = if (notifyWaiting) Images.CardLook.GREY else cardLook(cinemaLabel)
     /**
      * Finished as this card knows it: where the tick stood (a grid card, or one whose watch state is bound, [updateWatchState]),
      * so a film finished from a watchlist grid says "Watched" at once.
@@ -928,6 +929,27 @@ internal class MediaCardView(
         contentDescription = listOf(titleName, placeholder ?: count).filter { it.isNotEmpty() }.joinToString(", ")
         face.alpha = 1f
         if (reload) load()
+    }
+
+    fun showNotify(f: NotifyFilm, status: String, detail: String) {
+        notifyWaiting = !f.ready
+        if (notifyWaiting) veil.alpha = veilAlpha
+        // A separate corner keeps both lines on a compact poster and never gets replaced by a playback time.
+        val corner = cornerTime(88, showEnd = true)
+        corner.visibility = View.VISIBLE
+        (corner.getChildAt(0) as TextView).text = status
+        (corner.getChildAt(1) as TextView).apply { textSize = 10f; text = detail }
+        if (!f.ready || f.unread) {
+            val side = screen.dp(if (f.ready) 10 else 23)
+            val icon = ImageView(screen).apply {
+                background = screen.rounded(if (f.ready) HomeStyle.LIST_RED else Screen.BASE, 12)
+                if (!f.ready) { setImageResource(R.drawable.ic_notify); screen.dp(2).let { setPadding(it, it, it, it) } }
+            }
+            face.addView(icon, LayoutParams(side, side, Gravity.START or Gravity.TOP).apply {
+                marginStart = screen.dp(8); topMargin = screen.dp(8)
+            })
+        }
+        contentDescription = listOf(titleName, status, detail).joinToString(", ")
     }
 
     fun showFriendBadge(label: CharSequence, isNew: Boolean) {

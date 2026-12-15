@@ -335,6 +335,13 @@ class DetailsActivity : Screen() {
     private lateinit var listButton: TextView
     private lateinit var watchlistButton: TextView
     private var watchTitle: WatchTitle? = null
+    private var notifyFilm: NotifyFilm? = null
+    private var awaiting = false
+
+    override fun notifyChanged() {
+        notifyFilm = NotifyMe.store(this).list?.find(metaId)
+        if (anyOverlayOpen()) heroNeedsRefresh = true else meta?.let(::showHero)
+    }
     /** Kodi ChadFlix's layout: the focused icon button's words, beside the row. */
     private var rowWords: TextView? = null
     private var upFrom = HeroControlFocus.PLAY // the word button the icons' Down and the faces' Up go to, across rebuilds
@@ -403,6 +410,11 @@ class DetailsActivity : Screen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         key = authKey ?: return finish()
+        if (type == "movie") {
+            val store = NotifyMe.store(this)
+            store.list?.let { if (!store.write(it.read(metaId))) notifyToast(R.string.notify_storage) }
+            notifyFilm = store.list?.find(metaId)
+        }
         val artWidth = resources.displayMetrics.widthPixels
         heroArt = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
         hero = FrameLayout(this).apply { clipChildren = false }
@@ -493,10 +505,11 @@ class DetailsActivity : Screen() {
             if (!cinemaRequested && type == "movie" && m.id.startsWith("tt")) {
                 cinemaRequested = true
                 val shown = CinemaOnly.line(this, m.id)
+                val hidden = CinemaOnly.hides(m.id)
                 val profileId = Profiles.active(this)?.takeIf { it.authKey == key }?.id
                 if (profileId != null) background({ CinemaOnly.lookup(this, key, profileId, m.id, m.year?.take(4)?.toIntOrNull()) },
                     CinemaOnly.titlePage) { r ->
-                    if (r.getOrNull() != shown) { if (anyOverlayOpen()) heroNeedsRefresh = true else showHero(meta) }
+                    if (r.getOrNull() != shown || hidden != CinemaOnly.hides(m.id)) { if (anyOverlayOpen()) heroNeedsRefresh = true else showHero(meta) }
                 }
             }
             if (!trailerRequested && m.id.startsWith("tt")) {
@@ -623,7 +636,10 @@ class DetailsActivity : Screen() {
         // Details, library, certificate, ratings and trailer each ask for the column again as they arrive: one that
         // changes nothing it shows (the library answer usually) leaves the column as it is.
         val target = m?.let(::playTarget)
-        val key = listOf(m?.id, m?.name, m?.let { Plots.best(metaId, it.description) }, m?.logo,m?.runtime, m?.genres, m?.directors, m?.castMembers?.size,
+        val film = notifyFilm
+        awaiting = type == "movie" && film?.ready != true &&
+            (CinemaOnly.hides(metaId) || (film != null && film.checked > 0))
+        val key = listOf(film, awaiting, m?.id, m?.name, m?.let { Plots.best(metaId, it.description) }, m?.logo,m?.runtime, m?.genres, m?.directors, m?.castMembers?.size,
             m?.videos?.size, m?.trailerStreams?.size, m?.trailerYtId, failure,
             certificate, imdbTrailers.isNotEmpty(), richCast.size, target?.first, Library.inList(item),
             item?.let { Library.resumeAt(it, target?.first ?: metaId) }, item?.optJSONObject("state")?.text("video_id"), item?.optJSONObject("state")?.optLong("duration"))
@@ -930,6 +946,30 @@ class DetailsActivity : Screen() {
         // ChadFlix (owner): the icons first, then Play and the text buttons side by side under them (a caught-up show leads with
         // More Episodes, its Up to Date line between the two rows), and the cast under those.
         if (unairedNext != null && episodic) guideButton?.let { playButton = it }
+        // The third pill already has focus restoration and cast navigation. Movies have no episode guide.
+        if (type == "movie") {
+            val saved = notifyFilm != null
+            val notify = titleAction(getString(if (saved) R.string.notify_on else R.string.notify_me),
+                rest = if (awaiting) lit else rest).apply {
+                val bell = getDrawable(R.drawable.ic_notify)!!.mutate()
+                setCompoundDrawablesRelativeWithIntrinsicBounds(bell, null, null, null)
+                compoundDrawablePadding = dp(5)
+                val style = onFocusChangeListener
+                setOnFocusChangeListener { v, has ->
+                    style.onFocusChange(v, has)
+                    if (saved && has) background = rounded(TUNGSTEN, BUTTON_H / 2)
+                    bell.setTint(if (has) BASE else TUNGSTEN)
+                }
+                setOnClickListener { watchTitle?.let { notifyAction(it) } }
+            }
+            guideButton = if (awaiting && resumeAt == 0L) {
+                playButton = notify
+                titleAction(getString(R.string.group_streams), rest = rest).apply {
+                    setOnClickListener { openSources(metaId, startOver = false, pick = true) }
+                    onCardHold { openSources(metaId, startOver = false) }
+                }
+            } else notify
+        }
         val actions = titlePills(playButton, trailerButton, guideButton)
         val icons = listOfNotNull(startOver, listButton, watchlistButton, similarButton)
         icons.forEach { it.id = View.generateViewId() }
@@ -961,6 +1001,12 @@ class DetailsActivity : Screen() {
         stack.addView(buttonRow, wrap().apply { topMargin = dp(24) })
         caughtUp?.let { stack.addView(it, wrap().apply { topMargin = dp(16) }) }
         stack.addView(actionRow, wrap().apply { topMargin = dp(16) })
+        if (awaiting || notifyFilm?.ready == true) {
+            val note = notifyFilm?.let { it.source ?: if (it.incomplete || it.ready) notifyStatus(it) else getString(R.string.notify_note) }
+            stack.addView(text(note.orEmpty(), SMALL, color = TUNGSTEN).onArt().apply {
+                setSingleLine(); ellipsize = TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(-1, dp(19)).apply { topMargin = dp(5) })
+        }
         // Up from a button goes to the icon nearest above it, or back to the icon Down came from; Down from the icons, and Up from the
         // faces (linkCast), go back to the button last focused, kept across rebuilds (Play until one has had the remote); Down from a
         // button goes to the face under it, or back to the face Up came from. The rows end at their ends: the app is left-to-right in
@@ -1035,7 +1081,7 @@ class DetailsActivity : Screen() {
         val lengthParts = if (detailed) listOfNotNull(seasonCount, length) else listOfNotNull(seasonCount ?: length)
         // ChadFlix: a film only in cinemas says so: "In Theaters Only · Streaming in 5 Days" ([CinemaOnly]). A watched film's line
         // doesn't say "Watched" (owner, .18): the poster corners and More Episodes still do.
-        val facts = factsLine(m.year, CinemaOnly.line(this, m.id), genreText, *lengthParts.toTypedArray())
+        val facts = factsLine(m.year, if (notifyFilm?.ready == true) null else CinemaOnly.line(this, m.id), genreText, *lengthParts.toTypedArray())
         val (row, inline) = if (detailed) emptyList<Pair<String, String>>() to ratingsFor(m)
             else titleRatings(heroRatings, hasRatingRow.takeIf { revealed })
         val factsView = text(facts, SMALL, color = TEXT_2).onArt().apply {
@@ -2376,6 +2422,13 @@ class DetailsActivity : Screen() {
     }
 
     private fun showEnds() {
+        if (awaiting) {
+            endsAt.visibility = View.VISIBLE
+            endsAt.setTextColor(TUNGSTEN)
+            endsAt.text = getString(R.string.notify_digital, notifyFilm?.let(::notifyDate) ?: getString(R.string.notify_unknown))
+            return
+        }
+        endsAt.setTextColor(TEXT_2)
         val left = endsLeftMs
         endsAt.visibility = if (left > 0) View.VISIBLE else View.INVISIBLE
         if (left <= 0) return

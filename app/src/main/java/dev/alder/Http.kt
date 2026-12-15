@@ -101,12 +101,16 @@ object Http {
         }
     }
 
+    // Private, short-lived probes. Never keep the body, including an error page or an add-on inventory.
+    internal fun probe(url: String, json: String?, opened: (HttpURLConnection) -> Unit) =
+        String(request(url, json, false, 8_000, maxBytes = 1024 * 1024, onOpen = opened, probe = true).second, Charsets.UTF_8)
+
     // No disconnect(): a response read to the end and closed hands its connection back for the next request to the same
     // host. Disconnecting threw it away, so every picture paid a fresh TCP and TLS handshake first.
     // [cache]: pictures only. The response cache kept an addon's 404 and, revalidated with a 304, served it forever
     // (AIOMetadata's movie search); answers have their own copy in [saved].
     private fun request(url: String, json: String?, cache: Boolean, timeoutMs: Int = 20_000, headers: Map<String, String> = emptyMap(), maxBytes: Int = MAX_ANSWER,
-                        onOpen: ((HttpURLConnection) -> Unit)? = null): Pair<Int, ByteArray> {
+                        onOpen: ((HttpURLConnection) -> Unit)? = null, probe: Boolean = false): Pair<Int, ByteArray> {
         val c = URL(url).openConnection() as HttpURLConnection
         c.useCaches = cache
         // Not Android's "Dalvik/2.1.0": some add-ons behind Cloudflare answer that with a challenge page.
@@ -114,6 +118,11 @@ object Http {
         headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
         c.connectTimeout = minOf(10_000, timeoutMs)
         c.readTimeout = timeoutMs
+        if (probe) {
+            // A cancelled response must not keep draining into a shared keep-alive connection.
+            c.setRequestProperty("Connection", "close")
+            onOpen?.invoke(c)
+        }
         if (json != null) {
             c.requestMethod = "POST"
             c.doOutput = true
@@ -121,10 +130,15 @@ object Http {
             c.outputStream.use { it.write(json.toByteArray()) }
         }
         // Stremio's API puts its JSON error in the body of a failed response too, so read it either way.
-        onOpen?.invoke(c)
+        if (!probe) onOpen?.invoke(c)
         val code = c.responseCode
+        if (probe && code !in 200..299) {
+            val retry = if (code == 429) notifyRetry(System.currentTimeMillis(), c.getHeaderField("Retry-After")) else null
+            c.disconnect()
+            throw HttpError(code, retry)
+        }
         val stream = (if (code < 400) c.inputStream else c.errorStream) ?: throw HttpError(code)
-        return code to stream.use { it.readLimited(maxBytes, c.contentLength) }
+        return code to stream.use { it.readLimited(maxBytes, c.contentLength, interruptible = probe) }
     }
 
     private const val MAX_ANSWER = 64 * 1024 * 1024 // more than any catalog; a bigger answer is a fault, not data
@@ -134,7 +148,7 @@ object Http {
 class WebPageAnswer : IOException("web page, not JSON")
 
 /** A failed answer, with its status code: 401 and 403 from an add-on usually mean an expired key or account. */
-class HttpError(val code: Int) : IOException("HTTP $code")
+class HttpError(val code: Int, internal val retryAt: Long? = null) : IOException("HTTP $code")
 
 /**
  * Reads to the end, or fails past [max] bytes: a broken or hostile server can't fill the TV's memory.
@@ -142,12 +156,13 @@ class HttpError(val code: Int) : IOException("HTTP $code")
  * of that size, which is handed back as it is: no growing by doubling and no final copy for the collector to clear.
  * Past 8 MB the announcement isn't trusted with memory up front, and the buffer grows with what really arrives.
  */
-internal fun java.io.InputStream.readLimited(max: Int, length: Int = -1): ByteArray {
+internal fun java.io.InputStream.readLimited(max: Int, length: Int = -1, interruptible: Boolean = false): ByteArray {
     val out = object : java.io.ByteArrayOutputStream(if (length in 1..minOf(max, 8 * 1024 * 1024)) length else 32) {
         fun bytes(): ByteArray = if (count == this.buf.size) this.buf else toByteArray()
     }
     val buf = ByteArray(8192)
     while (true) {
+        if (interruptible && Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
         val n = read(buf)
         if (n < 0) return out.bytes()
         if (out.size() + n > max) throw IOException("answer larger than $max bytes")

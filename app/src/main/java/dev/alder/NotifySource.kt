@@ -1,0 +1,65 @@
+package dev.alder
+
+import org.json.JSONObject
+import java.net.URI
+import java.text.SimpleDateFormat
+import java.util.Locale
+
+private val veto = Regex("""(?i)(?<![\p{L}\d])(?:(?:bd|br|hd|web(?:rip)?)[ ._-]?scr(?:eener)?|uncached|download)(?![\p{L}\d])""")
+private val video = Regex("""(?i)(?<![\p{L}\d])(?:web(?:[ ._-]?(?:dl|rip))?|blu[ ._-]?ray|bd[ ._-]?rip|brrip|remux|[hs]dtv|dvd(?:rip)?|(?:360|480|576|720|1080|2160)[pi]|4k|uhd)(?![\p{L}\d])""")
+private val file = Regex("""(?im)\S\.(?:mkv|mp4|avi|webm|mov|m4v|ts|m2ts|mpe?g|wmv|flv|ogv|vob|3gp)[ \t]*$""")
+private val noPeers = Regex("""(?i)(?:\b(?:seeds?|seeders?|peers?)\s*[:=]?\s*0\b|\b0\s+(?:seeds?|seeders?|peers?)\b)""")
+private val providerName = Regex("""[\p{L}\d ._-]{1,30}""")
+
+internal fun Addon.notifyEligible(imdb: String): Boolean {
+    if (official || !providesStreams || !serves("stream", "movie", imdb)) return false
+    val address = runCatching { URI(transportUrl) }.getOrNull() ?: return false
+    val host = address.host?.lowercase()?.trimEnd('.') ?: return false
+    return address.scheme in listOf("http", "https") && !onThisDevice(transportUrl) &&
+        host != "localhost" && !host.endsWith(".localhost") && !host.startsWith("127.") &&
+        host != "[::1]" && host != "[0:0:0:0:0:0:0:1]" && host != "0.0.0.0"
+}
+
+internal data class NotifyAnswer(val hit: Stream? = null, val complete: Boolean = false)
+
+// Parse both title and description before Stream.from's fallback loses one. A bad or opaque answer
+// cannot erase yesterday's match. A clean hit still wins over any number of incomplete answers.
+internal fun notifyAnswer(body: String, tv: Device, torrents: Boolean): NotifyAnswer {
+    val all = runCatching { JSONObject(body).getJSONArray("streams") }.getOrNull() ?: return NotifyAnswer()
+    var complete = true
+    for (i in 0 until all.length()) {
+        if (Thread.currentThread().isInterrupted) return NotifyAnswer()
+        val raw = all.optJSONObject(i)
+        val s = raw?.let { runCatching { Stream.from(it, torrents) }.getOrNull() }
+        if (s == null) { complete = false; continue }
+        val hints = raw.optJSONObject("behaviorHints")
+        val fields = listOfNotNull(raw.text("name"), raw.text("title"), raw.text("description"), s.filename)
+        if (s.cam || !s.isVideo || !StreamsResolver.notUncached(s) ||
+            fields.any { CAMERA_TAG.containsMatchIn(it) || veto.containsMatchIn(it) } ||
+            listOfNotNull(raw, hints).any { it.optBoolean("isCam") || it.optBoolean("isScreener") || !it.optBoolean("cached", true) }) continue
+        if (s.torrent != null && (s.seeders == 0 || raw.optInt("seeders", -1) == 0 || raw.optInt("peers", -1) == 0 ||
+                fields.any { noPeers.containsMatchIn(it) || seedersIn(it) == 0 })) continue
+        if (!s.playableOn(tv) || (s.torrent == null && runCatching { URI(s.url).let { it.host != null &&
+                    (it.scheme == "https" || it.scheme == "http") } }.getOrDefault(false).not()) ||
+            fields.none { video.containsMatchIn(it) || file.containsMatchIn(it) }) {
+            complete = false
+            continue
+        }
+        return NotifyAnswer(s, true)
+    }
+    return NotifyAnswer(complete = complete)
+}
+
+internal fun Screen.sourceLabel(addon: Addon, s: Stream): String {
+    val resolution = when (s.height) { 2160 -> "4K"; 0 -> null; else -> "${s.height}p" }
+    val format = s.releaseType.takeUnless { it == R.string.streams_other_release }?.let { getString(it) }
+    val label = listOfNotNull(resolution, format).joinToString(" ").ifEmpty { getString(R.string.notify_watch) }
+    val provider = addonShortName(addon.name).takeIf(providerName::matches) ?: return label
+    return getString(R.string.notify_from, label, provider)
+}
+
+internal fun notifyRetry(now: Long, header: String?): Long {
+    header?.trim()?.toLongOrNull()?.takeIf { it > 0 }?.let { return now + it.coerceAtMost((Long.MAX_VALUE - now) / 1000) * 1000 }
+    return runCatching { SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z", Locale.US).parse(header!!)?.time }
+        .getOrNull()?.takeIf { it > now } ?: (now + SIX_HOURS)
+}
