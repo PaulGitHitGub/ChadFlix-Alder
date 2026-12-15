@@ -22,7 +22,7 @@ const SETTINGS = {
   wash: C_('wash', 'Blurred Background', 'A soft, dimmed blur of the focused title behind the home rows. Off: plain black.', [[true, ON], [false, OFF]]),
   trailerPreviews: C_('trailerPreviews', 'Trailer Previews', 'Play a trailer with sound when you pause on a title.', [[false, OFF], [true, ON]]),
   trailerQuality: C_('trailerQuality', 'Trailer Quality', 'For the Trailer button on title pages. Previews are not affected.', [[1080, '1080p'], [1440, '1440p'], [2160, '4K'], [0, 'Auto']]),
-  previewQuality: C_('previewQuality', 'Preview Quality', 'For previews on Home, Explore and list pages. Higher quality uses more power.', [[720, '720p'], [1080, '1080p'], [1440, '1440p'], [0, 'Auto']]),
+  previewQuality: C_('previewQuality', 'Preview Quality', 'For previews on Home, Explore and list pages. Higher quality uses more power.', [[720, '720p'], [1080, '1080p'], [0, 'Auto']]),
   dub: C_('dub', 'Dubbed Releases', 'Original first puts dubbed releases last. My language first uses ChadFlix’s player to check the audio before automatic playback. You can still choose any source.', [['', 'No Preference'], ['original', 'Original First'], ['mine', 'My Language First']], true),
   subPref: C_('subPref', 'Subtitles by Default', 'Subtitles in your subtitle language start with the video when available.', [['on', 'Always On'], ['foreign', 'Foreign Audio Only'], ['off', OFF]], true),
   subSize: C_('subSize', 'Subtitle Size', 'How big subtitles are on screen.', [[100, 'Medium'], [130, 'Large'], [160, 'Extra Large'], [80, 'Small']]),
@@ -244,7 +244,7 @@ function confirmDemoClear() {
 // Only the 1.4-chadflix.22 entries from CHANGELOG.md are listed.
 const RELEASE_NOTES = [
   ['New', 'Ask AI', 'With BingeCat and voice search, select <b>AI</b> beside <b>Search</b>. Say “cozy British mysteries” to find movies and shows.'],
-  ['', 'Trailer and Preview Quality', 'Choose up to 4K for trailers and 1440p for previews when available. Both start at 1080p.', null, 'Settings → Picture &amp; Sound'],
+  ['', 'Trailer and Preview Quality', 'Trailers and previews default to 1080p. Choose up to 4K for trailers when available.', null, 'Settings → Picture &amp; Sound'],
   ['Easier to use', 'Catch Up on Letterboxd', 'A red number counts new updates from <b>Friends</b>. In lists with <b>Sort</b>, press Left or Right to switch direction, then <b>OK</b> to apply.'],
   ['', 'Watched Shows', 'When you’ve seen every episode so far, the poster says <b>Watched</b> until a new episode airs.'],
   ['', 'Back During the Credits', 'Press <b>Back</b> once during the credits to exit without a prompt. <b>Continue Watching</b> drops the movie or moves to the next episode.'],
