@@ -79,7 +79,6 @@ class ReleasesActivity : Screen() {
     private lateinit var barBadges: BarBadges
     private val barNames = mutableListOf<TextView>()
     private lateinit var magnifier: ImageView
-    private var askAi: ImageView? = null
     private lateinit var nav: LinearLayout
     private var available = emptyList<String>() // the add-ons' tabs, last time's until read ([searchTabs])
     private var barIds = emptyList<String>()
@@ -216,32 +215,23 @@ class ReleasesActivity : Screen() {
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
         // Search over this page; choosing Calendar there comes back to it ([openTab]), so Calendars never stack.
-        val ai = intent.getBooleanExtra("ai", false) // Home's Ask AI, when the profile has it ([MainActivity.showAskAi])
-        fun search(askingAi: Boolean) {
+        fun search() {
             pendingTab?.let(main::removeCallbacks)
             searchOut = true
-            startActivity(Intent(this, SearchActivity::class.java).withBarCounts(intent).putExtra("calendar", true).apply { if (ai) putExtra("aiSearch", askingAi) })
+            startActivity(Intent(this, SearchActivity::class.java).withBarCounts(intent).putExtra("calendar", true))
             @Suppress("DEPRECATION") overridePendingTransition(0, 0)
         }
-        fun icon(image: android.graphics.drawable.Drawable, words: Int) = ImageView(this).apply {
-            setImageDrawable(image)
-            contentDescription = getString(words)
+        magnifier = ImageView(this).apply {
+            setImageResource(R.drawable.ic_search)
+            contentDescription = getString(R.string.nav_search)
             setPadding(dp(13), dp(7), dp(13), dp(7))
             isFocusable = true
             imageAlpha = 0 // the pill draws it
             if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
-        }
-        magnifier = icon(getDrawable(R.drawable.ic_search)!!, R.string.nav_search).apply {
-            restOpens(this) { search(false) }
-            setOnClickListener { search(false) }
+            restOpens(this) { search() }
+            setOnClickListener { search() }
         }
         nav.addView(magnifier, LinearLayout.LayoutParams(dp(44), -1))
-        // As Home's: only the magnifier opens on landing; the remote passes through AI to reach it.
-        askAi = if (!ai) null else icon(AiLetters(heavyFace).apply { setTint(HomeStyle.WHITE) }, R.string.ask_ai).apply {
-            setOnFocusChangeListener { _, _ -> main.post { styleBar() }; pendingTab?.let(main::removeCallbacks) }
-            setOnClickListener { search(true) }
-            nav.addView(this, LinearLayout.LayoutParams(dp(44), -1).apply { marginStart = dp(10) })
-        }
         barBadges = BarBadges(bar, nav) { barPill }
         available = searchTabs(this)
         background({ Stremio.savedAddons(authKey.orEmpty())?.availableTabs() }) { r -> // as Search: last time's types until then
@@ -268,7 +258,7 @@ class ReleasesActivity : Screen() {
             elevation = dp(4).toFloat()
             translationY = -dp(11).toFloat()
         }, FrameLayout.LayoutParams(dp(8), dp(8), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(1) })
-        val pill = SearchPill(this, bar, null, null, null, magnifier, askAi, avatarBox) { barNames.filter { it.isShown } }
+        val pill = SearchPill(this, bar, null, null, null, magnifier, avatarBox) { barNames.filter { it.isShown } }
         barPill = pill
         bar.addView(pill, 0, FrameLayout.LayoutParams(-1, -1))
         nav.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -323,12 +313,12 @@ class ReleasesActivity : Screen() {
         return true
     }
 
-    /** As Home's: the pill on the focused name, magnifier or AI, else on Calendar; none while the avatar or the gear has the remote. */
+    /** As Home's: the pill on the focused name or magnifier, else on Calendar; none while the avatar or the gear has the remote. */
     private fun styleBar(rest: Boolean = false) {
         val pill = barPill ?: return
         if (!::calendarName.isInitialized) return
         val focus = bar.findFocus()
-        val target = focus?.takeIf { it === magnifier || it === askAi || it in barNames } ?: calendarName
+        val target = focus?.takeIf { it === magnifier || it in barNames } ?: calendarName
         if (target.width == 0) return
         val lit = focus == null || focus === target
         if (pill.isStarted && !rest) pill.moveTo(target, lit) else pill.restOn(target, lit)

@@ -104,7 +104,7 @@ class SearchActivity : ExploreScreen() {
     private lateinit var headerBar: View
     private lateinit var nav: LinearLayout
     private lateinit var avatar: View
-    private lateinit var tabSlot: LinearLayout // the search buttons' room under the capsule
+    private lateinit var tabSlot: ImageView // the magnifier's place under the capsule
     private lateinit var capsule: LinearLayout // Voice and Keyboard in the top bar ([attachCapsule])
     private lateinit var topPill: SearchPill // draws and moves the top bar's pill ([attachCapsule])
     private var arrived = false // the capsule has been put at rest ([SearchPill.openAtRest])
@@ -486,7 +486,7 @@ class SearchActivity : ExploreScreen() {
             setOnClickListener {
                 cancelVoice()
                 startActivity(Intent(this@SearchActivity, SearchActivity::class.java)
-                    .putExtra("aiSearch", true).putExtra("fromSearch", true)
+                    .putExtra("aiSearch", true)
                     .putExtra("calendar", intent.getBooleanExtra("calendar", false))
                     .withBarCounts(intent))
                 @Suppress("DEPRECATION") overridePendingTransition(0, 0)
@@ -501,7 +501,7 @@ class SearchActivity : ExploreScreen() {
             voice?.let { addView(it, LinearLayout.LayoutParams(-2, dp(CAPSULE_H - 4)).apply { marginStart = dp(1) }) }
         }
         topPill = SearchPill(this, headerBar, capsule, voice as? LinearLayout, keyboardButton,
-            tabSlot.getChildAt(0), tabSlot.getChildAt(1), avatar.parent as View, aiButton) {
+            tabSlot, avatar.parent as View, aiButton) {
             (1 until nav.childCount).mapNotNull { nav.getChildAt(it) as? TextView }
         }
         val bar = headerBar as FrameLayout
@@ -562,11 +562,9 @@ class SearchActivity : ExploreScreen() {
 
     private fun updateAiButton() {
         if (!::aiButton.isInitialized) return
-        val available = Stremio.cachedAiSearch(authKey.orEmpty()) ?: intent.hasExtra("aiSearch")
+        val available = Stremio.cachedAiSearch(authKey.orEmpty()) == true
         if (!available && aiButton.hasFocus()) keyboardButton.requestFocus()
         aiButton.visibility = if (available) View.VISIBLE else View.GONE
-        // Home also omits its AI tab on devices without recognition. The open capsule still supports typing.
-        tabSlot.getChildAt(1).visibility = if (available && voice != null) View.VISIBLE else View.GONE
         linkCapsule()
     }
 
@@ -726,12 +724,8 @@ class SearchActivity : ExploreScreen() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
-        // When the capsule closes onto a page name, reveal both icons at their exact Home positions.
-        tabSlot = LinearLayout(this).apply {
-            addView(View(context), LinearLayout.LayoutParams(dp(44), -1))
-            addView(View(context), LinearLayout.LayoutParams(dp(44), -1).apply { marginStart = dp(10) })
-        }
-        nav.addView(tabSlot, LinearLayout.LayoutParams(-2, -1))
+        tabSlot = ImageView(this)
+        nav.addView(tabSlot, LinearLayout.LayoutParams(dp(44), -1))
         barBadges = BarBadges(bar, nav) { if (::topPill.isInitialized) topPill else null }
         // Last time's types first, so the first layout has the same names (and capsule place) as Home's bar expects.
         availableTabs = searchTabs(this)
@@ -1211,18 +1205,8 @@ class SearchActivity : ExploreScreen() {
         private val stage = FrameLayout(screen).apply { setBackgroundColor(HomeStyle.BLACK); clipChildren = false }
         private val wash = ImageView(screen).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         private val back = ImageView(screen).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-        private val button = aiText("AI", 14f, face = aiFace).apply {
-            gravity = Gravity.CENTER
-            isFocusable = true
-            setOnClickListener { if (hasList) showList() else idle() }
-            setOnFocusChangeListener { _, on ->
-                background = HomeStyle.pill(if (on) HomeStyle.WHITE else HomeStyle.OPEN_TAB)
-                setTextColor(if (on) HomeStyle.BLACK else HomeStyle.WHITE)
-            }
-        }
         private var mode = AiStage.IDLE
         private var motion: ValueAnimator? = null
-        private var hasList = false
         private var sections = emptyList<AiSection>()
         private var prompt = ""
         private var draft = ""
@@ -1275,10 +1259,6 @@ class SearchActivity : ExploreScreen() {
         }
 
         private fun searchPage() {
-            if (!intent.getBooleanExtra("fromSearch", false))
-                startActivity(Intent(screen, SearchActivity::class.java).putExtra("aiSearch", false)
-                    .putExtra("calendar", intent.getBooleanExtra("calendar", false))
-                    .withBarCounts(intent))
             finish()
             @Suppress("DEPRECATION") overridePendingTransition(0, 0)
         }
@@ -1291,8 +1271,7 @@ class SearchActivity : ExploreScreen() {
         fun open(root: FrameLayout) {
             wide = true
             headerBar = header()
-            tabSlot.removeAllViews()
-            val search = ImageView(screen).apply {
+            tabSlot.apply {
                 setImageResource(R.drawable.ic_search)
                 setPadding(dp(13), dp(7), dp(13), dp(7))
                 contentDescription = getString(R.string.nav_search)
@@ -1303,9 +1282,6 @@ class SearchActivity : ExploreScreen() {
                 }
                 setOnClickListener { searchPage() }
             }
-            tabSlot.gravity = Gravity.CENTER_VERTICAL
-            tabSlot.addView(search, LinearLayout.LayoutParams(dp(44), dp(30)))
-            tabSlot.addView(button, LinearLayout.LayoutParams(dp(44), dp(30)).apply { marginStart = dp(10) })
             heroButton = again()
             resultActions = row(heroButton, edit(true), gap = 7)
             hero = listHero(root, "", actions = resultActions) {}
@@ -1373,21 +1349,6 @@ class SearchActivity : ExploreScreen() {
             resultsScroll.visibility = hero.visibility
             setArrival(arrivalTo)
             headerBar.visibility = if (mode == AiStage.WAIT) View.GONE else View.VISIBLE
-            button.apply {
-                text = if (listeningStage) getString(R.string.search_listening) else "AI"
-                typeface = if (listeningStage) semiBoldFace else aiFace
-                textSize = if (listeningStage) 13f else 14f
-                background = HomeStyle.pill(HomeStyle.OPEN_TAB)
-                setTextColor(HomeStyle.WHITE)
-                contentDescription = getString(if (listeningStage) R.string.search_listening else R.string.ask_ai)
-                val pad = if (listeningStage) dp(14) else 0
-                setPadding(pad, 0, pad, 0)
-                compoundDrawablePadding = dp(5)
-                setCompoundDrawablesRelative(if (listeningStage) getDrawable(R.drawable.ic_ai_mic)?.mutate()?.apply {
-                    setTint(HomeStyle.RED); setBounds(0, 0, dp(12), dp(12))
-                } else null, null, null, null)
-                layoutParams = layoutParams.apply { width = if (listeningStage) -2 else dp(44) }
-            }
             if (mode == AiStage.IDLE || listeningStage || mode == AiStage.WAIT || mode == AiStage.ERROR) {
                 back.imageAlpha = if (mode == AiStage.WAIT || mode == AiStage.ERROR) 44 else 79
                 wash.imageAlpha = back.imageAlpha
@@ -1632,7 +1593,6 @@ class SearchActivity : ExploreScreen() {
             if (query.isEmpty()) { firstKey?.requestFocus(); return }
             cancelRequests()
             prompt = query
-            hasList = false
             show(AiStage.WAIT)
             firstPoster = null
             results.removeAllViews()
@@ -1651,7 +1611,6 @@ class SearchActivity : ExploreScreen() {
                     firstPages[section] = first
                     if (firstPages.size != sections.size || isFinishing) return@load
                     if (sections.none { it.count > 0 }) return@load failed(sections.firstNotNullOfOrNull { it.failure })
-                    hasList = true
                     val grid = PosterGrid()
                     for (s in sections) addSection(grid, s, firstPages.getValue(s))
                     showList()
@@ -1765,7 +1724,7 @@ class SearchActivity : ExploreScreen() {
             if (mode != AiStage.RESULTS) {
                 if (headerBar.hasFocus() && down) return if (mode == AiStage.TYPE) firstKey!!.requestFocus() else actions.getChildAt(0).requestFocus()
                 if (actions.hasFocus()) {
-                    if (up) button.requestFocus() else if (mode != AiStage.ERROR) suggestions.requestFocus()
+                    if (up) tabSlot.requestFocus() else if (mode != AiStage.ERROR) suggestions.requestFocus()
                     return true
                 }
                 if (mode == AiStage.TYPE && keyboard.hasFocus() && keyboard.focusedChild === keyboard.getChildAt(6) && down) {
@@ -1784,7 +1743,7 @@ class SearchActivity : ExploreScreen() {
             }
             if (headerBar.hasFocus() && down) return heroButton.requestFocus()
             if (resultActions.hasFocus()) {
-                if (up) button.requestFocus() else (lastPoster ?: firstPoster)?.requestFocus()
+                if (up) tabSlot.requestFocus() else (lastPoster ?: firstPoster)?.requestFocus()
                 return true
             }
             val row = results.focusedChild ?: return false

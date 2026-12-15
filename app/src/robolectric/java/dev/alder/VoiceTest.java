@@ -213,7 +213,7 @@ public class VoiceTest {
         release.countDown();
         Thread.sleep(100);
         advance(200);
-        assertFalse((boolean)getField(ai, "hasList"));
+        assertNull(getField(ai, "firstPoster"));
         assertEquals(AiStage.ERROR, getField(ai, "mode"));
         assertText("Try Again");
         frame(7);
@@ -223,7 +223,8 @@ public class VoiceTest {
         listen();
         voice().triggerOnError(SpeechRecognizer.ERROR_NETWORK);
         assertText("Type Instead");
-        ((View)getField(ai, "button")).requestFocus();
+        press(KEYCODE_DPAD_UP);
+        assertSame(getField(activity, "tabSlot"), focus());
         press(KEYCODE_DPAD_DOWN);
         assertText("Type Instead");
         press(KEYCODE_DPAD_RIGHT);
@@ -336,7 +337,7 @@ public class VoiceTest {
         arrival.addListener(noSlide);
         mode = "shots";
         release.countDown();
-        until(() -> (boolean)getField(ai, "hasList"));
+        until(() -> getField(ai, "mode") == AiStage.RESULTS);
         arrival.removeListener(noSlide);
         assertEquals(0f, header.getAlpha(), 0f);
         assertEquals(0f, hero.getTranslationY(), 0f);
@@ -369,7 +370,7 @@ public class VoiceTest {
         assertTrue(voice().isDestroyed());
         press(KEYCODE_BACK);
         assertEquals(AiStage.IDLE, getField(ai,"mode"));
-        assertTrue((boolean)getField(ai,"hasList"));
+        assertNotNull(getField(ai,"firstPoster"));
         submit("failure");
         assertText("Try Again");
         assertEquals("", ((TextView)getField(activity, "band")).getText().toString());
@@ -382,14 +383,13 @@ public class VoiceTest {
         assertTrue(activity.isFinishing());
     }
 
-    private MainActivity homeBar(boolean installed, boolean counts) throws Exception {
+    private MainActivity homeBar(boolean counts) throws Exception {
         var home = Robolectric.buildActivity(MainActivity.class).get();
         setField(home, "profile", Profiles.INSTANCE.active(app));
         setField(home, "page", getStaticField(Class.forName("dev.alder.MainActivity$Page"), "MOVIES"));
         setField(home, "lastAddons", List.of(new Addon(new JSONObject().put("transportUrl",base()+"/manifest.json")
             .put("manifest",new JSONObject().put("id","community.stremboxd")))));
         View header = callInstanceMethod(home, "header");
-        callInstanceMethod(home, "showAskAi", ClassParameter.from(boolean.class, installed));
         if (counts) {
             long now = System.currentTimeMillis();
             var ready = new NotifyFilm("tt2","Movie Two",now,"2026",null,null,null,now,now,now,true,true,"4K","4K");
@@ -411,8 +411,9 @@ public class VoiceTest {
 
     private void assertHomeTabs(MainActivity home, Screen screen) {
         LinearLayout bar = getField(home,"navBar"), nav = getField(screen,"nav");
-        int next = screen instanceof ReleasesActivity ? 2 : 1;
-        for (int i = 2; i < bar.getChildCount(); i++) {
+        assertEquals(88, nav.getChildAt(0).getWidth());
+        int next = 1;
+        for (int i = 1; i < bar.getChildCount(); i++) {
             TextView original = (TextView)bar.getChildAt(i);
             if (original.getVisibility() == View.GONE) continue;
             TextView tab = (TextView)nav.getChildAt(next++);
@@ -441,9 +442,9 @@ public class VoiceTest {
         for (int pass = 0; pass < 3; pass++) {
             boolean counts = pass > 0;
             if (pass == 2) Settings.INSTANCE.setTabOrder(app,List.of("movies","shows","calendar","letterboxd","discover","library"));
-            var home = homeBar(true, counts);
+            var home = homeBar(counts);
             Intent intent = callInstanceMethod(home,"withBarCounts",ClassParameter.from(Intent.class,
-                new Intent(app,SearchActivity.class).putExtra("aiSearch",false)));
+                new Intent(app,SearchActivity.class)));
             var regular = Robolectric.buildActivity(SearchActivity.class,intent).create();
             ((View)getField(regular.get(),"aiButton")).performClick();
             var ask = Robolectric.buildActivity(SearchActivity.class,shadowOf(regular.get()).getNextStartedActivity()).create();
@@ -498,8 +499,7 @@ public class VoiceTest {
         Http.INSTANCE.keep(url,null,new JSONObject().put("credits",credits).toString());
         for (boolean installed : new boolean[]{true, false}) {
             if (!installed) catalogs();
-            var regular = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class)
-                .putExtra("aiSearch", false).putExtra("friendsBadge","4")).create();
+            var regular = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class).putExtra("friendsBadge","4")).create();
             activity = regular.get();
             // Substitute the catalogue data before Search schedules its first discover request.
             setField(activity, "searched", "");
@@ -524,10 +524,7 @@ public class VoiceTest {
             View movies = ((LinearLayout)getField(activity,"nav")).getChildAt(1);
             assertSame(keyboard, focus());
             assertEquals(installed ? View.VISIBLE : View.GONE, aiSegment.getVisibility());
-            LinearLayout slots = getField(activity, "tabSlot");
-            assertEquals(installed ? View.VISIBLE : View.GONE, slots.getChildAt(1).getVisibility());
-            assertEquals(installed ? 196 : 88, slots.getWidth());
-            assertHomeTabs(homeBar(installed,false),activity);
+            assertHomeTabs(homeBar(false),activity);
             LinearLayout faces = getField(activity,"infoFaces");
             until(() -> faces.getChildAt(0).getVisibility() == View.VISIBLE);
             assertEquals(actors.get(0), ((TextView)((LinearLayout)faces.getChildAt(0)).getChildAt(1)).getText().toString());
@@ -582,11 +579,11 @@ public class VoiceTest {
 
     @Test public void calendarViaSearchAndAskAiReusesTheOriginalCalendar() {
         var regular = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class)
-            .putExtra("aiSearch", false).putExtra("calendar", true)).create().get();
+            .putExtra("calendar", true)).create().get();
         ((View)getField(regular, "aiButton")).performClick();
         Intent next = shadowOf(regular).getNextStartedActivity();
         assertTrue(next.getBooleanExtra("calendar", false));
-        assertTrue(next.getBooleanExtra("fromSearch", false));
+        assertTrue(next.getBooleanExtra("aiSearch", false));
         activity.setIntent(next);
         SearchPillKt.openTab(activity, "calendar");
         Intent back = shadowOf(activity).getNextStartedActivity();
@@ -595,9 +592,23 @@ public class VoiceTest {
         assertEquals(reuse, back.getFlags() & reuse);
     }
 
-    @Test public void ordinarySearchRetainsTyping() {
+    @Test public void askAiMagnifierReturnsToSearchOverCalendar() {
         var regular = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class)
-            .putExtra("aiSearch", false)).create().get();
+            .putExtra("calendar", true)).create().get();
+        View segment = getField(regular,"aiButton");
+        assertEquals(View.VISIBLE, segment.getVisibility());
+        segment.performClick();
+        var ask = Robolectric.buildActivity(SearchActivity.class,shadowOf(regular).getNextStartedActivity()).create().get();
+        ((View)getField(ask,"tabSlot")).performClick();
+        assertTrue(ask.isFinishing());
+        assertNull(shadowOf(ask).getNextStartedActivity());
+        SearchPillKt.openTab(regular,"calendar");
+        assertTrue(regular.isFinishing());
+        assertNull(shadowOf(regular).getNextStartedActivity());
+    }
+
+    @Test public void ordinarySearchRetainsTyping() {
+        var regular = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class)).create().get();
         assertNull(getField(regular, "ai"));
         ((View)getField(regular, "keyboardButton")).performClick();
         assertEquals(View.VISIBLE, ((View)getField(regular, "keyboard")).getVisibility());
@@ -667,7 +678,7 @@ public class VoiceTest {
         assertSame(first, focus());
         press(KEYCODE_DPAD_UP);
         press(KEYCODE_DPAD_UP);
-        assertSame(getField(ai, "button"), focus());
+        assertSame(getField(activity, "tabSlot"), focus());
         press(KEYCODE_DPAD_DOWN);
         press(KEYCODE_DPAD_DOWN);
         assertSame(first, focus());
@@ -688,14 +699,15 @@ public class VoiceTest {
         assertEquals(0f, ((View)getField(activity, "headerBar")).getAlpha(), 0f);
     }
 
-    @Test public void noRecognitionNoButton() {
-        var home = Robolectric.buildActivity(MainActivity.class).get();
-        setField(home, "profile", Profiles.INSTANCE.active(app));
-        View header = callInstanceMethod(home, "header");
-        home.setContentView(header, new android.view.ViewGroup.LayoutParams(-1, 152));
-        assertFalse(SpeechRecognizer.isRecognitionAvailable(home));
-        callInstanceMethod(home, "showAskAi", ClassParameter.from(boolean.class, true));
-        assertEquals(View.GONE, ((View)getField(home, "askAi")).getVisibility());
+    @Test public void moviesLinksLeftToSearchWithBingeCat() throws Exception {
+        enableSpeech();
+        var home = homeBar(false);
+        LinearLayout bar = getField(home, "navBar");
+        View search = getField(home, "search");
+        assertSame(search, bar.getChildAt(0));
+        TextView movies = bar.findViewById(search.getNextFocusRightId());
+        assertEquals("Movies", movies.getText().toString());
+        assertEquals(search.getId(), movies.getNextFocusLeftId());
     }
 
     @Test public void cancelAndPage() throws Exception {

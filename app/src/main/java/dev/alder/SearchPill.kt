@@ -97,13 +97,13 @@ internal fun Screen.openTab(id: String) {
     // Search opened from the Calendar tab: Calendar is the page under it, so that one comes back, not a second.
     if (page == null && intent.getBooleanExtra("calendar", false)) {
         // Ask AI may also have the original Search between it and Calendar.
-        if (intent.getBooleanExtra("fromSearch", false)) startActivity(Intent(this, ReleasesActivity::class.java)
+        if (intent.getBooleanExtra("aiSearch", false)) startActivity(Intent(this, ReleasesActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         finish()
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
         return
     }
-    startActivity(if (page == null) Intent(this, ReleasesActivity::class.java).withBarCounts(intent).putExtra("tab", true).putExtra("ai", intent.hasExtra("aiSearch"))
+    startActivity(if (page == null) Intent(this, ReleasesActivity::class.java).withBarCounts(intent).putExtra("tab", true)
         else Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("page", page))
     finish()
     @Suppress("DEPRECATION") overridePendingTransition(0, 0)
@@ -130,7 +130,6 @@ internal class SearchPill(
     private val voice: ViewGroup?,
     private val keyboard: ViewGroup?,
     private val slot: View, // the magnifier tab's room
-    private val starSlot: View?, // Ask AI, when installed
     private val avatar: View, // the pill never draws over it, even overshooting
     private val ai: View? = null,
     private val names: () -> List<TextView>, // the pages' names, coloured by whether the pill covers them
@@ -164,7 +163,6 @@ internal class SearchPill(
     private val here = IntArray(2)
     private val there = IntArray(2)
     private val slotR = RectF(); private val capR = RectF(); private val voiceR = RectF(); private val keyR = RectF()
-    private val starR = RectF()
     private val aiR = RectF()
     private var floor = 0f // the avatar's right edge and a gap: the pill's left edge is drawn no further left
     private var nameViews = emptyList<TextView>()
@@ -200,7 +198,6 @@ internal class SearchPill(
 
     private fun measureTabs() {
         rectOf(slot, slotR)
-        if (starSlot?.visibility == VISIBLE) rectOf(starSlot, starR) else starR.setEmpty()
         nameViews = names()
         nameRects = nameViews.map { rectOf(it) }
     }
@@ -234,12 +231,6 @@ internal class SearchPill(
     private val aiUnder = ai?.let { Ink(AiLetters((context as Screen).aiFace)) }
     private val keysOn = Ink(R.drawable.ic_search); private val keysUnder = Ink(R.drawable.ic_search)
     private val glyph = Ink(R.drawable.ic_search)
-    private val star = Ink(AiLetters((context as Screen).heavyFace))
-
-    private fun searchIcon(canvas: Canvas, ink: Ink, bounds: RectF, size: Float) {
-        val covered = inked && bounds.centerX() in pillL..pillR
-        icon(canvas, ink.tint(if (covered) HomeStyle.BLACK else HomeStyle.WHITE), bounds.centerX(), bounds.centerY(), size, size, glyphA, glyphS)
-    }
 
     override fun onDraw(canvas: Canvas) {
         if (!started) return
@@ -257,11 +248,11 @@ internal class SearchPill(
             }
             drawNames(canvas)
         }
-        // Each icon turns black as the white pill crosses its centre.
+        // The magnifier turns black as the white pill crosses its centre.
         if (glyphA > 0.01f) {
             val size = resources.displayMetrics.density * GLYPH_DP
-            searchIcon(canvas, glyph, slotR, size)
-            if (!starR.isEmpty) searchIcon(canvas, star, starR, size)
+            val covered = inked && slotR.centerX() in pillL..pillR
+            icon(canvas, glyph.tint(if (covered) HomeStyle.BLACK else HomeStyle.WHITE), slotR.centerX(), slotR.centerY(), size, size, glyphA, glyphS)
         }
         // The black pill, popping from its centre and squashing as it moves.
         if (blackA > 0.01f) {

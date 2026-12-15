@@ -227,7 +227,6 @@ public class ReleasesTest {
     @Test public void searchFromCalendarComesBackToIt() throws Exception {
         calendarTab(new android.content.Intent());
         View root = activity.getWindow().getDecorView();
-        assertNull(getField(activity,"askAi")); // Home had no Ask AI
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertSame(getField(activity,"filter"),root.findFocus());
         ((View)getField(activity,"magnifier")).performClick();
@@ -245,49 +244,10 @@ public class ReleasesTest {
         assertSame(getField(activity,"calendarName"),root.findFocus()); // back on Calendar, as Back from Search leaves it
     }
 
-    /** Recheck5 must-fix 7: Home's Ask AI is in Calendar's bar too, opening Search's AI; the magnifier opens plain Search. */
-    @Test public void calendarKeepsHomesAskAi() throws Exception {
-        calendarTab(new android.content.Intent().putExtra("ai",true));
-        android.widget.ImageView ai = getField(activity,"askAi");
-        assertNotNull(ai);
-        assertTrue(ai.isShown());
-        ai.performClick();
-        android.content.Intent next = shadowOf(activity).getNextStartedActivity();
-        assertTrue(next.getBooleanExtra("aiSearch",false));
-        assertTrue(next.getBooleanExtra("calendar",false));
-        controller.pause().resume();
-        ((View)getField(activity,"magnifier")).performClick();
-        assertFalse(shadowOf(activity).getNextStartedActivity().getBooleanExtra("aiSearch",true));
-    }
-
-    /** Recheck6 must-fix 1: Calendar, Ask AI, its magnifier, then Calendar in that Search: still the one Calendar. */
-    @Test public void askAiThenPlainSearchStillComesBack() throws Exception {
-        shadowOf((Application)app).grantPermissions(android.Manifest.permission.RECORD_AUDIO); // Search asks for none
-        calendarTab(new android.content.Intent().putExtra("ai",true));
-        View root = activity.getWindow().getDecorView();
-        ((View)getField(activity,"askAi")).performClick();
-        android.content.Intent toAi = shadowOf(activity).getNextStartedActivity();
-        controller.pause();
-        SearchActivity ai = Robolectric.buildActivity(SearchActivity.class,toAi).setup().get();
-        View glass = find(ai.getWindow().getDecorView(),v -> v instanceof android.widget.ImageView && v.isShown()
-            && app.getString(R.string.nav_search).contentEquals(String.valueOf(v.getContentDescription())));
-        glass.performClick();
-        android.content.Intent plain = shadowOf(ai).getNextStartedActivity();
-        assertFalse(plain.getBooleanExtra("aiSearch",true));
-        assertTrue(plain.getBooleanExtra("calendar",false)); // still over the Calendar tab
-        assertTrue(ai.isFinishing());
-        SearchActivity search = Robolectric.buildActivity(SearchActivity.class,plain).setup().get();
-        SearchPillKt.openTab(search,"calendar");
-        assertTrue(search.isFinishing());
-        assertNull(shadowOf(search).getNextStartedActivity()); // no second Calendar
-        controller.resume();
-        assertSame(getField(activity,"calendarName"),root.findFocus());
-    }
-
-    private static View find(View v, java.util.function.Predicate<View> wanted) {
-        if (wanted.test(v)) return v;
-        if (v instanceof ViewGroup) { ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) { View hit = find(g.getChildAt(i),wanted); if (hit != null) return hit; } }
-        return null;
+    @Test public void moviesLeftLandsOnSearchInCalendar() throws Exception {
+        calendarTab(new android.content.Intent());
+        View movies = text(getField(activity,"bar"),"Movies");
+        assertSame(getField(activity,"magnifier"), movies.focusSearch(View.FOCUS_LEFT));
     }
 
     /** Recheck6 visual follow-up: names built again while the remote is in the grid: the pill rests on the new Calendar. */

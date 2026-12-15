@@ -163,6 +163,7 @@ class ScreenDesignTest {
         assertTrue("$version has no Spotlight", spotlights.isNotEmpty())
         if (version == "1.4-chadflix.23") {
             assertEquals("Release Calendar", spotlights.first().title)
+            assertTrue(spotlights.single { it.title == "A New Ask AI" }.description.contains("Select **AI** beside **Voice** in **Search**"))
             assertEquals("Settings → Customize Home → General → Hide Lesser-Known Foreign Titles", spotlights.last().settingsPath)
             for (language in listOf("en", "ar", "de", "es", "fr", "hi", "it", "pt")) {
                 val notes = if (language == "en") log else java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()

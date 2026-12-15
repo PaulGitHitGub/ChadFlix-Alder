@@ -657,7 +657,6 @@ class MainActivity : Screen() {
     private lateinit var listShade: View
     private var listPosterWidth = 0
     private var search: ImageView? = null
-    private lateinit var askAi: ImageView
     private val rows = mutableListOf<Row>()
     private lateinit var scrollRail: ScrollRailView
     private var railRows = emptyList<Row>()
@@ -1132,7 +1131,7 @@ class MainActivity : Screen() {
         if (activityCatalog != null && next == page) openActivityFeed(null)
         else (next ?: Page.HOME.takeIf { activityCatalog != null })?.takeIf { it != page }?.let(::showPage)
         // ChadFlix: back from the search page by its top bar: the remote lands on the page's name, not on Search again.
-        if (search?.isFocused == true || askAi.isFocused) navItems[page]?.requestFocus()
+        if (search?.isFocused == true) navItems[page]?.requestFocus()
         if (toNotify) routeNotify()
         // Search's pill already went to that name: Home's rests there at once rather than gliding again.
         navTarget()?.let { t -> launchPill?.takeIf { it.isStarted }?.restOn(t, navLit(t)) }
@@ -1846,23 +1845,20 @@ class MainActivity : Screen() {
             nav.addView(this, LinearLayout.LayoutParams(width, height).apply { if (nav.childCount > 0) marginStart = dp(NAV_GAP) })
         }
         // As tall as the words' pills (match parent), the glyph 18 dp inside it.
-        fun searchButton(ai: Boolean) = ImageView(this).apply {
+        search = ImageView(this).apply {
             id = View.generateViewId()
-            if (ai) setImageDrawable(AiLetters(heavyFace).apply { setTint(HomeStyle.WHITE) }) else setImageResource(R.drawable.ic_search)
-            contentDescription = getString(if (ai) R.string.ask_ai else R.string.nav_search)
+            setImageResource(R.drawable.ic_search)
+            contentDescription = getString(R.string.nav_search)
             setPadding(dp(13), dp(7), dp(13), dp(7))
             // No system focus overlay: the bar's moving pill ([SearchPill]) is the magnifier's focus.
             if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
-            // Only the magnifier opens on landing. The remote passes through AI to reach it.
             setOnFocusChangeListener { _, has ->
-                if (has || !askAi.isShown) styleNav() else main.post { styleNav() }
+                styleNav()
                 main.removeCallbacks(openSearch)
-                if (has && !ai) main.postDelayed(openSearch, launchPill?.landsIn ?: 0L)
+                if (has) main.postDelayed(openSearch, launchPill?.landsIn ?: 0L)
             }
-            setOnClickListener { main.removeCallbacks(openSearch); startSearch(ai = ai) }
+            setOnClickListener { main.removeCallbacks(openSearch); startSearch() }
         }.inNav(width = dp(44), height = -1)
-        search = searchButton(false)
-        askAi = searchButton(true).apply { visibility = View.GONE }
         // A page opens as soon as the remote rests on its name. OK on Shows or Movies goes to its genres. Live shows only
         // once the profile's add-ons have a live catalog; order and hidden tabs come from Settings › Tabs ([arrangeTabs]).
         Page.fixed.forEach { p -> navItem(p).inNav() }
@@ -1896,7 +1892,7 @@ class MainActivity : Screen() {
         dot.translationY = -dp(11).toFloat()
         friendBadge = countBadge(header)
         // The bar's moving pill, laid out with the bar (so its places are right), on its name from the first layout.
-        launchPill = SearchPill(this, header, null, null, null, search!!, askAi, avatarSlot) { navItems.values.filter { it.isShown } }
+        launchPill = SearchPill(this, header, null, null, null, search!!, avatarSlot) { navItems.values.filter { it.isShown } }
             .also { header.addView(it, 0, FrameLayout.LayoutParams(-1, -1)) }
         navBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> startNavPill() }
         arrangeTabs()
@@ -1999,7 +1995,6 @@ class MainActivity : Screen() {
 
     private fun showLiveTab(addons: List<Addon>) {
         lastAddons = addons
-        showAskAi(addons.any { it.hasAiSearch })
         configureBadge()
         searchTabs(this, save = addons.availableTabs())
         arrangeTabs()
@@ -2007,11 +2002,6 @@ class MainActivity : Screen() {
 
     private var pending = Page.HOME
     private var jump = false // OK on a page's name: go down into its rows once they're in
-    private fun showAskAi(installed: Boolean) {
-        val available = installed && android.speech.SpeechRecognizer.isRecognitionAvailable(this)
-        if (!available && askAi.isFocused) navItems[page]?.requestFocus()
-        askAi.visibility = if (available) View.VISIBLE else View.GONE
-    }
 
     private val openSearch = Runnable { if (search?.isFocused == true && hasWindowFocus()) startSearch() }
     private lateinit var avatarSlot: View
@@ -2019,7 +2009,6 @@ class MainActivity : Screen() {
 
     /** Where the pill belongs: the focused name or magnifier, else the open page's name. */
     private fun navTarget(): View? = navItems.values.firstOrNull { it.isFocused } ?: search?.takeIf { it.isFocused }
-        ?: askAi.takeIf { it.isFocused }
         ?: navItems[page]?.takeIf { it.isShown }
 
     /** White while the remote is on a name or below the bar; no pill while it's on the avatar or the gear. */
@@ -2032,12 +2021,11 @@ class MainActivity : Screen() {
     }
 
     /** Search, with no screen change: its capsule is at rest in the same top bar. ChadFlix: from a row's [more] tile, on its filters. */
-    private fun startSearch(more: Item? = null, ai: Boolean = false) {
+    private fun startSearch(more: Item? = null) {
         if (searching) return
         releasePreview()
         searching = true
         startActivity(Intent(this, SearchActivity::class.java).withBarCounts().apply {
-            if (askAi.isShown) putExtra("aiSearch", ai)
             if (more != null) putExtra("row", HomeStyle.moreRow(more.id)).putExtra("type", more.type)
         })
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
@@ -2064,14 +2052,12 @@ class MainActivity : Screen() {
             if (pill == null) item.setTextColor(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
             item.text = pageName(p)
         }
-        fun ImageView.styleSearch() {
+        search?.apply {
             val lit = isFocused && pill == null
             background = if (lit) HomeStyle.pill(HomeStyle.WHITE) else null
             setColorFilter(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
-            imageAlpha = if (pill != null) 0 else 255 // the pill draws both icons
+            imageAlpha = if (pill != null) 0 else 255 // the pill draws the magnifier
         }
-        search?.styleSearch()
-        askAi.styleSearch()
         if (pill == null) return
         if (aside && page == Page.LETTERBOXD) pill.overlay.add(friendGlass)
         else if (friendGlass.callback != null) pill.overlay.remove(friendGlass)
@@ -2936,7 +2922,7 @@ class MainActivity : Screen() {
         calendarOut = true
         jump = false // OK on its name: Calendar takes the remote, not a row of this page later
         releasePreview()
-        startActivity(Intent(this, ReleasesActivity::class.java).withBarCounts().putExtra("tab", true).putExtra("ai", askAi.isShown))
+        startActivity(Intent(this, ReleasesActivity::class.java).withBarCounts().putExtra("tab", true))
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
     private var calendarOut = false
@@ -3281,13 +3267,6 @@ class MainActivity : Screen() {
             }
         }
         if (p == Page.LIBRARY || p == Page.DISCOVER) {
-            // These can be start pages and have no catalog rows to load the installed add-ons.
-            refreshAddons = {
-                background({ Stremio.searchAddons(key).any { it.hasAiSearch } }) { r ->
-                    if (g == generation) r.getOrNull()?.let { showAskAi(it); arrangeTabs() }
-                }
-            }
-            if (lastAddons.isEmpty()) refreshAddons?.invoke()
             if (p == Page.LIBRARY && resumedNow && notifyList?.films?.isNotEmpty() == true) NotifyChecks.start(this)
             if (p == Page.DISCOVER) showDiscover(g)
             return
