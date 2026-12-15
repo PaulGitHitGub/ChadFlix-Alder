@@ -596,7 +596,9 @@ class ReleasesActivity : Screen() {
         val positions = days.mapNotNull { d -> (d.cards.getOrNull(d.index)?.payload as? ReleaseMovie)?.key }
         val movies = page.movies
         val byDay = movies.groupBy { it.day }
-        val next = agendaSize(filters.days, if (complete) byDay.size else 0)
+        // A merge keeps the poster size: the week turning out complete (three dates or fewer) would otherwise make every row
+        // and poster again at the large size under the remote, a 160 ms frame on the Shield; a fresh read lays it out anew.
+        val next = if (merged && days.isNotEmpty()) size else agendaSize(filters.days, if (complete) byDay.size else 0)
         // A merge adds only what's new: a date whose posters are the same keeps its row as it is, nothing made or read again.
         val kept = if (!merged || next != size) emptyMap() else days.filter { d ->
             d.cards.isNotEmpty() && d.cards.map { it.payload } == byDay[d.date]

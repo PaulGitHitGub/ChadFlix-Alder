@@ -792,6 +792,27 @@ public class ReleasesTest {
         assertNull(card(root,"Film 4a")); // pages 4–6 had none
     }
 
+    /**
+     * TV freeze (after fix 6): pages 4–6 add nothing but end the week, which has three dates. Every row and poster stays the
+     * view it was, at its size (no rebuild at 80 × 120 under the remote).
+     */
+    @Test public void anEmptyLastMergeKeepsEveryRow() throws Exception {
+        threeDatesThenMore(false);
+        View root = activity.getWindow().getDecorView();
+        await(() -> root.findFocus() instanceof MediaCardView);
+        View a = card(root,"Film 1a"), b = card(root,"Film 1b");
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        View last = root.findFocus();
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // past it: the week's last pages, no match
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertFalse(((ReleasePage)getField(activity,"page")).getMore());
+        assertSame(last,root.findFocus());
+        assertSame(a,card(root,"Film 1a"));
+        assertSame(b,card(root,"Film 1b"));
+        assertEquals(128,last.getWidth());
+    }
+
     /** This week and next: pages 1–3 three dates; pages 4–6 page 4's film on a fourth date if [match], else nothing. */
     private void threeDatesThenMore(boolean match) throws Exception {
         ReleaseWindow first = new ReleaseWindow(today,false,null);
