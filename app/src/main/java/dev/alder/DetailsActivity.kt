@@ -1368,7 +1368,10 @@ class DetailsActivity : Screen() {
             videos.firstOrNull { it.season == browsingSeason && it.episode == number }
         } else null
         readParts()
-        if (::guide.isInitialized) root.removeView(guide)
+        if (::guide.isInitialized) {
+            for (i in 0 until guideRows.childCount) (guideRows.getChildAt(i) as? EpisodeCard)?.let { Images.retainForRebuild(it.still) }
+            root.removeView(guide)
+        }
         guideOpen = false
         val x = dp(PAD)
         val width = resources.displayMetrics.widthPixels - 2 * x

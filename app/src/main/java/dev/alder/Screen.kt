@@ -1711,7 +1711,7 @@ abstract class Screen : Activity() {
         }
 
         val thumbnails = HashMap<String, Bitmap?>()
-        val heroCache = android.util.LruCache<String, Bitmap>(2)
+        val heroCache = android.util.LruCache<String, Bitmap>(WHATS_NEW_HERO_CACHE_SIZE)
         fun decode(path: String, sample: Int): Bitmap? = runCatching {
             assets.open(path).use {
                 android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply {
@@ -1898,6 +1898,7 @@ abstract class Screen : Activity() {
             }
         }
         private var loadedFonts: Fonts? = null // main thread only
+        private const val WHATS_NEW_HERO_CACHE_SIZE = 2
         const val PAD = 48
         const val TILE_RADIUS = 8
         const val GLASS_INSET = 28 // dp a glass panel sits in from the screen's edges

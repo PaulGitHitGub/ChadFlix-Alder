@@ -7,6 +7,7 @@ import android.os.Looper
 import android.os.Process
 import android.util.LruCache
 import android.widget.ImageView
+import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.FutureTask
 import java.util.concurrent.LinkedBlockingDeque
@@ -56,14 +57,56 @@ object Images {
     // the budget to the device, so switching pages shows them from memory. Full-screen art (8 MB a picture at 1080p) has a store of its own: sharing one, a few arts pushed out every poster,
     // so a page seen a moment ago drew blank tiles again. Posters: a quarter (48 MB here, about three pages); art: a
     // sixth (32 MB, the art on screen, the one fading out and the neighbours fetched ahead).
-    private fun store(budget: Long) = object : LruCache<String, Bitmap>(budget.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()) {
+    private class Store(budget: Long) : LruCache<String, Bitmap>(budget.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+
+        // A miss can reuse a picture still held by a view. LruCache puts it back under the usual budget.
+        private val held = ConcurrentHashMap<String, WeakReference<Bitmap>>()
+        override fun create(key: String) = held.remove(key)?.get()
+
+        fun trim() {
+            // Pressure can recur during playback, while those same views are still behind the player.
+            held.values.removeAll { it.get() == null }
+            for ((key, bitmap) in snapshot()) held[key] = WeakReference(bitmap)
+            evictAll()
+        }
+
+        fun forget(key: String) {
+            held.remove(key)
+            remove(key)
+        }
     }
     // On API 23-25 bitmaps live in the Java heap instead of GPU memory, so halve the cache share there.
     val softwareBitmaps = android.os.Build.VERSION.SDK_INT < 26
-    private val cards = store(Runtime.getRuntime().maxMemory() / if (softwareBitmaps) 8 else 4)
-    private val screens = store(Runtime.getRuntime().maxMemory() / if (softwareBitmaps) 12 else 6)
+    private val cards = Store(Runtime.getRuntime().maxMemory() / if (softwareBitmaps) 8 else 4)
+    private val screens = Store(Runtime.getRuntime().maxMemory() / if (softwareBitmaps) 12 else 6)
     private fun cache(widthPx: Int, wide: Boolean = false) = if (wide || widthPx > 1000) screens else cards // wide: ChadFlix's widened cards
+
+    // Drop only cache references. Home and the player can still be drawing these same bitmaps.
+    fun trim() {
+        cards.trim()
+        screens.trim()
+    }
+
+    // Reclaim a visible variant before the old row lets go, so a GC during rebuild cannot blank it.
+    fun retainForRebuild(view: ImageView, wide: Boolean = false) {
+        val tag = view.tag as? ImageVariant ?: return
+        cachedBitmap(tag.url, tag.widthPx, tag.look, wide)
+    }
+
+    // The wide backdrop replaces the poster in the same view. Keep its exact cache key with it
+    // so a later change to the URL or Watched look cannot put it under the wrong variant.
+    internal class HeldPoster(private val key: String, private val bitmap: Bitmap) {
+        fun restore() {
+            if (cards.get(key) == null) cards.put(key, bitmap)
+        }
+    }
+
+    internal fun holdPoster(url: String, widthPx: Int, look: Look?): HeldPoster? {
+        val key = key(url, widthPx, look)
+        return cards.get(key)?.let { HeldPoster(key, it) }
+    }
+
     // Home asks only for posters near the screen and lets far ones go, so this pool and cache stay small.
     /** Threads in the card pool: the first this many requests start at once, ahead of the newest-first queue. */
     const val THREADS = 8
@@ -269,7 +312,7 @@ object Images {
     }
 
     /** ChadFlix: lets go of a picture fetched ahead that's no longer wanted (views showing it keep it). */
-    fun forget(url: String, widthPx: Int, look: Look? = null, wide: Boolean = false) { cache(widthPx, wide).remove(key(url, widthPx, look)) }
+    fun forget(url: String, widthPx: Int, look: Look? = null, wide: Boolean = false) { cache(widthPx, wide).forget(key(url, widthPx, look)) }
 
     /**
      * [src] frosted for glass, as Plume does it: shrunk to [w] px wide and box-blurred twice. Works on every Android

@@ -215,6 +215,7 @@ internal class MediaCardView(
     /** ChadFlix: the title's logo, shown at the foot of the widened card ([expand]). */
     var logoUrl: String? = null
     private var shownWide = false // ChadFlix: the picture showing was decoded at the widened size
+    private var posterWhileWide: Images.HeldPoster? = null
     private var wantWide = false // focused: widen as soon as there's a backdrop to show
     private val expanded get() = wantWide && artUrl != null
     /** How much wider than a poster this card is about to be (its row scrolls for that). */
@@ -884,7 +885,7 @@ internal class MediaCardView(
 
     private fun loadPicture(p: Picture, count: Int) {
         Images.load(p.url, p.view, if (count <= 2) widthPx else widthPx / 2, orElse = p.fallback,
-            look = if (p.blur) Images.blurred else null, tagByVariant = p.title?.part?.episode != null)
+            look = if (p.blur) Images.blurred else null, tagByVariant = true)
     }
 
     /** Give a collection its own face while retaining the rail's focus ring and image lifecycle. */
@@ -1083,6 +1084,10 @@ internal class MediaCardView(
         if (wantsMeta || needsCardMeta(live, wide, posterUrl, artUrl)) {
             onRequestMeta?.invoke()
         }
+        if (!expanded && posterWhileWide != null) {
+            posterWhileWide?.restore()
+            posterWhileWide = null
+        }
         val url = artUrl.takeIf { expanded } ?: pickCardImageUrl(live, wide, settled, posterUrl, artUrl) ?: run {
             if (live) face.background = screen.glass(HomeStyle.CARD_RADIUS)
             nameView.visibility = View.VISIBLE
@@ -1091,6 +1096,7 @@ internal class MediaCardView(
         }
         val backdrop = expanded && url == artUrl
         if (url == shownUrl && backdrop == shownWide) return // the same picture at the same size (a widened card's is bigger)
+        if (backdrop && !shownWide) posterWhileWide = Images.holdPoster(posterUrl ?: url, posterWidth, look.picture)
         shownUrl = url
         shownWide = backdrop
         face.animate().cancel()
@@ -1179,8 +1185,17 @@ internal class MediaCardView(
         if (image.alpha != 1f) { image.animate().cancel(); image.alpha = 1f }
     }
 
+    fun retainForRebuild() {
+        watchlistPictures?.forEach { Images.retainForRebuild(it.view) }
+        posterWhileWide?.restore()
+        Images.retainForRebuild(image, shownWide)
+        if (logoMade.isInitialized()) Images.retainForRebuild(logoView)
+    }
+
     /** Far off screen: release decoded drawable. */
     fun unload() {
+        posterWhileWide = null
+        shownWide = false
         watchlistPictures?.let { pictures ->
             if (wanted) pictures.forEach { it.view.tag = null; it.view.setImageDrawable(null) }
             wanted = false

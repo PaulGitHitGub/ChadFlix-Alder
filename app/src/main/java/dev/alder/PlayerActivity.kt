@@ -712,6 +712,16 @@ class PlayerActivity : Screen() {
         skip = FrameLayout(this).apply { visibility = View.GONE } // holds a DrainButton (see checkSegments)
         if (!isTrailer) fetchSegments()
         val (bArt, bShade) = buildBackdrop()
+        if (!isTrailer) {
+            // Claim the loading backdrop and any prefetched Info logo before releasing browse pictures.
+            val logo = infoLogo()
+            if (logo != null) Images.cachedBitmap(logo, Images.TITLE_LOGO_PX, Images.trimmedLogo)?.let {
+                infoLogoUrl = logo
+                playerLogo.setImageBitmap(it)
+                showInfoLogo(it)
+            }
+            Images.trim()
+        }
         backdropArt = bArt
         backdropShade = bShade
         screen = HighlightLayout(this).apply {
@@ -2606,7 +2616,7 @@ class PlayerActivity : Screen() {
         val name = intent.getStringExtra("name").orEmpty()
         menuLayer = FrameLayout(this).apply { visibility = View.GONE; clipChildren = false }
         infoLayer = FrameLayout(this).apply { visibility = View.GONE; clipChildren = false }
-        // ChadFlix: the title's logo (or its name) is the Info pop-up's, no longer at the top left; it is loaded when the pop-up first shows.
+        // The Info pop-up claims a cached logo at startup. A missing one waits until the pop-up first shows.
         playerLogo = ImageView(this).apply { adjustViewBounds = true; maxWidth = dp(225); maxHeight = dp(75); visibility = View.GONE }
         topName = text(name, SERIF_HERO, serif = true).onArt().apply {
             maxLines = 2; ellipsize = TextUtils.TruncateAt.END
@@ -3977,13 +3987,17 @@ class PlayerActivity : Screen() {
 
     // ----- Info -----
 
+    private fun infoLogo() = meta?.logo ?: intent.getStringExtra("logo") ?: Images.logoFor(metaId)
+
     private fun loadInfoLogo(url: String?) = Images.load(url, playerLogo, Images.TITLE_LOGO_PX, urgent = true,
-        look = Images.trimmedLogo, failed = {
+        look = Images.trimmedLogo, keep = true, failed = {
             playerLogo.visibility = View.GONE; topName.visibility = View.VISIBLE
         }) {
-        // A logo too dim for the picture gives way to the white name (A-022, [dimInk]): read on the image thread as
-        // [Images.trimmedLogo] decoded it, so both are set at once.
-        val art = (playerLogo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@load
+        (playerLogo.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let(::showInfoLogo)
+    }
+
+    private fun showInfoLogo(art: Bitmap) {
+        // A logo too dim for the picture gives way to the white name. Images.trimmedLogo checked it at decode.
         val dark = Images.darkLogo(art)
         playerLogo.visibility = if (dark) View.GONE else View.VISIBLE; topName.visibility = if (dark) View.VISIBLE else View.GONE
     }
@@ -3996,7 +4010,7 @@ class PlayerActivity : Screen() {
         closeSkip(passOn = false, instant = true) // not over the opening pop-up; back when it closes
         main.removeCallbacks(hideTask)
         val m = meta
-        val logo = m?.logo ?: intent.getStringExtra("logo") ?: Images.logoFor(metaId)
+        val logo = infoLogo()
         if (logo != infoLogoUrl) { infoLogoUrl = logo; loadInfoLogo(logo) }
         topName.text = m?.name?.takeIf { it.isNotBlank() } ?: intent.getStringExtra("name").orEmpty()
 
