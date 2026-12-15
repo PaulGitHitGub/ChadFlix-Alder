@@ -440,10 +440,10 @@ public class NotifyProbeTest {
         home.getSharedPreferences("account",0).edit().putString("authKey","fixture").apply();
         NotifyMe.INSTANCE.setScreen(home);
         slates().put("tmdb:2",new CinemaOnly.Slate(true,java.time.LocalDate.now().toEpochDay()+5,null)); // still to come
-        NotifyMeKt.notifyToggle(home,new WatchTitle("tmdb:2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null),"tmdb:2");
+        NotifyMeKt.notifyToggle(home,new WatchTitle("tmdb:2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null,null),"tmdb:2");
         assertNull(ShadowDialog.getLatestDialog());
         assertTrue(NotifyMe.INSTANCE.isSet("tmdb:2"));
-        NotifyMeKt.notifyToggle(home,new WatchTitle("tmdb:2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null),"tmdb:2");
+        NotifyMeKt.notifyToggle(home,new WatchTitle("tmdb:2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null,null),"tmdb:2");
         assertFalse(NotifyMe.INSTANCE.isSet("tmdb:2"));
         slates().remove("tmdb:2");
         NotifyMe.INSTANCE.leave(home);
@@ -507,7 +507,7 @@ public class NotifyProbeTest {
         // My Lists' Play Now: the same.
         var home = Robolectric.buildActivity(TestScreen.class).setup().get();
         boolean[] played = {false};
-        NotifyMeKt.notifyMenu(home,new WatchTitle("tt2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null),
+        NotifyMeKt.notifyMenu(home,new WatchTitle("tt2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null,null),
             () -> { played[0] = true; return kotlin.Unit.INSTANCE; });
         click(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Play Now");
         assertTrue(played[0]);
@@ -570,7 +570,7 @@ public class NotifyProbeTest {
         slates().put("tt7",new CinemaOnly.Slate(true,today+3,null));
         var home = Robolectric.buildActivity(TestScreen.class).setup().get();
         for (String id : new String[]{"tt5","tt6","tt7","tt8"}) {
-            var title = new WatchTitle(id,id.equals("tt7") ? "series" : "movie","Film",null,null,"2026",null,List.of(),null,null,null);
+            var title = new WatchTitle(id,id.equals("tt7") ? "series" : "movie","Film",null,null,"2026",null,List.of(),null,null,null,null);
             List<kotlin.Pair<String,?>> rows = callInstanceMethod(home,"posterActions$app",ClassParameter.from(WatchTitle.class,title),
                 ClassParameter.from(kotlin.Pair.class,null),ClassParameter.from(String.class,null),ClassParameter.from(String.class,null),
                 ClassParameter.from(kotlin.jvm.functions.Function0.class,(kotlin.jvm.functions.Function0<kotlin.Unit>)() -> kotlin.Unit.INSTANCE));
@@ -628,7 +628,7 @@ public class NotifyProbeTest {
         ((Runnable)getField(a,"endsTick")).run();
         assertEquals("Play",((TextView)getField(a,"playButton")).getText().toString());
         var home = Robolectric.buildActivity(TestScreen.class).setup().get();
-        var title = new WatchTitle("tt2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null);
+        var title = new WatchTitle("tt2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null,null);
         NotifyMeKt.notifyToggle(home,title,null); // the menu's Notify Me, pressed after midnight
         assertNull(own(home).getList().find("tt2"));
         slates().put("tt2",new CinemaOnly.Slate(true,today+1,null));
@@ -657,7 +657,7 @@ public class NotifyProbeTest {
         assertEquals(1,list.getUnread()); // ready's alone
         assertSame(ready,list.sorted().get(0));
         assertTrue(own(home).write(list));
-        NotifyMeKt.notifyMenu(home,new WatchTitle("tt4","movie","Movie Four",null,null,"2026",null,List.of(),null,null,null),
+        NotifyMeKt.notifyMenu(home,new WatchTitle("tt4","movie","Movie Four",null,null,"2026",null,List.of(),null,null,null,null),
             () -> kotlin.Unit.INSTANCE);
         String menu = words(ShadowDialog.getLatestDialog().getWindow().getDecorView());
         assertFalse(menu,menu.contains("Play Now"));

@@ -51,7 +51,7 @@ public class ImageTrimTest {
     private MediaCardView card(boolean wide) {
         var card = makeCard(640, true);
         card.expand(wide, false);
-        card.load();
+        card.load(null);
         return card;
     }
 
@@ -60,7 +60,7 @@ public class ImageTrimTest {
             cards.put("poster#200", poster);
             screens.put("art#640", art);
             var active = makeCard(640, rebuild);
-            active.load();
+            active.load(null);
             active.expand(true, false);
             cards.remove("poster#200"); // evicted even before the trim, so no weak entry can rescue it
             Images.INSTANCE.trim();
@@ -85,14 +85,14 @@ public class ImageTrimTest {
             int width = count <= 2 ? 200 : 100;
             var items = new ArrayList<WatchTitle>();
             for (int i = 0; i < count; i++) {
-                items.add(new WatchTitle("id"+i, "movie", "Item", "cell"+i, null, null, null, List.of(), null, null, null));
+                items.add(new WatchTitle("id"+i, "movie", "Item", "cell"+i, null, null, null, List.of(), null, null, null, null));
                 cards.put("cell"+i+"#"+width, poster);
             }
             cards.put("poster#200", poster);
             for (int pass = 0; pass < 2; pass++) {
                 var saved = makeCard(0, false);
                 if (count > 0) saved.showWatchlist(new Watchlist("Saved", items), "Titles", null, null);
-                saved.load();
+                saved.load(null);
                 assertTrue(saved.getPictureShown());
                 List<?> pictures = getField(saved, "watchlistPictures");
                 for (int i = 0; i < Math.max(1, count); i++) {

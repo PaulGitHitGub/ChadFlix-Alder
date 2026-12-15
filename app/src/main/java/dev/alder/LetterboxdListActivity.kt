@@ -68,10 +68,7 @@ class LetterboxdListActivity : ExploreScreen() {
             catalogue(name, previous?.neighbor(previousIndex, watchlist) ?: 0)
             return
         }
-        clearGrid()
-        resultsScroll.scrollTo(0, 0)
-        results.removeAllViews()
-        clearListHero("")
+        invalidateCatalogue() // like a watchlist, keep the current page until its replacement arrives
         catalogue(name) { size, last ->
             if (last && size in 1..HomeStyle.FEW_TITLES && sort == null) sortButton.view.visibility = View.GONE // A-510 (an empty list keeps it for Try Again)
             // First 100 Movies on page one, "200+ Movies" while more pages remain, the exact count once the last is in.

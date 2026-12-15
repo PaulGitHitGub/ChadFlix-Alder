@@ -445,7 +445,7 @@ public class VoiceTest {
                     .put("imdbRating","8.4").put("releaseInfo","2024").put("genres",new JSONArray().put("Science Fiction")).put("runtime","167 min")
                     .put("description","Follow the mythic journey of Paul Atreides as he unites with Chani and the Fremen while on a path of revenge against the conspirators who destroyed his family.");
                 if (art != null) item.put("poster",base()+"/"+images[i]+"-p.jpg").put("background",base()+"/dune2-b.jpg");
-                grid.add(new Meta(item,null), ((LinearLayout)getField(activity,"results")).getChildCount(), 0, null, null).load();
+                grid.add(new Meta(item,null), ((LinearLayout)getField(activity,"results")).getChildCount(), 0, null, null).load(null);
             }
             advance(550);
             if (art != null) Thread.sleep(550);

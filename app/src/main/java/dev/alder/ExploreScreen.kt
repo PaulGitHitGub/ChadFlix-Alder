@@ -908,6 +908,10 @@ abstract class ExploreScreen : Screen() {
         var failure: View? = null
         val grid = PosterGrid()
         val cols = grid.cols
+        if (letterboxdList && watchlist == null) {
+            if (catalogueCards.isEmpty()) results.removeAllViews() // dismiss Try Again
+            else results.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS // Down mustn't enter the old order
+        }
         fun more() {
             if (loading || done || generation != g) return
             loading = true
@@ -919,8 +923,17 @@ abstract class ExploreScreen : Screen() {
                 if (list !== shownWatchlist) return@background more()
                 // Removing a focused grid gives Sort temporary focus. Preserve the pre-edit target.
                 val restoreCard = watchlist != null && results.hasFocus()
+                // Retain just the visible slots, never the old cards or their focus and click handlers.
+                val previous = if (next == 1 && letterboxdList && watchlist == null && catalogueCards.isNotEmpty())
+                    List(minOf(2 * cols, catalogueCards.size)) { catalogueCards[it].displayedBitmap } else emptyList()
                 if (next == 1) {
-                    if (watchlist != null) {
+                    if (letterboxdList) {
+                        if (watchlist == null) {
+                            results.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+                            resultsScroll.scrollTo(0, 0)
+                            lastPoster = null
+                            if (result.getOrNull()?.metas.orEmpty().none { !Stremboxd.expired(it.id) }) clearListHero("")
+                        }
                         catalogueCards.forEach { it.unload() }
                         catalogueCards.clear()
                         loadedBand = -1
@@ -969,7 +982,8 @@ abstract class ExploreScreen : Screen() {
                         }
                         val row = if (sectionIndex >= 0) sectionIndex else (catalogueCards.lastIndex / cols)
                         val initial = if (sectionIndex >= 0) 0 else focusIndex / cols
-                        if (kotlin.math.abs(row - (loadedBand.takeIf { it >= 0 } ?: initial)) <= 2) card.load()
+                        if (kotlin.math.abs(row - (loadedBand.takeIf { it >= 0 } ?: initial)) <= 2)
+                            card.load(previous.getOrNull(catalogueCards.lastIndex))
                     }
                     if (letterboxdList) page.metas?.let(CinemaOnly::note) // ChadFlix: so a list's (or watchlist's) films are marked once checked
                     page.metas?.forEach(::addFilm) ?: page.titles.forEach { json ->
@@ -1371,7 +1385,7 @@ abstract class ExploreScreen : Screen() {
     }
 
     /** After the rest on a poster: its backdrop in the picture and the wash, then its trailer after Home's 2 s. */
-    private fun listArt(meta: Meta, blur: Boolean = false) {
+    private fun listArt(meta: Meta, blur: Boolean = false, keepPicture: Boolean = false) {
         heroMeta = meta
         heroImdb = null
         val exact = aiSearch && meta.type != "movie" && meta.type != "series"
@@ -1383,7 +1397,7 @@ abstract class ExploreScreen : Screen() {
             return
         }
         picture.visibility = View.VISIBLE
-        picture.refresh(art, art, blur = blur)
+        picture.refresh(art, art, blur = blur, keepPicture = keepPicture)
         picture.load()
         if (heroMeta !== meta) return // a failed backdrop has already cleared the picture
         if (blur) clearWash() else showWash(art, meta)
@@ -1549,9 +1563,12 @@ abstract class ExploreScreen : Screen() {
             placeholders.forEach(infoScores::addView)
         }
         infoOverview.text = if (meta.activity != null) "" else Plots.best(meta.id, meta.description).orEmpty()
+        // A sort already chose its first film. Start the new picture now, without the scrolling dwell.
+        val replacing = letterboxdList && watchlistName == null && catalogueCards.isEmpty() && heroMeta != null
+        if (replacing) listArt(meta, keepPicture = true)
         pending = Runnable {
             if (shown !== meta) return@Runnable
-            listArt(meta)
+            if (!replacing) listArt(meta)
             if ((watchlistName == null && !aiSearch) || meta.id.startsWith("tt") || meta.id.startsWith("tmdb:")) infoDetails(meta)
             else if (aiSearch && meta.rating == null) infoScores.removeAllViews()
             if (watchlistName != null && score == null && meta.id.startsWith("tt")) infoRatings(meta, meta.id)
