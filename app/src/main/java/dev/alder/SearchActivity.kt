@@ -1243,7 +1243,7 @@ class SearchActivity : ExploreScreen() {
                     setColorFilter(if (on) HomeStyle.BLACK else HomeStyle.WHITE)
                 }
                 setOnClickListener {
-                    startActivity(Intent(screen, SearchActivity::class.java).putExtra("aiSearch", false))
+                    startActivity(Intent(screen, SearchActivity::class.java).putExtra("aiSearch", false).putExtra("calendar", intent.getBooleanExtra("calendar", false))) // over the Calendar tab still
                     finish()
                     @Suppress("DEPRECATION") overridePendingTransition(0, 0)
                 }

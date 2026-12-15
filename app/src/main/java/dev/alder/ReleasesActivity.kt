@@ -79,6 +79,7 @@ class ReleasesActivity : Screen() {
     private lateinit var nav: LinearLayout
     private var available = emptyList<String>() // the add-ons' tabs, last time's until read ([searchTabs])
     private var barIds = emptyList<String>()
+    private var renamed = false // the bar's names were built again: the pill goes to the new ones once they're laid out
     private var searchOut = false // Search is over this page: back from it (or Calendar chosen there), the remote is on Calendar
     private var barPill: SearchPill? = null
     private var pendingTab: Runnable? = null
@@ -263,7 +264,8 @@ class ReleasesActivity : Screen() {
         barPill = pill
         bar.addView(pill, 0, FrameLayout.LayoutParams(-1, -1))
         nav.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (pill.isStarted) pill.relayout() else styleBar()
+            // Names built again ([updateBarTabs]): the pill rests on the new ones at once, never on a name that's gone.
+            if (pill.isStarted && !renamed) pill.relayout() else { renamed = false; styleBar(rest = true) }
         }
         return bar
     }
@@ -292,6 +294,7 @@ class ReleasesActivity : Screen() {
         if (ids == barIds) return true
         val focused = barIds.getOrNull(barNames.indexOfFirst { it.isFocused })
         barIds = ids
+        renamed = barNames.isNotEmpty()
         barNames.forEach(nav::removeView)
         barNames.clear()
         for ((id, words) in tabs) {
@@ -316,14 +319,14 @@ class ReleasesActivity : Screen() {
     }
 
     /** As Home's: the pill on the focused name, magnifier or AI, else on Calendar; none while the avatar or the gear has the remote. */
-    private fun styleBar() {
+    private fun styleBar(rest: Boolean = false) {
         val pill = barPill ?: return
         if (!::calendarName.isInitialized) return
         val focus = bar.findFocus()
         val target = focus?.takeIf { it === magnifier || it === askAi || it in barNames } ?: calendarName
         if (target.width == 0) return
         val lit = focus == null || focus === target
-        if (pill.isStarted) pill.moveTo(target, lit) else pill.restOn(target, lit)
+        if (pill.isStarted && !rest) pill.moveTo(target, lit) else pill.restOn(target, lit)
     }
 
     override fun notifyChanged() {

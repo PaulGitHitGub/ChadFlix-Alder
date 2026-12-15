@@ -1122,12 +1122,14 @@ class MainActivity : Screen() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra("notifyRoute", false)) calendarOut = false // Notify Me from the Calendar tab: its row takes the remote
+        val toNotify = intent.getBooleanExtra("notifyRoute", false)
+        if (toNotify) calendarOut = false // Notify Me from the Calendar tab: its row takes the remote ([routeNotify])
         val next = Page.find(intent.getStringExtra("page"))
         if (activityCatalog != null && next == page) openActivityFeed(null)
         else (next ?: Page.HOME.takeIf { activityCatalog != null })?.takeIf { it != page }?.let(::showPage)
         // ChadFlix: back from the search page by its top bar: the remote lands on the page's name, not on Search again.
         if (search?.isFocused == true || askAi.isFocused) navItems[page]?.requestFocus()
+        if (toNotify) routeNotify()
         // Search's pill already went to that name: Home's rests there at once rather than gliding again.
         navTarget()?.let { t -> launchPill?.takeIf { it.isStarted }?.restOn(t, navLit(t)) }
     }
@@ -4405,6 +4407,25 @@ class MainActivity : Screen() {
         if (focused) ready.cards[index].requestFocus()
     }
 
+    private var notifyFocus = false // Notify Me opened My Lists while its rows are still coming: its row takes the remote ([focusTop])
+
+    /**
+     * Notify Me (the Calendar's pill, a notice): the remote on My Lists' Notify Me row, else on My Lists' name, never left on
+     * the name it was on (Calendar, where OK would open it again). A page still being drawn takes it as its rows come in.
+     */
+    private fun routeNotify() {
+        navItems[Page.LIBRARY]?.requestFocus()
+        notifyFocus = !focusNotify() && !focusedSomething
+    }
+
+    private fun focusNotify(): Boolean {
+        val tile = librarySlot?.findViewWithTag<View>("card:movie:$NOTIFY_TILE")?.takeIf { it.isAttachedToWindow }
+        if (tile?.requestFocus() != true) return false
+        notifyFocus = false
+        focusedSomething = true
+        return true
+    }
+
     private fun cycleNotify() {
         notifyFilter = (notifyFilter + 1) % 3
         redrawLibrary("card:movie:$NOTIFY_TILE")
@@ -4976,6 +4997,8 @@ class MainActivity : Screen() {
 
     private val focusTop = Runnable {
         if (focusedSomething || mode != Mode.BROWSE) return@Runnable
+        if (notifyFocus && focusNotify()) return@Runnable
+        notifyFocus = false // no Notify Me row: the remote stays on My Lists' name
         focusedSomething = true
         if (header.hasFocus() && !jump) return@Runnable
         jump = false
@@ -5648,7 +5671,7 @@ class MainActivity : Screen() {
          */
         private fun countWeek(count: TextView, from: ReleasePage) {
             uncounted = count
-            if (counting) return
+            if (counting || !resumedNow) return // Home behind another page (Calendar): asked when it's back ([retryCount])
             counting = true
             val g = generation
             val p = pauses

@@ -32,6 +32,7 @@ import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowDialog;
 import static org.junit.Assert.*;
 import static org.robolectric.util.ReflectionHelpers.getField;
+import static org.robolectric.util.ReflectionHelpers.getStaticField;
 import static org.robolectric.Shadows.shadowOf;
 
 @RunWith(RobolectricTestRunner.class)
@@ -235,6 +236,127 @@ public class ReleasesTest {
         controller.pause().resume();
         ((View)getField(activity,"magnifier")).performClick();
         assertFalse(shadowOf(activity).getNextStartedActivity().getBooleanExtra("aiSearch",true));
+    }
+
+    /** Recheck6 must-fix 1: Calendar, Ask AI, its magnifier, then Calendar in that Search: still the one Calendar. */
+    @Test public void askAiThenPlainSearchStillComesBack() throws Exception {
+        shadowOf((Application)app).grantPermissions(android.Manifest.permission.RECORD_AUDIO); // Search asks for none
+        calendarTab(new android.content.Intent().putExtra("ai",true));
+        View root = activity.getWindow().getDecorView();
+        ((View)getField(activity,"askAi")).performClick();
+        android.content.Intent toAi = shadowOf(activity).getNextStartedActivity();
+        controller.pause();
+        SearchActivity ai = Robolectric.buildActivity(SearchActivity.class,toAi).setup().get();
+        View glass = find(ai.getWindow().getDecorView(),v -> v instanceof android.widget.ImageView && v.isShown()
+            && app.getString(R.string.nav_search).contentEquals(String.valueOf(v.getContentDescription())));
+        glass.performClick();
+        android.content.Intent plain = shadowOf(ai).getNextStartedActivity();
+        assertFalse(plain.getBooleanExtra("aiSearch",true));
+        assertTrue(plain.getBooleanExtra("calendar",false)); // still over the Calendar tab
+        assertTrue(ai.isFinishing());
+        SearchActivity search = Robolectric.buildActivity(SearchActivity.class,plain).setup().get();
+        SearchPillKt.openTab(search,"calendar");
+        assertTrue(search.isFinishing());
+        assertNull(shadowOf(search).getNextStartedActivity()); // no second Calendar
+        controller.resume();
+        assertSame(getField(activity,"calendarName"),root.findFocus());
+    }
+
+    private static View find(View v, java.util.function.Predicate<View> wanted) {
+        if (wanted.test(v)) return v;
+        if (v instanceof ViewGroup) { ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) { View hit = find(g.getChildAt(i),wanted); if (hit != null) return hit; } }
+        return null;
+    }
+
+    /** Recheck6 visual follow-up: names built again while the remote is in the grid: the pill rests on the new Calendar. */
+    @Test public void rebuiltNamesMoveThePill() throws Exception {
+        calendarTab(new android.content.Intent());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        TextView old = getField(activity,"calendarName");
+        Settings.INSTANCE.setTabShown(app,"discover",true); // a tab added in Settings: the centred names shift
+        controller.pause().resume();
+        TextView now = getField(activity,"calendarName");
+        assertNotSame(old,now);
+        View root = activity.getWindow().getDecorView();
+        root.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY));
+        root.layout(0,0,1920,1080);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertSame(now,getField(getField(activity,"barPill"),"on"));
+        assertFalse((boolean)getField(activity,"renamed"));
+    }
+
+    /** Recheck6 must-fix 2: Home's week count asked while it's behind Calendar waits for Home to be back. */
+    @Test public void homeCountsTheWeekOnlyOnScreen() throws Exception {
+        var home = Robolectric.buildActivity(MainActivity.class).get();
+        org.robolectric.util.ReflectionHelpers.setField(home,"profile",new Profile("1","Alice",0,"fixture",null));
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"header");
+        org.robolectric.util.ReflectionHelpers.setField(home,"scroller",new android.widget.ScrollView(home));
+        Object row = org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"row",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(String.class,"Coming This Week"),
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(java.util.List.class,java.util.List.of()),
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(kotlin.jvm.functions.Function1.class,null),
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,false),
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,false),
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,false),
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(String.class,null),
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(String.class,null),
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(String.class,null));
+        TextView count = new TextView(home);
+        ReleasePage week = new ReleasePage(java.util.List.of(),2,1,false,false,null,false); // the whole week, 0 films
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod(row,"countWeek",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(TextView.class,count),
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(ReleasePage.class,week));
+        assertFalse((boolean)getField(row,"counting")); // Home paused: nothing started
+        assertSame(count,getField(row,"uncounted"));
+        org.robolectric.util.ReflectionHelpers.setField(home,"resumedNow",true);
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod(row,"retryCount"); // back on screen
+        assertTrue((boolean)getField(row,"counting")); // started now
+    }
+
+    /** Recheck6 must-fix 4: Notify Me from Calendar puts the remote on My Lists' Notify Me row, else on My Lists' name. */
+    @Test public void notifyMeLeavesCalendarsName() throws Exception {
+        var homeController = Robolectric.buildActivity(MainActivity.class);
+        var home = homeController.get();
+        org.robolectric.util.ReflectionHelpers.setField(home,"profile",new Profile("1","Alice",0,"fixture",null));
+        View header = org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"header");
+        android.widget.FrameLayout slot = new android.widget.FrameLayout(home);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(home);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.addView(header,new android.widget.LinearLayout.LayoutParams(-1,152));
+        box.addView(slot,new android.widget.LinearLayout.LayoutParams(-1,300));
+        home.setContentView(box);
+        homeController.visible();
+        var pageClass = Class.forName("dev.alder.MainActivity$Page");
+        java.util.Map<Object,TextView> nav = getField(home,"navItems");
+        TextView calendar = nav.get(getStaticField(pageClass,"CALENDAR")), lists = nav.get(getStaticField(pageClass,"LIBRARY"));
+        org.robolectric.util.ReflectionHelpers.setField(home,"page",getStaticField(pageClass,"LIBRARY"));
+        org.robolectric.util.ReflectionHelpers.setField(home,"librarySlot",slot);
+        View tile = new View(home);
+        tile.setFocusable(true);
+        tile.setTag("card:movie:" + HomeStyle.INSTANCE.tileId("notify"));
+        // My Lists already open under Calendar, no Notify Me row: its name, not Calendar's.
+        org.robolectric.util.ReflectionHelpers.setField(home,"focusedSomething",true);
+        assertTrue(calendar.requestFocus());
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"routeNotify");
+        assertTrue(lists.isFocused());
+        assertFalse((boolean)getField(home,"notifyFocus"));
+        // With its row: on it.
+        slot.addView(tile,new android.widget.FrameLayout.LayoutParams(100,100));
+        assertTrue(calendar.requestFocus());
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"routeNotify");
+        assertTrue(tile.isFocused());
+        // My Lists still drawing: its name until the row is in, then the row.
+        slot.removeView(tile);
+        org.robolectric.util.ReflectionHelpers.setField(home,"focusedSomething",false);
+        assertTrue(calendar.requestFocus());
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"routeNotify");
+        assertTrue(lists.isFocused());
+        assertTrue((boolean)getField(home,"notifyFocus"));
+        slot.addView(tile,new android.widget.FrameLayout.LayoutParams(100,100));
+        ((Runnable)getField(home,"focusTop")).run();
+        assertTrue(tile.isFocused());
+        assertFalse((boolean)getField(home,"notifyFocus"));
     }
 
     /** Recheck5 must-fix 5: Settings › Tabs hid Calendar while it was open: back to it, it goes, opening nothing else. */

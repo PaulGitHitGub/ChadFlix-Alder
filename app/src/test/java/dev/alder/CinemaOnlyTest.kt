@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -631,5 +632,54 @@ class CinemaOnlyTest {
         assertEquals(localEpochDay() + 20, CinemaOnly.slate("tt9201")?.next) // its date kept
         CinemaOnly.noteDates("tt9201", 9201, CinemaOnly.calendarDates(JSONObject().put("release_dates", JSONObject().put("results", JSONArray()))))
         assertNull(CinemaOnly.slate("tt9201")?.next) // undated
+    }
+
+    /** Recheck6 must-fix 3: a slow film's answer, kept after a quicker one asked later, never makes that one look old. */
+    @Test fun aSlowAnswerKeepsANewerOne() {
+        val year = java.time.LocalDate.ofEpochDay(localEpochDay()).year
+        val asked = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        val slowAsked = java.util.concurrent.CountDownLatch(1)
+        val quickDone = java.util.concurrent.CountDownLatch(1)
+        val tmdb = CinemaOnly.askDates
+        try {
+            CinemaOnly.askDates = { id ->
+                asked.merge(id, 1, Int::plus)
+                if (id == "tt9401") { slowAsked.countDown(); quickDone.await(5, java.util.concurrent.TimeUnit.SECONDS) }
+                JSONObject().put("results", JSONArray())
+            }
+            val slow = Thread { CinemaOnly.dates("tt9401", year) }.apply { start() }
+            slowAsked.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            Thread.sleep(30) // the quicker answer is kept well after the slow one was asked
+            CinemaOnly.dates("tt9402", year)
+            quickDone.countDown()
+            slow.join(5000)
+            CinemaOnly.dates("tt9402", year) // its title page's check: the kept answer, no second GET
+            assertEquals(1, asked["tt9402"])
+            assertEquals(1, asked["tt9401"])
+        } finally { CinemaOnly.askDates = tmdb }
+    }
+
+    /** Recheck6 must-fix 5: missing or broken results are unknown on both paths, so a film known out stays out; a real [] is undated. */
+    @Test fun missingResultsAreUnknown() {
+        val year = java.time.LocalDate.ofEpochDay(localEpochDay()).year
+        val past = JSONObject().put("results", JSONArray().put(JSONObject().put("iso_3166_1", "US").put("release_dates", JSONArray()
+            .put(JSONObject().put("type", 4).put("release_date", java.time.LocalDate.ofEpochDay(localEpochDay() - 30).toString() + "T00:00:00.000Z")))))
+        CinemaOnly.noteDates("tt9501", 9501, CinemaOnly.calendarDates(JSONObject().put("release_dates", past)))
+        assertFalse(CinemaOnly.slated("tt9501")) // out at home
+        for (broken in listOf(JSONObject(), JSONObject().put("results", "soon"), JSONObject().put("results", JSONArray().put(JSONObject())))) {
+            assertNull(broken.toString(), CinemaOnly.calendarDates(JSONObject().put("release_dates", broken)))
+            CinemaOnly.noteDates("tt9501", 9501, CinemaOnly.calendarDates(JSONObject().put("release_dates", broken)))
+            assertFalse(CinemaOnly.slated("tt9501"))
+            assertFalse(CinemaOnly.slated("tmdb:9501"))
+        }
+        val tmdb = CinemaOnly.askDates
+        try {
+            CinemaOnly.askDates = { JSONObject() } // TMDB's answer with no results
+            assertNull(CinemaOnly.dates("tt9502", year))
+            assertNull(CinemaOnly.slate("tt9502"))
+            CinemaOnly.askDates = { JSONObject().put("results", JSONArray()) } // announced, no dates yet: undated, the owner's rule
+            assertTrue(CinemaOnly.dates("tt9503", year)!!.slated)
+            assertNotNull(CinemaOnly.calendarDates(JSONObject().put("release_dates", JSONObject().put("results", JSONArray()))))
+        } finally { CinemaOnly.askDates = tmdb }
     }
 }

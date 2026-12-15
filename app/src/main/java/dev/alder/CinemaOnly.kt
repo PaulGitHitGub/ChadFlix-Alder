@@ -157,23 +157,29 @@ object CinemaOnly {
      * dates and its full check) waits for the first one's answer, a success kept ten minutes, a failure half a minute.
      */
     private fun answer(id: String, ask: String): JSONObject? = synchronized(asking.getOrPut(id) { Any() }) {
-        val now = System.currentTimeMillis()
-        val kept = answers[id]?.takeIf { now - it.second in 0 until if (it.first == null) 30_000L else 600_000L }
-        if (kept != null) kept.first else askDates(ask).also { keep(listOf(id), it, now) }
+        val kept = answers[id]?.takeIf { System.currentTimeMillis() - it.second < if (it.first == null) 30_000L else 600_000L }
+        if (kept != null) kept.first else askDates(ask)?.takeIf(::readable).also { keep(listOf(id), it) }
     }
 
-    /** A TMDB answer kept for the checks after it; older ones, never used, go as another is kept (one pass for all [ids]). */
-    private fun keep(ids: List<String>, answer: JSONObject?, now: Long) {
-        answers.values.removeIf { now - it.second !in 0 until 600_000L }
+    /**
+     * A TMDB answer kept for the checks after it, timed as it's kept: a slow ask published after a quicker one never makes
+     * that one look old. Ones over ten minutes old, never used, go as another is kept (one pass for all [ids]).
+     */
+    private fun keep(ids: List<String>, answer: JSONObject?) {
+        val now = System.currentTimeMillis()
+        answers.values.removeIf { now - it.second >= 600_000L }
         for (id in ids) answers[id] = answer to now
     }
 
     /**
      * A calendar film's dates from its details ([Releases.details]): worked out off the main thread, published by [noteDates].
-     * null with no dates section (unknown, so a known slate stays); an empty one is undated.
+     * null with no dates section or a broken one (unknown, so a known slate stays); a real empty list is undated.
      */
     internal fun calendarDates(details: JSONObject): Pair<JSONObject, Slate>? =
-        details.optJSONObject("release_dates")?.let { it to slateOf(it, localEpochDay()) }
+        details.optJSONObject("release_dates")?.takeIf(::readable)?.let { it to slateOf(it, localEpochDay()) }
+
+    /** TMDB dates that say something ([release]): missing or broken results are unknown; a real "results": [] is undated. */
+    private fun readable(dates: JSONObject) = release(dates, 0L) != null
 
     /**
      * The film still selected: its [Slate] known before its poster's menu or title page opens, and its answer kept, so the
@@ -183,7 +189,7 @@ object CinemaOnly {
         dates ?: return
         val ids = listOfNotNull(imdb, "tmdb:$tmdb")
         for (id in ids) slates[id] = dates.second
-        keep(ids, dates.first.put("id", tmdb), System.currentTimeMillis())
+        keep(ids, dates.first.put("id", tmdb))
     }
 
     /** An add-on can identify a movie by either id. Reuse the catalogue's verdict when the two are linked. */
