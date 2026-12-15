@@ -682,4 +682,32 @@ class CinemaOnlyTest {
             assertNotNull(CinemaOnly.calendarDates(JSONObject().put("release_dates", JSONObject().put("results", JSONArray()))))
         } finally { CinemaOnly.askDates = tmdb }
     }
+
+    /** Recheck7 must-fix 1: a US date TMDB can't read never announces a film; a home release past anywhere wins, else unknown. */
+    @Test fun anUnreadableUsDateIsNeverAnAnnouncement() {
+        val year = java.time.LocalDate.ofEpochDay(localEpochDay()).year
+        fun day(offset: Long) = java.time.LocalDate.ofEpochDay(localEpochDay() + offset).toString() + "T00:00:00.000Z"
+        fun dates(us: String, gb: String) = JSONObject().put("results", JSONArray()
+            .put(JSONObject().put("iso_3166_1", "US").put("release_dates", JSONArray().put(JSONObject().put("type", 4).put("release_date", us))))
+            .put(JSONObject().put("iso_3166_1", "GB").put("release_dates", JSONArray().put(JSONObject().put("type", 4).put("release_date", gb)))))
+        val outInGb = dates("unknown", day(-300))
+        CinemaOnly.noteDates("tt9601", 9601, CinemaOnly.calendarDates(JSONObject().put("release_dates", outInGb)))
+        assertFalse(CinemaOnly.slated("tt9601"))
+        assertFalse(CinemaOnly.slated("tmdb:9601"))
+        val tmdb = CinemaOnly.askDates
+        try {
+            CinemaOnly.askDates = { JSONObject(outInGb.toString()) } // a cold title lookup, the same answer
+            assertFalse(CinemaOnly.dates("tt9602", year)!!.slated)
+            assertFalse(CinemaOnly.slated("tt9602"))
+            // Nothing past anywhere: unknown, so the slate known before stays.
+            val soonInGb = dates("unknown", day(40))
+            assertNull(CinemaOnly.calendarDates(JSONObject().put("release_dates", soonInGb)))
+            CinemaOnly.noteDates("tt9603", 9603, CinemaOnly.calendarDates(JSONObject().put("release_dates", dates(day(20), day(40)))))
+            assertTrue(CinemaOnly.slated("tt9603"))
+            CinemaOnly.noteDates("tt9603", 9603, CinemaOnly.calendarDates(JSONObject().put("release_dates", soonInGb)))
+            assertEquals(localEpochDay() + 20, CinemaOnly.slate("tt9603")?.next)
+            CinemaOnly.askDates = { JSONObject(soonInGb.toString()) }
+            assertNull(CinemaOnly.dates("tt9604", year))
+        } finally { CinemaOnly.askDates = tmdb }
+    }
 }

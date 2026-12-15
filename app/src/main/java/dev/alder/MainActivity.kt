@@ -2953,6 +2953,7 @@ class MainActivity : Screen() {
      */
     private fun openCalendar() {
         calendarOut = true
+        jump = false // OK on its name: Calendar takes the remote, not a row of this page later
         releasePreview()
         startActivity(Intent(this, ReleasesActivity::class.java).putExtra("tab", true).putExtra("ai", askAi.isShown))
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
@@ -4414,6 +4415,7 @@ class MainActivity : Screen() {
      * the name it was on (Calendar, where OK would open it again). A page still being drawn takes it as its rows come in.
      */
     private fun routeNotify() {
+        jump = false // the rows' first poster (New Watchlist) never takes it after the name
         navItems[Page.LIBRARY]?.requestFocus()
         notifyFocus = !focusNotify() && !focusedSomething
     }

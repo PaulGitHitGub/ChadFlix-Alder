@@ -357,6 +357,20 @@ public class ReleasesTest {
         ((Runnable)getField(home,"focusTop")).run();
         assertTrue(tile.isFocused());
         assertFalse((boolean)getField(home,"notifyFocus"));
+        // Recheck7 must-fix 2: OK on Calendar's name before its hover opened it, then Notify Me to a new My Lists with no
+        // Notify Me row: the remote stays on My Lists' name, not its first poster (New Watchlist) 400 ms later.
+        slot.removeView(tile);
+        org.robolectric.util.ReflectionHelpers.setField(home,"jump",true);
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"openCalendar");
+        assertFalse((boolean)getField(home,"jump"));
+        assertEquals(ReleasesActivity.class.getName(),shadowOf(home).getNextStartedActivity().getComponent().getClassName());
+        org.robolectric.util.ReflectionHelpers.setField(home,"jump",true);
+        org.robolectric.util.ReflectionHelpers.setField(home,"focusedSomething",false);
+        assertTrue(calendar.requestFocus());
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"routeNotify");
+        assertFalse((boolean)getField(home,"jump"));
+        ((Runnable)getField(home,"focusTop")).run();
+        assertTrue(lists.isFocused());
     }
 
     /** Recheck5 must-fix 5: Settings › Tabs hid Calendar while it was open: back to it, it goes, opening nothing else. */

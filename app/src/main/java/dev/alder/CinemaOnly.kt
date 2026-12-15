@@ -178,8 +178,14 @@ object CinemaOnly {
     internal fun calendarDates(details: JSONObject): Pair<JSONObject, Slate>? =
         details.optJSONObject("release_dates")?.takeIf(::readable)?.let { it to slateOf(it, localEpochDay()) }
 
-    /** TMDB dates that say something ([release]): missing or broken results are unknown; a real "results": [] is undated. */
-    private fun readable(dates: JSONObject) = release(dates, 0L) != null
+    /**
+     * TMDB dates that say something ([release]): missing or broken results are unknown; a real "results": [] is undated. A date
+     * the slate's market can't read ("unknown") is unknown too, unless a home release anywhere is already past ([slateOf]).
+     */
+    private fun readable(dates: JSONObject): Boolean {
+        val (release, _) = release(dates, localEpochDay()) ?: return false
+        return release == Release.OUT || !garbled(slateMarkets(dates))
+    }
 
     /**
      * The film still selected: its [Slate] known before its poster's menu or title page opens, and its answer kept, so the
@@ -654,18 +660,27 @@ internal fun due(check: CinemaOnly.Check, now: Long) =
  * [CinemaOnly.THEATRICAL_DAYS] or later) with it TBD, or with no dates at all. Not slated with only an old theatrical run.
  */
 internal fun slateOf(answer: JSONObject?, today: Long): CinemaOnly.Slate {
-    val countries = answer?.optJSONArray("results").objects()
-    val markets = countries.filter { it.text("iso_3166_1") == "US" && it.optJSONArray("release_dates")?.length() ?: 0 > 0 }.ifEmpty { countries }
+    val markets = slateMarkets(answer)
     fun days(types: IntRange) = markets.flatMap { m ->
         m.optJSONArray("release_dates").objects().filter { it.optInt("type") in types }.mapNotNull { epochDay(it.optString("release_date")) }
     }
     val home = days(4..6)
     val theatrical = days(1..3)
     val next = home.filter { it > today }.minOrNull()
-    val slated = answer != null && home.none { it <= today } &&
+    val slated = answer != null && home.none { it <= today } && !garbled(markets) && // a date unread: never announced from it
         (next != null || theatrical.isEmpty() || theatrical.any { it >= today - CinemaOnly.THEATRICAL_DAYS })
     return CinemaOnly.Slate(slated, next, opensOn(answer, "US"))
 }
+
+/** The countries whose dates make a film's slate: the US when it lists any, else all. */
+private fun slateMarkets(answer: JSONObject?): List<JSONObject> {
+    val countries = answer?.optJSONArray("results").objects()
+    return countries.filter { it.text("iso_3166_1") == "US" && it.optJSONArray("release_dates")?.length() ?: 0 > 0 }.ifEmpty { countries }
+}
+
+/** A date in [markets] that can't be read: what they say is unknown. */
+private fun garbled(markets: List<JSONObject>) =
+    markets.any { m -> m.optJSONArray("release_dates").objects().any { epochDay(it.optString("release_date")) == null } }
 
 /** "2026-01-12T00:00:00.000Z" as a UTC epoch day, or null. */
 internal fun epochDay(date: String): Long? = runCatching { java.time.LocalDate.parse(date.take(10)).toEpochDay() }.getOrNull()
