@@ -10,6 +10,7 @@
     <string name="cal_previous">الأسبوع السابق</string>
     <string name="cal_next">الأسبوع التالي</string>
     <string name="cal_back">النتائج السابقة</string>
+    <string name="cal_later">النتائج التالية</string>
     <string name="cal_incomplete">قد تكون القوائم غير مكتملة.</string>
     <string name="cal_empty">لا إصدارات</string>
     <string name="cal_none">لا نتائج مطابقة</string>

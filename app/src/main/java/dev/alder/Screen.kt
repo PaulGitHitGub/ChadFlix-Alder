@@ -920,8 +920,18 @@ abstract class Screen : Activity() {
                         changed()
                     }
                 }
-            } } } + if (title.type != "movie") emptyList() else listOf(
-                getString(if (NotifyMe.isSet(title.id)) R.string.notify_stop else R.string.notify_me) to { notifyToggle(title, tmdb) })
+            } } } + notifyRow(title, tmdb)
+    }
+
+    /**
+     * Notify Me, for a movie whose release is still to come ([CinemaOnly.slated]; owner 2026-12-15: none once its date is
+     * reached, nor for shows), or Stop Notifying for one already saved.
+     */
+    private fun notifyRow(title: WatchTitle, tmdb: String?): List<Pair<String, () -> Unit>> {
+        if (title.type != "movie") return emptyList()
+        val saved = NotifyMe.isSet(title.id)
+        if (!saved && !CinemaOnly.slated(title.id) && !CinemaOnly.slated(tmdb)) return emptyList()
+        return listOf(getString(if (saved) R.string.notify_stop else R.string.notify_me) to { notifyToggle(title, tmdb) })
     }
 
     protected fun toast(words: String) = android.widget.Toast.makeText(this, words, android.widget.Toast.LENGTH_SHORT).show()
@@ -975,6 +985,7 @@ abstract class Screen : Activity() {
                     }
                 } else {
                     movie.imdb = id
+                    CinemaOnly.noteDates(id, m.id.substringAfter(':').toInt(), record) // Notify Me goes by these dates
                     if (hold) {
                         val title = WatchTitle(id, "movie", m.name, m.poster, m.background).withMeta(m)
                             .copy(year = record.text("release_date")?.take(4))

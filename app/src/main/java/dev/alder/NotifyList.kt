@@ -23,6 +23,9 @@ internal data class NotifyFilm(
 ) {
     val ready get() = match > 0
     val incomplete get() = attempt > checked
+    /** A hit the last check confirmed; else ([lastKnown]) one kept through the add-ons changing or a check that couldn't finish. */
+    val verified get() = ready && attempt != 0L && !incomplete
+    val lastKnown get() = ready && !verified
     val poster get() = path?.let { "https://image.tmdb.org/t/p/w342$it" }
     val needsId get() = id.startsWith("tmdb:")
     fun matches(key: String) = key == id || key == tmdb

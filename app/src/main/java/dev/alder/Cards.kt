@@ -939,8 +939,8 @@ internal class MediaCardView(
     fun showNotify(f: NotifyFilm, status: String, detail: String) {
         notifyWaiting = !f.ready
         if (notifyWaiting) veil.alpha = veilAlpha
-        // A date still to come (or the source) in tungsten; Digital TBD and Date TBD muted.
-        cornerLines(status, detail, if (f.ready || f.day != null) Screen.TUNGSTEN else Screen.TEXT_2)
+        // A date still to come (or a confirmed source) in tungsten; Date TBD, and a source not reconfirmed, muted.
+        cornerLines(status, detail, if (f.verified || f.day != null && f.day >= localEpochDay()) Screen.TUNGSTEN else Screen.TEXT_2)
         if (!f.ready) showBellBadge()
         else if (f.unread) face.addView(View(screen).apply {
             background = GradientDrawable().apply {
@@ -954,8 +954,7 @@ internal class MediaCardView(
         contentDescription = listOf(titleName, status, detail).joinToString(", ")
     }
 
-    /** Two words in the corner time's place ("Tue, Dec 15" over "Digital"): a corner of its own, never replaced by a playback time. */
-    /** Two lines in the top-right corner (a date over "Digital", Watch Now over its source): Continue Watching's own time stack. */
+    /** Two lines in the top-right corner ("Dec 15" over "Tomorrow", Watch Now over its source): Continue Watching's own time stack, never replaced by a playback time. */
     fun cornerLines(first: String, second: String, secondColor: Int = Screen.TUNGSTEN) {
         val corner = linesView // its own stack: focus never hides it, as it does the time left's
         corner.visibility = View.VISIBLE

@@ -210,6 +210,19 @@ internal object Releases {
         }
         return result
     }
+
+    /**
+     * [from] with the rest of its pages, for the week's count (the Movies tile, Show 12 Movies): at most [COUNT_PAGES]. null
+     * when it fails, is stale or has more past that.
+     */
+    fun whole(c: Context, window: ReleaseWindow, filters: ReleaseFilters, from: ReleasePage, current: () -> Boolean): ReleasePage? {
+        var page = from
+        while (page.more && !page.failed && page.staleHours == null && page.next <= COUNT_PAGES && current())
+            page = load(c, window, filters, page, current = current)
+        return page.takeIf { it.weekCount != null }
+    }
+
+    private const val COUNT_PAGES = 15
 }
 
 internal fun releaseRetryAt(header: String?, now: Long): Long {

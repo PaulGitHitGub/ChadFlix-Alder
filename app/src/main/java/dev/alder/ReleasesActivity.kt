@@ -42,6 +42,7 @@ class ReleasesActivity : Screen() {
     private lateinit var filters: ReleaseFilters
     private var page = ReleasePage()
     private var block = 1
+    private var weekTotal: Pair<Pair<ReleaseWindow, ReleaseFilters>, Int>? = null // the whole window's count, when it has more pages
     @Volatile private var generation = 0
     private var loading = false
     private var selected: ReleaseMovie? = null
@@ -156,6 +157,7 @@ class ReleasesActivity : Screen() {
 
     override fun onPause() {
         ++generation
+        main.removeCallbacks(moreFacts) // left within its wait: no details asked for
         super.onPause()
     }
 
@@ -203,6 +205,17 @@ class ReleasesActivity : Screen() {
             loading = false
             page = result.getOrElse { prior.copy(failed = true) }
             render(if (merge) selected else old, keepWeek)
+            countAll(window, query)
+        }
+    }
+
+    /** Design cal2's "Show 12 Movies" counts the whole window: its other pages are read once, quietly, when it has more. */
+    private fun countAll(window: ReleaseWindow, query: ReleaseFilters) {
+        val asked = window to query
+        if (!page.more || page.failed || weekTotal?.first == asked) return
+        val from = page
+        background({ Releases.whole(this, window, query, from) { dates == window && filters == query && !isFinishing } }) { result ->
+            result.getOrNull()?.weekCount?.let { weekTotal = asked to it }
         }
     }
 
@@ -360,7 +373,10 @@ class ReleasesActivity : Screen() {
     private val moreFacts = Runnable {
         val movie = selected ?: return@Runnable
         background({ Releases.details(movie, false) }) { result ->
-            result.getOrNull()?.let { movie.withDetails(it) }
+            result.getOrNull()?.let {
+                movie.withDetails(it)
+                CinemaOnly.noteDates(it.releaseImdb(), movie.meta.id.substringAfter(':').toInt(), it)
+            }
             if (selected === movie) facts.text = movie.facts
         }
     }
@@ -389,6 +405,8 @@ class ReleasesActivity : Screen() {
         add(R.string.lbx_today) { dates = ReleaseWindow(today, filters.month); load() }
         if (dates.day == null && (!dates.month || dates.last.dayOfMonth != today.lengthOfMonth())) add(R.string.cal_next) { step(1) }
         if (block > 1) add(R.string.cal_back) { load(block - 3) }
+        // The next snapshot, while TMDB has more: the only way on from one with no match, as no card is there to go Down from.
+        if (page.more && !page.failed && !loading) add(R.string.cal_later) { more() }
         add(R.string.cal_refresh) { load(block, refresh = true) }
         val window = dates.copy(day = null)
         var day = window.first
@@ -517,7 +535,8 @@ class ReleasesActivity : Screen() {
         // "Show 12 Movies" when the draft is what's on screen and its count is known; the chevron at the row's end.
         val count = text("", 13.5f, true)
         values += {
-            val known = page.movies.size.takeIf { draft == filters && !loading && !page.more && !page.failed }
+            val known = (page.weekCount ?: weekTotal?.takeIf { it.first == dates to filters }?.second)
+                .takeIf { draft == filters && !loading && !page.failed }
             count.text = known?.let { resources.getQuantityString(R.plurals.cal_show, it, it) } ?: getString(R.string.cal_apply)
         }
         val show = LinearLayout(this).apply {

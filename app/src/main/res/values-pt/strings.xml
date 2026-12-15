@@ -854,6 +854,9 @@
     <string name="notify_move">Mover para uma lista</string>
     <string name="notify_ready_note">Disponível agora (%1$s). Sai de Avise-me automaticamente depois de assistido.</string>
     <string name="notify_found">%1$s · Fonte sem gravação encontrada</string>
+    <string name="notify_found_any">Fonte sem gravação encontrada</string>
+    <string name="notify_last_found">Última encontrada</string>
+    <string name="notify_last_note">Última encontrada: %1$s. Verificando seus complementos de novo.</string>
     <string name="notify_ready_in">Pronto em Minhas listas › Avise-me</string>
     <plurals name="notify_in_days">
         <item quantity="one">Em %1$d dia</item>

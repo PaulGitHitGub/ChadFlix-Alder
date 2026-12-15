@@ -4375,7 +4375,7 @@ class MainActivity : Screen() {
         redrawLibrary("card:movie:$NOTIFY_TILE")
     }
 
-    private fun notifyInTheaters(f: NotifyFilm) = CinemaOnly.pending(f.id)?.opens?.let { it <= localEpochDay() } == true
+    private fun notifyInTheaters(f: NotifyFilm) = localEpochDay().let { today -> CinemaOnly.slate(f.id)?.takeIf { it.on(today) }?.opens?.let { it <= today } == true }
 
     /**
      * The caption under a focused Notify Me poster (design C 4, tbd-C d2): "Now Watchable · 4K · Web · 2026", or
@@ -4384,7 +4384,8 @@ class MainActivity : Screen() {
     private fun notifyFacts(f: NotifyFilm): CharSequence {
         val today = localEpochDay()
         val (status, detail) = when {
-            f.ready -> getString(R.string.notify_now) to f.tier
+            f.verified -> getString(R.string.notify_now) to f.tier
+            f.ready -> getString(R.string.notify_last_found) to f.tier // kept, not reconfirmed since
             f.day != null && f.day >= today -> (if (notifyInTheaters(f)) getString(R.string.in_cinemas) else getString(R.string.notify_upcoming)) to
                 getString(R.string.notify_digital, digitalDate(f.day, today))
             notifyInTheaters(f) -> getString(R.string.in_cinemas) to getString(R.string.notify_release_tbd)
@@ -5573,20 +5574,24 @@ class MainActivity : Screen() {
             if (!touched || compact || fetching) return
             val g = generation
             fetching = true
-            background<Pair<Int?, List<Item>>?>({
-                val data = Releases.load(this@MainActivity, ReleaseWindow(java.time.LocalDate.now()), ReleaseFilters()) { generation == g }
+            background<Triple<Int?, Pair<Int, Int>?, List<Item>>?>({
+                val window = ReleaseWindow(java.time.LocalDate.now())
+                val data = Releases.load(this@MainActivity, window, ReleaseFilters()) { generation == g }
                 if (data.failed) return@background null // next visit to the tile can try again
                 val saved = Settings.watchlists(this@MainActivity).all().flatMap { list -> list.items.map { it.id } }.toSet()
-                data.weekCount?.let { calendarWeek = it to data.movies.count { f -> f.meta.id in saved || f.imdb in saved } }
-                data.weekCount to data.movies.take(12).map { film ->
+                // The count is the whole week's (design c5): the pages past the first few too.
+                val all = if (data.weekCount != null) data else Releases.whole(this@MainActivity, window, ReleaseFilters(), data) { generation == g }
+                val week = all?.weekCount?.let { it to all.movies.count { f -> f.meta.id in saved || f.imdb in saved } }
+                Triple(all?.weekCount, week, data.movies.take(12).map { film ->
                     val m = film.meta
                     Item(m.id, "movie", m.name, m.poster, null, null, m.description.orEmpty(), film.rowFacts,
                         null, 0f, false, release = film).apply { filled = true; settled = true }
-                }
+                })
             }) { result ->
                 fetching = false
                 if (generation != g) return@background
-                val (total, fresh) = result.getOrNull() ?: return@background
+                val (total, week, fresh) = result.getOrNull() ?: return@background
+                calendarWeek = week // this window's, or none: a partial week never pairs with an earlier count
                 calendarCount = null
                 total?.let { count.text = plural(R.plurals.cal_count, it) }
                 heroItem?.takeIf { it.id == CALENDAR_TILE }?.let { showHero(it) }

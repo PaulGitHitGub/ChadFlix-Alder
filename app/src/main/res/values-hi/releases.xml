@@ -10,6 +10,7 @@
     <string name="cal_previous">पिछला हफ़्ता</string>
     <string name="cal_next">अगला हफ़्ता</string>
     <string name="cal_back">पिछले नतीजे</string>
+    <string name="cal_later">अगले नतीजे</string>
     <string name="cal_incomplete">सूचियाँ अधूरी हो सकती हैं।</string>
     <string name="cal_empty">कोई रिलीज़ नहीं</string>
     <string name="cal_none">कोई नतीजा नहीं</string>

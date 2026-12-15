@@ -320,12 +320,30 @@ public class ReleasesTest {
     }
 
     @Test public void filteredPagesAndCap() throws Exception {
+        assertEquals("Film 4",pastEmptyBlocks(4));
+    }
+
+    /** Review: pages 1–6 miss and page 7 matches. Pages 4–6 come up empty with more to come: Dates › Later Results goes on. */
+    @Test public void laterResultsReachAMatchPastTwoEmptyBlocks() throws Exception {
+        assertEquals("Film 7",pastEmptyBlocks(7));
+        View menu = openDates();
+        assertNotNull(text(menu,"Previous Results"));
+        assertNotNull(text(menu,"Later Results")); // TMDB still has more
+    }
+
+    private View openDates() {
+        TextView week = getField(activity,"week");
+        week.performClick();
+        return ShadowDialog.getLatestDialog().getWindow().getDecorView();
+    }
+
+    private String pastEmptyBlocks(int match) throws Exception {
         ReleaseWindow window = new ReleaseWindow(today,false,null);
         ReleaseFilters filters = new ReleaseFilters();
-        for (int page = 1; page <= 4; page++) {
+        for (int page = 1; page <= 9; page++) {
             String url = Tmdb.INSTANCE.exploreUrl$app("discover/movie",filters.params(window,page));
             JSONArray films = new JSONArray().put(new JSONObject().put("id",page).put("adult",false)
-                .put("title","Film").put("poster_path","/poster").put("popularity",page==4 ? 5 : 0)
+                .put("title","Film "+page).put("poster_path","/poster").put("popularity",page==match ? 5 : 0)
                 .put("release_date",today.toString()));
             Http.INSTANCE.keep(url,null,new JSONObject().put("total_pages",999).put("results",films).toString());
         }
@@ -333,9 +351,38 @@ public class ReleasesTest {
         activity = controller.get();
         View root = activity.getWindow().getDecorView();
         // No button above the dates (design B): three pages with no match go on to the next three by themselves, once.
+        if (match > 6) {
+            await(() -> text(root,"No Matches") != null && !(boolean)getField(activity,"loading"));
+            assertSame(getField(activity,"filter"),root.findFocus()); // nothing to go Down from
+            View menu = openDates();
+            View later = text(menu,"Later Results");
+            (later.isClickable() ? later : (View)later.getParent()).performClick();
+        }
         await(() -> root.findFocus() instanceof MediaCardView);
         assertNull(text(root,"Selection"));
-        assertTrue(root.findFocus().getContentDescription().toString().contains("Film"));
+        return root.findFocus().getContentDescription().toString().split(",")[0];
+    }
+
+    /** Owner (tv3-cal): the count is the whole week's when TMDB has more pages than the first snapshot. */
+    @Test public void showMoviesCountsTheWholeWeek() throws Exception {
+        ReleaseWindow window = new ReleaseWindow(today,false,null);
+        ReleaseFilters filters = new ReleaseFilters();
+        for (int page = 1; page <= 5; page++) {
+            JSONArray films = new JSONArray();
+            for (int i = 0; i < 6; i++) films.put(new JSONObject().put("id",page*10+i).put("adult",false).put("title","Film "+page+i)
+                .put("poster_path","/poster").put("popularity",i < 3 ? 9 : 0).put("release_date",today.toString()));
+            Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/movie",filters.params(window,page)),null,
+                new JSONObject().put("total_pages",5).put("results",films).toString());
+        }
+        ReleasePage first = Releases.INSTANCE.load(app,window,filters,new ReleasePage(),false,() -> true);
+        assertNull(first.getWeekCount()); // 9 from pages 1–3, two pages to go
+        assertEquals(Integer.valueOf(15),Releases.INSTANCE.whole(app,window,filters,first,() -> true).getWeekCount());
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        await(() -> getField(activity,"weekTotal") != null);
+        ((TextView)getField(activity,"filter")).performClick();
+        View panel = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        assertNotNull(text(panel,"Show 15 Movies"));
     }
 
     @Test public void watchlistsLimitColdLookupsAndStillReadLaterCachedIds() throws Exception {

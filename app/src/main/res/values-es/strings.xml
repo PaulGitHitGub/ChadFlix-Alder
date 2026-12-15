@@ -838,22 +838,25 @@
         <item quantity="one">%1$d en espera</item>
         <item quantity="other">%1$d en espera</item>
     </plurals>
-    <string name="notify_on_upcoming">Aviso activo: te avisaremos en Mis listas cuando haya una fuente que no sea de cine.</string>
+    <string name="notify_on_upcoming">Aviso activo: te avisaremos en Mis listas cuando haya una fuente sin grabación en sala.</string>
     <string name="notify_on_far">Vigilaremos un estreno anticipado y te avisaremos en Mis listas cuando esté disponible.</string>
-    <string name="notify_off_theaters">En cines ahora: tus complementos aún no encontraron una fuente que no sea de cine.</string>
-    <string name="notify_on_theaters">Te avisaremos en Mis listas en cuanto aparezca una fuente que no sea de cine.</string>
-    <string name="notify_off_dated">Tus complementos aún no encontraron una fuente que no sea de cine.</string>
-    <string name="notify_on_dated">Te avisaremos en Mis listas cuando haya una fuente que no sea de cine.</string>
+    <string name="notify_off_theaters">En cines ahora: tus complementos aún no encontraron una fuente sin grabación en sala.</string>
+    <string name="notify_on_theaters">Te avisaremos en Mis listas en cuanto aparezca una fuente sin grabación en sala.</string>
+    <string name="notify_off_dated">Tus complementos aún no encontraron una fuente sin grabación en sala.</string>
+    <string name="notify_on_dated">Te avisaremos en Mis listas cuando haya una fuente sin grabación en sala.</string>
     <string name="notify_ready_now">Listo ahora</string>
     <string name="notify_tomorrow">Mañana</string>
     <string name="notify_when">%1$s (%2$s)</string>
-    <string name="notify_non_cam">No de cine</string>
+    <string name="notify_non_cam">Sin grabación</string>
     <string name="notify_in_theaters">En cines</string>
     <string name="notify_date_tbd">Sin fecha</string>
     <string name="notify_play_now">Reproducir ahora</string>
     <string name="notify_move">Mover a una lista</string>
     <string name="notify_ready_note">Disponible ahora (%1$s). Sale de Avisarme automáticamente al verlo.</string>
-    <string name="notify_found">%1$s · Fuente no de cine encontrada</string>
+    <string name="notify_found">%1$s · Fuente sin grabación en sala encontrada</string>
+    <string name="notify_found_any">Fuente sin grabación en sala encontrada</string>
+    <string name="notify_last_found">Última encontrada</string>
+    <string name="notify_last_note">Última encontrada: %1$s. Volviendo a comprobar tus complementos.</string>
     <string name="notify_ready_in">Listo en Mis listas › Avisarme</string>
     <plurals name="notify_in_days">
         <item quantity="one">En %1$d día</item>
@@ -874,7 +877,7 @@
     <string name="notify_digital">Sale el %1$s</string>
     <string name="notify_off_upcoming">Aún no se ha estrenado. Activa Avisarme y vigilaremos su estreno.</string>
     <plurals name="notify_off_far">
-        <item quantity="one">Se espera en %1$d mes; aún no hay fuente que no sea de cine.</item>
-        <item quantity="other">Se espera en %1$d meses; aún no hay fuente que no sea de cine.</item>
+        <item quantity="one">Se espera en %1$d mes; aún no hay fuente sin grabación en sala.</item>
+        <item quantity="other">Se espera en %1$d meses; aún no hay fuente sin grabación en sala.</item>
     </plurals>
 </resources>

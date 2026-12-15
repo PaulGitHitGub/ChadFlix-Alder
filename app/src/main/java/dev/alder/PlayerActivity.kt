@@ -819,6 +819,7 @@ class PlayerActivity : Screen() {
                 player.videoFormat?.frameRate?.let(::matchFrameRate)
                 refreshBadges()
                 // Next time: the same release for this video, and the same group (release and quality) for the next episode.
+                if (!isTrailer && type == "movie") notifyPlayed(metaId) // a ready Notify Me film leaves once it has started
                 if (!isTrailer && sources.isNotEmpty()) {
                     val s = sources[at].stream
                     getSharedPreferences("sources", MODE_PRIVATE).edit()

@@ -846,6 +846,9 @@
     <string name="notify_move">वॉचलिस्ट में ले जाएँ</string>
     <string name="notify_ready_note">अब देखने योग्य (%1$s)। देखने के बाद मुझे बताएँ से अपने आप हट जाएगी।</string>
     <string name="notify_found">%1$s · नॉन-कैम सोर्स मिला</string>
+    <string name="notify_found_any">नॉन-कैम सोर्स मिला</string>
+    <string name="notify_last_found">पिछली बार मिला</string>
+    <string name="notify_last_note">पिछली बार मिला: %1$s। आपके ऐड-ऑन फिर से जाँचे जा रहे हैं।</string>
     <string name="notify_ready_in">मेरी सूचियाँ › मुझे बताएँ में तैयार</string>
     <plurals name="notify_in_days">
         <item quantity="one">%1$d दिन में</item>

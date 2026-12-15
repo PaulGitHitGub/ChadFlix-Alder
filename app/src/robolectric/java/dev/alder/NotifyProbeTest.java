@@ -61,15 +61,16 @@ public class NotifyProbeTest {
         }
     }
 
-    @Test public void lateVerdictSwapsPlayForNotifyMeAndNotifyingKeepsItsPlace() throws Exception {
+    private static Map<String,CinemaOnly.Slate> slates() { return getField(CinemaOnly.INSTANCE,"slates"); }
+
+    @Test public void lateDatesSwapPlayForNotifyMeAndNotifyingKeepsItsPlace() throws Exception {
         var a = Robolectric.buildActivity(DetailsActivity.class, new Intent().putExtra("id","tt1")).get();
         var movie = new Meta(new JSONObject().put("type","movie").put("id","tt1").put("name","Movie One"),null);
-        Map<String,CinemaOnly.Check> checks = getField(CinemaOnly.INSTANCE,"checks");
         long today = java.time.LocalDate.now().toEpochDay();
-        // Owner issue 1: a calendar film's first visit has no verdict; Play first, then the answer must swap it.
-        checks.remove("tt1");
+        // Owner issue 1: a calendar film's first visit has no dates yet; once they come, Notify Me takes Play's place.
+        slates().remove("tt1");
         assertFalse((boolean)callInstanceMethod(a,"movieLayout"));
-        checks.put("tt1",new CinemaOnly.Check("cinema",today+5,now,1,2026,today-1));
+        slates().put("tt1",new CinemaOnly.Slate(true,today+5,today-1));
         assertTrue((boolean)callInstanceMethod(a,"movieLayout"));
         assertTrue((boolean)getField(a,"awaiting"));
         var stack = new LinearLayout(a);
@@ -90,7 +91,7 @@ public class NotifyProbeTest {
         assertEquals("Notifying",bell.getText().toString());
         bell.measure(spec,spec);
         assertEquals(width,bell.getMeasuredWidth());
-        checks.remove("tt1");
+        slates().remove("tt1");
     }
 
     @Test public void releaseDatesReadAsTheDesigns() {
@@ -108,11 +109,10 @@ public class NotifyProbeTest {
 
     @Test public void cinemaDayAndUpcomingDoNotContradictTheFacts() throws Exception {
         var movie = new Meta(new JSONObject().put("type","movie").put("id","tt1").put("name","Movie One"),null);
-        Map<String,CinemaOnly.Check> checks = getField(CinemaOnly.INSTANCE,"checks");
         long today = java.time.LocalDate.now().toEpochDay();
         for (int state=0;state<3;state++) {
             var a = Robolectric.buildActivity(DetailsActivity.class,new Intent().putExtra("id","tt1")).get();
-            checks.put("tt1",new CinemaOnly.Check("cinema",state==0?today+5:null,now,1,2026,state==2?null:today-1));
+            slates().put("tt1",new CinemaOnly.Slate(true,state==0?today+5:null,state==2?null:today-1));
             callInstanceMethod(a,"movieLayout");
             var stack = new LinearLayout(a);
             callInstanceMethod(a,"addWatch",ClassParameter.from(Meta.class,movie),ClassParameter.from(LinearLayout.class,stack));
@@ -126,7 +126,7 @@ public class NotifyProbeTest {
                 ClassParameter.from(LinearLayout.class,null),ClassParameter.from(List.class,null));
             assertTrue(words(facts),words(facts).contains(state==2?"Upcoming":"In Theaters Only"));
         }
-        checks.remove("tt1");
+        slates().remove("tt1");
     }
 
     @Test public void hiddenTabShortcutLastsOnlyForThatVisit() throws Exception {
@@ -447,6 +447,186 @@ public class NotifyProbeTest {
         NotifyMe.INSTANCE.leave(home);
     }
 
+    private static void click(View root, String words) {
+        View row = find(root, words);
+        assertNotNull(words, row);
+        (row.isClickable() ? row : (View)row.getParent()).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private static TextView find(View v, String words) {
+        if (v instanceof TextView && ((TextView)v).getText().toString().equals(words)) return (TextView)v;
+        if (v instanceof ViewGroup) for (int i=0;i<((ViewGroup)v).getChildCount();i++) {
+            TextView t = find(((ViewGroup)v).getChildAt(i),words);
+            if (t != null) return t;
+        }
+        return null;
+    }
+
+    private static NotifyStore own(Screen s) { return NotifyMe.INSTANCE.store(s,Settings.INSTANCE.profileKey(s,"showing:Releases:notify")); }
+
+    private static void press(android.app.Activity a, int code) {
+        a.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,code));
+        a.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP,code));
+    }
+
+    private static void idle(long ms) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)); }
+
+    /** A title page with its column built (hidden until its reveal), as the app's first details answer builds it. */
+    private DetailsActivity column(String id, boolean waiting) throws Exception {
+        new android.app.Instrumentation().setInTouchMode(false);
+        var app = org.robolectric.RuntimeEnvironment.getApplication();
+        app.getSharedPreferences("account",0).edit().putString("authKey","fixture").commit();
+        var a = Robolectric.buildActivity(DetailsActivity.class,new Intent().putExtra("id",id).putExtra("type","movie").putExtra("name","Arrival")).setup().get();
+        var movie = new Meta(new JSONObject().put("type","movie").put("id",id).put("name","Arrival").put("releaseInfo","2026")
+            .put("trailers",new org.json.JSONArray().put(new JSONObject().put("source","yt1").put("type","Trailer"))),null);
+        setField(a,"meta",movie);
+        setField(a,"waitingForCinema",waiting);
+        setField(a,"logoSettled",true);
+        callInstanceMethod(a,"showHero",ClassParameter.from(Meta.class,movie),ClassParameter.from(Failure.class,null),ClassParameter.from(HeroFocusState.class,null));
+        return a;
+    }
+
+    /** Review must-fix 1: Sources, Back and a player that never starts keep a ready film in Notify Me; only a started one leaves. */
+    @Test public void onlyAStartedPlayerTakesAFilmOutOfNotifyMe() throws Exception {
+        var app = org.robolectric.RuntimeEnvironment.getApplication();
+        app.getSharedPreferences("account",0).edit().putString("authKey","fixture").commit();
+        var a = Robolectric.buildActivity(DetailsActivity.class,new Intent().putExtra("id","tt2").putExtra("type","movie")).setup().get();
+        assertTrue(own(a).write(new NotifyList(List.of(ready),now,0,0,Map.of())));
+        setField(a,"notifyFilm",ready);
+        // The title page: held Play (Sources, then Back) and Play (a player that fails, or is left before its picture).
+        for (boolean pick : new boolean[]{true,false}) {
+            callInstanceMethod(a,"openSources",ClassParameter.from(String.class,"tt2"),ClassParameter.from(boolean.class,false),
+                ClassParameter.from(String.class,null),ClassParameter.from(String.class,null),ClassParameter.from(boolean.class,pick));
+            Intent next = shadowOf(a).getNextStartedActivity();
+            assertEquals(pick ? StreamsActivity.class.getName() : PlayerActivity.class.getName(),next.getComponent().getClassName());
+            assertNotNull(own(a).getList().find("tt2"));
+        }
+        // My Lists' Play Now: the same.
+        var home = Robolectric.buildActivity(TestScreen.class).setup().get();
+        boolean[] played = {false};
+        NotifyMeKt.notifyMenu(home,new WatchTitle("tt2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null),
+            () -> { played[0] = true; return kotlin.Unit.INSTANCE; });
+        click(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Play Now");
+        assertTrue(played[0]);
+        assertNotNull(own(home).getList().find("tt2"));
+        // The player's first picture, whichever route reached it: only then does it leave.
+        NotifyMeKt.notifyPlayed(home,"tt2");
+        assertNull(own(home).getList().find("tt2"));
+    }
+
+    /**
+     * Review must-fix 2 and owner note 3: the dates on either side of the 400 ms deadline. Before it, the unseen Play does
+     * nothing and the column opens on Notify Me; after it (a certificate rebuild at 350 ms keeps the one deadline), Play shows
+     * and the dates swap it in place, Trailer keeping the focus, and Back still leaves.
+     */
+    @Test public void datesOnEitherSideOfTheDeadline() throws Exception {
+        long today = java.time.LocalDate.now().toEpochDay();
+        for (int at : new int[]{250,600}) {
+            slates().remove("tt1");
+            var a = column("tt1",true);
+            idle(100);
+            assertFalse((boolean)getField(a,"revealed"));
+            assertTrue(((View)getField(a,"playButton")).requestFocus()); // the column opens on it
+            press(a,android.view.KeyEvent.KEYCODE_DPAD_CENTER); // the provisional, unseen Play
+            assertNull(shadowOf(a).getNextStartedActivity());
+            if (at == 600) {
+                idle(250);
+                setField(a,"certificate","PG-13");
+                callInstanceMethod(a,"showHero",ClassParameter.from(Meta.class,getField(a,"meta")),ClassParameter.from(Failure.class,null),ClassParameter.from(HeroFocusState.class,null));
+                idle(60); // 410 ms: the first column's deadline, not 750
+                assertTrue((boolean)getField(a,"revealed"));
+                assertEquals("Play",((TextView)getField(a,"playButton")).getText().toString());
+                View trailer = getField(a,"trailerButton");
+                assertTrue(trailer.requestFocus());
+                idle(190);
+            } else {
+                idle(150);
+                assertFalse((boolean)getField(a,"revealed"));
+            }
+            slates().put("tt1",new CinemaOnly.Slate(true,today+5,today-1));
+            callInstanceMethod(a,"cinemaAnswered");
+            idle(50);
+            assertTrue((boolean)getField(a,"revealed"));
+            TextView primary = getField(a,"playButton");
+            assertEquals("Notify Me",primary.getText().toString());
+            if (at == 250) assertTrue(primary.isFocused());
+            else assertTrue(((View)getField(a,"trailerButton")).isFocused());
+            press(a,android.view.KeyEvent.KEYCODE_BACK);
+            idle(50);
+            assertTrue(a.isFinishing());
+        }
+        slates().remove("tt1");
+    }
+
+    /** Owner note 3: Notify Me only while a release is still to come; once its date is reached, none anywhere; never for shows. */
+    @Test public void notifyMeOnlyForReleasesStillToCome() throws Exception {
+        long today = java.time.LocalDate.now().toEpochDay();
+        slates().put("tt5",new CinemaOnly.Slate(false,null,today-40)); // out: its date reached (I Play Rocky), add-ons or not
+        slates().put("tt6",new CinemaOnly.Slate(true,today+3,today-10)); // in theaters, out in three days (Frostbite)
+        slates().put("tt8",new CinemaOnly.Slate(true,today,today-10)); // its date is today: out
+        slates().put("tt7",new CinemaOnly.Slate(true,today+3,null));
+        var home = Robolectric.buildActivity(TestScreen.class).setup().get();
+        for (String id : new String[]{"tt5","tt6","tt7","tt8"}) {
+            var title = new WatchTitle(id,id.equals("tt7") ? "series" : "movie","Film",null,null,"2026",null,List.of(),null,null,null);
+            List<kotlin.Pair<String,?>> rows = callInstanceMethod(home,"posterActions$app",ClassParameter.from(WatchTitle.class,title),
+                ClassParameter.from(kotlin.Pair.class,null),ClassParameter.from(String.class,null),ClassParameter.from(String.class,null),
+                ClassParameter.from(kotlin.jvm.functions.Function0.class,(kotlin.jvm.functions.Function0<kotlin.Unit>)() -> kotlin.Unit.INSTANCE));
+            assertEquals(id,id.equals("tt6"),rows.stream().anyMatch(r -> r.getFirst().equals("Notify Me")));
+        }
+        for (String id : new String[]{"tt5","tt6","tt8"}) {
+            assertFalse(CinemaOnly.INSTANCE.waitsForDates$app(id,2026)); // known dates: no wait
+            var a = column(id,false);
+            // At once, by the dates alone: no verdict and no late swap.
+            assertEquals(id,id.equals("tt6") ? "Notify Me" : "Play",((TextView)getField(a,"playButton")).getText().toString());
+        }
+        for (String id : new String[]{"tt5","tt6","tt7","tt8"}) slates().remove(id);
+    }
+
+    /** Review must-fix 4: a hit kept through an add-on change or an unfinished check is marked until it's confirmed again. */
+    @Test public void aSourceNotReconfirmedIsMarkedAndGivesWayToTheDates() throws Exception {
+        long today = java.time.LocalDate.now().toEpochDay();
+        var home = Robolectric.buildActivity(TestScreen.class).setup().get();
+        var changed = new NotifyFilm("tt2","Movie Two",now,"2026",null,null,null,0,now,now,true,false,null,"4K · Web"); // add-ons changed
+        var unfinished = new NotifyFilm("tt2","Movie Two",now,"2026",null,null,null,now+1,now,now,true,false,null,"4K · Web");
+        assertTrue(ready.getVerified());
+        assertTrue(changed.getLastKnown() && unfinished.getLastKnown());
+        assertEquals("Watch Now",NotifyMeKt.notifyCorner(home,ready,false,today).getFirst());
+        kotlin.Pair<String,String> corner = NotifyMeKt.notifyCorner(home,changed,false,today);
+        assertEquals("Last Found",corner.getFirst());
+        assertEquals("4K · Web",corner.getSecond());
+        var a = Robolectric.buildActivity(DetailsActivity.class,new Intent().putExtra("id","tt2")).get();
+        slates().put("tt2",new CinemaOnly.Slate(true,today+5,today-1));
+        setField(a,"notifyFilm",ready);
+        callInstanceMethod(a,"movieLayout");
+        assertFalse((boolean)getField(a,"awaiting")); // a confirmed source: Play
+        setField(a,"notifyFilm",changed);
+        callInstanceMethod(a,"movieLayout");
+        assertTrue((boolean)getField(a,"awaiting")); // a kept one gives way to dates still to come
+        slates().remove("tt2");
+        callInstanceMethod(a,"movieLayout");
+        kotlin.Pair<String,Integer> note = callInstanceMethod(a,"movieNote");
+        assertEquals("Last found 4K · Web. Checking your add-ons again.",note.getFirst());
+    }
+
+    /** Review must-fix 5: another film's verdict leaves this column alone; this film's own new date redraws its lines. */
+    @Test public void unrelatedVerdictsLeaveTheColumnAlone() throws Exception {
+        long today = java.time.LocalDate.now().toEpochDay();
+        slates().put("tt1",new CinemaOnly.Slate(true,today+5,today-1));
+        var a = column("tt1",false);
+        LinearLayout facts = getField(a,"heroMetadata");
+        View line = facts.getChildAt(0);
+        slates().put("tt9",new CinemaOnly.Slate(true,today+2,null));
+        callInstanceMethod(a,"verdictsChanged$app");
+        assertSame(line,facts.getChildAt(0));
+        slates().put("tt1",new CinemaOnly.Slate(true,today+6,today-1));
+        callInstanceMethod(a,"verdictsChanged$app");
+        assertNotSame(line,facts.getChildAt(0));
+        TextView ends = callInstanceMethod(a,"getEndsAt");
+        assertTrue(ends.getText().toString(),ends.getText().toString().contains(java.time.LocalDate.ofEpochDay(today+6).getDayOfMonth()+""));
+        slates().remove("tt1"); slates().remove("tt9");
+    }
+
     private static void frame(View v, String name) throws Exception {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600));
         still(v, name);
@@ -471,7 +651,6 @@ public class NotifyProbeTest {
 
     /** Design C 3 and tbd-C a, b, c at 1920 × 1080: the title column in each waiting state, then Notifying. */
     @Test public void titleFrames() throws Exception {
-        Map<String,CinemaOnly.Check> checks = getField(CinemaOnly.INSTANCE,"checks");
         long today = java.time.LocalDate.now().toEpochDay();
         String[] names = {"c2-notify","c2-notifying","t0-theaters","t1-upcoming","t2-far"};
         for (int i = 0; i < names.length; i++) {
@@ -480,7 +659,7 @@ public class NotifyProbeTest {
             var a = Robolectric.buildActivity(DetailsActivity.class, new Intent().putExtra("id","tt1").putExtra("type","movie").putExtra("name","Arrival")).setup().get();
             Long digital = i <= 1 ? Long.valueOf(today + 1) : i == 4 ? Long.valueOf(today + 92) : null;
             Long opens = i == 3 ? null : Long.valueOf(today - 30); // tbd-C c: in theaters, its date months away
-            checks.put("tt1",new CinemaOnly.Check("cinema",digital,now,1,2026,opens));
+            slates().put("tt1",new CinemaOnly.Slate(true,digital,opens));
             if (i == 1) setField(a,"notifyFilm",new NotifyFilm("tt1","Arrival",now,"2026",null,null,digital,0,0,0,false,false,null,null));
             var movie = new Meta(new JSONObject().put("type","movie").put("id","tt1").put("name","Arrival").put("releaseInfo","2026")
                 .put("runtime","116 min").put("genres",new org.json.JSONArray().put("Drama"))
@@ -499,7 +678,7 @@ public class NotifyProbeTest {
             View loading = getField(a,"loadingView");
             loading.setVisibility(View.GONE);
             frame(a.getWindow().getDecorView(),"build-"+names[i]); // over black: the fixture has no art
-            checks.remove("tt1");
+            slates().remove("tt1");
         }
     }
 

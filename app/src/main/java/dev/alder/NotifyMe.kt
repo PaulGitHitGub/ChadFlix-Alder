@@ -9,8 +9,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import java.text.DateFormat
-import java.util.Date
 
 /** Main thread. The calendar uses only isSet(id), with a canonical movie ID. */
 internal object NotifyMe {
@@ -84,7 +82,8 @@ internal fun Screen.digitalDate(day: Long, today: Long): String {
 
 /** A saved film's two poster corner lines (design C 4, tbd-C d2): Watch Now over its source, else its date or status. */
 internal fun Screen.notifyCorner(f: NotifyFilm, inTheaters: Boolean, today: Long = localEpochDay()): Pair<String, String> = when {
-    f.ready -> getString(R.string.notify_watch) to (f.tier ?: getString(R.string.notify_non_cam))
+    f.verified -> getString(R.string.notify_watch) to (f.tier ?: getString(R.string.notify_non_cam))
+    f.ready -> getString(R.string.notify_last_found) to (f.tier ?: getString(R.string.notify_non_cam)) // not reconfirmed yet
     f.day != null && f.day >= today -> java.time.LocalDate.ofEpochDay(f.day).releaseDate("MMMd") to
         (relativeDay(f.day, today) ?: "")
     inTheaters -> getString(R.string.notify_in_theaters) to getString(R.string.notify_date_tbd)
@@ -112,7 +111,7 @@ internal fun Screen.notifyToggle(title: WatchTitle, tmdb: String? = null) {
         if (update(list.replace(old, null))) say(R.string.removed_from_liked_list)
         return
     }
-    val film = NotifyFilm.from(title, System.currentTimeMillis())?.copy(tmdb = tmdb, day = CinemaOnly.pending(title.id)?.digitalDay)
+    val film = NotifyFilm.from(title, System.currentTimeMillis())?.copy(tmdb = tmdb, day = (CinemaOnly.slate(title.id) ?: tmdb?.let(CinemaOnly::slate))?.next)
         ?: return notifyToast(R.string.notify_storage)
     if (update(list.copy(films = list.films + film))) {
         say(R.string.added_to_liked_list)
@@ -120,7 +119,10 @@ internal fun Screen.notifyToggle(title: WatchTitle, tmdb: String? = null) {
     }
 }
 
-/** Starting a ready film takes it out of Notify Me (design C 4: "Leaves Notify Me automatically once you start watching"). */
+/**
+ * A ready film the player has started (its first picture, [PlayerActivity]) leaves Notify Me (design C 4: "Leaves Notify Me
+ * automatically once you start watching"). Opening Sources, Back, or a player that never starts keeps it.
+ */
 internal fun Screen.notifyPlayed(id: String) {
     val store = NotifyMe.store(this)
     val list = store.list ?: return
@@ -142,7 +144,7 @@ internal fun Screen.notifyMenu(title: WatchTitle, play: () -> Unit) {
     }
     val actions = mutableListOf<Pair<String, () -> Unit>>()
     if (old.ready) {
-        actions += getString(R.string.notify_play_now) to { notifyPlayed(old.id); play() }
+        actions += getString(R.string.notify_play_now) to play
         actions += getString(R.string.notify_move) to {
             saveToWatchlist(title) { if (Settings.watchlists(this).all().any { l -> l.items.any(title::matches) }) remove() }
         }
@@ -153,7 +155,8 @@ internal fun Screen.notifyMenu(title: WatchTitle, play: () -> Unit) {
         }
         actions += getString(R.string.notify_stop) to ::remove
     }
-    val message = old.takeIf { it.ready }?.let { getString(R.string.notify_ready_note, it.tier ?: getString(R.string.notify_non_cam)) }
+    val message = old.takeIf { it.ready }?.let { getString(if (it.verified) R.string.notify_ready_note else R.string.notify_last_note,
+        it.tier ?: getString(R.string.notify_non_cam)) }
     choose(old.name, actions.map { it.first }, message) { actions[it].second() }
 }
 
@@ -184,7 +187,7 @@ internal fun Screen.nowWatchable(films: List<NotifyFilm>) {
         setSpan(android.text.style.ForegroundColorSpan(HomeStyle.LIST_RED), 0, 1, 0)
     }, 8.5f, true, Screen.TUNGSTEN)
     line(f.name, 13f, true, Screen.TEXT)
-    line(getString(R.string.notify_found, f.tier ?: getString(R.string.notify_non_cam)), 10f, false, Screen.TEXT_2)
+    line(f.tier?.let { getString(R.string.notify_found, it) } ?: getString(R.string.notify_found_any), 10f, false, Screen.TEXT_2)
     line(if (films.size == 1) getString(R.string.notify_ready_in)
         else resources.getQuantityString(R.plurals.notify_ready_more, films.size - 1, films.size - 1), 9f, false, Screen.TEXT_3)
     banner.addView(words, -1, -2)

@@ -10,6 +10,7 @@
     <string name="cal_previous">Semaine précédente</string>
     <string name="cal_next">Semaine suivante</string>
     <string name="cal_back">Résultats précédents</string>
+    <string name="cal_later">Résultats suivants</string>
     <string name="cal_incomplete">Vos listes peuvent être incomplètes.</string>
     <string name="cal_empty">Aucune sortie</string>
     <string name="cal_none">Aucun résultat</string>

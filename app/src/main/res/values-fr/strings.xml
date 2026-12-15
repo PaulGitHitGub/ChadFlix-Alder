@@ -854,6 +854,9 @@
     <string name="notify_move">Déplacer vers une liste</string>
     <string name="notify_ready_note">Disponible (%1$s). Quitte Me prévenir automatiquement une fois regardé.</string>
     <string name="notify_found">%1$s · Source hors cam trouvée</string>
+    <string name="notify_found_any">Source hors cam trouvée</string>
+    <string name="notify_last_found">Dernière trouvée</string>
+    <string name="notify_last_note">Dernière trouvée : %1$s. Nouvelle vérification de vos modules.</string>
     <string name="notify_ready_in">Prêt dans Mes listes › Me prévenir</string>
     <plurals name="notify_in_days">
         <item quantity="one">Dans %1$d jour</item>

@@ -10,6 +10,7 @@
     <string name="cal_previous">Semana anterior</string>
     <string name="cal_next">Semana siguiente</string>
     <string name="cal_back">Resultados anteriores</string>
+    <string name="cal_later">Resultados siguientes</string>
     <string name="cal_incomplete">Tus listas pueden estar incompletas.</string>
     <string name="cal_empty">Sin estrenos</string>
     <string name="cal_none">Sin coincidencias</string>
@@ -29,7 +30,7 @@
     </plurals>
     <string name="cal_home">En casa</string>
     <string name="cal_hint">Las fechas incluyen alquiler y streaming. Una fecha no garantiza una fuente en tus complementos.</string>
-    <string name="cal_about">Explora los próximos estrenos por día, filtra por género o por tus listas y activa Avisarme para fuentes que no sean de cine.</string>
+    <string name="cal_about">Explora los próximos estrenos por día, filtra por género o por tus listas y activa Avisarme para fuentes sin grabación en sala.</string>
     <plurals name="cal_count">
         <item quantity="one">%1$d esta semana</item>
         <item quantity="other">%1$d esta semana</item>
