@@ -32,6 +32,8 @@ import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowDialog;
 import static org.junit.Assert.*;
 import static org.robolectric.util.ReflectionHelpers.getField;
+import static org.robolectric.util.ReflectionHelpers.callInstanceMethod;
+import static org.robolectric.util.ReflectionHelpers.setField;
 import static org.robolectric.util.ReflectionHelpers.getStaticField;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -64,6 +66,7 @@ public class ReleasesTest {
             if (condition.getAsBoolean()) return;
             Thread.sleep(10);
         } while (System.nanoTime() < deadline);
+        if (activity == null) fail("Timeout waiting for Movies");
         frame(activity.getWindow().getDecorView(),"timeout"); fail("Timeout, focus " + activity.getWindow().getDecorView().findFocus() + ", touch=" + activity.getWindow().getDecorView().isInTouchMode() + ", finishing=" + activity.isFinishing());
     }
 
@@ -305,23 +308,65 @@ public class ReleasesTest {
         assertFalse((boolean)getField(activity,"renamed"));
     }
 
+    private MainActivity movies() throws Exception {
+        var home = Robolectric.buildActivity(MainActivity.class).get();
+        setField(home,"profile",new Profile("1","Alice",0,"fixture",null));
+        setField(home,"page",getStaticField(Class.forName("dev.alder.MainActivity$Page"),"MOVIES"));
+        callInstanceMethod(home,"header");
+        setField(home,"scroller",new android.widget.ScrollView(home));
+        setField(home,"content",new android.widget.LinearLayout(home));
+        setField(home,"nextRowHint",new TextView(home));
+        return home;
+    }
+
+    @Test public void moviesBuildsPostersAndCountsBeforeFirstFocus() throws Exception {
+        var home = movies();
+        JSONArray films = new JSONArray();
+        for (int i = 1; i <= 14; i++) films.put(new JSONObject().put("id",i).put("adult",false).put("title","Movie "+i)
+            .put("release_date",today).put("poster_path","/poster").put("original_language","en").put("popularity",20));
+        seed(new ReleaseWindow(today,false,null),films);
+        setField(home,"resumedNow",true);
+        setField(home,"catalogsPending",true);
+        Object row = callInstanceMethod(home,"calendarRow");
+        java.util.List<View> cards = callInstanceMethod(row,"getCards");
+        TextView count = getField(row,"calendarCount");
+        assertEquals(1,cards.size());
+        // The hero may still refer to the tile after focus leaves. Re-running showHero would cancel its pending task.
+        setField(home,"heroItem",getField(cards.get(0),"payload"));
+        Runnable pending = () -> {};
+        setField(home,"heroTask",pending);
+        callInstanceMethod(home,"openingSettled",org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,false));
+        await(() -> "14 This Week".contentEquals(count.getText()));
+        assertEquals(13,cards.size()); // Calendar tile + 12 posters, count covers the whole week
+        assertTrue(cards.get(1).getContentDescription().toString().startsWith("Movie "));
+        assertFalse(cards.get(0).hasFocus());
+        assertFalse((boolean)getField(home,"touched"));
+        assertSame(pending,getField(home,"heroTask"));
+        assertSame(getField(cards.get(0),"payload"),callInstanceMethod(row,"getLanding"));
+        setField(home,"touched",true);
+        callInstanceMethod(row,"fetchMore");
+        assertFalse((boolean)getField(row,"fetching"));
+        assertTrue(cards.get(0).performClick());
+        assertEquals(ReleasesActivity.class.getName(),shadowOf(home).getNextStartedActivity().getComponent().getClassName());
+    }
+
+    @Test public void releaseCaptionsFollowLocaleChanges() {
+        LocalDate date = LocalDate.of(2026,12,15);
+        assertEquals("Dec 15",ReleasesActivityKt.releaseDate(date,"MMMd"));
+        assertEquals("Tue, Dec 15",ReleasesActivityKt.releaseDate(date,"EMMMd"));
+        try {
+            java.util.Locale.setDefault(java.util.Locale.FRANCE);
+            assertNotEquals("Dec 15",ReleasesActivityKt.releaseDate(date,"MMMd"));
+        } finally {
+            java.util.Locale.setDefault(java.util.Locale.US);
+        }
+        assertEquals("Dec 15",ReleasesActivityKt.releaseDate(date,"MMMd"));
+    }
+
     /** Recheck6 must-fix 2: Home's week count asked while it's behind Calendar waits for Home to be back. */
     @Test public void homeCountsTheWeekOnlyOnScreen() throws Exception {
-        var home = Robolectric.buildActivity(MainActivity.class).get();
-        org.robolectric.util.ReflectionHelpers.setField(home,"profile",new Profile("1","Alice",0,"fixture",null));
-        org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"header");
-        org.robolectric.util.ReflectionHelpers.setField(home,"scroller",new android.widget.ScrollView(home));
-        org.robolectric.util.ReflectionHelpers.setField(home,"nextRowHint",new TextView(home));
-        Object row = org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"row",
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(String.class,"Coming This Week"),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(java.util.List.class,java.util.List.of()),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(kotlin.jvm.functions.Function1.class,null),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,false),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,false),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,false),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(String.class,null),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(String.class,null),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(String.class,null));
+        var home = movies();
+        Object row = callInstanceMethod(home,"calendarRow");
         TextView count = new TextView(home);
         ReleasePage week = new ReleasePage(java.util.List.of(),2,1,false,false,null,false); // the whole week, 0 films
         org.robolectric.util.ReflectionHelpers.callInstanceMethod(row,"countWeek",

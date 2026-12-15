@@ -2596,7 +2596,7 @@ class MainActivity : Screen() {
             initial.text = letterboxdText.initial(name)
             initial.visibility = View.VISIBLE
         }
-        val overview = if (item.id == CALENDAR_TILE) { bindFacts(item, calendarFacts(), FactsTiming(0, 0), emptyList()); null }
+        val overview = if (item.id == CALENDAR_TILE) { bindCalendarFacts(item); null }
             else if (item.activity == null) renderFilmFacts(item, meta) else {
             val facts = letterboxdText.facts(item.activity)
             val date = facts.lastOrNull().takeIf { item.activity.day != null }
@@ -3484,7 +3484,13 @@ class MainActivity : Screen() {
                 val slot = (reused ?: slot()).also { catalogSlots[slotKey] = it }
                 if (movie && title == HomeStyle.CALENDAR) {
                     if (slot.childCount == 0) {
-                        val add = { if (g == generation && build == catalogBuild) slot.addView(calendarRow().view) }
+                        val add = {
+                            if (g == generation && build == catalogBuild) {
+                                val calendar = calendarRow()
+                                slot.addView(calendar.view)
+                                if (!catalogsPending) calendar.calendarPreview() // a later batch
+                            }
+                        }
                         if (i > 0 && firstSectionPending) deferredRows.add(add) else add()
                     }
                     if (i == 0) { firstSectionPending = false; releaseLowerRows(); pageNews() }
@@ -4497,6 +4503,8 @@ class MainActivity : Screen() {
         return listOfNotNull(span, plural(R.plurals.cal_releases, count), plural(R.plurals.cal_saved, saved).takeIf { saved > 0 })
     }
 
+    private fun bindCalendarFacts(tile: Item) = bindFacts(tile, calendarFacts(), FactsTiming(0, 0), emptyList())
+
     private fun calendarRow(): Row {
         calendarWeek = null
         val tile = Item(CALENDAR_TILE, "list", "", null, null, null,
@@ -5152,6 +5160,8 @@ class MainActivity : Screen() {
         firstSectionPending = false
         releaseLowerRows()
         catalogsPending = false
+        // Start the release posters with the other Movies rows, before the first Down.
+        if (page == Page.MOVIES) rows.firstOrNull { it.title == HomeStyle.CALENDAR }?.calendarPreview()
         if (continueToo) continuePending = false
         pageNews()
     }
@@ -5758,8 +5768,9 @@ class MainActivity : Screen() {
             }
         }
 
-        private fun calendarPreview(count: TextView) {
-            if (!touched || compact || fetching) return
+        fun calendarPreview() {
+            val count = calendarCount ?: return
+            if (compact || fetching) return
             val g = generation
             fetching = true
             background<Pair<ReleasePage, List<Item>>?>({
@@ -5776,10 +5787,6 @@ class MainActivity : Screen() {
                 val (data, fresh) = result.getOrNull() ?: return@background
                 calendarCount = null
                 if (fresh.isNotEmpty()) appendItems(fresh) // the posters first: the count may read more pages
-                if (data.weekCount == null && calendarWeek != null) {
-                    calendarWeek = null // until this window's count lands: a partial week never pairs with an earlier count
-                    heroItem?.takeIf { it.id == CALENDAR_TILE }?.let { showHero(it) }
-                }
                 countWeek(count, data)
             }
         }
@@ -5808,7 +5815,7 @@ class MainActivity : Screen() {
                 uncounted = null
                 calendarWeek = week
                 count.text = plural(R.plurals.cal_count, week.first)
-                heroItem?.takeIf { it.id == CALENDAR_TILE }?.let { showHero(it) }
+                if (cards.first().isFocused && heroItem === items.first()) bindCalendarFacts(items.first())
             }
         }
 
@@ -5816,7 +5823,10 @@ class MainActivity : Screen() {
         fun retryCount() { uncounted?.let { countWeek(it, ReleasePage()) } }
 
         private fun fetchMore() {
-            calendarCount?.let { return calendarPreview(it) }
+            if (calendarCount != null) {
+                if (touched && !catalogsPending) calendarPreview() // retry a failed preview on a later visit
+                return
+            }
             retryCount()
             val more = more ?: return
             if (fetching) return

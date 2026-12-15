@@ -20,8 +20,11 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private val releaseFormats = mutableMapOf<String, DateTimeFormatter>()
+
 internal fun LocalDate.releaseDate(pattern: String): String {
     val locale = Locale.getDefault()
+    releaseFormats[pattern]?.let { if (it.locale == locale) return format(it) }
     val local = if (locale.language == "en" && (locale.country == "US" || locale.country.isEmpty())) when (pattern) {
         "EMMMd" -> "EEE, MMM d"
         "EEEEMMMd" -> "EEEE, MMM d"
@@ -30,7 +33,7 @@ internal fun LocalDate.releaseDate(pattern: String): String {
         "MMMM" -> "LLLL"
         else -> "MMM d, y"
     } else DateFormat.getBestDateTimePattern(locale, pattern)
-    return format(DateTimeFormatter.ofPattern(local, locale))
+    return format(DateTimeFormatter.ofPattern(local, locale).also { releaseFormats[pattern] = it })
 }
 
 private const val FACTS_WAIT_MS = 300L
