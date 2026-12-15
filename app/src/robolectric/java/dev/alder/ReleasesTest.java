@@ -137,6 +137,60 @@ public class ReleasesTest {
         return null;
     }
 
+    /** Owner note 4: Home's top bar with the Calendar tab after Shows, and without it once hidden in Settings › Tabs. */
+    @Test public void calendarTabInHomesBar() throws Exception {
+        Settings.INSTANCE.setTabShown(app,"services",true);
+        var home = Robolectric.buildActivity(MainActivity.class).get();
+        org.robolectric.util.ReflectionHelpers.setField(home,"profile",new Profile("1","Alice",0,"fixture",null));
+        for (boolean shown : new boolean[]{true,false}) {
+            Settings.INSTANCE.setTabShown(app,"calendar",shown);
+            View header = org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"header");
+            header.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(152,View.MeasureSpec.EXACTLY));
+            header.layout(0,0,1920,152);
+            TextView calendar = text(header,"Calendar"), shows = text(header,"Shows"), services = text(header,"Services");
+            assertEquals(shown ? View.VISIBLE : View.GONE,calendar.getVisibility());
+            ViewGroup nav = (ViewGroup)calendar.getParent();
+            assertEquals(nav.indexOfChild(shows)+1,nav.indexOfChild(calendar));
+            assertEquals(nav.indexOfChild(calendar)+1,nav.indexOfChild(services));
+            Bitmap b = Bitmap.createBitmap(1920,152,Bitmap.Config.ARGB_8888);
+            new Canvas(b).drawColor(0xFF000000);
+            header.draw(new Canvas(b));
+            String dir = System.getProperty("voiceFrames");
+            if (dir != null) try (FileOutputStream out = new FileOutputStream(new File(dir,"tab-bar-"+(shown ? "with" : "without")+".png"))) {
+                b.compress(Bitmap.CompressFormat.PNG,100,out);
+            }
+        }
+    }
+
+    /** Owner note 4: the calendar inside its tab: the bar on top, Up from the pills to Calendar, Down back, Back up then out. */
+    @Test public void calendarInsideItsTab() throws Exception {
+        seed(new ReleaseWindow(today,false,null),new JSONArray().put(new JSONObject().put("id",1).put("adult",false).put("title","Arrival")
+            .put("poster_path","/arrival").put("popularity",9).put("release_date",today.toString())));
+        controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true)).setup();
+        activity = controller.get();
+        View root = activity.getWindow().getDecorView();
+        TextView calendar = getField(activity,"calendarName");
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertSame(calendar,root.findFocus()); // arrived from the bar: the remote stays on Calendar
+        assertNotNull(text(root,"Movies"));
+        frame(root,"tab-calendar");
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(getField(activity,"filter"),root.findFocus());
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(calendar,root.findFocus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertTrue(root.findFocus() instanceof MediaCardView);
+        key(KeyEvent.KEYCODE_BACK);
+        assertSame(calendar,root.findFocus());
+        assertFalse(activity.isFinishing());
+        // Another name: its page opens on Home, with no screen change (resting on it does too, once the window has focus).
+        text(root,"Movies").performClick();
+        android.content.Intent next = shadowOf(activity).getNextStartedActivity();
+        assertEquals("Movies",next.getStringExtra("page"));
+        assertTrue(activity.isFinishing());
+    }
+
     @Test public void savedCountFits100() throws Exception { savedCountFits(100); }
     @Test public void savedCountFits115() throws Exception { savedCountFits(115); }
 
@@ -221,11 +275,11 @@ public class ReleasesTest {
         show.getLocationInWindow(location);
         assertTrue("Apply fully visible", location[1] + show.getHeight() <= popup.getHeight());
         dialog.getCurrentFocus().performClick();
-        assertNotNull(text(popup,"‹   Theatrical"));
+        assertNotNull(text(popup,"Theatrical")); // between B's drawn chevrons
         assertNotNull(text(popup,"Show Movies")); // a changed draft's count isn't known
         dialog.cancel();
         assertSame(filter,activity.getWindow().getDecorView().findFocus());
-        assertEquals("Filters   ›",((TextView)filter).getText().toString()); // owner: the default shows no word
+        assertEquals("Filters",((TextView)filter).getText().toString()); // owner: the default shows no word (the chevron is drawn)
         filter.performClick();
         popup = ShadowDialog.getLatestDialog().getWindow().getDecorView();
         ((View)text(popup,"Popular Movies Only").getParent()).performClick();
@@ -426,7 +480,7 @@ public class ReleasesTest {
         long before = pool.getTaskCount();
         retry.setLong(null, System.currentTimeMillis() + 60_000);
         try {
-            ReleaseFilters filters = new ReleaseFilters(true,false,0,true,true,false);
+            ReleaseFilters filters = new ReleaseFilters(true,false,0,true,true,false,false);
             ReleasePage page = Releases.INSTANCE.load(app,window,filters,new ReleasePage(),false,System.nanoTime() + 10_000_000_000L,() -> true);
             assertEquals(3, pool.getTaskCount() - before);
             assertTrue(page.getPartialLists());

@@ -948,8 +948,8 @@ internal class MediaCardView(
                 setColor(HomeStyle.LIST_RED)
                 setStroke((1.5f * screen.resources.displayMetrics.density).toInt(), 0xA6000000.toInt())
             }
-        }, LayoutParams(screen.dp(9), screen.dp(9), Gravity.START or Gravity.TOP).apply {
-            marginStart = screen.dp(6); topMargin = screen.dp(6)
+        }, LayoutParams(screen.dp(11), screen.dp(11), Gravity.START or Gravity.TOP).apply { // design C: 8 dp red in a 1.5 dp halo
+            marginStart = screen.dp(5); topMargin = screen.dp(5)
         })
         contentDescription = listOf(titleName, status, detail).joinToString(", ")
     }
@@ -1336,7 +1336,7 @@ internal class HorizontalCardRail(
  * poster and [label] ("WAITING · 3") over it. No width of its own, so the row's steps stay even; it draws past its bounds.
  */
 internal class WaitingDivider(screen: Screen, private val gap: Int, private val cardHeight: Int, private val label: String) : View(screen) {
-    private val line = android.graphics.Paint().apply { color = 0x24F3EEE6 }
+    private val line = android.graphics.Paint().apply { color = 0x33F3EEE6 } // reads as C's 14% rule beside the focus ring
     private val words = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = Screen.TEXT_3
         typeface = screen.heavyFace

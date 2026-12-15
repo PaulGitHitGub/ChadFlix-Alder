@@ -1148,6 +1148,7 @@ class SettingsActivity : Screen() {
         "library" -> getString(R.string.tab_my_list)
         "letterboxd" -> getString(R.string.tab_letterboxd)
         "services" -> getString(R.string.tab_services)
+        "calendar" -> getString(R.string.tab_calendar)
         else -> typeTabName(this, id.removePrefix("type:"))
     }
 

@@ -208,6 +208,7 @@
     <string name="remove_failed">Couldn\'t Remove It</string>
     <string name="showing">Showing</string>
     <string name="tab_services">Services</string>
+    <string name="tab_calendar">Calendar</string>
     <string name="fps" translatable="false">%1$d fps</string>
     <string name="show_fps">Show FPS</string>
     <string name="background_wash">Blurred Background</string>

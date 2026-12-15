@@ -162,12 +162,14 @@ internal fun Screen.notifyMenu(title: WatchTitle, play: () -> Unit) {
     choose(old.name, actions.map { it.first }, message) { actions[it].second() }
 }
 
-internal fun Screen.nowWatchable(films: List<NotifyFilm>) {
-    val f = films.first()
+internal fun Screen.nowWatchable(arrivals: List<NotifyFilm>) {
+    // Not on the film's own title page, which has already turned to Play (design C notes, scene 5).
+    val films = arrivals.filterNot { (this as? DetailsActivity)?.showsFilm(it) == true }
+    val f = films.firstOrNull() ?: return
     val banner = LinearLayout(this).apply {
         background = rounded(0xff181512.toInt(), 8).apply { setStroke(dp(1), Screen.GLASS_EDGE) }
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(9), dp(11), dp(12), dp(11))
+        setPadding(dp(9), dp(15) / 2, dp(12), dp(15) / 2) // design C 4: 147 px tall
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         isFocusable = false

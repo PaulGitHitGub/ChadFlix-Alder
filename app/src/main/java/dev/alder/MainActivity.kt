@@ -130,6 +130,7 @@ internal fun cardLoadWindow(scrollX: Int, viewWidth: Int, step: Int, total: Int)
 // row. 9 posters (1,000 dp with the margins) barely passed 960 dp, so the remote walked across a still row and the row
 // jumped when the next page came. Wide cards pass it at 9 already.
 internal const val ROW_START_CARDS = 14
+internal const val CALENDAR_PAGE = "Calendar" // the Calendar tab's page name in intents
 internal const val WIDE_ROW_START_CARDS = 9
 
 internal fun initialRowCards(wide: Boolean): Int = if (wide) WIDE_ROW_START_CARDS else ROW_START_CARDS
@@ -259,7 +260,8 @@ class MainActivity : Screen() {
             val LIBRARY = Page("My Alder", R.string.tab_my_list)
             val SERVICES = Page(HomeStyle.SERVICES, R.string.tab_services) // ChadFlix: one row of shows per streaming service
             val LETTERBOXD = Page(dev.alder.LETTERBOXD, R.string.tab_letterboxd)
-            val fixed = listOf(HOME, DISCOVER, SHOWS, MOVIES, LIVE, SERVICES, LIBRARY, LETTERBOXD)
+            val CALENDAR = Page(CALENDAR_PAGE, R.string.tab_calendar) // owner, 2026-12-15: the Release Calendar, its own page ([openCalendar])
+            val fixed = listOf(HOME, DISCOVER, SHOWS, MOVIES, CALENDAR, LIVE, SERVICES, LIBRARY, LETTERBOXD)
             private val byType = mutableMapOf<String, Page>()
             // warmPages asks for pages off the main thread: one lock, so a type never gets two pages (two tabs).
             fun of(type: String) = synchronized(byType) { byType.getOrPut(type) { Page(type, 0, type) } }
@@ -1491,6 +1493,8 @@ class MainActivity : Screen() {
         clockPattern = if (android.text.format.DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm a"
         searching = false
         if (!::profile.isInitialized) return
+        // Back from the Calendar tab (or on to another page from its bar): the remote is on the open page's name.
+        if (calendarOut) { calendarOut = false; navItems[page]?.requestFocus() }
         configureBadge()
         if (page == Page.LIBRARY && notifyList?.films?.isNotEmpty() == true) NotifyChecks.start(this)
         if (Settings.trailerPreviews(this)) preview = HomeTrailerPreview(applicationContext, { held }) {
@@ -1953,6 +1957,7 @@ class MainActivity : Screen() {
         Page.LETTERBOXD -> "letterboxd"
         Page.SERVICES -> "services"
         Page.DISCOVER -> "discover"
+        Page.CALENDAR -> "calendar"
         else -> type?.let { "type:$it" } ?: "home"
     }
 
@@ -2451,6 +2456,13 @@ class MainActivity : Screen() {
             val row = rows.firstOrNull { it.cards.getOrNull(it.selected) === card } ?: return
             val target = row.listFacts ?: return
             target.translationX = (row.selected * row.cardStep - row.scroller.scrollX).toFloat()
+            // A Notify Me caption runs past its poster to the screen's margin ("Now Watchable • 1080p • 2026", tv4-notify);
+            // the others keep the poster's width.
+            val poster = target.tag as? Int ?: target.layoutParams.width.also { target.tag = it }
+            val width = if (item.notify != null) android.view.ViewGroup.LayoutParams.WRAP_CONTENT else poster
+            if (target.layoutParams.width != width) target.layoutParams = target.layoutParams.apply { this.width = width }
+            target.maxWidth = if (item.notify == null) Int.MAX_VALUE
+                else resources.displayMetrics.widthPixels - dp(PAD) - target.left - target.translationX.toInt()
             if (item.notify != null) {
                 target.text = notifyFacts(item.notify)
                 target.visibility = View.VISIBLE
@@ -2928,7 +2940,20 @@ class MainActivity : Screen() {
     }
 
     /** Opens [p] with saved answers and refreshes them in the background. */
+    /**
+     * The Calendar tab: the calendar's own page under the same top bar, opened over this one with no screen change, as
+     * Search is ([ReleasesActivity] with "tab"). The page under it stays as it was; back here, the remote is on its name.
+     */
+    private fun openCalendar() {
+        calendarOut = true
+        releasePreview()
+        startActivity(Intent(this, ReleasesActivity::class.java).putExtra("tab", true))
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+    }
+    private var calendarOut = false
+
     private fun showPage(p: Page) {
+        if (p == Page.CALENDAR) return openCalendar()
         if (p != Page.LIBRARY) intent.removeExtra("notifyRoute")
         clearHolds()
         interruptedHold = false
@@ -4392,7 +4417,16 @@ class MainActivity : Screen() {
             else -> getString(R.string.notify_upcoming) to getString(R.string.notify_release_tbd)
         }
         val line = factsLine(status, detail, f.year)
-        return android.text.SpannableString(line).apply { setSpan(android.text.style.ForegroundColorSpan(TUNGSTEN), 0, status.length, 0) }
+        // Design C 3 / t4: the status Tungsten, a confirmed tier or date too (a TBD date or a tier not reconfirmed muted), the dots quieter.
+        val sure = f.verified || !f.ready && f.day != null && f.day >= today
+        return android.text.SpannableString(line).apply {
+            fun color(c: Int, from: Int, to: Int) = setSpan(android.text.style.ForegroundColorSpan(c), from, to, 0)
+            color(TUNGSTEN, 0, status.length)
+            detail?.takeIf { it.isNotBlank() }?.let { line.indexOf(it.trim(), status.length) }?.takeIf { it >= 0 }
+                ?.let { color(if (sure) TUNGSTEN else TEXT_2, it, it + detail!!.trim().length) }
+            var dot = line.indexOf('•')
+            while (dot >= 0) { color(TEXT_3, dot, dot + 1); dot = line.indexOf('•', dot + 1) }
+        }
     }
 
     // My Lists leads with Notify Me only while it holds films (design C 4): ready ones first, then a quiet Waiting divider.
@@ -4462,7 +4496,9 @@ class MainActivity : Screen() {
         if (shownWatchlists.isEmpty()) column.addView(emptyState(R.string.watchlists_none_yet).apply {
             setPadding(dp(HomeStyle.INSET), 0, dp(PAD), 0)
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = -dp(12); bottomMargin = dp(12) })
-        if (!Settings.tabShown(this, "movies") || !HomeStyle.isOn(HomeStyle.rowsOn(this, "Movies"), HomeStyle.CALENDAR, true))
+        // The calendar's way in when neither the Calendar tab nor Movies' Coming This Week row is there (owner note 4).
+        if (!Settings.tabShown(this, "calendar") &&
+            (!Settings.tabShown(this, "movies") || !HomeStyle.isOn(HomeStyle.rowsOn(this, "Movies"), HomeStyle.CALENDAR, true)))
             column.addView(calendarRow().view)
         for (type in listOf("movie", "series")) {
             val titles = savedTitles(type)
@@ -6168,8 +6204,8 @@ internal fun typeTabName(c: Context, type: String) =
  * The tabs after Home, in Alder's own order, for add-ons that list catalogs of these [types]: Discover, Shows and Movies always,
  * Live for channels, sport or events, one "type:<type>" per other type ([extraPageTypes]), then My List ("library").
  */
-internal fun tabsFor(types: List<String>, stremboxd: Boolean = false): List<String> = // ChadFlix: Movies, Shows, Services, My Lists first; the rest start hidden
-    listOf("movies", "shows", "services", "library") + listOfNotNull("letterboxd".takeIf { stremboxd }) + "discover" + listOfNotNull("live".takeIf { types.any(::isLiveType) }) +
+internal fun tabsFor(types: List<String>, stremboxd: Boolean = false): List<String> = // ChadFlix: Movies, Shows, Calendar, Services, My Lists first; the rest start hidden
+    listOf("movies", "shows", "calendar", "services", "library") + listOfNotNull("letterboxd".takeIf { stremboxd }) + "discover" + listOfNotNull("live".takeIf { types.any(::isLiveType) }) +
         extraPageTypes(types).map { "type:$it" }
 
 internal fun List<Addon>.availableTabs() = tabsFor(flatMap { a -> a.catalogs.map { it.type } }, any { Stremboxd.installed(it.id) })

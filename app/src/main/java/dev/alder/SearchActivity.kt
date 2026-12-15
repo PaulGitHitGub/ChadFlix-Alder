@@ -752,39 +752,19 @@ class SearchActivity : ExploreScreen() {
     }
 
     private fun updateNavTabs() {
-        // The page goes to MainActivity by its English name; the bar shows it in the viewer's language.
-        val pages = mapOf(
-            "home" to ("Home" to getString(R.string.tab_home)),
-            "discover" to ("Discover" to getString(R.string.tab_discover)),
-            "shows" to ("Shows" to getString(R.string.tab_shows)),
-            "movies" to ("Movies" to getString(R.string.tab_movies)),
-            "live" to ("Live" to getString(R.string.tab_live)),
-            "library" to ("My Alder" to getString(R.string.tab_my_list)),
-            "letterboxd" to ("Letterboxd" to getString(R.string.tab_letterboxd)),
-            "services" to (HomeStyle.SERVICES to getString(R.string.tab_services)),
-        )
-        val visible = orderTabs(Settings.tabOrder(this), availableTabs).filter { Settings.tabShown(this, it) }
-        val ids = listOfNotNull("home".takeIf { Settings.startTab(this) == "home" }) + visible // as Home: only when it is the start page
+        val tabs = barTabs(availableTabs)
+        val ids = tabs.map { it.first }
         if (ids == navTabIds) return
         val focusedId = nav.focusedChild?.let { navTabIds.getOrNull(nav.indexOfChild(it) - 1) }
         navTabIds = ids
         nav.removeViews(1, nav.childCount - 1)
-        ids.forEach { id ->
-            // A per-type tab ("type:anime") goes to Home's page of that type, which Home names by the type.
-            val (page, words) = pages[id] ?: id.removePrefix("type:").let { it to typeTabName(this, it) }
+        tabs.forEach { (id, words) ->
             nav.addView(text(words, HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
                 this.id = View.generateViewId() // for the capsule's Right ([linkCapsule])
                 gravity = Gravity.CENTER
                 setPadding(dp(16), dp(5), dp(16), dp(5))
                 isFocusable = true
-                val open = Runnable {
-                    startActivity(Intent(this@SearchActivity, MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        .putExtra("page", page))
-                    finish()
-                    // The pill is already on the page's name: Home takes over under it with no screen change.
-                    @Suppress("DEPRECATION") overridePendingTransition(0, 0)
-                }
+                val open = Runnable { openTab(id) }
                 // The white pill under the name and its colour are [SearchPill]'s.
                 setOnFocusChangeListener { _, has ->
                     // ChadFlix: as on Home, resting on a page's name opens it.

@@ -6,6 +6,7 @@
     <string name="cal_dates">Fechas</string>
     <string name="cal_month">Este mes</string>
     <string name="cal_lists">Solo mis listas</string>
+    <string name="cal_foreign">Películas extranjeras poco conocidas</string>
     <string name="cal_apply">Mostrar películas</string>
     <string name="cal_previous">Semana anterior</string>
     <string name="cal_next">Semana siguiente</string>

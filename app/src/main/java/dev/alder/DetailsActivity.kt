@@ -410,6 +410,9 @@ class DetailsActivity : Screen() {
         return words to if (on) TUNGSTEN else TEXT_2
     }
 
+    /** Whether this page is [f]'s own (no arrival card here: the page already shows Play). */
+    internal fun showsFilm(f: NotifyFilm) = type == "movie" && f.matches(metaId)
+
     override fun notifyChanged() {
         notifyFilm = NotifyMe.store(this).list?.find(metaId)
         updateMovieStatus()

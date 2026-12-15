@@ -9,6 +9,7 @@ import android.animation.PropertyValuesHolder
 import android.animation.TimeInterpolator
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -44,6 +45,45 @@ internal fun searchTabs(c: Context, save: List<String>? = null): List<String> {
         return save
     }
     return prefs.getString(key, null)?.split("\n") ?: tabsFor(prefs.getString(Settings.profileKey(c, "types"), null)?.lines().orEmpty())
+}
+
+/**
+ * The top bar's page names after the magnifier, as Home shows them: (Settings › Tabs id, the words), in the profile's order,
+ * hidden ones gone, Home only when it's the start page. For the bars drawn off Home (Search, the Calendar tab).
+ */
+internal fun Screen.barTabs(available: List<String>): List<Pair<String, String>> {
+    val visible = orderTabs(Settings.tabOrder(this), available).filter { Settings.tabShown(this, it) }
+    return (listOfNotNull("home".takeIf { Settings.startTab(this) == "home" }) + visible).map { id ->
+        id to when (id) {
+            "home" -> getString(R.string.tab_home)
+            "discover" -> getString(R.string.tab_discover)
+            "shows" -> getString(R.string.tab_shows)
+            "movies" -> getString(R.string.tab_movies)
+            "live" -> getString(R.string.tab_live)
+            "library" -> getString(R.string.tab_my_list)
+            "letterboxd" -> getString(R.string.tab_letterboxd)
+            "services" -> getString(R.string.tab_services)
+            "calendar" -> getString(R.string.tab_calendar)
+            else -> typeTabName(this, id.removePrefix("type:")) // Home names a per-type page by its type
+        }
+    }
+}
+
+/**
+ * A name in a bar drawn off Home: its page opens with no screen change (the pill is already on its name) and this one
+ * goes. Home's pages by their English names; the Calendar tab is its own page.
+ */
+internal fun Screen.openTab(id: String) {
+    val page = when (id) {
+        "home" -> "Home"; "discover" -> "Discover"; "shows" -> "Shows"; "movies" -> "Movies"; "live" -> "Live"
+        "library" -> "My Alder"; "letterboxd" -> LETTERBOXD; "services" -> HomeStyle.SERVICES
+        "calendar" -> null
+        else -> id.removePrefix("type:")
+    }
+    startActivity(if (page == null) Intent(this, ReleasesActivity::class.java).putExtra("tab", true)
+        else Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("page", page))
+    finish()
+    @Suppress("DEPRECATION") overridePendingTransition(0, 0)
 }
 
 /**

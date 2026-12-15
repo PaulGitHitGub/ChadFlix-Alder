@@ -795,6 +795,7 @@
     <string name="streams_icon_key">👤 Seeder  ·  💾 Dimensione  ·  ⚙️ Provider</string>
     <string name="showing">Contenuti</string>
     <string name="tab_services">Servizi</string>
+    <string name="tab_calendar">Calendario</string>
     <string name="show_fps">Mostra FPS</string>
     <string name="background_wash">Sfondo sfocato</string>
     <string name="background_wash_hint">Una sfocatura morbida e scurita del titolo selezionato dietro le righe. Disattivato: nero pieno.</string>

@@ -11,7 +11,7 @@ import java.time.ZoneId
 class ReleaseRulesTest {
     private val start = LocalDate.of(2028, 2, 28)
     private val window = ReleaseWindow(start)
-    private val defaults = ReleaseFilters()
+    private val defaults = ReleaseFilters(foreign = true) // the fixture is a Korean film: its rules apart from the foreign one
     private fun film(id: Int = 17, day: LocalDate = start) = JSONObject()
         .put("id", id).put("original_title", "Original").put("original_language", "ko")
         .put("poster_path", "/a").put("popularity", 5.0).put("adult", false)
@@ -25,6 +25,18 @@ class ReleaseRulesTest {
 
     private fun read(title: JSONObject = film(), filters: ReleaseFilters = defaults, record: JSONObject? = null,
                      tracked: Set<String> = emptySet()) = filters.movie(title, window, emptyMap(), tracked) { record }
+
+    /** Owner note 5: Lesser-Known Foreign Films hidden by default; a breakout, an English film or Show keeps it. */
+    @Test fun lesserKnownForeignFilmsAreHiddenByDefault() {
+        val hide = ReleaseFilters()
+        assertFalse(hide.foreign)
+        assertNull(read(film(), hide)) // Korean, popularity 5
+        assertNotNull(read(film().put("popularity", ReleaseFilters.FOREIGN_BAR), hide)) // a breakout
+        assertNotNull(read(film().put("original_language", "en"), hide))
+        assertNotNull(read(film().put("original_language", "xx"), hide))
+        assertNotNull(read(film(), hide.copy(foreign = true)))
+        assertNull(read(film(), hide.copy(popular = false))) // its own rule, whatever Popular Movies Only says
+    }
 
     @Test fun inclusiveLocalWeekLeapYearMonthAndDay() {
         assertEquals(LocalDate.of(2028, 3, 5), window.last)

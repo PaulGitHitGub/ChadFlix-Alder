@@ -795,6 +795,7 @@
     <string name="streams_icon_key">👤 Seeders  ·  💾 Taille  ·  ⚙️ Fournisseur</string>
     <string name="showing">Affichage</string>
     <string name="tab_services">Services</string>
+    <string name="tab_calendar">Calendrier</string>
     <string name="show_fps">Afficher les FPS</string>
     <string name="background_wash">Arrière-plan flouté</string>
     <string name="background_wash_hint">Un flou doux et assombri du titre sélectionné derrière les rangées. Désactivé : noir uni.</string>

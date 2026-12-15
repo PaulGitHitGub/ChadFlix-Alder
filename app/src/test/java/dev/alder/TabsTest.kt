@@ -6,9 +6,9 @@ import org.junit.Test
 class TabsTest {
     @Test fun tabsFollowTheAddonsCatalogs() {
         // ChadFlix: Movies, Shows, My Lists first, then the tabs that start hidden.
-        assertEquals(listOf("movies", "shows", "services", "library", "discover", "live", "type:trakt", "type:anime"),
+        assertEquals(listOf("movies", "shows", "calendar", "services", "library", "discover", "live", "type:trakt", "type:anime"),
             tabsFor(listOf("movie", "series", "Trakt", "tv", "anime")))
-        assertEquals(listOf("movies", "shows", "services", "library", "discover"), tabsFor(listOf("movie", "series")))
+        assertEquals(listOf("movies", "shows", "calendar", "services", "library", "discover"), tabsFor(listOf("movie", "series")))
     }
 
     @Test fun nothingSavedKeepsAldersOrder() {
@@ -17,8 +17,8 @@ class TabsTest {
     }
 
     @Test fun builtInTabsKeepTheirSavedOrderWithoutAddonData() =
-        // Discover and Services are new to a saved order: each goes after the tab it follows in ChadFlix's order.
-        assertEquals(listOf("library", "discover", "movies", "shows", "services"),
+        // Discover, Calendar and Services are new to a saved order: each goes after the tab it follows in ChadFlix's order.
+        assertEquals(listOf("library", "discover", "movies", "shows", "calendar", "services"),
             orderTabs(listOf("library", "type:anime", "movies", "live", "shows"), tabsFor(emptyList())))
 
     @Test fun reorderingBuiltInTabsKeepsUnavailableAddonTabs() =

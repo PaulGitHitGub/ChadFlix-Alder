@@ -843,6 +843,7 @@
     <string name="streams_icon_key">👤 الموزّعون  ·  💾 الحجم  ·  ⚙️ المزوّد</string>
     <string name="showing">المعروض</string>
     <string name="tab_services">الخدمات</string>
+    <string name="tab_calendar">التقويم</string>
     <string name="show_fps">إظهار FPS</string>
     <string name="background_wash">خلفية ضبابية</string>
     <string name="background_wash_hint">ضبابية خفيفة ومعتمة للعنوان المحدد خلف الصفوف. إيقاف: أسود سادة.</string>

@@ -20,13 +20,21 @@ internal data class ReleaseWindow(val start: LocalDate, val month: Boolean = fal
 
 internal data class ReleaseFilters(
     val popular: Boolean = true, val theatrical: Boolean = false,
-    val genre: Int = 0, val watchlists: Boolean = false, val us: Boolean = true, val month: Boolean = false
+    val genre: Int = 0, val watchlists: Boolean = false, val us: Boolean = true, val month: Boolean = false,
+    val foreign: Boolean = false, // Lesser-Known Foreign Films: Show; by default hidden ([known])
 ) {
     val type get() = if (theatrical) 3 else 4
     val label get() = if (theatrical) R.string.cal_theatrical else R.string.cal_home
 
     /** Popular Movies Only: a poster, and some attention on TMDB. */
     fun admits(art: Boolean, popularity: Double, votes: Int) = !popular || art && (popularity >= 5 || votes >= 25)
+
+    /**
+     * Lesser-Known Foreign Films hidden (owner 2026-12-15): a film not in English stays only with TMDB popularity of
+     * [FOREIGN_BAR] or more. Popularity, not votes: an unreleased film has none. No language ("xx") counts as English.
+     */
+    fun known(language: String?, popularity: Double) = foreign || language == null || language == "en" || language == "xx" ||
+        popularity >= FOREIGN_BAR
 
     fun params(window: ReleaseWindow, page: Int) = buildMap {
         if (us) put("region", "US")
@@ -42,14 +50,21 @@ internal data class ReleaseFilters(
 
     fun save(c: Context) = HomeStyle.setShowing(c, "Movies", "calendar", JSONObject()
         .put("popular", popular).put("theatrical", theatrical).put("genre", genre).put("lists", watchlists)
-        .put("us", us).put("month", month).toString())
+        .put("us", us).put("month", month).put("foreign", foreign).toString())
 
     companion object {
+        /**
+         * From TMDB's US calendar, Oct 2026 to Feb 2027 (read Dec 15): 25 keeps Godzilla Minus Zero (50), Hope (54), La bola
+         * negra (36) and The Shadow's Edge (25), 11 of the 84 foreign films Popular Movies Only lets through; most regional
+         * releases with a handful of votes sit below it.
+         */
+        const val FOREIGN_BAR = 25.0
+
         fun read(c: Context) = runCatching {
             val j = JSONObject(HomeStyle.showing(c, "Movies", "calendar", "{}"))
             // An earlier build's "All Releases" preset is Popular Movies Only turned off.
             ReleaseFilters(j.optBoolean("popular", j.optString("preset") != "ALL"), j.optBoolean("theatrical"),
-                j.optInt("genre"), j.optBoolean("lists"), j.optBoolean("us", true), j.optBoolean("month"))
+                j.optInt("genre"), j.optBoolean("lists"), j.optBoolean("us", true), j.optBoolean("month"), j.optBoolean("foreign"))
         }.getOrDefault(ReleaseFilters())
     }
 }
@@ -91,6 +106,7 @@ internal fun ReleaseFilters.movie(t: JSONObject, window: ReleaseWindow, names: M
     val day = releaseDay(t.optString("release_date"))?.takeIf { it in window.first..window.last } ?: return null
     val popularity = t.optDouble("popularity", 0.0)
     if (!admits(t.text("poster_path")?.startsWith('/') == true, popularity, t.optInt("vote_count"))) return null
+    if (!known(t.text("original_language")?.lowercase(), popularity)) return null
     if (genre != 0 && t.optJSONArray("genre_ids").items().none { it == genre }) return null
     val record = details(id)
     if (record != null && (record.optInt("id", id) != id || record.opt("adult") != false || record.optBoolean("video") ||

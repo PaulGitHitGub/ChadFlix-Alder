@@ -1,8 +1,8 @@
 package dev.alder
 
 import android.app.Dialog
+import android.content.Intent
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.TextUtils
 import android.text.format.DateFormat
@@ -34,6 +34,7 @@ internal fun LocalDate.releaseDate(pattern: String): String {
 }
 
 private const val FACTS_WAIT_MS = 300L
+private const val TAB_TOP = 44 // the Calendar tab: the page moves down this much (of 540) for the top bar
 
 class ReleasesActivity : Screen() {
     private lateinit var profile: String
@@ -68,6 +69,14 @@ class ReleasesActivity : Screen() {
     private val scale get() = resources.displayMetrics.widthPixels / 960f
     private fun px(value: Int) = (value * scale).toInt()
     private val washOn by lazy { Settings.wash(this) }
+    // The Calendar tab (owner note 4): the page under Home's top bar, moved down the bar's room, its plot two lines.
+    private val tab by lazy { intent.getBooleanExtra("tab", false) }
+    private lateinit var bar: FrameLayout
+    private lateinit var calendarName: TextView
+    private val barNames = mutableListOf<TextView>()
+    private lateinit var magnifier: ImageView
+    private var barPill: SearchPill? = null
+    private var pendingTab: Runnable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,35 +100,47 @@ class ReleasesActivity : Screen() {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
-        wash = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }.at(0, 0, 960, 540)
+        val top = if (tab) TAB_TOP else 0 // under the bar: everything above the dates moves down; the plot gives a line back
+        val lift = if (tab) 29 else 0
+        // Design B's ambient backdrop: the art mirrored, frosted, at 52%, past the screen's edges, shaded to black by 94% down.
+        wash = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; scaleX = -1f; alpha = 0.52f }.at(-60, -60, 1080, 660)
         View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x33000000, HomeStyle.BLACK))
+            background = android.graphics.drawable.PaintDrawable().apply {
+                shaderFactory = object : android.graphics.drawable.ShapeDrawable.ShaderFactory() {
+                    override fun resize(width: Int, height: Int) = android.graphics.LinearGradient(0f, 0f, 0f, height.toFloat(),
+                        intArrayOf(0x22000000, 0x88000000.toInt(), HomeStyle.BLACK, HomeStyle.BLACK), floatArrayOf(0f, 0.48f, 0.94f, 1f),
+                        android.graphics.Shader.TileMode.CLAMP)
+                }
+            }
         }.at(0, 0, 960, 540)
         art = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = rounded(HomeStyle.PLACEHOLDER, 7)
             clipToOutline = true
-        }.at(483, 23, 441, 248)
-        val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }.at(36, 20, 437, 30)
+        }.at(483, 23 + top, 441, 248 - lift) // its foot on the pills' foot, as in design B
+        val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }.at(36, 20 + top, 437, 30)
         // Design B's type: headings drawn a little tight, the date line semibold, the plot 394 wide on a 41 px line.
-        heading.addView(line(19f, true).apply { setText(R.string.cal_title); maxWidth = px(260); letterSpacing = -0.021f })
-        range = line(13f, color = TEXT_2)
-        heading.addView(range, LinearLayout.LayoutParams(-2, -1).apply { marginStart = px(13) })
-        name = line(20.5f, true).apply { letterSpacing = -0.024f }.at(36, 61, 429, 30)
-        date = line(14f, color = TUNGSTEN).apply { typeface = semiBoldFace }.at(36, 92, 429, 23)
-        facts = line(13f, color = HomeStyle.PLOT).at(36, 119, 429, 21)
+        heading.addView(line(19f, true).apply { setText(R.string.cal_title); maxWidth = px(260); letterSpacing = -0.021f; cut(695) })
+        range = line(13f, color = TEXT_2).apply { cut(500) }
+        heading.addView(range, LinearLayout.LayoutParams(-2, -1).apply { marginStart = px(15) })
+        name = line(20.5f, true).apply { letterSpacing = -0.024f; cut(700) }.at(36, 63 + top, 429, 30)
+        date = line(14f, color = TUNGSTEN).apply { typeface = semiBoldFace; cut(600) }.at(36, 94 + top, 429, 23)
+        facts = line(13f, color = HomeStyle.PLOT).apply { cut(500) }.at(36, 121 + top, 429, 21)
         plot = line(14f, color = HomeStyle.PLOT).apply {
             gravity = Gravity.TOP
-            maxLines = 3
+            maxLines = if (tab) 2 else 3
             setLineSpacing(0f, 1.2f)
-        }.at(36, 147, 394, 87)
-        val controls = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }.at(36, 240, 440, 30)
+            cut(450)
+        }.at(36, 149 + top, 394, 87 - lift)
+        val controls = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }.at(36, 240 + top - lift, 440, 30)
         // Design B's pills: as wide as their words, 8 apart; quiet words (arrows, "Filters") lighter.
         fun control(click: () -> Unit) = line(13f).apply {
             typeface = semiBoldFace
+            cut(600)
             isFocusable = true
             gravity = Gravity.CENTER
-            val quiet = HomeStyle.pill(0x19FFFFFF)
+            compoundDrawablePadding = px(6)
+            val quiet = HomeStyle.pill(0x12FFFFFF)
             val lit = HomeStyle.pill(HomeStyle.WHITE)
             background = quiet
             setPadding(px(13), 0, px(13), 0)
@@ -144,9 +165,121 @@ class ReleasesActivity : Screen() {
             compoundDrawablePadding = px(7)
             setPaddingRelative(px(13), 0, px(13), 0)
         }
-        grid = FrameLayout(this).apply { clipChildren = false }.at(36, 290, 888, 250)
+        grid = FrameLayout(this).apply { clipChildren = false }.at(36, 290 + top - lift, 888, 250 - top + lift)
+        if (tab) root.addView(topBar(), FrameLayout.LayoutParams(-1, dp(76)))
         setContentView(root)
-        filter.requestFocus()
+        if (tab) calendarName.requestFocus() else filter.requestFocus()
+    }
+
+    /**
+     * The Calendar tab's top bar: Home's avatar, magnifier, page names, gear and moving pill ([SearchPill]), as Search draws
+     * it off Home. Resting on another name (or OK) opens that page with no screen change ([openTab]); OK on Calendar goes down.
+     */
+    private fun topBar(): View {
+        bar = FrameLayout(this).apply { setPadding(dp(PAD), 0, dp(PAD), dp(12)) } // as Home's
+        val profile = Profiles.active(this)
+        val avatar = text(profile?.name?.take(1)?.uppercase() ?: "A", SMALL, bold = true, color = HomeStyle.WHITE).apply {
+            gravity = Gravity.CENTER
+            contentDescription = getString(R.string.nav_profile)
+            val rest = rounded(HomeStyle.AVATAR, 20)
+            fun style(focused: Boolean) {
+                background = if (focused) rounded(HomeStyle.WHITE, 20) else rest
+                setTextColor(if (focused) HomeStyle.BLACK else HomeStyle.WHITE)
+                grow(focused).start()
+            }
+            style(false)
+            isFocusable = true
+            setOnFocusChangeListener { _, has -> style(has); main.post { styleBar() } }
+            setOnClickListener { startActivity(Intent(this@ReleasesActivity, ProfilesActivity::class.java).putExtra("pick", true)) }
+        }
+        val avatarBox = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            addView(avatar, FrameLayout.LayoutParams(dp(30), dp(30)))
+        }
+        bar.addView(avatarBox, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.START or Gravity.CENTER_VERTICAL))
+        val nav = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        fun rest(item: View, open: () -> Unit) = item.setOnFocusChangeListener { _, has ->
+            main.post { styleBar() }
+            pendingTab?.let(main::removeCallbacks)
+            pendingTab = if (has) Runnable { if (hasWindowFocus()) open() }.also { main.postDelayed(it, (barPill?.landsIn ?: 0L) + HomeStyle.NAV_WAIT) } else null
+        }
+        magnifier = ImageView(this).apply {
+            setImageResource(R.drawable.ic_search)
+            contentDescription = getString(R.string.nav_search)
+            setPadding(dp(13), dp(7), dp(13), dp(7))
+            isFocusable = true
+            imageAlpha = 0 // the pill draws it
+            if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
+            val search = {
+                startActivity(Intent(this@ReleasesActivity, SearchActivity::class.java))
+                @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+            }
+            rest(this, search)
+            setOnClickListener { pendingTab?.let(main::removeCallbacks); search() }
+        }
+        nav.addView(magnifier, LinearLayout.LayoutParams(dp(44), -1))
+        background({ Stremio.savedAddons(authKey.orEmpty())?.availableTabs() }) { r -> // as Search: last time's types until then
+            r.getOrNull()?.let { searchTabs(this, save = it) }
+        }
+        for ((id, words) in barTabs(searchTabs(this))) {
+            val name = text(words, HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(5), dp(16), dp(5))
+                isFocusable = true
+                if (id == "calendar") {
+                    calendarName = this
+                    setOnFocusChangeListener { _, _ -> main.post { styleBar() }; pendingTab?.let(main::removeCallbacks) }
+                    setOnClickListener { filter.requestFocus() }
+                } else {
+                    rest(this) { openTab(id) }
+                    setOnClickListener { pendingTab?.let(main::removeCallbacks); openTab(id) }
+                }
+            }
+            barNames += name
+            nav.addView(name, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
+        }
+        if (!::calendarName.isInitialized) calendarName = barNames.firstOrNull() ?: avatar // hidden meanwhile: the bar still leads somewhere
+        bar.addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        val gear = ImageView(this).apply {
+            setImageResource(R.drawable.ic_settings)
+            contentDescription = getString(R.string.menu_settings)
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            isFocusable = true
+            fun style(on: Boolean) {
+                background = if (on) HomeStyle.pill(HomeStyle.WHITE) else null
+                setColorFilter(if (on) HomeStyle.BLACK else HomeStyle.WHITE)
+            }
+            style(false)
+            setOnFocusChangeListener { _, has -> style(has); main.post { styleBar() } }
+            setOnClickListener { startActivity(Intent(this@ReleasesActivity, SettingsActivity::class.java)) }
+        }
+        bar.addView(gear, FrameLayout.LayoutParams(dp(44), dp(32), Gravity.END or Gravity.CENTER_VERTICAL))
+        if (Updates.hasUpdate(this)) bar.addView(View(this).apply {
+            background = rounded(TUNGSTEN, 4)
+            elevation = dp(4).toFloat()
+            translationY = -dp(11).toFloat()
+        }, FrameLayout.LayoutParams(dp(8), dp(8), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(1) })
+        val pill = SearchPill(this, bar, null, null, null, magnifier, null, avatarBox) { barNames.filter { it.isShown } }
+        barPill = pill
+        bar.addView(pill, 0, FrameLayout.LayoutParams(-1, -1))
+        nav.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (pill.isStarted) pill.relayout() else styleBar()
+        }
+        return bar
+    }
+
+    /** As Home's: the pill on the focused name or magnifier, else on Calendar; none while the avatar or the gear has the remote. */
+    private fun styleBar() {
+        val pill = barPill ?: return
+        val focus = bar.findFocus()
+        val target = focus?.takeIf { it === magnifier || it in barNames } ?: calendarName
+        if (target.width == 0) return
+        val lit = focus == null || focus === target
+        if (pill.isStarted) pill.moveTo(target, lit) else pill.restOn(target, lit)
     }
 
     override fun notifyChanged() {
@@ -157,6 +290,8 @@ class ReleasesActivity : Screen() {
     }
 
     override fun onPause() {
+        pendingTab?.let(main::removeCallbacks) // a name rested on, then the page left: nothing opens behind
+        pendingTab = null
         ++generation
         main.removeCallbacks(moreFacts) // left within its wait: no details asked for
         super.onPause()
@@ -253,18 +388,49 @@ class ReleasesActivity : Screen() {
 
     /** The two pills' words: arrows and "Filters" quieter than the value, as in design B. */
     private fun pills() {
-        fun quiet(on: Boolean) = if (on) 0x99000000.toInt() else TEXT_2
-        fun SpannableStringBuilder.dim(words: String, on: Boolean, light: Boolean = false) = apply {
-            val from = length
-            append(words, ForegroundColorSpan(quiet(on)), 0)
-            if (light && android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(mediumFace), from, length, 0)
+        // B's thin drawn chevrons at 75%; "Filters" quieter (B's <small>: 450, secondary, #000a on the white pill).
+        fun ends(v: TextView, start: Boolean) {
+            val tone = if (v.isFocused) 0xBF000000.toInt() else 0xBFFFFFFF.toInt()
+            v.setCompoundDrawablesRelative(if (start) chevron(false, px(11), tone) else null, null, chevron(true, px(11), tone), null)
         }
-        week.text = SpannableStringBuilder().dim("‹", week.isFocused).append("   $period   ").dim("›", week.isFocused)
+        week.text = period
+        ends(week, true)
+        val quiet = if (filter.isFocused) 0xAA000000.toInt() else TEXT_2
         // The default (home releases) shows no word (owner): "Filters ›", or "Filters Theatrical ›".
-        val words = SpannableStringBuilder()
-        if (filters.theatrical) words.dim(getString(R.string.ex_filters), filter.isFocused, light = true).append("  " + getString(R.string.cal_theatrical))
-        else words.append(getString(R.string.ex_filters))
-        filter.text = words.append("   ").dim("›", filter.isFocused)
+        if (filters.theatrical) {
+            val words = SpannableStringBuilder().append(getString(R.string.ex_filters), ForegroundColorSpan(quiet), 0)
+            if (android.os.Build.VERSION.SDK_INT >= 28) words.setSpan(android.text.style.TypefaceSpan(mediumFace), 0, words.length, 0)
+            filter.text = words.append("  " + getString(R.string.cal_theatrical))
+            filter.cut(600)
+        } else {
+            filter.text = getString(R.string.ex_filters)
+            filter.setTextColor(quiet)
+            filter.cut(450)
+        }
+        ends(filter, false)
+    }
+
+    /** Design B as a browser draws it: Inter's optical size follows the type's size (to 32), at B's [weight]. */
+    private fun TextView.cut(weight: Int) {
+        if (android.os.Build.VERSION.SDK_INT < 26) return
+        val opsz = (textSize * 1920 / resources.displayMetrics.widthPixels).coerceIn(14f, 32f)
+        fontVariationSettings = "'wght' $weight, 'opsz' $opsz"
+    }
+
+    /** B's chevron, a thin drawn arrow [size] square, pointing to the end ([next]) or the start. */
+    private fun chevron(next: Boolean, size: Int, color: Int) =
+        getDrawable(if (next != rtl) R.drawable.ic_cal_next else R.drawable.ic_cal_prev)!!.mutate().apply { setBounds(0, 0, size, size); setTint(color) }
+
+    /** The facts' dots smaller and quieter than the words (B: 22 px at 58%). */
+    private fun dots(line: String?): CharSequence? = line?.let {
+        SpannableStringBuilder(it).apply {
+            var i = it.indexOf('•')
+            while (i >= 0) {
+                setSpan(android.text.style.RelativeSizeSpan(22f / 26f), i, i + 1, 0)
+                setSpan(ForegroundColorSpan(0x94CFCFCF.toInt()), i, i + 1, 0)
+                i = it.indexOf('•', i + 1)
+            }
+        }
     }
 
     private fun clearGrid() {
@@ -296,6 +462,7 @@ class ReleasesActivity : Screen() {
                 })
             val heading = footText(14.5f, true, HomeStyle.PLOT).apply {
                 typeface = semiBoldFace
+                cut(550) // the selected day's 700 ([select])
                 gravity = Gravity.CENTER
                 if (grouped) text = dayLabel(day)
             }
@@ -328,12 +495,14 @@ class ReleasesActivity : Screen() {
             })
             date.text = if (filters.theatrical) getString(R.string.cal_theatrical) else null
             plot.setText(R.string.cal_hint)
-            if (!keepWeek) filter.requestFocus() // design B: nothing matches, Filters
+            if (!keepWeek && !inBar()) filter.requestFocus() // design B: nothing matches, Filters
         } else {
             columnIndex = days.indexOfFirst { it.cards.getOrNull(it.index)?.payload === nearest }
-            if (keepWeek) select(columnIndex, days[columnIndex].index) else currentCard()?.requestFocus()
+            if (keepWeek || inBar()) select(columnIndex, days[columnIndex].index) else currentCard()?.requestFocus()
         }
     }
+
+    private fun inBar() = tab && bar.hasFocus() // arrived from the top bar: the remote stays on Calendar until Down
 
     private fun dayLabel(day: LocalDate) = if (day == today) getString(R.string.lbx_today) + ", " + day.releaseDate("MMMd")
         else day.releaseDate("EMMMd")
@@ -362,10 +531,10 @@ class ReleasesActivity : Screen() {
     }
 
     private fun select(x: Int, y: Int) {
-        days[columnIndex].heading.setTextColor(HomeStyle.PLOT)
+        days[columnIndex].heading.apply { setTextColor(HomeStyle.PLOT); cut(550) }
         columnIndex = x
         val day = days[x]
-        day.heading.setTextColor(TUNGSTEN)
+        day.heading.apply { setTextColor(TUNGSTEN); cut(700) }
         if (y != day.index) display(day, y)
         selected = day.cards[y].payload as ReleaseMovie
         info(selected)
@@ -375,7 +544,7 @@ class ReleasesActivity : Screen() {
         val m = movie?.meta
         name.text = m?.name
         date.text = movie?.let(::releaseLabel)
-        facts.text = movie?.facts
+        facts.text = dots(movie?.facts)
         main.removeCallbacks(moreFacts)
         if (movie != null && movie.facts == movie.basicFacts) main.postDelayed(moreFacts, FACTS_WAIT_MS)
         plot.text = m?.description
@@ -393,7 +562,7 @@ class ReleasesActivity : Screen() {
             movie.withDetails(details)
             if (selected !== movie) return@background
             CinemaOnly.noteDates(details.releaseImdb(), movie.meta.id.substringAfter(':').toInt(), dates)
-            facts.text = movie.facts
+            facts.text = dots(movie.facts)
         }
     }
 
@@ -440,6 +609,15 @@ class ReleasesActivity : Screen() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val key = event.keyCode
+        if (tab && bar.hasFocus()) { // the bar: its own Left and Right; Down to the pills; Back leaves the tab
+            if (key == KeyEvent.KEYCODE_DPAD_DOWN) { if (event.action == KeyEvent.ACTION_DOWN) filter.requestFocus(); return true }
+            if (key == KeyEvent.KEYCODE_DPAD_UP) return true
+            return super.dispatchKeyEvent(event)
+        }
+        if (tab && key == KeyEvent.KEYCODE_BACK && dates.day == null) { // as Home's tabs: Back from the page goes up to its name
+            if (event.action == KeyEvent.ACTION_UP) calendarName.requestFocus()
+            return true
+        }
         if (key == KeyEvent.KEYCODE_BACK && dates.day != null) {
             if (event.action == KeyEvent.ACTION_UP) {
                 dates = dates.copy(day = null)
@@ -474,7 +652,7 @@ class ReleasesActivity : Screen() {
             }
             week.isFocused && dx != 0 -> if (event.repeatCount == 0) step(dx)
             dx != 0 -> if (dx > 0) notify.requestFocus() else if (notify.isFocused) filter.requestFocus() else week.requestFocus()
-            up -> if (week.isFocused) filter.requestFocus() else week.requestFocus()
+            up -> if (tab) calendarName.requestFocus() else if (week.isFocused) filter.requestFocus() else week.requestFocus()
             else -> currentCard()?.requestFocus()
         }
         return true
@@ -496,14 +674,17 @@ class ReleasesActivity : Screen() {
             background = rounded(0xff1e1a16.toInt(), 15).apply { setStroke(dp(1), GLASS_EDGE) }
             addView(panel)
         }
-        panel.addView(text(R.string.ex_filters, 14.5f, true).apply { setPadding(dp(12), dp(7), 0, dp(10)) })
+        // Design B's measures: 24 px in from the rows' edges, rows 7 px apart, the title 5 dp lower than before.
+        val inset = dp(27) / 2
+        panel.addView(text(R.string.ex_filters, 14.5f, true).apply { setPadding(inset, dp(12), 0, dp(10)); cut(625) })
         val values = mutableListOf<() -> Unit>()
         fun row(title: Int, end: TextView, click: () -> Unit, side: (Int) -> Unit) = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(40)
-            setPadding(dp(12), dp(5), dp(12), dp(5))
-            addView(text(title, 13.5f), LinearLayout.LayoutParams(0, -2, 1f))
+            setPadding(inset, dp(5), inset, dp(5))
+            addView(text(title, 13.5f).apply { cut(475) }, LinearLayout.LayoutParams(0, -2, 1f))
             end.maxWidth = dp(162)
+            end.cut(475)
             addView(end)
             rowFocus(6) { values.forEach { it() } }
             setOnClickListener { click(); values.forEach { it() } }
@@ -511,29 +692,30 @@ class ReleasesActivity : Screen() {
                 if (e.action != KeyEvent.ACTION_DOWN || code !in KeyEvent.KEYCODE_DPAD_LEFT..KeyEvent.KEYCODE_DPAD_RIGHT) false
                 else { side(if ((code == KeyEvent.KEYCODE_DPAD_RIGHT) != rtl) 1 else -1); values.forEach { it() }; true }
             }
-            panel.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+            panel.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) / 2 })
         }
-        // ‹ This Week ›: the value off-white, Tungsten on the focused row; the arrows quieter.
+        // ‹ This Week ›: value and arrows muted (B's secondary), all Tungsten on the focused row; B's thin chevrons.
         fun option(title: Int, value: () -> String, change: (Int) -> Unit): LinearLayout {
-            val current = text("", 13.5f).apply { gravity = Gravity.END }
+            val current = text("", 13.5f).apply { gravity = Gravity.END; compoundDrawablePadding = dp(9) / 2 }
             val view = row(title, current, { change(1) }, change)
             values += {
-                val on = view.isFocused
-                current.text = SpannableStringBuilder().append("‹", ForegroundColorSpan(TEXT_2), 0)
-                    .append("   " + value() + "   ", ForegroundColorSpan(if (on) TUNGSTEN else TEXT), 0).append("›", ForegroundColorSpan(TEXT_2), 0)
+                val tone = if (view.isFocused) TUNGSTEN else TEXT_2
+                current.text = value()
+                current.setTextColor(tone)
+                current.setCompoundDrawablesRelative(chevron(false, dp(23) / 2, tone), null, chevron(true, dp(23) / 2, tone), null)
             }
             return view
         }
-        // On: a tick; off: "Off".
+        // On: a Tungsten tick; off: "Off", muted until focused.
         fun toggle(title: Int, value: () -> Boolean, flip: () -> Unit) {
             val current = text("", 13.5f).apply { gravity = Gravity.END }
             val view = row(title, current, flip) { flip() }
             values += {
                 val on = value()
                 current.text = if (on) null else getString(R.string.state_off)
-                current.setTextColor(if (view.isFocused) TUNGSTEN else TEXT)
+                current.setTextColor(if (view.isFocused) TUNGSTEN else TEXT_2)
                 current.setCompoundDrawablesRelative(null, null, if (!on) null else getDrawable(R.drawable.ic_check)?.mutate()?.apply {
-                    setBounds(0, 0, dp(13), dp(13)); setTint(if (view.isFocused) TUNGSTEN else TEXT)
+                    setBounds(0, 0, dp(13), dp(13)); setTint(TUNGSTEN)
                 }, null)
             }
         }
@@ -544,12 +726,13 @@ class ReleasesActivity : Screen() {
         }
         val type = option(R.string.release_type, { getString(draft.label) }) { draft = draft.copy(theatrical = !draft.theatrical) }
         option(R.string.discover_genre, { genres[genre()].second }) { draft = draft.copy(genre = genres[(genre() + it).mod(genres.size)].first) }
+        option(R.string.cal_foreign, { getString(if (draft.foreign) R.string.tab_show else R.string.tab_hide) }) { draft = draft.copy(foreign = !draft.foreign) }
         toggle(R.string.cal_popular, { draft.popular }) { draft = draft.copy(popular = !draft.popular) }
         toggle(R.string.cal_us, { draft.us }) { draft = draft.copy(us = !draft.us) }
         toggle(R.string.cal_lists, { draft.watchlists }) { draft = draft.copy(watchlists = !draft.watchlists) }
-        panel.addView(text(R.string.cal_hint, 12f, color = TEXT_2).apply { setPadding(dp(12), dp(10), dp(12), dp(10)); setLineSpacing(0f, 1.17f) })
+        panel.addView(text(R.string.cal_hint, 12f, color = TEXT_2).apply { setPadding(inset, dp(10), inset, dp(10)); setLineSpacing(0f, 1.17f); cut(420) })
         // "Show 12 Movies" when the draft is what's on screen and its count is known; the chevron at the row's end.
-        val count = text("", 13.5f, true)
+        val count = text("", 13.5f, true).apply { cut(620) }
         values += {
             val known = weekTotal?.takeIf { it.first == dates to filters }?.second
                 .takeIf { draft == filters && !loading && !page.failed }
@@ -557,9 +740,9 @@ class ReleasesActivity : Screen() {
         }
         val show = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), 0, dp(12), 0)
+            setPadding(inset, 0, inset, 0)
             addView(count, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(text("›", 13.5f, true, TEXT_2))
+            addView(ImageView(context).apply { setImageDrawable(chevron(true, dp(23) / 2, TEXT)) }, LinearLayout.LayoutParams(dp(23) / 2, dp(23) / 2))
             rowFocus(6)
             setOnClickListener { dialog.dismiss(); apply(draft) }
         }
@@ -571,8 +754,9 @@ class ReleasesActivity : Screen() {
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(0))
             setLayout(dp(343), -2)
-            attributes = attributes.apply { x = if (rtl) -dp(16) else dp(16) }
-            setDimAmount(0.5f)
+            // B: the panel's top 134 px down, the page behind dimmed 20% (the white Filters pill stays light).
+            attributes = attributes.apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; x = if (rtl) -dp(16) else dp(16); y = px(67) }
+            setDimAmount(0.2f)
         }
         dialog.show()
         type.requestFocus()

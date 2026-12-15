@@ -787,6 +787,7 @@
     <string name="streams_icon_key">👤 सीडर  ·  💾 आकार  ·  ⚙️ प्रदाता</string>
     <string name="showing">दिखाना</string>
     <string name="tab_services">सेवाएँ</string>
+    <string name="tab_calendar">कैलेंडर</string>
     <string name="show_fps">FPS दिखाएँ</string>
     <string name="background_wash">धुंधली पृष्ठभूमि</string>
     <string name="background_wash_hint">पंक्तियों के पीछे चुने गए शीर्षक का हल्का, धुंधला और गहरा रूप। बंद: सादा काला।</string>

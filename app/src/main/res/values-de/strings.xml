@@ -787,6 +787,7 @@
     <string name="streams_icon_key">👤 Seeder  ·  💾 Größe  ·  ⚙️ Anbieter</string>
     <string name="showing">Anzeige</string>
     <string name="tab_services">Dienste</string>
+    <string name="tab_calendar">Kalender</string>
     <string name="show_fps">FPS anzeigen</string>
     <string name="background_wash">Unscharfer Hintergrund</string>
     <string name="background_wash_hint">Eine weiche, abgedunkelte Unschärfe des ausgewählten Titels hinter den Zeilen. Aus: einfach schwarz.</string>
