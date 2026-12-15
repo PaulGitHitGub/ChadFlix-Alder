@@ -110,20 +110,25 @@ internal object NotifyChecks {
                 if (!valid() || !store.write(next)) throw CancellationException()
             }
             suspend fun <T> request(slot: Int? = null, work: ((HttpURLConnection) -> Unit) -> T): T? {
+                // A timed-out socket may still be unwinding. The outer 30 s deadline includes this wait.
+                while (inFlight.get()) delay(100)
                 ensureActive()
                 if (!valid()) throw CancellationException()
                 val film = current // null only for the Stremio account inventory
                 val openedAt = AtomicLong()
                 return try {
                     boundedProbe { opened ->
-                        if (!inFlight.compareAndSet(false, true)) throw CancellationException()
+                        if (!inFlight.compareAndSet(false, true)) return@boundedProbe null
                         try {
                             work { connection ->
                                 opened(connection)
                                 openedAt.set(System.currentTimeMillis())
                             }
                         } finally { inFlight.set(false) }
-                    }
+                    }.also { if (it == null && slot != null) denied += slot }
+                } catch (e: java.net.SocketTimeoutException) {
+                    if (slot != null) denied += slot
+                    null
                 } catch (e: HttpError) {
                     if (film == null && (e.code == 401 || e.code == 403 || e.code == 429)) throw e
                     if (slot != null) {

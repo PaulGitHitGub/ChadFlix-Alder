@@ -1990,8 +1990,8 @@ class MainActivity : Screen() {
             val item = navBar.getChildAt(i)
             if (item.visibility != View.VISIBLE) continue
             if (item === letterboxd || item === navItems[Page.LIBRARY]) {
-                // Keep the full NAV_GAP after the widest pill, even while the count is hidden.
-                val space = if (right === settingsGear) 0 else {
+                // Keep .22's exact spacing until My Lists actually has a count.
+                val space = if (right === settingsGear || item !== letterboxd && notifyCount == 0) 0 else {
                     val textWidth = kotlin.math.ceil(friendBadge.paint.measureText(FriendsBadge.CAP)).toInt()
                     val width = maxOf(friendBadge.minWidth, textWidth + friendBadge.paddingLeft + friendBadge.paddingRight)
                     FriendsBadge.pillExtension(item.paddingEnd - dp(4), width, dp(8), rtl = false)
@@ -4283,7 +4283,9 @@ class MainActivity : Screen() {
         notifyList = if (getSharedPreferences("settings", MODE_PRIVATE).contains(key)) NotifyMe.store(this, key).list else null
         val count = notifyList?.unread ?: 0
         if (count != notifyCount) {
+            val changedWidth = notifyCount == 0 || count == 0
             notifyCount = count
+            if (changedWidth) arrangeTabs()
             val badge = notifyBadge ?: countBadge().also { notifyBadge = it }
             showCount(navItems.getValue(Page.LIBRARY), badge, notifyGlass, count)
             if (page == Page.LIBRARY && launchPill != null) styleNav()

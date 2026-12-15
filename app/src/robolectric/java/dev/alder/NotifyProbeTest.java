@@ -130,6 +130,8 @@ public class NotifyProbeTest {
         header.measure(spec,View.MeasureSpec.makeMeasureSpec(120,View.MeasureSpec.EXACTLY));
         header.layout(0,0,1920,120);
         int width = tab.getWidth(), before = tab.getLeft();
+        var params = (LinearLayout.LayoutParams) tab.getLayoutParams();
+        assertEquals(0,params.getMarginEnd());
         var store = NotifyMe.INSTANCE.store(home,"showing:Releases:notify@1");
         assertTrue(store.write(new NotifyList(List.of(waiting, ready),now,0,0,Map.of())));
         assertTrue(home.getSharedPreferences("settings",0).contains("showing:Releases:notify@1"));
@@ -138,6 +140,7 @@ public class NotifyProbeTest {
         assertEquals("My Lists, 1 New", tab.getContentDescription());
         TextView badge = getField(home,"notifyBadge"), other = getField(home,"friendBadge");
         assertEquals(View.VISIBLE,badge.getVisibility());
+        assertTrue(params.getMarginEnd()>0);
         assertSame(badge.getTypeface(),other.getTypeface());
         assertEquals(badge.getTextSize(),other.getTextSize(),0);
         assertNull(tab.getCompoundDrawablesRelative()[2]);
@@ -170,6 +173,7 @@ public class NotifyProbeTest {
         callInstanceMethod(home,"drawNotifyHome");
         assertNull(tab.getCompoundDrawablesRelative()[2]);
         assertEquals(View.INVISIBLE,badge.getVisibility());
+        assertEquals(0,params.getMarginEnd());
         assertEquals(0,content.getChildCount());
         assertEquals(2,store.getList().getFilms().size());
     }
@@ -310,15 +314,50 @@ public class NotifyProbeTest {
         }
     }
 
+    @Test public void timeoutWaitsForSocketThenChecksNextProviderAndFinishesManualCheck() throws Exception {
+        for (boolean hit : new boolean[]{true,false}) {
+            try (var server = new java.net.ServerSocket(0,2,java.net.InetAddress.getByName("127.0.0.1"))) {
+                var s = sourceFixture(server);
+                addSecond(server);
+                var store = NotifyMe.INSTANCE.store(s,"showing:Releases:notify@1");
+                NotifyChecks.INSTANCE.start(s,"tt1");
+                try (var slow = receive(server)) {
+                    slow.getOutputStream().write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 400\r\n\r\n{".getBytes());
+                    Thread.sleep(60);
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(8200));
+                    assertNotNull(getField(NotifyChecks.INSTANCE,"active"));
+                }
+                try (var ok = receive(server)) {
+                    String body = hit ? "{\"streams\":[{\"url\":\"https://media.invalid/play\",\"name\":\"1080p WEB-DL\"}]}" : "{\"streams\":[]}";
+                    ok.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: "+body.length()+"\r\nConnection: close\r\n\r\n"+body).getBytes());
+                }
+                for (int i=0;i<200 && getField(NotifyChecks.INSTANCE,"active")!=null;i++) {
+                    Thread.sleep(10);
+                    shadowOf(Looper.getMainLooper()).idle();
+                }
+                var film = store.getList().find("tt1");
+                assertTrue(film.getAttempt()>0);
+                assertEquals(hit,film.getReady());
+                assertEquals(!hit,film.getIncomplete());
+                if (!hit) assertEquals("Check Incomplete",org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+                NotifyMe.INSTANCE.leave(s);
+            }
+        }
+    }
+
+    private void addSecond(java.net.ServerSocket server) throws Exception {
+        Map<String,List<Addon>> cache = getField(Stremio.INSTANCE,"addonsCache");
+        var first = cache.get("fixture").get(0);
+        var second = new Addon(new JSONObject(first.getDescriptor().toString()).put("transportUrl","https://second.invalid/manifest.json"));
+        setField(second,"base","http://127.0.0.1:"+server.getLocalPort());
+        cache.put("fixture",List.of(first,second));
+    }
+
     @Test public void secondProviderWinsAfterAuthOrRateLimit() throws Exception {
         for (int code : new int[]{401,403,429}) {
             try (var server = new java.net.ServerSocket(0,2,java.net.InetAddress.getByName("127.0.0.1"))) {
                 var s = sourceFixture(server);
-                Map<String,List<Addon>> cache = getField(Stremio.INSTANCE,"addonsCache");
-                var first = cache.get("fixture").get(0);
-                var second = new Addon(new JSONObject(first.getDescriptor().toString()).put("transportUrl","https://second.invalid/manifest.json"));
-                setField(second,"base","http://127.0.0.1:"+server.getLocalPort());
-                cache.put("fixture",List.of(first,second));
+                addSecond(server);
                 try (var failed = request(s,server)) {
                     failed.getOutputStream().write(("HTTP/1.1 "+code+" Failed\r\nRetry-After: 31536000\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").getBytes());
                 }
