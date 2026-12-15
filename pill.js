@@ -1,12 +1,12 @@
 'use strict';
 /* ===== Search's top bar (SearchActivity.attachCapsule, SearchPill: pill-anim-20261124 variant 1 "Slingshot") =====
-   The magnifier's tab is one white capsule holding Keyboard | Voice. Search opens with it already at rest, Keyboard lit.
+   The magnifier's tab is one white capsule holding Keyboard | AI | Voice. Search opens with it already at rest, Keyboard lit.
    Right from Voice to Movies closes it back onto the magnifier and the pill glides to the name (the mirror, 300 ms);
    Left from Movies opens it again with the slingshot (400 ms): the left edge thrown out past the capsule's end, the
    right edge 50 ms later, the magnifier shrinking away, the black pill popping out over Voice, the icons and words after.
    About 20 floats, each moved from its live value, so a new move carries on from wherever the last one is. */
-const BAR = ['avatar', 'keyboard', 'voice', 'settings']; // the tabs go in between from Settings → Tabs (syncTop)
-const BAR_VOICE = 2;
+const BAR = ['avatar', 'keyboard', 'ai', 'voice', 'settings']; // the tabs go in between from Settings → Tabs (syncTop)
+const BAR_VOICE = 3;
 const bez = (x1, y1, x2, y2) => t => { // cubic-bezier, y may overshoot (PathInterpolator)
   if (t <= 0) return 0; if (t >= 1) return 1;
   let u = t;
@@ -48,35 +48,41 @@ function stepPill(now) {
 
 function searchBarHtml() {
   const item = (id, ic, words) => `<div class="ci ${id}"><span class="cico">${ic}</span><span class="cw">${words}</span></div>`;
-  const cap = cls => `<div class="xcap ${cls}">${item('k', ico('search', 26), 'Keyboard')}${item('v', micIcon(26), 'Voice')}</div>`;
+  const cap = cls => `<div class="xcap ${cls}">${item('k', ico('search', 26), 'Keyboard')}${item('ai', '', 'AI')}${item('v', micIcon(26), 'Voice')}</div>`;
   return `<div id="xbar"><div class="tb avatar" data-go="xb:0">${esc(initialOf(profileName()))}</div>
     <div id="xpw"></div><div id="xpk"></div><div id="xglyph">${SEARCH_ICON}</div>${cap('ink')}${cap('lit')}
-    <div class="xhit" data-go="xb:1"></div><div class="xhit" data-go="xb:2"></div>
-    ${TOP.slice(3, -1).map((t, i) => `<div class="tb tab xn" data-go="xb:${i + 3}">${tabLabel(t)}</div>`).join('')}
+    <div class="xhit" data-go="xb:1"></div><div class="xhit" data-go="xb:2"></div><div class="xhit" data-go="xb:3"></div>
+    ${TOP.slice(2, -1).map((t, i) => `<div class="tb tab xn" data-go="xb:${i + 4}">${tabLabel(t)}</div>`).join('')}
     <div class="tb ico xgear" data-go="xb:${BAR.length - 1}">${GEAR_ICON}${updateDot()}</div></div>`;
 }
 /* Places, as Home's bar: the magnifier's room and the names centred as one group; the capsule's right edge on the magnifier's */
 function measureBar() {
   const bar = $('#xbar'), names = [...bar.querySelectorAll('.xn')];
-  let w = 88 + names.reduce((s, el) => s + el.offsetWidth, 0) + 20 * names.length, x = 960 - w / 2;
+  const words = [...bar.querySelectorAll('.xcap.ink .cw')].map(el => el.offsetWidth);
+  const widths = [words[0] + 84, words[1] + 44, words[2] + 84], capW = widths.reduce((a,b) => a+b) + 8;
+  const available = 1536 - capW - 20 * names.length;
+  names.forEach(el => el.style.padding = '0 32px');
+  const total = names.reduce((s, el) => s + el.offsetWidth, 0);
+  const pad = Math.max(2, 32 - Math.max(0, total - available) / names.length / 2);
+  names.forEach(el => el.style.padding = '0 ' + pad + 'px');
+  let x = Math.max(172 + capW - 88, 960 - (88 + total + 20 * names.length) / 2);
   G.slot = { l: x, r: x + 88 }; x += 88 + 20;
   G.names = names.map(el => { el.style.left = x + 'px'; const r = { l: x, r: x + el.offsetWidth }; x += el.offsetWidth + 20; return r; });
-  const words = [...bar.querySelectorAll('.xcap.ink .cw')].map(el => el.offsetWidth);
-  const kW = 26 + 16 + words[0] + 48, vW = 26 + 16 + words[1] + 48, capW = 4 + kW + vW + 4;
-  const left = Math.max(G.slot.r - capW, 156 + 16);
-  G.cap = { r: left + capW, l: left };
-  G.k = { l: G.cap.l + 4, r: G.cap.l + 4 + kW }; G.v = { l: G.k.r, r: G.cap.r - 4 };
-  bar.querySelectorAll('.xcap').forEach(c => {
-    const [k, v] = c.querySelectorAll('.ci');
-    k.style.left = G.k.l + 'px'; k.style.width = kW + 'px'; v.style.left = G.v.l + 'px'; v.style.width = vW + 'px';
+  G.cap = { l: G.slot.r - capW, r: G.slot.r };
+  let left = G.cap.l + 4;
+  widths.forEach((width, i) => {
+    const key = ['k','ai','v'][i];
+    G[key] = { l: left, r: left + width };
+    bar.querySelectorAll('.ci.' + key + ', .xhit[data-go="xb:' + (i + 1) + '"]').forEach(el => {
+      el.style.left = left + 'px'; el.style.width = width + 'px';
+    });
+    left += width;
   });
-  const [hk, hv] = bar.querySelectorAll('.xhit'); // click targets over Keyboard and Voice
-  hk.style.left = G.k.l + 'px'; hk.style.width = kW + 'px'; hv.style.left = G.v.l + 'px'; hv.style.width = vW + 'px';
   $('#xglyph').style.left = (G.slot.l + 44) + 'px';
 }
-const rectOf = id => id === 'keyboard' ? G.k : id === 'voice' ? G.v : G.names[BAR.indexOf(id) - 3];
-const inCap = id => id === 'keyboard' || id === 'voice';
-const isName = id => BAR.indexOf(id) >= 3 && id !== 'settings';
+const rectOf = id => id === 'ai' ? G.ai : id === 'keyboard' ? G.k : id === 'voice' ? G.v : G.names[BAR.indexOf(id) - 4];
+const inCap = id => id === 'keyboard' || id === 'ai' || id === 'voice';
+const isName = id => BAR.indexOf(id) >= 4 && id !== 'settings';
 function restOn(id) { // no motion: the capsule at rest with [id] lit, or the pill on a name
   PA = {};
   if (inCap(id)) Object.assign(PV, { pillL: G.cap.l, pillR: G.cap.r, squash: 1, blackL: rectOf(id).l, blackR: rectOf(id).r, blackA: 1, blackS: 1, blackSy: 1, glyphA: 0, glyphS: .6, kIconA: 1, kIconS: 1, kWordsA: 1, kWordsX: 0, vIconA: 1, vIconS: 1, vWordsA: 1, vWordsX: 0 });
@@ -146,7 +152,8 @@ function drawPill() {
   g.style.opacity = PV.glyphA; g.style.transform = `translate(-50%,-50%) scale(${PV.glyphS})`;
   g.classList.toggle('on', pillLit && PV.pillL < cx && PV.pillR > cx);
   bar.querySelectorAll('.xcap').forEach(c => {
-    const [k, v] = c.querySelectorAll('.ci');
+    const [k, ai, v] = c.querySelectorAll('.ci');
+    ai.style.opacity = PV.kWordsA;
     k.firstChild.style.cssText = `opacity:${PV.kIconA};transform:scale(${PV.kIconS})`; k.lastChild.style.cssText = `opacity:${PV.kWordsA};transform:translateX(${PV.kWordsX}px)`;
     v.firstChild.style.cssText = `opacity:${PV.vIconA};transform:scale(${PV.vIconS})`; v.lastChild.style.cssText = `opacity:${PV.vWordsA};transform:translateX(${PV.vWordsX}px)`;
   });
@@ -188,6 +195,7 @@ function searchBarKey(k) {
   else if (k === 'OK') {
     if (id === 'avatar') return openProfiles();
     if (id === 'settings') return openSettings();
+    if (id === 'ai') return askAI();
     if (inCap(id)) return openEntry(id);
     const tab = id; closeExplore(); H.tab = tab; H.row = 0; H.zone = 'rows'; homeOn = null; return buildHome(); // a page's name: that page on Home (Search's pill already went there: Home's rests on it)
   } else return;

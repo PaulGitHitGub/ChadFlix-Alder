@@ -20,7 +20,7 @@ function showGuide(saved) {
   $('#details').insertAdjacentHTML('beforeend', `<div id="guide">
     <div class="glogo">${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}">` : esc(f.t)}</div>
     <div class="gmeta">${esc(f.y)}${DOT}${count} Season${count === 1 ? '' : 's'}</div><div class="seasons">${f.seasons.map(group =>
-      `<div class="dact" data-go="season:${group.s}">${seasonLabel(group.s)}<small>${group.episodes.length} Episode${group.episodes.length === 1 ? '' : 's'}</small></div>`).join('')}</div>
+      `<div class="dact" data-go="season:${group.s}">${seasonLabel(group.s)}<small>${partLiked(partId(f,group.s)) ? 'Liked · ' : ''}${group.episodes.length} Episode${group.episodes.length === 1 ? '' : 's'}</small></div>`).join('')}</div>
     <div class="gheading"></div><div class="episodes"></div><div class="scrollrail" aria-hidden="true"></div></div>`);
   renderEpisodes();
 }
@@ -40,7 +40,7 @@ function renderEpisodes() {
     const progress = saved?.s === g.s && saved.e === ep.e ? saved.at / durOf(f, saved) : 0;
     const watched = watchedEpisodes.has(episodeId(f, {s: g.s, e: ep.e}));
     const spoils = blur && !watched && !progress;
-    const corner = progress ? cwLeft(f, saved) : watched ? 'Watched' : '';
+    const corner = partLiked(partId(f,g.s,ep.e)) ? 'Liked' : progress ? cwLeft(f, saved) : watched ? 'Watched' : '';
     const label = (g.s > 0 ? `S${g.s} E${ep.e}` : `E${ep.e}`) + (episodeAired(ep) ? '' : '  ·  Airs ' + airDay(ep.date));
     const story = spoils && ep.plot ? hiddenStory(4) : `<p>${esc(ep.plot)}</p>`;
     return `<div class="episode${watched ? ' watched' : ''}${spoils ? ' spoils' : ''}" data-go="episode:${i}"><div class="ethumb"><img loading="lazy" src="${IMG('w500', ep.still || f.back)}" alt="">${corner ? `<div class="ecorner">${corner}</div>` : ''}<b>${esc(label)}</b>${progress || watched ? `<div class="cwbar"><i style="width:${100 * (progress || 1)}%"></i></div>` : ''}</div><div class="estory"><strong>${esc(ep.t || 'Episode ' + ep.e)}</strong>${ep.mins ? `<small>·  ${ep.mins}m</small>` : ''}${story}</div></div>`;
@@ -118,6 +118,43 @@ function markSeasonWatched(season, watched) {
   DT.dirty = true;
   renderEpisodes();
 }
+// A saved part opens its exact position in the existing guide. The show itself is unchanged.
+const likedParts = [];
+const partId = (f,s,e) => f.id + ':' + s + ':' + (e ?? '');
+const partLiked = id => likedParts.some(p => p.id === id);
+function partRows() {
+  return ['Season','Episode'].map(unit => ({kind:'media', title:'Liked ' + unit + 's', unit,
+    items:likedParts.filter(p => p.unit === unit)})).filter(r => r.items.length);
+}
+function partActions(f, group, ep) {
+  const unit = ep ? 'Episode' : 'Season', s = group.s;
+  const label = ep ? `S${s} E${ep.e}` : seasonLabel(s);
+  const part = {...f, id:partId(f,s,ep?.e), t:f.t + ' · ' + label, unit, label, series:f,
+    caption:ep?.t || group.episodes.length + ' Episodes', s, e:ep?.e, still:ep?.still};
+  const liked = partLiked(part.id), row = 'Liked ' + unit + 's';
+  return [['Add to a Watchlist', () => watchlistPicker(part)],
+    [liked ? 'Remove from ' + row : 'Add to ' + row, () => {
+      if (liked) return removePart(part);
+      likedParts.unshift(part); toast('Added to ' + row); refreshParts();
+    }]];
+}
+function refreshParts() {
+  if (DT?.guide) {
+    const g = DT.guide;
+    $('#guide').remove(); showGuide(g);
+  }
+  if (X) X.refreshHome = true;
+  else if (myLists()) buildHome();
+}
+function removePart(part) {
+  const title = 'Remove from Liked ' + part.unit + 's';
+  choose({ title, message:part.t, items:['Cancel',title],pick:i => {
+    if (!i) return;
+    const at = likedParts.findIndex(p => p.id === part.id);
+    if (at >= 0) likedParts.splice(at,1);
+    refreshParts();
+  }});
+}
 function episodeMenu() {
   const f = DT.f, g = DT.guide, episodes = f.seasons.find(x => x.s === g.s).episodes, ep = episodes[g.i];
   if (!ep || !episodeAired(ep)) return;
@@ -128,6 +165,7 @@ function episodeMenu() {
     [isWatched ? 'Mark as Unwatched' : 'Mark as Watched', () => markEpisodeWatched(ref, !isWatched)],
   ];
   if (prior.length) acts.push(['Mark Previous Episodes Watched', () => markPreviousEpisodesWatched(ref, prior)]);
+  acts.push(...partActions(f, f.seasons.find(x => x.s === g.s), ep));
   const epNum = g.s > 0 ? `S${g.s} E${ep.e}` : `E${ep.e}`;
   choose({ title: ep.t || epNum, message: ep.t ? epNum : null, header: true, items: acts.map(a => a[0]), pick: i => acts[i][1]() });
 }
@@ -136,7 +174,9 @@ function seasonMenu() {
   if (!grp || !grp.episodes.length) return;
   const allWatched = grp.episodes.every(ep => watchedEpisodes.has(episodeId(f, { s: g.s, e: ep.e })));
   const title = seasonLabel(g.s);
-  choose({ title, items: [`Mark ${title} as ${allWatched ? 'Unwatched' : 'Watched'}`], pick: () => markSeasonWatched(g.s, !allWatched) });
+  const acts = [[`Mark ${title} as ${allWatched ? 'Unwatched' : 'Watched'}`, () => markSeasonWatched(g.s,!allWatched)],
+    ...partActions(f,grp), ['Cancel', () => {}]];
+  choose({ title, items:acts.map(a => a[0]), pick:i => acts[i][1]() });
 }
 function guideKey(k, o = {}) {
   const f = DT.f, g = DT.guide, si = f.seasons.findIndex(x => x.s === g.s), episodes = f.seasons[si].episodes;

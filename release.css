@@ -1,0 +1,120 @@
+/* Release Calendar and Ask AI use the TV's 1920 × 1080 coordinate space. */
+#xbar .ai .cico { display:none }
+#topbar.calAway { visibility:hidden }
+#calendar, #ask { position:absolute; inset:0; padding:46px 72px; overflow:hidden }
+#calendar.down { top:88px; pointer-events:none }
+#calendar.down button { pointer-events:auto }
+#calendar.down .calArt { height:440px }
+#calendar.down article { -webkit-line-clamp:2 }
+#calendar.down .calActions { top:424px }
+#calendar.down .days { top:522px }
+#calendar h2 { font-size:38px; letter-spacing:-1.3px }
+#calendar small, #ask small, .showing small { font-size:24px; font-weight:500; color:var(--text2); margin-left:22px; letter-spacing:0 }
+#calendar h1, #ask h1 { font-size:40px; letter-spacing:-1.2px; margin:34px 0 12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:858px }
+#calendar strong { font-size:26px; color:var(--tungsten) }
+#calendar p, #ask p { font-size:26px; color:var(--text2); margin:20px 0 12px }
+#calendar article, #ask article { font-size:27px; line-height:40px; width:855px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; color:var(--overview) }
+.calArt { position:absolute; right:72px; top:46px; height:496px; width:882px; border-radius:14px; object-fit:cover }
+#calendar button, #ask button { display:inline-flex; align-items:center; justify-content:center; gap:10px; height:56px; padding:0 26px; color:white; background:var(--seg); border:0; border-radius:36px; cursor:pointer; font:500 25px Inter }
+#calendar button.focus, #ask button.focus { background:white; color:#101010 }
+.calActions, .askActions { position:absolute; display:flex; gap:16px; top:482px }
+.days { display:grid; position:absolute; top:578px; grid-template-columns:repeat(7,240px); gap:16px; text-align:center }
+.days h3 { font-size:28px; font-weight:500; margin:4px 0 22px; color:var(--plot) }
+.days .selected h3 { color:var(--tungsten); font-weight:700 }
+#calendar .days button, #ask .aiRails button { position:relative; width:240px; height:360px; border-radius:12px; overflow:hidden; margin-bottom:14px; vertical-align:top }
+.days svg, .datecard svg { position:absolute; top:14px; left:14px; color:white; background:rgba(0,0,0,.8); border-radius:14px; width:42px; height:42px; padding:7px }
+.days .focus, #ask .prompts .focus, .aiRails .focus { outline:3px solid var(--ring); outline-offset:2px }
+.datecard { position:absolute; inset:0; background:linear-gradient(205deg,#000 1%,transparent 35%); text-align:right; padding:16px; font-size:24px; line-height:32px; text-shadow:0 1px 5px black }
+.datecard.dim { background:linear-gradient(200deg,black,rgba(0,0,0,.45) 50%,#000); color:var(--tungsten) }
+.showing small { display:block; margin:14px 0 0; font-size:22px }
+.showing > svg { color:var(--tungsten); margin-bottom:30px }
+#details .notice { font-size:21px; color:var(--tungsten); margin:18px 0 }
+.dcol:has(.notice) .dends { color:var(--tungsten) }
+.dcol:has(.notice) .dact { gap:10px }
+#ask { padding:152px 96px 0; background:linear-gradient(transparent 35%, #000 100%) }
+#ask nav { position:absolute; top:34px; left:96px; right:96px; display:flex; align-items:center; justify-content:center; gap:16px }
+#ask nav button { height:60px; background:none; font-size:26px; padding:0 28px }
+#ask nav button:first-child, #ask nav button:last-child { position:absolute; width:60px; padding:0 }
+#ask nav button:first-child { left:0; background:var(--avatar) }
+#ask nav button:last-child { right:12px }
+#ask nav button.focus { background:white; color:black }
+#ask h1 { font-size:54px; margin:0 0 2px; letter-spacing:-1.8px; line-height:1.18 }
+#ask h2 { font-size:30px; font-weight:650; margin-bottom:16px }
+#ask p { margin:0; font-size:26px }
+#ask .askActions { top:184px; right:96px }
+#ask .askActions button { background:var(--open); padding:0 24px; font-size:23px }
+#ask.idle .askActions button { height:64px; font-size:24px; padding:0 30px }
+#ask .askActions button:last-child { background:var(--seg); box-shadow:inset 0 0 0 2px var(--edge) }
+#ask .askActions button.focus { background:white; color:black }
+.prompts { display:grid; grid-template-columns:1fr 1fr; gap:28px; position:absolute; top:288px; left:96px; right:96px }
+#ask .prompts h2 { grid-column:1/-1; margin:0 0 -10px }
+#ask .prompts button { height:228px; padding:0 36px 28px; position:relative; text-align:left; align-items:flex-start; justify-content:flex-end; flex-direction:column; border-radius:14px; isolation:isolate; overflow:hidden; background:#161616; color:white }
+.prompts img, .prompts button::after { width:100%; height:100%; position:absolute; inset:0; object-fit:cover; z-index:-2 }
+.prompts button::after { content:''; background:linear-gradient(90deg,rgba(0,0,0,.84),rgba(0,0,0,.1)),linear-gradient(0deg,rgba(0,0,0,.55),transparent); z-index:-1 }
+.prompts button.focus::after { opacity:.72 }
+.prompts b { font-size:34px; letter-spacing:-.8px; line-height:1.1; font-weight:650; max-width:680px }
+#ask small { margin-left:0; font-size:21px; color:var(--plot) }
+.aiRecent { position:absolute; top:864px; left:96px; right:96px }
+#ask .aiRecent button { margin-right:16px; display:inline-block; max-width:410px; font-size:23px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#ask.listen { padding:126px 0 0 294px }
+#ask.listen .prompts { top:416px; opacity:.24 }
+#ask.listen p { margin-bottom:12px }
+#ask.listen p span, .listeningMic { color:var(--red) }
+.listeningMic { position:absolute; left:120px; top:164px; width:108px; height:108px; display:grid; place-items:center; background:var(--seg); border-radius:50%; box-shadow:0 0 50px rgba(229,9,20,.45); border:2px solid var(--red) }
+#ask.listen .askActions, #ask.empty .askActions, #ask.missed .askActions { position:static; margin-top:24px }
+#ask.type { padding-left:518px; background:black }
+#ask.type .entrykeys { top:156px }
+#ask.type .entrykeys button { height:64px; padding:0; border-radius:10px; background:none }
+#ask.type .entrykeys button.focus { background:white }
+#ask.type h2, #ask.missed h2, #ask.empty h2 { font-size:24px; color:var(--text2) }
+.aiField { padding:30px; border-radius:12px; height:110px; font-size:34px; background:var(--seg); white-space:nowrap; overflow:hidden; text-align:left }
+#ask.type .askActions { top:336px; left:518px }
+#ask.type .prompts, #ask.empty .prompts, #ask.missed .prompts { top:434px; left:518px; grid-template-columns:repeat(4,1fr); gap:18px }
+#ask.type .prompts button, #ask.empty .prompts button, #ask.missed .prompts button { padding:16px 22px; height:160px }
+#ask:is(.type,.empty,.missed) b { font-size:23px }
+#ask:is(.type,.empty,.missed) small { font-size:16px }
+#ask.type .aiRecent { top:638px; left:518px }
+#ask.type .aiRecent button { display:block; margin-bottom:8px; max-width:1230px; height:46px }
+#ask.empty .prompts, #ask.missed .prompts { top:744px; left:96px; padding-top:38px; border-top:1px solid var(--edge) }
+#ask.wait { padding-top:80px }
+#ask.wait h1 { max-width:1430px }
+#ask.wait .askActions { top:92px }
+#ask.wait p { font-size:23px; margin-bottom:16px }
+.progress { width:980px; height:6px; border-radius:8px; margin:28px 0 20px; background:linear-gradient(90deg,var(--seg),var(--tungsten),var(--seg)) }
+.skeleton { display:grid; grid-template-columns:repeat(8,220px); gap:20px; margin-top:80px }
+.skeleton i { background:var(--seg); border-radius:12px; height:330px }
+#ask.results { background:black; padding:44px 66px }
+.aiQuery { font-size:24px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:880px; margin-bottom:30px; line-height:46px }
+.aiQuery span { font-size:21px; color:var(--tungsten); border-radius:30px; background:var(--chosen-fill); padding:10px 20px; margin-right:16px }
+#ask.results h1 { font-size:46px }
+#ask.results .calArt { width:820px; height:414px; right:66px }
+#ask.results p { display:flex; align-items:center; margin:10px 0 }
+#ask.results .askActions { top:404px; left:66px }
+.aiRails { height:594px; overflow:hidden; position:absolute; top:492px; left:60px; right:0 }
+.aiRails section { margin-bottom:18px; padding:0 6px }
+.aiRails section > div { display:flex; gap:16px; color:var(--text2); font-size:24px }
+#ask .aiRails button { flex:none; width:218px; height:328px }
+#ask .aiRails .badge { font-size:21px }
+.chrow:has(.calHint) { height:162px }
+.chrow .calHint { display:block; margin-bottom:38px; white-space:normal; color:var(--text2); font-size:22px; line-height:32px }
+#menu .choose:has(.calHint) .chtitle { text-align:left; padding-left:24px }
+#menu .choose:has(.calHint) .chlist { max-height:820px !important }
+#ask .aiRails { padding-bottom:300px }
+#ask .aiRails section > div { overflow:hidden; padding:6px; margin:-6px }
+#ask.results article { -webkit-line-clamp:3 }
+#ask.results .score { display:inline-flex }
+#ask .aiRails .badge { bottom:8px; left:8px; right:auto; background:rgba(0,0,0,.6); border-radius:10px; padding:4px }
+#ask.type .prompts small { font-size:15px }
+#ask.type .entrykeys button { font-size:24px }
+#ask.type .aiField { direction:ltr }
+.partLabel { position:absolute; bottom:0; left:0; right:0; background:linear-gradient(transparent,#000); padding:40px 16px 16px; color:white; font-size:24px }
+.savedEpisode .card { width:404px; height:228px }
+.mylists .savedEpisode .info { top:326px }
+.mylists .row:is(.savedEpisode,.savedSeason) .meta { height:auto; display:block; line-height:34px }
+.mylists .row:is(.savedEpisode,.savedSeason) .meta small { color:var(--text2); font-size:22px; font-weight:500 }
+.large-ui #menu .choose:has(.calHint) { zoom:1 }
+#ask nav button:has(.friend-count) { gap:0 }
+#ask .aiRails section { position:relative }
+#ask .aiRails button { text-align:left }
+#ask.type .aiField { white-space:pre }
+#ask.idle .prompts button, #ask.listen .prompts button { min-width:0 }

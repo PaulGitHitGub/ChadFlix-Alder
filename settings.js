@@ -33,6 +33,7 @@ const SETTINGS = {
   featuredHome: C_('featuredHome', 'Featured on Home', 'Show top recommendations and trending rows below Continue Watching.', [[false, OFF], [true, ON]], true),
   ratings: C_('ratings', 'Ratings', 'Choose the ratings on title pages and Home. Letterboxd is for films only and needs an MDBList key. Shows always use IMDb.', [['imdb', 'IMDb'], ['letterboxd', 'Letterboxd'], ['both', 'Both']]),
   episodeBadges: C_('episodeBadges', 'New Episode Badges', 'Choose the number on series posters. Newly aired counts episodes that came out after you last watched. Current season counts the episodes left in the season you watch.', [['aired', 'Newly Aired'], ['season', 'Current Season'], ['off', OFF]]),
+  foreignVotes: C_('foreignVotes', 'Hide Lesser-Known Foreign Titles', 'Hides movies and shows originally in a language other than English if they have fewer TMDB votes than you choose. The Anime row, language filters, searches by name and your lists are unaffected.', [[0, OFF], [100, 'Under 100 Votes'], [300, 'Under 300 Votes'], [1000, 'Under 1,000 Votes']], true),
   hideWatched: C_('hideWatched', 'Hide Watched Movies', 'Leaves out movies you’ve finished from Home, Discover and Search’s catalogue. Watched means finished in ChadFlix or logged in your Letterboxd diary. Your lists, Search results and Letterboxd still show them, marked Watched.', [[true, ON], [false, OFF]], true),
   blurThumbnails: C_('blurThumbnails', 'Blur Episode Thumbnails', 'Blur pictures and hide stories of episodes you haven’t started, to avoid spoilers.', [[false, OFF], [true, ON]], true),
 };
@@ -40,7 +41,7 @@ const SV = {};
 const profileSettings = () => PROFILES[PROFILE].settings ??= {};
 function settingValue(k) {
   const c = SETTINGS[k], values = c?.perProfile ? profileSettings() : SV;
-  return values[k] ?? (k === 'previewQuality' ? 1080 : c?.values[0][0]) ?? '';
+  return values[k] ?? (k === 'previewQuality' ? 1080 : k === 'foreignVotes' ? 300 : c?.values[0][0]) ?? '';
 }
 function setSetting(k, v) {
   if (SETTINGS[k]?.perProfile) { profileSettings()[k] = v; saveProfiles(); }
@@ -90,7 +91,7 @@ let ADDONS = [ // placeholders: no real add-ons, URLs or tokens
 const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 const LETTERBOXD_ROWS = ['Friends Activity', ...Object.values(LISTS).flat().map(l => l.name)]; // as the tab orders them
 const DEFAULT_CUSTOM = { // Customize Home: each page's On rows in their order, then the rest A to Z
-  movies: { on: ['All Genres', 'Action', 'Comedy', 'Drama', 'Thriller', 'Horror', 'Science Fiction', 'Animation', 'Crime', 'Romance', 'Documentary', 'A24'] },
+  movies: { on: ['Coming This Week', 'All Genres', 'Action', 'Comedy', 'Drama', 'Thriller', 'Horror', 'Science Fiction', 'Animation', 'Crime', 'Romance', 'Documentary', 'A24'] },
   shows: { on: ['All Genres', 'Drama', 'Comedy', 'Crime', 'Action & Adventure', 'Sci-Fi & Fantasy', 'Animation', 'Mystery', 'Documentary', 'Reality'] },
   services: { on: NETWORKS.map(n => n[0]) },
   letterboxd: { on: LETTERBOXD_ROWS.slice() },
@@ -101,7 +102,7 @@ DEFAULT_CUSTOM.services.off = []; DEFAULT_CUSTOM.letterboxd.off = [];
 let CUSTOM;
 const homeGenres = tab => CUSTOM[tab].on;
 const lbxRowOn = name => CUSTOM.letterboxd.on.includes(name);
-const DEFAULT_TABS = [['Movies', true, 'movies'], ['Shows', true, 'shows'], ['Services', true, 'services'], ['My Lists', true, 'mylists'], ['Letterboxd', true, 'letterboxd'], ['Discover', false, 'discover']];
+const DEFAULT_TABS = [['Movies', true, 'movies'], ['Shows', true, 'shows'], ['Calendar', true, 'calendar'], ['Services', true, 'services'], ['My Lists', true, 'mylists'], ['Letterboxd', true, 'letterboxd'], ['Discover', false, 'discover']];
 const TABS = [];
 function saveTabs() {
   profileSettings().tabs = TABS.map(tab => tab.slice());
@@ -110,6 +111,7 @@ function saveTabs() {
 function loadTabs(legacy = false) {
   const prefs = profileSettings();
   CUSTOM = prefs.custom ??= structuredClone(DEFAULT_CUSTOM);
+  if (![...CUSTOM.movies.on, ...CUSTOM.movies.off].includes('Coming This Week')) CUSTOM.movies.on.unshift('Coming This Week');
   let saved = prefs.tabs;
   if (legacy && !saved) {
     try {
@@ -122,6 +124,7 @@ function loadTabs(legacy = false) {
     const def = DEFAULT_TABS.find(([, , id]) => id === tab?.[2]);
     return def && typeof tab[1] === 'boolean' ? [[def[0], tab[1], def[2]]] : [];
   }) : [];
+  if (order.length && !order.some(t => t[2] === 'calendar')) order.splice(order.findIndex(t => t[2] === 'shows') + 1, 0, ['Calendar', true, 'calendar']);
   TABS.splice(0, TABS.length, ...order, ...DEFAULT_TABS.filter(([, , id]) => !order.some(tab => tab[2] === id)).map(tab => tab.slice()));
   prefs.tabs = TABS.map(tab => tab.slice());
 }
@@ -152,7 +155,7 @@ const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Hold OK 
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.22', DEMO_UPDATE = '1.4-chadflix.23';
+const VERSION = '1.4-chadflix.23', DEMO_UPDATE = '1.4-chadflix.24';
 let updateReady = new URLSearchParams(location.hash.slice(1)).has('update');
 const updateDot = () => updateReady ? '<i class="update-dot"></i>' : '';
 function groupRows(g) {
@@ -241,18 +244,17 @@ function confirmDemoClear() {
   animateSettings();
 }
 
-// Only the 1.4-chadflix.22 entries from CHANGELOG.md are listed.
+// Only the 1.4-chadflix.23 entries from CHANGELOG.md are listed.
 const RELEASE_NOTES = [
-  ['New', 'Ask AI', 'With BingeCat and voice search, select <b>AI</b> beside <b>Search</b>. Say “cozy British mysteries” to find movies and shows.'],
-  ['', 'Trailer and Preview Quality', 'Trailers and previews default to 1080p. Choose up to 4K for trailers when available.', null, 'Settings → Picture &amp; Sound'],
-  ['Easier to use', 'Catch Up on Letterboxd', 'A red number counts new updates from <b>Friends</b>. In lists with <b>Sort</b>, press Left or Right to switch direction, then <b>OK</b> to apply.'],
-  ['', 'Watched Shows', 'When you’ve seen every episode so far, the poster says <b>Watched</b> until a new episode airs.'],
-  ['', 'Back During the Credits', 'Press <b>Back</b> once during the credits to exit without a prompt. <b>Continue Watching</b> drops the movie or moves to the next episode.'],
-  ['', 'Time Left on Posters', 'Shading behind the time left makes it easier to read on <b>Continue Watching</b> posters.'],
-  ['', 'Player Menus', 'In <b>Audio</b> and <b>Subtitles</b>, Spanish follows English. Headings are centered, and the checkmark sits at the end of the selected row.'],
-  ['', 'Settings and Subtitles', 'See your choices before changing a setting. A larger preview shows where subtitles fit, including in the <b>Black Bar</b> when there’s room.'],
-  ['Fixes', 'Fewer Repeats on Home', 'Movies and shows in <b>Continue Watching</b> appear less often in other rows. You’ll also see fewer films that are still only in theaters.'],
-  ['', 'Cast and Directors', 'Select a director to see titles they directed. Cast names now line up with their photos in search results and lists.'],
+  ["New", "Release Calendar", "A new <b>Calendar</b> tab shows the movies coming out each week, with <b>Filters</b> for type, genre and lesser-known foreign films."],
+  ["", "Notify Me", "For an upcoming movie, select <b>Notify Me</b> on its title page. When a good source appears, it shows on <b>Movies</b> and in <b>My Lists</b>."],
+  ["", "A New Ask AI", "With BingeCat, Ask AI has a fresh look, <b>Try Asking</b> ideas and your recent prompts. Select <b>AI</b> beside <b>Voice</b> in <b>Search</b>."],
+  ["", "Like and Save Seasons and Episodes", "Hold <b>OK</b> on a season or episode to like it or add it to a watchlist."],
+  ["", "Coming This Week", "A new row on <b>Movies</b> shows this week's releases. Hide it like any other row."],
+  ["Easier to use", "Fewer Obscure Foreign Titles", "Rows and the <b>Search</b> page now skip little-known foreign titles, while favorites like Parasite and Squid Game stay.", null, "Settings → Customize Home → General → Hide Lesser-Known Foreign Titles"],
+  ["", "Cast Names Stay Readable", "When names are long, Search shows four cast members at full size instead of shrinking them."],
+  ["Fixes", "Small Fixes for Letterboxd", "Changing <b>Sort</b> on a list keeps the posters on screen until the new order arrives."],
+  ["", "Playback and Posters", "ChadFlix uses less memory during playback and keeps your posters ready when you come back."],
 ];
 let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false, releaseDue = false; // releaseDue: What's New is about to open (the Hold OK tip waits)
 function openWhatsNew() {
@@ -317,8 +319,8 @@ function showReleaseOnStart() {
 }
 function generalRows() {
   const S = SETTINGS;
-  return [S.startTab, act('Tabs', () => `${TABS.filter(t => t[1]).length} of ${TABS.length} Shown`, 'Choose which tabs the top bar shows, and in what order.', tabsMenu, { perProfile: true }),
-    S.featuredHome, S.hideWatched, S.ratings, S.episodeBadges, S.blurThumbnails,
+  return [S.startTab, S.hideWatched, S.foreignVotes, act('Tabs', () => `${TABS.filter(t => t[1]).length} of ${TABS.length} Shown`, 'Choose which tabs the top bar shows, and in what order.', tabsMenu, { perProfile: true }),
+    S.featuredHome, S.ratings, S.episodeBadges, S.blurThumbnails,
     ...(HIDDEN_ROWS.size ? [act('Hidden Rows', () => String(HIDDEN_ROWS.size), 'Put back a catalog row you hid.', () => {
       const rows = [...HIDDEN_ROWS].sort();
       choose({ title: 'Hidden Rows', message: 'Select a row to put it back.', items: rows, pick: i => {
@@ -374,7 +376,8 @@ function closeSettings() {
   if (!X) return buildHome();
   syncTop();
   X.refreshHome = true; // measure Home tabs when visible, including the activity count
-  renderExplore(sizeChanged || (X.mode === 'search' && nav !== BAR.join()));
+  if (X.ask) return drawAI();
+  renderExplore(sizeChanged || (X.mode === 'search' && (!X.entry || nav !== BAR.join())));
 }
 /* Switch Profile: Who's here tonight? (also the avatar on Home and Search) */
 function openProfiles(fromSettings) {

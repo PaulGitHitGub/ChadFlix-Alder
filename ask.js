@@ -1,0 +1,167 @@
+'use strict';
+// TV examples and backdrops from AiViews. Answers use only the demo catalog.
+// Simulate the listening timeout without requesting a microphone or sending prompts.
+const examples = [
+  ['Slow-Burn Sci-Fi About Grief','Arrival / Interstellar / Her / Dark','/8sNiAPPYU14PUepFNeSNGUTiHW.jpg', /sci.fi|grief|space|arrival/i, ['Arrival','Interstellar','The Martian','The Matrix','Dune: Part Two','Dark','Severance','The Last of Us']],
+  ['Cozy British Mysteries from the 90s','Poirot / Midsomer Murders / Cadfael / Lovejoy','/jB3CQHS4zBzD00yZG936WmsH6P4.jpg', /cozy|british|mysteri|mystery/i, ['Knives Out','Sherlock','Only Murders in the Building']],
+  ['Heist Movies Where the Plan Goes Wrong','Inception / Heat / Reservoir Dogs / The Town','/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg', /heist|inception|robber/i, ['Inception','The Dark Knight','Pulp Fiction']],
+  ['Animated Shows for Adults Like Arcane','Arcane / Castlevania / Invincible / Pantheon','/5cvnxEHT3e39DvT6ARw4GNCFrB0.jpg', /animat|arcane/i, ['Arcane','Attack on Titan']]
+];
+const aiHistory = new WeakMap();
+const aiRecent = () => aiHistory.get(PROFILES[PROFILE]) || [];
+const keyboardIcon = stroke(24,'M2 5h20v14H2z M5 9h1m3 0h1m3 0h1m3 0h1 M5 12h1m3 0h1m3 0h1m3 0h1 M8 15h8',1.8);
+function askAI() {
+  clearTimeout(searchSwitch); stopEntry(); Trailer.stop();
+  $('#home').classList.add('hidden');
+  $('#explore').classList.remove('hidden','inbar','list');
+  X = {mode:'ai', previous:X, ask:{text:''}, refreshHome:X?.refreshHome};
+  aiStage('idle');
+}
+function aiStage(stage, zone = stage === 'idle' ? 'example' : stage === 'type' ? 'keys' : 'action', i = 0) {
+  const a = X.ask;
+  clearTimeout(a.timer);
+  Object.assign(a,{stage,zone,i});
+  if (stage === 'idle') { a.text = ''; a.rows = null; }
+  drawAI();
+  if (stage === 'listen') a.timer = setTimeout(() => { if (X?.ask === a) aiStage('missed'); }, 3800);
+}
+function aiSubmit(words) {
+  const a = X.ask;
+  a.text = words.trim();
+  if (!a.text) return aiStage('type');
+  a.rows = null;
+  aiStage('wait');
+  a.timer = setTimeout(() => {
+    if (X?.ask !== a) return;
+    const query = a.text.toLowerCase(), sample = examples.find(e => e[3].test(query));
+    const matches = sample ? sample[4].map(t => ALL_TITLES.find(f => f.t === t)).filter(Boolean) :
+      [...FILMS,...SHOWS].filter(f => f.t.toLowerCase().includes(query) || f.g.some(g => query.includes(g.toLowerCase())));
+    if (!matches.length) return aiStage('empty');
+    a.rows = [matches.filter(f => !f.show),matches.filter(f => f.show)];
+    aiStage('results',a.rows[0].length ? 'movies' : 'shows');
+  }, 1000);
+}
+function drawAI() {
+  const a = X.ask, {stage,zone,i} = a, recent = aiRecent();
+  const button = (z,j,content) => `<button data-go="ask:${z}:${j}" class="${z === zone && i === j ? 'focus' : ''}">${content}</button>`;
+  const actions = (...names) => `<div class="askActions">${names.map((t,j) => button('action',j,t)).join('')}</div>`;
+  const mic = micIcon(24), header = TOP.map((t,j) => button('nav',j,j === 0 ? esc(initialOf(profileName())) :
+    t.icon || tabLabel(t))).join('');
+  const gallery = `<div class="prompts"><h2>Try Asking</h2>${examples.map(([title,sub,path],j) =>
+    button('example',j,`<img src="${IMG('w1280',path)}"><b>${title}</b><small>${sub} and More</small>`)).join('')}</div>`;
+  const history = recent.length ? `<div class="aiRecent"><h2>Recent</h2>${recent.map((q,j) => button('recent',j,esc(q))).join('')}</div>` : '';
+  let main = '';
+  setWash(stage === 'idle' || stage === 'listen' || stage === 'wait' ? {back:examples[zone === 'example' ? i : 0][2]} : null);
+  if (stage === 'idle') main = `<h1>Ask AI</h1><p>Say a Mood, Plot, or Genre</p>${actions(mic+'Voice',keyboardIcon+'Keyboard')}${gallery}${history}`;
+  else if (stage === 'listen') main = `<div class="listeningMic">${micIcon(60)}</div><p>Listening…　<span>ııIıIıı</span></p><h1>Say a Mood, Plot, or Genre</h1>${actions('Stop Listening','Switch to Keyboard')}${gallery}`;
+  else if (stage === 'type') main = `<div class="entrykeys">${entryKeys.map((t,j) => button('keys',j,t)).join('')}</div><h2>Ask AI</h2><div class="aiField">${esc(a.text)}│</div>${actions('Ask AI',mic+'Voice','Clear')}${gallery}${history}`;
+  else if (stage === 'wait') main = `<h1>“${esc(a.text)}”</h1><div class="progress"></div><p>● Reading Your Prompt　　 ● Finding Matches…　　 ● Building Your Rows</p><p>AI search usually takes 10 to 30 seconds.</p>${actions('Cancel')}<div class="skeleton">${'<i></i>'.repeat(16)}</div>`;
+  else if (stage === 'results') {
+    const row = zone === 'action' ? a.last : [zone,i];
+    a.last = row;
+    const f = a.rows[Number(row[0] === 'shows')][row[1]];
+    const rails = a.rows.map((films,n) => `<section><h2>${n ? 'Shows' : 'Movies'} <small>${films.length}</small></h2><div>${films.length ?
+      films.map((m,j) => button(n ? 'shows' : 'movies',j,posterArt(m,false)+cardBadge(m))).join('') : 'No matches in this row.'}</div></section>`).join('');
+    main = `<div class="aiQuery"><span>AI · ${a.rows.flat().length}</span>${esc(a.text)}</div><img class="calArt" src="${IMG('w1280',f.back)}">
+      <h1>${esc(f.t)}</h1><p>${[f.y,f.g[0],f.rt].filter(Boolean).join(DOT)} ${ratingHtml('score',f,'both')}</p><article>${esc(f.plot)}</article>
+      ${actions(mic+'Ask Again',stroke(24,'M4 16l12-12 4 4-12 12H4z M3 21h18',2)+'Refine Prompt')}<div class="aiRails">${rails}</div>`;
+  } else main = (stage === 'missed' ? `<h1>Didn't Catch That</h1><p>Speak clearly into the remote and try again.</p>${actions(keyboardIcon+'Type Instead','Try Again')}` :
+    `<h1>No Matches for This Prompt</h1><p>Try phrasing it differently or with fewer details.</p>${actions('Refine Prompt','Ask Again')}`) + gallery;
+  $('#explore').innerHTML = `<div id="ask" class="${stage}">${['results','wait'].includes(stage) ? '' : '<nav>'+header+'</nav>'}${main}</div>`;
+  const card = $('#ask .aiRails button.focus');
+  if (card) {
+    const rail = card.parentElement;
+    rail.scrollLeft = Math.max(0,card.offsetLeft + card.offsetWidth - rail.clientWidth + 8);
+    $('.aiRails').scrollTop = rail.parentElement.offsetTop;
+  }
+  if (stage === 'type') $('.aiField').scrollLeft = $('.aiField').scrollWidth;
+}
+function typeAI(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey || !['idle','type'].includes(X.ask.stage)) return false;
+  if (e.key.length !== 1 && !['Backspace','Delete'].includes(e.key)) return false;
+  if (X.ask.stage === 'idle' && e.key.trim().length !== 1) return false;
+  e.preventDefault();
+  if (X.ask.stage !== 'type') X.ask.stage = 'type';
+  aiEdit(e.key.length === 1 ? e.key : 'Delete');
+  X.ask.zone = 'action'; X.ask.i = 0; drawAI();
+  return true;
+}
+function aiEdit(key) {
+  const a = X.ask;
+  a.text = key === 'Delete' ? Array.from(a.text).slice(0,-1).join('') : (a.text + (key === 'Space' ? ' ' : key)).slice(0,180);
+}
+function askClick(g,zone,i,context = false) {
+  if (g !== 'ask') return;
+  Object.assign(X.ask,{zone,i}); askKey('OK',{context});
+}
+function askKey(k, o = {}) {
+  const a = X.ask, {zone,i,stage} = a, recent = aiRecent();
+  const move = (zone,i = 0) => Object.assign(a,{zone,i});
+  if (k === 'Back') {
+    if (stage !== 'idle') return a.rows && stage !== 'results' ? aiStage('results','action') : aiStage('idle');
+    if (!X.previous) return closeExplore();
+    const refresh = X.refreshHome; X = X.previous; X.refreshHome ||= refresh; return renderExplore(true);
+  }
+  if (k === 'OK') {
+    if (o.rep && !H.okDown) return;
+    if (zone === 'nav') {
+      clearTimeout(a.timer);
+      if (stage === 'listen') aiStage('idle');
+      if (!i) return openProfiles();
+      if (i === 1) return openExplore({mode:'search', refreshHome:X.refreshHome});
+      if (i === TOP.length - 1) return openSettings();
+      closeExplore(); H.zone = 'top'; H.top = i; return homeKey('OK');
+    }
+    if (zone === 'example') return aiSubmit(examples[i][0]);
+    if (zone === 'recent') {
+      const remove = () => { recent.splice(i,1); aiStage(stage); };
+      return o.context ? remove() : holdOK(o, () => aiSubmit(recent[i]), remove);
+    }
+    if (zone === 'keys') { aiEdit(entryKeys[i]); return drawAI(); }
+    if (zone === 'movies' || zone === 'shows') {
+      drawAI();
+      const f = a.rows[Number(zone === 'shows')][i];
+      aiHistory.set(PROFILES[PROFILE],[a.text, ...recent.filter(q => q !== a.text)].slice(0,4));
+      return openDetails(f);
+    }
+    if (stage === 'wait') return aiStage('idle');
+    if (stage === 'listen') return aiStage(i ? 'type' : 'missed');
+    if (stage === 'type') {
+      if (!i) return aiSubmit(a.text);
+      if (i === 2) { a.text = ''; return aiStage('type'); }
+      return aiStage('listen');
+    }
+    const typing = stage === 'missed' || stage === 'empty' ? i === 0 : i === 1;
+    return aiStage(typing ? 'type' : 'listen');
+  }
+  const dx = k === 'Left' ? -1 : k === 'Right' ? 1 : 0;
+  if (stage === 'wait') return;
+  if (zone === 'keys') {
+    if (dx > 0 && (i % 6 === 5 || i === 37)) move('action');
+    else if (dx && (dx > 0 || i % 6)) a.i += dx;
+    else if (k === 'Up') i < 6 ? move('nav',1) : move('keys',i >= 36 ? (i === 36 ? 31 : 34) : i-6);
+    else if (k === 'Down' && i < 36) a.i = i < 30 ? i+6 : i < 33 ? 36 : 37;
+  } else if (dx) {
+    if (stage === 'type' && dx < 0 && !i && zone === 'action') move('keys',5);
+    else a.i = clamp(i+dx,0,document.querySelectorAll(`#ask [data-go^="ask:${zone}:"]`).length-1);
+  } else if (stage === 'results') {
+    if (k === 'Up') zone === 'shows' && a.rows[0].length ? move('movies') : move('action');
+    if (k === 'Down') {
+      if (zone === 'action') move(...a.last);
+      else if (a.rows[1].length) move('shows');
+    }
+  } else if (stage === 'listen') {
+    if (k === 'Down') return aiStage('idle');
+  } else if (k === 'Up') {
+    if (zone === 'recent') move('example',2);
+    else if (zone === 'example' && stage === 'idle' && i >= 2) a.i -= 2;
+    else if (zone === 'example') move('action',stage === 'idle' ? 1 : 0);
+    else move('nav',1);
+  } else if (k === 'Down') {
+    if (zone === 'nav') move(stage === 'type' ? 'keys' : 'action');
+    else if (zone === 'action') move('example');
+    else if (zone === 'example' && stage === 'idle' && i < 2) a.i += 2;
+    else if (recent.length && ['type','idle'].includes(stage)) move('recent');
+  }
+  drawAI();
+}

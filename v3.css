@@ -680,13 +680,3 @@
 .friend-count { margin-left: 12px; padding: 0 9px; min-width: 32px; text-align: center; background: #cc262e; color: white; border-radius: 18px; font-size: 21px; line-height: 32px; font-weight: 700; }
 .chrow .direction { float: right; margin-left: 16px; color: var(--text2); font-style: normal; }
 .chrow.focus .direction { color: var(--tungsten); }
-
-#ask { margin: 146px auto 0; width: 1440px; text-align: center; }
-#ask .ico { left: 50%; transform: translateX(-50%); width: 88px; border: none; color: white; background: transparent; }
-.askmic { display: grid; place-items: center; margin: auto; width: 144px; height: 144px; border-radius: 50%; background: var(--seg); border: 3px solid var(--edge); }
-#ask h1 { font-size: 46px; margin: 32px 0 12px; }
-#ask p, #ask h2 { font-size: 28px; color: var(--text2); }
-.prompts { margin-top: 96px; display: grid; grid-template-columns: 600px 1fr; gap: 96px; text-align: left; }
-.prompts h2 { margin-bottom: 24px; }
-.prompts button { display: block; margin-bottom: 16px; padding: 0 30px; border-radius: 32px; font-size: 26px; font-weight: 500; line-height: 60px; background: var(--seg); color: white; }
-.prompts button.focus { background: white; color: #141414; }

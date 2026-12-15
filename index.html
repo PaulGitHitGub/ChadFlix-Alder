@@ -138,8 +138,9 @@ img.broken { visibility: hidden; }
 .score span { margin-left: 10px; color: #fff; font-size: 25px; }
 .xplot { left: 72px; top: 154px; width: 840px; font-size: 27px; line-height: 41px; color: var(--overview); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .face { top: 380px; width: 88px; height: 88px; border-radius: 50%; overflow: hidden; background: #2A2A2A; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 600; color: rgba(255,255,255,.75); }
+.wideCast .who { width:138px; margin-left:-25px; }
 .face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.who { top: 476px; width: 110px; margin-left: -11px; text-align: center; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: 22px; line-height: 1.18; color: #fff; overflow: hidden; }
+.who { top: 476px; width: 100px; margin-left: -6px; font-weight:600; text-align: center; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: 22px; line-height: 1.18; color: #fff; overflow: hidden; }
 .btn { left: 644px; width: 280px; height: 52px; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 10px;
   font-size: 26px; line-height: 1; white-space: nowrap; background: var(--seg); padding: 0 20px; }
 .btn .k { color: var(--grey); font-weight: 500; }
@@ -328,6 +329,7 @@ img.broken { visibility: hidden; }
 .instant #tv *, .instant .wash { transition: none !important; }
 </style>
 <link rel="stylesheet" href="v3.css">
+<link rel="stylesheet" href="release.css">
 </head>
 <body>
 <div id="stage"><div id="tv">
@@ -345,7 +347,7 @@ img.broken { visibility: hidden; }
   <div id="toast"></div>
 </div></div>
 <div id="bar">
-  <div class="hint"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> Move &nbsp; <kbd>Enter</kbd> OK (hold for a menu) &nbsp; <kbd>Backspace</kbd> / <kbd>Esc</kbd> Back &nbsp;·&nbsp; Click works too &nbsp;·&nbsp; Voice uses your browser’s speech recognition. Playback is simulated.</div>
+  <div class="hint"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> Move &nbsp; <kbd>Enter</kbd> OK (hold for a menu) &nbsp; <kbd>Backspace</kbd> / <kbd>Esc</kbd> Back &nbsp;·&nbsp; Click works too &nbsp;·&nbsp; Search Voice uses your browser’s microphone. Ask AI, alerts and playback are simulated.</div>
   <div class="pad">
     <button data-k="ArrowLeft" aria-label="Left">◀</button><button data-k="ArrowUp" aria-label="Up">▲</button><button data-k="ArrowDown" aria-label="Down">▼</button><button data-k="ArrowRight" aria-label="Right">▶</button><button data-k="Enter">OK</button><button data-k="Escape">Back</button>
   </div>
@@ -465,9 +467,11 @@ function markOf(f) {
   if (IN_THEATERS.has(f.id)) return { word: 'In Theaters Only', date: streamingIn(IN_THEATERS.get(f.id)) };
   return watchedTitle(f) ? { word: 'Watched' } : null;
 }
-const leftOut = f => !f.show && (IN_THEATERS.has(f.id) || (settingValue('hideWatched') && watchedTitle(f)));
+const leftOut = (f, specific = false) => (!specific && f.lang !== 'en' && f.votes < settingValue('foreignVotes')) ||
+  (!f.show && (IN_THEATERS.has(f.id) || (settingValue('hideWatched') && watchedTitle(f))));
 const markCls = f => { const m = markOf(f); return m ? ' marked' : ''; };
 const posterArt = (f, mark = true) => {
+  if (f.series) return `<div class="art"><img src="${IMG('w500',f.still || f.poster)}" alt=""><strong class="partLabel">${f.label}</strong></div>`;
   const m = mark && markOf(f);
   return `<div class="art${mark ? markCls(f) : ''}"><div class="pt">${esc(f.t)}</div><img src="${IMG('w342', f.poster)}" alt="" loading="lazy">${m ? '<i class="veil"></i>' : ''}${m ? `<div class="corner mk"><b>${m.word}</b></div>` : ''}</div>`;
 };
@@ -511,7 +515,7 @@ const yearLabel = f => String(f.y);
 const listCount = (films, unit = 'Movie') => `${films.length} ${unit}${films.length === 1 ? '' : 's'}`;
 
 /* ===== Home ===== */
-const TOP = [{ id: 'avatar' }, { id: 'search', icon: SEARCH_ICON }, { id: 'ai', icon: '<b aria-label="Ask AI">AI</b>' }, { id: 'settings', icon: GEAR_ICON }]; // the tabs come from Settings → Tabs (syncTop)
+const TOP = [{ id: 'avatar' }, { id: 'search', icon: SEARCH_ICON }, { id: 'settings', icon: GEAR_ICON }]; // the tabs come from Settings → Tabs (syncTop)
 const SHOWING = ['Trending', 'New Releases', 'Blockbusters', 'Most Watched', 'Top Rated'];
 const SHOW_LISTS = ['Trending', 'New Series', 'Most Watched', 'Top Rated', 'Complete Series'];
 const showingLists = () => H.tab === 'shows' ? SHOW_LISTS : SHOWING;
@@ -576,6 +580,7 @@ function turned(items, place, day) {
 }
 function tabRows(tab) {
   if (H.feed) return feedRows();
+  if (tab === 'calendar') return [];
   if (tab === 'home') {
     const cw = cwRow(tab);
     const featured = [['Top Movies', FILMS], ['Top Shows', SHOWS], ['Trending Movies', FILMS], ['Trending Shows', SHOWS]];
@@ -585,7 +590,7 @@ function tabRows(tab) {
   if (tab === 'services') return serviceRows();
   if (tab === 'discover') return [
     { kind: 'media', title: 'Movies', items: FILMS.filter(f => !leftOut(f)).slice(0, 20) },
-    { kind: 'media', title: 'Shows', items: SHOWS.slice(0, 20) }
+    { kind: 'media', title: 'Shows', items: SHOWS.filter(f => !leftOut(f)).slice(0, 20) }
   ];
   if (tab === 'movies' || tab === 'shows') {
     const src = tab === 'movies' ? FILMS : SHOWS;
@@ -593,9 +598,10 @@ function tabRows(tab) {
     const cw = cwRow(tab); // Continue Watching: always first (player.js)
     const day = localDay();
     return [...(cw ? [cw] : []), ...gs.map((g, place) => {
+      if (g === 'Coming This Week') return comingWeek();
       const key = tab + ':' + g, o = H.showing[key] || 0;
       const anime = g === 'Anime', genre = anime && animeGenre[tab];
-      const ranked = ordered(src.filter(f => !continuing(f) && !leftOut(f) && genreMatches(f, g) && (!genre || f.g.includes(genre)) && (tab !== 'shows' || (anime ? (o !== 4 || !f.complete) && (o !== 5 || f.complete) : o !== 4 || f.complete))), anime ? [0,1,4,3,tab === 'movies' ? 2 : 0,0][o] : tab === 'shows' ? [0,1,3,4,0][o] : o);
+      const ranked = ordered(src.filter(f => !continuing(f) && !leftOut(f, anime) && genreMatches(f, g) && (!genre || f.g.includes(genre)) && (tab !== 'shows' || (anime ? (o !== 4 || !f.complete) && (o !== 5 || f.complete) : o !== 4 || f.complete))), anime ? [0,1,4,3,tab === 'movies' ? 2 : 0,0][o] : tab === 'shows' ? [0,1,3,4,0][o] : o);
       const year = new Date(day * 864e5).getUTCFullYear();
       const recent = o === 1 ? ranked.filter(f => f.y === year) : ranked;
       const items = o === 1 && recent.length < 20 ? ranked.slice(0, 20) : turned(recent, place, day);
@@ -603,6 +609,7 @@ function tabRows(tab) {
     }).filter(r => r.items.length)];
   }
   if (tab === 'mylists') return [
+    notificationRow(),
     { kind: 'lists', title: 'Watchlists', items: [...watchlists, { name: 'New Watchlist', films: [], create: true }] },
     ...[false, true].map(show => {
       const title = show ? 'Liked Shows' : 'Liked Movies', saved = likedOf(show);
@@ -614,7 +621,8 @@ function tabRows(tab) {
       if (sort === 2) items.sort((a, b) => libraryFinished(a) - libraryFinished(b));
       const label = [genre, year].filter(Boolean).join(' · ') || savedSorts[sort];
       return { kind: 'media', title, items, tile: ri => `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v">${esc(label)}</div><div class="menu">${MENU_ICON}</div></div>` };
-    })
+    }),
+    ...partRows()
   ].filter(Boolean);
   const lists = Object.entries(LISTS).map(([title, ls]) => ({ kind: 'lists', title, items: ls.filter(l => lbxRowOn(l.name)) })).filter(r => r.items.length);
   return friendsOn() ? [friendsRow(), ...lists] : lists;
@@ -665,7 +673,7 @@ const myLists = () => !H.feed && H.tab === 'mylists';
 const letterboxdLanding = () => H.tab === 'letterboxd';
 const uiFactor = () => settingValue('uiScale') / 100;
 // Letterboxd list covers take one line of names, not three plot lines, so the rows below rise by two lines (MainActivity.coverSlack)
-const rowHeight = r => uiFactor() * (myLists() ? (r.kind === 'lists' ? 612 : 696) : ['movies','shows'].includes(H.tab) ? 832 : letterboxdLanding() && r.kind === 'lists' ? 712 : 792);
+const rowHeight = r => uiFactor() * (r.unit === 'Episode' ? 460 : myLists() ? (r.kind === 'lists' ? 612 : 696) : ['movies','shows'].includes(H.tab) ? 832 : letterboxdLanding() && r.kind === 'lists' ? 712 : 792);
 function watchlistCard(l, ri, i) {
   if (l.create) return `<div class="lcard newlist" data-go="c:${ri}:${i}">${ico('add', 40)}<br>New Watchlist</div>`; // ic_add, not a typed + (D23)
   // Cards.kt (A-813, A-814): up to three posters side by side and whole, four as the 2 x 2 mosaic; the name on up to two lines, "12 Titles" under it
@@ -683,13 +691,13 @@ function listFacts(info, card, f) {
 }
 function syncTop() {
   const shown = TABS.filter(([, on]) => on).map(([label, , id]) => ({ id, label }));
-  if (H.tab !== 'home' && !shown.some(t => t.id === H.tab)) { H.tab = 'home'; H.row = 0; }
+  if (H.tab !== 'home' && !(H.tab === 'calendar' && cal.fromMovies) && !shown.some(t => t.id === H.tab)) { H.tab = 'home'; H.row = 0; }
   if (H.tab === 'home' || settingValue('startTab') === 'home') shown.unshift({ id: 'home', label: 'Home' });
-  const ids = shown.map(t => t.id), changed = ids.join() !== TOP.slice(3, -1).map(t => t.id).join();
+  const ids = shown.map(t => t.id), changed = ids.join() !== TOP.slice(2, -1).map(t => t.id).join();
   if (!changed) return;
   const homeFocus = TOP[H.top]?.id, searchFocus = X && BAR[X.bi];
-  TOP.splice(3, TOP.length - 4, ...shown);
-  BAR.splice(3, BAR.length - 4, ...ids);
+  TOP.splice(2, TOP.length - 3, ...shown);
+  BAR.splice(4, BAR.length - 5, ...ids);
   H.top = TOP.findIndex(t => t.id === homeFocus);
   if (H.top < 0) H.top = TOP.findIndex(t => t.id === H.tab);
   if (X) { X.bi = BAR.indexOf(searchFocus); if (X.bi < 0) X.bi = BAR_VOICE; }
@@ -710,21 +718,21 @@ function buildHome() {
   }).join('');
   const rows = H.rows.map((r, ri) => {
     const count = r.kind === 'lists' ? r.items.length - 1 : r.items.length;
-    const unit = r.kind === 'lists' ? 'List' : 'Title';
+    const unit = r.unit || (r.kind === 'lists' ? 'List' : 'Title');
     const subtitle = r.subtitle || (r.kind === 'media' && r.genre && showingLists()[r.showing]);
-    const title = myLists() ? `${esc(r.title)}<small>  •  ${count} ${unit}${count === 1 ? '' : 's'}</small>` : subtitle ? `${esc(r.genre || r.title)}<span class="sw"> · ${esc(subtitle)}</span>` : r.heading || esc(r.title);
+    const title = r.notify ? r.title : myLists() ? `${esc(r.title)}<small>  •  ${count} ${unit}${count === 1 ? '' : 's'}</small>` : subtitle ? `${esc(r.genre || r.title)}<span class="sw"> · ${esc(subtitle)}</span>` : r.heading || esc(r.title);
     const sh = hasShowing(r) ? 1 : 0;
     let cards = '';
     if (r.kind !== 'lists') {
       if (r.tile) cards += r.tile(ri);
       else if (sh) cards += `<div class="card showing" data-go="c:${ri}:0"><div class="k">SHOWING</div><div class="v">${esc(subtitle)}</div><div class="menu">${MENU_ICON}</div></div>`;
-      cards += r.items.map((f, i) => `<div class="card" data-go="c:${ri}:${i + sh}"><div class="clip">${posterArt(f)}<div class="art still${markCls(f)}">${lazyImg('', IMG('w1280', f.back))}${f.logo ? lazyImg('logo', IMG('w500', f.logo)) : ''}${r.cw || myLists() ? '' : cardBadge(f, !!f.act)}${stillMark(f)}</div>${f.act ? friendBadge(f.act) : ''}${r.cw ? cwBar(f) : episodeBadge(f) + (myLists() ? (partlyWatched(f) ? progressBar(f) : '') + '<div class="corner ptime"><b></b><span></span></div>' : '')}</div></div>`).join('');
+      cards += r.items.map((f, i) => `<div class="card" data-go="c:${ri}:${i + sh}"><div class="clip">${r.coming || r.notify ? datedPoster(f, r.notify) : posterArt(f)}<div class="art still${markCls(f)}">${lazyImg('', IMG('w1280', f.back))}${f.logo ? lazyImg('logo', IMG('w500', f.logo)) : ''}${r.cw || myLists() ? '' : cardBadge(f, !!f.act)}${stillMark(f)}</div>${f.act ? friendBadge(f.act) : ''}${r.cw ? cwBar(f) : episodeBadge(f) + (myLists() ? (partlyWatched(f) ? progressBar(f) : '') + '<div class="corner ptime"><b></b><span></span></div>' : '')}</div></div>`).join('');
       if (r.more) cards += `<div class="card showing lbtile" data-go="c:${ri}:${r.items.length + sh}"><div class="lt">More${chevEnd(22)}</div></div>`;
       if (r.empty) cards += feedEmpty();
     } else {
       cards += r.items.map((l, i) => myLists() ? watchlistCard(l, ri, i) : `<div class="lcard" data-go="c:${ri}:${i}"><div class="mos">${l.films.slice(0, 4).map(f => `<div>${posterArt(f, false)}</div>`).join('')}</div><div class="name">${esc(l.name)}</div></div>`).join('');
     }
-    return `<div class="row" data-r="${ri}"><div class="rtitle">${title}</div><div class="track">${cards}</div><div class="info"><div class="meta"></div><div class="plot"></div></div></div>`;
+    return `<div class="row${r.unit ? " saved" + r.unit : ""}" data-r="${ri}"><div class="rtitle">${title}</div><div class="track">${cards}</div><div class="info"><div class="meta"></div><div class="plot"></div></div></div>`;
   }).join('');
   L.classList.toggle('mylists', myLists());
   L.classList.toggle('letterboxd', letterboxdLanding());
@@ -738,14 +746,14 @@ function buildHome() {
     mids.forEach(el => { el.style.left = x + 'px'; x += el.offsetWidth + 20; });
   }
   H.row = clamp(H.row, 0, Math.max(0, H.rows.length - 1));
-  if (!H.rows.length) H.zone = 'top';
+  if (!H.rows.length && H.tab !== 'calendar') H.zone = 'top';
   updateHome();
 }
 const hasShowing = r => (r.kind === 'media' && !!(r.genre || r.service)) || !!r.tile; // a lead card: Showing, or Friends' All Activity
 function colOf(ri) {
   const r = H.rows[ri], n = nCards(r);
   const k = H.tab + ':' + ri;
-  if (H.cols[k] == null) H.cols[k] = hasShowing(r) ? 1 : 0;
+  if (H.cols[k] == null) H.cols[k] = hasShowing(r) && !r.coming ? 1 : 0;
   return H.cols[k] = clamp(H.cols[k], 0, n - 1);
 }
 /* ScrollRailView: a channel animates to a target on the app's DecelerateInterpolator, then the beads are drawn again */
@@ -829,8 +837,9 @@ function updateHome() {
       el.classList.toggle('open', TOP[i].id === H.tab);
       el.classList.toggle('focus', H.zone === 'top' && i === H.top);
     });
-    styleHomeBar(); // pill.js: the pill moves to the remote; resting on a page's name opens it
+    if (!cal.fromMovies) styleHomeBar(); // pill.js: the pill moves to the remote; resting on a page's name opens it
   }
+  if (H.tab === 'calendar') return drawCalendar();
   const origin = myLists() ? 136 : 140;
   let y = origin, rowTops = [];
   H.rows.forEach((r, ri) => { rowTops.push(y); y += rowHeight(r); });
@@ -845,7 +854,7 @@ function updateHome() {
     el.style.transform = `translateY(${rowTops[ri] - scroll - (activity ? origin : 0)}px)`;
     el.classList.toggle('on', on && H.zone === 'rows');
     el.style.visibility = ri < H.row ? 'hidden' : '';
-    const step = 320 * uiFactor();
+    const step = (r.unit === 'Episode' ? 420 : 320) * uiFactor();
     const pin = sh && col <= 1 ? 0 : col;
     const widened = !myLists() && r.kind !== 'lists' && on && H.zone === 'rows' && r.items[col-sh];
     const railWidth = step * nCards(r) + ((widened ? 578 : 0) - 16) * uiFactor();
@@ -866,10 +875,17 @@ function updateHome() {
     const item = r.items[col - sh];
     if (on && item && info.dataset.col != null && +info.dataset.col !== col) info.animate([{opacity:.4},{opacity:1}],120);
     if (on) info.dataset.col = col;
-    info.classList.toggle('show', on && !!item);
+    info.classList.toggle('show', on && (!!item || r.coming));
     info.style.left = ((66 + step * col - offset) / uiFactor()) + 'px';
-    if (on && item) {
-      if (myLists() && r.kind !== 'lists') listFacts(info, cards[col], item);
+    if (on && r.coming && !item) {
+      info.querySelector('.meta').textContent = 'Dec 15 – 21  •  ' + r.items.length + ' Releases';
+      info.querySelector('.plot').textContent = 'Browse upcoming movie releases by day, filter by genre or your watchlists, and set Notify Me for clean non-cam streams.';
+      setWash(r.items[0]);
+    } else if (on && item) {
+      if (r.unit) {
+        info.querySelector('.meta').innerHTML = esc(item.series.t) + '<br><small>' + esc(item.caption) + '</small>';
+      } else if (r.notify) info.querySelector('.meta').textContent = item.t;
+      else if (myLists() && r.kind !== 'lists') listFacts(info, cards[col], item);
       else if (item.act) friendInfo(info, item, r);
       else if (r.cw || item.show && (RESUME[item.id] || NEXT_EP[item.id])) cwInfo(info, item, r);
       else if (r.kind !== 'lists') {
@@ -928,18 +944,20 @@ function titleFacts(r, f, lead = null) {
   return `<span class="fx">${head}${SEP}</span><span class="ew">Ends at </span><b class="ec">${endsAt((total - at) / 60000)}</b>`;
 }
 function homeKey(k, o = {}) {
+  if (H.tab === 'calendar' && H.zone !== 'top') return calendarKey(k);
   if (H.zone === 'top') {
     if (k === 'Left') H.top = Math.max(0, H.top - 1);
     else if (k === 'Right') H.top = Math.min(TOP.length - 1, H.top + 1);
+    else if (k === 'Down' && H.tab === 'calendar') return enterCalendar();
     else if (k === 'Down' && H.rows.length) { if (['movies','shows'].includes(H.tab)) H.row = 0; H.zone = 'rows'; }
     else if (k === 'Back') { toast('Back from Home leaves ChadFlix on the TV.'); return; }
     else if (k === 'OK') {
       const id = TOP[H.top].id;
-      if (id === 'ai') return askAI();
       if (id === 'search') { clearTimeout(homeSwitch); return openExplore({ mode: 'search' }); }
       if (id === 'avatar') return openProfiles();
       if (id === 'settings') return openSettings();
       if (id !== H.tab) { H.tab = id; H.row = 0; buildHome(); }
+      if (id === 'calendar') return enterCalendar();
       if (H.rows.length) H.zone = 'rows';
     } else return;
     return updateHome();
@@ -955,7 +973,9 @@ function homeKey(k, o = {}) {
     H.zone = 'top'; H.top = TOP.findIndex(t => t.id === H.tab); // every row, Services included, goes straight to the top bar
   } else if (k === 'OK') {
     const col = colOf(H.row);
+    if (r.notify && col === 0) return notificationMenu();
     if (myLists() && hasShowing(r) && col === 0) return openSavedShowing(r.title);
+    if (r.coming && col === 0) return holdOK(o,r.open,() => choose({title:r.title,items:['Hide Coming This Week'],pick:() => hideRow(r)}));
     if (r.tile && col === 0) return (r.open || openFeed)(); // All Activity's tile; on All Activity, its Showing tile
     if (hasShowing(r) && col === 0) return holdOK(o, () => r.service ? serviceShowing(r.title) : openShowing(r), () => choose({title:rowName(r), items:[`Hide ${rowName(r)}`], pick:() => hideRow(r)}));
     if (myLists() && r.items[col]?.create) {
@@ -971,7 +991,7 @@ function homeKey(k, o = {}) {
     // A title: Continue Watching's movie resumes at once and its show opens the title page, others open it; held, the card's
     // menu (player.js cardMenu). The keyboard's OK acts on release.
     const f = r.items[col - (hasShowing(r) ? 1 : 0)], act = () => r.cw ? cwOpen(f) : openDetails(f);
-    return holdOK(o, act, () => cardMenu(r, f));
+    return holdOK(o, act, () => homeMenu(r, f));
   } else return;
   updateHome();
 }
@@ -1063,7 +1083,7 @@ function results(q = X.q) {
   const g = f => !q.genres.length || (q.any ? q.genres.some(x => f.g.includes(x)) : q.genres.every(x => f.g.includes(x)));
   const ids = q.studio ? optIds(q.movie ? STUDIOS : NETWORKS, q.studio) : null;
   const lang = q.lang ? LANGS.find(l => l[1] === q.lang)[0] : null;
-  return sortItems(src.filter(f => !leftOut(f) && g(f) && inYear(f.y, q.year) && (!ids || f.co.some(c => ids.includes(c))) && (!lang || f.lang === lang) && (!q.exclude || !f.g.some(genre => ['News', 'Soap', 'Talk'].includes(genre)))), X.sort);
+  return sortItems(src.filter(f => !leftOut(f, lang) && g(f) && inYear(f.y, q.year) && (!ids || f.co.some(c => ids.includes(c))) && (!lang || f.lang === lang) && (!q.exclude || !f.g.some(genre => ['News', 'Soap', 'Talk'].includes(genre)))), X.sort);
 }
 function emptySuggestions(q) {
   const alts = [];
@@ -1082,18 +1102,32 @@ function openExplore(o) {
 }
 function closeExplore() {
   clearTimeout(searchSwitch);
+  clearTimeout(X.ask?.timer);
   stopEntry(); Trailer.stop();
   const refreshHome = X.refreshHome;
   X = null; $('#explore').classList.add('hidden'); $('#home').classList.remove('hidden'); renderPop();
   if (refreshHome) { homeOn = null; buildHome(); } else updateHome();
 }
 const posterColumns = () => uiFactor() > 1 ? 8 : 9;
-function renderGrid() {
+function renderGrid(reorder = false) {
+  const old = X.items;
   X.items = results();
   X.sugs = !X.items.length && X.mode === 'search' ? emptySuggestions(X.q) : [];
   X.idx = clamp(X.idx, 0, Math.max(0, (X.items.length || X.sugs.length) - 1));
   if (X.watchlist && !canSort()) X.focus = 'grid';
   X.heroId = null; // the hero follows the new results
+  if (reorder) {
+    // Sorting a Letterboxd list only moves existing, already loaded posters.
+    const cards = [...$('#grid').children];
+    X.items.forEach((f, i) => {
+      const card = cards[old.indexOf(f)];
+      card.dataset.go = 'g:' + i;
+      card.style.left = (72 / uiFactor() + i % posterColumns() * 199) + 'px';
+      card.style.top = (16 + Math.floor(i / posterColumns()) * 290) + 'px';
+      $('#grid').append(card);
+    });
+    return;
+  }
   $('#grid').innerHTML = X.items.length ? X.items.map((f, i) =>
     `<div class="poster" data-go="g:${i}" style="left:${72 / uiFactor() + (i % posterColumns()) * 199}px;top:${16 + Math.floor(i / posterColumns()) * 290}px"><div class="clip">${posterArt(f)}${episodeBadge(f)}</div></div>`).join('')
     : `<div class="noresults"><div class="nrmsg">${X.watchlist ? 'Hold OK on any poster to add it here.' : X.mode === 'list' ? 'No movies to show.' : 'Nothing matches these choices. Try fewer of them.'}</div>${X.sugs.map((s, i) =>
@@ -1101,6 +1135,7 @@ function renderGrid() {
 }
 const catalogueHeading = () => `${X.sort} ${X.q.movie ? 'Movies' : 'Shows'}`;
 function renderExplore(full) {
+  if (X.ask) return drawAI();
   const E = $('#explore');
   E.classList.toggle('list', X.mode === 'list');
   if (full) {
@@ -1113,12 +1148,18 @@ function renderExplore(full) {
   // Hero: the focused title (kept while the remote is on the buttons or the menu)
   if (f && (X.focus === 'grid' || full || !X.heroId) && (X.heroId !== f.id || full)) {
     X.heroId = f.id;
-    const people = peopleOf(f);
+    const people = f.cast.slice(0,5);
+    textMeasure.font = '600 22px Inter';
+    // Leave two pixels either side of each 100px caption for glyph overhang.
+    const wide = people.some(c => {
+      const words = c.n.split(' ');
+      return !words.some((_,i) => [words.slice(0,i+1),words.slice(i+1)].every(line => textMeasure.measureText(line.join(' ')).width <= 96));
+    });
+    $('#hero').classList.toggle('wideCast',wide);
     $('#hero').innerHTML = `<div class="a band">${esc(f.t)}</div>
-      <div class="a facts"><span class="g">${esc([yearLabel(f), f.g[0], summaryLength(f)].filter(Boolean).join(DOT))}</span>${ratingHtml('score', f, X.mode === 'list' && !X.ai ? 'letterboxd-only' : 'both')}</div>
+      <div class="a facts"><span class="g">${esc([yearLabel(f), f.g[0], summaryLength(f)].filter(Boolean).join(DOT))}</span>${ratingHtml('score', f, X.mode === 'list' ? 'letterboxd-only' : 'both')}</div>
       <div class="a xplot">${esc(f.plot)}</div>` +
-      people.slice(0, 5).map((c, i) => `<div class="a face" style="left:${82 + i * 112}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${82 + i * 112}px">${esc(c.n)}</div>`).join('');
-    fitFaceNames();
+      people.slice(0, wide ? 4 : 5).map((c, i) => `<div class="a face" style="left:${72 + Math.round(i * 448 / (wide ? 3 : 4))}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + Math.round(i * 448 / (wide ? 3 : 4))}px">${esc(c.n)}</div>`).join('');
     $('#pic').innerHTML = `<div class="a picture"><div class="art still"><img src="${IMG('w1280', f.back)}" alt=""></div></div>`;
     setWash(f);
   }
@@ -1134,11 +1175,10 @@ function renderExplore(full) {
     const cls = X.focus === 'filters' && !X.panel ? 'focus' : n ? 'chosen' : '';
     ctrl += `<div class="a btn ${cls}" data-go="b:filters" style="top:392px">${n ? `<span class="k">Filters</span><span class="dot">·</span><span class="v">${n}</span>` : `<span class="v">Filters</span>`}${chevEnd()}</div>`;
   } else {
-    const count = listCount(X.items, X.watchlist || X.ai ? 'Title' : 'Movie'); // "120 Movies", Title Case
+    const count = listCount(X.items, X.watchlist ? 'Title' : 'Movie'); // "120 Movies", Title Case
     $('#xpage .lhead').innerHTML = `<b>${esc(X.name)}</b><span>${esc([X.owner, count].filter(Boolean).join('  ·  '))}</span>`;
   }
-  if (X.ai) ctrl += `<div class="a btn ${X.focus === 'sort' ? 'focus' : ''}" data-go="b:sort" style="top:468px">${micIcon(26)}<span class="v">Ask Again</span></div>`;
-  else if (canSort()) ctrl += `<div class="a btn sort ${X.focus === 'sort' && !X.panel ? 'focus' : ''}" data-go="b:sort" style="top:468px"><span class="k">Sort</span><span class="v">${X.sort}</span>${chevDown()}</div>`;
+  if (canSort()) ctrl += `<div class="a btn sort ${X.focus === 'sort' && !X.panel ? 'focus' : ''}" data-go="b:sort" style="top:468px"><span class="k">Sort</span><span class="v">${X.sort}</span>${chevDown()}</div>`;
   $('#ctrl').innerHTML = ctrl;
   const sort = $('#ctrl .sort'), value = sort?.querySelector('.v');
   if (value && value.scrollWidth > value.clientWidth) sort.querySelector('.k').hidden = true;
@@ -1164,9 +1204,8 @@ function renderExplore(full) {
 
 /* Sort: the app's pick list beside the pill (ExploreScreen.chooseSort), centred top to bottom; a pick reloads, the remote on poster 1 */
 function openSort() {
-  if (X.ai) return askAI();
   const apply = sort => {
-    if (sort !== X.sort) { X.sort = sort; X.idx = 0; X.focus = 'grid'; renderGrid(); }
+    if (sort !== X.sort) { X.sort = sort; X.idx = 0; X.focus = 'grid'; renderGrid(X.mode === 'list' && !X.watchlist); }
     renderExplore(false);
   };
   if (X.mode === 'search' || X.watchlist) {
@@ -1358,11 +1397,11 @@ function exploreKey(k, o = {}) {
     const cols = posterColumns(), c = X.idx % cols;
     if (k === 'Left' && c > 0) X.idx--;
     else if (k === 'Right' && c < cols - 1 && X.idx + 1 < n) X.idx++;
-    else if (k === 'Up') { if (X.idx < cols) { if (X.ai || canSort()) X.focus = 'sort'; } else X.idx -= cols; }
+    else if (k === 'Up') { if (X.idx < cols) { if (canSort()) X.focus = 'sort'; } else X.idx -= cols; }
     else if (k === 'Down') { if (X.idx + cols < n) X.idx += cols; else if (Math.floor(X.idx / cols) < Math.floor((n - 1) / cols)) X.idx = n - 1; }
     else if (k === 'OK') {
       const f = X.items[X.idx];
-      if (f) return holdOK(o, () => { if (X.ai) rememberPrompt(); openDetails(f); }, () => explorePosterMenu(f));
+      if (f) return holdOK(o, () => openDetails(f), () => explorePosterMenu(f));
       return;
     }
     else if (k === 'Back') { if (!reopenLastFilter()) return closeExplore(); }
@@ -1383,6 +1422,7 @@ function exploreKey(k, o = {}) {
 /* ===== Title page (modelled on DetailsActivity) ===== */
 let DT = null;
 function explorePosterMenu(f) {
+  if (f.series) return watchlistPicker(f);
   const kind = f.show ? 'Shows' : 'Movies', liked = LIKED.includes(f.id);
   const acts = posterActs(f, [`${liked ? 'Remove from' : 'Add to'} Liked ${kind}`, () => {
     if (liked) LIKED.splice(LIKED.indexOf(f.id), 1); else LIKED.unshift(f.id);
@@ -1416,7 +1456,7 @@ function watchlistMenu(list) {
     choose({ title: list.name, items: ['Cancel', 'Delete'], header: false, pick: j => {
       if (j !== 1) return;
       watchlists.splice(watchlists.indexOf(list), 1);
-      H.cols['mylists:0'] = watchlists.length;
+      H.cols['mylists:' + H.row] = watchlists.length;
       buildHome();
     } });
   } });
@@ -1512,14 +1552,20 @@ function personTitles(name) {
 }
 function openDetails(f) {
   if (!f) return;
+  if (f.series) {
+    openDetails(f.series);
+    const episodes = f.series.seasons.find(group => group.s === f.s).episodes;
+    return showGuide({s:f.s, i:Math.max(0,episodes.findIndex(ep => ep.e === f.e)), list:f.e != null});
+  }
   Trailer.stop();
   const parent = DT?.row ? DT : null;
   const resumeAt = resumeOf(f), up = upToDate(f); // player.js: where this title was left, 0 for none; guide.js: nothing left to watch
   // DetailsActivity.addWatch: [Play (More Episodes leads when caught up on a show)] [More Episodes] [Trailer] in a row, the icons 12 dp under them
   DT = { f, parent, people: peopleOf(f), zone: 'acts', i: 0, upFrom: 0, acts: [...(up ? [] : [playLabel(f)]), ...(f.show ? ['More Episodes'] : []), ...(window.TRAILERS?.[f.id] ? ['Trailer'] : [])],
     icons: [...(resumeAt ? ['over'] : []), 'rate', 'list', 'similar'] }; // Start Over only for a title part-watched (DetailsActivity)
+  if (f.out) DT.acts = [notifyLabel(f), ...(window.TRAILERS?.[f.id] ? ['Trailer'] : []), 'Sources'];
   const el = $('#details');
-  const facts = [String(f.y), f.g[0], f.show ? f.rt : summaryLength(f)].filter(Boolean).join(DOT);
+  const facts = [String(f.y), f.out && IN_THEATERS.has(f.id) && 'In Theaters Only', f.g[0], f.show ? f.rt : summaryLength(f)].filter(Boolean).join(DOT);
   el.innerHTML = `<img class="bg" src="${IMG('w1280', f.back)}" alt=""><div class="scrim"></div>
     <div class="a dcol"><div class="dends">${endsLine(f)}</div>
     <div class="dtitle${f.logo ? '' : ' text'}"><div class="ttl">${esc(f.t)}</div>${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}" onerror="this.parentNode.classList.add('text')">` : ''}</div>
@@ -1531,6 +1577,7 @@ function openDetails(f) {
     <div class="dicons">${DT.icons.map((n, i) => `<div class="dicon${n === 'over' ? ' over' : ''}" data-go="d:icons:${i}" title="${{ over: 'Start Over', rate: 'Like', list: 'Watchlist', similar: 'More Like This' }[n]}">${{ over: '↺', rate: stroke(30,'M3 10h4v11H3z M7 10l6-8q3 0 2 5l-1 3h6q2 0 1 3l-2 7q0 1-2 1H7z',1.8), list: BOOKMARK, similar: LAYERS }[n]}</div>`).join('')}<span class="iconwords"></span></div>
     <div class="dcast">${DT.people.slice(0, DT.people.length > 6 ? 5 : 6).map((c, i) => {
       return `<div class="dperson" data-go="d:cast:${i}"><div class="ph"><div>${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div></div><div class="nm">${esc(c.n)}</div></div>`; }).join('')}${DT.people.length > 6 ? `<div class="dperson more" data-go="d:cast:5"><div class="ph"><div>+${DT.people.length-5}</div></div></div>` : ''}</div></div>`;
+  if (f.out) releaseDetails(f);
   const score = el.querySelector('.dscore');
   if (score?.childElementCount === 1) el.querySelector('.dmeta').append(score);
   // The page shows once its logo is in (or the text title, for none), so nothing moves after; a slow logo shows the text after 400 ms (as the app does).
@@ -1544,7 +1591,7 @@ function openDetails(f) {
   el.classList.remove('hidden');
   fitCastNames();
   fitPlot();
-  clearInterval(endsTimer); endsTimer = setInterval(() => { const d = $('#details .dends'); if (d) d.textContent = endsLine(f); }, 60000);
+  clearInterval(endsTimer); endsTimer = setInterval(() => { const d = $('#details .dends'); if (d) d.textContent = f.out ? releaseWhen(f) : endsLine(f); }, 60000);
   updateDetails();
 }
 /* Details shares a size across the strip. Search and lists give each name two lines under its portrait. */
@@ -1559,7 +1606,6 @@ function sharedNameSize(names, lines, max = 22) {
   }
 }
 const fitCastNames = () => sharedNameSize([...$('#details').querySelectorAll('.dperson .nm')], 3);
-const fitFaceNames = () => $('#hero').querySelectorAll('.who').forEach(n => { if (n.scrollHeight > 53) n.style.fontSize = '18px'; });
 /* DetailsActivity.fitPlot: the plot runs to seven lines (six at Large), and gives up lines (to two) while the cast runs past 16 dp above the screen's foot */
 function fitPlot() {
   const plot = $('#details .dplot'), col = $('#details .dcol');
@@ -1621,10 +1667,12 @@ function detailsKey(k, o = {}) {
       if (n === 'similar') return moreLikeThis(f);
       const at = LIKED.indexOf(f.id);
       if (at >= 0) LIKED.splice(at,1); else LIKED.unshift(f.id);
-      if (H.tab === 'mylists') buildHome();
+      if (H.tab === 'mylists') refreshWatchlists();
       return updateDetails();
     }
     const a = DT.acts[DT.i];
+    if (f.out && DT.i === 0) { if (!o.rep) { toggleNotify(f); releaseDetails(f); } return; }
+    if (a === 'Sources') return playTitle(f, false, undefined, true);
     if (a === 'More Episodes') return showGuide();
     if (DT.i === 0) { // Play or Resume (player.js); holding OK opens the streams
       if (!o.kb) return playTitle(f, false);
@@ -1644,6 +1692,11 @@ function detailsKey(k, o = {}) {
       return;
     }
     return;
+  }
+  if (f.out && (k === 'Up' || k === 'Down')) {
+    DT.zone = k === 'Up' ? (z === 'cast' ? 'acts' : 'icons') : z === 'icons' ? 'acts' : 'cast';
+    DT.i = 0;
+    return updateDetails();
   }
   // The focus map (DetailsActivity): the rows end at their ends; Down from a button goes to the first icon and Up from an
   // icon back to the button it came from; Down from an icon goes to the face under it, Up from a face to the icon above it.
@@ -1717,6 +1770,7 @@ document.addEventListener('keydown', e => {
   if (profileTyping(e)) return;
   const k = KEYS[e.key] || KEYCODES[e.keyCode];
   if (CH?.text && e.target.matches?.('.chfield') && (e.key === ' ' || e.key === 'Backspace' || !['OK', 'Back', 'Down'].includes(k))) return;
+  if (X?.ask && !DT && !SET && !CH && !PL && typeAI(e)) return;
   if (typeEntry(e)) { H.okDown = null; return; }
   if (!k || e.altKey || e.ctrlKey || e.metaKey) return;
   if (k !== 'OK') H.okDown = null;
@@ -1759,7 +1813,7 @@ $('#tv').addEventListener('click', e => {
   }
   if (POP) { if (g === 's') { POP.i = +a; press('OK'); } return; }
   if (X) {
-    if (g === 'ask') { X.ask = { col: +a, row: +b }; return press('OK'); }
+    if (X.ask) return askClick(g, a, +b);
     if (X.entry && entryClick(g, a)) return;
     if (P && P.kind === 'filters') {
       if (g === 'f' && !P.page) P.f = a;
@@ -1773,6 +1827,7 @@ $('#tv').addEventListener('click', e => {
     else return;
     renderExplore(false); return press('OK');
   }
+  if (g === 'cal') return calendarClick(a, +b);
   if (g === 't') { H.zone = 'top'; H.top = +a; } // the top bar
   else if (g === 'c') { H.zone = 'rows'; H.row = +a; H.cols[H.tab + ':' + a] = +b; }
   else return;
@@ -1800,7 +1855,7 @@ $('#tv').addEventListener('contextmenu', e => {
   const el = e.target.closest('[data-go]'); if (!el) return;
   const [g, a, b] = el.dataset.go.split(':');
   if (X && !DT && !CH && !SET && !PL) {
-    if (g === 'ask' && a === '0') { e.preventDefault(); X.ask = { col: 0, row: +b }; return askKey('OK', {context: true}); }
+    if (X.ask && a === 'recent') { e.preventDefault(); return askClick(g, a, +b, true); }
     if (g === 'entryposter' && X.entry) {
       e.preventDefault(); X.entry.focus = 'posters'; X.entry.poster = +a; drawEntry();
       return explorePosterMenu(X.items[+a]);
@@ -1813,7 +1868,7 @@ $('#tv').addEventListener('contextmenu', e => {
   const r = H.rows[+a], item = r?.items[+b - (hasShowing(r) ? 1 : 0)];
   if (!item || (r.kind === 'lists' && (!myLists() || item.create))) return;
   e.preventDefault(); H.zone = 'rows'; H.row = +a; H.cols[H.tab + ':' + a] = +b; updateHome();
-  if (r.kind === 'lists') watchlistMenu(item); else cardMenu(r, item);
+  if (r.kind === 'lists') watchlistMenu(item); else homeMenu(r, item);
 });
 // Hovering over Search or a page name moves focus there, just like Left or Right.
 $('#tv').addEventListener('mouseover', e => {
@@ -1865,5 +1920,8 @@ Promise.all([document.fonts && document.fonts.load ? document.fonts.load('500 26
 <script src="pill.js"></script>
 <script src="search-entry.js"></script>
 <script src="settings.js"></script>
+<script src="release-data.js"></script>
+<script src="calendar.js"></script>
+<script src="ask.js"></script>
 </body>
 </html>
