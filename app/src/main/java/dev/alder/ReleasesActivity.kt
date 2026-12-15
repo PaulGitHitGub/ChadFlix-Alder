@@ -90,10 +90,12 @@ class ReleasesActivity : Screen() {
     private var selected: ReleaseMovie? = null
     private var previous: ReleaseMovie? = null
     private var previousBlock = 1 // the results block a single date was chosen from: Back goes back to it
-    private var previousPage: Pair<ReleaseFilters, ReleasePage>? = null // its pages as merged then, for the same filters
+    private var previousPage: Pair<ReleaseFilters, ReleasePage>? = null // its pages as merged then, for the same movies;
+                                                                        // dropped on resume (a new day, a list edited away) and list edits
     private var settled = false // the window has had the remote once: since then, no focus moves under a dialog ([mayFocus])
     private var refocus = false // a reload took the remote off a poster ([load]), or a Filters or Dates pick asked for one
-    private var notifying: ReleaseMovie? = null // Notify Me pressed before the film's dates were read: they're being read
+    private var notifying = 0 // the latest Notify Me OK still reading its film's dates, 0 none
+    private var notifyAsks = 0
     private var rowIndex = 0
     private var weekMode = false // OK on This Week: Left and Right step weeks until OK again or the remote leaves it
     // A day's row: its date, the index label over it, and (with movies) its posters, which shelf shows from [first].
@@ -198,7 +200,7 @@ class ReleasesActivity : Screen() {
             compoundDrawablePadding = px(8)
             background = HomeStyle.pill(0x12FFFFFF)
             setPadding(px(12), 0, px(12), 0)
-            setOnFocusChangeListener { _, _ -> weekMode = false; notifying = null; pills() } // a pending Notify Me OK goes with it
+            setOnFocusChangeListener { _, _ -> weekMode = false; notifying = 0; pills() } // a pending Notify Me OK goes with it
             setOnClickListener { click() }
             onCardHold(action = hold)
             controls.addView(this, LinearLayout.LayoutParams(-2, px(28)).apply {
@@ -426,6 +428,7 @@ class ReleasesActivity : Screen() {
         if (!::profile.isInitialized || profile != Profiles.active(this)?.id) return finish()
         if (tab && ::nav.isInitialized && !updateBarTabs()) return // Settings › Tabs hid Calendar meanwhile
         if (searchOut) { searchOut = false; if (tab) toBar() }
+        previousPage = null
         notifyChanged()
         if (NotifyMe.tracking) NotifyChecks.start(this)
         val now = LocalDate.now()
@@ -499,7 +502,7 @@ class ReleasesActivity : Screen() {
     /** The week's every date read (block 1, TMDB has no more, nothing failed): only then can a date be said to be empty. */
     private val complete get() = block == 1 && !page.more && !page.failed && !page.partialLists
 
-    private val known get() = weekTotal?.takeIf { it.first == dates to filters.movies }?.second
+    private val known get() = weekTotal?.takeIf { it.first == dates to filters.movies && !page.partialLists }?.second // lists unread: no total
 
     /** The count landed: the index's "7 Movies" (when its dates leave room) and an open panel's Show 7 Movies. */
     private fun counted() {
@@ -589,7 +592,8 @@ class ReleasesActivity : Screen() {
         val shown = generateSequence(dates.first) { it.plusDays(1) }.takeWhile { it <= dates.last }
             .filter { it in byDay || !filters.days }.toList() // Off: every date; one not read yet is blank, not "No Releases"
         size = agendaSize(filters.days, if (complete) byDay.size else 0)
-        val nearest = movies.firstOrNull { it.key == old?.key } ?: movies.minByOrNull {
+        val listed = shown.flatMap { byDay[it].orEmpty() } // never a film outside the dates on screen
+        val nearest = listed.firstOrNull { it.key == old?.key } ?: listed.minByOrNull {
             kotlin.math.abs(it.day.toEpochDay() - (old?.day ?: dates.first).toEpochDay())
         }
         var top = 0f
@@ -693,6 +697,7 @@ class ReleasesActivity : Screen() {
     private fun listsEdited() {
         if (!filters.watchlists) return
         weekTotal = null
+        previousPage = null
         load()
     }
 
@@ -805,13 +810,13 @@ class ReleasesActivity : Screen() {
     private fun notifyOk() {
         val movie = selected ?: return NotifyMe.open(this)
         if (!movie.noted) {
-            if (notifying === movie) return
-            notifying = movie
+            val ask = ++notifyAsks
+            notifying = ask
             main.removeCallbacks(moreFacts)
             val token = generation
             background({ Releases.details(movie, false).let { it to CinemaOnly.calendarDates(it) } }) { result ->
-                val pending = notifying === movie // still on the pill it was pressed on, never left since
-                if (pending) notifying = null
+                val pending = notifying == ask // the latest press, on the pill it was pressed on, never left since
+                if (pending) notifying = 0
                 if (selected !== movie || token != generation || !resumedNow) return@background
                 result.getOrNull()?.let { (details, dates) -> movie.withDetails(details); noted(movie, details, dates) }
                 if (pending && notify.isFocused) notifyFor(movie)
@@ -863,7 +868,7 @@ class ReleasesActivity : Screen() {
         while (day <= window.last) {
             val pick = day
             options += dayLabel(day) to {
-                if (dates.day == null) { previous = selected; previousBlock = block; previousPage = (filters to page).takeUnless { loading } }
+                if (dates.day == null) { previous = selected; previousBlock = block; previousPage = (filters.movies to page).takeUnless { loading } }
                 dates = window.copy(day = pick)
                 load()
             }
@@ -879,7 +884,7 @@ class ReleasesActivity : Screen() {
             if (event.action == KeyEvent.ACTION_UP) {
                 dates = dates.copy(day = null)
                 selected = previous
-                load(previousBlock, kept = previousPage?.takeIf { it.first == filters }?.second)
+                load(previousBlock, kept = previousPage?.takeIf { it.first == filters.movies }?.second)
                 previousPage = null
             }
             return true

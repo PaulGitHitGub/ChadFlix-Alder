@@ -544,6 +544,33 @@ public class ReleasesTest {
         assertSame(week,getField(activity,"page"));
     }
 
+    /**
+     * Review (fix 3): today's film selected, tomorrow alone, then midnight moves the week on before Back. The film's row is
+     * gone: Back lands on the nearest date, never a missing row; and a resume drops the week kept for Back.
+     */
+    @Test public void singleDateBackAfterMidnight() throws Exception {
+        launch(100);
+        View root = activity.getWindow().getDecorView();
+        assertEquals(today,((ReleaseMovie)((MediaCardView)root.findFocus()).getPayload()).getDay());
+        pickDay(today.plusDays(1));
+        assertNotNull(getField(activity,"previousPage"));
+        setField(activity,"dates",new ReleaseWindow(today.plusDays(1),false,today.plusDays(2))); // the week as after midnight
+        key(KeyEvent.KEYCODE_BACK);
+        await(() -> !(boolean)getField(activity,"loading") && root.findFocus() instanceof MediaCardView);
+        assertEquals(today.plusDays(1),((ReleaseMovie)((MediaCardView)root.findFocus()).getPayload()).getDay());
+        pickDay(today.plusDays(2));
+        controller.pause().resume(); // a new day, or a list edited meanwhile: the kept week is no longer the week
+        assertNull(getField(activity,"previousPage"));
+    }
+
+    private void pickDay(LocalDate pick) throws Exception {
+        String day = callInstanceMethod(activity,"dayLabel",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(LocalDate.class,pick));
+        View option = text(openDates(),day);
+        (option.isClickable() ? option : (View)option.getParent()).performClick();
+        await(() -> !(boolean)getField(activity,"loading"));
+    }
+
     private void scene(int scale) throws Exception {
         launch(scale);
         for (int i=0; i<3; i++) key(KeyEvent.KEYCODE_DPAD_DOWN); // a date a press: Thursday's first
