@@ -21,6 +21,8 @@ import java.io.File;
 import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -44,6 +46,7 @@ public class SortDialogTest {
     volatile int status = 200;
     volatile String failKey = "";
     volatile String metas = "[]";
+    volatile CountDownLatch respond = new CountDownLatch(0);
     LetterboxdListActivity activity;
     ActivityController<LetterboxdListActivity> controller;
     Dialog dialog;
@@ -58,6 +61,7 @@ public class SortDialogTest {
                 String path = URI.create(reader.readLine().split(" ")[1]).getPath();
                 while (!reader.readLine().isEmpty()) {}
                 paths.add(path);
+                respond.await(5, TimeUnit.SECONDS);
                 String body = "{\"metas\":"+metas+"}";
                 int code=!failKey.isEmpty() && path.contains(failKey) ? 500 : status;
                 socket.getOutputStream().write(("HTTP/1.1 "+code+" Fixture\r\nContent-Length: "+body.length()+"\r\nConnection: close\r\n\r\n"+body).getBytes());
@@ -65,6 +69,7 @@ public class SortDialogTest {
         }).start();
     }
     @After public void close() throws Exception {
+        respond.countDown();
         if (dialog != null) dialog.dismiss();
         if (controller != null) controller.pause().stop().destroy();
         server.close();
@@ -145,9 +150,56 @@ public class SortDialogTest {
         dialog.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code));
         shadowOf(Looper.getMainLooper()).idle();
     }
+    @Test public void sortKeepsPostersAndHeroUntilReplacement() throws Exception {
+        metas="[{\"id\":\"one\",\"name\":\"First\"},{\"id\":\"two\"},{\"id\":\"three\"},{\"id\":\"four\"}]";
+        launch("letterboxd-top250","en",100);
+        ViewGroup grid = activity.getResults();
+        View first = ((ViewGroup)grid.getChildAt(0)).getChildAt(0);
+        assertTrue(open().getChildAt(2).requestFocus());
+        press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        respond = new CountDownLatch(1);
+        metas="[{\"id\":\"four\",\"name\":\"Longest\"},{\"id\":\"three\"},{\"id\":\"two\"},{\"id\":\"one\"}]";
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        await(() -> paths.size()==2);
+        assertTrue(paths.get(1).endsWith("genre=Longest.json"));
+        assertTrue(first.isShown());
+        assertEquals("First",activity.getBand().getText().toString());
+        activity.getHeroButton().dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN));
+        assertTrue(activity.getHeroButton().hasFocus());
+        respond.countDown();
+        await(() -> !first.isAttachedToWindow());
+        assertEquals("Longest",activity.getBand().getText().toString());
+        assertTrue(activity.getHeroButton().hasFocus());
+        activity.getHeroButton().dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN));
+        assertSame(((ViewGroup)grid.getChildAt(0)).getChildAt(0),grid.findFocus());
+        assertEquals("four",((Meta)grid.findFocus().getTag()).getId());
+        assertTrue(open().getChildAt(1).requestFocus());
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        await(() -> "First".contentEquals(activity.getBand().getText()));
+        assertTrue(activity.getHeroButton().hasFocus());
+        assertEquals(2,paths.size()); // List Order came from the saved page
+    }
+    @Test public void failedSortReleasesOldGridAndAllowsRetry() throws Exception {
+        metas="[{\"id\":\"one\",\"name\":\"First\"},{\"id\":\"two\"},{\"id\":\"three\"},{\"id\":\"four\"}]";
+        launch("letterboxd-top250","en",100);
+        View original = activity.getResults().getChildAt(0);
+        assertTrue(open().getChildAt(2).requestFocus());
+        status=503;
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        await(() -> !original.isAttachedToWindow());
+        assertEquals("",activity.getBand().getText().toString());
+        activity.getHeroButton().dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN));
+        View retry = activity.getResults().findFocus();
+        assertEquals("Try Again",((TextView)retry).getText().toString());
+        status=200;
+        retry.performClick();
+        await(() -> "First".contentEquals(activity.getBand().getText()));
+        assertTrue(activity.getHeroButton().hasFocus());
+    }
     @Test public void previewBackApplyAndReopen() throws Exception {
         metas="[{\"id\":\"one\"},{\"id\":\"two\"},{\"id\":\"three\"},{\"id\":\"four\"}]";
         launch("letterboxd-watchlist","en",100);
+        View original = activity.getResults().getChildAt(0);
         ViewGroup rows = open();
         assertEquals(8,rows.getChildCount());
         assertSame(rows.getChildAt(1),dialog.getCurrentFocus());
@@ -170,7 +222,7 @@ public class SortDialogTest {
         press(KeyEvent.KEYCODE_DPAD_LEFT);
         press(KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(dialog.isShowing());
-        await(() -> paths.size()==2 && activity.getResults().getChildCount()>0);
+        await(() -> paths.size()==2 && !original.isAttachedToWindow());
         assertTrue(paths.toString(),paths.get(1).endsWith("genre=Release Date (Oldest).json"));
         assertEquals("Oldest Release",activity.getSortButton().getValue().getText().toString());
         assertEquals(View.GONE,activity.getSortButton().getKey().getVisibility());
@@ -241,7 +293,7 @@ public class SortDialogTest {
         assertEquals(3, rows.getChildCount());
         rows.getChildAt(2).requestFocus();
         press(KeyEvent.KEYCODE_DPAD_CENTER);
-        await(() -> paths.size()>=3 && activity.getResults().getChildCount()>0);
+        await(() -> paths.size()>=3 && activity.getHeroButton().getVisibility()==View.GONE);
         assertEquals(View.GONE,activity.getHeroButton().getVisibility());
         assertEquals(paths.get(0),paths.get(2));
         await(() -> activity.getWindow().getDecorView().findFocus() instanceof MediaCardView);
@@ -251,20 +303,22 @@ public class SortDialogTest {
         metas="[{\"id\":\"one\"},{\"id\":\"two\"},{\"id\":\"three\"},{\"id\":\"four\"}]";
         failKey="genre=Shortest";
         launch("letterboxd-top250","en",100);
+        View original = activity.getResults().getChildAt(0);
         ViewGroup rows = open();
         assertEquals(7,rows.getChildCount());
         rows.getChildAt(2).requestFocus();
         press(KeyEvent.KEYCODE_DPAD_CENTER);
-        await(() -> paths.size()>=3 && activity.getResults().getChildCount()>0);
+        await(() -> paths.size()>=3 && !original.isAttachedToWindow());
         assertEquals("List Order",activity.getSortButton().getValue().getText().toString());
         assertTrue(paths.toString(), paths.get(1).endsWith("genre=Shortest.json"));
         assertEquals(paths.get(0),paths.get(2));
         rows = open();
         rows.getChildAt(2).requestFocus();
         capture(rows,"single-direction");
+        View restored = activity.getResults().getChildAt(0);
         press(KeyEvent.KEYCODE_DPAD_RIGHT);
         press(KeyEvent.KEYCODE_DPAD_CENTER);
-        await(() -> paths.size()>=4 && activity.getResults().getChildCount()>0);
+        await(() -> paths.size()>=4 && !restored.isAttachedToWindow());
         activity.page$app(new ExploreQuery(),100);
         assertEquals(5,paths.size());
         assertTrue(paths.toString(),paths.get(3).endsWith("genre=Longest.json"));

@@ -824,6 +824,10 @@ abstract class ExploreScreen : Screen() {
         var failure: View? = null
         val grid = PosterGrid()
         val cols = grid.cols
+        if (letterboxdList && watchlist == null) {
+            if (catalogueCards.isEmpty()) results.removeAllViews() // dismiss Try Again
+            else results.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS // Down mustn't enter the old order
+        }
         fun more() {
             if (loading || done || generation != g) return
             loading = true
@@ -834,7 +838,12 @@ abstract class ExploreScreen : Screen() {
                 loading = false
                 if (list !== shownWatchlist) return@background more()
                 if (next == 1) {
-                    if (watchlist != null) {
+                    if (letterboxdList) {
+                        if (watchlist == null) {
+                            results.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+                            resultsScroll.scrollTo(0, 0)
+                            clearListHero("")
+                        }
                         catalogueCards.forEach { it.unload() }
                         catalogueCards.clear()
                         loadedBand = -1
