@@ -566,6 +566,7 @@ public class ReleasesTest {
                     View shortcut = root.findViewWithTag("card:list:" + HomeStyle.INSTANCE.tileId("calendar"));
                     assertTrue(shortcut.performClick());
                 } else {
+                    list.overridePendingTransition(android.R.anim.fade_in,android.R.anim.fade_out);
                     list.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BACK));
                     list.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BACK));
                 }
@@ -582,6 +583,17 @@ public class ReleasesTest {
                 else assertTrue(pill.isFocused());
                 assertSame(movie,getField(activity,"selected"));
                 assertSame(dates,getField(activity,"dates"));
+            }
+            if (path.equals("back")) {
+                assertTrue(shadowOf(list).hasCancelledPendingTransitions());
+                key(KeyEvent.KEYCODE_BACK); // pill to the Calendar tab
+                key(KeyEvent.KEYCODE_BACK); // tab to Home
+                assertTrue(activity.isFinishing());
+                controller.pause().stop().destroy();
+                controller = null;
+                shadowOf(list).setIsTaskRoot(true);
+                home.restart().start().resume();
+                assertTrue(text(header,"My Lists").isFocused());
             }
         }
     }

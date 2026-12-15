@@ -1127,7 +1127,11 @@ class MainActivity : Screen() {
     override fun onBackPressed() {
         when {
             isTaskRoot -> super.onBackPressed()
-            viaNotify() -> startActivity(calendarIntent())
+            viaNotify() -> {
+                calendarOut = true
+                startActivity(calendarIntent())
+                @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+            }
             else -> finishAffinity()
         }
     }
