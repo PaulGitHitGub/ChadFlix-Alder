@@ -112,7 +112,7 @@ abstract class ExploreScreen : Screen() {
     protected abstract fun lookup(facet: String?, restoreTitle: Boolean = true)
     protected abstract fun refreshCatalogue()
     /** The grid's [page], off the main thread: TMDb's discover here; a list's own films on a Letterboxd list. */
-    internal open fun page(q: ExploreQuery, page: Int) = ExploreCatalogue.page(q, page)
+    internal open fun page(q: ExploreQuery, page: Int) = ExploreCatalogue.page(q, page, Settings.foreignVotes(this))
     /** A Letterboxd list's own films (its add-on's data: its own score, no lookups), not TMDb's catalogue. */
     protected open val letterboxdList = false
     protected open val aiSearch = false
@@ -963,13 +963,13 @@ abstract class ExploreScreen : Screen() {
             if (!q.any && q.genres.size>1) listOf(getString(R.string.ex_match)+" · "+getString(R.string.ex_any) to q.copy(any=true)) else emptyList()
         alternatives.forEach { (name,alternative) ->
             background({
-                var page = ExploreCatalogue.page(alternative,1)
-                // Director/writer lists have no total: count at most a few pages and say "+" past them.
+                var page = page(alternative, 1)
+                // Filtered searches count the first page only. Director/writer lists already check a few pages.
                 if (page.count >= 0) page.count to false else {
                     var n = 1
                     var count = page.titles.size
-                    while (!page.last && n < COUNT_PAGES && generation == g) {
-                        page = ExploreCatalogue.page(alternative,++n)
+                    while (alternative.person != null && !page.last && n < COUNT_PAGES && generation == g) {
+                        page = page(alternative, ++n)
                         count += page.titles.size
                     }
                     count to !page.last

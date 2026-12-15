@@ -561,7 +561,7 @@ internal object HomeStyle {
         if (state.has(title)) state.optBoolean(title) else services || onByDefault(title, movie) // every service row starts on
 
     /** What the page's rows depend on in Customize Home, to tell when coming back that they changed. */
-    fun signature(c: Context, page: String) = rowsOn(c, page).toString() + rowOrder(c, page)
+    fun signature(c: Context, page: String) = rowsOn(c, page).toString() + rowOrder(c, page) + Settings.foreignVotes(c)
 
     /**
      * [items] in this page's saved order ([orderedRows]); platform rows that order has never seen (an order saved before
@@ -902,7 +902,7 @@ internal object HomeStyle {
      * A genre row's titles, after its Showing tile (a card with no picture: "Showing" over the list's
      * name), and whether it's worth keeping (most titles found their IMDb id). Blocks: run it off the main thread.
      */
-    fun genreTitles(continuing: Set<String>, movie: Boolean, source: String, epochDay: Long): Pair<List<Meta>, Boolean> {
+    fun genreTitles(continuing: Set<String>, movie: Boolean, source: String, epochDay: Long, foreignVotes: Int): Pair<List<Meta>, Boolean> {
         val parts = source.removePrefix(TMDB).split(":")
         // No name: the card's own title would draw over the tile's words ([dressTile]).
         fun card(id: String) = Meta(org.json.JSONObject().put("id", id).put("type", if (movie) "movie" else "series").put("name", ""))
@@ -926,7 +926,7 @@ internal object HomeStyle {
         val recent = rotation != null && list.substringBefore('~') == "new"
         val dateFloor = if (movie) "primary_release_date.gte" else "first_air_date.gte"
         val query = if (recent) params + (dateFloor to rowDate(epochDay - 60)) else params
-        val (titles, complete) = Tmdb.discoverRow(movie, query, genres(movie).toMap(),
+        val (titles, complete) = Tmdb.discoverRow(movie, query, genres(movie).toMap(), foreignVoteFloor(query, foreignVotes),
             only?.let { p -> { flatrate: List<Pair<Int, String>> -> onlyOn(flatrate, p) } }, rotation, if (recent) dateFloor else null, source, continuing)
         // ChadFlix: a populated genre row ends with More. Services rows omit that tile.
         val more = if (titles.isEmpty() || parts[0].startsWith("p")) emptyList() else listOf(card(MORE + source.removePrefix(TMDB)))
@@ -981,7 +981,8 @@ internal data class DailyRow(val day: Long, val place: Int) {
         return (0 until limit).map { order[(start + it) % order.size] }.sorted().map(items::get)
     }
 
-    fun <T, K> select(knownTotal: Int?, recent: Boolean, fetch: (Int, Boolean) -> RowPage<T>, id: (T) -> K): RowPick<T> {
+    fun <T, K> select(knownTotal: Int?, recent: Boolean, fetch: (Int, Boolean) -> RowPage<T>, id: (T) -> K,
+                      keep: (T) -> Boolean = { true }): RowPick<T> {
         val first = first(pages(knownTotal ?: 100))
         val firstAnswer = runCatching { fetch(first, false) }
         val a = firstAnswer.getOrNull()
@@ -997,8 +998,8 @@ internal data class DailyRow(val day: Long, val place: Int) {
         val needsSecond = widen || a == null || next != first
         val secondAnswer = if (needsSecond) runCatching { fetch(next, widen) } else null
         val b = secondAnswer?.getOrNull()
-        val left = a?.items.orEmpty()
-        val right = b?.items.orEmpty()
+        val left = a?.items.orEmpty().filter(keep)
+        val right = b?.items.orEmpty().filter(keep)
         val ranked = when {
             widen && right.isNotEmpty() -> right
             first <= next -> left + right

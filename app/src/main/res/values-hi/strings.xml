@@ -423,6 +423,9 @@
     <string name="featured_home_hint">देखना जारी रखें के नीचे टॉप सुझाव और ट्रेंडिंग पंक्तियाँ दिखाएँ।</string>
     <string name="hide_watched">देखी गई फ़िल्में छिपाएँ</string>
     <string name="hide_watched_hint">जो फ़िल्में आप पूरी देख चुके हैं, उन्हें होम, खोजें और सर्च के कैटलॉग से हटा देता है। देखा गया यानी ChadFlix में पूरी देखी गई या आपकी Letterboxd डायरी में दर्ज। आपकी सूचियाँ, सर्च के नतीजे और Letterboxd उन्हें अब भी दिखाते हैं, देखा गया लिखकर।</string>
+    <string name="hide_foreign">कम चर्चित विदेशी टाइटल छिपाएँ</string>
+    <string name="hide_foreign_hint">अंग्रेज़ी के अलावा दूसरी भाषाओं में बनी उन फ़िल्मों और सीरीज़ को छिपाता है जिन्हें TMDB पर आपकी चुनी सीमा से कम वोट मिले हैं। ऐनिमे की पंक्ति, भाषा के फ़िल्टर, नाम से खोज और आपकी सूचियाँ नहीं बदलतीं।</string>
+    <string name="under_votes">%1$,d से कम वोट</string>
     <string name="blur_thumbnails">एपिसोड थंबनेल धुंधले करें</string>
     <string name="blur_thumbnails_hint">स्पॉइलर से बचने के लिए, जो एपिसोड आपने शुरू नहीं किए हैं उनकी तस्वीरें धुंधली करें और कहानी छिपाएँ।</string>
     <string name="ratings_source">रेटिंग</string>

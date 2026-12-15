@@ -428,6 +428,9 @@
     <string name="featured_home_hint">Muestra las mejores recomendaciones y tendencias debajo de Seguir viendo.</string>
     <string name="hide_watched">Ocultar películas vistas</string>
     <string name="hide_watched_hint">Deja fuera de Inicio, Descubrir y el catálogo de Buscar las películas que has terminado. Vista significa terminada en ChadFlix o registrada en tu diario de Letterboxd. Tus listas, los resultados de búsqueda y Letterboxd las siguen mostrando, marcadas como Visto.</string>
+    <string name="hide_foreign">Ocultar títulos extranjeros poco conocidos</string>
+    <string name="hide_foreign_hint">Oculta películas y series cuyo idioma original no sea el inglés si tienen menos votos en TMDB de los que elijas. No afecta a la fila de anime, los filtros de idioma, la búsqueda por nombre ni tus listas.</string>
+    <string name="under_votes">Menos de %1$,d votos</string>
     <string name="blur_thumbnails">Difuminar miniaturas de episodios</string>
     <string name="blur_thumbnails_hint">Difumina las imágenes y oculta las sinopsis de los episodios que no has empezado, para evitar spoilers.</string>
     <string name="ratings_source">Valoraciones</string>

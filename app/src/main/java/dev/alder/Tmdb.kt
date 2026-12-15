@@ -153,15 +153,16 @@ object Tmdb {
             .filterNot { s -> listOf("Store", "Channel", "Amazon Video", "JustWatch").any { it in s.optString("provider_name") } }
             .take(SERVICES).map { it.optInt("provider_id") to it.optString("provider_name") }
 
-    class Page(val titles: List<Meta>, val total: Int, val last: Boolean)
+    class Page(val titles: List<Meta>, val last: Boolean)
 
     /**
      * One page (20 titles) of [query]. Each title gets its IMDb id first (TMDB's external ids, saved on disk), so it
      * opens, plays and goes to My List like any other; titles without one are left out.
      */
-    fun discover(query: DiscoverQuery, page: Int, genreNames: Map<Int, String>): Page {
+    fun discover(query: DiscoverQuery, page: Int, genreNames: Map<Int, String>, foreignVotes: Int): Page {
         val answer = discoverPage(query, page)
-        val found = answer.optJSONArray("results").objects()
+        val floor = query.foreignVoteFloor(foreignVotes)
+        val found = answer.optJSONArray("results").objects().filter { it.inBrowse(floor) }
         val media = query.media
         // ponytail: one external-ids request per title, 8 at a time, kept on disk; ~20 small requests a page.
         val ids = pool.invokeAll(found.map { t ->
@@ -172,7 +173,7 @@ object Tmdb {
             }
         }).map { runCatching { it.get() }.getOrNull() }
         val titles = found.zip(ids).mapNotNull { (t, imdb) -> imdb?.let { discoverMeta(t, it, query.type == "movie", genreNames) } }
-        return Page(titles, answer.optInt("total_results"), page >= answer.optInt("total_pages"))
+        return Page(titles, page >= answer.optInt("total_pages"))
     }
 
     /** Search's catalogue: TMDB's [path] with [params], kept on disk for a day. */
@@ -196,7 +197,7 @@ object Tmdb {
      * ChadFlix: discover playable Home titles, sampling daily genre rows before resolving IMDb IDs.
      * [only] keeps service exclusives. Incomplete page loads can display titles but retry on the next visit.
      */
-    internal fun discoverRow(movie: Boolean, params: Map<String, String>, genreNames: Map<Int, String>,
+    internal fun discoverRow(movie: Boolean, params: Map<String, String>, genreNames: Map<Int, String>, foreignVotes: Int,
                     only: ((List<Pair<Int, String>>) -> Boolean)? = null, rotation: DailyRow? = null,
                     dateFloor: String? = null, source: String, continuing: Set<String>): Pair<List<Meta>, Boolean> {
         val media = if (movie) "movie" else "tv"
@@ -229,19 +230,19 @@ object Tmdb {
                 .entries.joinToString("&") { (k, v) -> "$k=${java.net.URLEncoder.encode(v, "UTF-8")}" }
             return JSONObject(kept("$BASE/discover/$media?$query", 12 * 3600_000L))
         }
-        // One bounded snapshot per language and row/list, replaced on its next successful day.
+        // Only rotation needs the unfiltered source total, to address real TMDB pages.
         val daily = rotation?.let { plan ->
-            val key = "home-selection/$media/$language/$source"
+            val key = "home-selection/$media/$language/$source/$foreignVotes"
             val saved = Http.savedAnswer(key)?.let { runCatching { JSONObject(it) }.getOrNull() }
             val cached = saved?.takeIf { it.optLong("day", Long.MIN_VALUE) == plan.day }
                 ?.optJSONArray("items")?.objects()
-            if (cached != null) RowPick(cached, saved.optInt("total"), true)
-            else plan.select(saved?.optInt("total"), dateFloor != null, { n, widen ->
+            if (cached != null) RowPick(cached, saved.optInt("sourceTotal"), true)
+            else plan.select(saved?.optInt("sourceTotal"), dateFloor != null, { n, widen ->
                 val answer = pageAnswer(n, widen)
                 RowPage(answer.getJSONArray("results").objects(), answer.getInt("total_results"))
-            }, { it.getInt("id") }).also { pick ->
+            }, { it.getInt("id") }, { it.inBrowse(foreignVotes) }).also { pick ->
                 if (pick.items.isEmpty() && staleDiscovery) throw java.io.IOException("Empty stale discovery page")
-                if (pick.complete && !staleDiscovery) Http.keep(key, null, JSONObject().put("day", plan.day).put("total", pick.total)
+                if (pick.complete && !staleDiscovery) Http.keep(key, null, JSONObject().put("day", plan.day).put("sourceTotal", pick.total)
                     .put("items", org.json.JSONArray(pick.items)).toString())
             }
         }
@@ -268,16 +269,15 @@ object Tmdb {
         for (page in 1..(if (only == null) 1 else 2)) {
             val answer = if (daily != null) null else if (page == 1) pageAnswer(page)
                 else runCatching { pageAnswer(page) }.getOrNull() ?: break
-            add(daily?.items ?: answer?.optJSONArray("results").objects())
+            add(daily?.items ?: answer?.optJSONArray("results").objects().filter { it.inBrowse(foreignVotes) })
             if (only == null || shown().size >= THIN_ROW || (answer?.optInt("total_pages") ?: 0) < 2) break
         }
-        // ChadFlix: a film row that watched films leave thin (under 10) tops up from TMDb's next pages, three at most (the
-        // row's own build thread; each page kept 12 h like the first).
-        if (movie && only == null) {
+        // Filtered rows under 10 titles can use up to three more pages. Exclusives keep their own two-page limit.
+        if ((movie || foreignVotes > 0) && only == null) {
             var next = if (daily != null) 1 else 2
             while (shown().size < THIN_ROW && next <= (if (daily != null) 3 else 4)) {
                 val answer = runCatching { pageAnswer(next++) }.getOrNull() ?: break
-                add(answer.optJSONArray("results").objects()) // a film already in the row is added once
+                add(answer.optJSONArray("results").objects().filter { it.inBrowse(foreignVotes) })
                 if (next > answer.optInt("total_pages")) break
             }
         }
@@ -673,7 +673,15 @@ data class DiscoverQuery(val type: String = "movie", val genre: Int? = null, val
                          val service: Int? = null, val sort: String = "popular", val year: Int? = null,
                          val filters: Map<String, String> = emptyMap()) {
     val media get() = if (type == "movie") "movie" else "tv"
+    internal fun foreignVoteFloor(votes: Int) = if (type == "anime") 0 else foreignVoteFloor(filters, votes)
 }
+
+/** Explicit language picks (including Anime) and filmographies keep every match. */
+internal fun foreignVoteFloor(filters: Map<String, String>, votes: Int) =
+    if ("with_original_language" in filters || "with_cast" in filters || "with_crew" in filters || "with_people" in filters) 0 else votes
+
+internal fun JSONObject.inBrowse(floor: Int) =
+    floor == 0 || optString("original_language") == "en" || optInt("vote_count") >= floor
 
 /** TMDB's discover search for [q]: films by release date, shows by first air date; anime is Japanese animation. */
 internal fun discoverUrl(q: DiscoverQuery, page: Int, region: String, language: String, today: String, key: String): String {

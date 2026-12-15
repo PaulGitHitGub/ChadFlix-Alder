@@ -423,6 +423,9 @@
     <string name="featured_home_hint">Zeigt Top-Empfehlungen und Trends unter Weiterschauen.</string>
     <string name="hide_watched">Angesehene Filme ausblenden</string>
     <string name="hide_watched_hint">Lässt Filme, die du zu Ende gesehen hast, aus Start, Entdecken und dem Katalog der Suche weg. Angesehen heißt: in ChadFlix zu Ende geschaut oder in deinem Letterboxd-Tagebuch eingetragen. Deine Listen, Suchergebnisse und Letterboxd zeigen sie weiter, als Angesehen markiert.</string>
+    <string name="hide_foreign">Weniger bekannte fremdsprachige Titel ausblenden</string>
+    <string name="hide_foreign_hint">Blendet Filme und Serien mit anderer Originalsprache als Englisch aus, wenn sie auf TMDB weniger Stimmen als festgelegt haben. Anime-Reihe, Sprachfilter, Namenssuche und deine Listen bleiben unverändert.</string>
+    <string name="under_votes">Unter %1$,d Stimmen</string>
     <string name="blur_thumbnails">Folgenbilder unscharf machen</string>
     <string name="blur_thumbnails_hint">Macht Bilder nicht begonnener Folgen unscharf und blendet ihre Handlung aus, um Spoiler zu vermeiden.</string>
     <string name="ratings_source">Bewertungen</string>

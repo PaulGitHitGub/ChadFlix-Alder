@@ -428,6 +428,9 @@
     <string name="featured_home_hint">Affiche les meilleures recommandations et tendances sous Reprendre.</string>
     <string name="hide_watched">Masquer les films vus</string>
     <string name="hide_watched_hint">Retire de l’Accueil, de Découvrir et du catalogue de la Recherche les films que vous avez finis. Vu signifie fini dans ChadFlix ou noté dans votre journal Letterboxd. Vos listes, les résultats de recherche et Letterboxd les montrent toujours, marqués Vu.</string>
+    <string name="hide_foreign">Masquer les titres étrangers peu connus</string>
+    <string name="hide_foreign_hint">Masque les films et séries dont la langue originale n’est pas l’anglais si leur nombre de votes sur TMDB est inférieur au seuil choisi. La rangée Anime, les filtres de langue, la recherche par nom et vos listes restent inchangés.</string>
+    <string name="under_votes">Moins de %1$,d votes</string>
     <string name="blur_thumbnails">Flouter les vignettes d’épisodes</string>
     <string name="blur_thumbnails_hint">Floute les images et masque les résumés des épisodes que vous n’avez pas commencés, pour éviter les spoilers.</string>
     <string name="ratings_source">Notes</string>

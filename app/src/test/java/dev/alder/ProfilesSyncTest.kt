@@ -138,6 +138,8 @@ class ProfilesSyncTest {
             .putString("audioFallback@1", "fr")
             .putString("title:tt123@1", """{"audio":"ja"}""")
             .putBoolean("showTab:anime@1", false)
+            .putInt("foreignVotes@1", 0)
+            .putInt("foreignVotes@2", 1000)
             .putString("subPref@2", "off")
             .putString("audioFallback@2", "")
             .putString("release@2", "web")
@@ -151,6 +153,8 @@ class ProfilesSyncTest {
         assertFalse(prefs.contains("audioFallback@1"))
         assertFalse(prefs.contains("title:tt123@1"))
         assertFalse(prefs.contains("showTab:anime@1"))
+        assertFalse(prefs.contains("foreignVotes@1"))
+        assertEquals(1000, prefs.getInt("foreignVotes@2", 300))
 
         assertEquals("off", prefs.getString("subPref@2", null))
         assertEquals("", prefs.getString("audioFallback@2", null))

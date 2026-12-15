@@ -208,7 +208,7 @@ internal object ExploreCatalogue {
         }
     }
 
-    fun page(q: ExploreQuery, page: Int): Page {
+    fun page(q: ExploreQuery, page: Int, foreignVotes: Int): Page {
         if (!q.movie && q.person != null) {
             val params = q.discover().filters
             val rows = credits(q).filter {
@@ -221,13 +221,15 @@ internal object ExploreCatalogue {
             val sorted = localOrder(rows,q)
             return Page(sorted.drop((page-1)*20).take(20), sorted.size, page*20 >= sorted.size)
         }
-        val answer = Tmdb.discoverPage(q.discover(), page)
-        val titles = catalogueTitles(q, answer.optJSONArray("results").objects())
+        val query = q.discover()
+        val answer = Tmdb.discoverPage(query, page)
+        val floor = query.foreignVoteFloor(foreignVotes)
+        val titles = catalogueTitles(q, answer.optJSONArray("results").objects().filter { it.inBrowse(floor) })
         if (q.movie && q.person?.role in listOf("director", "writer")) {
             val ids = credits(q).map { it.getInt("id") }.toSet()
             return Page(titles.filter { it.getInt("id") in ids }, -1, page >= minOf(500, answer.optInt("total_pages")))
         }
-        return Page(titles, answer.optInt("total_results"), page >= minOf(500, answer.optInt("total_pages")))
+        return Page(titles, if (floor > 0) -1 else answer.optInt("total_results"), page >= minOf(500, answer.optInt("total_pages")))
     }
 
     /** A title's details for the info panel and OK: IMDb id, cast, certificate. Its logo comes by IMDb id (Images.logoFor). */
