@@ -646,6 +646,7 @@ class ReleasesActivity : Screen() {
             if (keepWeek || inBar() || stay || !mayFocus() || day.cards[day.index].isFocused) { shelf(day); reveal(rowIndex); select(rowIndex, day.index) }
             else focus(rowIndex, day.index)
         }
+        refocus = false // used or not (the week pill kept the remote): never left for a later merge
     }
 
     /**

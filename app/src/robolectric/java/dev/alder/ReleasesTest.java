@@ -761,10 +761,25 @@ public class ReleasesTest {
     }
 
     /** Review (fix 5): Down past the last date, then Left to Notify Me before the answer lands: the remote stays on the pill. */
-    @Test public void aMergeLeavesThePillItWasLeftFor() throws Exception {
+    @Test public void aMergeLeavesThePillItWasLeftFor() throws Exception { leaveForThePill(false); }
+
+    /** Review (fix 6): the same after Dates › Next Week from the week pill, whose pick asked for the remote and kept it there. */
+    @Test public void aMergeAfterNextWeekLeavesThePill() throws Exception { leaveForThePill(true); }
+
+    private void leaveForThePill(boolean nextWeek) throws Exception {
         threeDatesThenMore(false);
         View root = activity.getWindow().getDecorView();
         await(() -> root.findFocus() instanceof MediaCardView);
+        if (nextWeek) {
+            View week = (View)getField(activity,"week");
+            assertTrue(week.requestFocus()); // Hold OK on This Week
+            View next = text(openDates(),"Next Week");
+            (next.isClickable() ? next : (View)next.getParent()).performClick();
+            await(() -> !(boolean)getField(activity,"loading") && ((ReleaseWindow)getField(activity,"dates")).getStart().isAfter(today));
+            assertSame(week,root.findFocus());
+            key(KeyEvent.KEYCODE_DPAD_DOWN); // to the week's first poster
+            assertTrue(root.findFocus() instanceof MediaCardView);
+        }
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         // Down past it and Left at once, before the main thread hears back: the answer is late for the poster.
@@ -777,16 +792,16 @@ public class ReleasesTest {
         assertNull(card(root,"Film 4a")); // pages 4–6 had none
     }
 
-    /** Pages 1–3: three dates; pages 4–6: page 4's film on a fourth date if [match], else nothing. */
+    /** This week and next: pages 1–3 three dates; pages 4–6 page 4's film on a fourth date if [match], else nothing. */
     private void threeDatesThenMore(boolean match) throws Exception {
-        ReleaseWindow window = new ReleaseWindow(today,false,null);
+        ReleaseWindow first = new ReleaseWindow(today,false,null);
         ReleaseFilters filters = new ReleaseFilters();
-        for (int page = 1; page <= 6; page++) {
+        for (ReleaseWindow window : new ReleaseWindow[] {first, first.step(1,today)}) for (int page = 1; page <= 6; page++) {
             JSONArray films = new JSONArray();
             int n = page == 1 ? 3 : 1;
             for (int i = 0; i < n; i++) films.put(new JSONObject().put("id",page*10+i).put("adult",false)
                 .put("title","Film "+page+(char)('a'+i)).put("poster_path","/poster").put("original_language","en")
-                .put("popularity",page == 1 || page == 4 && match ? 5 : 0).put("release_date",today.plusDays(page == 4 ? 3 : i).toString()));
+                .put("popularity",page == 1 || page == 4 && match ? 5 : 0).put("release_date",window.getStart().plusDays(page == 4 ? 3 : i).toString()));
             Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/movie",filters.params(window,page)),null,
                 new JSONObject().put("total_pages",6).put("results",films).toString());
         }
