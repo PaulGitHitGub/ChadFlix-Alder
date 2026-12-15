@@ -4,16 +4,16 @@
 <!-- Spotlight -->
 - **Veröffentlichungskalender.** Im neuen Tab **Kalender** siehst du die Filmstarts jeder Woche. Unter **Filter** wählst du Veröffentlichungsart, Genre und weniger bekannte fremdsprachige Filme aus.
 <!-- Spotlight -->
-- **Benachrichtigen.** Wähle bei einem noch nicht erschienenen Film **Benachrichtigen** auf der Detailseite. Sobald eine gute Quelle verfügbar ist, erscheint er unter **Meine Listen › Benachrichtigen** und auf **Start**.
+- **Benachrichtigen.** Wähle auf der Seite eines kommenden Films **Benachrichtigen**. Sobald eine gute Quelle verfügbar ist, erscheint er unter **Filme** und **Meine Listen**.
 <!-- Spotlight -->
-- **KI fragen im neuen Look.** Entdecke deine letzten Fragen und neue Ideen unter **Beispielfragen**. Wähle in der **Suche** neben **Sprachsuche** die Schaltfläche **AI**.
+- **KI fragen im neuen Look.** Mit BingeCat findest du deine letzten Fragen und neue Ideen unter **Beispielfragen**. Wähle in der **Suche** neben **Sprachsuche** die Schaltfläche **AI**.
 <!-- Spotlight -->
 - **Staffeln und Folgen liken und speichern.** Halte bei einer Staffel oder Folge **OK** gedrückt, um sie zu liken oder einer Merkliste hinzuzufügen.
 - **Neu diese Woche.** Eine neue Reihe unter **Filme** zeigt die Filmstarts der Woche. Du kannst sie wie jede andere Reihe ausblenden.
 
 ### Einfachere Bedienung
 <!-- Spotlight -->
-- **Weniger unbekannte fremdsprachige Titel.** Reihen und **Suche** überspringen kaum bekannte fremdsprachige Titel. Beliebte Titel wie Parasite und Narcos bleiben sichtbar. **Einstellungen → Startseite anpassen → Allgemein → Weniger bekannte fremdsprachige Titel ausblenden**
+- **Weniger unbekannte fremdsprachige Titel.** Reihen und die Seite **Suche** überspringen kaum bekannte fremdsprachige Titel. Favoriten wie Parasite und Squid Game bleiben sichtbar. **Einstellungen → Startseite anpassen → Allgemein → Weniger bekannte fremdsprachige Titel ausblenden**
 - **Gut lesbare Namen.** Bei langen Namen zeigt die **Suche** vier Darsteller an. Die Schrift bleibt gleich groß.
 
 ### Fehlerbehebungen

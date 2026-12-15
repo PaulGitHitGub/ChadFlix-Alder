@@ -23,16 +23,16 @@ each entry that does not follow these rules. Then rename that heading to the ver
 <!-- Spotlight -->
 - **Release Calendar.** A new **Calendar** tab shows the movies coming out each week, with **Filters** for type, genre and lesser-known foreign films.
 <!-- Spotlight -->
-- **Notify Me.** For a movie that isn't out yet, select **Notify Me** on its title page. When a good source appears, it shows in **My Lists › Notify Me** and on Home.
+- **Notify Me.** For an upcoming movie, select **Notify Me** on its title page. When a good source appears, it shows on **Movies** and in **My Lists**.
 <!-- Spotlight -->
-- **A New Ask AI.** Ask AI has a fresh look, with **Try Asking** ideas to start from and your recent prompts. Select **AI** beside **Voice** in Search.
+- **A New Ask AI.** With BingeCat, Ask AI has a fresh look, **Try Asking** ideas and your recent prompts. Select **AI** beside **Voice** in **Search**.
 <!-- Spotlight -->
 - **Like and Save Seasons and Episodes.** Hold **OK** on a season or episode to like it or add it to a watchlist.
 - **Coming This Week.** A new row on **Movies** shows this week's releases. Hide it like any other row.
 
 ### Easier to use
 <!-- Spotlight -->
-- **Fewer Obscure Foreign Titles.** Rows and Search now skip little-known foreign titles, while favourites like Parasite and Narcos stay. **Settings → Customize Home → General → Hide Lesser-Known Foreign Titles**
+- **Fewer Obscure Foreign Titles.** Rows and the **Search** page now skip little-known foreign titles, while favorites like Parasite and Squid Game stay. **Settings → Customize Home → General → Hide Lesser-Known Foreign Titles**
 - **Cast Names Stay Readable.** When names are long, Search shows four cast members at full size instead of shrinking them.
 
 ### Fixes

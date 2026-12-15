@@ -2,18 +2,18 @@
 
 ### Nouveautés
 <!-- Spotlight -->
-- **Calendrier des sorties.** Le nouvel onglet **Calendrier** affiche les sorties de chaque semaine. Les **Filtres** permettent de choisir le type de sortie, le genre et les films étrangers peu connus.
+- **Calendrier des sorties.** Le nouvel onglet **Calendrier** présente les sorties hebdomadaires, avec des **Filtres** par type de sortie, genre et films étrangers peu connus.
 <!-- Spotlight -->
-- **Me prévenir.** Sur la fiche d’un film à venir, choisissez **Me prévenir**. Dès qu’une bonne source est disponible, le film apparaît dans **Mes listes › Me prévenir** et sur l’**Accueil**.
+- **Me prévenir.** Choisissez **Me prévenir** sur la fiche d’un film à venir. Dès qu’une bonne source est disponible, il apparaît dans **Films** et **Mes listes**.
 <!-- Spotlight -->
-- **Du nouveau dans Demander à l’IA.** Retrouvez vos dernières questions et des idées dans **Essayez de demander**. Dans **Rechercher**, choisissez **AI** à côté de **Voix**.
+- **Du nouveau dans Demander à l’IA.** Avec BingeCat, retrouvez vos dernières questions et des idées dans **Essayez de demander**. Dans **Rechercher**, choisissez **AI** à côté de **Voix**.
 <!-- Spotlight -->
 - **Aimer et enregistrer des saisons et des épisodes.** Sur une saison ou un épisode, maintenez **OK** pour indiquer que vous l’aimez ou l’ajouter à une liste.
 - **Sorties de la semaine.** Une nouvelle rangée dans **Films** présente les sorties de la semaine. Vous pouvez la masquer comme les autres.
 
 ### Plus simple à utiliser
 <!-- Spotlight -->
-- **Moins de titres étrangers peu connus.** Les rangées et la page **Rechercher** écartent les titres étrangers peu connus. Les favoris comme Parasite et Narcos restent visibles. **Paramètres → Personnaliser l'accueil → Général → Masquer les titres étrangers peu connus**
+- **Moins de titres étrangers peu connus.** Les rangées et la page **Rechercher** écartent les titres étrangers peu connus. Les favoris comme Parasite et Squid Game restent visibles. **Paramètres → Personnaliser l'accueil → Général → Masquer les titres étrangers peu connus**
 - **Des noms bien lisibles.** Quand les noms sont longs, **Rechercher** affiche quatre interprètes sans réduire la taille du texte.
 
 ### Corrections

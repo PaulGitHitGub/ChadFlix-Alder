@@ -4,16 +4,16 @@
 <!-- Spotlight -->
 - **Calendario delle uscite.** La nuova scheda **Calendario** mostra le uscite di ogni settimana, con **Filtri** per tipo di uscita, genere e film stranieri poco noti.
 <!-- Spotlight -->
-- **Avvisami.** Nella scheda di un film non ancora uscito, scegli **Avvisami**. Quando sarà disponibile una buona fonte, il film apparirà in **Le mie liste › Avvisami** e nella **Home**.
+- **Avvisami.** Scegli **Avvisami** nella scheda di un film in uscita. Appena sarà disponibile una buona fonte, apparirà in **Film** e **Le mie liste**.
 <!-- Spotlight -->
-- **Nuovo look per Chiedi all’IA.** Trovi le tue ultime domande e nuovi spunti in **Prova a chiedere**. In **Cerca**, scegli **AI** accanto a **Voce**.
+- **Nuovo look per Chiedi all’IA.** Con BingeCat trovi le tue ultime domande e nuovi spunti in **Prova a chiedere**. In **Cerca**, scegli **AI** accanto a **Voce**.
 <!-- Spotlight -->
 - **Metti Mi piace e salva stagioni ed episodi.** Tieni premuto **OK** su una stagione o un episodio per mettere Mi piace o salvare la selezione in una lista.
 - **In uscita questa settimana.** Una nuova riga in **Film** mostra le uscite della settimana. Puoi nasconderla come le altre.
 
 ### Più facile da usare
 <!-- Spotlight -->
-- **Meno titoli stranieri poco noti.** Le righe e la pagina **Cerca** escludono i titoli stranieri poco noti. I preferiti come Parasite e Narcos restano visibili. **Impostazioni → Personalizza Home → Generale → Nascondi titoli stranieri poco noti**
+- **Meno titoli stranieri poco noti.** Le righe e la pagina **Cerca** escludono i titoli stranieri poco noti. I preferiti come Parasite e Squid Game restano visibili. **Impostazioni → Personalizza Home → Generale → Nascondi titoli stranieri poco noti**
 - **Nomi del cast sempre leggibili.** Quando i nomi sono lunghi, **Cerca** mostra quattro interpreti senza ridurre le dimensioni del testo.
 
 ### Correzioni
