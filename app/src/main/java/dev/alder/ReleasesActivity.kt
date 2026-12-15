@@ -54,6 +54,9 @@ internal fun releaseRange(first: LocalDate, last: LocalDate): String {
  */
 internal data class AgendaSize(val cardW: Int, val cardH: Int, val slots: Int, val gap: Int) { val pitch get() = cardW + 8 }
 
+/** The Calendar's Inter cuts by variation settings, kept for the process (main thread only). */
+internal val interCuts = HashMap<String, android.graphics.Typeface>()
+
 internal fun agendaSize(onlyDays: Boolean, populated: Int) = when {
     onlyDays && populated in 1..3 -> AgendaSize(80, 120, 4, 32)
     else -> AgendaSize(64, 96, 6, if (onlyDays) 16 else 12)
@@ -99,8 +102,8 @@ class ReleasesActivity : Screen() {
     private var rowIndex = 0
     private var weekMode = false // OK on This Week: Left and Right step weeks until OK again or the remote leaves it
     // A day's row: its date, the index label over it, and (with movies) its posters, which shelf shows from [first].
-    private class Day(val date: LocalDate, val view: View, val label: TextView, val cards: List<MediaCardView>,
-                      val names: List<TextView>, val strip: View?, val caption: TextView?, var index: Int, var first: Int)
+    private class Day(val date: LocalDate, val view: View, val label: TextView, var cards: List<MediaCardView>, val names: List<TextView>,
+                      val strip: FrameLayout?, var caption: TextView?, val count: TextView?, var index: Int, var first: Int)
     private var days = emptyList<Day>()
     private var size = agendaSize(true, 0)
     private var tops = FloatArray(0)
@@ -563,7 +566,11 @@ class ReleasesActivity : Screen() {
     private fun TextView.cut(weight: Int) {
         if (android.os.Build.VERSION.SDK_INT < 26) return
         val opsz = (textSize * 1920 / resources.displayMetrics.widthPixels).coerceIn(14f, 32f)
-        fontVariationSettings = "'wght' $weight, 'opsz' $opsz"
+        val settings = "'wght' $weight, 'opsz' $opsz"
+        // Made once for the app ([interCuts]): a view's own variation settings made a new typeface each time, ~2 ms apiece.
+        typeface = interCuts.getOrPut(settings) {
+            android.graphics.Typeface.Builder(assets, "fonts/inter.ttf").setFontVariationSettings(settings).setWeight(weight).build()
+        }
     }
 
     /** B's chevron, a thin drawn arrow 9 × 11, pointing to the end ([next]) or the start. */
@@ -599,9 +606,9 @@ class ReleasesActivity : Screen() {
         // A merge keeps the poster size: the week turning out complete (three dates or fewer) would otherwise make every row
         // and poster again at the large size under the remote, a 160 ms frame on the Shield; a fresh read lays it out anew.
         val next = if (merged && days.isNotEmpty()) size else agendaSize(filters.days, if (complete) byDay.size else 0)
-        // A merge adds only what's new: a date whose posters are the same keeps its row as it is, nothing made or read again.
+        // A merge adds only what's new: a date already shown keeps its row and posters, its new films added after them ([extend]).
         val kept = if (!merged || next != size) emptyMap() else days.filter { d ->
-            d.cards.isNotEmpty() && d.cards.map { it.payload } == byDay[d.date]
+            d.cards.isNotEmpty() && byDay[d.date]?.map { it.key }?.containsAll(d.cards.map { (it.payload as ReleaseMovie).key }) == true
         }.associateBy { it.date }
         if (kept.isEmpty()) clearGrid() else for (d in days) if (kept[d.date] == null) {
             d.cards.forEach { it.unload() }
@@ -627,7 +634,7 @@ class ReleasesActivity : Screen() {
             tops[r] = top
             bottoms[r] = top + height
             top += height + size.gap
-            kept[day]?.also { d -> d.view.moveTo(0, px(tops[r])); d.label.moveTo(px(indexX(r, shown.size)), 0) }
+            kept[day]?.also { d -> extend(d, films); d.view.moveTo(0, px(tops[r])); d.label.moveTo(px(indexX(r, shown.size)), 0) }
                 ?: row(r, day, films, shown.size, nearest, positions)
         }
         counted()
@@ -673,7 +680,7 @@ class ReleasesActivity : Screen() {
             empty.addView(View(this).apply { setBackgroundColor(GLASS_EDGE) },
                 LinearLayout.LayoutParams(0, px(1), 1f).apply { marginStart = px(24) })
             agenda.addView(empty, place)
-            return Day(day, empty, label, emptyList(), emptyList(), null, null, 0, 0)
+            return Day(day, empty, label, emptyList(), emptyList(), null, null, null, 0, 0)
         }
         val view = FrameLayout(this).apply { clipChildren = false }
         agenda.addView(view, place)
@@ -682,25 +689,12 @@ class ReleasesActivity : Screen() {
         val monthDay = line(17f).apply { text = day.releaseDate("MMMd"); letterSpacing = -1f / 34; cut(700) }
         block.addView(weekday, LinearLayout.LayoutParams(-1, px(18.75f)))
         block.addView(monthDay, LinearLayout.LayoutParams(-1, px(21.25f)))
-        block.addView(line(11f, color = TEXT_2).apply { text = resources.getQuantityString(R.plurals.lbx_films, films.size, films.size); cut(450) },
-            LinearLayout.LayoutParams(-1, px(13.75f)).apply { topMargin = px(7) })
+        val count = line(11f, color = TEXT_2).apply { text = resources.getQuantityString(R.plurals.lbx_films, films.size, films.size); cut(450) }
+        block.addView(count, LinearLayout.LayoutParams(-1, px(13.75f)).apply { topMargin = px(7) })
         view.addView(block, FrameLayout.LayoutParams(px(64), -1, Gravity.START))
         val strip = FrameLayout(this).apply { clipChildren = false }
         view.addView(strip, FrameLayout.LayoutParams(px(films.size * size.pitch), -1, Gravity.START).apply { marginStart = px(88) })
-        val cards = films.mapIndexed { i, movie ->
-            val m = movie.meta
-            MediaCardView(this, m.name, m.poster, widthPx = px(size.cardW), heightPx = px(size.cardH),
-                home = true, fadeIn = false, radius = 5f).apply {
-                val card = this
-                payload = movie
-                contentDescription = m.name + ", " + releaseLabel(movie)
-                visibility = View.INVISIBLE
-                setOnFocusChanged { if (it) select(days.indexOfFirst { d -> d.cards.getOrNull(i) === card }, i); grow(it, 1.05f).start() }
-                releaseActions(this, movie, ::listsEdited)
-                if (bell(movie)) showBellBadge()
-                strip.addView(this, FrameLayout.LayoutParams(widthPx, heightPx, Gravity.START).apply { marginStart = px(i * size.pitch) })
-            }
-        }
+        val cards = films.mapIndexed { i, movie -> poster(strip, movie, i) }
         // One release: its title and what's known of it ("Adventure · 3h 27m") beside the poster.
         val caption = if (films.size != 1) null else line(11f, color = TEXT_2).apply { caption(films[0]); cut(450) }
         if (caption != null) view.addView(LinearLayout(this).apply {
@@ -710,7 +704,37 @@ class ReleasesActivity : Screen() {
             addView(caption, LinearLayout.LayoutParams(-1, px(13.75f)).apply { topMargin = px(7.5f) })
         }, FrameLayout.LayoutParams(px(512 - 112 - size.cardW), -1, Gravity.START).apply { marginStart = px(112 + size.cardW) })
         val at = films.indexOf(nearest).takeIf { it >= 0 } ?: films.indexOfFirst { it.key in positions }.coerceAtLeast(0)
-        return Day(day, view, label, cards, listOf(weekday, monthDay), strip, caption, at, shelfFirst(at, 0, size.slots))
+        return Day(day, view, label, cards, listOf(weekday, monthDay), strip, caption, count, at, shelfFirst(at, 0, size.slots))
+    }
+
+    /** A row's [i]th poster, hidden until [shelf] shows it. */
+    private fun poster(strip: FrameLayout, movie: ReleaseMovie, i: Int): MediaCardView {
+        val m = movie.meta
+        return MediaCardView(this, m.name, m.poster, widthPx = px(size.cardW), heightPx = px(size.cardH),
+            home = true, fadeIn = false, radius = 5f).apply {
+            val card = this
+            payload = movie
+            contentDescription = m.name + ", " + releaseLabel(movie)
+            visibility = View.INVISIBLE
+            setOnFocusChanged { if (it) select(days.indexOfFirst { d -> d.cards.getOrNull(i) === card }, i); grow(it, 1.05f).start() }
+            releaseActions(this, movie, ::listsEdited)
+            if (bell(movie)) showBellBadge()
+            strip.addView(this, FrameLayout.LayoutParams(widthPx, heightPx, Gravity.START).apply { marginStart = px(i * size.pitch) })
+        }
+    }
+
+    /** A merge's new films on a date already shown: posters after its own, its count, no lone caption once it has two. */
+    private fun extend(d: Day, films: List<ReleaseMovie>) {
+        val have = d.cards.mapTo(HashSet()) { (it.payload as ReleaseMovie).key }
+        val added = films.filter { it.key !in have }
+        val strip = d.strip ?: return
+        if (added.isEmpty()) return
+        val from = d.cards.size
+        d.cards = d.cards + added.mapIndexed { j, movie -> poster(strip, movie, from + j) }
+        strip.layoutParams = strip.layoutParams.apply { width = px(d.cards.size * size.pitch) }
+        d.count?.text = resources.getQuantityString(R.plurals.lbx_films, d.cards.size, d.cards.size)
+        (d.caption?.parent as? View)?.let { (d.view as FrameLayout).removeView(it) }
+        d.caption = null
     }
 
     /** A lone release's facts, or nothing (the title alone, centred) when none are known. */

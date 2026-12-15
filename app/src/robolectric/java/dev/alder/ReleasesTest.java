@@ -813,16 +813,49 @@ public class ReleasesTest {
         assertEquals(128,last.getWidth());
     }
 
+    /**
+     * TV trace (freeze 2): page 4 adds a film to a date already shown and a new date. The shown date keeps its row, its poster
+     * and its count line (now "2 Movies", its lone caption gone); nothing makes a new Inter cut, and equal cuts are one typeface.
+     */
+    @Test public void aMergeAddsToTheRowsItKeeps() throws Exception {
+        threeDatesThenMore(true,true);
+        View root = activity.getWindow().getDecorView();
+        await(() -> root.findFocus() instanceof MediaCardView);
+        View first = card(root,"Film 1a");
+        ViewGroup row = (ViewGroup)first.getParent().getParent();
+        assertEquals(3,row.getChildCount()); // the date, the posters and, a lone film's, its title beside it
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        View last = root.findFocus();
+        ViewGroup index = (ViewGroup)getField(activity,"index");
+        assertSame(((TextView)index.getChildAt(2)).getTypeface(),((TextView)index.getChildAt(3)).getTypeface()); // Tue, Wed: 500
+        java.util.Map<?,?> made = getStaticField(Class.forName("dev.alder.ReleasesActivityKt"),"interCuts");
+        assertTrue(made.containsValue(((TextView)index.getChildAt(2)).getTypeface())); // the kept cut, not a view's own
+        int cuts = made.size();
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // past it: page 4's two
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertSame(last,root.findFocus());
+        assertSame(first,card(root,"Film 1a"));
+        assertSame(row,card(root,"Film 4b").getParent().getParent());
+        assertNotNull(text(row,"2 Movies"));
+        assertEquals(2,row.getChildCount());
+        assertNotNull(card(root,"Film 4a"));
+        assertEquals(cuts,((java.util.Map<?,?>)getStaticField(Class.forName("dev.alder.ReleasesActivityKt"),"interCuts")).size());
+    }
+
     /** This week and next: pages 1–3 three dates; pages 4–6 page 4's film on a fourth date if [match], else nothing. */
-    private void threeDatesThenMore(boolean match) throws Exception {
+    private void threeDatesThenMore(boolean match) throws Exception { threeDatesThenMore(match,false); }
+
+    /** With [onToday], page 4 also has a film on the first date, after its lone one. */
+    private void threeDatesThenMore(boolean match, boolean onToday) throws Exception {
         ReleaseWindow first = new ReleaseWindow(today,false,null);
         ReleaseFilters filters = new ReleaseFilters();
         for (ReleaseWindow window : new ReleaseWindow[] {first, first.step(1,today)}) for (int page = 1; page <= 6; page++) {
             JSONArray films = new JSONArray();
-            int n = page == 1 ? 3 : 1;
+            int n = page == 1 || page == 4 && onToday ? 3 - (page == 4 ? 1 : 0) : 1;
             for (int i = 0; i < n; i++) films.put(new JSONObject().put("id",page*10+i).put("adult",false)
                 .put("title","Film "+page+(char)('a'+i)).put("poster_path","/poster").put("original_language","en")
-                .put("popularity",page == 1 || page == 4 && match ? 5 : 0).put("release_date",window.getStart().plusDays(page == 4 ? 3 : i).toString()));
+                .put("popularity",page == 1 || page == 4 && match ? 5 : 0).put("release_date",window.getStart().plusDays(page == 4 ? (i == 0 ? 3 : 0) : i).toString()));
             Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/movie",filters.params(window,page)),null,
                 new JSONObject().put("total_pages",6).put("results",films).toString());
         }
