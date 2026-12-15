@@ -130,6 +130,7 @@ internal fun cardLoadWindow(scrollX: Int, viewWidth: Int, step: Int, total: Int)
 // row. 9 posters (1,000 dp with the margins) barely passed 960 dp, so the remote walked across a still row and the row
 // jumped when the next page came. Wide cards pass it at 9 already.
 internal const val ROW_START_CARDS = 14
+internal const val CALENDAR_PAGE = "Calendar" // the Calendar tab's page name in intents
 internal const val WIDE_ROW_START_CARDS = 9
 
 internal fun initialRowCards(wide: Boolean): Int = if (wide) WIDE_ROW_START_CARDS else ROW_START_CARDS
@@ -259,7 +260,8 @@ class MainActivity : Screen() {
             val LIBRARY = Page("My Alder", R.string.tab_my_list)
             val SERVICES = Page(HomeStyle.SERVICES, R.string.tab_services) // ChadFlix: one row of shows per streaming service
             val LETTERBOXD = Page(dev.alder.LETTERBOXD, R.string.tab_letterboxd)
-            val fixed = listOf(HOME, DISCOVER, SHOWS, MOVIES, LIVE, SERVICES, LIBRARY, LETTERBOXD)
+            val CALENDAR = Page(CALENDAR_PAGE, R.string.tab_calendar) // owner, 2026-12-15: the Release Calendar, its own page ([openCalendar])
+            val fixed = listOf(HOME, DISCOVER, SHOWS, MOVIES, CALENDAR, LIVE, SERVICES, LIBRARY, LETTERBOXD)
             private val byType = mutableMapOf<String, Page>()
             // warmPages asks for pages off the main thread: one lock, so a type never gets two pages (two tabs).
             fun of(type: String) = synchronized(byType) { byType.getOrPut(type) { Page(type, 0, type) } }
@@ -533,14 +535,20 @@ class MainActivity : Screen() {
                 main.postDelayed({ showFriendCount(count, revision) }, BADGE_DEFER_MS)
                 return
             }
+        }
+        showCount(tab, friendBadge, friendGlass, count)
+    }
+
+    private fun showCount(tab: TextView, badge: TextView, glass: android.graphics.drawable.Drawable, count: Int) {
+        if (count > 0) {
             val label = FriendsBadge.label(count)
-            if (friendBadge.text != label) friendBadge.text = label
+            if (badge.text != label) badge.text = label
             tab.contentDescription = "${tab.text}, ${getString(R.string.lbx_new_count, count)}"
         } else tab.contentDescription = null
         val visibility = if (count > 0) View.VISIBLE else View.INVISIBLE
-        if (friendBadge.visibility != visibility) {
-            friendBadge.visibility = visibility
-            placeFriendBadge() // INVISIBLE keeps its size, so a visibility change alone needs no layout.
+        if (badge.visibility != visibility) {
+            badge.visibility = visibility
+            placeBadge(tab, badge, glass) // INVISIBLE keeps its size, so a visibility change alone needs no layout.
         }
     }
 
@@ -854,6 +862,7 @@ class MainActivity : Screen() {
         val feedCatalog: Addon.Catalog? = null,
         val watchlist: Watchlist? = null,
         val saved: WatchTitle? = null,
+        val notify: NotifyFilm? = null,
         val catalogTrailers: List<Stream> = emptyList(),
         val catalogTrailerYtId: String? = null,
         val showRowRating: Boolean = true,
@@ -861,6 +870,7 @@ class MainActivity : Screen() {
         val activity: Stremboxd.Activity? = null,
         val newActivity: Boolean = false,
         val rowGenres: Set<String> = emptySet(),
+        val release: ReleaseMovie? = null,
     ) {
         var onContinue = false // a Continue Watching card's title ([Row])
         var nextCode: String? = null // the episode a show's "Ends at" is about, set with [timing]
@@ -873,6 +883,7 @@ class MainActivity : Screen() {
         var seasonsLabel: String? = null
         val canSave get() = (type == "movie" || type == "series") && !HomeStyle.isTile(id)
         val cardTag get() = when {
+            notify != null -> "notify:$id"
             collectionCard -> "watchlist:${watchlist?.name.orEmpty()}"
             activity?.name != null -> "card:$type:$id:${activity.hashCode()}"
             else -> "card:$type:$id"
@@ -1089,6 +1100,7 @@ class MainActivity : Screen() {
         Watched.hiding = Settings.hideWatched(this)
         // The kept title-free pictures first, so every page's rows (Services, Letterboxd, early catalog rows) see them.
         cacheReads.execute { Tmdb.readSavedBackdrops(); CinemaOnly.load(profile.id, profile.authKey); Watched.load(profile.id, profile.authKey) }
+        readNotify()
         showPage(initialPage)
         if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
         if (savedInstanceState?.getBoolean("onGear") == true) settingsGear.requestFocus()
@@ -1110,14 +1122,19 @@ class MainActivity : Screen() {
         outState.putBoolean("onGear", ::settingsGear.isInitialized && settingsGear.isFocused)
     }
 
+    private fun viaNotify() = page == Page.LIBRARY && intent.getBooleanExtra("notifyRoute", false)
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val toNotify = intent.getBooleanExtra("notifyRoute", false)
+        if (toNotify) calendarOut = false // Notify Me from the Calendar tab: its row takes the remote ([routeNotify])
         val next = Page.find(intent.getStringExtra("page"))
         if (activityCatalog != null && next == page) openActivityFeed(null)
         else (next ?: Page.HOME.takeIf { activityCatalog != null })?.takeIf { it != page }?.let(::showPage)
         // ChadFlix: back from the search page by its top bar: the remote lands on the page's name, not on Search again.
         if (search?.isFocused == true || askAi.isFocused) navItems[page]?.requestFocus()
+        if (toNotify) routeNotify()
         // Search's pill already went to that name: Home's rests there at once rather than gliding again.
         navTarget()?.let { t -> launchPill?.takeIf { it.isStarted }?.restOn(t, navLit(t)) }
     }
@@ -1221,7 +1238,8 @@ class MainActivity : Screen() {
         val hiddenRowsChanged = hiddenRows != lastHiddenRows || HomeStyle.signature(this, page.label) != lastHomeRows
         lastHiddenRows = hiddenRows
         arrangeTabs()
-        if (page != Page.HOME && !Settings.tabShown(this, page.tabId)) { // its tab was hidden in Settings › Tabs
+        if (notifyList !== readNotify()) refreshNotify()
+        if (page != Page.HOME && !viaNotify() && !Settings.tabShown(this, page.tabId)) { // its tab was hidden in Settings › Tabs
             showPage(Page.HOME)
             return
         }
@@ -1233,7 +1251,8 @@ class MainActivity : Screen() {
             if (page == Page.LIBRARY) {
                 val store = Settings.watchlists(this)
                 val likes = store.likes()
-                if (store.all() != shownWatchlists || likes != shownParts || blurParts?.let { it != Settings.blurThumbnails(this) } == true) {
+                if (store.all() != shownWatchlists || likes != shownParts || calendarShortcut() != shownShortcut ||
+                    blurParts?.let { it != Settings.blurThumbnails(this) } == true) {
                     val item = (currentFocus as? MediaCardView)?.payload as? Item
                     redrawLibrary(if (item?.saved != null && likes.none(item.saved::matches)) partNeighbor() else null)
                 }
@@ -1344,7 +1363,7 @@ class MainActivity : Screen() {
         main.removeCallbacks(titleTask)
         main.removeCallbacks(preloadTask)
         preloadRound++
-        titleWanted = item?.takeIf { !it.live && it.cover == null && !HomeStyle.isTile(it.id) }
+        titleWanted = item?.takeIf { !it.live && it.cover == null && it.release == null && !HomeStyle.isTile(it.id) }
         if (titleWanted != null) {
             main.postDelayed(titleTask, TITLE_AHEAD_MS)
             main.postDelayed(preloadTask, PRELOAD_AFTER_MS)
@@ -1490,7 +1509,11 @@ class MainActivity : Screen() {
         clockPattern = if (android.text.format.DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm a"
         searching = false
         if (!::profile.isInitialized) return
+        // Back from the Calendar tab (or on to another page from its bar): the remote is on the open page's name.
+        if (calendarOut) { calendarOut = false; navItems[page]?.requestFocus() }
+        rows.forEach { it.retryCount() } // the Movies tile's week count, stopped when this page was left
         configureBadge()
+        if (page == Page.LIBRARY && notifyList?.films?.isNotEmpty() == true) NotifyChecks.start(this)
         if (Settings.trailerPreviews(this)) preview = HomeTrailerPreview(applicationContext, { held }) {
             slideAnim != null || rows.any { it.active && (it.rail.gliding || it.cards.any { card -> card.resizing }) }
         }
@@ -1583,7 +1606,10 @@ class MainActivity : Screen() {
         if (hasFocus && fillWaiting) { main.removeCallbacks(fillTask); main.postDelayed(fillTask, FILL_AFTER) }
     }
 
+    @Volatile private var pauses = 0 // work that must not run on off screen (the Movies week count) stops at a pause
+
     override fun onPause() {
+        pauses++
         main.removeCallbacks(refreshBadge)
         if (isFinishing) badgeJob?.cancel(true)
         main.removeCallbacks(preloadTask)
@@ -1767,29 +1793,47 @@ class MainActivity : Screen() {
 
     private val friendGlass = HomeStyle.pill(GLASS_EDGE)
 
-    private fun placeFriendBadge() {
-        val tab = navItems.getValue(Page.LETTERBOXD)
+    private var notifyBadge: TextView? = null
+    private val notifyGlass by lazy { HomeStyle.pill(GLASS_EDGE) }
+
+    private fun countBadge() = text("", LABEL_SP, color = Color.BLACK).apply {
+        typeface = heavyFace
+        fontFeatureSettings = "'tnum'"
+        textDirection = View.TEXT_DIRECTION_LTR
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        minWidth = dp(16)
+        setPadding(dp(4), 0, dp(4), 0)
+        background = rounded(HomeStyle.LIST_RED, 8)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = View.INVISIBLE
+        header.addView(this, FrameLayout.LayoutParams(-2, dp(16), Gravity.START or Gravity.TOP))
+    }
+
+    private fun placeBadge(tab: TextView, badge: TextView, glass: android.graphics.drawable.Drawable) {
+        badge.alpha = if (tab.visibility == View.VISIBLE) 1f else 0f
         val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
         val inset = tab.paddingEnd - dp(4)
-        val edge = FriendsBadge.left(if (rtl) tab.left else tab.right, inset, friendBadge.width, rtl)
-        friendBadge.x = (navBar.left + edge).toFloat()
-        friendBadge.y = (navBar.top + tab.top + (tab.height - friendBadge.height) / 2).toFloat()
+        val edge = FriendsBadge.left(if (rtl) tab.left else tab.right, inset, badge.width, rtl)
+        badge.x = (navBar.left + edge).toFloat()
+        badge.y = (navBar.top + tab.top + (tab.height - badge.height) / 2).toFloat()
         val pill = launchPill ?: return
-        val extra = if (friendBadge.visibility == View.VISIBLE)
-            FriendsBadge.pillExtension(inset, friendBadge.width, dp(8), rtl) else 0
+        val extra = if (badge.visibility == View.VISIBLE)
+            FriendsBadge.pillExtension(inset, badge.width, dp(8), rtl) else 0
         pill.extendName(tab, extra)
         // The tab would clip its own glass background. Draw it on the pill's overlay, under the text and badge.
         val x = navBar.left + tab.left - pill.left
         val y = navBar.top + tab.top - pill.top
-        friendGlass.setBounds(x + minOf(0, extra), y, x + tab.width + maxOf(0, extra), y + tab.height)
-        if (friendGlass.callback != null) friendGlass.invalidateSelf()
+        glass.setBounds(x + minOf(0, extra), y, x + tab.width + maxOf(0, extra), y + tab.height)
+        if (glass.callback != null) glass.invalidateSelf()
     }
 
     private fun header(): View {
         header = object : FrameLayout(this) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
-                placeFriendBadge()
+                placeBadge(navItems.getValue(Page.LETTERBOXD), friendBadge, friendGlass)
+                notifyBadge?.let { placeBadge(navItems.getValue(Page.LIBRARY), it, notifyGlass) }
             }
 
             // Coming up from below, the remote lands on the page you're on.
@@ -1883,19 +1927,7 @@ class MainActivity : Screen() {
             marginEnd = dp(1)
         })
         dot.translationY = -dp(11).toFloat()
-        friendBadge = text("", LABEL_SP, color = Color.BLACK).apply {
-            typeface = heavyFace
-            fontFeatureSettings = "'tnum'"
-            textDirection = View.TEXT_DIRECTION_LTR
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            minWidth = dp(16)
-            setPadding(dp(4), 0, dp(4), 0)
-            background = rounded(HomeStyle.LIST_RED, 8)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            visibility = View.INVISIBLE
-        }
-        header.addView(friendBadge, FrameLayout.LayoutParams(-2, dp(16), Gravity.START or Gravity.TOP))
+        friendBadge = countBadge()
         // The bar's moving pill, laid out with the bar (so its places are right), on its name from the first layout.
         launchPill = SearchPill(this, header, null, null, null, search!!, askAi, avatarSlot) { navItems.values.filter { it.isShown } }
             .also { header.addView(it, 0, FrameLayout.LayoutParams(-1, -1)) }
@@ -1945,6 +1977,7 @@ class MainActivity : Screen() {
         Page.LETTERBOXD -> "letterboxd"
         Page.SERVICES -> "services"
         Page.DISCOVER -> "discover"
+        Page.CALENDAR -> "calendar"
         else -> type?.let { "type:$it" } ?: "home"
     }
 
@@ -1982,9 +2015,9 @@ class MainActivity : Screen() {
         for (i in navBar.childCount - 1 downTo 0) {
             val item = navBar.getChildAt(i)
             if (item.visibility != View.VISIBLE) continue
-            if (item === letterboxd) {
-                // Keep the full NAV_GAP after the widest pill, even while the count is hidden.
-                val space = if (right === settingsGear) 0 else {
+            if (item === letterboxd || item === navItems[Page.LIBRARY]) {
+                // Keep .22's exact spacing until My Lists actually has a count.
+                val space = if (right === settingsGear || item !== letterboxd && notifyCount == 0) 0 else {
                     val textWidth = kotlin.math.ceil(friendBadge.paint.measureText(FriendsBadge.CAP)).toInt()
                     val width = maxOf(friendBadge.minWidth, textWidth + friendBadge.paddingLeft + friendBadge.paddingRight)
                     FriendsBadge.pillExtension(item.paddingEnd - dp(4), width, dp(8), rtl = false)
@@ -2059,7 +2092,7 @@ class MainActivity : Screen() {
         navItems.forEach { (p, item) ->
             val lit = item.isFocused || (p == page && !inBar)
             item.background = if (pill == null && lit) HomeStyle.pill(HomeStyle.WHITE)
-                else if (aside && p == page && p != Page.LETTERBOXD) HomeStyle.pill(GLASS_EDGE) else null
+                else if (aside && p == page && p != Page.LETTERBOXD && !(p == Page.LIBRARY && notifyBadge != null)) HomeStyle.pill(GLASS_EDGE) else null
             if (pill == null) item.setTextColor(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
             item.text = pageName(p)
         }
@@ -2074,6 +2107,10 @@ class MainActivity : Screen() {
         if (pill == null) return
         if (aside && page == Page.LETTERBOXD) pill.overlay.add(friendGlass)
         else if (friendGlass.callback != null) pill.overlay.remove(friendGlass)
+        if (notifyBadge != null) {
+            if (aside && page == Page.LIBRARY) pill.overlay.add(notifyGlass)
+            else if (notifyGlass.callback != null) pill.overlay.remove(notifyGlass)
+        }
         val target = navTarget() ?: return
         pill.moveTo(target, navLit(target))
     }
@@ -2439,7 +2476,17 @@ class MainActivity : Screen() {
             val row = rows.firstOrNull { it.cards.getOrNull(it.selected) === card } ?: return
             val target = row.listFacts ?: return
             target.translationX = (row.selected * row.cardStep - row.scroller.scrollX).toFloat()
-            renderFilmFacts(item, metas[item.id], listCaption = target)
+            // A Notify Me caption runs past its poster to the screen's margin ("Now Watchable • 1080p • 2026", tv4-notify);
+            // the others keep the poster's width.
+            val poster = target.tag as? Int ?: target.layoutParams.width.also { target.tag = it }
+            val width = if (item.notify != null) android.view.ViewGroup.LayoutParams.WRAP_CONTENT else poster
+            if (target.layoutParams.width != width) target.layoutParams = target.layoutParams.apply { this.width = width }
+            target.maxWidth = if (item.notify == null) Int.MAX_VALUE
+                else resources.displayMetrics.widthPixels - dp(PAD) - target.left - target.translationX.toInt()
+            if (item.notify != null) {
+                target.text = notifyFacts(item.notify)
+                target.visibility = View.VISIBLE
+            } else renderFilmFacts(item, metas[item.id], listCaption = target)
             return
         }
         if (page.isGrid) {
@@ -2581,7 +2628,8 @@ class MainActivity : Screen() {
             initial.text = letterboxdText.initial(name)
             initial.visibility = View.VISIBLE
         }
-        val overview = if (item.activity == null) renderFilmFacts(item, meta) else {
+        val overview = if (item.id == CALENDAR_TILE) { bindFacts(item, calendarFacts(), FactsTiming(0, 0), emptyList()); null }
+            else if (item.activity == null) renderFilmFacts(item, meta) else {
             val facts = letterboxdText.facts(item.activity)
             val date = facts.lastOrNull().takeIf { item.activity.day != null }
             bindFacts(item, facts, factsTiming(item, meta), listOfNotNull(date))
@@ -2912,7 +2960,27 @@ class MainActivity : Screen() {
     }
 
     /** Opens [p] with saved answers and refreshes them in the background. */
+    /**
+     * The Calendar tab: the calendar's own page under the same top bar, opened over this one with no screen change, as
+     * Search is ([ReleasesActivity] with "tab"). The page under it stays as it was; back here, the remote is on its name.
+     */
+    private fun openCalendar() {
+        calendarOut = true
+        jump = false // OK on its name: Calendar takes the remote, not a row of this page later
+        releasePreview()
+        startActivity(Intent(this, ReleasesActivity::class.java).putExtra("tab", true).putExtra("ai", askAi.isShown))
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+    }
+    private var calendarOut = false
+
+    /** The calendar's way in on My Lists when neither the Calendar tab nor Movies' Coming This Week row is there (owner note 4). */
+    private fun calendarShortcut() = !Settings.tabShown(this, "calendar") &&
+        (!Settings.tabShown(this, "movies") || !HomeStyle.isOn(HomeStyle.rowsOn(this, "Movies"), HomeStyle.CALENDAR, true))
+    private var shownShortcut = false // what My Lists was drawn with: a change in Settings redraws it on coming back
+
     private fun showPage(p: Page) {
+        if (p == Page.CALENDAR) return openCalendar()
+        if (p != Page.LIBRARY) intent.removeExtra("notifyRoute")
         clearHolds()
         interruptedHold = false
         preview?.stop()
@@ -2945,6 +3013,11 @@ class MainActivity : Screen() {
             genreStrip.removeAllViews()
             genreChips.clear()
         }
+        if (page == Page.LIBRARY && p != page) {
+            NotifyChecks.cancel()
+            readNotify()
+        }
+        notifyHome = null
         page = p
         val grid = p.isGrid
         scrollRail.layoutParams = (scrollRail.layoutParams as FrameLayout.LayoutParams).apply {
@@ -3099,6 +3172,10 @@ class MainActivity : Screen() {
         if (p == Page.HOME || p == Page.LIBRARY || p.hasGenreShortcuts) { // ChadFlix: Continue Watching tops Movies and Shows too
             val savedLists = p == Page.LIBRARY
             val slot = slot()
+            if ((p == Page.HOME || p == Page.MOVIES) && (notifyList?.unread ?: 0) > 0) { // design C 4: Movies too
+                notifyHome = slot()
+                drawNotifyHome()
+            }
             if (savedLists) {
                 librarySlot = slot
                 if (library.isEmpty()) showLibrary(slot) // local lists remain usable while the library loads or is offline
@@ -3244,6 +3321,7 @@ class MainActivity : Screen() {
                 }
             }
             if (lastAddons.isEmpty()) refreshAddons?.invoke()
+            if (p == Page.LIBRARY && resumedNow && notifyList?.films?.isNotEmpty() == true) NotifyChecks.start(this)
             if (p == Page.DISCOVER) showDiscover(g)
             return
         }
@@ -3365,12 +3443,13 @@ class MainActivity : Screen() {
                 } else if (!p.hasGenreShortcuts) sections(p, shelves, featuredHome) else
                 // ChadFlix: All Genres first (after Continue Watching), then the genres, Anime and the add-on rows
                 listOf(Triple(HomeStyle.ALL_GENRES, emptyList<Pair<Addon.Catalog, Shelf>>(), HomeStyle.allGenresSource(this@MainActivity, p.label) as String?)) +
+                (if (movie) listOf(Triple(HomeStyle.CALENDAR, emptyList<Pair<Addon.Catalog, Shelf>>(), null)) else emptyList()) +
                 HomeStyle.genreRows(movie).map { (id, name) ->
                     Triple(name, emptyList<Pair<Addon.Catalog, Shelf>>(), HomeStyle.genreSource(this@MainActivity, p.label, id) as String?)
                 } + Triple(HomeStyle.ANIME, emptyList<Pair<Addon.Catalog, Shelf>>(), HomeStyle.animeSource(this@MainActivity, p.label, movie) as String?) +
                     sections(p, shelves, featuredHome).filterNot { s ->
                         HomeStyle.genreRows(movie).any { it.second.equals(s.first, true) } || s.first.equals(HomeStyle.ANIME, true) ||
-                            allGenres.any { it.equals(s.first, true) }
+                            (movie && s.first == HomeStyle.CALENDAR) || allGenres.any { it.equals(s.first, true) }
                     }
             if (p.hasGenreShortcuts || services) HomeStyle.rememberRows(this@MainActivity, p.label, candidates.map { it.first })
             val rowsOn = HomeStyle.rowsOn(this@MainActivity, p.label)
@@ -3436,6 +3515,18 @@ class MainActivity : Screen() {
                 val slotKey = if (picked?.startsWith(HomeStyle.TMDB) == true) catalogAnswerKey(p.label, title, HomeStyle.slotSource(picked), emptyList()) else key
                 val reused = oldSlots.remove(slotKey)
                 val slot = (reused ?: slot()).also { catalogSlots[slotKey] = it }
+                if (movie && title == HomeStyle.CALENDAR) {
+                    if (slot.childCount == 0) {
+                        val add = { if (g == generation && build == catalogBuild) slot.addView(calendarRow().view) }
+                        if (i > 0 && firstSectionPending) deferredRows.add(add) else add()
+                    }
+                    if (i == 0) { firstSectionPending = false; releaseLowerRows(); pageNews() }
+                    if (--batchPending == 0) {
+                        if (catalogsPending) openingSettled()
+                        main.post { loadMoreSections?.invoke() }
+                    }
+                    return
+                }
                 val kept = answers[key]
                 val sourceAnswers = arrayOfNulls<Pair<List<Meta>, Boolean>>(rowCatalogs.size)
                 val failures = arrayOfNulls<Failure>(rowCatalogs.size)
@@ -4250,6 +4341,167 @@ class MainActivity : Screen() {
 
     private fun slot() = FrameLayout(this).also { content.addView(it, LinearLayout.LayoutParams(-1, -2)) }
 
+    private var notifyList: NotifyList? = null
+    private var notifyHome: FrameLayout? = null
+    private var notifyFilter = 0
+    private var notifyCount = 0
+
+    // Empty profiles stop at one lookup in settings already open for Home.
+    private fun readNotify(): NotifyList? {
+        val key = "$NOTIFY_KEY@${profile.id}"
+        notifyList = if (getSharedPreferences("settings", MODE_PRIVATE).contains(key)) NotifyMe.store(this, key).list else null
+        val count = notifyList?.unread ?: 0
+        if (count != notifyCount) {
+            val changedWidth = notifyCount == 0 || count == 0
+            notifyCount = count
+            if (changedWidth) arrangeTabs()
+            val badge = notifyBadge ?: countBadge().also { notifyBadge = it }
+            showCount(navItems.getValue(Page.LIBRARY), badge, notifyGlass, count)
+            if (page == Page.LIBRARY && launchPill != null) styleNav()
+        }
+        return notifyList
+    }
+
+    override fun notifyChanged() {
+        if (badgeMoving()) {
+            header.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    if (resumedNow && badgeMoving()) return true
+                    header.viewTreeObserver.removeOnPreDrawListener(this)
+                    if (resumedNow) header.post { if (resumedNow) notifyChanged() }
+                    return true
+                }
+            })
+            return
+        }
+        readNotify()
+        refreshNotify()
+    }
+
+    private fun refreshNotify() {
+        if (page == Page.MOVIES) {
+            for (row in rows) if (row.title == HomeStyle.CALENDAR) for (card in row.cards) {
+                val movie = (card.payload as? Item)?.release ?: continue
+                card.showBellBadge(notifyList?.find(movie.imdb ?: movie.meta.id) != null)
+            }
+        }
+        if (page == Page.LIBRARY) {
+            val film = ((currentFocus as? MediaCardView)?.payload as? Item)?.notify
+            val row = if (film != null) rows.firstOrNull { it.active } else null
+            val next = row?.let { it.items.getOrNull(it.selected + 1) ?: it.items.getOrNull(it.selected - 1) }
+            redrawLibrary(if (film != null && notifyList?.find(film.id) == null) next?.cardTag else null)
+        } else if (page == Page.HOME || page == Page.MOVIES) {
+            if (notifyHome == null && notifyCount > 0) {
+                notifyHome = FrameLayout(this).also { content.addView(it, minOf(1, content.childCount), LinearLayout.LayoutParams(-1, -2)) }
+            }
+            drawNotifyHome()
+        }
+    }
+
+    private fun notifyItem(f: NotifyFilm) = Item(f.id, "movie", f.name, f.poster, null, null, "",
+        listOfNotNull(f.year), null, 0f, false, notify = f)
+
+    private fun drawNotifyHome() {
+        val host = notifyHome ?: return
+        val focused = host.hasFocus()
+        val previous = rows.firstOrNull { isInside(it.view, host) }
+        if (previous != null) {
+            previous.cards.forEach { it.unload() }
+            rows.remove(previous)
+            host.removeAllViews()
+        }
+        val items = notifyList?.sorted()?.filter { it.news }?.map(::notifyItem).orEmpty()
+        if (items.isEmpty()) {
+            content.removeView(host)
+            notifyHome = null
+            if (focused && firstRow()?.focusFirst() != true) navItems[page]?.requestFocus()
+            return
+        }
+        val index = (previous?.selected ?: 0).coerceAtMost(items.lastIndex)
+        val ready = row(getString(R.string.notify_home), items.take(maxOf(START, index + 1)), later(items),
+            subtitle = getString(R.string.lbx_new_count, items.size))
+        host.addView(ready.view)
+        if (focused) ready.cards[index].requestFocus()
+    }
+
+    private var notifyFocus = false // Notify Me opened My Lists while its rows are still coming: its row takes the remote ([focusTop])
+
+    /**
+     * Notify Me (the Calendar's pill, a notice): the remote on My Lists' Notify Me row, else on My Lists' name, never left on
+     * the name it was on (Calendar, where OK would open it again). A page still being drawn takes it as its rows come in.
+     */
+    private fun routeNotify() {
+        jump = false // the rows' first poster (New Watchlist) never takes it after the name
+        navItems[Page.LIBRARY]?.requestFocus()
+        notifyFocus = !focusNotify() && !focusedSomething
+    }
+
+    private fun focusNotify(): Boolean {
+        val tile = librarySlot?.findViewWithTag<View>("card:movie:$NOTIFY_TILE")?.takeIf { it.isAttachedToWindow }
+        if (tile?.requestFocus() != true) return false
+        notifyFocus = false
+        focusedSomething = true
+        return true
+    }
+
+    private fun cycleNotify() {
+        notifyFilter = (notifyFilter + 1) % 3
+        redrawLibrary("card:movie:$NOTIFY_TILE")
+    }
+
+    private fun notifyInTheaters(f: NotifyFilm) = localEpochDay().let { today -> CinemaOnly.slate(f.id)?.takeIf { it.on(today) }?.opens?.let { it <= today } == true }
+
+    /**
+     * The caption under a focused Notify Me poster (design C 4, tbd-C d2): "Now Watchable · 4K · Web · 2026", or
+     * "In Theaters Only · Digital Release TBD · 2026", its status in tungsten.
+     */
+    private fun notifyFacts(f: NotifyFilm): CharSequence {
+        val today = localEpochDay()
+        val (status, detail) = when {
+            f.verified -> getString(R.string.notify_now) to f.tier
+            f.ready -> getString(R.string.notify_last_found) to f.tier // kept, not reconfirmed since
+            f.day != null && f.day >= today -> (if (notifyInTheaters(f)) getString(R.string.in_cinemas) else getString(R.string.notify_upcoming)) to
+                getString(R.string.notify_digital, digitalDate(f.day, today))
+            notifyInTheaters(f) -> getString(R.string.in_cinemas) to getString(R.string.notify_release_tbd)
+            else -> getString(R.string.notify_upcoming) to getString(R.string.notify_release_tbd)
+        }
+        val line = factsLine(status, detail, f.year)
+        // Design C 3 / t4: the status Tungsten, a confirmed tier or date too (a TBD date or a tier not reconfirmed muted), the dots quieter.
+        val sure = f.verified || !f.ready && f.day != null && f.day >= today
+        return android.text.SpannableString(line).apply {
+            fun color(c: Int, from: Int, to: Int) = setSpan(android.text.style.ForegroundColorSpan(c), from, to, 0)
+            color(TUNGSTEN, 0, status.length)
+            detail?.takeIf { it.isNotBlank() }?.let { line.indexOf(it.trim(), status.length) }?.takeIf { it >= 0 }
+                ?.let { color(if (sure) TUNGSTEN else TEXT_2, it, it + detail!!.trim().length) }
+            var dot = line.indexOf('•')
+            while (dot >= 0) { color(TEXT_3, dot, dot + 1); dot = line.indexOf('•', dot + 1) }
+        }
+    }
+
+    // My Lists leads with Notify Me only while it holds films (design C 4): ready ones first, then a quiet Waiting divider.
+    private fun drawNotifyList(column: LinearLayout, focusTag: Any?) {
+        val all = notifyList?.sorted().orEmpty()
+        if (all.isEmpty()) return
+        val ready = all.count { it.verified } // a hit not reconfirmed (Last Found) waits with the others
+        val visible = all.filter { notifyFilter == 0 || it.verified == (notifyFilter == 1) }
+        val tile = Item(NOTIFY_TILE, "movie", "", null, null, null, "", emptyList(), null, 0f, false)
+        val items = listOf(tile) + visible.map(::notifyItem)
+        val first = items.take(maxOf(START, 1 + items.indexOfFirst { it.cardTag == focusTag }))
+        val label = getString(when (notifyFilter) { 1 -> R.string.notify_ready_now; 2 -> R.string.notify_wait; else -> R.string.filter_all })
+        val counts = plural(R.plurals.notify_ready, ready) + DOT + plural(R.plurals.notify_waiting, all.size - ready)
+        val row = row(getString(R.string.notify_me), first, later(items), subtitle = plural(R.plurals.notify_ready, ready).takeIf { ready > 0 },
+            tileLabel = label + DOT + visible.size, tileSub = counts)
+        // Between the last ready poster and the first waiting one: a hairline in the gap and "WAITING · 3" over the posters.
+        val firstWaiting = items.indexOfFirst { it.notify?.verified == false }
+        if (firstWaiting > 1 && firstWaiting < row.cards.size) {
+            row.rail.strip.addView(WaitingDivider(this, dp(HomeStyle.CARD_GAP), row.cards[0].heightPx,
+                (getString(R.string.notify_wait) + DOT + (all.size - ready)).uppercase(java.util.Locale.getDefault())),
+                row.rail.strip.indexOfChild(row.cards[firstWaiting]), LinearLayout.LayoutParams(0, row.cards[0].heightPx))
+            row.scroller.clipChildren = false
+        }
+        column.addView(row.view)
+    }
+
     private fun redrawLibrary(fallbackTag: Any? = null) {
         val slot = librarySlot ?: return
         val was = fallbackTag ?: currentFocus?.takeIf { isInside(it, slot) }?.tag
@@ -4259,9 +4511,29 @@ class MainActivity : Screen() {
         showLibrary(slot, was)
     }
 
+    private val CALENDAR_TILE = HomeStyle.tileId("calendar")
+    private var calendarWeek: Pair<Int, Int>? = null // this week's digital releases, and how many are on this profile's watchlists
+
+    /** Design C 6's line under the calendar tile: "Dec 14 – 20 • 14 Digital Releases • 2 on Your Watchlists". */
+    private fun calendarFacts(): List<String> {
+        val window = ReleaseWindow(java.time.LocalDate.now())
+        val last = window.last.releaseDate("MMMd")
+        val span = window.first.releaseDate("MMMd") + " – " + if (window.last.month == window.first.month) window.last.dayOfMonth else last
+        val (count, saved) = calendarWeek ?: return listOf(span)
+        return listOfNotNull(span, plural(R.plurals.cal_releases, count), plural(R.plurals.cal_saved, saved).takeIf { saved > 0 })
+    }
+
+    private fun calendarRow(): Row {
+        calendarWeek = null
+        val tile = Item(CALENDAR_TILE, "list", "", null, null, null,
+            getString(R.string.cal_about), emptyList(), null, 0f, false)
+        return row(HomeStyle.CALENDAR, listOf(tile), subtitle = "US")
+    }
+
     private fun showLibrary(slot: FrameLayout, focusTag: Any? = null) {
         val column = column(Gravity.START)
         slot.addView(column)
+        drawNotifyList(column, focusTag)
         val store = Settings.watchlists(this)
         shownWatchlists = store.all()
         val likes = store.likes()
@@ -4282,6 +4554,8 @@ class MainActivity : Screen() {
         if (shownWatchlists.isEmpty()) column.addView(emptyState(R.string.watchlists_none_yet).apply {
             setPadding(dp(HomeStyle.INSET), 0, dp(PAD), 0)
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = -dp(12); bottomMargin = dp(12) })
+        shownShortcut = calendarShortcut()
+        if (shownShortcut) column.addView(calendarRow().view)
         for (type in listOf("movie", "series")) {
             val titles = savedTitles(type)
             if (titles.isEmpty()) continue
@@ -4844,6 +5118,8 @@ class MainActivity : Screen() {
 
     private val focusTop = Runnable {
         if (focusedSomething || mode != Mode.BROWSE) return@Runnable
+        if (notifyFocus && focusNotify()) return@Runnable
+        notifyFocus = false // no Notify Me row: the remote stays on My Lists' name
         focusedSomething = true
         if (header.hasFocus() && !jump) return@Runnable
         jump = false
@@ -5083,7 +5359,13 @@ class MainActivity : Screen() {
         // ChadFlix: a genre row's title names its list, "Action · Trending".
         private val list = subtitle ?: if (homeRow && (page.hasGenreShortcuts || page == Page.SERVICES)) HomeStyle.rowList(this@MainActivity, page.label, page == Page.MOVIES, title) else null
         private val shownTitle = if (page == Page.LETTERBOXD) title else HomeStyle.titleCase(HomeStyle.rowName(this@MainActivity, title)) // All Genres in the app's language
-        private val quietTitle = if (parts) partHeading(shownTitle, subtitle.orEmpty()) else if (compact) android.text.SpannableString("$shownTitle  •  $subtitle").apply {
+        private val quietTitle = if (parts) partHeading(shownTitle, subtitle.orEmpty())
+        else if (first.firstOrNull()?.let { it.id == NOTIFY_TILE || it.notify != null } == true)
+            // "Notify Me · 2 Ready": the name bold, the count red (design C 4 and 5).
+            android.text.SpannableString(if (subtitle == null) shownTitle else HomeStyle.rowTitle(shownTitle, subtitle, HomeStyle.LIST_RED)).apply {
+                setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, shownTitle.length, 0)
+            }
+        else if (compact) android.text.SpannableString("$shownTitle  •  $subtitle").apply {
             setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, shownTitle.length, 0)
             setSpan(android.text.style.ForegroundColorSpan(TEXT_2), shownTitle.length, length, 0)
             setSpan(android.text.style.RelativeSizeSpan(0.76f), shownTitle.length, length, 0)
@@ -5122,6 +5404,9 @@ class MainActivity : Screen() {
         // remote is on the tile or that first title the row doesn't scroll, so the tile stays in view.
         private val tileRow = (homeRow || compact) && !collections && first.firstOrNull()?.id?.let(HomeStyle::isTile) == true
         private var tileLook: ((Int) -> Unit)? = null
+        private var calendarCount: TextView? = null
+        private var uncounted: TextView? = null // the tile's week count, still to come after its posters ([countWeek])
+        private var counting = false
         private fun pinOf(i: Int) = if (tileRow && i <= 1) 0 else i
         private fun styleTile() = tileLook?.invoke(when { cards.firstOrNull()?.isFocused == true -> 2; active -> 1; else -> 0 })
 
@@ -5160,8 +5445,24 @@ class MainActivity : Screen() {
             settled = item.settled,
             liftShadow = !page.hasGenreShortcuts,
             home = homeRow || compact,
-            wideW = if (homeRow && item.cover == null && !HomeStyle.isTile(item.id)) dp(HomeStyle.WIDE_W) else 0,
+            wideW = if (homeRow && item.cover == null && item.release == null && !HomeStyle.isTile(item.id)) dp(HomeStyle.WIDE_W) else 0,
         ).apply {
+            if (title == HomeStyle.CALENDAR && (item.release != null || HomeStyle.isTile(item.id))) {
+                payload = item
+                tag = item.cardTag
+                dim(!active, animate = false)
+                if (item.release == null) {
+                    calendarCount = calendarTile(this@MainActivity)
+                    setOnClickListener { startActivity(Intent(this@MainActivity, ReleasesActivity::class.java)) }
+                } else {
+                    releaseCaption(this@MainActivity, item.release)
+                    releaseActions(this, item.release)
+                }
+                setOnFocusChanged { has ->
+                    if (has) { focus(index); fetchTitleSoon(null); showHero(item) }
+                }
+                return@apply
+            }
             if (page == Page.LETTERBOXD) {
                 posterFallback = item.letterboxdPoster?.wrapper
                 item.activity?.takeIf { it.name != null }?.let { friend ->
@@ -5170,7 +5471,9 @@ class MainActivity : Screen() {
             }
             // ChadFlix: "In Cinemas" or "Watched" where such a film still shows (My Lists, Letterboxd); discovery rows leave
             // them out ([leftOut]). Continue Watching keeps its time: a film rewatched part-way isn't marked.
-            if (!continueRow && !parts) CinemaOnly.mark(this, item.type, item.id)
+            val film = item.notify
+            if (film != null) notifyCorner(film, notifyInTheaters(film)).let { (status, detail) -> showNotify(film, status, detail) }
+            else if (!continueRow && !parts) CinemaOnly.mark(this, item.type, item.id)
             logoUrl = item.logo
             // ChadFlix: a genre row's More tile looks like All Activity's ("More ›"), white while focused.
             val more = HomeStyle.isMore(item.id)
@@ -5279,7 +5582,9 @@ class MainActivity : Screen() {
             // A channel has no title page to show: OK plays it, and holding OK lists its sources. ChadFlix: a movie in
             // Continue Watching resumes straight away too. A show opens its title page.
             setOnClickListener {
-                if (item.feedCatalog != null) openActivityFeed(item.feedCatalog)
+                if (item.id == NOTIFY_TILE) cycleNotify()
+                else if (film?.needsId == true) notifyMenu(watchTitle(item)) { play(item) }
+                else if (item.feedCatalog != null) openActivityFeed(item.feedCatalog)
                 else if (more) startSearch(item)
                 else if (HomeStyle.isTile(item.id)) showingMenu(this@Row)
                 else if (item.live || (continueRow && item.type == "movie")) play(item) else openDetails(item)
@@ -5291,6 +5596,8 @@ class MainActivity : Screen() {
             onCardHold {
                 usedHoldOk()
                 when {
+                    item.id == NOTIFY_TILE -> cycleNotify()
+                    film != null -> notifyMenu(watchTitle(item)) { play(item) }
                     (compact || feed) && HomeStyle.isTile(item.id) -> showingMenu(this@Row)
                     page == Page.LIBRARY -> listMenu(item)
                     else -> rowMenu(this@Row, item, continueRow)
@@ -5313,7 +5620,7 @@ class MainActivity : Screen() {
                 }
                 hideBadge()
                 cards.getOrNull(selected)?.expand(false, animate = false) // leaving the row: a poster again at once
-                if (tileRow && selected == 0 && cards.size > 1) rail.selectIndex(1) // back in, the remote lands on a title
+                if (tileRow && selected == 0 && cards.size > 1 && title != HomeStyle.CALENDAR) rail.selectIndex(1) // back in, the remote lands on a title
                 if (homeRow) rail.scrollToCard(selected, 0, pinOf(selected), snap = true) // and it stays put, near its end too
             }
             styleTile()
@@ -5477,7 +5784,66 @@ class MainActivity : Screen() {
             }
         }
 
+        private fun calendarPreview(count: TextView) {
+            if (!touched || compact || fetching) return
+            val g = generation
+            fetching = true
+            background<Pair<ReleasePage, List<Item>>?>({
+                val data = Releases.load(this@MainActivity, ReleaseWindow(java.time.LocalDate.now()), ReleaseFilters.preview(this@MainActivity)) { generation == g }
+                if (data.failed) return@background null // next visit to the tile can try again
+                data to data.movies.take(12).map { film ->
+                    val m = film.meta
+                    Item(m.id, "movie", m.name, m.poster, null, null, m.description.orEmpty(), film.rowFacts,
+                        null, 0f, false, release = film).apply { filled = true; settled = true }
+                }
+            }) { result ->
+                fetching = false
+                if (generation != g) return@background
+                val (data, fresh) = result.getOrNull() ?: return@background
+                calendarCount = null
+                if (fresh.isNotEmpty()) appendItems(fresh) // the posters first: the count may read more pages
+                if (data.weekCount == null && calendarWeek != null) {
+                    calendarWeek = null // until this window's count lands: a partial week never pairs with an earlier count
+                    heroItem?.takeIf { it.id == CALENDAR_TILE }?.let { showHero(it) }
+                }
+                countWeek(count, data)
+            }
+        }
+
+        /**
+         * The tile's count is the whole week's (design c5): the pages past the first few too, within one budget, while this page
+         * is on screen. One at a time; one stopped (the page left, or out of time) is asked again on a later visit ([fetchMore]).
+         */
+        private fun countWeek(count: TextView, from: ReleasePage) {
+            uncounted = count
+            if (counting || !resumedNow) return // Home behind another page (Calendar): asked when it's back ([retryCount])
+            counting = true
+            val g = generation
+            val p = pauses
+            background({
+                val window = ReleaseWindow(java.time.LocalDate.now())
+                val all = if (from.weekCount != null) from
+                    else Releases.whole(this@MainActivity, window, ReleaseFilters.preview(this@MainActivity), from) { generation == g && pauses == p }
+                val saved = Settings.watchlists(this@MainActivity).all().flatMap { list -> list.items.map { it.id } }.toSet()
+                all?.weekCount?.let { it to all.movies.count { f -> f.meta.id in saved || f.imdb in saved } }
+            }) { result ->
+                counting = false
+                if (generation != g) return@background
+                if (pauses != p) { if (resumedNow) retryCount(); return@background } // stopped by a pause: back on, asked again
+                val week = result.getOrNull() ?: return@background
+                uncounted = null
+                calendarWeek = week
+                count.text = plural(R.plurals.cal_count, week.first)
+                heroItem?.takeIf { it.id == CALENDAR_TILE }?.let { showHero(it) }
+            }
+        }
+
+        /** A week count a pause stopped, asked again now the page is back ([onResume]) or the remote nears the row's end. */
+        fun retryCount() { uncounted?.let { countWeek(it, ReleasePage()) } }
+
         private fun fetchMore() {
+            calendarCount?.let { return calendarPreview(it) }
+            retryCount()
             val more = more ?: return
             if (fetching) return
             fetching = true
@@ -5490,19 +5856,23 @@ class MainActivity : Screen() {
                 val known = items.map { it.cardTag }.toSet()
                 val fresh = result.getOrElse { return@background }.filter { it.cardTag !in known } // a failed page can be asked again
                 if (fresh.isEmpty()) { this.more = null; return@background }
-                for (item in fresh) {
-                    val card = makeCard(item, items.size)
-                    items += item
-                    append(card, item)
-                    card.show(homeRow) // shows once focus moves near, like the cards past the right margin (home rows don't cull)
-                }
-                if (loaded) loadRest(this@Row, postersAhead = homeRow && (rail.held || verticalHeld))
-                if (active && !grid) rail.strip.post {
-                    if (active) {
-                        placeCaption()
-                        val beyond = rail.hasCardsBeyond(scroller.scrollX, dp(PAD) / 2)
-                        moreHint.animate().alpha(if (beyond && mode == Mode.BROWSE && !page.isBrowse) 0.9f else 0f).setDuration(FOCUS_MS).start()
-                    }
+                appendItems(fresh)
+            }
+        }
+
+        private fun appendItems(fresh: List<Item>) {
+            for (item in fresh) {
+                val card = makeCard(item, items.size)
+                items += item
+                append(card, item)
+                card.show(homeRow) // shows once focus moves near, like the cards past the right margin (home rows don't cull)
+            }
+            if (loaded) loadRest(this@Row, postersAhead = homeRow && (rail.held || verticalHeld))
+            if (active && !grid) rail.strip.post {
+                if (active) {
+                    placeCaption()
+                    val beyond = rail.hasCardsBeyond(scroller.scrollX, dp(PAD) / 2)
+                    moreHint.animate().alpha(if (beyond && mode == Mode.BROWSE && !page.isBrowse) 0.9f else 0f).setDuration(FOCUS_MS).start()
                 }
             }
         }
@@ -5929,6 +6299,7 @@ class MainActivity : Screen() {
     }
 
     private companion object {
+        val NOTIFY_TILE = HomeStyle.tileId("notify")
         private val letterboxdCatalogs = java.util.concurrent.Executors.newFixedThreadPool(4)
         val cacheReads = java.util.concurrent.Executors.newSingleThreadExecutor()
         // Title details, newest request first, so the cards on screen get theirs before the ones scrolled past.
@@ -6014,8 +6385,8 @@ internal fun typeTabName(c: Context, type: String) =
  * The tabs after Home, in Alder's own order, for add-ons that list catalogs of these [types]: Discover, Shows and Movies always,
  * Live for channels, sport or events, one "type:<type>" per other type ([extraPageTypes]), then My List ("library").
  */
-internal fun tabsFor(types: List<String>, stremboxd: Boolean = false): List<String> = // ChadFlix: Movies, Shows, Services, My Lists first; the rest start hidden
-    listOf("movies", "shows", "services", "library") + listOfNotNull("letterboxd".takeIf { stremboxd }) + "discover" + listOfNotNull("live".takeIf { types.any(::isLiveType) }) +
+internal fun tabsFor(types: List<String>, stremboxd: Boolean = false): List<String> = // ChadFlix: Movies, Shows, Calendar, Services, My Lists first; the rest start hidden
+    listOf("movies", "shows", "calendar", "services", "library") + listOfNotNull("letterboxd".takeIf { stremboxd }) + "discover" + listOfNotNull("live".takeIf { types.any(::isLiveType) }) +
         extraPageTypes(types).map { "type:$it" }
 
 internal fun List<Addon>.availableTabs() = tabsFor(flatMap { a -> a.catalogs.map { it.type } }, any { Stremboxd.installed(it.id) })

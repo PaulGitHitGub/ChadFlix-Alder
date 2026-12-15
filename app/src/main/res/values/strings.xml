@@ -221,6 +221,7 @@
     <string name="remove_failed">Couldn\'t Remove It</string>
     <string name="showing">Showing</string>
     <string name="tab_services">Services</string>
+    <string name="tab_calendar">Calendar</string>
     <string name="fps" translatable="false">%1$d fps</string>
     <string name="show_fps">Show FPS</string>
     <string name="background_wash">Blurred Background</string>
@@ -829,4 +830,68 @@
     <string name="genre_war_politics">War &amp; Politics</string>
     <string name="streams_icon_key">👤 Seeders  ·  💾 Size  ·  ⚙️ Provider</string>
     <string name="added_to_quick_settings">Added to Quick Settings</string>
+
+    <!-- Notify Me -->
+    <string name="notify_me">Notify Me</string>
+    <string name="notify_on">Notifying</string>
+    <string name="notify_stop">Stop Notifying</string>
+    <string name="notify_watch">Watch Now</string>
+    <string name="notify_wait">Waiting</string>
+    <string name="notify_now">Now Watchable</string>
+    <string name="notify_home">Ready from Notify Me</string>
+    <string name="notify_release_tbd">Release Date TBD</string>
+    <string name="notify_upcoming">Upcoming</string>
+    <string name="notify_from">%1$s from %2$s</string>
+    <string name="notify_open">Open Details</string>
+    <string name="notify_storage">Couldn’t update Notify Me. Keep your data and try again with the latest version.</string>
+    <plurals name="notify_ready">
+        <item quantity="one">%1$d Ready</item>
+        <item quantity="other">%1$d Ready</item>
+    </plurals>
+    <plurals name="notify_waiting">
+        <item quantity="one">%1$d Waiting</item>
+        <item quantity="other">%1$d Waiting</item>
+    </plurals>
+    <string name="notify_on_upcoming">Notifying — we’ll alert you in My Lists once a non-cam source is ready.</string>
+    <string name="notify_on_far">We’ll watch for an early drop and alert you in My Lists when watchable.</string>
+    <string name="notify_off_theaters">In theaters now — no non-cam source found from your add-ons yet.</string>
+    <string name="notify_on_theaters">We’ll alert you in My Lists as soon as a non-cam source appears.</string>
+    <string name="notify_off_dated">No non-cam source found from your add-ons yet.</string>
+    <string name="notify_on_dated">We’ll alert you in My Lists when a non-cam source is ready.</string>
+    <string name="notify_ready_now">Ready Now</string>
+    <string name="notify_tomorrow">Tomorrow</string>
+    <string name="notify_when">%1$s (%2$s)</string>
+    <string name="notify_non_cam">Non-Cam</string>
+    <string name="notify_in_theaters">In Theaters</string>
+    <string name="notify_date_tbd">Date TBD</string>
+    <string name="notify_play_now">Play Now</string>
+    <string name="notify_move">Move to Watchlist</string>
+    <string name="notify_ready_note">Watchable now (%1$s). Leaves Notify Me automatically once watched.</string>
+    <string name="notify_found">%1$s · Non-Cam Source Found</string>
+    <string name="notify_found_any">Non-Cam Source Found</string>
+    <string name="notify_last_found">Last Found</string>
+    <string name="notify_last_note">Last found %1$s. Not confirmed since.</string>
+    <string name="notify_ready_in">Ready in My Lists › Notify Me</string>
+    <plurals name="notify_in_days">
+        <item quantity="one">In %1$d Day</item>
+        <item quantity="other">In %1$d Days</item>
+    </plurals>
+    <plurals name="notify_in_weeks">
+        <item quantity="one">In %1$d Week</item>
+        <item quantity="other">In %1$d Weeks</item>
+    </plurals>
+    <plurals name="notify_in_months">
+        <item quantity="one">In %1$d Month</item>
+        <item quantity="other">In %1$d Months</item>
+    </plurals>
+    <plurals name="notify_ready_more">
+        <item quantity="one">Ready in My Lists › Notify Me (+%1$d more)</item>
+        <item quantity="other">Ready in My Lists › Notify Me (+%1$d more)</item>
+    </plurals>
+    <string name="notify_digital">Out %1$s</string>
+    <string name="notify_off_upcoming">Not released yet. Set Notify Me and we’ll watch for its release.</string>
+    <plurals name="notify_off_far">
+        <item quantity="one">Expected in %1$d month — no non-cam source found yet.</item>
+        <item quantity="other">Expected in %1$d months — no non-cam source found yet.</item>
+    </plurals>
 </resources>

@@ -81,7 +81,7 @@ class AddonsActivity : Screen() {
     private fun load() {
         val key = authKey ?: return
         background({ Stremio.addons(key, refresh = true) }) { result ->
-            result.onSuccess { addons = it; loaded = true; show() }
+            result.onSuccess { NotifyChecks.refreshed(); addons = it; loaded = true; show() }
                 .onFailure { show(message = addonFailure(R.string.addons_unreachable, it), retry = ::load) }
         }
     }

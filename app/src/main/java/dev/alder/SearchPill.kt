@@ -9,6 +9,7 @@ import android.animation.PropertyValuesHolder
 import android.animation.TimeInterpolator
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -35,7 +36,18 @@ private const val PILL_PREFS = "searchPill"
  * them and the names don't shift when they arrive; [save] keeps a newly fetched list, empty too. Per profile: each has
  * its own add-ons.
  */
-internal fun searchTabs(c: Context, save: List<String>? = null): List<String> {
+internal fun searchTabs(c: Context, save: List<String>? = null): List<String> = withFixedTabs(savedTabs(c, save))
+
+/** [tabs] with Home's fixed pages a list saved by an earlier version lacks (Calendar), each after the one it follows. */
+internal fun withFixedTabs(tabs: List<String>): List<String> {
+    val fixed = tabsFor(emptyList())
+    if (fixed.all { it in tabs }) return tabs
+    val out = tabs.toMutableList()
+    fixed.forEachIndexed { i, id -> if (id !in out) out.add(if (i == 0) 0 else out.indexOf(fixed[i - 1]) + 1, id) }
+    return out
+}
+
+private fun savedTabs(c: Context, save: List<String>?): List<String> {
     val prefs = c.getSharedPreferences(PILL_PREFS, Context.MODE_PRIVATE)
     val key = Settings.profileKey(c, "tabs")
     if (save != null) {
@@ -44,6 +56,51 @@ internal fun searchTabs(c: Context, save: List<String>? = null): List<String> {
         return save
     }
     return prefs.getString(key, null)?.split("\n") ?: tabsFor(prefs.getString(Settings.profileKey(c, "types"), null)?.lines().orEmpty())
+}
+
+/**
+ * The top bar's page names after the magnifier, as Home shows them: (Settings › Tabs id, the words), in the profile's order,
+ * hidden ones gone, Home only when it's the start page. For the bars drawn off Home (Search, the Calendar tab).
+ */
+internal fun Screen.barTabs(available: List<String>): List<Pair<String, String>> {
+    val visible = orderTabs(Settings.tabOrder(this), available).filter { Settings.tabShown(this, it) }
+    return (listOfNotNull("home".takeIf { Settings.startTab(this) == "home" }) + visible).map { id ->
+        id to when (id) {
+            "home" -> getString(R.string.tab_home)
+            "discover" -> getString(R.string.tab_discover)
+            "shows" -> getString(R.string.tab_shows)
+            "movies" -> getString(R.string.tab_movies)
+            "live" -> getString(R.string.tab_live)
+            "library" -> getString(R.string.tab_my_list)
+            "letterboxd" -> getString(R.string.tab_letterboxd)
+            "services" -> getString(R.string.tab_services)
+            "calendar" -> getString(R.string.tab_calendar)
+            else -> typeTabName(this, id.removePrefix("type:")) // Home names a per-type page by its type
+        }
+    }
+}
+
+/**
+ * A name in a bar drawn off Home: its page opens with no screen change (the pill is already on its name) and this one
+ * goes. Home's pages by their English names; the Calendar tab is its own page.
+ */
+internal fun Screen.openTab(id: String) {
+    val page = when (id) {
+        "home" -> "Home"; "discover" -> "Discover"; "shows" -> "Shows"; "movies" -> "Movies"; "live" -> "Live"
+        "library" -> "My Alder"; "letterboxd" -> LETTERBOXD; "services" -> HomeStyle.SERVICES
+        "calendar" -> null
+        else -> id.removePrefix("type:")
+    }
+    // Search opened from the Calendar tab: Calendar is the page under it, so that one comes back, not a second.
+    if (page == null && intent.getBooleanExtra("calendar", false)) {
+        finish()
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+        return
+    }
+    startActivity(if (page == null) Intent(this, ReleasesActivity::class.java).putExtra("tab", true).putExtra("ai", intent.hasExtra("aiSearch"))
+        else Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("page", page))
+    finish()
+    @Suppress("DEPRECATION") overridePendingTransition(0, 0)
 }
 
 /**
@@ -104,14 +161,12 @@ internal class SearchPill(
     private var floor = 0f // the avatar's right edge and a gap: the pill's left edge is drawn no further left
     private var nameViews = emptyList<TextView>()
     private var nameRects = emptyList<RectF>()
-    private var extendedName: View? = null
-    private var extension = 0
+    private val extensions = android.util.SparseIntArray(2)
 
     /** Extend only the white pill, leaving the name's drawing and focus bounds intact. Negative extends left. */
     fun extendName(name: View, pixels: Int) {
-        if (extendedName === name && extension == pixels) return
-        extendedName = name
-        extension = pixels
+        if (extensions.get(name.id) == pixels) return
+        extensions.put(name.id, pixels)
         if (on === name) {
             // A running glide still targets the old width. Settle on the new bounds immediately.
             if (running != null) restOn(name, lit) else relayout()
@@ -119,7 +174,8 @@ internal class SearchPill(
     }
 
     private fun pillRect(name: View) = rectOf(name).apply {
-        if (name === extendedName) {
+        val extension = extensions.get(name.id)
+        if (extension != 0) {
             if (extension < 0) left += extension else right += extension
         }
     }

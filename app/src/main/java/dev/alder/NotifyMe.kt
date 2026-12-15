@@ -1,0 +1,199 @@
+package dev.alder
+
+import android.content.Intent
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+
+/** Main thread. The calendar uses only isSet(id), with a canonical movie ID. */
+internal object NotifyMe {
+    var screen: Screen? = null
+    @Volatile private var cached: NotifyStore? = null
+    val tracking get() = cached?.list?.films?.isNotEmpty() == true
+    private var notice: View? = null
+
+    fun store(s: Screen, key: String = Settings.profileKey(s, NOTIFY_KEY)): NotifyStore {
+        val existing = cached
+        val prefs = s.getSharedPreferences("settings", 0)
+        if (existing != null && existing.prefs === prefs && existing.key == key && existing.current()) return existing
+        return NotifyStore(prefs, key).also { cached = it }
+    }
+
+    fun leave(s: Screen) {
+        if (screen !== s) return
+        screen = null
+        if (cached != null) NotifyChecks.cancel()
+        notice?.let { (it.parent as? FrameLayout)?.removeView(it) }
+        notice = null
+    }
+
+    fun isSet(id: String): Boolean {
+        val s = screen ?: return false
+        val selected = s.notifyStore?.takeIf { it.current() } ?: store(s).also { s.notifyStore = it }
+        return selected.list?.find(id) != null
+    }
+
+    fun open(screen: Screen) = screen.startActivity(Intent(screen, MainActivity::class.java).putExtra("page", "My Alder").putExtra("notifyRoute", true)
+        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+
+    fun show(s: Screen, card: View) {
+        val host = s.findViewById<FrameLayout>(android.R.id.content)
+        notice?.let { host.removeView(it) }
+        notice = card
+        host.addView(card, FrameLayout.LayoutParams(s.dp(278), -2, Gravity.TOP or Gravity.END).apply {
+            topMargin = s.dp(56); marginEnd = s.dp(36)
+        })
+        card.postDelayed({ if (notice === card) { host.removeView(card); notice = null } }, 6_000)
+    }
+}
+
+internal fun Screen.notifyToast(words: Int) = Toast.makeText(this, words, Toast.LENGTH_SHORT).show()
+
+/** "Tomorrow", "In 4 Days", "In 5 Weeks", "In 3 Months" (tbd-C's ladder); null for today or a day gone. */
+internal fun Screen.relativeDay(day: Long, today: Long): String? {
+    val days = day - today
+    return when {
+        days <= 0 -> if (days == 0L) getString(R.string.lbx_today) else null
+        days == 1L -> getString(R.string.notify_tomorrow)
+        days < 14 -> resources.getQuantityString(R.plurals.notify_in_days, days.toInt(), days.toInt())
+        days <= 45 -> ((days + 3) / 7).toInt().let { resources.getQuantityString(R.plurals.notify_in_weeks, it, it) }
+        else -> ((days + 15) / 30).toInt().let { resources.getQuantityString(R.plurals.notify_in_months, it, it) }
+    }
+}
+
+/**
+ * The title page's date: "Tue, Dec 15 (Tomorrow)", "Fri, Dec 18 (In 4 Days)", "Jan 18 (In 5 Weeks)", "Mar 16, 2027 (In 3 Months)":
+ * the weekday within two weeks, the year only when it isn't this one.
+ */
+internal fun Screen.digitalDate(day: Long, today: Long): String {
+    val date = java.time.LocalDate.ofEpochDay(day)
+    val label = when {
+        date.year != java.time.LocalDate.ofEpochDay(today).year -> date.releaseDate("yMMMd")
+        day - today in -13..13 -> date.releaseDate("EMMMd")
+        else -> date.releaseDate("MMMd")
+    }
+    return relativeDay(day, today)?.let { getString(R.string.notify_when, label, it) } ?: label
+}
+
+/** A saved film's two poster corner lines (design C 4, tbd-C d2): Watch Now over its source, else its date or status. */
+internal fun Screen.notifyCorner(f: NotifyFilm, inTheaters: Boolean, today: Long = localEpochDay()): Pair<String, String> = when {
+    f.verified -> getString(R.string.notify_watch) to (f.tier ?: getString(R.string.notify_non_cam))
+    f.ready -> getString(R.string.notify_last_found) to (f.tier ?: getString(R.string.notify_non_cam)) // not reconfirmed yet
+    f.day != null && f.day >= today -> java.time.LocalDate.ofEpochDay(f.day).releaseDate("MMMd") to
+        (relativeDay(f.day, today) ?: "")
+    inTheaters -> getString(R.string.notify_in_theaters) to getString(R.string.notify_date_tbd)
+    else -> getString(R.string.notify_upcoming) to getString(R.string.notify_date_tbd)
+}
+
+/** Saves [title] for Notify Me, or stops it: no prompt; the title page's pill, or a poster's bell, shows which. */
+internal fun Screen.notifyToggle(title: WatchTitle, tmdb: String? = null) {
+    val store = NotifyMe.store(this)
+    val list = store.list ?: return notifyToast(R.string.notify_storage)
+    val old = list.find(title.id)
+    fun update(next: NotifyList): Boolean {
+        if (store !== NotifyMe.store(this) || !resumedNow || !store.write(next)) {
+            notifyToast(R.string.notify_storage)
+            return false
+        }
+        notifyChanged()
+        return true
+    }
+    val label = getString(R.string.notify_me)
+    // A poster's hold menu changes nothing on screen: it says what it did. The title page's pill flips in place.
+    fun say(words: Int) { if (this !is DetailsActivity) Toast.makeText(this, getString(words, label), Toast.LENGTH_SHORT).show() }
+    if (old != null) {
+        NotifyChecks.cancel()
+        if (update(list.replace(old, null))) say(R.string.removed_from_liked_list)
+        return
+    }
+    // One date rule for the title page, the menu and this: a menu left open past the film's date adds nothing.
+    if (!CinemaOnly.slated(title.id) && !CinemaOnly.slated(tmdb)) return
+    val film = NotifyFilm.from(title, System.currentTimeMillis())?.copy(tmdb = tmdb, day = (CinemaOnly.slate(title.id) ?: tmdb?.let(CinemaOnly::slate))?.next)
+        ?: return notifyToast(R.string.notify_storage)
+    if (update(list.copy(films = list.films + film))) {
+        say(R.string.added_to_liked_list)
+        if (this !is MainActivity) NotifyChecks.start(this, film.id)
+    }
+}
+
+/**
+ * A ready film the player has started (its first picture, [PlayerActivity]) leaves Notify Me (design C 4: "Leaves Notify Me
+ * automatically once you start watching"). Opening Sources, Back, or a player that never starts keeps it.
+ */
+internal fun Screen.notifyPlayed(id: String) {
+    val store = NotifyMe.store(this)
+    val list = store.list ?: return
+    val f = list.find(id)?.takeIf { it.ready } ?: return
+    if (store.write(list.replace(f, null))) notifyChanged()
+}
+
+/**
+ * A My Lists Notify Me poster's hold menu (design C 4): Play Now, Move to Watchlist and Remove from Notify Me once it's ready;
+ * Open Details and Stop Notifying while it waits.
+ */
+internal fun Screen.notifyMenu(title: WatchTitle, play: () -> Unit) {
+    val store = NotifyMe.store(this)
+    val old = store.list?.find(title.id) ?: return
+    fun remove() {
+        val latest = store.list ?: return
+        val f = latest.find(old.id) ?: return
+        if (store.write(latest.replace(f, null))) notifyChanged()
+    }
+    val actions = mutableListOf<Pair<String, () -> Unit>>()
+    if (old.verified) {
+        actions += getString(R.string.notify_play_now) to play
+        actions += getString(R.string.notify_move) to {
+            saveToWatchlist(title) { if (Settings.watchlists(this).all().any { l -> l.items.any(title::matches) }) remove() }
+        }
+        actions += getString(R.string.remove_from_list, getString(R.string.notify_me)) to ::remove
+    } else {
+        if (!old.needsId) actions += getString(R.string.notify_open) to {
+            startActivity(homeDetailsIntent("movie", old.id, old.name, old.poster, null, null, null))
+        }
+        actions += getString(R.string.notify_stop) to ::remove
+    }
+    val message = old.takeIf { it.ready }?.let { getString(if (it.verified) R.string.notify_ready_note else R.string.notify_last_note,
+        it.tier ?: getString(R.string.notify_non_cam)) }
+    choose(old.name, actions.map { it.first }, message) { actions[it].second() }
+}
+
+internal fun Screen.nowWatchable(arrivals: List<NotifyFilm>) {
+    // Not on the film's own title page, which has already turned to Play (design C notes, scene 5).
+    val films = arrivals.filterNot { (this as? DetailsActivity)?.showsFilm(it) == true }
+    val f = films.firstOrNull() ?: return
+    val banner = LinearLayout(this).apply {
+        background = rounded(0xff181512.toInt(), 8).apply { setStroke(dp(1), Screen.GLASS_EDGE) }
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(9), dp(15) / 2, dp(12), dp(15) / 2) // design C 4: 147 px tall
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        isFocusable = false
+        if (f.poster != null) addView(ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(HomeStyle.PLACEHOLDER, 4)
+            clipToOutline = true
+            Images.load(f.poster, this, dp(33))
+        }, LinearLayout.LayoutParams(dp(33), dp(50)).apply { marginEnd = dp(10) })
+    }
+    val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    fun line(value: CharSequence, size: Float, bold: Boolean, color: Int) = words.addView(text("", size, bold, color).apply {
+        text = value
+        setSingleLine(); ellipsize = TextUtils.TruncateAt.END
+    })
+    // "● NOW WATCHABLE": a red dot, tungsten words (design C 5).
+    val heading = getString(R.string.notify_now).uppercase(java.util.Locale.getDefault())
+    line(android.text.SpannableString("●  $heading").apply {
+        setSpan(android.text.style.ForegroundColorSpan(HomeStyle.LIST_RED), 0, 1, 0)
+    }, 8.5f, true, Screen.TUNGSTEN)
+    line(f.name, 13f, true, Screen.TEXT)
+    line(f.tier?.let { getString(R.string.notify_found, it) } ?: getString(R.string.notify_found_any), 10f, false, Screen.TEXT_2)
+    line(if (films.size == 1) getString(R.string.notify_ready_in)
+        else resources.getQuantityString(R.plurals.notify_ready_more, films.size - 1, films.size - 1), 9f, false, Screen.TEXT_3)
+    banner.addView(words, -1, -2)
+    NotifyMe.show(this, banner)
+}

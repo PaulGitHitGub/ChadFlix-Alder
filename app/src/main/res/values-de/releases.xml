@@ -1,0 +1,42 @@
+<resources>
+    <string name="cal_title">Veröffentlichungskalender</string>
+    <string name="cal_coming">Neu diese Woche</string>
+    <string name="cal_theatrical">Kino</string>
+    <string name="cal_unavailable">Filmdetails sind nicht verfügbar.</string>
+    <string name="cal_dates">Zeitraum</string>
+    <string name="cal_month">Dieser Monat</string>
+    <string name="cal_lists">Nur meine Merklisten</string>
+    <string name="cal_apply">Filme anzeigen</string>
+    <string name="cal_previous">Vorige Woche</string>
+    <string name="cal_next">Nächste Woche</string>
+    <string name="cal_back">Vorige Ergebnisse</string>
+    <string name="cal_later">Weitere Ergebnisse</string>
+    <string name="cal_incomplete">Merklisten evtl. unvollständig.</string>
+    <string name="cal_empty">Keine Veröffentlichungen</string>
+    <string name="cal_none">Keine Treffer</string>
+    <string name="cal_failed">Laden fehlgeschlagen</string>
+    <string name="cal_refresh">Aktualisieren</string>
+    <string name="cal_age">Offline · vor %1$d Std.</string>
+    <string name="cal_on">%1$s am %2$s</string>
+    <string name="cal_popular">Nur beliebte Filme</string>
+    <string name="cal_us">Nur US-Starts</string>
+    <plurals name="cal_show">
+        <item quantity="one">%1$d Film anzeigen</item>
+        <item quantity="other">%1$d Filme anzeigen</item>
+    </plurals>
+    <plurals name="cal_saved">
+        <item quantity="one">%1$d in deinen Merklisten</item>
+        <item quantity="other">%1$d in deinen Merklisten</item>
+    </plurals>
+    <string name="cal_home">Zu Hause</string>
+    <string name="cal_hint">Starttermine umfassen Leihe und Streaming. Ein Termin garantiert keine Quelle in deinen Add-ons.</string>
+    <string name="cal_about">Durchsuche kommende Filmstarts nach Tag, filtere nach Genre oder Merklisten und aktiviere Benachrichtigen für saubere Streams ohne Mitschnitt.</string>
+    <plurals name="cal_count">
+        <item quantity="one">%1$d diese Woche</item>
+        <item quantity="other">%1$d diese Woche</item>
+    </plurals>
+    <plurals name="cal_releases">
+        <item quantity="one">%1$d Start</item>
+        <item quantity="other">%1$d Starts</item>
+    </plurals>
+</resources>

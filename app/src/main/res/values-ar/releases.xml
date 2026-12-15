@@ -1,0 +1,58 @@
+<resources>
+    <string name="cal_title">تقويم الإصدارات</string>
+    <string name="cal_coming">قريبًا هذا الأسبوع</string>
+    <string name="cal_theatrical">في السينما</string>
+    <string name="cal_unavailable">تفاصيل الفيلم غير متاحة.</string>
+    <string name="cal_dates">التواريخ</string>
+    <string name="cal_month">هذا الشهر</string>
+    <string name="cal_lists">قوائم المشاهدة فقط</string>
+    <string name="cal_apply">عرض الأفلام</string>
+    <string name="cal_previous">الأسبوع السابق</string>
+    <string name="cal_next">الأسبوع التالي</string>
+    <string name="cal_back">النتائج السابقة</string>
+    <string name="cal_later">النتائج التالية</string>
+    <string name="cal_incomplete">قد تكون القوائم غير مكتملة.</string>
+    <string name="cal_empty">لا إصدارات</string>
+    <string name="cal_none">لا نتائج مطابقة</string>
+    <string name="cal_failed">تعذّر التحميل</string>
+    <string name="cal_refresh">تحديث</string>
+    <string name="cal_age">دون اتصال · قبل %1$d س</string>
+    <string name="cal_on">%1$s في %2$s</string>
+    <string name="cal_popular">الأفلام الرائجة فقط</string>
+    <string name="cal_us">إصدارات الولايات المتحدة فقط</string>
+    <plurals name="cal_show">
+        <item quantity="zero">لا أفلام للعرض</item>
+        <item quantity="one">اعرض فيلمًا واحدًا</item>
+        <item quantity="two">اعرض فيلمين</item>
+        <item quantity="few">اعرض %1$d أفلام</item>
+        <item quantity="many">اعرض %1$d فيلمًا</item>
+        <item quantity="other">اعرض %1$d فيلم</item>
+    </plurals>
+    <plurals name="cal_saved">
+        <item quantity="zero">لا شيء في قوائم مشاهدتك</item>
+        <item quantity="one">واحد في قوائم مشاهدتك</item>
+        <item quantity="two">اثنان في قوائم مشاهدتك</item>
+        <item quantity="few">%1$d في قوائم مشاهدتك</item>
+        <item quantity="many">%1$d في قوائم مشاهدتك</item>
+        <item quantity="other">%1$d في قوائم مشاهدتك</item>
+    </plurals>
+    <string name="cal_home">في المنزل</string>
+    <string name="cal_hint">تشمل تواريخ الطرح التأجير والبث. التاريخ لا يضمن وجود مصدر في إضافاتك.</string>
+    <string name="cal_about">تصفّح إصدارات الأفلام القادمة يومًا بيوم، وصفِّ حسب النوع أو قوائم المشاهدة، وفعّل أبلغني لمصادر غير مصوَّرة من السينما.</string>
+    <plurals name="cal_count">
+        <item quantity="zero">لا شيء هذا الأسبوع</item>
+        <item quantity="one">واحد هذا الأسبوع</item>
+        <item quantity="two">اثنان هذا الأسبوع</item>
+        <item quantity="few">%1$d هذا الأسبوع</item>
+        <item quantity="many">%1$d هذا الأسبوع</item>
+        <item quantity="other">%1$d هذا الأسبوع</item>
+    </plurals>
+    <plurals name="cal_releases">
+        <item quantity="zero">لا إصدارات</item>
+        <item quantity="one">إصدار واحد</item>
+        <item quantity="two">إصداران</item>
+        <item quantity="few">%1$d إصدارات</item>
+        <item quantity="many">%1$d إصدارًا</item>
+        <item quantity="other">%1$d إصدار</item>
+    </plurals>
+</resources>

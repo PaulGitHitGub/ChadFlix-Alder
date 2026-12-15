@@ -1,0 +1,42 @@
+<resources>
+    <string name="cal_title">Calendário de lançamentos</string>
+    <string name="cal_coming">Estreias da semana</string>
+    <string name="cal_theatrical">Nos cinemas</string>
+    <string name="cal_unavailable">Detalhes do filme indisponíveis.</string>
+    <string name="cal_dates">Datas</string>
+    <string name="cal_month">Este mês</string>
+    <string name="cal_lists">Só minhas listas</string>
+    <string name="cal_apply">Mostrar filmes</string>
+    <string name="cal_previous">Semana anterior</string>
+    <string name="cal_next">Próxima semana</string>
+    <string name="cal_back">Resultados anteriores</string>
+    <string name="cal_later">Próximos resultados</string>
+    <string name="cal_incomplete">As listas podem estar incompletas.</string>
+    <string name="cal_empty">Sem lançamentos</string>
+    <string name="cal_none">Nenhum resultado</string>
+    <string name="cal_failed">Falha ao carregar</string>
+    <string name="cal_refresh">Atualizar</string>
+    <string name="cal_age">Offline · Há %1$d h</string>
+    <string name="cal_on">%1$s em %2$s</string>
+    <string name="cal_popular">Só filmes populares</string>
+    <string name="cal_us">Só lançamentos dos EUA</string>
+    <plurals name="cal_show">
+        <item quantity="one">Mostrar %1$d filme</item>
+        <item quantity="other">Mostrar %1$d filmes</item>
+    </plurals>
+    <plurals name="cal_saved">
+        <item quantity="one">%1$d nas suas listas</item>
+        <item quantity="other">%1$d nas suas listas</item>
+    </plurals>
+    <string name="cal_home">Em casa</string>
+    <string name="cal_hint">As datas incluem aluguel e streaming. Uma data não garante uma fonte nos seus complementos.</string>
+    <string name="cal_about">Veja os próximos lançamentos por dia, filtre por gênero ou listas e ative Avise-me para fontes sem gravação de cinema.</string>
+    <plurals name="cal_count">
+        <item quantity="one">%1$d esta semana</item>
+        <item quantity="other">%1$d esta semana</item>
+    </plurals>
+    <plurals name="cal_releases">
+        <item quantity="one">%1$d lançamento</item>
+        <item quantity="other">%1$d lançamentos</item>
+    </plurals>
+</resources>

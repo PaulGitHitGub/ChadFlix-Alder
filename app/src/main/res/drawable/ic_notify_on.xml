@@ -1,0 +1,6 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp" android:height="16dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- Notifying (design C 3): Notify Me's bell with a check at its shoulder. -->
+    <path android:strokeColor="#FFF3D9B1" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M5,10a7,7 0,0 1,14 0c0,4 1,5 2,7H3c1,-2 2,-3 2,-7M10,20a2.5,2.5 0,0 0,4 0M15,4l2,2 4,-4"/>
+</vector>

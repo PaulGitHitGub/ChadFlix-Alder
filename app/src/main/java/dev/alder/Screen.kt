@@ -235,12 +235,15 @@ abstract class Screen : Activity() {
      * back, the focused one too (nothing moves then).
      */
     internal var cinemaCards = false
-    private val remark = Runnable { if (cinemaCards) CinemaOnly.remark(window.decorView) }
+    private val remark = Runnable { if (cinemaCards) CinemaOnly.remark(window.decorView); verdictsChanged() }
+    /** A film's [CinemaOnly] verdict changed (the title page swaps Play and Notify Me). */
+    internal open fun verdictsChanged() {}
     private val cinemaChanged = { main.removeCallbacks(remark); main.post(remark); Unit }
 
     override fun onResume() {
         super.onResume()
         resumedNow = true
+        NotifyMe.screen = this
         CinemaOnly.onChange = cinemaChanged
         Watched.hiding = Settings.hideWatched(this) // ChadFlix: Settings › Hide Watched Movies, this profile's
         if (cinemaCards) CinemaOnly.remark(window.decorView, focused = true)
@@ -252,7 +255,12 @@ abstract class Screen : Activity() {
         if (Updates.canInstall(this)) installUpdate(release)
     }
 
+    internal var notifyStore: NotifyStore? = null
+    internal open fun notifyChanged() {}
+
     override fun onPause() {
+        NotifyMe.leave(this)
+        notifyStore = null
         resumedNow = false
         if (CinemaOnly.onChange === cinemaChanged) CinemaOnly.onChange = null
         main.removeCallbacks(remark)
@@ -899,7 +907,7 @@ abstract class Screen : Activity() {
      * Like row, Remove from <list> for each list [title] is in ([first], the list on screen, leading), then the screen's
      * own rows. A removal asks first and says "Removed from <list>", as Liked does (A-815).
      */
-    internal fun posterActions(title: WatchTitle, like: Pair<String, () -> Unit>?, first: String? = null,
+    internal fun posterActions(title: WatchTitle, like: Pair<String, () -> Unit>?, first: String? = null, tmdb: String? = null,
                                changed: () -> Unit = {}): List<Pair<String, () -> Unit>> {
         val store = Settings.watchlists(this)
         val holding = store.all().filter { list -> list.items.any(title::matches) }.sortedBy { it.name != first }
@@ -912,7 +920,18 @@ abstract class Screen : Activity() {
                         changed()
                     }
                 }
-            } } }
+            } } } + notifyRow(title, tmdb)
+    }
+
+    /**
+     * Notify Me, for a movie whose release is still to come ([CinemaOnly.slated]; owner 2026-12-15: none once its date is
+     * reached, nor for shows), or Stop Notifying for one already saved.
+     */
+    private fun notifyRow(title: WatchTitle, tmdb: String?): List<Pair<String, () -> Unit>> {
+        if (title.type != "movie") return emptyList()
+        val saved = NotifyMe.isSet(title.id)
+        if (!saved && !CinemaOnly.slated(title.id) && !CinemaOnly.slated(tmdb)) return emptyList()
+        return listOf(getString(if (saved) R.string.notify_stop else R.string.notify_me) to { notifyToggle(title, tmdb) })
     }
 
     protected fun toast(words: String) = android.widget.Toast.makeText(this, words, android.widget.Toast.LENGTH_SHORT).show()
@@ -925,11 +944,11 @@ abstract class Screen : Activity() {
      * A Search or catalogue poster's hold menu ([posterActions]). The Like row says Add until the saved library says
      * the title is liked (the menu never waits), and is as wide as Remove from Liked from the start.
      */
-    internal fun holdMenu(title: WatchTitle, first: String? = null, changed: () -> Unit = {}) {
+    internal fun holdMenu(title: WatchTitle, first: String? = null, tmdb: String? = null, changed: () -> Unit = {}) {
         val profile = Profiles.active(this)
         var liked = false
         val like = profile?.let { likeLabel(title.type, false) to { setLiked(it, title, !liked) } }
-        val actions = posterActions(title, like, first, changed)
+        val actions = posterActions(title, like, first, tmdb, changed)
         var likeRow: TextView? = null
         choose(named(title), actions.map { it.first }, shown = { rows ->
             if (like != null) likeRow = rows[1].apply {
@@ -942,6 +961,42 @@ abstract class Screen : Activity() {
             liked = result.getOrDefault(false)
             if (liked) likeRow?.text = likeLabel(title.type, true)
         }
+    }
+
+    /** A regional Discover poster only has a TMDB id. Resolve this one on OK, never its neighbours. */
+    internal fun releaseActions(card: MediaCardView, movie: ReleaseMovie, changed: () -> Unit = {}) {
+        var busy = false
+        fun resolve(hold: Boolean, retry: Boolean = false) {
+            if (busy) return
+            busy = true
+            val profile = Profiles.active(this)?.id
+            card.alpha = 0.65f
+            // The dates worked out here, off the main thread; kept only for the poster still focused.
+            background({ Releases.details(movie, retry).let { it to CinemaOnly.calendarDates(it) } }) { result ->
+                busy = false
+                if (card.alpha == 0.65f) card.alpha = 1f
+                if (!resumedNow || isFinishing || !card.isFocused || !hasWindowFocus() || Profiles.active(this)?.id != profile) return@background
+                val m = movie.meta
+                val record = result.getOrNull()?.first
+                val id = record?.releaseImdb()
+                if (id == null || record.optInt("id") != m.id.substringAfter(':').toInt() ||
+                    record.opt("adult") != false || record.optBoolean("video")) {
+                    choose(m.name, listOf(getString(R.string.action_try_again)), getString(R.string.cal_unavailable)) {
+                        resolve(hold, true)
+                    }
+                } else {
+                    movie.imdb = id
+                    CinemaOnly.noteDates(id, m.id.substringAfter(':').toInt(), result.getOrThrow().second) // Notify Me goes by these dates
+                    if (hold) {
+                        val title = WatchTitle(id, "movie", m.name, m.poster, m.background).withMeta(m)
+                            .copy(year = record.text("release_date")?.take(4))
+                        holdMenu(title, tmdb = m.id, changed = changed)
+                    } else startActivity(homeDetailsIntent("movie", id, m.name, m.poster, m.background, null, null))
+                }
+            }
+        }
+        card.setOnClickListener { resolve(false) }
+        card.onCardHold { resolve(true) }
     }
 
     /** Likes or unlikes [title]: the toast says which list; a failure offers Try Again. */
@@ -1320,7 +1375,7 @@ abstract class Screen : Activity() {
         if (window.decorView.isAttachedToWindow) window.setLocalFocus(false, window.decorView.isInTouchMode)
     }
 
-    protected fun choose(title: String, items: List<String>, message: String? = null, checked: Int = -1,
+    internal fun choose(title: String, items: List<String>, message: String? = null, checked: Int = -1,
                          focus: Int = maxOf(checked, 0),
                          // ChadFlix, for a two-level list: [right] gives what Right does on a row (null: nothing), [left]
                          // what Left does, [back] what Back does instead of only closing.

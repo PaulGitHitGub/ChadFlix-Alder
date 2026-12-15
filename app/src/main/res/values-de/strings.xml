@@ -803,6 +803,7 @@
     <string name="streams_icon_key">👤 Seeder  ·  💾 Größe  ·  ⚙️ Anbieter</string>
     <string name="showing">Anzeige</string>
     <string name="tab_services">Dienste</string>
+    <string name="tab_calendar">Kalender</string>
     <string name="show_fps">FPS anzeigen</string>
     <string name="background_wash">Unscharfer Hintergrund</string>
     <string name="background_wash_hint">Eine weiche, abgedunkelte Unschärfe des ausgewählten Titels hinter den Zeilen. Aus: einfach schwarz.</string>
@@ -824,4 +825,68 @@
     <string name="group_profile_addons">Profil und Add-ons</string>
     <string name="hint_profile_addons">Wer schaut, und die mit diesem Profil verbundenen Add-ons.</string>
     <string name="added_to_quick_settings">Zu den Schnelleinstellungen hinzugefügt</string>
+
+    <!-- Notify Me -->
+    <string name="notify_me">Benachrichtigen</string>
+    <string name="notify_on">Aktiv</string>
+    <string name="notify_stop">Deaktivieren</string>
+    <string name="notify_watch">Jetzt ansehen</string>
+    <string name="notify_wait">Ausstehend</string>
+    <string name="notify_now">Jetzt verfügbar</string>
+    <string name="notify_home">Jetzt verfügbar aus Benachrichtigungen</string>
+    <string name="notify_release_tbd">Starttermin offen</string>
+    <string name="notify_upcoming">Demnächst</string>
+    <string name="notify_from">%1$s von %2$s</string>
+    <string name="notify_open">Details öffnen</string>
+    <string name="notify_storage">Änderung fehlgeschlagen. Behalte deine Daten und versuche es mit der neuesten Version.</string>
+    <plurals name="notify_ready">
+        <item quantity="one">%1$d verfügbar</item>
+        <item quantity="other">%1$d verfügbar</item>
+    </plurals>
+    <plurals name="notify_waiting">
+        <item quantity="one">%1$d ausstehend</item>
+        <item quantity="other">%1$d ausstehend</item>
+    </plurals>
+    <string name="notify_on_upcoming">Aktiv — wir melden uns in Meine Listen, sobald eine Quelle ohne Kinomitschnitt bereit ist.</string>
+    <string name="notify_on_far">Wir achten auf einen früheren Start und melden uns in Meine Listen, sobald er verfügbar ist.</string>
+    <string name="notify_off_theaters">Jetzt im Kino — deine Add-ons haben noch keine Quelle ohne Kinomitschnitt gefunden.</string>
+    <string name="notify_on_theaters">Wir melden uns in Meine Listen, sobald eine Quelle ohne Kinomitschnitt auftaucht.</string>
+    <string name="notify_off_dated">Deine Add-ons haben noch keine Quelle ohne Kinomitschnitt gefunden.</string>
+    <string name="notify_on_dated">Wir melden uns in Meine Listen, sobald eine Quelle ohne Kinomitschnitt bereit ist.</string>
+    <string name="notify_ready_now">Jetzt bereit</string>
+    <string name="notify_tomorrow">Morgen</string>
+    <string name="notify_when">%1$s (%2$s)</string>
+    <string name="notify_non_cam">Kein Mitschnitt</string>
+    <string name="notify_in_theaters">Im Kino</string>
+    <string name="notify_date_tbd">Datum offen</string>
+    <string name="notify_play_now">Jetzt abspielen</string>
+    <string name="notify_move">In Merkliste verschieben</string>
+    <string name="notify_ready_note">Jetzt verfügbar (%1$s). Verschwindet nach dem Ansehen automatisch aus Benachrichtigen.</string>
+    <string name="notify_found">%1$s · Quelle ohne Mitschnitt gefunden</string>
+    <string name="notify_found_any">Quelle ohne Mitschnitt gefunden</string>
+    <string name="notify_last_found">Zuletzt gefunden</string>
+    <string name="notify_last_note">Zuletzt gefunden: %1$s. Seitdem nicht bestätigt.</string>
+    <string name="notify_ready_in">Bereit in Meine Listen › Benachrichtigen</string>
+    <plurals name="notify_in_days">
+        <item quantity="one">In %1$d Tag</item>
+        <item quantity="other">In %1$d Tagen</item>
+    </plurals>
+    <plurals name="notify_in_weeks">
+        <item quantity="one">In %1$d Woche</item>
+        <item quantity="other">In %1$d Wochen</item>
+    </plurals>
+    <plurals name="notify_in_months">
+        <item quantity="one">In %1$d Monat</item>
+        <item quantity="other">In %1$d Monaten</item>
+    </plurals>
+    <plurals name="notify_ready_more">
+        <item quantity="one">Bereit in Meine Listen › Benachrichtigen (+%1$d weiterer)</item>
+        <item quantity="other">Bereit in Meine Listen › Benachrichtigen (+%1$d weitere)</item>
+    </plurals>
+    <string name="notify_digital">Ab %1$s</string>
+    <string name="notify_off_upcoming">Noch nicht erschienen. Aktiviere Benachrichtigen und wir achten auf den Start.</string>
+    <plurals name="notify_off_far">
+        <item quantity="one">In %1$d Monat erwartet — noch keine Quelle ohne Mitschnitt.</item>
+        <item quantity="other">In %1$d Monaten erwartet — noch keine Quelle ohne Mitschnitt.</item>
+    </plurals>
 </resources>

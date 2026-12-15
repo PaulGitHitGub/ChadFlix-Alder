@@ -803,6 +803,7 @@
     <string name="streams_icon_key">👤 सीडर  ·  💾 आकार  ·  ⚙️ प्रदाता</string>
     <string name="showing">दिखाना</string>
     <string name="tab_services">सेवाएँ</string>
+    <string name="tab_calendar">कैलेंडर</string>
     <string name="show_fps">FPS दिखाएँ</string>
     <string name="background_wash">धुंधली पृष्ठभूमि</string>
     <string name="background_wash_hint">पंक्तियों के पीछे चुने गए शीर्षक का हल्का, धुंधला और गहरा रूप। बंद: सादा काला।</string>
@@ -824,4 +825,68 @@
     <string name="group_profile_addons">प्रोफ़ाइल और ऐड-ऑन</string>
     <string name="hint_profile_addons">कौन देख रहा है, और इस प्रोफ़ाइल से जुड़े ऐड-ऑन।</string>
     <string name="added_to_quick_settings">त्वरित सेटिंग में जोड़ा गया</string>
+
+    <!-- Notify Me -->
+    <string name="notify_me">मुझे बताएँ</string>
+    <string name="notify_on">सूचना चालू</string>
+    <string name="notify_stop">सूचना बंद करें</string>
+    <string name="notify_watch">अभी देखें</string>
+    <string name="notify_wait">इंतज़ार जारी</string>
+    <string name="notify_now">अब उपलब्ध</string>
+    <string name="notify_home">मुझे बताएँ में उपलब्ध</string>
+    <string name="notify_release_tbd">रिलीज़ की तारीख तय नहीं</string>
+    <string name="notify_upcoming">आगामी</string>
+    <string name="notify_from">%2$s से %1$s</string>
+    <string name="notify_open">जानकारी खोलें</string>
+    <string name="notify_storage">सूचना अपडेट नहीं हुई। डेटा रखें और नए संस्करण में फिर कोशिश करें।</string>
+    <plurals name="notify_ready">
+        <item quantity="one">%1$d उपलब्ध</item>
+        <item quantity="other">%1$d उपलब्ध</item>
+    </plurals>
+    <plurals name="notify_waiting">
+        <item quantity="one">%1$d प्रतीक्षारत</item>
+        <item quantity="other">%1$d प्रतीक्षारत</item>
+    </plurals>
+    <string name="notify_on_upcoming">सूचना चालू — नॉन-कैम सोर्स तैयार होते ही हम मेरी सूचियाँ में बताएँगे।</string>
+    <string name="notify_on_far">हम जल्दी रिलीज़ पर नज़र रखेंगे और उपलब्ध होते ही मेरी सूचियाँ में बताएँगे।</string>
+    <string name="notify_off_theaters">अभी सिनेमाघरों में — आपके ऐड-ऑन को अभी कोई नॉन-कैम सोर्स नहीं मिला।</string>
+    <string name="notify_on_theaters">नॉन-कैम सोर्स मिलते ही हम मेरी सूचियाँ में बताएँगे।</string>
+    <string name="notify_off_dated">आपके ऐड-ऑन को अभी कोई नॉन-कैम सोर्स नहीं मिला।</string>
+    <string name="notify_on_dated">नॉन-कैम सोर्स तैयार होते ही हम मेरी सूचियाँ में बताएँगे।</string>
+    <string name="notify_ready_now">अभी तैयार</string>
+    <string name="notify_tomorrow">कल</string>
+    <string name="notify_when">%1$s (%2$s)</string>
+    <string name="notify_non_cam">नॉन-कैम</string>
+    <string name="notify_in_theaters">सिनेमाघरों में</string>
+    <string name="notify_date_tbd">तारीख तय नहीं</string>
+    <string name="notify_play_now">अभी चलाएँ</string>
+    <string name="notify_move">वॉचलिस्ट में ले जाएँ</string>
+    <string name="notify_ready_note">अब देखने योग्य (%1$s)। देखने के बाद मुझे बताएँ से अपने आप हट जाएगी।</string>
+    <string name="notify_found">%1$s · नॉन-कैम सोर्स मिला</string>
+    <string name="notify_found_any">नॉन-कैम सोर्स मिला</string>
+    <string name="notify_last_found">पिछली बार मिला</string>
+    <string name="notify_last_note">पिछली बार मिला: %1$s। तब से पुष्टि नहीं हुई।</string>
+    <string name="notify_ready_in">मेरी सूचियाँ › मुझे बताएँ में तैयार</string>
+    <plurals name="notify_in_days">
+        <item quantity="one">%1$d दिन में</item>
+        <item quantity="other">%1$d दिनों में</item>
+    </plurals>
+    <plurals name="notify_in_weeks">
+        <item quantity="one">%1$d हफ़्ते में</item>
+        <item quantity="other">%1$d हफ़्तों में</item>
+    </plurals>
+    <plurals name="notify_in_months">
+        <item quantity="one">%1$d महीने में</item>
+        <item quantity="other">%1$d महीनों में</item>
+    </plurals>
+    <plurals name="notify_ready_more">
+        <item quantity="one">मेरी सूचियाँ › मुझे बताएँ में तैयार (+%1$d और)</item>
+        <item quantity="other">मेरी सूचियाँ › मुझे बताएँ में तैयार (+%1$d और)</item>
+    </plurals>
+    <string name="notify_digital">रिलीज़ %1$s</string>
+    <string name="notify_off_upcoming">अभी रिलीज़ नहीं हुई। मुझे बताएँ चालू करें, हम इसकी रिलीज़ पर नज़र रखेंगे।</string>
+    <plurals name="notify_off_far">
+        <item quantity="one">%1$d महीने में अपेक्षित — अभी कोई नॉन-कैम सोर्स नहीं।</item>
+        <item quantity="other">%1$d महीनों में अपेक्षित — अभी कोई नॉन-कैम सोर्स नहीं।</item>
+    </plurals>
 </resources>

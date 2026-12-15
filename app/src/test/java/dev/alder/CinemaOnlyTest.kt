@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -526,5 +527,187 @@ class CinemaOnlyTest {
         assertEquals(epochDay("2026-12-08")!! + 1, epochDay("2026-12-09T00:00:00.000Z"))
         assertNull(epochDay(""))
         assertNull(epochDay("soon"))
+    }
+
+    /** Owner, 2026-12-15: Notify Me goes by the dates alone; a home date reached is out, whatever the add-ons have. */
+    @Test fun aReleaseIsSlatedOnlyWhileItsDateIsToCome() {
+        val future = slateOf(dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-11")), today)
+        assertTrue(future.on(today))
+        assertEquals(epochDay("2026-12-11"), future.next)
+        assertEquals(epochDay("2026-11-20"), future.opens)
+        assertFalse(future.on(today + 3)) // its day: out, not "Notify Me"
+        // I Play Rocky: the date is today.
+        assertFalse(slateOf(dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-08")), today).on(today))
+        // In theaters with the home date TBD; announced with no date at all.
+        assertTrue(slateOf(dates(Triple("US", 3, "2026-11-20")), today).on(today))
+        assertTrue(slateOf(JSONObject().put("id", 42).put("results", JSONArray()), today).on(today))
+        // An old theatrical run with no home date isn't coming.
+        assertFalse(slateOf(dates(Triple("US", 3, "2026-01-20")), today).on(today))
+        // The US dates first: another country's digital date doesn't make a US-TBD film out.
+        assertTrue(slateOf(dates(Triple("US", 3, "2026-11-20"), Triple("GB", 4, "2026-11-30")), today).on(today))
+        assertFalse(slateOf(dates(Triple("GB", 3, "2026-11-20"), Triple("GB", 4, "2026-11-30")), today).on(today))
+        assertFalse(slateOf(null, today).on(today)) // no answer: unknown, never offered
+    }
+
+    @Test fun aSlateIsKeptWithTheVerdict() {
+        val check = CinemaOnly.Check(CinemaOnly.OUT, null, today * CinemaOnly.DAY_MS, slate = CinemaOnly.Slate(true, today + 3, null))
+        // Out with a copy ahead of its date: still asked again until the date, as the title page goes by it.
+        assertTrue(due(check, today * CinemaOnly.DAY_MS + CinemaOnly.RECHECK_MS))
+        assertFalse(due(CinemaOnly.Check(CinemaOnly.OUT, null, today * CinemaOnly.DAY_MS), today * CinemaOnly.DAY_MS + CinemaOnly.RECHECK_MS))
+    }
+
+    /**
+     * Recheck must-fix 1: a calendar film's dates, then the title page's check (the calendar's answer, nothing asked again),
+     * then a check that fails: its dates and Notify Me stay. A film with no dates and a failed ask stays unknown, never "out".
+     */
+    @Test fun aFailedCheckKeepsTheCalendarsDatesAndReusesItsAnswer() {
+        val now = localEpochDay()
+        val year = java.time.LocalDate.ofEpochDay(now).year
+        val us = JSONObject().put("iso_3166_1", "US").put("release_dates", JSONArray()
+            .put(JSONObject().put("type", 4).put("release_date", java.time.LocalDate.ofEpochDay(now + 20).toString() + "T00:00:00.000Z")))
+        val details = JSONObject().put("release_dates", JSONObject().put("results", JSONArray().put(us)))
+        val check = CinemaOnly::class.java.getDeclaredMethod("check", String::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
+        var asked = 0
+        val tmdb = CinemaOnly.askDates
+        try {
+            CinemaOnly.askDates = { asked++; null } // TMDB times out
+            CinemaOnly.noteDates("tt9001", 9001, CinemaOnly.calendarDates(details))
+            assertTrue(CinemaOnly.slated("tt9001"))
+            check.invoke(CinemaOnly, "tt9001", year)
+            assertEquals(0, asked)
+            assertTrue(CinemaOnly.slated("tt9001"))
+            CinemaOnly::class.java.getDeclaredField("answers").apply { isAccessible = true }
+                .let { (it.get(CinemaOnly) as MutableMap<*, *>).clear() } // ten minutes on, the kept answer gone
+            check.invoke(CinemaOnly, "tt9001", year) // the next check fails
+            assertEquals(1, asked)
+            assertTrue(CinemaOnly.slated("tt9001"))
+            assertFalse(CinemaOnly.waitsForDates("tt9001", year))
+            check.invoke(CinemaOnly, "tt9002", year)
+            assertNull(CinemaOnly.slate("tt9002"))
+            assertTrue(CinemaOnly.waitsForDates("tt9002", year)) // the title page still asks for its dates
+        } finally { CinemaOnly.askDates = tmdb }
+    }
+
+    /** Recheck must-fix 7: dates are read without a date formatter, as strictly as before. */
+    @Test fun releaseDatesParseStrictly() {
+        assertEquals(java.time.LocalDate.of(2026, 1, 12).toEpochDay(), epochDay("2026-01-12T00:00:00.000Z"))
+        assertNull(epochDay("2026-02-30T00:00:00.000Z"))
+        assertNull(epochDay("soon"))
+    }
+
+    /** Recheck5 must-fix 1: the title page's dates and its check, at the same moment on a cold film, ask TMDB once. */
+    @Test fun datesAndCheckTogetherAskOnce() {
+        val year = java.time.LocalDate.ofEpochDay(localEpochDay()).year
+        val check = CinemaOnly::class.java.getDeclaredMethod("check", String::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
+        val us = JSONObject().put("iso_3166_1", "US").put("release_dates", JSONArray()
+            .put(JSONObject().put("type", 4).put("release_date", java.time.LocalDate.ofEpochDay(localEpochDay() + 20).toString() + "T00:00:00.000Z")))
+        val tmdb = CinemaOnly.askDates
+        try {
+            for ((film, reply) in listOf("tt9101" to JSONObject().put("results", JSONArray().put(us)), "tt9102" to null)) {
+                val asked = java.util.concurrent.atomic.AtomicInteger()
+                val first = java.util.concurrent.CountDownLatch(1)
+                CinemaOnly.askDates = { asked.incrementAndGet(); first.countDown(); Thread.sleep(300); reply?.let { JSONObject(it.toString()) } }
+                val page = Thread { CinemaOnly.dates(film, year) }.apply { start() }
+                first.await(5, java.util.concurrent.TimeUnit.SECONDS) // the slow answer under way
+                val checker = Thread { check.invoke(CinemaOnly, film, year) }.apply { start() }
+                page.join(5000); checker.join(5000)
+                assertEquals(film, 1, asked.get())
+                assertEquals(reply != null, CinemaOnly.slated(film))
+                CinemaOnly.dates(film, year) // a failure is kept half a minute, a success ten: no third ask
+                assertEquals(film, 1, asked.get())
+            }
+        } finally { CinemaOnly.askDates = tmdb }
+    }
+
+    /** Recheck5 must-fix 2: a calendar film whose details lack a dates section keeps the slate it had; an empty one is undated. */
+    @Test fun calendarDetailsWithoutDatesKeepTheSlate() {
+        val us = JSONObject().put("iso_3166_1", "US").put("release_dates", JSONArray()
+            .put(JSONObject().put("type", 4).put("release_date", java.time.LocalDate.ofEpochDay(localEpochDay() + 20).toString() + "T00:00:00.000Z")))
+        CinemaOnly.noteDates("tt9201", 9201, CinemaOnly.calendarDates(JSONObject().put("release_dates", JSONObject().put("results", JSONArray().put(us)))))
+        assertTrue(CinemaOnly.slated("tt9201"))
+        assertNull(CinemaOnly.calendarDates(JSONObject()))
+        CinemaOnly.noteDates("tt9201", 9201, CinemaOnly.calendarDates(JSONObject()))
+        assertTrue(CinemaOnly.slated("tt9201"))
+        assertTrue(CinemaOnly.slated("tmdb:9201"))
+        assertEquals(localEpochDay() + 20, CinemaOnly.slate("tt9201")?.next) // its date kept
+        CinemaOnly.noteDates("tt9201", 9201, CinemaOnly.calendarDates(JSONObject().put("release_dates", JSONObject().put("results", JSONArray()))))
+        assertNull(CinemaOnly.slate("tt9201")?.next) // undated
+    }
+
+    /** Recheck6 must-fix 3: a slow film's answer, kept after a quicker one asked later, never makes that one look old. */
+    @Test fun aSlowAnswerKeepsANewerOne() {
+        val year = java.time.LocalDate.ofEpochDay(localEpochDay()).year
+        val asked = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        val slowAsked = java.util.concurrent.CountDownLatch(1)
+        val quickDone = java.util.concurrent.CountDownLatch(1)
+        val tmdb = CinemaOnly.askDates
+        try {
+            CinemaOnly.askDates = { id ->
+                asked.merge(id, 1, Int::plus)
+                if (id == "tt9401") { slowAsked.countDown(); quickDone.await(5, java.util.concurrent.TimeUnit.SECONDS) }
+                JSONObject().put("results", JSONArray())
+            }
+            val slow = Thread { CinemaOnly.dates("tt9401", year) }.apply { start() }
+            slowAsked.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            Thread.sleep(30) // the quicker answer is kept well after the slow one was asked
+            CinemaOnly.dates("tt9402", year)
+            quickDone.countDown()
+            slow.join(5000)
+            CinemaOnly.dates("tt9402", year) // its title page's check: the kept answer, no second GET
+            assertEquals(1, asked["tt9402"])
+            assertEquals(1, asked["tt9401"])
+        } finally { CinemaOnly.askDates = tmdb }
+    }
+
+    /** Recheck6 must-fix 5: missing or broken results are unknown on both paths, so a film known out stays out; a real [] is undated. */
+    @Test fun missingResultsAreUnknown() {
+        val year = java.time.LocalDate.ofEpochDay(localEpochDay()).year
+        val past = JSONObject().put("results", JSONArray().put(JSONObject().put("iso_3166_1", "US").put("release_dates", JSONArray()
+            .put(JSONObject().put("type", 4).put("release_date", java.time.LocalDate.ofEpochDay(localEpochDay() - 30).toString() + "T00:00:00.000Z")))))
+        CinemaOnly.noteDates("tt9501", 9501, CinemaOnly.calendarDates(JSONObject().put("release_dates", past)))
+        assertFalse(CinemaOnly.slated("tt9501")) // out at home
+        for (broken in listOf(JSONObject(), JSONObject().put("results", "soon"), JSONObject().put("results", JSONArray().put(JSONObject())))) {
+            assertNull(broken.toString(), CinemaOnly.calendarDates(JSONObject().put("release_dates", broken)))
+            CinemaOnly.noteDates("tt9501", 9501, CinemaOnly.calendarDates(JSONObject().put("release_dates", broken)))
+            assertFalse(CinemaOnly.slated("tt9501"))
+            assertFalse(CinemaOnly.slated("tmdb:9501"))
+        }
+        val tmdb = CinemaOnly.askDates
+        try {
+            CinemaOnly.askDates = { JSONObject() } // TMDB's answer with no results
+            assertNull(CinemaOnly.dates("tt9502", year))
+            assertNull(CinemaOnly.slate("tt9502"))
+            CinemaOnly.askDates = { JSONObject().put("results", JSONArray()) } // announced, no dates yet: undated, the owner's rule
+            assertTrue(CinemaOnly.dates("tt9503", year)!!.slated)
+            assertNotNull(CinemaOnly.calendarDates(JSONObject().put("release_dates", JSONObject().put("results", JSONArray()))))
+        } finally { CinemaOnly.askDates = tmdb }
+    }
+
+    /** Recheck7 must-fix 1: a US date TMDB can't read never announces a film; a home release past anywhere wins, else unknown. */
+    @Test fun anUnreadableUsDateIsNeverAnAnnouncement() {
+        val year = java.time.LocalDate.ofEpochDay(localEpochDay()).year
+        fun day(offset: Long) = java.time.LocalDate.ofEpochDay(localEpochDay() + offset).toString() + "T00:00:00.000Z"
+        fun dates(us: String, gb: String) = JSONObject().put("results", JSONArray()
+            .put(JSONObject().put("iso_3166_1", "US").put("release_dates", JSONArray().put(JSONObject().put("type", 4).put("release_date", us))))
+            .put(JSONObject().put("iso_3166_1", "GB").put("release_dates", JSONArray().put(JSONObject().put("type", 4).put("release_date", gb)))))
+        val outInGb = dates("unknown", day(-300))
+        CinemaOnly.noteDates("tt9601", 9601, CinemaOnly.calendarDates(JSONObject().put("release_dates", outInGb)))
+        assertFalse(CinemaOnly.slated("tt9601"))
+        assertFalse(CinemaOnly.slated("tmdb:9601"))
+        val tmdb = CinemaOnly.askDates
+        try {
+            CinemaOnly.askDates = { JSONObject(outInGb.toString()) } // a cold title lookup, the same answer
+            assertFalse(CinemaOnly.dates("tt9602", year)!!.slated)
+            assertFalse(CinemaOnly.slated("tt9602"))
+            // Nothing past anywhere: unknown, so the slate known before stays.
+            val soonInGb = dates("unknown", day(40))
+            assertNull(CinemaOnly.calendarDates(JSONObject().put("release_dates", soonInGb)))
+            CinemaOnly.noteDates("tt9603", 9603, CinemaOnly.calendarDates(JSONObject().put("release_dates", dates(day(20), day(40)))))
+            assertTrue(CinemaOnly.slated("tt9603"))
+            CinemaOnly.noteDates("tt9603", 9603, CinemaOnly.calendarDates(JSONObject().put("release_dates", soonInGb)))
+            assertEquals(localEpochDay() + 20, CinemaOnly.slate("tt9603")?.next)
+            CinemaOnly.askDates = { JSONObject(soonInGb.toString()) }
+            assertNull(CinemaOnly.dates("tt9604", year))
+        } finally { CinemaOnly.askDates = tmdb }
     }
 }
