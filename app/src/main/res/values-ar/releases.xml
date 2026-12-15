@@ -21,6 +21,9 @@
     <string name="cal_on">%1$s في %2$s</string>
     <string name="cal_popular">الأفلام الرائجة فقط</string>
     <string name="cal_us">إصدارات الولايات المتحدة فقط</string>
+    <string name="cal_days">الأيام التي بها إصدارات فقط</string>
+    <string name="cal_digital">رقميًا في %1$s</string>
+    <string name="cal_digital_today">رقميًا اليوم، %1$s</string>
     <plurals name="cal_show">
         <item quantity="zero">لا أفلام للعرض</item>
         <item quantity="one">اعرض فيلمًا واحدًا</item>

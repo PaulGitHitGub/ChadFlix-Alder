@@ -163,4 +163,50 @@ class ReleaseRulesTest {
         assertTrue(ReleasePage(emptyList(), 4, 5, true).more)
         assertFalse(ReleasePage(emptyList(), 6, 5, true).more)
     }
+
+    /** Design B's agenda: posters 64 × 96, six to a row; Only Days with Releases with one to three dates, 80 × 120, four. */
+    @Test fun agendaSizesIndexAndScroll() {
+        assertEquals(80, agendaSize(true, 3).cardW)
+        assertEquals(32, agendaSize(true, 1).gap)
+        assertEquals(64, agendaSize(true, 4).cardW)
+        assertEquals(16, agendaSize(true, 7).gap)
+        assertEquals(12, agendaSize(false, 2).gap) // Off: every date, the normal posters, 12 apart
+        assertEquals(6, agendaSize(false, 2).slots)
+        // The index: I5 115 apart, I7 76⅔, I3 76 from the start (flush only from four dates).
+        assertEquals(460f, indexX(4, 5), 0.01f)
+        assertEquals(306.67f, indexX(4, 7), 0.01f)
+        assertEquals(152f, indexX(2, 3), 0.01f)
+        assertEquals(0f, indexX(0, 1), 0.01f)
+        // Five normal rows in a 444 dp view: the fifth scrolls one row, back up scrolls back.
+        val tops = floatArrayOf(0f, 112f, 224f, 336f, 448f)
+        val bottoms = FloatArray(5) { tops[it] + 96f }
+        assertEquals(0f, agendaScroll(tops, bottoms, 3, 0f, 444f))
+        assertEquals(112f, agendaScroll(tops, bottoms, 4, 0f, 444f))
+        assertEquals(112f, agendaScroll(tops, bottoms, 1, 112f, 444f))
+        assertEquals(0f, agendaScroll(tops, bottoms, 0, 112f, 444f))
+        // A shelf moves one poster at a time, only past its ends.
+        assertEquals(0, shelfFirst(5, 0, 6))
+        assertEquals(1, shelfFirst(6, 0, 6))
+        assertEquals(2, shelfFirst(2, 3, 6))
+    }
+
+    @Test fun onlyDaysWithReleasesNeverChangesTheMovies() {
+        val off = ReleaseFilters(days = false)
+        assertTrue(ReleaseFilters().days)
+        assertEquals(ReleaseFilters(), off.movies)
+        assertNotEquals(ReleaseFilters(), ReleaseFilters(theatrical = true).movies)
+        assertEquals(ReleaseFilters().params(window, 1), off.params(window, 1))
+    }
+
+    @Test fun rangeFollowsTheWindow() {
+        val locale = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.US)
+        try {
+            assertEquals("Dec 15–21, 2026", releaseRange(LocalDate.of(2026, 12, 15), LocalDate.of(2026, 12, 21)))
+            assertEquals("Nov 29–Dec 5, 2026", releaseRange(LocalDate.of(2026, 11, 29), LocalDate.of(2026, 12, 5)))
+            assertEquals("Dec 29, 2026–Jan 4, 2027", releaseRange(LocalDate.of(2026, 12, 29), LocalDate.of(2027, 1, 4)))
+            assertEquals("Dec 18, 2026", releaseRange(LocalDate.of(2026, 12, 18), LocalDate.of(2026, 12, 18)))
+            assertEquals("Tue 15", LocalDate.of(2026, 12, 15).releaseDate("Ed"))
+        } finally { java.util.Locale.setDefault(locale) }
+    }
 }

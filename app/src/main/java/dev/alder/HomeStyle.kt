@@ -209,9 +209,9 @@ internal object HomeStyle {
      * A home card: a rounded placeholder until the picture comes, and the picture rounded on its own, so the card can
      * widen ([MediaCardView.expand]) without a clip of its own.
      */
-    fun posterCard(card: FrameLayout, face: View, shade: View) {
+    fun posterCard(card: FrameLayout, face: View, shade: View, radius: Float = CARD_RADIUS) {
         val c = card.context
-        val r = px(c, CARD_RADIUS)
+        val r = px(c, radius)
         shade.background = GradientDrawable().apply { setColor(BLACK); cornerRadius = r } // the dimming keeps the corners round
         card.background = GradientDrawable().apply { setColor(PLACEHOLDER); cornerRadius = r }
         card.clipToOutline = false
@@ -225,10 +225,10 @@ internal object HomeStyle {
      * The focus border: a static drawable on a view [ringOut] px bigger than the card all round. Its stroke is drawn inside
      * its bounds, so the line runs from the card's edge (6.5 dp round) outwards (8 dp round).
      */
-    fun ring(c: Context) = View(c).apply {
+    fun ring(c: Context, radius: Float = CARD_RADIUS) = View(c).apply {
         background = GradientDrawable().apply {
             val w = ringOut(c)
-            cornerRadius = px(c, CARD_RADIUS) + w / 2f
+            cornerRadius = px(c, radius) + w / 2f
             setStroke(w, RING_COLOR)
         }
         visibility = View.INVISIBLE // INVISIBLE, not GONE: showing it then needs no layout pass

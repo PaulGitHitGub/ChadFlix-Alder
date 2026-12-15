@@ -45,7 +45,7 @@ public class ImageTrimTest {
 
     private MediaCardView makeCard(int wideWidth, boolean continuing) {
         return new MediaCardView(home, "Movie", "poster", "art", 200, 300, false, false,
-            0.5f, 0f, false, 0, false, true, true, false, true, true, wideWidth, continuing, null);
+            0.5f, 0f, false, 0, false, true, true, false, true, true, wideWidth, continuing, null, HomeStyle.CARD_RADIUS);
     }
 
     private MediaCardView card(boolean wide) {

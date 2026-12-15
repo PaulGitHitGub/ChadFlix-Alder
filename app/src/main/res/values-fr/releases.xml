@@ -21,6 +21,9 @@
     <string name="cal_on">%1$s le %2$s</string>
     <string name="cal_popular">Films populaires uniquement</string>
     <string name="cal_us">Sorties US uniquement</string>
+    <string name="cal_days">Seulement les jours avec sorties</string>
+    <string name="cal_digital">En numérique le %1$s</string>
+    <string name="cal_digital_today">En numérique aujourd’hui, %1$s</string>
     <plurals name="cal_show">
         <item quantity="one">Afficher %1$d film</item>
         <item quantity="other">Afficher %1$d films</item>

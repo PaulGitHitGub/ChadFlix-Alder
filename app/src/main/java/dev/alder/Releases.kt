@@ -22,7 +22,11 @@ internal data class ReleaseFilters(
     val popular: Boolean = true, val theatrical: Boolean = false,
     val genre: Int = 0, val watchlists: Boolean = false, val us: Boolean = true, val month: Boolean = false,
     val foreign: Boolean = false, // Lesser-Known Foreign Films: Show; by default hidden ([known])
+    val days: Boolean = true, // Only Days with Releases: the page leaves out dates with no match; the movies stay the same
 ) {
+    /** The filters that choose the movies: Only Days with Releases changes only how they're laid out. */
+    val movies get() = copy(days = true)
+
     val type get() = if (theatrical) 3 else 4
     val label get() = if (theatrical) R.string.cal_theatrical else R.string.cal_home
 
@@ -50,7 +54,7 @@ internal data class ReleaseFilters(
 
     fun save(c: Context) = HomeStyle.setShowing(c, "Movies", "calendar", JSONObject()
         .put("popular", popular).put("theatrical", theatrical).put("genre", genre).put("lists", watchlists)
-        .put("us", us).put("month", month).put("foreign", foreign).toString())
+        .put("us", us).put("month", month).put("foreign", foreign).put("days", days).toString())
 
     companion object {
         /**
@@ -64,21 +68,25 @@ internal data class ReleaseFilters(
             val j = JSONObject(HomeStyle.showing(c, "Movies", "calendar", "{}"))
             // An earlier build's "All Releases" preset is Popular Movies Only turned off.
             ReleaseFilters(j.optBoolean("popular", j.optString("preset") != "ALL"), j.optBoolean("theatrical"),
-                j.optInt("genre"), j.optBoolean("lists"), j.optBoolean("us", true), j.optBoolean("month"), j.optBoolean("foreign"))
+                j.optInt("genre"), j.optBoolean("lists"), j.optBoolean("us", true), j.optBoolean("month"), j.optBoolean("foreign"),
+                j.optBoolean("days", true))
         }.getOrDefault(ReleaseFilters())
     }
 }
 
 internal data class ReleaseMovie(val meta: Meta, val day: LocalDate, val popularity: Double, var imdb: String?) {
     val key = meta.id to day
+    private var length: String? = null
+    private var cert: String? = null
+    var noted = false // its details read while it was selected: its dates noted for Notify Me ([CinemaOnly.noteDates])
     /** Design B's facts: year and first genre at once, then length and US certificate from the details ([withDetails]). */
-    val basicFacts = factsLine(meta.year, meta.genres.firstOrNull())
-    var facts = basicFacts
-        private set
+    val facts get() = listOfNotNull(meta.year, meta.genres.firstOrNull(), length, cert).joinToString(" · ")
+    /** A day's lone release, beside its poster: "Adventure · 3h 27m". */
+    val caption get() = listOfNotNull(meta.genres.firstOrNull(), length).joinToString(" · ")
     fun withDetails(d: JSONObject) {
-        val cert = d.optJSONObject("release_dates")?.optJSONArray("results").objects().firstOrNull { it.text("iso_3166_1") == "US" }
+        cert = d.optJSONObject("release_dates")?.optJSONArray("results").objects().firstOrNull { it.text("iso_3166_1") == "US" }
             ?.optJSONArray("release_dates").objects().firstNotNullOfOrNull { it.text("certification") }
-        facts = factsLine(meta.year, meta.genres.firstOrNull(), d.optInt("runtime").takeIf { it > 0 }?.let { runtime(it.toLong()) }, cert)
+        length = d.optInt("runtime").takeIf { it > 0 }?.let { runtime(it.toLong()) }
     }
     val rowFacts get() = listOfNotNull(meta.year, meta.genres.joinToString(", ").ifEmpty { null })
 }
@@ -116,6 +124,7 @@ internal fun ReleaseFilters.movie(t: JSONObject, window: ReleaseWindow, names: M
     if (watchlists && key !in watched && imdb !in watched) return null
     // A reissue's regional date isn't its production year.
     return ReleaseMovie(discoverMeta(t, key, true, names, record?.text("release_date")), day, popularity, imdb)
+        .apply { record?.let(::withDetails) } // details already kept: the length and certificate at once
 }
 
 internal fun releaseOrder(movies: List<ReleaseMovie>): List<ReleaseMovie> {

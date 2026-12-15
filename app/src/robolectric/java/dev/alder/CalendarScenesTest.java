@@ -1,0 +1,274 @@
+package dev.alder;
+
+import android.app.Application;
+import android.app.Dialog;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.os.Looper;
+import android.util.LruCache;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.time.LocalDate;
+import java.util.function.BooleanSupplier;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowDialog;
+import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
+import static org.robolectric.util.ReflectionHelpers.getField;
+
+/**
+ * Design B's agenda (calendar-redesign-20261215/spec-b): the seven reference scenes, with the mock's posters, backdrops and
+ * facts as kept TMDB answers. With -PvoiceArt (the mock's img folder) and -PvoiceFrames, each scene is saved as scene-N.png.
+ */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=29, application=Application.class, qualifiers="en-rUS-w960dp-h540dp-land-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class CalendarScenesTest {
+    private final LocalDate today = LocalDate.now();
+    private final Context app = RuntimeEnvironment.getApplication();
+    private ActivityController<ReleasesActivity> controller;
+    private ReleasesActivity activity;
+    private static final String BASE = "https://image.tmdb.org/t/p/";
+    private static final String DUNE = "Paul Atreides joins Chani and the Fremen to avenge his family. On Arrakis, a vision of the future forces him to question the cost of victory.";
+    private static final String ARRIVAL = "When twelve spacecraft appear around the world, a linguist races to decipher the visitors’ language before fear turns into war.";
+    private int id;
+
+    @Before public void setup() {
+        java.util.Locale.setDefault(java.util.Locale.US);
+        new android.app.Instrumentation().setInTouchMode(false);
+        app.getSharedPreferences("account", 0).edit().putString("authKey", "fixture").commit();
+        app.getSharedPreferences("settings",0).edit().putString("appLanguage","en-US").commit();
+        Http.INSTANCE.setSaved(new File(app.getCacheDir(),"cal"));
+    }
+
+    @After public void close() {
+        Dialog d = ShadowDialog.getLatestDialog();
+        if (d != null && d.isShowing()) d.dismiss();
+        if (controller != null) controller.pause().stop().destroy();
+    }
+
+    private Bitmap art(String file) {
+        String dir = System.getProperty("voiceArt");
+        Bitmap b = dir == null ? null : BitmapFactory.decodeFile(new File(dir, file).getPath());
+        return b != null ? b : Bitmap.createBitmap(20,30,Bitmap.Config.ARGB_8888);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void image(String cache, String key, Bitmap b) throws Exception {
+        java.lang.reflect.Field f = Images.class.getDeclaredField(cache);
+        f.setAccessible(true);
+        ((LruCache<String,Bitmap>)f.get(null)).put(key,b);
+    }
+
+    /** A release [days] from today, its poster [poster] (the mock's file name), kept with its details as TMDB gives them. */
+    private JSONObject film(String poster, String title, int days, int genre, int runtime, String year, String cert, String backdrop,
+                            String overview) throws Exception {
+        int tmdb = ++id;
+        LocalDate day = today.plusDays(days);
+        for (int w : new int[]{128,160}) image("cards",BASE+"w342/"+poster+"#"+w,art(poster+".webp"));
+        JSONObject t = new JSONObject().put("id",tmdb).put("adult",false).put("video",false).put("title",title)
+            .put("original_language","en").put("popularity",100-tmdb).put("genre_ids",new JSONArray().put(genre))
+            .put("poster_path","/"+poster).put("release_date",day.toString()).put("overview",overview == null ? "" : overview);
+        if (backdrop != null) {
+            t.put("backdrop_path","/"+backdrop);
+            image("screens",BASE+"w1280/"+backdrop+"#640",art(backdrop+".jpg"));
+        }
+        JSONObject us = new JSONObject().put("iso_3166_1","US").put("release_dates",new JSONArray().put(new JSONObject()
+            .put("type",4).put("certification",cert).put("release_date",day+"T00:00:00.000Z")));
+        Http.INSTANCE.keep(ExploreCatalogue.INSTANCE.movieDetailsUrl(tmdb),null,new JSONObject().put("id",tmdb).put("adult",false)
+            .put("video",false).put("runtime",runtime).put("release_date",year+"-01-01").put("imdb_id","tt"+(9000+tmdb))
+            .put("release_dates",new JSONObject().put("results",new JSONArray().put(us))).toString());
+        return t;
+    }
+
+    private JSONObject plain(String poster, int days) throws Exception {
+        return film(poster,poster,days,18,110,"2020","PG-13",null,null);
+    }
+
+    private void dense() throws Exception {
+        JSONArray films = new JSONArray()
+            .put(film("dune","Dune: Part Two",0,878,166,"2024","PG-13","backdrop-dune2",DUNE))
+            .put(plain("whiplash",0)).put(plain("martian",0)).put(plain("knight",0)).put(plain("parasite",0)).put(plain("future",0))
+            .put(plain("oppenheimer",1)).put(plain("pulp",1))
+            .put(film("samurai","Seven Samurai",2,12,207,"1954","NR",null,null))
+            .put(plain("matrix",3)).put(plain("hereditary",3)).put(plain("topgun",3)).put(plain("inception",3)).put(plain("shawshank",3))
+            .put(plain("interstellar",6))
+            .put(film("arrival","Arrival",6,878,116,"2016","PG-13","backdrop-arrival",ARRIVAL));
+        seed(films);
+    }
+
+    private void quiet() throws Exception {
+        JSONArray films = new JSONArray()
+            .put(plain("martian",0)).put(plain("whiplash",0))
+            .put(film("dune","Dune: Part Two",3,878,166,"2024","PG-13","backdrop-dune2",DUNE))
+            .put(plain("matrix",3)).put(plain("arrival",3)).put(plain("parasite",3))
+            .put(film("interstellar","Interstellar",6,878,169,"2014","PG-13",null,null));
+        seed(films);
+    }
+
+    private void seed(JSONArray films) throws Exception {
+        String url = Tmdb.INSTANCE.exploreUrl$app("discover/movie", new ReleaseFilters().params(new ReleaseWindow(today,false,null),1));
+        Http.INSTANCE.keep(url, null, new JSONObject().put("total_pages",1).put("results",films).toString());
+    }
+
+    private void launch(boolean days) throws Exception {
+        new ReleaseFilters(true,false,0,false,true,false,false,days).save(app);
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        await(() -> focus() instanceof MediaCardView && !(boolean)getField(activity,"loading"));
+    }
+
+    private void await(BooleanSupplier condition) throws Exception {
+        long deadline = System.nanoTime() + 8_000_000_000L;
+        do {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(25));
+            if (condition.getAsBoolean()) return;
+            Thread.sleep(10);
+        } while (System.nanoTime() < deadline);
+        fail("Timeout, focus " + focus());
+    }
+
+    private View focus() { return activity.getWindow().getDecorView().findFocus(); }
+
+    private void key(int code) {
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code));
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code));
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private String focused() { return focus().getContentDescription().toString().split(",")[0]; }
+
+    /** The page as the TV draws it (and the Filters panel over it, the page dimmed 40%), settled. */
+    private void shot(String name) throws Exception {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400)); // focus growth and the facts' wait
+        String dir = System.getProperty("voiceFrames");
+        if (dir == null) return;
+        View root = activity.getWindow().getDecorView();
+        Bitmap b = Bitmap.createBitmap(root.getWidth(),root.getHeight(),Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        root.draw(c);
+        Dialog dialog = ShadowDialog.getLatestDialog();
+        if (dialog != null && dialog.isShowing()) {
+            View popup = dialog.getWindow().getDecorView();
+            android.view.WindowManager.LayoutParams at = dialog.getWindow().getAttributes();
+            c.drawColor(0x66000000);
+            c.translate((root.getWidth() - popup.getWidth()) / 2f + at.x, at.y);
+            popup.draw(c);
+        }
+        try (FileOutputStream out = new FileOutputStream(new File(dir, name+".png"))) {
+            b.compress(Bitmap.CompressFormat.PNG,100,out);
+        }
+    }
+
+    private TextView text(View root, String prefix) {
+        if (root instanceof TextView && ((TextView)root).getText().toString().startsWith(prefix)) return (TextView)root;
+        if (root instanceof ViewGroup) for (int i=0; i<((ViewGroup)root).getChildCount(); i++) {
+            TextView found = text(((ViewGroup)root).getChildAt(i),prefix);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /** Where [v] sits in the window, before its focus growth. */
+    private int[] at(View v) {
+        int[] xy = new int[2];
+        ((View)v.getParent()).getLocationInWindow(xy);
+        return new int[]{xy[0] + v.getLeft(), xy[1] + v.getTop()};
+    }
+
+    @Test public void denseWeek() throws Exception {
+        dense();
+        launch(true);
+        View root = activity.getWindow().getDecorView();
+        assertEquals("Dune: Part Two",focused());
+        assertEquals(128,focus().getWidth());
+        assertArrayEquals(new int[]{976,144},at(focus()));
+        assertEquals("Digital Today, " + today.getMonth().getDisplayName(java.time.format.TextStyle.SHORT,java.util.Locale.US) + " " + today.getDayOfMonth(),
+            ((TextView)getField(activity,"date")).getText().toString());
+        assertNotNull(text(root,"6 Movies"));
+        assertNotNull(text(root,"1 Movie"));
+        shot("scene-1");
+        for (int i=0; i<4; i++) key(KeyEvent.KEYCODE_DPAD_DOWN); // Wednesday, Thursday, Friday, then Monday's first
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("Arrival",focused());
+        assertArrayEquals(new int[]{1120,816},at(focus()));
+        assertEquals("Arrival",((TextView)getField(activity,"name")).getText().toString());
+        shot("scene-2");
+        for (int i=0; i<4; i++) key(KeyEvent.KEYCODE_DPAD_UP); // back up the dates: Tuesday scrolls back
+        assertArrayEquals(new int[]{976,144},at(focus()));
+        key(KeyEvent.KEYCODE_DPAD_UP); // above the first: Filters
+        assertSame(getField(activity,"filter"),focus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("Dune: Part Two",focused()); // the poster the remote left
+    }
+
+    @Test public void quietWeek() throws Exception {
+        quiet();
+        launch(true);
+        View root = activity.getWindow().getDecorView();
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("Dune: Part Two",focused());
+        assertEquals(160,focus().getWidth()); // three dates: the large posters
+        assertArrayEquals(new int[]{976,448},at(focus()));
+        assertNotNull(text(root,"7 Movies"));
+        assertNull(text(root,"Wed"));
+        shot("scene-3");
+        // Upcoming: Left from the day's first poster to Notify Me, Friday and Dune kept.
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(getField(activity,"notify"),focus());
+        assertEquals("Dune: Part Two",((TextView)getField(activity,"name")).getText().toString());
+        shot("scene-7");
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        TextView filter = getField(activity,"filter");
+        assertSame(filter,focus());
+        filter.performClick();
+        Dialog dialog = ShadowDialog.getLatestDialog();
+        View popup = dialog.getWindow().getDecorView();
+        assertTrue(text(popup,"Dates").getParent() == dialog.getCurrentFocus()); // the panel opens on Dates
+        View days = (View)text(popup,"Only Days with Releases").getParent();
+        ViewGroup panel = (ViewGroup)days.getParent();
+        assertEquals(panel.indexOfChild((View)text(popup,"Dates").getParent()) + 1,panel.indexOfChild(days)); // second, under Dates
+        days.requestFocus();
+        assertNotNull(text(days,"On"));
+        assertNotNull(text(popup,"Show 7 Movies"));
+        shot("scene-5");
+        days.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT));
+        assertNotNull(text(days,"Off"));
+        assertNotNull(text(popup,"Show 7 Movies")); // only dates hidden: the same movies
+        assertTrue(ReleaseFilters.Companion.read(activity).getDays()); // still a draft
+        shot("scene-6");
+        ((View)text(popup,"Show ").getParent()).performClick();
+        await(() -> focus() instanceof MediaCardView);
+        assertEquals("Dune: Part Two",focused());
+        assertFalse(ReleaseFilters.Companion.read(activity).getDays());
+        assertNotNull(text(root,"No Releases"));
+        assertEquals(128,focus().getWidth());
+    }
+
+    @Test public void quietWeekWithEveryDay() throws Exception {
+        quiet();
+        launch(false);
+        View root = activity.getWindow().getDecorView();
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // past the empty Wednesday and Thursday
+        assertEquals("Dune: Part Two",focused());
+        assertEquals(128,focus().getWidth());
+        assertArrayEquals(new int[]{976,488},at(focus()));
+        assertNull(text(root,"7 Movies")); // seven dates: no room for the count
+        shot("scene-4");
+    }
+}

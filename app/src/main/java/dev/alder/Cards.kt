@@ -188,6 +188,7 @@ internal class MediaCardView(
     private val wideW: Int = 0, // ChadFlix: focused, a home card widens to this (16:9 at the poster's height); 0 stays a poster
     val continueRow: Boolean = false,
     private val nameYear: String? = null, // A-903: under the name on a card with no poster, so two "Duheri" differ
+    private val radius: Float = HomeStyle.CARD_RADIUS, // dp; the Calendar's agenda rounds its posters 5
 ) : FrameLayout(screen) {
 
     var onImageFailed: (() -> Unit)? = null
@@ -210,7 +211,7 @@ internal class MediaCardView(
         // Only the black background draws. Its alpha can be applied directly, even for the rounded Home shade.
         override fun hasOverlappingRendering() = false
     }.apply { setBackgroundColor(Color.BLACK); alpha = 0f }
-    private val ring = if (home) HomeStyle.ring(screen) else null
+    private val ring = if (home) HomeStyle.ring(screen, radius) else null
     private var bar: View? = null // ChadFlix: Continue Watching's red bar along the card's foot
     val hasBar: Boolean get() = bar != null
     /** ChadFlix: the title's logo, shown at the foot of the widened card ([expand]). */
@@ -547,10 +548,10 @@ internal class MediaCardView(
         setBackgroundColor(if (grid || !wide) Screen.CARD_PLACEHOLDER else Screen.BASE)
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) =
-                outline.setRoundRect(0, 0, view.width, view.height, HomeStyle.CARD_RADIUS * screen.resources.displayMetrics.density)
+                outline.setRoundRect(0, 0, view.width, view.height, radius * screen.resources.displayMetrics.density)
         }
         clipToOutline = true
-        if (home) HomeStyle.posterCard(this, face, shade)
+        if (home) HomeStyle.posterCard(this, face, shade, radius)
 
         face.addView(image, LayoutParams(-1, -1))
         if (wide && !live) titleShade.visibility = View.VISIBLE

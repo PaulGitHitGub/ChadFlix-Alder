@@ -94,14 +94,13 @@ public class ReleasesTest {
         Bitmap art = bitmap("arrakis");
         // Without the optional screenshot artwork, give the wash a visible source for the scrim regression test.
         if (System.getProperty("voiceArt") == null) art.eraseColor(0xffdc8538);
-        image("screens", base+"w1280/arrakis#882",art);
-        image("cards", base+"w1280/arrakis#120#wash",HomeStyle.INSTANCE.getWash().getPaint().invoke(art.copy(Bitmap.Config.ARGB_8888,true))); // the TV's own wash
+        image("screens", base+"w1280/arrakis#640",art);
         String[] posters = {"interstellar","parasite","arrival","dune","knight","matrix","pulp","shawshank","whiplash","future","topgun","hereditary"};
         int[] dates = {0,1,2,3,4,5,6,0,2,3,4,6};
         JSONArray films = new JSONArray();
         for (int i = 0; i < dates.length; i++) {
             String poster = posters[i];
-            image("cards",base+"w342/"+poster+"#240",bitmap(poster));
+            image("cards",base+"w342/"+poster+"#128",bitmap(poster));
             films.put(new JSONObject().put("id",i+1).put("adult",false).put("video",false)
                 .put("title",i == 3 ? "Dune: Part Two" : poster).put("original_language","en").put("popularity",18-i)
                 .put("genre_ids",new JSONArray().put(878)).put("poster_path","/"+poster)
@@ -196,16 +195,23 @@ public class ReleasesTest {
         await(() -> !(boolean)getField(activity,"loading"));
         assertSame(calendar,root.findFocus()); // arrived from the bar: the remote stays on Calendar
         assertNotNull(text(root,"Movies"));
+        // Design B: the bar over the page while it has the remote, the page's own headings once Down leaves it.
+        assertEquals(View.VISIBLE,((View)getField(activity,"bar")).getVisibility());
+        assertEquals(View.INVISIBLE,((View)getField(activity,"heading")).getVisibility());
         frame(root,"tab-calendar");
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // straight to the poster
+        assertTrue(root.findFocus() instanceof MediaCardView);
+        assertEquals(View.INVISIBLE,((View)getField(activity,"bar")).getVisibility());
+        assertEquals(View.VISIBLE,((View)getField(activity,"heading")).getVisibility());
+        key(KeyEvent.KEYCODE_DPAD_UP); // above the first date: Filters
         assertSame(getField(activity,"filter"),root.findFocus());
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(calendar,root.findFocus());
         key(KeyEvent.KEYCODE_DPAD_DOWN);
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertTrue(root.findFocus() instanceof MediaCardView);
         key(KeyEvent.KEYCODE_BACK);
         assertSame(calendar,root.findFocus());
+        assertEquals(View.VISIBLE,((View)getField(activity,"bar")).getVisibility());
         assertFalse(activity.isFinishing());
         // Another name: its page opens on Home, with no screen change (resting on it does too, once the window has focus).
         text(root,"Movies").performClick();
@@ -228,7 +234,7 @@ public class ReleasesTest {
         calendarTab(new android.content.Intent());
         View root = activity.getWindow().getDecorView();
         key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertSame(getField(activity,"filter"),root.findFocus());
+        assertTrue(root.findFocus() instanceof MediaCardView);
         ((View)getField(activity,"magnifier")).performClick();
         android.content.Intent next = shadowOf(activity).getNextStartedActivity();
         assertEquals(SearchActivity.class.getName(),next.getComponent().getClassName());
@@ -336,7 +342,7 @@ public class ReleasesTest {
         assertSame(count,getField(row,"uncounted"));
         // The preview counts by popularity even with browse filtering off and Calendar set to Show.
         app.getSharedPreferences("settings",0).edit().putInt(Settings.INSTANCE.profileKey(app,"foreignVotes"),0).commit();
-        new ReleaseFilters(true,false,0,false,true,false,true).save(app);
+        new ReleaseFilters(true,false,0,false,true,false,true,true).save(app);
         JSONArray films = new JSONArray();
         for (int i = 0; i < 2; i++) films.put(new JSONObject().put("id",i+1).put("adult",false).put("title","Upcoming "+i)
             .put("release_date",today).put("poster_path","/poster").put("original_language","ko").put("popularity",24+i));
@@ -421,7 +427,7 @@ public class ReleasesTest {
     /** Recheck5 must-fix 3: a watchlist edited from a poster's menu, with My Watchlists Only, counts the week again. */
     @Test public void aWatchlistEditCountsTheWeekAgain() throws Exception {
         calendarTab(new android.content.Intent());
-        org.robolectric.util.ReflectionHelpers.setField(activity,"filters",new ReleaseFilters(true,false,0,true,true,false,false));
+        org.robolectric.util.ReflectionHelpers.setField(activity,"filters",new ReleaseFilters(true,false,0,true,true,false,false,true));
         Object counted = new kotlin.Pair<>(new kotlin.Pair<>(getField(activity,"dates"),getField(activity,"filters")),12);
         org.robolectric.util.ReflectionHelpers.setField(activity,"weekTotal",counted);
         int generation = getField(activity,"generation");
@@ -491,24 +497,23 @@ public class ReleasesTest {
 
     private void scene(int scale) throws Exception {
         launch(scale);
-        for (int i=0; i<3; i++) key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        for (int i=0; i<3; i++) key(KeyEvent.KEYCODE_DPAD_DOWN); // a date a press: Thursday's first
         View root = activity.getWindow().getDecorView();
         assertTrue(activity.getWindow().getDecorView().findFocus().getContentDescription().toString().contains("Dune: Part Two"));
-        assertEquals(240,activity.getWindow().getDecorView().findFocus().getWidth());
+        assertEquals(128,activity.getWindow().getDecorView().findFocus().getWidth());
         frame(root,"page-"+scale);
-        // Signoff2 #1: the selected film's wash shows behind the copy (the scrim once painted it all black).
+        // Design B: the page's glow is the menu brown, from the top left, with no wash.
         Bitmap shot = Bitmap.createBitmap(root.getWidth(),root.getHeight(),Bitmap.Config.ARGB_8888);
         root.draw(new Canvas(shot));
-        int wash = shot.getPixel(root.getWidth() * 500 / 1920, root.getHeight() * 450 / 1080);
-        assertTrue(Integer.toHexString(wash), android.graphics.Color.red(wash) > 25 && android.graphics.Color.green(wash) > 12);
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        int glow = shot.getPixel(root.getWidth() * 20 / 1920, root.getHeight() * 540 / 1080);
+        assertTrue(Integer.toHexString(glow), android.graphics.Color.red(glow) > 12 && android.graphics.Color.red(glow) > android.graphics.Color.blue(glow));
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
         View second = activity.getWindow().getDecorView().findFocus();
         assertTrue(second.getContentDescription().toString().contains("future"));
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertSame(second,activity.getWindow().getDecorView().findFocus());
-        key(KeyEvent.KEYCODE_DPAD_UP);
-        key(KeyEvent.KEYCODE_DPAD_UP);
+        for (int i=0; i<4; i++) key(KeyEvent.KEYCODE_DPAD_UP); // up the dates, then above the first
         View filter = activity.getWindow().getDecorView().findFocus();
         assertTrue(((TextView)filter).getText().toString().startsWith("Filters"));
         filter.performClick();
@@ -517,6 +522,8 @@ public class ReleasesTest {
         frame(popup,"filters-"+scale);
         screen(root,dialog,"cal2-"+scale);
         assertNotNull(text(popup,"Release Type"));
+        assertSame(text(popup,"Dates").getParent(),dialog.getCurrentFocus()); // design B: the panel opens on Dates
+        assertNotNull(text(popup,"Only Days with Releases"));
         // Design B: the draft is what's showing, so the count is known.
         assertNotNull(text(popup,"Show 12 Movies"));
         for (String gone : new String[]{"Sort","Original Language","Length","Clear"}) assertNull(gone,text(popup,gone));
@@ -524,7 +531,7 @@ public class ReleasesTest {
         TextView show = text(popup,"Show ");
         show.getLocationInWindow(location);
         assertTrue("Apply fully visible", location[1] + show.getHeight() <= popup.getHeight());
-        dialog.getCurrentFocus().performClick();
+        ((View)text(popup,"Release Type").getParent()).performClick();
         assertNotNull(text(popup,"Theatrical")); // between B's drawn chevrons
         assertNotNull(text(popup,"Show Movies")); // a changed draft's count isn't known
         dialog.cancel();
@@ -546,15 +553,22 @@ public class ReleasesTest {
         assertEquals(300, Settings.INSTANCE.foreignVotes(activity));
         app.getSharedPreferences("settings",0).edit().putInt(Settings.INSTANCE.profileKey(app,"foreignVotes"),1000).commit();
         assertTrue(ReleaseFilters.Companion.read(activity).getForeign());
-        assertTrue(activity.getWindow().getDecorView().findFocus().getContentDescription().toString().contains("Dune: Part Two"));
+        assertTrue(activity.getWindow().getDecorView().findFocus().getContentDescription().toString().contains("interstellar")); // the film the remote left for Filters
         seed(new ReleaseWindow(today.plusDays(7),false,null), new JSONArray());
-        key(KeyEvent.KEYCODE_DPAD_UP);
-        key(KeyEvent.KEYCODE_DPAD_LEFT);
-        View pill = root.findFocus();
+        View pill = weekPill();
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         await(() -> text(root,"No Releases") != null);
         assertSame(pill,root.findFocus());
         assertEquals("",((TextView)getField(activity,"plot")).getText().toString()); // B: the note is in Filters only
+    }
+
+    /** This Week, in week selection (OK on it): Left and Right step weeks there. */
+    private View weekPill() {
+        TextView week = getField(activity,"week");
+        week.requestFocus();
+        week.performClick();
+        assertTrue((boolean)getField(activity,"weekMode"));
+        return week;
     }
 
     @Test public void calendarAndDraft() throws Exception { scene(100); }
@@ -572,6 +586,10 @@ public class ReleasesTest {
         key(KeyEvent.KEYCODE_DPAD_UP);
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         View pill = root.findFocus();
+        assertSame(getField(activity,"week"),pill);
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // Left and Right move along the pills until OK
+        assertSame(pill,root.findFocus());
+        pill.performClick();
         int previous = 0;
         for (int offset : new int[]{7,14,7}) {
             key(offset < previous ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -585,6 +603,7 @@ public class ReleasesTest {
         key(KeyEvent.KEYCODE_DPAD_UP);
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         seed(new ReleaseWindow(today.plusDays(14),false,null), new JSONArray());
+        weekPill();
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         await(() -> text(root,"No Releases") != null);
         assertNull(text(root,"Show All Releases"));
@@ -593,9 +612,7 @@ public class ReleasesTest {
     @Test public void fiveRapidRightsQueueTheLastWeekAndKeepFocusOnFailure() throws Exception {
         launch(100);
         View root = activity.getWindow().getDecorView();
-        key(KeyEvent.KEYCODE_DPAD_UP);
-        key(KeyEvent.KEYCODE_DPAD_LEFT);
-        View pill = root.findFocus();
+        View pill = weekPill();
         // Force a fetch for every tap. Only the fifth week has an offline fallback.
         LocalDate day = today.plusWeeks(5);
         seed(new ReleaseWindow(day,false,null),new JSONArray().put(new JSONObject()
@@ -646,8 +663,7 @@ public class ReleasesTest {
     }
 
     private View openDates() {
-        TextView week = getField(activity,"week");
-        week.performClick();
+        callInstanceMethod(activity,"datesMenu"); // Hold OK on This Week
         return ShadowDialog.getLatestDialog().getWindow().getDecorView();
     }
 
@@ -740,7 +756,7 @@ public class ReleasesTest {
         long before = pool.getTaskCount();
         retry.setLong(null, System.currentTimeMillis() + 60_000);
         try {
-            ReleaseFilters filters = new ReleaseFilters(true,false,0,true,true,false,false);
+            ReleaseFilters filters = new ReleaseFilters(true,false,0,true,true,false,false,true);
             ReleasePage page = Releases.INSTANCE.load(app,window,filters,new ReleasePage(),false,System.nanoTime() + 10_000_000_000L,() -> true);
             assertEquals(3, pool.getTaskCount() - before);
             assertTrue(page.getPartialLists());
@@ -770,9 +786,7 @@ public class ReleasesTest {
             await(() -> range.getText().toString().contains("Offline"));
             assertTrue(range.getText().toString().contains("30 h"));
             assertTrue(saved[0].setLastModified(System.currentTimeMillis() - 49*3600_000L));
-            TextView week = getField(activity,"week");
-            week.performClick(); // Refresh is in the dates menu
-            View menu = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+            View menu = openDates(); // Refresh is in the dates menu
             View refresh = text(menu,"Refresh");
             (refresh.isClickable() ? refresh : (View)refresh.getParent()).performClick();
             await(() -> text(root,"Couldn’t Load") != null);

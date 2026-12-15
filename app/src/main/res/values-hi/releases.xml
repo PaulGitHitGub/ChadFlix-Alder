@@ -21,6 +21,9 @@
     <string name="cal_on">%2$s को %1$s</string>
     <string name="cal_popular">केवल लोकप्रिय फ़िल्में</string>
     <string name="cal_us">केवल अमेरिकी रिलीज़</string>
+    <string name="cal_days">केवल रिलीज़ वाले दिन</string>
+    <string name="cal_digital">डिजिटल पर %1$s</string>
+    <string name="cal_digital_today">आज डिजिटल पर, %1$s</string>
     <plurals name="cal_show">
         <item quantity="one">%1$d फ़िल्म दिखाएँ</item>
         <item quantity="other">%1$d फ़िल्में दिखाएँ</item>
