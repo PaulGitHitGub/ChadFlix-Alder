@@ -89,8 +89,10 @@ public class ReleasesTest {
         app.getSharedPreferences("settings",0).edit().putInt("uiScale",scale).putString("appLanguage","en-US").commit();
         String base = "https://image.tmdb.org/t/p/";
         Bitmap art = bitmap("arrakis");
+        // Without the optional screenshot artwork, give the wash a visible source for the scrim regression test.
+        if (System.getProperty("voiceArt") == null) art.eraseColor(0xffdc8538);
         image("screens", base+"w1280/arrakis#882",art);
-        image("cards", base+"w1280/arrakis#120#wash",Images.INSTANCE.frost(art,120));
+        image("cards", base+"w1280/arrakis#120#wash",HomeStyle.INSTANCE.getWash().getPaint().invoke(art.copy(Bitmap.Config.ARGB_8888,true))); // the TV's own wash
         String[] posters = {"interstellar","parasite","arrival","dune","knight","matrix","pulp","shawshank","whiplash","future","topgun","hereditary"};
         int[] dates = {0,1,2,3,4,5,6,0,2,3,4,6};
         JSONArray films = new JSONArray();
@@ -121,6 +123,23 @@ public class ReleasesTest {
         if (dir == null) return;
         Bitmap b = Bitmap.createBitmap(v.getWidth(),v.getHeight(),Bitmap.Config.ARGB_8888);
         v.draw(new Canvas(b));
+        try (FileOutputStream out = new FileOutputStream(new File(dir, name+".png"))) {
+            b.compress(Bitmap.CompressFormat.PNG,100,out);
+        }
+    }
+
+    /** The page with the panel over it, as the TV shows them: the page dimmed 20%, the panel's window where it's placed. */
+    private void screen(View root, Dialog dialog, String name) throws Exception {
+        String dir = System.getProperty("voiceFrames");
+        if (dir == null) return;
+        View popup = dialog.getWindow().getDecorView();
+        android.view.WindowManager.LayoutParams at = dialog.getWindow().getAttributes();
+        Bitmap b = Bitmap.createBitmap(root.getWidth(),root.getHeight(),Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        root.draw(c);
+        c.drawColor(0x33000000);
+        c.translate((root.getWidth() - popup.getWidth()) / 2f + at.x, at.y);
+        popup.draw(c);
         try (FileOutputStream out = new FileOutputStream(new File(dir, name+".png"))) {
             b.compress(Bitmap.CompressFormat.PNG,100,out);
         }
@@ -472,6 +491,11 @@ public class ReleasesTest {
         assertTrue(activity.getWindow().getDecorView().findFocus().getContentDescription().toString().contains("Dune: Part Two"));
         assertEquals(240,activity.getWindow().getDecorView().findFocus().getWidth());
         frame(root,"page-"+scale);
+        // Signoff2 #1: the selected film's wash shows behind the copy (the scrim once painted it all black).
+        Bitmap shot = Bitmap.createBitmap(root.getWidth(),root.getHeight(),Bitmap.Config.ARGB_8888);
+        root.draw(new Canvas(shot));
+        int wash = shot.getPixel(root.getWidth() * 500 / 1920, root.getHeight() * 450 / 1080);
+        assertTrue(Integer.toHexString(wash), android.graphics.Color.red(wash) > 25 && android.graphics.Color.green(wash) > 12);
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         View second = activity.getWindow().getDecorView().findFocus();
         assertTrue(second.getContentDescription().toString().contains("future"));
@@ -486,6 +510,7 @@ public class ReleasesTest {
         Dialog dialog = ShadowDialog.getLatestDialog();
         View popup = dialog.getWindow().getDecorView();
         frame(popup,"filters-"+scale);
+        screen(root,dialog,"cal2-"+scale);
         assertNotNull(text(popup,"Release Type"));
         // Design B: the draft is what's showing, so the count is known.
         assertNotNull(text(popup,"Show 12 Movies"));
@@ -524,6 +549,7 @@ public class ReleasesTest {
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         await(() -> text(root,"No Releases") != null);
         assertSame(pill,root.findFocus());
+        assertEquals("",((TextView)getField(activity,"plot")).getText().toString()); // B: the note is in Filters only
     }
 
     @Test public void calendarAndDraft() throws Exception { scene(100); }
