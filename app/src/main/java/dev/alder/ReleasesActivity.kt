@@ -52,7 +52,7 @@ internal fun releaseRange(first: LocalDate, last: LocalDate): String {
  * Design B's agenda at 960 × 540 dp: posters 64 × 96, six to a row, rows 16 apart. Only Days with Releases on with one to
  * three dates: 80 × 120, four to a row, 32 apart. Off: 12 apart, an empty day a 20 dp line.
  */
-internal class AgendaSize(val cardW: Int, val cardH: Int, val slots: Int, val gap: Int) { val pitch get() = cardW + 8 }
+internal data class AgendaSize(val cardW: Int, val cardH: Int, val slots: Int, val gap: Int) { val pitch get() = cardW + 8 }
 
 internal fun agendaSize(onlyDays: Boolean, populated: Int) = when {
     onlyDays && populated in 1..3 -> AgendaSize(80, 120, 4, 32)
@@ -99,7 +99,7 @@ class ReleasesActivity : Screen() {
     private var rowIndex = 0
     private var weekMode = false // OK on This Week: Left and Right step weeks until OK again or the remote leaves it
     // A day's row: its date, the index label over it, and (with movies) its posters, which shelf shows from [first].
-    private class Day(val view: View, val label: TextView, val cards: List<MediaCardView>,
+    private class Day(val date: LocalDate, val view: View, val label: TextView, val cards: List<MediaCardView>,
                       val names: List<TextView>, val strip: View?, val caption: TextView?, var index: Int, var first: Int)
     private var days = emptyList<Day>()
     private var size = agendaSize(true, 0)
@@ -474,7 +474,7 @@ class ReleasesActivity : Screen() {
             if (token != generation || isFinishing || profile != Profiles.active(this)?.id) return@background
             loading = false
             page = result.getOrElse { prior.copy(failed = true) }
-            render(if (merge) selected else old, keepWeek)
+            render(if (merge) selected else old, keepWeek, merge)
             countAll(window, query)
         }
     }
@@ -570,6 +570,15 @@ class ReleasesActivity : Screen() {
     private fun chevron(next: Boolean, color: Int) =
         getDrawable(if (next != rtl) R.drawable.ic_cal_next else R.drawable.ic_cal_prev)!!.mutate().apply { setBounds(0, 0, px(9), px(11)); setTint(color) }
 
+    /** A kept row, or its index label, laid out again only if a merge moved it. */
+    private fun View.moveTo(start: Int, top: Int) {
+        val p = layoutParams as FrameLayout.LayoutParams
+        if (p.marginStart == start && p.topMargin == top) return
+        p.marginStart = start
+        p.topMargin = top
+        layoutParams = p
+    }
+
     private fun clearGrid() {
         for (day in days) day.cards.forEach { it.unload() }
         agenda.removeAllViews()
@@ -581,17 +590,26 @@ class ReleasesActivity : Screen() {
         agenda.translationY = 0f
     }
 
-    private fun render(old: ReleaseMovie?, keepWeek: Boolean) {
+    private fun render(old: ReleaseMovie?, keepWeek: Boolean, merged: Boolean = false) {
         val positions = days.mapNotNull { d -> (d.cards.getOrNull(d.index)?.payload as? ReleaseMovie)?.key }
-        clearGrid()
         val movies = page.movies
+        val byDay = movies.groupBy { it.day }
+        val next = agendaSize(filters.days, if (complete) byDay.size else 0)
+        // A merge adds only what's new: a date whose posters are the same keeps its row as it is, nothing made or read again.
+        val kept = if (!merged || next != size) emptyMap() else days.filter { d ->
+            d.cards.isNotEmpty() && d.cards.map { it.payload } == byDay[d.date]
+        }.associateBy { it.date }
+        if (kept.isEmpty()) clearGrid() else for (d in days) if (kept[d.date] == null) {
+            d.cards.forEach { it.unload() }
+            agenda.removeView(d.view)
+            index.removeView(d.label)
+        }
         // No button above the dates (design B): a first snapshot with no match goes on to the next one by itself, once.
         if (movies.isEmpty() && page.more && !page.failed && page.staleHours == null && block == 1) return load(page.next, keepWeek = keepWeek, old = old)
         header()
-        val byDay = movies.groupBy { it.day }
         val shown = generateSequence(dates.first) { it.plusDays(1) }.takeWhile { it <= dates.last }
             .filter { it in byDay || !filters.days }.toList() // Off: every date; one not read yet is blank, not "No Releases"
-        size = agendaSize(filters.days, if (complete) byDay.size else 0)
+        size = next
         val listed = shown.flatMap { byDay[it].orEmpty() } // never a film outside the dates on screen
         val nearest = listed.firstOrNull { it.key == old?.key } ?: listed.minByOrNull {
             kotlin.math.abs(it.day.toEpochDay() - (old?.day ?: dates.first).toEpochDay())
@@ -605,10 +623,11 @@ class ReleasesActivity : Screen() {
             tops[r] = top
             bottoms[r] = top + height
             top += height + size.gap
-            row(r, day, films, shown.size, nearest, positions)
+            kept[day]?.also { d -> d.view.moveTo(0, px(tops[r])); d.label.moveTo(px(indexX(r, shown.size)), 0) }
+                ?: row(r, day, films, shown.size, nearest, positions)
         }
         counted()
-        reveal(0)
+        if (kept.isEmpty()) reveal(0)
         if (nearest == null) {
             selected = null
             info(null)
@@ -622,7 +641,8 @@ class ReleasesActivity : Screen() {
         } else {
             rowIndex = days.indexOfFirst { it.cards.getOrNull(it.index)?.payload === nearest }
             val day = days[rowIndex]
-            if (keepWeek || inBar() || !mayFocus()) { shelf(day); reveal(rowIndex); select(rowIndex, day.index) } else focus(rowIndex, day.index)
+            if (keepWeek || inBar() || !mayFocus() || day.cards[day.index].isFocused) { shelf(day); reveal(rowIndex); select(rowIndex, day.index) }
+            else focus(rowIndex, day.index)
         }
     }
 
@@ -648,7 +668,7 @@ class ReleasesActivity : Screen() {
             empty.addView(View(this).apply { setBackgroundColor(GLASS_EDGE) },
                 LinearLayout.LayoutParams(0, px(1), 1f).apply { marginStart = px(24) })
             agenda.addView(empty, place)
-            return Day(empty, label, emptyList(), emptyList(), null, null, 0, 0)
+            return Day(day, empty, label, emptyList(), emptyList(), null, null, 0, 0)
         }
         val view = FrameLayout(this).apply { clipChildren = false }
         agenda.addView(view, place)
@@ -666,10 +686,11 @@ class ReleasesActivity : Screen() {
             val m = movie.meta
             MediaCardView(this, m.name, m.poster, widthPx = px(size.cardW), heightPx = px(size.cardH),
                 home = true, fadeIn = false, radius = 5f).apply {
+                val card = this
                 payload = movie
                 contentDescription = m.name + ", " + releaseLabel(movie)
                 visibility = View.INVISIBLE
-                setOnFocusChanged { if (it) select(r, i); grow(it, 1.05f).start() }
+                setOnFocusChanged { if (it) select(days.indexOfFirst { d -> d.cards.getOrNull(i) === card }, i); grow(it, 1.05f).start() }
                 releaseActions(this, movie, ::listsEdited)
                 if (bell(movie)) showBellBadge()
                 strip.addView(this, FrameLayout.LayoutParams(widthPx, heightPx, Gravity.START).apply { marginStart = px(i * size.pitch) })
@@ -684,7 +705,7 @@ class ReleasesActivity : Screen() {
             addView(caption, LinearLayout.LayoutParams(-1, px(13.75f)).apply { topMargin = px(7.5f) })
         }, FrameLayout.LayoutParams(px(512 - 112 - size.cardW), -1, Gravity.START).apply { marginStart = px(112 + size.cardW) })
         val at = films.indexOf(nearest).takeIf { it >= 0 } ?: films.indexOfFirst { it.key in positions }.coerceAtLeast(0)
-        return Day(view, label, cards, listOf(weekday, monthDay), strip, caption, at, shelfFirst(at, 0, size.slots))
+        return Day(day, view, label, cards, listOf(weekday, monthDay), strip, caption, at, shelfFirst(at, 0, size.slots))
     }
 
     /** A lone release's facts, or nothing (the title alone, centred) when none are known. */
@@ -848,8 +869,7 @@ class ReleasesActivity : Screen() {
     /** Down past the last date, or Right past a day's last movie: the week's next results, if TMDB has more. */
     private fun more() {
         if (loading) return
-        if (page.failed) load(block, merge = true)
-        else if (page.more) if (page.next > block + 2) load(page.next) else load(block, merge = true)
+        if (page.failed || page.more) load(block, merge = true) // added under the dates read, never in their place
     }
 
     private fun datesMenu() {

@@ -738,6 +738,49 @@ public class ReleasesTest {
         assertNotNull(text(menu,"Later Results")); // TMDB still has more
     }
 
+    /**
+     * TV (fix 4): three dates from pages 1–3, more pages to come. Down past the last date adds page 4's film under them, keeps
+     * the remote on the poster it was on (the same view: unchanged rows aren't made again), and never shows No Matches.
+     */
+    @Test public void downPastTheLastDateAddsTheNextPages() throws Exception {
+        ReleaseWindow window = new ReleaseWindow(today,false,null);
+        ReleaseFilters filters = new ReleaseFilters();
+        for (int page = 1; page <= 6; page++) {
+            JSONArray films = new JSONArray();
+            int n = page == 1 ? 3 : 1;
+            for (int i = 0; i < n; i++) films.put(new JSONObject().put("id",page*10+i).put("adult",false)
+                .put("title","Film "+page+(char)('a'+i)).put("poster_path","/poster").put("original_language","en")
+                .put("popularity",page == 1 || page == 4 ? 5 : 0).put("release_date",today.plusDays(page == 4 ? 3 : i).toString()));
+            Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/movie",filters.params(window,page)),null,
+                new JSONObject().put("total_pages",6).put("results",films).toString());
+        }
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        View root = activity.getWindow().getDecorView();
+        await(() -> root.findFocus() instanceof MediaCardView);
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // the last date read
+        View last = root.findFocus();
+        assertTrue(last.getContentDescription().toString().startsWith("Film 1c"));
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // past it: pages 4–6
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertSame(last,root.findFocus());
+        assertNotNull(card(root,"Film 1a"));
+        assertNotNull(card(root,"Film 4a"));
+        assertNull(text(root,"No Matches"));
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertTrue(root.findFocus().getContentDescription().toString().startsWith("Film 4a"));
+    }
+
+    private View card(View v, String name) {
+        if (v instanceof MediaCardView && v.getContentDescription().toString().startsWith(name)) return v;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup)v).getChildCount(); i++) {
+            View found = card(((ViewGroup)v).getChildAt(i),name);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
     private View openDates() {
         callInstanceMethod(activity,"datesMenu"); // Hold OK on This Week
         return ShadowDialog.getLatestDialog().getWindow().getDecorView();
@@ -790,15 +833,16 @@ public class ReleasesTest {
         View panel = ShadowDialog.getLatestDialog().getWindow().getDecorView();
         assertNotNull(text(panel,"Show 15 Movies"));
         ShadowDialog.getLatestDialog().dismiss();
-        // Recheck must-fix 3: Later Results shows pages 4–5 alone (6 matches); the week is still 15.
+        // Design B (fix 4): Later Results adds pages 4–5 under pages 1–3 (15 matches); the week is still 15.
         View later = text(openDates(),"Later Results");
         (later.isClickable() ? later : (View)later.getParent()).performClick();
-        await(() -> !(boolean)getField(activity,"loading") && (int)getField(activity,"block") == 4);
+        await(() -> !(boolean)getField(activity,"loading") && ((ReleasePage)getField(activity,"page")).getMovies().size() == 15);
+        assertEquals(1,(int)getField(activity,"block"));
         ((TextView)getField(activity,"filter")).performClick();
         assertNotNull(text(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Show 15 Movies"));
         ShadowDialog.getLatestDialog().dismiss();
-        // Refresh after page 5 gains three matches (TMDB unreachable: the kept pages): counted again from page 1, and the
-        // panel already open shows the new count as it lands.
+        // Refresh after page 5 gains three matches, TMDB unreachable: page 1's kept answer, marked stale, and no total claimed
+        // (the stale rule; before fix 4 this ran from Later Results' page 4, which counted from scratch).
         JSONArray more = new JSONArray();
         for (int i = 0; i < 6; i++) more.put(new JSONObject().put("id",50+i).put("adult",false).put("title","Film 5"+i)
             .put("poster_path","/poster").put("original_language","en").put("popularity",9).put("release_date",today.toString()));
@@ -813,7 +857,8 @@ public class ReleasesTest {
             await(() -> !(boolean)getField(activity,"loading"));
             ((TextView)getField(activity,"filter")).performClick();
             View open = ShadowDialog.getLatestDialog().getWindow().getDecorView();
-            await(() -> text(open,"Show 18 Movies") != null);
+            assertNotNull(((ReleasePage)getField(activity,"page")).getStaleHours());
+            assertNotNull(text(open,"Show Movies"));
         } finally { retry.setLong(null,0); }
     }
 
