@@ -641,6 +641,8 @@ class SearchActivity : ExploreScreen() {
 
     override fun onRestart() {
         super.onRestart()
+        if (!aiSearch && lookupMode == null && ::input.isInitialized && input.text.isBlank() &&
+            catalogueVotes != Settings.foreignVotes(this)) refreshCatalogue()
         leftAt?.let { (rail, x) ->
             leftAt = null
             rail.scroller.post { if (rail.scroller.isAttachedToWindow) rail.scroller.scrollTo(x, 0) }
@@ -1815,6 +1817,7 @@ class SearchActivity : ExploreScreen() {
         showLoading()
         if (query.isEmpty()) {
             clearListHero(heading) // loading, failed or empty: the catalogue's name in the band
+            catalogueVotes = Settings.foreignVotes(this)
             catalogue()
             return
         }

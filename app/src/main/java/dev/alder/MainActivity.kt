@@ -3416,7 +3416,7 @@ class MainActivity : Screen() {
                 val friends = letterboxd && catalog != null && LetterboxdLanding.friends(catalog.id)
                 val genreFallback = p.hasGenreShortcuts && picked != null
                 // ChadFlix: a TMDb genre row's answers are kept for the day only, so its page turns at midnight ([rowPage]).
-                val source = if (tmdbRow) "$picked/$foreignVotes" else picked
+                val source = if (tmdbRow && title != HomeStyle.ANIME) "$picked/$foreignVotes" else picked
                 val key = catalogAnswerKey(p.label, title, if (turnsDaily(picked)) "$source@$today" else source, rowCatalogs.map { c ->
                     "${c.addon.transportUrl}/${c.type}/${c.id}"
                 })

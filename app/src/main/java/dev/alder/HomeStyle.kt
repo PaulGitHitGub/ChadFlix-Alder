@@ -561,7 +561,8 @@ internal object HomeStyle {
         if (state.has(title)) state.optBoolean(title) else services || onByDefault(title, movie) // every service row starts on
 
     /** What the page's rows depend on in Customize Home, to tell when coming back that they changed. */
-    fun signature(c: Context, page: String) = rowsOn(c, page).toString() + rowOrder(c, page) + Settings.foreignVotes(c)
+    fun signature(c: Context, page: String) = rowsOn(c, page).toString() + rowOrder(c, page) +
+        if (page in hideTogglePages || page == "Discover") Settings.foreignVotes(c) else 0
 
     /**
      * [items] in this page's saved order ([orderedRows]); platform rows that order has never seen (an order saved before

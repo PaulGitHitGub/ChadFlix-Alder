@@ -10,6 +10,7 @@ class ExploreQueryTest {
     @Test fun foreignTitlesUseAnInclusiveVoteFloorOutsideAnime() {
         fun title(language: String, votes: Int) = JSONObject().put("original_language", language).put("vote_count", votes)
         assertTrue(title("ja", 0).inBrowse(0))
+        assertTrue(title("ja", 0).inBrowse(-1))
         for (floor in listOf(100, 300, 1000)) {
             assertTrue(title("en", 0).inBrowse(floor))
             assertFalse(title("ja", floor - 1).inBrowse(floor))
@@ -27,6 +28,15 @@ class ExploreQueryTest {
         assertEquals(0, more.copy(choices = mapOf(Facet.LANGUAGE to Pick("ko", "Korean"))).discover().foreignVoteFloor(300))
         for (role in listOf("actor", "director", "writer", "any"))
             assertEquals(0, ExploreQuery(person = Person(1, "Name", role, null)).discover().foreignVoteFloor(300))
+    }
+
+    @Test fun ghibliPickKeepsJapaneseFilmsWithoutExemptingServiceRowsOrA24() {
+        val ghibli = ExploreQuery(choices = mapOf(Facet.STUDIO to Pick(STUDIO_GHIBLI, "Studio Ghibli")))
+        assertEquals(0, ghibli.discover().foreignVoteFloor(300))
+        assertEquals(300, ghibli.without(Facet.STUDIO).discover().foreignVoteFloor(300))
+        assertEquals(300, ExploreQuery.forRow("movie", "-41077:new").discover().foreignVoteFloor(300))
+        val exclusive = platformParams(false, "8", "213", null, "new", true, "US", "2026-12-15")
+        assertEquals(300, foreignVoteFloor(exclusive, 300))
     }
 
     @Test fun dailyFilteringKeepsSourcePageRotationAndPrecedesSampling() {
