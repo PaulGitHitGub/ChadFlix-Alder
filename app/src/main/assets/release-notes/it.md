@@ -1,3 +1,25 @@
+## 1.4-chadflix.23
+
+### Novità
+<!-- Spotlight -->
+- **Calendario delle uscite.** La nuova scheda **Calendario** mostra le uscite di ogni settimana, con **Filtri** per tipo di uscita, genere e film stranieri poco noti.
+<!-- Spotlight -->
+- **Avvisami.** Nella scheda di un film non ancora uscito, scegli **Avvisami**. Quando sarà disponibile una buona fonte, il film apparirà in **Le mie liste › Avvisami** e nella **Home**.
+<!-- Spotlight -->
+- **Nuovo look per Chiedi all’IA.** Trovi le tue ultime domande e nuovi spunti in **Prova a chiedere**. In **Cerca**, scegli **AI** accanto a **Voce**.
+<!-- Spotlight -->
+- **Metti Mi piace e salva stagioni ed episodi.** Tieni premuto **OK** su una stagione o un episodio per mettere Mi piace o salvare la selezione in una lista.
+- **In uscita questa settimana.** Una nuova riga in **Film** mostra le uscite della settimana. Puoi nasconderla come le altre.
+
+### Più facile da usare
+<!-- Spotlight -->
+- **Meno titoli stranieri poco noti.** Le righe e la pagina **Cerca** escludono i titoli stranieri poco noti. I preferiti come Parasite e Narcos restano visibili. **Impostazioni → Personalizza Home → Generale → Nascondi titoli stranieri poco noti**
+- **Nomi del cast sempre leggibili.** Quando i nomi sono lunghi, **Cerca** mostra quattro interpreti senza ridurre le dimensioni del testo.
+
+### Correzioni
+- **Piccole correzioni per Letterboxd.** Quando cambi l’ordine di una lista con **Ordina**, le locandine restano visibili finché non viene caricato il nuovo ordine.
+- **Riproduzione e locandine.** ChadFlix usa meno memoria durante la riproduzione e tiene pronte le locandine per il tuo ritorno.
+
 ## 1.4-chadflix.22
 
 ### Novità

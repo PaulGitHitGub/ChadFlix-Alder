@@ -156,19 +156,25 @@ class ScreenDesignTest {
         val log = java.io.File(root, "CHANGELOG.md").readText()
         val gradle = java.io.File(root, "app/build.gradle.kts").readText()
         // A test build's label (1.4-chadflix.17-cinema25, -rc1, -b23A2) is the release it leads to.
-        val installed = Regex("""versionName = "([^"]+)"""").find(gradle)!!.groupValues[1]
-        // RC2 precedes the .23 notes. Verify it shows no stale notes, and still check the published .22 Spotlight.
-        val build = if (installed == "1.4-chadflix.23-rc2" && "## 1.4-chadflix.23" !in log) {
-            for (language in listOf("en", "ar", "de", "es", "fr", "hi", "it", "pt")) {
-                val notes = if (language == "en") log else java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
-                assertTrue(language, changesFor(notes, installed).isEmpty())
-            }
-            "1.4-chadflix.22"
-        } else installed
+        val build = Regex("""versionName = "([^"]+)"""").find(gradle)!!.groupValues[1]
         val version = build.replace(Regex("""-(?:(?:rc|b)\d+\w*|[a-z]+\d+[A-Z]?)$"""), "")
             .replace(Regex("""(chadflix\.\d+)\.\d+$"""), "$1") // a hotfix (1.4-chadflix.17.1) of its release
         val spotlights = changesFor(log, version).filter { it.spotlight }
         assertTrue("$version has no Spotlight", spotlights.isNotEmpty())
+        if (version == "1.4-chadflix.23") {
+            assertEquals("Release Calendar", spotlights.first().title)
+            assertEquals("Settings → Customize Home → General → Hide Lesser-Known Foreign Titles", spotlights.last().settingsPath)
+            for (language in listOf("en", "ar", "de", "es", "fr", "hi", "it", "pt")) {
+                val notes = if (language == "en") log else java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
+                val entries = changesFor(notes, build)
+                assertEquals(language, changesFor(notes, version).map { it.text }, entries.map { it.text })
+                assertEquals(language, 9, entries.size)
+                assertEquals(language, listOf(0, 1, 2, 3, 5), entries.indices.filter { entries[it].spotlight })
+                assertTrue(language, entries.all { it.title.isNotBlank() && it.description.isNotBlank() })
+                assertTrue(language, entries.all { it.image == null && it.detailImage == null && it.player == null })
+            }
+            return
+        }
         if (version == "1.4-chadflix.22") {
             val entries = changesFor(log, build)
             assertEquals(changesFor(log, version).map { it.text }, entries.map { it.text })

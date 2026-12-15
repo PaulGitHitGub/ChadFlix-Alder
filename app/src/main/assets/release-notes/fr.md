@@ -1,3 +1,25 @@
+## 1.4-chadflix.23
+
+### Nouveautés
+<!-- Spotlight -->
+- **Calendrier des sorties.** Le nouvel onglet **Calendrier** affiche les sorties de chaque semaine. Les **Filtres** permettent de choisir le type de sortie, le genre et les films étrangers peu connus.
+<!-- Spotlight -->
+- **Me prévenir.** Sur la fiche d’un film à venir, choisissez **Me prévenir**. Dès qu’une bonne source est disponible, le film apparaît dans **Mes listes › Me prévenir** et sur l’**Accueil**.
+<!-- Spotlight -->
+- **Du nouveau dans Demander à l’IA.** Retrouvez vos dernières questions et des idées dans **Essayez de demander**. Dans **Rechercher**, choisissez **AI** à côté de **Voix**.
+<!-- Spotlight -->
+- **Aimer et enregistrer des saisons et des épisodes.** Sur une saison ou un épisode, maintenez **OK** pour indiquer que vous l’aimez ou l’ajouter à une liste.
+- **Sorties de la semaine.** Une nouvelle rangée dans **Films** présente les sorties de la semaine. Vous pouvez la masquer comme les autres.
+
+### Plus simple à utiliser
+<!-- Spotlight -->
+- **Moins de titres étrangers peu connus.** Les rangées et la page **Rechercher** écartent les titres étrangers peu connus. Les favoris comme Parasite et Narcos restent visibles. **Paramètres → Personnaliser l'accueil → Général → Masquer les titres étrangers peu connus**
+- **Des noms bien lisibles.** Quand les noms sont longs, **Rechercher** affiche quatre interprètes sans réduire la taille du texte.
+
+### Corrections
+- **Petites corrections pour Letterboxd.** Si vous changez l’ordre d’une liste avec **Trier**, les affiches restent à l’écran jusqu’à l’arrivée du nouvel ordre.
+- **Lecture et affiches.** ChadFlix utilise moins de mémoire pendant la lecture et garde vos affiches prêtes pour votre retour.
+
 ## 1.4-chadflix.22
 
 ### Nouveautés

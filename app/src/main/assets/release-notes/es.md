@@ -1,3 +1,25 @@
+## 1.4-chadflix.23
+
+### Novedades
+<!-- Spotlight -->
+- **Calendario de estrenos.** La nueva pestaña **Calendario** muestra los estrenos de cada semana, con **Filtros** por tipo de estreno, género y películas extranjeras poco conocidas.
+<!-- Spotlight -->
+- **Avisarme.** Selecciona **Avisarme** en la ficha de una película que aún no se ha estrenado. Cuando haya una buena fuente, aparecerá en **Mis listas › Avisarme** y en **Inicio**.
+<!-- Spotlight -->
+- **Nuevo diseño de Preguntar a la IA.** Encuentra ideas en **Prueba a preguntar** y consulta tus últimas preguntas. En **Buscar**, selecciona **AI** junto a **Voz**.
+<!-- Spotlight -->
+- **Me gusta y guardado de temporadas y episodios.** Mantén pulsado **Aceptar** en una temporada o episodio para indicar que te gusta o añadirlo a una lista.
+- **Estrenos de esta semana.** Una nueva fila en **Películas** muestra los estrenos de la semana. Puedes ocultarla como cualquier otra fila.
+
+### Más fácil de usar
+<!-- Spotlight -->
+- **Menos títulos extranjeros poco conocidos.** Las filas y **Buscar** omiten títulos extranjeros poco conocidos. Los favoritos como Parasite y Narcos siguen apareciendo. **Configuración → Personalizar inicio → General → Ocultar títulos extranjeros poco conocidos**
+- **Nombres del reparto más legibles.** Cuando los nombres son largos, **Buscar** muestra a cuatro intérpretes sin reducir el tamaño del texto.
+
+### Correcciones
+- **Pequeñas correcciones en Letterboxd.** Al cambiar el orden de una lista con **Ordenar**, los carteles siguen en pantalla hasta que se carga el nuevo orden.
+- **Reproducción y carteles.** ChadFlix usa menos memoria durante la reproducción y mantiene los carteles listos para cuando vuelvas.
+
 ## 1.4-chadflix.22
 
 ### Novedades

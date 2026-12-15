@@ -17,6 +17,28 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.23
+
+### New
+<!-- Spotlight -->
+- **Release Calendar.** A new **Calendar** tab shows the movies coming out each week, with **Filters** for type, genre and lesser-known foreign films.
+<!-- Spotlight -->
+- **Notify Me.** For a movie that isn't out yet, select **Notify Me** on its title page. When a good source appears, it shows in **My Lists › Notify Me** and on Home.
+<!-- Spotlight -->
+- **A New Ask AI.** Ask AI has a fresh look, with **Try Asking** ideas to start from and your recent prompts. Select **AI** beside **Voice** in Search.
+<!-- Spotlight -->
+- **Like and Save Seasons and Episodes.** Hold **OK** on a season or episode to like it or add it to a watchlist.
+- **Coming This Week.** A new row on **Movies** shows this week's releases. Hide it like any other row.
+
+### Easier to use
+<!-- Spotlight -->
+- **Fewer Obscure Foreign Titles.** Rows and Search now skip little-known foreign titles, while favourites like Parasite and Narcos stay. **Settings → Customize Home → General → Hide Lesser-Known Foreign Titles**
+- **Cast Names Stay Readable.** When names are long, Search shows four cast members at full size instead of shrinking them.
+
+### Fixes
+- **Small Fixes for Letterboxd.** Changing **Sort** on a list keeps the posters on screen until the new order arrives.
+- **Playback and Posters.** ChadFlix uses less memory during playback and keeps your posters ready when you come back.
+
 ## 1.4-chadflix.22
 
 ### New
