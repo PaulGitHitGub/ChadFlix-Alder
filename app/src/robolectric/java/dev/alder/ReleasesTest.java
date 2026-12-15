@@ -491,7 +491,9 @@ public class ReleasesTest {
         assertTrue(card.findViewWithTag("bellBadge") == null || card.findViewWithTag("bellBadge").getVisibility() != View.VISIBLE);
         TextView pill = text(root,"Notify Me");
         assertEquals("Notify Me",pill.getText().toString());
-        assertTrue(pill.performClick());
+        assertTrue(pill.requestFocus());
+        assertTrue(pill.performClick()); // reads the film's dates first: none, so the list opens
+        await(() -> shadowOf(activity).peekNextStartedActivity() != null);
         assertTrue(shadowOf(activity).getNextStartedActivity().getBooleanExtra("notifyRoute",false));
     }
 

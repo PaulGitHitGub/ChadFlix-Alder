@@ -89,6 +89,10 @@ class ReleasesActivity : Screen() {
     private var loading = false
     private var selected: ReleaseMovie? = null
     private var previous: ReleaseMovie? = null
+    private var previousBlock = 1 // the results block a single date was chosen from: Back goes back to it
+    private var settled = false // the window has had the remote once: since then, no focus moves under a dialog ([mayFocus])
+    private var refocus = false // a reload took the remote off a poster ([load]), or a Filters or Dates pick asked for one
+    private var notifying: ReleaseMovie? = null // Notify Me pressed before the film's dates were read: they're being read
     private var rowIndex = 0
     private var weekMode = false // OK on This Week: Left and Right step weeks until OK again or the remote leaves it
     // A day's row: its date, the index label over it, and (with movies) its posters, which shelf shows from [first].
@@ -116,9 +120,6 @@ class ReleasesActivity : Screen() {
     private lateinit var count: TextView
     private lateinit var rule: View
     private lateinit var agenda: FrameLayout
-    private val quiet = HomeStyle.pill(0x12FFFFFF)
-    private val lit = HomeStyle.pill(HomeStyle.WHITE)
-    private val stepping = HomeStyle.pill(TUNGSTEN)
     private val rtl get() = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
     private val scale get() = resources.displayMetrics.widthPixels / 960f
     private fun px(value: Int) = Math.round(value * scale)
@@ -186,7 +187,7 @@ class ReleasesActivity : Screen() {
             cut(450)
         }.at(48f, 357.25f, 320f, 81.75f)
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }.at(48f, 476f, 320f, 28f)
-        controls.layoutParams.width = -2 // Large text: the pills grow into the gap before the agenda, never cut
+        controls.layoutParams.width = px(344) // to 8 short of the agenda: Large text grows into the gap; Filters gives way ([pills])
         // Design B's pills: as wide as their words, 8 apart, 12 in, words 8 from their icons.
         fun control(click: () -> Unit, hold: () -> Unit) = line(13f).apply {
             typeface = semiBoldFace
@@ -194,7 +195,7 @@ class ReleasesActivity : Screen() {
             isFocusable = true
             gravity = Gravity.CENTER
             compoundDrawablePadding = px(8)
-            background = quiet
+            background = HomeStyle.pill(0x12FFFFFF)
             setPadding(px(12), 0, px(12), 0)
             setOnFocusChangeListener { _, _ -> weekMode = false; pills() }
             setOnClickListener { click() }
@@ -393,10 +394,21 @@ class ReleasesActivity : Screen() {
         if (pill.isStarted && !rest) pill.moveTo(target, lit) else pill.restOn(target, lit)
     }
 
+    /** Saved for Notify Me by its IMDb id or its TMDB one (before the IMDb id was known). */
+    private fun bell(movie: ReleaseMovie) = NotifyMe.isSet(movie.meta.id) || movie.imdb?.let(NotifyMe::isSet) == true
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) settled = true
+    }
+
+    /** A poster may take the remote: not while a dialog is over the page, unless a reload or a pick asked for it. */
+    private fun mayFocus() = (!settled || hasWindowFocus() || refocus).also { refocus = false }
+
     override fun notifyChanged() {
         for (day in days) for (card in day.cards) {
             val movie = card.payload as ReleaseMovie
-            card.showBellBadge(NotifyMe.isSet(movie.imdb ?: movie.meta.id))
+            card.showBellBadge(bell(movie))
         }
     }
 
@@ -439,9 +451,10 @@ class ReleasesActivity : Screen() {
         val prior = if (merge) page else ReleasePage(next = start)
         val old = selected
         if (!merge) {
-            if (agenda.hasFocus()) filter.requestFocus()
+            if (agenda.hasFocus()) { filter.requestFocus(); refocus = true }
             clearGrid()
             page = prior
+            selected = null // nothing chosen while loading: Notify Me then opens the list, never the last week's film
             info(null)
             name.setText(R.string.player_loading)
         }
@@ -482,12 +495,15 @@ class ReleasesActivity : Screen() {
         }
     }
 
+    /** The week's every date read (block 1, TMDB has no more, nothing failed): only then can a date be said to be empty. */
+    private val complete get() = block == 1 && !page.more && !page.failed
+
     private val known get() = weekTotal?.takeIf { it.first == dates to filters.movies }?.second
 
     /** The count landed: the index's "7 Movies" (when its dates leave room) and an open panel's Show 7 Movies. */
     private fun counted() {
         val n = known
-        count.text = n?.takeIf { days.size in 1..3 }?.let { resources.getQuantityString(R.plurals.lbx_films, it, it) }
+        count.text = n?.takeIf { days.size in 1..3 && complete }?.let { resources.getQuantityString(R.plurals.lbx_films, it, it) }
         panelValues?.invoke()
     }
 
@@ -498,18 +514,24 @@ class ReleasesActivity : Screen() {
             getString(R.string.cal_incomplete).takeIf { page.partialLists },
             page.staleHours?.let { getString(R.string.cal_age, it) })
         range.text = (listOfNotNull(releaseRange(dates.first, dates.last), "US".takeIf { filters.us }) + status).joinToString(" · ")
+        // Its two lines hold it all: a long status (offline, incomplete) is drawn narrower rather than cut.
+        range.textScaleX = 1f
+        range.textScaleX = minOf(1f, px(167) * 2 * 0.9f / range.paint.measureText(range.text.toString()))
     }
 
     /** The three pills: the focused one white with black words and icons; This Week Tungsten while it steps weeks. */
     private fun pills() {
         fun tone(v: TextView, rest: Int) = if (v.isFocused) HomeStyle.BLACK else rest
+        // Each pill its own fill (one shared drawable took the last pill's bounds), recoloured in place.
+        fun fill(v: TextView, lit: Int) = (v.background as android.graphics.drawable.GradientDrawable).setColor(if (v.isFocused) lit else 0x12FFFFFF)
+        fun wide(v: TextView) = v.compoundPaddingStart + v.compoundPaddingEnd + kotlin.math.ceil(v.paint.measureText(v.text.toString())).toInt()
         fun ends(v: TextView, start: Boolean, color: Int) = v.setCompoundDrawablesRelative(
             if (start) chevron(false, color) else null, null, chevron(true, color), null)
         week.text = period
-        week.background = if (week.isFocused) if (weekMode) stepping else lit else quiet
+        fill(week, if (weekMode) TUNGSTEN else HomeStyle.WHITE)
         week.setTextColor(tone(week, HomeStyle.WHITE))
         ends(week, true, week.currentTextColor)
-        filter.background = if (filter.isFocused) lit else quiet
+        fill(filter, HomeStyle.WHITE)
         val soft = tone(filter, TEXT_2)
         // The default (home releases) shows no word (owner): "Filters ›", or "Filters Theatrical ›".
         if (filters.theatrical) {
@@ -524,11 +546,13 @@ class ReleasesActivity : Screen() {
             filter.cut(500)
         }
         ends(filter, false, soft)
-        notify.background = if (notify.isFocused) lit else quiet
+        fill(notify, HomeStyle.WHITE)
         notify.setTextColor(tone(notify, HomeStyle.WHITE))
         notify.setCompoundDrawablesRelative(getDrawable(R.drawable.ic_notify)?.mutate()?.apply {
             setBounds(0, 0, px(13), px(13)); setTint(notify.currentTextColor)
         }, null, null, null)
+        // The row ends short of the agenda: a long Filters ("Filters  Theatrical", other languages) ends in "…" instead.
+        filter.maxWidth = px(344) - 2 * px(8) - wide(week) - wide(notify)
     }
 
     /** Design B as a browser draws it: Inter's optical size follows the type's size (to 32), at B's [weight]. */
@@ -562,8 +586,8 @@ class ReleasesActivity : Screen() {
         header()
         val byDay = movies.groupBy { it.day }
         val shown = generateSequence(dates.first) { it.plusDays(1) }.takeWhile { it <= dates.last }
-            .filter { !filters.days || it in byDay }.toList()
-        size = agendaSize(filters.days, byDay.size)
+            .filter { it in byDay || !filters.days && complete }.toList()
+        size = agendaSize(filters.days || !complete, if (complete) byDay.size else 0)
         val nearest = movies.firstOrNull { it.key == old?.key } ?: movies.minByOrNull {
             kotlin.math.abs(it.day.toEpochDay() - (old?.day ?: dates.first).toEpochDay())
         }
@@ -589,11 +613,11 @@ class ReleasesActivity : Screen() {
                 else -> R.string.cal_empty
             })
             date.text = if (filters.theatrical) getString(R.string.cal_theatrical) else null
-            if (!keepWeek && !inBar()) filter.requestFocus() // design B: nothing matches, Filters
+            if (!keepWeek && !inBar() && mayFocus()) filter.requestFocus() // design B: nothing matches, Filters
         } else {
             rowIndex = days.indexOfFirst { it.cards.getOrNull(it.index)?.payload === nearest }
             val day = days[rowIndex]
-            if (keepWeek || inBar()) { shelf(day); reveal(rowIndex); select(rowIndex, day.index) } else focus(rowIndex, day.index)
+            if (keepWeek || inBar() || !mayFocus()) { shelf(day); reveal(rowIndex); select(rowIndex, day.index) } else focus(rowIndex, day.index)
         }
     }
 
@@ -642,7 +666,7 @@ class ReleasesActivity : Screen() {
                 visibility = View.INVISIBLE
                 setOnFocusChanged { if (it) select(r, i); grow(it, 1.05f).start() }
                 releaseActions(this, movie, ::listsEdited)
-                if (NotifyMe.isSet(movie.imdb ?: m.id)) showBellBadge()
+                if (bell(movie)) showBellBadge()
                 strip.addView(this, FrameLayout.LayoutParams(widthPx, heightPx, Gravity.START).apply { marginStart = px(i * size.pitch) })
             }
         }
@@ -701,7 +725,9 @@ class ReleasesActivity : Screen() {
     /** The agenda scrolled by whole rows only as far as row [r] needs; the rows not wholly in it hidden. */
     private fun reveal(r: Int) {
         if (days.isEmpty()) return
-        scrolled = agendaScroll(tops, bottoms, r, scrolled, VIEW)
+        var above = r // the empty days just above it come into view with it, so Up shows them again
+        while (above > 0 && days[above - 1].cards.isEmpty() && bottoms[r] - tops[above - 1] <= VIEW) above--
+        scrolled = minOf(agendaScroll(tops, bottoms, r, scrolled, VIEW), if (tops[r] < scrolled) tops[above] else Float.MAX_VALUE)
         agenda.translationY = -px(scrolled).toFloat()
         for (i in days.indices) {
             val on = tops[i] >= scrolled && bottoms[i] - scrolled <= VIEW
@@ -757,20 +783,45 @@ class ReleasesActivity : Screen() {
             val (details, dates) = result.getOrNull() ?: return@background
             movie.withDetails(details)
             if (selected !== movie || token != generation || !resumedNow) return@background
-            movie.imdb = movie.imdb ?: details.releaseImdb()
-            movie.noted = true
-            CinemaOnly.noteDates(details.releaseImdb(), movie.meta.id.substringAfter(':').toInt(), dates)
-            facts.text = movie.facts
-            days.firstOrNull { it.caption != null && it.cards[0].payload === movie }?.caption?.caption(movie)
+            noted(movie, details, dates)
         }
     }
 
-    /** OK on Notify Me: the selected film's alert on or off when it can have one ([notifyToggle]); else the Notify Me list. */
+    /** [movie]'s details read while it's selected: its IMDb id and dates for Notify Me, its facts and its bell. */
+    private fun noted(movie: ReleaseMovie, details: org.json.JSONObject, dates: Pair<org.json.JSONObject, CinemaOnly.Slate>?) {
+        movie.imdb = movie.imdb ?: details.releaseImdb()
+        movie.noted = true
+        CinemaOnly.noteDates(details.releaseImdb(), movie.meta.id.substringAfter(':').toInt(), dates)
+        facts.text = movie.facts
+        days.firstOrNull { it.caption != null && it.cards[0].payload === movie }?.caption?.caption(movie)
+        notifyChanged() // a bell saved by its IMDb id shows now that the id is known
+    }
+
+    /**
+     * OK on Notify Me: the selected film's alert on or off when it can have one ([notifyToggle]); else the Notify Me list. Its
+     * dates not read yet (pressed within the rest's wait): read now for this film, dropped if the remote leaves the pill.
+     */
     private fun notifyOk() {
-        val movie = selected
-        val id = movie?.imdb
-        if (movie == null || id == null || !NotifyMe.isSet(id) && !CinemaOnly.slated(id) && !CinemaOnly.slated(movie.meta.id))
-            return NotifyMe.open(this)
+        val movie = selected ?: return NotifyMe.open(this)
+        if (!movie.noted) {
+            if (notifying === movie) return
+            notifying = movie
+            main.removeCallbacks(moreFacts)
+            val token = generation
+            background({ Releases.details(movie, false).let { it to CinemaOnly.calendarDates(it) } }) { result ->
+                if (notifying === movie) notifying = null
+                if (selected !== movie || token != generation || !resumedNow || !notify.isFocused) return@background
+                result.getOrNull()?.let { (details, dates) -> movie.withDetails(details); noted(movie, details, dates) }
+                notifyFor(movie)
+            }
+            return
+        }
+        notifyFor(movie)
+    }
+
+    private fun notifyFor(movie: ReleaseMovie) {
+        val id = movie.imdb
+        if (id == null || !bell(movie) && !CinemaOnly.slated(id) && !CinemaOnly.slated(movie.meta.id)) return NotifyMe.open(this)
         val m = movie.meta
         notifyToggle(WatchTitle(id, "movie", m.name, m.poster, m.background).withMeta(m), tmdb = m.id)
     }
@@ -807,29 +858,30 @@ class ReleasesActivity : Screen() {
         while (day <= window.last) {
             val pick = day
             options += dayLabel(day) to {
-                if (dates.day == null) previous = selected
+                if (dates.day == null) { previous = selected; previousBlock = block }
                 dates = window.copy(day = pick)
                 load()
             }
             day = day.plusDays(1)
         }
-        choose(getString(R.string.cal_dates), options.map { it.first }) { options[it].second() }
+        choose(getString(R.string.cal_dates), options.map { it.first }) { refocus = true; options[it].second() }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val key = event.keyCode
-        if (tab && bar.hasFocus()) { // the bar: its own Left and Right; Down to the poster; Back leaves the tab
-            if (key == KeyEvent.KEYCODE_DPAD_DOWN) { if (event.action == KeyEvent.ACTION_DOWN) down(); return true }
-            if (key == KeyEvent.KEYCODE_DPAD_UP) return true
-            return super.dispatchKeyEvent(event)
-        }
+        // Back from a single date, even from the bar: the week and the results block it was chosen from, and that film.
         if (key == KeyEvent.KEYCODE_BACK && dates.day != null) {
             if (event.action == KeyEvent.ACTION_UP) {
                 dates = dates.copy(day = null)
                 selected = previous
-                load()
+                load(previousBlock)
             }
             return true
+        }
+        if (tab && bar.hasFocus()) { // the bar: its own Left and Right; Down to the poster; Back leaves the tab
+            if (key == KeyEvent.KEYCODE_DPAD_DOWN) { if (event.action == KeyEvent.ACTION_DOWN) down(); return true }
+            if (key == KeyEvent.KEYCODE_DPAD_UP) return true
+            return super.dispatchKeyEvent(event)
         }
         if (tab && key == KeyEvent.KEYCODE_BACK) { // as Home's tabs: Back from the page goes up to its name
             if (event.action == KeyEvent.ACTION_UP) toBar()
@@ -872,6 +924,7 @@ class ReleasesActivity : Screen() {
     /** Applies the panel: only Only Days with Releases changed lays the same movies out again; anything else reads them anew. */
     private fun apply(value: ReleaseFilters) {
         val same = value.movies == filters.movies
+        refocus = true // the panel just closed: the window's focus comes back after this
         filters = value
         filters.save(this)
         if (dates.month != value.month) dates = ReleaseWindow(today, value.month)
@@ -897,8 +950,12 @@ class ReleasesActivity : Screen() {
         fun row(title: Int, end: TextView, click: () -> Unit, side: (Int) -> Unit) = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(inset, 0, inset, 0)
-            addView(text(title, 13.5f).apply { includeFontPadding = false; maxLines = 1; cut(500) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(text(title, 13.5f).apply {
+                includeFontPadding = false; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; cut(500)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
             end.includeFontPadding = false
+            end.maxLines = 1
+            end.ellipsize = TextUtils.TruncateAt.END
             end.maxWidth = dp(162)
             end.cut(500)
             addView(end)
@@ -948,8 +1005,8 @@ class ReleasesActivity : Screen() {
         toggle(R.string.cal_us, { draft.us }) { draft = draft.copy(us = !draft.us) }
         toggle(R.string.cal_lists, { draft.watchlists }) { draft = draft.copy(watchlists = !draft.watchlists) }
         panel.addView(text(R.string.cal_hint, 12f, color = TEXT_2).apply {
-            includeFontPadding = false; setPadding(inset, d(1f), inset, 0); leading(17.4f); cut(500)
-        }, LinearLayout.LayoutParams(-1, d(34.8f)).apply { topMargin = dp(12) })
+            includeFontPadding = false; setPadding(inset, d(1f), inset, 0); leading(17.4f); minHeight = d(34.8f); cut(500)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }) // B's two lines; a language that needs three grows
         // "Show 7 Movies" when the draft's movies are what's on screen and their count is known; the chevron at the row's end.
         val count = text("", 13.5f, true).apply { includeFontPadding = false; cut(700) }
         values += {
