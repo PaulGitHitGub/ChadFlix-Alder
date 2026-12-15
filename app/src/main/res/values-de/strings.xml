@@ -823,6 +823,10 @@
     <string name="notify_confirm">Erneut prüfen</string>
     <string name="notify_checked">Prüfung abgeschlossen.</string>
     <string name="notify_digital">Digitalstart · %1$s</string>
+    <string name="notify_digital_tbd">Digitalstart offen</string>
+    <string name="notify_release_tbd">Starttermin offen</string>
+    <string name="notify_upcoming">Demnächst</string>
+    <string name="notify_months">%1$s (in %2$d Monaten)</string>
     <string name="notify_unknown">Datum unbekannt</string>
     <string name="notify_from">%1$s von %2$s</string>
     <string name="notify_open">Details öffnen</string>
@@ -835,7 +839,7 @@
     <string name="notify_storage">Änderung fehlgeschlagen. Behalte deine Daten und versuche es mit der neuesten Version.</string>
     <string name="notify_account">Aktualisiere deine Add-ons oder melde dich erneut an.</string>
     <string name="notify_help">Prüfe IMDb-ID, Verbindung und unterstützte Stream-Add-ons. Versuche es erneut.</string>
-    <string name="notify_privacy">Beim Speichern und unter Meine Listen oder Neuheiten gehen Film-IDs an die Stream-Add-ons dieses Profils. Anders als bei der Wiedergabe bleiben geteilte Add-ons außen vor. Kinomitschnitte und Vorabkopien zählen nicht.</string>
+    <string name="notify_privacy">Beim Speichern und unter Meine Listen gehen Film-IDs an die Stream-Add-ons dieses Profils. Anders als bei der Wiedergabe bleiben geteilte Add-ons außen vor. Kinomitschnitte und Vorabkopien zählen nicht.</string>
     <plurals name="notify_ready">
         <item quantity="one">%1$d verfügbar</item>
         <item quantity="other">%1$d verfügbar</item>

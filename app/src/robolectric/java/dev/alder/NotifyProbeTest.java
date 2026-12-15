@@ -46,6 +46,7 @@ public class NotifyProbeTest {
         for (NotifyFilm f : new NotifyFilm[]{null, waiting, ready}) {
             var stack = new LinearLayout(activity);
             setField(activity, "awaiting", f != ready);
+            setField(activity, "reserveNote", true);
             setField(activity, "notifyFilm", f);
             callInstanceMethod(activity,"addWatch", ClassParameter.from(Meta.class,movie), ClassParameter.from(LinearLayout.class,stack));
             TextView primary = getField(activity,"playButton");
@@ -56,24 +57,95 @@ public class NotifyProbeTest {
         }
     }
 
+    @Test public void stableFocusedButtonAndReleaseDates() throws Exception {
+        var a = Robolectric.buildActivity(DetailsActivity.class, new Intent().putExtra("id","tt1")).get();
+        var movie = new Meta(new JSONObject().put("type","movie").put("id","tt1").put("name","Movie One"),null);
+        var stack = new LinearLayout(a);
+        a.setContentView(stack);
+        callInstanceMethod(a,"movieLayout");
+        callInstanceMethod(a,"addWatch",ClassParameter.from(Meta.class,movie),ClassParameter.from(LinearLayout.class,stack));
+        TextView bell = getField(a,"guideButton"), play = getField(a,"playButton");
+        bell.setFocusableInTouchMode(true);
+        assertTrue(bell.requestFocus());
+        setField(a,"notifyFilm",waiting);
+        callInstanceMethod(a,"updateMovieStatus");
+        callInstanceMethod(a,"movieLayout");
+        assertSame(bell, getField(a,"guideButton"));
+        assertSame(play, getField(a,"playButton"));
+        assertTrue(bell.isFocused());
+        assertEquals("Notifying",bell.getText().toString());
+        assertEquals("Play",play.getText().toString());
+        String far = callInstanceMethod(a,"digitalDate",ClassParameter.from(long.class,java.time.LocalDate.of(2027,3,16).toEpochDay()),
+                ClassParameter.from(long.class,java.time.LocalDate.of(2026,12,14).toEpochDay()));
+        assertEquals("Mar 16, 2027 (In 3 Months)",far);
+    }
+
+    @Test public void cinemaDayAndUpcomingDoNotContradictTheFacts() throws Exception {
+        var movie = new Meta(new JSONObject().put("type","movie").put("id","tt1").put("name","Movie One"),null);
+        Map<String,CinemaOnly.Check> checks = getField(CinemaOnly.INSTANCE,"checks");
+        long today = java.time.LocalDate.now().toEpochDay();
+        for (int state=0;state<3;state++) {
+            var a = Robolectric.buildActivity(DetailsActivity.class,new Intent().putExtra("id","tt1")).get();
+            checks.put("tt1",new CinemaOnly.Check("cinema",state==0?today+5:null,now,1,2026,state==2?null:today-1));
+            callInstanceMethod(a,"movieLayout");
+            var stack = new LinearLayout(a);
+            callInstanceMethod(a,"addWatch",ClassParameter.from(Meta.class,movie),ClassParameter.from(LinearLayout.class,stack));
+            TextView ends = callInstanceMethod(a,"getEndsAt");
+            String label = ends.getText().toString();
+            if (state==0) assertTrue(label,label.startsWith("Digital Release · ") && !label.contains("TBD"));
+            else assertEquals(state==1?"Digital Release TBD":"Release Date TBD",label);
+            assertEquals(state!=2,words(stack).contains("Sources"));
+            LinearLayout facts = callInstanceMethod(a,"buildMetadataRow",ClassParameter.from(Meta.class,movie),
+                ClassParameter.from(LinearLayout.class,null),ClassParameter.from(List.class,null));
+            assertTrue(words(facts),words(facts).contains(state==2?"Upcoming":"In Theaters Only"));
+        }
+        checks.remove("tt1");
+    }
+
+    @Test public void hiddenTabShortcutLastsOnlyForThatVisit() throws Exception {
+        var source = Robolectric.buildActivity(TestScreen.class).setup().get();
+        Settings.INSTANCE.setTabShown(source,"library",false);
+        NotifyMe.INSTANCE.open(source);
+        Intent route = shadowOf(source).getNextStartedActivity();
+        assertEquals("My Alder",route.getStringExtra("page"));
+        var home = Robolectric.buildActivity(MainActivity.class,route).get();
+        var page = Class.forName("dev.alder.MainActivity$Page");
+        setField(home,"page",getStaticField(page,"LIBRARY"));
+        assertTrue((boolean)callInstanceMethod(home,"viaNotify"));
+        assertFalse(Settings.INSTANCE.tabShown(home,"library"));
+        setField(home,"page",getStaticField(page,"HOME"));
+        assertFalse((boolean)callInstanceMethod(home,"viaNotify"));
+    }
+
     @Test public void collectionBadgeReadAndHomeRow() throws Exception {
         var home = Robolectric.buildActivity(MainActivity.class).get();
         var pageClass = Class.forName("dev.alder.MainActivity$Page");
         Object library = getStaticField(pageClass, "LIBRARY");
-        TextView tab = new TextView(home);
-        tab.setText("My Lists");
-        Map<Object,TextView> nav = getField(home,"navItems");
-        nav.put(library,tab);
         setField(home,"profile",new Profile("1","Alice",0,"fixture",null));
-        setField(home,"header",new FrameLayout(home));
         setField(home,"page",library);
+        View header = callInstanceMethod(home,"header");
+        Map<Object,TextView> nav = getField(home,"navItems");
+        TextView tab = nav.get(library);
+        int spec = View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY);
+        header.measure(spec,View.MeasureSpec.makeMeasureSpec(120,View.MeasureSpec.EXACTLY));
+        header.layout(0,0,1920,120);
+        int width = tab.getWidth(), before = tab.getLeft();
         var store = NotifyMe.INSTANCE.store(home,"showing:Releases:notify@1");
-        assertTrue(store.write(new NotifyList(List.of(waiting, ready),now,0,0)));
+        assertTrue(store.write(new NotifyList(List.of(waiting, ready),now,0,0,Map.of())));
         assertTrue(home.getSharedPreferences("settings",0).contains("showing:Releases:notify@1"));
         NotifyList shown = callInstanceMethod(home,"readNotify");
         assertEquals(1,shown.getUnread());
         assertEquals("My Lists, 1 New", tab.getContentDescription());
-        assertNotNull(tab.getCompoundDrawablesRelative()[2]);
+        TextView badge = getField(home,"notifyBadge"), other = getField(home,"friendBadge");
+        assertEquals(View.VISIBLE,badge.getVisibility());
+        assertSame(badge.getTypeface(),other.getTypeface());
+        assertEquals(badge.getTextSize(),other.getTextSize(),0);
+        assertNull(tab.getCompoundDrawablesRelative()[2]);
+        header.measure(spec,View.MeasureSpec.makeMeasureSpec(120,View.MeasureSpec.EXACTLY));
+        header.layout(0,0,1920,120);
+        assertTrue(width>0);
+        assertEquals(width,tab.getWidth());
+        assertEquals(before,tab.getLeft());
         var column = new LinearLayout(home);
         callInstanceMethod(home,"drawNotifyList",ClassParameter.from(LinearLayout.class,column),ClassParameter.from(Object.class,null));
         String list = words(column);
@@ -97,6 +169,7 @@ public class NotifyProbeTest {
         callInstanceMethod(home,"readNotify");
         callInstanceMethod(home,"drawNotifyHome");
         assertNull(tab.getCompoundDrawablesRelative()[2]);
+        assertEquals(View.INVISIBLE,badge.getVisibility());
         assertEquals(0,content.getChildCount());
         assertEquals(2,store.getList().getFilms().size());
     }
@@ -129,7 +202,7 @@ public class NotifyProbeTest {
         cache.put("fixture", List.of(addon));
         var store = NotifyMe.INSTANCE.store(screen,"showing:Releases:notify@1");
         var due = new NotifyFilm("tt1","Movie One",now,"2026",null,null,20802L,0,0,0,false,false,null);
-        assertTrue(store.write(new NotifyList(List.of(due),0,0,0)));
+        assertTrue(store.write(new NotifyList(List.of(due),0,0,0,Map.of())));
         server.setSoTimeout(4000);
         return screen;
     }
@@ -137,12 +210,17 @@ public class NotifyProbeTest {
     private java.net.Socket request(TestScreen s, java.net.ServerSocket server) throws Exception {
         NotifyChecks.INSTANCE.start(s,null);
         NotifyChecks.INSTANCE.start(s,null);
-        for (int i=0;i<200;i++) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20));
-            if (NotifyMe.INSTANCE.store(s,"showing:Releases:notify@1").getList().getBatch() > 0) break;
-            Thread.sleep(10);
+        return receive(server);
+    }
+
+    private java.net.Socket receive(java.net.ServerSocket server) throws Exception {
+        server.setSoTimeout(20);
+        java.net.Socket client = null;
+        for (int i=0;i<150 && client==null;i++) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(40));
+            try { client=server.accept(); } catch (java.net.SocketTimeoutException pending) {}
         }
-        var client = server.accept();
+        assertNotNull(client);
         client.setSoTimeout(3000);
         var input = new java.io.BufferedReader(new java.io.InputStreamReader(client.getInputStream()));
         assertEquals("GET /stream/movie/tt1.json HTTP/1.1",input.readLine());
@@ -194,21 +272,93 @@ public class NotifyProbeTest {
         }
     }
 
-    @Test public void tooManyRequestsStopsTheBatchAcrossRestart() throws Exception {
+    @Test public void cancelStalledHeadersClosesWithoutWaitingForBytes() throws Exception {
+        stalledResponse(false);
+    }
+
+    @Test public void cancelDuringBlockedBodyReturnsImmediatelyWithoutOverlappingRequests() throws Exception {
+        stalledResponse(true);
+    }
+
+    private void stalledResponse(boolean body) throws Exception {
+        try (var server = new java.net.ServerSocket(0,2,java.net.InetAddress.getByName("127.0.0.1"))) {
+            var s = sourceFixture(server);
+            try (var client = request(s,server)) {
+                if (body) {
+                    client.getOutputStream().write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 400\r\n\r\n{".getBytes());
+                    Thread.sleep(50);
+                }
+                long start = System.nanoTime();
+                NotifyMe.INSTANCE.leave(s);
+                assertTrue(System.nanoTime()-start < 250_000_000L);
+                assertNull(getField(NotifyChecks.INSTANCE,"active"));
+                if (body) {
+                    // The host JDK synchronizes close with read. Assert immediate cancellation above and
+                    // exclusion of new work during that lock, then measure peer EOF against the read timeout.
+                    java.util.concurrent.atomic.AtomicBoolean busy = getField(NotifyChecks.INSTANCE,"inFlight");
+                    if (busy.get()) {
+                        NotifyChecks.INSTANCE.start(s,"tt1");
+                        assertNull(getField(NotifyChecks.INSTANCE,"active"));
+                    }
+                    client.setSoTimeout(9000);
+                }
+                try { assertEquals(-1,client.getInputStream().read()); }
+                catch (java.net.SocketException closed) { assertEquals("Connection reset",closed.getMessage()); }
+            }
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(0,NotifyMe.INSTANCE.store(s,"showing:Releases:notify@1").getList().getUnread());
+        }
+    }
+
+    @Test public void secondProviderWinsAfterAuthOrRateLimit() throws Exception {
+        for (int code : new int[]{401,403,429}) {
+            try (var server = new java.net.ServerSocket(0,2,java.net.InetAddress.getByName("127.0.0.1"))) {
+                var s = sourceFixture(server);
+                Map<String,List<Addon>> cache = getField(Stremio.INSTANCE,"addonsCache");
+                var first = cache.get("fixture").get(0);
+                var second = new Addon(new JSONObject(first.getDescriptor().toString()).put("transportUrl","https://second.invalid/manifest.json"));
+                setField(second,"base","http://127.0.0.1:"+server.getLocalPort());
+                cache.put("fixture",List.of(first,second));
+                try (var failed = request(s,server)) {
+                    failed.getOutputStream().write(("HTTP/1.1 "+code+" Failed\r\nRetry-After: 31536000\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").getBytes());
+                }
+                try (var ok = receive(server)) {
+                    String body = "{\"streams\":[{\"url\":\"https://media.invalid/play\",\"name\":\"1080p WEB-DL\"}]}";
+                    ok.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: "+body.length()+"\r\nConnection: close\r\n\r\n"+body).getBytes());
+                }
+                var store = NotifyMe.INSTANCE.store(s,"showing:Releases:notify@1");
+                for (int i=0;i<200 && store.getList().getUnread()==0;i++) {
+                    Thread.sleep(10);
+                    shadowOf(Looper.getMainLooper()).idle();
+                }
+                assertEquals(1,store.getList().getUnread());
+                assertTrue(store.getList().getBatch()>0);
+                assertEquals(0,store.getList().getCooldown());
+                assertNull(getField(NotifyChecks.INSTANCE,"accountBlocked"));
+                NotifyMe.INSTANCE.leave(s);
+            }
+        }
+    }
+
+    @Test public void providerCooldownSurvivesRestartWithoutBlockingProfile() throws Exception {
         try (var server = new java.net.ServerSocket(0,2,java.net.InetAddress.getByName("127.0.0.1"))) {
             var s = sourceFixture(server);
             try (var client = request(s,server)) {
                 client.getOutputStream().write("HTTP/1.1 429 Slow Down\r\nRetry-After: 86400\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes());
             }
             var store = NotifyMe.INSTANCE.store(s,"showing:Releases:notify@1");
-            for (int i=0;i<200 && store.getList().getCooldown()==0;i++) {
+            for (int i=0;i<200 && store.getList().getRetries().isEmpty();i++) {
                 Thread.sleep(10);
                 shadowOf(Looper.getMainLooper()).idle();
             }
             var fresh = new NotifyStore(s.getSharedPreferences("settings",0),store.getKey()).getList();
-            assertTrue(fresh.getCooldown() >= now + 86400000);
+            assertEquals(0,fresh.getCooldown());
+            assertTrue(fresh.getRetries().values().iterator().next() >= now + 86400000);
             assertTrue(fresh.find("tt1").getIncomplete());
             assertEquals(0,fresh.getUnread());
+            NotifyChecks.INSTANCE.inventoryChanged("fixture");
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(store.getList().getRetries().isEmpty());
             NotifyMe.INSTANCE.leave(s);
         }
     }

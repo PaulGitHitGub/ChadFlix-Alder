@@ -337,10 +337,34 @@ class DetailsActivity : Screen() {
     private var watchTitle: WatchTitle? = null
     private var notifyFilm: NotifyFilm? = null
     private var awaiting = false
+    private var upcoming = false
+    private var note: TextView? = null
+    private var reserveNote = false
+    private var updateBell: (() -> Unit)? = null
+
+    // Choose buttons once per visit. A late cinema lookup or source reply must not change what OK does.
+    private fun movieLayout() {
+        if (type != "movie" || ::playButton.isInitialized) return
+        val cinema = CinemaOnly.pending(metaId)
+        awaiting = notifyFilm?.ready != true && (cinema != null || (notifyFilm?.checked ?: 0) > 0)
+        upcoming = awaiting && cinema != null && (cinema.opens ?: Long.MAX_VALUE) > localEpochDay()
+        reserveNote = awaiting || notifyFilm != null
+    }
+
+    private fun updateMovieStatus() {
+        updateBell?.invoke()
+        showEnds()
+        note?.text = movieNote()
+        if (::heroMetadata.isInitialized) meta?.let { buildMetadataRow(it, heroMetadata) }
+    }
+
+    private fun movieNote() = notifyFilm?.let {
+        it.source ?: if (it.incomplete || it.ready) notifyStatus(it) else getString(R.string.notify_note)
+    }.orEmpty()
 
     override fun notifyChanged() {
         notifyFilm = NotifyMe.store(this).list?.find(metaId)
-        if (anyOverlayOpen()) heroNeedsRefresh = true else meta?.let(::showHero)
+        updateMovieStatus()
     }
     /** Kodi ChadFlix's layout: the focused icon button's words, beside the row. */
     private var rowWords: TextView? = null
@@ -504,12 +528,11 @@ class DetailsActivity : Screen() {
             // ChadFlix: the page asks about its own film, so one no row has shown (typed in Search) says "In Theaters Only" too.
             if (!cinemaRequested && type == "movie" && m.id.startsWith("tt")) {
                 cinemaRequested = true
-                val shown = CinemaOnly.line(this, m.id)
-                val hidden = CinemaOnly.hides(m.id)
+                val shown = CinemaOnly.pending(m.id)
                 val profileId = Profiles.active(this)?.takeIf { it.authKey == key }?.id
                 if (profileId != null) background({ CinemaOnly.lookup(this, key, profileId, m.id, m.year?.take(4)?.toIntOrNull()) },
-                    CinemaOnly.titlePage) { r ->
-                    if (r.getOrNull() != shown || hidden != CinemaOnly.hides(m.id)) { if (anyOverlayOpen()) heroNeedsRefresh = true else showHero(meta) }
+                    CinemaOnly.titlePage) {
+                    if (CinemaOnly.pending(m.id) !== shown) updateMovieStatus()
                 }
             }
             if (!trailerRequested && m.id.startsWith("tt")) {
@@ -636,10 +659,8 @@ class DetailsActivity : Screen() {
         // Details, library, certificate, ratings and trailer each ask for the column again as they arrive: one that
         // changes nothing it shows (the library answer usually) leaves the column as it is.
         val target = m?.let(::playTarget)
-        val film = notifyFilm
-        awaiting = type == "movie" && film?.ready != true &&
-            (CinemaOnly.hides(metaId) || (film != null && film.checked > 0))
-        val key = listOf(film, awaiting, m?.id, m?.name, m?.let { Plots.best(metaId, it.description) }, m?.logo,m?.runtime, m?.genres, m?.directors, m?.castMembers?.size,
+        if (m != null) movieLayout()
+        val key = listOf(m?.id, m?.name, m?.let { Plots.best(metaId, it.description) }, m?.logo,m?.runtime, m?.genres, m?.directors, m?.castMembers?.size,
             m?.videos?.size, m?.trailerStreams?.size, m?.trailerYtId, failure,
             certificate, imdbTrailers.isNotEmpty(), richCast.size, target?.first, Library.inList(item),
             item?.let { Library.resumeAt(it, target?.first ?: metaId) }, item?.optJSONObject("state")?.text("video_id"), item?.optJSONObject("state")?.optLong("duration"))
@@ -948,23 +969,34 @@ class DetailsActivity : Screen() {
         if (unairedNext != null && episodic) guideButton?.let { playButton = it }
         // The third pill already has focus restoration and cast navigation. Movies have no episode guide.
         if (type == "movie") {
-            val saved = notifyFilm != null
-            val notify = titleAction(getString(if (saved) R.string.notify_on else R.string.notify_me),
+            val off = getString(R.string.notify_me)
+            val on = getString(R.string.notify_on)
+            val notify = titleAction(if (notifyFilm != null) on else off,
                 rest = if (awaiting) lit else rest).apply {
                 val bell = getDrawable(R.drawable.ic_notify)!!.mutate()
                 setCompoundDrawablesRelativeWithIntrinsicBounds(bell, null, null, null)
                 compoundDrawablePadding = dp(5)
+                minWidth = kotlin.math.ceil(maxOf(paint.measureText(on), paint.measureText(off))).toInt() +
+                    compoundPaddingLeft + compoundPaddingRight
+                val active = rounded(TUNGSTEN, BUTTON_H / 2)
                 val style = onFocusChangeListener
                 setOnFocusChangeListener { v, has ->
-                    style.onFocusChange(v, has)
-                    if (saved && has) background = rounded(TUNGSTEN, BUTTON_H / 2)
+                    if (notifyFilm != null && has) { background = active; setTextColor(BASE) }
+                    else style.onFocusChange(v, has)
                     bell.setTint(if (has) BASE else TUNGSTEN)
                 }
-                setOnClickListener { watchTitle?.let { notifyAction(it) } }
+                updateBell = {
+                    val label = if (notifyFilm != null) on else off
+                    if (text != label) {
+                        text = label
+                        if (isFocused) onFocusChangeListener.onFocusChange(this, true)
+                    }
+                }
+                setOnClickListener { watchTitle?.let { notifyAction(it) { openSources(metaId, startOver = false) } } }
             }
             guideButton = if (awaiting && resumeAt == 0L) {
                 playButton = notify
-                titleAction(getString(R.string.group_streams), rest = rest).apply {
+                if (upcoming) null else titleAction(getString(R.string.group_streams), rest = rest).apply {
                     setOnClickListener { openSources(metaId, startOver = false, pick = true) }
                     onCardHold { openSources(metaId, startOver = false) }
                 }
@@ -1001,9 +1033,9 @@ class DetailsActivity : Screen() {
         stack.addView(buttonRow, wrap().apply { topMargin = dp(24) })
         caughtUp?.let { stack.addView(it, wrap().apply { topMargin = dp(16) }) }
         stack.addView(actionRow, wrap().apply { topMargin = dp(16) })
-        if (awaiting || notifyFilm?.ready == true) {
-            val note = notifyFilm?.let { it.source ?: if (it.incomplete || it.ready) notifyStatus(it) else getString(R.string.notify_note) }
-            stack.addView(text(note.orEmpty(), SMALL, color = TUNGSTEN).onArt().apply {
+        if (reserveNote) {
+            stack.addView(text(movieNote(), SMALL, color = TUNGSTEN).onArt().apply {
+                note = this
                 setSingleLine(); ellipsize = TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(-1, dp(19)).apply { topMargin = dp(5) })
         }
@@ -1081,7 +1113,13 @@ class DetailsActivity : Screen() {
         val lengthParts = if (detailed) listOfNotNull(seasonCount, length) else listOfNotNull(seasonCount ?: length)
         // ChadFlix: a film only in cinemas says so: "In Theaters Only · Streaming in 5 Days" ([CinemaOnly]). A watched film's line
         // doesn't say "Watched" (owner, .18): the poster corners and More Episodes still do.
-        val facts = factsLine(m.year, if (notifyFilm?.ready == true) null else CinemaOnly.line(this, m.id), genreText, *lengthParts.toTypedArray())
+        val status = when {
+            notifyFilm?.ready == true -> null
+            upcoming -> getString(R.string.notify_upcoming)
+            awaiting -> CinemaOnly.pending(m.id)?.opens?.takeIf { it <= localEpochDay() }?.let { getString(R.string.in_cinemas) }
+            else -> CinemaOnly.line(this, m.id)
+        }
+        val facts = factsLine(m.year, status, genreText, *lengthParts.toTypedArray())
         val (row, inline) = if (detailed) emptyList<Pair<String, String>>() to ratingsFor(m)
             else titleRatings(heroRatings, hasRatingRow.takeIf { revealed })
         val factsView = text(facts, SMALL, color = TEXT_2).onArt().apply {
@@ -2395,6 +2433,7 @@ class DetailsActivity : Screen() {
 
     private fun openSources(videoId: String, startOver: Boolean, next: String? = null, label: String? = null, pick: Boolean = false) {
         if (resolvingStreams != null) return
+        if (notifyFilm != null) NotifyChecks.cancel()
         val m = meta
         val nextId = next ?: m?.videos?.let { vs -> vs.getOrNull(vs.indexOfFirst { it.id == videoId } + 1)?.id }
         val video = m?.videos?.firstOrNull { it.id == videoId }
@@ -2421,11 +2460,27 @@ class DetailsActivity : Screen() {
         startActivity(Intent(this, PlayerActivity::class.java).putExtras(intent))
     }
 
+    private fun digitalDate(day: Long, today: Long): String {
+        val locale = Locale.getDefault()
+        val date = java.util.Date(localMidnight(day))
+        val year = SimpleDateFormat("yyyy", locale)
+        val sameYear = year.format(date) == year.format(java.util.Date(localMidnight(today)))
+        val skeleton = if (sameYear) "MMMd" else "yMMMd"
+        val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton)
+        val label = SimpleDateFormat(pattern, locale).format(date)
+        val days = day - today
+        if (days <= 45) return label
+        val months = ((days + 15) / 30).toInt()
+        return getString(R.string.notify_months, label, months)
+    }
+
     private fun showEnds() {
-        if (awaiting) {
+        if (awaiting && notifyFilm?.ready != true) {
+            val day = notifyFilm?.day ?: CinemaOnly.pending(metaId)?.digitalDay
             endsAt.visibility = View.VISIBLE
-            endsAt.setTextColor(TUNGSTEN)
-            endsAt.text = getString(R.string.notify_digital, notifyFilm?.let(::notifyDate) ?: getString(R.string.notify_unknown))
+            endsAt.setTextColor(if (day == null) TEXT_2 else TUNGSTEN)
+            endsAt.text = if (day == null) getString(if (upcoming) R.string.notify_release_tbd else R.string.notify_digital_tbd)
+                else getString(R.string.notify_digital, digitalDate(day, localEpochDay()))
             return
         }
         endsAt.setTextColor(TEXT_2)

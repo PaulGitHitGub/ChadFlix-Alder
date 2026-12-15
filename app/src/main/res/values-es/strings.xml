@@ -831,6 +831,10 @@
     <string name="notify_confirm">Comprobar de nuevo</string>
     <string name="notify_checked">Comprobación completada.</string>
     <string name="notify_digital">Estreno digital · %1$s</string>
+    <string name="notify_digital_tbd">Estreno digital por confirmar</string>
+    <string name="notify_release_tbd">Fecha de estreno por confirmar</string>
+    <string name="notify_upcoming">Próximamente</string>
+    <string name="notify_months">%1$s (en %2$d meses)</string>
     <string name="notify_unknown">Fecha desconocida</string>
     <string name="notify_from">%1$s de %2$s</string>
     <string name="notify_open">Ver detalles</string>
@@ -843,7 +847,7 @@
     <string name="notify_storage">No se pudo actualizar Avisarme. Conserva tus datos y prueba la última versión.</string>
     <string name="notify_account">Actualiza tus complementos o vuelve a iniciar sesión.</string>
     <string name="notify_help">Comprueba el ID de IMDb, la conexión y los complementos compatibles. Inténtalo de nuevo.</string>
-    <string name="notify_privacy">Al guardar o visitar Mis listas o Estrenos enviamos el ID a los complementos de este perfil. A diferencia de la reproducción, no usamos los compartidos. Excluimos grabaciones de cine y copias de prensa.</string>
+    <string name="notify_privacy">Al guardar o visitar Mis listas enviamos el ID a los complementos de este perfil. A diferencia de la reproducción, no usamos los compartidos. Excluimos grabaciones de cine y copias de prensa.</string>
     <plurals name="notify_ready">
         <item quantity="one">%1$d disponible</item>
         <item quantity="other">%1$d disponibles</item>

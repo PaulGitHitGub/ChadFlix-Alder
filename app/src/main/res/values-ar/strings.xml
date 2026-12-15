@@ -879,6 +879,10 @@
     <string name="notify_confirm">تحقق مجددًا</string>
     <string name="notify_checked">اكتمل التحقق.</string>
     <string name="notify_digital">الإصدار الرقمي · %1$s</string>
+    <string name="notify_digital_tbd">موعد الإصدار الرقمي غير محدد</string>
+    <string name="notify_release_tbd">تاريخ الإصدار غير محدد</string>
+    <string name="notify_upcoming">قريبًا</string>
+    <string name="notify_months">%1$s (بعد %2$d أشهر)</string>
     <string name="notify_unknown">التاريخ غير معروف</string>
     <string name="notify_from">%1$s من %2$s</string>
     <string name="notify_open">عرض التفاصيل</string>
@@ -891,7 +895,7 @@
     <string name="notify_storage">تعذّر تحديث التنبيهات. احتفظ ببياناتك وجرّب أحدث إصدار.</string>
     <string name="notify_account">حدّث الإضافات أو سجّل الدخول مجددًا.</string>
     <string name="notify_help">تحقق من معرّف IMDb والاتصال وإضافات البث المدعومة ثم أعد المحاولة.</string>
-    <string name="notify_privacy">عند الحفظ أو زيارة قوائمي أو الإصدارات نرسل معرّفات الأفلام إلى إضافات البث لهذا الملف. بخلاف التشغيل نستبعد الإضافات المشتركة ونسخ الكاميرا والمراجعة.</string>
+    <string name="notify_privacy">عند الحفظ أو زيارة قوائمي نرسل معرّفات الأفلام إلى إضافات البث لهذا الملف. بخلاف التشغيل نستبعد الإضافات المشتركة ونسخ الكاميرا والمراجعة.</string>
     <plurals name="notify_ready">
         <item quantity="zero">لا أفلام متاحة</item>
         <item quantity="one">فيلم واحد متاح</item>

@@ -21,7 +21,7 @@ class NotifyTest {
         for (tag in listOf("CAM", "CAMRip", "HD-Cam", "HQ_CAM", "HDCAMRip", "TS", "TSRip", "HDTS", "HQ TS",
                 "Tele-Sync", "TeleSync", "TC", "TCRip", "HDTC", "HQ-TC", "Telecine", "Tele Cine", "SCR",
                 "Screener", "DVDSCR", "DVD Screener", "PreDVD", "Pre-DVD-Rip", "BDSCR", "BRScr", "WEBRip-SCR",
-                "HD-Screener", "HDScreener")) {
+                "HD-Screener", "HDScreener", "PDVDRip", "HQ-S-Print")) {
             val release = "Wicked.For.Good.2025.$tag.1080p.HDR.x264.ts"
             for (field in listOf("name", "title", "description", "filename")) {
                 val raw = link("[RD+] Torrentio 4K").put("description", "WEB-DL")
@@ -40,6 +40,16 @@ class NotifyTest {
                 "Inside.Out.2.2024.720p.WEBRip.x264", "Movie.480p.DVD", "Film.HDTV", "The.Screenshots.2026.BDRip",
                 "Movie.Remux", "Movie.ts", "Movie.4K")) assertNotNull(name, answer(link(name)).hit)
         assertNull(answer(link("Movie.TS.1080p.ts")).hit)
+    }
+
+    @Test fun downloadInANameIsNotAnUncachedTag() {
+        for (name in listOf("Direct Download 1080p WEB-DL", "Fast Download BluRay", "Instant Download 720p WEBRip",
+                "Download.2026.BluRay.x264.mkv", "The.Download.2025.WEB-DL", "Sprint.2026.1080p.BluRay", "Body Cam (2020) WEB-DL Direct Download")) {
+            assertNotNull(name, answer(link(name)).hit)
+            assertNotNull(name, answer(link("Torrentio").put("description", name)).hit)
+        }
+        for (tag in listOf("[RD download]", "[RD⏳]", "📥 Download", "Uncached"))
+            assertNull(tag, answer(link("4K WEB-DL").put("description", tag)).hit)
     }
 
     @Test fun missesAreDistinctFromUnknownAndAHappyReplyWins() {
@@ -166,7 +176,11 @@ class NotifyTest {
         assertTrue(blocked.due(now + CinemaOnly.DAY_MS, today, "tt1").isEmpty())
         assertEquals(now + SIX_HOURS, notifyRetry(now, null))
         assertEquals(now + SIX_HOURS, notifyRetry(now, "invalid"))
-        assertEquals(1893456000000L, notifyRetry(now, "Tue, 01 Jan 2030 00:00:00 GMT"))
+        assertEquals(now + MAX_RETRY, notifyRetry(now, "Tue, 01 Jan 2030 00:00:00 GMT"))
+        assertEquals(now + MAX_RETRY, notifyRetry(now, "31536000"))
+        assertEquals(now + 1000, notifyRetry(now, "1"))
+        assertEquals(1, blocked.due(now + MAX_RETRY, today, "tt1").size)
+        assertEquals(1, blocked.copy(cooldown = Long.MAX_VALUE).due(now + MAX_RETRY, today, "tt1").size)
     }
 
     @Test(expected = IOException::class) fun oversizedBodyIsNotAnEmptyAnswer() {

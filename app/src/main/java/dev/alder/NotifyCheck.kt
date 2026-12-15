@@ -6,7 +6,10 @@ import android.os.SystemClock
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.EmptyCoroutineContext
 
 internal fun NotifyFilm.withDetails(j: JSONObject): NotifyFilm {
     val mapped = j.text("imdb_id")?.takeIf(imdbMovie::matches)
@@ -36,7 +39,7 @@ internal suspend fun <T> boundedProbe(work: ((HttpURLConnection) -> Unit) -> T):
             }
             continuation.invokeOnCancellation {
                 task.cancel(true)
-                socket.get()?.let { Screen.pool.execute { runCatching { it.disconnect() } } }
+                socket.get()?.let { Dispatchers.IO.dispatch(EmptyCoroutineContext) { runCatching { it.disconnect() } } }
             }
         }
     }
@@ -53,6 +56,8 @@ internal class NotifyBudget {
 
 internal object NotifyChecks {
     private var active: Job? = null
+    // Some HTTP stacks hold a read lock until timeout. Never wait on it or overlap a second probe.
+    private val inFlight = AtomicBoolean()
     private val last = mutableMapOf<Int, Long>() // manifest ID hashes only, across manual and automatic batches
     private var accountBlocked: String? = null
     fun cancel() { active?.cancel(); active = null }
@@ -67,8 +72,8 @@ internal object NotifyChecks {
             accountBlocked = null
             val store = NotifyMe.store(screen)
             val list = store.list ?: return@post
-            if (list.films.any { it.ready }) {
-                store.write(list.copy(films = list.films.map { if (it.ready) it.copy(attempt = 0, source = null) else it }))
+            if (list.cooldown != 0L || list.retries.isNotEmpty() || list.films.any { it.ready }) {
+                store.write(list.copy(cooldown = 0, retries = emptyMap(), films = list.films.map { if (it.ready) it.copy(attempt = 0, source = null) else it }))
                 screen.notifyChanged()
             }
         }
@@ -79,7 +84,7 @@ internal object NotifyChecks {
         val list = store.list ?: return s.notifyToast(R.string.notify_storage)
         val now = System.currentTimeMillis()
         val due = list.due(now, localEpochDay(now), manual)
-        if (!s.resumedNow || active != null || due.isEmpty()) {
+        if (!s.resumedNow || active != null || inFlight.get() || due.isEmpty()) {
             if (manual != null) s.notifyToast(if (active != null) R.string.updates_checking else R.string.notify_later)
             return
         }
@@ -97,37 +102,51 @@ internal object NotifyChecks {
         val job = CoroutineScope(Dispatchers.Main.immediate).launch(start = CoroutineStart.LAZY) {
             var current: NotifyFilm? = null
             var attempted = false
-            val main = Handler(Looper.getMainLooper())
+            val denied = mutableSetOf<Int>()
             var rotated = false
             var startedFilm: NotifyFilm? = null
             val budget = NotifyBudget()
             fun save(next: NotifyList) {
                 if (!valid() || !store.write(next)) throw CancellationException()
             }
-            suspend fun <T> request(work: ((HttpURLConnection) -> Unit) -> T): T? {
+            suspend fun <T> request(slot: Int? = null, work: ((HttpURLConnection) -> Unit) -> T): T? {
                 ensureActive()
                 if (!valid()) throw CancellationException()
-                val film = current ?: return null
+                val film = current // null only for the Stremio account inventory
+                val openedAt = AtomicLong()
                 return try {
                     boundedProbe { opened ->
-                        work { connection ->
-                            opened(connection)
-                            // Enqueuing on a busy pool costs no attempt. Stamp only an opened request.
-                            val at = System.currentTimeMillis()
-                            main.post {
-                                if (current === film && valid()) {
-                                    if (!attempted && manual == null) store.write(store.list!!.copy(batch = at))
-                                    attempted = true
-                                    startedFilm = film
-                                }
+                        if (!inFlight.compareAndSet(false, true)) throw CancellationException()
+                        try {
+                            work { connection ->
+                                opened(connection)
+                                openedAt.set(System.currentTimeMillis())
                             }
+                        } finally { inFlight.set(false) }
+                    }
+                } catch (e: HttpError) {
+                    if (film == null && (e.code == 401 || e.code == 403 || e.code == 429)) throw e
+                    if (slot != null) {
+                        if (e.code == 401 || e.code == 403) denied += slot
+                        if (e.code == 429) {
+                            val now = System.currentTimeMillis()
+                            val retries = store.list!!.retries.filterValues { it - now in 1..MAX_RETRY }
+                            save(store.list!!.copy(retries = retries + (slot to (e.retryAt ?: (now + SIX_HOURS)))))
                         }
                     }
-                }
-                catch (e: HttpError) { if (e.code == 429 || e.code == 401 || e.code == 403) throw e else null }
-                catch (e: Stremio.ApiException) { throw e }
+                    null
+                } catch (e: Stremio.ApiException) { throw e }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { null }
+                finally {
+                    // Main continuation, including timeout. A queued task that never opened costs nothing.
+                    val at = openedAt.get()
+                    if (at != 0L && valid()) {
+                        if (!attempted && manual == null) save(store.list!!.copy(batch = at))
+                        attempted = true
+                        startedFilm = film
+                    }
+                }
             }
             fun record(found: Boolean?, label: String? = null) {
                 val f = current ?: return
@@ -139,7 +158,6 @@ internal object NotifyChecks {
             try {
                 withTimeoutOrNull(30_000L) {
                     val tv = boundedProbe { Device.of(s.applicationContext) } ?: return@withTimeoutOrNull
-                    current = due.first()
                     val addons = inventory ?: request { Stremio.probeAddons(key, it) } ?: return@withTimeoutOrNull
                     for (original in due) {
                         if (budget.calls >= 10) break
@@ -161,16 +179,24 @@ internal object NotifyChecks {
                         var complete = eligible.isNotEmpty()
                         var label: String? = null
                         for (index in eligible.indices) {
-                            if (!budget.take()) { complete = false; break }
                             val addon = eligible[(list.rotation + index) % eligible.size]
+                            // Numeric installation slot distinguishes duplicate manifests without retaining addresses.
+                            val slot = 31 * addon.id.hashCode() + addons.indexOf(addon)
+                            val until = store.list!!.retries[slot] ?: 0L
+                            if (slot in denied || until - System.currentTimeMillis() in 1..MAX_RETRY) {
+                                complete = false
+                                continue
+                            }
+                            if (!budget.take()) { complete = false; break }
                             val provider = addon.id.hashCode()
                             last[provider]?.let { delay(it + 2_000L - SystemClock.elapsedRealtime()) }
                             if (!rotated) { save(store.list!!.copy(rotation = (list.rotation + 1) % eligible.size)); rotated = true }
                             last[provider] = SystemClock.elapsedRealtime()
-                            val answer = request { notifyAnswer(Http.probe(addon.streamUrl("movie", film.id), null, it), tv, supportsTorrentPlayback) }
+                            val answer = request(slot) { notifyAnswer(Http.probe(addon.streamUrl("movie", film.id), null, it), tv, supportsTorrentPlayback) }
                             if (answer?.hit != null) { label = s.sourceLabel(addon, answer.hit); break }
                             if (answer?.complete != true) complete = false
                         }
+                        if (eligible.isNotEmpty() && startedFilm !== film) { current = null; continue }
                         record(if (label != null) true else if (complete) false else null, label)
                     }
                 }
@@ -185,6 +211,7 @@ internal object NotifyChecks {
                 s.notifyChanged()
                 if (arrivals.isNotEmpty()) s.nowWatchable(arrivals)
                 else if (manual != null) s.notifyToast(if (accountBlocked == profile.id) R.string.notify_account
+                    else if (!attempted && store.list!!.find(manual)?.incomplete != true) R.string.notify_later
                     else if (store.list!!.find(manual)?.incomplete == true) R.string.notify_incomplete else R.string.notify_checked)
             }
         }

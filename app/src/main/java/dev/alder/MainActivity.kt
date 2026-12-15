@@ -533,14 +533,20 @@ class MainActivity : Screen() {
                 main.postDelayed({ showFriendCount(count, revision) }, BADGE_DEFER_MS)
                 return
             }
+        }
+        showCount(tab, friendBadge, friendGlass, count)
+    }
+
+    private fun showCount(tab: TextView, badge: TextView, glass: android.graphics.drawable.Drawable, count: Int) {
+        if (count > 0) {
             val label = FriendsBadge.label(count)
-            if (friendBadge.text != label) friendBadge.text = label
+            if (badge.text != label) badge.text = label
             tab.contentDescription = "${tab.text}, ${getString(R.string.lbx_new_count, count)}"
         } else tab.contentDescription = null
         val visibility = if (count > 0) View.VISIBLE else View.INVISIBLE
-        if (friendBadge.visibility != visibility) {
-            friendBadge.visibility = visibility
-            placeFriendBadge() // INVISIBLE keeps its size, so a visibility change alone needs no layout.
+        if (badge.visibility != visibility) {
+            badge.visibility = visibility
+            placeBadge(tab, badge, glass) // INVISIBLE keeps its size, so a visibility change alone needs no layout.
         }
     }
 
@@ -1108,6 +1114,8 @@ class MainActivity : Screen() {
         outState.putBoolean("onGear", ::settingsGear.isInitialized && settingsGear.isFocused)
     }
 
+    private fun viaNotify() = page == Page.LIBRARY && intent.getBooleanExtra("notifyRoute", false)
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -1220,7 +1228,7 @@ class MainActivity : Screen() {
         lastHiddenRows = hiddenRows
         arrangeTabs()
         if (notifyList !== readNotify()) refreshNotify()
-        if (page != Page.HOME && !Settings.tabShown(this, page.tabId)) { // its tab was hidden in Settings › Tabs
+        if (page != Page.HOME && !viaNotify() && !Settings.tabShown(this, page.tabId)) { // its tab was hidden in Settings › Tabs
             showPage(Page.HOME)
             return
         }
@@ -1760,29 +1768,47 @@ class MainActivity : Screen() {
 
     private val friendGlass = HomeStyle.pill(GLASS_EDGE)
 
-    private fun placeFriendBadge() {
-        val tab = navItems.getValue(Page.LETTERBOXD)
+    private var notifyBadge: TextView? = null
+    private val notifyGlass by lazy { HomeStyle.pill(GLASS_EDGE) }
+
+    private fun countBadge() = text("", LABEL_SP, color = Color.BLACK).apply {
+        typeface = heavyFace
+        fontFeatureSettings = "'tnum'"
+        textDirection = View.TEXT_DIRECTION_LTR
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        minWidth = dp(16)
+        setPadding(dp(4), 0, dp(4), 0)
+        background = rounded(HomeStyle.LIST_RED, 8)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = View.INVISIBLE
+        header.addView(this, FrameLayout.LayoutParams(-2, dp(16), Gravity.START or Gravity.TOP))
+    }
+
+    private fun placeBadge(tab: TextView, badge: TextView, glass: android.graphics.drawable.Drawable) {
+        badge.alpha = if (tab.visibility == View.VISIBLE) 1f else 0f
         val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
         val inset = tab.paddingEnd - dp(4)
-        val edge = FriendsBadge.left(if (rtl) tab.left else tab.right, inset, friendBadge.width, rtl)
-        friendBadge.x = (navBar.left + edge).toFloat()
-        friendBadge.y = (navBar.top + tab.top + (tab.height - friendBadge.height) / 2).toFloat()
+        val edge = FriendsBadge.left(if (rtl) tab.left else tab.right, inset, badge.width, rtl)
+        badge.x = (navBar.left + edge).toFloat()
+        badge.y = (navBar.top + tab.top + (tab.height - badge.height) / 2).toFloat()
         val pill = launchPill ?: return
-        val extra = if (friendBadge.visibility == View.VISIBLE)
-            FriendsBadge.pillExtension(inset, friendBadge.width, dp(8), rtl) else 0
+        val extra = if (badge.visibility == View.VISIBLE)
+            FriendsBadge.pillExtension(inset, badge.width, dp(8), rtl) else 0
         pill.extendName(tab, extra)
         // The tab would clip its own glass background. Draw it on the pill's overlay, under the text and badge.
         val x = navBar.left + tab.left - pill.left
         val y = navBar.top + tab.top - pill.top
-        friendGlass.setBounds(x + minOf(0, extra), y, x + tab.width + maxOf(0, extra), y + tab.height)
-        if (friendGlass.callback != null) friendGlass.invalidateSelf()
+        glass.setBounds(x + minOf(0, extra), y, x + tab.width + maxOf(0, extra), y + tab.height)
+        if (glass.callback != null) glass.invalidateSelf()
     }
 
     private fun header(): View {
         header = object : FrameLayout(this) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
-                placeFriendBadge()
+                placeBadge(navItems.getValue(Page.LETTERBOXD), friendBadge, friendGlass)
+                notifyBadge?.let { placeBadge(navItems.getValue(Page.LIBRARY), it, notifyGlass) }
             }
 
             // Coming up from below, the remote lands on the page you're on.
@@ -1876,19 +1902,7 @@ class MainActivity : Screen() {
             marginEnd = dp(1)
         })
         dot.translationY = -dp(11).toFloat()
-        friendBadge = text("", LABEL_SP, color = Color.BLACK).apply {
-            typeface = heavyFace
-            fontFeatureSettings = "'tnum'"
-            textDirection = View.TEXT_DIRECTION_LTR
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            minWidth = dp(16)
-            setPadding(dp(4), 0, dp(4), 0)
-            background = rounded(HomeStyle.LIST_RED, 8)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            visibility = View.INVISIBLE
-        }
-        header.addView(friendBadge, FrameLayout.LayoutParams(-2, dp(16), Gravity.START or Gravity.TOP))
+        friendBadge = countBadge()
         // The bar's moving pill, laid out with the bar (so its places are right), on its name from the first layout.
         launchPill = SearchPill(this, header, null, null, null, search!!, askAi, avatarSlot) { navItems.values.filter { it.isShown } }
             .also { header.addView(it, 0, FrameLayout.LayoutParams(-1, -1)) }
@@ -1975,7 +1989,7 @@ class MainActivity : Screen() {
         for (i in navBar.childCount - 1 downTo 0) {
             val item = navBar.getChildAt(i)
             if (item.visibility != View.VISIBLE) continue
-            if (item === letterboxd) {
+            if (item === letterboxd || item === navItems[Page.LIBRARY]) {
                 // Keep the full NAV_GAP after the widest pill, even while the count is hidden.
                 val space = if (right === settingsGear) 0 else {
                     val textWidth = kotlin.math.ceil(friendBadge.paint.measureText(FriendsBadge.CAP)).toInt()
@@ -2052,7 +2066,7 @@ class MainActivity : Screen() {
         navItems.forEach { (p, item) ->
             val lit = item.isFocused || (p == page && !inBar)
             item.background = if (pill == null && lit) HomeStyle.pill(HomeStyle.WHITE)
-                else if (aside && p == page && p != Page.LETTERBOXD) HomeStyle.pill(GLASS_EDGE) else null
+                else if (aside && p == page && p != Page.LETTERBOXD && !(p == Page.LIBRARY && notifyBadge != null)) HomeStyle.pill(GLASS_EDGE) else null
             if (pill == null) item.setTextColor(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
             item.text = pageName(p)
         }
@@ -2067,6 +2081,10 @@ class MainActivity : Screen() {
         if (pill == null) return
         if (aside && page == Page.LETTERBOXD) pill.overlay.add(friendGlass)
         else if (friendGlass.callback != null) pill.overlay.remove(friendGlass)
+        if (notifyBadge != null) {
+            if (aside && page == Page.LIBRARY) pill.overlay.add(notifyGlass)
+            else if (notifyGlass.callback != null) pill.overlay.remove(notifyGlass)
+        }
         val target = navTarget() ?: return
         pill.moveTo(target, navLit(target))
     }
@@ -2909,6 +2927,7 @@ class MainActivity : Screen() {
 
     /** Opens [p] with saved answers and refreshes them in the background. */
     private fun showPage(p: Page) {
+        if (p != Page.LIBRARY) intent.removeExtra("notifyRoute")
         clearHolds()
         interruptedHold = false
         preview?.stop()
@@ -4265,7 +4284,9 @@ class MainActivity : Screen() {
         val count = notifyList?.unread ?: 0
         if (count != notifyCount) {
             notifyCount = count
-            notifyBadge(navItems.getValue(Page.LIBRARY), count)
+            val badge = notifyBadge ?: countBadge().also { notifyBadge = it }
+            showCount(navItems.getValue(Page.LIBRARY), badge, notifyGlass, count)
+            if (page == Page.LIBRARY && launchPill != null) styleNav()
         }
         return notifyList
     }

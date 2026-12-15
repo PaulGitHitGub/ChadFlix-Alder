@@ -831,6 +831,10 @@
     <string name="notify_confirm">Vérifier à nouveau</string>
     <string name="notify_checked">Vérification terminée.</string>
     <string name="notify_digital">Sortie numérique · %1$s</string>
+    <string name="notify_digital_tbd">Sortie numérique à confirmer</string>
+    <string name="notify_release_tbd">Date de sortie à confirmer</string>
+    <string name="notify_upcoming">À venir</string>
+    <string name="notify_months">%1$s (dans %2$d mois)</string>
     <string name="notify_unknown">Date inconnue</string>
     <string name="notify_from">%1$s sur %2$s</string>
     <string name="notify_open">Voir les détails</string>
@@ -843,7 +847,7 @@
     <string name="notify_storage">Mise à jour des alertes impossible. Gardez vos données et essayez la dernière version.</string>
     <string name="notify_account">Actualisez vos extensions ou reconnectez-vous.</string>
     <string name="notify_help">Vérifiez le lien IMDb, la connexion et les extensions compatibles, puis réessayez.</string>
-    <string name="notify_privacy">À l’enregistrement ou dans Mes listes et Sorties, les identifiants sont envoyés aux extensions de ce profil. Contrairement à la lecture, les extensions partagées sont exclues. Les copies en salle et de presse ne comptent pas.</string>
+    <string name="notify_privacy">À l’enregistrement ou dans Mes listes, les identifiants sont envoyés aux extensions de ce profil. Contrairement à la lecture, les extensions partagées sont exclues. Les copies en salle et de presse ne comptent pas.</string>
     <plurals name="notify_ready">
         <item quantity="one">%1$d disponible</item>
         <item quantity="other">%1$d disponibles</item>

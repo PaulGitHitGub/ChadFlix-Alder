@@ -102,23 +102,29 @@ object Http {
     }
 
     // Private, short-lived probes. Never keep the body, including an error page or an add-on inventory.
-    internal fun probe(url: String, json: String?, opened: (HttpURLConnection) -> Unit) =
-        String(request(url, json, false, 8_000, maxBytes = 1024 * 1024, onOpen = opened, probe = true).second, Charsets.UTF_8)
+    internal fun probe(url: String, json: String?, opened: (HttpURLConnection) -> Unit): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        return try {
+            String(request(url, json, false, 8_000, maxBytes = 1024 * 1024, onOpen = opened, probe = c).second, Charsets.UTF_8)
+        } finally {
+            c.disconnect()
+        }
+    }
 
     // No disconnect(): a response read to the end and closed hands its connection back for the next request to the same
     // host. Disconnecting threw it away, so every picture paid a fresh TCP and TLS handshake first.
     // [cache]: pictures only. The response cache kept an addon's 404 and, revalidated with a 304, served it forever
     // (AIOMetadata's movie search); answers have their own copy in [saved].
     private fun request(url: String, json: String?, cache: Boolean, timeoutMs: Int = 20_000, headers: Map<String, String> = emptyMap(), maxBytes: Int = MAX_ANSWER,
-                        onOpen: ((HttpURLConnection) -> Unit)? = null, probe: Boolean = false): Pair<Int, ByteArray> {
-        val c = URL(url).openConnection() as HttpURLConnection
+                        onOpen: ((HttpURLConnection) -> Unit)? = null, probe: HttpURLConnection? = null): Pair<Int, ByteArray> {
+        val c = probe ?: URL(url).openConnection() as HttpURLConnection
         c.useCaches = cache
         // Not Android's "Dalvik/2.1.0": some add-ons behind Cloudflare answer that with a challenge page.
         c.setRequestProperty("User-Agent", userAgent)
         headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
         c.connectTimeout = minOf(10_000, timeoutMs)
         c.readTimeout = timeoutMs
-        if (probe) {
+        if (probe != null) {
             // A cancelled response must not keep draining into a shared keep-alive connection.
             c.setRequestProperty("Connection", "close")
             onOpen?.invoke(c)
@@ -130,15 +136,16 @@ object Http {
             c.outputStream.use { it.write(json.toByteArray()) }
         }
         // Stremio's API puts its JSON error in the body of a failed response too, so read it either way.
-        if (!probe) onOpen?.invoke(c)
+        if (probe == null) onOpen?.invoke(c)
         val code = c.responseCode
-        if (probe && code !in 200..299) {
+        if (probe != null && code !in 200..299) {
             val retry = if (code == 429) notifyRetry(System.currentTimeMillis(), c.getHeaderField("Retry-After")) else null
-            c.disconnect()
             throw HttpError(code, retry)
         }
         val stream = (if (code < 400) c.inputStream else c.errorStream) ?: throw HttpError(code)
-        return code to stream.use { it.readLimited(maxBytes, c.contentLength, interruptible = probe) }
+        // On a failed probe disconnect directly. Closing a partial body first can drain it for reuse.
+        if (probe != null) return code to stream.readLimited(maxBytes, c.contentLength, interruptible = true)
+        return code to stream.use { it.readLimited(maxBytes, c.contentLength) }
     }
 
     private const val MAX_ANSWER = 64 * 1024 * 1024 // more than any catalog; a bigger answer is a fault, not data

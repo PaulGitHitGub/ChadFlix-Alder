@@ -1,9 +1,6 @@
 package dev.alder
 
 import android.content.Intent
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.drawable.ShapeDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -47,7 +44,7 @@ internal object NotifyMe {
         return isSet(id)
     }
 
-    fun open(screen: Screen) = screen.startActivity(Intent(screen, MainActivity::class.java).putExtra("page", "My Alder")
+    fun open(screen: Screen) = screen.startActivity(Intent(screen, MainActivity::class.java).putExtra("page", "My Alder").putExtra("notifyRoute", true)
         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
 
     fun show(s: Screen, card: View) {
@@ -92,7 +89,8 @@ internal fun Screen.notifyAction(title: WatchTitle, play: (() -> Unit)? = null) 
         return true
     }
     if (old == null) {
-        val film = NotifyFilm.from(title, System.currentTimeMillis()) ?: return notifyToast(R.string.notify_match)
+        val film = NotifyFilm.from(title, System.currentTimeMillis())?.copy(day = CinemaOnly.pending(title.id)?.digitalDay)
+            ?: return notifyToast(R.string.notify_match)
         fun add() {
             val latest = store.list ?: return
             if (latest.find(film.id) == null && update(latest.copy(films = latest.films + film))) {
@@ -166,25 +164,4 @@ internal fun Screen.nowWatchable(films: List<NotifyFilm>) {
     line(getString(R.string.tab_my_list) + " › " + getString(R.string.notify_me) + more, 10f, Screen.TEXT_2)
     banner.addView(words, -1, -2)
     NotifyMe.show(this, banner)
-}
-
-internal fun Screen.notifyBadge(tab: TextView, count: Int) {
-    val label = FriendsBadge.label(count)
-    val badge = if (count <= 0) null else object : ShapeDrawable() {
-        val radius = dp(8).toFloat()
-        init {
-            paint.textSize = tab.textSize * 0.8f
-            paint.typeface = semiBoldFace
-            paint.textAlign = Paint.Align.CENTER
-            setBounds(0, 0, maxOf(dp(16), paint.measureText(label).toInt() + dp(8)), dp(16))
-        }
-        override fun draw(canvas: Canvas) {
-            paint.color = HomeStyle.LIST_RED
-            canvas.drawRoundRect(0f, 0f, bounds.width().toFloat(), bounds.height().toFloat(), radius, radius, paint)
-            paint.color = HomeStyle.BLACK
-            canvas.drawText(label, bounds.exactCenterX(), radius - (paint.ascent() + paint.descent()) / 2, paint)
-        }
-    }
-    tab.contentDescription = if (count > 0) "${tab.text}, ${getString(R.string.lbx_new_count, count)}" else null
-    tab.setCompoundDrawablesRelative(null, null, badge, null)
 }

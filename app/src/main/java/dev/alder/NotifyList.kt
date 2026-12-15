@@ -55,7 +55,7 @@ internal data class NotifyFilm(
 }
 
 internal data class NotifyList(val films: List<NotifyFilm> = emptyList(), val batch: Long = 0, val cooldown: Long = 0,
-                               val rotation: Int = 0) {
+                               val rotation: Int = 0, val retries: Map<Int, Long> = emptyMap()) {
     val unread = films.count { it.unread }
     fun find(id: String): NotifyFilm? {
         for (i in films.indices) if (films[i].matches(id)) return films[i]
@@ -73,7 +73,7 @@ internal data class NotifyList(val films: List<NotifyFilm> = emptyList(), val ba
     }
 
     fun due(now: Long, today: Long, manual: String? = null): List<NotifyFilm> {
-        if (now < cooldown) return emptyList()
+        if (cooldown - now in 1..MAX_RETRY) return emptyList()
         if (manual != null) return listOfNotNull(find(manual)?.takeUnless { now - it.attempt in 0 until RECHECK && it.attempt != 0L })
         if (batch > 0 && now - batch in 0 until SIX_HOURS) return emptyList()
         fun near(f: NotifyFilm) = !f.ready && f.day != null && f.day <= today + 7
@@ -83,6 +83,7 @@ internal data class NotifyList(val films: List<NotifyFilm> = emptyList(), val ba
     }
 
     fun encode(): String = JSONObject().put("v", 1).put("batch", batch).put("cooldown", cooldown)
+        .put("retry", JSONObject().apply { retries.forEach { (slot, until) -> put(slot.toString(), until) } })
         .put("rotation", rotation).put("films", JSONArray(films.map { it.json() })).toString()
 
     companion object {
@@ -96,7 +97,8 @@ internal data class NotifyList(val films: List<NotifyFilm> = emptyList(), val ba
                 require(films.distinctBy { it.id }.size == films.size)
                 val rotation = j.getInt("rotation")
                 require(rotation in 0..1_000_000)
-                NotifyList(films, j.getLong("batch"), j.getLong("cooldown"), rotation)
+                NotifyList(films, j.getLong("batch"), j.getLong("cooldown"), rotation,
+                    j.optJSONObject("retry")?.let { r -> r.keys().asSequence().associate { it.toInt() to r.getLong(it) } }.orEmpty())
             }.getOrNull()
         }
     }

@@ -47,7 +47,8 @@ object Profiles {
     }
 
     fun remove(context: Context, id: String) {
-        if (NotifyMe.tracking) { NotifyChecks.cancel(); NotifyChecks.refreshed() }
+        NotifyChecks.cancel()
+        NotifyChecks.refreshed()
         Library.listDates(context, id).edit().clear().apply()
         Library.leftOff(context, id).edit().clear().apply()
         removeFromPrefs(

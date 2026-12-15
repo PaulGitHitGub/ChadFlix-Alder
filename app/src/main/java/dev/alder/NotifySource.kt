@@ -5,7 +5,7 @@ import java.net.URI
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-private val veto = Regex("""(?i)(?<![\p{L}\d])(?:(?:bd|br|hd|web(?:rip)?)[ ._-]?scr(?:eener)?|uncached|download)(?![\p{L}\d])""")
+private val veto = Regex("""(?i)(?<![\p{L}\d])(?:(?:bd|br|hd|web(?:rip)?)[ ._-]?scr(?:eener)?|uncached|📥[ ]*download|p[ ._-]?dvd(?:rip)?|s[ ._-]print)(?![\p{L}\d])""")
 private val video = Regex("""(?i)(?<![\p{L}\d])(?:web(?:[ ._-]?(?:dl|rip))?|blu[ ._-]?ray|bd[ ._-]?rip|brrip|remux|[hs]dtv|dvd(?:rip)?|(?:360|480|576|720|1080|2160)[pi]|4k|uhd)(?![\p{L}\d])""")
 private val file = Regex("""(?im)\S\.(?:mkv|mp4|avi|webm|mov|m4v|ts|m2ts|mpe?g|wmv|flv|ogv|vob|3gp)[ \t]*$""")
 private val noPeers = Regex("""(?i)(?:\b(?:seeds?|seeders?|peers?)\s*[:=]?\s*0\b|\b0\s+(?:seeds?|seeders?|peers?)\b)""")
@@ -35,7 +35,7 @@ internal fun notifyAnswer(body: String, tv: Device, torrents: Boolean): NotifyAn
         val hints = raw.optJSONObject("behaviorHints")
         val fields = listOfNotNull(raw.text("name"), raw.text("title"), raw.text("description"), s.filename)
         if (s.cam || !s.isVideo || !StreamsResolver.notUncached(s) ||
-            fields.any { CAMERA_TAG.containsMatchIn(it) || veto.containsMatchIn(it) } ||
+            fields.any { CAMERA_TAG.containsMatchIn(it) || veto.containsMatchIn(it) || ('[' in it && debridOf(it, s.url)?.cached == false) } ||
             listOfNotNull(raw, hints).any { it.optBoolean("isCam") || it.optBoolean("isScreener") || !it.optBoolean("cached", true) }) continue
         if (s.torrent != null && (s.seeders == 0 || raw.optInt("seeders", -1) == 0 || raw.optInt("peers", -1) == 0 ||
                 fields.any { noPeers.containsMatchIn(it) || seedersIn(it) == 0 })) continue
@@ -58,8 +58,10 @@ internal fun Screen.sourceLabel(addon: Addon, s: Stream): String {
     return getString(R.string.notify_from, label, provider)
 }
 
+internal const val MAX_RETRY = 7 * CinemaOnly.DAY_MS
+
 internal fun notifyRetry(now: Long, header: String?): Long {
-    header?.trim()?.toLongOrNull()?.takeIf { it > 0 }?.let { return now + it.coerceAtMost((Long.MAX_VALUE - now) / 1000) * 1000 }
+    header?.trim()?.toLongOrNull()?.takeIf { it > 0 }?.let { return now + it.coerceAtMost(MAX_RETRY / 1000) * 1000 }
     return runCatching { SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z", Locale.US).parse(header!!)?.time }
-        .getOrNull()?.takeIf { it > now } ?: (now + SIX_HOURS)
+        .getOrNull()?.takeIf { it > now }?.coerceAtMost(now + MAX_RETRY) ?: (now + SIX_HOURS)
 }
