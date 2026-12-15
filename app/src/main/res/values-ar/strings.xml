@@ -866,36 +866,18 @@
     <string name="added_to_quick_settings">أُضيف إلى الإعدادات السريعة</string>
 
     <!-- Notify Me -->
-    <string name="notify_coverage">تم التحقق من %1$d من %2$d</string>
     <string name="notify_me">أبلغني</string>
     <string name="notify_on">التنبيه مفعّل</string>
     <string name="notify_stop">إيقاف التنبيهات</string>
-    <string name="notify_again">أبلغني مجددًا</string>
     <string name="notify_watch">شاهد الآن</string>
     <string name="notify_wait">قيد الانتظار</string>
     <string name="notify_now">متاح الآن</string>
     <string name="notify_home">متاح في أبلغني</string>
-    <string name="notify_check">تحقق الآن</string>
-    <string name="notify_confirm">تحقق مجددًا</string>
-    <string name="notify_checked">اكتمل التحقق.</string>
-    <string name="notify_digital">الإصدار الرقمي · %1$s</string>
-    <string name="notify_digital_tbd">موعد الإصدار الرقمي غير محدد</string>
     <string name="notify_release_tbd">تاريخ الإصدار غير محدد</string>
     <string name="notify_upcoming">قريبًا</string>
-    <string name="notify_months">%1$s (بعد %2$d أشهر)</string>
-    <string name="notify_unknown">التاريخ غير معروف</string>
     <string name="notify_from">%1$s من %2$s</string>
     <string name="notify_open">عرض التفاصيل</string>
-    <string name="notify_incomplete">التحقق غير مكتمل</string>
-    <string name="notify_last">آخر تحقق %1$s</string>
-    <string name="notify_match">يلزم معرّف IMDb</string>
-    <string name="notify_later">حاول لاحقًا. عدد عمليات التحقق محدود لحماية الإضافات.</string>
-    <string name="notify_note">سنبلغك في قوائمي عند توفر مصدر.</string>
-    <string name="notify_empty">اختر أبلغني في صفحة فيلم.</string>
     <string name="notify_storage">تعذّر تحديث التنبيهات. احتفظ ببياناتك وجرّب أحدث إصدار.</string>
-    <string name="notify_account">حدّث الإضافات أو سجّل الدخول مجددًا.</string>
-    <string name="notify_help">تحقق من معرّف IMDb والاتصال وإضافات البث المدعومة ثم أعد المحاولة.</string>
-    <string name="notify_privacy">عند الحفظ أو زيارة قوائمي أو تقويم الإصدارات نرسل معرّفات الأفلام إلى إضافات البث لهذا الملف. بخلاف التشغيل نستبعد الإضافات المشتركة ونسخ الكاميرا والمراجعة.</string>
     <plurals name="notify_ready">
         <item quantity="zero">لا أفلام متاحة</item>
         <item quantity="one">فيلم واحد متاح</item>
@@ -911,5 +893,64 @@
         <item quantity="few">%1$d أفلام قيد الانتظار</item>
         <item quantity="many">%1$d فيلمًا قيد الانتظار</item>
         <item quantity="other">%1$d فيلم قيد الانتظار</item>
+    </plurals>
+    <string name="notify_on_upcoming">التنبيه مفعّل — سننبهك في قوائمي عند توفر مصدر غير مصوَّر من السينما.</string>
+    <string name="notify_on_far">سنراقب أي طرح مبكر وننبهك في قوائمي عندما يصبح متاحًا.</string>
+    <string name="notify_off_theaters">في السينما الآن — لم تجد إضافاتك مصدرًا غير مصوَّر من السينما بعد.</string>
+    <string name="notify_on_theaters">سننبهك في قوائمي فور ظهور مصدر غير مصوَّر من السينما.</string>
+    <string name="notify_off_dated">لم تجد إضافاتك مصدرًا غير مصوَّر من السينما بعد.</string>
+    <string name="notify_on_dated">سننبهك في قوائمي عند توفر مصدر غير مصوَّر من السينما.</string>
+    <string name="notify_ready_now">متاح الآن</string>
+    <string name="notify_tomorrow">غدًا</string>
+    <string name="notify_when">%1$s (%2$s)</string>
+    <string name="notify_non_cam">غير مصوَّر</string>
+    <string name="notify_in_theaters">في السينما</string>
+    <string name="notify_date_tbd">التاريخ غير محدد</string>
+    <string name="notify_play_now">شغّل الآن</string>
+    <string name="notify_move">انقل إلى قائمة مشاهدة</string>
+    <string name="notify_ready_note">متاح للمشاهدة الآن (%1$s). يُزال من أبلغني تلقائيًا بعد مشاهدته.</string>
+    <string name="notify_found">%1$s · وُجد مصدر غير مصوَّر</string>
+    <string name="notify_ready_in">جاهز في قوائمي › أبلغني</string>
+    <plurals name="notify_in_days">
+        <item quantity="zero">اليوم</item>
+        <item quantity="one">خلال يوم</item>
+        <item quantity="two">خلال يومين</item>
+        <item quantity="few">خلال %1$d أيام</item>
+        <item quantity="many">خلال %1$d يومًا</item>
+        <item quantity="other">خلال %1$d يوم</item>
+    </plurals>
+    <plurals name="notify_in_weeks">
+        <item quantity="zero">هذا الأسبوع</item>
+        <item quantity="one">خلال أسبوع</item>
+        <item quantity="two">خلال أسبوعين</item>
+        <item quantity="few">خلال %1$d أسابيع</item>
+        <item quantity="many">خلال %1$d أسبوعًا</item>
+        <item quantity="other">خلال %1$d أسبوع</item>
+    </plurals>
+    <plurals name="notify_in_months">
+        <item quantity="zero">هذا الشهر</item>
+        <item quantity="one">خلال شهر</item>
+        <item quantity="two">خلال شهرين</item>
+        <item quantity="few">خلال %1$d أشهر</item>
+        <item quantity="many">خلال %1$d شهرًا</item>
+        <item quantity="other">خلال %1$d شهر</item>
+    </plurals>
+    <plurals name="notify_ready_more">
+        <item quantity="zero">جاهز في قوائمي › أبلغني</item>
+        <item quantity="one">جاهز في قوائمي › أبلغني (+فيلم آخر)</item>
+        <item quantity="two">جاهز في قوائمي › أبلغني (+فيلمان آخران)</item>
+        <item quantity="few">جاهز في قوائمي › أبلغني (+%1$d)</item>
+        <item quantity="many">جاهز في قوائمي › أبلغني (+%1$d)</item>
+        <item quantity="other">جاهز في قوائمي › أبلغني (+%1$d)</item>
+    </plurals>
+    <string name="notify_digital">يُطرح %1$s</string>
+    <string name="notify_off_upcoming">لم يُطرح بعد. فعّل أبلغني وسنراقب موعد طرحه.</string>
+    <plurals name="notify_off_far">
+        <item quantity="zero">متوقع قريبًا — لا مصدر غير مصوَّر بعد.</item>
+        <item quantity="one">متوقع خلال شهر — لا مصدر غير مصوَّر بعد.</item>
+        <item quantity="two">متوقع خلال شهرين — لا مصدر غير مصوَّر بعد.</item>
+        <item quantity="few">متوقع خلال %1$d أشهر — لا مصدر غير مصوَّر بعد.</item>
+        <item quantity="many">متوقع خلال %1$d شهرًا — لا مصدر غير مصوَّر بعد.</item>
+        <item quantity="other">متوقع خلال %1$d شهر — لا مصدر غير مصوَّر بعد.</item>
     </plurals>
 </resources>

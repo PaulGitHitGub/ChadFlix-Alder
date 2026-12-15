@@ -83,14 +83,16 @@ class CinemaOnlyTest {
 
     @Test fun aCheckIsNeverDueAgainAtOnce() {
         val now = today * CinemaOnly.DAY_MS
-        // A digital date whose midnight has already gone (a clock change, a late check): a minute, not a loop of asks.
-        inLosAngeles { assertEquals(60_000L, nextIn(CinemaOnly.Check(CinemaOnly.HIDDEN, today - 1, now), now)) }
+        // A digital date already gone (the add-ons decide for 14 days after it): the usual few hours, not a loop of asks.
+        inLosAngeles { assertEquals(CinemaOnly.RECHECK_MS, nextIn(CinemaOnly.Check(CinemaOnly.HIDDEN, today - 1, now), now)) }
     }
 
     @Test fun aFilmStaysInTheatersUntilTheTvsMidnightOnItsDate() {
         // TMDB's date is the TV's calendar day: in theaters the day before ("Streaming Tomorrow"), out on the day.
         assertEquals(CinemaOnly.HIDDEN, judgeWith(dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-09")), 0)!!.first)
-        assertEquals(CinemaOnly.OUT, judgeWith(dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-08")), 0)!!.first)
+        // On the day the add-ons decide (I Play Rocky's iTunes date came days before any clean copy).
+        assertEquals(CinemaOnly.HIDDEN, judgeWith(dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-08")), 0)!!.first)
+        assertEquals(CinemaOnly.OUT, judgeWith(dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-08")), 1)!!.first)
         inLosAngeles {
             // The recheck lands at midnight in Los Angeles starting the date (08:00 UTC), not at a UTC midnight.
             val start = localMidnight(today + 2)
@@ -209,15 +211,19 @@ class CinemaOnlyTest {
         assertEquals(CinemaOnly.OPEN, judgeWith(dates(Triple("US", 3, "2026-11-20")), streams = null)!!.first)
     }
 
-    @Test fun aDigitalDateTodayShowsTheFilmWithoutAskingTheAddOns() {
+    @Test fun aRecentDigitalDateStillAsksTheAddOnsAndAnOldOneDoesNot() {
         var asked = false
         val r = judge(year, year, dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-08")), today) { asked = true; 0 }
-        assertEquals(CinemaOnly.OUT, r!!.first)
-        assertFalse(asked)
+        assertEquals(CinemaOnly.HIDDEN, r!!.first)
+        assertEquals(epochDay("2026-12-08"), r.second) // the title page keeps the date
+        assertTrue(asked)
+        // Past the 14-day grace the date alone shows the film.
+        val old = judge(year, year, dates(Triple("US", 3, "2026-10-20"), Triple("US", 4, "2026-11-23")), today) { error("asked") }
+        assertEquals(CinemaOnly.OUT, old!!.first)
     }
 
     @Test fun aDigitalDateInAnotherCountryOnlyCounts() {
-        val answer = dates(Triple("US", 3, "2026-11-20"), Triple("GB", 3, "2026-11-21"), Triple("KR", 4, "2026-12-01"))
+        val answer = dates(Triple("US", 3, "2026-11-20"), Triple("GB", 3, "2026-11-21"), Triple("KR", 4, "2026-11-20"))
         assertEquals(CinemaOnly.OUT, judgeWith(answer, 0)!!.first)
     }
 
@@ -263,7 +269,7 @@ class CinemaOnlyTest {
             assertEquals(CinemaOnly.OUT, judgeWith(answer, 1)!!.first)
             assertEquals(CinemaOnly.HIDDEN, judgeWith(answer, 0)!!.first)
         }
-        assertEquals(CinemaOnly.OUT, judge(year, year, dates(Triple("GB", 4, "2026-12-07")), today) { error("out") }!!.first)
+        assertEquals(CinemaOnly.OUT, judge(year, year, dates(Triple("GB", 4, "2026-11-20")), today) { error("out") }!!.first)
     }
 
     @Test fun aTheatricalDateLongAgoIsNotInCinemas() {

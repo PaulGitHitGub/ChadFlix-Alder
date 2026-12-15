@@ -668,8 +668,9 @@ internal object HomeStyle {
     /** The All Genres row's title as its on/off, order and hidden choices know it, whatever the app's language. */
     const val ALL_GENRES = "All Genres"
     const val CALENDAR = "Coming This Week"
+    // Designs B and C 6: the calendar is the first of Movies' rows.
     private fun withCalendar(titles: List<String>) = if (titles.isEmpty() || CALENDAR in titles) titles
-        else titles.take(1) + CALENDAR + titles.drop(1)
+        else listOf(CALENDAR) + titles
 
     /** A row's name as shown: All Genres and TMDb's genre rows in the app's language (their English names stay the keys). */
     fun rowName(c: Context, title: String): String = genreWords[title]?.let(c::getString) ?: dev.alder.rowName(title, c.getString(R.string.row_all_genres))

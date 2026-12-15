@@ -818,36 +818,18 @@
     <string name="added_to_quick_settings">Adicionado às configurações rápidas</string>
 
     <!-- Notify Me -->
-    <string name="notify_coverage">Verificados %1$d de %2$d</string>
     <string name="notify_me">Avise-me</string>
     <string name="notify_on">Aviso ativo</string>
     <string name="notify_stop">Parar de avisar</string>
-    <string name="notify_again">Avisar novamente</string>
     <string name="notify_watch">Assistir agora</string>
     <string name="notify_wait">Aguardando</string>
     <string name="notify_now">Já disponível</string>
     <string name="notify_home">Disponíveis em Avise-me</string>
-    <string name="notify_check">Verificar agora</string>
-    <string name="notify_confirm">Verificar de novo</string>
-    <string name="notify_checked">Verificação concluída.</string>
-    <string name="notify_digital">Estreia digital · %1$s</string>
-    <string name="notify_digital_tbd">Estreia digital a definir</string>
     <string name="notify_release_tbd">Data de estreia a definir</string>
     <string name="notify_upcoming">Em breve</string>
-    <string name="notify_months">%1$s (em %2$d meses)</string>
-    <string name="notify_unknown">Data desconhecida</string>
     <string name="notify_from">%1$s de %2$s</string>
     <string name="notify_open">Ver detalhes</string>
-    <string name="notify_incomplete">Verificação incompleta</string>
-    <string name="notify_last">Verificado em %1$s</string>
-    <string name="notify_match">Falta o ID do IMDb</string>
-    <string name="notify_later">Tente mais tarde. Limitamos as consultas para proteger seus complementos.</string>
-    <string name="notify_note">Avisaremos em Minhas listas quando houver uma fonte.</string>
-    <string name="notify_empty">Selecione Avise-me em um filme.</string>
     <string name="notify_storage">Não foi possível atualizar Avise-me. Mantenha os dados e tente na versão mais recente.</string>
-    <string name="notify_account">Atualize seus complementos ou entre novamente.</string>
-    <string name="notify_help">Confira o ID do IMDb, a conexão e os complementos compatíveis e tente de novo.</string>
-    <string name="notify_privacy">Ao salvar ou visitar Minhas listas ou o Calendário de lançamentos, enviamos o ID aos complementos deste perfil. Ao contrário da reprodução, ignoramos os compartilhados, gravações de cinema e cópias de imprensa.</string>
     <plurals name="notify_ready">
         <item quantity="one">%1$d disponível</item>
         <item quantity="other">%1$d disponíveis</item>
@@ -855,5 +837,44 @@
     <plurals name="notify_waiting">
         <item quantity="one">%1$d aguardando</item>
         <item quantity="other">%1$d aguardando</item>
+    </plurals>
+    <string name="notify_on_upcoming">Aviso ativo — avisaremos em Minhas listas quando houver uma fonte sem gravação de cinema.</string>
+    <string name="notify_on_far">Vamos acompanhar um lançamento antecipado e avisar em Minhas listas quando estiver disponível.</string>
+    <string name="notify_off_theaters">Nos cinemas agora — seus complementos ainda não acharam uma fonte sem gravação de cinema.</string>
+    <string name="notify_on_theaters">Avisaremos em Minhas listas assim que surgir uma fonte sem gravação de cinema.</string>
+    <string name="notify_off_dated">Seus complementos ainda não acharam uma fonte sem gravação de cinema.</string>
+    <string name="notify_on_dated">Avisaremos em Minhas listas quando houver uma fonte sem gravação de cinema.</string>
+    <string name="notify_ready_now">Pronto agora</string>
+    <string name="notify_tomorrow">Amanhã</string>
+    <string name="notify_when">%1$s (%2$s)</string>
+    <string name="notify_non_cam">Sem gravação</string>
+    <string name="notify_in_theaters">Nos cinemas</string>
+    <string name="notify_date_tbd">Sem data</string>
+    <string name="notify_play_now">Reproduzir agora</string>
+    <string name="notify_move">Mover para uma lista</string>
+    <string name="notify_ready_note">Disponível agora (%1$s). Sai de Avise-me automaticamente depois de assistido.</string>
+    <string name="notify_found">%1$s · Fonte sem gravação encontrada</string>
+    <string name="notify_ready_in">Pronto em Minhas listas › Avise-me</string>
+    <plurals name="notify_in_days">
+        <item quantity="one">Em %1$d dia</item>
+        <item quantity="other">Em %1$d dias</item>
+    </plurals>
+    <plurals name="notify_in_weeks">
+        <item quantity="one">Em %1$d semana</item>
+        <item quantity="other">Em %1$d semanas</item>
+    </plurals>
+    <plurals name="notify_in_months">
+        <item quantity="one">Em %1$d mês</item>
+        <item quantity="other">Em %1$d meses</item>
+    </plurals>
+    <plurals name="notify_ready_more">
+        <item quantity="one">Pronto em Minhas listas › Avise-me (+%1$d outro)</item>
+        <item quantity="other">Pronto em Minhas listas › Avise-me (+%1$d outros)</item>
+    </plurals>
+    <string name="notify_digital">Sai em %1$s</string>
+    <string name="notify_off_upcoming">Ainda não lançado. Ative Avise-me e vamos acompanhar o lançamento.</string>
+    <plurals name="notify_off_far">
+        <item quantity="one">Previsto em %1$d mês — ainda sem fonte sem gravação.</item>
+        <item quantity="other">Previsto em %1$d meses — ainda sem fonte sem gravação.</item>
     </plurals>
 </resources>

@@ -2452,7 +2452,7 @@ class MainActivity : Screen() {
             val target = row.listFacts ?: return
             target.translationX = (row.selected * row.cardStep - row.scroller.scrollX).toFloat()
             if (item.notify != null) {
-                target.text = item.notify.source ?: item.name
+                target.text = notifyFacts(item.notify)
                 target.visibility = View.VISIBLE
             } else renderFilmFacts(item, metas[item.id], listCaption = target)
             return
@@ -2596,7 +2596,8 @@ class MainActivity : Screen() {
             initial.text = letterboxdText.initial(name)
             initial.visibility = View.VISIBLE
         }
-        val overview = if (item.activity == null) renderFilmFacts(item, meta) else {
+        val overview = if (item.id == CALENDAR_TILE) { bindFacts(item, calendarFacts(), FactsTiming(0, 0), emptyList()); null }
+            else if (item.activity == null) renderFilmFacts(item, meta) else {
             val facts = letterboxdText.facts(item.activity)
             val date = facts.lastOrNull().takeIf { item.activity.day != null }
             bindFacts(item, facts, factsTiming(item, meta), listOfNotNull(date))
@@ -3120,7 +3121,7 @@ class MainActivity : Screen() {
         if (p == Page.HOME || p == Page.LIBRARY || p.hasGenreShortcuts) { // ChadFlix: Continue Watching tops Movies and Shows too
             val savedLists = p == Page.LIBRARY
             val slot = slot()
-            if (p == Page.HOME && (notifyList?.unread ?: 0) > 0) {
+            if ((p == Page.HOME || p == Page.MOVIES) && (notifyList?.unread ?: 0) > 0) { // design C 4: Movies too
                 notifyHome = slot()
                 drawNotifyHome()
             }
@@ -4327,14 +4328,15 @@ class MainActivity : Screen() {
         if (page == Page.MOVIES) {
             for (row in rows) if (row.title == HomeStyle.CALENDAR) for (card in row.cards) {
                 val movie = (card.payload as? Item)?.release ?: continue
-                card.showReleaseBell(notifyList?.find(movie.imdb ?: movie.meta.id) != null)
+                card.showBellBadge(notifyList?.find(movie.imdb ?: movie.meta.id) != null)
             }
-        } else if (page == Page.LIBRARY) {
+        }
+        if (page == Page.LIBRARY) {
             val film = ((currentFocus as? MediaCardView)?.payload as? Item)?.notify
             val row = if (film != null) rows.firstOrNull { it.active } else null
             val next = row?.let { it.items.getOrNull(it.selected + 1) ?: it.items.getOrNull(it.selected - 1) }
             redrawLibrary(if (film != null && notifyList?.find(film.id) == null) next?.cardTag else null)
-        } else if (page == Page.HOME) {
+        } else if (page == Page.HOME || page == Page.MOVIES) {
             if (notifyHome == null && notifyCount > 0) {
                 notifyHome = FrameLayout(this).also { content.addView(it, minOf(1, content.childCount), LinearLayout.LayoutParams(-1, -2)) }
             }
@@ -4373,27 +4375,47 @@ class MainActivity : Screen() {
         redrawLibrary("card:movie:$NOTIFY_TILE")
     }
 
+    private fun notifyInTheaters(f: NotifyFilm) = CinemaOnly.pending(f.id)?.opens?.let { it <= localEpochDay() } == true
+
+    /**
+     * The caption under a focused Notify Me poster (design C 4, tbd-C d2): "Now Watchable · 4K · Web · 2026", or
+     * "In Theaters Only · Digital Release TBD · 2026", its status in tungsten.
+     */
+    private fun notifyFacts(f: NotifyFilm): CharSequence {
+        val today = localEpochDay()
+        val (status, detail) = when {
+            f.ready -> getString(R.string.notify_now) to f.tier
+            f.day != null && f.day >= today -> (if (notifyInTheaters(f)) getString(R.string.in_cinemas) else getString(R.string.notify_upcoming)) to
+                getString(R.string.notify_digital, digitalDate(f.day, today))
+            notifyInTheaters(f) -> getString(R.string.in_cinemas) to getString(R.string.notify_release_tbd)
+            else -> getString(R.string.notify_upcoming) to getString(R.string.notify_release_tbd)
+        }
+        val line = factsLine(status, detail, f.year)
+        return android.text.SpannableString(line).apply { setSpan(android.text.style.ForegroundColorSpan(TUNGSTEN), 0, status.length, 0) }
+    }
+
+    // My Lists leads with Notify Me only while it holds films (design C 4): ready ones first, then a quiet Waiting divider.
     private fun drawNotifyList(column: LinearLayout, focusTag: Any?) {
         val all = notifyList?.sorted().orEmpty()
-        if (all.isEmpty()) {
-            val invalid = NotifyMe.store(this).list == null
-            column.addView(emptyState(getString(R.string.notify_me) + DOT +
-                getString(if (invalid) R.string.notify_storage else R.string.notify_empty)).apply {
-                setPadding(dp(HomeStyle.INSET), 0, dp(PAD), dp(12))
-            })
-            return
-        }
+        if (all.isEmpty()) return
         val ready = all.count { it.ready }
         val visible = all.filter { notifyFilter == 0 || it.ready == (notifyFilter == 1) }
         val tile = Item(NOTIFY_TILE, "movie", "", null, null, null, "", emptyList(), null, 0f, false)
         val items = listOf(tile) + visible.map(::notifyItem)
         val first = items.take(maxOf(START, 1 + items.indexOfFirst { it.cardTag == focusTag }))
-        val label = getString(when (notifyFilter) { 1 -> R.string.notify_watch; 2 -> R.string.notify_wait; else -> R.string.filter_all })
+        val label = getString(when (notifyFilter) { 1 -> R.string.notify_ready_now; 2 -> R.string.notify_wait; else -> R.string.filter_all })
         val counts = plural(R.plurals.notify_ready, ready) + DOT + plural(R.plurals.notify_waiting, all.size - ready)
-        val checked = all.count { it.checked > 0 && !it.incomplete }
-        val coverage = if (checked == all.size) "" else DOT + getString(R.string.notify_coverage, checked, all.size)
-        column.addView(row(getString(R.string.notify_me), first, later(items), subtitle = counts + coverage,
-            tileLabel = label + DOT + visible.size, tileSub = counts).view)
+        val row = row(getString(R.string.notify_me), first, later(items), subtitle = plural(R.plurals.notify_ready, ready).takeIf { ready > 0 },
+            tileLabel = label + DOT + visible.size, tileSub = counts)
+        // Between the last ready poster and the first waiting one: a hairline in the gap and "WAITING · 3" over the posters.
+        val firstWaiting = items.indexOfFirst { it.notify?.ready == false }
+        if (firstWaiting > 1 && firstWaiting < row.cards.size) {
+            row.rail.strip.addView(WaitingDivider(this, dp(HomeStyle.CARD_GAP), row.cards[0].heightPx,
+                (getString(R.string.notify_wait) + DOT + (all.size - ready)).uppercase(java.util.Locale.getDefault())),
+                row.rail.strip.indexOfChild(row.cards[firstWaiting]), LinearLayout.LayoutParams(0, row.cards[0].heightPx))
+            row.scroller.clipChildren = false
+        }
+        column.addView(row.view)
     }
 
     private fun redrawLibrary(fallbackTag: Any? = null) {
@@ -4405,10 +4427,22 @@ class MainActivity : Screen() {
         showLibrary(slot, was)
     }
 
+    private val CALENDAR_TILE = HomeStyle.tileId("calendar")
+    private var calendarWeek: Pair<Int, Int>? = null // this week's digital releases, and how many are on this profile's watchlists
+
+    /** Design C 6's line under the calendar tile: "Dec 14 – 20 • 14 Digital Releases • 2 on Your Watchlists". */
+    private fun calendarFacts(): List<String> {
+        val window = ReleaseWindow(java.time.LocalDate.now())
+        val last = window.last.releaseDate("MMMd")
+        val span = window.first.releaseDate("MMMd") + " – " + if (window.last.month == window.first.month) window.last.dayOfMonth else last
+        val (count, saved) = calendarWeek ?: return listOf(span)
+        return listOfNotNull(span, plural(R.plurals.cal_releases, count), plural(R.plurals.cal_saved, saved).takeIf { saved > 0 })
+    }
+
     private fun calendarRow(): Row {
         val tile = Item(HomeStyle.tileId("calendar"), "list", "", null, null, null,
-            getString(R.string.cal_hint), emptyList(), null, 0f, false)
-        return row(HomeStyle.CALENDAR, listOf(tile), subtitle = getString(R.string.cal_digital) + " · US")
+            getString(R.string.cal_about), emptyList(), null, 0f, false)
+        return row(HomeStyle.CALENDAR, listOf(tile), subtitle = "US")
     }
 
     private fun showLibrary(slot: FrameLayout, focusTag: Any? = null) {
@@ -5136,7 +5170,10 @@ class MainActivity : Screen() {
         private val list = subtitle ?: if (homeRow && (page.hasGenreShortcuts || page == Page.SERVICES)) HomeStyle.rowList(this@MainActivity, page.label, page == Page.MOVIES, title) else null
         private val shownTitle = if (page == Page.LETTERBOXD) title else HomeStyle.titleCase(HomeStyle.rowName(this@MainActivity, title)) // All Genres in the app's language
         private val quietTitle = if (first.firstOrNull()?.let { it.id == NOTIFY_TILE || it.notify != null } == true)
-            HomeStyle.rowTitle(shownTitle, subtitle.orEmpty(), HomeStyle.LIST_RED)
+            // "Notify Me · 2 Ready": the name bold, the count red (design C 4 and 5).
+            android.text.SpannableString(if (subtitle == null) shownTitle else HomeStyle.rowTitle(shownTitle, subtitle, HomeStyle.LIST_RED)).apply {
+                setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, shownTitle.length, 0)
+            }
         else if (compact) android.text.SpannableString("$shownTitle  •  $subtitle").apply {
             setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, shownTitle.length, 0)
             setSpan(android.text.style.ForegroundColorSpan(TEXT_2), shownTitle.length, length, 0)
@@ -5230,7 +5267,7 @@ class MainActivity : Screen() {
             // ChadFlix: "In Cinemas" or "Watched" where such a film still shows (My Lists, Letterboxd); discovery rows leave
             // them out ([leftOut]). Continue Watching keeps its time: a film rewatched part-way isn't marked.
             val film = item.notify
-            if (film != null) showNotify(film, notifyStatus(film), film.source ?: if (film.ready) notifyLast(film) else notifyDate(film))
+            if (film != null) notifyCorner(film, notifyInTheaters(film)).let { (status, detail) -> showNotify(film, status, detail) }
             else if (!continueRow) CinemaOnly.mark(this, item.type, item.id)
             logoUrl = item.logo
             // ChadFlix: a genre row's More tile looks like All Activity's ("More ›"), white while focused.
@@ -5332,7 +5369,7 @@ class MainActivity : Screen() {
             // Continue Watching resumes straight away too. A show opens its title page.
             setOnClickListener {
                 if (item.id == NOTIFY_TILE) cycleNotify()
-                else if (film?.needsId == true) notifyAction(watchTitle(item))
+                else if (film?.needsId == true) notifyMenu(watchTitle(item)) { play(item) }
                 else if (item.feedCatalog != null) openActivityFeed(item.feedCatalog)
                 else if (more) startSearch(item)
                 else if (HomeStyle.isTile(item.id)) showingMenu(this@Row)
@@ -5346,7 +5383,7 @@ class MainActivity : Screen() {
                 usedHoldOk()
                 when {
                     item.id == NOTIFY_TILE -> cycleNotify()
-                    film != null -> notifyAction(watchTitle(item)) { play(item) }
+                    film != null -> notifyMenu(watchTitle(item)) { play(item) }
                     (compact || feed) && HomeStyle.isTile(item.id) -> showingMenu(this@Row)
                     page == Page.LIBRARY -> listMenu(item)
                     else -> rowMenu(this@Row, item, continueRow)
@@ -5539,6 +5576,8 @@ class MainActivity : Screen() {
             background<Pair<Int?, List<Item>>?>({
                 val data = Releases.load(this@MainActivity, ReleaseWindow(java.time.LocalDate.now()), ReleaseFilters()) { generation == g }
                 if (data.failed) return@background null // next visit to the tile can try again
+                val saved = Settings.watchlists(this@MainActivity).all().flatMap { list -> list.items.map { it.id } }.toSet()
+                data.weekCount?.let { calendarWeek = it to data.movies.count { f -> f.meta.id in saved || f.imdb in saved } }
                 data.weekCount to data.movies.take(12).map { film ->
                     val m = film.meta
                     Item(m.id, "movie", m.name, m.poster, null, null, m.description.orEmpty(), film.rowFacts,
@@ -5549,7 +5588,8 @@ class MainActivity : Screen() {
                 if (generation != g) return@background
                 val (total, fresh) = result.getOrNull() ?: return@background
                 calendarCount = null
-                total?.let { count.text = plural(R.plurals.lbx_films, it) + " · " + getString(R.string.lbx_this_week) }
+                total?.let { count.text = plural(R.plurals.cal_count, it) }
+                heroItem?.takeIf { it.id == CALENDAR_TILE }?.let { showHero(it) }
                 if (fresh.isNotEmpty()) appendItems(fresh)
             }
         }

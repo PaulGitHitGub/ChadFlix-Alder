@@ -12,7 +12,7 @@ import android.widget.Toast
 import java.text.DateFormat
 import java.util.Date
 
-/** Main thread. The calendar uses only isSet(id) and toggle(id), with a canonical movie ID. */
+/** Main thread. The calendar uses only isSet(id), with a canonical movie ID. */
 internal object NotifyMe {
     var screen: Screen? = null
     @Volatile private var cached: NotifyStore? = null
@@ -39,10 +39,6 @@ internal object NotifyMe {
         val selected = s.notifyStore?.takeIf { it.current() } ?: store(s).also { s.notifyStore = it }
         return selected.list?.find(id) != null
     }
-    fun toggle(id: String): Boolean {
-        screen?.notifyAction(WatchTitle(id, "movie", id, null, null))
-        return isSet(id)
-    }
 
     fun open(screen: Screen) = screen.startActivity(Intent(screen, MainActivity::class.java).putExtra("page", "My Alder").putExtra("notifyRoute", true)
         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
@@ -60,26 +56,46 @@ internal object NotifyMe {
 
 internal fun Screen.notifyToast(words: Int) = Toast.makeText(this, words, Toast.LENGTH_SHORT).show()
 
-internal fun Screen.notifyDate(f: NotifyFilm): String = f.day?.let {
-    DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(localMidnight(it)))
-} ?: getString(R.string.notify_unknown)
+/** "Tomorrow", "In 4 Days", "In 5 Weeks", "In 3 Months" (tbd-C's ladder); null for today or a day gone. */
+internal fun Screen.relativeDay(day: Long, today: Long): String? {
+    val days = day - today
+    return when {
+        days <= 0 -> if (days == 0L) getString(R.string.lbx_today) else null
+        days == 1L -> getString(R.string.notify_tomorrow)
+        days < 14 -> resources.getQuantityString(R.plurals.notify_in_days, days.toInt(), days.toInt())
+        days <= 45 -> ((days + 3) / 7).toInt().let { resources.getQuantityString(R.plurals.notify_in_weeks, it, it) }
+        else -> ((days + 15) / 30).toInt().let { resources.getQuantityString(R.plurals.notify_in_months, it, it) }
+    }
+}
 
-internal fun Screen.notifyLast(f: NotifyFilm) =
-    getString(R.string.notify_last, DateFormat.getDateInstance(DateFormat.SHORT).format(Date(f.checked)))
+/**
+ * The title page's date: "Tue, Dec 15 (Tomorrow)", "Fri, Dec 18 (In 4 Days)", "Jan 18 (In 5 Weeks)", "Mar 16, 2027 (In 3 Months)":
+ * the weekday within two weeks, the year only when it isn't this one.
+ */
+internal fun Screen.digitalDate(day: Long, today: Long): String {
+    val date = java.time.LocalDate.ofEpochDay(day)
+    val label = when {
+        date.year != java.time.LocalDate.ofEpochDay(today).year -> date.releaseDate("yMMMd")
+        day - today in -13..13 -> date.releaseDate("EMMMd")
+        else -> date.releaseDate("MMMd")
+    }
+    return relativeDay(day, today)?.let { getString(R.string.notify_when, label, it) } ?: label
+}
 
-internal fun Screen.notifyStatus(f: NotifyFilm): String = getString(when {
-    f.needsId -> R.string.notify_match
-    f.incomplete -> R.string.notify_incomplete
-    f.ready && (f.attempt == 0L || System.currentTimeMillis() - f.match >= CinemaOnly.DAY_MS) -> R.string.notify_confirm
-    f.ready -> R.string.notify_watch
-    else -> R.string.notify_wait
-})
+/** A saved film's two poster corner lines (design C 4, tbd-C d2): Watch Now over its source, else its date or status. */
+internal fun Screen.notifyCorner(f: NotifyFilm, inTheaters: Boolean, today: Long = localEpochDay()): Pair<String, String> = when {
+    f.ready -> getString(R.string.notify_watch) to (f.tier ?: getString(R.string.notify_non_cam))
+    f.day != null && f.day >= today -> java.time.LocalDate.ofEpochDay(f.day).releaseDate("MMMd") to
+        (relativeDay(f.day, today) ?: "")
+    inTheaters -> getString(R.string.notify_in_theaters) to getString(R.string.notify_date_tbd)
+    else -> getString(R.string.notify_upcoming) to getString(R.string.notify_date_tbd)
+}
 
-internal fun Screen.notifyAction(title: WatchTitle, tmdb: String? = null, play: (() -> Unit)? = null) {
+/** Saves [title] for Notify Me, or stops it: no prompt; the title page's pill, or a poster's bell, shows which. */
+internal fun Screen.notifyToggle(title: WatchTitle, tmdb: String? = null) {
     val store = NotifyMe.store(this)
     val list = store.list ?: return notifyToast(R.string.notify_storage)
     val old = list.find(title.id)
-    val label = getString(R.string.notify_me)
     fun update(next: NotifyList): Boolean {
         if (store !== NotifyMe.store(this) || !resumedNow || !store.write(next)) {
             notifyToast(R.string.notify_storage)
@@ -88,80 +104,89 @@ internal fun Screen.notifyAction(title: WatchTitle, tmdb: String? = null, play: 
         notifyChanged()
         return true
     }
-    if (old == null) {
-        val film = NotifyFilm.from(title, System.currentTimeMillis())?.copy(tmdb = tmdb, day = CinemaOnly.pending(title.id)?.digitalDay)
-            ?: return notifyToast(R.string.notify_match)
-        fun add() {
-            val latest = store.list ?: return
-            if (latest.find(film.id) == null && update(latest.copy(films = latest.films + film))) {
-                Toast.makeText(this, getString(R.string.added_to_liked_list, label), Toast.LENGTH_SHORT).show()
-                if (this !is MainActivity) NotifyChecks.start(this, film.id)
-            }
-        }
-        if (list.films.isNotEmpty() || list.batch != 0L) add()
-        else choose(label, listOf(label, getString(R.string.action_cancel)), getString(R.string.notify_privacy)) { if (it == 0) add() }
+    val label = getString(R.string.notify_me)
+    // A poster's hold menu changes nothing on screen: it says what it did. The title page's pill flips in place.
+    fun say(words: Int) { if (this !is DetailsActivity) Toast.makeText(this, getString(words, label), Toast.LENGTH_SHORT).show() }
+    if (old != null) {
+        NotifyChecks.cancel()
+        if (update(list.replace(old, null))) say(R.string.removed_from_liked_list)
         return
     }
-    val remove = getString(R.string.remove_from_list, label)
+    val film = NotifyFilm.from(title, System.currentTimeMillis())?.copy(tmdb = tmdb, day = CinemaOnly.pending(title.id)?.digitalDay)
+        ?: return notifyToast(R.string.notify_storage)
+    if (update(list.copy(films = list.films + film))) {
+        say(R.string.added_to_liked_list)
+        if (this !is MainActivity) NotifyChecks.start(this, film.id)
+    }
+}
+
+/** Starting a ready film takes it out of Notify Me (design C 4: "Leaves Notify Me automatically once you start watching"). */
+internal fun Screen.notifyPlayed(id: String) {
+    val store = NotifyMe.store(this)
+    val list = store.list ?: return
+    val f = list.find(id)?.takeIf { it.ready } ?: return
+    if (store.write(list.replace(f, null))) notifyChanged()
+}
+
+/**
+ * A My Lists Notify Me poster's hold menu (design C 4): Play Now, Move to Watchlist and Remove from Notify Me once it's ready;
+ * Open Details and Stop Notifying while it waits.
+ */
+internal fun Screen.notifyMenu(title: WatchTitle, play: () -> Unit) {
+    val store = NotifyMe.store(this)
+    val old = store.list?.find(title.id) ?: return
+    fun remove() {
+        val latest = store.list ?: return
+        val f = latest.find(old.id) ?: return
+        if (store.write(latest.replace(f, null))) notifyChanged()
+    }
     val actions = mutableListOf<Pair<String, () -> Unit>>()
-    if (play != null && old.ready) actions += getString(R.string.action_play) to play
-    if (this !is DetailsActivity && !old.needsId) actions += getString(R.string.notify_open) to {
-        startActivity(homeDetailsIntent("movie", old.id, old.name, old.poster, null, null, null))
-    }
-    actions += getString(R.string.notify_check) to { NotifyChecks.start(this, old.id) }
-    if (old.alerted && !old.ready) actions += getString(R.string.notify_again) to {
-        val latest = store.list!!
-        latest.find(old.id)?.takeUnless { it.ready }?.let {
-            if (update(latest.replace(it, it.copy(alerted = false)))) notifyToast(R.string.notify_on)
+    if (old.ready) {
+        actions += getString(R.string.notify_play_now) to { notifyPlayed(old.id); play() }
+        actions += getString(R.string.notify_move) to {
+            saveToWatchlist(title) { if (Settings.watchlists(this).all().any { l -> l.items.any(title::matches) }) remove() }
         }
-    }
-    if (this !is MainActivity) actions += getString(R.string.tab_my_list) + Screen.DOT + label to {
-        NotifyMe.open(this)
-    }
-    if (!old.needsId) actions += getString(R.string.add_to_a_watchlist) to { saveToWatchlist(title) }
-    actions += remove to {
-        choose(remove, listOf(getString(R.string.action_cancel), remove), old.name) {
-            if (it == 1) {
-                NotifyChecks.cancel()
-                val latest = store.list!!
-                val f = latest.find(old.id)
-                if (f != null && f.added == old.added && update(latest.replace(f, null)))
-                    Toast.makeText(this, getString(R.string.removed_from_liked_list, label), Toast.LENGTH_SHORT).show()
-            }
+        actions += getString(R.string.remove_from_list, getString(R.string.notify_me)) to ::remove
+    } else {
+        if (!old.needsId) actions += getString(R.string.notify_open) to {
+            startActivity(homeDetailsIntent("movie", old.id, old.name, old.poster, null, null, null))
         }
+        actions += getString(R.string.notify_stop) to ::remove
     }
-    val checked = old.checked.takeIf { it > 0 }?.let {
-        getString(R.string.notify_last, DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it)))
-    }
-    val note = listOfNotNull(notifyStatus(old), old.source ?: notifyDate(old), checked,
-        getString(R.string.notify_help).takeIf { old.incomplete || old.needsId }).joinToString("\n")
-    choose(old.name, actions.map { it.first }, note) { actions[it].second() }
+    val message = old.takeIf { it.ready }?.let { getString(R.string.notify_ready_note, it.tier ?: getString(R.string.notify_non_cam)) }
+    choose(old.name, actions.map { it.first }, message) { actions[it].second() }
 }
 
 internal fun Screen.nowWatchable(films: List<NotifyFilm>) {
     val f = films.first()
     val banner = LinearLayout(this).apply {
-        background = rounded(0xff181512.toInt(), 10)
+        background = rounded(0xff181512.toInt(), 8).apply { setStroke(dp(1), Screen.GLASS_EDGE) }
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(9), dp(8), dp(9), dp(8))
+        setPadding(dp(9), dp(11), dp(12), dp(11))
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         isFocusable = false
         if (f.poster != null) addView(ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            Images.load(f.poster, this, dp(36))
-        }, LinearLayout.LayoutParams(dp(36), dp(54)).apply { marginEnd = dp(9) })
+            background = rounded(HomeStyle.PLACEHOLDER, 4)
+            clipToOutline = true
+            Images.load(f.poster, this, dp(33))
+        }, LinearLayout.LayoutParams(dp(33), dp(50)).apply { marginEnd = dp(10) })
     }
     val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    fun line(value: String, size: Float, color: Int) = words.addView(text(value, size, true, color).apply {
+    fun line(value: CharSequence, size: Float, bold: Boolean, color: Int) = words.addView(text("", size, bold, color).apply {
+        text = value
         setSingleLine(); ellipsize = TextUtils.TruncateAt.END
     })
+    // "● NOW WATCHABLE": a red dot, tungsten words (design C 5).
     val heading = getString(R.string.notify_now).uppercase(java.util.Locale.getDefault())
-    line("●  $heading", 10f, HomeStyle.LIST_RED)
-    line(f.name, Screen.BODY, Screen.TEXT)
-    f.source?.let { line(it, 11f, Screen.TUNGSTEN) }
-    val more = if (films.size == 1) "" else "  +${films.size - 1}"
-    line(getString(R.string.tab_my_list) + " › " + getString(R.string.notify_me) + more, 10f, Screen.TEXT_2)
+    line(android.text.SpannableString("●  $heading").apply {
+        setSpan(android.text.style.ForegroundColorSpan(HomeStyle.LIST_RED), 0, 1, 0)
+    }, 8.5f, true, Screen.TUNGSTEN)
+    line(f.name, 13f, true, Screen.TEXT)
+    line(getString(R.string.notify_found, f.tier ?: getString(R.string.notify_non_cam)), 10f, false, Screen.TEXT_2)
+    line(if (films.size == 1) getString(R.string.notify_ready_in)
+        else resources.getQuantityString(R.plurals.notify_ready_more, films.size - 1, films.size - 1), 9f, false, Screen.TEXT_3)
     banner.addView(words, -1, -2)
     NotifyMe.show(this, banner)
 }

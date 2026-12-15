@@ -1,31 +1,41 @@
 <resources>
     <string name="cal_title">रिलीज़ कैलेंडर</string>
     <string name="cal_coming">इस हफ़्ते आने वाली फ़िल्में</string>
-    <string name="cal_digital">डिजिटल</string>
     <string name="cal_theatrical">सिनेमाघर</string>
-    <string name="cal_highlights">ख़ास फ़िल्में</string>
-    <string name="cal_all">सभी रिलीज़</string>
     <string name="cal_unavailable">फ़िल्म की जानकारी उपलब्ध नहीं है।</string>
     <string name="cal_dates">तारीखें</string>
     <string name="cal_month">इस महीने</string>
     <string name="cal_lists">सिर्फ़ मेरी सूचियाँ</string>
-    <string name="cal_hint">डिजिटल रिलीज़ किराये पर या खरीदने के लिए हो सकती है। तारीख से ऐड-ऑन में स्रोत मिलने की गारंटी नहीं है।</string>
     <string name="cal_apply">फ़िल्में दिखाएँ</string>
     <string name="cal_previous">पिछला हफ़्ता</string>
     <string name="cal_next">अगला हफ़्ता</string>
-    <string name="cal_more">और रिलीज़</string>
     <string name="cal_back">पिछले नतीजे</string>
-    <string name="cal_selection">चयन</string>
     <string name="cal_incomplete">सूचियाँ अधूरी हो सकती हैं।</string>
     <string name="cal_empty">कोई रिलीज़ नहीं</string>
     <string name="cal_none">कोई नतीजा नहीं</string>
     <string name="cal_failed">लोड नहीं हुआ</string>
     <string name="cal_refresh">रीफ़्रेश करें</string>
     <string name="cal_age">ऑफ़लाइन · %1$d घंटे पुराना</string>
-    <string name="cal_any">कोई भी अवधि</string>
-    <string name="cal_hour">कम से कम 60 मिनट</string>
-    <string name="cal_length_hint">अज्ञात अवधि वाली फ़िल्में छूट सकती हैं।</string>
-    <string name="cal_language">मूल भाषा</string>
     <string name="cal_on">%2$s को %1$s</string>
-    <string name="cal_show_all">सभी रिलीज़ दिखाएँ</string>
+    <string name="cal_popular">केवल लोकप्रिय फ़िल्में</string>
+    <string name="cal_us">केवल अमेरिकी रिलीज़</string>
+    <plurals name="cal_show">
+        <item quantity="one">%1$d फ़िल्म दिखाएँ</item>
+        <item quantity="other">%1$d फ़िल्में दिखाएँ</item>
+    </plurals>
+    <plurals name="cal_saved">
+        <item quantity="one">%1$d आपकी वॉचलिस्ट में</item>
+        <item quantity="other">%1$d आपकी वॉचलिस्ट में</item>
+    </plurals>
+    <string name="cal_home">घर पर</string>
+    <string name="cal_hint">रिलीज़ की तारीखों में किराया और स्ट्रीमिंग शामिल हैं। तारीख से आपके ऐड-ऑन में सोर्स की गारंटी नहीं होती।</string>
+    <string name="cal_about">आने वाली फ़िल्म रिलीज़ दिन के हिसाब से देखें, शैली या वॉचलिस्ट से फ़िल्टर करें और साफ़ नॉन-कैम स्ट्रीम के लिए मुझे बताएँ चालू करें।</string>
+    <plurals name="cal_count">
+        <item quantity="one">इस हफ़्ते %1$d</item>
+        <item quantity="other">इस हफ़्ते %1$d</item>
+    </plurals>
+    <plurals name="cal_releases">
+        <item quantity="one">%1$d रिलीज़</item>
+        <item quantity="other">%1$d रिलीज़</item>
+    </plurals>
 </resources>

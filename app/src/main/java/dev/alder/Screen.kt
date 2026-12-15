@@ -235,7 +235,9 @@ abstract class Screen : Activity() {
      * back, the focused one too (nothing moves then).
      */
     internal var cinemaCards = false
-    private val remark = Runnable { if (cinemaCards) CinemaOnly.remark(window.decorView) }
+    private val remark = Runnable { if (cinemaCards) CinemaOnly.remark(window.decorView); verdictsChanged() }
+    /** A film's [CinemaOnly] verdict changed (the title page swaps Play and Notify Me). */
+    internal open fun verdictsChanged() {}
     private val cinemaChanged = { main.removeCallbacks(remark); main.post(remark); Unit }
 
     override fun onResume() {
@@ -919,7 +921,7 @@ abstract class Screen : Activity() {
                     }
                 }
             } } } + if (title.type != "movie") emptyList() else listOf(
-                getString(if (NotifyMe.isSet(title.id)) R.string.notify_stop else R.string.notify_me) to { notifyAction(title, tmdb) })
+                getString(if (NotifyMe.isSet(title.id)) R.string.notify_stop else R.string.notify_me) to { notifyToggle(title, tmdb) })
     }
 
     protected fun toast(words: String) = android.widget.Toast.makeText(this, words, android.widget.Toast.LENGTH_SHORT).show()

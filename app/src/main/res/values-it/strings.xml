@@ -818,36 +818,18 @@
     <string name="added_to_quick_settings">Aggiunta alle impostazioni rapide</string>
 
     <!-- Notify Me -->
-    <string name="notify_coverage">Verificati %1$d di %2$d</string>
     <string name="notify_me">Avvisami</string>
     <string name="notify_on">Avviso attivo</string>
     <string name="notify_stop">Disattiva avviso</string>
-    <string name="notify_again">Avvisami di nuovo</string>
     <string name="notify_watch">Guarda ora</string>
     <string name="notify_wait">In attesa</string>
     <string name="notify_now">Ora disponibile</string>
     <string name="notify_home">Disponibili in Avvisami</string>
-    <string name="notify_check">Verifica ora</string>
-    <string name="notify_confirm">Verifica di nuovo</string>
-    <string name="notify_checked">Verifica completata.</string>
-    <string name="notify_digital">Uscita digitale · %1$s</string>
-    <string name="notify_digital_tbd">Uscita digitale da definire</string>
     <string name="notify_release_tbd">Data di uscita da definire</string>
     <string name="notify_upcoming">In arrivo</string>
-    <string name="notify_months">%1$s (tra %2$d mesi)</string>
-    <string name="notify_unknown">Data sconosciuta</string>
     <string name="notify_from">%1$s da %2$s</string>
     <string name="notify_open">Apri dettagli</string>
-    <string name="notify_incomplete">Verifica incompleta</string>
-    <string name="notify_last">Verificato il %1$s</string>
-    <string name="notify_match">Manca il codice IMDb</string>
-    <string name="notify_later">Riprova più tardi. Le verifiche sono limitate per proteggere i componenti aggiuntivi.</string>
-    <string name="notify_note">Ti avviseremo in Le mie liste quando ci sarà una fonte.</string>
-    <string name="notify_empty">Seleziona Avvisami su un film.</string>
     <string name="notify_storage">Aggiornamento avvisi non riuscito. Conserva i dati e prova con la versione più recente.</string>
-    <string name="notify_account">Aggiorna i componenti aggiuntivi o accedi di nuovo.</string>
-    <string name="notify_help">Controlla il codice IMDb, la connessione e i componenti compatibili e riprova.</string>
-    <string name="notify_privacy">Al salvataggio o in Le mie liste o nel Calendario delle uscite inviamo gli ID ai componenti di questo profilo. A differenza della riproduzione escludiamo quelli condivisi. Le riprese in sala e le copie stampa non contano.</string>
     <plurals name="notify_ready">
         <item quantity="one">%1$d disponibile</item>
         <item quantity="other">%1$d disponibili</item>
@@ -855,5 +837,44 @@
     <plurals name="notify_waiting">
         <item quantity="one">%1$d in attesa</item>
         <item quantity="other">%1$d in attesa</item>
+    </plurals>
+    <string name="notify_on_upcoming">Avviso attivo: ti avviseremo in Le mie liste quando una fonte non cam sarà pronta.</string>
+    <string name="notify_on_far">Controlleremo un’uscita anticipata e ti avviseremo in Le mie liste quando sarà disponibile.</string>
+    <string name="notify_off_theaters">Ora al cinema: i tuoi componenti aggiuntivi non hanno ancora trovato una fonte non cam.</string>
+    <string name="notify_on_theaters">Ti avviseremo in Le mie liste appena compare una fonte non cam.</string>
+    <string name="notify_off_dated">I tuoi componenti aggiuntivi non hanno ancora trovato una fonte non cam.</string>
+    <string name="notify_on_dated">Ti avviseremo in Le mie liste quando una fonte non cam sarà pronta.</string>
+    <string name="notify_ready_now">Pronto ora</string>
+    <string name="notify_tomorrow">Domani</string>
+    <string name="notify_when">%1$s (%2$s)</string>
+    <string name="notify_non_cam">Non cam</string>
+    <string name="notify_in_theaters">Al cinema</string>
+    <string name="notify_date_tbd">Data da definire</string>
+    <string name="notify_play_now">Riproduci ora</string>
+    <string name="notify_move">Sposta in una lista</string>
+    <string name="notify_ready_note">Ora disponibile (%1$s). Esce da Avvisami da solo dopo la visione.</string>
+    <string name="notify_found">%1$s · Fonte non cam trovata</string>
+    <string name="notify_ready_in">Pronto in Le mie liste › Avvisami</string>
+    <plurals name="notify_in_days">
+        <item quantity="one">Tra %1$d giorno</item>
+        <item quantity="other">Tra %1$d giorni</item>
+    </plurals>
+    <plurals name="notify_in_weeks">
+        <item quantity="one">Tra %1$d settimana</item>
+        <item quantity="other">Tra %1$d settimane</item>
+    </plurals>
+    <plurals name="notify_in_months">
+        <item quantity="one">Tra %1$d mese</item>
+        <item quantity="other">Tra %1$d mesi</item>
+    </plurals>
+    <plurals name="notify_ready_more">
+        <item quantity="one">Pronto in Le mie liste › Avvisami (+%1$d altro)</item>
+        <item quantity="other">Pronto in Le mie liste › Avvisami (+%1$d altri)</item>
+    </plurals>
+    <string name="notify_digital">Esce il %1$s</string>
+    <string name="notify_off_upcoming">Non ancora uscito. Attiva Avvisami e controlleremo la sua uscita.</string>
+    <plurals name="notify_off_far">
+        <item quantity="one">Atteso tra %1$d mese: ancora nessuna fonte non cam.</item>
+        <item quantity="other">Atteso tra %1$d mesi: ancora nessuna fonte non cam.</item>
     </plurals>
 </resources>

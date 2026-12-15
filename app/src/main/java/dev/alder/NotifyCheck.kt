@@ -84,16 +84,10 @@ internal object NotifyChecks {
         val list = store.list ?: return s.notifyToast(R.string.notify_storage)
         val now = System.currentTimeMillis()
         val due = list.due(now, localEpochDay(now), manual)
-        if (!s.resumedNow || active != null || inFlight.get() || due.isEmpty()) {
-            if (manual != null) s.notifyToast(if (active != null) R.string.updates_checking else R.string.notify_later)
-            return
-        }
+        if (!s.resumedNow || active != null || inFlight.get() || due.isEmpty()) return
         val profile = Profiles.active(s) ?: return
         val key = profile.authKey
-        if (key.isBlank() || Profiles.signedOut(s, profile.id) || accountBlocked == profile.id) {
-            if (manual != null) s.notifyToast(R.string.notify_account)
-            return
-        }
+        if (key.isBlank() || Profiles.signedOut(s, profile.id) || accountBlocked == profile.id) return
         val inventory = Stremio.liveAddons(key)
         fun valid() = s.resumedNow && !s.isFinishing && store.current() && !Profiles.signedOut(s, profile.id) &&
             Profiles.active(s)?.let { it.id == profile.id && it.authKey == key } == true &&
@@ -153,9 +147,9 @@ internal object NotifyChecks {
                     }
                 }
             }
-            fun record(found: Boolean?, label: String? = null) {
+            fun record(found: Boolean?, label: String? = null, quality: String? = null) {
                 val f = current ?: return
-                val result = f.checked(System.currentTimeMillis(), found, label)
+                val result = f.checked(System.currentTimeMillis(), found, label, quality)
                 save(store.list!!.replace(f, result))
                 if (!f.alerted && result.unread) arrivals += result
                 current = null
@@ -183,6 +177,7 @@ internal object NotifyChecks {
                         val eligible = addons.filter { it.notifyEligible(film.id) }.distinctBy { it.transportUrl }
                         var complete = eligible.isNotEmpty()
                         var label: String? = null
+                        var quality: String? = null
                         for (index in eligible.indices) {
                             val addon = eligible[(list.rotation + index) % eligible.size]
                             // Numeric installation slot distinguishes duplicate manifests without retaining addresses.
@@ -198,11 +193,11 @@ internal object NotifyChecks {
                             if (!rotated) { save(store.list!!.copy(rotation = (list.rotation + 1) % eligible.size)); rotated = true }
                             last[provider] = SystemClock.elapsedRealtime()
                             val answer = request(slot) { notifyAnswer(Http.probe(addon.streamUrl("movie", film.id), null, it), tv, supportsTorrentPlayback) }
-                            if (answer?.hit != null) { label = s.sourceLabel(addon, answer.hit); break }
+                            if (answer?.hit != null) { label = s.sourceLabel(addon, answer.hit); quality = s.sourceTier(answer.hit); break }
                             if (answer?.complete != true) complete = false
                         }
                         if (eligible.isNotEmpty() && startedFilm !== film) { current = null; continue }
-                        record(if (label != null) true else if (complete) false else null, label)
+                        record(if (label != null) true else if (complete) false else null, label, quality)
                     }
                 }
             } catch (e: Exception) {
@@ -215,9 +210,6 @@ internal object NotifyChecks {
             if (valid()) {
                 s.notifyChanged()
                 if (arrivals.isNotEmpty()) s.nowWatchable(arrivals)
-                else if (manual != null) s.notifyToast(if (accountBlocked == profile.id) R.string.notify_account
-                    else if (!attempted && store.list!!.find(manual)?.incomplete != true) R.string.notify_later
-                    else if (store.list!!.find(manual)?.incomplete == true) R.string.notify_incomplete else R.string.notify_checked)
             }
         }
         active = job

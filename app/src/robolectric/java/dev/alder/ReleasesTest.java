@@ -31,6 +31,7 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowDialog;
 import static org.junit.Assert.*;
+import static org.robolectric.util.ReflectionHelpers.getField;
 import static org.robolectric.Shadows.shadowOf;
 
 @RunWith(RobolectricTestRunner.class)
@@ -145,23 +146,22 @@ public class ReleasesTest {
         long now = System.currentTimeMillis();
         var films = new java.util.ArrayList<NotifyFilm>();
         for (int i = 1; i <= 12; i++) {
-            films.add(new NotifyFilm("tt100"+i,"Fixture "+i,now,null,null,null,null,now,now,0,false,false,null));
+            films.add(new NotifyFilm("tt100"+i,"Fixture "+i,now,null,null,null,null,now,now,0,false,false,null,null));
         }
         var store = NotifyMe.INSTANCE.store(activity,"showing:Releases:notify@1");
         assertTrue(store.write(new NotifyList(films,now,0,0,java.util.Map.of())));
         activity.notifyChanged$app();
         View root = activity.getWindow().getDecorView();
         frame(root,"notify-12-"+scale);
-        TextView pill = text(root,"Notify Me · 12");
-        assertNotNull(pill);
-        assertEquals(1,pill.getLineCount());
-        assertEquals(0,pill.getLayout().getEllipsisCount(0));
-        int room = pill.getWidth() - pill.getCompoundPaddingLeft() - pill.getCompoundPaddingRight();
-        assertTrue(pill.getPaint().measureText(pill.getText().toString()) <= room);
-        TextView filter = text(root,"Filters");
-        int filterRoom = filter.getWidth() - filter.getCompoundPaddingLeft() - filter.getCompoundPaddingRight();
-        String longest = filter.getText().toString().replace("Digital","Theatrical");
-        assertTrue(filter.getPaint().measureText(longest) <= filterRoom);
+        // Design B: the pills are as wide as their words, with no count on Notify Me.
+        for (String name : new String[]{"week","filter","notify"}) {
+            TextView pill = getField(activity,name);
+            assertEquals(1,pill.getLineCount());
+            assertEquals(0,pill.getLayout().getEllipsisCount(0));
+            int room = pill.getWidth() - pill.getCompoundPaddingLeft() - pill.getCompoundPaddingRight();
+            assertTrue(name, pill.getLayout().getLineWidth(0) <= room + 1);
+        }
+        assertEquals("Notify Me",((TextView)getField(activity,"notify")).getText().toString());
     }
 
     @Test public void notificationPillAndPosterUpdateInPlace() throws Exception {
@@ -173,19 +173,18 @@ public class ReleasesTest {
         assertFalse(NotifyMe.INSTANCE.isSet(alias));
         long now = System.currentTimeMillis();
         var store = NotifyMe.INSTANCE.store(activity,"showing:Releases:notify@1");
-        var film = new NotifyFilm("tt101","Fixture",now,null,null,alias,null,now,now,0,false,false,null);
+        var film = new NotifyFilm("tt101","Fixture",now,null,null,alias,null,now,now,0,false,false,null,null);
         assertTrue(store.write(new NotifyList(java.util.List.of(film),now,0,0,java.util.Map.of())));
         activity.notifyChanged$app();
-        assertNotNull(text(root,"Notify Me · 1"));
         assertTrue(NotifyMe.INSTANCE.isSet(alias));
-        View bell = card.findViewWithTag("releaseBell");
+        View bell = card.findViewWithTag("bellBadge");
         assertNotNull(bell);
         controller.pause().resume();
         assertSame(card,root.findFocus());
-        assertSame(bell,card.findViewWithTag("releaseBell"));
+        assertSame(bell,card.findViewWithTag("bellBadge"));
         assertTrue(store.write(new NotifyList()));
         activity.notifyChanged$app();
-        assertNull(card.findViewWithTag("releaseBell"));
+        assertTrue(card.findViewWithTag("bellBadge") == null || card.findViewWithTag("bellBadge").getVisibility() != View.VISIBLE);
         TextView pill = text(root,"Notify Me");
         assertEquals("Notify Me",pill.getText().toString());
         assertTrue(pill.performClick());
@@ -214,23 +213,26 @@ public class ReleasesTest {
         View popup = dialog.getWindow().getDecorView();
         frame(popup,"filters-"+scale);
         assertNotNull(text(popup,"Release Type"));
-        assertNotNull(text(popup,"Show Movies"));
+        // Design B: the draft is what's showing, so the count is known.
+        assertNotNull(text(popup,"Show 12 Movies"));
+        for (String gone : new String[]{"Sort","Original Language","Length","Clear"}) assertNull(gone,text(popup,gone));
         int[] location = new int[2];
-        TextView show = text(popup,"Show Movies");
+        TextView show = text(popup,"Show ");
         show.getLocationInWindow(location);
         assertTrue("Apply fully visible", location[1] + show.getHeight() <= popup.getHeight());
         dialog.getCurrentFocus().performClick();
-        assertNotNull(text(popup,"‹  Theatrical"));
+        assertNotNull(text(popup,"‹   Theatrical"));
+        assertNotNull(text(popup,"Show Movies")); // a changed draft's count isn't known
         dialog.cancel();
         assertSame(filter,activity.getWindow().getDecorView().findFocus());
-        assertTrue(((TextView)filter).getText().toString().contains("Digital"));
+        assertEquals("Filters   ›",((TextView)filter).getText().toString()); // owner: the default shows no word
         filter.performClick();
         popup = ShadowDialog.getLatestDialog().getWindow().getDecorView();
-        ((View)text(popup,"Showing").getParent()).performClick();
-        assertNotNull(text(popup,"‹  All Releases"));
-        text(popup,"Show Movies").performClick();
+        ((View)text(popup,"Popular Movies Only").getParent()).performClick();
+        assertNotNull(text(popup,"Off"));
+        ((View)text(popup,"Show ").getParent()).performClick();
         await(() -> activity.getWindow().getDecorView().findFocus() instanceof MediaCardView);
-        assertEquals(ReleasePreset.ALL,ReleaseFilters.Companion.read(activity).getPreset());
+        assertFalse(ReleaseFilters.Companion.read(activity).getPopular());
         assertTrue(activity.getWindow().getDecorView().findFocus().getContentDescription().toString().contains("Dune: Part Two"));
         seed(new ReleaseWindow(today.plusDays(7),false,null), new JSONArray());
         key(KeyEvent.KEYCODE_DPAD_UP);
@@ -306,8 +308,8 @@ public class ReleasesTest {
             key(KeyEvent.KEYCODE_DPAD_RIGHT);
             await(() -> text(root,"Couldn’t Load") != null);
             assertSame(pill,root.findFocus());
-            key(KeyEvent.KEYCODE_DPAD_DOWN);
-            assertTrue(((TextView)root.findFocus()).getText().toString().contains("Try Again"));
+            key(KeyEvent.KEYCODE_DPAD_DOWN); // no button above the dates (design B): nowhere to go
+            assertSame(pill,root.findFocus());
         } finally { release.countDown(); retry.setLong(null,0); }
     }
 
@@ -330,14 +332,9 @@ public class ReleasesTest {
         controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
         activity = controller.get();
         View root = activity.getWindow().getDecorView();
-        await(() -> text(root,"No Matches") != null);
-        assertTrue(text(root,"Selection").getText().toString().contains("More Releases"));
-        image("cards","https://image.tmdb.org/t/p/w342/poster#240",bitmap("matrix"));
-        String last = Tmdb.INSTANCE.exploreUrl$app("discover/movie",filters.params(window,4));
-        JSONObject fourth = new JSONObject(Http.INSTANCE.savedAnswer(last,null,null));
-        Http.INSTANCE.keep(last,null,fourth.put("total_pages",4).toString());
-        text(root,"Selection").performClick();
+        // No button above the dates (design B): three pages with no match go on to the next three by themselves, once.
         await(() -> root.findFocus() instanceof MediaCardView);
+        assertNull(text(root,"Selection"));
         assertTrue(root.findFocus().getContentDescription().toString().contains("Film"));
     }
 
@@ -356,7 +353,7 @@ public class ReleasesTest {
         long before = pool.getTaskCount();
         retry.setLong(null, System.currentTimeMillis() + 60_000);
         try {
-            ReleaseFilters filters = new ReleaseFilters(ReleasePreset.HIGHLIGHTS,false,0,true,"",false,0,false);
+            ReleaseFilters filters = new ReleaseFilters(true,false,0,true,true,false);
             ReleasePage page = Releases.INSTANCE.load(app,window,filters,new ReleasePage(),false,() -> true);
             assertEquals(3, pool.getTaskCount() - before);
             assertTrue(page.getPartialLists());
@@ -382,12 +379,17 @@ public class ReleasesTest {
             controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
             activity = controller.get();
             View root = activity.getWindow().getDecorView();
-            await(() -> text(root,"Offline") != null);
-            assertTrue(text(root,"Offline").getText().toString().contains("30 h"));
+            TextView range = getField(activity,"range");
+            await(() -> range.getText().toString().contains("Offline"));
+            assertTrue(range.getText().toString().contains("30 h"));
             assertTrue(saved[0].setLastModified(System.currentTimeMillis() - 49*3600_000L));
-            text(root,"Offline").performClick();
+            TextView week = getField(activity,"week");
+            week.performClick(); // Refresh is in the dates menu
+            View menu = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+            View refresh = text(menu,"Refresh");
+            (refresh.isClickable() ? refresh : (View)refresh.getParent()).performClick();
             await(() -> text(root,"Couldn’t Load") != null);
-            assertTrue(((TextView)root.findFocus()).getText().toString().contains("Try Again"));
+            assertSame(getField(activity,"filter"),root.findFocus());
             assertTrue(((ThreadPoolExecutor)HomeStyle.INSTANCE.getRowPool()).getQueue().isEmpty());
         } finally { release.countDown(); retry.setLong(null,0); }
     }

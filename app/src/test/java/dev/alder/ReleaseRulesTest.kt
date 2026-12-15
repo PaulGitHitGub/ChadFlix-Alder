@@ -61,11 +61,11 @@ class ReleaseRulesTest {
         assertEquals("2028-02-28", params["release_date.gte"])
         assertEquals("2028-03-05", params["release_date.lte"])
         assertFalse(params.keys.any { "primary" in it || "vote" in it || "language" in it })
-        val narrowed = defaults.copy(theatrical = true, language = "ja", hour = true, genre = 28).params(window, 1)
+        val narrowed = defaults.copy(theatrical = true, genre = 28).params(window, 1)
         assertEquals("3", narrowed["with_release_type"])
-        assertEquals("60", narrowed["with_runtime.gte"])
-        assertEquals("ja", narrowed["with_original_language"])
         assertEquals("28", narrowed["with_genres"])
+        // US Releases Only off: any country's dates, and any market confirms them.
+        assertNull(defaults.copy(us = false).params(window, 1)["region"])
     }
 
     @Test fun territoryAndTypeBeatOriginAndRerunsKeepTheirDay() {
@@ -77,24 +77,20 @@ class ReleaseRulesTest {
         assertNotNull(read(filters = defaults.copy(theatrical = true), record = dates(type = 3)))
         assertNull(read(record = dates(day = start.plusDays(1))))
         assertNull(confirmsRelease(JSONObject(), start, 4))
+        assertNotNull(read(usFilm, filters = defaults.copy(us = false), record = dates("GB")))
     }
 
     @Test fun thresholdsUseOrAndArtIsOptionalOnlyForAll() {
-        val highlights = ReleasePreset.HIGHLIGHTS
-        val popular = ReleasePreset.POPULAR
-        assertTrue(highlights.admits(true,5.0,0))
-        assertTrue(highlights.admits(true,0.0,25))
-        assertFalse(highlights.admits(true,4.99,24))
-        assertTrue(popular.admits(true,15.0,0))
-        assertTrue(popular.admits(true,0.0,100))
-        assertFalse(popular.admits(true,14.99,99))
+        val popular = defaults
+        assertTrue(popular.admits(true,5.0,0))
+        assertTrue(popular.admits(true,0.0,25))
+        assertFalse(popular.admits(true,4.99,24))
         assertFalse(popular.admits(false,500.0,500))
-        assertFalse(highlights.admits(false,500.0,500))
-        assertTrue(ReleasePreset.ALL.admits(false,0.0,0))
+        assertTrue(defaults.copy(popular = false).admits(false,0.0,0))
     }
 
     @Test fun safetyTitleAndFilterRulesEvenForAll() {
-        val all = defaults.copy(preset = ReleasePreset.ALL)
+        val all = defaults.copy(popular = false)
         assertEquals("Original", read()!!.meta.name)
         assertNull(read()!!.meta.description)
         assertNull(read(film().apply { remove("adult") }, all))
@@ -103,7 +99,6 @@ class ReleaseRulesTest {
         assertNull(read(film().put("video",true), all))
         assertNull(read(film().put("original_title"," "), all))
         assertNull(read(film(0), all))
-        assertNull(read(filters = all.copy(language = "en")))
         assertNull(read(filters = all.copy(genre = 35)))
         assertNotNull(read(filters = all.copy(genre = 28)))
         val only = all.copy(watchlists = true)
@@ -131,8 +126,7 @@ class ReleaseRulesTest {
         val b = read(film(2))!!
         val rerun = read(film(1, start.plusDays(1)).put("popularity", 20))!!
         val films = listOf(rerun,b,a,b,a)
-        assertEquals(listOf(a,b,rerun), releaseOrder(films,0))
-        assertEquals(rerun,releaseOrder(films,1).first())
+        assertEquals(listOf(a,b,rerun), releaseOrder(films))
     }
 
     @Test fun staleCutoffsRateLimitAndFilteredPages() {

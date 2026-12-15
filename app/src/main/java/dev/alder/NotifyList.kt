@@ -19,21 +19,22 @@ internal data class NotifyFilm(
     val id: String, val name: String, val added: Long, val year: String? = null, val path: String? = null,
     val tmdb: String? = null, val day: Long? = null, val attempt: Long = 0, val checked: Long = 0,
     val match: Long = 0, val alerted: Boolean = false, val unread: Boolean = false, val source: String? = null,
+    val tier: String? = null, // "4K · Web": kept, unlike [source], which names the add-on
 ) {
     val ready get() = match > 0
     val incomplete get() = attempt > checked
     val poster get() = path?.let { "https://image.tmdb.org/t/p/w342$it" }
     val needsId get() = id.startsWith("tmdb:")
     fun matches(key: String) = key == id || key == tmdb
-    fun checked(now: Long, found: Boolean?, label: String? = null) = when (found) {
+    fun checked(now: Long, found: Boolean?, label: String? = null, quality: String? = null) = when (found) {
         null -> copy(attempt = now)
-        false -> copy(attempt = now, checked = now, match = 0, unread = false, source = null)
-        true -> copy(attempt = now, checked = now, match = now, alerted = true, unread = unread || !alerted, source = label)
+        false -> copy(attempt = now, checked = now, match = 0, unread = false, source = null, tier = null)
+        true -> copy(attempt = now, checked = now, match = now, alerted = true, unread = unread || !alerted, source = label, tier = quality)
     }
 
     fun json() = JSONObject().put("id", id).put("name", name).put("added", added).putOpt("year", year)
         .putOpt("path", path).putOpt("tmdb", tmdb).putOpt("day", day).put("attempt", attempt)
-        .put("checked", checked).put("match", match).put("alerted", alerted).put("unread", unread)
+        .put("checked", checked).put("match", match).put("alerted", alerted).put("unread", unread).putOpt("tier", tier)
 
     companion object {
         fun validId(id: String) = imdbMovie.matches(id) || tmdbMovie.matches(id)
@@ -45,7 +46,8 @@ internal data class NotifyFilm(
 
         fun read(j: JSONObject) = NotifyFilm(j.getString("id"), j.getString("name"), j.getLong("added"),
             j.text("year"), j.text("path"), j.text("tmdb"), if (j.has("day")) j.getLong("day") else null,
-            j.getLong("attempt"), j.getLong("checked"), j.getLong("match"), j.getBoolean("alerted"), j.getBoolean("unread")).also {
+            j.getLong("attempt"), j.getLong("checked"), j.getLong("match"), j.getBoolean("alerted"), j.getBoolean("unread"),
+            tier = j.text("tier")?.takeIf { it.length <= 40 && "://" !in it }).also {
             require(validId(it.id) && (it.tmdb == null || tmdbMovie.matches(it.tmdb)) && it.name.isNotBlank())
             require(it.path == null || posterPath.matches(it.path))
             require(it.day == null || it.day in -100000L..300000L)

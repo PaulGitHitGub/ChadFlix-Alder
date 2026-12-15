@@ -1,31 +1,41 @@
 <resources>
     <string name="cal_title">Calendrier des sorties</string>
     <string name="cal_coming">Sorties de la semaine</string>
-    <string name="cal_digital">Numérique</string>
     <string name="cal_theatrical">En salle</string>
-    <string name="cal_highlights">À la une</string>
-    <string name="cal_all">Toutes les sorties</string>
     <string name="cal_unavailable">Les détails du film sont indisponibles.</string>
     <string name="cal_dates">Dates</string>
     <string name="cal_month">Ce mois-ci</string>
     <string name="cal_lists">Mes listes uniquement</string>
-    <string name="cal_hint">Les sorties numériques incluent la location et l’achat. Une date ne garantit pas de source dans vos extensions.</string>
     <string name="cal_apply">Afficher les films</string>
     <string name="cal_previous">Semaine précédente</string>
     <string name="cal_next">Semaine suivante</string>
-    <string name="cal_more">Plus de sorties</string>
     <string name="cal_back">Résultats précédents</string>
-    <string name="cal_selection">Sélection</string>
     <string name="cal_incomplete">Vos listes peuvent être incomplètes.</string>
     <string name="cal_empty">Aucune sortie</string>
     <string name="cal_none">Aucun résultat</string>
     <string name="cal_failed">Échec du chargement</string>
     <string name="cal_refresh">Actualiser</string>
     <string name="cal_age">Hors ligne · Il y a %1$d h</string>
-    <string name="cal_any">Toute durée</string>
-    <string name="cal_hour">60 minutes ou plus</string>
-    <string name="cal_length_hint">Les films sans durée peuvent être masqués.</string>
-    <string name="cal_language">Langue originale</string>
     <string name="cal_on">%1$s le %2$s</string>
-    <string name="cal_show_all">Toutes les sorties</string>
+    <string name="cal_popular">Films populaires uniquement</string>
+    <string name="cal_us">Sorties US uniquement</string>
+    <plurals name="cal_show">
+        <item quantity="one">Afficher %1$d film</item>
+        <item quantity="other">Afficher %1$d films</item>
+    </plurals>
+    <plurals name="cal_saved">
+        <item quantity="one">%1$d dans vos listes</item>
+        <item quantity="other">%1$d dans vos listes</item>
+    </plurals>
+    <string name="cal_home">À la maison</string>
+    <string name="cal_hint">Les dates incluent location et streaming. Une date ne garantit pas de source dans vos modules.</string>
+    <string name="cal_about">Parcourez les prochaines sorties par jour, filtrez par genre ou par listes et activez Me prévenir pour des sources hors cam.</string>
+    <plurals name="cal_count">
+        <item quantity="one">%1$d cette semaine</item>
+        <item quantity="other">%1$d cette semaine</item>
+    </plurals>
+    <plurals name="cal_releases">
+        <item quantity="one">%1$d sortie</item>
+        <item quantity="other">%1$d sorties</item>
+    </plurals>
 </resources>

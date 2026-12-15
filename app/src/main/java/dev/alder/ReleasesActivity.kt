@@ -14,6 +14,8 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -24,10 +26,14 @@ internal fun LocalDate.releaseDate(pattern: String): String {
         "EMMMd" -> "EEE, MMM d"
         "EEEEMMMd" -> "EEEE, MMM d"
         "MMMd" -> "MMM d"
+        "yMMMM" -> "MMMM y"
+        "MMMM" -> "LLLL"
         else -> "MMM d, y"
     } else DateFormat.getBestDateTimePattern(locale, pattern)
     return format(DateTimeFormatter.ofPattern(local, locale))
 }
+
+private const val FACTS_WAIT_MS = 300L
 
 class ReleasesActivity : Screen() {
     private lateinit var profile: String
@@ -54,7 +60,7 @@ class ReleasesActivity : Screen() {
     private lateinit var week: TextView
     private lateinit var filter: TextView
     private lateinit var notify: TextView
-    private lateinit var action: TextView
+    private var period = ""
     private lateinit var grid: FrameLayout
     private val rtl get() = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
     private val scale get() = resources.displayMetrics.widthPixels / 960f
@@ -93,61 +99,58 @@ class ReleasesActivity : Screen() {
             clipToOutline = true
         }.at(483, 23, 441, 248)
         val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }.at(36, 20, 437, 30)
-        heading.addView(line(19f, true).apply { setText(R.string.cal_title); maxWidth = px(260) })
+        // Design B's type: headings drawn a little tight, the date line semibold, the plot 394 wide on a 41 px line.
+        heading.addView(line(19f, true).apply { setText(R.string.cal_title); maxWidth = px(260); letterSpacing = -0.021f })
         range = line(13f, color = TEXT_2)
         heading.addView(range, LinearLayout.LayoutParams(-2, -1).apply { marginStart = px(13) })
-        name = line(20.5f, true).at(36, 61, 429, 30)
-        date = line(14f, true, TUNGSTEN).at(36, 92, 429, 23)
+        name = line(20.5f, true).apply { letterSpacing = -0.024f }.at(36, 61, 429, 30)
+        date = line(14f, color = TUNGSTEN).apply { typeface = semiBoldFace }.at(36, 92, 429, 23)
         facts = line(13f, color = HomeStyle.PLOT).at(36, 119, 429, 21)
         plot = line(14f, color = HomeStyle.PLOT).apply {
             gravity = Gravity.TOP
-            maxLines = if (largeText) 3 else 4
-            setLineSpacing(0f, 1.12f)
-        }.at(36, 147, 407, 87)
+            maxLines = 3
+            setLineSpacing(0f, 1.2f)
+        }.at(36, 147, 394, 87)
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }.at(36, 240, 440, 30)
-        fun control(label: String, width: Int, click: () -> Unit) = line(13f, true).apply {
-            text = label
+        // Design B's pills: as wide as their words, 8 apart; quiet words (arrows, "Filters") lighter.
+        fun control(click: () -> Unit) = line(13f).apply {
+            typeface = semiBoldFace
             isFocusable = true
             gravity = Gravity.CENTER
             val quiet = HomeStyle.pill(0x19FFFFFF)
             val lit = HomeStyle.pill(HomeStyle.WHITE)
             background = quiet
-            setPadding(px(7), 0, px(7), 0)
+            setPadding(px(13), 0, px(13), 0)
             setOnFocusChangeListener { _, on ->
                 background = if (on) lit else quiet
                 setTextColor(if (on) HomeStyle.BLACK else HomeStyle.WHITE)
                 compoundDrawablesRelative[0]?.setTint(currentTextColor)
+                pills()
             }
             setOnClickListener { click() }
-            controls.addView(this, LinearLayout.LayoutParams(px(width), px(28)).apply {
+            controls.addView(this, LinearLayout.LayoutParams(-2, px(28)).apply {
                 if (controls.childCount != 0) marginStart = px(8)
             })
         }
-        week = control("", 130, ::datesMenu)
-        filter = control("", 153, ::filtersMenu)
-        notify = control(getString(R.string.notify_me), 140) { NotifyMe.open(this) }.apply {
-            setCompoundDrawablesRelative(getDrawable(R.drawable.ic_release_bell)?.mutate()?.apply {
-                setBounds(0, 0, px(15), px(15)); setTint(HomeStyle.WHITE)
+        week = control(::datesMenu)
+        filter = control(::filtersMenu)
+        notify = control { NotifyMe.open(this) }.apply {
+            setText(R.string.notify_me)
+            setCompoundDrawablesRelative(getDrawable(R.drawable.ic_notify)?.mutate()?.apply {
+                setBounds(0, 0, px(12), px(12)); setTint(HomeStyle.WHITE)
             }, null, null, null)
-            setPaddingRelative(px(11), 0, px(7), 0)
+            compoundDrawablePadding = px(7)
+            setPaddingRelative(px(13), 0, px(13), 0)
         }
-        action = line(12f, true, TUNGSTEN).apply {
-            gravity = Gravity.CENTER
-            rowFocus()
-            setOnClickListener { nextAction() }
-        }.at(36, 271, 888, 19)
         grid = FrameLayout(this).apply { clipChildren = false }.at(36, 290, 888, 250)
         setContentView(root)
         filter.requestFocus()
     }
 
     override fun notifyChanged() {
-        val count = NotifyMe.store(this).list?.films?.size ?: 0
-        val label = getString(R.string.notify_me)
-        notify.text = if (count > 0) "$label · $count" else label
         for (day in days) for (card in day.cards) {
             val movie = card.payload as ReleaseMovie
-            card.showReleaseBell(NotifyMe.isSet(movie.imdb ?: movie.meta.id))
+            card.showBellBadge(NotifyMe.isSet(movie.imdb ?: movie.meta.id))
         }
     }
 
@@ -181,33 +184,59 @@ class ReleasesActivity : Screen() {
         val prior = if (merge) page else ReleasePage(next = start)
         val old = selected
         if (!merge) {
-            if (grid.hasFocus() || action.isFocused) filter.requestFocus()
+            if (grid.hasFocus()) filter.requestFocus()
             clearGrid()
             page = prior
             info(null)
             name.setText(R.string.player_loading)
         }
-        val year = if (window.first.year == window.last.year) "" else "y"
-        val span = if (window.day != null) window.day.releaseDate("yMMMd")
-            else window.first.releaseDate(year + "MMMd") + " – " + window.last.releaseDate("yMMMd")
-        range.text = "$span · US"
-        range.textScaleX = 1f
-        range.textScaleX = minOf(1f, px(199) / range.paint.measureText(range.text.toString()))
-        val period = when {
+        header()
+        period = when {
             window.day != null -> window.day.releaseDate("MMMd")
             window.month -> getString(R.string.cal_month)
             window.start == today -> getString(R.string.lbx_this_week)
             else -> window.start.releaseDate("MMMd")
         }
-        week.text = "‹  $period  ›"
-        filter.text = getString(R.string.ex_filters) + "  " + getString(query.label) + "  ›"
-        action.visibility = View.INVISIBLE
+        pills()
         background({ Releases.load(this, window, query, prior, refresh) { token == generation } }) { result ->
             if (token != generation || isFinishing || profile != Profiles.active(this)?.id) return@background
             loading = false
             page = result.getOrElse { prior.copy(failed = true) }
             render(if (merge) selected else old, keepWeek)
         }
+    }
+
+    /** "December 2026 • US" (two months when the week spans them), then what's wrong with the results, if anything. */
+    private fun header() {
+        val last = dates.last.releaseDate("yMMMM")
+        val month = when {
+            dates.last.month == dates.first.month -> last
+            dates.last.year == dates.first.year -> dates.first.releaseDate("MMMM") + " – " + last
+            else -> dates.first.releaseDate("yMMMM") + " – " + last
+        }
+        val status = listOfNotNull(
+            getString(R.string.cal_failed).takeIf { page.failed && page.movies.isNotEmpty() },
+            getString(R.string.cal_incomplete).takeIf { page.partialLists },
+            page.staleHours?.let { getString(R.string.cal_age, it) })
+        range.text = (listOfNotNull(month, "US".takeIf { filters.us }) + status).joinToString(" • ")
+        range.textScaleX = 1f
+        range.textScaleX = minOf(1f, px(199) / range.paint.measureText(range.text.toString()))
+    }
+
+    /** The two pills' words: arrows and "Filters" quieter than the value, as in design B. */
+    private fun pills() {
+        fun quiet(on: Boolean) = if (on) 0x99000000.toInt() else TEXT_2
+        fun SpannableStringBuilder.dim(words: String, on: Boolean, light: Boolean = false) = apply {
+            val from = length
+            append(words, ForegroundColorSpan(quiet(on)), 0)
+            if (light && android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(mediumFace), from, length, 0)
+        }
+        week.text = SpannableStringBuilder().dim("‹", week.isFocused).append("   $period   ").dim("›", week.isFocused)
+        // The default (home releases) shows no word (owner): "Filters ›", or "Filters Theatrical ›".
+        val words = SpannableStringBuilder()
+        if (filters.theatrical) words.dim(getString(R.string.ex_filters), filter.isFocused, light = true).append("  " + getString(R.string.cal_theatrical))
+        else words.append(getString(R.string.ex_filters))
+        filter.text = words.append("   ").dim("›", filter.isFocused)
     }
 
     private fun clearGrid() {
@@ -220,20 +249,11 @@ class ReleasesActivity : Screen() {
         val positions = days.mapNotNull { d -> (d.cards.getOrNull(d.index)?.payload as? ReleaseMovie)?.key }
         clearGrid()
         val movies = page.movies
-        val status = listOfNotNull(
-            getString(R.string.cal_failed).takeIf { page.failed && movies.isNotEmpty() },
-            getString(R.string.cal_selection).takeIf { page.more || block > 1 },
-            getString(R.string.cal_incomplete).takeIf { page.partialLists },
-            page.staleHours?.let { getString(R.string.cal_age, it) },
-            if (page.failed) getString(R.string.action_try_again)
-            else if (page.staleHours != null) getString(R.string.cal_refresh)
-            else if (page.more) getString(R.string.cal_more)
-            else if (page.found && movies.isEmpty() && filters.preset != ReleasePreset.ALL) getString(R.string.cal_show_all) else null
-        )
-        action.text = status.joinToString("  ·  ")
-        action.visibility = if (status.isEmpty()) View.INVISIBLE else View.VISIBLE
+        // No button above the dates (design B): a first snapshot with no match goes on to the next one by itself, once.
+        if (movies.isEmpty() && page.more && !page.failed && page.staleHours == null && block == 1) return load(page.next, keepWeek = keepWeek)
+        header()
         val span = (dates.last.toEpochDay() - dates.first.toEpochDay()).toInt() + 1
-        val grouped = filters.sort == 0 && dates.day == null
+        val grouped = dates.day == null
         val columns = if (grouped) span else 7
         val step = px(120) * 3 / 2 + px(8)
         val nearest = movies.firstOrNull { it.key == old?.key } ?: movies.minByOrNull {
@@ -246,7 +266,8 @@ class ReleasesActivity : Screen() {
                 FrameLayout.LayoutParams(px(120), px(height), Gravity.START).apply {
                     marginStart = px(x * 128); topMargin = px(top)
                 })
-            val heading = footText(14f, true, HomeStyle.PLOT).apply {
+            val heading = footText(14.5f, true, HomeStyle.PLOT).apply {
+                typeface = semiBoldFace
                 gravity = Gravity.CENTER
                 if (grouped) text = dayLabel(day)
             }
@@ -261,7 +282,7 @@ class ReleasesActivity : Screen() {
                     contentDescription = m.name + ", " + releaseLabel(movie)
                     setOnFocusChanged { if (it) select(x, y) }
                     releaseActions(this, movie) { if (filters.watchlists) load() }
-                    if (NotifyMe.isSet(movie.imdb ?: m.id)) showReleaseBell()
+                    if (NotifyMe.isSet(movie.imdb ?: m.id)) showBellBadge()
                     stack.addView(this, FrameLayout.LayoutParams(widthPx, heightPx).apply { topMargin = y * step })
                 }
             }
@@ -274,12 +295,12 @@ class ReleasesActivity : Screen() {
             info(null)
             name.setText(when {
                 page.failed -> R.string.cal_failed
-                page.found || filters.genre != 0 || filters.language.isNotEmpty() || filters.hour -> R.string.cal_none
+                page.found || filters.genre != 0 -> R.string.cal_none
                 else -> R.string.cal_empty
             })
-            date.text = getString(filters.label) + " · " + getString(filters.preset.label)
+            date.text = if (filters.theatrical) getString(R.string.cal_theatrical) else null
             plot.setText(R.string.cal_hint)
-            if (!keepWeek) (if (page.failed) action else filter).requestFocus()
+            if (!keepWeek) filter.requestFocus() // design B: nothing matches, Filters
         } else {
             columnIndex = days.indexOfFirst { it.cards.getOrNull(it.index)?.payload === nearest }
             if (keepWeek) select(columnIndex, days[columnIndex].index) else currentCard()?.requestFocus()
@@ -288,12 +309,15 @@ class ReleasesActivity : Screen() {
 
     private fun dayLabel(day: LocalDate) = if (day == today) getString(R.string.lbx_today) + ", " + day.releaseDate("MMMd")
         else day.releaseDate("EMMMd")
-    private fun releaseLabel(movie: ReleaseMovie) = getString(R.string.cal_on, getString(filters.label), movie.day.releaseDate("EEEEMMMd"))
+    // "Out Friday, Dec 18"; a theatrical date "In Theaters on Friday, Dec 18".
+    private fun releaseLabel(movie: ReleaseMovie) = movie.day.releaseDate("EEEEMMMd").let {
+        if (filters.theatrical) getString(R.string.cal_on, getString(R.string.notify_in_theaters), it) else getString(R.string.notify_digital, it)
+    }
 
     private fun display(day: Day, index: Int) {
         day.index = index
         val top = day.cards[index]
-        if (filters.sort != 0 || dates.day != null) day.heading.text = dayLabel((top.payload as ReleaseMovie).day)
+        if (dates.day != null) day.heading.text = dayLabel((top.payload as ReleaseMovie).day)
         for (i in day.cards.indices) {
             val card = day.cards[i]
             val show = i == index || i == index + 1
@@ -324,10 +348,21 @@ class ReleasesActivity : Screen() {
         name.text = m?.name
         date.text = movie?.let(::releaseLabel)
         facts.text = movie?.facts
+        main.removeCallbacks(moreFacts)
+        if (movie != null && movie.facts == movie.basicFacts) main.postDelayed(moreFacts, FACTS_WAIT_MS)
         plot.text = m?.description
         art.visibility = if (m?.background == null) View.INVISIBLE else View.VISIBLE
         Images.load(m?.background, art, px(441), wide = true)
         if (washOn) Images.load(m?.background, wash, HomeStyle.WASH_W, look = HomeStyle.wash)
+    }
+
+    /** Design B's facts add the length and US certificate, from the movie's details (kept a day): once the remote rests on it. */
+    private val moreFacts = Runnable {
+        val movie = selected ?: return@Runnable
+        background({ Releases.details(movie, false) }) { result ->
+            result.getOrNull()?.let { movie.withDetails(it) }
+            if (selected === movie) facts.text = movie.facts
+        }
     }
 
     private fun currentCard() = days.getOrNull(columnIndex)?.let { it.cards.getOrNull(it.index) }
@@ -340,14 +375,11 @@ class ReleasesActivity : Screen() {
         load(keepWeek = week.isFocused)
     }
 
-    private fun nextAction() {
-        when {
-            page.failed -> load(block, merge = true)
-            page.staleHours != null -> load(block, refresh = true)
-            page.more -> if (page.next > block + 2) load(page.next) else load(block, merge = true)
-            page.found && page.movies.isEmpty() && filters.preset != ReleasePreset.ALL -> apply(filters.copy(preset = ReleasePreset.ALL))
-            else -> datesMenu()
-        }
+    /** Down past a day's last movie: the week's next results, if TMDB has more (no button for it in design B). */
+    private fun more() {
+        if (loading) return
+        if (page.failed) load(block, merge = true)
+        else if (page.more) if (page.next > block + 2) load(page.next) else load(block, merge = true)
     }
 
     private fun datesMenu() {
@@ -399,19 +431,16 @@ class ReleasesActivity : Screen() {
                     days.getOrNull(x)?.let { it.cards[it.index].requestFocus() }
                 } else {
                     val y = day.index + if (up) -1 else 1
-                    if (y < 0) {
-                        if (action.visibility == View.VISIBLE) action.requestFocus() else filter.requestFocus()
-                    } else if (y < day.cards.size) {
+                    if (y < 0) filter.requestFocus()
+                    else if (y < day.cards.size) {
                         display(day, y)
                         day.cards[y].requestFocus()
-                    }
+                    } else more()
                 }
             }
-            action.isFocused -> if (up || dx != 0 || currentCard() == null) filter.requestFocus() else currentCard()?.requestFocus()
             week.isFocused && dx != 0 -> if (event.repeatCount == 0) step(dx)
             dx != 0 -> if (dx > 0) notify.requestFocus() else if (notify.isFocused) filter.requestFocus() else week.requestFocus()
             up -> if (week.isFocused) filter.requestFocus() else week.requestFocus()
-            action.visibility == View.VISIBLE -> action.requestFocus()
             else -> currentCard()?.requestFocus()
         }
         return true
@@ -424,6 +453,7 @@ class ReleasesActivity : Screen() {
         load()
     }
 
+    /** Design B's Filters panel (the Sort panel's look): three ‹ value › rows, three on/off rows, the note and Show Movies. */
     private fun filtersMenu() {
         var draft = filters
         val dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
@@ -432,82 +462,82 @@ class ReleasesActivity : Screen() {
             background = rounded(0xff1e1a16.toInt(), 15).apply { setStroke(dp(1), GLASS_EDGE) }
             addView(panel)
         }
-        panel.addView(text(R.string.ex_filters, 15f, true).apply { setPadding(dp(12), dp(7), 0, dp(10)) })
+        panel.addView(text(R.string.ex_filters, 14.5f, true).apply { setPadding(dp(12), dp(7), 0, dp(10)) })
         val values = mutableListOf<() -> Unit>()
+        fun row(title: Int, end: TextView, click: () -> Unit, side: (Int) -> Unit) = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(40)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            addView(text(title, 13.5f), LinearLayout.LayoutParams(0, -2, 1f))
+            end.maxWidth = dp(162)
+            addView(end)
+            rowFocus(6) { values.forEach { it() } }
+            setOnClickListener { click(); values.forEach { it() } }
+            setOnKeyListener { _, code, e ->
+                if (e.action != KeyEvent.ACTION_DOWN || code !in KeyEvent.KEYCODE_DPAD_LEFT..KeyEvent.KEYCODE_DPAD_RIGHT) false
+                else { side(if ((code == KeyEvent.KEYCODE_DPAD_RIGHT) != rtl) 1 else -1); values.forEach { it() }; true }
+            }
+            panel.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+        }
+        // ‹ This Week ›: the value off-white, Tungsten on the focused row; the arrows quieter.
         fun option(title: Int, value: () -> String, change: (Int) -> Unit): LinearLayout {
-            val label = text(title, 13.5f)
-            val current = text("", 13.5f, color = TUNGSTEN).apply { gravity = Gravity.END }
-            values += { current.text = value() }
-            fun cycle(by: Int) { change(by); values.forEach { it() } }
-            return LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(40)
-                setPadding(dp(12), dp(5), dp(12), dp(5))
-                addView(label, LinearLayout.LayoutParams(0, -2, 1f))
-                current.maxWidth = dp(162)
-                addView(current)
-                rowFocus(6)
-                setOnClickListener { cycle(1) }
-                setOnKeyListener { _, code, e ->
-                    if (e.action != KeyEvent.ACTION_DOWN || code !in KeyEvent.KEYCODE_DPAD_LEFT..KeyEvent.KEYCODE_DPAD_RIGHT) false
-                    else { cycle(if ((code == KeyEvent.KEYCODE_DPAD_RIGHT) != rtl) 1 else -1); true }
-                }
-                panel.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+            val current = text("", 13.5f).apply { gravity = Gravity.END }
+            val view = row(title, current, { change(1) }, change)
+            values += {
+                val on = view.isFocused
+                current.text = SpannableStringBuilder().append("‹", ForegroundColorSpan(TEXT_2), 0)
+                    .append("   " + value() + "   ", ForegroundColorSpan(if (on) TUNGSTEN else TEXT), 0).append("›", ForegroundColorSpan(TEXT_2), 0)
+            }
+            return view
+        }
+        // On: a tick; off: "Off".
+        fun toggle(title: Int, value: () -> Boolean, flip: () -> Unit) {
+            val current = text("", 13.5f).apply { gravity = Gravity.END }
+            val view = row(title, current, flip) { flip() }
+            values += {
+                val on = value()
+                current.text = if (on) null else getString(R.string.state_off)
+                current.setTextColor(if (view.isFocused) TUNGSTEN else TEXT)
+                current.setCompoundDrawablesRelative(null, null, if (!on) null else getDrawable(R.drawable.ic_check)?.mutate()?.apply {
+                    setBounds(0, 0, dp(13), dp(13)); setTint(if (view.isFocused) TUNGSTEN else TEXT)
+                }, null)
             }
         }
-        fun arrows(value: String) = "‹  $value  ›"
         val genres = listOf(0 to getString(R.string.row_all_genres)) + HomeStyle.genres(true).map { it.first to HomeStyle.genreName(this, it.second) }
         fun genre() = genres.indexOfFirst { it.first == draft.genre }.coerceAtLeast(0)
-        option(R.string.cal_dates, { arrows(getString(if (draft.month) R.string.cal_month else R.string.lbx_this_week)) }) {
+        option(R.string.cal_dates, { getString(if (draft.month) R.string.cal_month else R.string.lbx_this_week) }) {
             draft = draft.copy(month = !draft.month)
         }
-        val type = option(R.string.release_type, { arrows(getString(draft.label)) }) { draft = draft.copy(theatrical = !draft.theatrical) }
-        option(R.string.discover_genre, { arrows(genres[genre()].second) }) { draft = draft.copy(genre = genres[(genre() + it).mod(genres.size)].first) }
-        val presets = ReleasePreset.entries
-        option(R.string.showing, { arrows(getString(draft.preset.label)) }) { draft = draft.copy(preset = presets[(draft.preset.ordinal + it).mod(presets.size)]) }
-        option(R.string.cal_lists, { arrows(getString(if (draft.watchlists) R.string.state_on else R.string.state_off)) }) { draft = draft.copy(watchlists = !draft.watchlists) }
-        val sorts = listOf(R.string.lbx_sort_release, R.string.lbx_sort_popular, R.string.list_sort_name)
-        option(R.string.list_sort, { arrows(getString(sorts[draft.sort])) }) { draft = draft.copy(sort = (draft.sort + it).mod(sorts.size)) }
-        panel.addView(text(R.string.cal_hint, 12f, color = TEXT_2).apply { setPadding(dp(12), dp(9), dp(12), dp(8)) })
-        val show = text(R.string.cal_apply, 13.5f, true).apply {
+        val type = option(R.string.release_type, { getString(draft.label) }) { draft = draft.copy(theatrical = !draft.theatrical) }
+        option(R.string.discover_genre, { genres[genre()].second }) { draft = draft.copy(genre = genres[(genre() + it).mod(genres.size)].first) }
+        toggle(R.string.cal_popular, { draft.popular }) { draft = draft.copy(popular = !draft.popular) }
+        toggle(R.string.cal_us, { draft.us }) { draft = draft.copy(us = !draft.us) }
+        toggle(R.string.cal_lists, { draft.watchlists }) { draft = draft.copy(watchlists = !draft.watchlists) }
+        panel.addView(text(R.string.cal_hint, 12f, color = TEXT_2).apply { setPadding(dp(12), dp(10), dp(12), dp(10)); setLineSpacing(0f, 1.17f) })
+        // "Show 12 Movies" when the draft is what's on screen and its count is known; the chevron at the row's end.
+        val count = text("", 13.5f, true)
+        values += {
+            val known = page.movies.size.takeIf { draft == filters && !loading && !page.more && !page.failed }
+            count.text = known?.let { resources.getQuantityString(R.plurals.cal_show, it, it) } ?: getString(R.string.cal_apply)
+        }
+        val show = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), 0, dp(12), 0)
-            text = "$text  ›"
+            addView(count, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(text("›", 13.5f, true, TEXT_2))
             rowFocus(6)
             setOnClickListener { dialog.dismiss(); apply(draft) }
         }
         panel.addView(show, LinearLayout.LayoutParams(-1, dp(40)))
-        option(R.string.cal_language, { if (draft.language.isEmpty()) getString(R.string.streams_all_languages) else Locale.forLanguageTag(draft.language).displayLanguage }) {
-            val languages = listOf("") + Locale.getISOLanguages().sortedBy { Locale.forLanguageTag(it).displayLanguage }
-            choose(getString(R.string.cal_language), languages.map { if (it.isEmpty()) getString(R.string.streams_all_languages) else Locale.forLanguageTag(it).displayLanguage },
-                checked = languages.indexOf(draft.language)) { draft = draft.copy(language = languages[it]); values.forEach { update -> update() } }
-        }
-        option(R.string.lbx_sort_length, { arrows(getString(if (draft.hour) R.string.cal_hour else R.string.cal_any)) }) { draft = draft.copy(hour = !draft.hour) }
-        panel.addView(text(R.string.cal_length_hint, 12f, color = TEXT_2).apply { setPadding(dp(12), 0, dp(12), dp(6)) })
-        option(R.string.ex_clear_filters, { "" }) { draft = ReleaseFilters(); show.requestFocus() }
         values.forEach { it() }
         dialog.setContentView(scroll)
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(0))
-            setLayout(dp(343), minOf(dp(403), px(491)))
-            setDimAmount(0.22f)
+            setLayout(dp(343), -2)
+            attributes = attributes.apply { x = if (rtl) -dp(16) else dp(16) }
+            setDimAmount(0.5f)
         }
         dialog.show()
         type.requestFocus()
     }
-}
-
-internal fun MediaCardView.showReleaseBell(saved: Boolean = true) {
-    val bell = findViewWithTag<View>("releaseBell")
-    if (!saved) { if (bell != null) removeView(bell); return }
-    if (bell != null) return
-    addView(ImageView(context).apply {
-        tag = "releaseBell"
-        setImageResource(R.drawable.ic_release_bell)
-        background = HomeStyle.pill(0xb0000000.toInt())
-        val pad = widthPx / 25
-        setPadding(pad, pad, pad, pad)
-    }, FrameLayout.LayoutParams(widthPx / 5, widthPx / 5, Gravity.TOP or Gravity.END).apply {
-        topMargin = widthPx / 20; marginEnd = topMargin
-    })
 }

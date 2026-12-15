@@ -50,10 +50,14 @@ internal fun notifyAnswer(body: String, tv: Device, torrents: Boolean): NotifyAn
     return NotifyAnswer(complete = complete)
 }
 
+private fun Screen.sourceParts(s: Stream) = listOfNotNull(when (s.height) { 2160 -> "4K"; 0 -> null; else -> "${s.height}p" },
+    s.releaseType.takeUnless { it == R.string.streams_other_release }?.let { getString(it) })
+
+/** A ready poster's corner and the arrival notice: "4K · Web" (no add-on name: it's kept with the alert). */
+internal fun Screen.sourceTier(s: Stream) = sourceParts(s).joinToString(" · ").ifEmpty { null }
+
 internal fun Screen.sourceLabel(addon: Addon, s: Stream): String {
-    val resolution = when (s.height) { 2160 -> "4K"; 0 -> null; else -> "${s.height}p" }
-    val format = s.releaseType.takeUnless { it == R.string.streams_other_release }?.let { getString(it) }
-    val label = listOfNotNull(resolution, format).joinToString(" ").ifEmpty { getString(R.string.notify_watch) }
+    val label = sourceParts(s).joinToString(" ").ifEmpty { getString(R.string.notify_watch) }
     val provider = addonShortName(addon.name).takeIf(providerName::matches) ?: return label
     return getString(R.string.notify_from, label, provider)
 }

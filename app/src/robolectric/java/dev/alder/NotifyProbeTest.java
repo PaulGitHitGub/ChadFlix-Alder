@@ -24,11 +24,12 @@ import static org.robolectric.util.ReflectionHelpers.*;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=29, application=Application.class, qualifiers="en-rUS-w960dp-h540dp-land-xhdpi")
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 public class NotifyProbeTest {
     public static class TestScreen extends Screen {}
     private final long now = System.currentTimeMillis();
-    private final NotifyFilm ready = new NotifyFilm("tt2","Movie Two",now,"2026",null,null,null,now,now,now,true,true,"4K Web from Torrentio");
-    private final NotifyFilm waiting = new NotifyFilm("tt1","Movie One",now,"2026",null,null,20802L,now,now,0,false,false,null);
+    private final NotifyFilm ready = new NotifyFilm("tt2","Movie Two",now,"2026",null,null,null,now,now,now,true,true,"4K Web from Torrentio","4K · Web");
+    private final NotifyFilm waiting = new NotifyFilm("tt1","Movie One",now,"2026",null,null,20802L,now,now,0,false,false,null,null);
 
     private static String words(View v) {
         if (v instanceof TextView) return ((TextView)v).getText().toString();
@@ -46,38 +47,63 @@ public class NotifyProbeTest {
         for (NotifyFilm f : new NotifyFilm[]{null, waiting, ready}) {
             var stack = new LinearLayout(activity);
             setField(activity, "awaiting", f != ready);
-            setField(activity, "reserveNote", true);
             setField(activity, "notifyFilm", f);
             callInstanceMethod(activity,"addWatch", ClassParameter.from(Meta.class,movie), ClassParameter.from(LinearLayout.class,stack));
             TextView primary = getField(activity,"playButton");
             assertEquals(f == null ? "Notify Me" : f == waiting ? "Notifying" : "Play", primary.getText().toString());
             assertTrue(primary.isFocusable());
+            // Design C 3: Notify Me, Trailer, Sources while waiting; a watchable film has no Notify Me pill.
             assertEquals(f != ready, words(stack).contains("Sources"));
+            assertEquals(f == ready, !words(stack).contains("Notify"));
             if (f == ready) assertTrue(words(stack).contains("4K Web from Torrentio"));
+            if (f == null) assertTrue(words(stack), words(stack).contains("No non-cam source found from your add-ons yet."));
+            if (f == waiting) assertTrue(words(stack), words(stack).contains("We’ll alert you in My Lists when a non-cam source is ready."));
         }
     }
 
-    @Test public void stableFocusedButtonAndReleaseDates() throws Exception {
+    @Test public void lateVerdictSwapsPlayForNotifyMeAndNotifyingKeepsItsPlace() throws Exception {
         var a = Robolectric.buildActivity(DetailsActivity.class, new Intent().putExtra("id","tt1")).get();
         var movie = new Meta(new JSONObject().put("type","movie").put("id","tt1").put("name","Movie One"),null);
+        Map<String,CinemaOnly.Check> checks = getField(CinemaOnly.INSTANCE,"checks");
+        long today = java.time.LocalDate.now().toEpochDay();
+        // Owner issue 1: a calendar film's first visit has no verdict; Play first, then the answer must swap it.
+        checks.remove("tt1");
+        assertFalse((boolean)callInstanceMethod(a,"movieLayout"));
+        checks.put("tt1",new CinemaOnly.Check("cinema",today+5,now,1,2026,today-1));
+        assertTrue((boolean)callInstanceMethod(a,"movieLayout"));
+        assertTrue((boolean)getField(a,"awaiting"));
         var stack = new LinearLayout(a);
         a.setContentView(stack);
-        callInstanceMethod(a,"movieLayout");
         callInstanceMethod(a,"addWatch",ClassParameter.from(Meta.class,movie),ClassParameter.from(LinearLayout.class,stack));
-        TextView bell = getField(a,"guideButton"), play = getField(a,"playButton");
+        TextView bell = getField(a,"playButton");
+        assertEquals("Notify Me",bell.getText().toString());
+        int spec = View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED);
+        bell.measure(spec,spec);
+        int width = bell.getMeasuredWidth();
         bell.setFocusableInTouchMode(true);
         assertTrue(bell.requestFocus());
+        // Owner issue 3: setting it changes the words in place; nothing beside it moves.
         setField(a,"notifyFilm",waiting);
         callInstanceMethod(a,"updateMovieStatus");
-        callInstanceMethod(a,"movieLayout");
-        assertSame(bell, getField(a,"guideButton"));
-        assertSame(play, getField(a,"playButton"));
+        assertSame(bell, getField(a,"playButton"));
         assertTrue(bell.isFocused());
         assertEquals("Notifying",bell.getText().toString());
-        assertEquals("Play",play.getText().toString());
-        String far = callInstanceMethod(a,"digitalDate",ClassParameter.from(long.class,java.time.LocalDate.of(2027,3,16).toEpochDay()),
-                ClassParameter.from(long.class,java.time.LocalDate.of(2026,12,14).toEpochDay()));
-        assertEquals("Mar 16, 2027 (In 3 Months)",far);
+        bell.measure(spec,spec);
+        assertEquals(width,bell.getMeasuredWidth());
+        checks.remove("tt1");
+    }
+
+    @Test public void releaseDatesReadAsTheDesigns() {
+        var a = Robolectric.buildActivity(TestScreen.class).setup().get();
+        long dec14 = java.time.LocalDate.of(2026,12,14).toEpochDay();
+        assertEquals("Mar 16, 2027 (In 3 Months)",NotifyMeKt.digitalDate(a,java.time.LocalDate.of(2027,3,16).toEpochDay(),dec14));
+        assertEquals("Tue, Dec 15 (Tomorrow)",NotifyMeKt.digitalDate(a,dec14+1,dec14));
+        assertEquals("Fri, Dec 18 (In 4 Days)",NotifyMeKt.digitalDate(a,dec14+4,dec14));
+        assertEquals("In 5 Weeks",NotifyMeKt.relativeDay(a,dec14+35,dec14));
+        var film = new NotifyFilm("tt9","Movie",now,"2026",null,null,dec14+1,now,now,0,false,false,null,null);
+        kotlin.Pair<String,String> corner = NotifyMeKt.notifyCorner(a,film,false,dec14);
+        assertEquals("Dec 15",corner.getFirst());
+        assertEquals("Tomorrow",corner.getSecond());
     }
 
     @Test public void cinemaDayAndUpcomingDoNotContradictTheFacts() throws Exception {
@@ -92,8 +118,9 @@ public class NotifyProbeTest {
             callInstanceMethod(a,"addWatch",ClassParameter.from(Meta.class,movie),ClassParameter.from(LinearLayout.class,stack));
             TextView ends = callInstanceMethod(a,"getEndsAt");
             String label = ends.getText().toString();
-            if (state==0) assertTrue(label,label.startsWith("Digital Release · ") && !label.contains("TBD"));
-            else assertEquals(state==1?"Digital Release TBD":"Release Date TBD",label);
+            // Owner: no "Digital" anywhere; "Out Fri, Dec 18 (In 3 Days)", else "Release Date TBD".
+            if (state==0) assertTrue(label,label.startsWith("Out ") && !label.contains("TBD"));
+            else assertEquals("Release Date TBD",label);
             assertEquals(state!=2,words(stack).contains("Sources"));
             LinearLayout facts = callInstanceMethod(a,"buildMetadataRow",ClassParameter.from(Meta.class,movie),
                 ClassParameter.from(LinearLayout.class,null),ClassParameter.from(List.class,null));
@@ -152,14 +179,19 @@ public class NotifyProbeTest {
         assertEquals(before,tab.getLeft());
         var column = new LinearLayout(home);
         callInstanceMethod(home,"drawNotifyList",ClassParameter.from(LinearLayout.class,column),ClassParameter.from(Object.class,null));
+        still(column,"build-c3-list");
         String list = words(column);
         assertTrue(list, list.contains("Notify Me") && list.contains("1 Ready") && list.contains("1 Waiting"));
-        assertTrue(list, list.indexOf("Watch Now") < list.lastIndexOf("Waiting"));
+        // Design C 4: the quiet divider sits between the last ready poster and the first waiting one.
+        MediaCardView firstWaiting = column.findViewWithTag("notify:tt1");
+        var strip = (ViewGroup) firstWaiting.getParent();
+        assertTrue(strip.getChildAt(strip.indexOfChild(firstWaiting) - 1) instanceof WaitingDivider);
+        assertTrue(strip.indexOfChild(column.findViewWithTag("notify:tt2")) < strip.indexOfChild(firstWaiting));
         MediaCardView first = column.findViewWithTag("notify:tt2"), second = column.findViewWithTag("notify:tt1");
         assertEquals(Images.CardLook.COLOUR,first.getLook());
         assertEquals(Images.CardLook.GREY,second.getLook());
-        assertTrue(first.getContentDescription().toString().contains("4K Web from Torrentio"));
-        assertTrue(second.getContentDescription().toString().contains("2026"));
+        assertTrue(first.getContentDescription().toString().contains("Watch Now, 4K · Web"));
+        assertTrue(second.getContentDescription().toString().startsWith("Movie One, "));
         setField(home,"page",getStaticField(pageClass,"HOME"));
         var host = new FrameLayout(home);
         var content = new LinearLayout(home);
@@ -206,7 +238,7 @@ public class NotifyProbeTest {
         Map<String,List<Addon>> cache = getField(Stremio.INSTANCE,"addonsCache");
         cache.put("fixture", List.of(addon));
         var store = NotifyMe.INSTANCE.store(screen,"showing:Releases:notify@1");
-        var due = new NotifyFilm("tt1","Movie One",now,"2026",null,null,20802L,0,0,0,false,false,null);
+        var due = new NotifyFilm("tt1","Movie One",now,"2026",null,null,20802L,0,0,0,false,false,null,null);
         assertTrue(store.write(new NotifyList(List.of(due),0,0,0,Map.of())));
         server.setSoTimeout(4000);
         return screen;
@@ -340,7 +372,7 @@ public class NotifyProbeTest {
                 assertTrue(film.getAttempt()>0);
                 assertEquals(hit,film.getReady());
                 assertEquals(!hit,film.getIncomplete());
-                if (!hit) assertEquals("Check Incomplete",org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+                assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast()); // design C: no check toasts
                 NotifyMe.INSTANCE.leave(s);
             }
         }
@@ -403,17 +435,79 @@ public class NotifyProbeTest {
         }
     }
 
-    @Test public void firstUseCancelKeepsListEmpty() {
+    @Test public void notifyMeSetsAtOnceWithNoPrompt() {
         var home = Robolectric.buildActivity(TestScreen.class).setup().get();
         home.getSharedPreferences("account",0).edit().putString("authKey","fixture").apply();
         NotifyMe.INSTANCE.setScreen(home);
-        assertFalse(NotifyMe.INSTANCE.toggle("tmdb:2"));
-        var dialog = ShadowDialog.getLatestDialog();
-        String privacy = words(dialog.getWindow().getDecorView());
-        assertTrue(privacy.contains("movie IDs"));
-        assertTrue(privacy.contains("My Lists or the Release Calendar"));
-        dialog.cancel();
+        NotifyMeKt.notifyToggle(home,new WatchTitle("tmdb:2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null),"tmdb:2");
+        assertNull(ShadowDialog.getLatestDialog());
+        assertTrue(NotifyMe.INSTANCE.isSet("tmdb:2"));
+        NotifyMeKt.notifyToggle(home,new WatchTitle("tmdb:2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null),"tmdb:2");
         assertFalse(NotifyMe.INSTANCE.isSet("tmdb:2"));
         NotifyMe.INSTANCE.leave(home);
+    }
+
+    private static void frame(View v, String name) throws Exception {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600));
+        still(v, name);
+    }
+
+    /** No idling: a home screen built without setup() can't run its posted work. */
+    private static void still(View v, String name) throws Exception {
+        String dir = System.getProperty("voiceFrames");
+        if (dir == null) return;
+        if (v.getWidth() == 0) {
+            v.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.AT_MOST));
+            v.layout(0,0,1920,v.getMeasuredHeight());
+        }
+        var b = android.graphics.Bitmap.createBitmap(1920,1080,android.graphics.Bitmap.Config.ARGB_8888);
+        var canvas = new android.graphics.Canvas(b);
+        canvas.drawColor(0xFF000000);
+        v.draw(canvas);
+        try (var out = new java.io.FileOutputStream(new java.io.File(dir,name+".png"))) {
+            b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);
+        }
+    }
+
+    /** Design C 3 and tbd-C a, b, c at 1920 × 1080: the title column in each waiting state, then Notifying. */
+    @Test public void titleFrames() throws Exception {
+        Map<String,CinemaOnly.Check> checks = getField(CinemaOnly.INSTANCE,"checks");
+        long today = java.time.LocalDate.now().toEpochDay();
+        String[] names = {"c2-notify","c2-notifying","t0-theaters","t1-upcoming","t2-far"};
+        for (int i = 0; i < names.length; i++) {
+            var app = org.robolectric.RuntimeEnvironment.getApplication();
+            app.getSharedPreferences("account",0).edit().putString("authKey","fixture").commit();
+            var a = Robolectric.buildActivity(DetailsActivity.class, new Intent().putExtra("id","tt1").putExtra("type","movie").putExtra("name","Arrival")).setup().get();
+            Long digital = i <= 1 ? Long.valueOf(today + 1) : i == 4 ? Long.valueOf(today + 92) : null;
+            Long opens = i == 3 ? null : Long.valueOf(today - 30); // tbd-C c: in theaters, its date months away
+            checks.put("tt1",new CinemaOnly.Check("cinema",digital,now,1,2026,opens));
+            if (i == 1) setField(a,"notifyFilm",new NotifyFilm("tt1","Arrival",now,"2026",null,null,digital,0,0,0,false,false,null,null));
+            var movie = new Meta(new JSONObject().put("type","movie").put("id","tt1").put("name","Arrival").put("releaseInfo","2026")
+                .put("runtime","116 min").put("genres",new org.json.JSONArray().put("Drama"))
+                .put("description","Taking place after alien crafts land around the world, an expert linguist is recruited by the military to determine whether they come in peace or are a threat."),null);
+            setField(a,"meta",movie);
+            callInstanceMethod(a,"showHero",ClassParameter.from(Meta.class,movie),ClassParameter.from(Failure.class,null),ClassParameter.from(HeroFocusState.class,null));
+            callInstanceMethod(a,"revealHero",ClassParameter.from(boolean.class,true));
+            callInstanceMethod(a,"cancelStreamResolution"); // the loading veil the fixture's missing add-ons leave up
+            TextView primary = getField(a,"playButton");
+            primary.setFocusableInTouchMode(true);
+            primary.requestFocus();
+            assertEquals(i == 1 ? "Notifying" : "Notify Me", primary.getText().toString());
+            View column = getField(a,"heroColumn");
+            column.animate().cancel();
+            column.setAlpha(1f);
+            View loading = getField(a,"loadingView");
+            loading.setVisibility(View.GONE);
+            frame(a.getWindow().getDecorView(),"build-"+names[i]); // over black: the fixture has no art
+            checks.remove("tt1");
+        }
+    }
+
+    /** Design C 4 (My Lists' Notify Me row) and C 5 (the arrival notice), at 1920 × 1080. */
+    @Test public void listAndNoticeFrames() throws Exception {
+        var home = Robolectric.buildActivity(TestScreen.class).setup().get();
+        var root = (FrameLayout) home.findViewById(android.R.id.content);
+        NotifyMeKt.nowWatchable(home,List.of(ready,ready));
+        frame(home.getWindow().getDecorView(),"build-c4-notice");
     }
 }

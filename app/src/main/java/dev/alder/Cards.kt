@@ -283,6 +283,7 @@ internal class MediaCardView(
     private val leftView by leftMade
     private val timeStackMade = lazy { cornerTime(88, showEnd = true) }
     private val timeStack by timeStackMade
+    private val linesView by lazy { cornerTime(88, showEnd = true) } // [cornerLines]
     private val endsTick = Runnable { stampEnds() }
 
     /** The title [CinemaOnly.mark] looks up again when watch state changes. */
@@ -931,25 +932,50 @@ internal class MediaCardView(
         if (reload) load()
     }
 
+    /**
+     * A Notify Me poster (design C 4): a waiting film grey, with a smoked bell badge at the top left and its date, or TBD, in
+     * the corner; a ready one in colour, Watch Now over its source, and a red dot while unread.
+     */
     fun showNotify(f: NotifyFilm, status: String, detail: String) {
         notifyWaiting = !f.ready
         if (notifyWaiting) veil.alpha = veilAlpha
-        // A separate corner keeps both lines on a compact poster and never gets replaced by a playback time.
-        val corner = cornerTime(88, showEnd = true)
-        corner.visibility = View.VISIBLE
-        (corner.getChildAt(0) as TextView).text = status
-        (corner.getChildAt(1) as TextView).apply { textSize = 10f; text = detail }
-        if (!f.ready || f.unread) {
-            val side = screen.dp(if (f.ready) 10 else 23)
-            val icon = ImageView(screen).apply {
-                background = screen.rounded(if (f.ready) HomeStyle.LIST_RED else Screen.BASE, 12)
-                if (!f.ready) { setImageResource(R.drawable.ic_notify); screen.dp(2).let { setPadding(it, it, it, it) } }
+        // A date still to come (or the source) in tungsten; Digital TBD and Date TBD muted.
+        cornerLines(status, detail, if (f.ready || f.day != null) Screen.TUNGSTEN else Screen.TEXT_2)
+        if (!f.ready) showBellBadge()
+        else if (f.unread) face.addView(View(screen).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(HomeStyle.LIST_RED)
+                setStroke((1.5f * screen.resources.displayMetrics.density).toInt(), 0xA6000000.toInt())
             }
-            face.addView(icon, LayoutParams(side, side, Gravity.START or Gravity.TOP).apply {
-                marginStart = screen.dp(8); topMargin = screen.dp(8)
-            })
-        }
+        }, LayoutParams(screen.dp(9), screen.dp(9), Gravity.START or Gravity.TOP).apply {
+            marginStart = screen.dp(6); topMargin = screen.dp(6)
+        })
         contentDescription = listOf(titleName, status, detail).joinToString(", ")
+    }
+
+    /** Two words in the corner time's place ("Tue, Dec 15" over "Digital"): a corner of its own, never replaced by a playback time. */
+    /** Two lines in the top-right corner (a date over "Digital", Watch Now over its source): Continue Watching's own time stack. */
+    fun cornerLines(first: String, second: String, secondColor: Int = Screen.TUNGSTEN) {
+        val corner = linesView // its own stack: focus never hides it, as it does the time left's
+        corner.visibility = View.VISIBLE
+        (corner.getChildAt(0) as TextView).text = first
+        (corner.getChildAt(1) as TextView).apply { text = second; setTextColor(secondColor) }
+    }
+
+    /** The smoked bell badge at the top left (design C 4 and 6): a saved Notify Me film, waiting or on the calendar. */
+    fun showBellBadge(show: Boolean = true) {
+        val badge = face.findViewWithTag<View>("bellBadge")
+        if (!show) { if (badge != null) face.removeView(badge); return }
+        if (badge != null) return
+        face.addView(ImageView(screen).apply {
+            tag = "bellBadge"
+            setImageResource(R.drawable.ic_notify)
+            background = screen.rounded(0xCC0E0C0A.toInt(), 5).apply { setStroke(1, Screen.GLASS_EDGE) }
+            screen.dp(4).let { setPadding(it + screen.dp(1), it, it + screen.dp(1), it) }
+        }, LayoutParams(screen.dp(20), screen.dp(18), Gravity.START or Gravity.TOP).apply {
+            marginStart = screen.dp(6); topMargin = screen.dp(6)
+        })
     }
 
     fun showFriendBadge(label: CharSequence, isNew: Boolean) {
@@ -1304,4 +1330,25 @@ internal class HorizontalCardRail(
 
     fun hasCardsBeyond(targetScroll: Int, rightMarginPx: Int): Boolean =
         cards.any { it.right - targetScroll > scroller.width - rightMarginPx }
+}
+
+/**
+ * Notify Me's divider between ready and waiting posters (design C 4): a hairline in the middle of the [gap] before the next
+ * poster and [label] ("WAITING · 3") over it. No width of its own, so the row's steps stay even; it draws past its bounds.
+ */
+internal class WaitingDivider(screen: Screen, private val gap: Int, private val cardHeight: Int, private val label: String) : View(screen) {
+    private val line = android.graphics.Paint().apply { color = 0x24F3EEE6 }
+    private val words = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = Screen.TEXT_3
+        typeface = screen.heavyFace
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 9f, screen.resources.displayMetrics)
+        letterSpacing = 0.09f
+    }
+    private val above = screen.dp(12).toFloat()
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val x = gap / 2f
+        canvas.drawRect(x, 0f, x + 1f, cardHeight.toFloat(), line)
+        canvas.drawText(label, gap.toFloat(), -above, words)
+    }
 }

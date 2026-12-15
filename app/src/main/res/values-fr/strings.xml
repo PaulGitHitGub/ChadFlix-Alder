@@ -818,36 +818,18 @@
     <string name="added_to_quick_settings">Ajouté aux réglages rapides</string>
 
     <!-- Notify Me -->
-    <string name="notify_coverage">%1$d sur %2$d vérifiés</string>
     <string name="notify_me">Me prévenir</string>
     <string name="notify_on">Alerte active</string>
     <string name="notify_stop">Arrêter les alertes</string>
-    <string name="notify_again">Me prévenir à nouveau</string>
     <string name="notify_watch">Regarder</string>
     <string name="notify_wait">En attente</string>
     <string name="notify_now">Disponible maintenant</string>
     <string name="notify_home">Disponibles dans Me prévenir</string>
-    <string name="notify_check">Vérifier maintenant</string>
-    <string name="notify_confirm">Vérifier à nouveau</string>
-    <string name="notify_checked">Vérification terminée.</string>
-    <string name="notify_digital">Sortie numérique · %1$s</string>
-    <string name="notify_digital_tbd">Sortie numérique à confirmer</string>
     <string name="notify_release_tbd">Date de sortie à confirmer</string>
     <string name="notify_upcoming">À venir</string>
-    <string name="notify_months">%1$s (dans %2$d mois)</string>
-    <string name="notify_unknown">Date inconnue</string>
     <string name="notify_from">%1$s sur %2$s</string>
     <string name="notify_open">Voir les détails</string>
-    <string name="notify_incomplete">Vérification incomplète</string>
-    <string name="notify_last">Vérifié le %1$s</string>
-    <string name="notify_match">Identifiant IMDb requis</string>
-    <string name="notify_later">Réessayez plus tard. Les vérifications sont limitées pour protéger vos extensions.</string>
-    <string name="notify_note">Vous recevrez une alerte dans Mes listes dès qu’une source sera disponible.</string>
-    <string name="notify_empty">Choisissez Me prévenir sur un film.</string>
     <string name="notify_storage">Mise à jour des alertes impossible. Gardez vos données et essayez la dernière version.</string>
-    <string name="notify_account">Actualisez vos extensions ou reconnectez-vous.</string>
-    <string name="notify_help">Vérifiez le lien IMDb, la connexion et les extensions compatibles, puis réessayez.</string>
-    <string name="notify_privacy">À l’enregistrement ou dans Mes listes ou dans le Calendrier des sorties, les identifiants sont envoyés aux extensions de ce profil. Contrairement à la lecture, les extensions partagées sont exclues. Les copies en salle et de presse ne comptent pas.</string>
     <plurals name="notify_ready">
         <item quantity="one">%1$d disponible</item>
         <item quantity="other">%1$d disponibles</item>
@@ -855,5 +837,44 @@
     <plurals name="notify_waiting">
         <item quantity="one">%1$d en attente</item>
         <item quantity="other">%1$d en attente</item>
+    </plurals>
+    <string name="notify_on_upcoming">Alerte active — nous vous préviendrons dans Mes listes dès qu’une source hors cam sera prête.</string>
+    <string name="notify_on_far">Nous surveillerons une sortie anticipée et vous préviendrons dans Mes listes.</string>
+    <string name="notify_off_theaters">En salles — vos modules n’ont pas encore trouvé de source hors cam.</string>
+    <string name="notify_on_theaters">Nous vous préviendrons dans Mes listes dès qu’une source hors cam apparaîtra.</string>
+    <string name="notify_off_dated">Vos modules n’ont pas encore trouvé de source hors cam.</string>
+    <string name="notify_on_dated">Nous vous préviendrons dans Mes listes dès qu’une source hors cam sera prête.</string>
+    <string name="notify_ready_now">Prêt</string>
+    <string name="notify_tomorrow">Demain</string>
+    <string name="notify_when">%1$s (%2$s)</string>
+    <string name="notify_non_cam">Hors cam</string>
+    <string name="notify_in_theaters">En salles</string>
+    <string name="notify_date_tbd">Date à venir</string>
+    <string name="notify_play_now">Lire maintenant</string>
+    <string name="notify_move">Déplacer vers une liste</string>
+    <string name="notify_ready_note">Disponible (%1$s). Quitte Me prévenir automatiquement une fois regardé.</string>
+    <string name="notify_found">%1$s · Source hors cam trouvée</string>
+    <string name="notify_ready_in">Prêt dans Mes listes › Me prévenir</string>
+    <plurals name="notify_in_days">
+        <item quantity="one">Dans %1$d jour</item>
+        <item quantity="other">Dans %1$d jours</item>
+    </plurals>
+    <plurals name="notify_in_weeks">
+        <item quantity="one">Dans %1$d semaine</item>
+        <item quantity="other">Dans %1$d semaines</item>
+    </plurals>
+    <plurals name="notify_in_months">
+        <item quantity="one">Dans %1$d mois</item>
+        <item quantity="other">Dans %1$d mois</item>
+    </plurals>
+    <plurals name="notify_ready_more">
+        <item quantity="one">Prêt dans Mes listes › Me prévenir (+%1$d autre)</item>
+        <item quantity="other">Prêt dans Mes listes › Me prévenir (+%1$d autres)</item>
+    </plurals>
+    <string name="notify_digital">Sortie le %1$s</string>
+    <string name="notify_off_upcoming">Pas encore sorti. Activez Me prévenir et nous surveillerons sa sortie.</string>
+    <plurals name="notify_off_far">
+        <item quantity="one">Attendu dans %1$d mois — pas encore de source hors cam.</item>
+        <item quantity="other">Attendu dans %1$d mois — pas encore de source hors cam.</item>
     </plurals>
 </resources>

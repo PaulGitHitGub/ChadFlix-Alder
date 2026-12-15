@@ -18,26 +18,18 @@ internal data class ReleaseWindow(val start: LocalDate, val month: Boolean = fal
     }
 }
 
-internal enum class ReleasePreset(val label: Int) {
-    HIGHLIGHTS(R.string.cal_highlights), ALL(R.string.cal_all), POPULAR(R.string.discover_sort_popular);
-
-    fun admits(art: Boolean, popularity: Double, votes: Int) = when (this) {
-        ALL -> true
-        HIGHLIGHTS -> art && (popularity >= 5 || votes >= 25)
-        POPULAR -> art && (popularity >= 15 || votes >= 100)
-    }
-}
-
 internal data class ReleaseFilters(
-    val preset: ReleasePreset = ReleasePreset.HIGHLIGHTS, val theatrical: Boolean = false,
-    val genre: Int = 0, val watchlists: Boolean = false, val language: String = "", val hour: Boolean = false,
-    val sort: Int = 0, val month: Boolean = false
+    val popular: Boolean = true, val theatrical: Boolean = false,
+    val genre: Int = 0, val watchlists: Boolean = false, val us: Boolean = true, val month: Boolean = false
 ) {
     val type get() = if (theatrical) 3 else 4
-    val label get() = if (theatrical) R.string.cal_theatrical else R.string.cal_digital
+    val label get() = if (theatrical) R.string.cal_theatrical else R.string.cal_home
+
+    /** Popular Movies Only: a poster, and some attention on TMDB. */
+    fun admits(art: Boolean, popularity: Double, votes: Int) = !popular || art && (popularity >= 5 || votes >= 25)
 
     fun params(window: ReleaseWindow, page: Int) = buildMap {
-        put("region", "US")
+        if (us) put("region", "US")
         put("with_release_type", type.toString())
         put("release_date.gte", window.first.toString())
         put("release_date.lte", window.last.toString())
@@ -46,27 +38,33 @@ internal data class ReleaseFilters(
         put("sort_by", "popularity.desc")
         put("page", page.toString())
         if (genre != 0) put("with_genres", genre.toString())
-        if (language.isNotEmpty()) put("with_original_language", language)
-        if (hour) put("with_runtime.gte", "60")
     }
 
     fun save(c: Context) = HomeStyle.setShowing(c, "Movies", "calendar", JSONObject()
-        .put("preset", preset.name).put("theatrical", theatrical).put("genre", genre).put("lists", watchlists)
-        .put("lang", language).put("hour", hour).put("sort", sort).put("month", month).toString())
+        .put("popular", popular).put("theatrical", theatrical).put("genre", genre).put("lists", watchlists)
+        .put("us", us).put("month", month).toString())
 
     companion object {
         fun read(c: Context) = runCatching {
             val j = JSONObject(HomeStyle.showing(c, "Movies", "calendar", "{}"))
-            ReleaseFilters(ReleasePreset.valueOf(j.optString("preset", "HIGHLIGHTS")), j.optBoolean("theatrical"),
-                j.optInt("genre"), j.optBoolean("lists"), j.optString("lang"), j.optBoolean("hour"),
-                j.optInt("sort").coerceIn(0, 2), j.optBoolean("month"))
+            // An earlier build's "All Releases" preset is Popular Movies Only turned off.
+            ReleaseFilters(j.optBoolean("popular", j.optString("preset") != "ALL"), j.optBoolean("theatrical"),
+                j.optInt("genre"), j.optBoolean("lists"), j.optBoolean("us", true), j.optBoolean("month"))
         }.getOrDefault(ReleaseFilters())
     }
 }
 
 internal data class ReleaseMovie(val meta: Meta, val day: LocalDate, val popularity: Double, var imdb: String?) {
     val key = meta.id to day
-    val facts = (listOfNotNull(meta.year) + meta.genres).joinToString(HomeStyle.SEP)
+    /** Design B's facts: year and first genre at once, then length and US certificate from the details ([withDetails]). */
+    val basicFacts = factsLine(meta.year, meta.genres.firstOrNull())
+    var facts = basicFacts
+        private set
+    fun withDetails(d: JSONObject) {
+        val cert = d.optJSONObject("release_dates")?.optJSONArray("results").objects().firstOrNull { it.text("iso_3166_1") == "US" }
+            ?.optJSONArray("release_dates").objects().firstNotNullOfOrNull { it.text("certification") }
+        facts = factsLine(meta.year, meta.genres.firstOrNull(), d.optInt("runtime").takeIf { it > 0 }?.let { runtime(it.toLong()) }, cert)
+    }
     val rowFacts get() = listOfNotNull(meta.year, meta.genres.joinToString(", ").ifEmpty { null })
 }
 
@@ -74,10 +72,10 @@ internal fun releaseDay(text: String): LocalDate? =
     if (text.length != 10) null else runCatching { LocalDate.parse(text) }.getOrNull()
 
 // Discover's regional date is provisional. An actual event record takes precedence, never a worldwide date.
-internal fun confirmsRelease(details: JSONObject, day: LocalDate, type: Int): Boolean? {
+internal fun confirmsRelease(details: JSONObject, day: LocalDate, type: Int, us: Boolean = true): Boolean? {
     val markets = details.optJSONObject("release_dates")?.optJSONArray("results") ?: return null
     return markets.objects().any { market ->
-        market.text("iso_3166_1") == "US" && market.optJSONArray("release_dates").objects().any {
+        (!us || market.text("iso_3166_1") == "US") && market.optJSONArray("release_dates").objects().any {
             it.optInt("type") == type && releaseDay(it.optString("release_date").substringBefore('T')) == day
         }
     }
@@ -92,12 +90,11 @@ internal fun ReleaseFilters.movie(t: JSONObject, window: ReleaseWindow, names: M
     if (t.opt("adult") != false || t.optBoolean("video") || (t.text("title") ?: t.text("original_title")) == null) return null
     val day = releaseDay(t.optString("release_date"))?.takeIf { it in window.first..window.last } ?: return null
     val popularity = t.optDouble("popularity", 0.0)
-    if (!preset.admits(t.text("poster_path")?.startsWith('/') == true, popularity, t.optInt("vote_count"))) return null
+    if (!admits(t.text("poster_path")?.startsWith('/') == true, popularity, t.optInt("vote_count"))) return null
     if (genre != 0 && t.optJSONArray("genre_ids").items().none { it == genre }) return null
-    if (language.isNotEmpty() && t.text("original_language") != language) return null
     val record = details(id)
     if (record != null && (record.optInt("id", id) != id || record.opt("adult") != false || record.optBoolean("video") ||
-            confirmsRelease(record, day, type) == false)) return null
+            confirmsRelease(record, day, type, us) == false)) return null
     val imdb = record?.releaseImdb()
     val key = "tmdb:$id"
     if (watchlists && key !in watched && imdb !in watched) return null
@@ -105,15 +102,11 @@ internal fun ReleaseFilters.movie(t: JSONObject, window: ReleaseWindow, names: M
     return ReleaseMovie(discoverMeta(t, key, true, names, record?.text("release_date")), day, popularity, imdb)
 }
 
-internal fun releaseOrder(movies: List<ReleaseMovie>, sort: Int): List<ReleaseMovie> {
+internal fun releaseOrder(movies: List<ReleaseMovie>): List<ReleaseMovie> {
     val titles = java.text.Collator.getInstance()
     val byName = compareBy<ReleaseMovie, String>(titles) { it.meta.name }.thenBy { it.meta.id }
     val popular = compareByDescending<ReleaseMovie> { it.popularity }.then(byName)
-    return movies.distinctBy { it.key }.sortedWith(when (sort) {
-        1 -> popular
-        2 -> byName
-        else -> compareBy<ReleaseMovie> { it.day }.then(popular)
-    })
+    return movies.distinctBy { it.key }.sortedWith(compareBy<ReleaseMovie> { it.day }.then(popular))
 }
 
 internal data class ReleasePage(val movies: List<ReleaseMovie> = emptyList(), val next: Int = 1, val last: Int = 500,
@@ -210,7 +203,7 @@ internal object Releases {
                         ?.let { runCatching { JSONObject(it) }.getOrNull() }
                 }
             }
-            result = ReleasePage(releaseOrder(result.movies + films, filters.sort), result.next + 1,
+            result = ReleasePage(releaseOrder(result.movies + films), result.next + 1,
                 answer.optInt("total_pages", 1).coerceIn(0, 500), result.found || rows.length() > 0,
                 staleHours = stale, partialLists = partial)
             if (stale != null) break
