@@ -102,7 +102,6 @@ public class ReleasesTest {
                 .put("overview","Paul Atreides joins Chani and the Fremen to avenge his family. He must choose between the woman he loves and the fate of the known universe."));
         }
         seed(new ReleaseWindow(today,false,null),films);
-        seed(new ReleaseWindow(today.plusDays(7),false,null), new JSONArray());
         controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
         activity = controller.get();
         await(() -> activity.getWindow().getDecorView().findFocus() instanceof MediaCardView);
@@ -177,11 +176,13 @@ public class ReleasesTest {
         await(() -> activity.getWindow().getDecorView().findFocus() instanceof MediaCardView);
         assertEquals(ReleasePreset.ALL,ReleaseFilters.Companion.read(activity).getPreset());
         assertTrue(activity.getWindow().getDecorView().findFocus().getContentDescription().toString().contains("Dune: Part Two"));
+        seed(new ReleaseWindow(today.plusDays(7),false,null), new JSONArray());
         key(KeyEvent.KEYCODE_DPAD_UP);
         key(KeyEvent.KEYCODE_DPAD_LEFT);
+        View pill = root.findFocus();
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         await(() -> text(root,"No Releases") != null);
-        assertSame(filter,activity.getWindow().getDecorView().findFocus());
+        assertSame(pill,root.findFocus());
     }
 
     @Test public void calendarAndDraft() throws Exception { scene(100); }
@@ -215,6 +216,49 @@ public class ReleasesTest {
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         await(() -> text(root,"No Releases") != null);
         assertNull(text(root,"Show All Releases"));
+    }
+
+    @Test public void fiveRapidRightsQueueTheLastWeekAndKeepFocusOnFailure() throws Exception {
+        launch(100);
+        View root = activity.getWindow().getDecorView();
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        View pill = root.findFocus();
+        // Force a fetch for every tap. Only the fifth week has an offline fallback.
+        LocalDate day = today.plusWeeks(5);
+        seed(new ReleaseWindow(day,false,null),new JSONArray().put(new JSONObject()
+            .put("id",35).put("adult",false).put("title","Week Five").put("release_date",day)
+            .put("poster_path","/matrix").put("popularity",8)));
+        for (File f : Http.INSTANCE.getSaved().listFiles())
+            assertTrue(f.setLastModified(System.currentTimeMillis() - 30*3600_000L));
+        java.lang.reflect.Field retry = Releases.class.getDeclaredField("retryAt");
+        retry.setAccessible(true);
+        ThreadPoolExecutor pool = calendarPool();
+        CountDownLatch release = new CountDownLatch(1);
+        retry.setLong(null, System.currentTimeMillis() + 60_000);
+        try {
+            for (int i=0; i<2; i++) pool.submit(() -> release.await(10,TimeUnit.SECONDS));
+            await(() -> pool.getActiveCount() == 2);
+            for (int i=1; i<=5; i++) {
+                key(KeyEvent.KEYCODE_DPAD_RIGHT);
+                int queued = i;
+                await(() -> pool.getQueue().size() == queued);
+            }
+            release.countDown();
+            await(() -> text(root,"Week Five") != null);
+            assertSame(pill,root.findFocus());
+            key(KeyEvent.KEYCODE_DPAD_RIGHT);
+            await(() -> text(root,"Couldn’t Load") != null);
+            assertSame(pill,root.findFocus());
+            key(KeyEvent.KEYCODE_DPAD_DOWN);
+            assertTrue(((TextView)root.findFocus()).getText().toString().contains("Try Again"));
+        } finally { release.countDown(); retry.setLong(null,0); }
+    }
+
+    private ThreadPoolExecutor calendarPool() throws Exception {
+        java.lang.reflect.Field calls = Releases.class.getDeclaredField("calls");
+        calls.setAccessible(true);
+        return (ThreadPoolExecutor)calls.get(null);
     }
 
     @Test public void filteredPagesAndCap() throws Exception {
@@ -251,10 +295,8 @@ public class ReleasesTest {
         seed(window,new JSONArray().put(new JSONObject().put("id",17).put("adult",false).put("title","Film 6")
             .put("release_date",today).put("poster_path","/matrix").put("popularity",8)));
         java.lang.reflect.Field retry = Releases.class.getDeclaredField("retryAt");
-        java.lang.reflect.Field calls = Releases.class.getDeclaredField("calls");
         retry.setAccessible(true);
-        calls.setAccessible(true);
-        ThreadPoolExecutor pool = (ThreadPoolExecutor)calls.get(null);
+        ThreadPoolExecutor pool = calendarPool();
         long before = pool.getTaskCount();
         retry.setLong(null, System.currentTimeMillis() + 60_000);
         try {

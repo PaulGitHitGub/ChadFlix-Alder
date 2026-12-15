@@ -267,7 +267,7 @@ class ReleasesActivity : Screen() {
             })
             date.text = getString(filters.label) + " · " + getString(filters.preset.label)
             plot.setText(R.string.cal_hint)
-            if (page.failed) action.requestFocus() else filter.requestFocus()
+            if (!keepWeek) (if (page.failed) action else filter).requestFocus()
         } else {
             columnIndex = days.indexOfFirst { it.cards.getOrNull(it.index)?.payload === nearest }
             if (keepWeek) select(columnIndex, days[columnIndex].index) else currentCard()?.requestFocus()

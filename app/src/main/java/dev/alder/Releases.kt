@@ -3,7 +3,7 @@ package dev.alder
 import android.content.Context
 import org.json.JSONObject
 import java.time.LocalDate
-import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -128,7 +128,8 @@ internal fun releaseCacheUsable(age: Long, offline: Boolean) = age in 0..(if (of
 internal object Releases {
     @Volatile private var retryAt = 0L
     // The Movies preview and open calendar must never queue behind the genre rows, or hold them up.
-    private val calls = ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS, ArrayBlockingQueue(2)).apply {
+    // Queue every tap so the last week always gets a slot. Superseded weeks exit before HTTP.
+    private val calls = ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS, LinkedBlockingQueue()).apply {
         allowCoreThreadTimeOut(true)
     }
 
