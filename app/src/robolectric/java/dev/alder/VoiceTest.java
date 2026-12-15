@@ -45,6 +45,7 @@ public class VoiceTest {
     private SearchActivity activity;
     private Object ai;
     private ServerSocket server;
+    private final Map<AiExample, String> stills = new HashMap<>();
     private volatile String mode = "results";
     private volatile int movieSkip;
 
@@ -52,14 +53,22 @@ public class VoiceTest {
         new android.app.Instrumentation().setInTouchMode(false);
         shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
         app.getSharedPreferences("account", 0).edit().putString("authKey", "fixture").commit();
+        Profiles.INSTANCE.update(app, Profiles.INSTANCE.active(app).getId(), "D", null, false, null);
+        SearchPillKt.searchTabs(app, List.of("movies","shows","services","library","letterboxd"));
         app.getSharedPreferences("search", 0).edit().putString("recentAI:" + Profiles.INSTANCE.active(app).getId(),
-            "90s paranoid thrillers\nmovies like Arrival\ncozy winter mysteries").commit();
+            "90s Courtroom Thrillers Under 2 Hours\nMind-Bending Workplace Mysteries\nRainy-Night Detective Noir").commit();
         Http.INSTANCE.setSaved(new File(app.getCacheDir(), "answers"));
         server = new ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"));
         new Thread(this::serve).start();
+        // Exercise the normal image loader offline, including its empty state without fixture art.
+        var names = List.of("interstellar", "poirot", "inception", "arcane").iterator();
+        for (AiExample example : AiViewsKt.getAiExamples()) {
+            stills.put(example, example.getArt());
+            setField(example, "art", base()+"/"+names.next()+"-b.jpg");
+        }
         catalogs("movie", "series", "all");
         controller = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class)
-            .putExtra("aiSearch", true)).setup();
+            .putExtra("aiSearch", true).putExtra("friendsBadge","4")).setup();
         activity = controller.get();
         ai = getField(activity, "ai");
         advance(750);
@@ -69,6 +78,7 @@ public class VoiceTest {
     @After public void stop() throws Exception {
         release.countDown();
         if (controller != null) controller.pause().stop().destroy();
+        stills.forEach((example, url) -> setField(example, "art", url));
         server.close();
     }
 
@@ -93,8 +103,9 @@ public class VoiceTest {
                 while (!reader.readLine().isEmpty()) {}
                 byte[] data;
                 int code = 200;
-                if (art != null && path.matches("/[a-z0-9-]+[.]webp")) {
-                    data = Files.readAllBytes(new File(art, path.substring(1)).toPath());
+                if (path.matches("/[a-z0-9-]+[.]jpg")) {
+                    if (art == null) { code = 404; data = new byte[0]; }
+                    else data = Files.readAllBytes(new File(art, path.substring(1)).toPath());
                 } else {
                     if (mode.equals("delayed")) { received.countDown(); release.await(4, TimeUnit.SECONDS); }
                     boolean movie = path.contains("/movie/");
@@ -108,12 +119,17 @@ public class VoiceTest {
                     if (mode.equals("tiny")) n = skip < 3 ? 1 : 0;
                     String type = path.contains("/all/") ? "channel" : movie ? "movie" : "series";
                     JSONArray items = new JSONArray();
-                    String[] posters = {"alien","dune1984","dune2","romulus","dune2021","ironclaw","florida","flow","kotfm"};
+                    String[] posters = movie
+                        ? new String[]{"arrival-p","interstellar-p","dune2-p","inception-p","matrix-p","oppenheimer-p","parasite-p","shawshank-p"}
+                        : new String[]{"dark-p","severance-p","tlou-p","p-chernobyl","p-strangerthings","p-shogun","p-succession","p-breakingbad"};
+                    if (mode.equals("shots")) n = skip > 0 ? 0 : movie ? 10 : 8;
                     for (int i = 0; i < n; i++) {
-                        var item = new JSONObject().put("id", "local" + (skip+i)).put("type", type).put("name", "Alien")
-                            .put("releaseInfo", "1979").put("genres", new JSONArray().put("Sci-Fi")).put("runtime", "117 min");
-                        if (art != null) item.put("poster", base()+"/m-"+posters[i % posters.length]+".webp")
-                            .put("background", type.equals("channel") ? null : base()+"/hero-alien.webp");
+                        var item = new JSONObject().put("id", "local" + (skip+i)).put("type", type).put("name", "Arrival")
+                            .put("releaseInfo", "2016").put("genres", new JSONArray().put("Science Fiction")).put("runtime", "116 min")
+                            .put("certification", "PG-13").put("imdbRating","7.9")
+                            .put("description", "Taking place after alien crafts land around the world, an expert linguist is recruited by the military to determine whether they come in peace or are a threat.");
+                        if (art != null && mode.equals("shots")) item.put("poster", base()+"/"+posters[i % posters.length]+".jpg")
+                            .put("background", type.equals("channel") ? null : base()+"/arrival-b.jpg");
                         items.put(item);
                     }
                     data = new JSONObject().put("metas", items).toString().getBytes();
@@ -131,7 +147,12 @@ public class VoiceTest {
     private ShadowSpeechRecognizer voice() { return shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()); }
     private List<AiSection> sections() { return getField(ai, "sections"); }
     private void press(int key) {
-        activity.dispatchKeyEvent(new android.view.KeyEvent(ACTION_DOWN, key));
+        if (!activity.dispatchKeyEvent(new android.view.KeyEvent(ACTION_DOWN, key)) && focus() != null) {
+            int direction = key == KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT : key == KEYCODE_DPAD_RIGHT ? View.FOCUS_RIGHT :
+                key == KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN : key == KEYCODE_DPAD_UP ? View.FOCUS_UP : 0;
+            View next = direction == 0 ? null : focus().focusSearch(direction);
+            if (next != null) next.requestFocus();
+        }
         activity.dispatchKeyEvent(new android.view.KeyEvent(ACTION_UP, key));
         advance(300);
     }
@@ -142,7 +163,7 @@ public class VoiceTest {
         if (dir == null) return;
         Bitmap b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
         activity.getWindow().getDecorView().draw(new Canvas(b));
-        try (var out = new FileOutputStream(new File(dir, "app-"+index+".png"))) {
+        try (var out = new FileOutputStream(new File(dir, index+".png"))) {
             b.compress(Bitmap.CompressFormat.PNG, 100, out);
         }
     }
@@ -159,102 +180,317 @@ public class VoiceTest {
         advance(100);
     }
 
+    private void listen() {
+        assertEquals(AiStage.IDLE, getField(ai,"mode"));
+        press(KEYCODE_DPAD_UP);
+        assertText("Voice");
+        focus().performClick();
+        advance(100);
+        assertText("Stop Listening");
+    }
+
+    private void assertText(String words) {
+        assertTrue(String.valueOf(focus()), focus() instanceof TextView);
+        assertEquals(words, ((TextView)focus()).getText().toString());
+    }
+
     private void submit(String response) throws Exception {
+        listen();
         mode = response;
         voice().triggerOnResults(words());
-        until(() -> !(boolean)getField(ai, "waiting"));
+        until(() -> getField(ai,"mode") != AiStage.WAIT);
     }
 
     @Test public void lateAnswerAfterBackAndTimeout() throws Exception {
         mode = "delayed";
-        voice().triggerOnResults(words());
+        focus().performClick();
         until(() -> received.getCount() == 0);
         press(KEYCODE_BACK);
-        assertSame(getField(ai, "retry"), focus());
+        assertEquals(AiStage.IDLE, getField(ai, "mode"));
         focus().performClick();
-        advance(100);
-        voice().triggerOnResults(words());
         until(() -> !sections().isEmpty());
         advance(61000);
         release.countDown();
         Thread.sleep(100);
         advance(200);
         assertFalse((boolean)getField(ai, "hasList"));
-        assertFalse((boolean)getField(ai, "waiting"));
+        assertEquals(AiStage.ERROR, getField(ai, "mode"));
+        assertText("Try Again");
+        frame(7);
     }
 
     @Test public void serviceErrorAndEmptyWordsOfferRetry() throws Exception {
+        listen();
         voice().triggerOnError(SpeechRecognizer.ERROR_NETWORK);
-        assertSame(getField(ai, "retry"), focus());
+        assertText("Type Instead");
         ((View)getField(ai, "button")).requestFocus();
         press(KEYCODE_DPAD_DOWN);
-        assertSame(getField(ai, "retry"), focus());
+        assertText("Type Instead");
+        press(KEYCODE_DPAD_RIGHT);
+        assertText("Try Again");
         focus().performClick();
         advance(150);
         voice().triggerOnResults(new Bundle());
-        assertSame(getField(ai, "retry"), focus());
+        assertText("Type Instead");
         press(KEYCODE_DPAD_DOWN);
         assertTrue(((View)getField(ai, "suggestions")).hasFocus());
     }
 
-    @Test public void silentServiceAndStopBothTimeOut() throws Exception {
+    @Test public void silentServiceAndStopBothTimeOut() {
+        listen();
         advance(21000);
-        assertSame(getField(ai, "retry"), focus());
-        assertEquals("Didn't Catch That", ((TextView)getField(ai, "title")).getText().toString());
+        assertText("Type Instead");
+        assertEquals(AiStage.MIC, getField(ai,"mode"));
+        press(KEYCODE_DPAD_RIGHT);
         focus().performClick();
         advance(100);
         focus().performClick();
         advance(5100);
-        assertSame(getField(ai, "retry"), focus());
+        assertText("Type Instead");
         assertFalse((boolean)getField(activity, "listening"));
-        frame(11);
     }
 
     @Test public void permissionMessageAndCancelledTimer() throws Exception {
+        listen();
         activity.onRequestPermissionsResult(102, new String[]{android.Manifest.permission.RECORD_AUDIO},
             new int[]{android.content.pm.PackageManager.PERMISSION_DENIED});
         advance(21000);
-        assertSame(getField(ai, "retry"), focus());
-        assertEquals("Microphone Access Required", ((TextView)getField(ai, "title")).getText().toString());
-        frame(12);
+        assertText("Type Instead");
+        frame(8);
+        checkGalleryReturn();
+        focus().performClick();
+        assertText("a");
+    }
+
+    private void checkGalleryReturn() {
+        View action = focus();
+        press(KEYCODE_DPAD_DOWN);
+        for (int i = 0; i < 3; i++) press(KEYCODE_DPAD_RIGHT);
+        LinearLayout gallery = getField(ai, "suggestions");
+        assertSame(((LinearLayout)gallery.getFocusedChild()).getChildAt(3), focus());
+        press(KEYCODE_DPAD_UP);
+        assertSame(action, focus());
+    }
+
+    @Test public void galleryAndComposer() throws Exception {
+        assertEquals(AiStage.IDLE, getField(ai,"mode"));
+        assertFalse((boolean)getField(activity,"listening"));
+        assertTrue(((View)getField(ai,"suggestions")).hasFocus());
+        for (AiExample example : AiViewsKt.getAiExamples()) {
+            if (art == null) until(() -> Images.INSTANCE.missing(example.getArt()));
+            else until(() -> Images.INSTANCE.cached(example.getArt(), 850, null, false));
+        }
+        if (art != null) until(() -> ((android.widget.ImageView)getField(ai,"wash")).getDrawable() != null);
+        frame(1);
+        listen();
+        Bundle partial = words();
+        partial.putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, new ArrayList<>(List.of("Slow-burn sci-fi about grief and time")));
+        voice().triggerOnPartialResults(partial);
+        frame(2);
+        press(KEYCODE_DPAD_RIGHT);
+        assertText("Switch to Keyboard");
+        focus().performClick();
+        advance(100);
+        assertText("a");
+        EditText input = getField(activity,"input");
+        assertEquals("Slow-burn sci-fi about grief and time", input.getText().toString());
+        input.setText("Cozy mysteries set in a rainy villag");
+        input.setSelection(input.length());
+        for (int i=0; i<4; i++) press(KEYCODE_DPAD_RIGHT);
+        assertText("e");
+        frame(3);
+        focus().performClick();
+        assertEquals("Cozy mysteries set in a rainy village", input.getText().toString());
+        press(KEYCODE_DPAD_RIGHT);
+        press(KEYCODE_DPAD_RIGHT);
+        assertText("Ask AI");
+        mode = "empty";
+        input.setText("Silent Underwater Musicals from 1952");
+        focus().performClick();
+        until(() -> getField(ai,"mode") == AiStage.EMPTY);
+        assertText("Refine Prompt");
+        frame(6);
+        checkGalleryReturn();
+        focus().performClick();
+        assertEquals("Silent Underwater Musicals from 1952", input.getText().toString());
+        press(KEYCODE_BACK);
+        assertEquals(AiStage.IDLE, getField(ai,"mode"));
     }
 
     @Test public void voiceListAndRetry() throws Exception {
-        frame(1);
-        voice().triggerOnPartialResults(words());
-        frame(2);
-        voice().triggerOnError(SpeechRecognizer.ERROR_NO_MATCH);
-        frame(3);
-        assertSame(getField(ai, "retry"), focus());
+        catalogs("movie","series");
+        mode = "delayed";
         focus().performClick();
-        advance(100);
-        voice().triggerOnResults(words());
+        until(() -> received.getCount() == 0);
+        assertText("Cancel");
+        advance(3500);
         frame(4);
+        View header = getField(activity, "headerBar");
+        View hero = getField(activity, "hero");
+        android.animation.ValueAnimator arrival = getField(activity, "arrivalAnim");
+        var noSlide = new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationStart(android.animation.Animator animation) {
+                fail("Results must open with the header already collapsed");
+            }
+        };
+        arrival.addListener(noSlide);
+        mode = "shots";
+        release.countDown();
         until(() -> (boolean)getField(ai, "hasList"));
+        arrival.removeListener(noSlide);
+        assertEquals(0f, header.getAlpha(), 0f);
+        assertEquals(0f, hero.getTranslationY(), 0f);
+        assertEquals(0f, ((View)getField(activity,"resultsScroll")).getTranslationY(), 0f);
         advance(600);
+        if (art != null) { Thread.sleep(550); advance(1000); }
         frame(5);
         assertTrue(focus() instanceof MediaCardView);
-        assertEquals("slow-burn sci-fi about grief", ((TextView)getField(activity, "listName")).getText().toString());
+        assertEquals("Slow-Burn Sci-Fi About Grief", ((TextView)getField(activity, "listName")).getText().toString());
+        press(KEYCODE_DPAD_DOWN);
+        assertEquals("series", ((Meta)focus().getTag()).getType());
         press(KEYCODE_DPAD_UP);
-        frame(6);
+        press(KEYCODE_DPAD_UP);
         assertSame(getField(activity, "heroButton"), focus());
+        press(KEYCODE_DPAD_RIGHT);
+        assertText("Refine Prompt");
+        focus().performClick();
+        assertText("a");
+        assertEquals("Slow-Burn Sci-Fi About Grief", ((EditText)getField(activity,"input")).getText().toString());
+        press(KEYCODE_BACK);
+        assertTrue(focus() instanceof MediaCardView);
+        press(KEYCODE_DPAD_UP);
         focus().performClick();
         advance(200);
         assertTrue((boolean)getField(activity, "listening"));
         press(KEYCODE_BACK);
-        assertTrue(focus() instanceof MediaCardView);
-        press(KEYCODE_DPAD_UP);
-        focus().performClick();
-        advance(100);
+        assertEquals(AiStage.IDLE, getField(ai,"mode"));
+        assertTrue((boolean)getField(ai,"hasList"));
         submit("failure");
-        frame(7);
+        assertText("Try Again");
         assertEquals("", ((TextView)getField(activity, "band")).getText().toString());
         mode = "empty";
         focus().performClick();
-        until(() -> !(boolean)getField(ai, "waiting"));
-        frame(8);
+        until(() -> getField(ai,"mode") == AiStage.EMPTY);
+        press(KEYCODE_BACK);
+        assertFalse(activity.isFinishing());
         press(KEYCODE_BACK);
         assertTrue(activity.isFinishing());
+    }
+
+    private void assertHomeTabs(boolean installed) throws Exception {
+        var home = Robolectric.buildActivity(MainActivity.class).get();
+        setField(home, "profile", Profiles.INSTANCE.active(app));
+        setField(home, "page", getStaticField(Class.forName("dev.alder.MainActivity$Page"), "MOVIES"));
+        setField(home, "lastAddons", List.of(new Addon(new JSONObject().put("transportUrl",base()+"/manifest.json")
+            .put("manifest",new JSONObject().put("id","community.stremboxd")))));
+        View header = callInstanceMethod(home, "header");
+        callInstanceMethod(home, "showAskAi", ClassParameter.from(boolean.class, installed));
+        header.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(152, View.MeasureSpec.EXACTLY));
+        header.layout(0,0,1920,152);
+        LinearLayout bar = getField(home,"navBar"), nav = getField(activity,"nav");
+        int next = 1;
+        for (int i = 2; i < bar.getChildCount(); i++) {
+            TextView original = (TextView)bar.getChildAt(i);
+            if (original.getVisibility() == View.GONE) continue;
+            TextView tab = (TextView)nav.getChildAt(next++);
+            assertEquals(original.getText(), tab.getText());
+            assertEquals(bar.getLeft() + original.getLeft(), nav.getX() + tab.getLeft(), 0f);
+            assertEquals(bar.getTop() + original.getTop(), nav.getTop() + tab.getTop());
+        }
+        assertEquals(nav.getChildCount(), next);
+    }
+
+    @Test public void searchCapsuleWithAndWithoutAddon() throws Exception {
+        var service = new android.content.pm.ResolveInfo();
+        service.serviceInfo = new android.content.pm.ServiceInfo();
+        service.serviceInfo.packageName = "test.recognizer";
+        service.serviceInfo.name = "Fixture";
+        service.serviceInfo.applicationInfo = app.getApplicationInfo();
+        shadowOf(app.getPackageManager()).addResolveInfoForIntent(
+            new Intent(android.speech.RecognitionService.SERVICE_INTERFACE), service);
+        assertTrue(SpeechRecognizer.isRecognitionAvailable(app));
+        var credits = new JSONObject().put("crew",new JSONArray().put(new JSONObject().put("job","Director").put("name","Denis Villeneuve")));
+        var cast = new JSONArray();
+        var actors = List.of("Timothée Chalamet","Zendaya","Rebecca Ferguson");
+        android.util.LruCache<String,Bitmap> cache = getStaticField(Images.class,"cards");
+        for (int i=0;i<actors.size();i++) {
+            String file = "dune2-c"+i+".jpg";
+            var person = new JSONObject().put("name",actors.get(i));
+            if (art != null) {
+                person.put("profile_path","/"+file);
+                cache.put("https://image.tmdb.org/t/p/w185/"+file+"#88",
+                    android.graphics.BitmapFactory.decodeFile(new File(art,file).getPath()));
+            }
+            cast.put(person);
+        }
+        credits.put("cast",cast);
+        String url = getStaticField(Tmdb.class,"BASE")+"/movie/fixture0?language="+Locale.getDefault().toLanguageTag()
+            +"&api_key="+getStaticField(Tmdb.class,"KEY")+"&append_to_response=external_ids%2Ccredits%2Crelease_dates";
+        Http.INSTANCE.keep(url,null,new JSONObject().put("credits",credits).toString());
+        for (boolean installed : new boolean[]{true, false}) {
+            if (!installed) catalogs();
+            var regular = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class)
+                .putExtra("aiSearch", false).putExtra("friendsBadge","4")).create();
+            activity = regular.get();
+            // Substitute the catalogue data before Search schedules its first discover request.
+            setField(activity, "searched", "");
+            regular.start().resume().visible().windowFocusChanged(true);
+            advance(500);
+            var grid = activity.new PosterGrid();
+            String[] images = {"dune2","interstellar","shawshank","darkknight","inception","parasite","matrix","oppenheimer",
+                "pulpfiction","arrival","whiplash","knivesout","yourname","getout","dark","severance","arcane","sherlock"};
+            for (int i=0; i<images.length; i++) {
+                var item = new JSONObject().put("name","Dune: Part Two").put("type","movie").put("id","fixture"+i)
+                    .put("imdbRating","8.4").put("releaseInfo","2024").put("genres",new JSONArray().put("Science Fiction")).put("runtime","167 min")
+                    .put("description","Follow the mythic journey of Paul Atreides as he unites with Chani and the Fremen while on a path of revenge against the conspirators who destroyed his family.");
+                if (art != null) item.put("poster",base()+"/"+images[i]+"-p.jpg").put("background",base()+"/dune2-b.jpg");
+                grid.add(new Meta(item,null), ((LinearLayout)getField(activity,"results")).getChildCount(), 0, null, null).load();
+            }
+            advance(550);
+            if (art != null) Thread.sleep(550);
+            advance(500);
+            View keyboard = getField(activity,"keyboardButton");
+            View aiSegment = getField(activity,"aiButton");
+            View voice = getField(activity,"voice");
+            View movies = ((LinearLayout)getField(activity,"nav")).getChildAt(1);
+            assertSame(keyboard, focus());
+            assertEquals(installed ? View.VISIBLE : View.GONE, aiSegment.getVisibility());
+            LinearLayout slots = getField(activity, "tabSlot");
+            assertEquals(installed ? View.VISIBLE : View.GONE, slots.getChildAt(1).getVisibility());
+            assertEquals(installed ? 196 : 88, slots.getWidth());
+            assertHomeTabs(installed);
+            int[] xy = new int[2];
+            movies.getLocationOnScreen(xy);
+            int anchor = xy[0];
+            if (installed) {
+                press(KEYCODE_DPAD_RIGHT);
+                assertSame(aiSegment, focus());
+                assertEquals(((View)getField(activity,"heroButton")).getId(), aiSegment.getNextFocusDownId());
+                advance(550);
+                assertSame(aiSegment, getField(getField(activity,"topPill"),"on"));
+                assertEquals(1f, (Float)getField(getField(activity,"topPill"),"blackA"),0.01f);
+                frame(9);
+                aiSegment.performClick();
+                assertTrue(shadowOf(activity).getNextStartedActivity().getBooleanExtra("aiSearch",false));
+            } else {
+                assertEquals(2, voice.getLeft() - keyboard.getRight());
+                frame(10);
+            }
+            press(KEYCODE_DPAD_RIGHT);
+            assertSame(voice, focus());
+            assertEquals(movies.getId(), voice.getNextFocusRightId());
+            movies.getLocationOnScreen(xy);
+            assertEquals(anchor, xy[0]);
+            LinearLayout scores = getField(activity, "infoScores");
+            View imdb = scores.getChildAt(0);
+            activity.showInfo(new Meta(new JSONObject().put("name","Other").put("type","movie")
+                .put("id","fixture-other").put("imdbRating","7.1"), null));
+            assertSame(imdb, scores.getChildAt(0));
+            assertEquals("7.1", ((TextView)((LinearLayout)imdb).getChildAt(1)).getText().toString());
+            regular.pause().stop().destroy();
+            activity = controller.get();
+        }
     }
 
     @Test public void ordinarySearchRetainsTyping() {
@@ -269,9 +505,12 @@ public class VoiceTest {
     }
 
     @Test public void backRetiresRecognizer() {
+        listen();
         var old = voice();
         press(KEYCODE_BACK);
         assertTrue(old.isDestroyed());
+        assertFalse(activity.isFinishing());
+        press(KEYCODE_BACK);
         assertTrue(activity.isFinishing());
     }
 
@@ -281,7 +520,6 @@ public class VoiceTest {
         assertTrue(first instanceof MediaCardView);
         press(KEYCODE_DPAD_DOWN);
         assertEquals("channel", ((Meta)focus().getTag()).getType());
-        frame(9);
         press(KEYCODE_DPAD_UP);
         assertSame(first, focus());
         press(KEYCODE_DPAD_UP);
@@ -298,9 +536,8 @@ public class VoiceTest {
         submit("paging");
         assertTrue(((TextView)getField(activity, "count")).getText().toString().endsWith("50+"));
         LinearLayout rows = getField(activity, "results");
-        assertSame(((LinearLayout)rows.getChildAt(0)).getChildAt(0), focus());
-        assertEquals(8, rows.getChildAt(0).getTop()); // 4 dp at xhdpi
-        frame(10);
+        assertSame(((HorizontalCardRail)rows.getChildAt(1).getTag()).getCards().get(0), focus());
+        assertTrue(focus().getTop() >= 3);
         press(KEYCODE_DPAD_UP);
         press(KEYCODE_DPAD_UP);
         assertEquals(1f, ((View)getField(activity, "headerBar")).getAlpha(), 0f);
@@ -319,33 +556,34 @@ public class VoiceTest {
     }
 
     @Test public void cancelAndPage() throws Exception {
+        listen();
         press(KEYCODE_DPAD_DOWN);
         assertFalse((boolean)getField(activity, "listening"));
         assertTrue(((View)getField(ai, "suggestions")).hasFocus());
         focus().performClick();
         press(KEYCODE_BACK);
-        assertSame(getField(ai, "retry"), focus());
-        focus().performClick();
-        advance(100);
+        assertEquals(AiStage.IDLE, getField(ai,"mode"));
         submit("paging");
-        for (int i = 0; i < 4; i++) press(KEYCODE_DPAD_DOWN);
+        for (int i = 0; i < 40; i++) press(KEYCODE_DPAD_RIGHT);
         until(() -> sections().get(0).getCount() == 55);
         assertEquals(50, movieSkip);
         assertEquals("55+", sections().get(0).getLabel());
         assertEquals("50+", sections().get(1).getLabel());
-        press(KEYCODE_DPAD_DOWN);
+        for (int i=0; i<5; i++) press(KEYCODE_DPAD_RIGHT);
         until(() -> !sections().get(0).getMore());
         assertEquals("55", sections().get(0).getLabel());
+        press(KEYCODE_BACK);
+        assertEquals(AiStage.IDLE, getField(ai,"mode"));
         press(KEYCODE_BACK);
         assertTrue(activity.isFinishing());
     }
 
     @Test public void shortPageUsesActualSkip() throws Exception {
         submit("short");
-        press(KEYCODE_DPAD_DOWN);
+        for (int i=0; i<10; i++) press(KEYCODE_DPAD_RIGHT);
         until(() -> sections().get(0).getCount() == 23);
         assertEquals(20, movieSkip);
-        press(KEYCODE_DPAD_DOWN);
+        for (int i=0; i<3; i++) press(KEYCODE_DPAD_RIGHT);
         until(() -> !sections().get(0).getMore());
         assertEquals(23, movieSkip);
     }
@@ -364,7 +602,7 @@ public class VoiceTest {
         Rect visible = new Rect();
         assertTrue(focus().getGlobalVisibleRect(visible));
         assertEquals(focus().getHeight(), visible.height());
-        assertEquals("Try Again", ((TextView)((LinearLayout)focus()).getChildAt(0)).getText().toString());
+        assertText("Try Again");
     }
 
     @Test public void firstSectionRetryGoesUpToHero() throws Exception {
@@ -372,7 +610,6 @@ public class VoiceTest {
         View first = focus();
         press(KEYCODE_DPAD_UP);
         assertRetryVisible();
-        frame(13);
         press(KEYCODE_DPAD_DOWN);
         assertSame(first, focus());
         press(KEYCODE_DPAD_UP);
@@ -382,12 +619,11 @@ public class VoiceTest {
 
     @Test public void pageRetryScrollsIntoViewBetweenPosters() throws Exception {
         submit("pageFailure");
-        for (int i = 0; i < 5; i++) press(KEYCODE_DPAD_DOWN);
+        for (int i = 0; i < 40; i++) press(KEYCODE_DPAD_RIGHT);
         until(() -> sections().get(0).getFailure() != null);
         View last = focus();
         press(KEYCODE_DPAD_DOWN);
         assertRetryVisible();
-        frame(14);
         press(KEYCODE_DPAD_UP);
         assertSame(last, focus());
         press(KEYCODE_DPAD_DOWN);

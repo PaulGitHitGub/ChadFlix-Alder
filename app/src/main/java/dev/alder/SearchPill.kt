@@ -93,6 +93,9 @@ internal fun Screen.openTab(id: String) {
     }
     // Search opened from the Calendar tab: Calendar is the page under it, so that one comes back, not a second.
     if (page == null && intent.getBooleanExtra("calendar", false)) {
+        // Ask AI may also have the original Search between it and Calendar.
+        if (intent.getBooleanExtra("fromSearch", false)) startActivity(Intent(this, ReleasesActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         finish()
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
         return
@@ -126,6 +129,7 @@ internal class SearchPill(
     private val slot: View, // the magnifier tab's room
     private val starSlot: View?, // Ask AI, when installed
     private val avatar: View, // the pill never draws over it, even overshooting
+    private val ai: View? = null,
     private val names: () -> List<TextView>, // the pages' names, coloured by whether the pill covers them
 ) : View(context) {
     private enum class Mode { OPEN, NAME }
@@ -158,6 +162,7 @@ internal class SearchPill(
     private val there = IntArray(2)
     private val slotR = RectF(); private val capR = RectF(); private val voiceR = RectF(); private val keyR = RectF()
     private val starR = RectF()
+    private val aiR = RectF()
     private var floor = 0f // the avatar's right edge and a gap: the pill's left edge is drawn no further left
     private var nameViews = emptyList<TextView>()
     private var nameRects = emptyList<RectF>()
@@ -199,6 +204,7 @@ internal class SearchPill(
 
     private fun measure() {
         measureTabs()
+        ai?.let { rectOf(it, aiR) }
         keyboard?.let { rectOf(it, keyR) }
         voice?.let { rectOf(it, voiceR) }
         capsule?.let { rectOf(it, capR) }
@@ -206,7 +212,7 @@ internal class SearchPill(
         ((keyboard ?: voice)?.getChildAt(1) as? TextView)?.let { words.textSize = it.textSize; words.typeface = it.typeface }
     }
 
-    private fun rectFor(v: View) = when (v) { voice -> voiceR; keyboard -> keyR; else -> rectOf(v) }
+    private fun rectFor(v: View) = when (v) { voice -> voiceR; keyboard -> keyR; ai -> aiR; else -> rectOf(v) }
 
     // ---------- drawing ----------
 
@@ -220,7 +226,9 @@ internal class SearchPill(
         private var color = 0
         fun tint(c: Int) = d.also { if (c != color) { color = c; it.setTint(c) } }
     }
-    private val micOn = Ink(R.drawable.ic_mic); private val micUnder = Ink(R.drawable.ic_mic)
+    private val micOn = Ink(R.drawable.ic_ai_mic); private val micUnder = Ink(R.drawable.ic_ai_mic)
+    private val aiOn = ai?.let { Ink(AiLetters((context as Screen).aiFace)) }
+    private val aiUnder = ai?.let { Ink(AiLetters((context as Screen).aiFace)) }
     private val keysOn = Ink(R.drawable.ic_search); private val keysUnder = Ink(R.drawable.ic_search)
     private val glyph = Ink(R.drawable.ic_search)
     private val star = Ink(AiLetters((context as Screen).heavyFace))
@@ -277,6 +285,10 @@ internal class SearchPill(
     }
 
     private fun items(canvas: Canvas, color: Int, mic: Ink, keys: Ink) {
+        if (ai?.visibility == VISIBLE && kIconA > .01f) {
+            val size = dp(14f)
+            icon(canvas, (if (mic === micOn) aiOn else aiUnder)!!.tint(color), aiR.centerX(), aiR.centerY(), size, size, kIconA, kIconS)
+        }
         voice?.let { item(canvas, it, voiceR, mic.tint(if (listening) HomeStyle.LIST_RED else color), color, vIconA, vIconS, vWordsA, vWordsX) }
         keyboard?.let { item(canvas, it, keyR, keys.tint(color), color, kIconA, kIconS, kWordsA, kWordsX) }
     }
@@ -430,7 +442,7 @@ internal class SearchPill(
         measure()
         pillL = capR.left; pillR = capR.right; pillT = capR.top; pillB = capR.bottom
         squash = 1f; glyphA = 0f; glyphS = 0.6f
-        val item = focus ?: voice ?: keyboard
+        val item = focus ?: keyboard ?: voice
         blackA = if (item != null) 1f else 0f
         item?.let { rectFor(it).let { r -> blackL = r.left; blackR = r.right; blackT = r.top; blackB = r.bottom } }
         blackS = 1f; blackSy = 1f
@@ -485,7 +497,7 @@ internal class SearchPill(
     fun focusOn(v: View?) {
         if (!started) return
         when {
-            v != null && (v === voice || v === keyboard) -> { light(true); open(v) }
+            v != null && (v === voice || v === keyboard || v === ai) -> { light(true); open(v) }
             v is TextView && names().any { it === v } -> { light(true); toName(v) }
             v != null && isIn(v, bar) -> { light(false); open(null) } // the avatar or the gear: no pill
             else -> { light(true); open(null) }

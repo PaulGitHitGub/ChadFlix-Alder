@@ -54,6 +54,8 @@ object Stremio {
         ?.let { runCatching { result(it).getJSONArray("addons").objects().mapTo(KeptAddons(), ::Addon) }.getOrNull() }
         ?.also { addonsCache.putIfAbsent(authKey, it) } // until the fresh list arrives, details are asked of these
 
+    internal fun cachedAiSearch(authKey: String) = addonsCache[authKey]?.any { it.hasAiSearch }
+
     // My Add-ons updates memory before the next disk refresh. Never send a prompt to a just-removed provider.
     internal fun searchAddons(authKey: String) = addonsCache[authKey] ?: savedAddons(authKey) ?: addons(authKey)
 

@@ -2070,6 +2070,7 @@ class MainActivity : Screen() {
         searching = true
         startActivity(Intent(this, SearchActivity::class.java).apply {
             if (askAi.isShown) putExtra("aiSearch", ai)
+            if (friendBadge.isShown) putExtra("friendsBadge", friendBadge.text.toString())
             if (more != null) putExtra("row", HomeStyle.moreRow(more.id)).putExtra("type", more.type)
         })
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)

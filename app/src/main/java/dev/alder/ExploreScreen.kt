@@ -102,17 +102,17 @@ abstract class ExploreScreen : Screen() {
             addView(results)
         }
         // The posters' first column keeps 2 dp at its left for its ring, and the first row 4 dp above it, as in Search.
-        val x = dp(SearchLayout.SIDE - 2)
+        val x = dp(if (aiSearch) 31 else SearchLayout.SIDE - 2)
         root.addView(resultsScroll, FrameLayout.LayoutParams(resources.displayMetrics.widthPixels - x, -1).apply {
             leftMargin = x
-            topMargin = (dp(SearchLayout.LIST_GRID_TOP + SearchLayout.LIST_HEADING) / grow).toInt() - dp(4) // under the 100% hero
+            topMargin = if (aiSearch) (dp(246) / grow).toInt() else (dp(SearchLayout.LIST_GRID_TOP + SearchLayout.LIST_HEADING) / grow).toInt() - dp(4) // under the 100% hero
         })
     }
 
     private var plannedGridLines = 0
     protected fun addResultsRail(root: FrameLayout, offsetY: () -> Int = { 0 }, settled: () -> Boolean = { true }) =
         addScrollRail(root, resultsScroll, results, includeRow = {
-            (it as? LinearLayout)?.getChildAt(0) is MediaCardView
+            it.tag is HorizontalCardRail || (it as? LinearLayout)?.getChildAt(0) is MediaCardView
         }, plannedRows = { plannedGridLines }, offsetY = offsetY) { !menuOpen && settled() }
     protected abstract fun lookup(facet: String?, restoreTitle: Boolean = true)
     protected abstract fun refreshCatalogue()
@@ -140,6 +140,7 @@ abstract class ExploreScreen : Screen() {
     private lateinit var infoBody: View
     private lateinit var infoFacts: TextView
     private lateinit var infoScores: LinearLayout
+    private lateinit var imdbScore: LinearLayout
     private var placeholders = emptyList<View>() // Search's two grey bars while its scores load
     private lateinit var infoOverview: TextView
     private lateinit var infoFaces: LinearLayout // the top-billed cast's faces
@@ -484,7 +485,7 @@ abstract class ExploreScreen : Screen() {
         filters.value.text = "· ${only?.let(::value) ?: set}"
         filters.value.visibility = if (set == 0) View.GONE else View.VISIBLE
         styleFilters()
-        fitPills(filters.view, dp(LIST_BLOCK_W), listOf(filters.value), listOf(filters.key))
+        fitPills(filters.view, dp(130), listOf(filters.value), listOf(filters.key))
         fitSort(sortLabel())
     }
 
@@ -723,7 +724,7 @@ abstract class ExploreScreen : Screen() {
     private fun columns(normal: Int) = if (letterboxdList || aiSearch) normal else Math.round(normal / grow).coerceAtLeast(1)
 
     /** The grid's width: between the page's sides; while typing, the results area less the page's right margin. */
-    private val gridWidth get() = if (wide) resources.displayMetrics.widthPixels - 2 * dp(SearchLayout.SIDE)
+    private val gridWidth get() = if (wide) resources.displayMetrics.widthPixels - 2 * dp(if (::filters.isInitialized) 33 else SearchLayout.SIDE)
         else resultsScroll.layoutParams.width - dp(GRID_RIGHT)
 
     /** The catalogue was built for the other arrangement (the keys opened or closed over it): build it again. */
@@ -788,10 +789,10 @@ abstract class ExploreScreen : Screen() {
         val cols = columns(if (wall) SearchLayout.COLUMNS else COLUMNS)
         val gap = dp(if (wall) WIDE_GAP else GRID_GAP)
         val rowGap = dp(if (wall) WIDE_GAP else GRID_ROW_GAP)
-        val width = ((gridWidth - (cols - 1) * gap) / cols).coerceAtLeast(dp(48))
+        val width = if (aiSearch) dp(107) else ((gridWidth - (cols - 1) * gap) / cols).coerceAtLeast(dp(48))
         init { gridStep = width * 3 / 2 + rowGap; gridWide = wall }
 
-        fun add(meta: Meta, at: Int = results.childCount, focusIndex: Int = 0, opened: (() -> Unit)? = null): MediaCardView {
+        fun add(meta: Meta, at: Int = results.childCount, focusIndex: Int = 0, rail: HorizontalCardRail? = null, opened: (() -> Unit)? = null): MediaCardView {
             val saved = meta.savedPart
             val still = saved?.part?.episode != null
             val cellWidth = if (still) width * 2 + gap else width
@@ -808,8 +809,8 @@ abstract class ExploreScreen : Screen() {
                     })
                 }
             }
-            var row = results.getChildAt(position - 1) as? LinearLayout
-            if (row == null || row.getChildAt(0) !is MediaCardView || row.childCount == (if (still) cols / 2 else cols)) {
+            var row = rail?.strip ?: results.getChildAt(position - 1) as? LinearLayout
+            if (row == null || rail == null && (row.getChildAt(0) !is MediaCardView || row.childCount == (if (still) cols / 2 else cols))) {
                 // Home's ring sits just outside each card: the row lets it draw there.
                 row = LinearLayout(this@ExploreScreen).apply { clipChildren = false; clipToPadding = false }.also {
                     sectionRows?.add(it)
@@ -833,7 +834,7 @@ abstract class ExploreScreen : Screen() {
             val bandIndex = sectionRows?.lastIndex ?: (catalogueCards.size / cols)
             if (wall) { // the list-page layout
                 card.tag = meta
-                if (bandIndex == 0 && sortButton.view.visibility == View.VISIBLE) card.nextFocusUpId = sortButton.view.id
+                if (rail == null && bandIndex == 0 && sortButton.view.visibility == View.VISIBLE) card.nextFocusUpId = sortButton.view.id
                 // Right on the last poster stays: Sort, beside the cast, is otherwise the nearest thing to its right.
                 card.id = View.generateViewId()
                 card.nextFocusRightId = card.id
@@ -843,7 +844,7 @@ abstract class ExploreScreen : Screen() {
             if (catalogueCards.isEmpty() && focusIndex == 0) showInfo(meta)
             catalogueCards += card
             // The first column keeps RING_ROOM/2 at its left, inside the scroller's clip, for the ring.
-            band.addView(card,LinearLayout.LayoutParams(cellWidth,cellHeight).apply { marginStart = if (column > 0) gap else dp(RING_ROOM / 2) })
+            if (rail != null) rail.appendCard(card) else band.addView(card,LinearLayout.LayoutParams(cellWidth,cellHeight).apply { marginStart = if (column > 0) gap else dp(RING_ROOM / 2) })
             var resolving = false
             fun openTitle(id: String, save: Boolean) {
                 if (!save) opened?.invoke()
@@ -1078,8 +1079,9 @@ abstract class ExploreScreen : Screen() {
 
     /** Up to five top-billed faces under the plot, with two lines for each name. */
     private fun castFaces() = LinearLayout(this).apply {
-        repeat(SearchLayout.CAST_FACES) {
+        repeat(if (aiSearch) 0 else SearchLayout.CAST_FACES) {
             addView(column(Gravity.CENTER_HORIZONTAL).apply {
+                clipChildren = true
                 addView(FaceView(this@ExploreScreen).apply {
                     background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PLACEHOLDER) }
                     clipToOutline = true
@@ -1097,6 +1099,7 @@ abstract class ExploreScreen : Screen() {
 
     /** Keep 11 sp. If any name needs more room, spread four faces between the same two end points. */
     private fun faceNames(cast: List<JSONObject>) {
+        if (infoFaces.childCount == 0) return
         val names = cast.map { it.text("name").orEmpty() }
         val paint = ((infoFaces.getChildAt(0) as LinearLayout).getChildAt(1) as TextView).paint
         val slots = SearchLayout.castSlots(names) { nameWhole(it, paint, dp(SearchLayout.CAST_NAME), 2) }
@@ -1116,7 +1119,16 @@ abstract class ExploreScreen : Screen() {
                 width = column
                 marginStart = if (i == 0) 0 else offset(i) - offset(i - 1) - column
             }
-            Images.load(person?.text("profile_path")?.let { "https://image.tmdb.org/t/p/w185$it" }, slot.getChildAt(0) as ImageView, dp(SearchLayout.CAST_FACE))
+            val face = slot.getChildAt(0) as ImageView
+            val path = person?.text("profile_path")
+            Images.load(path?.let { "https://image.tmdb.org/t/p/w185$it" }, face, dp(SearchLayout.CAST_FACE))
+            if (person != null && path == null && ::filters.isInitialized) {
+                val initials = person.optString("name").split(" ").take(2).joinToString("") { it.take(1) }
+                face.setImageDrawable(aiText(initials, 12f, face = heavyFace).apply {
+                    gravity = Gravity.CENTER
+                    background = HomeStyle.pill(HomeStyle.AVATAR)
+                }.asIcon(dp(SearchLayout.CAST_FACE)))
+            }
             val label = slot.getChildAt(1) as TextView
             label.layoutParams = label.layoutParams.apply { width = caption } // remeasure even after a one-line name
             val name = names.getOrNull(i).orEmpty()
@@ -1133,7 +1145,7 @@ abstract class ExploreScreen : Screen() {
      * Search's Filters over it ([buildFilters]). It never moves or changes size; what the grid's answer holds shows at
      * once, the rest after a rest on the poster, into fixed-size slots.
      */
-    private fun buildHero(band: View, picture: View, sort: View): FrameLayout {
+    private fun buildHero(band: TextView, picture: MediaCardView, sort: View): FrameLayout {
         infoFacts = text("", SMALL, color = HomeStyle.PLOT).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
         infoScores = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         if (letterboxdList) {
@@ -1144,10 +1156,14 @@ abstract class ExploreScreen : Screen() {
                 layoutParams.width = dp(30)
             }
             infoScores.visibility = View.INVISIBLE
-        } else placeholders = List(2) {
-            View(this).apply {
-                background = rounded(PLACEHOLDER, 4)
-                layoutParams = LinearLayout.LayoutParams(dp(48), dp(12)).apply { marginEnd = dp(10) }
+        } else {
+            imdbScore = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            addRatingLogos(imdbScore, listOf("IMDb" to ""))
+            placeholders = List(2) {
+                View(this).apply {
+                    background = rounded(PLACEHOLDER, 4)
+                    layoutParams = LinearLayout.LayoutParams(dp(48), dp(12)).apply { marginEnd = dp(10) }
+                }
             }
         }
         infoOverview = plotText("", HERO_OVERVIEW_SP).apply {
@@ -1172,21 +1188,65 @@ abstract class ExploreScreen : Screen() {
             })
             visibility = View.INVISIBLE
         }
+        val search = ::filters.isInitialized
+        if (aiSearch || search) {
+            infoOverview.apply {
+                textSize = 11.5f
+                maxLines = if (search) 3 else 2
+                setTextColor(HomeStyle.PLOT)
+                setLineSpacing(dp(2).toFloat(), 1f)
+                layoutParams.height = dp(if (search) 52 else 35)
+            }
+            infoFacts.apply { textSize = 11.5f; typeface = semiBoldFace; setTextColor(TEXT) }
+            band.apply { typeface = aiFace; textSize = 24f; letterSpacing = -.02f; textScaleX = 1f; includeFontPadding = false; setLineSpacing(0f, 1f) }
+        }
+        if (aiSearch) {
+            listName = aiText("", 12f, TEXT, semiBoldFace)
+            count = aiText("", 10f, TUNGSTEN, aiFace).apply {
+                background = outlined(CHOSEN_FILL, CHOSEN_EDGE)
+                setPadding(dp(9), 0, dp(9), 0)
+            }
+            return FrameLayout(this).apply {
+                fun slot(v: View, y: Int, h: Int) = addView(v, FrameLayout.LayoutParams(dp(430), dp(h)).apply {
+                    marginStart = dp(33); topMargin = dp(y)
+                })
+                addView(picture, FrameLayout.LayoutParams(dp(410), dp(208), Gravity.END).apply {
+                    marginEnd = dp(33); topMargin = dp(22)
+                })
+                slot(LinearLayout(context).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(count, -2, -1)
+                    addView(listName, LinearLayout.LayoutParams(-1, -1).apply { marginStart = dp(7) })
+                }, 22, 21)
+                slot(band, 54, 26)
+                slot(infoBody, 82, 95)
+                slot(sort, 202, 28)
+                infoPanel = this
+            }
+        }
         val heroFull = FrameLayout(this).apply {
             clipChildren = false // the first centred cast name extends past infoBody
-            addView(picture, FrameLayout.LayoutParams(dp(HomeStyle.WIDE_W), dp(HomeStyle.CARD_H), Gravity.END).apply {
-                marginEnd = dp(SearchLayout.SIDE); topMargin = dp(SearchLayout.LIST_PICTURE_TOP)
+            addView(picture, FrameLayout.LayoutParams(picture.widthPx, picture.heightPx, Gravity.END).apply {
+                marginEnd = dp(if (search) 33 else SearchLayout.SIDE)
+                topMargin = dp(if (search) 26 else SearchLayout.LIST_PICTURE_TOP)
             })
             // The band's size is fixed (the width between its margins), so a new title in it never lays out the page again.
-            addView(band, FrameLayout.LayoutParams(-1, dp(LIST_BAND_H)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(HomeStyle.WIDE_W + SearchLayout.SIDE + 16); topMargin = dp(LIST_BAND_TOP) })
-            addView(infoBody, FrameLayout.LayoutParams(textW, -2).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(LIST_BODY_TOP) })
+            val side = dp(if (search) 33 else SearchLayout.SIDE)
+            addView(band, FrameLayout.LayoutParams(-1, dp(if (search) 29 else LIST_BAND_H)).apply {
+                marginStart = side; marginEnd = picture.widthPx + side + dp(16); topMargin = dp(if (search) 27 else LIST_BAND_TOP)
+            })
+            addView(infoBody, FrameLayout.LayoutParams(textW, -2).apply {
+                marginStart = side; topMargin = dp(if (search) 56 else LIST_BODY_TOP)
+            })
             // One block between the fifth face and the picture (Neon's layout): Search's Filters on the cast faces' line,
             // or nothing there on a list; Sort 12 dp under it on the names' line, as wide.
             val pillH = dp(LIST_BAND_H)
             addView(column(Gravity.START).apply {
                 addView(if (::filters.isInitialized) filters.view else View(this@ExploreScreen), LinearLayout.LayoutParams(-1, pillH))
-                addView(sort, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = dp(LIST_BLOCK_GAP) })
-            }, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), -2).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = dp(LIST_BLOCK_TOP) })
+                addView(sort, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = dp(if (search) 8 else LIST_BLOCK_GAP) })
+            }, FrameLayout.LayoutParams(dp(if (search) 130 else LIST_BLOCK_W), -2).apply {
+                leftMargin = dp(LIST_BLOCK_X); topMargin = dp(if (search) 149 else LIST_BLOCK_TOP)
+            })
         }
         infoPanel = heroFull
         return heroFull
@@ -1200,10 +1260,10 @@ abstract class ExploreScreen : Screen() {
      * screen would be, then drawn back down, so its words, faces, Sort and picture keep their places. Only the grid
      * follows it.
      */
-    protected fun listHero(root: FrameLayout, name: String, sortUp: View? = null, onSort: () -> Unit): View {
+    protected fun listHero(root: FrameLayout, name: String, sortUp: View? = null, actions: View? = null, onSort: () -> Unit): View {
         fun washLayer(at: Int) = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            imageAlpha = 124 // 5A uses 34% brightness, using the same cached 70% Home wash.
+            imageAlpha = if (aiSearch) 32 else if (::filters.isInitialized) 74 else 124 // 5A uses 34% brightness, using the same cached 70% Home wash.
             val inset = -dp(40)
             root.addView(this, at, FrameLayout.LayoutParams(-1, -1).apply { setMargins(inset, inset, inset, inset) })
         }
@@ -1219,8 +1279,8 @@ abstract class ExploreScreen : Screen() {
         count = text("", SORT_SP, color = HomeStyle.PLOT).apply { // the facts line's grey: it reads on a bright wash
             setSingleLine(); textScaleX = BAND_TEXT_SCALE; includeFontPadding = false
         }
-        sortButton = sortPill()
-        sortButton.view.apply {
+        if (!aiSearch) sortButton = sortPill()
+        if (!aiSearch) sortButton.view.apply {
             gravity = Gravity.CENTER // as wide as the block, whatever its name
             setOnFocusChangeListener { _, _ -> stylePill(sortButton, chosen = false, edge = false) }
             setOnClickListener { onSort() }
@@ -1235,16 +1295,17 @@ abstract class ExploreScreen : Screen() {
             }
         }
         // The film's backdrop in Home's widened card, which the trailer preview already knows how to play in.
-        picture = MediaCardView(this, "", null, null, widthPx = dp(HomeStyle.WIDE_W), heightPx = dp(HomeStyle.CARD_H), dimAlpha = 0f,
-            home = true, wideW = dp(HomeStyle.WIDE_W)).apply {
+        val artWidth = dp(if (aiSearch) 410 else if (::filters.isInitialized) 430 else HomeStyle.WIDE_W)
+        picture = MediaCardView(this, "", null, null, widthPx = artWidth, heightPx = dp(if (aiSearch || ::filters.isInitialized) 208 else HomeStyle.CARD_H), dimAlpha = 0f,
+            home = true, wideW = artWidth).apply {
             isFocusable = false
             onImageFailed = { clearPicture(); clearWash() }
         }
-        val hero = buildHero(band, picture, sortButton.view).apply {
+        val hero = buildHero(band, picture, actions ?: sortButton.view).apply {
             pivotX = 0f; pivotY = 0f; scaleX = 1 / grow; scaleY = 1 / grow
         }
         var height = SearchLayout.LIST_GRID_TOP
-        if (letterboxdList || aiSearch) {
+        if (letterboxdList) {
             height += SearchLayout.LIST_HEADING
             for (i in 0 until hero.childCount) (hero.getChildAt(i).layoutParams as FrameLayout.LayoutParams).topMargin += dp(SearchLayout.LIST_HEADING)
             // The name gives way (its weight), never the owner and count after it.
@@ -1284,7 +1345,7 @@ abstract class ExploreScreen : Screen() {
     /** Sort's name whole if the pill fits the block; else without the word "Sort"; else cut, ending in "…". */
     protected fun fitSort(name: String) {
         val p = sortButton
-        val room = dp(LIST_BLOCK_W)
+        val room = dp(if (::filters.isInitialized) 130 else LIST_BLOCK_W)
         stylePill(p, chosen = false, edge = false)
         p.value.text = name
         val gap = p.value.layoutParams as LinearLayout.LayoutParams
@@ -1396,7 +1457,7 @@ abstract class ExploreScreen : Screen() {
             val timing = entry?.let { HomeStyle.factsTiming(meta.type, meta, it) }
             val left = timing?.let { timeLeft(it.total, it.offset) }
             // The facts' one order and big dot (A-024 merge rule): year, genre, length, time left.
-            infoFacts.text = factsLine(year, genre, if (left == null) length ?: seasons else seasons, left)
+            infoFacts.text = factsLine(meta.certification.takeIf { aiSearch }, year, genre, if (left == null) length ?: seasons else seasons, left)
         }
         refreshFacts?.invoke()
     }
@@ -1477,6 +1538,12 @@ abstract class ExploreScreen : Screen() {
         val score = if (letterboxdList) meta.listScore ?: watchlistName?.let { knownLetterboxd(meta.id) } else null
         if (letterboxdList) {
             listScore(shownRatings("letterboxd", meta.rating.takeIf { watchlistName != null }, score).firstOrNull())
+        } else if (meta.rating != null) {
+            if (imdbScore.parent == null) {
+                infoScores.removeAllViews()
+                infoScores.addView(imdbScore)
+            }
+            (imdbScore.getChildAt(1) as TextView).text = meta.rating
         } else if (infoScores.getChildAt(0) !== placeholders[0]) { // Search: the grey bars until its scores come, made once
             infoScores.removeAllViews()
             placeholders.forEach(infoScores::addView)
@@ -1486,7 +1553,7 @@ abstract class ExploreScreen : Screen() {
             if (shown !== meta) return@Runnable
             listArt(meta)
             if ((watchlistName == null && !aiSearch) || meta.id.startsWith("tt") || meta.id.startsWith("tmdb:")) infoDetails(meta)
-            else if (aiSearch) infoScores.removeAllViews()
+            else if (aiSearch && meta.rating == null) infoScores.removeAllViews()
             if (watchlistName != null && score == null && meta.id.startsWith("tt")) infoRatings(meta, meta.id)
         }.also { main.postDelayed(it, HomeStyle.WASH_WAIT) }
     }
@@ -1534,9 +1601,15 @@ abstract class ExploreScreen : Screen() {
                     if (shown === meta) infoOverview.text = it.getOrNull()
                 }
             }
-            if (d == null) return@background run { if (!letterboxdList) infoScores.removeAllViews() }
+            if (d == null) return@background run { if (!letterboxdList && meta.rating == null) infoScores.removeAllViews() }
             val id = d.optJSONObject("external_ids")?.text("imdb_id")
-            faceNames(d.optJSONObject("credits")?.optJSONArray("cast").objects().take(SearchLayout.CAST_FACES))
+            val credits = d.optJSONObject("credits")
+            val director = if (::filters.isInitialized) credits?.optJSONArray("crew").objects().firstOrNull {
+                it.optString("job") == "Director"
+            } else null
+            val actors = credits?.optJSONArray("cast").objects()
+            val cast = (if (director == null) actors else listOf(director) + actors).take(infoFaces.childCount)
+            faceNames(cast)
             val duration = d.optInt("runtime").takeIf { it>0 }?.let { runtime("$it min") }
             val seasons = d.optInt("number_of_seasons").takeIf { it>0 }?.let { resources.getQuantityString(R.plurals.seasons,it,it) }
             val year = meta.year ?: (d.text("release_date") ?: d.text("first_air_date"))?.take(4)
@@ -1549,7 +1622,10 @@ abstract class ExploreScreen : Screen() {
                 if (watchlistName != null && id != null && id != meta.id && meta.listScore == null) infoRatings(meta, id)
                 return@background
             }
-            if (id == null) return@background infoScores.removeAllViews()
+            if (id == null) {
+                if (meta.rating == null) infoScores.removeAllViews()
+                return@background
+            }
             if (heroMeta === meta) { heroImdb = id; watchPreview(2_000L - HomeStyle.WASH_WAIT) } // its trailer, by IMDb id
             infoRatings(meta, id)
         }

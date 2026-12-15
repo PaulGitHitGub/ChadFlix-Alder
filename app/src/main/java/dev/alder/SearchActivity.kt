@@ -1,8 +1,8 @@
 package dev.alder
 
+import android.animation.ValueAnimator
 import android.content.ComponentName
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.graphics.Rect
 import android.graphics.Paint
 import android.os.Bundle
@@ -109,6 +109,7 @@ class SearchActivity : ExploreScreen() {
     private lateinit var topPill: SearchPill // draws and moves the top bar's pill ([attachCapsule])
     private var arrived = false // the capsule has been put at rest ([SearchPill.openAtRest])
     private var voice: View? = null
+    private lateinit var aiButton: View
     private var panelVoice: LinearLayout? = null // Voice Search in the Directors & Cast pop-up, which hides the top bar
     // The Directors & Cast pop-up (owner's option A): its panel over the page, and the name typed with Voice above the keys.
     private lateinit var panel: FrameLayout
@@ -261,6 +262,7 @@ class SearchActivity : ExploreScreen() {
         avatar.nextFocusDownId = down
         gear.nextFocusDownId = down
         keyboardButton.nextFocusDownId = down
+        aiButton.nextFocusDownId = down
         for (i in 1 until nav.childCount) nav.getChildAt(i).nextFocusDownId = down
         voice?.nextFocusDownId = if (keyboard.visibility == View.VISIBLE) firstKey?.id ?: View.NO_ID else down
     }
@@ -303,7 +305,6 @@ class SearchActivity : ExploreScreen() {
         root.clipChildren = false
         headerBar = header()
         root.addView(headerBar, FrameLayout.LayoutParams(-1, dp(76)))
-        styleNav()
 
         // The heading over the posters' left edge: the catalogue's name, or what's typed.
         input = EditText(this).apply {
@@ -356,7 +357,7 @@ class SearchActivity : ExploreScreen() {
                 else if (area.bottom > resultsScroll.scrollY+resultsScroll.height)
                     resultsScroll.scrollTo(0,area.bottom-resultsScroll.height)
             }
-            styleNav()
+            topPill.focusOn(now)
             lastKey?.let { key ->
                 if (!key.hasFocus()) updateKeyStyle(key, false)
             }
@@ -476,25 +477,31 @@ class SearchActivity : ExploreScreen() {
 
     private var capsuleFitDue = true // the capsule's words and sides are checked before the next frame
 
-    /**
-     * The top bar's Search tab, on this page one white capsule holding Keyboard | Voice (owner's placement B). Its
-     * right edge stays where the magnifier's ended, so Movies, Shows and the rest don't move; [tabSlot] keeps the
-     * magnifier's room in the bar, and a capsule too wide for it shows Keyboard as its magnifier alone. Focus is a black pill inside it. Voice has the remote on arrival, Up from
-     * Filters comes back to it, Right from Voice is the first page's name, Left from Keyboard the avatar.
-     * The capsule's views are invisible focus targets: [SearchPill], behind the names, draws the pills and Keyboard |
-     * Voice, already at rest on the first frame (Home's pill has landed on the magnifier before Search opens).
-     */
+    /** Focus targets for SearchPill. Fit the capsule around Home's centred tabs. */
     private fun attachCapsule() {
+        aiButton = View(this).apply {
+            id = View.generateViewId()
+            isFocusable = true
+            contentDescription = getString(R.string.ask_ai)
+            setOnClickListener {
+                cancelVoice()
+                startActivity(Intent(this@SearchActivity, SearchActivity::class.java)
+                    .putExtra("aiSearch", true).putExtra("fromSearch", true)
+                    .putExtra("calendar", intent.getBooleanExtra("calendar", false))
+                    .putExtra("friendsBadge", intent.getStringExtra("friendsBadge")))
+                @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+            }
+        }
         capsule = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(2), dp(2), dp(2), dp(2))
             alpha = 0f // drawn by the pill
-            // Owner: Keyboard | Voice, Voice next to the pages' names (where the pill arrives from them).
             addView(keyboardButton, LinearLayout.LayoutParams(-2, dp(CAPSULE_H - 4)))
-            voice?.let { addView(it, LinearLayout.LayoutParams(-2, dp(CAPSULE_H - 4))) }
+            addView(aiButton, LinearLayout.LayoutParams(dp(36), dp(CAPSULE_H - 4)).apply { marginStart = dp(1) })
+            voice?.let { addView(it, LinearLayout.LayoutParams(-2, dp(CAPSULE_H - 4)).apply { marginStart = dp(1) }) }
         }
         topPill = SearchPill(this, headerBar, capsule, voice as? LinearLayout, keyboardButton,
-            tabSlot.getChildAt(0), tabSlot.getChildAt(1), avatar.parent as View) {
+            tabSlot.getChildAt(0), tabSlot.getChildAt(1), avatar.parent as View, aiButton) {
             (1 until nav.childCount).mapNotNull { nav.getChildAt(it) as? TextView }
         }
         val bar = headerBar as FrameLayout
@@ -512,12 +519,13 @@ class SearchActivity : ExploreScreen() {
         val fit = {
             val first = nav.getChildAt(1) as? TextView
             val end = nav.left + (first?.let { it.left + it.paddingLeft - dp(8) } ?: tabSlot.right)
-            val room = end - (avatar.parent as View).right - dp(8) - capsule.paddingLeft - capsule.paddingRight
+            val room = end - (avatar.parent as View).right - dp(9) - capsule.paddingLeft - capsule.paddingRight -
+                if (aiButton.visibility == View.VISIBLE) dp(37) else 0
             fun words(item: LinearLayout) = (item.getChildAt(1) as TextView).let {
                 it.paint.measureText(it.text, 0, it.text.length) + it.totalPaddingLeft + it.totalPaddingRight
             }
             val (keyWordsShown, voiceWordsShown, pad) = capsuleFit(room, words(keyboardButton), (voice as? LinearLayout)?.let(::words),
-                icon = dp(13), gap = dp(8), pad = dp(ACTION_PAD), minPad = dp(4))
+                icon = dp(12), gap = dp(6), pad = dp(ACTION_PAD), minPad = dp(4))
             var changed = false
             for (item in items) {
                 val words = item.getChildAt(1) as TextView
@@ -539,18 +547,26 @@ class SearchActivity : ExploreScreen() {
             capsule.x = maxOf(nav.left + tabSlot.right - capsule.width, (avatar.parent as View).right + dp(8)).toFloat()
             topPill.relayout()
             // The first time everything has its place, in this same layout pass: the first frame drawn already has the
-            // capsule at rest, Voice lit (owner: no opening animation, nothing to wait for).
+            // capsule at rest, Keyboard lit (owner: no opening animation, nothing to wait for).
             if (!arrived && capsule.width > 0) {
                 arrived = true
-                topPill.openAtRest(currentFocus?.takeIf { it === voice || it === keyboardButton })
+                topPill.openAtRest(currentFocus?.takeIf { it === voice || it === keyboardButton || it === aiButton })
             }
         }
         nav.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place() }
         capsule.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place() } // "Listening…" widens Voice
         bar.addView(capsule, FrameLayout.LayoutParams(-2, dp(CAPSULE_H), Gravity.START or Gravity.CENTER_VERTICAL))
         keyboardButton.nextFocusLeftId = avatar.id
-        voice?.nextFocusLeftId = keyboardButton.id
-        voice?.let { keyboardButton.nextFocusRightId = it.id }
+        updateAiButton()
+    }
+
+    private fun updateAiButton() {
+        if (!::aiButton.isInitialized) return
+        val available = Stremio.cachedAiSearch(authKey.orEmpty()) ?: intent.hasExtra("aiSearch")
+        if (!available && aiButton.hasFocus()) keyboardButton.requestFocus()
+        aiButton.visibility = if (available) View.VISIBLE else View.GONE
+        // Home also omits its AI tab on devices without recognition. The open capsule still supports typing.
+        tabSlot.getChildAt(1).visibility = if (available && voice != null) View.VISIBLE else View.GONE
         linkCapsule()
     }
 
@@ -560,9 +576,11 @@ class SearchActivity : ExploreScreen() {
      */
     private fun linkCapsule() {
         if (!::capsule.isInitialized) return
-        val first = nav.getChildAt(1) ?: return
-        (voice ?: keyboardButton).nextFocusRightId = first.id
-        first.nextFocusLeftId = (voice ?: keyboardButton).id
+        val buttons = listOfNotNull(keyboardButton, aiButton.takeIf { it.visibility == View.VISIBLE }, voice, nav.getChildAt(1))
+        for ((left, right) in buttons.zipWithNext()) {
+            left.nextFocusRightId = right.id
+            right.nextFocusLeftId = left.id
+        }
     }
 
     /**
@@ -581,7 +599,7 @@ class SearchActivity : ExploreScreen() {
         val screenW = resources.displayMetrics.widthPixels
         // The posters' first column keeps 2 dp at its left for its ring. Typed results with the keys closed (Back from the
         // results, a voice search) start where the catalogue's posters do: no empty column where the keys were.
-        val x = dp(when { w || open -> SearchLayout.SIDE - 2; people -> PANEL_RESULTS_X; else -> RESULTS_X })
+        val x = dp(when { w -> 31; open -> SearchLayout.SIDE - 2; people -> PANEL_RESULTS_X; else -> RESULTS_X })
         // Laid out once at the new place; the move left is only a translation from the old one, eased.
         resultsSlide.cancel()
         resultsColumn.translationX = 0f
@@ -595,7 +613,7 @@ class SearchActivity : ExploreScreen() {
         val resultsW = if (people) minOf(dp(PANEL_RESULTS_W), screenW - x - dp(PANEL_INSET + 16)) else screenW - x
         (resultsColumn.layoutParams as FrameLayout.LayoutParams).apply {
             // Under the 100% hero, the first row's ring 4 dp above it, as on a list.
-            leftMargin = x; topMargin = if (w) (dp(SearchLayout.LIST_GRID_TOP) / grow).toInt() - dp(4) else dp(if (people) PANEL_TOP else SearchLayout.ROW_TOP)
+            leftMargin = x; topMargin = if (w) (dp(248) / grow).toInt() - dp(4) else dp(if (people) PANEL_TOP else SearchLayout.ROW_TOP)
             width = resultsW; bottomMargin = if (people) dp(PANEL_TOP) else 0
         }
         (resultsScroll.layoutParams as LinearLayout.LayoutParams).width = resultsW
@@ -652,6 +670,7 @@ class SearchActivity : ExploreScreen() {
     override fun onResume() {
         super.onResume()
         if (::nav.isInitialized) updateNavTabs()
+        updateAiButton()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -678,7 +697,7 @@ class SearchActivity : ExploreScreen() {
 
     private fun header(): View {
         val profile = Profiles.active(this)
-        val bar = FrameLayout(this).apply { setPadding(dp(PAD), 0, dp(PAD), dp(12)) } // as Home's bar
+        val bar = FrameLayout(this).apply { setPadding(dp(PAD), 0, dp(PAD), dp(12)) }
         avatar = text(profile?.name?.take(1)?.uppercase() ?: "A", SMALL, bold = true, color = HomeStyle.WHITE).apply {
             id = View.generateViewId()
             gravity = Gravity.CENTER
@@ -710,15 +729,36 @@ class SearchActivity : ExploreScreen() {
         // When the capsule closes onto a page name, reveal both icons at their exact Home positions.
         tabSlot = LinearLayout(this).apply {
             addView(View(context), LinearLayout.LayoutParams(dp(44), -1))
-            if (intent.hasExtra("aiSearch")) addView(View(context), LinearLayout.LayoutParams(dp(44), -1).apply { marginStart = dp(10) })
+            addView(View(context), LinearLayout.LayoutParams(dp(44), -1).apply { marginStart = dp(10) })
         }
         nav.addView(tabSlot, LinearLayout.LayoutParams(-2, -1))
+        // Position the count outside the tab's measured width, as Home does.
+        val badge = aiText(intent.getStringExtra("friendsBadge").orEmpty(), LABEL_SP, face = heavyFace).apply {
+            background = HomeStyle.pill(HomeStyle.RED)
+            fontFeatureSettings = "'tnum'"
+            minWidth = dp(16)
+            setPadding(dp(4), 0, dp(4), 0)
+            gravity = Gravity.CENTER
+            visibility = View.INVISIBLE
+        }
+        friendBadge = badge
+        bar.addView(badge, FrameLayout.LayoutParams(-2, dp(16)))
+        bar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (badge.visibility == View.VISIBLE) {
+                val tab = nav.getChildAt(navTabIds.indexOf("letterboxd") + 1)
+                val rtl = tab.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                val inset = tab.paddingEnd - dp(4)
+                badge.x = nav.x + FriendsBadge.left(if (rtl) tab.left else tab.right, inset, badge.width, rtl)
+                badge.y = nav.y + tab.top + (tab.height - badge.height) / 2
+                if (::topPill.isInitialized) topPill.extendName(tab, FriendsBadge.pillExtension(inset, badge.width, dp(8), rtl))
+            }
+        }
         // Last time's types first, so the first layout has the same names (and capsule place) as Home's bar expects.
         availableTabs = searchTabs(this)
         updateNavTabs()
         // The profile's add-ons as saved (null: none saved yet, keep last time's); an empty list is kept too.
         background({ Stremio.savedAddons(authKey.orEmpty())?.availableTabs() }) { r ->
-            r.getOrNull()?.let { availableTabs = searchTabs(this, save = it); updateNavTabs() }
+            r.getOrNull()?.let { availableTabs = searchTabs(this, save = it); updateNavTabs(); updateAiButton() }
         }
         bar.addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         // As Home's: a gear for Settings at the right.
@@ -748,10 +788,7 @@ class SearchActivity : ExploreScreen() {
         return bar
     }
 
-    /** The top bar's pill follows the remote ([SearchPill]): the capsule or a page's name; none for the avatar and gear. */
-    private fun styleNav() {
-        if (::topPill.isInitialized) topPill.focusOn(currentFocus)
-    }
+    private lateinit var friendBadge: TextView
 
     private fun updateNavTabs() {
         val tabs = barTabs(availableTabs)
@@ -759,8 +796,16 @@ class SearchActivity : ExploreScreen() {
         if (ids == navTabIds) return
         val focusedId = nav.focusedChild?.let { navTabIds.getOrNull(nav.indexOfChild(it) - 1) }
         navTabIds = ids
+        friendBadge.visibility = if ("letterboxd" in ids && friendBadge.text.isNotEmpty()) View.VISIBLE else View.INVISIBLE
         nav.removeViews(1, nav.childCount - 1)
         tabs.forEach { (id, words) ->
+            val params = LinearLayout.LayoutParams(-2, -2).apply {
+                marginStart = dp(10)
+                if (id == "letterboxd" && id != ids.last()) {
+                    val width = kotlin.math.ceil(friendBadge.paint.measureText(FriendsBadge.CAP)).toInt() + dp(8)
+                    marginEnd = FriendsBadge.pillExtension(dp(12), maxOf(friendBadge.minWidth, width), dp(8), rtl = false)
+                }
+            }
             nav.addView(text(words, HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
                 this.id = View.generateViewId() // for the capsule's Right ([linkCapsule])
                 gravity = Gravity.CENTER
@@ -778,7 +823,7 @@ class SearchActivity : ExploreScreen() {
                     pendingTab = if (has) Runnable { if (hasWindowFocus()) open.run() }.also { main.postDelayed(it, HomeStyle.NAV_WAIT) } else null
                 }
                 setOnClickListener { pendingTab?.let(main::removeCallbacks); open.run() }
-            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
+            }, params)
         }
         if (focusedId != null) nav.getChildAt(ids.indexOf(focusedId) + 1).requestFocus()
         linkCapsule()
@@ -789,7 +834,7 @@ class SearchActivity : ExploreScreen() {
      * (set as the key takes focus, when both are laid out; the Directors & Cast pop-up keeps its one Voice). */
     private fun linkKeysUp() {
         val row = keyboard.getChildAt(0) as? LinearLayout ?: return
-        val halves = listOfNotNull(keyboardButton, voice).filter { it.isShown && it.width > 0 }
+        val halves = listOfNotNull(keyboardButton, aiButton, voice).filter { it.isShown && it.width > 0 }
         if (halves.size < 2 || panel.visibility == View.VISIBLE) return
         val at = IntArray(2)
         fun centre(v: View): Int { v.getLocationOnScreen(at); return at[0] + v.width / 2 }
@@ -809,9 +854,9 @@ class SearchActivity : ExploreScreen() {
         val last = keyRow()
         val space = key(getString(R.string.search_space), last, 3, false) { append(" ") }
         val delete = key(getString(R.string.search_delete), last, 3, true) { delete() }
-        delete.setOnLongClickListener { clearQuery(); true } // hold Delete: the whole query
+        delete.setOnLongClickListener { if (aiSearch) input.text.clear() else clearQuery(); true } // hold Delete: the whole query
 
-        if (SpeechRecognizer.isRecognitionAvailable(this)) {
+        if (!aiSearch && SpeechRecognizer.isRecognitionAvailable(this)) {
             val view = sideAction(R.drawable.ic_mic, getString(R.string.search_voice), focused = { v -> lastKeyboardFocus = v }) {
                 requestVoice()
             }
@@ -859,8 +904,8 @@ class SearchActivity : ExploreScreen() {
         setPadding(dp(ACTION_PAD), 0, dp(ACTION_PAD), 0)
         isFocusable = true
         contentDescription = words
-        addView(ImageView(this@SearchActivity).apply { setImageResource(iconRes) }, LinearLayout.LayoutParams(dp(13), dp(13)))
-        addView(text(words, HomeStyle.TAB_SP), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+        addView(ImageView(this@SearchActivity).apply { setImageResource(iconRes) }, LinearLayout.LayoutParams(dp(12), dp(12)))
+        addView(text(words, 12.5f, bold = true), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
         setOnClickListener { click() }
         setOnFocusChangeListener { v, has -> if (has) focused(v) }
     }
@@ -1039,8 +1084,8 @@ class SearchActivity : ExploreScreen() {
         // Refused: Ask AI offers retry. Ordinary Search keeps its keys.
         if (requestCode != MIC_REQUEST) return
         if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
-            main.post { if (!aiSearch || ai?.onStage == true) startVoice() }
-        else ai?.permissionDenied()
+            main.post { if (!aiSearch || ai?.listeningStage == true) startVoice() }
+        else if (ai?.listeningStage == true) ai?.permissionDenied()
     }
 
     private fun keyRow() = LinearLayout(this).apply {
@@ -1050,7 +1095,7 @@ class SearchActivity : ExploreScreen() {
 
     /** Plain white words; the focused key is a white pill with black words, as in the top bar. */
     private fun updateKeyStyle(view: View, has: Boolean) {
-        view.background = if (has) HomeStyle.pill(HomeStyle.WHITE) else null
+        view.background = if (!has) null else if (aiSearch) rounded(HomeStyle.WHITE, 5) else HomeStyle.pill(HomeStyle.WHITE)
         if (view is TextView) view.setTextColor(if (has) HomeStyle.BLACK else HomeStyle.WHITE)
     }
 
@@ -1060,10 +1105,15 @@ class SearchActivity : ExploreScreen() {
             gravity = Gravity.CENTER
             isFocusable = true
         }
+        if (aiSearch) {
+            view.textSize = if (span > 1) 11f else 13f
+            view.setTextColor(if (span > 1) TEXT_2 else TEXT)
+        }
         view.setOnFocusChangeListener { v, has ->
             if (has) lastKeyboardFocus = view
-            if (has && view.parent === keyboard.getChildAt(0)) linkKeysUp() // laid out by now, wherever the capsule sits
+            if (!aiSearch && has && view.parent === keyboard.getChildAt(0)) linkKeysUp() // laid out by now, wherever the capsule sits
             updateKeyStyle(v, has)
+            if (aiSearch) view.typeface = if (has) heavyFace else mediumFace
         }
         view.setOnClickListener {
             val previous = lastKey
@@ -1187,48 +1237,87 @@ class SearchActivity : ExploreScreen() {
         }
     }
 
-    /** Ask AI shares Search's voice service, history and tabs. Its keyboard-free page covers a retained list. */
+    /** The AI stage covers a retained result list. Search and Ask AI share the remote keyboard and voice service. */
     private inner class AskAi {
         private val screen = this@SearchActivity
-        private val stage = FrameLayout(screen).apply { setBackgroundColor(HomeStyle.BLACK) }
-        private val status = FrameLayout(screen)
-        private val suggestions = LinearLayout(screen)
-        private val halo = FrameLayout(screen)
-        private val mic = ImageView(screen)
-        private val title = text("", 21f, color = HomeStyle.WHITE)
-        private val subtitle = text("", 13f, color = TEXT_2)
-        private val retry = action(R.string.action_try_again, true) { listen() }
-        private val button = action(R.string.ask_ai) { if (listening) stopVoice() else listen() }
-        private var waiting = false
+        private val stage = FrameLayout(screen).apply { setBackgroundColor(HomeStyle.BLACK); clipChildren = false }
+        private val wash = ImageView(screen).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        private val back = ImageView(screen).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        private val button = aiText("AI", 14f, face = aiFace).apply {
+            gravity = Gravity.CENTER
+            isFocusable = true
+            setOnClickListener { if (hasList) showList() else idle() }
+            setOnFocusChangeListener { _, on ->
+                background = HomeStyle.pill(if (on) HomeStyle.WHITE else HomeStyle.OPEN_TAB)
+                setTextColor(if (on) HomeStyle.BLACK else HomeStyle.WHITE)
+            }
+        }
+        private var mode = AiStage.IDLE
+        private var motion: ValueAnimator? = null
         private var hasList = false
         private var sections = emptyList<AiSection>()
         private var prompt = ""
-        val onStage get() = stage.visibility == View.VISIBLE
+        private var draft = ""
+        private var refine = false
+        private lateinit var transcript: TextView
+        private lateinit var actions: LinearLayout
+        private lateinit var suggestions: LinearLayout
+        private lateinit var resultActions: LinearLayout
+        private lateinit var recentStrip: LinearLayout
+        private var art = aiExamples.first().art
+        val listeningStage get() = mode == AiStage.LISTEN
 
-        private fun action(label: Int, mic: Boolean = false, click: () -> Unit) = decorate(sortPill(""), label, mic).apply {
-            setOnClickListener { click() }
+        private fun action(label: Int, icon: Int = 0, quiet: Boolean = false, large: Boolean = false, click: () -> Unit) =
+            aiText(getString(label), if (large) 12.5f else 11.5f, face = semiBoldFace).apply {
+                val pad = dp(if (large) 15 else 13)
+                setPadding(pad, 0, pad, 0)
+                gravity = Gravity.CENTER
+                isFocusable = true
+                id = View.generateViewId()
+                val image = if (icon == 0) null else getDrawable(icon)?.mutate()?.apply {
+                    val size = dp(if (large) 12 else 11)
+                    setBounds(0, 0, size, size)
+                }
+                setCompoundDrawablesRelative(image, null, null, null)
+                compoundDrawablePadding = dp(6)
+                val rest = if (quiet) outlined(HomeStyle.PLACEHOLDER) else HomeStyle.pill(HomeStyle.OPEN_TAB)
+                fun paint(on: Boolean) {
+                    background = if (on) HomeStyle.pill(HomeStyle.WHITE) else rest
+                    setTextColor(if (on) HomeStyle.BLACK else HomeStyle.WHITE)
+                    image?.setTint(currentTextColor)
+                }
+                paint(false)
+                setOnFocusChangeListener { _, on -> paint(on) }
+                setOnClickListener { click() }
+            }
+
+        private fun row(vararg items: View, gap: Int = 8) = LinearLayout(screen).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            items.forEachIndexed { i, item ->
+                addView(item, LinearLayout.LayoutParams(-2, -1).apply { if (i > 0) marginStart = dp(gap) })
+            }
         }
 
-        private fun decorate(pill: Pill, label: Int, mic: Boolean): LinearLayout = with(pill) {
-            view.removeView(key)
-            value.text = getString(label)
-            view.removeView(chevron)
-            if (mic) {
-                chevron.setImageResource(R.drawable.ic_mic)
-                view.addView(chevron, 0, LinearLayout.LayoutParams(dp(13), dp(13)))
-            } else (value.layoutParams as LinearLayout.LayoutParams).marginStart = 0
-            view.gravity = Gravity.CENTER
-            view.setPadding(dp(16), 0, dp(16), 0)
-            view.setOnFocusChangeListener { _, _ -> paint(this) }
-            paint(this)
-            view
+        private fun place(view: View, x: Int, y: Int, w: Int = -2, h: Int = -2, end: Boolean = false) {
+            stage.addView(view, FrameLayout.LayoutParams(if (w < 0) w else dp(w), if (h < 0) h else dp(h),
+                if (end) Gravity.END else Gravity.START).apply {
+                if (end) marginEnd = dp(x) else marginStart = dp(x)
+                topMargin = dp(y)
+            })
         }
 
-        private fun paint(p: Pill) {
-            val on = p.view.isFocused
-            p.view.background = HomeStyle.pill(if (on) HomeStyle.WHITE else HomeStyle.OPEN_TAB)
-            p.value.setTextColor(if (on) HomeStyle.BLACK else HomeStyle.WHITE)
-            p.chevron.setColorFilter(p.value.currentTextColor)
+        private fun searchPage() {
+            if (!intent.getBooleanExtra("fromSearch", false))
+                startActivity(Intent(screen, SearchActivity::class.java).putExtra("aiSearch", false)
+                    .putExtra("calendar", intent.getBooleanExtra("calendar", false))
+                    .putExtra("friendsBadge", intent.getStringExtra("friendsBadge")))
+            finish()
+            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+        }
+
+        private fun again() = action(R.string.ai_again, R.drawable.ic_ai_mic) { listen() }
+        private fun edit(fromList: Boolean) = action(R.string.ai_refine, R.drawable.ic_ai_edit, quiet = fromList) {
+            type(prompt, fromList)
         }
 
         fun open(root: FrameLayout) {
@@ -1237,98 +1326,228 @@ class SearchActivity : ExploreScreen() {
             tabSlot.removeAllViews()
             val search = ImageView(screen).apply {
                 setImageResource(R.drawable.ic_search)
-                setPadding(dp(13), dp(6), dp(13), dp(6))
+                setPadding(dp(13), dp(7), dp(13), dp(7))
                 contentDescription = getString(R.string.nav_search)
                 isFocusable = true
                 setOnFocusChangeListener { _, on ->
                     background = if (on) HomeStyle.pill(HomeStyle.WHITE) else null
                     setColorFilter(if (on) HomeStyle.BLACK else HomeStyle.WHITE)
                 }
-                setOnClickListener {
-                    startActivity(Intent(screen, SearchActivity::class.java).putExtra("aiSearch", false).putExtra("calendar", intent.getBooleanExtra("calendar", false))) // over the Calendar tab still
-                    finish()
-                    @Suppress("DEPRECATION") overridePendingTransition(0, 0)
-                }
+                setOnClickListener { searchPage() }
             }
             tabSlot.gravity = Gravity.CENTER_VERTICAL
             tabSlot.addView(search, LinearLayout.LayoutParams(dp(44), dp(30)))
-            tabSlot.addView(button, LinearLayout.LayoutParams(-2, dp(30)).apply { marginStart = dp(10) })
-            hero = listHero(root, "", button) { listen() }
-            heroButton = decorate(sortButton, R.string.ai_again, true)
+            tabSlot.addView(button, LinearLayout.LayoutParams(dp(44), dp(30)).apply { marginStart = dp(10) })
+            heroButton = again()
+            resultActions = row(heroButton, edit(true), gap = 7)
+            hero = listHero(root, "", actions = resultActions) {}
             listGrid(root)
             resultsScroll.isFocusable = false
-            refreshRail = addResultsRail(root, { resultsScroll.translationY.toInt() }) { arrival == arrivalTo && hasList && !onStage }
-            root.addView(status)
+            refreshRail = addResultsRail(root, { resultsScroll.translationY.toInt() }) { arrival == arrivalTo && mode == AiStage.RESULTS }
             root.addView(stage)
             root.addView(headerBar, FrameLayout.LayoutParams(-1, dp(76)))
-            val copy = column(Gravity.START, title).apply {
-                addView(subtitle, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(5) })
-                addView(retry, LinearLayout.LayoutParams(-2, dp(28)).apply { topMargin = dp(14) })
-            }
-            stage.addView(LinearLayout(screen).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                mic.setImageResource(R.drawable.ic_mic)
-                mic.setPadding(dp(16), dp(16), dp(16), dp(16))
-                halo.addView(mic, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER))
-                addView(halo, LinearLayout.LayoutParams(dp(68), dp(68)))
-                addView(copy, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(12) })
-            }, FrameLayout.LayoutParams(-1, -2).apply { marginStart = dp(PAD - 6); marginEnd = dp(PAD); topMargin = dp(100) })
-            stage.addView(suggestions, FrameLayout.LayoutParams(-1, -2).apply {
-                marginStart = dp(PAD); marginEnd = dp(PAD); topMargin = dp(236)
-            })
             setContentView(root)
             root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
                 listFocusMoved(now)
-                if (!onStage && hasList && now != null) {
+                if (mode == AiStage.RESULTS && now != null) {
                     arrive(now)
                     if (results.hasFocus()) followRow()
                 }
-                if (listening && now != button && now != null) idle()
             }
-            results.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (hasList) followRow() }
-            listen()
+            results.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (mode == AiStage.RESULTS) followRow() }
+            idle()
         }
 
-        private fun styleButton(live: Boolean) {
-            val label = button.getChildAt(0) as TextView
-            label.text = if (live) getString(R.string.search_listening) else "AI"
-            label.typeface = heavyFace
-            label.textSize = if (live) 13f else 16f
-            button.setPadding(dp(13), 0, dp(13), 0)
-            button.contentDescription = getString(if (live) R.string.search_listening else R.string.ask_ai)
-            label.compoundDrawablePadding = dp(7)
-            label.setCompoundDrawablesRelative(if (live) getDrawable(R.drawable.ic_mic)?.mutate()?.apply {
-                setTint(HomeStyle.RED); setBounds(0, 0, dp(14), dp(14))
-            } else null, null, null, null)
+        private fun backdrop(url: String) {
+            art = url
+            if (!Settings.wash(screen)) {
+                wash.tag = null
+                wash.setImageDrawable(null)
+                back.setImageDrawable(null)
+                return
+            }
+            if (wash.tag == url) return
+            wash.animate().cancel()
+            back.setImageDrawable(wash.drawable)
+            wash.alpha = 0f
+            Images.load(url, wash, HomeStyle.WASH_W, look = HomeStyle.wash) {
+                if (back.drawable == null || !animationsOn()) {
+                    wash.alpha = 1f
+                    back.setImageDrawable(null)
+                } else wash.enter(250).alpha(1f).withEndAction { back.setImageDrawable(null) }.start()
+            }
         }
 
-        private fun showStage(live: Boolean, heading: Int = if (live) R.string.search_listening else R.string.ask_ai,
-                              hint: Int = R.string.ai_hint) {
+        private fun show(next: AiStage) {
+            cancelVoice()
+            motion?.cancel()
+            motion = null
+            mode = next
             arrivalAnim.cancel()
-            arrivalTo = 0f
-            setArrival(0f)
-            headerBar.visibility = View.VISIBLE
-            stage.visibility = View.VISIBLE
-            hero.visibility = View.INVISIBLE
-            resultsScroll.visibility = View.INVISIBLE
-            status.visibility = View.GONE
-            styleButton(live)
-            halo.background = if (live) HomeStyle.pill(HomeStyle.RED).apply { alpha = 36 } else null
-            mic.background = outlined(HomeStyle.PLACEHOLDER, if (live) HomeStyle.RED else GLASS_EDGE)
-            mic.setColorFilter(if (live) HomeStyle.RED else HomeStyle.WHITE)
-            title.textSize = 21f
-            title.typeface = heavyFace
-            title.setTextColor(HomeStyle.WHITE)
-            title.setText(heading)
-            subtitle.textSize = 13f
-            subtitle.typeface = mediumFace
-            subtitle.setTextColor(TEXT_2)
-            subtitle.setText(hint)
-            retry.visibility = if (live) View.GONE else View.VISIBLE
-            suggestions.alpha = 1f
+            val list = mode == AiStage.RESULTS
+            // Revealing the hero can focus Ask Again synchronously. Its focus handler must already
+            // see the collapsed target, or it starts a slide from the wait page's old position.
+            arrivalTo = if (list) 1f else 0f
+            stage.removeAllViews()
+            if (!list && stage.width == 0) {
+                stage.pivotX = 0f
+                stage.pivotY = 0f
+                stage.scaleX = 1f / grow
+                stage.scaleY = 1f / grow
+                stage.layoutParams = FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * grow).toInt(),
+                    (resources.displayMetrics.heightPixels * grow).toInt())
+            }
+            stage.visibility = if (list) View.GONE else View.VISIBLE
+            hero.visibility = if (list) View.VISIBLE else View.INVISIBLE
+            resultsScroll.visibility = hero.visibility
+            setArrival(arrivalTo)
+            headerBar.visibility = if (mode == AiStage.WAIT) View.GONE else View.VISIBLE
+            button.apply {
+                text = if (listeningStage) getString(R.string.search_listening) else "AI"
+                typeface = if (listeningStage) semiBoldFace else aiFace
+                textSize = if (listeningStage) 13f else 14f
+                background = HomeStyle.pill(HomeStyle.OPEN_TAB)
+                setTextColor(HomeStyle.WHITE)
+                contentDescription = getString(if (listeningStage) R.string.search_listening else R.string.ask_ai)
+                val pad = if (listeningStage) dp(14) else 0
+                setPadding(pad, 0, pad, 0)
+                compoundDrawablePadding = dp(5)
+                setCompoundDrawablesRelative(if (listeningStage) getDrawable(R.drawable.ic_ai_mic)?.mutate()?.apply {
+                    setTint(HomeStyle.RED); setBounds(0, 0, dp(12), dp(12))
+                } else null, null, null, null)
+                layoutParams = layoutParams.apply { width = if (listeningStage) -2 else dp(44) }
+            }
+            if (mode == AiStage.IDLE || listeningStage || mode == AiStage.WAIT || mode == AiStage.ERROR) {
+                back.imageAlpha = if (mode == AiStage.WAIT || mode == AiStage.ERROR) 44 else 79
+                wash.imageAlpha = back.imageAlpha
+                stage.addView(back, -1, -1)
+                stage.addView(wash, -1, -1)
+                backdrop(art)
+            }
         }
 
-        // A silent service can omit both onResults and onError, even after OK.
+        private fun gallery() {
+            val small = mode == AiStage.TYPE
+            val fallback = mode == AiStage.EMPTY || mode == AiStage.MIC
+            val cols = if (fallback) 4 else 2
+            val large = !small && !fallback
+            val gap = dp(if (large) 14 else 10)
+            val h = dp(if (large) 114 else if (small) 79 else 88)
+            val heading = aiText(getString(R.string.ai_examples), if (large) 15f else if (small) 12f else 13f,
+                if (large) HomeStyle.WHITE else TEXT_2, heavyFace).apply { letterSpacing = -.01f }
+            suggestions = column(Gravity.START).apply {
+                if (fallback) addView(divider(), LinearLayout.LayoutParams(-1, 1).apply { bottomMargin = dp(20) })
+                addView(heading, LinearLayout.LayoutParams(-1, dp(if (large) 18 else if (small) 15 else 16)).apply {
+                    bottomMargin = dp(if (large) 11 else if (small) 8 else 9)
+                })
+                if (listeningStage) alpha = .32f
+            }
+            repeat(if (fallback || listeningStage) 1 else 2) { y ->
+                val line = LinearLayout(screen).apply { clipChildren = false }
+                repeat(cols) { x ->
+                    val example = aiExamples[y * cols + x]
+                    line.addView(promptCard(example, mode, {
+                        art = example.art
+                        if (mode == AiStage.IDLE) backdrop(art)
+                    }, ::ask), LinearLayout.LayoutParams(0, h, 1f).apply { if (x > 0) marginStart = gap })
+                }
+                suggestions.addView(line, LinearLayout.LayoutParams(-1, h).apply { if (y > 0) topMargin = gap })
+            }
+            val y = when {
+                listeningStage -> 226
+                small -> 218
+                fallback -> 378
+                else -> 149
+            }
+            place(suggestions, if (small) 259 else PAD, y, if (small) 653 else 864)
+        }
+
+        private fun recents(typed: Boolean) {
+            val queries = recent()
+            recentStrip = LinearLayout(screen).apply { if (typed) orientation = LinearLayout.VERTICAL }
+            if (queries.isEmpty()) return
+            val x = if (typed) KEYS_X else PAD
+            place(aiText(getString(R.string.search_recent), if (typed) 10f else 12f, if (typed) TEXT_3 else TEXT_2, semiBoldFace),
+                x, if (typed) 317 else 434)
+            for (query in queries) {
+                val chip = action(R.string.search_recent, quiet = true) { ask(query) }.apply {
+                    text = query
+                    typeface = mediumFace
+                    textSize = if (typed) 10f else 11.5f
+                    val pad = dp(if (typed) 10 else 14)
+                    setPadding(pad, 0, pad, 0)
+                    maxWidth = dp(if (typed) KEYS_W else (864 - (queries.size - 1) * 8) / queries.size)
+                    contentDescription = getString(R.string.search_recent_hint, query)
+                    setOnLongClickListener {
+                        removeRecent(query, null) { if (typed) type(input.text.toString(), refine) else idle() }
+                        true
+                    }
+                }
+                recentStrip.addView(chip, LinearLayout.LayoutParams(-2, dp(if (typed) 23 else 28)).apply {
+                    if (recentStrip.childCount > 0) { if (typed) topMargin = dp(5) else marginStart = dp(8) }
+                })
+            }
+            place(recentStrip, x, if (typed) 335 else 457, if (typed) KEYS_W else 864)
+        }
+
+        private fun idle() {
+            show(AiStage.IDLE)
+            place(aiText(getString(R.string.ask_ai), 27f, face = aiFace).apply { letterSpacing = -.025f }, PAD, 76, 480, 29)
+            place(aiText(getString(R.string.ai_hint), 13f, TEXT_2), PAD, 110, 480)
+            actions = row(action(R.string.search_voice, R.drawable.ic_ai_mic, large = true) { listen() },
+                action(R.string.ex_keyboard, R.drawable.ic_ai_keyboard, quiet = true, large = true) { type("") })
+            place(actions, PAD, 92, h = 32, end = true)
+            gallery()
+            recents(false)
+            suggestions.requestFocus()
+        }
+
+        private fun type(words: String, fromList: Boolean = false) {
+            show(AiStage.TYPE)
+            refine = fromList
+            if (!::keyboard.isInitialized) {
+                keyboard = column(Gravity.START)
+                buildKeyboard()
+                input = object : EditText(screen) {
+                    // The D-pad stays on the keys, so the platform cursor would otherwise be hidden.
+                    private val caret = Paint().apply { color = HomeStyle.WHITE; strokeWidth = dp(1) * 1.5f }
+                    override fun onDraw(canvas: android.graphics.Canvas) {
+                        super.onDraw(canvas)
+                        val lines = layout ?: return
+                        val pos = selectionStart.coerceAtLeast(0)
+                        val line = lines.getLineForOffset(pos)
+                        val x = totalPaddingLeft + lines.getPrimaryHorizontal(pos) + dp(2)
+                        val y = totalPaddingTop + (lines.getLineTop(line) + lines.getLineBottom(line)) / 2f
+                        canvas.drawLine(x, y - dp(10), x, y + dp(10), caret)
+                    }
+                }.apply {
+                    showSoftInputOnFocus = false
+                    isFocusable = false
+                    isClickable = false
+                    isLongClickable = false
+                    background = aiBox(HomeStyle.PLACEHOLDER).apply { setStroke(dp(1), GLASS_EDGE) }
+                    setTextColor(HomeStyle.WHITE)
+                    typeface = semiBoldFace
+                    textSize = 19f
+                    maxLines = 2
+                    setPadding(dp(17), 0, dp(17), 0)
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                }
+            }
+            setHeader(words)
+            place(keyboard, KEYS_X, 79, KEYS_W)
+            recents(true)
+            place(aiText(getString(R.string.ask_ai), 12f, TEXT_2, semiBoldFace), 259, 79)
+            place(input, 259, 101, 653, 56)
+            actions = row(action(R.string.ask_ai) { ask(input.text.toString()) },
+                action(R.string.search_voice, R.drawable.ic_ai_mic, quiet = true) { listen(input.text.toString()) },
+                action(R.string.ai_clear, quiet = true) { input.text.clear(); firstKey?.requestFocus() })
+            place(actions, 259, 168, h = 28)
+            rightEdgeKeys.forEach { it.nextFocusRightId = actions.getChildAt(0).id }
+            gallery()
+            firstKey?.requestFocus()
+        }
+
         val speechTimeout = Runnable { if (listening) missed(false) }
         fun awaitSpeech(delay: Long = 20_000L) {
             main.removeCallbacks(speechTimeout)
@@ -1337,22 +1556,54 @@ class SearchActivity : ExploreScreen() {
 
         fun partial(words: String) {
             awaitSpeech()
-            title.textSize = 11f
-            title.setTextColor(HomeStyle.PLOT)
-            subtitle.textSize = 23f
-            subtitle.typeface = heavyFace
-            subtitle.setTextColor(HomeStyle.WHITE)
-            subtitle.maxLines = 2
-            subtitle.ellipsize = TextUtils.TruncateAt.END
-            subtitle.text = android.text.SpannableStringBuilder(words).append(" ▏",
+            draft = words
+            transcript.text = android.text.SpannableStringBuilder(words).append(" ▏",
                 android.text.style.ForegroundColorSpan(HomeStyle.RED), 0)
-            suggestions.alpha = .68f
         }
 
-        private fun listen() {
-            showStage(true)
-            button.requestFocus()
-            prompts()
+        private fun listen(initial: String = "") {
+            draft = initial
+            show(AiStage.LISTEN)
+            val beacon = FrameLayout(screen).apply { clipChildren = false }
+            val pulse = View(screen).apply { background = HomeStyle.pill(0x29e50914) }
+            beacon.addView(pulse, -1, -1)
+            beacon.addView(View(screen).apply { background = HomeStyle.pill(0x3de50914) },
+                FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER))
+            beacon.addView(ImageView(screen).apply {
+                setImageResource(R.drawable.ic_ai_mic)
+                setColorFilter(HomeStyle.RED)
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = outlined(HomeStyle.PLACEHOLDER, HomeStyle.RED)
+            }, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER))
+            place(beacon, PAD, 92, 76, 76)
+            val meter = row(aiText(getString(R.string.search_listening), 12f, TEXT_2, semiBoldFace))
+            val bars = intArrayOf(5, 11, 8, 12, 6).mapIndexed { i, h ->
+                View(screen).apply {
+                    background = HomeStyle.pill(HomeStyle.RED)
+                    meter.addView(this, LinearLayout.LayoutParams(dp(2) + 1, dp(h)).apply { marginStart = dp(if (i == 0) 10 else 3) })
+                }
+            }
+            place(meter, 148, 82, h = 15)
+            transcript = aiText(getString(R.string.ai_hint), 26f, face = aiFace).apply { letterSpacing = -.022f }
+            place(transcript, 148, 104, 764, 30)
+            actions = row(action(R.string.ai_stop) { if (listening) stopVoice() else idle() },
+                action(R.string.ai_switch, quiet = true) { type(draft) })
+            place(actions, 148, 148, h = 28)
+            gallery()
+            actions.getChildAt(0).requestFocus()
+            if (animationsOn()) motion = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 1800
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = android.view.animation.LinearInterpolator()
+                addUpdateListener {
+                    val t = it.animatedFraction
+                    pulse.alpha = .9f - .8f * t
+                    pulse.scaleX = .88f + .28f * t
+                    pulse.scaleY = pulse.scaleX
+                    for (i in bars.indices) bars[i].scaleY = .725f - .275f * kotlin.math.cos((t - i / 12f) * 6.283185f)
+                }
+                start()
+            }
             requestVoice()
         }
 
@@ -1362,41 +1613,40 @@ class SearchActivity : ExploreScreen() {
         fun permissionDenied() = voiceError(R.string.ai_mic_required, R.string.ai_mic_help)
 
         private fun voiceError(heading: Int, hint: Int) {
-            cancelVoice()
-            showStage(false, heading, hint)
-            retry.requestFocus()
+            message(AiStage.MIC, getString(heading), getString(hint),
+                row(action(R.string.ai_type_instead, R.drawable.ic_ai_keyboard) { type(draft) },
+                    action(R.string.action_try_again) { listen(draft) }))
         }
 
-        private fun idle() {
-            cancelVoice()
-            showStage(false)
+        private fun message(next: AiStage, title: String, body: String, choices: LinearLayout) {
+            show(next)
+            val copy = column(Gravity.START)
+            copy.addView(aiText(title, 26f, face = aiFace).apply { letterSpacing = -.022f; maxLines = 2 },
+                LinearLayout.LayoutParams(-1, -2))
+            if (next != AiStage.MIC) copy.addView(aiText("“$prompt”", 12.5f, TUNGSTEN, semiBoldFace).marginTop(7))
+            copy.addView(aiText(body, 13.5f, TEXT_2).apply {
+                maxLines = 4
+                maxWidth = dp(410)
+                setLineSpacing(dp(3).toFloat(), 1f)
+            }.marginTop(8))
+            actions = choices
+            copy.addView(actions, LinearLayout.LayoutParams(-2, dp(28)).apply { topMargin = dp(17) })
+            place(copy, PAD, 84, 800)
+            if (next != AiStage.ERROR) gallery()
+            actions.getChildAt(0).requestFocus()
         }
 
-        private fun prompts() {
-            suggestions.removeAllViews()
-            fun choices(name: Int, words: List<String>) = column(Gravity.START).apply {
-                if (words.isNotEmpty()) addView(caps(name, TEXT_3), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(10) })
-                for (query in words) {
-                    val item = listRow(query, rest = HomeStyle.PLACEHOLDER)
-                    item.setOnClickListener { ask(query) }
-                    if (name == R.string.search_recent) {
-                        item.contentDescription = getString(R.string.search_recent_hint, query)
-                        item.setOnLongClickListener {
-                            removeRecent(query, null) { prompts(); firstChoice().requestFocus() }
-                            true
-                        }
-                    }
-                    addView(item, LinearLayout.LayoutParams(-2, dp(30)).apply { bottomMargin = dp(8) })
-                }
-            }
-            suggestions.addView(choices(R.string.search_recent, recent().take(RECENT)), LinearLayout.LayoutParams(dp(280), -2))
-            val examples = listOf(R.string.ai_sci_fi, R.string.ai_mysteries, R.string.ai_heist, R.string.ai_animated).map(::getString)
-            suggestions.addView(choices(R.string.ai_examples, examples), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(48) })
+        private fun failed(error: Failure?) {
+            if (error == null) return message(AiStage.EMPTY, getString(R.string.ai_empty),
+                getString(R.string.ai_rephrase), row(edit(false), again()))
+            message(AiStage.ERROR, getString(R.string.ai_unavailable, HomeStyle.titleCase(getString(error.message))),
+                getString(if (error == Failure.TIMEOUT) R.string.ai_timeout else error.advice),
+                row(action(R.string.action_try_again) { ask(prompt) }, again(),
+                    action(R.string.ai_back_search, quiet = true) { searchPage() }))
         }
-
-        private fun firstChoice() = suggestions.getChildAt(0).takeIf { it.hasFocusable() } ?: suggestions.getChildAt(1)
 
         fun cancelRequests() {
+            motion?.cancel()
             request++
             sections.forEach { it.cancel() }
             sections = emptyList()
@@ -1404,155 +1654,86 @@ class SearchActivity : ExploreScreen() {
 
         private fun cancelWait() {
             cancelRequests()
-            waiting = false
-            results.removeAllViews()
             idle()
-            prompts()
-            retry.requestFocus()
         }
 
         fun ask(words: String) {
-            cancelVoice()
+            val query = words.trim()
+            if (query.isEmpty()) { firstKey?.requestFocus(); return }
             cancelRequests()
-            prompt = words
+            prompt = query
             hasList = false
-            stage.visibility = View.GONE
-            headerBar.visibility = View.GONE
-            arrivalAnim.cancel()
-            arrivalTo = 1f
-            setArrival(1f)
+            show(AiStage.WAIT)
             firstPoster = null
-            nearby = emptyList()
-            // Detach the old grid while hidden. Otherwise Android can focus its first poster
-            // as the waiting screen opens, putting the previous title back over the status.
             results.removeAllViews()
             clearGrid()
             clearListHero("")
-            listName.text = words
-            count.text = getString(R.string.ask_ai)
-            hero.visibility = View.VISIBLE
-            heroButton.visibility = View.GONE
-            resultsScroll.visibility = View.VISIBLE
+            listName.text = prompt
             resultsScroll.scrollTo(0, 0)
-            val grid = PosterGrid()
-            repeat(2) { line ->
-                results.addView(LinearLayout(screen).apply {
-                    repeat(grid.cols) {
-                        addView(View(screen).apply {
-                            background = rounded(HomeStyle.PLACEHOLDER, HomeStyle.CARD_RADIUS.toInt())
-                            if (line == 1) alpha = .5f
-                        }, LinearLayout.LayoutParams(grid.width, grid.width * 3 / 2).apply { marginStart = if (it == 0) dp(2) else grid.gap })
-                    }
-                }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = if (line == 0) dp(14) else grid.rowGap })
-            }
-            message()
+            motion = aiWait(stage, prompt, action(R.string.action_cancel) { cancelWait() })
             val token = request
             background({ Stremio.searchAddons(authKey.orEmpty()).flatMap { it.aiCatalogs() } }) { answer ->
                 if (request != token || isFinishing) return@background
                 sections = answer.getOrNull().orEmpty().map(::AiSection)
-                if (sections.isEmpty()) return@background message(answer.exceptionOrNull()?.let(::failureOf) ?: Failure.MISSING, false)
+                if (sections.isEmpty()) return@background failed(answer.exceptionOrNull()?.let(::failureOf) ?: Failure.MISSING)
                 val firstPages = mutableMapOf<AiSection, List<Meta>>()
-                for (section in sections) section.load(main, searchPool, words) { first ->
+                for (section in sections) section.load(main, searchPool, prompt) { first ->
                     firstPages[section] = first
                     if (firstPages.size != sections.size || isFinishing) return@load
-                    if (sections.none { it.count > 0 }) return@load message(sections.firstNotNullOfOrNull { it.failure }, false)
-                    waiting = false
-                    status.visibility = View.GONE
-                    heroButton.visibility = View.VISIBLE
-                    results.removeAllViews()
+                    if (sections.none { it.count > 0 }) return@load failed(sections.firstNotNullOfOrNull { it.failure })
                     hasList = true
+                    val grid = PosterGrid()
                     for (s in sections) addSection(grid, s, firstPages.getValue(s))
                     showList()
                 }
             }
         }
 
-        private fun spinner(size: Int) = ring().apply {
-            background = outlined(android.graphics.Color.TRANSPARENT, HomeStyle.OPEN_TAB)
-            indeterminateTintList = ColorStateList.valueOf(HomeStyle.WHITE)
-            layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginEnd = dp(12) }
-        }
-
-        private fun message(error: Failure? = null, loading: Boolean = true) {
-            waiting = loading
-            if (!loading) results.removeAllViews()
-            status.visibility = View.VISIBLE
-            status.removeAllViews()
-            val heading = when {
-                loading -> getString(R.string.ai_finding)
-                error == null -> getString(R.string.ai_empty)
-                else -> getString(R.string.ai_unavailable, HomeStyle.titleCase(getString(error.message)))
-            }
-            val body = when {
-                loading -> getString(R.string.ai_wait)
-                error == null -> getString(R.string.ai_rephrase)
-                error == Failure.TIMEOUT -> getString(R.string.ai_timeout) + " " + getString(error.advice)
-                else -> getString(error.advice)
-            }
-            val actions = LinearLayout(screen)
-            if (loading) actions.addView(action(R.string.action_cancel) { cancelWait() }, -2, dp(28))
-            else {
-                if (error != null) actions.addView(action(R.string.action_try_again) { ask(prompt) },
-                    LinearLayout.LayoutParams(-2, dp(28)).apply { marginEnd = dp(12) })
-                actions.addView(action(R.string.ai_again, true) { listen() }, -2, dp(28))
-            }
-            status.addView(column(Gravity.START).apply {
-                addView(LinearLayout(screen).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    if (loading) addView(spinner(22))
-                    addView(text(heading, if (loading) 17f else 18f, true, HomeStyle.WHITE))
-                })
-                addView(text(body, 13.5f, color = TEXT_2).apply { maxWidth = dp(410) }.marginTop(8))
-                addView(actions.marginTop(16))
-            }, FrameLayout.LayoutParams(-2, -2).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(if (loading) 76 else 92) })
-            actions.getChildAt(0).requestFocus()
-        }
-
         private var firstPoster: View? = null
         private fun showList() {
-            styleButton(false)
-            stage.visibility = View.GONE
-            hero.visibility = View.VISIBLE
-            resultsScroll.visibility = View.VISIBLE
-            arrivalAnim.cancel()
-            arrivalTo = 1f
-            setArrival(1f)
-            headerBar.visibility = View.VISIBLE
+            show(AiStage.RESULTS)
             (lastPoster ?: firstPoster)?.requestFocus()
         }
 
         private fun addSection(grid: PosterGrid, section: AiSection, first: List<Meta>) {
-            val multiple = sections.size > 1
-            val counter = if (!multiple) count else text("", 11.5f, color = HomeStyle.PLOT)
-            if (multiple) {
-                val c = section.catalog
-                val suffix = when (c.type) {
-                    "movie" -> getString(R.string.tab_movies)
-                    "series" -> getString(R.string.tab_shows)
-                    "all" -> null
-                    else -> typeTabName(screen, c.type)
-                }
-                val name = listOfNotNull(c.name, suffix).joinToString(" · ")
-                results.addView(LinearLayout(screen).apply {
-                    addView(text(name, 15.5f, true, HomeStyle.WHITE).apply {
-                        isSingleLine = true
-                        ellipsize = TextUtils.TruncateAt.END
-                    }, LinearLayout.LayoutParams(-2, -2, 1f))
-                    addView(counter, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
-                }, LinearLayout.LayoutParams(-2, -2).apply {
-                    marginStart = dp(2); marginEnd = dp(SearchLayout.SIDE); topMargin = dp(14); bottomMargin = dp(10)
-                })
+            val c = section.catalog
+            val type = when (c.type) {
+                "movie" -> getString(R.string.tab_movies)
+                "series" -> getString(R.string.tab_shows)
+                "all" -> c.name
+                else -> typeTabName(screen, c.type)
             }
+            val name = if (type != c.name && sections.any { it !== section && it.catalog.type == c.type }) "${c.name} · $type" else type
+            val counter = aiText("", 11f, TEXT_3, semiBoldFace)
+            val label = aiText(name, 15.5f, face = heavyFace)
+            results.addView(row(label, counter, gap = 6), LinearLayout.LayoutParams(-2, dp(19)).apply {
+                marginStart = dp(2); if (results.childCount > 0) topMargin = dp(12)
+            })
+            val rail = HorizontalCardRail(screen, dp(9), dp(2), dp(2), paddingEndPx = dp(8))
+            rail.scroller.tag = rail
+            rail.scroller.isFocusable = false
+            results.addView(rail.scroller, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
             val footer = LinearLayout(screen).apply { gravity = Gravity.CENTER_VERTICAL }
             results.addView(footer, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(2) })
+            var loadedStart = 0
+            var loadedEnd = 0
+            fun loadWindow() {
+                // Keep the final full screen visible when there is no further room to scroll.
+                val start = (minOf(rail.selected, rail.cards.size - 8) - 2).coerceAtLeast(0)
+                val end = minOf(rail.cards.size, rail.selected + 11)
+                for (i in loadedStart until loadedEnd) if (i !in start until end) rail.cards[i].unload()
+                for (i in start until end) if (i !in loadedStart until loadedEnd) rail.cards[i].load()
+                loadedStart = start
+                loadedEnd = end
+            }
             fun append(items: List<Meta>) {
                 footer.removeAllViews()
-                counter.text = (if (multiple) "" else getString(R.string.ask_ai) + " · ") + section.label
+                counter.text = section.label
+                count.text = "AI · " + sections.sumOf { it.count } + if (sections.any { it.more }) "+" else ""
                 fun load() {
                     footer.removeAllViews()
-                    footer.addView(spinner(16))
                     footer.addView(text(R.string.ai_more, SMALL, color = HomeStyle.PLOT))
-                    section.load(main, searchPool, prompt) { append(it); followRow(refresh = true) }
+                    section.load(main, searchPool, prompt) { append(it) }
                 }
                 if (section.failure != null) {
                     footer.addView(action(R.string.action_try_again) {
@@ -1562,79 +1743,85 @@ class SearchActivity : ExploreScreen() {
                 } else if (section.count == 0) footer.addView(text(R.string.ai_row_empty, SMALL, color = TEXT_2))
                 CinemaOnly.note(items)
                 items.forEach { meta ->
-                    val card = grid.add(meta, results.indexOfChild(footer)) { remember(prompt) }
+                    val index = rail.cards.size
+                    val card = grid.add(meta, rail = rail) { remember(prompt) }
                     if (firstPoster == null) firstPoster = card
                     card.setOnFocusChanged { focused ->
                         if (!focused) return@setOnFocusChanged
                         showInfo(meta)
-                        if (section.more && !section.loading && section.failure == null &&
-                            results.indexOfChild(footer) - results.indexOfChild(card.parent as View) <= 2) load()
+                        rail.scrollToCard(index, snap = !animationsOn())
+                        loadWindow()
+                        if (section.more && !section.loading && section.failure == null && index + 10 >= rail.cards.size) load()
                     }
                 }
-                // A tiny page may have filled only the focused row. There is no next row to focus yet.
-                if (items.isNotEmpty() && section.more && results.focusedChild === results.getChildAt(results.indexOfChild(footer) - 1)
-                    && results.hasFocus()) load()
+                loadWindow()
+                if (items.isNotEmpty() && section.more && rail.scroller.hasFocus() && rail.selected + 10 >= rail.cards.size) load()
             }
             append(first)
         }
 
-        private var nearby = emptyList<LinearLayout>()
-        private fun followRow(refresh: Boolean = false) {
-            // A failed section's retry row needs the same scrolling and D-pad steps as a poster row.
-            val row = results.focusedChild as? LinearLayout ?: return
-            val index = results.indexOfChild(row)
-            val before = results.getChildAt(index - 1)
-            val top = if (before is LinearLayout && before.getChildAt(0) is TextView) before.top - dp(14) else row.top - dp(4)
+        private fun followRow() {
+            val row = results.focusedChild ?: return
+            val previous = results.getChildAt(results.indexOfChild(row) - 1)
+            val top = if (row.tag is HorizontalCardRail) previous.top else row.top - dp(4)
             resultsScroll.scrollTo(0, top.coerceAtLeast(0))
-            if (row.getChildAt(0) !is MediaCardView || (row === nearby.firstOrNull() && !refresh)) return
-            val rows = mutableListOf(row)
-            for (step in intArrayOf(-1, 1)) {
-                var found = 0
-                var i = index + step
-                while (i in 0 until results.childCount && found < 2) {
-                    val other = results.getChildAt(i) as LinearLayout
-                    if (other.getChildAt(0) is MediaCardView) { rows.add(other); found++ }
-                    i += step
-                }
-            }
-            for (old in nearby) if (old !in rows) for (i in 0 until old.childCount) (old.getChildAt(i) as MediaCardView).unload()
-            for (band in rows) for (i in 0 until band.childCount) (band.getChildAt(i) as MediaCardView).load()
-            prioritizePosters(row)
-            nearby = rows
         }
 
         fun key(event: KeyEvent): Boolean {
             if (event.action != KeyEvent.ACTION_DOWN) return false
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-                if (event.repeatCount == 0) when {
-                    waiting -> cancelWait()
-                    onStage && hasList -> { cancelVoice(); showList() }
-                    else -> { cancelVoice(); cancelRequests(); finish() }
+                if (event.repeatCount == 0) when (mode) {
+                    AiStage.IDLE -> { cancelRequests(); finish() }
+                    AiStage.TYPE -> if (refine && hasList) showList() else idle()
+                    AiStage.WAIT -> cancelWait()
+                    else -> idle()
                 }
                 return true
             }
             val down = event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
             val up = event.keyCode == KeyEvent.KEYCODE_DPAD_UP
+            if (mode == AiStage.TYPE && event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && keyboard.findFocus() in rightEdgeKeys)
+                return actions.getChildAt(0).requestFocus()
             if (!down && !up) return false
-            if (onStage) {
-                if (down && headerBar.hasFocus() && retry.isShown) return retry.requestFocus()
-                if (down && (retry.isFocused || headerBar.hasFocus())) {
-                    if (listening) idle()
-                    firstChoice().requestFocus()
+            if (mode == AiStage.LISTEN) {
+                if (down) idle()
+                return true
+            }
+            if (mode == AiStage.WAIT) return true
+            if (mode != AiStage.RESULTS) {
+                if (headerBar.hasFocus() && down) return if (mode == AiStage.TYPE) firstKey!!.requestFocus() else actions.getChildAt(0).requestFocus()
+                if (actions.hasFocus()) {
+                    if (up) button.requestFocus() else if (mode != AiStage.ERROR) suggestions.requestFocus()
                     return true
+                }
+                if (mode == AiStage.TYPE && keyboard.hasFocus() && keyboard.focusedChild === keyboard.getChildAt(6) && down) {
+                    recentStrip.requestFocus()
+                    return true
+                }
+                if (mode != AiStage.ERROR && suggestions.hasFocus()) {
+                    val row = suggestions.indexOfChild(suggestions.focusedChild)
+                    if (up && (row == 1 || mode == AiStage.EMPTY || mode == AiStage.MIC)) return actions.getChildAt(0).requestFocus()
+                    if (down && row == suggestions.childCount - 1) {
+                        if (mode == AiStage.IDLE) recentStrip.requestFocus()
+                        return true
+                    }
                 }
                 return false
             }
-            if (!hasList) return false
             if (headerBar.hasFocus() && down) return heroButton.requestFocus()
-            val row = results.focusedChild as? LinearLayout ?: return false
-            val col = row.indexOfChild(row.focusedChild).coerceAtLeast(0)
+            if (resultActions.hasFocus()) {
+                if (up) button.requestFocus() else (lastPoster ?: firstPoster)?.requestFocus()
+                return true
+            }
+            val row = results.focusedChild ?: return false
             val step = if (down) 1 else -1
             var i = results.indexOfChild(row) + step
             while (i in 0 until results.childCount) {
-                val next = results.getChildAt(i) as LinearLayout
-                if (next.getChildAt(0) is MediaCardView) return next.getChildAt(minOf(col, next.childCount - 1)).requestFocus()
-                if (next.hasFocusable()) return next.requestFocus()
+                val next = results.getChildAt(i)
+                val rail = next.tag as? HorizontalCardRail
+                if (rail != null) {
+                    if (rail.focusSelected()) return true
+                } else if (next.hasFocusable()) return next.requestFocus()
                 i += step
             }
             if (up) heroButton.requestFocus()
