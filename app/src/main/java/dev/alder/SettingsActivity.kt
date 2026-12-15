@@ -285,15 +285,17 @@ object Languages {
 internal const val DEFAULT_TRAILER_QUALITY = 1080
 
 internal fun savedPreviewQuality(value: Int) = when (value) {
-    720, 1440, 0 -> value
+    720, 0 -> value
     else -> DEFAULT_TRAILER_QUALITY
 }
 
 internal fun trailerQualityOptions(preview: Boolean, auto: String) = buildList {
     if (preview) add(720 to "720p")
     add(1080 to "1080p")
-    add(1440 to "1440p")
-    if (!preview) add(2160 to "4K")
+    if (!preview) {
+        add(1440 to "1440p")
+        add(2160 to "4K")
+    }
     add(0 to auto)
 }
 
