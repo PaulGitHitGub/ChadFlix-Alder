@@ -1187,7 +1187,10 @@ class DetailsActivity : Screen() {
         // Rebuilding an open guide should keep the viewer on the same season and episode.
         val browsingSeason = selectedSeason.takeIf { guideOpen }
         val browsingEpisode = if (guideOpen && !seasonStrip.hasFocus()) guideRows.selectedItem as? Video else null
-        if (::guide.isInitialized) root.removeView(guide)
+        if (::guide.isInitialized) {
+            for (i in 0 until guideRows.childCount) (guideRows.getChildAt(i) as? EpisodeCard)?.let { Images.retainForRebuild(it.still) }
+            root.removeView(guide)
+        }
         guideOpen = false
         val x = dp(PAD)
         val width = resources.displayMetrics.widthPixels - 2 * x

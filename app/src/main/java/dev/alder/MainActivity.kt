@@ -3119,7 +3119,10 @@ class MainActivity : Screen() {
                     val syncGeneration = WatchNext.currentGeneration()
                     background({ WatchNext.sync(applicationContext, me.authKey, cw, me.pin != null, syncGeneration) }) {}
                 }
-                rows.filter { isInside(it.view, slot) }.forEach { r -> r.cards.forEach { it.unload() }; rows.remove(r) }
+                rows.filter { isInside(it.view, slot) }.forEach { r ->
+                    r.cards.forEach { if (r.continueRow) it.retainForRebuild(); it.unload() }
+                    rows.remove(r)
+                }
                 slot.removeAllViews()
                 if (!savedLists) {
                     val items = cw.filter { p == Page.HOME || (it.optString("type") == "movie") == (p == Page.MOVIES) }.map(::libraryItem)

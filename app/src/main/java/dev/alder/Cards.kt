@@ -1081,6 +1081,11 @@ internal class MediaCardView(
         if (image.alpha != 1f) { image.animate().cancel(); image.alpha = 1f }
     }
 
+    fun retainForRebuild() {
+        Images.retainForRebuild(image, shownWide)
+        if (logoMade.isInitialized()) Images.retainForRebuild(logoView)
+    }
+
     /** Far off screen: release decoded drawable. */
     fun unload() {
         watchlistPictures?.let { pictures ->

@@ -1,5 +1,6 @@
 package dev.alder
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import java.io.File
 
@@ -12,9 +13,11 @@ class App : android.app.Application() {
         Settings.removeLegacyHighlightLevel(this)
     }
 
+    @Suppress("DEPRECATION") // Android 11 on Shield still sends foreground pressure levels.
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        Images.trim()
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) Images.trim()
     }
 }
 
