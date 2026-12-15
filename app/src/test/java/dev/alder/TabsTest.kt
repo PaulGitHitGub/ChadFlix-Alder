@@ -39,4 +39,12 @@ class TabsTest {
     @Test fun aRemovedAddonsTabIsLeftOut() =
         assertEquals(listOf("shows", "movies", "library"),
             orderTabs(listOf("type:old", "shows", "movies", "library", "shows"), listOf("shows", "movies", "library")))
+
+    /** Recheck5 must-fix 5: a tab list saved before Calendar existed gets it after Shows, so Calendar's own bar has it. */
+    @Test fun anOldSavedListGainsCalendar() {
+        assertEquals(listOf("movies", "shows", "calendar", "services", "library", "discover", "type:anime"),
+            withFixedTabs(listOf("movies", "shows", "services", "library", "discover", "type:anime")))
+        val reordered = listOf("library", "calendar", "movies", "shows", "services", "discover")
+        assertEquals(reordered, withFixedTabs(reordered))
+    }
 }

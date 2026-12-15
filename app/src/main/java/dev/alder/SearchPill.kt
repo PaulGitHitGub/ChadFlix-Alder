@@ -36,7 +36,18 @@ private const val PILL_PREFS = "searchPill"
  * them and the names don't shift when they arrive; [save] keeps a newly fetched list, empty too. Per profile: each has
  * its own add-ons.
  */
-internal fun searchTabs(c: Context, save: List<String>? = null): List<String> {
+internal fun searchTabs(c: Context, save: List<String>? = null): List<String> = withFixedTabs(savedTabs(c, save))
+
+/** [tabs] with Home's fixed pages a list saved by an earlier version lacks (Calendar), each after the one it follows. */
+internal fun withFixedTabs(tabs: List<String>): List<String> {
+    val fixed = tabsFor(emptyList())
+    if (fixed.all { it in tabs }) return tabs
+    val out = tabs.toMutableList()
+    fixed.forEachIndexed { i, id -> if (id !in out) out.add(if (i == 0) 0 else out.indexOf(fixed[i - 1]) + 1, id) }
+    return out
+}
+
+private fun savedTabs(c: Context, save: List<String>?): List<String> {
     val prefs = c.getSharedPreferences(PILL_PREFS, Context.MODE_PRIVATE)
     val key = Settings.profileKey(c, "tabs")
     if (save != null) {
@@ -80,7 +91,13 @@ internal fun Screen.openTab(id: String) {
         "calendar" -> null
         else -> id.removePrefix("type:")
     }
-    startActivity(if (page == null) Intent(this, ReleasesActivity::class.java).putExtra("tab", true)
+    // Search opened from the Calendar tab: Calendar is the page under it, so that one comes back, not a second.
+    if (page == null && intent.getBooleanExtra("calendar", false)) {
+        finish()
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+        return
+    }
+    startActivity(if (page == null) Intent(this, ReleasesActivity::class.java).putExtra("tab", true).putExtra("ai", intent.hasExtra("aiSearch"))
         else Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("page", page))
     finish()
     @Suppress("DEPRECATION") overridePendingTransition(0, 0)

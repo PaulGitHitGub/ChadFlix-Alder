@@ -191,6 +191,79 @@ public class ReleasesTest {
         assertTrue(activity.isFinishing());
     }
 
+    private ReleasesActivity calendarTab(android.content.Intent intent) throws Exception {
+        seed(new ReleaseWindow(today,false,null),new JSONArray().put(new JSONObject().put("id",1).put("adult",false).put("title","Arrival")
+            .put("poster_path","/arrival").put("popularity",9).put("release_date",today.toString())));
+        controller = Robolectric.buildActivity(ReleasesActivity.class,intent.putExtra("tab",true)).setup();
+        activity = controller.get();
+        await(() -> !(boolean)getField(activity,"loading"));
+        return activity;
+    }
+
+    /** Recheck5 Neon: Search from the Calendar tab comes back to it, and choosing Calendar there stacks no second one. */
+    @Test public void searchFromCalendarComesBackToIt() throws Exception {
+        calendarTab(new android.content.Intent());
+        View root = activity.getWindow().getDecorView();
+        assertNull(getField(activity,"askAi")); // Home had no Ask AI
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(getField(activity,"filter"),root.findFocus());
+        ((View)getField(activity,"magnifier")).performClick();
+        android.content.Intent next = shadowOf(activity).getNextStartedActivity();
+        assertEquals(SearchActivity.class.getName(),next.getComponent().getClassName());
+        assertTrue(next.getBooleanExtra("calendar",false));
+        assertFalse(next.hasExtra("aiSearch"));
+        assertFalse(activity.isFinishing()); // under Search, for Back
+        controller.pause();
+        SearchActivity search = Robolectric.buildActivity(SearchActivity.class,next).setup().get();
+        SearchPillKt.openTab(search,"calendar");
+        assertTrue(search.isFinishing());
+        assertNull(shadowOf(search).getNextStartedActivity()); // no second Calendar
+        controller.resume();
+        assertSame(getField(activity,"calendarName"),root.findFocus()); // back on Calendar, as Back from Search leaves it
+    }
+
+    /** Recheck5 must-fix 7: Home's Ask AI is in Calendar's bar too, opening Search's AI; the magnifier opens plain Search. */
+    @Test public void calendarKeepsHomesAskAi() throws Exception {
+        calendarTab(new android.content.Intent().putExtra("ai",true));
+        android.widget.ImageView ai = getField(activity,"askAi");
+        assertNotNull(ai);
+        assertTrue(ai.isShown());
+        ai.performClick();
+        android.content.Intent next = shadowOf(activity).getNextStartedActivity();
+        assertTrue(next.getBooleanExtra("aiSearch",false));
+        assertTrue(next.getBooleanExtra("calendar",false));
+        controller.pause().resume();
+        ((View)getField(activity,"magnifier")).performClick();
+        assertFalse(shadowOf(activity).getNextStartedActivity().getBooleanExtra("aiSearch",true));
+    }
+
+    /** Recheck5 must-fix 5: Settings › Tabs hid Calendar while it was open: back to it, it goes, opening nothing else. */
+    @Test public void hidingCalendarInSettingsClosesIt() throws Exception {
+        calendarTab(new android.content.Intent());
+        controller.pause();
+        Settings.INSTANCE.setTabShown(app,"calendar",false);
+        controller.resume();
+        assertTrue(activity.isFinishing());
+        assertNull(shadowOf(activity).getNextStartedActivity());
+    }
+
+    /** Recheck5 must-fix 3: a watchlist edited from a poster's menu, with My Watchlists Only, counts the week again. */
+    @Test public void aWatchlistEditCountsTheWeekAgain() throws Exception {
+        calendarTab(new android.content.Intent());
+        org.robolectric.util.ReflectionHelpers.setField(activity,"filters",new ReleaseFilters(true,false,0,true,true,false,false));
+        Object counted = new kotlin.Pair<>(new kotlin.Pair<>(getField(activity,"dates"),getField(activity,"filters")),12);
+        org.robolectric.util.ReflectionHelpers.setField(activity,"weekTotal",counted);
+        int generation = getField(activity,"generation");
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod(activity,"listsEdited");
+        assertNull(getField(activity,"weekTotal"));
+        assertEquals(generation + 1,(int)getField(activity,"generation"));
+        await(() -> !(boolean)getField(activity,"loading"));
+        org.robolectric.util.ReflectionHelpers.setField(activity,"filters",new ReleaseFilters());
+        org.robolectric.util.ReflectionHelpers.setField(activity,"weekTotal",counted);
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod(activity,"listsEdited"); // without the filter, nothing changes
+        assertSame(counted,getField(activity,"weekTotal"));
+    }
+
     @Test public void savedCountFits100() throws Exception { savedCountFits(100); }
     @Test public void savedCountFits115() throws Exception { savedCountFits(115); }
 

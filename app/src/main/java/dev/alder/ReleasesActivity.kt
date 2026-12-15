@@ -75,6 +75,11 @@ class ReleasesActivity : Screen() {
     private lateinit var calendarName: TextView
     private val barNames = mutableListOf<TextView>()
     private lateinit var magnifier: ImageView
+    private var askAi: ImageView? = null
+    private lateinit var nav: LinearLayout
+    private var available = emptyList<String>() // the add-ons' tabs, last time's until read ([searchTabs])
+    private var barIds = emptyList<String>()
+    private var searchOut = false // Search is over this page: back from it (or Calendar chosen there), the remote is on Calendar
     private var barPill: SearchPill? = null
     private var pendingTab: Runnable? = null
 
@@ -168,7 +173,7 @@ class ReleasesActivity : Screen() {
         grid = FrameLayout(this).apply { clipChildren = false }.at(36, 290 + top - lift, 888, 250 - top + lift)
         if (tab) root.addView(topBar(), FrameLayout.LayoutParams(-1, dp(76)))
         setContentView(root)
-        if (tab) calendarName.requestFocus() else filter.requestFocus()
+        if (!tab) filter.requestFocus() else if (::calendarName.isInitialized) calendarName.requestFocus() // else hidden: going
     }
 
     /**
@@ -198,51 +203,42 @@ class ReleasesActivity : Screen() {
             addView(avatar, FrameLayout.LayoutParams(dp(30), dp(30)))
         }
         bar.addView(avatarBox, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.START or Gravity.CENTER_VERTICAL))
-        val nav = LinearLayout(this).apply {
+        nav = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
-        fun rest(item: View, open: () -> Unit) = item.setOnFocusChangeListener { _, has ->
-            main.post { styleBar() }
+        // Search over this page; choosing Calendar there comes back to it ([openTab]), so Calendars never stack.
+        val ai = intent.getBooleanExtra("ai", false) // Home's Ask AI, when the profile has it ([MainActivity.showAskAi])
+        fun search(askingAi: Boolean) {
             pendingTab?.let(main::removeCallbacks)
-            pendingTab = if (has) Runnable { if (hasWindowFocus()) open() }.also { main.postDelayed(it, (barPill?.landsIn ?: 0L) + HomeStyle.NAV_WAIT) } else null
+            searchOut = true
+            startActivity(Intent(this, SearchActivity::class.java).putExtra("calendar", true).apply { if (ai) putExtra("aiSearch", askingAi) })
+            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
         }
-        magnifier = ImageView(this).apply {
-            setImageResource(R.drawable.ic_search)
-            contentDescription = getString(R.string.nav_search)
+        fun icon(image: android.graphics.drawable.Drawable, words: Int) = ImageView(this).apply {
+            setImageDrawable(image)
+            contentDescription = getString(words)
             setPadding(dp(13), dp(7), dp(13), dp(7))
             isFocusable = true
             imageAlpha = 0 // the pill draws it
             if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
-            val search = {
-                startActivity(Intent(this@ReleasesActivity, SearchActivity::class.java))
-                @Suppress("DEPRECATION") overridePendingTransition(0, 0)
-            }
-            rest(this, search)
-            setOnClickListener { pendingTab?.let(main::removeCallbacks); search() }
+        }
+        magnifier = icon(getDrawable(R.drawable.ic_search)!!, R.string.nav_search).apply {
+            restOpens(this) { search(false) }
+            setOnClickListener { search(false) }
         }
         nav.addView(magnifier, LinearLayout.LayoutParams(dp(44), -1))
+        // As Home's: only the magnifier opens on landing; the remote passes through AI to reach it.
+        askAi = if (!ai) null else icon(AiLetters(heavyFace).apply { setTint(HomeStyle.WHITE) }, R.string.ask_ai).apply {
+            setOnFocusChangeListener { _, _ -> main.post { styleBar() }; pendingTab?.let(main::removeCallbacks) }
+            setOnClickListener { search(true) }
+            nav.addView(this, LinearLayout.LayoutParams(dp(44), -1).apply { marginStart = dp(10) })
+        }
+        available = searchTabs(this)
         background({ Stremio.savedAddons(authKey.orEmpty())?.availableTabs() }) { r -> // as Search: last time's types until then
-            r.getOrNull()?.let { searchTabs(this, save = it) }
+            r.getOrNull()?.let { available = searchTabs(this, save = it); updateBarTabs() }
         }
-        for ((id, words) in barTabs(searchTabs(this))) {
-            val name = text(words, HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
-                gravity = Gravity.CENTER
-                setPadding(dp(16), dp(5), dp(16), dp(5))
-                isFocusable = true
-                if (id == "calendar") {
-                    calendarName = this
-                    setOnFocusChangeListener { _, _ -> main.post { styleBar() }; pendingTab?.let(main::removeCallbacks) }
-                    setOnClickListener { filter.requestFocus() }
-                } else {
-                    rest(this) { openTab(id) }
-                    setOnClickListener { pendingTab?.let(main::removeCallbacks); openTab(id) }
-                }
-            }
-            barNames += name
-            nav.addView(name, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
-        }
-        if (!::calendarName.isInitialized) calendarName = barNames.firstOrNull() ?: avatar // hidden meanwhile: the bar still leads somewhere
+        updateBarTabs()
         bar.addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         val gear = ImageView(this).apply {
             setImageResource(R.drawable.ic_settings)
@@ -263,7 +259,7 @@ class ReleasesActivity : Screen() {
             elevation = dp(4).toFloat()
             translationY = -dp(11).toFloat()
         }, FrameLayout.LayoutParams(dp(8), dp(8), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(1) })
-        val pill = SearchPill(this, bar, null, null, null, magnifier, null, avatarBox) { barNames.filter { it.isShown } }
+        val pill = SearchPill(this, bar, null, null, null, magnifier, askAi, avatarBox) { barNames.filter { it.isShown } }
         barPill = pill
         bar.addView(pill, 0, FrameLayout.LayoutParams(-1, -1))
         nav.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -272,11 +268,59 @@ class ReleasesActivity : Screen() {
         return bar
     }
 
-    /** As Home's: the pill on the focused name or magnifier, else on Calendar; none while the avatar or the gear has the remote. */
+    /** Resting on [item] opens it, as on Home: after the pill lands and the usual wait. */
+    private fun restOpens(item: View, open: () -> Unit) = item.setOnFocusChangeListener { _, has ->
+        main.post { styleBar() }
+        pendingTab?.let(main::removeCallbacks)
+        pendingTab = if (has) Runnable { if (hasWindowFocus()) open() }.also { main.postDelayed(it, (barPill?.landsIn ?: 0L) + HomeStyle.NAV_WAIT) } else null
+    }
+
+    /**
+     * The bar's page names, as Search keeps its own ([barTabs]): built again only when Settings › Tabs or the add-ons changed
+     * them, the focused name kept. False when Calendar itself was hidden: the page goes, opening nothing else.
+     */
+    private fun updateBarTabs(): Boolean {
+        val tabs = barTabs(available)
+        val ids = tabs.map { it.first }
+        if ("calendar" !in ids) {
+            pendingTab?.let(main::removeCallbacks)
+            pendingTab = null
+            finish()
+            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+            return false
+        }
+        if (ids == barIds) return true
+        val focused = barIds.getOrNull(barNames.indexOfFirst { it.isFocused })
+        barIds = ids
+        barNames.forEach(nav::removeView)
+        barNames.clear()
+        for ((id, words) in tabs) {
+            val name = text(words, HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(5), dp(16), dp(5))
+                isFocusable = true
+                if (id == "calendar") {
+                    calendarName = this
+                    setOnFocusChangeListener { _, _ -> main.post { styleBar() }; pendingTab?.let(main::removeCallbacks) }
+                    setOnClickListener { filter.requestFocus() }
+                } else {
+                    restOpens(this) { openTab(id) }
+                    setOnClickListener { pendingTab?.let(main::removeCallbacks); openTab(id) }
+                }
+            }
+            barNames += name
+            nav.addView(name, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
+        }
+        if (focused != null) barNames[ids.indexOf(focused).takeIf { it >= 0 } ?: ids.indexOf("calendar")].requestFocus()
+        return true
+    }
+
+    /** As Home's: the pill on the focused name, magnifier or AI, else on Calendar; none while the avatar or the gear has the remote. */
     private fun styleBar() {
         val pill = barPill ?: return
+        if (!::calendarName.isInitialized) return
         val focus = bar.findFocus()
-        val target = focus?.takeIf { it === magnifier || it in barNames } ?: calendarName
+        val target = focus?.takeIf { it === magnifier || it === askAi || it in barNames } ?: calendarName
         if (target.width == 0) return
         val lit = focus == null || focus === target
         if (pill.isStarted) pill.moveTo(target, lit) else pill.restOn(target, lit)
@@ -300,6 +344,8 @@ class ReleasesActivity : Screen() {
     override fun onResume() {
         super.onResume()
         if (!::profile.isInitialized || profile != Profiles.active(this)?.id) return finish()
+        if (tab && ::nav.isInitialized && !updateBarTabs()) return // Settings › Tabs hid Calendar meanwhile
+        if (searchOut) { searchOut = false; if (tab) calendarName.requestFocus() }
         notifyChanged()
         if (NotifyMe.tracking) NotifyChecks.start(this)
         val now = LocalDate.now()
@@ -476,7 +522,7 @@ class ReleasesActivity : Screen() {
                     payload = movie
                     contentDescription = m.name + ", " + releaseLabel(movie)
                     setOnFocusChanged { if (it) select(x, y) }
-                    releaseActions(this, movie) { if (filters.watchlists) load() }
+                    releaseActions(this, movie, ::listsEdited)
                     if (NotifyMe.isSet(movie.imdb ?: m.id)) showBellBadge()
                     stack.addView(this, FrameLayout.LayoutParams(widthPx, heightPx).apply { topMargin = y * step })
                 }
@@ -500,6 +546,13 @@ class ReleasesActivity : Screen() {
             columnIndex = days.indexOfFirst { it.cards.getOrNull(it.index)?.payload === nearest }
             if (keepWeek || inBar()) select(columnIndex, days[columnIndex].index) else currentCard()?.requestFocus()
         }
+    }
+
+    /** A poster's menu changed a watchlist in place: with My Watchlists Only, the week and its count are read again. */
+    private fun listsEdited() {
+        if (!filters.watchlists) return
+        weekTotal = null
+        load()
     }
 
     private fun inBar() = tab && bar.hasFocus() // arrived from the top bar: the remote stays on Calendar until Down
@@ -531,10 +584,10 @@ class ReleasesActivity : Screen() {
     }
 
     private fun select(x: Int, y: Int) {
-        days[columnIndex].heading.apply { setTextColor(HomeStyle.PLOT); cut(550) }
+        if (x != columnIndex) days[columnIndex].heading.apply { setTextColor(HomeStyle.PLOT); cut(550) }
         columnIndex = x
         val day = days[x]
-        day.heading.apply { setTextColor(TUNGSTEN); cut(700) }
+        day.heading.apply { if (currentTextColor != TUNGSTEN) { setTextColor(TUNGSTEN); cut(700) } }
         if (y != day.index) display(day, y)
         selected = day.cards[y].payload as ReleaseMovie
         info(selected)
@@ -557,10 +610,11 @@ class ReleasesActivity : Screen() {
     private val moreFacts = Runnable {
         val movie = selected ?: return@Runnable
         // The dates worked out off the main thread, and kept only while the movie is still the one selected.
+        val token = generation // a week stepped, a reload or the page left meanwhile: nothing is published
         background({ Releases.details(movie, false).let { it to CinemaOnly.calendarDates(it) } }) { result ->
             val (details, dates) = result.getOrNull() ?: return@background
             movie.withDetails(details)
-            if (selected !== movie) return@background
+            if (selected !== movie || token != generation || !resumedNow) return@background
             CinemaOnly.noteDates(details.releaseImdb(), movie.meta.id.substringAfter(':').toInt(), dates)
             facts.text = dots(movie.facts)
         }

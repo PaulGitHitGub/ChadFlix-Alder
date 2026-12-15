@@ -1122,6 +1122,7 @@ class MainActivity : Screen() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.getBooleanExtra("notifyRoute", false)) calendarOut = false // Notify Me from the Calendar tab: its row takes the remote
         val next = Page.find(intent.getStringExtra("page"))
         if (activityCatalog != null && next == page) openActivityFeed(null)
         else (next ?: Page.HOME.takeIf { activityCatalog != null })?.takeIf { it != page }?.let(::showPage)
@@ -1240,7 +1241,7 @@ class MainActivity : Screen() {
             lastFeaturedHome = featured
             showPage(page)
         } else {
-            if (page == Page.LIBRARY && Settings.watchlists(this).all() != shownWatchlists) redrawLibrary()
+            if (page == Page.LIBRARY && (Settings.watchlists(this).all() != shownWatchlists || calendarShortcut() != shownShortcut)) redrawLibrary()
             (backLibrary?.takeIf { leftForTitle } ?: refreshLibrary)?.invoke()
             leftForTitle = false
             refreshAddons?.invoke()
@@ -1495,6 +1496,7 @@ class MainActivity : Screen() {
         if (!::profile.isInitialized) return
         // Back from the Calendar tab (or on to another page from its bar): the remote is on the open page's name.
         if (calendarOut) { calendarOut = false; navItems[page]?.requestFocus() }
+        rows.forEach { it.retryCount() } // the Movies tile's week count, stopped when this page was left
         configureBadge()
         if (page == Page.LIBRARY && notifyList?.films?.isNotEmpty() == true) NotifyChecks.start(this)
         if (Settings.trailerPreviews(this)) preview = HomeTrailerPreview(applicationContext, { held }) {
@@ -1589,7 +1591,10 @@ class MainActivity : Screen() {
         if (hasFocus && fillWaiting) { main.removeCallbacks(fillTask); main.postDelayed(fillTask, FILL_AFTER) }
     }
 
+    @Volatile private var pauses = 0 // work that must not run on off screen (the Movies week count) stops at a pause
+
     override fun onPause() {
+        pauses++
         main.removeCallbacks(refreshBadge)
         if (isFinishing) badgeJob?.cancel(true)
         main.removeCallbacks(preloadTask)
@@ -2947,10 +2952,15 @@ class MainActivity : Screen() {
     private fun openCalendar() {
         calendarOut = true
         releasePreview()
-        startActivity(Intent(this, ReleasesActivity::class.java).putExtra("tab", true))
+        startActivity(Intent(this, ReleasesActivity::class.java).putExtra("tab", true).putExtra("ai", askAi.isShown))
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
     private var calendarOut = false
+
+    /** The calendar's way in on My Lists when neither the Calendar tab nor Movies' Coming This Week row is there (owner note 4). */
+    private fun calendarShortcut() = !Settings.tabShown(this, "calendar") &&
+        (!Settings.tabShown(this, "movies") || !HomeStyle.isOn(HomeStyle.rowsOn(this, "Movies"), HomeStyle.CALENDAR, true))
+    private var shownShortcut = false // what My Lists was drawn with: a change in Settings redraws it on coming back
 
     private fun showPage(p: Page) {
         if (p == Page.CALENDAR) return openCalendar()
@@ -4496,10 +4506,8 @@ class MainActivity : Screen() {
         if (shownWatchlists.isEmpty()) column.addView(emptyState(R.string.watchlists_none_yet).apply {
             setPadding(dp(HomeStyle.INSET), 0, dp(PAD), 0)
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = -dp(12); bottomMargin = dp(12) })
-        // The calendar's way in when neither the Calendar tab nor Movies' Coming This Week row is there (owner note 4).
-        if (!Settings.tabShown(this, "calendar") &&
-            (!Settings.tabShown(this, "movies") || !HomeStyle.isOn(HomeStyle.rowsOn(this, "Movies"), HomeStyle.CALENDAR, true)))
-            column.addView(calendarRow().view)
+        shownShortcut = calendarShortcut()
+        if (shownShortcut) column.addView(calendarRow().view)
         for (type in listOf("movie", "series")) {
             val titles = savedTitles(type)
             if (titles.isEmpty()) continue
@@ -5643,15 +5651,17 @@ class MainActivity : Screen() {
             if (counting) return
             counting = true
             val g = generation
+            val p = pauses
             background({
                 val window = ReleaseWindow(java.time.LocalDate.now())
                 val all = if (from.weekCount != null) from
-                    else Releases.whole(this@MainActivity, window, ReleaseFilters(), from) { generation == g && resumedNow }
+                    else Releases.whole(this@MainActivity, window, ReleaseFilters(), from) { generation == g && pauses == p }
                 val saved = Settings.watchlists(this@MainActivity).all().flatMap { list -> list.items.map { it.id } }.toSet()
                 all?.weekCount?.let { it to all.movies.count { f -> f.meta.id in saved || f.imdb in saved } }
             }) { result ->
                 counting = false
                 if (generation != g) return@background
+                if (pauses != p) { if (resumedNow) retryCount(); return@background } // stopped by a pause: back on, asked again
                 val week = result.getOrNull() ?: return@background
                 uncounted = null
                 calendarWeek = week
@@ -5660,9 +5670,12 @@ class MainActivity : Screen() {
             }
         }
 
+        /** A week count a pause stopped, asked again now the page is back ([onResume]) or the remote nears the row's end. */
+        fun retryCount() { uncounted?.let { countWeek(it, ReleasePage()) } }
+
         private fun fetchMore() {
             calendarCount?.let { return calendarPreview(it) }
-            uncounted?.let { countWeek(it, ReleasePage()) }
+            retryCount()
             val more = more ?: return
             if (fetching) return
             fetching = true
