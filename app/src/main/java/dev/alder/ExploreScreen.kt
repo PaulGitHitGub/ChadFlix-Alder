@@ -95,6 +95,15 @@ abstract class ExploreScreen : Screen() {
         }
         resultsScroll = object : ScrollView(this) {
             override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect) = 0
+
+            // Outline clipping alone can leave scrolled AI posters painting over the hero.
+            override fun dispatchDraw(canvas: android.graphics.Canvas) {
+                if (!aiSearch || scrollY == 0) return super.dispatchDraw(canvas)
+                val saved = canvas.save()
+                canvas.clipRect(0, scrollY, width, scrollY + height)
+                super.dispatchDraw(canvas)
+                canvas.restoreToCount(saved)
+            }
         }.apply {
             isVerticalScrollBarEnabled = false
             outlineProvider = ViewOutlineProvider.BOUNDS

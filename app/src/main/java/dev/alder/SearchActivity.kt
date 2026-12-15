@@ -1226,7 +1226,7 @@ class SearchActivity : ExploreScreen() {
         private var sections = emptyList<AiSection>()
         private var prompt = ""
         private var draft = ""
-        private var refine = false
+        private var returnAction: View? = null
         private lateinit var transcript: TextView
         private lateinit var actions: LinearLayout
         private lateinit var suggestions: LinearLayout
@@ -1285,7 +1285,7 @@ class SearchActivity : ExploreScreen() {
 
         private fun again() = action(R.string.ai_again, R.drawable.ic_ai_mic) { listen() }
         private fun edit(fromList: Boolean) = action(R.string.ai_refine, R.drawable.ic_ai_edit, quiet = fromList) {
-            type(prompt, fromList)
+            type(prompt)
         }
 
         fun open(root: FrameLayout) {
@@ -1347,6 +1347,9 @@ class SearchActivity : ExploreScreen() {
         }
 
         private fun show(next: AiStage) {
+            // Keep the Results action across switches between voice and keyboard.
+            if (next == AiStage.IDLE || next == AiStage.WAIT) returnAction = null
+            else if (mode == AiStage.RESULTS) returnAction = resultActions.focusedChild
             cancelVoice()
             motion?.cancel()
             motion = null
@@ -1447,7 +1450,7 @@ class SearchActivity : ExploreScreen() {
                     maxWidth = dp(if (typed) KEYS_W else (864 - (queries.size - 1) * 8) / queries.size)
                     contentDescription = getString(R.string.search_recent_hint, query)
                     setOnLongClickListener {
-                        removeRecent(query, null) { if (typed) type(input.text.toString(), refine) else idle() }
+                        removeRecent(query, null) { if (typed) type(input.text.toString()) else idle() }
                         true
                     }
                 }
@@ -1470,9 +1473,8 @@ class SearchActivity : ExploreScreen() {
             suggestions.requestFocus()
         }
 
-        private fun type(words: String, fromList: Boolean = false) {
+        private fun type(words: String) {
             show(AiStage.TYPE)
-            refine = fromList
             if (!::keyboard.isInitialized) {
                 keyboard = column(Gravity.START)
                 buildKeyboard()
@@ -1658,9 +1660,9 @@ class SearchActivity : ExploreScreen() {
         }
 
         private var firstPoster: View? = null
-        private fun showList() {
+        private fun showList(target: View? = null) {
             show(AiStage.RESULTS)
-            (lastPoster ?: firstPoster)?.requestFocus()
+            (target ?: lastPoster ?: firstPoster)?.requestFocus()
         }
 
         private fun addSection(grid: PosterGrid, section: AiSection, first: List<Meta>) {
@@ -1713,7 +1715,11 @@ class SearchActivity : ExploreScreen() {
                 items.forEach { meta ->
                     val index = rail.cards.size
                     val card = grid.add(meta, rail = rail) { remember(prompt) }
-                    if (firstPoster == null) firstPoster = card
+                    if (firstPoster == null) {
+                        firstPoster = card
+                        // Give even the last rail room to scroll its heading to the viewport top.
+                        results.setPadding(0, 0, 0, maxOf(dp(32), resultsScroll.height - card.heightPx))
+                    }
                     card.setOnFocusChanged { focused ->
                         if (!focused) return@setOnFocusChanged
                         showInfo(meta)
@@ -1740,7 +1746,7 @@ class SearchActivity : ExploreScreen() {
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
                 if (event.repeatCount == 0) when (mode) {
                     AiStage.IDLE -> { cancelRequests(); finish() }
-                    AiStage.TYPE -> if (refine && hasList) showList() else idle()
+                    AiStage.TYPE, AiStage.LISTEN, AiStage.MIC -> if (returnAction != null) showList(returnAction) else idle()
                     AiStage.WAIT -> cancelWait()
                     else -> idle()
                 }

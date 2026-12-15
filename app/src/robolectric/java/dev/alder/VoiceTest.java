@@ -122,7 +122,7 @@ public class VoiceTest {
                     String[] posters = movie
                         ? new String[]{"arrival-p","interstellar-p","dune2-p","inception-p","matrix-p","oppenheimer-p","parasite-p","shawshank-p"}
                         : new String[]{"dark-p","severance-p","tlou-p","p-chernobyl","p-strangerthings","p-shogun","p-succession","p-breakingbad"};
-                    if (mode.equals("shots")) n = skip > 0 ? 0 : movie ? 10 : 8;
+                    if (mode.equals("shots")) n = skip > 0 || type.equals("channel") ? 0 : movie ? 10 : 8;
                     for (int i = 0; i < n; i++) {
                         var item = new JSONObject().put("id", "local" + (skip+i)).put("type", type).put("name", "Arrival")
                             .put("releaseInfo", "2016").put("genres", new JSONArray().put("Science Fiction")).put("runtime", "116 min")
@@ -353,15 +353,20 @@ public class VoiceTest {
         assertSame(getField(activity, "heroButton"), focus());
         press(KEYCODE_DPAD_RIGHT);
         assertText("Refine Prompt");
-        focus().performClick();
+        View refine = focus();
+        refine.performClick();
         assertText("a");
         assertEquals("Slow-Burn Sci-Fi About Grief", ((EditText)getField(activity,"input")).getText().toString());
         press(KEYCODE_BACK);
-        assertTrue(focus() instanceof MediaCardView);
-        press(KEYCODE_DPAD_UP);
+        assertSame(refine, focus());
+        press(KEYCODE_DPAD_LEFT);
+        assertText("Ask Again");
         focus().performClick();
         advance(200);
         assertTrue((boolean)getField(activity, "listening"));
+        press(KEYCODE_BACK);
+        assertSame(getField(activity, "heroButton"), focus());
+        assertTrue(voice().isDestroyed());
         press(KEYCODE_BACK);
         assertEquals(AiStage.IDLE, getField(ai,"mode"));
         assertTrue((boolean)getField(ai,"hasList"));
@@ -611,12 +616,53 @@ public class VoiceTest {
         assertTrue(activity.isFinishing());
     }
 
+    @Test public void askAgainKeyboardBack() throws Exception {
+        submit("results");
+        press(KEYCODE_DPAD_RIGHT);
+        View poster = focus();
+        press(KEYCODE_DPAD_UP);
+        View again = focus();
+        again.performClick();
+        advance(200);
+        press(KEYCODE_DPAD_RIGHT);
+        assertText("Switch to Keyboard");
+        focus().performClick();
+        press(KEYCODE_BACK);
+        assertSame(again, focus());
+        press(KEYCODE_DPAD_DOWN);
+        assertSame(poster, focus());
+        press(KEYCODE_BACK);
+        listen();
+        press(KEYCODE_BACK);
+        assertEquals(AiStage.IDLE, getField(ai, "mode"));
+    }
+
+    private void assertHeadingAtTop(int index) {
+        LinearLayout rows = getField(activity, "results");
+        View viewport = getField(activity, "resultsScroll");
+        assertEquals(rows.getChildAt(index).getTop(), viewport.getScrollY());
+    }
+
+    @Test public void showsWithEmptyTail() throws Exception {
+        submit("shots");
+        press(KEYCODE_DPAD_DOWN);
+        assertEquals("series", ((Meta)focus().getTag()).getType());
+        if (art != null) {
+            LinearLayout rows = getField(activity, "results");
+            var shows = ((HorizontalCardRail)rows.getFocusedChild().getTag()).getCards();
+            until(() -> shows.stream().allMatch(card -> ((android.widget.ImageView)getField(card,"image")).getDrawable() != null));
+        }
+        frame(11);
+        assertHeadingAtTop(3);
+    }
+
     @Test public void skipEmptySiblingAndReturn() throws Exception {
         submit("gap");
         View first = focus();
         assertTrue(first instanceof MediaCardView);
         press(KEYCODE_DPAD_DOWN);
         assertEquals("channel", ((Meta)focus().getTag()).getType());
+        assertHeadingAtTop(6);
         press(KEYCODE_DPAD_UP);
         assertSame(first, focus());
         press(KEYCODE_DPAD_UP);
