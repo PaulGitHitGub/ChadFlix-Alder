@@ -643,6 +643,7 @@ class MainActivity : Screen() {
     private var shownWatchlists = emptyList<Watchlist>()
     private var shownParts = emptyList<WatchTitle>()
     private var partTicks = emptySet<String>()
+    private var blurParts: Boolean? = null // null when there are no saved parts
     private val partLeftOff by lazy { Library.leftOff(this, profile.id) }
     private var librarySlot: FrameLayout? = null
     private var listBuild = 0
@@ -1232,9 +1233,9 @@ class MainActivity : Screen() {
             if (page == Page.LIBRARY) {
                 val store = Settings.watchlists(this)
                 val likes = store.likes()
-                if (store.all() != shownWatchlists || likes != shownParts) {
+                if (store.all() != shownWatchlists || likes != shownParts || blurParts?.let { it != Settings.blurThumbnails(this) } == true) {
                     val item = (currentFocus as? MediaCardView)?.payload as? Item
-                    redrawLibrary(if (item?.saved != null && item.saved !in likes) partNeighbor() else null)
+                    redrawLibrary(if (item?.saved != null && likes.none(item.saved::matches)) partNeighbor() else null)
                 }
             }
             (backLibrary?.takeIf { leftForTitle } ?: refreshLibrary)?.invoke()
@@ -4262,10 +4263,15 @@ class MainActivity : Screen() {
         shownWatchlists = store.all()
         val likes = store.likes()
         shownParts = likes
-        val cards = (shownWatchlists + listOf(null)).map { list ->
+        val lists = shownWatchlists
+        var mixed = false
+        val cards = (lists + listOf(null)).map { list ->
+            if (list?.mixed == true) mixed = true
             Item(list?.name.orEmpty(), "", list?.name ?: getString(R.string.new_watchlist), null, null, null,
                 "", emptyList(), null, 0f, false, collectionCard = true, watchlist = list)
         }
+        blurParts = if (mixed || likes.isNotEmpty()) Settings.blurThumbnails(this) else null
+        if (blurParts == true) partTicks = emptySet() // never flash a stale clear still before the new ticks arrive
         val first = cards.take(maxOf(START, 1 + cards.indexOfFirst { it.cardTag == focusTag }))
         column.addView(row(getString(R.string.watchlists), first, later(cards),
             subtitle = plural(R.plurals.watchlist_count, shownWatchlists.size)).view)
@@ -4285,7 +4291,6 @@ class MainActivity : Screen() {
             if (filter.genre != null || filter.year != null || filter.decade != null) fillListDetails(type)
         }
         if (likes.isNotEmpty()) {
-            val entries = libraryById
             val (seasons, episodes) = likes.partition { it.part?.episode == null }
             fun partRow(titles: List<WatchTitle>, wide: Boolean) {
                 val part = titles.firstOrNull()?.part ?: return
@@ -4293,18 +4298,27 @@ class MainActivity : Screen() {
                     Item(it.id, it.type, it.name, it.poster, null, null, "", emptyList(), null, 0f, false, saved = it)
                         .apply { filled = true; settled = true }
                 }
-                val count = plural(if (wide) R.plurals.saved_episode_count else R.plurals.saved_season_count, items.size)
+                val count = plural(if (wide) R.plurals.guide_episodes else R.plurals.seasons, items.size)
                 column.addView(savedRow(getString(part.likedList), items, focusTag, count, wide = wide).view)
             }
             partRow(seasons, false)
             partRow(episodes, true)
             // Even the short last row must reach the same top edge.
             if (episodes.isNotEmpty()) column.setPadding(0, 0, 0, dp(CARD_H - WIDE_H))
-            background({ savedTicks(profile.authKey, likes, entries) }) { result ->
-                if (shownParts !== likes || page != Page.LIBRARY) return@background
+        }
+        val covers = mixed && blurParts == true
+        if (likes.isNotEmpty() || covers) {
+            val entries = libraryById
+            background({
+                val titles = if (covers) likes + lists.filter { it.mixed }.flatMap { it.cover() } else likes
+                savedTicks(profile.authKey, titles, entries)
+            }) { result ->
+                if (shownWatchlists !== lists || shownParts !== likes || page != Page.LIBRARY) return@background
                 partTicks = result.getOrDefault(emptySet())
                 rows.forEach { row -> row.cards.forEach { card ->
-                    (card.payload as? Item)?.saved?.let { bindPart(card, it) }
+                    val item = card.payload as? Item
+                    item?.saved?.let { bindPart(card, it) }
+                    if (covers && item?.watchlist?.mixed == true) card.blurCover(libraryById, partTicks)
                 } }
             }
         }
@@ -4314,6 +4328,7 @@ class MainActivity : Screen() {
 
     private fun bindPart(card: MediaCardView, title: WatchTitle) {
         val part = title.part?.takeIf { it.episode != null } ?: return
+        card.refresh(blur = title.spoils(blurParts == true, libraryById, partTicks))
         card.partProgress(part, libraryById[part.show], title.id in partTicks, partLeftOff)
     }
 
@@ -4537,7 +4552,7 @@ class MainActivity : Screen() {
         }) { result ->
             result.onSuccess { updated ->
                 library = library.filterNot { it.optString("_id") == part.show } + updated
-                if (page == Page.LIBRARY) redrawLibrary()
+                if (page == Page.LIBRARY && !isFinishing) redrawLibrary()
             }.onFailure { error ->
                 forgetIfSessionGone(error)
                 if (page == Page.LIBRARY && !isFinishing) choose(getString(R.string.library_edit_failed),
@@ -5177,6 +5192,7 @@ class MainActivity : Screen() {
             if (item.collectionCard) {
                 val list = item.watchlist
                 showWatchlist(list, plural(list?.countLabel ?: R.plurals.saved_titles, list?.items?.size ?: 0))
+                if (blurParts == true && list?.mixed == true) blurCover(libraryById, partTicks)
                 setOnFocusChanged { has -> if (has) { focus(index); clearLibraryHero() } }
                 setOnClickListener {
                     if (list == null) editWatchlistName { redrawLibrary("watchlist:$it") }

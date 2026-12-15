@@ -37,6 +37,14 @@ internal fun Screen.partChip(label: String, color: Int = HomeStyle.WHITE) = text
     ellipsize = TextUtils.TruncateAt.END
 }
 
+/** The guide's spoiler rule, including the real playback id and the 1 ms next-up marker. */
+internal fun WatchTitle.spoils(blur: Boolean, entries: Map<String, JSONObject>, ticks: Set<String>): Boolean {
+    if (!blur || part?.episode == null || id in ticks) return false
+    val entry = entries[part.show] ?: return true
+    val resume = part.video?.let { Library.resumeAt(entry, it) } ?: 0L
+    return episodeSpoils(true, false, resume, entry.optJSONObject("state")?.optLong("duration") ?: 0L)
+}
+
 /** Read the guide's cached video order once per show to decode Stremio's watched bits. No network. */
 internal fun savedTicks(key: String, titles: List<WatchTitle>, entries: Map<String, JSONObject>): Set<String> {
     val addons by lazy { Stremio.savedAddons(key).orEmpty() }

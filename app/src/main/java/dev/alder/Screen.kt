@@ -1335,7 +1335,7 @@ abstract class Screen : Activity() {
                          extra: View? = null, stay: Boolean = false, maxHeightFraction: Float = 0.80f, shown: (List<TextView>) -> Unit = {},
                          // ChadFlix (A-919): [boxed] rows are choices marked by the filters' tick box, not a check at the end.
                          contentTint: Int = 0, boxed: IntRange = IntRange.EMPTY,
-                         directionRows: Boolean = false, guideMenu: Boolean = false, pick: (Int) -> Unit) {
+                         wideHeading: Boolean = false, directionRows: Boolean = false, guideMenu: Boolean = false, pick: (Int) -> Unit) {
         val dialog = object : android.app.Dialog(this) {
             override fun dismiss() { // a pick, Back, or a screen closing it
                 // Only a list that held the focus hands it back: not one under another dialog or a system overlay.
@@ -1417,7 +1417,8 @@ abstract class Screen : Activity() {
         shown(rows) // first: what it adds to the rows (a friend's initials) counts in the width
         // Rows wider than MESSAGE_W widen the list: a long title then wraps at their width, not in a narrow middle.
         val rowsWidth = rows.maxOfOrNull { it.measure(0, 0); it.measuredWidth } ?: 0
-        heading.maxWidth = maxOf(dp(MESSAGE_W), rowsWidth - dp(24))
+        // A-738: long episode names may widen the list up to its normal cap.
+        heading.maxWidth = maxOf(dp(if (wideHeading) LIST_MAX_W - 40 else MESSAGE_W), rowsWidth - dp(24))
         heading.breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))

@@ -53,6 +53,8 @@ internal data class Watchlist(val name: String, val items: List<WatchTitle>) {
     val mixed get() = decodedMixed ?: items.any { it.part != null }
     val countLabel get() = if (mixed) R.plurals.saved_items else R.plurals.saved_titles
 
+    fun cover() = items.asSequence().filterNot { it.poster.isNullOrBlank() }.take(4).toList()
+
     fun sectionCounts() = items.groupingBy { it.section }.eachCount()
 
     fun ordered(sort: String): Watchlist {

@@ -364,7 +364,7 @@ class DetailsActivity : Screen() {
         revealed = true
         main.removeCallbacks(revealAnyway)
         // Older TVs have no focusedByDefault: until the remote is used, the column opens on its main action.
-        heroTarget?.takeIf { !remoteUsed && currentFocus !== it && it.isAttachedToWindow }?.requestFocus()
+        heroTarget?.takeIf { !remoteUsed && !anyOverlayOpen() && currentFocus !== it && it.isAttachedToWindow }?.requestFocus()
         heroColumn?.enter()?.alpha(1f)?.start()
     }
     private var guideButton: TextView? = null
@@ -472,8 +472,9 @@ class DetailsActivity : Screen() {
             certificate = m.certification ?: certificate
             val askRatings = !letterboxdRequested && m.id.startsWith("tt") && ratingsKey.isNotBlank()
             if (askRatings) mdbScores = knownRatings(m.id).orEmpty()
-            if (anyOverlayOpen()) heroNeedsRefresh = true else showHero(m)
-            if (hasEpisodes(type, m.videos) && m.videos.isNotEmpty()) buildGuide(m.videos)
+            val hasGuide = hasEpisodes(type, m.videos) && m.videos.isNotEmpty()
+            if (anyOverlayOpen() || (savedSeason >= 0 && hasGuide)) heroNeedsRefresh = true else showHero(m)
+            if (hasGuide) buildGuide(m.videos)
             if (!similarRequested) { similarRequested = true; loadSimilar() }
             loadRichCast()
             if (!certificateRequested && certificate == null && m.id.startsWith("tt")) {
@@ -1383,7 +1384,9 @@ class DetailsActivity : Screen() {
     private inner class EpisodeCard : LinearLayout(this@DetailsActivity) {
         val frame = FrameLayout(context).apply { background = rounded(BASE, 8); clipToOutline = true }
         val still = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-        val badge = partChip("")
+        val badge = text("", SMALL, bold = true).onArt().apply {
+            background = rounded(0xB0000000.toInt(), 4); setPadding(dp(4), 0, dp(4), 0)
+        }
         val saved = partChip("", TUNGSTEN)
         fun savedMark(video: Video) {
             val id = "$metaId:${video.season}:${video.episode}"
@@ -1396,10 +1399,6 @@ class DetailsActivity : Screen() {
                 listed -> getString(R.string.saved_watchlist)
                 else -> null
             }
-            // Always leave the code in full before a long translated label.
-            val room = dp(EPISODE_WIDTH - 20)
-            if (liked || listed) saved.maxWidth = room - kotlin.math.ceil(badge.paint.measureText(code)).toInt() - dp(12)
-            badge.maxWidth = room
         }
         val corner = dp(EPISODE_WIDTH * 9 / 16).let { h -> cornerTime(h, h - dp(16), 64, showEnd = false) }
         // One line, cut by letter, not wrapped at a word (tv10). The cut stops short of the room it was given, by the space it
@@ -1434,7 +1433,6 @@ class DetailsActivity : Screen() {
             }, LayoutParams(-1, story.lineHeight))
         }
         var progress: View? = null
-        var code = ""
         var shut: CharSequence = "" // the badge's words, and with the air date once the row is chosen (A-016)
         var opened: CharSequence = ""
         var name = "" // the title's words and the runtime's ("1h 7m"), set once per bind
@@ -1444,9 +1442,14 @@ class DetailsActivity : Screen() {
             story.maxLines = if (on) Int.MAX_VALUE else episodeStoryLines(largeText)
             title.maxLines = if (on) 2 else 1 // the chosen row's whole name ("The Happiness of All Mankind" at Large, tv5-main)
             title.setHorizontallyScrolling(!on) // the others: one line cut by letter, the runtime right after it
-            val wordsOnBadge = if (on) opened else shut
-            badge.text = if (saved.visibility == View.VISIBLE) code else wordsOnBadge
-            badge.contentDescription = wordsOnBadge
+            badge.text = if (on) opened else shut
+            if (saved.visibility == View.VISIBLE) {
+                // Keep the full air date. Stack the mark above it only when both chips won't fit.
+                badge.measure(0, 0)
+                saved.measure(0, 0)
+                saved.translationY = if (badge.measuredWidth + saved.measuredWidth > dp(EPISODE_WIDTH - 20))
+                    -(badge.measuredHeight + dp(4)).toFloat() else 0f
+            }
             // Its name may wrap: the runtime follows the last word ("Mankind  ·  1h 7m"), not the far edge (tv7-main).
             val inline = on && name.isNotEmpty() && time != null
             val words: CharSequence = if (!inline) name else android.text.SpannableStringBuilder(name).apply {
@@ -1463,11 +1466,11 @@ class DetailsActivity : Screen() {
             gravity = Gravity.CENTER_VERTICAL
             frame.addView(still, FrameLayout.LayoutParams(-1, -1))
             frame.addView(corner, FrameLayout.LayoutParams(dp(EPISODE_WIDTH * 9 / 16), dp(64), Gravity.TOP or Gravity.END))
-            frame.addView(badge, FrameLayout.LayoutParams(-2, dp(17), Gravity.BOTTOM or Gravity.START).apply {
+            frame.addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
                 marginStart = dp(8); bottomMargin = dp(12) // 4 dp above the bar, on every row
             })
             frame.addView(saved, FrameLayout.LayoutParams(-2, dp(17), Gravity.BOTTOM or Gravity.END).apply {
-                marginEnd = dp(8); bottomMargin = dp(12)
+                marginStart = dp(8); marginEnd = dp(8); bottomMargin = dp(12)
             })
             addView(frame, LayoutParams(dp(EPISODE_WIDTH), dp(EPISODE_WIDTH * 9 / 16)))
             addView(column(Gravity.START).apply {
@@ -1546,7 +1549,6 @@ class DetailsActivity : Screen() {
                 val airs = if (aired) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
                 shut = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
                 opened = listOfNotNull(episodeLabel(video), airs ?: airDay(video.released, year = true)).joinToString(DOT)
-                code = getString(R.string.saved_episode_chip, video.season, video.episode)
                 savedMark(video)
                 open(position == guideRows.selectedItemPosition)
                 mark(episodeCorner(seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched)),
@@ -1648,7 +1650,7 @@ class DetailsActivity : Screen() {
         val part = SavedPart(metaId, video.season, video.episode, video.id, name, showPoster = meta?.poster ?: poster)
         options += R.string.add_to_a_watchlist
         options += part.likeLabel(part.id in likedParts)
-        choose(title, options.map(::getString), message = message, header = true, guideMenu = true) { selected ->
+        choose(title, options.map(::getString), message = message, header = true, wideHeading = true) { selected ->
             when (options[selected]) {
                 R.string.action_choose_source -> {
                     val next = videos.getOrNull(videos.indexOf(video) + 1)?.id
@@ -1698,9 +1700,13 @@ class DetailsActivity : Screen() {
         val allWatched = seasonVideos.all { it.id in watched }
         val title = seasonName(season)
         val part = SavedPart(metaId, season, count = seasonVideos.size, showPoster = meta?.poster ?: poster)
-        val option = getString(if (allWatched) R.string.mark_season_unwatched else R.string.mark_season_watched, title)
-        val labels = listOf(option, getString(R.string.add_to_a_watchlist), getString(part.likeLabel(part.id in likedParts)))
-        choose(title, labels, guideMenu = true) { selected ->
+        // A-737: count the episodes affected, and keep a stray OK on Cancel.
+        val changes = if (allWatched) seasonVideos.size else seasonVideos.count { it.id !in watched }
+        val option = plural(if (allWatched) R.plurals.mark_episodes_unwatched else R.plurals.mark_episodes_watched, changes)
+        val labels = listOf(option, getString(R.string.add_to_a_watchlist), getString(part.likeLabel(part.id in likedParts)),
+            getString(R.string.action_cancel))
+        choose(title, labels, focus = labels.lastIndex, guideMenu = true) { selected ->
+            if (selected == labels.lastIndex) return@choose
             if (selected == 0) markSeasonWatched(season, !allWatched)
             else background({ Tmdb.savedSeason(metaId, season) }) { result ->
                 if (isFinishing || (selected == 1 && (!guideOpen || selectedSeason != season))) return@background
@@ -1714,7 +1720,7 @@ class DetailsActivity : Screen() {
     }
 
     private fun seasonCount(row: TextView, number: TextView, season: Int, count: Int) {
-        val words = plural(R.plurals.saved_episode_count, count)
+        val words = plural(R.plurals.guide_episodes, count)
         val liked = getString(R.string.lbx_liked)
         number.text = if ("$metaId:$season" !in likedParts) words else android.text.SpannableString("$liked · $words").apply {
             setSpan(android.text.style.ForegroundColorSpan(TUNGSTEN), 0, liked.length, 0)

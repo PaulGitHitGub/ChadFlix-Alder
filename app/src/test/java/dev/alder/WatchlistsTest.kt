@@ -1,5 +1,6 @@
 package dev.alder
 
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -35,6 +36,23 @@ class WatchlistsTest {
         assertTrue(alice.likes().isEmpty())
         assertTrue(alice.all().isEmpty())
         assertEquals(listOf(episode), bob.likes())
+    }
+
+    @Test fun spoilerSettingFollowsTheSpecificEpisodeAcrossCardsHeroAndCover() {
+        val state = JSONObject().put("video_id", "addon:74").put("timeOffset", 1).put("duration", 300000)
+        val entries = mapOf("tt123" to JSONObject().put("type", "series").put("state", state))
+        assertTrue(episode.spoils(true, emptyMap(), emptySet()))
+        assertTrue(episode.spoils(true, entries, emptySet())) // next-up marker
+        assertFalse(season.spoils(true, entries, emptySet()))
+        assertFalse(episode.spoils(false, entries, emptySet()))
+        assertFalse(episode.spoils(true, entries, setOf("tt123:2:4")))
+        state.put("timeOffset", 45000)
+        assertFalse(episode.spoils(true, entries, emptySet()))
+        state.put("video_id", "addon:75")
+        assertTrue(episode.spoils(true, entries, emptySet()))
+        val film = movie.copy(poster = "film")
+        val cover = Watchlist("TV", listOf(movie, season, episode, film, show, episode)).cover()
+        assertEquals(listOf(season, episode, film, show), cover)
     }
 
     @Test fun oldDataSurvivesAddingAndRemovingParts() {

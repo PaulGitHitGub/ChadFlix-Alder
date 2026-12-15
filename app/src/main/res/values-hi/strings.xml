@@ -181,16 +181,6 @@
     <string name="saved_watchlist">वॉचलिस्ट</string>
     <string name="save_to_watchlist">वॉचलिस्ट में सेव करें</string>
     <string name="remove_watchlist">वॉचलिस्ट से हटाएँ</string>
-    <string name="mark_season_unwatched">%1$s को अनदेखा मार्क करें</string>
-    <string name="saved_episode_chip">S%1$d: E%2$d</string>
-    <plurals name="saved_episode_count">
-        <item quantity="one">%1$d एपिसोड</item>
-        <item quantity="other">%1$d एपिसोड</item>
-    </plurals>
-    <plurals name="saved_season_count">
-        <item quantity="one">%1$d सीज़न</item>
-        <item quantity="other">%1$d सीज़न</item>
-    </plurals>
     <plurals name="saved_items">
         <item quantity="one">%1$d आइटम</item>
         <item quantity="other">%1$d आइटम</item>
@@ -248,6 +238,14 @@
     <string name="action_mark_unwatched">बिना देखा मार्क करें</string>
     <string name="action_mark_previous_watched">पिछले एपिसोड देखे गए मार्क करें</string>
     <string name="mark_season_watched">%1$s को देखा गया मार्क करें</string>
+    <plurals name="mark_episodes_watched">
+        <item quantity="one">%1$d एपिसोड को देखा गया मार्क करें</item>
+        <item quantity="other">%1$d एपिसोड को देखा गया मार्क करें</item>
+    </plurals>
+    <plurals name="mark_episodes_unwatched">
+        <item quantity="one">%1$d एपिसोड को बिना देखा मार्क करें</item>
+        <item quantity="other">%1$d एपिसोड को बिना देखा मार्क करें</item>
+    </plurals>
     <string name="details_the_story">कहानी</string>
     <string name="details_cast">कलाकार</string>
     <string name="details_more_like_this">ऐसे और टाइटल</string>

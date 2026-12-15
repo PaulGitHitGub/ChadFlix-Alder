@@ -189,19 +189,9 @@
     <string name="saved_watchlist">Watchlist</string>
     <string name="save_to_watchlist">Save to Watchlist</string>
     <string name="remove_watchlist">Remove from Watchlist</string>
-    <string name="mark_season_unwatched">Mark %1$s as Unwatched</string>
-    <string name="saved_episode_chip">S%1$d: E%2$d</string>
-    <plurals name="saved_episode_count">
-        <item quantity="one">%1$d episode</item>
-        <item quantity="other">%1$d episodes</item>
-    </plurals>
-    <plurals name="saved_season_count">
-        <item quantity="one">%1$d season</item>
-        <item quantity="other">%1$d seasons</item>
-    </plurals>
     <plurals name="saved_items">
-        <item quantity="one">%1$d item</item>
-        <item quantity="other">%1$d items</item>
+        <item quantity="one">%1$d Item</item>
+        <item quantity="other">%1$d Items</item>
     </plurals>
     <string name="watchlists">Watchlists</string>
     <string name="new_watchlist">New Watchlist</string>
@@ -276,6 +266,14 @@
     <string name="action_mark_unwatched">Mark as Unwatched</string>
     <string name="action_mark_previous_watched">Mark Previous Episodes Watched</string>
     <string name="mark_season_watched">Mark %1$s as Watched</string>
+    <plurals name="mark_episodes_watched">
+        <item quantity="one">Mark %1$d Episode as Watched</item>
+        <item quantity="other">Mark %1$d Episodes as Watched</item>
+    </plurals>
+    <plurals name="mark_episodes_unwatched">
+        <item quantity="one">Mark %1$d Episode as Unwatched</item>
+        <item quantity="other">Mark %1$d Episodes as Unwatched</item>
+    </plurals>
     <string name="details_the_story">The Story</string>
     <string name="details_cast">Cast</string>
     <string name="details_more_like_this">More Like This</string>

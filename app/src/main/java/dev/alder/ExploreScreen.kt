@@ -127,6 +127,7 @@ abstract class ExploreScreen : Screen() {
     @Volatile private var generation = 0
     private val catalogueCards = mutableListOf<MediaCardView>()
     private var partTicks = emptySet<String>()
+    private var blurParts = false
     private val partLeftOff by lazy { Profiles.active(this)?.let { Library.leftOff(this, it.id) } }
     @Volatile private var shown: Meta? = null // the info panel's title; read off the main thread by its rating lookups
     private var pending: Runnable? = null // the info panel's lookups, after a rest on the poster
@@ -724,6 +725,7 @@ abstract class ExploreScreen : Screen() {
 
     /** A sectioned list uses the name line for the first heading and puts the count above Sort. */
     protected fun sectionLayout(mixed: Boolean) {
+        blurParts = mixed && Settings.blurThumbnails(this)
         val shift = if (mixed) -dp(SearchLayout.LIST_HEADING) else 0
         infoPanel.translationY = shift / grow
         listName.visibility = if (mixed) View.GONE else View.VISIBLE
@@ -746,10 +748,10 @@ abstract class ExploreScreen : Screen() {
         return ((header ?: band).top - dp(RING_ROOM)).coerceAtLeast(0)
     }
 
-    private fun sectionImages(at: Int, keep: Int = -1) {
+    private fun sectionImages(rows: List<LinearLayout>, at: Int, keep: Int = -1) {
         for (i in at - 2..at + 2) {
             if (keep >= 0 && kotlin.math.abs(i - keep) <= 2) continue
-            val row = results.getChildAt(i) as? LinearLayout ?: continue
+            val row = rows.getOrNull(i) ?: continue
             for (j in 0 until row.childCount) {
                 val card = row.getChildAt(j) as? MediaCardView ?: continue
                 if (keep >= 0) card.unload() else card.load()
@@ -772,6 +774,8 @@ abstract class ExploreScreen : Screen() {
     internal inner class PosterGrid {
         private val watchlist = shownWatchlist
         val sections = watchlist?.takeIf { it.mixed }?.sectionCounts()
+        // Only card rows count toward the image window. Section headings are separate children.
+        val sectionRows = sections?.let { ArrayList<LinearLayout>() }
         private var section = 0
         private val g = generation
         val wall = wide // this grid's arrangement, whatever happens to the page while its pages load
@@ -802,6 +806,7 @@ abstract class ExploreScreen : Screen() {
             if (row == null || row.getChildAt(0) !is MediaCardView || row.childCount == (if (still) cols / 2 else cols)) {
                 // Home's ring sits just outside each card: the row lets it draw there.
                 row = LinearLayout(this@ExploreScreen).apply { clipChildren = false; clipToPadding = false }.also {
+                    sectionRows?.add(it)
                     results.addView(it, position, LinearLayout.LayoutParams(-2,-2).apply {
                         if (position == 0) topMargin = dp(RING_ROOM)
                         bottomMargin = rowGap
@@ -819,7 +824,7 @@ abstract class ExploreScreen : Screen() {
                 // ChadFlix: "In Cinemas" or "Watched" (a Letterboxd list, a watchlist, a filmography)
                 else CinemaOnly.mark(this, meta.type, meta.id)
             }
-            val bandIndex = if (sections == null) catalogueCards.size / cols else results.indexOfChild(band) - 1
+            val bandIndex = sectionRows?.lastIndex ?: (catalogueCards.size / cols)
             if (wall) { // the list-page layout
                 card.tag = meta
                 if (bandIndex == 0 && sortButton.view.visibility == View.VISIBLE) card.nextFocusUpId = sortButton.view.id
@@ -928,19 +933,19 @@ abstract class ExploreScreen : Screen() {
                     fun addFilm(meta: Meta) {
                         // Watchlists already enforce membership by type and ID, and may mix movies and shows.
                         if (watchlist == null && ((letterboxdList && Stremboxd.expired(meta.id)) || !seen.add(meta.id))) return
-                        val bandIndex = catalogueCards.size / cols
                         val card = grid.add(meta, focusIndex = focusIndex)
+                        val sectionIndex = grid.sectionRows?.lastIndex ?: -1
                         card.setOnFocusChanged { has ->
                             if (has) {
                                 showInfo(meta)
                                 val band = card.parent as LinearLayout
-                                val bandIndex = results.indexOfChild(band)
+                                val bandIndex = if (sectionIndex >= 0) sectionIndex else results.indexOfChild(band)
                                 if (bandIndex != loadedBand) {
                                     val previous = loadedBand
                                     loadedBand = bandIndex
-                                    if (grid.sections != null) {
-                                        if (previous >= 0) sectionImages(previous, bandIndex)
-                                        sectionImages(bandIndex)
+                                    if (grid.sectionRows != null) {
+                                        sectionImages(grid.sectionRows, previous.coerceAtLeast(0), bandIndex)
+                                        sectionImages(grid.sectionRows, bandIndex)
                                     } else {
                                         if (previous >= 0) for (i in maxOf(0,previous-2)*cols until minOf(catalogueCards.size,(previous+3)*cols)) {
                                             if (kotlin.math.abs(i/cols-bandIndex)>2) catalogueCards[i].unload()
@@ -955,9 +960,9 @@ abstract class ExploreScreen : Screen() {
                                 if (results.indexOfChild(band) >= results.childCount-2) more()
                             }
                         }
-                        if (grid.sections != null) {
-                            if (results.childCount <= (if (loadedBand < 0) 4 else loadedBand + 3)) card.load()
-                        } else if (kotlin.math.abs(bandIndex - (loadedBand.takeIf { it >= 0 } ?: (focusIndex / cols))) <= 2) card.load()
+                        val row = if (sectionIndex >= 0) sectionIndex else (catalogueCards.lastIndex / cols)
+                        val initial = if (sectionIndex >= 0) 0 else focusIndex / cols
+                        if (kotlin.math.abs(row - (loadedBand.takeIf { it >= 0 } ?: initial)) <= 2) card.load()
                     }
                     if (letterboxdList) page.metas?.let(CinemaOnly::note) // ChadFlix: so a list's (or watchlist's) films are marked once checked
                     page.metas?.forEach(::addFilm) ?: page.titles.forEach { json ->
@@ -1286,7 +1291,7 @@ abstract class ExploreScreen : Screen() {
     }
 
     /** After the rest on a poster: its backdrop in the picture and the wash, then its trailer after Home's 2 s. */
-    private fun listArt(meta: Meta) {
+    private fun listArt(meta: Meta, blur: Boolean = false) {
         heroMeta = meta
         heroImdb = null
         val exact = aiSearch && meta.type != "movie" && meta.type != "series"
@@ -1298,10 +1303,10 @@ abstract class ExploreScreen : Screen() {
             return
         }
         picture.visibility = View.VISIBLE
-        picture.refresh(art, art)
+        picture.refresh(art, art, blur = blur)
         picture.load()
         if (heroMeta !== meta) return // a failed backdrop has already cleared the picture
-        showWash(art, meta)
+        if (blur) clearWash() else showWash(art, meta)
         watchPreview(2_000L - HomeStyle.WASH_WAIT)
     }
 
@@ -1346,9 +1351,18 @@ abstract class ExploreScreen : Screen() {
     private var libraryEntries = emptyMap<String, JSONObject>()
     private var refreshFacts: (() -> Unit)? = null
 
+    private fun partArt(meta: Meta) {
+        val blur = meta.savedPart?.spoils(blurParts, libraryEntries, partTicks) == true
+        infoOverview.text = if (blur) null else meta.description
+        listArt(meta, blur)
+    }
+
     private fun bindWatchState(card: MediaCardView, meta: Meta) {
-        meta.savedPart?.part?.let {
-            return card.partProgress(it, libraryEntries[it.show], meta.id in partTicks, partLeftOff)
+        meta.savedPart?.let { title ->
+            val part = requireNotNull(title.part)
+            if (part.episode == null) return
+            card.refresh(blur = title.spoils(blurParts, libraryEntries, partTicks))
+            return card.partProgress(part, libraryEntries[part.show], meta.id in partTicks, partLeftOff)
         }
         val entry = libraryEntries[meta.id]?.takeIf { it.optString("type") == meta.type }
         val timing = HomeStyle.factsTiming(meta.type, meta, entry)
@@ -1383,6 +1397,7 @@ abstract class ExploreScreen : Screen() {
                             if (libraryEntries === entries) {
                                 partTicks = ticks.getOrDefault(emptySet())
                                 catalogueCards.forEach { if ((it.tag as Meta).savedPart != null) bindWatchState(it, it.tag as Meta) }
+                                if (blurParts) shown?.takeIf { it.savedPart?.part?.episode != null }?.let(::partArt)
                             }
                         }
                     }
@@ -1435,8 +1450,7 @@ abstract class ExploreScreen : Screen() {
             infoFacts.text = listOfNotNull(partLabel(part), partCaption(part),
                 if (part.episode == null) meta.year else meta.runtime).joinToString(DOT)
             listScore(null)
-            infoOverview.text = meta.description
-            listArt(meta)
+            partArt(meta)
             return
         }
         if (infoFacts.maxWidth == dp(LIST_TEXT_W)) infoFacts.maxWidth = dp(LIST_TEXT_W) * 2 / 3

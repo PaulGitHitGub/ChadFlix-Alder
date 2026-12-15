@@ -183,17 +183,6 @@
     <string name="saved_watchlist">Lista</string>
     <string name="save_to_watchlist">Salva in una lista</string>
     <string name="remove_watchlist">Rimuovi dalla lista</string>
-    <string name="mark_season_unwatched">Segna %1$s come non vista</string>
-    <string name="saved_episode_chip">S%1$d: E%2$d</string>
-    <plurals name="saved_episode_count">
-        <item quantity="one">%1$d episodio</item>
-        <item quantity="other">%1$d episodi</item>
-    </plurals>
-    <plurals name="saved_season_count">
-        <item quantity="one">%1$d stagione</item>
-        <item quantity="many">%1$d stagioni</item>
-        <item quantity="other">%1$d stagioni</item>
-    </plurals>
     <plurals name="saved_items">
         <item quantity="one">%1$d elemento</item>
         <item quantity="other">%1$d elementi</item>
@@ -251,6 +240,16 @@
     <string name="action_mark_unwatched">Segna come non visto</string>
     <string name="action_mark_previous_watched">Segna gli episodi precedenti come visti</string>
     <string name="mark_season_watched">Segna %1$s come vista</string>
+    <plurals name="mark_episodes_watched">
+        <item quantity="one">Segna %1$d episodio come visto</item>
+        <item quantity="many">Segna %1$d episodi come visti</item>
+        <item quantity="other">Segna %1$d episodi come visti</item>
+    </plurals>
+    <plurals name="mark_episodes_unwatched">
+        <item quantity="one">Segna %1$d episodio come non visto</item>
+        <item quantity="many">Segna %1$d episodi come non visti</item>
+        <item quantity="other">Segna %1$d episodi come non visti</item>
+    </plurals>
     <string name="details_the_story">La trama</string>
     <string name="details_cast">Cast</string>
     <string name="details_more_like_this">Titoli simili</string>
