@@ -5,8 +5,6 @@
     <string name="cal_theatrical">En cines</string>
     <string name="cal_highlights">Destacados</string>
     <string name="cal_all">Todos los estrenos</string>
-    <string name="cal_notify">Avisarme</string>
-    <string name="cal_alert_stub">Los avisos no están disponibles en esta versión.</string>
     <string name="cal_unavailable">La información de la película no está disponible.</string>
     <string name="cal_dates">Fechas</string>
     <string name="cal_month">Este mes</string>

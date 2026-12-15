@@ -104,14 +104,12 @@ internal class SearchPill(
     private var floor = 0f // the avatar's right edge and a gap: the pill's left edge is drawn no further left
     private var nameViews = emptyList<TextView>()
     private var nameRects = emptyList<RectF>()
-    private var extendedName: View? = null
-    private var extension = 0
+    private val extensions = android.util.SparseIntArray(2)
 
     /** Extend only the white pill, leaving the name's drawing and focus bounds intact. Negative extends left. */
     fun extendName(name: View, pixels: Int) {
-        if (extendedName === name && extension == pixels) return
-        extendedName = name
-        extension = pixels
+        if (extensions.get(name.id) == pixels) return
+        extensions.put(name.id, pixels)
         if (on === name) {
             // A running glide still targets the old width. Settle on the new bounds immediately.
             if (running != null) restOn(name, lit) else relayout()
@@ -119,7 +117,8 @@ internal class SearchPill(
     }
 
     private fun pillRect(name: View) = rectOf(name).apply {
-        if (name === extendedName) {
+        val extension = extensions.get(name.id)
+        if (extension != 0) {
             if (extension < 0) left += extension else right += extension
         }
     }

@@ -5,8 +5,6 @@
     <string name="cal_theatrical">في السينما</string>
     <string name="cal_highlights">أبرز الأفلام</string>
     <string name="cal_all">كل الإصدارات</string>
-    <string name="cal_notify">أبلغني</string>
-    <string name="cal_alert_stub">التنبيهات غير متاحة في هذا الإصدار.</string>
     <string name="cal_unavailable">تفاصيل الفيلم غير متاحة.</string>
     <string name="cal_dates">التواريخ</string>
     <string name="cal_month">هذا الشهر</string>

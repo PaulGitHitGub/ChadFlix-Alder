@@ -125,7 +125,7 @@ class ReleasesActivity : Screen() {
         }
         week = control("", 130, ::datesMenu)
         filter = control("", 165, ::filtersMenu)
-        notify = control(getString(R.string.cal_notify), 128) { NotifyMe.open(this) }.apply {
+        notify = control(getString(R.string.notify_me), 128) { NotifyMe.open(this) }.apply {
             setCompoundDrawablesRelative(getDrawable(R.drawable.ic_release_bell)?.mutate()?.apply {
                 setBounds(0, 0, px(15), px(15)); setTint(HomeStyle.WHITE)
             }, null, null, null)
@@ -141,6 +141,16 @@ class ReleasesActivity : Screen() {
         filter.requestFocus()
     }
 
+    override fun notifyChanged() {
+        val count = NotifyMe.store(this).list?.films?.size ?: 0
+        val label = getString(R.string.notify_me)
+        notify.text = if (count > 0) "$label · $count" else label
+        for (day in days) for (card in day.cards) {
+            val movie = card.payload as ReleaseMovie
+            card.showReleaseBell(NotifyMe.isSet(movie.imdb ?: movie.meta.id))
+        }
+    }
+
     override fun onPause() {
         ++generation
         super.onPause()
@@ -149,6 +159,8 @@ class ReleasesActivity : Screen() {
     override fun onResume() {
         super.onResume()
         if (!::profile.isInitialized || profile != Profiles.active(this)?.id) return finish()
+        notifyChanged()
+        if (NotifyMe.tracking) NotifyChecks.start(this)
         val now = LocalDate.now()
         if (today != now) {
             today = now
@@ -485,8 +497,12 @@ class ReleasesActivity : Screen() {
     }
 }
 
-internal fun MediaCardView.showReleaseBell() {
+internal fun MediaCardView.showReleaseBell(saved: Boolean = true) {
+    val bell = findViewWithTag<View>("releaseBell")
+    if (!saved) { if (bell != null) removeView(bell); return }
+    if (bell != null) return
     addView(ImageView(context).apply {
+        tag = "releaseBell"
         setImageResource(R.drawable.ic_release_bell)
         background = HomeStyle.pill(0xb0000000.toInt())
         val pad = widthPx / 25

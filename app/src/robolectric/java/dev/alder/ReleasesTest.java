@@ -136,6 +136,34 @@ public class ReleasesTest {
         return null;
     }
 
+    @Test public void notificationPillAndPosterUpdateInPlace() throws Exception {
+        launch(100);
+        View root = activity.getWindow().getDecorView();
+        MediaCardView card = (MediaCardView) root.findFocus();
+        ReleaseMovie movie = (ReleaseMovie) card.getPayload();
+        String alias = movie.getMeta().getId();
+        assertFalse(NotifyMe.INSTANCE.isSet(alias));
+        long now = System.currentTimeMillis();
+        var store = NotifyMe.INSTANCE.store(activity,"showing:Releases:notify@1");
+        var film = new NotifyFilm("tt101","Fixture",now,null,null,alias,null,now,now,0,false,false,null);
+        assertTrue(store.write(new NotifyList(java.util.List.of(film),now,0,0,java.util.Map.of())));
+        activity.notifyChanged$app();
+        assertNotNull(text(root,"Notify Me · 1"));
+        assertTrue(NotifyMe.INSTANCE.isSet(alias));
+        View bell = card.findViewWithTag("releaseBell");
+        assertNotNull(bell);
+        controller.pause().resume();
+        assertSame(card,root.findFocus());
+        assertSame(bell,card.findViewWithTag("releaseBell"));
+        assertTrue(store.write(new NotifyList()));
+        activity.notifyChanged$app();
+        assertNull(card.findViewWithTag("releaseBell"));
+        TextView pill = text(root,"Notify Me");
+        assertEquals("Notify Me",pill.getText().toString());
+        assertTrue(pill.performClick());
+        assertTrue(shadowOf(activity).getNextStartedActivity().getBooleanExtra("notifyRoute",false));
+    }
+
     private void scene(int scale) throws Exception {
         launch(scale);
         for (int i=0; i<3; i++) key(KeyEvent.KEYCODE_DPAD_RIGHT);

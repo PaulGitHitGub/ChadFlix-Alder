@@ -5,8 +5,6 @@
     <string name="cal_theatrical">Theatrical</string>
     <string name="cal_highlights">Highlights</string>
     <string name="cal_all">All Releases</string>
-    <string name="cal_notify">Notify Me</string>
-    <string name="cal_alert_stub">Alerts are unavailable in this build.</string>
     <string name="cal_unavailable">Movie details are unavailable.</string>
     <string name="cal_dates">Dates</string>
     <string name="cal_month">This Month</string>

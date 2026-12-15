@@ -864,4 +864,52 @@
     <string name="group_profile_addons">الملف الشخصي والإضافات</string>
     <string name="hint_profile_addons">من يشاهد، والإضافات المتصلة بهذا الملف الشخصي.</string>
     <string name="added_to_quick_settings">أُضيف إلى الإعدادات السريعة</string>
+
+    <!-- Notify Me -->
+    <string name="notify_coverage">تم التحقق من %1$d من %2$d</string>
+    <string name="notify_me">أبلغني</string>
+    <string name="notify_on">التنبيه مفعّل</string>
+    <string name="notify_stop">إيقاف التنبيهات</string>
+    <string name="notify_again">أبلغني مجددًا</string>
+    <string name="notify_watch">شاهد الآن</string>
+    <string name="notify_wait">قيد الانتظار</string>
+    <string name="notify_now">متاح الآن</string>
+    <string name="notify_home">متاح في أبلغني</string>
+    <string name="notify_check">تحقق الآن</string>
+    <string name="notify_confirm">تحقق مجددًا</string>
+    <string name="notify_checked">اكتمل التحقق.</string>
+    <string name="notify_digital">الإصدار الرقمي · %1$s</string>
+    <string name="notify_digital_tbd">موعد الإصدار الرقمي غير محدد</string>
+    <string name="notify_release_tbd">تاريخ الإصدار غير محدد</string>
+    <string name="notify_upcoming">قريبًا</string>
+    <string name="notify_months">%1$s (بعد %2$d أشهر)</string>
+    <string name="notify_unknown">التاريخ غير معروف</string>
+    <string name="notify_from">%1$s من %2$s</string>
+    <string name="notify_open">عرض التفاصيل</string>
+    <string name="notify_incomplete">التحقق غير مكتمل</string>
+    <string name="notify_last">آخر تحقق %1$s</string>
+    <string name="notify_match">يلزم معرّف IMDb</string>
+    <string name="notify_later">حاول لاحقًا. عدد عمليات التحقق محدود لحماية الإضافات.</string>
+    <string name="notify_note">سنبلغك في قوائمي عند توفر مصدر.</string>
+    <string name="notify_empty">اختر أبلغني في صفحة فيلم.</string>
+    <string name="notify_storage">تعذّر تحديث التنبيهات. احتفظ ببياناتك وجرّب أحدث إصدار.</string>
+    <string name="notify_account">حدّث الإضافات أو سجّل الدخول مجددًا.</string>
+    <string name="notify_help">تحقق من معرّف IMDb والاتصال وإضافات البث المدعومة ثم أعد المحاولة.</string>
+    <string name="notify_privacy">عند الحفظ أو زيارة قوائمي أو الإصدارات نرسل معرّفات الأفلام إلى إضافات البث لهذا الملف. بخلاف التشغيل نستبعد الإضافات المشتركة ونسخ الكاميرا والمراجعة.</string>
+    <plurals name="notify_ready">
+        <item quantity="zero">لا أفلام متاحة</item>
+        <item quantity="one">فيلم واحد متاح</item>
+        <item quantity="two">فيلمان متاحان</item>
+        <item quantity="few">%1$d أفلام متاحة</item>
+        <item quantity="many">%1$d فيلمًا متاحًا</item>
+        <item quantity="other">%1$d فيلم متاح</item>
+    </plurals>
+    <plurals name="notify_waiting">
+        <item quantity="zero">لا أفلام قيد الانتظار</item>
+        <item quantity="one">فيلم واحد قيد الانتظار</item>
+        <item quantity="two">فيلمان قيد الانتظار</item>
+        <item quantity="few">%1$d أفلام قيد الانتظار</item>
+        <item quantity="many">%1$d فيلمًا قيد الانتظار</item>
+        <item quantity="other">%1$d فيلم قيد الانتظار</item>
+    </plurals>
 </resources>

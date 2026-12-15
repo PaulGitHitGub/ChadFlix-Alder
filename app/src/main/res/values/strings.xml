@@ -813,4 +813,44 @@
     <string name="genre_war_politics">War &amp; Politics</string>
     <string name="streams_icon_key">👤 Seeders  ·  💾 Size  ·  ⚙️ Provider</string>
     <string name="added_to_quick_settings">Added to Quick Settings</string>
+
+    <!-- Notify Me -->
+    <string name="notify_coverage">Checked %1$d of %2$d</string>
+    <string name="notify_me">Notify Me</string>
+    <string name="notify_on">Notifying</string>
+    <string name="notify_stop">Stop Notifying</string>
+    <string name="notify_again">Notify Again</string>
+    <string name="notify_watch">Watch Now</string>
+    <string name="notify_wait">Waiting</string>
+    <string name="notify_now">Now Watchable</string>
+    <string name="notify_home">Ready from Notify Me</string>
+    <string name="notify_check">Check Now</string>
+    <string name="notify_confirm">Check Again</string>
+    <string name="notify_checked">Check complete.</string>
+    <string name="notify_digital">Digital Release · %1$s</string>
+    <string name="notify_digital_tbd">Digital Release TBD</string>
+    <string name="notify_release_tbd">Release Date TBD</string>
+    <string name="notify_upcoming">Upcoming</string>
+    <string name="notify_months">%1$s (In %2$d Months)</string>
+    <string name="notify_unknown">Date Unknown</string>
+    <string name="notify_from">%1$s from %2$s</string>
+    <string name="notify_open">Open Details</string>
+    <string name="notify_incomplete">Check Incomplete</string>
+    <string name="notify_last">Checked %1$s</string>
+    <string name="notify_match">Needs an IMDb Match</string>
+    <string name="notify_later">Please try again later. Checks are limited to protect your add-ons.</string>
+    <string name="notify_note">We’ll let you know in My Lists when a source is ready.</string>
+    <string name="notify_empty">Choose Notify Me on a movie to start.</string>
+    <string name="notify_storage">Couldn’t update Notify Me. Keep your data and try again with the latest version.</string>
+    <string name="notify_account">Refresh your add-ons or sign in again.</string>
+    <string name="notify_help">Check the IMDb match, connection and supported stream add-ons, then try again.</string>
+    <string name="notify_privacy">Checks send movie IDs to this profile’s stream add-ons when you save or visit My Lists or Releases. Unlike playback, checks skip shared add-ons. Camera copies and screeners don’t count.</string>
+    <plurals name="notify_ready">
+        <item quantity="one">%1$d Ready</item>
+        <item quantity="other">%1$d Ready</item>
+    </plurals>
+    <plurals name="notify_waiting">
+        <item quantity="one">%1$d Waiting</item>
+        <item quantity="other">%1$d Waiting</item>
+    </plurals>
 </resources>

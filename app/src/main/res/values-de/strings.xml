@@ -808,4 +808,44 @@
     <string name="group_profile_addons">Profil und Add-ons</string>
     <string name="hint_profile_addons">Wer schaut, und die mit diesem Profil verbundenen Add-ons.</string>
     <string name="added_to_quick_settings">Zu den Schnelleinstellungen hinzugefügt</string>
+
+    <!-- Notify Me -->
+    <string name="notify_coverage">%1$d von %2$d geprüft</string>
+    <string name="notify_me">Benachrichtigen</string>
+    <string name="notify_on">Aktiv</string>
+    <string name="notify_stop">Deaktivieren</string>
+    <string name="notify_again">Erneut benachrichtigen</string>
+    <string name="notify_watch">Jetzt ansehen</string>
+    <string name="notify_wait">Ausstehend</string>
+    <string name="notify_now">Jetzt verfügbar</string>
+    <string name="notify_home">Jetzt verfügbar aus Benachrichtigungen</string>
+    <string name="notify_check">Jetzt prüfen</string>
+    <string name="notify_confirm">Erneut prüfen</string>
+    <string name="notify_checked">Prüfung abgeschlossen.</string>
+    <string name="notify_digital">Digitalstart · %1$s</string>
+    <string name="notify_digital_tbd">Digitalstart offen</string>
+    <string name="notify_release_tbd">Starttermin offen</string>
+    <string name="notify_upcoming">Demnächst</string>
+    <string name="notify_months">%1$s (in %2$d Monaten)</string>
+    <string name="notify_unknown">Datum unbekannt</string>
+    <string name="notify_from">%1$s von %2$s</string>
+    <string name="notify_open">Details öffnen</string>
+    <string name="notify_incomplete">Prüfung unvollständig</string>
+    <string name="notify_last">Geprüft am %1$s</string>
+    <string name="notify_match">IMDb-ID fehlt</string>
+    <string name="notify_later">Zum Schutz deiner Add-ons sind Anfragen begrenzt. Versuche es später.</string>
+    <string name="notify_note">Sobald eine Quelle verfügbar ist, siehst du es unter Meine Listen.</string>
+    <string name="notify_empty">Wähle bei einem Film Benachrichtigen.</string>
+    <string name="notify_storage">Änderung fehlgeschlagen. Behalte deine Daten und versuche es mit der neuesten Version.</string>
+    <string name="notify_account">Aktualisiere deine Add-ons oder melde dich erneut an.</string>
+    <string name="notify_help">Prüfe IMDb-ID, Verbindung und unterstützte Stream-Add-ons. Versuche es erneut.</string>
+    <string name="notify_privacy">Beim Speichern und unter Meine Listen oder Neuheiten gehen Film-IDs an die Stream-Add-ons dieses Profils. Anders als bei der Wiedergabe bleiben geteilte Add-ons außen vor. Kinomitschnitte und Vorabkopien zählen nicht.</string>
+    <plurals name="notify_ready">
+        <item quantity="one">%1$d verfügbar</item>
+        <item quantity="other">%1$d verfügbar</item>
+    </plurals>
+    <plurals name="notify_waiting">
+        <item quantity="one">%1$d ausstehend</item>
+        <item quantity="other">%1$d ausstehend</item>
+    </plurals>
 </resources>

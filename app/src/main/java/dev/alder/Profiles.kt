@@ -32,6 +32,7 @@ object Profiles {
     }
 
     fun setActive(context: Context, id: String) {
+        if (NotifyMe.tracking) NotifyChecks.cancel()
         prefs(context).edit().putString("active", id).apply()
         WatchNext.invalidate()
     }
@@ -46,6 +47,8 @@ object Profiles {
     }
 
     fun remove(context: Context, id: String) {
+        NotifyChecks.cancel()
+        NotifyChecks.refreshed()
         Library.listDates(context, id).edit().clear().apply()
         Library.leftOff(context, id).edit().clear().apply()
         removeFromPrefs(
@@ -84,12 +87,14 @@ object Profiles {
     fun signedOut(context: Context, id: String) = prefs(context).getBoolean("signedOut:$id", false)
 
     fun markSignedOut(context: Context, id: String) {
+        if (NotifyMe.tracking) NotifyChecks.cancel()
         prefs(context).edit().putBoolean("signedOut:$id", true).apply()
         WatchNext.invalidate()
     }
 
     /** A fresh sign-in for an existing profile: its new auth key, everything else kept. */
     fun signIn(context: Context, id: String, authKey: String) {
+        NotifyChecks.refreshed()
         save(prefs(context), all(context).map { if (it.id != id) it else Profile(it.id, it.name, it.color, authKey, it.pin) })
         prefs(context).edit().remove("signedOut:$id").apply()
     }

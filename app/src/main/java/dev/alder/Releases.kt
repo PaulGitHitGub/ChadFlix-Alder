@@ -64,7 +64,7 @@ internal data class ReleaseFilters(
     }
 }
 
-internal data class ReleaseMovie(val meta: Meta, val day: LocalDate, val popularity: Double, val imdb: String?) {
+internal data class ReleaseMovie(val meta: Meta, val day: LocalDate, val popularity: Double, var imdb: String?) {
     val key = meta.id to day
     val facts = (listOfNotNull(meta.year) + meta.genres).joinToString(HomeStyle.SEP)
     val rowFacts get() = listOfNotNull(meta.year, meta.genres.joinToString(", ").ifEmpty { null })

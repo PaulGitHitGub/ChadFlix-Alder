@@ -297,6 +297,9 @@ object Tmdb {
     internal fun releaseDates(id: String): JSONObject? =
         runCatching { JSONObject(Http.get("$BASE/movie/$id/release_dates?api_key=$KEY", timeoutMs = 6_000, strict = true)) }.getOrNull()
 
+    internal fun notifyMovie(id: String) =
+        "$BASE/movie/${id.removePrefix("tmdb:")}?api_key=$KEY&language=$language&append_to_response=release_dates"
+
     /** A film's IMDb id by its TMDB id, from the answer Discover keeps on disk. */
     internal fun movieImdb(id: Int): String? = runCatching {
         val url = "$BASE/movie/$id/external_ids?api_key=$KEY"

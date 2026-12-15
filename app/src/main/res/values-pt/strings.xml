@@ -816,4 +816,44 @@
     <string name="group_profile_addons">Perfil e complementos</string>
     <string name="hint_profile_addons">Quem está assistindo e os complementos conectados a este perfil.</string>
     <string name="added_to_quick_settings">Adicionado às configurações rápidas</string>
+
+    <!-- Notify Me -->
+    <string name="notify_coverage">Verificados %1$d de %2$d</string>
+    <string name="notify_me">Avise-me</string>
+    <string name="notify_on">Aviso ativo</string>
+    <string name="notify_stop">Parar de avisar</string>
+    <string name="notify_again">Avisar novamente</string>
+    <string name="notify_watch">Assistir agora</string>
+    <string name="notify_wait">Aguardando</string>
+    <string name="notify_now">Já disponível</string>
+    <string name="notify_home">Disponíveis em Avise-me</string>
+    <string name="notify_check">Verificar agora</string>
+    <string name="notify_confirm">Verificar de novo</string>
+    <string name="notify_checked">Verificação concluída.</string>
+    <string name="notify_digital">Estreia digital · %1$s</string>
+    <string name="notify_digital_tbd">Estreia digital a definir</string>
+    <string name="notify_release_tbd">Data de estreia a definir</string>
+    <string name="notify_upcoming">Em breve</string>
+    <string name="notify_months">%1$s (em %2$d meses)</string>
+    <string name="notify_unknown">Data desconhecida</string>
+    <string name="notify_from">%1$s de %2$s</string>
+    <string name="notify_open">Ver detalhes</string>
+    <string name="notify_incomplete">Verificação incompleta</string>
+    <string name="notify_last">Verificado em %1$s</string>
+    <string name="notify_match">Falta o ID do IMDb</string>
+    <string name="notify_later">Tente mais tarde. Limitamos as consultas para proteger seus complementos.</string>
+    <string name="notify_note">Avisaremos em Minhas listas quando houver uma fonte.</string>
+    <string name="notify_empty">Selecione Avise-me em um filme.</string>
+    <string name="notify_storage">Não foi possível atualizar Avise-me. Mantenha os dados e tente na versão mais recente.</string>
+    <string name="notify_account">Atualize seus complementos ou entre novamente.</string>
+    <string name="notify_help">Confira o ID do IMDb, a conexão e os complementos compatíveis e tente de novo.</string>
+    <string name="notify_privacy">Ao salvar ou visitar Minhas listas ou Lançamentos, enviamos o ID aos complementos deste perfil. Ao contrário da reprodução, ignoramos os compartilhados, gravações de cinema e cópias de imprensa.</string>
+    <plurals name="notify_ready">
+        <item quantity="one">%1$d disponível</item>
+        <item quantity="other">%1$d disponíveis</item>
+    </plurals>
+    <plurals name="notify_waiting">
+        <item quantity="one">%1$d aguardando</item>
+        <item quantity="other">%1$d aguardando</item>
+    </plurals>
 </resources>

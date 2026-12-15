@@ -110,6 +110,7 @@ object CinemaOnly {
 
     /** Whether a row leaves this film out. Memory only: safe on the main thread. */
     fun hides(id: String) = checks[movieKey(id) ?: id]?.let { hidden(it, System.currentTimeMillis()) } == true
+    internal fun pending(id: String) = checks[movieKey(id) ?: id]?.takeIf { hidden(it, System.currentTimeMillis()) }
     fun hidesTmdb(id: Int) = hides("tmdb:$id")
 
     /** An add-on can identify a movie by either id. Reuse the catalogue's verdict when the two are linked. */

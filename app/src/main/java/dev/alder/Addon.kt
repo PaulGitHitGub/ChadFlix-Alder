@@ -243,6 +243,8 @@ class Addon(val descriptor: JSONObject) {
             .optJSONArray("metas").objects().metas()
     }
 
+    internal fun streamUrl(type: String, videoId: String) = url(arrayOf("stream", type, videoId))
+
     /**
      * Include P2P sources only for the manual source list on supported devices. A 404 means no sources, unless
      * [missingIsEmpty] is false: then it throws, as a moved or expired add-on answers 404 for everything ([CinemaOnly]).
@@ -250,7 +252,7 @@ class Addon(val descriptor: JSONObject) {
     fun streams(type: String, videoId: String, allowTorrents: Boolean = false, timeoutMs: Int = STREAM_WAIT, missingIsEmpty: Boolean = true): Streams {
         val all = try {
             // Debrid add-ons searching uncached titles (Comet, MediaFusion, AIOStreams) can take longer than 20 s.
-            JSONObject(Http.get(url(arrayOf("stream", type, videoId)), false, timeoutMs, strict = true)).optJSONArray("streams").objects()
+            JSONObject(Http.get(streamUrl(type, videoId), false, timeoutMs, strict = true)).optJSONArray("streams").objects()
         } catch (e: HttpError) {
             if (e.code == 404 && missingIsEmpty) emptyList<JSONObject>() else throw e
         }
@@ -502,7 +504,7 @@ private val DVD_WORDS = Regex("\\bdvd")
 private val DISC_WORDS = Regex("\\b(uhd|bdmv|bd(25|50|66|100)|iso)\\b")
 // Match each field separately. A bare Cam before the year can be the title ("Body Cam"), and a
 // dotted TS at the end of a line is a file extension. Explicit tags like HDTC and TSRip still count.
-private val CAMERA_TAG = Regex(
+internal val CAMERA_TAG = Regex(
     """(?im)(?<![\p{L}\d])(?:(?:hd|hq)[ ._-]?(?:cam|ts|tc)(?:rip)?|(?:cam|ts|tc)rip|""" +
         """cam(?![ ._-]+[\[(]?(?:19|20)\d{2}(?!\d))|(?<!\.)ts|ts(?![ \t]*$)|tc|""" +
         """tele[ ._-]?(?:sync|cine)|(?:dvd[ ._-]?)?scr(?:eener)?|pre[ ._-]?dvd(?:rip)?)(?![\p{L}\d])""")

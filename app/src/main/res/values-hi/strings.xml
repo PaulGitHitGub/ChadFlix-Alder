@@ -808,4 +808,44 @@
     <string name="group_profile_addons">प्रोफ़ाइल और ऐड-ऑन</string>
     <string name="hint_profile_addons">कौन देख रहा है, और इस प्रोफ़ाइल से जुड़े ऐड-ऑन।</string>
     <string name="added_to_quick_settings">त्वरित सेटिंग में जोड़ा गया</string>
+
+    <!-- Notify Me -->
+    <string name="notify_coverage">%2$d में से %1$d जाँची गईं</string>
+    <string name="notify_me">मुझे बताएँ</string>
+    <string name="notify_on">सूचना चालू</string>
+    <string name="notify_stop">सूचना बंद करें</string>
+    <string name="notify_again">फिर बताएँ</string>
+    <string name="notify_watch">अभी देखें</string>
+    <string name="notify_wait">इंतज़ार जारी</string>
+    <string name="notify_now">अब उपलब्ध</string>
+    <string name="notify_home">मुझे बताएँ में उपलब्ध</string>
+    <string name="notify_check">अभी जाँचें</string>
+    <string name="notify_confirm">दोबारा जाँचें</string>
+    <string name="notify_checked">जाँच पूरी हुई।</string>
+    <string name="notify_digital">डिजिटल रिलीज़ · %1$s</string>
+    <string name="notify_digital_tbd">डिजिटल रिलीज़ तय नहीं</string>
+    <string name="notify_release_tbd">रिलीज़ की तारीख तय नहीं</string>
+    <string name="notify_upcoming">आगामी</string>
+    <string name="notify_months">%1$s (%2$d महीने में)</string>
+    <string name="notify_unknown">तारीख अज्ञात</string>
+    <string name="notify_from">%2$s से %1$s</string>
+    <string name="notify_open">जानकारी खोलें</string>
+    <string name="notify_incomplete">जाँच अधूरी</string>
+    <string name="notify_last">जाँच हुई %1$s</string>
+    <string name="notify_match">IMDb आईडी चाहिए</string>
+    <string name="notify_later">ऐड-ऑन की सुरक्षा के लिए जाँच सीमित है। बाद में कोशिश करें।</string>
+    <string name="notify_note">स्रोत मिलने पर मेरी सूचियों में सूचना मिलेगी।</string>
+    <string name="notify_empty">किसी फ़िल्म पर मुझे बताएँ चुनें।</string>
+    <string name="notify_storage">सूचना अपडेट नहीं हुई। डेटा रखें और नए संस्करण में फिर कोशिश करें।</string>
+    <string name="notify_account">ऐड-ऑन रीफ़्रेश करें या फिर साइन इन करें।</string>
+    <string name="notify_help">IMDb आईडी, कनेक्शन और समर्थित ऐड-ऑन जाँचकर फिर कोशिश करें।</string>
+    <string name="notify_privacy">सहेजते समय या मेरी सूचियाँ या रिलीज़ खोलने पर फ़िल्म आईडी इसी प्रोफ़ाइल के ऐड-ऑन को भेजी जाती हैं। प्लेबैक के विपरीत साझा ऐड-ऑन, कैमरा कॉपी और स्क्रीनर शामिल नहीं हैं।</string>
+    <plurals name="notify_ready">
+        <item quantity="one">%1$d उपलब्ध</item>
+        <item quantity="other">%1$d उपलब्ध</item>
+    </plurals>
+    <plurals name="notify_waiting">
+        <item quantity="one">%1$d प्रतीक्षारत</item>
+        <item quantity="other">%1$d प्रतीक्षारत</item>
+    </plurals>
 </resources>

@@ -533,14 +533,20 @@ class MainActivity : Screen() {
                 main.postDelayed({ showFriendCount(count, revision) }, BADGE_DEFER_MS)
                 return
             }
+        }
+        showCount(tab, friendBadge, friendGlass, count)
+    }
+
+    private fun showCount(tab: TextView, badge: TextView, glass: android.graphics.drawable.Drawable, count: Int) {
+        if (count > 0) {
             val label = FriendsBadge.label(count)
-            if (friendBadge.text != label) friendBadge.text = label
+            if (badge.text != label) badge.text = label
             tab.contentDescription = "${tab.text}, ${getString(R.string.lbx_new_count, count)}"
         } else tab.contentDescription = null
         val visibility = if (count > 0) View.VISIBLE else View.INVISIBLE
-        if (friendBadge.visibility != visibility) {
-            friendBadge.visibility = visibility
-            placeFriendBadge() // INVISIBLE keeps its size, so a visibility change alone needs no layout.
+        if (badge.visibility != visibility) {
+            badge.visibility = visibility
+            placeBadge(tab, badge, glass) // INVISIBLE keeps its size, so a visibility change alone needs no layout.
         }
     }
 
@@ -849,6 +855,7 @@ class MainActivity : Screen() {
         val cover: Cover? = null,
         val feedCatalog: Addon.Catalog? = null,
         val watchlist: Watchlist? = null,
+        val notify: NotifyFilm? = null,
         val catalogTrailers: List<Stream> = emptyList(),
         val catalogTrailerYtId: String? = null,
         val showRowRating: Boolean = true,
@@ -869,6 +876,7 @@ class MainActivity : Screen() {
         var seasonsLabel: String? = null
         val canSave get() = (type == "movie" || type == "series") && !HomeStyle.isTile(id)
         val cardTag get() = when {
+            notify != null -> "notify:$id"
             collectionCard -> "watchlist:${watchlist?.name.orEmpty()}"
             activity?.name != null -> "card:$type:$id:${activity.hashCode()}"
             else -> "card:$type:$id"
@@ -1085,6 +1093,7 @@ class MainActivity : Screen() {
         Watched.hiding = Settings.hideWatched(this)
         // The kept title-free pictures first, so every page's rows (Services, Letterboxd, early catalog rows) see them.
         cacheReads.execute { Tmdb.readSavedBackdrops(); CinemaOnly.load(profile.id, profile.authKey); Watched.load(profile.id, profile.authKey) }
+        readNotify()
         showPage(initialPage)
         if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
         if (savedInstanceState?.getBoolean("onGear") == true) settingsGear.requestFocus()
@@ -1105,6 +1114,8 @@ class MainActivity : Screen() {
         outState.putString("shownPage", page.label)
         outState.putBoolean("onGear", ::settingsGear.isInitialized && settingsGear.isFocused)
     }
+
+    private fun viaNotify() = page == Page.LIBRARY && intent.getBooleanExtra("notifyRoute", false)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -1217,7 +1228,8 @@ class MainActivity : Screen() {
         val hiddenRowsChanged = hiddenRows != lastHiddenRows || HomeStyle.signature(this, page.label) != lastHomeRows
         lastHiddenRows = hiddenRows
         arrangeTabs()
-        if (page != Page.HOME && !Settings.tabShown(this, page.tabId)) { // its tab was hidden in Settings › Tabs
+        if (notifyList !== readNotify()) refreshNotify()
+        if (page != Page.HOME && !viaNotify() && !Settings.tabShown(this, page.tabId)) { // its tab was hidden in Settings › Tabs
             showPage(Page.HOME)
             return
         }
@@ -1480,6 +1492,7 @@ class MainActivity : Screen() {
         searching = false
         if (!::profile.isInitialized) return
         configureBadge()
+        if (page == Page.LIBRARY && notifyList?.films?.isNotEmpty() == true) NotifyChecks.start(this)
         if (Settings.trailerPreviews(this)) preview = HomeTrailerPreview(applicationContext, { held }) {
             slideAnim != null || rows.any { it.active && (it.rail.gliding || it.cards.any { card -> card.resizing }) }
         }
@@ -1756,29 +1769,47 @@ class MainActivity : Screen() {
 
     private val friendGlass = HomeStyle.pill(GLASS_EDGE)
 
-    private fun placeFriendBadge() {
-        val tab = navItems.getValue(Page.LETTERBOXD)
+    private var notifyBadge: TextView? = null
+    private val notifyGlass by lazy { HomeStyle.pill(GLASS_EDGE) }
+
+    private fun countBadge() = text("", LABEL_SP, color = Color.BLACK).apply {
+        typeface = heavyFace
+        fontFeatureSettings = "'tnum'"
+        textDirection = View.TEXT_DIRECTION_LTR
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        minWidth = dp(16)
+        setPadding(dp(4), 0, dp(4), 0)
+        background = rounded(HomeStyle.LIST_RED, 8)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = View.INVISIBLE
+        header.addView(this, FrameLayout.LayoutParams(-2, dp(16), Gravity.START or Gravity.TOP))
+    }
+
+    private fun placeBadge(tab: TextView, badge: TextView, glass: android.graphics.drawable.Drawable) {
+        badge.alpha = if (tab.visibility == View.VISIBLE) 1f else 0f
         val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
         val inset = tab.paddingEnd - dp(4)
-        val edge = FriendsBadge.left(if (rtl) tab.left else tab.right, inset, friendBadge.width, rtl)
-        friendBadge.x = (navBar.left + edge).toFloat()
-        friendBadge.y = (navBar.top + tab.top + (tab.height - friendBadge.height) / 2).toFloat()
+        val edge = FriendsBadge.left(if (rtl) tab.left else tab.right, inset, badge.width, rtl)
+        badge.x = (navBar.left + edge).toFloat()
+        badge.y = (navBar.top + tab.top + (tab.height - badge.height) / 2).toFloat()
         val pill = launchPill ?: return
-        val extra = if (friendBadge.visibility == View.VISIBLE)
-            FriendsBadge.pillExtension(inset, friendBadge.width, dp(8), rtl) else 0
+        val extra = if (badge.visibility == View.VISIBLE)
+            FriendsBadge.pillExtension(inset, badge.width, dp(8), rtl) else 0
         pill.extendName(tab, extra)
         // The tab would clip its own glass background. Draw it on the pill's overlay, under the text and badge.
         val x = navBar.left + tab.left - pill.left
         val y = navBar.top + tab.top - pill.top
-        friendGlass.setBounds(x + minOf(0, extra), y, x + tab.width + maxOf(0, extra), y + tab.height)
-        if (friendGlass.callback != null) friendGlass.invalidateSelf()
+        glass.setBounds(x + minOf(0, extra), y, x + tab.width + maxOf(0, extra), y + tab.height)
+        if (glass.callback != null) glass.invalidateSelf()
     }
 
     private fun header(): View {
         header = object : FrameLayout(this) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
-                placeFriendBadge()
+                placeBadge(navItems.getValue(Page.LETTERBOXD), friendBadge, friendGlass)
+                notifyBadge?.let { placeBadge(navItems.getValue(Page.LIBRARY), it, notifyGlass) }
             }
 
             // Coming up from below, the remote lands on the page you're on.
@@ -1872,19 +1903,7 @@ class MainActivity : Screen() {
             marginEnd = dp(1)
         })
         dot.translationY = -dp(11).toFloat()
-        friendBadge = text("", LABEL_SP, color = Color.BLACK).apply {
-            typeface = heavyFace
-            fontFeatureSettings = "'tnum'"
-            textDirection = View.TEXT_DIRECTION_LTR
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            minWidth = dp(16)
-            setPadding(dp(4), 0, dp(4), 0)
-            background = rounded(HomeStyle.LIST_RED, 8)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            visibility = View.INVISIBLE
-        }
-        header.addView(friendBadge, FrameLayout.LayoutParams(-2, dp(16), Gravity.START or Gravity.TOP))
+        friendBadge = countBadge()
         // The bar's moving pill, laid out with the bar (so its places are right), on its name from the first layout.
         launchPill = SearchPill(this, header, null, null, null, search!!, askAi, avatarSlot) { navItems.values.filter { it.isShown } }
             .also { header.addView(it, 0, FrameLayout.LayoutParams(-1, -1)) }
@@ -1971,9 +1990,9 @@ class MainActivity : Screen() {
         for (i in navBar.childCount - 1 downTo 0) {
             val item = navBar.getChildAt(i)
             if (item.visibility != View.VISIBLE) continue
-            if (item === letterboxd) {
-                // Keep the full NAV_GAP after the widest pill, even while the count is hidden.
-                val space = if (right === settingsGear) 0 else {
+            if (item === letterboxd || item === navItems[Page.LIBRARY]) {
+                // Keep .22's exact spacing until My Lists actually has a count.
+                val space = if (right === settingsGear || item !== letterboxd && notifyCount == 0) 0 else {
                     val textWidth = kotlin.math.ceil(friendBadge.paint.measureText(FriendsBadge.CAP)).toInt()
                     val width = maxOf(friendBadge.minWidth, textWidth + friendBadge.paddingLeft + friendBadge.paddingRight)
                     FriendsBadge.pillExtension(item.paddingEnd - dp(4), width, dp(8), rtl = false)
@@ -2048,7 +2067,7 @@ class MainActivity : Screen() {
         navItems.forEach { (p, item) ->
             val lit = item.isFocused || (p == page && !inBar)
             item.background = if (pill == null && lit) HomeStyle.pill(HomeStyle.WHITE)
-                else if (aside && p == page && p != Page.LETTERBOXD) HomeStyle.pill(GLASS_EDGE) else null
+                else if (aside && p == page && p != Page.LETTERBOXD && !(p == Page.LIBRARY && notifyBadge != null)) HomeStyle.pill(GLASS_EDGE) else null
             if (pill == null) item.setTextColor(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
             item.text = pageName(p)
         }
@@ -2063,6 +2082,10 @@ class MainActivity : Screen() {
         if (pill == null) return
         if (aside && page == Page.LETTERBOXD) pill.overlay.add(friendGlass)
         else if (friendGlass.callback != null) pill.overlay.remove(friendGlass)
+        if (notifyBadge != null) {
+            if (aside && page == Page.LIBRARY) pill.overlay.add(notifyGlass)
+            else if (notifyGlass.callback != null) pill.overlay.remove(notifyGlass)
+        }
         val target = navTarget() ?: return
         pill.moveTo(target, navLit(target))
     }
@@ -2428,7 +2451,10 @@ class MainActivity : Screen() {
             val row = rows.firstOrNull { it.cards.getOrNull(it.selected) === card } ?: return
             val target = row.listFacts ?: return
             target.translationX = (row.selected * row.cardStep - row.scroller.scrollX).toFloat()
-            renderFilmFacts(item, metas[item.id], listCaption = target)
+            if (item.notify != null) {
+                target.text = item.notify.source ?: item.name
+                target.visibility = View.VISIBLE
+            } else renderFilmFacts(item, metas[item.id], listCaption = target)
             return
         }
         if (page.isGrid) {
@@ -2902,6 +2928,7 @@ class MainActivity : Screen() {
 
     /** Opens [p] with saved answers and refreshes them in the background. */
     private fun showPage(p: Page) {
+        if (p != Page.LIBRARY) intent.removeExtra("notifyRoute")
         clearHolds()
         interruptedHold = false
         preview?.stop()
@@ -2934,6 +2961,11 @@ class MainActivity : Screen() {
             genreStrip.removeAllViews()
             genreChips.clear()
         }
+        if (page == Page.LIBRARY && p != page) {
+            NotifyChecks.cancel()
+            readNotify()
+        }
+        notifyHome = null
         page = p
         val grid = p.isGrid
         scrollRail.layoutParams = (scrollRail.layoutParams as FrameLayout.LayoutParams).apply {
@@ -3088,6 +3120,10 @@ class MainActivity : Screen() {
         if (p == Page.HOME || p == Page.LIBRARY || p.hasGenreShortcuts) { // ChadFlix: Continue Watching tops Movies and Shows too
             val savedLists = p == Page.LIBRARY
             val slot = slot()
+            if (p == Page.HOME && (notifyList?.unread ?: 0) > 0) {
+                notifyHome = slot()
+                drawNotifyHome()
+            }
             if (savedLists) {
                 librarySlot = slot
                 if (library.isEmpty()) showLibrary(slot) // local lists remain usable while the library loads or is offline
@@ -3233,6 +3269,7 @@ class MainActivity : Screen() {
                 }
             }
             if (lastAddons.isEmpty()) refreshAddons?.invoke()
+            if (p == Page.LIBRARY && resumedNow && notifyList?.films?.isNotEmpty() == true) NotifyChecks.start(this)
             if (p == Page.DISCOVER) showDiscover(g)
             return
         }
@@ -4249,6 +4286,116 @@ class MainActivity : Screen() {
 
     private fun slot() = FrameLayout(this).also { content.addView(it, LinearLayout.LayoutParams(-1, -2)) }
 
+    private var notifyList: NotifyList? = null
+    private var notifyHome: FrameLayout? = null
+    private var notifyFilter = 0
+    private var notifyCount = 0
+
+    // Empty profiles stop at one lookup in settings already open for Home.
+    private fun readNotify(): NotifyList? {
+        val key = "$NOTIFY_KEY@${profile.id}"
+        notifyList = if (getSharedPreferences("settings", MODE_PRIVATE).contains(key)) NotifyMe.store(this, key).list else null
+        val count = notifyList?.unread ?: 0
+        if (count != notifyCount) {
+            val changedWidth = notifyCount == 0 || count == 0
+            notifyCount = count
+            if (changedWidth) arrangeTabs()
+            val badge = notifyBadge ?: countBadge().also { notifyBadge = it }
+            showCount(navItems.getValue(Page.LIBRARY), badge, notifyGlass, count)
+            if (page == Page.LIBRARY && launchPill != null) styleNav()
+        }
+        return notifyList
+    }
+
+    override fun notifyChanged() {
+        if (badgeMoving()) {
+            header.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    if (resumedNow && badgeMoving()) return true
+                    header.viewTreeObserver.removeOnPreDrawListener(this)
+                    if (resumedNow) header.post { if (resumedNow) notifyChanged() }
+                    return true
+                }
+            })
+            return
+        }
+        readNotify()
+        refreshNotify()
+    }
+
+    private fun refreshNotify() {
+        if (page == Page.MOVIES) {
+            for (row in rows) if (row.title == HomeStyle.CALENDAR) for (card in row.cards) {
+                val movie = (card.payload as? Item)?.release ?: continue
+                card.showReleaseBell(notifyList?.find(movie.imdb ?: movie.meta.id) != null)
+            }
+        } else if (page == Page.LIBRARY) {
+            val film = ((currentFocus as? MediaCardView)?.payload as? Item)?.notify
+            val row = if (film != null) rows.firstOrNull { it.active } else null
+            val next = row?.let { it.items.getOrNull(it.selected + 1) ?: it.items.getOrNull(it.selected - 1) }
+            redrawLibrary(if (film != null && notifyList?.find(film.id) == null) next?.cardTag else null)
+        } else if (page == Page.HOME) {
+            if (notifyHome == null && notifyCount > 0) {
+                notifyHome = FrameLayout(this).also { content.addView(it, minOf(1, content.childCount), LinearLayout.LayoutParams(-1, -2)) }
+            }
+            drawNotifyHome()
+        }
+    }
+
+    private fun notifyItem(f: NotifyFilm) = Item(f.id, "movie", f.name, f.poster, null, null, "",
+        listOfNotNull(f.year), null, 0f, false, notify = f)
+
+    private fun drawNotifyHome() {
+        val host = notifyHome ?: return
+        val focused = host.hasFocus()
+        val previous = rows.firstOrNull { isInside(it.view, host) }
+        if (previous != null) {
+            previous.cards.forEach { it.unload() }
+            rows.remove(previous)
+            host.removeAllViews()
+        }
+        val items = notifyList?.sorted()?.filter { it.unread }?.map(::notifyItem).orEmpty()
+        if (items.isEmpty()) {
+            content.removeView(host)
+            notifyHome = null
+            if (focused && firstRow()?.focusFirst() != true) navItems[page]?.requestFocus()
+            return
+        }
+        val index = (previous?.selected ?: 0).coerceAtMost(items.lastIndex)
+        val ready = row(getString(R.string.notify_home), items.take(maxOf(START, index + 1)), later(items),
+            subtitle = getString(R.string.lbx_new_count, items.size))
+        host.addView(ready.view)
+        if (focused) ready.cards[index].requestFocus()
+    }
+
+    private fun cycleNotify() {
+        notifyFilter = (notifyFilter + 1) % 3
+        redrawLibrary("card:movie:$NOTIFY_TILE")
+    }
+
+    private fun drawNotifyList(column: LinearLayout, focusTag: Any?) {
+        val all = notifyList?.sorted().orEmpty()
+        if (all.isEmpty()) {
+            val invalid = NotifyMe.store(this).list == null
+            column.addView(emptyState(getString(R.string.notify_me) + DOT +
+                getString(if (invalid) R.string.notify_storage else R.string.notify_empty)).apply {
+                setPadding(dp(HomeStyle.INSET), 0, dp(PAD), dp(12))
+            })
+            return
+        }
+        val ready = all.count { it.ready }
+        val visible = all.filter { notifyFilter == 0 || it.ready == (notifyFilter == 1) }
+        val tile = Item(NOTIFY_TILE, "movie", "", null, null, null, "", emptyList(), null, 0f, false)
+        val items = listOf(tile) + visible.map(::notifyItem)
+        val first = items.take(maxOf(START, 1 + items.indexOfFirst { it.cardTag == focusTag }))
+        val label = getString(when (notifyFilter) { 1 -> R.string.notify_watch; 2 -> R.string.notify_wait; else -> R.string.filter_all })
+        val counts = plural(R.plurals.notify_ready, ready) + DOT + plural(R.plurals.notify_waiting, all.size - ready)
+        val checked = all.count { it.checked > 0 && !it.incomplete }
+        val coverage = if (checked == all.size) "" else DOT + getString(R.string.notify_coverage, checked, all.size)
+        column.addView(row(getString(R.string.notify_me), first, later(items), subtitle = counts + coverage,
+            tileLabel = label + DOT + visible.size, tileSub = counts).view)
+    }
+
     private fun redrawLibrary(fallbackTag: Any? = null) {
         val slot = librarySlot ?: return
         val was = fallbackTag ?: currentFocus?.takeIf { isInside(it, slot) }?.tag
@@ -4267,6 +4414,7 @@ class MainActivity : Screen() {
     private fun showLibrary(slot: FrameLayout, focusTag: Any? = null) {
         val column = column(Gravity.START)
         slot.addView(column)
+        drawNotifyList(column, focusTag)
         shownWatchlists = Settings.watchlists(this).all()
         val cards = (shownWatchlists + listOf(null)).map { list ->
             Item(list?.name.orEmpty(), "", list?.name ?: getString(R.string.new_watchlist), null, null, null,
@@ -4987,7 +5135,9 @@ class MainActivity : Screen() {
         // ChadFlix: a genre row's title names its list, "Action · Trending".
         private val list = subtitle ?: if (homeRow && (page.hasGenreShortcuts || page == Page.SERVICES)) HomeStyle.rowList(this@MainActivity, page.label, page == Page.MOVIES, title) else null
         private val shownTitle = if (page == Page.LETTERBOXD) title else HomeStyle.titleCase(HomeStyle.rowName(this@MainActivity, title)) // All Genres in the app's language
-        private val quietTitle = if (compact) android.text.SpannableString("$shownTitle  •  $subtitle").apply {
+        private val quietTitle = if (first.firstOrNull()?.let { it.id == NOTIFY_TILE || it.notify != null } == true)
+            HomeStyle.rowTitle(shownTitle, subtitle.orEmpty(), HomeStyle.LIST_RED)
+        else if (compact) android.text.SpannableString("$shownTitle  •  $subtitle").apply {
             setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, shownTitle.length, 0)
             setSpan(android.text.style.ForegroundColorSpan(TEXT_2), shownTitle.length, length, 0)
             setSpan(android.text.style.RelativeSizeSpan(0.76f), shownTitle.length, length, 0)
@@ -5079,7 +5229,9 @@ class MainActivity : Screen() {
             }
             // ChadFlix: "In Cinemas" or "Watched" where such a film still shows (My Lists, Letterboxd); discovery rows leave
             // them out ([leftOut]). Continue Watching keeps its time: a film rewatched part-way isn't marked.
-            if (!continueRow) CinemaOnly.mark(this, item.type, item.id)
+            val film = item.notify
+            if (film != null) showNotify(film, notifyStatus(film), film.source ?: if (film.ready) notifyLast(film) else notifyDate(film))
+            else if (!continueRow) CinemaOnly.mark(this, item.type, item.id)
             logoUrl = item.logo
             // ChadFlix: a genre row's More tile looks like All Activity's ("More ›"), white while focused.
             val more = HomeStyle.isMore(item.id)
@@ -5179,7 +5331,9 @@ class MainActivity : Screen() {
             // A channel has no title page to show: OK plays it, and holding OK lists its sources. ChadFlix: a movie in
             // Continue Watching resumes straight away too. A show opens its title page.
             setOnClickListener {
-                if (item.feedCatalog != null) openActivityFeed(item.feedCatalog)
+                if (item.id == NOTIFY_TILE) cycleNotify()
+                else if (film?.needsId == true) notifyAction(watchTitle(item))
+                else if (item.feedCatalog != null) openActivityFeed(item.feedCatalog)
                 else if (more) startSearch(item)
                 else if (HomeStyle.isTile(item.id)) showingMenu(this@Row)
                 else if (item.live || (continueRow && item.type == "movie")) play(item) else openDetails(item)
@@ -5191,6 +5345,8 @@ class MainActivity : Screen() {
             onCardHold {
                 usedHoldOk()
                 when {
+                    item.id == NOTIFY_TILE -> cycleNotify()
+                    film != null -> notifyAction(watchTitle(item)) { play(item) }
                     (compact || feed) && HomeStyle.isTile(item.id) -> showingMenu(this@Row)
                     page == Page.LIBRARY -> listMenu(item)
                     else -> rowMenu(this@Row, item, continueRow)
@@ -5855,6 +6011,7 @@ class MainActivity : Screen() {
     }
 
     private companion object {
+        val NOTIFY_TILE = HomeStyle.tileId("notify")
         private val letterboxdCatalogs = java.util.concurrent.Executors.newFixedThreadPool(4)
         val cacheReads = java.util.concurrent.Executors.newSingleThreadExecutor()
         // Title details, newest request first, so the cards on screen get theirs before the ones scrolled past.
