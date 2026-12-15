@@ -123,6 +123,7 @@ public class NotifyProbeTest {
         Object library = getStaticField(pageClass, "LIBRARY");
         setField(home,"profile",new Profile("1","Alice",0,"fixture",null));
         setField(home,"page",library);
+        Settings.INSTANCE.setTabShown(home,"discover",true); // Exercise the gap before a visible neighbour.
         View header = callInstanceMethod(home,"header");
         Map<Object,TextView> nav = getField(home,"navItems");
         TextView tab = nav.get(library);
