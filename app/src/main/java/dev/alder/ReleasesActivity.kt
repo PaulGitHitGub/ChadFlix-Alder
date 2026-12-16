@@ -938,7 +938,8 @@ class ReleasesActivity : Screen() {
             val at = keyOf(nearest)
             rowIndex = days.indexOfFirst { keyOf(it.cards.getOrNull(it.index)?.payload) == at }
             val day = days[rowIndex]
-            if (keep || inBar() || stay || !mayFocus() || (entering && !refocus) || day.cards[day.index].isFocused) {
+            // The entry check first: mayFocus() uses up refocus, which a pick before the first results set.
+            if (keep || inBar() || stay || (entering && !refocus) || !mayFocus() || day.cards[day.index].isFocused) {
                 shelf(day); reveal(rowIndex); select(rowIndex, day.index)
             } else focus(rowIndex, day.index)
         }

@@ -420,6 +420,32 @@ public class CalendarScenesTest {
             for (Object card : (java.util.List<?>)getField(d,"cards")) if (((View)card).getVisibility() == View.VISIBLE) shown++;
         assertEquals(8,shown); // the last four dates, two each
         int loads = cards.hitCount() + cards.missCount() - looks;
-        assertTrue("loads " + loads, loads <= 2 * shown && loads < 14);
+        assertEquals(shown,loads); // one look a shown poster, none for the rows above
+    }
+
+    /** Fix 2: from a tile, Filters applied before the first results are in: the results that land take the remote. */
+    @Test public void filtersAppliedBeforeTheFirstResultsFocusThem() throws Exception {
+        dense();
+        new ReleaseFilters(true,false,0,false,true,false,false,true).save(app);
+        java.util.concurrent.ThreadPoolExecutor pool = getStaticField(Screen.class,"pool"); // the page's reads
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        try {
+            for (int i=0; i<pool.getMaximumPoolSize(); i++) pool.submit(() -> release.await(10,java.util.concurrent.TimeUnit.SECONDS));
+            await(() -> pool.getActiveCount() == pool.getMaximumPoolSize()); // the first read waits
+            controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+            activity = controller.get();
+            View filter = getField(activity,"filter");
+            assertSame(filter,focus());
+            assertTrue((boolean)getField(activity,"loading"));
+            filter.performClick();
+            View popup = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+            View days = (View)text(popup,"Only Days with Releases").getParent();
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400));
+            days.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT));
+            ((View)text(popup,"Show ").getParent()).performClick(); // read again, in place of the first read
+            release.countDown();
+            await(() -> !(boolean)getField(activity,"loading") && focus() instanceof MediaCardView);
+            assertEquals("Dune: Part Two",focused());
+        } finally { release.countDown(); }
     }
 }
