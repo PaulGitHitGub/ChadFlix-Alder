@@ -14,7 +14,7 @@ class ReleaseRulesTest {
     private val defaults = ReleaseFilters(foreign = true) // the fixture is a Korean film: its rules apart from the foreign one
     private fun film(id: Int = 17, day: LocalDate = start) = JSONObject()
         .put("id", id).put("original_title", "Original").put("original_language", "ko")
-        .put("poster_path", "/a").put("popularity", 5.0).put("adult", false)
+        .put("poster_path", "/a").put("popularity", 10.0).put("adult", false)
         .put("release_date", day.toString()).put("genre_ids", JSONArray().put(28))
 
     private fun dates(country: String = "US", type: Int = 4, day: LocalDate = start) = JSONObject()
@@ -30,7 +30,7 @@ class ReleaseRulesTest {
     @Test fun lesserKnownForeignFilmsAreHiddenByDefault() {
         val hide = ReleaseFilters()
         assertFalse(hide.foreign)
-        assertNull(read(film(), hide)) // Korean, popularity 5
+        assertNull(read(film(), hide)) // Korean, popularity 10
         assertNotNull(read(film().put("popularity", ReleaseFilters.FOREIGN_BAR), hide)) // a breakout
         assertNotNull(read(film().put("original_language", "en"), hide))
         assertNotNull(read(film().put("original_language", "xx"), hide))
@@ -73,7 +73,7 @@ class ReleaseRulesTest {
         listOf("2027-02-29", "2028-2-01", "2028-02-30", "2028-02-28Z", "").forEach { assertNull(releaseDay(it)) }
     }
 
-    @Test fun usDigitalByDefaultWithNoVoteLanguageOrPrimaryReleaseFloor() {
+    @Test fun popularUsDigitalFeaturesByDefault() {
         val params = defaults.params(window, 2)
         assertEquals("US", params["region"])
         assertEquals("4", params["with_release_type"])
@@ -82,7 +82,11 @@ class ReleaseRulesTest {
         assertEquals("false", params["include_video"])
         assertEquals("2028-02-28", params["release_date.gte"])
         assertEquals("2028-03-05", params["release_date.lte"])
-        assertFalse(params.keys.any { "primary" in it || "vote" in it || "language" in it })
+        assertEquals("60", params["with_runtime.gte"])
+        assertEquals("10770", params["without_genres"])
+        val march = ReleaseWindow(LocalDate.of(2028, 3, 1))
+        assertEquals("2027-03-02", defaults.params(march, 1)["primary_release_date.gte"])
+        assertFalse(params.keys.any { "vote" in it || "language" in it })
         val narrowed = defaults.copy(theatrical = true, genre = 28).params(window, 1)
         assertEquals("3", narrowed["with_release_type"])
         assertEquals("28", narrowed["with_genres"])
@@ -102,11 +106,32 @@ class ReleaseRulesTest {
         assertNotNull(read(usFilm, filters = defaults.copy(us = false), record = dates("GB")))
     }
 
+    @Test fun musicAndFeatureLimitsOnlyApplyToPopularUsAtHome() {
+        fun tagged(vararg ids: Int) = film().put("genre_ids", JSONArray(ids.toList()))
+        assertNull(read(tagged(10402)))
+        assertNull(read(tagged(99, 10402)))
+        assertNotNull(read(tagged(99)))
+        assertNotNull(read(tagged(10402, 99, 18)))
+        val off = defaults.copy(popular = false)
+        assertNotNull(read(tagged(10402).put("popularity", 0).put("poster_path", JSONObject.NULL), off))
+        val other = listOf(defaults.copy(theatrical = true), defaults.copy(genre = 10402),
+            defaults.copy(watchlists = true), defaults.copy(us = false))
+        for (filters in other + off) {
+            val params = filters.params(window, 1)
+            assertNull(params["with_runtime.gte"])
+            assertNull(params["without_genres"])
+            assertNull(params["primary_release_date.gte"])
+            assertNotNull(read(tagged(10402).put("popularity", 5), filters, tracked = setOf("tmdb:17")))
+            assertTrue(filters.admits(true, 0.0, 25))
+            if (filters.popular) assertFalse(filters.admits(true, 4.99, 24))
+        }
+    }
+
     @Test fun thresholdsUseOrAndArtIsOptionalOnlyForAll() {
         val popular = defaults
-        assertTrue(popular.admits(true,5.0,0))
-        assertTrue(popular.admits(true,0.0,25))
-        assertFalse(popular.admits(true,4.99,24))
+        assertTrue(popular.admits(true,10.0,0))
+        assertTrue(popular.admits(true,0.0,50))
+        assertFalse(popular.admits(true,9.99,49))
         assertFalse(popular.admits(false,500.0,500))
         assertTrue(defaults.copy(popular = false).admits(false,0.0,0))
     }

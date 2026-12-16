@@ -103,7 +103,7 @@ public class ReleasesTest {
             String poster = posters[i];
             image("cards",base+"w342/"+poster+"#128",bitmap(poster));
             films.put(new JSONObject().put("id",i+1).put("adult",false).put("video",false)
-                .put("title",i == 3 ? "Dune: Part Two" : poster).put("original_language","en").put("popularity",18-i)
+                .put("title",i == 3 ? "Dune: Part Two" : poster).put("original_language","en").put("popularity",21-i)
                 .put("genre_ids",new JSONArray().put(878)).put("poster_path","/"+poster)
                 .put("backdrop_path","/arrakis").put("release_date",today.plusDays(dates[i]))
                 .put("overview","Paul Atreides joins Chani and the Fremen to avenge his family. He must choose between the woman he loves and the fate of the known universe."));
@@ -251,7 +251,7 @@ public class ReleasesTest {
         }
         // The Calendar page's own bar: the count from Home on its open (white) tab.
         seed(new ReleaseWindow(today,false,null),new JSONArray().put(new JSONObject().put("id",1).put("adult",false).put("title","Arrival")
-            .put("poster_path","/arrival").put("original_language","en").put("popularity",9).put("release_date",today.toString())));
+            .put("poster_path","/arrival").put("original_language","en").put("popularity",10).put("release_date",today.toString())));
         var shared = NotifyMe.INSTANCE.store(home,Settings.INSTANCE.profileKey(app,NotifyListKt.NOTIFY_KEY)); // the active profile's, as the bar reads it
         assertTrue(shared.write(new NotifyList(films,now,0,0,java.util.Map.of(),java.util.List.of(episode))));
         controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true).putExtra("notifyBadge","3")).setup();
@@ -312,7 +312,7 @@ public class ReleasesTest {
     /** Owner note 4: the calendar inside its tab: the bar on top, Up from the pills to Calendar, Down back, Back up then out. */
     @Test public void calendarInsideItsTab() throws Exception {
         seed(new ReleaseWindow(today,false,null),new JSONArray().put(new JSONObject().put("id",1).put("adult",false).put("title","Arrival")
-            .put("poster_path","/arrival").put("original_language","en").put("popularity",9).put("release_date",today.toString())));
+            .put("poster_path","/arrival").put("original_language","en").put("popularity",10).put("release_date",today.toString())));
         controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true)).setup();
         activity = controller.get();
         View root = activity.getWindow().getDecorView();
@@ -349,7 +349,7 @@ public class ReleasesTest {
 
     private ReleasesActivity calendarTab(android.content.Intent intent) throws Exception {
         seed(new ReleaseWindow(today,false,null),new JSONArray().put(new JSONObject().put("id",1).put("adult",false).put("title","Arrival")
-            .put("poster_path","/arrival").put("original_language","en").put("popularity",9).put("release_date",today.toString())));
+            .put("poster_path","/arrival").put("original_language","en").put("popularity",10).put("release_date",today.toString())));
         controller = Robolectric.buildActivity(ReleasesActivity.class,intent.putExtra("tab",true)).setup();
         activity = controller.get();
         await(() -> !(boolean)getField(activity,"loading"));
@@ -415,8 +415,8 @@ public class ReleasesTest {
     @Test public void moviesBuildsPostersAndCountsBeforeFirstFocus() throws Exception {
         var home = movies();
         JSONArray films = new JSONArray();
-        for (int i = 1; i <= 14; i++) films.put(new JSONObject().put("id",i).put("adult",false).put("title","Movie "+i)
-            .put("release_date",today).put("poster_path","/poster").put("original_language","en").put("popularity",20));
+        for (int i = 1; i <= 15; i++) films.put(new JSONObject().put("id",i).put("adult",false).put("title","Movie "+i)
+            .put("release_date",today).put("poster_path","/poster").put("original_language","en").put("popularity",i == 15 ? 9 : 10));
         seed(new ReleaseWindow(today,false,null),films);
         setField(home,"resumedNow",true);
         setField(home,"catalogsPending",true);
@@ -441,6 +441,12 @@ public class ReleasesTest {
         assertFalse((boolean)getField(row,"fetching"));
         assertTrue(cards.get(0).performClick());
         assertEquals(ReleasesActivity.class.getName(),shadowOf(home).getNextStartedActivity().getComponent().getClassName());
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        await(() -> ((ReleasePage)getField(activity,"page")).getWeekCount() != null);
+        ((TextView)getField(activity,"filter")).performClick();
+        assertNotNull(text(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Show 14 Movies"));
+        ShadowDialog.getLatestDialog().dismiss();
     }
 
     @Test public void releaseCaptionsFollowLocaleChanges() {
@@ -885,7 +891,7 @@ public class ReleasesTest {
             LocalDate day = today.plusDays(offset);
             seed(new ReleaseWindow(day,false,null), new JSONArray().put(new JSONObject()
                 .put("id",offset).put("adult",false).put("title","Day "+offset).put("release_date",day)
-                .put("poster_path","/matrix").put("original_language","en").put("popularity",8)));
+                .put("poster_path","/matrix").put("original_language","en").put("popularity",10)));
         }
         View root = activity.getWindow().getDecorView();
         for (int i=0; i<3; i++) key(KeyEvent.KEYCODE_DPAD_LEFT); // the first poster: Notify Me, Filters, This Week
@@ -921,7 +927,7 @@ public class ReleasesTest {
         LocalDate day = today.plusWeeks(5);
         seed(new ReleaseWindow(day,false,null),new JSONArray().put(new JSONObject()
             .put("id",35).put("adult",false).put("title","Week Five").put("release_date",day)
-            .put("poster_path","/matrix").put("original_language","en").put("popularity",8)));
+            .put("poster_path","/matrix").put("original_language","en").put("popularity",10)));
         for (File f : Http.INSTANCE.getSaved().listFiles())
             assertTrue(f.setLastModified(System.currentTimeMillis() - 30*3600_000L));
         java.lang.reflect.Field retry = Releases.class.getDeclaredField("retryAt");
@@ -1083,7 +1089,7 @@ public class ReleasesTest {
             int n = page == 1 || page == 4 && onToday ? 3 - (page == 4 ? 1 : 0) : 1;
             for (int i = 0; i < n; i++) films.put(new JSONObject().put("id",page*10+i).put("adult",false)
                 .put("title","Film "+page+(char)('a'+i)).put("poster_path","/poster").put("original_language","en")
-                .put("popularity",page == 1 || page == 4 && match ? 5 : 0).put("release_date",window.getStart().plusDays(page == 4 ? (i == 0 ? 3 : 0) : i).toString()));
+                .put("popularity",page == 1 || page == 4 && match ? 10 : 0).put("release_date",window.getStart().plusDays(page == 4 ? (i == 0 ? 3 : 0) : i).toString()));
             Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/movie",filters.params(window,page)),null,
                 new JSONObject().put("total_pages",6).put("results",films).toString());
         }
@@ -1111,7 +1117,7 @@ public class ReleasesTest {
         for (int page = 1; page <= 9; page++) {
             String url = Tmdb.INSTANCE.exploreUrl$app("discover/movie",filters.params(window,page));
             JSONArray films = new JSONArray().put(new JSONObject().put("id",page).put("adult",false)
-                .put("title","Film "+page).put("poster_path","/poster").put("original_language","en").put("popularity",page==match ? 5 : 0)
+                .put("title","Film "+page).put("poster_path","/poster").put("original_language","en").put("popularity",page==match ? 10 : 0)
                 .put("release_date",today.toString()));
             Http.INSTANCE.keep(url,null,new JSONObject().put("total_pages",999).put("results",films).toString());
         }
@@ -1138,7 +1144,7 @@ public class ReleasesTest {
         for (int page = 1; page <= 5; page++) {
             JSONArray films = new JSONArray();
             for (int i = 0; i < 6; i++) films.put(new JSONObject().put("id",page*10+i).put("adult",false).put("title","Film "+page+i)
-                .put("poster_path","/poster").put("original_language","en").put("popularity",i < 3 ? 9 : 0).put("release_date",today.toString()));
+                .put("poster_path","/poster").put("original_language","en").put("popularity",i < 3 ? 10 : 9).put("release_date",today.toString()));
             Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/movie",filters.params(window,page)),null,
                 new JSONObject().put("total_pages",5).put("results",films).toString());
         }
@@ -1164,7 +1170,7 @@ public class ReleasesTest {
         // (the stale rule; before fix 4 this ran from Later Results' page 4, which counted from scratch).
         JSONArray more = new JSONArray();
         for (int i = 0; i < 6; i++) more.put(new JSONObject().put("id",50+i).put("adult",false).put("title","Film 5"+i)
-            .put("poster_path","/poster").put("original_language","en").put("popularity",9).put("release_date",today.toString()));
+            .put("poster_path","/poster").put("original_language","en").put("popularity",10).put("release_date",today.toString()));
         Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/movie",filters.params(window,5)),null,
             new JSONObject().put("total_pages",5).put("results",more).toString());
         java.lang.reflect.Field retry = Releases.class.getDeclaredField("retryAt");
@@ -1189,7 +1195,7 @@ public class ReleasesTest {
         Http.INSTANCE.keep(Tmdb.INSTANCE.findUrl$app("tt6"),null,"{\"movie_results\":[{\"id\":17}]}");
         ReleaseWindow window = new ReleaseWindow(today,false,null);
         seed(window,new JSONArray().put(new JSONObject().put("id",17).put("adult",false).put("title","Film 6")
-            .put("release_date",today).put("poster_path","/matrix").put("original_language","en").put("popularity",8)));
+            .put("release_date",today).put("poster_path","/matrix").put("original_language","en").put("popularity",10)));
         java.lang.reflect.Field retry = Releases.class.getDeclaredField("retryAt");
         retry.setAccessible(true);
         ThreadPoolExecutor pool = calendarPool();

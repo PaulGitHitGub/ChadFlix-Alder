@@ -30,8 +30,15 @@ internal data class ReleaseFilters(
     val type get() = if (theatrical) 3 else 4
     val label get() = if (theatrical) R.string.cal_theatrical else R.string.cal_home
 
+    val popularAtHome get() = popular && us && !theatrical && genre == 0 && !watchlists
+
     /** Popular Movies Only: a poster, and some attention on TMDB. */
-    fun admits(art: Boolean, popularity: Double, votes: Int) = !popular || art && (popularity >= 5 || votes >= 25)
+    fun admits(art: Boolean, popularity: Double, votes: Int) = when {
+        !popular -> true
+        !art -> false
+        popularAtHome -> popularity >= 10 || votes >= 50
+        else -> popularity >= 5 || votes >= 25
+    }
 
     /**
      * Lesser-Known Foreign Films hidden (owner 2026-12-15): a film not in English stays only with TMDB popularity of
@@ -49,6 +56,11 @@ internal data class ReleaseFilters(
         put("include_video", "false")
         put("sort_by", "popularity.desc")
         put("page", page.toString())
+        if (popularAtHome) {
+            put("with_runtime.gte", "60")
+            put("without_genres", "10770")
+            put("primary_release_date.gte", window.start.minusDays(365).toString())
+        }
         if (genre != 0) put("with_genres", genre.toString())
     }
 
@@ -115,7 +127,10 @@ internal fun ReleaseFilters.movie(t: JSONObject, window: ReleaseWindow, names: M
     val popularity = t.optDouble("popularity", 0.0)
     if (!admits(t.text("poster_path")?.startsWith('/') == true, popularity, t.optInt("vote_count"))) return null
     if (!known(t.text("original_language")?.lowercase(), popularity)) return null
-    if (genre != 0 && t.optJSONArray("genre_ids").items().none { it == genre }) return null
+    val genres = t.optJSONArray("genre_ids").items()
+    if (genre != 0 && genre !in genres) return null
+    // Music alone or with Documentary. Keep music dramas and other mixed genres.
+    if (popularAtHome && 10402 in genres && genres.all { it == 10402 || it == 99 }) return null
     val record = details(id)
     if (record != null && (record.optInt("id", id) != id || record.opt("adult") != false || record.optBoolean("video") ||
             confirmsRelease(record, day, type, us) == false)) return null
