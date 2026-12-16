@@ -1,8 +1,5 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="18dp" android:height="18dp" android:viewportWidth="24" android:viewportHeight="24">
-    <!-- Release Calendar, concept 1 "Release Day" without its play mark (owner 2026-12-15). -->
-    <path android:pathData="M6,4H18Q21,4 21,7V19Q21,22 18,22H6Q3,22 3,19V7Q3,4 6,4Z" android:strokeColor="#FFF3D9B1"
-        android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M8,2V6M16,2V6M3,10H21" android:strokeColor="#FFF3D9B1"
+    <path android:pathData="M6,4H18Q21,4 21,7V19Q21,22 18,22H6Q3,22 3,19V7Q3,4 6,4ZM16,2V6M8,2V6M3,10H21" android:strokeColor="#FFF3D9B1"
         android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
 </vector>

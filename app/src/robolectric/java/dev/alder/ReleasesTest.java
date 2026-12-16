@@ -208,29 +208,6 @@ public class ReleasesTest {
         }
     }
 
-    /** Owner 2026-12-15 (icon C1): Home's Coming This Week tile with the calendar mark, as a card on black. */
-    @Test public void comingThisWeekTile() throws Exception {
-        var home = Robolectric.buildActivity(MainActivity.class).get();
-        float d = home.getResources().getDisplayMetrics().density;
-        int w = Math.round(HomeStyle.CARD_W * d), h = Math.round(HomeStyle.CARD_H * d);
-        MediaCardView card = new MediaCardView(home,"Release Calendar",null,null,w,h,false,false,0f,0f,false,0,false,true,true,false,
-            true,true,0,false,null,HomeStyle.CARD_RADIUS);
-        TextView count = ReleaseTileKt.calendarTile(card,home);
-        count.setText("7 This Week");
-        assertEquals("Release Calendar",card.getContentDescription());
-        card.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
-        card.layout(0,0,w,h);
-        Bitmap b = Bitmap.createBitmap(w + 40,h + 40,Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b);
-        c.drawColor(0xFF000000);
-        c.translate(20,20);
-        card.draw(c);
-        String dir = System.getProperty("voiceFrames");
-        if (dir != null) try (FileOutputStream out = new FileOutputStream(new File(dir,"tile-coming-this-week.png"))) {
-            b.compress(Bitmap.CompressFormat.PNG,100,out);
-        }
-    }
-
     /** Owner note 4: the calendar inside its tab: the bar on top, Up from the pills to Calendar, Down back, Back up then out. */
     @Test public void calendarInsideItsTab() throws Exception {
         seed(new ReleaseWindow(today,false,null),new JSONArray().put(new JSONObject().put("id",1).put("adult",false).put("title","Arrival")

@@ -95,31 +95,36 @@ internal fun Screen.barTabs(available: List<String>): List<Pair<String, String>>
     }
 }
 
+/** The magnifier's glyph, and the Calendar tab's mark ([calendarMark]), in dp. */
+internal const val GLYPH_DP = 18f
+
 /**
- * The Calendar tab as its mark instead of the word (owner 2026-12-15), as wide as the magnifier: the 18 dp glyph with
- * 13 dp each side, at the names' height. The mark takes the name's colour as it's drawn, so whatever colours the names
- * (Home, Search, the Calendar tab, [SearchPill]) colours it too; TalkBack still says "Calendar".
+ * The Calendar tab as its mark instead of the word (owner 2026-12-15), in a slot as wide as the magnifier's (44 dp, the
+ * 18 dp glyph centred in it), at the names' height. The mark takes the name's colour as it's drawn, so whatever colours
+ * the names (Home, Search, the Calendar tab, [SearchPill]) colours it too; TalkBack still says "Calendar".
  */
 internal fun TextView.calendarMark() {
     val density = resources.displayMetrics.density
     contentDescription = text
     text = ""
-    setPadding((13 * density).toInt(), paddingTop, (13 * density).toInt(), paddingBottom)
+    val glyph = (GLYPH_DP * density).toInt()
+    val room = (44 * density).toInt() - glyph // as the magnifier's ImageView: 44 dp wide, whatever's left around the glyph
+    setPadding(room / 2, paddingTop, room - room / 2, paddingBottom)
     compoundDrawablePadding = 0
-    val size = (18 * density).toInt() // the magnifier's glyph ([SearchPill]'s GLYPH_DP)
-    setCompoundDrawablesRelative(NameInk(this, context.getDrawable(R.drawable.ic_release_calendar)!!.mutate()).apply {
-        setBounds(0, 0, size, size)
+    fun ink(color: Int) = context.getDrawable(R.drawable.ic_release_calendar)!!.mutate().apply { setTint(color) }
+    setCompoundDrawablesRelative(NameInk(this, ink(HomeStyle.WHITE), ink(HomeStyle.BLACK)).apply {
+        setBounds(0, 0, glyph, glyph)
     }, null, null, null)
 }
 
-/** [d] in [name]'s current text colour, tinted only when that changes. */
-private class NameInk(private val name: TextView, d: Drawable) : android.graphics.drawable.DrawableWrapper(d) {
-    private var color = 0
-    private var tinted = false
+/** The mark in [name]'s text colour: black when the name is black, nothing when it's clear, else white; both tinted once. */
+private class NameInk(private val name: TextView, white: Drawable, private val black: Drawable) :
+    android.graphics.drawable.DrawableWrapper(white) {
+    override fun onBoundsChange(bounds: android.graphics.Rect) { super.onBoundsChange(bounds); black.bounds = bounds }
     override fun draw(canvas: Canvas) {
         val c = name.currentTextColor
-        if (!tinted || c != color) { tinted = true; color = c; drawable?.setTint(c) }
-        super.draw(canvas)
+        if (Color.alpha(c) == 0) return // under the pill, which draws it ([SearchPill.drawNames])
+        if (c == HomeStyle.BLACK) black.draw(canvas) else super.draw(canvas)
     }
 }
 
@@ -274,7 +279,10 @@ internal class SearchPill(
     private val aiUnder = ai?.let { Ink(AiLetters((context as Screen).aiFace)) }
     private val keysOn = Ink(R.drawable.ic_search); private val keysUnder = Ink(R.drawable.ic_search)
     private val glyph = Ink(R.drawable.ic_search)
-    private val markWhite = Ink(R.drawable.ic_release_calendar); private val markBlack = Ink(R.drawable.ic_release_calendar) // [calendarMark]
+    // The Calendar tab's mark ([calendarMark]), each tinted once here; a name is the mark by its TalkBack words.
+    private val markWhite = Ink(R.drawable.ic_release_calendar).apply { tint(HomeStyle.WHITE) }
+    private val markBlack = Ink(R.drawable.ic_release_calendar).apply { tint(HomeStyle.BLACK) }
+    private val markWords = context.getString(R.string.tab_calendar)
 
     override fun onDraw(canvas: Canvas) {
         if (!started) return
@@ -390,7 +398,7 @@ internal class SearchPill(
             val layout = t.layout ?: continue
             val paint = layout.paint
             val own = paint.color
-            val mark = t.length() == 0 // the Calendar tab's mark ([calendarMark]), centred as the TextView draws it
+            val mark = t.length() == 0 && android.text.TextUtils.equals(t.contentDescription, markWords) // centred as the TextView draws it
             val size = resources.displayMetrics.density * GLYPH_DP
             canvas.save()
             if (mark) icon(canvas, markWhite.tint(HomeStyle.WHITE), r.centerX(), r.centerY(), size, size, 1f, 1f)
@@ -729,7 +737,6 @@ internal class SearchPill(
     private fun dp(v: Float) = v * resources.displayMetrics.density
 
     private companion object {
-        const val GLYPH_DP = 18f
         const val FADE_MS = 120L // the white pill going and coming back for the avatar and the gear
         // The README's curves: Android's material curves as PathInterpolators, and the overshoots built into the curve.
         val LIN = LinearInterpolator()
