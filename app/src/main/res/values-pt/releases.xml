@@ -54,7 +54,6 @@
     <string name="cal_episodes_apply">Mostrar episódios</string>
     <string name="cal_more">+%1$d mais</string>
     <string name="cal_no_episodes">Nenhum episódio futuro</string>
-    <string name="cal_no_episodes_week">Nenhuma das séries que você assiste tem episódios previstos para esta semana.</string>
     <string name="cal_no_episodes_month">Nenhuma das séries que você assiste tem episódios previstos para este mês.</string>
     <string name="cal_no_episodes_year">Nenhuma das séries que você assiste tem episódios previstos para o próximo ano.</string>
     <string name="cal_no_episodes_day">Nenhuma das séries que você assiste tem episódios previstos para esse dia.</string>

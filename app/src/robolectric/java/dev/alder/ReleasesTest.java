@@ -977,10 +977,152 @@ public class ReleasesTest {
         assertFalse(reach().getPast());
         assertEquals(1,((ReleasePage)getField(activity,"page")).getLast()); // this week's, never the week before's
         assertTrue(focusedName().startsWith("Film 0a")); // the remote stays
+        // Fix 2: the failure is the week before's, never put on this week's pages (no read on held back by it).
+        assertFalse(((ReleasePage)getField(activity,"page")).getFailed());
+        assertTrue((boolean)getField(reach(),"refused"));
+        assertEquals("Couldn’t Load",((TextView)getField(activity,"range")).getText().toString());
         seedPage(before,2,3,new JSONArray());
         seedPage(before,3,3,new JSONArray());
         key(KeyEvent.KEYCODE_DPAD_UP);
         await(() -> focusedName().startsWith("Film Earlier"));
+        // Read the second time: no failure left anywhere (re-check 1: the old one was copied back).
+        assertFalse(((ReleasePage)getField(activity,"page")).getFailed());
+        assertFalse((boolean)getField(reach(),"refused"));
+        assertEquals("",((TextView)getField(activity,"range")).getText().toString());
+    }
+
+    /** Fix 2 (re-check 1): an Up queued while the next week is read, that read refused: the Up is still done. */
+    @Test public void aQueuedUpOutlivesARefusedNextWeek() throws Exception {
+        ReleaseWindow next = new ReleaseWindow(today.plusDays(7),false,null);
+        seedPage(new ReleaseWindow(today.minusDays(7),false,null),1,1,films(film(611,"Film Earlier",today.minusDays(2),true)));
+        seedPage(new ReleaseWindow(today,false,null),1,1,films(film(612,"Film A",today,true),film(613,"Film B",today,true)));
+        refuse(next,1);
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        toPoster(activity.getWindow().getDecorView());
+        await(() -> !(boolean)getField(activity,"loading") && ((ReleasePage)getField(activity,"page")).getFailed());
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN)); // the next week again: refused again
+        assertTrue((boolean)getField(activity,"loading"));
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_UP));
+        await(() -> focusedName().startsWith("Film Earlier"));
+        assertTrue(((ReleasePage)getField(activity,"page")).getFailed()); // the next week's failure stays the next week's
+    }
+
+    private void keys(int code, int times) { for (int i = 0; i < times; i++) key(code); }
+
+    private void mode(boolean tv) {
+        callInstanceMethod(activity,"mode",org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,tv));
+    }
+
+    /**
+     * Fix 2 (re-check, MUST-FIX): three weeks read (the fourth refused), the remote on week 3's film; TV and back: the Movies
+     * page is laid out as it was, all three weeks and the same film, its reach kept, nothing read again. The same with a read
+     * out at the switch.
+     */
+    @Test public void aModeSwitchAndBackKeepsThreeWeeksRead() throws Exception {
+        for (int w = 0; w < 3; w++) {
+            ReleaseWindow window = new ReleaseWindow(today.plusDays(7L*w),false,null);
+            seedPage(window,1,1,films(film(800 + w,"Week "+(w + 1),window.getStart().plusDays(1),true)));
+        }
+        refuse(new ReleaseWindow(today.plusDays(21),false,null),1);
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        toPoster(activity.getWindow().getDecorView());
+        await(() -> !(boolean)getField(activity,"loading") && ((ReleasePage)getField(activity,"page")).getFailed());
+        Reach read = reach();
+        assertEquals(today.plusDays(20),read.getReach());
+        keys(KeyEvent.KEYCODE_DPAD_RIGHT,2);
+        assertEquals("Week 3",focusedName());
+        mode(true);
+        await(() -> !(boolean)getField(activity,"loading"));
+        mode(false);
+        assertFalse((boolean)getField(activity,"loading")); // laid out again, not read
+        assertTrue(has("Week 1") && has("Week 3"));
+        assertEquals(read,reach());
+        assertEquals("Week 3",((ReleaseMovie)getField(activity,"selected")).getMeta().getName());
+        // A read out at the switch (week 4 asked again): the page shown stays, and is read on from where it was.
+        ((View)callInstanceMethod(activity,"currentCard")).requestFocus();
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN));
+        assertTrue((boolean)getField(activity,"loading"));
+        mode(true);
+        mode(false);
+        assertFalse((boolean)getField(activity,"loading"));
+        assertTrue(has("Week 1") && has("Week 3"));
+        assertEquals(read.getReach(),reach().getReach());
+        assertEquals(read.getReading(),reach().getReading());
+        assertEquals("Week 3",((ReleaseMovie)getField(activity,"selected")).getMeta().getName());
+    }
+
+    /** Fix 2 (re-check, outstanding): the week before with pages still unread: no total claimed for the page. */
+    @Test public void noTotalWhileTheWeekBeforeHasPagesLeft() throws Exception {
+        ReleaseWindow before = new ReleaseWindow(today.minusDays(7),false,null);
+        for (int p = 1; p <= 6; p++) seedPage(before,p,6,films(film(820 + p,"Earlier "+p,today.minusDays(3),p == 1)));
+        seedPage(new ReleaseWindow(today,false,null),1,1,films(film(831,"Film A",today,true),film(832,"Film B",today,true)));
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        View root = activity.getWindow().getDecorView();
+        toPoster(root);
+        await(() -> !(boolean)getField(activity,"loading"));
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        await(() -> focusedName().startsWith("Earlier 1") && !(boolean)getField(activity,"loading"));
+        assertNotNull(reach().getRest()); // pages 4–6 unread
+        ((View)getField(activity,"filter")).performClick();
+        View popup = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        assertNotNull(text(popup,"Show Movies"));
+        assertNull(text(popup,"Show 3 Movies"));
+    }
+
+    /** The poster with the remote, made to look mid-grow (its animation stopped short of full size). */
+    private View growing() {
+        View card = activity.getWindow().getDecorView().findFocus();
+        card.animate().cancel();
+        card.setScaleX(1f);
+        card.setScaleY(1f);
+        return card;
+    }
+
+    private int[] afterGrow(int token) {
+        int[] ran = {0};
+        callInstanceMethod(activity,"afterGrow",org.robolectric.util.ReflectionHelpers.ClassParameter.from(int.class,token),
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,true),
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(kotlin.jvm.functions.Function0.class,
+                (kotlin.jvm.functions.Function0<kotlin.Unit>) () -> { ran[0]++; return kotlin.Unit.INSTANCE; }));
+        return ran;
+    }
+
+    /**
+     * Fix 2 (re-check 1): a read landing on a growing poster waits at most that grow (150 ms), however the remote moves
+     * meanwhile (held Right: each poster grows in turn); a read superseded meanwhile never lands; animations off: at once.
+     */
+    @Test public void aLandingWaitsOnlyTheGrowUnderWay() throws Exception {
+        fourLines();
+        growing();
+        int[] ran = afterGrow((int)getField(activity,"generation"));
+        assertEquals(0,ran[0]); // it waits while the poster grows
+        // Held Right and Left: each poster grows in turn, never finishing; the read still lands, once.
+        long t0 = android.os.SystemClock.uptimeMillis();
+        for (int i = 0; ran[0] == 0 && android.os.SystemClock.uptimeMillis() - t0 < 3000; i++) {
+            if (i % 3 == 2) activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,i % 2 == 0 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT));
+            growing();
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10));
+        }
+        assertEquals(1,ran[0]);
+        growing();
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400));
+        assertEquals(1,ran[0]);
+        // Superseded while it waits (a mode switch, a new read, the page left): never.
+        int[] dropped = afterGrow((int)getField(activity,"generation"));
+        setField(activity,"generation",(int)getField(activity,"generation") + 1);
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400));
+        assertEquals(0,dropped[0]);
+        // Animations off (the TV's setting): nothing grows, so nothing waits.
+        java.lang.reflect.Method scale = android.animation.ValueAnimator.class.getDeclaredMethod("setDurationScale",float.class);
+        scale.setAccessible(true);
+        try {
+            scale.invoke(null,0f);
+            growing();
+            assertEquals(1,afterGrow((int)getField(activity,"generation"))[0]);
+        } finally { scale.invoke(null,1f); }
     }
 
     /**

@@ -575,6 +575,94 @@ public class CalendarTvTest {
         assertNull(((Reach)getField(activity,"tvReach")).getBefore()); // every show read for it
     }
 
+    private Reach tvReach() { return getField(activity,"tvReach"); }
+    private String status() { return ((TextView)getField(activity,"range")).getText().toString(); }
+
+    /** Fix 2 (re-check 1), TV: the week before refused, then read: its failure never sits on the forward batches, and none is left. */
+    @Test public void aRefusedWeekBeforeThenAGoodOneLeavesNoFailure() throws Exception {
+        episode(901,"Show 901","p-dark.jpg",null,"Netflix",1,1,1,"Pilot",null,null);
+        episode(902,"Show 902","p-dark.jpg",null,"Netflix",1,1,-3,"Pilot",null,null);
+        library();
+        movies(new JSONArray());
+        page(1,1,901);
+        LocalDate before = today.minusDays(7);
+        Http.INSTANCE.keep(discover(before,before.plusDays(6),1),null,"{}"); // refused
+        launch(false);
+        toTv();
+        ok();
+        assertEquals("Show 901",focused());
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        await(() -> !(boolean)getField(activity,"loading") && (boolean)getField(tvReach(),"refused"));
+        assertFalse(((TvPage)getField(activity,"tvPage")).getFailed());
+        assertEquals("Couldn’t Load",status());
+        assertEquals("Show 901",focused());
+        page(before,before.plusDays(6),1,1,902);
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        await(() -> "Show 902".equals(focused()));
+        assertFalse((boolean)getField(tvReach(),"refused"));
+        assertFalse(((TvPage)getField(activity,"tvPage")).getFailed());
+        assertEquals("",status());
+    }
+
+    /** Fix 2 (re-check 1), TV: an Up queued while the next week is read, that read refused: the Up is still done. */
+    @Test public void aQueuedUpOutlivesARefusedNextWeek() throws Exception {
+        episode(911,"Show 911","p-dark.jpg",null,"Netflix",1,1,0,"Pilot",null,null);
+        episode(912,"Show 912","p-dark.jpg",null,"Netflix",1,1,-3,"Pilot",null,null);
+        library();
+        movies(new JSONArray());
+        page(1,1,911);
+        LocalDate before = today.minusDays(7), next = today.plusDays(7);
+        page(before,before.plusDays(6),1,1,912);
+        Http.INSTANCE.keep(discover(next,next.plusDays(6),1),null,"{}"); // refused
+        launch(false);
+        toTv();
+        await(() -> !(boolean)getField(activity,"loading") && ((TvPage)getField(activity,"tvPage")).getFailed());
+        ok();
+        assertEquals("Show 911",focused());
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN)); // the next week again: refused again
+        assertTrue((boolean)getField(activity,"loading"));
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_UP));
+        await(() -> "Show 912".equals(focused()));
+    }
+
+    /**
+     * Fix 2 (re-check, MUST-FIX), TV's side: three weeks of premieres read (the fourth refused); Movies and back: the same
+     * shows, reach and selection, nothing read again. Each poster's bell comes from the page's own store: no profile read.
+     */
+    @Test public void aModeSwitchAndBackKeepsTvsWeeks() throws Exception {
+        for (int w = 0; w < 3; w++) {
+            episode(921 + w,"Show "+(921 + w),"p-dark.jpg",null,"Netflix",1,1,7 * w + 1,"Pilot",null,null);
+            LocalDate first = today.plusDays(7L*w);
+            page(first,first.plusDays(6),1,1,921 + w);
+        }
+        LocalDate fourth = today.plusDays(21);
+        Http.INSTANCE.keep(discover(fourth,fourth.plusDays(6),1),null,"{}");
+        library();
+        movies(new JSONArray());
+        launch(false);
+        toTv();
+        await(() -> !(boolean)getField(activity,"loading") && ((TvPage)getField(activity,"tvPage")).getFailed());
+        Reach read = tvReach();
+        assertEquals(today.plusDays(20),read.getReach());
+        ok();
+        Object selected = getField(activity,"show");
+        callInstanceMethod(activity,"mode",org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,false));
+        await(() -> !(boolean)getField(activity,"loading"));
+        callInstanceMethod(activity,"mode",org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,true));
+        assertFalse((boolean)getField(activity,"loading"));
+        assertNotNull(show(923));
+        assertEquals(read,tvReach());
+        assertSame(selected,getField(activity,"show"));
+        // The bell (re-check 1): a poster made after a line scroll asks the page's kept store, never the profiles.
+        java.lang.reflect.Field cached = NotifyMe.class.getDeclaredField("cached");
+        cached.setAccessible(true);
+        ((View)callInstanceMethod(activity,"currentCard")).requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        cached.set(null,null);
+        callInstanceMethod(activity,"followed",org.robolectric.util.ReflectionHelpers.ClassParameter.from(CalShow.class,show(923)));
+        assertNull(cached.get(null));
+    }
+
     /** Scene s3b: five shows, one date with two: 148×222 beside their words, Sunday's two across both columns. */
     @Test public void watchingFive() throws Exception {
         episode(202,"Stranger Things","p-strangerthings.jpg",null,"Netflix",5,4,1,"The Sorcerer",null,null);

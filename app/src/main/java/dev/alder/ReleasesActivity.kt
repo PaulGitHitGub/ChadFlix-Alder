@@ -102,16 +102,17 @@ internal val interCuts = HashMap<String, android.graphics.Typeface>()
 
 /**
  * Upcoming (calr2 addendum 4): a mode's page holds every date read, [since] to [reach]; [reading] is the week its next pages
- * come from; [past]: the week before was read (Up from the top, once), [rest] its own pages still unread (a page's cursor).
+ * come from; [past]: the week before was read (Up from the top, once), [rest] its own pages still unread (a page's cursor);
+ * [refused]: the last read of the week before failed (kept apart from the forward pages' own failure, [ReleasePage.failed]).
  */
 internal data class Reach(val since: LocalDate, val reach: LocalDate, val reading: ReleaseWindow, val past: Boolean = false,
-                          val rest: Any? = null) {
+                          val rest: Any? = null, val refused: Boolean = false) {
     /** Whether [extra] is the week before (or the rest of it): the next week always starts after [reach]. */
     fun earlier(extra: ReleaseWindow) = extra.first <= since
 
     /** The reach once [extra]'s week is read: the week before ([past], [rest] its pages left), or the next (read on from then). */
     fun further(extra: ReleaseWindow, rest: Any? = null): Reach =
-        if (earlier(extra)) copy(since = extra.first, past = true, rest = rest) else copy(reach = extra.last, reading = extra)
+        if (earlier(extra)) copy(since = extra.first, past = true, rest = rest, refused = false) else copy(reach = extra.last, reading = extra)
 
     /** The week Up from the top reads: the 7 days before [since]; once read, the rest of its pages; then none. */
     val before get() = if (!past) ReleaseWindow(since.minusDays(7)) else if (rest != null) ReleaseWindow(since) else null
@@ -177,6 +178,7 @@ class ReleasesActivity : Screen() {
     private var moviesRead: Pair<ReleaseWindow, ReleaseFilters>? = null
     private var tvRead: Pair<ReleaseWindow, TvFilters>? = null
     private var tvMerge = false // the TV read under way adds to the page shown ([tvRead] still holds for it)
+    private var moviesMerge = false // the same for Movies ([moviesRead])
     private var tvStopped = false // the page's reading on stopped at the bar ([toBar]): Down goes on with it
     private var tvProgress: List<ShowProgress>? = null // the profile's watch points (in order) the TV page was read with; null: no history
     private var tvKnown = HashMap<Any, Any>() // the page's shows as worked out so far ([calShows]): each batch adds only its new ones
@@ -210,6 +212,7 @@ class ReleasesActivity : Screen() {
     private var lit = -1 // the selected title's date (in [days]), warm
     private lateinit var cast: FrameLayout // cast A: five faces and names under the plot
     private var castShown = false
+    private var nameProbe: TextView? = null // a name as styled, never shown: measures the shared size ([faces])
     private var castKey: Any? = null // the title the faces are for, shown or on their way ([rested])
     private var lowered = 0f // the page's drop while the top bar has the remote ([headers]), px
 
@@ -645,7 +648,8 @@ class ReleasesActivity : Screen() {
     private fun mayFocus() = (!settled || hasWindowFocus() || refocus).also { refocus = false }
 
     /** A show's bell: followed by this profile (Notify Me on its hold menu). */
-    private fun followed(s: CalShow) = NotifyMe.isFollowed(this, s.episode.show, "tmdb:${s.episode.tmdb}")
+    private fun followed(s: CalShow) = (notifyStore?.takeIf { it.current() } ?: NotifyMe.store(this).also { notifyStore = it })
+        .list?.showAlert(s.episode.show, "tmdb:${s.episode.tmdb}")?.muted == false // the profile's store kept: no profile read per poster
 
     override fun notifyChanged() {
         if (::barBadges.isInitialized) barBadges.refresh() // Calendar's own count
@@ -715,7 +719,8 @@ class ReleasesActivity : Screen() {
         if (!merge && extra == null) { previousReach = null; waiting = false; upFrom = null; tvKnown = HashMap() }
         if (tv) return loadTv(merge || extra != null, keepWeek, old, refresh, keptTv, extra)
         val token = ++generation
-        moviesRead = null
+        if (!merge && extra == null) moviesRead = null // a read on adds to the page shown: kept for a switch back
+        moviesMerge = merge || extra != null
         val query = filters
         val reach = reached
         val window = extra ?: if (merge) reach.reading else dates
@@ -749,25 +754,32 @@ class ReleasesActivity : Screen() {
                        merge: Boolean, keepWeek: Boolean, old: Any?, query: ReleaseFilters) {
         loading = false
         page = result.getOrElse { prior.copy(failed = true) }
-        // Another week: refused, the page stays as it was (its own pages next), and that week is asked again; read, the
-        // week before keeps its pages left apart, never in place of the forward ones.
-        if (extra != null) if (page.failed) page = before.copy(failed = true) else {
+        // Another week: refused, the page stays as it was (its own pages next), and that week is asked again; the failure is
+        // kept by direction (the next week's on the page, the week before's on the reach). Read, the week before keeps its
+        // pages left apart, never in place of the forward ones.
+        if (extra != null) {
             val earlier = reach.earlier(extra)
-            reached = reach.further(extra, page.copy(movies = emptyList()).takeIf { earlier && it.more })
-            if (earlier) page = page.copy(next = before.next, last = before.last, failed = before.failed)
+            if (page.failed) { if (earlier) { page = before; reached = reach.copy(refused = true) } else page = before.copy(failed = true) }
+            else {
+                reached = reach.further(extra, page.copy(movies = emptyList()).takeIf { earlier && it.more })
+                if (earlier) page = page.copy(next = before.next, last = before.last, failed = before.failed)
+            }
         }
-        moviesRead = (dates to query).takeUnless { page.failed } // a failed read is read again on the way back
+        // A fresh read that failed is read again on the way back; a page read on keeps what it shows.
+        moviesRead = (dates to query).takeUnless { page.failed && !merge && extra == null }
         render(if (merge || extra != null) selected else old, keepWeek, merge || extra != null)
         countAll(dates, query)
     }
 
     /**
      * A read that adds to the page shown waits for the poster the remote just came to to finish growing: its layout moves no
-     * poster mid-grow. Superseded meanwhile ([token]): never.
+     * poster mid-grow. Once, for at most that grow's length: later moves never hold it longer. Superseded meanwhile ([token]):
+     * never. Animations off: at once.
      */
     private fun afterGrow(token: Int, merged: Boolean, then: () -> Unit) {
-        if (!merged || currentCard()?.let { it.isFocused && it.scaleX < 1.05f } != true) return then()
-        main.postDelayed({ if (token == generation && !isFinishing) afterGrow(token, true, then) }, FOCUS_MS)
+        if (!merged || !android.animation.ValueAnimator.areAnimatorsEnabled() ||
+            currentCard()?.let { it.isFocused && it.scaleX < 1.05f } != true) return then()
+        main.postDelayed({ if (token == generation && !isFinishing) then() }, FOCUS_MS)
     }
 
     /** Upcoming: a week window with no end, read on before the remote gets there (a single date or This Month: fixed). */
@@ -793,6 +805,7 @@ class ReleasesActivity : Screen() {
         val week = reached.before
         if (!endless || week == null) return false
         upFrom = order.getOrNull(at)?.let(::keyOf)
+        if (reached.refused) reached = reached.copy(refused = false) // asked again
         if (!loading) load(keepWeek = true, extra = week) // reading: kept for when that read lands ([render])
         return true
     }
@@ -869,19 +882,22 @@ class ReleasesActivity : Screen() {
         }) { result -> afterGrow(token, merge) {
             if (token != generation || isFinishing || profile != Profiles.active(this)?.id) return@afterGrow
             loading = false
+            val earlier = extra != null && reach.earlier(extra)
+            // Another week refused: the page stays as it was (its own batches next), and that week is asked again; the failure
+            // kept by direction (the next week's on the page, the week before's on the reach).
+            var back = false // the week before refused
+            fun refused() { if (earlier) { tvPage = paged; reached = reach.copy(refused = true); back = true } else tvPage = paged.copy(failed = true) }
             result.fold({ (page, found, progress) ->
-                // Another week refused: the page stays as it was (its own batches next), and that week is asked again.
-                if (extra != null && page.failed) { tvPage = paged.copy(failed = true); return@fold }
+                if (extra != null && page.failed) return@fold refused()
                 tvPage = page
                 tvProgress = progress
                 tvKnown = known
                 // A show already on screen keeps its entry: kept posters and the selection stay the very same objects.
                 val on = if (merge) shows.associateBy { it.key } else emptyMap()
                 shows = found.map { on[it.key] ?: it }
-            }, { tvPage = (if (extra != null) paged else prior).copy(failed = true) })
+            }, { if (extra != null) refused() else tvPage = prior.copy(failed = true) })
             // The week before keeps its batches left apart, never in place of the forward ones.
-            if (extra != null && !tvPage.failed) {
-                val earlier = reach.earlier(extra)
+            if (extra != null && !tvPage.failed && !back) {
                 reached = reach.further(extra, tvPage.copy(episodes = emptyList()).takeIf { earlier && it.more })
                 if (earlier) tvPage = tvPage.copy(next = paged.next, offset = paged.offset, last = paged.last, failed = paged.failed)
             }
@@ -940,7 +956,7 @@ class ReleasesActivity : Screen() {
     /** The week's every date read (block 1, TMDB has no more, nothing failed): only then can a date be said to be empty. */
     private val complete get() = if (tv) !tvPage.more && !tvPage.failed else block == 1 && !page.more && !page.failed && !page.partialLists
 
-    private val known get() = if (!alone) page.weekCount?.takeUnless { page.partialLists } // Upcoming's weeks read, once all in
+    private val known get() = if (!alone) page.weekCount?.takeUnless { page.partialLists || reached.rest != null } // Upcoming's weeks read, once all in
         else weekTotal?.takeIf { it.first == dates to filters && !page.partialLists }?.second // lists unread: no total
 
     /** The page holds the dates chosen only: not yet Upcoming's other weeks. */
@@ -954,9 +970,9 @@ class ReleasesActivity : Screen() {
     /** What's wrong with the results, if anything ("Offline · 5 h old"), on a second line when it needs one. */
     private fun header() {
         val status = if (tv) listOfNotNull(getString(R.string.player_loading).takeIf { waiting },
-            getString(R.string.cal_failed).takeIf { tvPage.failed && shows.isNotEmpty() })
+            getString(R.string.cal_failed).takeIf { (tvPage.failed || reached.refused) && shows.isNotEmpty() })
         else listOfNotNull(getString(R.string.player_loading).takeIf { waiting },
-            getString(R.string.cal_failed).takeIf { page.failed && page.movies.isNotEmpty() },
+            getString(R.string.cal_failed).takeIf { (page.failed || reached.refused) && page.movies.isNotEmpty() },
             getString(R.string.cal_incomplete).takeIf { page.partialLists },
             page.staleHours?.let { getString(R.string.cal_age, it) })
         range.text = status.joinToString(" · ")
@@ -987,7 +1003,8 @@ class ReleasesActivity : Screen() {
         ++generation // the other mode's read stops: read again when it comes back
         waiting = false
         upFrom = null
-        if (loading) { loading = false; if (!tv) moviesRead = null else if (!tvMerge) tvRead = null } // a TV page reading on stays
+        // A page reading on stays (its read is asked again from it); one read fresh is read again.
+        if (loading) { loading = false; if (!tv) { if (!moviesMerge) moviesRead = null } else if (!tvMerge) tvRead = null }
         main.removeCallbacks(moreFacts)
         tv = toTv
         styleSwitch()
@@ -1178,7 +1195,7 @@ class ReleasesActivity : Screen() {
             // Only while the remote is still where it asked (moved on meanwhile: it stays where it went).
             val asked = upFrom != null && was == upFrom && keyOf(order[nearest]) == was && agenda.hasFocus()
             val up = asked && lineOf[nearest] > 0
-            val refused = if (tv) tvPage.failed else page.failed
+            val refused = reached.refused // the week before refused (a forward failure never drops the Up)
             upFrom = null
             // Pressed while another read was out, or the week before has pages left: on with it first, for the same Up (before
             // any read ahead the selection would start).
@@ -1461,7 +1478,8 @@ class ReleasesActivity : Screen() {
         val line = lineOf[i] + dy
         if (goal.isNaN()) goal = cx(i)
         var best = -1
-        for (j in order.indices) if (lineOf[j] == line && (best < 0 || kotlin.math.abs(cx(j) - goal) < kotlin.math.abs(cx(best) - goal))) best = j
+        var j = firstAt(order.size, line) { lineOf[it] } // that line's titles only, never the whole year's
+        while (j < order.size && lineOf[j] == line) { if (best < 0 || kotlin.math.abs(cx(j) - goal) < kotlin.math.abs(cx(best) - goal)) best = j; j++ }
         if (best >= 0) focus(best)
     }
 
@@ -1556,7 +1574,7 @@ class ReleasesActivity : Screen() {
      */
     private fun faces(people: List<CastMember>) {
         castShown = people.isNotEmpty()
-        val size = line(11f).apply { cut(500) }.sharedNameSize(people.map { it.name }, px(52f), 2)
+        val size = (nameProbe ?: line(11f).apply { cut(500) }.also { nameProbe = it }).sharedNameSize(people.map { it.name }, px(52f), 2)
         for (i in 0 until CAST) {
             val p = people.getOrNull(i)
             val face = cast.getChildAt(i * 2) as FrameLayout
@@ -1863,7 +1881,7 @@ class ReleasesActivity : Screen() {
         values += {
             count.text = if (tv) {
                 // Every episode the draft's shows have in the window, once all of it is read: never a count of other shows.
-                val n = shows.sumOf { it.count }.takeIf { tvDraft == tvFilters && tvRead == tvKey() && !loading && complete }
+                val n = shows.sumOf { it.count }.takeIf { tvDraft == tvFilters && tvRead == tvKey() && !loading && complete && reached.rest == null }
                 n?.let { resources.getQuantityString(R.plurals.cal_show_episodes, it, it) } ?: getString(R.string.cal_episodes_apply)
             } else {
                 val known = known.takeIf { draft == filters && !loading && !page.failed }

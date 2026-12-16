@@ -54,7 +54,6 @@
     <string name="cal_episodes_apply">Show Episodes</string>
     <string name="cal_more">+%1$d More</string>
     <string name="cal_no_episodes">No Upcoming Episodes</string>
-    <string name="cal_no_episodes_week">None of the shows you’re watching have episodes scheduled for this week.</string>
     <string name="cal_no_episodes_month">None of the shows you’re watching have episodes scheduled for this month.</string>
     <string name="cal_no_episodes_year">None of the shows you’re watching have episodes scheduled in the next year.</string>
     <string name="cal_no_episodes_day">None of the shows you’re watching have episodes scheduled for this date.</string>

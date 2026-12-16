@@ -74,7 +74,6 @@
     <string name="cal_episodes_apply">عرض الحلقات</string>
     <string name="cal_more">+%1$d أخرى</string>
     <string name="cal_no_episodes">لا حلقات قادمة</string>
-    <string name="cal_no_episodes_week">لا توجد حلقات مجدولة هذا الأسبوع لأي من المسلسلات التي تشاهدها.</string>
     <string name="cal_no_episodes_month">لا توجد حلقات مجدولة هذا الشهر لأي من المسلسلات التي تشاهدها.</string>
     <string name="cal_no_episodes_year">لا توجد حلقات مجدولة خلال العام القادم لأي من المسلسلات التي تشاهدها.</string>
     <string name="cal_no_episodes_day">لا توجد حلقات مجدولة في هذا اليوم لأي من المسلسلات التي تشاهدها.</string>
