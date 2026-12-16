@@ -1157,7 +1157,8 @@ class ReleasesActivity : Screen() {
         // Upcoming: on through the week being read (never from the first week again) until a title or its end.
         if (!tv && movies.isEmpty() && page.more && !page.failed && page.staleHours == null && (endless || block == 1))
             return if (endless) load(block, merge = true, keepWeek = keepWeek, old = old) else load(page.next, keepWeek = keepWeek, old = old)
-        if (tv && items.isEmpty() && tvPage.more && !tvPage.failed && (!merged || endless)) {
+        // This Month's All Upcoming TV also reads by date until the first match or the end of its window.
+        if (tv && items.isEmpty() && tvPage.more && !tvPage.failed && (!merged || endless || dates.day == null && !tvFilters.watching)) {
             if (!inBar()) return load(merge = true, keepWeek = keepWeek, old = old)
             tvStopped = true // at the bar: Nothing Found Yet, read on with Down
         }

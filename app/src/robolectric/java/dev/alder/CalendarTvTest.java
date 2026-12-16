@@ -1474,7 +1474,7 @@ public class CalendarTvTest {
 
     /**
      * Fix 1 (review, empty batches): All Upcoming TV with two pages of batches that add nothing reads on by itself to page 3's
-     * show, never stopping at Nothing Found Yet and Later Results (Upcoming; a fixed window keeps the pill).
+     * show, never stopping at Nothing Found Yet and Later Results.
      */
     @Test public void allUpcomingReadsOnPastEmptyBatches() throws Exception {
         quiet();
@@ -1494,6 +1494,20 @@ public class CalendarTvTest {
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("Show 721",focused());
+    }
+
+    /** This Month: the first premiere is in batch six. No Later Results press between the switch and the first poster. */
+    @Test public void thisMonthReadsUntilTheFirstPremiere() throws Exception {
+        quiet();
+        for (int p=1; p<6; p++) page(p,6,QUIET);
+        page(6,6,721);
+        launch(false);
+        new TvFilters(false,true,0).save(app);
+        toTv();
+        assertTrue(((ReleaseWindow)getField(activity,"dates")).getMonth());
+        assertEquals("Show 721",hero("name"));
+        assertNotNull(cardOf("Show 721"));
+        assertNull(text(activity.getWindow().getDecorView(),"Nothing Found Yet"));
     }
 
     /** Fix 1: Shows I'm Watching with no viewing history on this device: Couldn't Load, never "No Upcoming Episodes". */
