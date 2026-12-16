@@ -94,4 +94,5 @@
     <string name="cal_aired">%1$s %2$s</string>
     <string name="cal_episode">م%1$d · ح%2$d</string>
     <string name="cal_alerts">تنبيهات الحلقات</string>
+    <string name="cal_tv_partial">لم يُعثر على شيء بعد</string>
 </resources>

@@ -70,4 +70,5 @@
     <string name="cal_aired">%1$s %2$s</string>
     <string name="cal_episode">S%1$d · E%2$d</string>
     <string name="cal_alerts">एपिसोड अलर्ट</string>
+    <string name="cal_tv_partial">अभी तक कुछ नहीं मिला</string>
 </resources>

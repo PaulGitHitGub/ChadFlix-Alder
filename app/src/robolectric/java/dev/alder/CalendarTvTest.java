@@ -33,6 +33,7 @@ import org.robolectric.shadows.ShadowDialog;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.getField;
+import static org.robolectric.util.ReflectionHelpers.callInstanceMethod;
 
 /**
  * The Calendar's TV mode (episodes-20261215/design/sheet-tv.md): the six reference scenes with the mock's shows as kept TMDB
@@ -53,6 +54,7 @@ public class CalendarTvTest {
     private static final String DUNE = "Paul Atreides joins Chani and the Fremen to avenge his family. On Arrakis, a vision of the future forces him to question the cost of victory.";
     private static final String ARRIVAL = "When twelve spacecraft appear around the world, a linguist races to decipher the visitors’ language before fear turns into war.";
     private int id;
+    private int genre = 18; // the next [episode]'s TV genre
 
     @Before public void setup() {
         java.util.Locale.setDefault(java.util.Locale.US);
@@ -88,7 +90,7 @@ public class CalendarTvTest {
         for (int w : new int[]{128,160}) image("cards",BASE+"w342/"+poster+"#"+w,art(poster));
         JSONObject show = new JSONObject().put("id",tmdb).put("adult",false).put("status","Returning Series").put("name",name)
             .put("poster_path","/"+poster).put("networks",new JSONArray().put(new JSONObject().put("name",network)))
-            .put("genres",new JSONArray().put(new JSONObject().put("id",18).put("name","Drama")))
+            .put("genres",new JSONArray().put(new JSONObject().put("id",genre)))
             .put("seasons",new JSONArray().put(new JSONObject().put("season_number",season)
                 .put("air_date",(number == 1 ? day : day.minusDays(28)).toString())))
             .put("next_episode_to_air",new JSONObject().put("air_date",day.toString()).put("season_number",season)
@@ -120,21 +122,30 @@ public class CalendarTvTest {
         for (int i : ids) items.put(new JSONObject().put("_id","tmdb:"+i).put("type","series").put("name","Show "+i)
             .put("removed",false).put("temp",false).put("state",new JSONObject().put("video_id","tmdb:"+i+":1:1")
                 .put("timeOffset",12000).put("lastWatched",java.time.Instant.now().minusSeconds(86400).toString())));
+        keepLibrary(items);
+    }
+
+    private void keepLibrary(JSONArray items) throws Exception {
         String body = new JSONObject().put("authKey","fixture").put("collection","libraryItem").put("ids",new JSONArray())
             .put("all",true).toString();
         Http.INSTANCE.keep("https://api.strem.io/api/datastoreGet",body,new JSONObject().put("result",items).toString());
     }
 
-    private void popular(int... ids) throws Exception {
+    private void popular(int... ids) throws Exception { page(1,1,ids); }
+
+    /** All Upcoming TV's discover [page] of [pages], [ids] in popularity order. */
+    private void page(int page, int pages, int... ids) throws Exception { page(today,today.plusDays(6),page,pages,ids); }
+
+    private void page(LocalDate first, LocalDate last, int page, int pages, int... ids) throws Exception {
         Map<String,String> q = new LinkedHashMap<>();
-        q.put("air_date.gte",today.toString());
-        q.put("air_date.lte",today.plusDays(6).toString());
+        q.put("air_date.gte",first.toString());
+        q.put("air_date.lte",last.toString());
         q.put("include_adult","false");
         q.put("sort_by","popularity.desc");
-        q.put("page","1");
+        q.put("page",String.valueOf(page));
         JSONArray results = new JSONArray();
         for (int i : ids) results.put(new JSONObject().put("id",i).put("adult",false));
-        Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/tv",q),null,new JSONObject().put("total_pages",1).put("results",results).toString());
+        Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/tv",q),null,new JSONObject().put("total_pages",pages).put("results",results).toString());
     }
 
     private void watching() throws Exception {
@@ -285,6 +296,15 @@ public class CalendarTvTest {
         shadowOf(Looper.getMainLooper()).idle();
     }
 
+    /** Notify Me's OK: Episode Alerts once the show's viewing history is read. */
+    private Dialog alerts(TextView notify) throws Exception {
+        notify.requestFocus();
+        Dialog before = ShadowDialog.getLatestDialog();
+        notify.performClick();
+        await(() -> ShadowDialog.getLatestDialog() != before && ShadowDialog.getLatestDialog().isShowing());
+        return ShadowDialog.getLatestDialog();
+    }
+
     /** Scenes 1 and 3: Shows I'm Watching, three dates and large posters; Filters' TV rows; Notify Me's mute and unmute. */
     @Test public void watchingWeek() throws Exception {
         watching();
@@ -351,13 +371,12 @@ public class CalendarTvTest {
         // Notify Me on a show being watched: Episode Alerts, On focused; Off mutes it, On again unmutes.
         TextView notify = getField(activity,"notify");
         notify.requestFocus();
-        notify.performClick();
-        Dialog alerts = ShadowDialog.getLatestDialog();
+        Dialog alerts = alerts(notify);
         assertNotNull(text(alerts.getWindow().getDecorView(),"Episode Alerts"));
         assertEquals("On",((TextView)alerts.getCurrentFocus()).getText().toString());
         pick("Off");
         assertTrue(NotifyMe.INSTANCE.isMuted(activity,"tmdb:101","tmdb:101"));
-        notify.performClick();
+        alerts(notify);
         assertEquals("Off",((TextView)ShadowDialog.getLatestDialog().getCurrentFocus()).getText().toString());
         pick("On");
         assertFalse(NotifyMe.INSTANCE.isMuted(activity,"tmdb:101","tmdb:101"));
@@ -398,14 +417,14 @@ public class CalendarTvTest {
         assertEquals("Arcane",hero("name"));
         shot("tv-4");
         // Not being watched: Off focused; On follows it, and its poster wears the bell.
-        notify.performClick();
+        alerts(notify);
         assertEquals("Off",((TextView)ShadowDialog.getLatestDialog().getCurrentFocus()).getText().toString());
         pick("On");
         assertTrue(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("Arcane",focused());
         notify.requestFocus();
-        notify.performClick();
+        alerts(notify);
         assertEquals("On",((TextView)ShadowDialog.getLatestDialog().getCurrentFocus()).getText().toString());
         pick("Off");
         assertFalse(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
@@ -482,5 +501,208 @@ public class CalendarTvTest {
         assertSame(tvPage,getField(activity,"tvPage"));
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals("Severance",focused());
+    }
+
+    private void retryAt(long at) throws Exception {
+        java.lang.reflect.Field retry = Releases.class.getDeclaredField("retryAt");
+        retry.setAccessible(true);
+        retry.setLong(null,at);
+    }
+
+    /**
+     * Fix 1: paging All Upcoming TV's second discover page from a populated row, Right and Down, each first failing (TMDB
+     * refused) then retried: kept rows keep their posters and the remote, the new date and show come in. Single-date Back
+     * brings the paged week back as it was.
+     */
+    @Test public void pagingWithARetry() throws Exception {
+        for (int i=0; i<8; i++) episode(401+i,"Show "+(401+i),"p-dark.jpg",null,"Netflix",1,1,i/2,"Pilot",null,null);
+        page(1,2,401,402,403,404,405,406,407,408);
+        library();
+        movies(new JSONArray());
+        launch(false);
+        toTv();
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("Show 401",focused());
+        assertTrue(((TvPage)getField(activity,"tvPage")).getMore());
+        try {
+            retryAt(System.currentTimeMillis() + 60_000);
+            key(KeyEvent.KEYCODE_DPAD_RIGHT);
+            assertEquals("Show 402",focused());
+            key(KeyEvent.KEYCODE_DPAD_RIGHT); // the date's last: the next page, refused
+            await(() -> !(boolean)getField(activity,"loading"));
+            assertTrue(((TvPage)getField(activity,"tvPage")).getFailed());
+            assertEquals("Show 402",focused());
+            assertTrue(((TextView)getField(activity,"range")).getText().toString().contains("Couldn’t Load"));
+            retryAt(0);
+            episode(409,"Show 409","p-dark.jpg",null,"Netflix",1,1,0,"Pilot",null,null);
+            episode(410,"Show 410","p-dark.jpg",null,"Netflix",1,1,5,"Pilot",null,null);
+            page(2,2,409,410);
+            key(KeyEvent.KEYCODE_DPAD_RIGHT); // again: read, added after the kept posters
+            await(() -> !(boolean)getField(activity,"loading"));
+            assertEquals("Show 402",focused());
+            key(KeyEvent.KEYCODE_DPAD_RIGHT);
+            assertEquals("Show 409",focused());
+            assertNotNull(text(activity.getWindow().getDecorView(),"3 Shows"));
+            for (int i=0; i<4; i++) key(KeyEvent.KEYCODE_DPAD_DOWN); // down the dates to the new one
+            assertEquals("Show 410",focused());
+            key(KeyEvent.KEYCODE_DPAD_DOWN); // the last date, nothing more: stays
+            assertEquals("Show 410",focused());
+        } finally { retryAt(0); }
+        Object paged = getField(activity,"tvPage");
+        page(today.plusDays(1),today.plusDays(1),1,1,403,404);
+        callInstanceMethod(activity,"datesMenu");
+        String day = callInstanceMethod(activity,"dayLabel",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(LocalDate.class,today.plusDays(1)));
+        pick(day);
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertNotSame(paged,getField(activity,"tvPage"));
+        key(KeyEvent.KEYCODE_BACK); // the week as it was: its two pages, not read again
+        assertFalse((boolean)getField(activity,"loading"));
+        assertSame(paged,getField(activity,"tvPage"));
+        assertEquals("Show 410",hero("name")); // and the show it was on
+    }
+
+    /** Fix 1: Down past the last date into a refused second page, then retried. */
+    @Test public void pagingDownWithARetry() throws Exception {
+        for (int i=0; i<8; i++) episode(401+i,"Show "+(401+i),"p-dark.jpg",null,"Netflix",1,1,i/2,"Pilot",null,null);
+        page(1,2,401,402,403,404,405,406,407,408);
+        library();
+        movies(new JSONArray());
+        launch(false);
+        toTv();
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        for (int i=0; i<3; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("Show 407",focused());
+        try {
+            retryAt(System.currentTimeMillis() + 60_000);
+            key(KeyEvent.KEYCODE_DPAD_DOWN);
+            await(() -> !(boolean)getField(activity,"loading"));
+            assertTrue(((TvPage)getField(activity,"tvPage")).getFailed());
+            assertEquals("Show 407",focused());
+            retryAt(0);
+            episode(410,"Show 410","p-dark.jpg",null,"Netflix",1,1,5,"Pilot",null,null);
+            page(2,2,410);
+            key(KeyEvent.KEYCODE_DPAD_DOWN);
+            await(() -> !(boolean)getField(activity,"loading"));
+            assertEquals("Show 407",focused()); // the remote stays; the new date under it
+            key(KeyEvent.KEYCODE_DPAD_DOWN);
+            assertEquals("Show 410",focused());
+        } finally { retryAt(0); }
+    }
+
+    /** Fix 1: the week kept both ways across the switch, This Month's TV filters included, while it fits this month. */
+    @Test public void switchKeepsTheWeekBothWays() throws Exception {
+        LocalDate next = today.plusDays(7);
+        String url = Tmdb.INSTANCE.exploreUrl$app("discover/movie", new ReleaseFilters().params(new ReleaseWindow(next,false,null),1));
+        Http.INSTANCE.keep(url, null, new JSONObject().put("total_pages",1).put("results",new JSONArray()).toString());
+        movies(new JSONArray());
+        library();
+        new ReleaseFilters(true,false,0,false,true,false,false,true).save(app);
+        new TvFilters(true,true,true,0).save(app);
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        await(() -> !(boolean)getField(activity,"loading") && focus() != null);
+        TextView week = getField(activity,"week");
+        week.requestFocus();
+        week.performClick(); // stepping weeks
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertEquals(next,((ReleaseWindow)getField(activity,"dates")).getStart());
+        toTv();
+        ReleaseWindow tvWeek = getField(activity,"dates");
+        assertTrue(tvWeek.getMonth());
+        LocalDate kept = next.getMonth() == today.getMonth() ? next : today; // This Month's weeks: next week while it's this month
+        assertEquals(kept,tvWeek.getStart());
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // back to Movies: the same start, a whole week again
+        await(() -> !(boolean)getField(activity,"loading"));
+        ReleaseWindow moviesWeek = getField(activity,"dates");
+        assertFalse(moviesWeek.getMonth());
+        assertEquals(kept,moviesWeek.getStart());
+    }
+
+    /** Fix 1: follow a show not watched, start watching it, then Off: one write, a mute (automatic alerts would go on). */
+    @Test public void followThenWatchThenOffMutes() throws Exception {
+        upcoming();
+        movies(new JSONArray());
+        launch(false);
+        toTv();
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        for (int i=0; i<2; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("Arcane",focused());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        TextView notify = getField(activity,"notify");
+        alerts(notify);
+        pick("On");
+        assertTrue(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
+        library(204); // watched since (its page, another device): the page's read is older
+        Dialog dialog = alerts(notify);
+        assertEquals("On",((TextView)dialog.getCurrentFocus()).getText().toString());
+        pick("Off");
+        assertTrue(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
+        assertFalse(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
+        assertEquals(1,NotifyMe.INSTANCE.store(activity,Settings.INSTANCE.profileKey(activity,NotifyListKt.NOTIFY_KEY)).getList().getShows().size());
+    }
+
+    /** Fix 1 (deviation 6 refined): a day's two episodes show the first; OK opens the first not yet watched. */
+    @Test public void sameDayDropOpensTheFirstUnwatched() throws Exception {
+        LocalDate day = today.plusDays(2);
+        image("cards",BASE+"w342/p-severance.jpg#160",art("p-severance.jpg"));
+        Map<String,String> details = new LinkedHashMap<>();
+        details.put("append_to_response","external_ids");
+        Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("tv/301",details),null,new JSONObject().put("id",301).put("adult",false)
+            .put("status","Returning Series").put("name","Severance").put("poster_path","/p-severance.jpg")
+            .put("networks",new JSONArray().put(new JSONObject().put("name","Apple TV")))
+            .put("seasons",new JSONArray().put(new JSONObject().put("season_number",2).put("air_date",day.minusDays(28).toString())))
+            .put("next_episode_to_air",new JSONObject().put("air_date",day.toString()).put("season_number",2).put("episode_number",5).put("name","Trojan’s Horse"))
+            .toString());
+        JSONArray rows = new JSONArray();
+        for (int n : new int[]{5,6}) rows.put(new JSONObject().put("episode_number",n).put("season_number",2).put("air_date",day.toString())
+            .put("name",n == 5 ? "Trojan’s Horse" : "Attila"));
+        Http.INSTANCE.keep(Tmdb.INSTANCE.seasonUrl$app(301,2),null,new JSONObject().put("season_number",2).put("episodes",rows).toString());
+        // Episode 5 watched to its end on another device already: its progress points past it.
+        keepLibrary(new JSONArray().put(new JSONObject().put("_id","tmdb:301").put("type","series").put("name","Severance")
+            .put("removed",false).put("temp",false).put("state",new JSONObject().put("video_id","tmdb:301:2:5")
+                .put("timeOffset",12000).put("lastWatched",java.time.Instant.now().minusSeconds(86400).toString()))));
+        movies(new JSONArray());
+        launch(true);
+        toTv();
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("Severance",focused());
+        assertNotNull(text(activity.getWindow().getDecorView(),"S2 · E5 · Apple TV"));
+        assertNotNull(text(activity.getWindow().getDecorView(),"Trojan’s Horse  +1 More"));
+        focus().performClick();
+        android.content.Intent opened = shadowOf(activity).getNextStartedActivity();
+        assertEquals(2,opened.getIntExtra("savedSeason",0));
+        assertEquals(6,opened.getIntExtra("savedEpisode",0)); // 5 under way: the next one
+    }
+
+    /** Fix 1: Shows I'm Watching with no viewing history on this device: Couldn't Load, never "No Upcoming Episodes". */
+    @Test public void noHistoryIsNotAnEmptyWeek() throws Exception {
+        movies(new JSONArray());
+        launch(true);
+        toTv();
+        View root = activity.getWindow().getDecorView();
+        assertNotNull(text(root,"Couldn’t Load"));
+        assertNull(text(root,"No Upcoming Episodes"));
+    }
+
+    /** Neon fix: All Upcoming TV with a genre reads on until shows of that genre are found, not stopping at premieres of others. */
+    @Test public void genreCountsOnlyItsShows() throws Exception {
+        genre = 35;
+        for (int i=0; i<6; i++) episode(501+i,"Comedy "+i,"p-dark.jpg",null,"Netflix",1,1,i % 3,"Pilot",null,null);
+        genre = 18;
+        for (int i=0; i<3; i++) episode(507+i,"Drama "+i,"p-dark.jpg",null,"Netflix",1,1,i,"Pilot",null,null);
+        page(1,2,501,502,503,504,505,506,507,508);
+        page(2,2,509);
+        library();
+        movies(new JSONArray());
+        new ReleaseFilters(true,false,0,false,true,false,false,true).save(app);
+        new TvFilters(false,false,true,18).save(app);
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        await(() -> !(boolean)getField(activity,"loading") && focus() != null);
+        toTv();
+        assertEquals(3,((java.util.List<?>)getField(activity,"shows")).size()); // both pages read: three dramas
+        assertFalse(((TvPage)getField(activity,"tvPage")).getMore());
     }
 }

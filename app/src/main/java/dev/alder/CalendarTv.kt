@@ -21,7 +21,8 @@ internal data class TvFilters(val watching: Boolean = true, val month: Boolean =
  * answers say of it (its network, series art, the episode's synopsis, a confirmed finale).
  */
 internal class CalShow(val episode: TvEpisode, val more: Int, val title: String?, val network: String?, val backdrop: String?,
-                       val overview: String?, val finale: Boolean, val watching: Boolean) {
+                       val overview: String?, val finale: Boolean, val watching: Boolean,
+                       val opens: TvEpisode = episode) { // OK's episode: the day's first unwatched one when progress is known
     val key get() = episode.key
     val day get() = episode.day
     val count get() = 1 + more
@@ -39,18 +40,25 @@ internal class CalShow(val episode: TvEpisode, val more: Int, val title: String?
  * Worker thread only. [episodes] as the Calendar shows them: All Upcoming TV only premieres, one entry per show and date, the
  * TV genre applied. What [TvReleases] read is still kept ([Http.savedAnswer]): nothing is asked of the network here.
  */
-internal fun calShows(episodes: List<TvEpisode>, watching: Set<String>, premieres: Boolean, genre: Int): List<CalShow> {
+internal fun calShows(episodes: List<TvEpisode>, progress: List<WatchingShow>, premieres: Boolean, genre: Int): List<CalShow> {
     fun kept(url: String) = Http.savedAnswer(url, maxAgeMs = SIX_HOURS)?.let { runCatching { JSONObject(it) }.getOrNull() }
     val shows = HashMap<Int, JSONObject?>()
     val seasons = HashMap<Pair<Int, Int>, JSONObject?>()
     return episodes.filter { !premieres || it.number == 1 }.groupBy { it.tmdb to it.day }.values.mapNotNull { drop ->
-        val e = drop.minWith(compareBy({ it.season }, { it.number }))
+        val sorted = drop.sortedWith(compareBy({ it.season }, { it.number }))
+        val e = sorted.first()
+        // The profile's watch point on this show, if it's being watched: OK opens the day's first episode after it.
+        val at = progress.find { it.id == e.show || it.id == "tmdb:${e.tmdb}" }
+        val opens = at?.let { w -> sorted.firstOrNull { it.after(w) } } ?: e
         val tv = shows.getOrPut(e.tmdb) { kept(Tmdb.exploreUrl("tv/${e.tmdb}", mapOf("append_to_response" to "external_ids"))) }
         if (genre != 0 && tv?.optJSONArray("genres").objects().none { it.optInt("id") == genre }) return@mapNotNull null
         val row = seasons.getOrPut(e.tmdb to e.season) { kept(Tmdb.seasonUrl(e.tmdb, e.season)) }
             ?.optJSONArray("episodes").objects().firstOrNull { it.optInt("episode_number") == e.number }
         CalShow(e, drop.size - 1, e.title ?: row?.text("name")?.takeUnless { "://" in it }, tv?.optJSONArray("networks")?.optJSONObject(0)?.text("name"),
             tv?.text("backdrop_path")?.let { "https://image.tmdb.org/t/p/w1280$it" }, row?.text("overview"),
-            row?.optString("episode_type") == "finale", e.show in watching || "tmdb:${e.tmdb}" in watching)
+            row?.optString("episode_type") == "finale", at != null, opens)
     }
 }
+
+/** Not watched yet at [w]: past its episode, or that episode itself while it's the next one queued. */
+internal fun TvEpisode.after(w: WatchingShow) = season > w.season || season == w.season && (number > w.episode || w.pending && number == w.episode)
