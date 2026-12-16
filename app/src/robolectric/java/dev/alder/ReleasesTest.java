@@ -1435,6 +1435,9 @@ public class ReleasesTest {
             // the kept answers are cleared (a write landing between the listing and the delete failed it now and then).
             java.util.List<java.util.concurrent.Future<Boolean>> held = hold(getStaticField(Screen.class,"pool"),6,quiet);
             held.addAll(hold(calendarPool(),2,quiet));
+            // Explore's popular people (an earlier screen's, its asking task cancelled) go on in a pool of their own and keep
+            // their credits answers here: held too (merge .25, it failed 1 in 3 full runs on a .tmp renamed away).
+            held.addAll(hold(getStaticField(ExploreCatalogue.class,"peopleAsks"),3,quiet));
             for (File f : Http.INSTANCE.getSaved().listFiles()) assertTrue(f.delete()); // only this week's answer kept
             seed(new ReleaseWindow(today,false,null),new JSONArray());
             quiet.countDown();
