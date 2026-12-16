@@ -476,16 +476,20 @@ public class ReleasesTest {
         assertEquals(ReleasesActivity.class.getName(),shadowOf(home).getNextStartedActivity().getComponent().getClassName());
         controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
         activity = controller.get();
-        await(() -> ((ReleasePage)getField(activity,"page")).getWeekCount() != null);
+        // Upcoming's count is known once all its weeks are read (calr2): then the panel opens on it at once.
+        await(() -> !(boolean)getField(activity,"loading") && callInstanceMethod(activity,"getKnown") != null);
+        assertEquals(14,(int)(Integer)callInstanceMethod(activity,"getKnown"));
         ((TextView)getField(activity,"filter")).performClick();
         View popup = ShadowDialog.getLatestDialog().getWindow().getDecorView();
-        await(() -> text(popup,"Show 14 Movies") != null); // Upcoming: once all its weeks are read (calr2)
+        assertNotNull(text(popup,"Show 14 Movies"));
         seed(new ReleaseWindow(today,false,null),films,new ReleaseFilters(false,false,0,false,true,false,false));
         ((View)text(popup,"Popular Movies Only").getParent()).performClick();
         ((View)text(popup,"Show ").getParent()).performClick();
-        await(() -> ((ReleasePage)getField(activity,"page")).getMovies().size() == 15);
+        await(() -> !(boolean)getField(activity,"loading") && ((ReleasePage)getField(activity,"page")).getMovies().size() == 15
+            && callInstanceMethod(activity,"getKnown") != null);
+        assertEquals(15,(int)(Integer)callInstanceMethod(activity,"getKnown"));
         ((TextView)getField(activity,"filter")).performClick();
-        await(() -> text(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Show 15 Movies") != null);
+        assertNotNull(text(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Show 15 Movies"));
         ShadowDialog.getLatestDialog().dismiss();
     }
 
@@ -993,6 +997,23 @@ public class ReleasesTest {
         assertTrue(has("Music Drama"));
         assertFalse(has("Under Ten")); // the old 5/25 bar would keep it
         assertFalse(has("Music Only"));
+    }
+
+    /**
+     * Rule C (calpop), restored after the calr2 merge: an empty Upcoming at the US At Home defaults says No Matches (rule C
+     * may have left films out), never No Releases; Popular Movies Only off keeps No Releases ([scene]).
+     */
+    @Test public void anEmptyDefaultUpcomingSaysNoMatches() throws Exception {
+        seed(new ReleaseWindow(today,false,null),new JSONArray()); // the weeks after: empty from setup
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        await(() -> !(boolean)getField(activity,"loading") && !((ReleasePage)getField(activity,"page")).getMore()
+            && ((TextView)getField(activity,"name")).getText().length() > 0);
+        View root = activity.getWindow().getDecorView();
+        assertTrue(ReleaseFilters.Companion.read(activity).getPopularAtHome());
+        assertFalse(((ReleasePage)getField(activity,"page")).getFound());
+        assertEquals("No Matches",((TextView)getField(activity,"name")).getText().toString());
+        assertNull(text(root,"No Releases"));
     }
 
     /** MUST-FIX 2, Down: the next week refused partway: the page stays this week's, none of that week's films, and Down asks for it again. */
