@@ -2031,9 +2031,9 @@ class PlayerActivity : Screen() {
         val nextId = nextVideo(onlyAired = false)?.id ?: intent.getStringExtra("nextVideoId")
         val duration = recorded.state.optLong("duration")
         val offset = recorded.state.optLong("timeOffset")
-        // Back's five-minute prompt shortcut alone isn't evidence of credits on a short film.
+        val chapter = filmCredits
         val credits = if (episodic) inUpNextWindow(duration, offset, creditsAt)
-            else validFilmChapter(duration, filmChapter) && offset >= filmChapter
+            else validFilmChapter(duration, chapter) && offset >= chapter
         commitStopCheckpoint(
             record = { recorded },
             nextVideoId = nextId,
@@ -2213,14 +2213,12 @@ class PlayerActivity : Screen() {
         }
     }
 
+    // An add-on type may still turn out to be episodic when its videos arrive.
+    private val filmCredits get() = if (type == "movie" || meta != null) filmChapter else 0L
+
     private fun backAtCredits(): Boolean {
         val episode = episodic
-        val mark = when {
-            episode -> creditsAt
-            type == "movie" || meta != null -> filmChapter
-            else -> 0L // an add-on type still waiting for its videos
-        }
-        return atCredits(episode, player.duration, player.currentPosition, mark)
+        return atCredits(episode, player.duration, player.currentPosition, if (episode) creditsAt else filmCredits)
     }
 
     private fun leaveAtCredits() {

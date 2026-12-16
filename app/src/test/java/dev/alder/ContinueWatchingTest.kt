@@ -18,9 +18,25 @@ class ContinueWatchingTest {
         repeat(2) {
             Library.record(film, "tt0479952", position, 90 * 60_000L, 0)
             Library.stopped(film, null)
-            assertTrue(Library.finished(film))
-            assertEquals(1, film.state.getInt("timesWatched"))
+            assertEquals(0L, film.state.getLong("timeOffset"))
+            assertFalse(Library.watched(film))
+            assertEquals(0, film.state.getInt("timesWatched"))
+            assertEquals(0, film.state.getInt("flaggedWatched"))
         }
+    }
+
+    @Test fun creditsOnlyClearTheOffsetAndLeavePlayCountingToActualViewing() {
+        val film = entry("id", "movie", 0, 6_000_000)
+        fun save(played: Long, plays: Int) {
+            Library.record(film, "id", 5_500_000, 6_000_000, played)
+            Library.stopped(film, null)
+            assertEquals(0L, film.state.getLong("timeOffset"))
+            assertEquals(plays, film.state.getInt("timesWatched"))
+            assertEquals(plays, film.state.getInt("flaggedWatched"))
+        }
+        save(4_200_000, 0) // exactly 70%
+        save(1, 1)
+        save(0, 1)
     }
 
     @Test fun movieAllowanceIsBoundedAndDoesNotChangeSeries() {

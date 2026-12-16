@@ -19,9 +19,11 @@ import static org.robolectric.util.ReflectionHelpers.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=29, application=Application.class)
 public class CreditsSaveTest {
-    private JSONObject save(String path, boolean show, String next) throws Exception {
-        String type = show ? "series" : "movie", video = show ? "tt1:1:1" : "tt1";
-        long duration = (show ? 30 : 100) * 60000L, position = (show ? 26 : 86) * 60000L;
+    private JSONObject save(String path, String type, String next) throws Exception {
+        boolean show = type.equals("series"), unknown = type.equals("anime");
+        String video = show || unknown ? "tt1:1:1" : "tt1";
+        long duration = (unknown ? 24 : show ? 30 : 100) * 60000L;
+        long position = (unknown ? 18 : show ? 26 : 86) * 60000L;
         var screen = Robolectric.buildActivity(PlayerActivity.class, new Intent().putExtra("type", type)
             .putExtra("id", "tt1").putExtra("videoId", video).putExtra("nextVideoId", next)).get();
         Profiles.INSTANCE.add(screen, "Offline", "test", Profiles.INSTANCE.getCOLORS()[0]);
@@ -53,6 +55,7 @@ public class CreditsSaveTest {
                 if (path.equals("periodic")) {
                     for (int i = 0; i < 12; i++) callInstanceMethod(screen, "tick");
                 } else if (path.equals("external")) {
+                    setField(screen, "startAt", position); // external app returned without watching
                     screen.onActivityResult(ExternalPlayer.REQUEST, -1,
                         new Intent().putExtra("duration", duration).putExtra("position", position));
                 } else {
@@ -80,14 +83,27 @@ public class CreditsSaveTest {
         }
     }
 
-    @Test public void creditsBack() throws Exception { assertTrue(Library.INSTANCE.finished(save("back", false, null))); }
-    @Test public void home() throws Exception { assertTrue(Library.INSTANCE.finished(save("home", false, null))); }
-    @Test public void sleep() throws Exception { assertTrue(Library.INSTANCE.finished(save("sleep", false, null))); }
-    @Test public void periodic() throws Exception { assertTrue(Library.INSTANCE.finished(save("periodic", false, null))); }
-    @Test public void external() throws Exception { assertTrue(Library.INSTANCE.finished(save("external", false, null))); }
-    @Test public void finale() throws Exception { assertEquals(0, save("sleep", true, null).getJSONObject("state").getLong("timeOffset")); }
+    private void seekToCredits(String path) throws Exception {
+        var saved = save(path, "movie", null);
+        var state = saved.getJSONObject("state");
+        assertEquals(0, state.getLong("timeOffset"));
+        assertEquals(0, state.getInt("timesWatched"));
+        assertEquals(0, state.getInt("flaggedWatched"));
+        assertFalse(Library.INSTANCE.finished(saved));
+    }
+    @Test public void creditsBack() throws Exception { seekToCredits("back"); }
+    @Test public void home() throws Exception { seekToCredits("home"); }
+    @Test public void sleep() throws Exception { seekToCredits("sleep"); }
+    @Test public void periodic() throws Exception { seekToCredits("periodic"); }
+    @Test public void external() throws Exception { seekToCredits("external"); }
+    @Test public void unknownAddonDoesNotUseFilmChapterBeforeMeta() throws Exception {
+        var saved = save("home", "anime", "tt1:1:2");
+        assertEquals("tt1:1:1", Library.INSTANCE.savedVideoId(saved));
+        assertEquals(18 * 60000L, saved.getJSONObject("state").getLong("timeOffset"));
+    }
+    @Test public void finale() throws Exception { assertEquals(0, save("sleep", "series", null).getJSONObject("state").getLong("timeOffset")); }
     @Test public void midSeason() throws Exception {
-        var saved = save("periodic", true, "tt1:1:2");
+        var saved = save("periodic", "series", "tt1:1:2");
         assertEquals("tt1:1:2", Library.INSTANCE.savedVideoId(saved));
         assertTrue(Library.INSTANCE.nextEpisodePending(saved));
     }

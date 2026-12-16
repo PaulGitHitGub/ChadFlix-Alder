@@ -151,6 +151,9 @@ object Library {
     /** Stopped here, it's finished: [stopped] moves a show on to the next episode, and the episode counts as watched. */
     internal fun pastCredits(offset: Long, duration: Long) = duration > 0 && offset >= duration * CREDITS
 
+    internal fun inFilmCreditsWindow(offset: Long, duration: Long) =
+        duration > 0 && offset >= duration * 0.88 && duration - offset <= 10 * 60_000L
+
     // Older and remote checkpoints have no chapter data. Allow long movie credits without
     // extending the 90% window on films over 100 minutes or finishing a short at its halfway point.
     private fun pastCredits(item: JSONObject): Boolean {
@@ -159,7 +162,7 @@ object Library {
         val duration = state.optLong("duration")
         if (pastCredits(offset, duration)) return true
         return when (item.optString("type")) {
-            "movie" -> duration > 0 && offset >= duration * 0.88 && duration - offset <= 10 * 60_000L
+            "movie" -> inFilmCreditsWindow(offset, duration)
             "series" -> inUpNextWindow(duration, offset)
             else -> false
         }
@@ -425,10 +428,9 @@ object Library {
     /** On a saved snapshot only. The active player keeps its actual position and episode. */
     fun stopped(item: JSONObject, nextVideoId: String?, creditsExit: Boolean = false) {
         if (!creditsExit && !pastCredits(item)) return
-        if (item.optString("type") == "movie") return markTitleWatched(item)
         val s = item.state
-        s.put("timeOffset", 0)
-        if (nextVideoId != null) {
+        s.put("timeOffset", 0) // Only record's real viewing time can add a play.
+        if (nextVideoId != null && item.optString("type") != "movie") {
             s.put("video_id", nextVideoId)
             s.put("overallTimeWatched", s.optLong("overallTimeWatched") + s.optLong("timeWatched"))
             s.put("timeWatched", 0).put("flaggedWatched", 0)
