@@ -901,7 +901,7 @@ public class CalendarTvTest {
         await(() -> !(boolean)getField(activity,"loading"));
         assertNotSame(paged,getField(activity,"tvPage"));
         key(KeyEvent.KEYCODE_BACK); // the week as it was: its pages and the weeks read after it, not read again
-        assertFalse((boolean)getField(activity,"loading"));
+        await(() -> !(boolean)getField(activity,"loading")); // (the kept page still comes back through the worker)
         assertSame(paged,getField(activity,"tvPage"));
         assertEquals("Show 410",hero("name")); // and the show it was on
     }
