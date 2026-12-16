@@ -162,6 +162,22 @@ class ScreenDesignTest {
             .replace(Regex("""(chadflix\.\d+)\.\d+$"""), "$1") // a hotfix (1.4-chadflix.17.1) of its release
         val spotlights = changesFor(log, version).filter { it.spotlight }
         assertTrue("$version has no Spotlight", spotlights.isNotEmpty())
+        if (version == "1.4-chadflix.25") {
+            assertEquals("A Bigger Calendar", spotlights.first().title)
+            assertEquals("Try Asking Cards", spotlights[2].title)
+            for (language in listOf("en", "ar", "de", "es", "fr", "hi", "it", "pt")) {
+                val notes = if (language == "en") log else java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
+                val entries = changesFor(notes, build)
+                assertEquals(language, changesFor(notes, version).map { it.text }, entries.map { it.text })
+                assertEquals(language, 10, entries.size)
+                assertEquals(language, listOf(0, 1, 2, 3), entries.indices.filter { entries[it].spotlight })
+                if (language == "en") assertEquals(listOf(3), entries.indices.filter { entries[it].settingsPath != null })
+                if (language == "en") assertEquals("Settings → Customize Home → Tabs", entries[3].settingsPath)
+                assertTrue(language, entries.all { it.title.isNotBlank() && it.description.isNotBlank() })
+                assertTrue(language, entries.all { it.image == null && it.detailImage == null && it.player == null })
+            }
+            return
+        }
         if (version == "1.4-chadflix.24") {
             assertEquals("TV in the Calendar", spotlights.first().title)
             assertEquals("Settings → Customize Home → General → New Episode Alerts", spotlights[1].settingsPath)

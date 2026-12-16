@@ -17,6 +17,28 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.25
+
+### New
+<!-- Spotlight -->
+- **A Bigger Calendar.** Dates share each line, with bigger posters and the cast's faces under the story. Days without releases are never shown.
+<!-- Spotlight -->
+- **Blur Spoilers in the Calendar.** **Movies** and **TV** now sit at the top of the **Calendar**, beside a new **Blur Spoilers** switch for TV.
+<!-- Spotlight -->
+- **Try Asking Cards.** In **Ask AI**, each **Try Asking** card shows 4 posters, with its question under the card. **Recent** is gone.
+<!-- Spotlight -->
+- **Reorder and Hide Tabs.** Put the tabs at the top in any order, or hide the ones you don't use. **Settings → Customize Home → Tabs**
+
+### Easier to use
+- **An Endless Upcoming.** **Upcoming** in the **Calendar** starts today and keeps going as you scroll, up to a year ahead.
+- **Fewer Minor Films.** **At Home** in the **Calendar** now shows only popular films.
+- **Notify Me on Title Pages.** The **Calendar**'s **Notify Me** pill is gone. Select **Notify Me** on a title's page. Hold menus show **Stop Notifying** when a title already notifies you.
+- **Settings in a New Order.** **Settings** rows are in a clearer order, with **Clear Dialogue** last in **Picture & Sound**.
+- **Letterboxd and TalkBack.** TalkBack now reads the friend count on the **Letterboxd** tab.
+
+### Fixes
+- **Continue Watching.** Movies left in their end credits no longer stay in **Continue Watching**.
+
 ## 1.4-chadflix.24
 
 ### New

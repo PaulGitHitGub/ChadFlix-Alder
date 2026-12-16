@@ -1,3 +1,25 @@
+## 1.4-chadflix.25
+
+### Nouveautés
+<!-- Spotlight -->
+- **Un Calendrier plus grand.** Les dates partagent chaque ligne, avec des affiches plus grandes et les visages des acteurs sous le résumé. Les jours sans sortie ne s’affichent plus.
+<!-- Spotlight -->
+- **Pas de spoilers dans le Calendrier.** **Films** et **Séries** sont désormais en haut du **Calendrier**, à côté du nouvel interrupteur **Flouter les spoilers** pour les séries.
+<!-- Spotlight -->
+- **Cartes Essayez de demander.** Dans **Demander à l’IA**, chaque carte de **Essayez de demander** affiche 4 affiches, avec la question sous la carte. **Récentes** a disparu.
+<!-- Spotlight -->
+- **Réorganiser et masquer les onglets.** Placez les onglets du haut dans l’ordre de votre choix, ou masquez ceux que vous n’utilisez pas. **Paramètres → Personnaliser l'accueil → Onglets**
+
+### Plus simple à utiliser
+- **À venir sans fin.** **À venir** dans le **Calendrier** commence aujourd’hui et continue au défilement, jusqu’à un an à l’avance.
+- **Moins de films mineurs.** **À la maison** dans le **Calendrier** n’affiche plus que les films populaires.
+- **Me prévenir sur la page du titre.** Le bouton **Me prévenir** a quitté le **Calendrier**. Choisissez **Me prévenir** sur la page d’un titre. Les menus d’appui long affichent **Arrêter les alertes** quand un titre vous prévient déjà.
+- **Paramètres dans un nouvel ordre.** Les lignes des **Paramètres** sont dans un ordre plus clair, avec **Dialogues clairs** en dernier dans **Image et son**.
+- **Letterboxd et TalkBack.** TalkBack lit désormais le nombre d’amis sur l’onglet **Letterboxd**.
+
+### Corrections
+- **Reprendre.** Les films quittés pendant le générique de fin ne restent plus dans **Reprendre**.
+
 ## 1.4-chadflix.24
 
 ### Nouveautés

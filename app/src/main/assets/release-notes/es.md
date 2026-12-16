@@ -1,3 +1,25 @@
+## 1.4-chadflix.25
+
+### Novedades
+<!-- Spotlight -->
+- **Un Calendario más grande.** Las fechas comparten cada línea, con pósteres más grandes y las caras del reparto bajo la sinopsis. Los días sin estrenos ya no aparecen.
+<!-- Spotlight -->
+- **Sin spoilers en el Calendario.** **Películas** y **TV** están ahora arriba en el **Calendario**, junto al nuevo interruptor **Difuminar spoilers** para series.
+<!-- Spotlight -->
+- **Tarjetas de Prueba a preguntar.** En **Preguntar a la IA**, cada tarjeta de **Prueba a preguntar** muestra 4 pósteres, con la pregunta debajo. **Recientes** ya no está.
+<!-- Spotlight -->
+- **Ordena y oculta pestañas.** Pon las pestañas de arriba en el orden que quieras u oculta las que no usas. **Configuración → Personalizar inicio → Pestañas**
+
+### Más fácil de usar
+- **Próximamente sin fin.** **Próximamente** en el **Calendario** empieza hoy y sigue al desplazarte, hasta un año por delante.
+- **Menos películas menores.** **En casa** en el **Calendario** ahora muestra solo películas populares.
+- **Avisarme en la página del título.** El botón **Avisarme** ya no está en el **Calendario**. Elige **Avisarme** en la página de un título. Los menús al mantener pulsado muestran **Dejar de avisar** si un título ya te avisa.
+- **Configuración en un nuevo orden.** Las filas de **Configuración** tienen un orden más claro, con **Diálogos claros** al final de **Imagen y sonido**.
+- **Letterboxd y TalkBack.** TalkBack ahora lee el número de amigos en la pestaña **Letterboxd**.
+
+### Correcciones
+- **Seguir viendo.** Las películas que dejas en los créditos finales ya no se quedan en **Seguir viendo**.
+
 ## 1.4-chadflix.24
 
 ### Novedades

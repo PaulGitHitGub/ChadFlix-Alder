@@ -1,3 +1,25 @@
+## 1.4-chadflix.25
+
+### Neu
+<!-- Spotlight -->
+- **Ein größerer Kalender.** Termine teilen sich eine Zeile, mit größeren Postern und den Gesichtern der Besetzung unter der Handlung. Tage ohne Starts werden nie angezeigt.
+<!-- Spotlight -->
+- **Spoiler im Kalender verbergen.** **Filme** und **TV** stehen jetzt oben im **Kalender**, neben dem neuen Schalter **Spoiler unscharf machen** für Serien.
+<!-- Spotlight -->
+- **Karten mit Beispielfragen.** In **KI fragen** zeigt jede Karte unter **Beispielfragen** 4 Poster, mit der Frage unter der Karte. **Zuletzt** ist weg.
+<!-- Spotlight -->
+- **Tabs sortieren und ausblenden.** Ordne die Tabs oben beliebig an oder blende die aus, die du nicht nutzt. **Einstellungen → Startseite anpassen → Tabs**
+
+### Einfachere Bedienung
+- **Demnächst ohne Ende.** **Demnächst** im **Kalender** beginnt heute und geht beim Scrollen weiter, bis zu einem Jahr im Voraus.
+- **Weniger Nebenfilme.** **Zu Hause** im **Kalender** zeigt jetzt nur beliebte Filme.
+- **Benachrichtigen auf Titelseiten.** Die Schaltfläche **Benachrichtigen** im **Kalender** ist weg. Wähle **Benachrichtigen** auf der Seite eines Titels. Haltemenüs zeigen **Deaktivieren**, wenn ein Titel dich schon benachrichtigt.
+- **Einstellungen in neuer Reihenfolge.** Die Zeilen der **Einstellungen** sind klarer geordnet, mit **Klare Dialoge** zuletzt unter **Bild und Ton**.
+- **Letterboxd und TalkBack.** TalkBack liest jetzt die Zahl der Freunde auf dem Tab **Letterboxd** vor.
+
+### Fehlerbehebungen
+- **Weiterschauen.** Filme, die im Abspann verlassen wurden, bleiben nicht mehr in **Weiterschauen**.
+
 ## 1.4-chadflix.24
 
 ### Neu
