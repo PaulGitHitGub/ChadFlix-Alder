@@ -1573,13 +1573,13 @@ class ReleasesActivity : Screen() {
 
     /**
      * Cast A's faces: up to five, each its photo (TMDB w185 at 40 dp), or its initials on the warm circle without one. The names
-     * share one size, the largest at which every one is whole in its two lines (the title page's rule), but never under 9/11 of
-     * the cast-name size (18 px of 22 on the TV): a name still too long there ends in "…" ([nameLines]).
+     * share one size, the largest at which every one is whole in its two lines (the title page's rule), but never under 18 px at
+     * 1080p (whatever the text size): a name still too long there ends in "…" ([nameLines]).
      */
     private fun faces(people: List<CastMember>) {
         castShown = people.isNotEmpty()
         val probe = nameProbe ?: line(11f).apply { cut(500) }.also { nameProbe = it }
-        val size = maxOf(probe.sharedNameSize(people.map { it.name }, px(52f), 2), probe.textSize * 9f / 11f)
+        val size = maxOf(probe.sharedNameSize(people.map { it.name }, px(52f), 2), px(9f).toFloat()) // fixed: Large text never raises it
         for (i in 0 until CAST) {
             val p = people.getOrNull(i)
             val face = cast.getChildAt(i * 2) as FrameLayout

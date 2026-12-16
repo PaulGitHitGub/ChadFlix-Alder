@@ -550,11 +550,14 @@ public class CalendarScenesTest {
      * The focused title's five names: one size shared by all, from 22 px down to no less than 18; each in its two lines (fitting
      * their width, broken between words), whole, or for a name in [cut] ending in "…". The shared size.
      */
-    private float names(String[] names, String cut) throws Exception {
+    private float names(String[] names, String cut) throws Exception { return names(names,cut,22f); }
+
+    /** [names], the shared size from [full] px (the cast-name size at this text size) down. */
+    private float names(String[] names, String cut, float full) throws Exception {
         ViewGroup faces = getField(activity,"cast");
         await(() -> faces.getChildAt(8).getVisibility() == View.VISIBLE);
         float size = ((TextView)faces.getChildAt(1)).getTextSize();
-        assertTrue(String.valueOf(size),size >= 18f && size <= 22f);
+        assertTrue(String.valueOf(size),size >= 18f && size <= full + 0.01f);
         for (int i = 0; i < 5; i++) {
             TextView who = (TextView)faces.getChildAt(i * 2 + 1);
             String text = who.getText().toString();
@@ -583,6 +586,25 @@ public class CalendarScenesTest {
         for (int i = 0; i < 6 && !"future".equals(focused()); i++) key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("future",focused());
         names(new String[]{"Michael J. Fox","Christopher Lloyd","Lea Thompson","Crispin Glover","Thomas F. Wilson"},null);
+    }
+
+    /**
+     * Fix 7 (Astra's re-check 5): with Large text (115%) the names start larger (25.3 px), but the floor stays 18 px at 1080p,
+     * not 115% of it: "Carrie-Anne" and "Christopher" are whole in their 104 px.
+     */
+    @Test public void ordinaryCastNamesShowWholeWithLargeText() throws Exception {
+        app.getSharedPreferences("settings",0).edit().putInt("uiScale",115).commit();
+        busy();
+        launch();
+        keys(KeyEvent.KEYCODE_DPAD_DOWN,1);
+        keys(KeyEvent.KEYCODE_DPAD_RIGHT,3);
+        assertEquals("The Matrix",focused());
+        float matrix = names(new String[]{"Keanu Reeves","Laurence Fishburne","Carrie-Anne Moss","Hugo Weaving","Joe Pantoliano"},null,25.3f);
+        assertTrue(String.valueOf(matrix),matrix < 20.7f); // under the old, scaled floor
+        keys(KeyEvent.KEYCODE_DPAD_UP,1);
+        for (int i = 0; i < 6 && !"future".equals(focused()); i++) key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("future",focused());
+        names(new String[]{"Michael J. Fox","Christopher Lloyd","Lea Thompson","Crispin Glover","Thomas F. Wilson"},null,25.3f);
     }
 
     /**
