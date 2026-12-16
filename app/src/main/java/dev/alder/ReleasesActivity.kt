@@ -53,7 +53,7 @@ internal data class Span(val date: Int, val from: Int, val count: Int, val line:
  * The layout rule (s-fd mock.html's flow() and pairs()): dates fill lines left to right, in order, a column a title. Pairs
  * split anywhere. Otherwise a date that doesn't fit the rest of a line splits when 2 or more stay on each side, else moves down whole.
  */
-internal fun pack(counts: List<Int>, tier: Tier): List<Span> {
+internal fun pack(counts: List<Int>, tier: Tier, prefix: List<Span> = emptyList()): List<Span> {
     val out = ArrayList<Span>()
     var line = 0
     var used = 0
@@ -61,9 +61,11 @@ internal fun pack(counts: List<Int>, tier: Tier): List<Span> {
         var left = n
         var from = 0
         while (left > 0) {
-            if (tier.pairs) {
-                if (used == tier.cols) { line++; used = 0 }
-                val k = minOf(left, tier.cols - used)
+            // An append can extend the final date. Preserve its existing breaks even if the 2+2 rule would now move a poster.
+            val prior = prefix.getOrNull(out.size)
+            if (tier.pairs || prior != null) {
+                if (used == tier.cols || used > 0 && prior?.col == 0) { line++; used = 0 }
+                val k = minOf(left, tier.cols - used, if (prior?.more == true) prior.count else left)
                 out += Span(d, from, k, line, used, k < left)
                 used += k; from += k; left -= k
                 continue
@@ -83,11 +85,11 @@ internal fun pack(counts: List<Int>, tier: Tier): List<Span> {
  * [pack], the dates from [split] on starting a line of their own: Upcoming's week before (read on Up from the top) sits on lines
  * above the dates read first, which keep their lines exactly as before.
  */
-internal fun pack(counts: List<Int>, tier: Tier, split: Int): List<Span> {
-    if (split <= 0 || split >= counts.size) return pack(counts, tier)
+internal fun pack(counts: List<Int>, tier: Tier, split: Int, prefix: List<Span> = emptyList()): List<Span> {
+    if (split <= 0 || split >= counts.size) return pack(counts, tier, prefix)
     val above = pack(counts.subList(0, split), tier)
     val lines = above.last().line + 1
-    return above + pack(counts.subList(split, counts.size), tier).map { it.copy(date = it.date + split, line = it.line + lines) }
+    return above + pack(counts.subList(split, counts.size), tier, prefix).map { it.copy(date = it.date + split, line = it.line + lines) }
 }
 
 /** Which layout the titles get (mock.html's layout()): TV's text beside up to 6 shows; else large if all fit two large lines. */
@@ -844,6 +846,7 @@ class ReleasesActivity : Screen() {
         if (!merge) { tvRead = null; tvFresh = if (refresh) System.currentTimeMillis() else 0L }
         val since = tvFresh
         val paged = tvPage
+        val chronological = endless && !query.watching && (extra == null || !reach.earlier(extra))
         // Another week from its first (the week before's from where its last read stopped).
         val rest = (reach.rest as? TvPage)?.takeIf { extra != null && reach.earlier(extra) }
         val prior = if (extra != null) TvPage(tvPage.episodes, rest?.next ?: 1, rest?.offset ?: 0, rest?.last ?: 500)
@@ -875,9 +878,10 @@ class ReleasesActivity : Screen() {
                 var reads = 0
                 var found: List<CalShow>? = null
                 // A bounded batch: Shows I'm Watching three (twelve shows, the rest read on under them); All Upcoming TV
-                // until six more shows to show (its genre applied), at most a discover page.
+                // until six more matches (genre applied), at most five four-show reads.
                 do {
-                    next = reader.load(window, if (query.watching) library else null, next)
+                    next = if (chronological) reader.upcoming(window, next)
+                        else reader.load(window, if (query.watching) library else null, next)
                     found = if (query.watching || token != generation) null else calShows(next.episodes, watching.orEmpty(), true, query.genre, known)
                 } while (++reads < (if (query.watching) 3 else 5) && next.more && !next.failed && token == generation &&
                     (found?.size ?: 0) < before + 6)
@@ -904,7 +908,7 @@ class ReleasesActivity : Screen() {
             // The week before keeps its batches left apart, never in place of the forward ones.
             if (extra != null && !tvPage.failed && !back) {
                 reached = reached.further(extra, tvPage.copy(episodes = emptyList()).takeIf { earlier && it.more }) // as it is now (see [landed])
-                if (earlier) tvPage = tvPage.copy(next = paged.next, offset = paged.offset, last = paged.last, failed = paged.failed)
+                if (earlier) tvPage = paged.copy(episodes = tvPage.episodes)
             }
             if (!tvPage.failed) tvRead = key
             render(if (merge) show else old, keepWeek, merge)
@@ -1159,8 +1163,14 @@ class ReleasesActivity : Screen() {
         }
         header()
         tier = next
+        // Only forward All Upcoming TV has an append-only order. Up's separate week is packed above it.
+        val prefix = when {
+            !kept || !tv || !endless || tvFilters.watching || tier.pairs -> emptyList()
+            reach.past -> spans.dropWhile { days[it.date].date < dates.first }
+            else -> spans
+        }
         days = shown.map { Day(it, byDay.getValue(it)) }
-        place()
+        place(prefix)
         val from = (old?.let(::dayOf) ?: dates.first).toEpochDay()
         val nearest = index[keyOf(old)] ?: order.indices.minByOrNull { kotlin.math.abs(dayOf(order[it]).toEpochDay() - from) } ?: -1
         counted()
@@ -1220,14 +1230,14 @@ class ReleasesActivity : Screen() {
      * The dates laid out by [pack]. A merge re-places the views it keeps (posters and words by their title, heads by date and
      * part), never making them again; views for titles gone are let go. [reveal] makes the rest as their lines come near.
      */
-    private fun place() {
+    private fun place(prefix: List<Span>) {
         val oldCards = HashMap<Any?, Pair<MediaCardView, View?>>()
         for (i in cards.indices) cards[i]?.let { oldCards[keyOf(it.payload)] = it to entries[i] }
         val oldHeads = HashMap<Pair<LocalDate, Int>, Head>()
         heads.forEach { h -> h?.let { oldHeads[it.key] = it } }
         val reach = reached
         val split = if (!reach.past) 0 else days.indexOfFirst { it.date >= reach.since.plusDays(7) }.let { if (it < 0) days.size else it }
-        spans = pack(days.map { it.items.size }, tier, split)
+        spans = pack(days.map { it.items.size }, tier, split, prefix)
         val n = days.sumOf { it.items.size }
         val titles = ArrayList<Any>(n)
         index = HashMap(n * 2)
@@ -1784,11 +1794,13 @@ class ReleasesActivity : Screen() {
     /** TV's panel (or All Upcoming TV on an empty week): unchanged filters lay the same shows out again. */
     private fun applyTv(value: TvFilters) {
         val same = value == tvFilters && tvRead == tvKey()
+        // The first watched show may be weeks away. Enter All at the start of Upcoming, not at that show.
+        val all = tvFilters.watching && !value.watching && !value.month && dates.day == null
         refocus = true
         tvFilters = value
         value.save(this)
-        if (dates.month != value.month) dates = ReleaseWindow(today, value.month) else if (!same) fromTop()
-        if (same && !loading) render(show, false) else load()
+        if (dates.month != value.month) dates = ReleaseWindow(today, value.month) else if (!same && !all) fromTop()
+        if (same && !loading) render(show, false) else load(old = if (all) null else show)
     }
 
     /** Upcoming, filters changed: read again from the date at the top of the screen (never before today). */

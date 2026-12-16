@@ -30,7 +30,7 @@ internal data class TvEpisode(val show: String, val tmdb: Int, val name: String,
 }
 
 internal data class TvPage(val episodes: List<TvEpisode> = emptyList(), val next: Int = 1, val offset: Int = 0,
-    val last: Int = 500, val failed: Boolean = false) {
+    val last: Int = 500, val failed: Boolean = false, val day: LocalDate? = null) {
     val more get() = next <= last
 }
 
@@ -88,6 +88,13 @@ internal class TvReleases(private val current: () -> Boolean) {
             if (details.optInt("season_number") == season) details.optJSONArray("episodes").objects().forEach { add(it) }
         }
         return events.values.toList()
+    }
+
+    /** Discover ranks series by popularity, not premiere date. Finish each day before admitting anything later. */
+    fun upcoming(window: ReleaseWindow, before: TvPage): TvPage {
+        val day = before.day ?: window.first
+        val page = load(window.copy(day = day), before = before)
+        return if (page.more || page.failed || day == window.last) page else TvPage(page.episodes, day = day.plusDays(1))
     }
 
     /** Pass this profile's library for Watching, null for popular TV. Pass the previous result to continue. */
