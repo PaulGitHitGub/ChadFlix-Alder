@@ -342,6 +342,10 @@ public class CalendarTvTest {
     /** The page as the TV draws it, and a dialog over it (the page dimmed 40%) where its gravity puts it. */
     private void shot(String name) throws Exception {
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400));
+        for (int i=0; i<100 && getField(activity,"castKey") != null && !(boolean)getField(activity,"castShown"); i++) { // a cast on its way
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20));
+            Thread.sleep(10);
+        }
         String dir = System.getProperty("voiceFrames");
         if (dir == null) return;
         View root = activity.getWindow().getDecorView();
@@ -548,9 +552,34 @@ public class CalendarTvTest {
         dialog.dismiss();
     }
 
+    /**
+     * Fix 1 (review MUST-FIX 5): thirteen watched shows, only the last (watched longest ago) with an episode in the week before.
+     * Up reads the first twelve (three batches), finds none, and reads on to the thirteenth by itself; the remote goes up into it.
+     */
+    @Test public void theWeekBeforeReadsEveryWatchedShow() throws Exception {
+        JSONArray items = new JSONArray();
+        for (int i = 0; i < 13; i++) {
+            int id = 801 + i;
+            episode(id,"Show "+id,"p-dark.jpg",null,"Netflix",1,2,i < 12 ? 2 : -3,i < 12 ? "Next" : "Earlier",null,null);
+            items.put(watched(id,1,1,12000,0,86400 + i * 600));
+        }
+        keepLibrary(items);
+        movies(new JSONArray());
+        launch(true);
+        toTv();
+        await(() -> !(boolean)getField(activity,"loading"));
+        ok();
+        assertTrue(focus() instanceof MediaCardView);
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        await(() -> "Show 813".equals(focused()));
+        assertNull(((Reach)getField(activity,"tvReach")).getBefore()); // every show read for it
+    }
+
     /** Scene s3b: five shows, one date with two: 148×222 beside their words, Sunday's two across both columns. */
     @Test public void watchingFive() throws Exception {
         episode(202,"Stranger Things","p-strangerthings.jpg",null,"Netflix",5,4,1,"The Sorcerer",null,null);
+        imdbNext = "tt11280740"; // Severance's cast, as the reference shows it (designer pre-check)
+        cast(imdbNext,"Adam Scott","Britt Lower","Zach Cherry","Tramell Tillman","John Turturro");
         severance();
         episode(102,"Shōgun","p-shogun.jpg",null,"FX",2,1,4,"The Regent",null,null);
         episode(205,"The Last of Us","p-lastofus.jpg",null,"HBO",3,3,4,"The Coast",null,null);
@@ -750,7 +779,8 @@ public class CalendarTvTest {
         toTv();
         View root = activity.getWindow().getDecorView();
         assertNotNull(text(root,"No Upcoming Episodes"));
-        assertNotNull(text(root,"None of the shows you’re watching have episodes scheduled for this week."));
+        // Upcoming reads on to a year from today: the year's words (owner, deviation 2), never "this week".
+        assertNotNull(text(root,"None of the shows you’re watching have episodes scheduled in the next year."));
         assertEquals("Shows I'm Watching",((TextView)getField(activity,"filter")).getText().toString());
         ok(); // the switch: OK to the pill
         TextView action = getField(activity,"action");
@@ -1229,25 +1259,28 @@ public class CalendarTvTest {
         } finally { retryAt(0); }
     }
 
-    /** Fix 2 (TV test): Nothing Found Yet, then Later Results finding a show: the remote goes on to its poster. */
-    @Test public void laterResultsFocusesTheFirstFound() throws Exception {
+    /**
+     * Fix 1 (review, empty batches): All Upcoming TV with two pages of batches that add nothing reads on by itself to page 3's
+     * show, never stopping at Nothing Found Yet and Later Results (Upcoming; a fixed window keeps the pill).
+     */
+    @Test public void allUpcomingReadsOnPastEmptyBatches() throws Exception {
         quiet();
         page(1,3,QUIET);
         page(2,3,QUIET);
         page(3,3,721);
         launch(false);
-        ((View)getField(activity,"switch")).requestFocus();
+        View sw = getField(activity,"switch");
+        sw.requestFocus();
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         View root = activity.getWindow().getDecorView();
-        await(() -> !(boolean)getField(activity,"loading") && text(root,"Nothing Found Yet") != null);
-        TextView action = getField(activity,"action");
-        assertEquals("Later Results",action.getText().toString());
-        if (focus() != action) ok();
-        assertSame(action,focus());
-        action.performClick();
-        await(() -> !(boolean)getField(activity,"loading") && focus() instanceof MediaCardView);
-        assertEquals("Show 721",focused());
+        await(() -> !(boolean)getField(activity,"loading") && getField(activity,"show") != null);
+        assertEquals("Show 721",hero("name"));
         assertNull(text(root,"Nothing Found Yet"));
+        assertSame(sw,focus()); // the remote stays where it was
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("Show 721",focused());
     }
 
     /** Fix 1: Shows I'm Watching with no viewing history on this device: Couldn't Load, never "No Upcoming Episodes". */

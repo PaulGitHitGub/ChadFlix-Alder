@@ -77,15 +77,28 @@ internal data class ReleaseMovie(val meta: Meta, val day: LocalDate, val popular
     var cast: List<CastMember>? = null // the first five of its details' credits ([withDetails]), for the Calendar's faces
     /** Design B's facts: year and first genre at once, then length and US certificate from the details ([withDetails]). */
     val facts get() = listOfNotNull(meta.year, meta.genres.firstOrNull(), length, cert).joinToString(" · ")
-    fun withDetails(d: JSONObject) {
-        cert = d.optJSONObject("release_dates")?.optJSONArray("results").objects().firstOrNull { it.text("iso_3166_1") == "US" }
-            ?.optJSONArray("release_dates").objects().firstNotNullOfOrNull { it.text("certification") }
-        length = d.optInt("runtime").takeIf { it > 0 }?.let { runtime(it.toLong()) }
-        cast = d.optJSONObject("credits")?.optJSONArray("cast").objects().mapNotNull {
-            parseCastMember(it.text("name"), photo = it.text("profile_path")?.let { p -> "https://image.tmdb.org/t/p/w185$p" })
-        }.take(5)
+    fun withDetails(d: MovieDetails) {
+        cert = d.cert
+        length = d.length
+        cast = d.cast
     }
     val rowFacts get() = listOfNotNull(meta.year, meta.genres.joinToString(", ").ifEmpty { null })
+}
+
+/**
+ * Worker thread: what a film's details give the Calendar ([ReleaseMovie.withDetails]): its US certificate, length, the first five
+ * of its cast (read no further) and its IMDb id.
+ */
+internal class MovieDetails(d: JSONObject) {
+    val cert = d.optJSONObject("release_dates")?.optJSONArray("results").objects().firstOrNull { it.text("iso_3166_1") == "US" }
+        ?.optJSONArray("release_dates").objects().firstNotNullOfOrNull { it.text("certification") }
+    val length = d.optInt("runtime").takeIf { it > 0 }?.let { runtime(it.toLong()) }
+    val cast = d.optJSONObject("credits")?.optJSONArray("cast").let { all ->
+        (0 until (all?.length() ?: 0)).asSequence().mapNotNull { all?.optJSONObject(it) }.mapNotNull {
+            parseCastMember(it.text("name"), photo = it.text("profile_path")?.let { p -> "https://image.tmdb.org/t/p/w185$p" })
+        }.take(5).toList()
+    }
+    val imdb = d.releaseImdb()
 }
 
 internal fun releaseDay(text: String): LocalDate? =
@@ -121,7 +134,7 @@ internal fun ReleaseFilters.movie(t: JSONObject, window: ReleaseWindow, names: M
     if (watchlists && key !in watched && imdb !in watched) return null
     // A reissue's regional date isn't its production year.
     return ReleaseMovie(discoverMeta(t, key, true, names, record?.text("release_date")), day, popularity, imdb)
-        .apply { record?.let(::withDetails) } // details already kept: the length and certificate at once
+        .apply { record?.let { withDetails(MovieDetails(it)) } } // details already kept: the length and certificate at once
 }
 
 internal fun releaseOrder(movies: List<ReleaseMovie>): List<ReleaseMovie> {

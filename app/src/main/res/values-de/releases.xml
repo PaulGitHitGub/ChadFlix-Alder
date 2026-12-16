@@ -56,6 +56,7 @@
     <string name="cal_no_episodes">Keine kommenden Folgen</string>
     <string name="cal_no_episodes_week">Für keine deiner Serien sind diese Woche Folgen geplant.</string>
     <string name="cal_no_episodes_month">Für keine deiner Serien sind diesen Monat Folgen geplant.</string>
+    <string name="cal_no_episodes_year">Für keine deiner Serien sind im nächsten Jahr Folgen geplant.</string>
     <string name="cal_no_episodes_day">Für keine deiner Serien sind an diesem Tag Folgen geplant.</string>
     <string name="cal_no_details">Zu dieser Folge gibt es noch keine Details.</string>
     <string name="cal_new_episode">Neue Folge</string>

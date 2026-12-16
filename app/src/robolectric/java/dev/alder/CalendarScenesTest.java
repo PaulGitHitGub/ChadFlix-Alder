@@ -457,6 +457,56 @@ public class CalendarScenesTest {
         assertNull(text(root,"Austin Butler")); // five only
     }
 
+    /**
+     * Fix 1 (review MUST-FIX 7, designer): the faces are asked for only once the remote rests on the poster, never while it's on
+     * Filters; back on the same poster they're still there, never blanked and asked for again.
+     */
+    @Test public void castOnlyOnThePosterAndKept() throws Exception {
+        busy();
+        new ReleaseFilters(true,false,0,false,true,false,false).save(app);
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        await(() -> !(boolean)getField(activity,"loading") && getField(activity,"selected") != null);
+        ViewGroup faces = getField(activity,"cast");
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500));
+        Thread.sleep(100);
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));
+        assertSame(getField(activity,"filter"),focus()); // from a tile: Filters
+        assertEquals(View.INVISIBLE,faces.getChildAt(0).getVisibility()); // no faces asked for
+        assertNull(getField(activity,"castKey"));
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("Dune: Part Two",focused());
+        await(() -> faces.getChildAt(8).getVisibility() == View.VISIBLE);
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters, and back
+        assertSame(getField(activity,"filter"),focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("Dune: Part Two",focused());
+        assertEquals(View.VISIBLE,faces.getChildAt(0).getVisibility()); // kept: the same title
+        assertEquals("Timothée Chalamet",((TextView)faces.getChildAt(1)).getText().toString());
+    }
+
+    /** Designer pre-check: the names share one size, every one whole in its two lines, none cut or ended in "…". */
+    @Test public void castNamesShareOneSizeAndStayWhole() throws Exception {
+        busy();
+        launch();
+        keys(KeyEvent.KEYCODE_DPAD_DOWN,1);
+        keys(KeyEvent.KEYCODE_DPAD_RIGHT,3);
+        assertEquals("The Matrix",focused());
+        ViewGroup faces = getField(activity,"cast");
+        await(() -> faces.getChildAt(8).getVisibility() == View.VISIBLE);
+        float size = ((TextView)faces.getChildAt(1)).getTextSize();
+        assertTrue(size < 22f); // stepped down from 22 px for "Carrie-Anne", "Joe Pantoliano"
+        for (int i = 1; i < 10; i += 2) {
+            TextView who = (TextView)faces.getChildAt(i);
+            assertEquals(size,who.getTextSize(),0.01f);
+            assertFalse(who.getText().toString().contains("…"));
+            android.text.Layout layout = who.getLayout();
+            assertTrue(layout.getLineCount() <= 2);
+            assertEquals(0,layout.getEllipsisCount(layout.getLineCount() - 1));
+            for (String word : who.getText().toString().split(" ")) assertTrue(word, who.getPaint().measureText(word) <= who.getWidth());
+        }
+    }
+
     /** Opened from a tile, the remote stays on Filters when the first results land; OK there opens the panel. */
     @Test public void tileEntryStaysOnFilters() throws Exception {
         busy();

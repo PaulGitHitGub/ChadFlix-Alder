@@ -765,14 +765,15 @@ public class ReleasesTest {
     }
 
     /**
-     * Review: pages 1–6 miss and page 7 matches. Pages 4–6 come up empty with more to come: Dates › Later Results goes on (kept
-     * in Upcoming for this). Once a film is there the rest of the week is read on its own: no Later Results left.
+     * Review: pages 1–6 miss and page 7 matches. Fix 1 (review, empty batches): Upcoming reads on through the week by itself,
+     * never stopping at No Matches for a Later Results pick; the pages are one block (no Previous Results), all read.
      */
     @Test public void laterResultsReachAMatchPastTwoEmptyBlocks() throws Exception {
         assertEquals("Film 7",pastEmptyBlocks(7));
         await(() -> !(boolean)getField(activity,"loading"));
+        assertEquals(1,(int)getField(activity,"block"));
         View menu = openDates();
-        assertNotNull(text(menu,"Previous Results"));
+        assertNull(text(menu,"Previous Results"));
         assertNull(text(menu,"Later Results")); // pages 8–9 read under the remote
     }
 
@@ -880,6 +881,158 @@ public class ReleasesTest {
         assertFalse((boolean)getField(activity,"loading"));
     }
 
+    // Fix 1: the review's MUST-FIX items, each held by a test.
+
+    /** Page [page] of [pages] of [window]'s results; [answer] null: [films]. */
+    private void seedPage(ReleaseWindow window, int page, int pages, JSONArray films) throws Exception {
+        Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/movie",new ReleaseFilters().params(window,page)),null,
+            new JSONObject().put("total_pages",pages).put("results",films).toString());
+    }
+
+    /** A page TMDB answered with nothing usable: the read of it fails (no network asked). */
+    private void refuse(ReleaseWindow window, int page) throws Exception {
+        Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/movie",new ReleaseFilters().params(window,page)),null,"{}");
+    }
+
+    /** A film on [day]; [match]: Popular Movies Only lets it in. */
+    private JSONObject film(int id, String title, LocalDate day, boolean match) throws Exception {
+        return new JSONObject().put("id",id).put("adult",false).put("title",title).put("poster_path","/poster")
+            .put("original_language","en").put("popularity",match ? 5 : 0).put("release_date",day.toString());
+    }
+
+    private JSONArray films(JSONObject... films) { JSONArray a = new JSONArray(); for (JSONObject f : films) a.put(f); return a; }
+
+    /** Whether the page read holds [name]. */
+    private boolean has(String name) {
+        for (ReleaseMovie m : ((ReleasePage)getField(activity,"page")).getMovies()) if (m.getMeta().getName().equals(name)) return true;
+        return false;
+    }
+
+    private String focusedName() {
+        View v = activity.getWindow().getDecorView().findFocus();
+        return v == null || v.getContentDescription() == null ? String.valueOf(v) : v.getContentDescription().toString().split(",")[0];
+    }
+
+    private Reach reach() { return getField(activity,"movieReach"); }
+
+    /** This week on four full lines (six films on each of four dates): the remote on the first reads nothing ahead yet. */
+    private void fourLines() throws Exception {
+        JSONArray all = new JSONArray();
+        for (int d = 0; d < 4; d++) for (int i = 0; i < 6; i++) all.put(film(100 + d*10 + i,"Film "+d+(char)('a'+i),today.plusDays(d),true));
+        seedPage(new ReleaseWindow(today,false,null),1,1,all);
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        toPoster(activity.getWindow().getDecorView());
+        await(() -> !(boolean)getField(activity,"loading"));
+    }
+
+    private void toLastLine() {
+        int[] lines = getField(activity,"lineOf");
+        for (int i = 0; i < lines[lines.length - 1]; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
+    }
+
+    /** MUST-FIX 1: Up (the week before), then down into a week of two snapshots: its pages 4–6 are read, never skipped. */
+    @Test public void aWeekAfterTheWeekBeforeReadsAllItsPages() throws Exception {
+        ReleaseWindow next = new ReleaseWindow(today.plusDays(7),false,null);
+        for (int p = 1; p <= 6; p++) seedPage(next,p,6,films(film(200 + p,"Next "+p,next.getStart().plusDays(p % 2),p == 1 || p == 4)));
+        fourLines();
+        key(KeyEvent.KEYCODE_DPAD_UP); // the week before (no films)
+        await(() -> !(boolean)getField(activity,"loading") && reach().getPast());
+        toLastLine(); // the next week read on
+        await(() -> has("Next 4"));
+        assertTrue(has("Next 1"));
+    }
+
+    /** MUST-FIX 2, Down: the next week refused partway: the page stays this week's, none of that week's films, and Down asks for it again. */
+    @Test public void aWeekRefusedPartwayIsAskedAgainWhole() throws Exception {
+        ReleaseWindow first = new ReleaseWindow(today,false,null), next = new ReleaseWindow(today.plusDays(7),false,null);
+        for (int p = 2; p <= 6; p++) seedPage(first,p,1,new JSONArray()); // what a mixed cursor would read instead
+        seedPage(next,1,6,films(film(301,"Next 1",next.getStart(),true)));
+        seedPage(next,2,6,new JSONArray());
+        refuse(next,3);
+        fourLines();
+        toLastLine();
+        await(() -> !(boolean)getField(activity,"loading") && ((ReleasePage)getField(activity,"page")).getFailed());
+        ReleasePage page = getField(activity,"page");
+        assertFalse(has("Next 1")); // never part of a week
+        assertEquals(2,page.getNext()); // this week's own cursor
+        assertEquals(1,page.getLast());
+        assertEquals(first,reach().getReading());
+        seedPage(next,3,6,films(film(303,"Next 3",next.getStart().plusDays(1),true)));
+        for (int p = 4; p <= 6; p++) seedPage(next,p,6,new JSONArray());
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // again: the next week from its first page
+        await(() -> has("Next 3"));
+        assertTrue(has("Next 1"));
+    }
+
+    /** MUST-FIX 2, Up: the week before refused partway: nothing of it shown, this week's cursor kept; Up again reads it. */
+    @Test public void theWeekBeforeRefusedPartwayIsAskedAgain() throws Exception {
+        ReleaseWindow before = new ReleaseWindow(today.minusDays(7),false,null);
+        seedPage(before,1,3,films(film(401,"Film Earlier",today.minusDays(2),true)));
+        refuse(before,2);
+        fourLines();
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertFalse(has("Film Earlier"));
+        assertFalse(reach().getPast());
+        assertEquals(1,((ReleasePage)getField(activity,"page")).getLast()); // this week's, never the week before's
+        assertTrue(focusedName().startsWith("Film 0a")); // the remote stays
+        seedPage(before,2,3,new JSONArray());
+        seedPage(before,3,3,new JSONArray());
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        await(() -> focusedName().startsWith("Film Earlier"));
+    }
+
+    /**
+     * MUST-FIX 3 (and the second review's 2): an empty first week, then a later week whose first snapshot has no match: read on
+     * in that week by itself (never the first week's page 4), to its film; one block, the reach from today.
+     */
+    @Test public void aLaterWeekWithAnEmptySnapshotReadsOnInItself() throws Exception {
+        ReleaseWindow first = new ReleaseWindow(today,false,null), next = new ReleaseWindow(today.plusDays(7),false,null);
+        for (int p = 1; p <= 6; p++) seedPage(first,p,1,new JSONArray()); // this week empty (page 4: what a reset would read)
+        for (int p = 1; p <= 6; p++) seedPage(next,p,6,films(film(500 + p,"Next "+p,next.getStart().plusDays(2),p == 4)));
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        View root = activity.getWindow().getDecorView();
+        toPoster(root);
+        assertEquals("Next 4",focusedName());
+        assertEquals(1,(int)getField(activity,"block"));
+        assertEquals(today,((ReleaseWindow)getField(activity,"dates")).getStart());
+        assertEquals(today,reach().getSince());
+        assertNull(text(root,"No Matches"));
+    }
+
+    /** MUST-FIX 4: Up pressed while the next week is read, on a one-line week: kept, and done once that read lands. */
+    @Test public void anUpWhileTheNextWeekReadsIsKept() throws Exception {
+        ReleaseWindow next = new ReleaseWindow(today.plusDays(7),false,null);
+        seedPage(new ReleaseWindow(today.minusDays(7),false,null),1,1,films(film(601,"Film Earlier",today.minusDays(2),true)));
+        seedPage(new ReleaseWindow(today,false,null),1,1,films(film(602,"Film A",today,true),film(603,"Film B",today,true)));
+        refuse(next,1); // the read ahead stops here
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        toPoster(activity.getWindow().getDecorView());
+        await(() -> !(boolean)getField(activity,"loading") && ((ReleasePage)getField(activity,"page")).getFailed());
+        seedPage(next,1,1,new JSONArray());
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN)); // past the end: the next week
+        assertTrue((boolean)getField(activity,"loading"));
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_UP)); // meanwhile, Up
+        await(() -> focusedName().startsWith("Film Earlier"));
+    }
+
+    /** MUST-FIX 5: the week before's first snapshot has no match, its page 4 one: read on by itself, and the remote goes up into it. */
+    @Test public void theWeekBeforeIsReadToItsEnd() throws Exception {
+        ReleaseWindow before = new ReleaseWindow(today.minusDays(7),false,null);
+        for (int p = 1; p <= 6; p++) seedPage(before,p,6,films(film(700 + p,"Earlier "+p,today.minusDays(3),p == 4)));
+        seedPage(new ReleaseWindow(today,false,null),1,1,films(film(711,"Film A",today,true),film(712,"Film B",today,true)));
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        toPoster(activity.getWindow().getDecorView());
+        await(() -> !(boolean)getField(activity,"loading"));
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        await(() -> focusedName().startsWith("Earlier 4"));
+        assertNull(reach().getBefore()); // all of it read
+    }
+
     /** Upcoming's loading line: only when the remote goes past the end while a read is out; gone when it lands. */
     @Test public void aLoadingLineOnlyAtTheEnd() throws Exception {
         threeDatesThenMore(false);
@@ -948,14 +1101,7 @@ public class ReleasesTest {
         controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
         activity = controller.get();
         View root = activity.getWindow().getDecorView();
-        // No button above the dates (design B): three pages with no match go on to the next three by themselves, once.
-        if (match > 6) {
-            await(() -> text(root,"No Matches") != null && !(boolean)getField(activity,"loading"));
-            assertSame(getField(activity,"filter"),root.findFocus()); // nothing to go Down from
-            View menu = openDates();
-            View later = text(menu,"Later Results");
-            (later.isClickable() ? later : (View)later.getParent()).performClick();
-        }
+        // No button above the dates (design B): pages with no match go on to the next by themselves (Upcoming: to the week's end).
         toPoster(root);
         assertNull(text(root,"Selection"));
         return root.findFocus().getContentDescription().toString().split(",")[0];

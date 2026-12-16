@@ -337,4 +337,44 @@ class ReleaseRulesTest {
         assertEquals(53, weeks)
         assertTrue(reach.reach >= today.plusYears(1))
     }
+
+    /** Fix 1 (review MUST-FIX 1): after the week before, a later week is never taken for it: its own pages are read on. */
+    @Test fun aLaterWeekAfterTheWeekBeforeIsNoPrepend() {
+        val up = Reach(today, today.plusDays(6), ReleaseWindow(today)).let { it.further(it.before!!) }
+        val next = up.after(today)!!
+        assertFalse(up.earlier(next)) // the forward cursor is the new week's, never put back
+        assertTrue(up.earlier(ReleaseWindow(up.since))) // the rest of the week before is
+        val on = up.further(next)
+        assertEquals(next, on.reading)
+        assertEquals(up.since, on.since)
+    }
+
+    /** Fix 1 (review MUST-FIX 5): the week before with pages left keeps them, apart, and Up reads them; then none. */
+    @Test fun theWeekBeforeKeepsItsPagesLeft() {
+        val reach = Reach(today, today.plusDays(6), ReleaseWindow(today))
+        val week = reach.before!!
+        val left = ReleasePage(next = 4, last = 6)
+        val up = reach.further(week, left)
+        assertSame(left, up.rest)
+        assertEquals(ReleaseWindow(week.first), up.before) // the same 7 days again, from page 4
+        assertEquals(reach.reading, up.reading)
+        val done = up.further(up.before!!, null)
+        assertEquals(week.first, done.since)
+        assertNull(done.before)
+    }
+
+    /** Fix 1 (review MUST-FIX 6): a film's details taken apart off the main thread: five of a long cast, the facts and its id. */
+    @Test fun movieDetailsTakeFiveOfALongCast() {
+        val cast = JSONArray()
+        for (i in 1..150) cast.put(JSONObject().put("name", "Actor $i").put("profile_path", if (i == 1) "/a.jpg" else JSONObject.NULL))
+        val us = JSONObject().put("iso_3166_1", "US").put("release_dates", JSONArray().put(JSONObject().put("certification", "PG-13")))
+        val d = MovieDetails(JSONObject().put("runtime", 166).put("imdb_id", "tt15239678").put("credits", JSONObject().put("cast", cast))
+            .put("release_dates", JSONObject().put("results", JSONArray().put(us))))
+        assertEquals(listOf("Actor 1", "Actor 2", "Actor 3", "Actor 4", "Actor 5"), d.cast.map { it.name })
+        assertEquals("https://image.tmdb.org/t/p/w185/a.jpg", d.cast[0].photo)
+        assertEquals("PG-13", d.cert)
+        assertEquals("tt15239678", d.imdb)
+        assertNotNull(d.length)
+        assertTrue(MovieDetails(JSONObject()).cast.isEmpty())
+    }
 }
