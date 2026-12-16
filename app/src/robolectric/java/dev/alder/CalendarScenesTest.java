@@ -32,8 +32,9 @@ import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.getField;
 
 /**
- * Design B's agenda (calendar-redesign-20261215/spec-b): the seven reference scenes, with the mock's posters, backdrops and
- * facts as kept TMDB answers. With -PvoiceArt (the mock's img folder) and -PvoiceFrames, each scene is saved as scene-N.png.
+ * The slimmer Calendar (calslim-20261216/design): the Movies reference scenes 1–3 and 7–9, with the mock's posters, backdrops
+ * and facts as kept TMDB answers (TV's 4–6 are in CalendarTvTest). With -PvoiceArt (the mock's img folder) and -PvoiceFrames,
+ * each scene is saved as scene-N.png.
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=29, application=Application.class, qualifiers="en-rUS-w960dp-h540dp-land-xhdpi")
@@ -80,7 +81,7 @@ public class CalendarScenesTest {
                             String overview) throws Exception {
         int tmdb = ++id;
         LocalDate day = today.plusDays(days);
-        for (int w : new int[]{128,160}) image("cards",BASE+"w342/"+poster+"#"+w,art(poster+".webp"));
+        for (int w : new int[]{148,192}) image("cards",BASE+"w342/"+poster+"#"+w,art(poster+".webp"));
         JSONObject t = new JSONObject().put("id",tmdb).put("adult",false).put("video",false).put("title",title)
             .put("original_language","en").put("popularity",100-tmdb).put("genre_ids",new JSONArray().put(genre))
             .put("poster_path","/"+poster).put("release_date",day.toString()).put("overview",overview == null ? "" : overview);
@@ -110,6 +111,15 @@ public class CalendarScenesTest {
             .put(plain("interstellar",6))
             .put(film("arrival","Arrival",6,878,116,"2016","PG-13","backdrop-arrival",ARRIVAL));
         seed(films);
+    }
+
+    /** Three dates (ref-2): the large posters. */
+    private void few() throws Exception {
+        seed(new JSONArray()
+            .put(plain("martian",0)).put(plain("whiplash",0))
+            .put(film("dune","Dune: Part Two",3,878,166,"2024","PG-13","backdrop-dune2",DUNE))
+            .put(plain("matrix",3)).put(plain("interstellar",3)).put(plain("parasite",3))
+            .put(film("arrival","Arrival",6,878,116,"2016","PG-13","backdrop-arrival",ARRIVAL)));
     }
 
     private void quiet() throws Exception {
@@ -191,53 +201,89 @@ public class CalendarScenesTest {
         return new int[]{xy[0] + v.getLeft(), xy[1] + v.getTop()};
     }
 
+    private String heading(int days) {
+        return today.plusDays(days).format(java.time.format.DateTimeFormatter.ofPattern("EEE d",java.util.Locale.US));
+    }
+
+    private boolean shown(View v) { return v.isShown(); }
+
+    /** Scenes 1, 3 and 7: a busy week, the first poster; the switch; scrolled to the last date. */
     @Test public void denseWeek() throws Exception {
         dense();
         launch(true);
         View root = activity.getWindow().getDecorView();
         assertEquals("Dune: Part Two",focused());
-        assertEquals(128,focus().getWidth());
-        assertArrayEquals(new int[]{976,144},at(focus()));
-        assertEquals("Digital Today, " + today.getMonth().getDisplayName(java.time.format.TextStyle.SHORT,java.util.Locale.US) + " " + today.getDayOfMonth(),
-            ((TextView)getField(activity,"date")).getText().toString());
+        assertEquals(148,focus().getWidth());
+        assertEquals(222,focus().getHeight());
+        assertArrayEquals(new int[]{976,48},at(focus()));
+        assertArrayEquals(new int[]{96,48},at(getField(activity,"art")));
+        assertArrayEquals(new int[]{96,440},at(getField(activity,"name")));
+        assertEquals("2024 · Science Fiction · 2h 46m · PG-13",((TextView)getField(activity,"facts")).getText().toString());
+        assertNull(text(root,"Digital")); // no date line under the title
+        assertEquals("",((TextView)getField(activity,"range")).getText().toString()); // no date range, no US
         assertNotNull(text(root,"6 Movies"));
         assertNotNull(text(root,"1 Movie"));
+        assertNull(text(root,"Seven Samurai")); // a lone poster has no caption
+        // Five posters a row: the sixth waits off the shelf.
+        ViewGroup strip = (ViewGroup)focus().getParent();
+        assertEquals(6,strip.getChildCount());
+        for (int i=0; i<6; i++) assertEquals(i < 5,shown(strip.getChildAt(i)));
+        assertArrayEquals(new int[]{976 + 4*172,48},at(strip.getChildAt(4)));
+        // The bar: the pills over the switch.
+        assertArrayEquals(new int[]{96,880},at((View)((View)getField(activity,"week")).getParent()));
+        assertArrayEquals(new int[]{96,952},at(getField(activity,"switch")));
         shot("scene-1");
+        // Left to Filters, Down to the switch (stays on Down), Up to This Week; OK on the switch back to the poster.
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(getField(activity,"filter"),focus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        View sw = getField(activity,"switch");
+        assertSame(sw,focus());
+        assertEquals("Dune: Part Two",((TextView)getField(activity,"name")).getText().toString());
+        shot("scene-3");
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(sw,focus());
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(getField(activity,"week"),focus());
+        key(KeyEvent.KEYCODE_DPAD_UP); // no tab bar (opened from a tile): stays
+        assertSame(getField(activity,"week"),focus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("Dune: Part Two",focused());
         for (int i=0; i<4; i++) key(KeyEvent.KEYCODE_DPAD_DOWN); // Wednesday, Thursday, Friday, then Monday's first
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("Arrival",focused());
-        assertArrayEquals(new int[]{1120,816},at(focus()));
+        assertArrayEquals(new int[]{1148,786},at(focus()));
         assertEquals("Arrival",((TextView)getField(activity,"name")).getText().toString());
-        shot("scene-2");
+        shot("scene-7");
         for (int i=0; i<4; i++) key(KeyEvent.KEYCODE_DPAD_UP); // back up the dates: Tuesday scrolls back
-        assertArrayEquals(new int[]{976,144},at(focus()));
-        key(KeyEvent.KEYCODE_DPAD_UP); // above the first: the Movies | TV switch (TV design)
-        assertSame(getField(activity,"switch"),focus());
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals("Dune: Part Two",focused()); // the poster the remote left
+        assertArrayEquals(new int[]{976,48},at(focus()));
+        key(KeyEvent.KEYCODE_DPAD_UP); // above the first, no tab bar: stays
+        assertEquals("Dune: Part Two",focused());
     }
 
+    /** Scene 2: three dates, the large posters; the last date's lone poster. Then Filters' Only Days with Releases. */
     @Test public void quietWeek() throws Exception {
-        quiet();
+        few();
         launch(true);
         View root = activity.getWindow().getDecorView();
         key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals("Dune: Part Two",focused());
-        assertEquals(160,focus().getWidth()); // three dates: the large posters
-        assertArrayEquals(new int[]{976,448},at(focus()));
-        assertNotNull(text(root,"7 Movies"));
-        // Only days with releases: the empty days between (any weekday today) have no date heading, the release days do.
-        java.time.format.DateTimeFormatter heading = java.time.format.DateTimeFormatter.ofPattern("EEE d",java.util.Locale.US);
-        for (int day : new int[]{1,2,4,5}) assertNull(text(root,today.plusDays(day).format(heading)));
-        for (int day : new int[]{3,6}) assertNotNull(text(root,today.plusDays(day).format(heading)));
-        shot("scene-3");
-        // Left from the day's first poster to Filters (no Notify Me pill), the day and Dune kept; Left again to This Week.
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("Arrival",focused());
+        assertEquals(192,focus().getWidth()); // three dates: the large posters
+        assertEquals(288,focus().getHeight());
+        assertArrayEquals(new int[]{976,720},at(focus()));
+        assertNull(text(root,"7 Movies")); // no week's total
+        assertEquals(2,((ViewGroup)focus().getParent().getParent()).getChildCount()); // the lone poster alone: the date and it
+        // Only days with releases: no empty days, and no date strip.
+        for (int day=1; day<7; day++) assertNull(text(root,heading(day)));
+        shot("scene-2");
+        // Left from the day's first poster to Filters, the day and Arrival kept; Left again to This Week.
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         TextView filter = getField(activity,"filter");
         assertSame(filter,focus());
         assertEquals(2,((ViewGroup)filter.getParent()).getChildCount());
-        assertEquals("Dune: Part Two",((TextView)getField(activity,"name")).getText().toString());
-        shot("scene-7");
+        assertEquals("Arrival",((TextView)getField(activity,"name")).getText().toString());
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         assertSame(getField(activity,"week"),focus());
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -252,29 +298,58 @@ public class CalendarScenesTest {
         days.requestFocus();
         assertNotNull(text(days,"On"));
         assertNotNull(text(popup,"Show 7 Movies"));
-        shot("scene-5");
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400)); // the panel settled
         days.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT));
         assertNotNull(text(days,"Off"));
         assertNotNull(text(popup,"Show 7 Movies")); // only dates hidden: the same movies
         assertTrue(ReleaseFilters.Companion.read(activity).getDays()); // still a draft
-        shot("scene-6");
         ((View)text(popup,"Show ").getParent()).performClick();
         await(() -> focus() instanceof MediaCardView);
-        assertEquals("Dune: Part Two",focused());
+        assertEquals("Arrival",focused());
         assertFalse(ReleaseFilters.Companion.read(activity).getDays());
         assertNotNull(text(root,"No Releases"));
-        assertEquals(128,focus().getWidth());
+        assertEquals(148,focus().getWidth());
     }
 
+    /** Scene 8: Only Days with Releases off, every date; the empty ones a quiet line of their own. */
     @Test public void quietWeekWithEveryDay() throws Exception {
         quiet();
         launch(false);
         View root = activity.getWindow().getDecorView();
         key(KeyEvent.KEYCODE_DPAD_DOWN); // past the two empty days after today
         assertEquals("Dune: Part Two",focused());
-        assertEquals(128,focus().getWidth());
-        assertArrayEquals(new int[]{976,488},at(focus()));
-        assertNull(text(root,"7 Movies")); // seven dates: no room for the count
-        shot("scene-4");
+        assertEquals(148,focus().getWidth());
+        assertArrayEquals(new int[]{976,410},at(focus()));
+        TextView empty = text(root,heading(1));
+        assertArrayEquals(new int[]{800,290 + 5},at(empty));
+        assertArrayEquals(new int[]{976,290 + 5},at(text(root,"No Releases")));
+        shot("scene-8");
+    }
+
+    /** Scene 9: the Calendar tab, the top bar with the remote: the page 96 px lower, the status hidden, the bar where it was. */
+    @Test public void tabBarLowersThePage() throws Exception {
+        dense();
+        new ReleaseFilters(true,false,0,false,true,false,false,true).save(app);
+        controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true)).setup();
+        activity = controller.get();
+        await(() -> !(boolean)getField(activity,"loading"));
+        View calendar = getField(activity,"calendarName");
+        assertSame(calendar,focus());
+        assertEquals("Dune: Part Two",((TextView)getField(activity,"name")).getText().toString());
+        assertEquals(96f,((View)getField(activity,"agenda")).getTranslationY(),0.01f);
+        assertEquals(96f,((View)getField(activity,"art")).getTranslationY(),0.01f);
+        assertEquals(View.INVISIBLE,((View)getField(activity,"range")).getVisibility());
+        assertArrayEquals(new int[]{96,952},at(getField(activity,"switch")));
+        shot("scene-9");
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("Dune: Part Two",focused());
+        assertArrayEquals(new int[]{976,48},at(focus()));
+        assertEquals(0f,((View)getField(activity,"agenda")).getTranslationY(),0.01f);
+        key(KeyEvent.KEYCODE_DPAD_UP); // above the first date: the tab bar
+        assertSame(calendar,focus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters; Up from it: the tab bar
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(calendar,focus());
     }
 }

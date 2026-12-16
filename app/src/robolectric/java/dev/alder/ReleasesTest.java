@@ -101,7 +101,7 @@ public class ReleasesTest {
         JSONArray films = new JSONArray();
         for (int i = 0; i < dates.length; i++) {
             String poster = posters[i];
-            image("cards",base+"w342/"+poster+"#128",bitmap(poster));
+            image("cards",base+"w342/"+poster+"#148",bitmap(poster));
             films.put(new JSONObject().put("id",i+1).put("adult",false).put("video",false)
                 .put("title",i == 3 ? "Dune: Part Two" : poster).put("original_language","en").put("popularity",18-i)
                 .put("genre_ids",new JSONArray().put(878)).put("poster_path","/"+poster)
@@ -322,16 +322,23 @@ public class ReleasesTest {
         assertSame(calendar,mark(root));
         assertEquals(((View)getField(activity,"magnifier")).getWidth(),calendar.getWidth());
         assertNotNull(text(root,"Movies"));
-        // Design B: the bar over the page while it has the remote, the page's own headings once Down leaves it.
+        // The bar over the page while it has the remote: the art, its words and the rows 96 px lower, the status hidden, the
+        // pills and the switch where they are; all back at once when Down leaves it.
         assertEquals(View.VISIBLE,((View)getField(activity,"bar")).getVisibility());
-        assertEquals(View.INVISIBLE,((View)getField(activity,"heading")).getVisibility());
+        assertEquals(View.INVISIBLE,((View)getField(activity,"range")).getVisibility());
+        for (String lowered : new String[]{"art","name","plot","agenda"}) assertEquals(lowered,96f,((View)getField(activity,lowered)).getTranslationY(),0.01f);
+        assertEquals(0f,((View)getField(activity,"switch")).getTranslationY(),0.01f);
         frame(root,"tab-calendar");
         key(KeyEvent.KEYCODE_DPAD_DOWN); // straight to the poster
         assertTrue(root.findFocus() instanceof MediaCardView);
         assertEquals(View.INVISIBLE,((View)getField(activity,"bar")).getVisibility());
-        assertEquals(View.VISIBLE,((View)getField(activity,"heading")).getVisibility());
-        key(KeyEvent.KEYCODE_DPAD_UP); // above the first date: the Movies | TV switch (TV design)
-        assertSame(getField(activity,"switch"),root.findFocus());
+        assertEquals(View.VISIBLE,((View)getField(activity,"range")).getVisibility());
+        for (String lowered : new String[]{"art","name","plot","agenda"}) assertEquals(lowered,0f,((View)getField(activity,lowered)).getTranslationY(),0.01f);
+        key(KeyEvent.KEYCODE_DPAD_UP); // above the first date: straight to the tab bar
+        assertSame(calendar,root.findFocus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters; Up from it: the tab bar too
+        assertSame(getField(activity,"filter"),root.findFocus());
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(calendar,root.findFocus());
         key(KeyEvent.KEYCODE_DPAD_DOWN);
@@ -641,7 +648,7 @@ public class ReleasesTest {
         for (int i=0; i<3; i++) key(KeyEvent.KEYCODE_DPAD_DOWN); // a date a press: Thursday's first
         View root = activity.getWindow().getDecorView();
         assertTrue(activity.getWindow().getDecorView().findFocus().getContentDescription().toString().contains("Dune: Part Two"));
-        assertEquals(128,activity.getWindow().getDecorView().findFocus().getWidth());
+        assertEquals(148,activity.getWindow().getDecorView().findFocus().getWidth());
         frame(root,"page-"+scale);
         // Design B: the page's glow is the menu brown, from the top left, with no wash.
         Bitmap shot = Bitmap.createBitmap(root.getWidth(),root.getHeight(),Bitmap.Config.ARGB_8888);
@@ -654,8 +661,8 @@ public class ReleasesTest {
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertSame(second,activity.getWindow().getDecorView().findFocus());
-        for (int i=0; i<4; i++) key(KeyEvent.KEYCODE_DPAD_UP); // up the dates, then above the first: the switch (TV design)
-        assertSame(getField(activity,"switch"),activity.getWindow().getDecorView().findFocus());
+        for (int i=0; i<4; i++) key(KeyEvent.KEYCODE_DPAD_UP); // up the dates; above the first, no tab bar: stays
+        assertTrue(activity.getWindow().getDecorView().findFocus() instanceof MediaCardView);
         View filter = getField(activity,"filter");
         filter.requestFocus();
         assertTrue(((TextView)filter).getText().toString().startsWith("Filters"));
@@ -880,12 +887,12 @@ public class ReleasesTest {
         assertSame(last,root.findFocus());
         assertSame(a,card(root,"Film 1a"));
         assertSame(b,card(root,"Film 1b"));
-        assertEquals(128,last.getWidth());
+        assertEquals(148,last.getWidth());
     }
 
     /**
      * TV trace (freeze 2): page 4 adds a film to a date already shown and a new date. The shown date keeps its row, its poster
-     * and its count line (now "2 Movies", its lone caption gone); nothing makes a new Inter cut, and equal cuts are one typeface.
+     * and its count line (now "2 Movies"); nothing makes a new Inter cut, and equal cuts are one typeface.
      */
     @Test public void aMergeAddsToTheRowsItKeeps() throws Exception {
         threeDatesThenMore(true,true);
@@ -893,14 +900,14 @@ public class ReleasesTest {
         await(() -> root.findFocus() instanceof MediaCardView);
         View first = card(root,"Film 1a");
         ViewGroup row = (ViewGroup)first.getParent().getParent();
-        assertEquals(3,row.getChildCount()); // the date, the posters and, a lone film's, its title beside it
+        assertEquals(2,row.getChildCount()); // the date and the posters: a lone film has no title beside it
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         View last = root.findFocus();
-        ViewGroup index = (ViewGroup)getField(activity,"index");
-        assertSame(((TextView)index.getChildAt(2)).getTypeface(),((TextView)index.getChildAt(3)).getTypeface()); // Tue, Wed: 500
+        TextView one = (TextView)((ViewGroup)row.getChildAt(0)).getChildAt(2), two = (TextView)((ViewGroup)((ViewGroup)last.getParent().getParent()).getChildAt(0)).getChildAt(2);
+        assertSame(one.getTypeface(),two.getTypeface()); // two dates' "1 Movie": 450
         java.util.Map<?,?> made = getStaticField(Class.forName("dev.alder.ReleasesActivityKt"),"interCuts");
-        assertTrue(made.containsValue(((TextView)index.getChildAt(2)).getTypeface())); // the kept cut, not a view's own
+        assertTrue(made.containsValue(one.getTypeface())); // the kept cut, not a view's own
         int cuts = made.size();
         key(KeyEvent.KEYCODE_DPAD_DOWN); // past it: page 4's two
         await(() -> !(boolean)getField(activity,"loading"));

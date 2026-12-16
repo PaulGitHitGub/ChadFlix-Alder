@@ -81,8 +81,6 @@ internal data class ReleaseMovie(val meta: Meta, val day: LocalDate, val popular
     var noted = false // its details read while it was selected: its dates noted for Notify Me ([CinemaOnly.noteDates])
     /** Design B's facts: year and first genre at once, then length and US certificate from the details ([withDetails]). */
     val facts get() = listOfNotNull(meta.year, meta.genres.firstOrNull(), length, cert).joinToString(" · ")
-    /** A day's lone release, beside its poster: "Adventure · 3h 27m". */
-    val caption get() = listOfNotNull(meta.genres.firstOrNull(), length).joinToString(" · ")
     fun withDetails(d: JSONObject) {
         cert = d.optJSONObject("release_dates")?.optJSONArray("results").objects().firstOrNull { it.text("iso_3166_1") == "US" }
             ?.optJSONArray("release_dates").objects().firstNotNullOfOrNull { it.text("certification") }
