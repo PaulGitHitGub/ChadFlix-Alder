@@ -42,16 +42,19 @@ internal object NotifyMe {
     fun isMuted(s: Screen, id: String, tmdb: String? = null) = store(s).list?.showAlert(id, tmdb)?.muted == true
 
     /**
-     * A series' alerts on ([want]: a follow) or off (a mute) from a menu, in one write that replaces any choice of its own. The
+     * A series' alerts on ([want]: a follow) or off (a mute) from a menu, in one write that replaces every choice of its own. The
      * choice is kept as made: watching it later, or New Episode Alerts changed, never undoes it.
      */
     fun set(s: Screen, title: WatchTitle, tmdb: String?, want: Boolean) {
         if (!s.resumedNow || s.isFinishing || title.type != "series" || !NotifyFilm.validId(title.id) || Profiles.active(s) == null) return
         val store = store(s)
         val list = store.list ?: return s.notifyToast(R.string.notify_storage)
-        val old = list.showAlert(title.id, tmdb)
-        val base = old?.let { list.copy(shows = list.shows - it) } ?: list
-        val next = base.toggleShow(title, tmdb, !want, System.currentTimeMillis())
+        // Every entry for this show (one saved by its IMDb id, one by TMDB's) gives way to one choice that keeps both ids.
+        val old = list.shows.filter { it.matches(title.id, tmdb) }
+        val ids = (listOf(title.id, tmdb) + old.flatMap { listOf(it.id, it.tmdb) }).filterNotNull()
+        val id = ids.firstOrNull { !it.startsWith("tmdb:") && NotifyFilm.validId(it) } ?: title.id
+        val alias = ids.firstOrNull { it.startsWith("tmdb:") && NotifyFilm.validId(it) }
+        val next = list.copy(shows = list.shows - old.toSet()).toggleShow(title.copy(id = id), alias, !want, System.currentTimeMillis())
         if (!store.write(next)) return s.notifyToast(R.string.notify_storage)
         s.notifyChanged()
         s.notifyToast(if (want) R.string.notify_on else R.string.notify_off) // the menu's words: Notifying, Not Notifying
