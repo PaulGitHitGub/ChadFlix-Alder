@@ -3,9 +3,62 @@ package dev.alder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ContinueWatchingTest {
+    @Test fun longMovieCreditsHealOnReadAndFinishOnSave() {
+        // Shield's exact resume position, using a representative 90-minute cut (duration not logged).
+        val position = 4_822_862L
+        val film = entry("tt0479952", "movie", position, 90 * 60_000L)
+        val before = film.toString()
+        assertTrue(Library.continueWatching(listOf(film)).isEmpty())
+        assertEquals(0L, Library.resumeAt(film, "tt0479952"))
+        assertEquals(before, film.toString())
+        repeat(2) {
+            Library.record(film, "tt0479952", position, 90 * 60_000L, 0)
+            Library.stopped(film, null)
+            assertEquals(0L, film.state.getLong("timeOffset"))
+            assertFalse(Library.watched(film))
+            assertEquals(0, film.state.getInt("timesWatched"))
+            assertEquals(0, film.state.getInt("flaggedWatched"))
+        }
+    }
+
+    @Test fun creditsOnlyClearTheOffsetAndLeavePlayCountingToActualViewing() {
+        val film = entry("id", "movie", 0, 6_000_000)
+        fun save(played: Long, plays: Int) {
+            Library.record(film, "id", 5_500_000, 6_000_000, played)
+            Library.stopped(film, null)
+            assertEquals(0L, film.state.getLong("timeOffset"))
+            assertEquals(plays, film.state.getInt("timesWatched"))
+            assertEquals(plays, film.state.getInt("flaggedWatched"))
+        }
+        save(4_200_000, 0) // exactly 70%
+        save(1, 1)
+        save(0, 1)
+    }
+
+    @Test fun movieAllowanceIsBoundedAndDoesNotChangeSeries() {
+        fun resumes(minutes: Int, offset: Long, type: String = "movie"): Boolean {
+            val item = entry("id", type, offset, minutes * 60_000L)
+            val visible = Library.continueWatching(listOf(item)).isNotEmpty()
+            Library.stopped(item, null)
+            assertEquals(visible, item.state.getLong("timeOffset") > 0)
+            return visible
+        }
+        assertTrue(resumes(90, 80 * 60_000L - 1))
+        assertFalse(resumes(90, 80 * 60_000L))
+        assertTrue(resumes(90, 80 * 60_000L, "series"))
+        assertTrue(resumes(50, 44 * 60_000L - 1))
+        assertFalse(resumes(50, 44 * 60_000L))
+        assertTrue(resumes(150, 135 * 60_000L - 1))
+        assertFalse(resumes(150, 135 * 60_000L))
+        assertTrue(resumes(0, 4_822_862L))
+        assertTrue(resumes(12, 7 * 60_000L))
+        assertFalse(resumes(2, 90_000L, "series"))
+    }
+
     @Test fun watchedEditsKeepOnlyShowsStillInContinueWatching() {
         val ids = setOf("show", "other")
         val show = entry("show", "series", 1, 100_000)

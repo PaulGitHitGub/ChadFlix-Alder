@@ -59,11 +59,26 @@ class ExitConfirmTest {
         assertFalse(atCredits(false, duration, duration + 1, 0))
     }
 
-    @Test fun shortFilmsRequireARealCreditsChapter() {
-        assertFalse(atCredits(false, 240_000, 0, 0))
-        assertFalse(atCredits(false, 600_000, 599_999, 0))
-        assertTrue(atCredits(false, 600_001, 300_001, 0))
-        assertTrue(atCredits(false, 240_000, 210_000, 210_000))
+    @Test fun openingCreditsAndChaptersInVeryShortFilmsCannotForceAFinish() {
+        assertEquals(0L, MkvChapters.findCreditsStart(listOf(MkvChapter(720_000, "Opening Credits"))))
+        assertFalse(validFilmChapter(899_999, 800_000))
+        assertFalse(validFilmChapter(1_200_000, 330_000))
+        assertTrue(validFilmChapter(900_000, 450_000))
+        assertFalse(atCredits(false, 240_000, 210_000, 210_000))
+        assertFalse(atCredits(false, 600_001, 300_001, 0))
+    }
+
+    @Test fun unmarkedShortFilmBackAgreesWithContinueWatching() {
+        for (duration in listOf(240_000L, 600_000L, 1_800_000L, 2_500_000L)) {
+            val finish = duration * 88 / 100
+            for (position in listOf(finish - 1, finish)) {
+                val film = Library.newItem("id", "movie", "Short", null)
+                Library.record(film, "id", position, duration, 0)
+                assertEquals(position == finish, atCredits(false, duration, position, 0))
+                assertEquals(position == finish, Library.continueWatching(listOf(film)).isEmpty())
+            }
+        }
+        assertFalse(atCredits(false, 1_800_000, 1_530_000, 0)) // 25:30 of 30:00
     }
 
     @Test fun artworkPrefersAvailableEpisodeStillThenBackdropThenScrim() {
