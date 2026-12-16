@@ -30,6 +30,7 @@ import org.robolectric.shadows.ShadowDialog;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.getField;
+import static org.robolectric.util.ReflectionHelpers.getStaticField;
 
 /**
  * The slimmer Calendar (calslim-20261216/design): the Movies reference scenes 1–3 and 7–9, with the mock's posters, backdrops
@@ -140,7 +141,10 @@ public class CalendarScenesTest {
         new ReleaseFilters(true,false,0,false,true,false,false,days).save(app);
         controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
         activity = controller.get();
-        await(() -> focus() instanceof MediaCardView && !(boolean)getField(activity,"loading"));
+        await(() -> !(boolean)getField(activity,"loading") && getField(activity,"selected") != null);
+        assertSame(getField(activity,"filter"),focus()); // from a tile: Filters through the first results, no jump
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Right from Filters: the poster selected
+        assertTrue(focus() instanceof MediaCardView);
     }
 
     private void await(BooleanSupplier condition) throws Exception {
@@ -247,6 +251,17 @@ public class CalendarScenesTest {
         assertSame(getField(activity,"week"),focus());
         key(KeyEvent.KEYCODE_DPAD_UP); // no tab bar (opened from a tile): stays
         assertSame(getField(activity,"week"),focus());
+        // Stepping weeks, then Up where the remote stays: stepping ends, so Right goes to Filters, the week kept.
+        Object week = getField(activity,"dates");
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue((boolean)getField(activity,"weekMode"));
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertFalse((boolean)getField(activity,"weekMode"));
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(getField(activity,"filter"),focus());
+        assertEquals(week,getField(activity,"dates"));
+        assertFalse((boolean)getField(activity,"loading"));
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("Dune: Part Two",focused());
@@ -351,5 +366,60 @@ public class CalendarScenesTest {
         key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters; Up from it: the tab bar
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(calendar,focus());
+    }
+
+    /** Fix 1: opened from a tile, the remote stays on Filters when the first results land; OK there opens the panel. */
+    @Test public void tileEntryStaysOnFilters() throws Exception {
+        dense();
+        new ReleaseFilters(true,false,0,false,true,false,false,true).save(app);
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        View filter = getField(activity,"filter");
+        assertSame(filter,focus());
+        await(() -> !(boolean)getField(activity,"loading") && getField(activity,"selected") != null);
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500));
+        assertSame(filter,focus());
+        assertEquals("Dune: Part Two",((TextView)getField(activity,"name")).getText().toString()); // selected, not focused
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        Dialog panel = ShadowDialog.getLatestDialog();
+        assertTrue(panel != null && panel.isShowing());
+        assertNotNull(text(panel.getWindow().getDecorView(),"Only Days with Releases"));
+    }
+
+    /**
+     * Fix 1: a fresh layout with the selection on the seventh date loads only the rows shown around it, never the first four
+     * on the way (each poster load is one look in the posters' memory cache).
+     */
+    @Test public void aLateSelectionLoadsOnlyItsRows() throws Exception {
+        JSONArray films = new JSONArray();
+        for (int day=0; day<7; day++) for (int i=0; i<2; i++) { // 14 films: one results page
+            String poster = "p"+day+i;
+            int tmdb = ++id;
+            image("cards",BASE+"w342/"+poster+"#148",Bitmap.createBitmap(20,30,Bitmap.Config.ARGB_8888));
+            films.put(new JSONObject().put("id",tmdb).put("adult",false).put("video",false).put("title","Film "+day+i)
+                .put("original_language","en").put("popularity",100-tmdb).put("genre_ids",new JSONArray().put(18))
+                .put("poster_path","/"+poster).put("release_date",today.plusDays(day).toString()).put("overview",""));
+        }
+        seed(films);
+        launch(true);
+        for (int i=0; i<6; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("Film 60",focused());
+        // Only Days with Releases off: the same movies laid out afresh, the selection kept on the last date.
+        ((View)getField(activity,"filter")).performClick();
+        View popup = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        View days = (View)text(popup,"Only Days with Releases").getParent();
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400));
+        days.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT));
+        LruCache<?,?> cards = getStaticField(Images.class,"cards");
+        int looks = cards.hitCount() + cards.missCount();
+        ((View)text(popup,"Show ").getParent()).performClick();
+        await(() -> focus() instanceof MediaCardView);
+        assertEquals("Film 60",focused());
+        int shown = 0;
+        for (Object d : (java.util.List<?>)getField(activity,"days"))
+            for (Object card : (java.util.List<?>)getField(d,"cards")) if (((View)card).getVisibility() == View.VISIBLE) shown++;
+        assertEquals(8,shown); // the last four dates, two each
+        int loads = cards.hitCount() + cards.missCount() - looks;
+        assertTrue("loads " + loads, loads <= 2 * shown && loads < 14);
     }
 }

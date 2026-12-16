@@ -86,6 +86,7 @@ class ReleasesActivity : Screen() {
                                                                         // dropped on resume (a new day, a list edited away) and list edits
     private var settled = false // the window has had the remote once: since then, no focus moves under a dialog ([mayFocus])
     private var refocus = false // a reload took the remote off a poster ([load]), or a Filters or Dates pick asked for one
+    private var entering = false // opened from a Home tile: the remote stays where it is (Filters) through the first results
     private var rowIndex = 0
     private var weekMode = false // OK on This Week: Left and Right step weeks until OK again or the remote leaves it
     // TV mode (the Movies | TV switch): Movies on every fresh entry. Each mode keeps its page as read (for which window and
@@ -143,7 +144,7 @@ class ReleasesActivity : Screen() {
     private val scale get() = resources.displayMetrics.widthPixels / 960f
     private fun px(value: Int) = Math.round(value * scale)
     private fun px(value: Float) = Math.round(value * scale)
-    // The Calendar tab (owner note 4): Home's top bar over the page while it has the remote; the page's own headings after.
+    // The Calendar tab (owner note 4): Home's top bar over the page while it has the remote, the page lowered under it.
     private var tab = false
     private lateinit var bar: FrameLayout
     private lateinit var calendarName: TextView
@@ -243,7 +244,7 @@ class ReleasesActivity : Screen() {
         tab = intent.getBooleanExtra("tab", false)
         if (tab) attachBar(root)
         setContentView(root)
-        if (!tab) filter.requestFocus() else if (::calendarName.isInitialized) calendarName.requestFocus() // else hidden: going
+        if (!tab) { filter.requestFocus(); entering = true } else if (::calendarName.isInitialized) calendarName.requestFocus() // else hidden: going
         headers()
     }
 
@@ -324,7 +325,7 @@ class ReleasesActivity : Screen() {
         }
     }
 
-    /** Down from the bar or the switch, or OK on either: the poster the remote was on, else the first; TV's empty-week pill or Filters with none. */
+    /** Down or OK on the bar, OK on the switch, Right from Filters: the poster selected, else TV's empty-week pill, else Filters. */
     private fun down() {
         if (currentCard() != null) focus(rowIndex, days[rowIndex].index) else (if (actionShown) action else filter).requestFocus()
         if (!tvStopped) return readOn()
@@ -679,7 +680,7 @@ class ReleasesActivity : Screen() {
     /**
      * Design cal2's "Show 12 Movies" counts the whole window, from page 1 only: a later block's pages (Later Results, Down past
      * the last card) aren't the week. Its other pages are read once, quietly, while nothing else is asked ([generation]); an
-     * open Filters panel and the index show the count as it lands. Only Days with Releases never changes it ([ReleaseFilters.movies]).
+     * open Filters panel shows the count as it lands. Only Days with Releases never changes it ([ReleaseFilters.movies]).
      */
     private fun countAll(window: ReleaseWindow, query: ReleaseFilters) {
         val asked = window to query.movies
@@ -905,7 +906,7 @@ class ReleasesActivity : Screen() {
             kept[day]?.also { d -> extend(d, films); d.view.moveTo(0, px(tops[r])) } ?: row(r, day, films, nearest, positions)
         }
         counted()
-        if (kept.isEmpty()) reveal(0)
+        if (kept.isEmpty() && nearest == null) reveal(0) // a selection reveals its own rows below: nothing loaded twice
         if (nearest == null && tv) {
             show = null
             info(null)
@@ -937,10 +938,12 @@ class ReleasesActivity : Screen() {
             val at = keyOf(nearest)
             rowIndex = days.indexOfFirst { keyOf(it.cards.getOrNull(it.index)?.payload) == at }
             val day = days[rowIndex]
-            if (keep || inBar() || stay || !mayFocus() || day.cards[day.index].isFocused) { shelf(day); reveal(rowIndex); select(rowIndex, day.index) }
-            else focus(rowIndex, day.index)
+            if (keep || inBar() || stay || !mayFocus() || (entering && !refocus) || day.cards[day.index].isFocused) {
+                shelf(day); reveal(rowIndex); select(rowIndex, day.index)
+            } else focus(rowIndex, day.index)
         }
         refocus = false // used or not (the week pill kept the remote): never left for a later merge
+        entering = false
     }
 
     /**
@@ -1285,7 +1288,10 @@ class ReleasesActivity : Screen() {
                 filter.isFocused -> if (dx < 0) week.requestFocus() else if (currentCard() != null || actionShown) down()
             }
             // The pills: Up to TV's empty-week pill, else the top bar (from a tile: stays); Down to the switch.
-            up -> if (actionShown) action.requestFocus() else if (tab) toBar()
+            up -> {
+                if (weekMode) { weekMode = false; pills() } // stepping ends, even where Up leaves the remote on This Week
+                if (actionShown) action.requestFocus() else if (tab) toBar()
+            }
             else -> switch.requestFocus()
         }
         return true

@@ -579,7 +579,8 @@ public class CalendarTvTest {
         assertFalse((boolean)getField(activity,"tv"));
         assertNull(getField(activity,"tvFiltersRead")); // Movies' first frame: TV's filters unread, its empty week unmade
         assertNull(getField(activity,"blank"));
-        await(() -> focus() instanceof MediaCardView);
+        assertSame(getField(activity,"filter"),focus()); // from a tile: Filters through the first results
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("Dune: Part Two",focused());
         key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters, then Down: the switch
         key(KeyEvent.KEYCODE_DPAD_DOWN);

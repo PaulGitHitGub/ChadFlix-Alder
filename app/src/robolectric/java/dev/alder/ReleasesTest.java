@@ -111,7 +111,17 @@ public class ReleasesTest {
         seed(new ReleaseWindow(today,false,null),films);
         controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
         activity = controller.get();
-        await(() -> activity.getWindow().getDecorView().findFocus() instanceof MediaCardView);
+        await(() -> !(boolean)getField(activity,"loading") && getField(activity,"selected") != null);
+        assertSame(getField(activity,"filter"),activity.getWindow().getDecorView().findFocus()); // from a tile: Filters, no jump
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Right: the poster selected
+        assertTrue(activity.getWindow().getDecorView().findFocus() instanceof MediaCardView);
+    }
+
+    /** From a tile the remote stays on Filters through the first results: Right takes it to the poster selected. */
+    private void toPoster(View root) throws Exception {
+        await(() -> !(boolean)getField(activity,"loading") && getField(activity,"selected") != null);
+        if (root.findFocus() == getField(activity,"filter")) key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue(root.findFocus() instanceof MediaCardView);
     }
 
     private void key(int code) {
@@ -822,7 +832,7 @@ public class ReleasesTest {
     @Test public void downPastTheLastDateAddsTheNextPages() throws Exception {
         threeDatesThenMore(true);
         View root = activity.getWindow().getDecorView();
-        await(() -> root.findFocus() instanceof MediaCardView);
+        toPoster(root);
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         key(KeyEvent.KEYCODE_DPAD_DOWN); // the last date read
         View last = root.findFocus();
@@ -846,7 +856,7 @@ public class ReleasesTest {
     private void leaveForThePill(boolean nextWeek) throws Exception {
         threeDatesThenMore(false);
         View root = activity.getWindow().getDecorView();
-        await(() -> root.findFocus() instanceof MediaCardView);
+        toPoster(root);
         if (nextWeek) {
             View week = (View)getField(activity,"week");
             assertTrue(week.requestFocus()); // Hold OK on This Week
@@ -879,7 +889,7 @@ public class ReleasesTest {
     @Test public void anEmptyLastMergeKeepsEveryRow() throws Exception {
         threeDatesThenMore(false);
         View root = activity.getWindow().getDecorView();
-        await(() -> root.findFocus() instanceof MediaCardView);
+        toPoster(root);
         View a = card(root,"Film 1a"), b = card(root,"Film 1b");
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         key(KeyEvent.KEYCODE_DPAD_DOWN);
@@ -900,7 +910,7 @@ public class ReleasesTest {
     @Test public void aMergeAddsToTheRowsItKeeps() throws Exception {
         threeDatesThenMore(true,true);
         View root = activity.getWindow().getDecorView();
-        await(() -> root.findFocus() instanceof MediaCardView);
+        toPoster(root);
         View first = card(root,"Film 1a");
         ViewGroup row = (ViewGroup)first.getParent().getParent();
         assertEquals(2,row.getChildCount()); // the date and the posters: a lone film has no title beside it
@@ -978,7 +988,7 @@ public class ReleasesTest {
             View later = text(menu,"Later Results");
             (later.isClickable() ? later : (View)later.getParent()).performClick();
         }
-        await(() -> root.findFocus() instanceof MediaCardView);
+        toPoster(root);
         assertNull(text(root,"Selection"));
         return root.findFocus().getContentDescription().toString().split(",")[0];
     }
