@@ -479,8 +479,6 @@
     <string name="episode_alerts_hint">Dans Mes listes, recherchez les nouveaux épisodes des séries vues ces 90 derniers jours. Les séries suivies envoient toujours des alertes, même si cette option est désactivée. Les séries en sourdine n’en envoient jamais.</string>
     <string name="show_followed">Suivie</string>
     <string name="show_muted">En sourdine</string>
-    <string name="show_unfollow">Ne plus suivre</string>
-    <string name="show_unmute">Réactiver les alertes</string>
     <string name="new_episode">Nouvel épisode</string>
     <string name="episode_badges">Badges de nouveaux épisodes</string>
     <string name="episode_badges_hint">Choisit le nombre sur les affiches de séries. Nouvellement diffusés compte les épisodes sortis après votre dernier visionnage. Saison en cours compte les épisodes restants de la saison que vous regardez.</string>
@@ -869,6 +867,7 @@
     <!-- Notify Me -->
     <string name="notify_me">Me prévenir</string>
     <string name="notify_on">Alerte active</string>
+    <string name="notify_off">Alerte désactivée</string>
     <string name="notify_stop">Arrêter les alertes</string>
     <string name="notify_watch">Regarder</string>
     <string name="notify_wait">En attente</string>

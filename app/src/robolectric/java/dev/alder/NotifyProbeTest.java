@@ -129,21 +129,6 @@ public class NotifyProbeTest {
         slates().remove("tt1");
     }
 
-    @Test public void hiddenTabShortcutLastsOnlyForThatVisit() throws Exception {
-        var source = Robolectric.buildActivity(TestScreen.class).setup().get();
-        Settings.INSTANCE.setTabShown(source,"library",false);
-        NotifyMe.INSTANCE.open(source);
-        Intent route = shadowOf(source).getNextStartedActivity();
-        assertEquals("My Alder",route.getStringExtra("page"));
-        var home = Robolectric.buildActivity(MainActivity.class,route).get();
-        var page = Class.forName("dev.alder.MainActivity$Page");
-        setField(home,"page",getStaticField(page,"LIBRARY"));
-        assertTrue((boolean)callInstanceMethod(home,"viaNotify"));
-        assertFalse(Settings.INSTANCE.tabShown(home,"library"));
-        setField(home,"page",getStaticField(page,"HOME"));
-        assertFalse((boolean)callInstanceMethod(home,"viaNotify"));
-    }
-
     @Test public void collectionBadgeReadAndHomeRow() throws Exception {
         var home = Robolectric.buildActivity(MainActivity.class).get();
         var pageClass = Class.forName("dev.alder.MainActivity$Page");
@@ -265,7 +250,7 @@ public class NotifyProbeTest {
         }
     }
 
-    @Test public void posterActionUsesThisProfilesActualProgressAndUnmuteReversesIt() throws Exception {
+    @Test public void posterActionSavesEachChoiceAsMade() throws Exception {
         var home = Robolectric.buildActivity(MainActivity.class).get();
         var profile = Profiles.INSTANCE.add(home,"Alice","fixture",0);
         setField(home,"profile",profile);
@@ -278,26 +263,29 @@ public class NotifyProbeTest {
         setField(home,"scroller",new android.widget.ScrollView(home));
         setField(home,"content",new LinearLayout(home));
         setField(home,"libraryById",Map.of("tt2",item));
-        for (String label : List.of("Notify Me","Unmute")) {
+        // Watching unknown to the menu: Notify Me follows it, Stop Notifying mutes it, Notify Me follows it again.
+        String[][] steps = {{"Notify Me","followed"},{"Stop Notifying","muted"},{"Notify Me","followed"}};
+        for (String[] step : steps) {
             List<kotlin.Pair<String,kotlin.jvm.functions.Function0<kotlin.Unit>>> rows =
-                callInstanceMethod(home,"notifyRow",ClassParameter.from(WatchTitle.class,title),ClassParameter.from(String.class,null));
-            assertEquals(label,rows.get(0).getFirst());
+                callInstanceMethod(home,"notifyRow",ClassParameter.from(WatchTitle.class,title),ClassParameter.from(String.class,null),
+                    ClassParameter.from(Boolean.class,null));
+            assertEquals(step[0],rows.get(0).getFirst());
             rows.get(0).getSecond().invoke();
-            boolean muted = label.equals("Notify Me");
-            for (int i=0; i<100 && NotifyMe.INSTANCE.isMuted(home,"tt2",null) != muted; i++) { Thread.sleep(5); idle(10); }
+            boolean muted = step[1].equals("muted"), followed = step[1].equals("followed");
+            for (int i=0; i<100 && (NotifyMe.INSTANCE.isMuted(home,"tt2",null) != muted || NotifyMe.INSTANCE.isFollowed(home,"tt2",null) != followed); i++) { Thread.sleep(5); idle(10); }
             assertEquals(muted,NotifyMe.INSTANCE.isMuted(home,"tt2",null));
-            assertFalse(NotifyMe.INSTANCE.isFollowed(home,"tt2",null));
+            assertEquals(followed,NotifyMe.INSTANCE.isFollowed(home,"tt2",null));
         }
     }
 
-    @Test public void showChoicesAppearInNotifyMeAndTogglingAgainRestoresAutomatic() throws Exception {
+    @Test public void showChoicesAppearInNotifyMeAndFlipAsMade() throws Exception {
         var screen = Robolectric.buildActivity(TestScreen.class).setup().get();
         var profile = Profiles.INSTANCE.add(screen,"Alice","fixture",0);
         var follow = new WatchTitle("tt1","series","Unseen",null,null,null,null,List.of(),null,null,null,null);
         var mute = new WatchTitle("tt2","series","Watching",null,null,null,null,List.of(),null,null,null,null);
         var api = NotifyMe.INSTANCE;
-        api.toggle(screen,follow,false,"tmdb:1");
-        api.toggle(screen,mute,true,"tmdb:2");
+        api.set(screen,follow,"tmdb:1",true);
+        api.set(screen,mute,"tmdb:2",false);
         assertTrue(api.isFollowed(screen,"tmdb:1",null));
         assertTrue(api.isMuted(screen,"tt2",null));
         var home = Robolectric.buildActivity(MainActivity.class).get();
@@ -310,11 +298,40 @@ public class NotifyProbeTest {
         callInstanceMethod(home,"drawNotifyList",ClassParameter.from(LinearLayout.class,column),ClassParameter.from(Object.class,null));
         assertTrue(column.findViewWithTag("notify:show:tt1").getContentDescription().toString().contains("Followed"));
         assertTrue(column.findViewWithTag("notify:show:tt2").getContentDescription().toString().contains("Muted"));
-        api.toggle(screen,follow,true,"tmdb:1");
-        api.toggle(screen,mute,false,"tmdb:2");
-        assertFalse(api.isFollowed(screen,"tt1",null));
-        assertFalse(api.isMuted(screen,"tt2",null));
-        assertTrue(api.store(screen,"showing:Releases:notify@" + profile.getId()).getList().getShows().isEmpty());
+        api.set(screen,follow,"tmdb:1",false);
+        api.set(screen,mute,"tmdb:2",true);
+        assertTrue(api.isMuted(screen,"tt1",null));
+        assertTrue(api.isFollowed(screen,"tt2",null));
+        assertEquals(2,api.store(screen,"showing:Releases:notify@" + profile.getId()).getList().getShows().size()); // replaced, never added
+    }
+
+    /** Re-check 2: a show saved twice (by its IMDb id from Search, by TMDB's from Calendar) becomes one choice with both ids. */
+    @Test public void bothIdsGiveWayToOneChoice() throws Exception {
+        var screen = Robolectric.buildActivity(TestScreen.class).setup().get();
+        var profile = Profiles.INSTANCE.add(screen,"Alice","fixture",0);
+        var api = NotifyMe.INSTANCE;
+        var byImdb = new WatchTitle("tt9","series","Show",null,null,null,null,List.of(),null,null,null,null);
+        var byTmdb = new WatchTitle("tmdb:9","series","Show",null,null,null,null,List.of(),null,null,null,null);
+        var store = api.store(screen,"showing:Releases:notify@" + profile.getId());
+        api.set(screen,byImdb,null,true);
+        api.set(screen,byTmdb,"tmdb:9",true);
+        assertEquals(2,store.getList().getShows().size());
+        var state = new JSONObject().put("video_id","tmdb:9:1:1").put("timeOffset",12000)
+            .put("lastWatched",java.time.Instant.now().minus(Duration.ofDays(1)).toString());
+        List<JSONObject> library = List.of(new JSONObject().put("_id","tmdb:9").put("type","series").put("state",state));
+        for (boolean want : new boolean[]{false,true}) { // Stop Notifying, then Notify Me, from Calendar with both ids
+            api.set(screen,byImdb,"tmdb:9",want);
+            var shows = store.getList().getShows();
+            assertEquals(1,shows.size());
+            assertEquals("tt9",shows.get(0).getId());
+            assertEquals("tmdb:9",shows.get(0).getTmdb());
+            assertEquals(!want,shows.get(0).getMuted());
+            long now = System.currentTimeMillis();
+            assertEquals(want,ShowAlertKt.targets(store.getList(),library,true,now).stream().anyMatch(t -> t.getId().equals("tt9") || t.getId().equals("tmdb:9")));
+        }
+        api.set(screen,byImdb,null,false); // one id known: the other kept
+        assertEquals("tmdb:9",store.getList().getShows().get(0).getTmdb());
+        assertEquals(1,store.getList().getShows().size());
     }
 
     @Test public void alertsOffNeverStartsAJobOrReadsTheLibrary() {
@@ -722,7 +739,7 @@ public class NotifyProbeTest {
             var title = new WatchTitle(id,id.equals("tt7") ? "series" : "movie","Film",null,null,"2026",null,List.of(),null,null,null,null);
             List<kotlin.Pair<String,?>> rows = callInstanceMethod(home,"posterActions$app",ClassParameter.from(WatchTitle.class,title),
                 ClassParameter.from(kotlin.Pair.class,null),ClassParameter.from(String.class,null),ClassParameter.from(String.class,null),
-                ClassParameter.from(kotlin.jvm.functions.Function0.class,(kotlin.jvm.functions.Function0<kotlin.Unit>)() -> kotlin.Unit.INSTANCE));
+                ClassParameter.from(Boolean.class,null),ClassParameter.from(kotlin.jvm.functions.Function0.class,(kotlin.jvm.functions.Function0<kotlin.Unit>)() -> kotlin.Unit.INSTANCE));
             assertEquals(id,id.equals("tt6") || id.equals("tt7"),rows.stream().anyMatch(r -> r.getFirst().equals("Notify Me")));
         }
         for (String id : new String[]{"tt5","tt6","tt8"}) {

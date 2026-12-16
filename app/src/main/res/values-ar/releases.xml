@@ -21,7 +21,6 @@
     <string name="cal_on">%1$s في %2$s</string>
     <string name="cal_popular">الأفلام الرائجة فقط</string>
     <string name="cal_us">إصدارات الولايات المتحدة فقط</string>
-    <string name="cal_days">الأيام التي بها إصدارات فقط</string>
     <string name="cal_digital">رقميًا في %1$s</string>
     <string name="cal_digital_today">رقميًا اليوم، %1$s</string>
     <plurals name="cal_show">
@@ -64,14 +63,6 @@
     <string name="cal_watching">مسلسلات أشاهدها</string>
     <string name="cal_all_tv">كل المسلسلات القادمة</string>
     <string name="cal_tv_hint">تشمل كل المسلسلات القادمة المسلسلات الجديدة والمواسم الجديدة للمسلسلات الشائعة.</string>
-    <plurals name="cal_show_count">
-        <item quantity="zero">%1$d مسلسل</item>
-        <item quantity="one">مسلسل واحد</item>
-        <item quantity="two">%1$d مسلسل</item>
-        <item quantity="few">%1$d مسلسل</item>
-        <item quantity="many">%1$d مسلسل</item>
-        <item quantity="other">%1$d مسلسل</item>
-    </plurals>
     <plurals name="cal_show_episodes">
         <item quantity="zero">عرض %1$d حلقة</item>
         <item quantity="one">عرض حلقة واحدة</item>
@@ -83,8 +74,8 @@
     <string name="cal_episodes_apply">عرض الحلقات</string>
     <string name="cal_more">+%1$d أخرى</string>
     <string name="cal_no_episodes">لا حلقات قادمة</string>
-    <string name="cal_no_episodes_week">لا توجد حلقات مجدولة هذا الأسبوع لأي من المسلسلات التي تشاهدها.</string>
     <string name="cal_no_episodes_month">لا توجد حلقات مجدولة هذا الشهر لأي من المسلسلات التي تشاهدها.</string>
+    <string name="cal_no_episodes_year">لا توجد حلقات مجدولة خلال العام القادم لأي من المسلسلات التي تشاهدها.</string>
     <string name="cal_no_episodes_day">لا توجد حلقات مجدولة في هذا اليوم لأي من المسلسلات التي تشاهدها.</string>
     <string name="cal_no_details">تفاصيل الحلقة غير متاحة بعد.</string>
     <string name="cal_new_episode">حلقة جديدة</string>
@@ -93,6 +84,6 @@
     <string name="cal_finale">الحلقة الأخيرة</string>
     <string name="cal_aired">%1$s %2$s</string>
     <string name="cal_episode">م%1$d · ح%2$d</string>
-    <string name="cal_alerts">تنبيهات الحلقات</string>
     <string name="cal_tv_partial">لم يُعثر على شيء بعد</string>
+    <string name="cal_blur_spoilers">تمويه حرق الأحداث</string>
 </resources>

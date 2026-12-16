@@ -194,49 +194,217 @@ class ReleaseRulesTest {
         assertFalse(ReleasePage(emptyList(), 6, 5, true).more)
     }
 
-    /** Design B's agenda: posters 64 × 96, six to a row; Only Days with Releases with one to three dates, 80 × 120, four. */
-    @Test fun agendaSizesIndexAndScroll() {
-        assertEquals(80, agendaSize(true, 3).cardW)
-        assertEquals(32, agendaSize(true, 1).gap)
-        assertEquals(64, agendaSize(true, 4).cardW)
-        assertEquals(16, agendaSize(true, 7).gap)
-        assertEquals(12, agendaSize(false, 2).gap) // Off: every date, the normal posters, 12 apart
-        assertEquals(6, agendaSize(false, 2).slots)
-        // The index: I5 115 apart, I7 76⅔, I3 76 from the start (flush only from four dates).
-        assertEquals(460f, indexX(4, 5), 0.01f)
-        assertEquals(306.67f, indexX(4, 7), 0.01f)
-        assertEquals(152f, indexX(2, 3), 0.01f)
-        assertEquals(0f, indexX(0, 1), 0.01f)
-        // Five normal rows in a 444 dp view: the fifth scrolls one row, back up scrolls back.
-        val tops = floatArrayOf(0f, 112f, 224f, 336f, 448f)
-        val bottoms = FloatArray(5) { tops[it] + 96f }
-        assertEquals(0f, agendaScroll(tops, bottoms, 3, 0f, 444f))
-        assertEquals(112f, agendaScroll(tops, bottoms, 4, 0f, 444f))
-        assertEquals(112f, agendaScroll(tops, bottoms, 1, 112f, 444f))
-        assertEquals(0f, agendaScroll(tops, bottoms, 0, 112f, 444f))
-        // A shelf moves one poster at a time, only past its ends.
-        assertEquals(0, shelfFirst(5, 0, 6))
-        assertEquals(1, shelfFirst(6, 0, 6))
-        assertEquals(2, shelfFirst(2, 3, 6))
+    /** Date Spans: each line as "date:count@column", a split date's later part marked "+" (it goes on: "…>"). */
+    private fun lines(counts: List<Int>, tier: Tier): List<String> = pack(counts, tier).groupBy { it.line }.toSortedMap().values.map { line ->
+        line.joinToString(" ") { (if (it.from > 0) "+" else "") + "${it.date}:${it.count}@${it.col}" + if (it.more) ">" else "" }
     }
 
-    @Test fun onlyDaysWithReleasesNeverChangesTheMovies() {
-        val off = ReleaseFilters(days = false)
-        assertTrue(ReleaseFilters().days)
-        assertEquals(ReleaseFilters(), off.movies)
-        assertNotEquals(ReleaseFilters(), ReleaseFilters(theatrical = true).movies)
-        assertEquals(ReleaseFilters().params(window, 1), off.params(window, 1))
+    /** The busy week (s1): 6, 2, 1, 5, 2 films. Normal, three lines; Saturday splits 3 + 2 over the break. */
+    @Test fun aBusyWeekPacksThreeLines() {
+        val busy = listOf(6, 2, 1, 5, 2)
+        assertEquals(Tier.NORMAL, tierFor(busy, false))
+        assertEquals(listOf("0:6@0", "1:2@0 2:1@2 3:3@3>", "+3:2@0 4:2@2"), lines(busy, Tier.NORMAL))
     }
 
-    @Test fun rangeFollowsTheWindow() {
+    /** The quiet week (s2): 2, 2, 1. Large: three dates share one line. */
+    @Test fun aQuietWeekIsLarge() {
+        assertEquals(Tier.LARGE, tierFor(listOf(2, 2, 1), false))
+        assertEquals(listOf("0:2@0 1:2@2 2:1@4"), lines(listOf(2, 2, 1), Tier.LARGE))
+        assertEquals(Tier.LARGE, tierFor(listOf(5, 5), false)) // exactly two large lines
+        assertEquals(Tier.NORMAL, tierFor(listOf(5, 5, 1), false))
+    }
+
+    /** Stress S1 (s10): 1, 7, 2, 1, 4, 1, 3. Thursday splits 5 + 2; Sunday (4) and Tuesday (3) move down whole. */
+    @Test fun aLopsidedWeek() {
+        val week = listOf(1, 7, 2, 1, 4, 1, 3)
+        assertEquals(Tier.NORMAL, tierFor(week, false))
+        assertEquals(listOf("0:1@0 1:5@1>", "+1:2@0 2:2@2 3:1@4", "4:4@0 5:1@4", "6:3@0"), lines(week, Tier.NORMAL))
+    }
+
+    /** Stress S2: 1, 11, 1. The big Friday is 5 + 6 over two lines; the last single sits alone on line three. */
+    @Test fun oneHugeDay() {
+        assertEquals(Tier.NORMAL, tierFor(listOf(1, 11, 1), false))
+        assertEquals(listOf("0:1@0 1:5@1>", "+1:6@0", "2:1@0"), lines(listOf(1, 11, 1), Tier.NORMAL))
+        // A date longer than two lines on its own: whole lines, 2 or more kept for its last.
+        assertEquals(listOf("0:6@0>", "+0:6@0>", "+0:2@0"), lines(listOf(14), Tier.NORMAL))
+        assertEquals(listOf("0:5@0>", "+0:2@0"), lines(listOf(7), Tier.NORMAL))
+    }
+
+    /** Stress S3: seven singles. Large, 5 + 2. */
+    @Test fun allSingles() {
+        val singles = List(7) { 1 }
+        assertEquals(Tier.LARGE, tierFor(singles, false))
+        assertEquals(listOf("0:1@0 1:1@1 2:1@2 3:1@3 4:1@4", "5:1@0 6:1@1"), lines(singles, Tier.LARGE))
+    }
+
+    /** A date that would leave a lone poster on either side moves down whole: 3 never splits, 4 only as 2 + 2. */
+    @Test fun splitsKeepTwoOnEachSide() {
+        assertEquals(listOf("0:4@0", "1:3@0"), lines(listOf(4, 3), Tier.NORMAL))
+        assertEquals(listOf("0:2@0 1:2@2 2:2@4>", "+2:2@0"), lines(listOf(2, 2, 4), Tier.NORMAL))
+        assertEquals(listOf("0:3@0 1:1@3 2:2@4>", "+2:2@0"), lines(listOf(3, 1, 4), Tier.NORMAL))
+        assertEquals(listOf("0:3@0 1:2@3", "2:4@0"), lines(listOf(3, 2, 4), Tier.NORMAL)) // one column left: down whole
+    }
+
+    /**
+     * TV: 6 shows or fewer keep their text beside them, two columns, large up to 4 (s3: 1, 1, 1; s3b: 1, 1, 2, 1). More
+     * become poster lines (s4: 2, 1, 4, 3, 1; S4 uneven 1, 3, 1, 1, 2 large; S5 dense 5, 1, 4, 2, 6, 1, 3 normal).
+     */
+    @Test fun tvPairsAndLines() {
+        assertEquals(Tier.LARGE_PAIRS, tierFor(listOf(1, 1, 1), true))
+        assertEquals(listOf("0:1@0 1:1@1", "2:1@0"), lines(listOf(1, 1, 1), Tier.LARGE_PAIRS))
+        assertEquals(Tier.PAIRS, tierFor(listOf(1, 1, 2, 1), true))
+        assertEquals(listOf("0:1@0 1:1@1", "2:2@0", "3:1@0"), lines(listOf(1, 1, 2, 1), Tier.PAIRS))
+        assertEquals(listOf("0:1@0 1:1@1>", "+1:1@0"), lines(listOf(1, 2), Tier.PAIRS)) // a pair may split 1 + 1
+        assertEquals(Tier.NORMAL, tierFor(listOf(2, 1, 4, 3, 1), true))
+        assertEquals(listOf("0:2@0 1:1@2 2:2@3>", "+2:2@0 3:3@2 4:1@5"), lines(listOf(2, 1, 4, 3, 1), Tier.NORMAL))
+        assertEquals(Tier.LARGE, tierFor(listOf(1, 3, 1, 1, 2), true))
+        assertEquals(listOf("0:1@0 1:3@1 2:1@4", "3:1@0 4:2@1"), lines(listOf(1, 3, 1, 1, 2), Tier.LARGE))
+        val dense = listOf(5, 1, 4, 2, 6, 1, 3)
+        assertEquals(Tier.NORMAL, tierFor(dense, true))
+        assertEquals(listOf("0:5@0 1:1@5", "2:4@0 3:2@4", "4:6@0", "5:1@0 6:3@1"), lines(dense, Tier.NORMAL))
+        assertEquals(Tier.PAIRS, tierFor(listOf(6), true))
+        assertEquals(Tier.LARGE, tierFor(listOf(7), true)) // 5 + 2: two large lines
+    }
+
+    /** Stress S7, deep in a busy row: S1's 7-film Thursday, its 6th film first on line two. Then a 10 after a 5. */
+    @Test fun deepInABusyRow() {
+        val sixth = pack(listOf(1, 7, 2, 1, 4, 1, 3), Tier.NORMAL).first { it.date == 1 && 5 in it.from until it.from + it.count }
+        assertEquals(1, sixth.line)
+        assertEquals(0, sixth.col + 5 - sixth.from)
+        assertEquals(listOf("0:5@0", "1:6@0>", "+1:4@0"), lines(listOf(5, 10), Tier.NORMAL))
+        assertEquals(emptyList<String>(), lines(emptyList(), Tier.NORMAL))
+        assertEquals(Tier.LARGE, tierFor(emptyList(), false))
+    }
+
+    /** Whole lines only: the first line on screen moves only as far as needed. */
+    @Test fun scrollByWholeLines() {
+        assertEquals(0, firstLine(2, 0, 3))
+        assertEquals(1, firstLine(3, 0, 3))
+        assertEquals(2, firstLine(2, 3, 3))
+        assertEquals(3, firstLine(4, 3, 3))
+    }
+
+    @Test fun headDateWords() {
         val locale = java.util.Locale.getDefault()
         java.util.Locale.setDefault(java.util.Locale.US)
         try {
-            assertEquals("Dec 15–21, 2026", releaseRange(LocalDate.of(2026, 12, 15), LocalDate.of(2026, 12, 21)))
-            assertEquals("Nov 29–Dec 5, 2026", releaseRange(LocalDate.of(2026, 11, 29), LocalDate.of(2026, 12, 5)))
-            assertEquals("Dec 29, 2026–Jan 4, 2027", releaseRange(LocalDate.of(2026, 12, 29), LocalDate.of(2027, 1, 4)))
-            assertEquals("Dec 18, 2026", releaseRange(LocalDate.of(2026, 12, 18), LocalDate.of(2026, 12, 18)))
-            assertEquals("Tue 15", LocalDate.of(2026, 12, 15).releaseDate("Ed"))
+            val day = LocalDate.of(2026, 12, 15)
+            assertEquals("15", day.releaseDate("d"))
+            assertEquals("Tue", day.releaseDate("E"))
+            assertEquals("Dec", day.releaseDate("MMM"))
         } finally { java.util.Locale.setDefault(locale) }
+    }
+
+    // Upcoming (calr2 addendum 4): batches appended under the page, the week before once, a year's horizon.
+    private val today = LocalDate.of(2026, 12, 16)
+
+    /** A batch appended packs the dates before it exactly as they were: the views kept are re-placed where they stand. */
+    @Test fun appendedBatchesKeepThePackingAbove() {
+        val first = listOf(1, 7, 2, 1, 4, 1, 3)
+        val next = listOf(2, 11, 1, 1, 5)
+        for (tier in Tier.values()) {
+            val before = pack(first, tier)
+            val after = pack(first + next, tier)
+            assertEquals(tier.name, before, after.take(before.size))
+            // The new dates start on a line of their own or after the last line's posters, never above it.
+            assertTrue(after.drop(before.size).all { it.line >= before.last().line })
+        }
+        // A third batch, the same again.
+        val third = listOf(1, 1, 1)
+        assertEquals(pack(first + next, Tier.NORMAL), pack(first + next + third, Tier.NORMAL).take(pack(first + next, Tier.NORMAL).size))
+    }
+
+    /** Each batch's next week starts the day after the reach; dates shown once each, empty ones never, in order. */
+    @Test fun appendedWeeksNoDuplicateOrEmptyDates() {
+        var reach = Reach(today, today.plusDays(6), ReleaseWindow(today))
+        val week2 = reach.after(today)!!
+        assertEquals(today.plusDays(7), week2.first)
+        reach = reach.further(week2)
+        assertEquals(today.plusDays(13), reach.reach)
+        assertEquals(week2, reach.reading) // its next pages come from the new week
+        assertEquals(today, reach.since)
+        // Titles from both batches (a date read twice, a title outside the reach): each date once, only the reach's.
+        val read = listOf(today.plusDays(9), today, today.plusDays(2), today.plusDays(9), today.plusDays(14), today.minusDays(1))
+        assertEquals(listOf(today, today.plusDays(2), today.plusDays(9)), reach.shown(read))
+        // Days with no title (today+1, +3…+8) are simply not there: no head, no column.
+        assertFalse(reach.shown(read).contains(today.plusDays(1)))
+    }
+
+    /** Up from the top: the 7 days before, read once; after that Up goes on to the tab bar. Its pages never move [Reach.reading]. */
+    @Test fun theSevenEarlierDays() {
+        val reach = Reach(today, today.plusDays(13), ReleaseWindow(today.plusDays(7)))
+        val week = reach.before!!
+        assertEquals(today.minusDays(7), week.first)
+        assertEquals(today.minusDays(1), week.last)
+        val up = reach.further(week)
+        assertTrue(up.past)
+        assertEquals(today.minusDays(7), up.since)
+        assertEquals(reach.reach, up.reach)
+        assertEquals(reach.reading, up.reading)
+        assertNull(up.before) // once only
+        assertEquals(listOf(today.minusDays(7), today.minusDays(1), today), up.shown(listOf(today, today.minusDays(1), today.minusDays(7))))
+    }
+
+    /** The week before packs on lines of its own above: the dates read first keep their lines, one lower each. */
+    @Test fun theWeekBeforeSitsAbove() {
+        val first = listOf(2, 1, 2, 2, 2, 1, 2)
+        val earlier = listOf(1, 3)
+        val before = pack(first, Tier.NORMAL)
+        val after = pack(earlier + first, Tier.NORMAL, earlier.size)
+        assertEquals(listOf("0:1@0 1:3@1"), lines(earlier, Tier.NORMAL))
+        val moved = after.drop(2)
+        assertEquals(before.map { it.copy(line = it.line + 1, date = it.date + 2) }, moved)
+        assertEquals(pack(first, Tier.NORMAL), pack(first, Tier.NORMAL, 0)) // nothing before: as ever
+    }
+
+    /** About 12 months: no week is read once the reach is a year from today. */
+    @Test fun aYearOn() {
+        assertNotNull(Reach(today, today.plusYears(1).minusDays(1), ReleaseWindow(today)).after(today))
+        assertNull(Reach(today, today.plusYears(1), ReleaseWindow(today)).after(today))
+        var reach = Reach(today, today.plusDays(6), ReleaseWindow(today))
+        var weeks = 1
+        while (true) { reach = reach.further(reach.after(today) ?: break); weeks++ }
+        assertEquals(53, weeks)
+        assertTrue(reach.reach >= today.plusYears(1))
+    }
+
+    /** Fix 1 (review MUST-FIX 1): after the week before, a later week is never taken for it: its own pages are read on. */
+    @Test fun aLaterWeekAfterTheWeekBeforeIsNoPrepend() {
+        val up = Reach(today, today.plusDays(6), ReleaseWindow(today)).let { it.further(it.before!!) }
+        val next = up.after(today)!!
+        assertFalse(up.earlier(next)) // the forward cursor is the new week's, never put back
+        assertTrue(up.earlier(ReleaseWindow(up.since))) // the rest of the week before is
+        val on = up.further(next)
+        assertEquals(next, on.reading)
+        assertEquals(up.since, on.since)
+    }
+
+    /** Fix 1 (review MUST-FIX 5): the week before with pages left keeps them, apart, and Up reads them; then none. */
+    @Test fun theWeekBeforeKeepsItsPagesLeft() {
+        val reach = Reach(today, today.plusDays(6), ReleaseWindow(today))
+        val week = reach.before!!
+        val left = ReleasePage(next = 4, last = 6)
+        val up = reach.further(week, left)
+        assertSame(left, up.rest)
+        assertEquals(ReleaseWindow(week.first), up.before) // the same 7 days again, from page 4
+        assertEquals(reach.reading, up.reading)
+        val done = up.further(up.before!!, null)
+        assertEquals(week.first, done.since)
+        assertNull(done.before)
+    }
+
+    /** Fix 1 (review MUST-FIX 6): a film's details taken apart off the main thread: five of a long cast, the facts and its id. */
+    @Test fun movieDetailsTakeFiveOfALongCast() {
+        val cast = JSONArray()
+        for (i in 1..150) cast.put(JSONObject().put("name", "Actor $i").put("profile_path", if (i == 1) "/a.jpg" else JSONObject.NULL))
+        val us = JSONObject().put("iso_3166_1", "US").put("release_dates", JSONArray().put(JSONObject().put("certification", "PG-13")))
+        val d = MovieDetails(JSONObject().put("runtime", 166).put("imdb_id", "tt15239678").put("credits", JSONObject().put("cast", cast))
+            .put("release_dates", JSONObject().put("results", JSONArray().put(us))))
+        assertEquals(listOf("Actor 1", "Actor 2", "Actor 3", "Actor 4", "Actor 5"), d.cast.map { it.name })
+        assertEquals("https://image.tmdb.org/t/p/w185/a.jpg", d.cast[0].photo)
+        assertEquals("PG-13", d.cert)
+        assertEquals("tt15239678", d.imdb)
+        assertNotNull(d.length)
+        assertTrue(MovieDetails(JSONObject()).cast.isEmpty())
     }
 }

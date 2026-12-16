@@ -29,61 +29,113 @@ internal fun LocalDate.releaseDate(pattern: String): String {
         "EMMMd" -> "EEE, MMM d"
         "EEEEMMMd" -> "EEEE, MMM d"
         "MMMd" -> "MMM d"
-        "Ed" -> "EEE d"
         "E" -> "EEE"
+        "MMM" -> "MMM"
+        "d" -> "d"
         else -> "MMM d, y"
     } else DateFormat.getBestDateTimePattern(locale, pattern)
     return format(DateTimeFormatter.ofPattern(local, locale).also { releaseFormats[pattern] = it })
 }
 
-/** Design B's range: "Dec 15–21, 2026", "Dec 29–Jan 4, 2027", "Dec 29, 2026–Jan 4, 2027", one day "Dec 18, 2026". */
-internal fun releaseRange(first: LocalDate, last: LocalDate): String {
-    val start = first.releaseDate("MMMd")
-    return when {
-        first == last -> first.releaseDate("yMMMd")
-        first.year != last.year -> first.releaseDate("yMMMd") + "–" + last.releaseDate("yMMMd")
-        Locale.getDefault().language != "en" -> start + "–" + last.releaseDate("yMMMd")
-        first.month == last.month -> "$start–${last.dayOfMonth}, ${last.year}"
-        else -> "$start–${last.releaseDate("yMMMd")}"
+/**
+ * Date Spans (calr2, s-fd): how the agenda lays out, in dp at 960 × 540. Posters: [cols] columns [step] apart, a line [pitch]
+ * high (its date head, 28, over its posters). TV with 6 shows or fewer: [pairs], two columns, each poster with its text beside it.
+ */
+internal enum class Tier(val cols: Int, val cardW: Int, val cardH: Int, val step: Float, val pitch: Int, val pairs: Boolean = false) {
+    NORMAL(6, 74, 111, 87.6f, 166), LARGE(5, 96, 144, 104f, 200),
+    PAIRS(2, 74, 111, 266f, 166, true), LARGE_PAIRS(2, 96, 144, 266f, 200, true)
+}
+
+/** Date [date]'s titles from [from], [count] of them, on [line] from column [col]; [more]: the date goes on to the next line. */
+internal data class Span(val date: Int, val from: Int, val count: Int, val line: Int, val col: Int, val more: Boolean)
+
+/**
+ * The layout rule (s-fd mock.html's flow() and pairs()): dates fill lines left to right, in order, a column a title. Pairs
+ * split anywhere. Otherwise a date that doesn't fit the rest of a line splits when 2 or more stay on each side, else moves down whole.
+ */
+internal fun pack(counts: List<Int>, tier: Tier): List<Span> {
+    val out = ArrayList<Span>()
+    var line = 0
+    var used = 0
+    counts.forEachIndexed { d, n ->
+        var left = n
+        var from = 0
+        while (left > 0) {
+            if (tier.pairs) {
+                if (used == tier.cols) { line++; used = 0 }
+                val k = minOf(left, tier.cols - used)
+                out += Span(d, from, k, line, used, k < left)
+                used += k; from += k; left -= k
+                continue
+            }
+            val room = tier.cols - used
+            if (left <= room) { out += Span(d, from, left, line, used, false); used += left; break }
+            val take = minOf(room, left - 2)
+            if (take >= 2) { out += Span(d, from, take, line, used, true); from += take; left -= take }
+            line++
+            used = 0
+        }
     }
+    return out
 }
 
 /**
- * Design B's agenda at 960 × 540 dp: posters 64 × 96, six to a row, rows 16 apart. Only Days with Releases on with one to
- * three dates: 80 × 120, four to a row, 32 apart. Off: 12 apart, an empty day a 20 dp line.
+ * [pack], the dates from [split] on starting a line of their own: Upcoming's week before (read on Up from the top) sits on lines
+ * above the dates read first, which keep their lines exactly as before.
  */
-internal data class AgendaSize(val cardW: Int, val cardH: Int, val slots: Int, val gap: Int, val pitch: Int = cardW + 8)
+internal fun pack(counts: List<Int>, tier: Tier, split: Int): List<Span> {
+    if (split <= 0 || split >= counts.size) return pack(counts, tier)
+    val above = pack(counts.subList(0, split), tier)
+    val lines = above.last().line + 1
+    return above + pack(counts.subList(split, counts.size), tier).map { it.copy(date = it.date + split, line = it.line + lines) }
+}
+
+/** Which layout the titles get (mock.html's layout()): TV's text beside up to 6 shows; else large if all fit two large lines. */
+internal fun tierFor(counts: List<Int>, tv: Boolean): Tier {
+    val total = counts.sum()
+    if (tv && total <= 6) return if (total <= 4) Tier.LARGE_PAIRS else Tier.PAIRS
+    return if ((pack(counts, Tier.LARGE).lastOrNull()?.line ?: 0) <= 1) Tier.LARGE else Tier.NORMAL
+}
 
 /** The Calendar's Inter cuts by variation settings, kept for the process (main thread only). */
 internal val interCuts = HashMap<String, android.graphics.Typeface>()
 
-internal fun agendaSize(onlyDays: Boolean, populated: Int) = when {
-    onlyDays && populated in 1..3 -> AgendaSize(80, 120, 4, 32)
-    else -> AgendaSize(64, 96, 6, if (onlyDays) 16 else 12)
+/**
+ * Upcoming (calr2 addendum 4): a mode's page holds every date read, [since] to [reach]; [reading] is the week its next pages
+ * come from; [past]: the week before was read (Up from the top, once), [rest] its own pages still unread (a page's cursor);
+ * [refused]: the last read of the week before failed (kept apart from the forward pages' own failure, [ReleasePage.failed]).
+ */
+internal data class Reach(val since: LocalDate, val reach: LocalDate, val reading: ReleaseWindow, val past: Boolean = false,
+                          val rest: Any? = null, val refused: Boolean = false) {
+    /** Whether [extra] is the week before (or the rest of it): the next week always starts after [reach]. */
+    fun earlier(extra: ReleaseWindow) = extra.first <= since
+
+    /** The reach once [extra]'s week is read: the week before ([past], [rest] its pages left), or the next (read on from then). */
+    fun further(extra: ReleaseWindow, rest: Any? = null): Reach =
+        if (earlier(extra)) copy(since = extra.first, past = true, rest = rest, refused = false) else copy(reach = extra.last, reading = extra)
+
+    /** The week Up from the top reads: the 7 days before [since]; once read, the rest of its pages; then none. */
+    val before get() = if (!past) ReleaseWindow(since.minusDays(7)) else if (rest != null) ReleaseWindow(since) else null
+
+    /** The week read next: the day after [reach], none past a year from [today]. */
+    fun after(today: LocalDate) = if (reach >= today.plusYears(1)) null else ReleaseWindow(reach.plusDays(1))
+
+    /** The dates shown: those with a title, in the reach, each once, in order. */
+    fun shown(dates: Collection<LocalDate>) = dates.filter { it in since..reach }.distinct().sorted()
 }
 
-/** The date index's [i]th of [n] 52 dp labels in 512: up to three (TV: four, [short]) 76 apart, more spread flush across. */
-internal fun indexX(i: Int, n: Int, short: Int = 3) = if (n <= short) 76f * i else 460f * i / (n - 1)
-
-/** The agenda's scroll that shows row [r] whole, from [from]: by whole rows, only as far as needed. */
-internal fun agendaScroll(tops: FloatArray, bottoms: FloatArray, r: Int, from: Float, view: Float): Float = when {
-    tops[r] < from -> tops[r]
-    bottoms[r] - from <= view -> from
-    else -> tops.first { bottoms[r] - it <= view }
-}
-
-/** A shelf's first poster on screen, moved only as far as needed to show poster [i] of [slots]. */
-internal fun shelfFirst(i: Int, first: Int, slots: Int) = if (i < first) i else if (i >= first + slots) i - slots + 1 else first
+/** The first line on screen, moved by whole lines only as far as needed to show [line] of [shown] lines. */
+internal fun firstLine(line: Int, first: Int, shown: Int) = if (line < first) line else if (line >= first + shown) line - shown + 1 else first
 
 private const val FACTS_WAIT_MS = 300L
 private const val MENU = 0xFF1E1A16.toInt() // the .23 menu brown: the panel, and the page's glow
-private const val VIEW = 444f // the agenda's height, dp
+private const val VIEW = 488f // the agenda's height, dp: lines shown whole only
+private const val HEAD = 28 // a line's date head, over its posters, dp
+private const val CAST = 5 // cast A's faces
 
-/** Notify Me can leave Calendar below Home. Every way back must reuse that page. */
-internal fun Screen.calendarIntent(): Intent {
-    intent.removeExtra("notifyRoute") // Once Calendar is back on top, Back on Home must not reopen it.
-    return Intent(this, ReleasesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-}
+/** Calendar may sit below Home (its tab bar, Search): every way back reuses that page. */
+internal fun Screen.calendarIntent(): Intent =
+    Intent(this, ReleasesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
 
 class ReleasesActivity : Screen() {
     private lateinit var profile: String
@@ -103,10 +155,16 @@ class ReleasesActivity : Screen() {
                                                                         // dropped on resume (a new day, a list edited away) and list edits
     private var settled = false // the window has had the remote once: since then, no focus moves under a dialog ([mayFocus])
     private var refocus = false // a reload took the remote off a poster ([load]), or a Filters or Dates pick asked for one
-    private var notifying = 0 // the latest Notify Me OK still reading its film's dates, 0 none
-    private var notifyAsks = 0
-    private var rowIndex = 0
-    private var weekMode = false // OK on This Week: Left and Right step weeks until OK again or the remote leaves it
+    private var entering = false // opened from a Home tile: the remote stays where it is (Filters) through the first results
+    // Upcoming (calr2 addendum 4): a week window that never ends, its dates read so far in [Reach].
+    private var movieReach: Reach? = null
+    private var tvReach: Reach? = null
+    private var reached: Reach
+        get() = (if (tv) tvReach else movieReach) ?: Reach(dates.first, dates.last, dates)
+        set(value) { if (tv) tvReach = value else movieReach = value }
+    private var previousReach: Reach? = null // the week's reach when a single date was chosen: Back reads none of it again
+    private var waiting = false // Upcoming: the remote went past the end while the next batch reads ("Loading" on the status line)
+    private var upFrom: Any? = null // the title Up asked for the week before from: once it's in, the remote goes up from it
     // TV mode (the Movies | TV switch): Movies on every fresh entry. Each mode keeps its page as read (for which window and
     // filters, [moviesRead] and [tvRead]), so switching back shows it again without reading it.
     private var tv = false
@@ -120,55 +178,71 @@ class ReleasesActivity : Screen() {
     private var moviesRead: Pair<ReleaseWindow, ReleaseFilters>? = null
     private var tvRead: Pair<ReleaseWindow, TvFilters>? = null
     private var tvMerge = false // the TV read under way adds to the page shown ([tvRead] still holds for it)
+    private var moviesMerge = false // the same for Movies ([moviesRead])
     private var tvStopped = false // the page's reading on stopped at the bar ([toBar]): Down goes on with it
     private var tvProgress: List<ShowProgress>? = null // the profile's watch points (in order) the TV page was read with; null: no history
+    private var tvKnown = HashMap<Any, Any>() // the page's shows as worked out so far ([calShows]): each batch adds only its new ones
     private var tvFresh = 0L // Refresh pressed then: the TV page and its later batches read TMDB again ([TvReleases.since])
     // As [previousPage], for TV: the week shown (later pages too) with its filters and the watch points it was read with.
     private var previousTv: Triple<TvFilters, Pair<TvPage, List<CalShow>>, List<ShowProgress>?>? = null
     private var later = false // the empty-week pill reads on (Later Results) rather than offering All Upcoming TV
     private val current: Any? get() = if (tv) show else selected
-    // A day's row: its date, the index label over it, and (with movies) its posters, which shelf shows from [first].
-    private class Day(val date: LocalDate, val view: View, val label: TextView, var cards: List<MediaCardView>, val names: List<TextView>,
-                      val strip: FrameLayout?, var caption: TextView?, val count: TextView?, var index: Int, var first: Int) {
-        var entries = emptyList<View>() // TV: each poster's caption beside it
-    }
+    // A date shown and its titles in order.
+    private class Day(val date: LocalDate, val items: List<Any>)
+    // A date head ([head]): the lead-in, the day number, weekday over month, and the rule over its posters; per date and part.
+    private class Head(val view: LinearLayout, val key: Pair<LocalDate, Int>)
     private var days = emptyList<Day>()
-    private var size = agendaSize(true, 0)
-    private var tops = FloatArray(0)
-    private var bottoms = FloatArray(0)
-    private var scrolled = 0f
+    private var tier = Tier.NORMAL
+    private var spans = emptyList<Span>() // the layout ([pack])
+    private var order = emptyList<Any>() // every title in reading order ([place])
+    private var index = HashMap<Any?, Int>() // a title's place in [order], by its key
+    private var lineOf = IntArray(0) // each title's line, column and date (in [days])
+    private var colOf = IntArray(0)
+    private var dateOf = IntArray(0)
+    // Views only for the lines within a screen of the ones shown ([reveal]): far off, none (Upcoming has no end).
+    private var cards = arrayOfNulls<MediaCardView>(0)
+    private var entries = arrayOfNulls<View>(0) // TV: each poster's words
+    private var heads = arrayOfNulls<Head>(0) // a span's head
+    private var partOf = IntArray(0) // a span's part of its date (0: its first line), and a date's first span
+    private var firstSpan = IntArray(0)
+    private var made: IntRange? = null // the lines [reveal] last made views for; null: any ([place] kept some)
+    private var at = -1 // the selected title in [order]
+    private var goal = Float.NaN // Up and Down's column, kept until Left or Right
+    private var top = 0 // the agenda's first line on screen
+    private var lit = -1 // the selected title's date (in [days]), warm
+    private lateinit var cast: FrameLayout // cast A: five faces and names under the plot
+    private var castShown = false
+    private var nameProbe: TextView? = null // a name as styled, never shown: measures the shared size ([faces])
+    private var castKey: Any? = null // the title the faces are for, shown or on their way ([rested])
+    private var lowered = 0f // the page's drop while the top bar has the remote ([headers]), px
 
     private lateinit var art: ImageView
-    private lateinit var heading: FrameLayout
     private lateinit var switch: FrameLayout
+    private lateinit var blur: TextView // Blur Spoilers, TV only: the profile's Blur Episode Thumbnails
+    private var hiddenStory: android.graphics.drawable.Drawable? = null
     private lateinit var moviesTab: TextView
     private lateinit var tvTab: TextView
-    private lateinit var range: TextView
+    private lateinit var range: TextView // the status line over the pills: what's wrong with the results, if anything
     private lateinit var name: TextView
-    private lateinit var date: TextView
     private lateinit var facts: TextView
     private lateinit var network: TextView
     private lateinit var plot: TextView
     private lateinit var week: TextView
     private lateinit var filter: TextView
-    private lateinit var notify: TextView
     private var period = ""
-    private lateinit var index: FrameLayout
-    private lateinit var underline: View
-    private lateinit var count: TextView
-    private lateinit var rule: View
     private lateinit var agenda: FrameLayout
     private lateinit var blank: LinearLayout // TV's empty week: its title, words and All Upcoming TV
     private lateinit var blankTitle: TextView
     private lateinit var blankText: TextView
     private lateinit var action: TextView
+    private var blurOn = false // the profile's Blur Episode Thumbnails, read on entry, on the way back and when flipped here
     private val actionFocused get() = ::action.isInitialized && action.isFocused
     private val actionShown get() = ::action.isInitialized && action.isShown
     private val rtl get() = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
     private val scale get() = resources.displayMetrics.widthPixels / 960f
     private fun px(value: Int) = Math.round(value * scale)
     private fun px(value: Float) = Math.round(value * scale)
-    // The Calendar tab (owner note 4): Home's top bar over the page while it has the remote; the page's own headings after.
+    // The Calendar tab (owner note 4): Home's top bar over the page while it has the remote, the page lowered under it.
     private var tab = false
     private lateinit var bar: FrameLayout
     private lateinit var calendarName: TextView
@@ -210,41 +284,46 @@ class ReleasesActivity : Screen() {
                 marginStart = px(x); topMargin = px(y)
             })
         }
-        heading = FrameLayout(this).apply { clipChildren = false }.at(48f, 22f, 320f, 48f)
-        // The TV design's Movies | TV switch in place of the heading, one focus stop as Search's: the mode a lit segment.
-        switch = FrameLayout(this).apply {
-            isFocusable = true
-            background = HomeStyle.pill(0x12FFFFFF)
-            setOnFocusChangeListener { _, _ -> styleSwitch() }
-            setOnClickListener { down() }
-        }.at(0f, 0f, 128f, 28f, heading)
-        fun segment(words: Int, x: Float, w: Float) = line(13f).apply {
-            setText(words); gravity = Gravity.CENTER; background = HomeStyle.pill(0); cut(600)
-        }.at(x, 2f, w, 24f, switch)
-        moviesTab = segment(R.string.tab_movies, 2f, 76f)
-        tvTab = segment(R.string.cal_tv, 78f, 48f)
-        styleSwitch()
-        range = line(13f, color = TEXT_2).apply { maxLines = 2; gravity = Gravity.TOP or Gravity.END; leading(16.25f); cut(500) }
-            .at(136f, 5.875f, 184f, 34f, heading) // to the art's end, its two lines for a long status
         art = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = rounded(HomeStyle.PLACEHOLDER, 8)
             clipToOutline = true
-        }.at(48f, 72f, 320f, 180f)
-        name = line(24f, true).apply { letterSpacing = -1.4f / 48; cut(700) }.at(48f, 268f, 320f, 30f)
-        date = line(14f, color = TUNGSTEN).apply { typeface = semiBoldFace; cut(600) }.at(48f, 306f, 320f, 17.5f)
+        }.at(48f, 60f, 320f, 180f)
+        name = line(24f, true).apply { letterSpacing = -1.4f / 48; cut(700) }.at(48f, 256f, 320f, 30f)
         // B's boxes, nudged to where the browser draws their words. TV: the episode, then its network 12 after it.
-        val factsRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }.at(48f, 330.5f, 320f, 16.25f)
+        val factsRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }.at(48f, 293f, 320f, 16.25f)
         facts = line(13f, color = HomeStyle.PLOT).apply { cut(500) }
         factsRow.addView(facts, LinearLayout.LayoutParams(-2, -1))
         network = line(13f, color = TEXT_2).apply { cut(500); visibility = View.GONE }
         factsRow.addView(network, LinearLayout.LayoutParams(-2, -1).apply { marginStart = px(12) })
         plot = line(14f, color = HomeStyle.PLOT).apply {
             gravity = Gravity.TOP
-            maxLines = 4
+            maxLines = 3 // cast A: the fourth line is the faces'
             leading(20.44f)
             cut(450)
-        }.at(48f, 357.25f, 320f, 81.75f)
+        }.at(48f, 322.25f, 320f, 61.32f)
+        // Cast A: up to five faces (40, every 64) with the name under each in two lines, made once and never focusable;
+        // empty until the remote rests on a title ([moreFacts]). A status line takes the slot while it shows.
+        cast = FrameLayout(this).at(48f, 392f, 320f, 71.5f)
+        repeat(CAST) { i ->
+            val face = FrameLayout(this).apply {
+                background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x33F3D9B1) }
+                clipToOutline = true // the photo cut to the circle
+                visibility = View.INVISIBLE
+            }.at(i * 64f, 0f, 40f, 40f, cast)
+            face.addView(line(13f, color = TUNGSTEN).apply { gravity = Gravity.CENTER; cut(600) }, FrameLayout.LayoutParams(-1, -1))
+            face.addView(FaceView(this), FrameLayout.LayoutParams(-1, -1))
+            line(11f, color = HomeStyle.PLOT).apply {
+                gravity = Gravity.TOP or Gravity.START
+                maxLines = 2
+                leading(13.75f)
+                cut(500)
+                visibility = View.INVISIBLE
+            }.at(i * 64f, 44f, 52f, 27.5f, cast)
+        }
+        // What's wrong with the results, if anything, just over the pills: its two lines end at their top.
+        range = line(13f, color = TEXT_2).apply { maxLines = 2; gravity = Gravity.BOTTOM or Gravity.START; leading(16.25f); cut(500) }
+            .at(48f, 435f, 320f, 32.5f)
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }.at(48f, 476f, 320f, 28f)
         controls.layoutParams.width = px(344) // to 8 short of the agenda: Large text grows into the gap; Filters gives way ([pills])
         // Design B's pills: as wide as their words, 8 apart, 12 in, words 8 from their icons.
@@ -252,30 +331,57 @@ class ReleasesActivity : Screen() {
             typeface = semiBoldFace
             cut(600)
             isFocusable = true
+            noHighlight()
             gravity = Gravity.CENTER
             compoundDrawablePadding = px(8)
             background = HomeStyle.pill(0x12FFFFFF)
             setPadding(px(12), 0, px(12), 0)
-            setOnFocusChangeListener { _, _ -> weekMode = false; notifying = 0; pills() } // a pending Notify Me OK goes with it
+            setOnFocusChangeListener { _, _ -> pills() }
             setOnClickListener { click() }
             onCardHold(action = hold)
             controls.addView(this, LinearLayout.LayoutParams(-2, px(28)).apply {
                 if (controls.childCount != 0) marginStart = px(8)
             })
         }
-        week = control({ weekMode = !weekMode; pills() }, ::datesMenu)
+        week = control(::datesMenu, ::datesMenu) // Upcoming: no week stepping; OK opens the Dates menu
         filter = control(::filtersMenu, ::filtersMenu)
-        notify = control(::notifyOk) { NotifyMe.open(this) }.apply { setText(R.string.notify_me) }
-        // The date index over the agenda: read-only, the selected date warm over its underline.
-        index = FrameLayout(this).apply { clipChildren = false }.at(400f, 23.5f, 512f, 26f)
-        rule = View(this).apply { setBackgroundColor(GLASS_EDGE) }.at(400f, 47f, 512f, 1f)
-        underline = View(this).apply { setBackgroundColor(TUNGSTEN); visibility = View.INVISIBLE }.at(0f, 24f, 52f, 1.5f, index)
-        count = line(13f, color = TEXT_2).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; cut(500) }.at(0f, 3.375f, 512f, 16.25f, index)
-        agenda = FrameLayout(this).apply { clipChildren = false }.at(400f, 72f, 512f, VIEW)
+        // The Movies | TV switch over the art (calr2 addendum 3), one focus stop as Search's: the mode a lit segment.
+        switch = FrameLayout(this).apply {
+            isFocusable = true
+            noHighlight()
+            background = HomeStyle.pill(0x12FFFFFF)
+            setOnFocusChangeListener { _, _ -> styleSwitch() }
+            setOnClickListener { down() }
+        }.at(48f, 24f, 128f, 28f)
+        // Blur Spoilers, 8 after it (TV only; hidden, never gone, on Movies): as wide as its words, Settings' switch at its end.
+        blur = line(13f, color = TEXT_2).apply {
+            setText(R.string.cal_blur_spoilers)
+            cut(500)
+            isFocusable = true
+            noHighlight()
+            background = HomeStyle.pill(0x12FFFFFF)
+            setPadding(px(12), 0, px(6), 0)
+            compoundDrawablePadding = px(8)
+            maxWidth = px(208) // to 8 short of the posters: a long word ends in "…"
+            visibility = View.INVISIBLE
+            setOnFocusChangeListener { _, _ -> styleBlur() }
+            setOnClickListener { flipBlur() }
+            onCardHold { flipBlur() }
+        }
+        root.addView(blur, FrameLayout.LayoutParams(-2, px(28), Gravity.START).apply { marginStart = px(184); topMargin = px(24) })
+        blurOn = Settings.blurThumbnails(this)
+        styleBlur()
+        fun segment(words: Int, x: Float, w: Float) = line(13f).apply {
+            setText(words); gravity = Gravity.CENTER; background = HomeStyle.pill(0); cut(600)
+        }.at(x, 2f, w, 24f, switch)
+        moviesTab = segment(R.string.tab_movies, 2f, 76f)
+        tvTab = segment(R.string.cal_tv, 78f, 48f)
+        styleSwitch()
+        agenda = FrameLayout(this).apply { clipChildren = false }.at(400f, 24f, 512f, VIEW)
         tab = intent.getBooleanExtra("tab", false)
         if (tab) attachBar(root)
         setContentView(root)
-        if (!tab) filter.requestFocus() else if (::calendarName.isInitialized) calendarName.requestFocus() // else hidden: going
+        if (!tab) { filter.requestFocus(); entering = true } else if (::calendarName.isInitialized) calendarName.requestFocus() // else hidden: going
         headers()
     }
 
@@ -283,7 +389,7 @@ class ReleasesActivity : Screen() {
     private fun blankViews() {
         if (::blankTitle.isInitialized) return
         blank = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; visibility = View.GONE }
-        (heading.parent as FrameLayout).addView(blank, FrameLayout.LayoutParams(px(480), px(160), Gravity.START).apply {
+        (agenda.parent as FrameLayout).addView(blank, FrameLayout.LayoutParams(px(480), px(160), Gravity.START).apply {
             marginStart = px(240); topMargin = px(176)
         })
         blankTitle = line(24f, true).apply { gravity = Gravity.CENTER; letterSpacing = -1.4f / 48; cut(700) }
@@ -293,6 +399,7 @@ class ReleasesActivity : Screen() {
         action = line(13f).apply {
             setText(R.string.cal_all_tv)
             isFocusable = true
+            noHighlight()
             gravity = Gravity.CENTER
             compoundDrawablePadding = px(8)
             background = HomeStyle.pill(0x12FFFFFF)
@@ -309,6 +416,11 @@ class ReleasesActivity : Screen() {
             onCardHold { offered() }
         }
         blank.addView(action, LinearLayout.LayoutParams(-2, px(28)).apply { topMargin = px(24) })
+    }
+
+    /** The page draws its own focus (the poster ring, white pills and switch): no Android highlight over it. */
+    private fun View.noHighlight() {
+        if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
     }
 
     private fun TextView.leading(dp: Float) {
@@ -329,14 +441,28 @@ class ReleasesActivity : Screen() {
         root.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> headers() }
     }
 
-    /** The Calendar tab: Home's bar while it has the remote (its controls over the art), the page's headings once it goes. */
+    /**
+     * The Calendar tab: Home's bar while it has the remote, the top controls, the art, its words and the rows 48 lower under it,
+     * the status and cast hidden; back at once when it goes. The pills stay.
+     */
     private fun headers() {
         val inBar = inBar()
         if (tab) bar.visibility = if (inBar) View.VISIBLE else View.INVISIBLE
-        val show = if (inBar) View.INVISIBLE else View.VISIBLE
-        heading.visibility = show
-        index.visibility = show
-        rule.visibility = show
+        range.visibility = if (inBar) View.INVISIBLE else View.VISIBLE
+        lowered = if (inBar) px(48).toFloat() else 0f
+        art.translationY = lowered
+        name.translationY = lowered
+        (facts.parent as View).translationY = lowered
+        plot.translationY = lowered
+        switch.translationY = lowered
+        blur.translationY = lowered
+        agenda.translationY = lowered - px(top * tier.pitch)
+        castSlot()
+    }
+
+    /** Cast A's slot: hidden while the top bar has the remote (the page is lower) or a status line takes it. */
+    private fun castSlot() {
+        if (::cast.isInitialized) cast.visibility = if (inBar() || range.text.isNotEmpty()) View.INVISIBLE else View.VISIBLE
     }
 
     private fun toBar() {
@@ -350,9 +476,9 @@ class ReleasesActivity : Screen() {
         }
     }
 
-    /** Down from the bar or the switch, or OK on either: the poster the remote was on, else the first; TV's empty-week pill or Filters with none. */
+    /** Down or OK on the bar, OK on the switch, Right from Filters: the poster selected, else TV's empty-week pill, else Filters. */
     private fun down() {
-        if (currentCard() != null) focus(rowIndex, days[rowIndex].index) else (if (actionShown) action else filter).requestFocus()
+        if (at >= 0) focus(at) else (if (actionShown) action else filter).requestFocus()
         if (!tvStopped) return readOn()
         tvStopped = false // what the bar stopped goes on
         if (tv && !loading && tvPage.more && !tvPage.failed && tvRead == tvKey()) load(merge = true, keepWeek = true)
@@ -506,11 +632,11 @@ class ReleasesActivity : Screen() {
         super.onNewIntent(intent)
         // Home's current friend count, read by the bar on resume ([BarBadges.refresh]).
         if (intent.hasExtra("friendsBadge")) getIntent().putExtra("friendsBadge", intent.getIntExtra("friendsBadge", 0))
-        if (!intent.hasExtra("tab")) return // Back from Notify Me keeps the pill, film and week.
+        if (!intent.hasExtra("tab")) return // no tab extra: the pill, film and week kept as they are
         setIntent(intent)
         tab = intent.getBooleanExtra("tab", false)
         if (tab) {
-            if (!::bar.isInitialized) attachBar(heading.parent as FrameLayout) // originally opened from a tile
+            if (!::bar.isInitialized) attachBar(agenda.parent as FrameLayout) // originally opened from a tile
             if (::calendarName.isInitialized) toBar()
         }
     }
@@ -523,12 +649,14 @@ class ReleasesActivity : Screen() {
     /** A poster may take the remote: not while a dialog is over the page, unless a reload or a pick asked for it. */
     private fun mayFocus() = (!settled || hasWindowFocus() || refocus).also { refocus = false }
 
-    /** A show's bell: followed by this profile (its Episode Alerts turned On here or on its menu). */
-    private fun followed(s: CalShow) = NotifyMe.isFollowed(this, s.episode.show, "tmdb:${s.episode.tmdb}")
+    /** A show's bell: followed by this profile (Notify Me on its hold menu). */
+    private fun followed(s: CalShow) = (notifyStore?.takeIf { it.current() } ?: NotifyMe.store(this).also { notifyStore = it })
+        .list?.showAlert(s.episode.show, "tmdb:${s.episode.tmdb}")?.muted == false // the profile's store kept: no profile read per poster
 
     override fun notifyChanged() {
         if (::barBadges.isInitialized) barBadges.refresh() // Calendar's own count
-        for (day in days) for (card in day.cards) {
+        for (card in cards) {
+            if (card == null) continue
             val item = card.payload
             card.showBellBadge(if (item is CalShow) followed(item) else bell(item as ReleaseMovie))
         }
@@ -539,6 +667,7 @@ class ReleasesActivity : Screen() {
         pendingTab = null
         ++generation
         main.removeCallbacks(moreFacts) // left within its wait: no details asked for
+        if (!castShown) castKey = null // (asked again on the way back)
         super.onPause()
     }
 
@@ -549,6 +678,8 @@ class ReleasesActivity : Screen() {
         if (searchOut) { searchOut = false; if (tab) toBar() }
         previousPage = null // (previousTv: kept while its watch points still hold, checked on Back)
         notifyChanged()
+        if (castKey == null && currentCard()?.isFocused == true) rested() // left within its wait: the faces asked for again
+        if (::blur.isInitialized) { blurOn = Settings.blurThumbnails(this); styleBlur(); if (tv) show?.let(::story) } // Settings may have flipped it
         if (NotifyMe.tracking) NotifyChecks.start(this)
         val now = LocalDate.now()
         if (today != now) {
@@ -556,36 +687,58 @@ class ReleasesActivity : Screen() {
             previousTv = null // a single date's week kept from yesterday: its dates have moved
             val keep = maxOf(today, current?.let(::dayOf) ?: dates.first)
             val anchor = if (dates.month && (keep.month != today.month || keep.year != today.year)) today else keep
-            dates = ReleaseWindow(today.plusWeeks((anchor.toEpochDay() - today.toEpochDay()) / 7), dates.month,
+            dates = if (endless) ReleaseWindow(today) // Upcoming starts today again
+            else ReleaseWindow(today.plusWeeks((anchor.toEpochDay() - today.toEpochDay()) / 7), dates.month,
                 dates.day?.takeIf { it >= today })
-            load(keepWeek = notify.isFocused)
+            load()
         } else if (tv) when {
             // The page shown, stopped reading on by leaving: read on, unless what's been watched changed meanwhile.
             loading && tvMerge && tvRead == tvKey() -> { loading = false; recheck { load(merge = true, keepWeek = true) } }
-            loading || tvRead != tvKey() -> load(keepWeek = notify.isFocused) // one stopped by leaving
+            loading || tvRead != tvKey() -> load() // one stopped by leaving
             else -> recheck()
+        } else if (loading && endless && order.isNotEmpty() && !filters.watchlists) {
+            // Upcoming's read on (or the week before) stopped by leaving: on from the weeks shown, the selection kept.
+            loading = false
+            moviesRead = dates to filters
+            ahead(press = true)
         } else if (loading || page.next == 1 || filters.watchlists) {
             if (filters.watchlists) weekTotal = null // a watchlist edited meanwhile: counted again
-            load(start = block, keepWeek = notify.isFocused)
+            load(start = block)
         } else countAll(dates, filters) // one stopped by leaving (a title page, the player) goes on
     }
 
+    /**
+     * The page's read: from [start] (a results block) of the week, or a merge of its next pages under what's shown. Upcoming's
+     * [extra] merges another week's: the next one ([ahead]), or the one before (Up from the top line, [past]).
+     */
     private fun load(start: Int = 1, merge: Boolean = false, refresh: Boolean = false, keepWeek: Boolean = false,
-                     old: Any? = current, kept: ReleasePage? = null, keptTv: Pair<TvPage, List<CalShow>>? = null) {
-        if (tv) return loadTv(merge, keepWeek, old, refresh, keptTv)
+                     old: Any? = current, kept: ReleasePage? = null, keptTv: Pair<TvPage, List<CalShow>>? = null,
+                     extra: ReleaseWindow? = null) {
+        // A fresh read starts at the week; the week kept from before a single date was chosen has the weeks it had read.
+        // (A week moved on by midnight meanwhile starts at its new first date.)
+        if (!merge && extra == null) reached = previousReach?.takeIf { kept != null || keptTv != null }
+            ?.let { if (it.past) it else it.copy(since = maxOf(it.since, dates.first)) } ?: Reach(dates.first, dates.last, dates)
+        if (!merge && extra == null) { previousReach = null; waiting = false; upFrom = null; tvKnown = HashMap() }
+        if (tv) return loadTv(merge || extra != null, keepWeek, old, refresh, keptTv, extra)
         val token = ++generation
-        moviesRead = null
+        if (!merge && extra == null) moviesRead = null // a read on adds to the page shown: kept for a switch back
+        moviesMerge = merge || extra != null
         val query = filters
-        val window = dates
+        val reach = reached
+        val window = extra ?: if (merge) reach.reading else dates
         if (refresh) weekTotal = null
-        block = start
+        if (extra == null) block = start
         loading = true
-        val prior = if (merge) page else ReleasePage(next = start)
-        if (!merge) {
+        val before = page
+        // Another week's pages start at its first (the week before's where its last read stopped), added to the movies shown.
+        val rest = (reach.rest as? ReleasePage)?.takeIf { extra != null && reach.earlier(extra) }
+        val prior = if (extra != null) page.copy(next = rest?.next ?: 1, last = rest?.last ?: 500, failed = false)
+            else if (merge) page else ReleasePage(next = start)
+        if (!merge && extra == null) {
             if (agenda.hasFocus()) { filter.requestFocus(); refocus = true }
             clearGrid()
             page = prior
-            selected = null // nothing chosen while loading: Notify Me then opens the list, never the last week's film
+            selected = null // nothing chosen while loading
             info(null)
             name.setText(R.string.player_loading)
         }
@@ -594,12 +747,70 @@ class ReleasesActivity : Screen() {
         pills()
         background({ kept ?: Releases.load(this, window, query, prior, refresh) { token == generation } }) { result ->
             if (token != generation || isFinishing || profile != Profiles.active(this)?.id) return@background
-            loading = false
-            page = result.getOrElse { prior.copy(failed = true) }
-            moviesRead = (window to query.movies).takeUnless { page.failed } // a failed read is read again on the way back
-            render(if (merge) selected else old, keepWeek, merge)
-            countAll(window, query)
+            afterGrow(token, merge || extra != null) { landed(result, extra, before, prior, reach, merge, keepWeek, old, query) }
         }
+    }
+
+    /** [load]'s read in: the page, the reach, then the layout. */
+    private fun landed(result: Result<ReleasePage>, extra: ReleaseWindow?, before: ReleasePage, prior: ReleasePage, reach: Reach,
+                       merge: Boolean, keepWeek: Boolean, old: Any?, query: ReleaseFilters) {
+        loading = false
+        page = result.getOrElse { prior.copy(failed = true) }
+        // Another week: refused, the page stays as it was (its own pages next), and that week is asked again; the failure is
+        // kept by direction (the next week's on the page, the week before's on the reach). Read, the week before keeps its
+        // pages left apart, never in place of the forward ones.
+        if (extra != null) {
+            val earlier = reach.earlier(extra)
+            // The reach as it is now (never the copy taken when the read went out: an Up meanwhile may have asked again).
+            if (page.failed) { if (earlier) { page = before; reached = reached.copy(refused = true) } else page = before.copy(failed = true) }
+            else {
+                reached = reached.further(extra, page.copy(movies = emptyList()).takeIf { earlier && it.more })
+                if (earlier) page = page.copy(next = before.next, last = before.last, failed = before.failed)
+            }
+        }
+        // A fresh read that failed is read again on the way back; a page read on keeps what it shows.
+        moviesRead = (dates to query).takeUnless { page.failed && !merge && extra == null }
+        render(if (merge || extra != null) selected else old, keepWeek, merge || extra != null)
+        countAll(dates, query)
+    }
+
+    /**
+     * A read that adds to the page shown waits for the poster the remote just came to to finish growing: its layout moves no
+     * poster mid-grow. Once, for at most that grow's length: later moves never hold it longer. Superseded meanwhile ([token]):
+     * never. Animations off: at once.
+     */
+    private fun afterGrow(token: Int, merged: Boolean, then: () -> Unit) {
+        if (!merged || !animationsOn() ||
+            currentCard()?.let { it.isFocused && it.scaleX < 1.05f } != true) return then()
+        main.postDelayed({ if (token == generation && !isFinishing) then() }, FOCUS_MS)
+    }
+
+    /** Upcoming: a week window with no end, read on before the remote gets there (a single date or This Month: fixed). */
+    private val endless get() = dates.day == null && !dates.month
+
+    /**
+     * Upcoming, the remote within 2 lines of the last: the week's next pages, else the next week, up to a year from today.
+     * Already reading: nothing (the read under way lands first).
+     */
+    private fun ahead(press: Boolean = false) {
+        if (loading || !endless || !press && order.isEmpty() && !complete) return
+        val (more, failed) = if (tv) tvPage.more to tvPage.failed else page.more to page.failed
+        if (failed && !press) return // a read refused: again only when asked (Down or Right past the end)
+        if (more) return load(block, merge = true, keepWeek = true)
+        reached.after(today)?.let { load(keepWeek = true, extra = it) }
+    }
+
+    /**
+     * Upcoming, Up from the top line: the 7 days before it (then the rest of their pages); the remote goes up into them when
+     * they're in. Pressed while a read is out, it waits for it, as long as the remote stays on that poster.
+     */
+    private fun past(): Boolean {
+        val week = reached.before
+        if (!endless || week == null) return false
+        upFrom = order.getOrNull(at)?.let(::keyOf)
+        if (reached.refused) reached = reached.copy(refused = false) // asked again
+        if (!loading) load(keepWeek = true, extra = week) // reading: kept for when that read lands ([render])
+        return true
     }
 
     private fun periodWords() {
@@ -607,28 +818,35 @@ class ReleasesActivity : Screen() {
         period = when {
             window.day != null -> window.day.releaseDate("MMMd")
             window.month -> getString(R.string.cal_month)
-            window.start == today -> getString(R.string.lbx_this_week)
+            window.start == today -> getString(R.string.notify_upcoming)
             else -> window.start.releaseDate("MMMd")
         }
     }
 
-    private fun tvKey() = dates to tvFilters.copy(days = true) // Only Days with Releases lays the same shows out again
+    private fun tvKey() = dates to tvFilters
 
     /**
      * TV mode's read: the profile's watching shows (Shows I'm Watching) or TMDB's popular airing TV (All Upcoming TV, its
      * premieres), a few batches of [TvReleases] at a time; Down past the last date or Later Results reads on ([more]).
      */
-    private fun loadTv(merge: Boolean, keepWeek: Boolean, old: Any?, refresh: Boolean, kept: Pair<TvPage, List<CalShow>>?) {
+    private fun loadTv(merge: Boolean, keepWeek: Boolean, old: Any?, refresh: Boolean, kept: Pair<TvPage, List<CalShow>>?,
+                       extra: ReleaseWindow? = null) {
         val token = ++generation
         val query = tvFilters
-        val window = dates
+        val reach = reached
+        val window = extra ?: if (merge) reach.reading else dates
         val key = tvKey()
         loading = true
         tvMerge = merge
         tvStopped = false
         if (!merge) { tvRead = null; tvFresh = if (refresh) System.currentTimeMillis() else 0L }
         val since = tvFresh
-        val prior = if (merge) tvPage else TvPage()
+        val paged = tvPage
+        // Another week from its first (the week before's from where its last read stopped).
+        val rest = (reach.rest as? TvPage)?.takeIf { extra != null && reach.earlier(extra) }
+        val prior = if (extra != null) TvPage(tvPage.episodes, rest?.next ?: 1, rest?.offset ?: 0, rest?.last ?: 500)
+            else if (merge) tvPage else TvPage()
+        val known = HashMap(tvKnown) // this read's own copy, kept if it lands
         val before = if (merge) shows.size else 0
         if (!merge) {
             if (agenda.hasFocus() || actionFocused) { filter.requestFocus(); refocus = true }
@@ -658,26 +876,38 @@ class ReleasesActivity : Screen() {
                 // until six more shows to show (its genre applied), at most a discover page.
                 do {
                     next = reader.load(window, if (query.watching) library else null, next)
-                    found = if (query.watching || token != generation) null else calShows(next.episodes, watching.orEmpty(), true, query.genre)
+                    found = if (query.watching || token != generation) null else calShows(next.episodes, watching.orEmpty(), true, query.genre, known)
                 } while (++reads < (if (query.watching) 3 else 5) && next.more && !next.failed && token == generation &&
                     (found?.size ?: 0) < before + 6)
                 check(token == generation) // superseded: nothing more read for it
-                Triple(next, found ?: calShows(next.episodes, watching.orEmpty(), !query.watching, query.genre), watching)
+                Triple(next, found ?: calShows(next.episodes, watching.orEmpty(), !query.watching, query.genre, known), watching)
             }
-        }) { result ->
-            if (token != generation || isFinishing || profile != Profiles.active(this)?.id) return@background
+        }) { result -> afterGrow(token, merge) {
+            if (token != generation || isFinishing || profile != Profiles.active(this)?.id) return@afterGrow
             loading = false
+            val earlier = extra != null && reach.earlier(extra)
+            // Another week refused: the page stays as it was (its own batches next), and that week is asked again; the failure
+            // kept by direction (the next week's on the page, the week before's on the reach).
+            var back = false // the week before refused
+            fun refused() { if (earlier) { tvPage = paged; reached = reached.copy(refused = true); back = true } else tvPage = paged.copy(failed = true) }
             result.fold({ (page, found, progress) ->
+                if (extra != null && page.failed) return@fold refused()
                 tvPage = page
                 tvProgress = progress
+                tvKnown = known
                 // A show already on screen keeps its entry: kept posters and the selection stay the very same objects.
                 val on = if (merge) shows.associateBy { it.key } else emptyMap()
                 shows = found.map { on[it.key] ?: it }
-            }, { tvPage = prior.copy(failed = true) })
+            }, { if (extra != null) refused() else tvPage = prior.copy(failed = true) })
+            // The week before keeps its batches left apart, never in place of the forward ones.
+            if (extra != null && !tvPage.failed && !back) {
+                reached = reached.further(extra, tvPage.copy(episodes = emptyList()).takeIf { earlier && it.more }) // as it is now (see [landed])
+                if (earlier) tvPage = tvPage.copy(next = paged.next, offset = paged.offset, last = paged.last, failed = paged.failed)
+            }
             if (!tvPage.failed) tvRead = key
             render(if (merge) show else old, keepWeek, merge)
             readOn()
-        }
+        } }
     }
 
     /** Shows I'm Watching: the rest of the profile's shows read on, a batch at a time, under what's shown (never moving the remote). */
@@ -692,7 +922,7 @@ class ReleasesActivity : Screen() {
         val had = tvProgress
         background({ Stremio.savedLibrary(auth)?.let { showProgress(it, System.currentTimeMillis()) } }) { result ->
             if (token != generation || !tv || loading) return@background
-            if (result.getOrNull() ?: had == had) same() else load(keepWeek = notify.isFocused) // read again from the start
+            if (result.getOrNull() ?: had == had) same() else load() // read again from the start
         }
     }
 
@@ -707,16 +937,18 @@ class ReleasesActivity : Screen() {
     /**
      * Design cal2's "Show 12 Movies" counts the whole window, from page 1 only: a later block's pages (Later Results, Down past
      * the last card) aren't the week. Its other pages are read once, quietly, while nothing else is asked ([generation]); an
-     * open Filters panel and the index show the count as it lands. Only Days with Releases never changes it ([ReleaseFilters.movies]).
+     * open Filters panel shows the count as it lands.
      */
     private fun countAll(window: ReleaseWindow, query: ReleaseFilters) {
-        val asked = window to query.movies
+        val asked = window to query
         if (loading || weekTotal?.first == asked) return // loading: render went on to the next block, which counts then
-        if (block == 1) {
+        // The page as read so far, when it's the week's alone (never Upcoming's other weeks with it); else from its page 1.
+        val own = block == 1 && alone
+        if (own) {
             page.weekCount?.let { weekTotal = asked to it; counted(); return }
             if (page.failed || page.staleHours != null) return
         }
-        val from = if (block == 1) page else ReleasePage()
+        val from = if (own) page else ReleasePage()
         val token = generation
         background({ Releases.whole(this, window, query, from) { token == generation } }) { result ->
             if (token != generation) return@background
@@ -727,28 +959,30 @@ class ReleasesActivity : Screen() {
     /** The week's every date read (block 1, TMDB has no more, nothing failed): only then can a date be said to be empty. */
     private val complete get() = if (tv) !tvPage.more && !tvPage.failed else block == 1 && !page.more && !page.failed && !page.partialLists
 
-    private val known get() = weekTotal?.takeIf { it.first == dates to filters.movies && !page.partialLists }?.second // lists unread: no total
+    private val known get() = if (!alone) page.weekCount?.takeUnless { page.partialLists || reached.rest != null } // Upcoming's weeks read, once all in
+        else weekTotal?.takeIf { it.first == dates to filters && !page.partialLists }?.second // lists unread: no total
 
-    /** The count landed: the index's "7 Movies" (when its dates leave room) and an open panel's Show 7 Movies. */
+    /** The page holds the dates chosen only: not yet Upcoming's other weeks. */
+    private val alone get() = !endless || !reached.past && reached.reach == dates.last
+
+    /** The count landed: an open panel's Show 7 Movies. */
     private fun counted() {
-        val n = known
-        // TV: the scope ("Shows I'm Watching") while its dates leave room, empty weeks included.
-        count.text = if (tv) getString(if (tvFilters.watching) R.string.cal_watching else R.string.cal_all_tv).takeIf { days.size <= 4 }
-            else n?.takeIf { days.size in 1..3 && complete }?.let { resources.getQuantityString(R.plurals.lbx_films, it, it) }
         panelValues?.invoke()
     }
 
-    /** "Dec 15–21, 2026 · US" (TV: no country), then what's wrong with the results, if anything, on a second line when it needs one. */
+    /** What's wrong with the results, if anything ("Offline · 5 h old"), on a second line when it needs one. */
     private fun header() {
-        val status = if (tv) listOfNotNull(getString(R.string.cal_failed).takeIf { tvPage.failed && shows.isNotEmpty() })
-        else listOfNotNull(
-            getString(R.string.cal_failed).takeIf { page.failed && page.movies.isNotEmpty() },
+        val status = if (tv) listOfNotNull(getString(R.string.player_loading).takeIf { waiting },
+            getString(R.string.cal_failed).takeIf { (tvPage.failed || reached.refused) && shows.isNotEmpty() })
+        else listOfNotNull(getString(R.string.player_loading).takeIf { waiting },
+            getString(R.string.cal_failed).takeIf { (page.failed || reached.refused) && page.movies.isNotEmpty() },
             getString(R.string.cal_incomplete).takeIf { page.partialLists },
             page.staleHours?.let { getString(R.string.cal_age, it) })
-        range.text = (listOfNotNull(releaseRange(dates.first, dates.last), "US".takeIf { !tv && filters.us }) + status).joinToString(" · ")
+        range.text = status.joinToString(" · ")
         // Its two lines hold it all: a long status (offline, incomplete) is drawn narrower rather than cut.
         range.textScaleX = 1f
-        range.textScaleX = minOf(1f, px(184) * 2 * 0.9f / range.paint.measureText(range.text.toString()))
+        if (status.isNotEmpty()) range.textScaleX = minOf(1f, px(320) * 2 * 0.9f / range.paint.measureText(range.text.toString()))
+        castSlot()
     }
 
     /** The switch: the mode's segment lit (row highlight, white words); with the remote on it the track white, the mode black. */
@@ -770,18 +1004,21 @@ class ReleasesActivity : Screen() {
     private fun mode(toTv: Boolean) {
         if (tv == toTv) return
         ++generation // the other mode's read stops: read again when it comes back
-        if (loading) { loading = false; if (!tv) moviesRead = null else if (!tvMerge) tvRead = null } // a TV page reading on stays
+        waiting = false
+        upFrom = null
+        // A page reading on stays (its read is asked again from it); one read fresh is read again.
+        if (loading) { loading = false; if (!tv) { if (!moviesMerge) moviesRead = null } else if (!tvMerge) tvRead = null }
         main.removeCallbacks(moreFacts)
-        notifying = 0
         tv = toTv
         styleSwitch()
+        blur.visibility = if (tv) View.VISIBLE else View.INVISIBLE // never gone: nothing moves
         switch.announceForAccessibility(switch.contentDescription)
         facts.setTextColor(if (tv) HomeStyle.WHITE else HomeStyle.PLOT)
         facts.cut(if (tv) 600 else 500)
         facts.maxWidth = px(320)
         network.visibility = View.GONE
         dates = windowFor(if (tv) tvFilters.month else filters.month)
-        if (if (tv) tvRead == tvKey() else moviesRead == dates to filters.movies) {
+        if (if (tv) tvRead == tvKey() else moviesRead == dates to filters) {
             periodWords()
             pills()
             render(current, keepWeek = true)
@@ -790,50 +1027,38 @@ class ReleasesActivity : Screen() {
         } else load(keepWeek = true)
     }
 
-    /**
-     * TV's empty week: [title] (and [words], the All Upcoming TV pill with [offer]) over the page, or over the left column
-     * when every date is shown; Notify Me goes with the preview. 0 hides it.
-     */
+    /** TV's empty week: [title] (and [words], the All Upcoming TV pill with [offer]) over the page. 0 hides it. */
     private fun blank(title: Int, words: Int = 0, offer: Boolean = false, readOn: Boolean = false) {
         if (title == 0) {
             if (!::blankTitle.isInitialized) return
             if (action.isFocused) filter.requestFocus() // never lost with the pill: the render that hid it moves it on
             blank.visibility = View.GONE
-            notify.visibility = View.VISIBLE
             return
         }
         blankViews()
-        if (notify.isFocused) filter.requestFocus()
-        notify.visibility = View.GONE
         blankTitle.setText(title)
         blankText.text = if (words == 0) null else getString(words)
         blankText.visibility = if (words == 0) View.GONE else View.VISIBLE
         later = readOn
         action.setText(if (readOn) R.string.cal_later else R.string.cal_all_tv)
         action.visibility = if (offer || readOn) View.VISIBLE else View.GONE
-        val left = days.isNotEmpty()
-        blank.layoutParams = (blank.layoutParams as FrameLayout.LayoutParams).apply {
-            marginStart = px(if (left) 48 else 240); width = px(if (left) 320 else 480)
-        }
-        blankText.layoutParams = blankText.layoutParams.apply { width = if (left) -1 else px(344) }
         blank.visibility = View.VISIBLE
     }
 
     /** The empty week's pill: Later Results while more is unread, else All Upcoming TV for the same week. */
     private fun offered() = if (later) more() else applyTv(tvFilters.copy(watching = false))
 
-    /** The three pills: the focused one white with black words and icons; This Week Tungsten while it steps weeks. */
+    /** The two pills: the focused one white with black words and icons; This Week Tungsten while it steps weeks. */
     private fun pills() {
         fun tone(v: TextView, rest: Int) = if (v.isFocused) HomeStyle.BLACK else rest
         // Each pill its own fill (one shared drawable took the last pill's bounds), recoloured in place.
         fun fill(v: TextView, lit: Int) = (v.background as android.graphics.drawable.GradientDrawable).setColor(if (v.isFocused) lit else 0x12FFFFFF)
         fun wide(v: TextView) = v.compoundPaddingStart + v.compoundPaddingEnd + kotlin.math.ceil(v.paint.measureText(v.text.toString())).toInt()
-        fun ends(v: TextView, start: Boolean, color: Int) = v.setCompoundDrawablesRelative(
-            if (start) chevron(false, color) else null, null, chevron(true, color), null)
+        fun ends(v: TextView, color: Int) = v.setCompoundDrawablesRelative(null, null, chevron(true, color), null)
         week.text = period
-        fill(week, if (weekMode) TUNGSTEN else HomeStyle.WHITE)
+        fill(week, HomeStyle.WHITE)
         week.setTextColor(tone(week, HomeStyle.WHITE))
-        ends(week, true, week.currentTextColor)
+        ends(week, week.currentTextColor) // a menu, as Filters: no ‹ ›
         fill(filter, HomeStyle.WHITE)
         val soft = tone(filter, TEXT_2)
         // The default (home releases) shows no word (owner): "Filters ›", or "Filters Theatrical ›".
@@ -843,19 +1068,14 @@ class ReleasesActivity : Screen() {
             filter.text = words.append("  " + getString(R.string.cal_theatrical))
             filter.setTextColor(tone(filter, HomeStyle.WHITE))
             filter.cut(600)
-        } else {
-            filter.text = getString(R.string.ex_filters)
+        } else { // TV: "Shows I'm Watching ›" while that filter is on
+            filter.text = getString(if (tv && tvFilters.watching) R.string.cal_watching else R.string.ex_filters)
             filter.setTextColor(soft)
             filter.cut(500)
         }
-        ends(filter, false, soft)
-        fill(notify, HomeStyle.WHITE)
-        notify.setTextColor(tone(notify, HomeStyle.WHITE))
-        notify.setCompoundDrawablesRelative(getDrawable(R.drawable.ic_notify)?.mutate()?.apply {
-            setBounds(0, 0, px(13), px(13)); setTint(notify.currentTextColor)
-        }, null, null, null)
+        ends(filter, soft)
         // The row ends short of the agenda: a long Filters ("Filters  Theatrical", other languages) ends in "…" instead.
-        filter.maxWidth = px(344) - 2 * px(8) - wide(week) - wide(notify)
+        filter.maxWidth = px(344) - px(8) - wide(week)
     }
 
     /** Design B as a browser draws it: Inter's optical size follows the type's size (to 32), at B's [weight]. */
@@ -873,87 +1093,80 @@ class ReleasesActivity : Screen() {
     private fun chevron(next: Boolean, color: Int) =
         getDrawable(if (next != rtl) R.drawable.ic_cal_next else R.drawable.ic_cal_prev)!!.mutate().apply { setBounds(0, 0, px(9), px(11)); setTint(color) }
 
-    /** A kept row, or its index label, laid out again only if a merge moved it. */
-    private fun View.moveTo(start: Int, top: Int) {
+    /** A kept view moved, and laid out again, only if it isn't there already ([w]: its width too). */
+    private fun View.moveTo(start: Int, top: Int, w: Int = layoutParams.width) {
         val p = layoutParams as FrameLayout.LayoutParams
-        if (p.marginStart == start && p.topMargin == top) return
+        if (p.marginStart == start && p.topMargin == top && p.width == w) return
         p.marginStart = start
         p.topMargin = top
+        p.width = w
         layoutParams = p
     }
 
     private fun clearGrid() {
-        for (day in days) day.cards.forEach { it.unload() }
+        for (card in cards) card?.unload()
         agenda.removeAllViews()
-        index.removeViews(2, index.childCount - 2) // the underline and the count stay
-        underline.visibility = View.INVISIBLE
-        count.text = null
         days = emptyList()
+        spans = emptyList()
+        order = emptyList()
+        index = HashMap()
+        lineOf = IntArray(0)
+        cards = arrayOfNulls(0)
+        entries = arrayOfNulls(0)
+        heads = arrayOfNulls(0)
+        at = -1
+        lit = -1
+        goal = Float.NaN // a new layout's columns
         blank(0)
-        scrolled = 0f
-        agenda.translationY = 0f
+        top = 0
+        agenda.translationY = lowered
     }
 
     private fun keyOf(item: Any?): Any? = when (item) { is CalShow -> item.key; is ReleaseMovie -> item.key; else -> null }
     private fun dayOf(item: Any): LocalDate = if (item is CalShow) item.day else (item as ReleaseMovie).day
-    private val onlyDays get() = if (tv) tvFilters.days else filters.days
-    private val short get() = if (tv) 4 else 3 // dates the index spaces 76 apart
 
     private fun render(old: Any?, keepWeek: Boolean, merged: Boolean = false) {
+        waiting = false
         // A merge asked from a poster (not a pick such as Later Results), the remote gone since to a pill or a dialog: it stays there.
         // The empty week's pill (Later Results), gone with what's now found: the remote goes on to the first of it.
         val fromPill = actionFocused
         if (fromPill) refocus = true
         val stay = merged && !agenda.hasFocus() && !refocus
         val keep = keepWeek && !fromPill
-        val positions = days.mapNotNull { d -> keyOf(d.cards.getOrNull(d.index)?.payload) }
         val movies = page.movies
         val items: List<Any> = if (tv) shows else movies
         val byDay = items.groupBy(::dayOf)
-        // A merge keeps the poster size: the week turning out complete (three dates or fewer) would otherwise make every row
-        // and poster again at the large size under the remote, a 160 ms frame on the Shield; a fresh read lays it out anew.
-        // TV: two shows to a row, each poster and its caption 200 wide, 24 apart.
-        val next = if (merged && days.isNotEmpty()) size
-            else agendaSize(onlyDays, if (complete) byDay.size else 0).let { if (tv) it.copy(slots = 2, pitch = 224) else it }
-        // A merge adds only what's new: a date already shown keeps its row and posters, its new films added after them ([extend]).
-        val kept = if (!merged || next != size) emptyMap() else days.filter { d ->
-            d.cards.isNotEmpty() && byDay[d.date]?.map(::keyOf)?.containsAll(d.cards.map { keyOf(it.payload) }) == true
-        }.associateBy { it.date }
-        if (kept.isEmpty()) clearGrid() else for (d in days) if (kept[d.date] == null) {
-            d.cards.forEach { it.unload() }
-            agenda.removeView(d.view)
-            index.removeView(d.label)
-        }
+        // Only dates with a title, never an empty one (owner, calr2 addendum 1); never a title outside the dates of the window.
+        val reach = reached
+        val shown = reach.shown(byDay.keys)
+        // A merge keeps the layout and its poster size: a new size would make every poster again under the remote, a 160 ms
+        // frame on the Shield. A fresh read picks it from the titles ([tierFor]).
+        val next = if (merged && days.isNotEmpty()) tier else tierFor(shown.map { byDay.getValue(it).size }, tv)
+        // A merge re-places the views it keeps ([place]), and holds the selected title's line where it is on screen.
+        val kept = merged && days.isNotEmpty() && next == tier
+        val held = if (!kept || at < 0) -1 else lineOf[at] - top
+        val was = order.getOrNull(at)?.let(::keyOf)
+        if (!kept) clearGrid()
         // No button above the dates (design B): a first snapshot with no match goes on to the next one by itself, once.
-        if (!tv && movies.isEmpty() && page.more && !page.failed && page.staleHours == null && block == 1) return load(page.next, keepWeek = keepWeek, old = old)
-        if (tv && items.isEmpty() && tvPage.more && !tvPage.failed && !merged) {
+        // Upcoming: on through the week being read (never from the first week again) until a title or its end.
+        if (!tv && movies.isEmpty() && page.more && !page.failed && page.staleHours == null && (endless || block == 1))
+            return if (endless) load(block, merge = true, keepWeek = keepWeek, old = old) else load(page.next, keepWeek = keepWeek, old = old)
+        if (tv && items.isEmpty() && tvPage.more && !tvPage.failed && (!merged || endless)) {
             if (!inBar()) return load(merge = true, keepWeek = keepWeek, old = old)
             tvStopped = true // at the bar: Nothing Found Yet, read on with Down
         }
         header()
-        val shown = generateSequence(dates.first) { it.plusDays(1) }.takeWhile { it <= dates.last }
-            .filter { it in byDay || !onlyDays }.toList() // Off: every date; one not read yet is blank, not "No Releases"
-        size = next
-        val listed = shown.flatMap { byDay[it].orEmpty() } // never a film outside the dates on screen
-        val oldKey = keyOf(old)
-        val nearest = listed.firstOrNull { keyOf(it) == oldKey } ?: listed.minByOrNull {
-            kotlin.math.abs(dayOf(it).toEpochDay() - (old?.let(::dayOf) ?: dates.first).toEpochDay())
-        }
-        var top = 0f
-        tops = FloatArray(shown.size)
-        bottoms = FloatArray(shown.size)
-        days = shown.mapIndexed { r, day ->
-            val films = byDay[day].orEmpty()
-            val height = if (films.isEmpty()) 20f else size.cardH.toFloat()
-            tops[r] = top
-            bottoms[r] = top + height
-            top += height + size.gap
-            kept[day]?.also { d -> extend(d, films); d.view.moveTo(0, px(tops[r])); d.label.moveTo(px(indexX(r, shown.size, short)), 0) }
-                ?: row(r, day, films, shown.size, nearest, positions)
-        }
+        tier = next
+        days = shown.map { Day(it, byDay.getValue(it)) }
+        place()
+        val from = (old?.let(::dayOf) ?: dates.first).toEpochDay()
+        val nearest = index[keyOf(old)] ?: order.indices.minByOrNull { kotlin.math.abs(dayOf(order[it]).toEpochDay() - from) } ?: -1
         counted()
-        if (kept.isEmpty()) reveal(0)
-        if (nearest == null && tv) {
+        if (held >= 0 && nearest >= 0) top = maxOf(0, lineOf[nearest] - held)
+        // Upcoming with nothing read yet: on to the next week by itself, up to a year on.
+        val onward = reach.after(today)?.takeIf { nearest < 0 && endless && !(if (tv) tvPage.failed || tvPage.more else page.failed || page.more) }
+        if (onward != null) return load(keepWeek = keepWeek, old = old, extra = onward)
+        if (nearest < 0 && tv) {
             show = null
             info(null)
             // Nothing from the shows being watched: All Upcoming TV offered (and given the remote); else No Matches, Filters.
@@ -966,12 +1179,12 @@ class ReleasesActivity : Screen() {
                 offer -> blank(R.string.cal_no_episodes, when {
                     dates.day != null -> R.string.cal_no_episodes_day
                     dates.month -> R.string.cal_no_episodes_month
-                    else -> R.string.cal_no_episodes_week
+                    else -> R.string.cal_no_episodes_year // Upcoming: read on to a year from today (owner, deviation 2)
                 }, offer = true)
                 else -> blank(R.string.cal_none)
             }
             if (!keep && !inBar() && mayFocus()) (if (offer || partial) action else filter).requestFocus()
-        } else if (nearest == null) {
+        } else if (nearest < 0) {
             selected = null
             info(null)
             name.setText(when {
@@ -979,94 +1192,160 @@ class ReleasesActivity : Screen() {
                 page.found || filters.genre != 0 || filters.popularAtHome -> R.string.cal_none
                 else -> R.string.cal_empty
             })
-            date.text = if (filters.theatrical) getString(R.string.cal_theatrical) else null
             if (!keepWeek && !inBar() && mayFocus()) filter.requestFocus() // design B: nothing matches, Filters
         } else {
-            val at = keyOf(nearest)
-            rowIndex = days.indexOfFirst { keyOf(it.cards.getOrNull(it.index)?.payload) == at }
-            val day = days[rowIndex]
-            if (keep || inBar() || stay || !mayFocus() || day.cards[day.index].isFocused) { shelf(day); reveal(rowIndex); select(rowIndex, day.index) }
-            else focus(rowIndex, day.index)
+            // The entry check first: mayFocus() uses up refocus, which a pick before the first results set.
+            // Only while the remote is still where it asked (moved on meanwhile: it stays where it went).
+            val asked = upFrom != null && was == upFrom && keyOf(order[nearest]) == was && agenda.hasFocus()
+            val up = asked && lineOf[nearest] > 0
+            val refused = reached.refused // the week before refused (a forward failure never drops the Up)
+            upFrom = null
+            // Pressed while another read was out, or the week before has pages left: on with it first, for the same Up (before
+            // any read ahead the selection would start).
+            val week = reached.before?.takeIf { asked && !up && !refused }
+            if (week != null) { load(keepWeek = true, extra = week); upFrom = was }
+            if (keep || inBar() || stay || (entering && !refocus) || !mayFocus() || cards.getOrNull(nearest)?.isFocused == true) {
+                reveal(lineOf[nearest]); select(nearest)
+            } else focus(nearest)
+            if (up) vertical(nearest, -1) // the week before is in: on up into it, as the Up that asked for it
+            else if (asked && week == null && tab && !refused) toBar() // nothing in it: that Up goes on to the tab bar
         }
         refocus = false // used or not (the week pill kept the remote): never left for a later merge
+        entering = false
     }
 
     /**
-     * Row [r]: the day ("Today", "Dec 15", "6 Movies") and its posters, one with its title and facts beside it; an empty day
-     * one quiet line ("Wed 16  No Releases" and a rule). Its label in the index over the agenda.
+     * The dates laid out by [pack]. A merge re-places the views it keeps (posters and words by their title, heads by date and
+     * part), never making them again; views for titles gone are let go. [reveal] makes the rest as their lines come near.
      */
-    private fun row(r: Int, day: LocalDate, films: List<Any>, dated: Int, nearest: Any?, positions: List<Any>): Day {
-        val label = line(13f, color = TEXT_2).apply {
-            gravity = Gravity.CENTER
-            text = day.releaseDate("Ed")
-            cut(500)
-            if (films.isEmpty()) alpha = 0.58f
+    private fun place() {
+        val oldCards = HashMap<Any?, Pair<MediaCardView, View?>>()
+        for (i in cards.indices) cards[i]?.let { oldCards[keyOf(it.payload)] = it to entries[i] }
+        val oldHeads = HashMap<Pair<LocalDate, Int>, Head>()
+        heads.forEach { h -> h?.let { oldHeads[it.key] = it } }
+        val reach = reached
+        val split = if (!reach.past) 0 else days.indexOfFirst { it.date >= reach.since.plusDays(7) }.let { if (it < 0) days.size else it }
+        spans = pack(days.map { it.items.size }, tier, split)
+        val n = days.sumOf { it.items.size }
+        val titles = ArrayList<Any>(n)
+        index = HashMap(n * 2)
+        lineOf = IntArray(n); colOf = IntArray(n); dateOf = IntArray(n)
+        cards = arrayOfNulls(n); entries = arrayOfNulls(n); heads = arrayOfNulls(spans.size)
+        partOf = IntArray(spans.size); firstSpan = IntArray(days.size)
+        made = null
+        val parts = IntArray(days.size)
+        for ((k, s) in spans.withIndex()) {
+            val d = days[s.date]
+            partOf[k] = parts[s.date]++
+            if (partOf[k] == 0) firstSpan[s.date] = k
+            heads[k] = oldHeads.remove(d.date to partOf[k])?.also { placeHead(it, k) }
+            for (j in 0 until s.count) {
+                val i = titles.size
+                val item = d.items[s.from + j]
+                titles += item
+                index[keyOf(item)] = i
+                lineOf[i] = s.line; colOf[i] = s.col + j; dateOf[i] = s.date
+                oldCards.remove(keyOf(item))?.let { (card, words) -> cards[i] = card; entries[i] = words; placeCard(i) }
+            }
         }
-        index.addView(label, FrameLayout.LayoutParams(px(52), px(24), Gravity.START).apply { marginStart = px(indexX(r, dated, short)) })
-        val place = FrameLayout.LayoutParams(-1, px(bottoms[r] - tops[r]), Gravity.START).apply { topMargin = px(tops[r]) }
-        if (films.isEmpty()) {
-            val empty = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-            empty.addView(line(12f, color = TEXT_2).apply { text = label.text; cut(500) }, LinearLayout.LayoutParams(px(64), px(15)))
-            empty.addView(line(12f, color = TEXT_2).apply { if (complete) setText(R.string.cal_empty); cut(450) },
-                LinearLayout.LayoutParams(-2, px(15)).apply { marginStart = px(24) })
-            empty.addView(View(this).apply { setBackgroundColor(GLASS_EDGE) },
-                LinearLayout.LayoutParams(0, px(1), 1f).apply { marginStart = px(24) })
-            agenda.addView(empty, place)
-            return Day(day, empty, label, emptyList(), emptyList(), null, null, null, 0, 0)
-        }
-        val view = FrameLayout(this).apply { clipChildren = false }
-        agenda.addView(view, place)
-        val block = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, px(1f)) }
-        val weekday = line(15f).apply { text = if (day == today) getString(R.string.lbx_today) else day.releaseDate("E"); cut(650) }
-        val monthDay = line(17f).apply { text = day.releaseDate("MMMd"); letterSpacing = -1f / 34; cut(700) }
-        block.addView(weekday, LinearLayout.LayoutParams(-1, px(18.75f)))
-        block.addView(monthDay, LinearLayout.LayoutParams(-1, px(21.25f)))
-        val count = line(11f, color = TEXT_2).apply { text = counted(films.size); cut(450) }
-        block.addView(count, LinearLayout.LayoutParams(-1, px(13.75f)).apply { topMargin = px(7) })
-        view.addView(block, FrameLayout.LayoutParams(px(64), -1, Gravity.START))
-        val strip = FrameLayout(this).apply { clipChildren = false }
-        view.addView(strip, FrameLayout.LayoutParams(px(films.size * size.pitch), -1, Gravity.START).apply { marginStart = px(88) })
-        val cards = films.mapIndexed { i, item -> poster(strip, item, i) }
-        // One release: its title and what's known of it ("Adventure · 3h 27m") beside the poster.
-        val film = films[0] as? ReleaseMovie
-        val caption = if (films.size != 1 || film == null) null else line(11f, color = TEXT_2).apply { caption(film); cut(450) }
-        if (caption != null) view.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(line(14.5f).apply { text = film!!.meta.name; typeface = semiBoldFace; cut(600) }, LinearLayout.LayoutParams(-1, px(18.125f)))
-            addView(caption, LinearLayout.LayoutParams(-1, px(13.75f)).apply { topMargin = px(7.5f) })
-        }, FrameLayout.LayoutParams(px(512 - 112 - size.cardW), -1, Gravity.START).apply { marginStart = px(112 + size.cardW) })
-        val at = films.indexOf(nearest).takeIf { it >= 0 } ?: films.indexOfFirst { keyOf(it) in positions }.coerceAtLeast(0)
-        return Day(day, view, label, cards, listOf(weekday, monthDay), strip, caption, count, at, shelfFirst(at, 0, size.slots)).apply {
-            if (tv) entries = films.mapIndexed { i, item -> entry(strip, item as CalShow, i, films.size == 1) }
-        }
+        for ((card, words) in oldCards.values) { card.unload(); agenda.removeView(card); words?.let(agenda::removeView) }
+        for (h in oldHeads.values) agenda.removeView(h.view)
+        order = titles
+        at = -1
+        lit = -1
+        for (h in heads) h?.let { style(it, false, it.key.second > 0) }
     }
 
-    /** A date's "6 Movies", or TV's "2 Shows". */
-    private fun counted(n: Int) = resources.getQuantityString(if (tv) R.plurals.cal_show_count else R.plurals.lbx_films, n, n)
+    /** Title [i]'s poster (and TV's words) where the layout puts it. */
+    private fun placeCard(i: Int) {
+        val x = colOf[i] * tier.step
+        val y = lineOf[i] * tier.pitch + HEAD
+        cards[i]?.moveTo(px(x), px(y))
+        entries[i]?.let { if (tier.pairs) it.moveTo(px(x + tier.cardW + 12), px(y)) else it.moveTo(px(x), px(y + tier.cardH + 4)) }
+    }
+
+    /** Span [k]'s head over its posters; a date that goes on runs off the screen's end. */
+    private fun placeHead(h: Head, k: Int) {
+        val s = spans[k]
+        val x = s.col * tier.step
+        val end = if (s.more) 960 - 400f else x + (s.count - 1) * tier.step + if (tier.pairs) 246 else tier.cardW
+        h.view.moveTo(px(x - 24), px(s.line * tier.pitch), px(end - x + 24))
+    }
+
+    /** A date head: the lead-in (a date going on from the line above), "16", "Today" over "Dec", and the rule over its posters. */
+    private fun head(day: LocalDate, part: Int): Head {
+        val view = LinearLayout(this).apply { gravity = Gravity.TOP }
+        view.addView(View(this).apply { background = ColorDrawable(HomeStyle.TRACK) },
+            LinearLayout.LayoutParams(px(17), px(1f)).apply { topMargin = px(11); marginEnd = px(7) })
+        // The words' boxes tall enough for their descenders, nudged to where the browser draws them.
+        view.addView(line(23f).apply { text = day.releaseDate("d"); letterSpacing = -1.6f / 46; cut(750) },
+            LinearLayout.LayoutParams(-2, px(23)).apply { topMargin = px(-2.5f) })
+        val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        words.addView(line(11.5f).apply { text = if (day == today) getString(R.string.lbx_today) else day.releaseDate("E"); cut(650) },
+            LinearLayout.LayoutParams(-2, px(16)).apply { topMargin = px(-3.25f) })
+        words.addView(line(10.5f).apply { text = day.releaseDate("MMM"); cut(500) },
+            LinearLayout.LayoutParams(-2, px(15)).apply { topMargin = px(-3) })
+        view.addView(words, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(5) })
+        // The line: none for a stub of 8 dp or less (the mock draws none under 4 dp; Android's words end a little sooner).
+        view.addView(object : View(this) { override fun draw(c: android.graphics.Canvas) { if (width > px(8)) super.draw(c) } }
+            .apply { background = ColorDrawable(HomeStyle.TRACK) },
+            LinearLayout.LayoutParams(0, px(1f), 1f).apply { topMargin = px(11); marginStart = px(8) })
+        view.visibility = View.INVISIBLE
+        agenda.addView(view, FrameLayout.LayoutParams(0, px(23), Gravity.START))
+        return Head(view, day to part)
+    }
+
+    /** A head's colours: the selected date's warm; a date's later line ([cont]) muted; otherwise white, its rule the track grey. */
+    private fun style(h: Head, warm: Boolean, cont: Boolean) {
+        val ink = if (warm) TUNGSTEN else if (cont) TEXT_2 else HomeStyle.WHITE
+        val rule = if (warm) TUNGSTEN else HomeStyle.TRACK
+        val v = h.view
+        (v.getChildAt(0).background as ColorDrawable).color = rule
+        v.getChildAt(0).visibility = if (cont) View.VISIBLE else View.INVISIBLE
+        (v.getChildAt(1) as TextView).setTextColor(ink)
+        val words = v.getChildAt(2) as LinearLayout
+        (words.getChildAt(0) as TextView).setTextColor(ink)
+        (words.getChildAt(1) as TextView).setTextColor(if (warm) TUNGSTEN else TEXT_2)
+        (v.getChildAt(3).background as ColorDrawable).color = rule
+    }
 
     /**
-     * TV's caption 24 after its poster: the show, "S2 · E5 · Apple TV", the episode's name (with "+2 More" for a day's other
-     * episodes), and a premiere or finale; centred on the poster, through the row's end when it's the date's only show.
+     * TV's words for a poster. Pairs: beside it, the show, "S2 · E5 · Apple TV", the episode's name (with "+2 More" for a day's
+     * other episodes) and a premiere or finale, centred on the poster. Otherwise one line under it: All Upcoming TV's
+     * premiere ("Series Premiere" warm, or "Season 5"); Shows I'm Watching's premiere or finale (warm), else "S2 · E5".
      */
-    private fun entry(strip: FrameLayout, s: CalShow, i: Int, alone: Boolean): View {
+    private fun entry(s: CalShow): View {
         val e = s.episode
+        val more = if (s.more > 0) getString(R.string.cal_more, s.more) else null
+        if (!tier.pairs) return line(11f, color = TEXT_2).apply {
+            cut(600)
+            visibility = View.INVISIBLE
+            val watching = tvFilters.watching
+            when {
+                !watching && e.season == 1 || watching && s.event != 0 -> { setText(if (watching) s.event else R.string.cal_series_premiere); setTextColor(TUNGSTEN) }
+                !watching -> text = getString(R.string.season_number, e.season)
+                else -> { // "+2 More" never cut
+                    val room = px(tier.cardW + 10) - (more?.let { paint.measureText("  $it") } ?: 0f)
+                    text = listOfNotNull(TextUtils.ellipsize(getString(R.string.cal_episode, e.season, e.number), paint, room, TextUtils.TruncateAt.END), more).joinToString("  ")
+                }
+            }
+            agenda.addView(this, FrameLayout.LayoutParams(px(tier.cardW + 10), px(13), Gravity.START))
+        }
         val stack = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.INVISIBLE }
-        val wide = if (alone) 400 - size.cardW else size.pitch - 48 - size.cardW
-        fun add(v: TextView, h: Float) = stack.addView(v, LinearLayout.LayoutParams(-1, px(h)).apply { if (stack.childCount > 0) topMargin = px(8) })
-        add(line(14.5f).apply { text = e.name; cut(600) }, 18.125f)
+        val wide = 246 - tier.cardW - 12
+        fun add(v: TextView, h: Float) = stack.addView(v, LinearLayout.LayoutParams(-1, px(h)).apply { if (stack.childCount > 0) topMargin = px(6) })
+        add(line(14.5f).apply { text = e.name; cut(600) }, 18f)
         add(line(13f, color = HomeStyle.PLOT).apply {
             text = listOfNotNull(getString(R.string.cal_episode, e.season, e.number), s.network).joinToString(" · "); cut(500)
-        }, 16.25f)
-        if (s.title != null || s.more > 0) add(line(11f, color = TEXT_2).apply {
+        }, 16f)
+        if (s.title != null || more != null) add(line(11f, color = TEXT_2).apply {
             cut(450)
-            val more = if (s.more > 0) getString(R.string.cal_more, s.more) else null
             // The name gives way, never "+2 More".
             val room = px(wide) - (more?.let { paint.measureText("  $it") } ?: 0f)
             text = listOfNotNull(s.title?.let { TextUtils.ellipsize(it, paint, room, TextUtils.TruncateAt.END) }, more).joinToString("  ")
-        }, 13.75f)
-        if (s.event != 0) add(line(11f, color = TUNGSTEN).apply { setText(s.event); cut(600) }, 13.75f)
-        strip.addView(stack, FrameLayout.LayoutParams(px(wide), -1, Gravity.START).apply { marginStart = px(i * size.pitch + size.cardW + 24) })
+        }, 14f)
+        if (s.event != 0) add(line(11f, color = TUNGSTEN).apply { setText(s.event); cut(600) }, 14f)
+        agenda.addView(stack, FrameLayout.LayoutParams(px(wide), px(tier.cardH), Gravity.START))
         return stack
     }
 
@@ -1083,51 +1362,33 @@ class ReleasesActivity : Screen() {
 
     private fun seriesTitle(s: CalShow) = WatchTitle(s.episode.show, "series", s.episode.name, s.poster, s.backdrop)
 
-    /** A row's [i]th poster, hidden until [shelf] shows it. */
-    private fun poster(strip: FrameLayout, item: Any, i: Int): MediaCardView {
+    /** A poster at the layout's size, hidden until [reveal] shows its line; [place] puts it. */
+    private fun poster(item: Any): MediaCardView {
         val s = item as? CalShow
         val movie = item as? ReleaseMovie
         return MediaCardView(this, s?.episode?.name ?: movie!!.meta.name, if (s != null) s.poster else movie!!.meta.poster,
-            widthPx = px(size.cardW), heightPx = px(size.cardH), home = true, fadeIn = false, radius = 5f).apply {
+            widthPx = px(tier.cardW), heightPx = px(tier.cardH), home = true, fadeIn = false, radius = 5f).apply {
             val card = this
+            noHighlight()
             payload = item
             contentDescription = if (s != null) s.episode.name + ", " + airLabel(s) else movie!!.meta.name + ", " + releaseLabel(movie)
             visibility = View.INVISIBLE
-            setOnFocusChanged { if (it) select(days.indexOfFirst { d -> d.cards.getOrNull(i) === card }, i); grow(it, 1.05f).start() }
+            setOnFocusChanged {
+                if (it) select(index[keyOf(card.payload)] ?: -1)
+                else if (!castShown) { main.removeCallbacks(moreFacts); castKey = null } // left before its faces came: none asked
+                grow(it, 1.05f).start()
+            }
             if (s != null) {
                 setOnClickListener { openEpisode(s) }
-                onCardHold { holdMenu(seriesTitle(s), tmdb = "tmdb:${s.episode.tmdb}") }
+                // The page's watching membership, when it was read with the profile's history: the menu's row says Stop or Notify Me.
+                onCardHold { holdMenu(seriesTitle(s), tmdb = "tmdb:${s.episode.tmdb}", watching = s.watching.takeIf { tvProgress != null }) }
                 if (followed(s)) showBellBadge()
             } else {
                 releaseActions(this, movie!!, ::listsEdited)
                 if (bell(movie)) showBellBadge()
             }
-            strip.addView(this, FrameLayout.LayoutParams(widthPx, heightPx, Gravity.START).apply { marginStart = px(i * size.pitch) })
+            agenda.addView(this, FrameLayout.LayoutParams(widthPx, heightPx, Gravity.START))
         }
-    }
-
-    /** A merge's new films on a date already shown: posters after its own, its count, no lone caption once it has two. */
-    private fun extend(d: Day, films: List<Any>) {
-        val have = d.cards.mapTo(HashSet()) { keyOf(it.payload) }
-        val added = films.filter { keyOf(it) !in have }
-        val strip = d.strip ?: return
-        if (added.isEmpty()) return
-        val from = d.cards.size
-        d.cards = d.cards + added.mapIndexed { j, item -> poster(strip, item, from + j) }
-        strip.layoutParams = strip.layoutParams.apply { width = px(d.cards.size * size.pitch) }
-        d.count?.text = counted(d.cards.size)
-        if (tv) { // a lone show's caption, through the row's end, made again at its pair's width
-            if (from == 1) { strip.removeView(d.entries[0]); d.entries = listOf(entry(strip, d.cards[0].payload as CalShow, 0, false)) }
-            d.entries = d.entries + added.mapIndexed { j, item -> entry(strip, item as CalShow, from + j, false) }
-        }
-        (d.caption?.parent as? View)?.let { (d.view as FrameLayout).removeView(it) }
-        d.caption = null
-    }
-
-    /** A lone release's facts, or nothing (the title alone, centred) when none are known. */
-    private fun TextView.caption(movie: ReleaseMovie) {
-        text = movie.caption
-        visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
     }
 
     /** A poster's menu changed a watchlist in place: with My Watchlists Only, the week and its count are read again. */
@@ -1149,192 +1410,233 @@ class ReleasesActivity : Screen() {
         else -> getString(R.string.cal_digital, movie.day.releaseDate("EEEEMMMd"))
     }
 
-    /** Row [r]'s posters from its shelf's first: those on screen shown and loaded, the rest hidden and let go. */
-    private fun shelf(day: Day) {
-        day.first = shelfFirst(day.index, day.first, size.slots)
-        day.strip?.translationX = px(-day.first * size.pitch) * (if (rtl) -1f else 1f)
-        val on = day.view.visibility == View.VISIBLE
-        for (i in day.cards.indices) {
-            val card = day.cards[i]
-            val shown = on && i >= day.first && i < day.first + size.slots
-            day.entries.getOrNull(i)?.visibility = if (shown) View.VISIBLE else View.INVISIBLE
-            if (shown) {
+    /** Whole lines on screen: 3 of 74 × 111 posters, 2 large (TV's lines under the posters included). */
+    private val shownLines get() = (VIEW.toInt() - HEAD - tier.cardH - (if (tv && !tier.pairs) 17 else 0)) / tier.pitch + 1
+
+    /**
+     * The agenda scrolled by whole lines only as far as [line] needs: what's on screen shown and loaded, the lines within a
+     * screen of it made (hidden, their pictures let go), and the views of lines further off let go, so a long Upcoming stays flat.
+     */
+    private fun reveal(line: Int) {
+        if (order.isEmpty()) return
+        val shown = shownLines
+        top = firstLine(line, top, shown)
+        agenda.translationY = lowered - px(top * tier.pitch)
+        val on = top until top + shown
+        val near = top - shown until top + 2 * shown
+        // Only the lines made last time and those near now ([order] and [spans] run line by line): a long Upcoming costs no more.
+        val lines = made?.let { minOf(it.first, near.first)..maxOf(it.last, near.last) } ?: 0..Int.MAX_VALUE
+        made = near
+        var i = firstAt(order.size, lines.first) { lineOf[it] }
+        while (i < order.size && lineOf[i] <= lines.last) {
+            if (lineOf[i] !in near) {
+                cards[i]?.let { it.unload(); agenda.removeView(it); cards[i] = null }
+                entries[i]?.let { agenda.removeView(it); entries[i] = null }
+                i++
+                continue
+            }
+            val card = cards[i] ?: poster(order[i]).also {
+                cards[i] = it
+                if (tv) entries[i] = entry(order[i] as CalShow)
+                placeCard(i)
+            }
+            val visible = lineOf[i] in on
+            entries[i]?.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+            if (visible) {
                 if (card.visibility != View.VISIBLE) { card.visibility = View.VISIBLE; card.load() }
             } else if (card.visibility == View.VISIBLE) {
                 card.visibility = View.INVISIBLE
                 card.unload()
             }
+            i++
+        }
+        var k = firstAt(spans.size, lines.first) { spans[it].line }
+        while (k < spans.size && spans[k].line <= lines.last) {
+            val s = spans[k]
+            val part = partOf[k]
+            if (s.line !in near) heads[k]?.let { agenda.removeView(it.view); heads[k] = null }
+            else (heads[k] ?: head(days[s.date].date, part).also { heads[k] = it; placeHead(it, k); style(it, s.date == lit, part > 0) })
+                .view.visibility = if (s.line in on) View.VISIBLE else View.INVISIBLE
+            k++
         }
     }
 
-    /** The agenda scrolled by whole rows only as far as row [r] needs; the rows not wholly in it hidden. */
-    private fun reveal(r: Int) {
-        if (days.isEmpty()) return
-        var above = r // the empty days just above it come into view with it, so Up shows them again
-        while (above > 0 && days[above - 1].cards.isEmpty() && bottoms[r] - tops[above - 1] <= VIEW) above--
-        scrolled = minOf(agendaScroll(tops, bottoms, r, scrolled, VIEW), if (tops[r] < scrolled) tops[above] else Float.MAX_VALUE)
-        agenda.translationY = -px(scrolled).toFloat()
-        for (i in days.indices) {
-            val on = tops[i] >= scrolled && bottoms[i] - scrolled <= VIEW
-            days[i].view.visibility = if (on) View.VISIBLE else View.INVISIBLE
-            shelf(days[i])
-        }
+    /** The first of [n] (titles or spans, in line order) on [line] or after it. */
+    private inline fun firstAt(n: Int, line: Int, lineAt: (Int) -> Int): Int {
+        var lo = 0
+        var hi = n
+        while (lo < hi) { val mid = (lo + hi) ushr 1; if (lineAt(mid) < line) lo = mid + 1 else hi = mid }
+        return lo
     }
 
-    private fun focus(r: Int, i: Int) {
-        val day = days[r]
-        day.index = i
-        shelf(day)
-        reveal(r)
-        day.cards[i].requestFocus()
+    private fun focus(i: Int) {
+        // Shown and given the remote first: the poster left is hidden only then, so the remote never lands elsewhere meanwhile.
+        cards[i]?.let { if (it.visibility != View.VISIBLE) { it.visibility = View.VISIBLE; it.load() }; it.requestFocus() }
+        reveal(lineOf[i])
+        cards[i]?.takeUnless { it.isFocused }?.requestFocus() // made by [reveal] just now
     }
 
-    private fun warm(day: Day, on: Boolean) {
-        day.names.forEach { it.setTextColor(if (on) TUNGSTEN else HomeStyle.WHITE) }
-        day.label.setTextColor(if (on) TUNGSTEN else TEXT_2)
-        day.label.cut(if (on) 700 else 500)
+    /** Up or Down ([dy]) from title [i]: the line above or below, its poster nearest the column (kept from the first Up or Down). */
+    private fun vertical(i: Int, dy: Int) {
+        val line = lineOf[i] + dy
+        if (goal.isNaN()) goal = cx(i)
+        var best = -1
+        var j = firstAt(order.size, line) { lineOf[it] } // that line's titles only, never the whole year's
+        while (j < order.size && lineOf[j] == line) { if (best < 0 || kotlin.math.abs(cx(j) - goal) < kotlin.math.abs(cx(best) - goal)) best = j; j++ }
+        if (best >= 0) focus(best)
     }
 
-    private fun select(r: Int, i: Int) {
-        if (r != rowIndex) days.getOrNull(rowIndex)?.let { warm(it, false) }
-        rowIndex = r
-        val day = days[r]
-        warm(day, true)
-        underline.translationX = px(indexX(r, days.size, short)) * if (rtl) -1f else 1f
-        underline.visibility = View.VISIBLE
-        day.index = i
-        val item = day.cards[i].payload
+    /** Poster [i]'s column centre, for Up and Down. */
+    private fun cx(i: Int) = colOf[i] * tier.step + tier.cardW / 2f
+
+    /** Date [d]'s heads warm, or not. */
+    private fun warm(d: Int, on: Boolean) {
+        var k = firstSpan[d]
+        while (k < spans.size && spans[k].date == d) { heads[k]?.let { style(it, on, partOf[k] > 0) }; k++ }
+    }
+
+    private fun select(i: Int) {
+        if (i < 0) return
+        at = i
+        val d = dateOf[i]
+        if (lit != d) { if (lit >= 0) warm(lit, false); warm(d, true); lit = d }
+        val item = order[i]
         if (item is CalShow) show = item else selected = item as ReleaseMovie
         info(item)
+        // Upcoming: the next results read before the remote gets to the end.
+        if (lineOf[i] >= lineOf.last() - 2) ahead()
     }
 
     private fun info(item: Any?) {
+        // The same title again (back from a pill, a read landed under it): its faces stay, shown or on their way. Another: empty
+        // until the remote rests on its poster ([rested]).
+        if (item == null || keyOf(item) != castKey) {
+            main.removeCallbacks(moreFacts)
+            if (castShown) faces(emptyList())
+            castKey = null
+            if (item != null && currentCard()?.isFocused == true) rested()
+        }
         if (tv) return episodeInfo(item as CalShow?)
         val movie = item as ReleaseMovie?
         val m = movie?.meta
         name.text = m?.name
-        date.text = movie?.let(::releaseLabel)
         facts.text = movie?.facts
-        main.removeCallbacks(moreFacts)
-        if (movie != null && !movie.noted) main.postDelayed(moreFacts, FACTS_WAIT_MS)
         plot.text = m?.description
+        plot.background = null
+        plot.contentDescription = null
         art.visibility = if (m?.background == null) View.INVISIBLE else View.VISIBLE
         Images.load(m?.background, art, px(320), wide = true)
     }
 
-    /** TV's preview: the series art, the show, "New Episode Friday, Dec 18", "S2 · E5 · Trojan's Horse" then its network. */
+    /** TV's preview: the series art, the show, "S2 · E5 · Trojan's Horse" then its network. */
     private fun episodeInfo(s: CalShow?) {
         val e = s?.episode
-        main.removeCallbacks(moreFacts)
         name.text = e?.name
-        date.text = s?.let(::airLabel)
         network.text = s?.network
         network.visibility = if (s?.network == null) View.GONE else View.VISIBLE
         // The network's room kept first: the episode's name gives way.
         facts.maxWidth = px(320) - (s?.network?.let { kotlin.math.ceil(network.paint.measureText(it)).toInt() + px(12) } ?: 0)
         facts.text = e?.let { listOfNotNull(getString(R.string.cal_episode, it.season, it.number), s.title).joinToString(" · ") }
-        plot.text = s?.let { it.overview ?: getString(R.string.cal_no_details) }
+        story(s)
         art.visibility = if (s?.backdrop == null) View.INVISIBLE else View.VISIBLE
         Images.load(s?.backdrop, art, px(320), wide = true)
     }
 
-    /** Design B's facts add the length and US certificate, from the movie's details (kept a day): once the remote rests on it. */
-    private val moreFacts = Runnable {
-        val movie = selected ?: return@Runnable
-        // The dates worked out off the main thread, and kept only while the movie is still the one selected.
-        val token = generation // a week stepped, a reload or the page left meanwhile: nothing is published
-        background({ Releases.details(movie, false).let { it to CinemaOnly.calendarDates(it) } }) { result ->
-            val (details, dates) = result.getOrNull() ?: return@background
-            movie.withDetails(details)
-            if (selected !== movie || token != generation || !resumedNow) return@background
-            noted(movie, details, dates)
+    /**
+     * TV's story; with Blur Spoilers on, two blank bars instead (the episode list's look), even for an episode already started.
+     * None at all: "Episode details aren't available yet.", no bars.
+     */
+    private fun story(s: CalShow?) {
+        val hide = s?.overview != null && blurOn
+        plot.text = if (hide) null else s?.let { it.overview ?: getString(R.string.cal_no_details) }
+        plot.background = if (!hide) null else hiddenStory ?: HomeStyle.hiddenStory(plot, px(320), GLASS_EDGE).also { hiddenStory = it }
+        plot.contentDescription = if (hide) getString(R.string.story_hidden) else null
+    }
+
+    /** Blur Spoilers: Settings' switch as its end, the pill white with black words while it has the remote. */
+    private fun styleBlur() {
+        val on = blurOn
+        val lit = blur.isFocused
+        (blur.background as android.graphics.drawable.GradientDrawable).setColor(if (lit) HomeStyle.WHITE else 0x12FFFFFF)
+        blur.setTextColor(if (lit) HomeStyle.BLACK else TEXT_2)
+        blur.setCompoundDrawablesRelative(null, null, switchFace(on, onWhite = lit), null)
+        blur.contentDescription = getString(R.string.cal_blur_spoilers) + ", " + getString(if (on) R.string.state_on else R.string.state_off)
+    }
+
+    /** OK on Blur Spoilers: the profile's setting flipped (the one Settings shows), the story hidden or shown at once. */
+    private fun flipBlur() {
+        blurOn = !blurOn
+        getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean(Settings.profileKey(this, "blurThumbnails"), blurOn).apply()
+        styleBlur()
+        if (tv) story(show)
+    }
+
+    /**
+     * Cast A's faces: up to five, each its photo (TMDB w185 at 40 dp), or its initials on the warm circle without one. The names
+     * share one size, the largest at which every one is whole in its two lines (owner A-017: never split or cut).
+     */
+    private fun faces(people: List<CastMember>) {
+        castShown = people.isNotEmpty()
+        val size = (nameProbe ?: line(11f).apply { cut(500) }.also { nameProbe = it }).sharedNameSize(people.map { it.name }, px(52f), 2)
+        for (i in 0 until CAST) {
+            val p = people.getOrNull(i)
+            val face = cast.getChildAt(i * 2) as FrameLayout
+            val who = cast.getChildAt(i * 2 + 1) as TextView
+            face.visibility = if (p == null) View.INVISIBLE else View.VISIBLE
+            who.visibility = face.visibility
+            who.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
+            who.text = p?.name
+            val initials = face.getChildAt(0) as TextView
+            initials.text = p?.initials
+            initials.visibility = View.INVISIBLE // a plain circle while the photo loads: initials then a face flickered
+            Images.load(p?.photo, face.getChildAt(1) as ImageView, px(40), failed = { if (p != null) initials.visibility = View.VISIBLE })
         }
+    }
+
+    /**
+     * Once the remote rests on a title: a film's length and US certificate, and its cast (the first 5 of the details' credits,
+     * kept a day); a show's regular cast, as the title page reads it ([Tmdb.cast], kept on disk and in memory).
+     */
+    private val moreFacts = Runnable {
+        // Published only while the title is still the one selected, its faces still asked for ([castKey]) and the page shown.
+        if (tv) {
+            val s = show ?: return@Runnable
+            background({ Tmdb.cast(s.episode.show, "series").filter { !it.isDirector }.take(CAST) }) { result ->
+                if (tv && show === s && castKey == s.key && resumedNow) faces(result.getOrNull().orEmpty())
+            }
+            return@Runnable
+        }
+        val movie = selected ?: return@Runnable
+        if (movie.noted) return@Runnable faces(movie.cast.orEmpty())
+        // The details read and taken apart (five actors, facts, IMDb id) and the dates worked out, all off the main thread.
+        background({ Releases.details(movie, false).let { MovieDetails(it) to CinemaOnly.calendarDates(it) } }) { result ->
+            val (details, dates) = result.getOrNull() ?: return@background
+            if (tv || selected !== movie || castKey != movie.key || !resumedNow) return@background
+            movie.withDetails(details)
+            noted(movie, details.imdb, dates)
+            faces(movie.cast.orEmpty())
+        }
+    }
+
+    /** The remote on a title's poster: its faces after [FACTS_WAIT_MS] there; gone from it before then, none asked for. */
+    private fun rested() {
+        castKey = keyOf(current)
+        main.postDelayed(moreFacts, FACTS_WAIT_MS)
     }
 
     /** [movie]'s details read while it's selected: its IMDb id and dates for Notify Me, its facts and its bell. */
-    private fun noted(movie: ReleaseMovie, details: org.json.JSONObject, dates: Pair<org.json.JSONObject, CinemaOnly.Slate>?) {
-        movie.imdb = movie.imdb ?: details.releaseImdb()
+    private fun noted(movie: ReleaseMovie, imdb: String?, dates: Pair<org.json.JSONObject, CinemaOnly.Slate>?) {
+        movie.imdb = movie.imdb ?: imdb
         movie.noted = true
-        CinemaOnly.noteDates(details.releaseImdb(), movie.meta.id.substringAfter(':').toInt(), dates)
+        CinemaOnly.noteDates(imdb, movie.meta.id.substringAfter(':').toInt(), dates)
         facts.text = movie.facts
-        days.firstOrNull { it.caption != null && it.cards[0].payload === movie }?.caption?.caption(movie)
         notifyChanged() // a bell saved by its IMDb id shows now that the id is known
     }
 
-    /**
-     * OK on Notify Me: the selected film's alert on or off when it can have one ([notifyToggle]); else the Notify Me list. Its
-     * dates not read yet (pressed within the rest's wait): read now for this film, dropped if the remote leaves the pill.
-     */
-    private fun notifyOk() {
-        if (tv) return episodeAlerts()
-        val movie = selected ?: return NotifyMe.open(this)
-        if (!movie.noted) {
-            val ask = ++notifyAsks
-            notifying = ask
-            main.removeCallbacks(moreFacts)
-            val token = generation
-            background({ Releases.details(movie, false).let { it to CinemaOnly.calendarDates(it) } }) { result ->
-                val pending = notifying == ask // the latest press, on the pill it was pressed on, never left since
-                if (pending) notifying = 0
-                if (selected !== movie || token != generation || !resumedNow) return@background
-                result.getOrNull()?.let { (details, dates) -> movie.withDetails(details); noted(movie, details, dates) }
-                if (pending && notify.isFocused) notifyFor(movie)
-            }
-            return
-        }
-        notifyFor(movie)
-    }
+    private fun currentCard() = cards.getOrNull(at)
 
-    private fun notifyFor(movie: ReleaseMovie) {
-        // Saved by its TMDB id before the IMDb one was known: that entry goes, never a second alert beside it.
-        val list = NotifyMe.store(this).list
-        val id = (list?.find(movie.meta.id) ?: movie.imdb?.let { list?.find(it) })?.id
-            ?: movie.imdb?.takeIf { CinemaOnly.slated(it) || CinemaOnly.slated(movie.meta.id) } ?: return NotifyMe.open(this)
-        val m = movie.meta
-        notifyToggle(WatchTitle(id, "movie", m.name, m.poster, m.background).withMeta(m), tmdb = m.id)
-    }
-
-    /**
-     * TV's Notify Me (owner): Episode Alerts On or Off for the selected show, its choice focused. Off mutes a show being
-     * watched (or drops a follow), On follows one that isn't (or drops a mute); the list with no show.
-     */
-    private fun episodeAlerts() {
-        val s = show ?: return NotifyMe.open(this)
-        val e = s.episode
-        if (!NotifyFilm.validId(e.show)) return
-        val tmdb = "tmdb:${e.tmdb}"
-        val auth = authKey.orEmpty()
-        val ask = ++notifyAsks
-        notifying = ask
-        // Whether it's being watched now (as the show menu reads it, only on a press): the page's read may be older.
-        background({ Stremio.savedLibrary(auth)?.let { lib -> showProgress(lib, System.currentTimeMillis()).any { it.id == e.show || it.id == tmdb } } }) { result ->
-            if (notifying != ask || show !== s || !notify.isFocused || !resumedNow) return@background
-            notifying = 0
-            // No history to read now: the page's, if it was read with some; else nothing is written on a guess.
-            val watching = result.getOrNull() ?: s.watching.takeIf { tvProgress != null } ?: return@background notifyToast(R.string.cal_failed)
-            val automatic = getSharedPreferences("settings", 0).getBoolean("$EPISODE_ALERTS@$profile", true)
-            fun choice() = NotifyMe.store(this).list?.showAlert(e.show, tmdb)
-            fun on() = choice()?.let { !it.muted } ?: (watching && automatic)
-            choose(getString(R.string.cal_alerts), listOf(getString(R.string.state_on), getString(R.string.state_off)), focus = if (on()) 0 else 1) { pick ->
-                val want = pick == 0
-                if (want == on()) return@choose
-                // One write: the show's own choice dropped, and a new one saved only where the watching rule says otherwise.
-                val store = NotifyMe.store(this)
-                val list = store.list ?: return@choose notifyToast(R.string.notify_storage)
-                val base = list.showAlert(e.show, tmdb)?.let { list.copy(shows = list.shows - it) } ?: list
-                val next = if (want == (watching && automatic)) base else base.toggleShow(seriesTitle(s), tmdb, !want, System.currentTimeMillis())
-                if (!store.write(next)) return@choose notifyToast(R.string.notify_storage)
-                notifyChanged()
-                next.showAlert(e.show, tmdb)?.let { notifyToast(it.status) }
-                    ?: toast(getString(R.string.removed_from_liked_list, getString(R.string.notify_me)))
-            }
-        }
-    }
-
-    private fun currentCard() = days.getOrNull(rowIndex)?.let { it.cards.getOrNull(it.index) }
-
+    /** The Dates menu's Previous Week and Next Week: Upcoming from that week on. */
     private fun step(direction: Int) {
-        if (dates.day != null) return datesMenu()
         val next = dates.step(direction, today)
         if (next == dates) return
         dates = next
@@ -1343,7 +1645,9 @@ class ReleasesActivity : Screen() {
 
     /** Down past the last date, or Right past a day's last movie: the week's next results, if TMDB has more. */
     private fun more() {
-        if (loading) return
+        // Upcoming: the remote at the end before the next batch is in: say so on the status line until it lands.
+        if (loading) { if (endless && !waiting && order.isNotEmpty()) { waiting = true; header() }; return }
+        if (endless) return ahead(press = true)
         if (if (tv) tvPage.failed || tvPage.more else page.failed || page.more) load(block, merge = true) // added under the dates read, never in their place
     }
 
@@ -1351,11 +1655,15 @@ class ReleasesActivity : Screen() {
         refocus = false // an earlier pick's or apply's, still loading: this dialog keeps the remote
         val options = mutableListOf<Pair<String, () -> Unit>>()
         fun add(res: Int, action: () -> Unit) { options += getString(res) to action }
+        // First: from today, its first title selected (never the one far ahead's nearest date).
+        add(if (dates.month) R.string.lbx_today else R.string.notify_upcoming) { dates = ReleaseWindow(today, dates.month); load(old = null) }
         if (dates.day == null && dates.start > today) add(R.string.cal_previous) { step(-1) }
-        add(R.string.lbx_today) { dates = ReleaseWindow(today, dates.month); load() }
-        if (dates.day == null && (!dates.month || dates.last.dayOfMonth != today.lengthOfMonth())) add(R.string.cal_next) { step(1) }
+        // Next Week up to the year Upcoming reads on to.
+        if (dates.day == null && (if (dates.month) dates.last.dayOfMonth != today.lengthOfMonth() else dates.last < today.plusYears(1)))
+            add(R.string.cal_next) { step(1) }
         if (!tv && block > 1) add(R.string.cal_back) { load(block - 3) }
         // The next snapshot, while TMDB has more: the only way on from one with no match, as no card is there to go Down from.
+        // Upcoming reads on by itself under the remote: this stays the way on from a week with no match yet.
         if ((if (tv) tvPage.more && !tvPage.failed else page.more && !page.failed) && !loading) add(R.string.cal_later) { more() }
         add(R.string.cal_refresh) { load(block, refresh = true) }
         val window = dates.copy(day = null)
@@ -1366,12 +1674,14 @@ class ReleasesActivity : Screen() {
                 if (dates.day == null) {
                     previous = current
                     previousBlock = block
-                    previousPage = (filters.movies to page).takeUnless { loading || tv }
+                    previousPage = (filters to page).takeUnless { loading || tv }
                     // TV: the week as shown, later pages too, even while it reads on.
-                    previousTv = if (tv && (!loading || tvMerge) && tvRead == tvKey()) Triple(tvFilters.copy(days = true), tvPage to shows, tvProgress) else null
+                    previousTv = if (tv && (!loading || tvMerge) && tvRead == tvKey()) Triple(tvFilters, tvPage to shows, tvProgress) else null
                 }
+                val reach = reached.takeIf { dates.day == null } ?: previousReach
                 dates = window.copy(day = pick)
                 load()
+                previousReach = reach
             }
             day = day.plusDays(1)
         }
@@ -1384,8 +1694,8 @@ class ReleasesActivity : Screen() {
         if (key == KeyEvent.KEYCODE_BACK && dates.day != null) {
             if (event.action == KeyEvent.ACTION_UP) {
                 dates = dates.copy(day = null)
-                load(previousBlock, old = previous, kept = previousPage?.takeIf { !tv && it.first == filters.movies }?.second,
-                    keptTv = previousTv?.takeIf { tv && it.first == tvFilters.copy(days = true) && it.third == tvProgress }?.second)
+                load(previousBlock, old = previous, kept = previousPage?.takeIf { !tv && it.first == filters }?.second,
+                    keptTv = previousTv?.takeIf { tv && it.first == tvFilters && it.third == tvProgress }?.second)
                 previousPage = null
                 previousTv = null
             }
@@ -1410,58 +1720,78 @@ class ReleasesActivity : Screen() {
         val up = key == KeyEvent.KEYCODE_DPAD_UP
         when {
             agenda.hasFocus() -> {
-                val day = days[rowIndex]
+                val i = at
                 if (dx != 0) {
-                    val i = day.index + dx
-                    if (i < 0) notify.requestFocus() else if (i < day.cards.size) focus(rowIndex, i) else more()
+                    // Right and Left walk the line, and on into the next or previous line only while the same date goes on;
+                    // otherwise Left goes to Filters, and Right stays (after the very last title: more results).
+                    val j = i + dx
+                    if (j in order.indices && (lineOf[j] == lineOf[i] || dateOf[j] == dateOf[i])) { goal = Float.NaN; focus(j) }
+                    else if (dx < 0) filter.requestFocus() else if (j == order.size) more()
                 } else {
-                    val dy = if (up) -1 else 1
-                    var r = rowIndex + dy
-                    while (r in days.indices && days[r].cards.isEmpty()) r += dy
-                    if (r !in days.indices) { if (up) switch.requestFocus() else more() }
-                    else days[r].let { focus(r, minOf(it.first + day.index - day.first, it.cards.size - 1)) }
+                    // Up and Down: the line above or below. Above the first: Upcoming's week before, else the top bar (from a
+                    // tile: stays); below the last: more results.
+                    val line = lineOf[i] + if (up) -1 else 1
+                    if (line < 0) { if (!past() && tab) toBar() }
+                    else if (line > lineOf.last()) more()
+                    else vertical(i, if (up) -1 else 1)
                 }
             }
-            // The switch: Movies or TV at once, once a press (never again for its repeats), the remote kept on it.
+            // Movies | TV, over the art: Movies or TV at once, once a press (never again for its repeats), the remote kept on it;
+            // Right on TV goes on to Blur Spoilers. Up: the top bar (from a tile: stays); Down: the empty week's pill, else This Week.
             switch.isFocused -> when {
-                dx != 0 -> if (event.repeatCount == 0) mode(dx > 0)
+                dx != 0 -> if (event.repeatCount == 0) { if (dx > 0 && tv) blur.requestFocus() else mode(dx > 0) }
                 up -> if (tab) toBar()
-                else -> down()
+                else -> (if (actionShown) action else week).requestFocus()
+            }
+            // Blur Spoilers: Left back to Movies | TV, Right to the poster selected (else the empty week's pill), Down to the
+            // empty week's pill, else Filters.
+            blur.isFocused -> when {
+                dx < 0 -> switch.requestFocus()
+                dx > 0 -> if (currentCard() != null || actionShown) down()
+                up -> if (tab) toBar()
+                else -> (if (actionShown) action else filter).requestFocus()
             }
             actionFocused -> if (up) switch.requestFocus() else if (dx == 0) filter.requestFocus()
-            week.isFocused && weekMode && dx != 0 -> if (event.repeatCount == 0) step(dx)
             dx != 0 -> when {
                 week.isFocused -> if (dx > 0) filter.requestFocus()
-                filter.isFocused -> if (dx < 0) week.requestFocus() else if (notify.isShown) notify.requestFocus()
-                else -> if (dx < 0) filter.requestFocus() else if (currentCard() != null) down() // Notify Me: Right to the poster selected
+                // Right to the poster selected, else TV's empty-week pill.
+                filter.isFocused -> if (dx < 0) week.requestFocus() else if (currentCard() != null || actionShown) down()
             }
-            up -> switch.requestFocus()
-            else -> if (currentCard() != null || actionShown) down() // nothing below: the pill keeps the remote
+            // The pills, the page's lowest: Up to TV's empty-week pill, else Blur Spoilers over Filters on TV, else Movies | TV;
+            // Down stays.
+            up -> (if (actionShown) action else if (filter.isFocused && tv) blur else switch).requestFocus()
         }
         return true
     }
 
-    /** TV's panel (or All Upcoming TV on an empty week): Only Days with Releases alone lays the same shows out again. */
+    /** TV's panel (or All Upcoming TV on an empty week): unchanged filters lay the same shows out again. */
     private fun applyTv(value: TvFilters) {
-        val same = value.copy(days = true) == tvFilters.copy(days = true) && tvRead == tvKey()
+        val same = value == tvFilters && tvRead == tvKey()
         refocus = true
         tvFilters = value
         value.save(this)
-        if (dates.month != value.month) dates = ReleaseWindow(today, value.month)
+        if (dates.month != value.month) dates = ReleaseWindow(today, value.month) else if (!same) fromTop()
         if (same && !loading) render(show, false) else load()
     }
 
-    /** Applies the panel: only Only Days with Releases changed lays the same movies out again; anything else reads them anew. */
+    /** Upcoming, filters changed: read again from the date at the top of the screen (never before today). */
+    private fun fromTop() {
+        if (!endless || order.isEmpty()) return
+        val first = lineOf.indexOfFirst { it >= top }.takeIf { it >= 0 } ?: return
+        dates = ReleaseWindow(maxOf(today, days[dateOf[first]].date))
+    }
+
+    /** Applies the panel: unchanged filters lay the same movies out again; anything else reads them anew. */
     private fun apply(value: ReleaseFilters) {
-        val same = value.movies == filters.movies
+        val same = value == filters
         refocus = true // the panel just closed: the window's focus comes back after this
         filters = value
         filters.save(this)
-        if (dates.month != value.month) dates = ReleaseWindow(today, value.month)
+        if (dates.month != value.month) dates = ReleaseWindow(today, value.month) else if (!same) fromTop()
         if (same && !loading) render(selected, false) else load()
     }
 
-    /** Design B's Filters panel: five ‹ value › rows, three on/off rows, the note and Show Movies, over the page dimmed 40%. */
+    /** Design B's Filters panel: four ‹ value › rows, three on/off rows, the note and Show Movies, over the page dimmed 40%. */
     private fun filtersMenu() {
         refocus = false
         var draft = filters
@@ -1527,20 +1857,18 @@ class ReleasesActivity : Screen() {
         val genres = listOf(0 to getString(R.string.row_all_genres)) + HomeStyle.genres(!tv).map { it.first to HomeStyle.genreName(this, it.second) }
         fun genre() = genres.indexOfFirst { it.first == if (tv) tvDraft.genre else draft.genre }.coerceAtLeast(0)
         val first: LinearLayout
-        if (tv) { // TV's four rows: whose shows, the dates, empty dates and a TV genre
+        if (tv) { // TV's three rows: whose shows, the dates and a TV genre
             first = option(R.string.cal_tv_shows, { getString(if (tvDraft.watching) R.string.cal_watching else R.string.cal_all_tv) }) {
                 tvDraft = tvDraft.copy(watching = !tvDraft.watching)
             }
-            option(R.string.cal_dates, { getString(if (tvDraft.month) R.string.cal_month else R.string.lbx_this_week) }) {
+            option(R.string.cal_dates, { getString(if (tvDraft.month) R.string.cal_month else R.string.notify_upcoming) }) {
                 tvDraft = tvDraft.copy(month = !tvDraft.month)
             }
-            option(R.string.cal_days, { getString(if (tvDraft.days) R.string.state_on else R.string.state_off) }) { tvDraft = tvDraft.copy(days = !tvDraft.days) }
             option(R.string.discover_genre, { genres[genre()].second }) { tvDraft = tvDraft.copy(genre = genres[(genre() + it).mod(genres.size)].first) }
         } else {
-            first = option(R.string.cal_dates, { getString(if (draft.month) R.string.cal_month else R.string.lbx_this_week) }) {
+            first = option(R.string.cal_dates, { getString(if (draft.month) R.string.cal_month else R.string.notify_upcoming) }) {
                 draft = draft.copy(month = !draft.month)
             }
-            option(R.string.cal_days, { getString(if (draft.days) R.string.state_on else R.string.state_off) }) { draft = draft.copy(days = !draft.days) }
             option(R.string.release_type, { getString(draft.label) }) { draft = draft.copy(theatrical = !draft.theatrical) }
             option(R.string.discover_genre, { genres[genre()].second }) { draft = draft.copy(genre = genres[(genre() + it).mod(genres.size)].first) }
             option(R.string.cal_foreign, { getString(if (draft.foreign) R.string.tab_show else R.string.tab_hide) }) { draft = draft.copy(foreign = !draft.foreign) }
@@ -1556,10 +1884,10 @@ class ReleasesActivity : Screen() {
         values += {
             count.text = if (tv) {
                 // Every episode the draft's shows have in the window, once all of it is read: never a count of other shows.
-                val n = shows.sumOf { it.count }.takeIf { tvDraft.copy(days = true) == tvFilters.copy(days = true) && tvRead == tvKey() && !loading && complete }
+                val n = shows.sumOf { it.count }.takeIf { tvDraft == tvFilters && tvRead == tvKey() && !loading && complete && reached.rest == null }
                 n?.let { resources.getQuantityString(R.plurals.cal_show_episodes, it, it) } ?: getString(R.string.cal_episodes_apply)
             } else {
-                val known = known.takeIf { draft.movies == filters.movies && !loading && !page.failed }
+                val known = known.takeIf { draft == filters && !loading && !page.failed }
                 known?.let { resources.getQuantityString(R.plurals.cal_show, it, it) } ?: getString(R.string.cal_apply)
             }
         }

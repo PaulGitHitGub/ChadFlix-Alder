@@ -474,8 +474,6 @@
     <string name="episode_alerts_hint">In Meine Listen nach neuen Folgen der Serien suchen, die du in den letzten 90 Tagen gesehen hast. Serien, denen du folgst, melden sich auch bei ausgeschalteter Option. Stummgeschaltete Serien melden sich nie.</string>
     <string name="show_followed">Gefolgt</string>
     <string name="show_muted">Stumm</string>
-    <string name="show_unfollow">Nicht mehr folgen</string>
-    <string name="show_unmute">Stummschaltung aufheben</string>
     <string name="new_episode">Neue Folge</string>
     <string name="episode_badges">Neue-Folgen-Hinweis</string>
     <string name="episode_badges_hint">Wählt die Zahl auf Serienpostern. Neu erschienen zählt Folgen, die nach deinem letzten Ansehen kamen. Aktuelle Staffel zählt die restlichen Folgen der Staffel, die du schaust.</string>
@@ -861,6 +859,7 @@
     <!-- Notify Me -->
     <string name="notify_me">Benachrichtigen</string>
     <string name="notify_on">Aktiv</string>
+    <string name="notify_off">Inaktiv</string>
     <string name="notify_stop">Deaktivieren</string>
     <string name="notify_watch">Jetzt ansehen</string>
     <string name="notify_wait">Ausstehend</string>

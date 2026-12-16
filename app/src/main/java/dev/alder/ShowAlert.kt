@@ -7,7 +7,6 @@ internal data class ShowAlert(val id: String, val tmdb: String?, val name: Strin
                               val muted: Boolean, val since: Long) {
     val key get() = "show:$id"
     val status get() = if (muted) R.string.show_muted else R.string.show_followed
-    val undo get() = if (muted) R.string.show_unmute else R.string.show_unfollow
     fun matches(show: String, alias: String? = null) = id == show || tmdb == show || alias != null && (id == alias || tmdb == alias)
     fun card() = NotifyFilm(key, name, since, path = path, show = this)
 

@@ -21,7 +21,6 @@
     <string name="cal_on">%1$s el %2$s</string>
     <string name="cal_popular">Solo películas populares</string>
     <string name="cal_us">Solo estrenos de EE. UU.</string>
-    <string name="cal_days">Solo días con estrenos</string>
     <string name="cal_digital">Digital el %1$s</string>
     <string name="cal_digital_today">Digital hoy, %1$s</string>
     <plurals name="cal_show">
@@ -48,10 +47,6 @@
     <string name="cal_watching">Series que veo</string>
     <string name="cal_all_tv">Todas las series próximas</string>
     <string name="cal_tv_hint">Todas las series próximas incluye estrenos de series y nuevas temporadas de series populares.</string>
-    <plurals name="cal_show_count">
-        <item quantity="one">1 serie</item>
-        <item quantity="other">%1$d series</item>
-    </plurals>
     <plurals name="cal_show_episodes">
         <item quantity="one">Mostrar 1 episodio</item>
         <item quantity="other">Mostrar %1$d episodios</item>
@@ -59,8 +54,8 @@
     <string name="cal_episodes_apply">Mostrar episodios</string>
     <string name="cal_more">+%1$d más</string>
     <string name="cal_no_episodes">No hay episodios próximos</string>
-    <string name="cal_no_episodes_week">Ninguna de las series que ves tiene episodios programados esta semana.</string>
     <string name="cal_no_episodes_month">Ninguna de las series que ves tiene episodios programados este mes.</string>
+    <string name="cal_no_episodes_year">Ninguna de las series que ves tiene episodios programados en el próximo año.</string>
     <string name="cal_no_episodes_day">Ninguna de las series que ves tiene episodios programados ese día.</string>
     <string name="cal_no_details">Aún no hay detalles del episodio.</string>
     <string name="cal_new_episode">Nuevo episodio</string>
@@ -69,6 +64,6 @@
     <string name="cal_finale">Final</string>
     <string name="cal_aired">%1$s el %2$s</string>
     <string name="cal_episode">T%1$d · E%2$d</string>
-    <string name="cal_alerts">Alertas de episodios</string>
     <string name="cal_tv_partial">Aún no se encontró nada</string>
+    <string name="cal_blur_spoilers">Difuminar spoilers</string>
 </resources>

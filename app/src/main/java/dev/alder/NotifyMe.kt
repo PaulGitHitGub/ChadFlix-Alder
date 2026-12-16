@@ -1,6 +1,5 @@
 package dev.alder
 
-import android.content.Intent
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -42,20 +41,24 @@ internal object NotifyMe {
     fun isFollowed(s: Screen, id: String, tmdb: String? = null) = store(s).list?.showAlert(id, tmdb)?.muted == false
     fun isMuted(s: Screen, id: String, tmdb: String? = null) = store(s).list?.showAlert(id, tmdb)?.muted == true
 
-    fun toggle(s: Screen, title: WatchTitle, watching: Boolean, tmdb: String? = null) {
+    /**
+     * A series' alerts on ([want]: a follow) or off (a mute) from a menu, in one write that replaces every choice of its own. The
+     * choice is kept as made: watching it later, or New Episode Alerts changed, never undoes it.
+     */
+    fun set(s: Screen, title: WatchTitle, tmdb: String?, want: Boolean) {
         if (!s.resumedNow || s.isFinishing || title.type != "series" || !NotifyFilm.validId(title.id) || Profiles.active(s) == null) return
         val store = store(s)
-        val next = store.list?.toggleShow(title, tmdb, watching, System.currentTimeMillis())
-        if (next == null || !store.write(next)) return s.notifyToast(R.string.notify_storage)
+        val list = store.list ?: return s.notifyToast(R.string.notify_storage)
+        // Every entry for this show (one saved by its IMDb id, one by TMDB's) gives way to one choice that keeps both ids.
+        val old = list.shows.filter { it.matches(title.id, tmdb) }
+        val ids = (listOf(title.id, tmdb) + old.flatMap { listOf(it.id, it.tmdb) }).filterNotNull()
+        val id = ids.firstOrNull { !it.startsWith("tmdb:") && NotifyFilm.validId(it) } ?: title.id
+        val alias = ids.firstOrNull { it.startsWith("tmdb:") && NotifyFilm.validId(it) }
+        val next = list.copy(shows = list.shows - old.toSet()).toggleShow(title.copy(id = id), alias, !want, System.currentTimeMillis())
+        if (!store.write(next)) return s.notifyToast(R.string.notify_storage)
         s.notifyChanged()
-        val choice = next.showAlert(title.id, tmdb)
-        if (choice != null) s.notifyToast(choice.status)
-        else Toast.makeText(s, s.getString(R.string.removed_from_liked_list, s.getString(R.string.notify_me)), Toast.LENGTH_SHORT).show()
+        s.notifyToast(if (want) R.string.notify_on else R.string.notify_off) // the menu's words: Notifying, Not Notifying
     }
-
-    // Move the existing Home above Calendar, keeping both alive for the return trip.
-    fun open(screen: Screen) = screen.startActivity(Intent(screen, MainActivity::class.java).putExtra("page", "My Alder")
-        .putExtra("notifyRoute", true).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
 
     fun show(s: Screen, card: View) {
         val host = s.findViewById<FrameLayout>(android.R.id.content)
@@ -112,7 +115,7 @@ internal fun Screen.notifyCorner(f: NotifyFilm, inTheaters: Boolean, today: Long
 internal fun Screen.notifyToggle(title: WatchTitle, tmdb: String? = null) {
     val store = NotifyMe.store(this)
     val list = store.list ?: return notifyToast(R.string.notify_storage)
-    val old = list.find(title.id)
+    val old = list.find(title.id) ?: tmdb?.let(list::find) // saved by its TMDB id before the IMDb one was known
     fun update(next: NotifyList): Boolean {
         if (store !== NotifyMe.store(this) || !resumedNow || !store.write(next)) {
             notifyToast(R.string.notify_storage)

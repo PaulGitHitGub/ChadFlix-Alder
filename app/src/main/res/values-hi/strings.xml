@@ -474,8 +474,6 @@
     <string name="episode_alerts_hint">मेरी सूचियाँ में पिछले 90 दिनों में देखे गए शो के नए एपिसोड देखें। विकल्प बंद होने पर भी फ़ॉलो किए गए शो के अलर्ट मिलेंगे। म्यूट किए गए शो के अलर्ट कभी नहीं मिलेंगे।</string>
     <string name="show_followed">फ़ॉलो किया</string>
     <string name="show_muted">म्यूट</string>
-    <string name="show_unfollow">फ़ॉलो करना बंद करें</string>
-    <string name="show_unmute">अनम्यूट करें</string>
     <string name="new_episode">नया एपिसोड</string>
     <string name="episode_badges">नए एपिसोड बैज</string>
     <string name="episode_badges_hint">सीरीज़ पोस्टर पर दिखने वाली संख्या चुनें। नए प्रसारित पिछली बार देखने के बाद आए एपिसोड गिनता है। मौजूदा सीज़न आपके देखे जा रहे सीज़न के बाकी एपिसोड गिनता है।</string>
@@ -861,6 +859,7 @@
     <!-- Notify Me -->
     <string name="notify_me">मुझे बताएँ</string>
     <string name="notify_on">सूचना चालू</string>
+    <string name="notify_off">सूचना बंद</string>
     <string name="notify_stop">सूचना बंद करें</string>
     <string name="notify_watch">अभी देखें</string>
     <string name="notify_wait">इंतज़ार जारी</string>
