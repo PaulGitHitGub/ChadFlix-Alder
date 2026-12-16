@@ -697,8 +697,12 @@ public class CalendarTvTest {
 
     /** Fix 2 (deviation 6): a day's two episodes show the first; OK opens the first not finished, by Library's resume rule. */
     private int opens(int episode, long offset, long duration) throws Exception {
+        return opens(watched(301,2,episode,offset,duration,86400));
+    }
+
+    private int opens(JSONObject item) throws Exception {
         drop(301,"Severance",2);
-        keepLibrary(new JSONArray().put(watched(301,2,episode,offset,duration,86400)));
+        keepLibrary(new JSONArray().put(item));
         movies(new JSONArray());
         launch(true);
         toTv();
@@ -726,6 +730,27 @@ public class CalendarTvTest {
 
     @Test public void sameDayDropAllWatchedOpensTheFirst() throws Exception {
         assertEquals(5,opens(6,DONE,LENGTH)); // both finished: the day's first
+    }
+
+    /** E4 finished, then E5 ticked in its show page (Mark Watched); with [unwatched], E5 then unticked (Mark Unwatched). */
+    private JSONObject marked(boolean unwatched) throws Exception {
+        java.util.List<Video> videos = new java.util.ArrayList<>();
+        for (int n=4; n<=6; n++) videos.add(new Video("tmdb:301:2:"+n,"E"+n,2,n,null,null,null,null));
+        JSONObject item = watched(301,2,4,DONE,LENGTH,86400);
+        Library.INSTANCE.markEpisode(item,videos,videos.get(1));
+        if (unwatched) { // as Details' Mark Unwatched
+            Library.INSTANCE.markUnwatched(item,videos,"tmdb:301:2:5");
+            item.getJSONObject("state").put("video_id","tmdb:301:2:5").put("timeOffset",0L).put("flaggedWatched",0);
+        }
+        return item;
+    }
+
+    @Test public void sameDayDropMarkWatchedOpensTheNext() throws Exception {
+        assertEquals(6,opens(marked(false))); // E5 marked: the show moved on to E6, not started
+    }
+
+    @Test public void sameDayDropMarkUnwatchedOpensIt() throws Exception {
+        assertEquals(5,opens(marked(true)));
     }
 
     // --- Shows I'm Watching reading on: thirteen shows, the thirteenth asked of TMDB, held ---
@@ -825,16 +850,21 @@ public class CalendarTvTest {
         } finally { release(release); }
     }
 
+    /** The Calendar tab, the remote on its name in the bar. */
+    private void launchTab(boolean watching) throws Exception {
+        new ReleaseFilters(true,false,0,false,true,false,false,true).save(app);
+        new TvFilters(watching,false,true,0).save(app);
+        controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true)).setup();
+        activity = controller.get();
+        await(() -> !(boolean)getField(activity,"loading"));
+    }
+
     /** Fix 2: Up to the tab's bar stops reading on (nothing chained after it); Down goes on. */
     @Test public void theBarStopsReadingOn() throws Exception {
         thirteen();
         CountDownLatch release = hold();
         try {
-            new ReleaseFilters(true,false,0,false,true,false,false,true).save(app);
-            new TvFilters(true,false,true,0).save(app);
-            controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true)).setup();
-            activity = controller.get();
-            await(() -> !(boolean)getField(activity,"loading"));
+            launchTab(true);
             toTvReadingOn();
             int gen = getField(activity,"generation");
             key(KeyEvent.KEYCODE_DPAD_UP);
@@ -894,6 +924,68 @@ public class CalendarTvTest {
         episode(721,"Show 721","p-dark.jpg",null,"Netflix",1,1,2,"Pilot",null,null);
         library();
         movies(new JSONArray());
+    }
+
+    /** Fix 3: up to the bar while All Upcoming TV reads page 2 (page 1 no premieres): Nothing Found Yet, not Loading; Down reads on. */
+    @Test public void theBarDuringAllUpcomingsPageTwo() throws Exception {
+        quiet();
+        page(1,2,QUIET); // page 2 not kept: asked of TMDB, held
+        CountDownLatch release = hold();
+        try {
+            launchTab(false);
+            ((View)getField(activity,"switch")).requestFocus();
+            key(KeyEvent.KEYCODE_DPAD_RIGHT);
+            await(() -> readingOn() && pool.getQueue().size() > 0);
+            key(KeyEvent.KEYCODE_DPAD_UP);
+            assertSame(getField(activity,"calendarName"),focus());
+            assertFalse((boolean)getField(activity,"loading"));
+            assertNotNull(text(activity.getWindow().getDecorView(),"Nothing Found Yet"));
+            page(2,2,721);
+            key(KeyEvent.KEYCODE_DPAD_DOWN);
+            await(() -> !(boolean)getField(activity,"loading") && focus() instanceof MediaCardView);
+            assertEquals("Show 721",focused());
+        } finally { release(release); }
+    }
+
+    /** Fix 3: up to the bar before page 1 (no premieres) is in: page 2 isn't read at the bar; Nothing Found Yet; Down reads it. */
+    @Test public void theBarBeforeAllUpcomingsPageOne() throws Exception {
+        quiet();
+        page(1,2,QUIET); // page 2 not kept, TMDB refusing: read at the bar, it would fail
+        try {
+            retryAt(System.currentTimeMillis() + 120_000);
+            launchTab(false);
+            ((View)getField(activity,"switch")).requestFocus();
+            activity.dispatchKeyEvent(new KeyEvent(0,0,KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT,0));
+            activity.dispatchKeyEvent(new KeyEvent(0,0,KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_RIGHT,0));
+            assertTrue((boolean)getField(activity,"loading")); // page 1 asked, not in yet
+            key(KeyEvent.KEYCODE_DPAD_UP);
+            assertSame(getField(activity,"calendarName"),focus());
+            View root = activity.getWindow().getDecorView();
+            await(() -> !(boolean)getField(activity,"loading") && text(root,"Nothing Found Yet") != null);
+            assertFalse(((TvPage)getField(activity,"tvPage")).getFailed());
+            assertEquals(2,((TvPage)getField(activity,"tvPage")).getNext());
+            page(2,2,721);
+            key(KeyEvent.KEYCODE_DPAD_DOWN);
+            await(() -> !(boolean)getField(activity,"loading") && focus() instanceof MediaCardView);
+            assertEquals("Show 721",focused());
+        } finally { retryAt(0); }
+    }
+
+    /** Fix 3: a single date's kept week is dropped when the day changes while away (its dates have moved). */
+    @Test public void aNewDayDropsTheKeptWeek() throws Exception {
+        watching();
+        movies(new JSONArray());
+        launch(true);
+        toTv();
+        callInstanceMethod(activity,"datesMenu");
+        pick(callInstanceMethod(activity,"dayLabel",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(LocalDate.class,today.plusDays(3))));
+        await(() -> !(boolean)getField(activity,"loading") && ((ReleaseWindow)getField(activity,"dates")).getDay() != null);
+        assertNotNull(getField(activity,"previousTv"));
+        controller.pause();
+        org.robolectric.util.ReflectionHelpers.setField(activity,"today",today.minusDays(1)); // left yesterday
+        controller.resume();
+        assertNull(getField(activity,"previousTv"));
     }
 
     /**

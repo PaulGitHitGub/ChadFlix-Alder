@@ -71,7 +71,10 @@ internal fun showProgress(library: List<JSONObject>, now: Long): List<ShowProgre
     val items = library.associateBy { it.optString("_id") }
     return watchingShows(library, now).map { w ->
         val item = items[w.id]
-        ShowProgress(w.id, w.season, w.episode, w.pending || item != null && Library.resumeAt(item, Library.savedVideoId(item)) > 0)
+        val state = item?.optJSONObject("state")
+        // Mark Watched moves the show on to the next episode and Mark Unwatched points at that one: neither started (0, unflagged).
+        val next = state != null && state.optLong("timeOffset") == 0L && state.optInt("flaggedWatched") == 0
+        ShowProgress(w.id, w.season, w.episode, w.pending || next || item != null && Library.resumeAt(item, Library.savedVideoId(item)) > 0)
     }
 }
 

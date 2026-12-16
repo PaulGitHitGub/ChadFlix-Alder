@@ -120,6 +120,7 @@ class ReleasesActivity : Screen() {
     private var moviesRead: Pair<ReleaseWindow, ReleaseFilters>? = null
     private var tvRead: Pair<ReleaseWindow, TvFilters>? = null
     private var tvMerge = false // the TV read under way adds to the page shown ([tvRead] still holds for it)
+    private var tvStopped = false // the page's reading on stopped at the bar ([toBar]): Down goes on with it
     private var tvProgress: List<ShowProgress>? = null // the profile's watch points (in order) the TV page was read with; null: no history
     private var tvFresh = 0L // Refresh pressed then: the TV page and its later batches read TMDB again ([TvReleases.since])
     // As [previousPage], for TV: the week shown (later pages too) with its filters and the watch points it was read with.
@@ -339,15 +340,22 @@ class ReleasesActivity : Screen() {
     }
 
     private fun toBar() {
-        if (tv && loading && tvMerge) { ++generation; loading = false } // Shows I'm Watching reading on: stops at the bar
         bar.visibility = View.VISIBLE
         calendarName.requestFocus()
+        if (tv && loading && tvMerge) { // reading on stops at the bar; nothing shown yet: Nothing Found Yet, not Loading
+            ++generation
+            loading = false
+            tvStopped = true
+            if (shows.isEmpty()) render(null, keepWeek = true)
+        }
     }
 
     /** Down from the bar or the switch, or OK on either: the poster the remote was on, else the first; TV's empty-week pill or Filters with none. */
     private fun down() {
         if (currentCard() != null) focus(rowIndex, days[rowIndex].index) else (if (actionShown) action else filter).requestFocus()
-        readOn() // reads stopped at the bar go on
+        if (!tvStopped) return readOn()
+        tvStopped = false // what the bar stopped goes on
+        if (tv && !loading && tvPage.more && !tvPage.failed && tvRead == tvKey()) load(merge = true, keepWeek = true)
     }
 
     /**
@@ -542,6 +550,7 @@ class ReleasesActivity : Screen() {
         val now = LocalDate.now()
         if (today != now) {
             today = now
+            previousTv = null // a single date's week kept from yesterday: its dates have moved
             val keep = maxOf(today, current?.let(::dayOf) ?: dates.first)
             val anchor = if (dates.month && (keep.month != today.month || keep.year != today.year)) today else keep
             dates = ReleaseWindow(today.plusWeeks((anchor.toEpochDay() - today.toEpochDay()) / 7), dates.month,
@@ -613,6 +622,7 @@ class ReleasesActivity : Screen() {
         val key = tvKey()
         loading = true
         tvMerge = merge
+        tvStopped = false
         if (!merge) { tvRead = null; tvFresh = if (refresh) System.currentTimeMillis() else 0L }
         val since = tvFresh
         val prior = if (merge) tvPage else TvPage()
@@ -913,7 +923,10 @@ class ReleasesActivity : Screen() {
         }
         // No button above the dates (design B): a first snapshot with no match goes on to the next one by itself, once.
         if (!tv && movies.isEmpty() && page.more && !page.failed && page.staleHours == null && block == 1) return load(page.next, keepWeek = keepWeek, old = old)
-        if (tv && items.isEmpty() && tvPage.more && !tvPage.failed && !merged) return load(merge = true, keepWeek = keepWeek, old = old)
+        if (tv && items.isEmpty() && tvPage.more && !tvPage.failed && !merged) {
+            if (!inBar()) return load(merge = true, keepWeek = keepWeek, old = old)
+            tvStopped = true // at the bar: Nothing Found Yet, read on with Down
+        }
         header()
         val shown = generateSequence(dates.first) { it.plusDays(1) }.takeWhile { it <= dates.last }
             .filter { it in byDay || !onlyDays }.toList() // Off: every date; one not read yet is blank, not "No Releases"
