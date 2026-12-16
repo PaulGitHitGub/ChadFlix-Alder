@@ -41,31 +41,20 @@ internal object NotifyMe {
     fun isFollowed(s: Screen, id: String, tmdb: String? = null) = store(s).list?.showAlert(id, tmdb)?.muted == false
     fun isMuted(s: Screen, id: String, tmdb: String? = null) = store(s).list?.showAlert(id, tmdb)?.muted == true
 
-    fun toggle(s: Screen, title: WatchTitle, watching: Boolean, tmdb: String? = null) {
-        if (!s.resumedNow || s.isFinishing || title.type != "series" || !NotifyFilm.validId(title.id) || Profiles.active(s) == null) return
-        val store = store(s)
-        val next = store.list?.toggleShow(title, tmdb, watching, System.currentTimeMillis())
-        if (next == null || !store.write(next)) return s.notifyToast(R.string.notify_storage)
-        s.notifyChanged()
-        val choice = next.showAlert(title.id, tmdb)
-        if (choice != null) s.notifyToast(choice.status)
-        else Toast.makeText(s, s.getString(R.string.removed_from_liked_list, s.getString(R.string.notify_me)), Toast.LENGTH_SHORT).show()
-    }
-
     /**
-     * A series' alerts on ([want]) or off from a poster's menu, in one write: its own choice dropped, and a new one saved where
-     * the watching rule ([automatic]: watched with New Episode Alerts on) says otherwise, or where there was none to drop.
+     * A series' alerts on ([want]: a follow) or off (a mute) from a menu, in one write that replaces any choice of its own. The
+     * choice is kept as made: watching it later, or New Episode Alerts changed, never undoes it.
      */
-    fun set(s: Screen, title: WatchTitle, tmdb: String?, want: Boolean, automatic: Boolean) {
+    fun set(s: Screen, title: WatchTitle, tmdb: String?, want: Boolean) {
         if (!s.resumedNow || s.isFinishing || title.type != "series" || !NotifyFilm.validId(title.id) || Profiles.active(s) == null) return
         val store = store(s)
         val list = store.list ?: return s.notifyToast(R.string.notify_storage)
         val old = list.showAlert(title.id, tmdb)
         val base = old?.let { list.copy(shows = list.shows - it) } ?: list
-        val next = if (want != automatic || old == null) base.toggleShow(title, tmdb, !want, System.currentTimeMillis()) else base
+        val next = base.toggleShow(title, tmdb, !want, System.currentTimeMillis())
         if (!store.write(next)) return s.notifyToast(R.string.notify_storage)
         s.notifyChanged()
-        s.notifyToast(if (want) R.string.show_followed else R.string.show_muted)
+        s.notifyToast(if (want) R.string.notify_on else R.string.notify_off) // the menu's words: Notifying, Not Notifying
     }
 
     fun show(s: Screen, card: View) {

@@ -1044,14 +1044,14 @@ abstract class Screen : Activity() {
 
     /**
      * A series has its own recurring alerts, independent of a film's release date. The row says what OK does: Stop Notifying
-     * while the show notifies (followed, or [watching] with New Episode Alerts on and not muted), else Notify Me. [watching]
-     * null: not known without a read, so a show with no choice of its own reads Notify Me.
+     * while the show notifies (followed, or [watching] with New Episode Alerts on and not muted), else Notify Me; either saves
+     * that choice ([NotifyMe.set]). [watching] null: not known without a read, so a show with no choice of its own reads Notify Me.
      */
     private fun notifyRow(title: WatchTitle, tmdb: String?, watching: Boolean? = null): List<Pair<String, () -> Unit>> {
         if (title.type == "series" && NotifyFilm.validId(title.id)) {
             val choice = NotifyMe.store(this).list?.showAlert(title.id, tmdb)
             val on = choice?.let { !it.muted } ?: (watching == true && automaticAlerts())
-            return listOf(getString(if (on) R.string.notify_stop else R.string.notify_me) to { setSeries(title, tmdb, !on, watching) })
+            return listOf(getString(if (on) R.string.notify_stop else R.string.notify_me) to { NotifyMe.set(this, title, tmdb, !on) })
         }
         if (title.type != "movie") return emptyList()
         // Saved by its TMDB id before its IMDb one was known: that entry is the one shown and stopped ([notifyToggle]).
@@ -1061,21 +1061,6 @@ abstract class Screen : Activity() {
     }
 
     private fun automaticAlerts() = Profiles.active(this)?.let { getSharedPreferences("settings", 0).getBoolean("$EPISODE_ALERTS@${it.id}", true) } == true
-
-    // Viewing history is read only on a press, when [watching] isn't known. A cached profile library suffices outside the browsing screen.
-    private fun setSeries(title: WatchTitle, tmdb: String?, want: Boolean, watching: Boolean?) {
-        val profile = Profiles.active(this) ?: return
-        val store = NotifyMe.store(this)
-        if (watching != null) return NotifyMe.set(this, title, tmdb, want, watching && automaticAlerts())
-        val entry = (this as? MainActivity)?.seriesEntry(title.id)
-        background({
-            val item = entry ?: Stremio.savedLibrary(profile.authKey)?.find { it.optString("_id") == title.id }
-            watchingShows(listOfNotNull(item), System.currentTimeMillis()).isNotEmpty()
-        }) { result ->
-            if (resumedNow && store === NotifyMe.store(this))
-                result.fold({ NotifyMe.set(this, title, tmdb, want, it && automaticAlerts()) }, { notifyToast(R.string.notify_storage) })
-        }
-    }
 
     protected fun toast(words: String) = android.widget.Toast.makeText(this, words, android.widget.Toast.LENGTH_SHORT).show()
 

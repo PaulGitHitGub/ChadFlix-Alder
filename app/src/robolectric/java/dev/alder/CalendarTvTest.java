@@ -33,6 +33,7 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowDialog;
+import org.robolectric.shadows.ShadowToast;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.getField;
@@ -122,10 +123,20 @@ public class CalendarTvTest {
     /** The profile's library, kept: [ids] watched yesterday. */
     private void library(int... ids) throws Exception {
         JSONArray items = new JSONArray();
-        for (int i : ids) items.put(new JSONObject().put("_id","tmdb:"+i).put("type","series").put("name","Show "+i)
-            .put("removed",false).put("temp",false).put("state",new JSONObject().put("video_id","tmdb:"+i+":1:1")
-                .put("timeOffset",12000).put("lastWatched",java.time.Instant.now().minusSeconds(86400).toString())));
+        for (int i : ids) items.put(watched(i));
         keepLibrary(items);
+    }
+
+    private JSONObject watched(int i) throws Exception {
+        return new JSONObject().put("_id","tmdb:"+i).put("type","series").put("name","Show "+i)
+            .put("removed",false).put("temp",false).put("state",new JSONObject().put("video_id","tmdb:"+i+":1:1")
+                .put("timeOffset",12000).put("lastWatched",java.time.Instant.now().minusSeconds(86400).toString()));
+    }
+
+    /** Whether the saved choices alert for [tmdb] with this library and New Episode Alerts [automatic]. */
+    private boolean alerts(int tmdb, java.util.List<JSONObject> library, boolean automatic) {
+        NotifyList list = NotifyMe.INSTANCE.store(activity,Settings.INSTANCE.profileKey(activity,NotifyListKt.NOTIFY_KEY)).getList();
+        return ShowAlertKt.targets(list,library,automatic,System.currentTimeMillis()).stream().anyMatch(t -> t.getId().equals("tmdb:"+tmdb));
     }
 
     private void keepLibrary(JSONArray items) throws Exception { keepLibrary(new JSONObject().put("result",items).toString()); }
@@ -463,16 +474,27 @@ public class CalendarTvTest {
         assertEquals("Arcane",hero("name"));
         shot("tv-4");
         noNotifyPill();
-        // The poster's hold menu, a show not being watched: Notify Me follows it; then Stop Notifying drops the follow.
+        // The poster's hold menu, a show not being watched: Notify Me follows it, and keeps alerting with New Episode Alerts
+        // off; Stop Notifying saves a mute, which stays stopped once it's watched with the alerts on.
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("Arcane",focused());
+        assertNotNull(text(holdMenu(),"Notify Me"));
+        pick("Notify Me");
+        assertEquals("Notifying",ShadowToast.getTextOfLatestToast());
+        assertTrue(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
+        assertTrue(alerts(204,java.util.List.of(),false));
+        assertTrue(alerts(204,java.util.List.of(watched(204)),false));
+        assertNotNull(text(holdMenu(),"Stop Notifying"));
+        pick("Stop Notifying");
+        assertEquals("Not Notifying",ShadowToast.getTextOfLatestToast()); // never "Muted" for a show not being watched
+        assertFalse(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
+        assertTrue(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
+        assertFalse(alerts(204,java.util.List.of(watched(204)),true)); // started watching, alerts on: still stopped
         assertNotNull(text(holdMenu(),"Notify Me"));
         pick("Notify Me");
         assertTrue(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
         assertNotNull(text(holdMenu(),"Stop Notifying"));
         pick("Stop Notifying");
-        assertFalse(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
-        assertFalse(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
         // OK on a poster: the show's page at that season and episode.
         assertEquals("Arcane",focused());
         focus().performClick();
@@ -493,22 +515,25 @@ public class CalendarTvTest {
         for (int i=0; i<2; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals("Arcane",focused());
         if (automatic) {
-            // Notifying already: Stop Notifying mutes it; Notify Me then drops the mute, back to the automatic alerts.
+            // Notifying already: Stop Notifying mutes it; Notify Me then follows it, so turning New Episode Alerts off keeps it on.
             assertNull(text(holdMenu(),"Notify Me"));
             pick("Stop Notifying");
             assertTrue(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
+            assertFalse(alerts(204,java.util.List.of(watched(204)),true));
             pick("Notify Me", holdMenu());
             assertFalse(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
-            assertFalse(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
+            assertTrue(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
+            assertTrue(alerts(204,java.util.List.of(watched(204)),false));
             assertNotNull(text(holdMenu(),"Stop Notifying"));
         } else {
-            // Alerts off: Notify Me follows it (never a mute); Stop Notifying drops the follow.
+            // Alerts off: Notify Me follows it (never a mute); Stop Notifying mutes it, so turning the alerts on keeps it stopped.
             assertNull(text(holdMenu(),"Stop Notifying"));
             pick("Notify Me");
             assertTrue(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
             pick("Stop Notifying", holdMenu());
             assertFalse(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
-            assertFalse(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
+            assertTrue(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
+            assertFalse(alerts(204,java.util.List.of(watched(204)),true));
         }
     }
 

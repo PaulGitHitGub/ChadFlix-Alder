@@ -463,8 +463,6 @@
     <string name="episode_alerts_hint">Em Minhas listas, busque novos episódios das séries vistas nos últimos 90 dias. As séries que você segue enviam alertas mesmo com esta opção desligada. As silenciadas nunca enviam alertas.</string>
     <string name="show_followed">Seguindo</string>
     <string name="show_muted">Silenciada</string>
-    <string name="show_unfollow">Deixar de seguir</string>
-    <string name="show_unmute">Reativar alertas</string>
     <string name="new_episode">Novo episódio</string>
     <string name="episode_badges">Selos de novos episódios</string>
     <string name="episode_badges_hint">Escolhe o número nos pôsteres de séries. Recém-lançados conta os episódios lançados depois da sua última visualização. Temporada atual conta os episódios restantes da temporada que você assiste.</string>
@@ -853,6 +851,7 @@
     <!-- Notify Me -->
     <string name="notify_me">Avise-me</string>
     <string name="notify_on">Aviso ativo</string>
+    <string name="notify_off">Aviso desativado</string>
     <string name="notify_stop">Parar de avisar</string>
     <string name="notify_watch">Assistir agora</string>
     <string name="notify_wait">Aguardando</string>

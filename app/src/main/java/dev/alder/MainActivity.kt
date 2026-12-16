@@ -628,7 +628,6 @@ class MainActivity : Screen() {
     private lateinit var warningHost: FrameLayout
     private var mode = Mode.BROWSE
     private var libraryById: Map<String, JSONObject> = emptyMap()
-    internal fun seriesEntry(id: String) = libraryById[id]
     private var continuingIds: Set<String> = emptySet()
     private var showsReady = false
     private var pendingShows: List<JSONObject>? = null
@@ -5543,8 +5542,9 @@ class MainActivity : Screen() {
                 usedHoldOk()
                 when {
                     item.id == NOTIFY_TILE -> cycleNotify()
-                    film?.show != null -> choose(item.name, listOf(getString(R.string.notify_open), getString(film.show.undo))) {
-                        if (it == 0) openDetails(item) else NotifyMe.toggle(this@MainActivity, watchTitle(item), false, film.show.tmdb)
+                    film?.show != null -> choose(item.name, listOf(getString(R.string.notify_open),
+                        getString(if (film.show.muted) R.string.notify_me else R.string.notify_stop))) { // the poster menu's words
+                        if (it == 0) openDetails(item) else NotifyMe.set(this@MainActivity, watchTitle(item), film.show.tmdb, film.show.muted)
                     }
                     film?.episode != null -> notifyEpisodeMenu(film) { openDetails(item) }
                     film != null -> notifyMenu(watchTitle(item)) { play(item) }

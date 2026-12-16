@@ -250,7 +250,7 @@ public class NotifyProbeTest {
         }
     }
 
-    @Test public void posterActionUsesThisProfilesActualProgressAndUnmuteReversesIt() throws Exception {
+    @Test public void posterActionSavesEachChoiceAsMade() throws Exception {
         var home = Robolectric.buildActivity(MainActivity.class).get();
         var profile = Profiles.INSTANCE.add(home,"Alice","fixture",0);
         setField(home,"profile",profile);
@@ -263,9 +263,8 @@ public class NotifyProbeTest {
         setField(home,"scroller",new android.widget.ScrollView(home));
         setField(home,"content",new LinearLayout(home));
         setField(home,"libraryById",Map.of("tt2",item));
-        // Watching unknown to the menu (no read before a press): Notify Me follows it, Stop Notifying then mutes it (the
-        // watched show would notify by itself), and Notify Me drops the mute, back to the automatic alerts.
-        String[][] steps = {{"Notify Me","followed"},{"Stop Notifying","muted"},{"Notify Me","automatic"}};
+        // Watching unknown to the menu: Notify Me follows it, Stop Notifying mutes it, Notify Me follows it again.
+        String[][] steps = {{"Notify Me","followed"},{"Stop Notifying","muted"},{"Notify Me","followed"}};
         for (String[] step : steps) {
             List<kotlin.Pair<String,kotlin.jvm.functions.Function0<kotlin.Unit>>> rows =
                 callInstanceMethod(home,"notifyRow",ClassParameter.from(WatchTitle.class,title),ClassParameter.from(String.class,null),
@@ -279,14 +278,14 @@ public class NotifyProbeTest {
         }
     }
 
-    @Test public void showChoicesAppearInNotifyMeAndTogglingAgainRestoresAutomatic() throws Exception {
+    @Test public void showChoicesAppearInNotifyMeAndFlipAsMade() throws Exception {
         var screen = Robolectric.buildActivity(TestScreen.class).setup().get();
         var profile = Profiles.INSTANCE.add(screen,"Alice","fixture",0);
         var follow = new WatchTitle("tt1","series","Unseen",null,null,null,null,List.of(),null,null,null,null);
         var mute = new WatchTitle("tt2","series","Watching",null,null,null,null,List.of(),null,null,null,null);
         var api = NotifyMe.INSTANCE;
-        api.toggle(screen,follow,false,"tmdb:1");
-        api.toggle(screen,mute,true,"tmdb:2");
+        api.set(screen,follow,"tmdb:1",true);
+        api.set(screen,mute,"tmdb:2",false);
         assertTrue(api.isFollowed(screen,"tmdb:1",null));
         assertTrue(api.isMuted(screen,"tt2",null));
         var home = Robolectric.buildActivity(MainActivity.class).get();
@@ -299,11 +298,11 @@ public class NotifyProbeTest {
         callInstanceMethod(home,"drawNotifyList",ClassParameter.from(LinearLayout.class,column),ClassParameter.from(Object.class,null));
         assertTrue(column.findViewWithTag("notify:show:tt1").getContentDescription().toString().contains("Followed"));
         assertTrue(column.findViewWithTag("notify:show:tt2").getContentDescription().toString().contains("Muted"));
-        api.toggle(screen,follow,true,"tmdb:1");
-        api.toggle(screen,mute,false,"tmdb:2");
-        assertFalse(api.isFollowed(screen,"tt1",null));
-        assertFalse(api.isMuted(screen,"tt2",null));
-        assertTrue(api.store(screen,"showing:Releases:notify@" + profile.getId()).getList().getShows().isEmpty());
+        api.set(screen,follow,"tmdb:1",false);
+        api.set(screen,mute,"tmdb:2",true);
+        assertTrue(api.isMuted(screen,"tt1",null));
+        assertTrue(api.isFollowed(screen,"tt2",null));
+        assertEquals(2,api.store(screen,"showing:Releases:notify@" + profile.getId()).getList().getShows().size()); // replaced, never added
     }
 
     @Test public void alertsOffNeverStartsAJobOrReadsTheLibrary() {
