@@ -212,6 +212,7 @@ class ReleasesActivity : Screen() {
     private var lit = -1 // the selected title's date (in [days]), warm
     private lateinit var cast: FrameLayout // cast A: five faces and names under the plot
     private var castShown = false
+    private var nameProbe: TextView? = null // a name as styled, never shown: measures the shared size ([faces])
     /** Cast A's photos as 40 dp circles, painted once as they're decoded ([FaceView.circle]); kept apart from other copies. */
     private val faceLook by lazy { Images.Look("calendar-face") { FaceView.circle(it, px(40)) } }
     private var castKey: Any? = null // the title the faces are for, shown or on their way ([rested])
@@ -1572,16 +1573,20 @@ class ReleasesActivity : Screen() {
 
     /**
      * Cast A's faces: up to five, each its photo (TMDB w185 at 40 dp), or its initials on the warm circle without one. The names
-     * all keep the one cast-name size, never smaller, each in its own two lines ([nameLines]).
+     * share one size, the largest at which every one is whole in its two lines (the title page's rule), but never under 9/11 of
+     * the cast-name size (18 px of 22 on the TV): a name still too long there ends in "…" ([nameLines]).
      */
     private fun faces(people: List<CastMember>) {
         castShown = people.isNotEmpty()
+        val probe = nameProbe ?: line(11f).apply { cut(500) }.also { nameProbe = it }
+        val size = maxOf(probe.sharedNameSize(people.map { it.name }, px(52f), 2), probe.textSize * 9f / 11f)
         for (i in 0 until CAST) {
             val p = people.getOrNull(i)
             val face = cast.getChildAt(i * 2) as FrameLayout
             val who = cast.getChildAt(i * 2 + 1) as TextView
             face.visibility = if (p == null) View.INVISIBLE else View.VISIBLE
             who.visibility = face.visibility
+            who.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
             who.text = p?.name?.let { nameLines(it, who.paint, px(52f).toFloat()) }
             val initials = face.getChildAt(0) as TextView
             initials.text = p?.initials
@@ -1592,7 +1597,7 @@ class ReleasesActivity : Screen() {
 
     /**
      * A cast name in its two lines: whole words a line, broken only between words; a line that doesn't fit ends in "…", and so
-     * does the second when words are left over (fix 4: a long name no longer shrinks all five).
+     * does the second when words are left over (a name too long even at the smallest shared size).
      */
     private fun nameLines(name: String, paint: android.text.TextPaint, width: Float): String {
         val words = name.trim().split(Regex("\\s+"))

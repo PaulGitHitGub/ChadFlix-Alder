@@ -547,34 +547,59 @@ public class CalendarScenesTest {
     }
 
     /**
-     * Fix 4 (designer sign-off): one very long name ("Nuttawatt Thanathaveeprasert", the Shield's) no longer shrinks all five.
-     * Every name keeps the cast-name size (22 px) in its own two lines, broken only between words; the long one ends in "…".
+     * The focused title's five names: one size shared by all, from 22 px down to no less than 18; each in its two lines (fitting
+     * their width, broken between words), whole, or for a name in [cut] ending in "…". The shared size.
      */
-    @Test public void castNamesKeepTheirSize() throws Exception {
+    private float names(String[] names, String cut) throws Exception {
+        ViewGroup faces = getField(activity,"cast");
+        await(() -> faces.getChildAt(8).getVisibility() == View.VISIBLE);
+        float size = ((TextView)faces.getChildAt(1)).getTextSize();
+        assertTrue(String.valueOf(size),size >= 18f && size <= 22f);
+        for (int i = 0; i < 5; i++) {
+            TextView who = (TextView)faces.getChildAt(i * 2 + 1);
+            String text = who.getText().toString();
+            assertEquals(text,size,who.getTextSize(),0.01f); // one size
+            android.text.Layout layout = who.getLayout();
+            assertTrue(text,layout.getLineCount() <= 2);
+            assertEquals(text,0,layout.getEllipsisCount(layout.getLineCount() - 1)); // its own lines, as given
+            String[] lines = text.split("\\n");
+            assertTrue(text,lines.length <= 2);
+            for (String line : lines) assertTrue(line,who.getPaint().measureText(line) <= who.getWidth());
+            if (names[i].equals(cut)) assertTrue(text,text.endsWith("…"));
+            else assertEquals(names[i],text.replace('\n',' ')); // whole
+        }
+        return size;
+    }
+
+    /** Fix 6 (Fable's re-check): ordinary names, cut by fix 4's fixed size, are whole again at one shared size (s5, s10). */
+    @Test public void ordinaryCastNamesShowWhole() throws Exception {
+        busy();
+        launch();
+        keys(KeyEvent.KEYCODE_DPAD_DOWN,1);
+        keys(KeyEvent.KEYCODE_DPAD_RIGHT,3);
+        assertEquals("The Matrix",focused());
+        assertTrue(names(new String[]{"Keanu Reeves","Laurence Fishburne","Carrie-Anne Moss","Hugo Weaving","Joe Pantoliano"},null) < 22f);
+        keys(KeyEvent.KEYCODE_DPAD_UP,1);
+        for (int i = 0; i < 6 && !"future".equals(focused()); i++) key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("future",focused());
+        names(new String[]{"Michael J. Fox","Christopher Lloyd","Lea Thompson","Crispin Glover","Thomas F. Wilson"},null);
+    }
+
+    /**
+     * Fix 6 (and the designer's sign-off): one very long name ("Nuttawatt Thanathaveeprasert", the Shield's) takes the five down
+     * to 18 px and no further; it alone ends in "…", the rest whole.
+     */
+    @Test public void aVeryLongCastNameStopsAt18() throws Exception {
         String[] names = {"Timothée Chalamet","Zendaya","Nuttawatt Thanathaveeprasert","Javier Bardem","Josh Brolin"};
         cast = new JSONArray();
         for (String n : names) cast.put(new JSONObject().put("name",n).put("profile_path",JSONObject.NULL));
         busy(); // Dune's details with these credits
         launch();
         assertEquals("Dune: Part Two",focused());
-        ViewGroup faces = getField(activity,"cast");
-        await(() -> faces.getChildAt(8).getVisibility() == View.VISIBLE);
+        assertEquals(18f,names(names,"Nuttawatt Thanathaveeprasert"),0.01f);
         shot("cast-long");
-        for (int i = 0; i < 5; i++) {
-            TextView who = (TextView)faces.getChildAt(i * 2 + 1);
-            String text = who.getText().toString();
-            assertEquals(text,22f,who.getTextSize(),0.01f); // never smaller
-            android.text.Layout layout = who.getLayout();
-            assertTrue(text,layout.getLineCount() <= 2);
-            assertEquals(text,0,layout.getEllipsisCount(layout.getLineCount() - 1)); // its own lines, as given
-            String[] lines = text.split("\n");
-            assertTrue(text,lines.length <= 2);
-            for (String line : lines) assertTrue(line,who.getPaint().measureText(line) <= who.getWidth());
-            if (i == 2) {
-                assertTrue(text,text.endsWith("…"));
-                assertTrue(text,text.startsWith("Nuttawatt\nThana")); // the first name whole, the last cut at the edge
-            } else assertEquals(names[i],text.replace('\n',' ')); // the rest whole
-        }
+        ViewGroup faces = getField(activity,"cast");
+        assertTrue(((TextView)faces.getChildAt(5)).getText().toString().startsWith("Nuttawatt\n")); // its first name whole
     }
 
     /** Opened from a tile, the remote stays on Filters when the first results land; OK there opens the panel. */
