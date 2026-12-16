@@ -179,6 +179,7 @@ public class LetterboxdTabTest {
         assertEquals(View.VISIBLE, badge.getVisibility());
         assertEquals("3", badge.getText().toString());
         assertEquals("Letterboxd, 3 New", lb.getContentDescription().toString());
+        assertEquals(3, (int) getField(home, "friendsNew")); // passed on to the off-Home bars
         View nav = (View) lb.getParent();
         float bx = badge.getX() - nav.getLeft();
         assertTrue(bx > lb.getLeft() + lb.getWidth() / 2f);
@@ -273,7 +274,7 @@ public class LetterboxdTabTest {
         // Calendar page bar (uses SearchPill + BarBadges)
         Http.INSTANCE.setSaved(new File(app.getCacheDir(), "lbcal"));
         ActivityController<ReleasesActivity> calCtrl = Robolectric.buildActivity(ReleasesActivity.class,
-            new Intent().putExtra("tab", true).putExtra("friendsBadge", "3")).setup();
+            new Intent().putExtra("tab", true).putExtra("friendsBadge", 12)).setup();
         try {
             ReleasesActivity calAct = calCtrl.get();
             View root = calAct.getWindow().getDecorView();
@@ -285,7 +286,9 @@ public class LetterboxdTabTest {
             assertNotNull(lb);
             assertNotNull(cal);
             assertEquals("", lb.getText().toString());
-            assertEquals("Letterboxd", lb.getContentDescription().toString());
+            // TalkBack says the exact count, as on Home, while the circle caps at 9+.
+            assertEquals("Letterboxd, 12 New", lb.getContentDescription().toString());
+            assertNotNull(findByText(root, "9+"));
             assertEquals(cal.getWidth(), lb.getWidth());
             // Verify real SearchPill draws Letterboxd black on white pill without error
             SearchPill barPill = getField(calAct, "barPill");
@@ -294,6 +297,16 @@ public class LetterboxdTabTest {
             root.draw(new Canvas(shot));
         } finally {
             calCtrl.pause().stop().destroy();
+        }
+        // No count: the plain name.
+        ActivityController<ReleasesActivity> zeroCtrl = Robolectric.buildActivity(ReleasesActivity.class,
+            new Intent().putExtra("tab", true)).setup();
+        try {
+            TextView lb = findByContentDesc(zeroCtrl.get().getWindow().getDecorView(), "Letterboxd");
+            assertNotNull(lb);
+            assertEquals("Letterboxd", lb.getContentDescription().toString());
+        } finally {
+            zeroCtrl.pause().stop().destroy();
         }
     }
 }

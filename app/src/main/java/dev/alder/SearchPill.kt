@@ -139,7 +139,7 @@ private class NameInk(private val name: TextView, val label: CharSequence, white
     }
 }
 
-internal fun Intent.withBarCounts(from: Intent) = putExtra("friendsBadge", from.getStringExtra("friendsBadge"))
+internal fun Intent.withBarCounts(from: Intent) = putExtra("friendsBadge", from.getIntExtra("friendsBadge", 0))
     .putExtra("notifyBadge", from.getStringExtra("notifyBadge"))
 
 /**

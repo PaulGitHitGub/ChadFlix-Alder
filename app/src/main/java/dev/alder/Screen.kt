@@ -357,7 +357,8 @@ abstract class Screen : Activity() {
      */
     internal inner class BarBadges(header: FrameLayout, private val nav: LinearLayout, private val pill: () -> SearchPill?) {
         // Above the names: Ask AI's focused name draws its own white pill, which would cover a badge drawn under it.
-        private val friends = countBadge(header).apply { text = intent.getStringExtra("friendsBadge").orEmpty(); above() }
+        private val friendsCount = intent.getIntExtra("friendsBadge", 0) // Home's snapshot; TalkBack says the exact count
+        private val friends = countBadge(header).apply { text = FriendsBadge.label(friendsCount); above() }
         private val notify = countBadge(header).apply { text = intent.getStringExtra("notifyBadge").orEmpty(); above() }
         private var notifyCount = -1 // not read yet: the snapshot's circle, the plain name for TalkBack
 
@@ -376,9 +377,9 @@ abstract class Screen : Activity() {
             }
         }
 
-        /** "Calendar, 3 New" while there's news, else "Calendar", as Home's tab says it. */
-        private fun describe(tab: TextView) {
-            tab.contentDescription = if (notifyCount > 0) "${tab.words()}, ${getString(R.string.lbx_new_count, notifyCount)}" else tab.words()
+        /** "Calendar, 3 New" / "Letterboxd, 3 New" while there's news, else the plain name, as Home's tabs say it. */
+        private fun describe(tab: TextView, count: Int = notifyCount) {
+            tab.contentDescription = if (count > 0) "${tab.words()}, ${getString(R.string.lbx_new_count, count)}" else tab.words()
         }
 
         /** Unread films and episode notices, as Home counts them: the circle, TalkBack and what's passed on; the gap only across zero. */
@@ -420,7 +421,7 @@ abstract class Screen : Activity() {
             setPadding(dp(16), dp(5), dp(16), dp(5))
             isFocusable = true
             if (key == "calendar") { calendarMark(); describe(this) }
-            if (key == "letterboxd") letterboxdMark()
+            if (key == "letterboxd") { letterboxdMark(); describe(this, friendsCount) }
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
                 marginStart = dp(10)
                 marginEnd = badgeGap(key, last, notify.text.isNotEmpty(), friends, paddingEnd)

@@ -535,8 +535,10 @@ class MainActivity : Screen() {
                 return
             }
         }
+        friendsNew = count
         showCount(tab, friendBadge, friendGlass, count)
     }
+    private var friendsNew = 0 // the friend count the circle shows, passed on to the off-Home bars
 
     private fun showCount(tab: TextView, badge: TextView, glass: android.graphics.drawable.Drawable?, count: Int) {
         if (count > 0) {
@@ -2032,7 +2034,7 @@ class MainActivity : Screen() {
     private var searching = false // Search is opening: OK or another landing before it shows starts nothing more
 
     private fun Intent.withBarCounts() = apply {
-        if (friendBadge.visibility == View.VISIBLE) putExtra("friendsBadge", friendBadge.text.toString())
+        if (friendsNew > 0) putExtra("friendsBadge", friendsNew) // the exact count: the circle says 9+, TalkBack the number
         if (notifyCount > 0) putExtra("notifyBadge", FriendsBadge.label(notifyCount))
     }
 
