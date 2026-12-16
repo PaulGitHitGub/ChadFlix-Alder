@@ -1218,7 +1218,6 @@ class SearchActivity : ExploreScreen() {
         private lateinit var actions: LinearLayout
         private lateinit var suggestions: LinearLayout
         private lateinit var resultActions: LinearLayout
-        private lateinit var recentStrip: LinearLayout
         private var art = aiExamples.first().art
         val listeningStage get() = mode == AiStage.LISTEN
 
@@ -1273,6 +1272,11 @@ class SearchActivity : ExploreScreen() {
 
         fun open(root: FrameLayout) {
             wide = true
+            // Ask AI keeps no recent searches: drop any saved before, unread.
+            getSharedPreferences("search", MODE_PRIVATE).run {
+                val old = all.keys.filter { it.startsWith("recentAI:") }
+                if (old.isNotEmpty()) edit().apply { old.forEach(::remove) }.apply()
+            }
             headerBar = header()
             tabSlot.apply {
                 setImageResource(R.drawable.ic_search)
@@ -1367,13 +1371,13 @@ class SearchActivity : ExploreScreen() {
             val cols = if (fallback) 4 else 2
             val large = !small && !fallback
             val gap = dp(if (large) 14 else 10)
-            val h = dp(if (large) 114 else if (small) 79 else 88)
+            val h = dp(if (large) 124 else if (small) 100 else 88)
             val heading = aiText(getString(R.string.ai_examples), if (large) 15f else if (small) 12f else 13f,
                 if (large) HomeStyle.WHITE else TEXT_2, heavyFace).apply { letterSpacing = -.01f }
             suggestions = column(Gravity.START).apply {
                 if (fallback) addView(divider(), LinearLayout.LayoutParams(-1, 1).apply { bottomMargin = dp(20) })
                 addView(heading, LinearLayout.LayoutParams(-1, dp(if (large) 18 else if (small) 15 else 16)).apply {
-                    bottomMargin = dp(if (large) 11 else if (small) 8 else 9)
+                    bottomMargin = dp(if (large) 8 else if (small) 7 else 9)
                 })
                 if (listeningStage) alpha = .32f
             }
@@ -1381,48 +1385,20 @@ class SearchActivity : ExploreScreen() {
                 val line = LinearLayout(screen).apply { clipChildren = false }
                 repeat(cols) { x ->
                     val example = aiExamples[y * cols + x]
-                    line.addView(promptCard(example, mode, {
+                    line.addView(promptCard(example, mode, h, {
                         art = example.art
                         if (mode == AiStage.IDLE) backdrop(art)
-                    }, ::ask), LinearLayout.LayoutParams(0, h, 1f).apply { if (x > 0) marginStart = gap })
+                    }, ::ask), LinearLayout.LayoutParams(0, -2, 1f).apply { if (x > 0) marginStart = gap })
                 }
-                suggestions.addView(line, LinearLayout.LayoutParams(-1, h).apply { if (y > 0) topMargin = gap })
+                suggestions.addView(line, LinearLayout.LayoutParams(-1, -2).apply { if (y > 0) topMargin = gap })
             }
             val y = when {
                 listeningStage -> 226
                 small -> 218
-                fallback -> 378
-                else -> 149
+                fallback -> 347
+                else -> 145
             }
             place(suggestions, if (small) 259 else PAD, y, if (small) 653 else 864)
-        }
-
-        private fun recents(typed: Boolean) {
-            val queries = recent()
-            recentStrip = LinearLayout(screen).apply { if (typed) orientation = LinearLayout.VERTICAL }
-            if (queries.isEmpty()) return
-            val x = if (typed) KEYS_X else PAD
-            place(aiText(getString(R.string.search_recent), if (typed) 10f else 12f, if (typed) TEXT_3 else TEXT_2, semiBoldFace),
-                x, if (typed) 317 else 434)
-            for (query in queries) {
-                val chip = action(R.string.search_recent, quiet = true) { ask(query) }.apply {
-                    text = query
-                    typeface = mediumFace
-                    textSize = if (typed) 10f else 11.5f
-                    val pad = dp(if (typed) 10 else 14)
-                    setPadding(pad, 0, pad, 0)
-                    maxWidth = dp(if (typed) KEYS_W else (864 - (queries.size - 1) * 8) / queries.size)
-                    contentDescription = getString(R.string.search_recent_hint, query)
-                    setOnLongClickListener {
-                        removeRecent(query, null) { if (typed) type(input.text.toString()) else idle() }
-                        true
-                    }
-                }
-                recentStrip.addView(chip, LinearLayout.LayoutParams(-2, dp(if (typed) 23 else 28)).apply {
-                    if (recentStrip.childCount > 0) { if (typed) topMargin = dp(5) else marginStart = dp(8) }
-                })
-            }
-            place(recentStrip, x, if (typed) 335 else 457, if (typed) KEYS_W else 864)
         }
 
         private fun idle() {
@@ -1433,7 +1409,6 @@ class SearchActivity : ExploreScreen() {
                 action(R.string.ex_keyboard, R.drawable.ic_ai_keyboard, quiet = true, large = true) { type("") })
             place(actions, PAD, 92, h = 32, end = true)
             gallery()
-            recents(false)
             suggestions.requestFocus()
         }
 
@@ -1470,7 +1445,6 @@ class SearchActivity : ExploreScreen() {
             }
             setHeader(words)
             place(keyboard, KEYS_X, 79, KEYS_W)
-            recents(true)
             place(aiText(getString(R.string.ask_ai), 12f, TEXT_2, semiBoldFace), 259, 79)
             place(input, 259, 101, 653, 56)
             actions = row(action(R.string.ask_ai) { ask(input.text.toString()) },
@@ -1676,7 +1650,7 @@ class SearchActivity : ExploreScreen() {
                 CinemaOnly.note(items)
                 items.forEach { meta ->
                     val index = rail.cards.size
-                    val card = grid.add(meta, rail = rail) { remember(prompt) }
+                    val card = grid.add(meta, rail = rail)
                     if (firstPoster == null) {
                         firstPoster = card
                         // Give even the last rail room to scroll its heading to the viewport top.
@@ -1730,17 +1704,11 @@ class SearchActivity : ExploreScreen() {
                     if (up) tabSlot.requestFocus() else if (mode != AiStage.ERROR) suggestions.requestFocus()
                     return true
                 }
-                if (mode == AiStage.TYPE && keyboard.hasFocus() && keyboard.focusedChild === keyboard.getChildAt(6) && down) {
-                    recentStrip.requestFocus()
-                    return true
-                }
+                if (mode == AiStage.TYPE && keyboard.hasFocus() && keyboard.focusedChild === keyboard.getChildAt(6) && down) return true
                 if (mode != AiStage.ERROR && suggestions.hasFocus()) {
                     val row = suggestions.indexOfChild(suggestions.focusedChild)
                     if (up && (row == 1 || mode == AiStage.EMPTY || mode == AiStage.MIC)) return actions.getChildAt(0).requestFocus()
-                    if (down && row == suggestions.childCount - 1) {
-                        if (mode == AiStage.IDLE) recentStrip.requestFocus()
-                        return true
-                    }
+                    if (down && row == suggestions.childCount - 1) return true
                 }
                 return false
             }
@@ -1765,7 +1733,7 @@ class SearchActivity : ExploreScreen() {
         }
     }
 
-    private fun recentKey() = (if (aiSearch) "recentAI:" else "recent:") + Profiles.active(this)?.id.orEmpty()
+    private fun recentKey() = "recent:" + Profiles.active(this)?.id.orEmpty()
 
     private fun recent() = getSharedPreferences("search", MODE_PRIVATE).getString(recentKey(), "").orEmpty()
         .split("\n").filter { it.isNotBlank() }
@@ -1773,7 +1741,7 @@ class SearchActivity : ExploreScreen() {
     private fun remember(query: String) {
         val values = (listOf(query) + recent().filterNot { it.equals(query, ignoreCase = true) }).take(RECENT)
         getSharedPreferences("search", MODE_PRIVATE).edit().putString(recentKey(), values.joinToString("\n")).apply()
-        if (!aiSearch) showRecent()
+        showRecent()
     }
 
     private fun showRecent(restoreFocus: Boolean = false) {
