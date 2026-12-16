@@ -7,7 +7,7 @@
 - **Hinweise zu neuen Folgen.** Neue Folgen von Serien, die du schaust, erscheinen unter **Benachrichtigen**. Halte **OK** auf einer Serie gedrückt und wähle **Benachrichtigen**, um ihr zu folgen oder sie stummzuschalten. **Einstellungen → Startseite anpassen → Allgemein → Hinweise zu neuen Folgen**
 <!-- Spotlight -->
 - **Neuer Look für den Kalender.** Die Starts jedes Tages stehen neben einem großen Bild des ausgewählten Films. **Nur Tage mit Starts** unter **Filter** überspringt leere Tage.
-- **Vorschauen in 1440p.** Trailer-Vorschauen laufen in 1440p, wenn verfügbar. **Einstellungen → Bild und Ton → Vorschauqualität**
+- **Vorschauen in 1440p.** Trailer-Vorschauen laufen in 1440p, wenn verfügbar. **Einstellungen → Erweitert → Vorschauqualität**
 
 ### Einfachere Bedienung
 <!-- Spotlight -->
@@ -46,7 +46,7 @@
 <!-- Spotlight -->
 - **KI fragen.** Mit BingeCat und Sprachsuche wählst du **AI** neben **Suche**. Sag „gemütliche britische Krimis“, um Filme und Serien zu finden.
 <!-- Spotlight -->
-- **Qualität von Trailern und Vorschauen.** Trailer und Vorschauen sind auf 1080p voreingestellt. Für Trailer kannst du je nach Verfügbarkeit bis zu 4K wählen. **Einstellungen → Bild und Ton**.
+- **Qualität von Trailern und Vorschauen.** Trailer und Vorschauen sind auf 1080p voreingestellt. Für Trailer kannst du je nach Verfügbarkeit bis zu 4K wählen. **Einstellungen → Erweitert**.
 
 ### Einfachere Bedienung
 - **Neues auf Letterboxd.** Eine rote Zahl zeigt neue Aktivitäten unter **Freunde** an. Unter **Sortieren** wechselst du mit Links oder Rechts die Richtung und bestätigst mit **OK**.

@@ -172,6 +172,7 @@ class ScreenDesignTest {
                 assertEquals(language, 8, entries.size)
                 assertEquals(language, listOf(0, 1, 2, 4), entries.indices.filter { entries[it].spotlight })
                 if (language == "en") assertEquals(listOf(1, 3), entries.indices.filter { entries[it].settingsPath != null })
+                if (language == "en") assertEquals("Settings → Advanced → Preview Quality", entries[3].settingsPath) // moved there 2026-12-16
                 assertTrue(language, entries.all { it.title.isNotBlank() && it.description.isNotBlank() })
                 assertTrue(language, entries.all { it.image == null && it.detailImage == null && it.player == null })
             }

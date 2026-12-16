@@ -7,7 +7,7 @@
 - **Alertes de nouveaux épisodes.** Les nouveaux épisodes des séries que vous regardez apparaissent dans **Me prévenir**. Maintenez **OK** sur une série, puis choisissez **Me prévenir** pour la suivre ou la mettre en sourdine. **Paramètres → Personnaliser l'accueil → Général → Alertes de nouveaux épisodes**
 <!-- Spotlight -->
 - **Un nouveau look pour le Calendrier.** Les sorties de chaque jour s’affichent à côté d’une grande image du film sélectionné. **Seulement les jours avec sorties** dans **Filtres** masque les jours vides.
-- **Aperçus en 1440p.** Les aperçus des bandes-annonces peuvent passer en 1440p si disponible. **Paramètres → Image et son → Qualité des aperçus**
+- **Aperçus en 1440p.** Les aperçus des bandes-annonces peuvent passer en 1440p si disponible. **Paramètres → Avancé → Qualité des aperçus**
 
 ### Plus simple à utiliser
 <!-- Spotlight -->
@@ -46,7 +46,7 @@
 <!-- Spotlight -->
 - **Demander à l’IA.** Avec BingeCat et la recherche vocale, choisissez **AI** près de **Rechercher**. Dites « polars britanniques légers » pour trouver des films et séries.
 <!-- Spotlight -->
-- **Qualité des Bandes-Annonces et des Aperçus.** Les bandes-annonces et les aperçus sont réglés sur 1080p par défaut. Pour les bandes-annonces, choisissez jusqu’à 4K selon les disponibilités. **Paramètres → Image et son**.
+- **Qualité des Bandes-Annonces et des Aperçus.** Les bandes-annonces et les aperçus sont réglés sur 1080p par défaut. Pour les bandes-annonces, choisissez jusqu’à 4K selon les disponibilités. **Paramètres → Avancé**.
 
 ### Plus simple à utiliser
 - **Du Nouveau sur Letterboxd.** Un chiffre rouge indique le nombre de nouveautés dans **Amis**. Sous **Trier**, appuyez à gauche ou à droite pour inverser l’ordre, puis sur **OK** pour valider.

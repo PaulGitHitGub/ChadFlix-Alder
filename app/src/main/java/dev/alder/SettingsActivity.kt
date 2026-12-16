@@ -65,7 +65,7 @@ object Settings {
     }
     fun startTab(c: Context) = prefs(c).getString(profileKey(c, "startTab"), "movies").orEmpty() // ChadFlix: opens on Movies
     /** Whether a tab after Home shows in the top bar, by its id in [tabsFor]; hiding an add-on's tab keeps the add-on. */
-    fun tabShown(c: Context, id: String) = prefs(c).getBoolean(profileKey(c, tabKey(id)), id != "discover" && id != "live" && !id.startsWith("type:")) // ChadFlix: Movies, Shows, My Lists
+    fun tabShown(c: Context, id: String) = prefs(c).getBoolean(profileKey(c, tabKey(id)), defaultTabShown(id)) // ChadFlix: Movies, Shows, My Lists
     fun setTabShown(c: Context, id: String, shown: Boolean) = prefs(c).edit().putBoolean(profileKey(c, tabKey(id)), shown).apply()
     // Movies, Shows and Live keep the keys of the switches they had before Settings › Tabs, so those choices carry over.
     private fun tabKey(id: String) = when (id) {
@@ -343,13 +343,14 @@ class SettingsActivity : Screen() {
     private val streaming by lazy { listOf(
         Choice("alwaysList", getString(R.string.play_press), getString(R.string.play_press_hint),
             listOf(false to getString(R.string.play_best_source), true to getString(R.string.play_show_sources))),
+        Choice("confirmBeforeExit", getString(R.string.confirm_before_exit), getString(R.string.confirm_before_exit_hint), onOff()),
+        Choice("maxSizeGb", getString(R.string.max_size), getString(R.string.max_size_hint),
+            listOf(0 to getString(R.string.no_limit), 40 to "40 GB", 30 to "30 GB", 20 to "20 GB", 10 to "10 GB", 5 to "5 GB")),
+        Choice("maxHeight", getString(R.string.max_quality), getString(R.string.max_quality_hint),
+            listOf(0 to getString(R.string.no_limit), 2160 to "4K", 1080 to "1080p", 720 to "720p")),
         // My TV's Resolution: which sources fit this TV, beside the limit it works with (owner A-707; its key carries over).
         Choice("displayHeight", getString(R.string.display_resolution), getString(R.string.display_resolution_hint),
             listOf(0 to getString(R.string.streams_auto), 2160 to "4K", 1080 to "1080p")),
-        Choice("maxHeight", getString(R.string.max_quality), getString(R.string.max_quality_hint),
-            listOf(0 to getString(R.string.no_limit), 2160 to "4K", 1080 to "1080p", 720 to "720p")),
-        Choice("maxSizeGb", getString(R.string.max_size), getString(R.string.max_size_hint),
-            listOf(0 to getString(R.string.no_limit), 40 to "40 GB", 30 to "30 GB", 20 to "20 GB", 10 to "10 GB", 5 to "5 GB")),
     ) }
     // ChadFlix: Advanced. The Source Choice presets still set Release Type and HDR (see choice()).
     private val playerChoice by lazy {
@@ -357,24 +358,23 @@ class SettingsActivity : Screen() {
             listOf("" to getString(R.string.video_player_alder)) + ExternalPlayer.installed(this))
     }
     private val advanced by lazy { listOf(
-        Choice("confirmBeforeExit", getString(R.string.confirm_before_exit), getString(R.string.confirm_before_exit_hint), onOff()),
+        Choice("hdrPref", getString(R.string.hdr_choice), getString(R.string.hdr_choice_hint),
+            listOf("" to on, "dv" to getString(R.string.hdr_dv_first), "hdr10" to getString(R.string.hdr_hdr10_first), "off" to off)),
+        Choice("decodeAudio", getString(R.string.audio_output), getString(R.string.audio_output_hint),
+            listOf(false to getString(R.string.streams_auto), true to "PCM")),
+        Choice("matchFrameRate", getString(R.string.frame_rate), getString(R.string.frame_rate_hint), onOff()),
         Choice("release", getString(R.string.release_type), getString(R.string.release_type_hint),
             listOf("" to getString(R.string.no_preference), "remux" to getString(R.string.release_remux),
                 "encode" to getString(R.string.release_encode), "web" to getString(R.string.release_web)), true),
         Choice("addonText", getString(R.string.source_list), getString(R.string.source_list_hint),
             listOf(false to getString(R.string.source_list_clean), true to getString(R.string.source_list_addon))),
-        Choice("hdrPref", getString(R.string.hdr_choice), getString(R.string.hdr_choice_hint),
-            listOf("" to on, "dv" to getString(R.string.hdr_dv_first), "hdr10" to getString(R.string.hdr_hdr10_first), "off" to off)),
-        Choice("matchFrameRate", getString(R.string.frame_rate), getString(R.string.frame_rate_hint), onOff()),
-        Choice("decodeAudio", getString(R.string.audio_output), getString(R.string.audio_output_hint),
-            listOf(false to getString(R.string.streams_auto), true to "PCM")),
-        Choice("showFps", getString(R.string.show_fps), getString(R.string.show_fps_hint), listOf(false to off, true to on)),
     ) }
     private val pictureAndSound by lazy { listOf(
         Choice("highlightReduction", getString(R.string.highlight_reduction), getString(R.string.highlight_reduction_hint), onOff()),
         Choice("uiScale", getString(R.string.ui_size), getString(R.string.ui_size_hint),
             // ponytail: two steps; 130% pushed Home's title logo into the top bar on a 1080p TV.
             listOf(100 to getString(R.string.ui_size_normal), 115 to getString(R.string.size_large))),
+        Choice("wash", getString(R.string.background_wash), getString(R.string.background_wash_hint), listOf(true to on, false to off)), // ChadFlix
         Choice("clearDialogue", getString(R.string.clear_dialogue), getString(R.string.clear_dialogue_setting_hint),
             listOf(false to off, true to on)),
     ) }
@@ -393,16 +393,16 @@ class SettingsActivity : Screen() {
         Choice("subSize", getString(R.string.subtitle_size), getString(R.string.subtitle_size_hint),
             listOf(80 to getString(R.string.size_small), 100 to getString(R.string.size_medium),
                 130 to getString(R.string.size_large), 160 to getString(R.string.size_extra_large)), shortLabel = getString(R.string.streams_size)),
-        Choice("subColor", getString(R.string.subtitle_color), getString(R.string.subtitle_color_hint),
-            listOf("white" to getString(R.string.color_white), "gray" to getString(R.string.color_gray),
-                "yellow" to getString(R.string.color_yellow),
-                "cyan" to getString(R.string.color_cyan), "cream" to getString(R.string.color_cream)), shortLabel = getString(R.string.color)),
         Choice("subBackground", getString(R.string.subtitle_background), getString(R.string.subtitle_background_hint), onOff(),
             shortLabel = getString(R.string.appearance_background)),
         Choice("subPosition", getString(R.string.subtitle_position), getString(R.string.subtitle_position_hint),
             listOf("low" to getString(R.string.position_low), "standard" to getString(R.string.position_standard),
                 "high" to getString(R.string.position_high), "highest" to getString(R.string.position_highest),
                 "bar" to getString(R.string.position_bar)), shortLabel = getString(R.string.position)),
+        Choice("subColor", getString(R.string.subtitle_color), getString(R.string.subtitle_color_hint),
+            listOf("white" to getString(R.string.color_white), "gray" to getString(R.string.color_gray),
+                "yellow" to getString(R.string.color_yellow),
+                "cyan" to getString(R.string.color_cyan), "cream" to getString(R.string.color_cream)), shortLabel = getString(R.string.color)),
     ) }
 
     private lateinit var groups: LinearLayout
@@ -425,9 +425,21 @@ class SettingsActivity : Screen() {
     private var reopenGroup: Group? = null
     private var firstDetail: View? = null
     private var addonValue: TextView? = null
+    private var reloadValue: TextView? = null // Profile's Reload row: its count goes stale once My Add-ons changes
     private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
 
-    private val quickRows by lazy { Group.entries.flatMap { settingsFor(it).entries }.associate { it.key to it.value } }
+    private var customizeStartTab = 0 // non-zero when jumping to a specific Customize Home pill (e.g. Quick Settings › Tabs)
+    private val quickRows by lazy {
+        Group.entries.flatMap { settingsFor(it).entries }.associate { it.key to it.value } +
+            ("tabs" to {
+                actionRow(getString(R.string.tabs), getString(R.string.customize_home), getString(R.string.tabs_hint), perProfile = true, openOnRight = true) {
+                    customizeStartTab = 1
+                    groupViews[Group.CUSTOMIZE]?.requestFocus()
+                    firstDetail?.requestFocus()
+                }
+                Unit
+            })
+    }
     private val quick by lazy {
         QuickSettings(prefs, Settings.profileKey(this, "quickSettings")) { it in quickRows }
     }
@@ -547,6 +559,8 @@ class SettingsActivity : Screen() {
             avatar.text = name?.take(1)?.uppercase() ?: "A"
             refresh.forEach { it() }
         }
+        // Back from My Add-ons: the last reload's count may be stale, so the row goes back to its plain label.
+        reloadValue?.takeIf { it.text != getString(R.string.reloading) }?.text = ""
         val key = authKey ?: return
         background({ Stremio.addons(key).size }) { result ->
             addonValue?.text = installed(result.getOrNull(), R.string.addons_unavailable)
@@ -606,11 +620,13 @@ class SettingsActivity : Screen() {
                     rowsScroll.smoothScrollTo(0, detailRows.height)
                 return true
             }
-            // ChadFlix: in Customize Home, Back drops a picked-up row or leaves edit mode before it leaves the panel.
-            if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && currentFocus?.let { isInside(it, detailRows) } == true &&
-                customBack?.invoke() == true) return true
+            // ChadFlix: in Customize Home, Back drops/cancels a picked-up item or leaves edit mode before leaving the panel.
+            // Fallback to decorView.findFocus() when Activity.getCurrentFocus() is null (Robolectric window focus).
+            val backFocus = currentFocus ?: window.decorView.findFocus()
             if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK &&
-                currentFocus?.let { isInside(it, detailRows) } == true) {
+                backFocus?.let { isInside(it, detailRows) } == true && customBack?.invoke() == true) return true
+            if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK &&
+                backFocus?.let { isInside(it, detailRows) } == true) {
                 if (selectedGroup?.let { groupViews[it]?.requestFocus() } == true) return true
             }
         }
@@ -665,6 +681,7 @@ class SettingsActivity : Screen() {
         refresh.clear()
         firstDetail = null
         addonValue = null
+        reloadValue = null
         hint.text = getString(when (group) {
             Group.QUICK -> R.string.quick_hint
             Group.STREAMS -> R.string.hint_streams
@@ -693,6 +710,18 @@ class SettingsActivity : Screen() {
                 if (key != null) background({ Stremio.addons(key).size }) { result ->
                     addonValue?.text = installed(result.getOrNull(), R.string.addons_unavailable)
                 }
+                lateinit var reload: TextView
+                reload = actionRow(getString(R.string.reload_addons), "", getString(R.string.reload_addons_hint), chevron = false) {
+                    val reloadKey = authKey ?: return@actionRow
+                    reload.text = getString(R.string.reloading)
+                    reload.busy(true)
+                    background({ Stremio.addons(reloadKey, refresh = true).size }) { result ->
+                        reload.busy(false)
+                        reload.text = installed(result.getOrNull(), R.string.reload_failed)
+                        result.getOrNull()?.let { addonValue?.text = installed(it, R.string.addons_unavailable) } // My Add-ons above agrees
+                    }
+                }
+                reloadValue = reload
                 drawSettings(group)
                 Profiles.streamLenders(this).forEach { lender ->
                     val value = actionRow(getString(R.string.shared_by, lender.name), "…",
@@ -705,16 +734,6 @@ class SettingsActivity : Screen() {
             }
             Group.ADVANCED -> {
                 drawSettings(group)
-                lateinit var reloadValue: TextView
-                reloadValue = actionRow(getString(R.string.reload_addons), "", getString(R.string.reload_addons_hint), chevron = false) {
-                    val key = authKey ?: return@actionRow
-                    reloadValue.text = getString(R.string.reloading)
-                    reloadValue.busy(true)
-                    background({ Stremio.addons(key, refresh = true).size }) { result ->
-                        reloadValue.busy(false)
-                        reloadValue.text = installed(result.getOrNull(), R.string.reload_failed)
-                    }
-                }
                 actionRow(getString(R.string.clear_storage), "", getString(R.string.clear_storage_desc)) { // one sentence in both (A-727)
                     choose(getString(R.string.clear_storage_title), listOf(getString(R.string.action_cancel), getString(R.string.action_clear)),
                         getString(R.string.clear_storage_desc)) { choice ->
@@ -728,15 +747,6 @@ class SettingsActivity : Screen() {
                 detailRows.addView(brand(28.5f), LinearLayout.LayoutParams(-2, -2).apply {
                     marginStart = dp(12); bottomMargin = dp(14)
                 })
-                actionRow(getString(R.string.app_name), getString(R.string.version, Updates.mine(this)), getString(R.string.about_hint)) {
-                    choose(getString(R.string.app_name), listOf(getString(R.string.action_ok)), getString(R.string.about_desc) + "\n\n" + getString(R.string.tmdb_notice)) {}
-                }
-                actionRow(getString(R.string.about_credit), "", getString(R.string.about_credit_desc), chevron = false) {} // ChadFlix: GPL credit
-                actionRow(getString(R.string.whats_new), getString(R.string.version, Updates.mine(this)), getString(R.string.whats_new_hint)) { whatsNew() }
-                // Only while a crash waits to be sent: answered "No" on Home, or the send failed.
-                if (Crashes.sendable(this)) actionRow(getString(R.string.report_send), "", getString(R.string.report_send_hint), chevron = false) {
-                    sendReport { showGroup(Group.ABOUT) }
-                }
                 if (Updates.ENABLED) { // ChadFlix fork: the switch for self-updates is in Updates.kt
                 var found: Updates.Release? = null
                 var checking = false
@@ -770,31 +780,34 @@ class SettingsActivity : Screen() {
                 }
                 check(byHand = false)
                 }
+                actionRow(getString(R.string.whats_new), getString(R.string.version, Updates.mine(this)), getString(R.string.whats_new_hint)) { whatsNew() }
+                // Only while a crash waits to be sent: answered "No" on Home, or the send failed.
+                if (Crashes.sendable(this)) actionRow(getString(R.string.report_send), "", getString(R.string.report_send_hint), chevron = false) {
+                    sendReport { showGroup(Group.ABOUT) }
+                }
+                actionRow(getString(R.string.app_name), getString(R.string.version, Updates.mine(this)), getString(R.string.about_hint)) {
+                    choose(getString(R.string.app_name), listOf(getString(R.string.action_ok)), getString(R.string.about_desc) + "\n\n" + getString(R.string.tmdb_notice)) {}
+                }
+                actionRow(getString(R.string.about_credit), "", getString(R.string.about_credit_desc), chevron = false) {} // ChadFlix: GPL credit
             }
         }
         if (group != Group.CUSTOMIZE) firstDetail?.nextFocusUpId = groupViews.getValue(group).id
     }
 
-    private fun settingsFor(group: Group, onAddons: (List<Addon>) -> Unit = {}): Map<String, () -> Unit> {
+    private fun settingsFor(group: Group): Map<String, () -> Unit> {
         val rows = linkedMapOf<String, () -> Unit>()
         fun add(id: String, render: () -> Unit) { rows[id] = render }
         fun option(c: Choice) = add(c.key) { choiceRow(c) }
         when (group) {
             Group.STREAMS -> {
+                option(streaming.first()) // When I Press Play, then the presets
                 add("sourceChoice", ::presetRow)
-                streaming.forEach(::option)
+                streaming.drop(1).forEach(::option)
             }
             Group.PICTURE -> {
-                pictureAndSound.forEach(::option)
-                option(Choice("wash", getString(R.string.background_wash), getString(R.string.background_wash_hint), listOf(true to on, false to off))) // ChadFlix
                 option(Choice("trailerPreviews", getString(R.string.trailer_previews), getString(R.string.trailer_previews_hint),
                     listOf(false to off, true to on)))
-                option(Choice("trailerQuality", getString(R.string.trailer_quality), getString(R.string.trailer_quality_hint),
-                    trailerQualityOptions(false, getString(R.string.streams_auto))))
-                add("previewQuality") {
-                    choiceRow(Choice("previewQuality", getString(R.string.preview_quality), getString(R.string.preview_quality_hint),
-                        trailerQualityOptions(true, getString(R.string.streams_auto))), read = { Settings.previewQuality(this) })
-                }
+                pictureAndSound.forEach(::option)
             }
             Group.SUBTITLES -> {
                 subtitles.forEach(::option)
@@ -802,10 +815,10 @@ class SettingsActivity : Screen() {
                 subtitleLooks.forEach(::option)
             }
             Group.LANGUAGE -> {
-                add("appLanguage", ::appLanguageRow)
                 add("audioLang") { languageRow("audioLang", getString(R.string.audio_language), getString(R.string.audio_language_hint)) }
-                add("audioFallback") { languageRow("audioFallback", getString(R.string.audio_fallback), getString(R.string.audio_fallback_hint, getString(R.string.dubbed_mine), off), R.string.state_off) }
                 dubbed.forEach(::option)
+                add("audioFallback") { languageRow("audioFallback", getString(R.string.audio_fallback), getString(R.string.audio_fallback_hint, getString(R.string.dubbed_mine), off), R.string.state_off) }
+                add("appLanguage", ::appLanguageRow)
             }
             Group.PROFILE -> Profiles.active(this)?.let { me ->
                 add("shareStreams") {
@@ -815,8 +828,15 @@ class SettingsActivity : Screen() {
                 }
             }
             Group.ADVANCED -> {
+                advanced.take(3).forEach(::option) // HDR, Audio Output, Match Frame Rate
                 add("videoPlayer") { choiceRow(playerChoice) }
-                advanced.forEach(::option)
+                advanced.drop(3).forEach(::option) // Release Type, Source List
+                option(Choice("trailerQuality", getString(R.string.trailer_quality), getString(R.string.trailer_quality_hint),
+                    trailerQualityOptions(false, getString(R.string.streams_auto))))
+                add("previewQuality") {
+                    choiceRow(Choice("previewQuality", getString(R.string.preview_quality), getString(R.string.preview_quality_hint),
+                        trailerQualityOptions(true, getString(R.string.streams_auto))), read = { Settings.previewQuality(this) })
+                }
                 add("mdblistKey") {
                     lateinit var keyValue: TextView
                     fun keyState() = getString(if (Settings.mdblistKey(this).isEmpty()) R.string.key_not_set else R.string.key_set)
@@ -828,6 +848,7 @@ class SettingsActivity : Screen() {
                         }
                     }
                 }
+                option(Choice("showFps", getString(R.string.show_fps), getString(R.string.show_fps_hint), listOf(false to off, true to on)))
             }
             Group.CUSTOMIZE -> {
                 option(Choice("startTab", getString(R.string.default_tab), getString(R.string.default_tab_hint),
@@ -835,18 +856,12 @@ class SettingsActivity : Screen() {
                         "shows" to getString(R.string.tab_shows), "library" to getString(R.string.tab_my_list)), perProfile = true))
                 option(Choice("hideWatched", getString(R.string.hide_watched), getString(R.string.hide_watched_hint),
                     listOf(true to on, false to off), perProfile = true)) // ChadFlix
-                option(Choice("foreignVotes", getString(R.string.hide_foreign), getString(R.string.hide_foreign_hint),
-                    listOf(0 to off) + listOf(100, 300, 1000).map { it to getString(R.string.under_votes, it) }, perProfile = true))
-                add("tabs") {
-                    lateinit var tabsValue: TextView
-                    tabsValue = actionRow(getString(R.string.tabs), "…", getString(R.string.tabs_hint), perProfile = true, openOnRight = true) {
-                        tabsMenu { tabs -> tabsValue.text = tabsSummary(tabs) }
-                    }
-                    withAddons { addons ->
-                        onAddons(addons)
-                        tabsValue.text = tabsSummary(orderTabs(Settings.tabOrder(this), addons.availableTabs()))
-                    }
-                }
+                option(Choice("blurThumbnails", getString(R.string.blur_thumbnails), getString(R.string.blur_thumbnails_hint),
+                    listOf(false to off, true to on), perProfile = true))
+                option(Choice(EPISODE_ALERTS, getString(R.string.episode_alerts), getString(R.string.episode_alerts_hint),
+                    listOf(true to on, false to off), perProfile = true))
+                option(Choice("episodeBadges", getString(R.string.episode_badges), getString(R.string.episode_badges_hint),
+                    listOf("aired" to getString(R.string.episode_badges_aired), "season" to getString(R.string.episode_badges_season), "off" to off)))
                 option(Choice("featuredHome", getString(R.string.featured_home), getString(R.string.featured_home_hint),
                     listOf(false to off, true to on), perProfile = true))
                 add("ratings") { // built when drawn: without an MDBList key, the two that need it say so (A-718)
@@ -854,12 +869,8 @@ class SettingsActivity : Screen() {
                     choiceRow(Choice("ratings", getString(R.string.ratings_source), getString(R.string.ratings_source_hint),
                         listOf("imdb" to "IMDb", "letterboxd" to needs(LETTERBOXD), "both" to needs(getString(R.string.ratings_both)))))
                 }
-                option(Choice(EPISODE_ALERTS, getString(R.string.episode_alerts), getString(R.string.episode_alerts_hint),
-                    listOf(true to on, false to off), perProfile = true))
-                option(Choice("episodeBadges", getString(R.string.episode_badges), getString(R.string.episode_badges_hint),
-                    listOf("aired" to getString(R.string.episode_badges_aired), "season" to getString(R.string.episode_badges_season), "off" to off)))
-                option(Choice("blurThumbnails", getString(R.string.blur_thumbnails), getString(R.string.blur_thumbnails_hint),
-                    listOf(false to off, true to on), perProfile = true))
+                option(Choice("foreignVotes", getString(R.string.hide_foreign), getString(R.string.hide_foreign_hint),
+                    listOf(0 to off) + listOf(100, 300, 1000).map { it to getString(R.string.under_votes, it) }, perProfile = true))
                 if (Settings.hiddenRows(this).isNotEmpty()) add("hiddenRows") {
                     lateinit var value: TextView
                     value = actionRow(getString(R.string.hidden_rows), Settings.hiddenRows(this).size.toString(), getString(R.string.hidden_rows_hint), openOnRight = true) {
@@ -890,8 +901,8 @@ class SettingsActivity : Screen() {
         return rows
     }
 
-    private fun drawSettings(group: Group, onAddons: (List<Addon>) -> Unit = {}) {
-        settingsFor(group, onAddons).forEach { (id, render) -> drawSetting(id, render) }
+    private fun drawSettings(group: Group) {
+        settingsFor(group).forEach { (id, render) -> drawSetting(id, render) }
     }
 
     private fun drawSetting(id: String, render: () -> Unit) {
@@ -1129,11 +1140,6 @@ class SettingsActivity : Screen() {
         }
     }
 
-    /** This profile's tabs after Home, in its order; its add-ons say whether Live and their own tabs (Trakt…) exist. */
-    private fun withTabs(then: (List<String>) -> Unit) = withAddons { addons ->
-        then(orderTabs(Settings.tabOrder(this), addons.availableTabs()))
-    }
-
     private fun withAddons(then: (List<Addon>) -> Unit) {
         val key = authKey ?: return
         background({
@@ -1141,9 +1147,8 @@ class SettingsActivity : Screen() {
         }) { result -> then(result.getOrDefault(emptyList())) }
     }
 
-    private fun tabsSummary(tabs: List<String>) = getString(R.string.tabs_count, tabs.count { Settings.tabShown(this, it) }, tabs.size)
-
     private fun tabName(id: String) = when (id) {
+        "home" -> getString(R.string.tab_home)
         "discover" -> getString(R.string.tab_discover)
         "shows" -> getString(R.string.tab_shows)
         "movies" -> getString(R.string.tab_movies)
@@ -1153,40 +1158,6 @@ class SettingsActivity : Screen() {
         "services" -> getString(R.string.tab_services)
         "calendar" -> getString(R.string.tab_calendar)
         else -> typeTabName(this, id.removePrefix("type:"))
-    }
-
-    /**
-     * Settings › Tabs: the tabs after Home, left to right as in the top bar. OK on one shows or hides it, or moves it a
-     * place; the list then opens again on that tab, so moving it several places is OK, OK, OK.
-     */
-    private fun tabsMenu(focus: Int = 0, done: (List<String>) -> Unit): Unit = withTabs { tabs ->
-        choose(getString(R.string.tabs), tabs.map(::tabName),
-            getString(R.string.tabs_desc), focus = focus.coerceIn(0, tabs.lastIndex), maxHeightFraction = 0.85f,
-            shown = { rows ->
-                rows.forEachIndexed { i, row -> // each tab's switch at its end (D07)
-                    val shows = Settings.tabShown(this, tabs[i])
-                    row.setCompoundDrawablesRelative(null, null, switchFace(shows), null)
-                    row.compoundDrawablePadding = dp(24)
-                    row.contentDescription = "${tabName(tabs[i])}, ${if (shows) on else off}"
-                }
-            }) { i ->
-            val id = tabs[i]
-            val shown = Settings.tabShown(this, id)
-            fun move(to: Int) {
-                val reordered = tabs.toMutableList().apply { add(to, removeAt(i)) }
-                Settings.setTabOrder(this, saveTabOrder(Settings.tabOrder(this), reordered))
-            }
-            val actions = listOfNotNull(
-                getString(if (shown) R.string.tab_hide else R.string.tab_show) to { Settings.setTabShown(this, id, !shown); i },
-                if (i > 0) getString(R.string.tab_move_left) to { move(i - 1); i - 1 } else null,
-                if (i < tabs.lastIndex) getString(R.string.tab_move_right) to { move(i + 1); i + 1 } else null,
-            )
-            choose(tabName(id), actions.map { it.first }) { a ->
-                val at = actions[a].second()
-                withTabs(done)
-                tabsMenu(at, done)
-            }
-        }
     }
 
     // ---------- ChadFlix: Customize Home v2: an On and an Off column, and an iPhone-style edit mode ----------
@@ -1231,8 +1202,9 @@ class SettingsActivity : Screen() {
      * picked-up row first). The new row order is saved immediately.
      */
     private fun customizeHome() {
-        var tab = 0 // 0 General, 1 Movies, 2 Shows, 3 Services, 4 Letterboxd
+        var tab = customizeStartTab.also { customizeStartTab = 0 } // 0 General, 1 Tabs, 2 Movies, 3 Shows, 4 Services, 5 Letterboxd
         var letterboxdNames = emptyMap<String, String>()
+        var availableTabs = searchTabs(this)
         var movie = true
         var edit = false
         var picked = -1 // the On row picked up in edit mode
@@ -1243,20 +1215,24 @@ class SettingsActivity : Screen() {
         val jiggles = HashMap<View, android.animation.ValueAnimator>()
         val still = android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        // General, then one pill per page; one line each, closer together at Large text (A-729).
+        // General, Tabs, then one pill per page; one line each, closer together at Large text (A-729).
         val pad = dp(if (Settings.uiScale(this) > 1f) 12 else 18)
-        val tabViews = listOf(R.string.customize_general, R.string.tab_movies, R.string.tab_shows, R.string.tab_services, R.string.tab_letterboxd).map { words ->
+        val tabViews = listOf(R.string.customize_general, R.string.tabs, R.string.tab_movies, R.string.tab_shows, R.string.tab_services, R.string.tab_letterboxd).map { words ->
             text(words, BODY, bold = true).apply {
                 id = View.generateViewId(); gravity = Gravity.CENTER; isFocusable = true; isSingleLine = true; setPadding(pad, 0, pad, 0)
             }
         }
         val letterboxdTab = tabViews.last().apply { visibility = View.GONE }
+        var tabsRefreshAddons: ((List<String>) -> Unit)? = null
         fun showLetterboxdTab(addons: List<Addon>) {
             val installed = addons.filter { Stremboxd.installed(it.id) }
             letterboxdNames = LetterboxdLanding.byDefault(installed.flatMap { it.catalogs }.filter { LetterboxdLanding.onPage(it, true) }) { it.id }
                 .associate { it.id to (LetterboxdLanding.name(it.id)?.let(::getString) ?: it.name) } // as the tab names them
             letterboxdTab.visibility = if (installed.isEmpty()) View.GONE else View.VISIBLE
+            availableTabs = addons.availableTabs()
+            tabsRefreshAddons?.invoke(availableTabs)
         }
+        withAddons(::showLetterboxdTab)
         fun openPill() = tabViews[tab]
         fun styleTabs() = tabViews.forEach { t ->
             val open = t === openPill()
@@ -1282,8 +1258,8 @@ class SettingsActivity : Screen() {
                     LinearLayout.LayoutParams(0, -2, 1f).apply { if (i == 1) marginStart = dp(8) })
             }
         }
-        fun page() = listOf("Movies", "Shows", HomeStyle.SERVICES, LETTERBOXD)[tab - 1] // the page's label in MainActivity
-        fun label(t: String) = if (tab == 4) letterboxdNames[t] ?: t else HomeStyle.rowName(this, t)
+        fun page() = listOf("Movies", "Shows", HomeStyle.SERVICES, LETTERBOXD)[tab - 2] // the page's label in MainActivity
+        fun label(t: String) = if (tab == 5) letterboxdNames[t] ?: t else HomeStyle.rowName(this, t)
         fun save() = HomeStyle.saveRowOrder(this, page(), onRows + offRows)
         fun jiggle() = onViews.forEachIndexed { i, v -> // the visible On rows only; transforms on the render thread, no layout
             val visible = v.bottom > onScroll.scrollY && v.top < onScroll.scrollY + onScroll.height
@@ -1409,7 +1385,7 @@ class SettingsActivity : Screen() {
             if (refocus) openPill().requestFocus() // focus waits on the panel's own pill while the lists are rebuilt
             stopJiggle()
             onList.removeAllViews(); offList.removeAllViews(); onViews.clear(); offViews.clear(); restyles.clear()
-            if (tab < 3) onList.addView(LinearLayout(this).apply { // Continue Watching: always first, can't move or turn off (not on Services)
+            if (tab < 4) onList.addView(LinearLayout(this).apply { // Continue Watching: always first, can't move or turn off (not on Services)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(6), dp(14), dp(6))
                 minimumHeight = dp(34)
@@ -1431,46 +1407,85 @@ class SettingsActivity : Screen() {
             onScroll.post { jiggle() }
         }
         fun load() {
-            val known = if (tab == 4) letterboxdNames.keys.toList() else HomeStyle.knownRows(this, page(), movie)
+            val known = if (tab == 5) letterboxdNames.keys.toList() else HomeStyle.knownRows(this, page(), movie)
             val all = HomeStyle.ordered(this, page(), movie, known) { it }
             val state = HomeStyle.rowsOn(this, page())
-            val (enabled, disabled) = all.partition { t -> if (tab == 4) state.optBoolean(t, true)
-                else HomeStyle.isOn(state, t, movie, services = tab == 3) }
+            val (enabled, disabled) = all.partition { t -> if (tab == 5) state.optBoolean(t, true)
+                else HomeStyle.isOn(state, t, movie, services = tab == 4) }
             onRows = enabled.toMutableList()
             offRows = disabled.sortedBy { label(it).lowercase() }
             edit = false; picked = -1
             render(true, 0, false) // the remote stays where it is (a pill, or the menu)
         }
-        /** The open pill's content under the pills: General's rows, or the On and Off columns. Focus stays on the pill. */
+        var tabsPanelStop: (() -> Unit)? = null
+        var tabsPanelBack: (() -> Boolean)? = null
+        var tabsPanelOwnsLeft: ((View?) -> Boolean)? = null
+        var tabsFirstFocus: (() -> View?)? = null
+
+        /** The open pill's content under the pills: General's rows, the live Tabs editor, or the On and Off columns. Focus stays on the pill. */
         fun showTab() {
             edit = false; picked = -1; stopJiggle()
+            tabsPanelStop?.invoke()
+            tabsPanelStop = null; tabsPanelBack = null; tabsPanelOwnsLeft = null; tabsFirstFocus = null; tabsRefreshAddons = null
             detailRows.removeViews(1, detailRows.childCount - 1) // everything under the pills
             refresh.clear() // the rows that just went don't redraw on resume
             rowsScroll.scrollTo(0, 0)
             firstDetail = openPill() // Right from the menu comes back to this pill
-            if (tab == 0) {
-                drawSettings(Group.CUSTOMIZE, ::showLetterboxdTab)
-                detailRows.getChildAt(1)?.nextFocusUpId = tabViews[0].id // Up: General, not the pill nearest the row's middle
-            } else {
-                detailRows.addView(columns, LinearLayout.LayoutParams(-1, -2))
-                load()
-                onScroll.scrollTo(0, 0); offScroll.scrollTo(0, 0) // each pill opens at the top of both columns (A-726)
+            when (tab) {
+                0 -> {
+                    drawSettings(Group.CUSTOMIZE)
+                    detailRows.getChildAt(1)?.nextFocusUpId = tabViews[0].id // Up: General, not the pill nearest the row's middle
+                }
+                1 -> {
+                    val handle = buildTabsEditor(availableTabs, openPill())
+                    tabsPanelStop = handle.stop
+                    tabsPanelBack = handle.back
+                    tabsPanelOwnsLeft = handle.ownsLeft
+                    tabsFirstFocus = handle.firstFocus
+                    tabsRefreshAddons = handle.onAddons
+                    detailRows.addView(handle.root, LinearLayout.LayoutParams(-1, -2))
+                }
+                else -> {
+                    detailRows.addView(columns, LinearLayout.LayoutParams(-1, -2))
+                    load()
+                    onScroll.scrollTo(0, 0); offScroll.scrollTo(0, 0) // each pill opens at the top of both columns (A-726)
+                }
             }
         }
         onScroll.setOnScrollChangeListener { _, _, _, _, _ -> if (edit) jiggle() }
         tabViews.forEachIndexed { i, t ->
             t.setOnFocusChangeListener { _, has ->
-                if (has && tab != i) { tab = i; movie = i == 1; showTab() }
-                if (has) hint.text = getString(if (i == 0) R.string.hint_home_display else R.string.hint_customize)
+                if (has && tab != i) { tab = i; movie = i == 2; showTab() }
+                if (has) hint.text = getString(when (i) {
+                    0 -> R.string.hint_home_display
+                    1 -> R.string.tabs_hint
+                    else -> R.string.hint_customize
+                })
                 styleTabs()
             }
-            // OK or Down: the open pill's first row (General's first; else On's first, or Off's when On is empty).
-            t.setOnClickListener { (if (tab == 0) detailRows.getChildAt(1) else onViews.firstOrNull() ?: offViews.firstOrNull())?.requestFocus() }
+            // OK or Down: the open pill's first control (General's first row, Tabs' first bar tab, or On/Off's first row).
+            t.setOnClickListener {
+                when (tab) {
+                    0 -> detailRows.getChildAt(1)
+                    1 -> tabsFirstFocus?.invoke()
+                    else -> onViews.firstOrNull() ?: offViews.firstOrNull()
+                }?.requestFocus()
+            }
             t.setOnKeyListener { _, code, event ->
                 event.action == android.view.KeyEvent.ACTION_DOWN && when (code) {
                     android.view.KeyEvent.KEYCODE_DPAD_DOWN -> t.callOnClick()
                     android.view.KeyEvent.KEYCODE_DPAD_UP -> true // nothing above the pills (Android would pick a menu page and open it)
-                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> t === tabViews.last { it.visibility == View.VISIBLE } // stay on the last available tab
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        val visible = tabViews.filter { it.visibility == View.VISIBLE }
+                        val idx = visible.indexOf(t)
+                        if (idx in 0 until visible.lastIndex) visible[idx + 1].requestFocus()
+                        true
+                    }
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        val visible = tabViews.filter { it.visibility == View.VISIBLE }
+                        val idx = visible.indexOf(t)
+                        if (idx > 0) { visible[idx - 1].requestFocus(); true } else false
+                    }
                     else -> false
                 }
             }
@@ -1479,17 +1494,708 @@ class SettingsActivity : Screen() {
         // A language too long for the panel scrolls the pills rather than squeezing the last one.
         detailRows.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tabs) },
             LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12); bottomMargin = dp(8) })
-        customOwnsLeft = { v -> (v in tabViews && v !== tabViews[0]) || v in offViews || (edit && v in onViews) }
+        customOwnsLeft = { v ->
+            (v in tabViews && v !== tabViews[0]) || v in offViews || (edit && v in onViews) || (tabsPanelOwnsLeft?.invoke(v) == true)
+        }
         customBack = {
             when {
+                tabsPanelBack?.invoke() == true -> true
                 picked >= 0 -> { picked = -1; restyles.forEach { it() }; jiggle(); true } // drop it first
                 edit -> { editMode(false); true } // leave edit mode
                 else -> false
             }
         }
-        customStop = { edit = false; picked = -1; stopJiggle(); restyles.forEach { it() }; rowHint() } // no picked-up style left either
+        customStop = {
+            tabsPanelStop?.invoke()
+            edit = false; picked = -1; stopJiggle(); restyles.forEach { it() }; rowHint()
+        } // no picked-up style left either
         showTab()
         styleTabs()
+    }
+
+    private class TabsEditorHandle(
+        val root: View,
+        val firstFocus: () -> View?,
+        val ownsLeft: (View?) -> Boolean,
+        val back: () -> Boolean,
+        val stop: () -> Unit,
+        val onAddons: (List<String>) -> Unit,
+    )
+
+    /**
+     * Settings › Customize Home › Tabs: live horizontal top-bar editor.
+     * OK picks up a tab (red outline + Left/Right arrows); Left/Right moves it live; OK drops & saves; Back cancels.
+     * Down from a tab focuses Hide; Hidden Tabs sit below to restore with OK; Reset to Default sits at the bottom.
+     */
+    private fun buildTabsEditor(initialAvailable: List<String>, tabsPill: View): TabsEditorHandle {
+        var state = TabsEditorState.fromSettings(this, initialAvailable)
+        var pendingAddons: List<String>? = null
+        val notifyCount = NotifyMe.store(this).list?.unread ?: 0
+
+        val root = column(Gravity.START).apply {
+            clipChildren = false; clipToPadding = false
+            setPadding(dp(12), dp(6), dp(12), 0)
+        }
+
+        // Section header: "Top Bar" | "6 of 8 Shown"  [THIS PROFILE]
+        val shownCount = text("", 11.5f, color = TEXT_2).apply { typeface = mediumFace; fontFeatureSettings = "tnum" }
+        val topHead = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text(R.string.tabs_top_bar, SMALL, bold = true, color = TEXT_2), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(shownCount, LinearLayout.LayoutParams(-2, -2))
+            addView(text(getString(R.string.this_profile).uppercase(), TAG_SP, color = TUNGSTEN).apply {
+                letterSpacing = TAG_TRACK; setPadding(dp(5), dp(2), dp(5), dp(2)); background = glass(6)
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
+        }
+        root.addView(topHead, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+
+        // Stage Card: cinema-black live top bar + attached glass inspector footer
+        val stageBg = android.graphics.drawable.GradientDrawable().apply {
+            setColor(HomeStyle.BLACK); cornerRadius = dp(14).toFloat(); setStroke(dp(1), GLASS_EDGE)
+        }
+        val stageCard = column(Gravity.START).apply {
+            clipChildren = false; clipToPadding = false; background = stageBg
+        }
+
+        val navStrip = LinearLayout(this).apply {
+            gravity = Gravity.CENTER; clipChildren = false; clipToPadding = false
+        }
+
+        val avatarLetter = Profiles.active(this)?.name?.take(1)?.uppercase() ?: "A"
+        val topBar = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false
+            setPadding(dp(14), 0, dp(14), 0)
+            addView(text(avatarLetter, SMALL, bold = true, color = HomeStyle.WHITE).apply {
+                gravity = Gravity.CENTER; background = rounded(HomeStyle.AVATAR, 15); alpha = 0.42f
+            }, LinearLayout.LayoutParams(dp(30), dp(30)))
+            addView(navStrip, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(8); marginEnd = dp(8) })
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_settings); imageTintList = ColorStateList.valueOf(HomeStyle.WHITE)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE; setPadding(dp(6), dp(6), dp(6), dp(6)); alpha = 0.42f
+            }, LinearLayout.LayoutParams(dp(30), dp(30)))
+        }
+        // Uniformly scales the whole preview bar down only when all shown tabs exceed the card width (e.g. 8 tabs / 720p).
+        val topBarFrame = object : FrameLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val avail = MeasureSpec.getSize(widthMeasureSpec)
+                val h = MeasureSpec.getSize(heightMeasureSpec)
+                val navLp = navStrip.layoutParams as LinearLayout.LayoutParams
+                // Measure natural width first (no squeezing of navStrip)
+                navLp.width = LinearLayout.LayoutParams.WRAP_CONTENT; navLp.weight = 0f
+                topBar.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                if (topBar.measuredWidth <= avail) {
+                    // Fits natively: expand navStrip with weight=1 so avatar/gear sit at edges and tabs center cleanly
+                    navLp.width = 0; navLp.weight = 1f
+                    topBar.measure(MeasureSpec.makeMeasureSpec(avail, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                }
+                setMeasuredDimension(avail, h)
+            }
+
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                val avail = r - l
+                val h = b - t
+                val cw = topBar.measuredWidth
+                val left = (avail - cw) / 2
+                topBar.layout(left, 0, left + cw, h)
+                val s = if (cw > avail && cw > 0) avail.toFloat() / cw.toFloat() else 1f
+                topBar.pivotX = cw / 2f
+                topBar.pivotY = h / 2f
+                topBar.scaleX = s
+                topBar.scaleY = s
+            }
+        }.apply {
+            clipChildren = true; clipToPadding = true
+            addView(topBar, FrameLayout.LayoutParams(-2, -1))
+        }
+        stageCard.addView(topBarFrame, LinearLayout.LayoutParams(-1, dp(66)))
+
+        // Inspector hairline + footer (persistent child views — no removeAllViews on focus changes)
+        stageCard.addView(View(this).apply { setBackgroundColor(GLASS_EDGE) }, LinearLayout.LayoutParams(-1, dp(1)))
+        val inspectorIcon = ImageView(this).apply { visibility = View.GONE }
+        val inspectorTitle = text("", 14f, bold = true)
+        val inspectorBold = inspectorTitle.typeface
+        val inspectorSep = text("  ·  ", SMALL, color = TEXT_3)
+        val inspectorPos = text("", SMALL, color = TEXT_2).apply { typeface = mediumFace; fontFeatureSettings = "tnum" }
+        val inspectorLeft = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(inspectorIcon, LinearLayout.LayoutParams(dp(14), dp(14)).apply { marginEnd = dp(8) })
+            addView(inspectorTitle, LinearLayout.LayoutParams(-2, -2))
+            addView(inspectorSep, LinearLayout.LayoutParams(-2, -2))
+            addView(inspectorPos, LinearLayout.LayoutParams(-2, -2))
+        }
+        val hideBtnRest = android.graphics.drawable.GradientDrawable().apply {
+            setColor(SEGMENT); cornerRadius = dp(999).toFloat(); setStroke(dp(1), GLASS_EDGE)
+        }
+        val hideBtn = text(R.string.tab_hide, 13f, color = TEXT).apply {
+            typeface = semiBoldFace; gravity = Gravity.CENTER; isFocusable = true; setPadding(dp(16), 0, dp(16), 0)
+            if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
+        }
+        val opensOnText = text("", SMALL, color = TEXT_2).apply {
+            typeface = mediumFace; gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        }
+        val inspectorRight = FrameLayout(this).apply {
+            addView(hideBtn, FrameLayout.LayoutParams(-2, dp(30), Gravity.END or Gravity.CENTER_VERTICAL))
+            addView(opensOnText, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
+        }
+        val inspector = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(GLASS); val r = dp(13).toFloat(); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+            }
+            addView(inspectorLeft, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(inspectorRight, LinearLayout.LayoutParams(-2, -2))
+        }
+        stageCard.addView(inspector, LinearLayout.LayoutParams(-1, dp(44)))
+        root.addView(stageCard, LinearLayout.LayoutParams(-1, -2))
+
+        // Lower sections (Hidden Tabs + Reset to Default), dimmed while moving
+        val lowerSections = column(Gravity.START).apply { clipChildren = false; clipToPadding = false }
+        lowerSections.addView(text(R.string.tabs_hidden_heading, SMALL, bold = true, color = TEXT_2),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14); bottomMargin = dp(6) })
+        val hiddenTray = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
+        val hiddenScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false
+            addView(hiddenTray, FrameLayout.LayoutParams(-2, -2))
+        }
+        lowerSections.addView(hiddenScroll, LinearLayout.LayoutParams(-1, dp(34)))
+
+        lowerSections.addView(View(this).apply { setBackgroundColor(GLASS_EDGE) },
+            LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(10); bottomMargin = dp(8) })
+        val resetValue = text("", BODY, color = TEXT_2).apply { opens() }
+        val resetChevron = resetValue.compoundDrawablesRelative[2]
+        val resetRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(12), 0)
+            addView(text(R.string.tabs_reset, BODY, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(resetValue, LinearLayout.LayoutParams(-2, -2))
+        }
+        lowerSections.addView(resetRow, LinearLayout.LayoutParams(-1, dp(42)).apply { marginStart = -dp(12); marginEnd = -dp(12) })
+        root.addView(lowerSections, LinearLayout.LayoutParams(-1, -2))
+
+        class BarEntry(val id: String, val wrap: LinearLayout, val pill: View, val leftArrow: ImageView, val rightArrow: ImageView)
+        val barEntries = mutableListOf<BarEntry>()
+        val hiddenViews = mutableListOf<View>()
+        var focusZone = "bar" // "bar" | "hide" | "hidden" | "reset"
+        var moveAnim: android.animation.ValueAnimator? = null
+        var moveFraction = 0f
+
+        fun persistOrder() {
+            Settings.setTabOrder(this, saveTabOrder(Settings.tabOrder(this), state.combinedOrder()))
+        }
+
+        fun applyMoveVisuals(f: Float) {
+            moveFraction = f
+            val dimAlpha = 1f - 0.58f * f
+            lowerSections.alpha = dimAlpha
+            barEntries.forEachIndexed { idx, entry ->
+                val activeHere = idx == state.focusedBarIndex
+                entry.wrap.alpha = if (activeHere) 1f else dimAlpha
+                val s = if (activeHere) 1f + 0.06f * f else 1f
+                entry.pill.scaleX = s
+                entry.pill.scaleY = s
+            }
+        }
+
+        fun animateMoving(on: Boolean) {
+            moveAnim?.cancel(); moveAnim = null
+            val target = if (on) 1f else 0f
+            if (!animationsOn() || moveFraction == target) {
+                applyMoveVisuals(target)
+                return
+            }
+            moveAnim = android.animation.ValueAnimator.ofFloat(moveFraction, target).apply {
+                duration = FOCUS_MS; interpolator = EASE_OUT
+                addUpdateListener { applyMoveVisuals(it.animatedValue as Float) }
+                start()
+            }
+        }
+
+        fun styleHideButton() {
+            val disabled = state.moving || !state.canHide
+            val lit = hideBtn.isFocused && !disabled
+            hideBtn.isFocusable = !disabled
+            hideBtn.alpha = if (disabled) 0.30f else 1f
+            hideBtn.background = if (lit) HomeStyle.pill(HomeStyle.WHITE) else hideBtnRest
+            hideBtn.setTextColor(if (lit) HomeStyle.BLACK else TEXT)
+            val activeId = state.shown.getOrNull(state.focusedBarIndex)
+            hideBtn.contentDescription = if (activeId != null) "${getString(R.string.tab_hide)} ${tabName(activeId)}" else getString(R.string.tab_hide)
+        }
+
+        fun updateHint() {
+            val activeId = state.shown.getOrNull(state.focusedBarIndex)
+            hint.text = when {
+                focusZone == "bar" && state.moving && activeId != null -> getString(R.string.tabs_hint_moving, tabName(activeId))
+                focusZone == "bar" && activeId != null -> getString(if (state.canHide) R.string.tabs_hint_bar else R.string.tabs_hint_bar_last, tabName(activeId))
+                focusZone == "hide" && activeId != null -> getString(R.string.tabs_hint_hide, tabName(activeId))
+                focusZone == "hidden" -> state.hidden.getOrNull(state.focusedHiddenIndex)?.let { getString(R.string.tabs_hint_hidden, tabName(it)) } ?: ""
+                focusZone == "reset" -> getString(R.string.tabs_hint_reset)
+                else -> getString(R.string.tabs_hint)
+            }
+        }
+
+        fun updateInspector() {
+            stageBg.setStroke(dp(1), if (state.moving) CHOSEN_EDGE else GLASS_EDGE)
+            val activeId = state.shown.getOrNull(state.focusedBarIndex)
+            if ((focusZone == "bar" || focusZone == "hide") && activeId != null) {
+                val iconRes = when (activeId) {
+                    "calendar" -> R.drawable.ic_release_calendar
+                    "letterboxd" -> R.drawable.ic_letterboxd_tab
+                    else -> 0
+                }
+                if (iconRes != 0) {
+                    inspectorIcon.setImageResource(iconRes)
+                    inspectorIcon.imageTintList = ColorStateList.valueOf(if (state.moving) TUNGSTEN else TEXT)
+                    inspectorIcon.visibility = View.VISIBLE
+                } else inspectorIcon.visibility = View.GONE
+                inspectorTitle.text = if (state.moving) getString(R.string.tabs_moving, tabName(activeId)) else tabName(activeId)
+                inspectorTitle.typeface = inspectorBold
+                inspectorTitle.setTextColor(if (state.moving) TUNGSTEN else TEXT)
+                inspectorSep.visibility = View.VISIBLE
+                inspectorPos.text = getString(R.string.tabs_position, state.focusedBarIndex + 1, state.shown.size)
+                inspectorPos.visibility = View.VISIBLE
+                styleHideButton()
+                hideBtn.visibility = View.VISIBLE
+                opensOnText.visibility = View.GONE
+            } else {
+                inspectorIcon.visibility = View.GONE
+                inspectorTitle.text = getString(R.string.tabs_preview_idle)
+                inspectorTitle.typeface = mediumFace
+                inspectorTitle.setTextColor(TEXT_2)
+                inspectorSep.visibility = View.GONE
+                inspectorPos.visibility = View.GONE
+                opensOnText.text = getString(R.string.tabs_opens_on, tabName(effectiveStartTab(Settings.startTab(this), state.shown)))
+                hideBtn.visibility = View.GONE
+                opensOnText.visibility = View.VISIBLE
+            }
+        }
+
+        fun updateResetRow() {
+            val isDef = state.isDefault()
+            resetValue.text = getString(if (isDef) R.string.tabs_state_default else R.string.tabs_state_custom)
+            val lit = resetRow.isFocused
+            resetValue.setTextColor(if (lit) TUNGSTEN else if (isDef) TEXT_2 else TEXT)
+            resetChevron?.setTint(if (lit) TUNGSTEN else TEXT_2)
+        }
+
+        fun styleBarEntry(entry: BarEntry, index: Int) {
+            val pickedHere = state.moving && index == state.focusedBarIndex
+            val lit = entry.pill.isFocused
+            entry.pill.background = when {
+                pickedHere -> pickedOutline(999, HomeStyle.WHITE)
+                lit -> HomeStyle.pill(HomeStyle.WHITE)
+                else -> null
+            }
+            val ink = if (lit || pickedHere) HomeStyle.BLACK else HomeStyle.WHITE
+            when (val p = entry.pill) {
+                is TextView -> p.setTextColor(ink)
+                is LinearLayout -> for (c in 0 until p.childCount) {
+                    val child = p.getChildAt(c)
+                    if (child is ImageView) child.imageTintList = ColorStateList.valueOf(ink)
+                }
+            }
+            entry.pill.contentDescription = if (pickedHere)
+                "${getString(R.string.tabs_moving, tabName(entry.id))}, ${getString(R.string.tabs_position, index + 1, state.shown.size)}"
+            else
+                "${tabName(entry.id)}, ${getString(R.string.tabs_position, index + 1, state.shown.size)}"
+            if (pickedHere) {
+                entry.leftArrow.visibility = if (index > 0) View.VISIBLE else View.INVISIBLE
+                entry.rightArrow.visibility = if (index < state.shown.lastIndex) View.VISIBLE else View.INVISIBLE
+            } else {
+                entry.leftArrow.visibility = View.GONE
+                entry.rightArrow.visibility = View.GONE
+            }
+        }
+
+        fun syncAllBarEntries() = barEntries.forEachIndexed { i, e -> styleBarEntry(e, i) }
+
+        fun focusTargetUpFromLower(): View? = when {
+            hideBtn.visibility == View.VISIBLE && hideBtn.isFocusable -> hideBtn
+            barEntries.isNotEmpty() -> barEntries[state.focusedBarIndex.coerceIn(0, barEntries.lastIndex)].pill
+            else -> tabsPill
+        }
+
+        lateinit var renderAll: (String?, String?) -> Unit
+
+        fun flushPendingAddons() {
+            val fresh = pendingAddons ?: return
+            pendingAddons = null
+            if (fresh == state.available) return
+            val focusedId = when (focusZone) {
+                "bar" -> state.shown.getOrNull(state.focusedBarIndex)
+                "hidden" -> state.hidden.getOrNull(state.focusedHiddenIndex)
+                else -> null
+            }
+            val hadEditorFocus = isInside(currentFocus ?: View(this), root)
+            state = TabsEditorState.fromSettings(this, fresh)
+            renderAll(if (hadEditorFocus) focusZone else null, focusedId)
+        }
+
+        fun moveInPlace(step: Int) {
+            val oldIdx = state.focusedBarIndex
+            if (!state.move(step)) return
+            val newIdx = state.focusedBarIndex
+            val movingEntry = barEntries[oldIdx]
+            val neighbourEntry = barEntries[newIdx]
+            barEntries[oldIdx] = neighbourEntry
+            barEntries[newIdx] = movingEntry
+            // Move the neighbour wrap around the focused wrap so focus never leaves the carried tab.
+            val movingNavIdx = navStrip.indexOfChild(movingEntry.wrap)
+            val neighbourNavIdx = navStrip.indexOfChild(neighbourEntry.wrap)
+            navStrip.removeView(neighbourEntry.wrap)
+            navStrip.addView(neighbourEntry.wrap, movingNavIdx)
+            styleBarEntry(movingEntry, newIdx)
+            styleBarEntry(neighbourEntry, oldIdx)
+            applyMoveVisuals(moveFraction)
+            updateInspector()
+            updateResetRow()
+            updateHint()
+        }
+
+        fun cancelMoveInPlace(): Boolean {
+            if (!state.cancelMove()) return false
+            val targetId = state.shown.getOrNull(state.focusedBarIndex)
+            val entryById = barEntries.associateBy { it.id }
+            val ordered = state.shown.mapNotNull { entryById[it] }
+            barEntries.clear()
+            barEntries.addAll(ordered)
+            // Re-insert only non-focused wraps around the focused wrap so focus never leaves the pill.
+            val focusedEntry = ordered.firstOrNull { it.id == targetId }
+            if (focusedEntry != null) {
+                ordered.forEach { if (it !== focusedEntry) navStrip.removeView(it.wrap) }
+                // After removing all other editable wraps, focusedEntry.wrap sits right after the fixed prefix (Search / Home).
+                val prefixCount = navStrip.indexOfChild(focusedEntry.wrap)
+                val focusedPos = ordered.indexOf(focusedEntry)
+                for (i in 0 until focusedPos) navStrip.addView(ordered[i].wrap, prefixCount + i)
+                for (i in focusedPos + 1 until ordered.size) navStrip.addView(ordered[i].wrap, prefixCount + i)
+            }
+            syncAllBarEntries()
+            updateInspector()
+            updateResetRow()
+            updateHint()
+            animateMoving(false)
+            flushPendingAddons()
+            return true
+        }
+
+        fun makeBarEntry(id: String): BarEntry {
+            val badgeLabel = if (id == "calendar") FriendsBadge.label(notifyCount).takeIf { it.isNotEmpty() } else null
+            val pill: View = when (id) {
+                "calendar" -> LinearLayout(this).apply {
+                    gravity = Gravity.CENTER; isFocusable = true
+                    setPadding(dp(10), 0, dp(if (badgeLabel != null) 8 else 10), 0); minimumWidth = dp(40)
+                    addView(ImageView(context).apply {
+                        setImageResource(R.drawable.ic_release_calendar)
+                        imageTintList = ColorStateList.valueOf(HomeStyle.WHITE)
+                    }, LinearLayout.LayoutParams(dp(18), dp(18)))
+                    if (badgeLabel != null) addView(text(badgeLabel, LABEL_SP, color = HomeStyle.BLACK).apply {
+                        typeface = heavyFace; fontFeatureSettings = "'tnum'"; textDirection = View.TEXT_DIRECTION_LTR
+                        gravity = Gravity.CENTER; includeFontPadding = false; minWidth = dp(16)
+                        setPadding(dp(4), 0, dp(4), 0); background = rounded(HomeStyle.LIST_RED, 8)
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, LinearLayout.LayoutParams(-2, dp(16)).apply { marginStart = dp(5) })
+                }
+                "letterboxd" -> LinearLayout(this).apply {
+                    gravity = Gravity.CENTER; isFocusable = true
+                    setPadding(dp(11), 0, dp(11), 0); minimumWidth = dp(40)
+                    addView(ImageView(context).apply {
+                        setImageResource(R.drawable.ic_letterboxd_tab)
+                        imageTintList = ColorStateList.valueOf(HomeStyle.WHITE)
+                    }, LinearLayout.LayoutParams(dp(18), dp(18)))
+                }
+                else -> text(tabName(id), HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
+                    typeface = semiBoldFace; gravity = Gravity.CENTER; isFocusable = true; isSingleLine = true
+                    setPadding(dp(11), 0, dp(11), 0)
+                }
+            }
+            pill.id = View.generateViewId()
+            if (android.os.Build.VERSION.SDK_INT >= 26) pill.defaultFocusHighlightEnabled = false
+            pill.nextFocusUpId = tabsPill.id
+
+            val leftArrow = ImageView(this).apply {
+                setImageResource(R.drawable.ic_cal_prev); imageTintList = ColorStateList.valueOf(TUNGSTEN)
+                visibility = View.GONE; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val rightArrow = ImageView(this).apply {
+                setImageResource(R.drawable.ic_cal_next); imageTintList = ColorStateList.valueOf(TUNGSTEN)
+                visibility = View.GONE; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val wrap = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false
+                addView(leftArrow, LinearLayout.LayoutParams(dp(15), dp(15)).apply { marginEnd = dp(5) })
+                addView(pill, LinearLayout.LayoutParams(-2, dp(34)))
+                addView(rightArrow, LinearLayout.LayoutParams(dp(15), dp(15)).apply { marginStart = dp(5) })
+            }
+            val entry = BarEntry(id, wrap, pill, leftArrow, rightArrow)
+
+            pill.setOnFocusChangeListener { _, has ->
+                val idx = barEntries.indexOf(entry)
+                if (idx >= 0) styleBarEntry(entry, idx)
+                if (has && idx >= 0) {
+                    focusZone = "bar"
+                    state.focusedBarIndex = idx
+                    updateInspector()
+                    updateHint()
+                }
+            }
+            pill.setOnClickListener {
+                val idx = barEntries.indexOf(entry)
+                if (idx < 0) return@setOnClickListener
+                if (state.moving) {
+                    state.drop()
+                    persistOrder()
+                    syncAllBarEntries()
+                    updateInspector()
+                    updateResetRow()
+                    updateHint()
+                    animateMoving(false)
+                    flushPendingAddons()
+                } else {
+                    state.pickUp(idx)
+                    syncAllBarEntries()
+                    updateInspector()
+                    updateHint()
+                    animateMoving(true)
+                }
+            }
+            pill.setOnKeyListener { _, code, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                val idx = barEntries.indexOf(entry)
+                if (idx < 0) return@setOnKeyListener false
+                val rtl = pill.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        val step = if ((code == KeyEvent.KEYCODE_DPAD_LEFT) != rtl) -1 else 1
+                        if (state.moving) {
+                            moveInPlace(step)
+                            true
+                        } else if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
+                            val target = idx + step
+                            if (target in barEntries.indices) { barEntries[target].pill.requestFocus(); true } else false
+                        } else {
+                            val target = idx + step
+                            if (target in barEntries.indices) barEntries[target].pill.requestFocus()
+                            true
+                        }
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> state.moving // consume while moving; else nextFocusUpId goes to Tabs pill
+                    KeyEvent.KEYCODE_BACK -> if (state.moving) { cancelMoveInPlace(); true } else false
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (state.moving) true
+                        else {
+                            when {
+                                state.canHide && hideBtn.visibility == View.VISIBLE -> hideBtn.requestFocus()
+                                hiddenViews.isNotEmpty() -> hiddenViews[0].requestFocus()
+                                else -> resetRow.requestFocus()
+                            }
+                            true
+                        }
+                    }
+                    else -> false
+                }
+            }
+            return entry
+        }
+
+        fun makeHiddenPill(id: String, index: Int): View {
+            val plus = ImageView(this).apply {
+                setImageResource(R.drawable.ic_add); imageTintList = ColorStateList.valueOf(TEXT_3)
+            }
+            val iconRes = when (id) {
+                "calendar" -> R.drawable.ic_release_calendar
+                "letterboxd" -> R.drawable.ic_letterboxd_tab
+                else -> 0
+            }
+            val glyph = if (iconRes != 0) ImageView(this).apply {
+                setImageResource(iconRes); imageTintList = ColorStateList.valueOf(TEXT_2)
+            } else null
+            val label = text(tabName(id), 13f, color = TEXT_2).apply { typeface = semiBoldFace; isSingleLine = true }
+            val pillRest = android.graphics.drawable.GradientDrawable().apply {
+                setColor(GLASS); cornerRadius = dp(999).toFloat(); setStroke(dp(1), GLASS_EDGE)
+            }
+            val pill = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; isFocusable = true
+                if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
+                setPadding(dp(11), 0, dp(14), 0)
+                contentDescription = "${getString(R.string.tab_show)} ${tabName(id)}"
+                addView(plus, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(6) })
+                glyph?.let { addView(it, LinearLayout.LayoutParams(dp(13), dp(13)).apply { marginEnd = dp(6) }) }
+                addView(label, LinearLayout.LayoutParams(-2, -2))
+            }
+            fun styleHidden(lit: Boolean) {
+                pill.background = if (lit) HomeStyle.pill(HomeStyle.WHITE) else pillRest
+                plus.imageTintList = ColorStateList.valueOf(if (lit) HomeStyle.BLACK else TEXT_3)
+                glyph?.imageTintList = ColorStateList.valueOf(if (lit) HomeStyle.BLACK else TEXT_2)
+                label.setTextColor(if (lit) HomeStyle.BLACK else TEXT_2)
+            }
+            styleHidden(false)
+            pill.setOnFocusChangeListener { _, has ->
+                styleHidden(has)
+                if (has) { focusZone = "hidden"; state.focusedHiddenIndex = index; updateInspector(); updateHint() }
+            }
+            pill.setOnClickListener {
+                val restored = state.restore(index) ?: return@setOnClickListener
+                Settings.setTabShown(this, restored, true)
+                persistOrder()
+                renderAll("bar", restored)
+            }
+            pill.setOnKeyListener { _, code, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> if (index > 0) { hiddenViews[index - 1].requestFocus(); true } else false
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> { if (index < hiddenViews.lastIndex) hiddenViews[index + 1].requestFocus(); true }
+                    KeyEvent.KEYCODE_DPAD_UP -> { focusTargetUpFromLower()?.requestFocus(); true }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> { resetRow.requestFocus(); true }
+                    else -> false
+                }
+            }
+            return pill
+        }
+
+        hideBtn.setOnFocusChangeListener { _, has ->
+            styleHideButton()
+            if (has) { focusZone = "hide"; updateInspector(); updateHint() }
+        }
+        hideBtn.setOnClickListener {
+            val removed = state.hide(state.focusedBarIndex) ?: return@setOnClickListener
+            Settings.setTabShown(this, removed, false)
+            persistOrder()
+            renderAll("bar", state.shown.getOrNull(state.focusedBarIndex))
+        }
+        hideBtn.setOnKeyListener { _, code, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP -> { barEntries.getOrNull(state.focusedBarIndex)?.pill?.requestFocus(); true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { (hiddenViews.firstOrNull() ?: resetRow).requestFocus(); true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> true
+                else -> false
+            }
+        }
+
+        resetRow.rowFocus(8) { has ->
+            updateResetRow()
+            if (has) { focusZone = "reset"; updateInspector(); updateHint() }
+        }
+        resetRow.setOnClickListener {
+            choose(getString(R.string.tabs_reset_title), listOf(getString(R.string.action_cancel), getString(R.string.action_reset)),
+                getString(R.string.tabs_reset_msg)) { pick ->
+                if (pick == 1) {
+                    val toReset = (state.available + Settings.tabOrder(this)).distinct()
+                    state.resetToDefault()
+                    Settings.setTabOrder(this, emptyList())
+                    toReset.forEach { Settings.setTabShown(this, it, defaultTabShown(it)) }
+                    renderAll("bar", state.shown.firstOrNull())
+                }
+            }
+        }
+        resetRow.setOnKeyListener { _, code, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    (hiddenViews.firstOrNull() ?: focusTargetUpFromLower())?.requestFocus()
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT -> true
+                else -> false
+            }
+        }
+
+        renderAll = { refocusZone, targetId ->
+            val hadEditorFocus = refocusZone != null || isInside(currentFocus ?: View(this), root)
+            if (hadEditorFocus) tabsPill.requestFocus() // park focus on Tabs pill during full rebuild so sidebar never steals it
+            shownCount.text = getString(R.string.tabs_count, state.shown.size, state.totalCount)
+
+            navStrip.removeAllViews()
+            barEntries.clear()
+
+            navStrip.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_search); imageTintList = ColorStateList.valueOf(HomeStyle.WHITE)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE; setPadding(dp(8), dp(8), dp(8), dp(8)); alpha = 0.42f
+            }, LinearLayout.LayoutParams(dp(34), dp(34)))
+
+            // Locked Home tab whenever Home is the effective start tab (explicitly Home, or chosen Default Tab is hidden)
+            if (effectiveStartTab(Settings.startTab(this), state.shown) == "home") {
+                navStrip.addView(text(R.string.tab_home, HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
+                    typeface = semiBoldFace; gravity = Gravity.CENTER; setPadding(dp(11), 0, dp(11), 0); alpha = 0.42f
+                }, LinearLayout.LayoutParams(-2, dp(34)).apply { marginStart = dp(3) })
+            }
+
+            state.shown.forEach { id ->
+                val entry = makeBarEntry(id)
+                barEntries += entry
+                navStrip.addView(entry.wrap, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(3) })
+            }
+            syncAllBarEntries()
+
+            hiddenTray.removeAllViews()
+            hiddenViews.clear()
+            if (state.hidden.isEmpty()) {
+                hiddenTray.addView(text(R.string.tabs_all_shown, SMALL, color = TEXT_3).apply {
+                    setPadding(dp(2), dp(8), 0, dp(8))
+                })
+            } else {
+                state.hidden.forEachIndexed { idx, id ->
+                    val pill = makeHiddenPill(id, idx)
+                    hiddenViews += pill
+                    hiddenTray.addView(pill, LinearLayout.LayoutParams(-2, dp(32)).apply { marginEnd = dp(8) })
+                }
+            }
+
+            if (targetId != null) {
+                val barIdx = state.shown.indexOf(targetId)
+                if (barIdx >= 0) state.focusedBarIndex = barIdx
+                val hidIdx = state.hidden.indexOf(targetId)
+                if (hidIdx >= 0) state.focusedHiddenIndex = hidIdx
+            } else {
+                state.focusedBarIndex = state.focusedBarIndex.coerceIn(0, (state.shown.lastIndex).coerceAtLeast(0))
+                state.focusedHiddenIndex = state.focusedHiddenIndex.coerceIn(0, (state.hidden.lastIndex).coerceAtLeast(0))
+            }
+
+            applyMoveVisuals(if (state.moving) 1f else 0f)
+            updateResetRow()
+            updateInspector()
+
+            when (refocusZone) {
+                "bar" -> (barEntries.getOrNull(state.focusedBarIndex)?.pill ?: hiddenViews.firstOrNull() ?: resetRow).requestFocus()
+                "hide" -> (if (hideBtn.visibility == View.VISIBLE && hideBtn.isFocusable) hideBtn else barEntries.getOrNull(state.focusedBarIndex)?.pill ?: resetRow).requestFocus()
+                "hidden" -> (hiddenViews.getOrNull(state.focusedHiddenIndex) ?: barEntries.firstOrNull()?.pill ?: resetRow).requestFocus()
+                "reset" -> resetRow.requestFocus()
+            }
+        }
+
+        renderAll(null, null)
+
+        return TabsEditorHandle(
+            root = root,
+            firstFocus = { barEntries.getOrNull(state.focusedBarIndex)?.pill ?: barEntries.firstOrNull()?.pill ?: hiddenViews.firstOrNull() ?: resetRow },
+            ownsLeft = { v ->
+                state.moving ||
+                    barEntries.indexOfFirst { it.pill === v } > 0 ||
+                    hiddenViews.indexOf(v) > 0
+            },
+            back = { cancelMoveInPlace() },
+            stop = {
+                moveAnim?.cancel(); moveAnim = null
+                if (state.moving) {
+                    val hadFocus = isInside(currentFocus ?: View(this), root)
+                    cancelMoveInPlace()
+                    if (!hadFocus) applyMoveVisuals(0f)
+                }
+            },
+            onAddons = { fresh ->
+                if (fresh != state.available) {
+                    if (state.moving) pendingAddons = fresh
+                    else {
+                        val hadFocus = isInside(currentFocus ?: View(this), root)
+                        val keepId = when (focusZone) {
+                            "bar" -> state.shown.getOrNull(state.focusedBarIndex)
+                            "hidden" -> state.hidden.getOrNull(state.focusedHiddenIndex)
+                            else -> null
+                        }
+                        state = TabsEditorState.fromSettings(this, fresh)
+                        renderAll(if (hadFocus) focusZone else null, keepId)
+                    }
+                }
+            },
+        )
     }
 
     /** The hidden catalog rows on pages without row toggles; OK on one puts it back. */
