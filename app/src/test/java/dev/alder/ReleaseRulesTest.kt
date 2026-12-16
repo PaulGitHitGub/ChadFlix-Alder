@@ -82,7 +82,6 @@ class ReleaseRulesTest {
         assertEquals("false", params["include_video"])
         assertEquals("2028-02-28", params["release_date.gte"])
         assertEquals("2028-03-05", params["release_date.lte"])
-        assertEquals("60", params["with_runtime.gte"])
         assertEquals("10770", params["without_genres"])
         val march = ReleaseWindow(LocalDate.of(2028, 3, 1))
         assertEquals("2027-03-02", defaults.params(march, 1)["primary_release_date.gte"])
@@ -106,6 +105,21 @@ class ReleaseRulesTest {
         assertNotNull(read(usFilm, filters = defaults.copy(us = false), record = dates("GB")))
     }
 
+    @Test fun runtimeFloorOnlyForCompletedWindows() {
+        val today = LocalDate.now()
+        val past = ReleaseWindow(today.minusDays(7))
+        assertEquals("60", defaults.params(past, 1)["with_runtime.gte"])
+        assertNull(defaults.copy(popular = false).params(past, 1)["with_runtime.gte"])
+        for (days in listOf(-6L, 0L, 7L)) {
+            val current = ReleaseWindow(today.plusDays(days))
+            assertNull(defaults.params(current, 1)["with_runtime.gte"])
+        }
+        assertTrue(ReleaseFilters(foreign = true).popularAtHome)
+        assertTrue(ReleaseFilters(month = true).popularAtHome)
+        val day = window.copy(day = window.last)
+        assertEquals(start.minusDays(365).toString(), defaults.params(day, 1)["primary_release_date.gte"])
+    }
+
     @Test fun musicAndFeatureLimitsOnlyApplyToPopularUsAtHome() {
         fun tagged(vararg ids: Int) = film().put("genre_ids", JSONArray(ids.toList()))
         assertNull(read(tagged(10402)))
@@ -117,7 +131,7 @@ class ReleaseRulesTest {
         val other = listOf(defaults.copy(theatrical = true), defaults.copy(genre = 10402),
             defaults.copy(watchlists = true), defaults.copy(us = false))
         for (filters in other + off) {
-            val params = filters.params(window, 1)
+            val params = filters.params(ReleaseWindow(LocalDate.now().minusWeeks(1)), 1)
             assertNull(params["with_runtime.gte"])
             assertNull(params["without_genres"])
             assertNull(params["primary_release_date.gte"])

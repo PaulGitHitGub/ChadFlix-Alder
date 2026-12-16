@@ -32,7 +32,7 @@ internal data class ReleaseFilters(
 
     val popularAtHome get() = popular && us && !theatrical && genre == 0 && !watchlists
 
-    /** Popular Movies Only: a poster, and some attention on TMDB. */
+    /** Rule C (owner 2026-12-16) requires a poster and popularity/votes of 10/50 for US At Home defaults, 5/25 elsewhere. */
     fun admits(art: Boolean, popularity: Double, votes: Int) = when {
         !popular -> true
         !art -> false
@@ -57,7 +57,8 @@ internal data class ReleaseFilters(
         put("sort_by", "popularity.desc")
         put("page", page.toString())
         if (popularAtHome) {
-            put("with_runtime.gte", "60")
+            // Upcoming films often have no runtime yet. Discover excludes those with a runtime floor.
+            if (window.last < LocalDate.now()) put("with_runtime.gte", "60")
             put("without_genres", "10770")
             put("primary_release_date.gte", window.start.minusDays(365).toString())
         }

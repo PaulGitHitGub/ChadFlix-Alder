@@ -451,7 +451,14 @@ public class ReleasesTest {
         activity = controller.get();
         await(() -> ((ReleasePage)getField(activity,"page")).getWeekCount() != null);
         ((TextView)getField(activity,"filter")).performClick();
-        assertNotNull(text(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Show 14 Movies"));
+        View popup = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        assertNotNull(text(popup,"Show 14 Movies"));
+        seed(new ReleaseWindow(today,false,null),films,new ReleaseFilters(false,false,0,false,true,false,false,true));
+        ((View)text(popup,"Popular Movies Only").getParent()).performClick();
+        ((View)text(popup,"Show ").getParent()).performClick();
+        await(() -> ((ReleasePage)getField(activity,"page")).getMovies().size() == 15);
+        ((TextView)getField(activity,"filter")).performClick();
+        assertNotNull(text(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Show 15 Movies"));
         ShadowDialog.getLatestDialog().dismiss();
     }
 
@@ -921,7 +928,7 @@ public class ReleasesTest {
         seed(new ReleaseWindow(today.plusDays(14),false,null), new JSONArray());
         weekPill();
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
-        await(() -> text(root,"No Releases") != null);
+        await(() -> text(root,"No Matches") != null);
         assertNull(text(root,"Show All Releases"));
     }
 

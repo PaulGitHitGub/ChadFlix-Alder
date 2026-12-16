@@ -974,7 +974,7 @@ class ReleasesActivity : Screen() {
             info(null)
             name.setText(when {
                 page.failed -> R.string.cal_failed
-                page.found || filters.genre != 0 -> R.string.cal_none
+                page.found || filters.genre != 0 || filters.popularAtHome -> R.string.cal_none
                 else -> R.string.cal_empty
             })
             date.text = if (filters.theatrical) getString(R.string.cal_theatrical) else null
