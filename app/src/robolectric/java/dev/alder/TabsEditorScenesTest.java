@@ -285,6 +285,8 @@ public class TabsEditorScenesTest {
         TextView hideBtn = findText(root, "Hide");
         assertNotNull(hideBtn);
         assertFalse(hideBtn.isFocusable());
+        // Last-tab hint omits "or Down to hide it"
+        assertNotNull(findText(root, "Press OK to pick up and move Shows."));
         key(KeyEvent.KEYCODE_DPAD_DOWN); // skips disabled Hide -> lands on Hidden Tabs
         assertEquals("Show Movies", focus().getContentDescription().toString());
         assertTrue(Settings.INSTANCE.tabShown(app, "shows"));
@@ -368,5 +370,50 @@ public class TabsEditorScenesTest {
         key(KeyEvent.KEYCODE_DPAD_CENTER); // drop
         assertEquals(1.0f, ((View) focus().getParent()).getAlpha(), 0.001f);
         assertEquals(List.of("Movies", "Calendar", "Services", "Shows", "My Lists", "Letterboxd"), navStripTabNames());
+    }
+
+    @Test public void allEightTabsFitInsideCardWithoutOverlap() throws Exception {
+        // Turn on all 8 tabs (Movies, Shows, Calendar, Services, My Lists, Letterboxd, Discover, Live)
+        Settings.INSTANCE.setTabShown(app, "discover", true);
+        Settings.INSTANCE.setTabShown(app, "live", true);
+        openTabsEditor();
+        shadowOf(Looper.getMainLooper()).idle();
+        shot("scene-5-8tabs");
+
+        // Walk up from focused tab pill -> wrap -> navStrip -> topBar -> topBarFrame (card's clipped preview container)
+        ViewGroup wrap = (ViewGroup) focus().getParent();
+        ViewGroup navStrip = (ViewGroup) wrap.getParent();
+        ViewGroup topBar = (ViewGroup) navStrip.getParent();
+        ViewGroup topBarFrame = (ViewGroup) topBar.getParent();
+
+        int frameW = topBarFrame.getWidth();
+        assertTrue("topBarFrame must be laid out", frameW > 0);
+        float s = topBar.getScaleX();
+        assertEquals("Uniform scaling required", s, topBar.getScaleY(), 0.0001f);
+        assertTrue("Scale must be <= 1f", s > 0f && s <= 1f);
+
+        // Compute visual [left, right] in topBarFrame coordinates for Avatar, Search, all 8 tabs, and Gear
+        java.util.ArrayList<View> items = new java.util.ArrayList<>();
+        items.add(topBar.getChildAt(0)); // Avatar
+        for (int i = 0; i < navStrip.getChildCount(); i++) items.add(navStrip.getChildAt(i)); // Search + 8 tabs
+        items.add(topBar.getChildAt(2)); // Gear
+        assertEquals(11, items.size()); // Avatar + Search + 8 tabs + Gear
+
+        float prevRight = -1f;
+        for (View v : items) {
+            // Walk offset from v up to topBar
+            float xInTopBar = v.getLeft();
+            View p = (View) v.getParent();
+            while (p != topBar) {
+                xInTopBar += p.getLeft();
+                p = (View) p.getParent();
+            }
+            float visLeft = topBar.getLeft() + topBar.getPivotX() + (xInTopBar - topBar.getPivotX()) * s;
+            float visRight = topBar.getLeft() + topBar.getPivotX() + (xInTopBar + v.getWidth() - topBar.getPivotX()) * s;
+            assertTrue("Child left " + visLeft + " < 0", visLeft >= -0.5f);
+            assertTrue("Child right " + visRight + " > frameW " + frameW, visRight <= frameW + 0.5f);
+            assertTrue("Child overlaps previous: " + visLeft + " < " + prevRight, visLeft >= prevRight - 0.5f);
+            prevRight = visRight;
+        }
     }
 }

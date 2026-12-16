@@ -457,6 +457,7 @@
     <string name="tabs_reset_msg">¿Restaurar las pestañas y el orden predeterminados para este perfil?</string>
     <string name="action_reset">Restablecer</string>
     <string name="tabs_hint_bar">Pulsa OK para mover %1$s, o Abajo para ocultarla.</string>
+    <string name="tabs_hint_bar_last">Pulsa OK para mover %1$s.</string>
     <string name="tabs_hint_moving">Usa Izquierda o Derecha para mover %1$s y pulsa OK para soltarla.</string>
     <string name="tabs_hint_hide">Quita %1$s de la barra superior para este perfil.</string>
     <string name="tabs_hint_hidden">Pulsa OK para devolver %1$s a la barra superior.</string>

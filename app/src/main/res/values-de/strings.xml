@@ -452,6 +452,7 @@
     <string name="tabs_reset_msg">Standard-Tabs und Reihenfolge für dieses Profil wiederherstellen?</string>
     <string name="action_reset">Zurücksetzen</string>
     <string name="tabs_hint_bar">Drücke OK, um %1$s zu verschieben, oder Nach unten zum Ausblenden.</string>
+    <string name="tabs_hint_bar_last">Drücke OK, um %1$s zu verschieben.</string>
     <string name="tabs_hint_moving">Nutze Links oder Rechts für %1$s, dann OK zum Ablegen.</string>
     <string name="tabs_hint_hide">%1$s für dieses Profil aus der oberen Leiste entfernen.</string>
     <string name="tabs_hint_hidden">Drücke OK, um %1$s wieder zur oberen Leiste hinzuzufügen.</string>

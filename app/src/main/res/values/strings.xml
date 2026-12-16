@@ -488,6 +488,7 @@
     <string name="tabs_reset_msg">Restore the default tabs and order for this profile?</string>
     <string name="action_reset">Reset</string>
     <string name="tabs_hint_bar">Press OK to pick up and move %1$s, or Down to hide it.</string>
+    <string name="tabs_hint_bar_last">Press OK to pick up and move %1$s.</string>
     <string name="tabs_hint_moving">Use Left or Right to move %1$s, then press OK to place it.</string>
     <string name="tabs_hint_hide">Remove %1$s from the top bar for this profile.</string>
     <string name="tabs_hint_hidden">Press OK to add %1$s back to the top bar.</string>

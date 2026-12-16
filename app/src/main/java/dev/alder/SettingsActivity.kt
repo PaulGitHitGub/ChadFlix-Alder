@@ -1557,14 +1557,9 @@ class SettingsActivity : Screen() {
             clipChildren = false; clipToPadding = false; background = stageBg
         }
 
-        val barScroll = android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false; isFillViewport = true
-            clipChildren = false; clipToPadding = false; setPadding(dp(6), 0, dp(6), 0)
-        }
         val navStrip = LinearLayout(this).apply {
             gravity = Gravity.CENTER; clipChildren = false; clipToPadding = false
         }
-        barScroll.addView(navStrip, FrameLayout.LayoutParams(-2, -1))
 
         val avatarLetter = Profiles.active(this)?.name?.take(1)?.uppercase() ?: "A"
         val topBar = LinearLayout(this).apply {
@@ -1573,13 +1568,46 @@ class SettingsActivity : Screen() {
             addView(text(avatarLetter, SMALL, bold = true, color = HomeStyle.WHITE).apply {
                 gravity = Gravity.CENTER; background = rounded(HomeStyle.AVATAR, 15); alpha = 0.42f
             }, LinearLayout.LayoutParams(dp(30), dp(30)))
-            addView(barScroll, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(navStrip, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(8); marginEnd = dp(8) })
             addView(ImageView(context).apply {
                 setImageResource(R.drawable.ic_settings); imageTintList = ColorStateList.valueOf(HomeStyle.WHITE)
                 scaleType = ImageView.ScaleType.CENTER_INSIDE; setPadding(dp(6), dp(6), dp(6), dp(6)); alpha = 0.42f
             }, LinearLayout.LayoutParams(dp(30), dp(30)))
         }
-        stageCard.addView(topBar, LinearLayout.LayoutParams(-1, dp(66)))
+        // Uniformly scales the whole preview bar down only when all shown tabs exceed the card width (e.g. 8 tabs / 720p).
+        val topBarFrame = object : FrameLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val avail = MeasureSpec.getSize(widthMeasureSpec)
+                val h = MeasureSpec.getSize(heightMeasureSpec)
+                val navLp = navStrip.layoutParams as LinearLayout.LayoutParams
+                // Measure natural width first (no squeezing of navStrip)
+                navLp.width = LinearLayout.LayoutParams.WRAP_CONTENT; navLp.weight = 0f
+                topBar.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                if (topBar.measuredWidth <= avail) {
+                    // Fits natively: expand navStrip with weight=1 so avatar/gear sit at edges and tabs center cleanly
+                    navLp.width = 0; navLp.weight = 1f
+                    topBar.measure(MeasureSpec.makeMeasureSpec(avail, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                }
+                setMeasuredDimension(avail, h)
+            }
+
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                val avail = r - l
+                val h = b - t
+                val cw = topBar.measuredWidth
+                val left = (avail - cw) / 2
+                topBar.layout(left, 0, left + cw, h)
+                val s = if (cw > avail && cw > 0) avail.toFloat() / cw.toFloat() else 1f
+                topBar.pivotX = cw / 2f
+                topBar.pivotY = h / 2f
+                topBar.scaleX = s
+                topBar.scaleY = s
+            }
+        }.apply {
+            clipChildren = true; clipToPadding = true
+            addView(topBar, FrameLayout.LayoutParams(-2, -1))
+        }
+        stageCard.addView(topBarFrame, LinearLayout.LayoutParams(-1, dp(66)))
 
         // Inspector hairline + footer (persistent child views — no removeAllViews on focus changes)
         stageCard.addView(View(this).apply { setBackgroundColor(GLASS_EDGE) }, LinearLayout.LayoutParams(-1, dp(1)))
@@ -1681,13 +1709,6 @@ class SettingsActivity : Screen() {
             }
         }
 
-        fun scrollBarTo(wrap: View) {
-            barScroll.post {
-                val center = ((wrap.left + wrap.right) / 2 - barScroll.width / 2).coerceAtLeast(0)
-                if (animationsOn()) barScroll.smoothScrollTo(center, 0) else barScroll.scrollTo(center, 0)
-            }
-        }
-
         fun styleHideButton() {
             val disabled = state.moving || !state.canHide
             val lit = hideBtn.isFocused && !disabled
@@ -1703,7 +1724,7 @@ class SettingsActivity : Screen() {
             val activeId = state.shown.getOrNull(state.focusedBarIndex)
             hint.text = when {
                 focusZone == "bar" && state.moving && activeId != null -> getString(R.string.tabs_hint_moving, tabName(activeId))
-                focusZone == "bar" && activeId != null -> getString(R.string.tabs_hint_bar, tabName(activeId))
+                focusZone == "bar" && activeId != null -> getString(if (state.canHide) R.string.tabs_hint_bar else R.string.tabs_hint_bar_last, tabName(activeId))
                 focusZone == "hide" && activeId != null -> getString(R.string.tabs_hint_hide, tabName(activeId))
                 focusZone == "hidden" -> state.hidden.getOrNull(state.focusedHiddenIndex)?.let { getString(R.string.tabs_hint_hidden, tabName(it)) } ?: ""
                 focusZone == "reset" -> getString(R.string.tabs_hint_reset)
@@ -1827,7 +1848,6 @@ class SettingsActivity : Screen() {
             updateInspector()
             updateResetRow()
             updateHint()
-            scrollBarTo(movingEntry.wrap)
         }
 
         fun cancelMoveInPlace(): Boolean {
@@ -1914,7 +1934,6 @@ class SettingsActivity : Screen() {
                     state.focusedBarIndex = idx
                     updateInspector()
                     updateHint()
-                    scrollBarTo(wrap)
                 }
             }
             pill.setOnClickListener {

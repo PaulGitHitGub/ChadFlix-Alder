@@ -457,6 +457,7 @@
     <string name="tabs_reset_msg">Restaurar as abas e a ordem padrão para este perfil?</string>
     <string name="action_reset">Restaurar</string>
     <string name="tabs_hint_bar">Pressione OK para mover %1$s, ou Baixo para ocultar.</string>
+    <string name="tabs_hint_bar_last">Pressione OK para mover %1$s.</string>
     <string name="tabs_hint_moving">Use Esquerda ou Direita para mover %1$s e pressione OK para soltar.</string>
     <string name="tabs_hint_hide">Remover %1$s da barra superior para este perfil.</string>
     <string name="tabs_hint_hidden">Pressione OK para adicionar %1$s de volta à barra superior.</string>
