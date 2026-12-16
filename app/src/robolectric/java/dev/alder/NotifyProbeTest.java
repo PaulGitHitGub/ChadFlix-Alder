@@ -305,6 +305,35 @@ public class NotifyProbeTest {
         assertEquals(2,api.store(screen,"showing:Releases:notify@" + profile.getId()).getList().getShows().size()); // replaced, never added
     }
 
+    /** Re-check 2: a show saved twice (by its IMDb id from Search, by TMDB's from Calendar) becomes one choice with both ids. */
+    @Test public void bothIdsGiveWayToOneChoice() throws Exception {
+        var screen = Robolectric.buildActivity(TestScreen.class).setup().get();
+        var profile = Profiles.INSTANCE.add(screen,"Alice","fixture",0);
+        var api = NotifyMe.INSTANCE;
+        var byImdb = new WatchTitle("tt9","series","Show",null,null,null,null,List.of(),null,null,null,null);
+        var byTmdb = new WatchTitle("tmdb:9","series","Show",null,null,null,null,List.of(),null,null,null,null);
+        var store = api.store(screen,"showing:Releases:notify@" + profile.getId());
+        api.set(screen,byImdb,null,true);
+        api.set(screen,byTmdb,"tmdb:9",true);
+        assertEquals(2,store.getList().getShows().size());
+        var state = new JSONObject().put("video_id","tmdb:9:1:1").put("timeOffset",12000)
+            .put("lastWatched",java.time.Instant.now().minus(Duration.ofDays(1)).toString());
+        List<JSONObject> library = List.of(new JSONObject().put("_id","tmdb:9").put("type","series").put("state",state));
+        for (boolean want : new boolean[]{false,true}) { // Stop Notifying, then Notify Me, from Calendar with both ids
+            api.set(screen,byImdb,"tmdb:9",want);
+            var shows = store.getList().getShows();
+            assertEquals(1,shows.size());
+            assertEquals("tt9",shows.get(0).getId());
+            assertEquals("tmdb:9",shows.get(0).getTmdb());
+            assertEquals(!want,shows.get(0).getMuted());
+            long now = System.currentTimeMillis();
+            assertEquals(want,ShowAlertKt.targets(store.getList(),library,true,now).stream().anyMatch(t -> t.getId().equals("tt9") || t.getId().equals("tmdb:9")));
+        }
+        api.set(screen,byImdb,null,false); // one id known: the other kept
+        assertEquals("tmdb:9",store.getList().getShows().get(0).getTmdb());
+        assertEquals(1,store.getList().getShows().size());
+    }
+
     @Test public void alertsOffNeverStartsAJobOrReadsTheLibrary() {
         var screen = Robolectric.buildActivity(TestScreen.class).setup().get();
         var profile = Profiles.INSTANCE.add(screen,"Alice","fixture",0);
