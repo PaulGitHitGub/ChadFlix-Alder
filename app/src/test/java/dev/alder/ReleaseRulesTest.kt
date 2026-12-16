@@ -105,15 +105,7 @@ class ReleaseRulesTest {
         assertNotNull(read(usFilm, filters = defaults.copy(us = false), record = dates("GB")))
     }
 
-    @Test fun runtimeFloorOnlyForCompletedWindows() {
-        val today = LocalDate.now()
-        val past = ReleaseWindow(today.minusDays(7))
-        assertEquals("60", defaults.params(past, 1)["with_runtime.gte"])
-        assertNull(defaults.copy(popular = false).params(past, 1)["with_runtime.gte"])
-        for (days in listOf(-6L, 0L, 7L)) {
-            val current = ReleaseWindow(today.plusDays(days))
-            assertNull(defaults.params(current, 1)["with_runtime.gte"])
-        }
+    @Test fun popularAtHomeScopeAndSingleDayReleaseFloor() {
         assertTrue(ReleaseFilters(foreign = true).popularAtHome)
         assertTrue(ReleaseFilters(month = true).popularAtHome)
         val day = window.copy(day = window.last)
@@ -131,8 +123,7 @@ class ReleaseRulesTest {
         val other = listOf(defaults.copy(theatrical = true), defaults.copy(genre = 10402),
             defaults.copy(watchlists = true), defaults.copy(us = false))
         for (filters in other + off) {
-            val params = filters.params(ReleaseWindow(LocalDate.now().minusWeeks(1)), 1)
-            assertNull(params["with_runtime.gte"])
+            val params = filters.params(window, 1)
             assertNull(params["without_genres"])
             assertNull(params["primary_release_date.gte"])
             assertNotNull(read(tagged(10402).put("popularity", 5), filters, tracked = setOf("tmdb:17")))

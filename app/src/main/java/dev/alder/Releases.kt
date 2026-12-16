@@ -57,8 +57,6 @@ internal data class ReleaseFilters(
         put("sort_by", "popularity.desc")
         put("page", page.toString())
         if (popularAtHome) {
-            // Upcoming films often have no runtime yet. Discover excludes those with a runtime floor.
-            if (window.last < LocalDate.now()) put("with_runtime.gte", "60")
             put("without_genres", "10770")
             put("primary_release_date.gte", window.start.minusDays(365).toString())
         }
