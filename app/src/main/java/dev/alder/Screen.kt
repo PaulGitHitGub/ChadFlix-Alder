@@ -389,6 +389,7 @@ abstract class Screen : Activity() {
             val tab = nav.findViewWithTag<TextView>("calendar") ?: return run { notify.text = label }
             describe(tab)
             if (notify.text.toString() == label) return
+            if (gliding()) return waitForPill() // Home's guard: a new gap would shift the names under the moving pill
             val crossed = notify.text.isEmpty() != label.isEmpty()
             notify.text = label
             if (crossed) {
@@ -397,6 +398,19 @@ abstract class Screen : Activity() {
                 if (params.marginEnd != gap) { params.marginEnd = gap; tab.layoutParams = params }
             }
             position("calendar", notify)
+        }
+
+        private var waiting = false
+        private fun gliding() = (pill()?.landsIn ?: 0L) > 0L
+
+        /**
+         * Home's movement guard ([MainActivity.notifyChanged]): the circle and its gap change once the pill lands, then
+         * read again (a chained glide waits once more). TalkBack and the count passed on are already current.
+         */
+        private fun waitForPill() {
+            if (waiting) return
+            waiting = true
+            nav.postDelayed({ waiting = false; if (resumedNow) refresh() }, pill()?.landsIn ?: 0L) // paused: onResume reads it
         }
 
         fun name(key: String, words: String, last: Boolean) = text(words, HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {

@@ -280,6 +280,33 @@ public class ReleasesTest {
         assertEquals(View.INVISIBLE,badge.getVisibility());
         assertEquals("Calendar",calendar.getContentDescription().toString());
         assertEquals(0,((android.widget.LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd());
+        // Review re-check 3: a first notice (0→1) arriving mid-glide waits for the pill to land before the gap opens.
+        SearchPill pill = getField(activity,"barPill");
+        android.view.ViewGroup nav = (android.view.ViewGroup)calendar.getParent();
+        View other = nav.getChildAt(0) == calendar ? nav.getChildAt(1) : nav.getChildAt(0);
+        pill.moveTo(other,true);
+        assertTrue(pill.getLandsIn() > 0);
+        int[] before = new int[2];
+        other.getLocationInWindow(before);
+        assertTrue(shared.write(new NotifyList(films.subList(0,1),now,0,0,java.util.Map.of(),java.util.List.of())));
+        activity.notifyChanged$app();
+        assertEquals("1",activity.getIntent().getStringExtra("notifyBadge")); // passed on at once
+        assertEquals("Calendar, 1 New",calendar.getContentDescription().toString());
+        assertEquals(View.INVISIBLE,badge.getVisibility());
+        assertEquals(0,((android.widget.LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd());
+        root.measure(View.MeasureSpec.makeMeasureSpec(root.getWidth(),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(root.getHeight(),View.MeasureSpec.EXACTLY));
+        root.layout(0,0,root.getWidth(),root.getHeight());
+        int[] still = new int[2];
+        other.getLocationInWindow(still);
+        assertArrayEquals(before,still); // nothing moved under the gliding pill
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
+        assertEquals(0L,pill.getLandsIn());
+        assertEquals(View.VISIBLE,badge.getVisibility());
+        assertEquals("1",badge.getText().toString());
+        assertTrue(((android.widget.LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd() > 0);
+        badge.getLocationInWindow(at);
+        calendar.getLocationInWindow(tab);
+        assertTrue(at[0] > tab[0] + calendar.getWidth() / 2); // placed on the mark after landing
     }
 
     /** Owner note 4: the calendar inside its tab: the bar on top, Up from the pills to Calendar, Down back, Back up then out. */
