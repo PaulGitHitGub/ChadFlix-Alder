@@ -801,7 +801,7 @@ abstract class ExploreScreen : Screen() {
         val width = if (aiSearch) dp(107) else ((gridWidth - (cols - 1) * gap) / cols).coerceAtLeast(dp(48))
         init { gridStep = width * 3 / 2 + rowGap; gridWide = wall }
 
-        fun add(meta: Meta, at: Int = results.childCount, focusIndex: Int = 0, rail: HorizontalCardRail? = null, opened: (() -> Unit)? = null): MediaCardView {
+        fun add(meta: Meta, at: Int = results.childCount, focusIndex: Int = 0, rail: HorizontalCardRail? = null): MediaCardView {
             val saved = meta.savedPart
             val still = saved?.part?.episode != null
             val cellWidth = if (still) width * 2 + gap else width
@@ -856,7 +856,6 @@ abstract class ExploreScreen : Screen() {
             if (rail != null) rail.appendCard(card) else band.addView(card,LinearLayout.LayoutParams(cellWidth,cellHeight).apply { marginStart = if (column > 0) gap else dp(RING_ROOM / 2) })
             var resolving = false
             fun openTitle(id: String, save: Boolean) {
-                if (!save) opened?.invoke()
                 if (save) holdMenu(WatchTitle(id,meta.type,meta.name,poster,meta.background).withMeta(meta))
                 else startActivity(Intent(this@ExploreScreen,DetailsActivity::class.java).putExtra("id",id).putExtra("type",meta.type)
                     .putExtra("name",meta.name).putExtra("poster",poster).putExtra("background",Tmdb.savedBackdrop(meta.id) ?: meta.background).apply { // the kept title-free one first

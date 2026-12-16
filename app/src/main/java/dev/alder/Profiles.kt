@@ -75,7 +75,7 @@ object Profiles {
             remove("signedOut:$id")
         }.apply()
         Settings.forgetPrefs(settingsPrefs, id)
-        searchPrefs.edit().remove("recent:$id").apply()
+        searchPrefs.edit().remove("recent:$id").remove("recentAI:$id").apply() // recentAI: Ask AI's old history
         homePrefs.edit().remove("art:$id").remove("logo:$id").remove("discover:$id")
             .remove("letterboxdSeen:$id").remove("letterboxdVisit:$id").apply()
         WatchNext.invalidate()

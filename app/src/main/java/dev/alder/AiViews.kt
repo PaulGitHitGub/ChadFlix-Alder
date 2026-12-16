@@ -1,6 +1,7 @@
 package dev.alder
 
 import android.animation.ValueAnimator
+import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -8,7 +9,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
@@ -77,12 +77,21 @@ internal const val AI_POSTER_DP = 148
  * Slice [k] of 4 across a card, cut at 18° from vertical. A slice simply ends where the next begins, with no line or
  * gap: each but the last runs 1 px under the next. The ImageView only loads; the slice fills its path with the poster.
  */
-private class PosterSlice(context: android.content.Context, private val k: Int, private val poster: AiPoster) : ImageView(context) {
+internal class PosterSlice(context: android.content.Context, private val k: Int, private val poster: AiPoster) : ImageView(context) {
     private val path = Path()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val place = Matrix()
-    private var shown: android.graphics.Bitmap? = null
+    private var bitmap: Bitmap? = null
     private var shader: BitmapShader? = null
+
+    /** Images.load delivers here. The poster is kept, not installed as the drawable: a first drawable's new intrinsic
+     *  size would request a layout, and a late poster can land mid-animation (Listening's pulse). */
+    override fun setImageBitmap(bm: Bitmap?) {
+        if (bm === bitmap) return
+        bitmap = bm
+        shader = bm?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+        fit()
+    }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val d = h * SLANT
@@ -96,21 +105,25 @@ private class PosterSlice(context: android.content.Context, private val k: Int, 
         fit()
     }
 
-    /** Called once the poster arrives (and on resize): the shader and its matrix, never per frame. */
-    fun fit() {
-        val bitmap = (drawable as? BitmapDrawable)?.bitmap
-        if (bitmap == null || width == 0 || height == 0) { paint.shader = null; invalidate(); return }
+    /** On a poster's arrival and on resize: the shader's matrix, never per frame. */
+    private fun fit() {
+        val bitmap = bitmap
+        val shader = shader
+        if (bitmap == null || shader == null || width == 0 || height == 0) { paint.shader = null; invalidate(); return }
         val w = width.toFloat()
         val h = height.toFloat()
         val box = w / 4 + h * SLANT
         // Zoom in only when the poster's printed lettering would otherwise show.
         val posterH = maxOf(box * 1.5f, h / (poster.bottom - poster.top))
         val posterW = posterH / 1.5f
-        val y = (h * AIM - poster.focus * posterH).coerceIn(h - poster.bottom * posterH, -poster.top * posterH)
+        // The poster may move up by the lettering-free band's slack beyond the card, never below zero: written as
+        // h - bottom × posterH, float rounding could put that bound a hair above -top × posterH (an empty range).
+        val highest = -poster.top * posterH
+        val slack = ((poster.bottom - poster.top) * posterH - h).coerceAtLeast(0f)
+        val y = (h * AIM - poster.focus * posterH).coerceIn(highest - slack, highest)
         place.setScale(posterW / bitmap.width, posterH / bitmap.height)
         place.postTranslate(k * w / 4 - h * SLANT / 2 + (box - posterW) / 2, y)
-        if (bitmap !== shown) { shown = bitmap; shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
-        shader!!.setLocalMatrix(place)
+        shader.setLocalMatrix(place)
         paint.shader = shader
         invalidate()
     }
@@ -151,7 +164,7 @@ internal fun Screen.promptCard(example: AiExample, mode: AiStage, artHeight: Int
     example.posters.forEachIndexed { k, poster ->
         val slice = PosterSlice(this, k, poster)
         face.addView(slice, -1, -1)
-        Images.load(poster.url, slice, dp(AI_POSTER_DP)) { slice.fit() }
+        Images.load(poster.url, slice, dp(AI_POSTER_DP))
     }
     box.clipChildren = false
     box.addView(face, -1, -1)

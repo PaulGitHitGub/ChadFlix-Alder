@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.speech.SpeechRecognizer;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.*;
@@ -32,6 +33,7 @@ import static android.view.KeyEvent.*;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.*;
+import org.robolectric.util.ReflectionHelpers.ClassParameter;
 
 /** English TV fixture, simulated speech and a loopback add-on. Optional screenshots use only fixture data. */
 @RunWith(RobolectricTestRunner.class)
@@ -56,8 +58,10 @@ public class VoiceTest {
         app.getSharedPreferences("account", 0).edit().putString("authKey", "fixture").commit();
         Profiles.INSTANCE.update(app, Profiles.INSTANCE.active(app).getId(), "D", null, false, null);
         SearchPillKt.searchTabs(app, MainActivityKt.tabsFor(List.of(),true));
-        app.getSharedPreferences("search", 0).edit().putString("recentAI:" + Profiles.INSTANCE.active(app).getId(),
-            "90s Courtroom Thrillers Under 2 Hours\nMind-Bending Workplace Mysteries\nRainy-Night Detective Noir").commit();
+        String profile = Profiles.INSTANCE.active(app).getId();
+        app.getSharedPreferences("search", 0).edit().putString("recentAI:" + profile,
+            "90s Courtroom Thrillers Under 2 Hours\nMind-Bending Workplace Mysteries\nRainy-Night Detective Noir")
+            .putString("recentAI:9", "Another Profile's Prompt").putString("recent:" + profile, "dune").commit();
         Http.INSTANCE.setSaved(new File(app.getCacheDir(), "answers"));
         server = new ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"));
         new Thread(this::serve).start();
@@ -111,7 +115,12 @@ public class VoiceTest {
                 int code = 200;
                 if (path.matches("/[a-z0-9-]+[.]jpg")) {
                     if (art == null) { code = 404; data = new byte[0]; }
-                    else data = Files.readAllBytes(new File(art, path.substring(1)).toPath());
+                    else {
+                        if (path.startsWith("/slow-")) { Thread.sleep(600); path = "/" + path.substring(6); }
+                        File file = new File(art, path.substring(1));
+                        if (file.isFile()) data = Files.readAllBytes(file.toPath());
+                        else { code = 404; data = new byte[0]; }
+                    }
                 } else {
                     if (mode.equals("delayed")) { received.countDown(); release.await(4, TimeUnit.SECONDS); }
                     boolean movie = path.contains("/movie/");
@@ -309,12 +318,54 @@ public class VoiceTest {
         assertText("a");
     }
 
+    @Test public void typedDownStaysOnSpaceAndDelete() {
+        callInstanceMethod(ai, "type", ClassParameter.from(String.class, ""));
+        advance(300);
+        for (int i = 0; i < 6; i++) press(KEYCODE_DPAD_DOWN);
+        assertText(activity.getString(R.string.search_space));
+        press(KEYCODE_DPAD_DOWN);
+        assertText(activity.getString(R.string.search_space));
+        press(KEYCODE_DPAD_RIGHT);
+        assertText(activity.getString(R.string.search_delete));
+        press(KEYCODE_DPAD_DOWN);
+        assertText(activity.getString(R.string.search_delete));
+    }
+
+    /** A late poster and a missing one: nothing moves, the remote stays put, and no drawable (so no layout) is installed. */
+    @Test public void latePosterAndMissingPosterKeepTheCardsStill() throws Exception {
+        org.junit.Assume.assumeNotNull(art);
+        AiExample first = AiViewsKt.getAiExamples().get(0);
+        AiPoster late = first.getPosters()[0], gone = first.getPosters()[1];
+        setField(late, "url", base() + "/slow-her.jpg");
+        setField(gone, "url", base() + "/not-there.jpg");
+        callInstanceMethod(ai, "idle");
+        advance(100);
+        LinearLayout gallery = getField(ai, "suggestions");
+        View card = ((LinearLayout)gallery.getChildAt(1)).getChildAt(0);
+        assertSame(card, focus());
+        FrameLayout face = (FrameLayout)((FrameLayout)((LinearLayout)card).getChildAt(0)).getChildAt(0);
+        PosterSlice lateSlice = (PosterSlice)face.getChildAt(0), goneSlice = (PosterSlice)face.getChildAt(1);
+        Rect before = new Rect(card.getLeft(), card.getTop(), card.getRight(), card.getBottom());
+        int posterPx = Math.round(AiViewsKt.AI_POSTER_DP * activity.getResources().getDisplayMetrics().density);
+        assertNull(getField(lateSlice, "bitmap"));
+        until(() -> Images.INSTANCE.missing(gone.getUrl()) && getField(lateSlice, "bitmap") != null);
+        assertNotNull(getField(lateSlice, "shader"));
+        assertTrue(Images.INSTANCE.cached(late.getUrl(), posterPx, null, false));
+        assertNull(getField(goneSlice, "bitmap"));
+        assertNull(lateSlice.getDrawable());
+        assertEquals(before, new Rect(card.getLeft(), card.getTop(), card.getRight(), card.getBottom()));
+        assertSame(card, focus());
+    }
+
     private void checkGalleryReturn() {
         View action = focus();
         press(KEYCODE_DPAD_DOWN);
         for (int i = 0; i < 3; i++) press(KEYCODE_DPAD_RIGHT);
         LinearLayout gallery = getField(ai, "suggestions");
         assertSame(((LinearLayout)gallery.getFocusedChild()).getChildAt(3), focus());
+        View last = focus();
+        press(KEYCODE_DPAD_DOWN); // the cards are the page's last row: Down stays
+        assertSame(last, focus());
         press(KEYCODE_DPAD_UP);
         assertSame(action, focus());
     }
@@ -323,8 +374,10 @@ public class VoiceTest {
         assertEquals(AiStage.IDLE, getField(ai,"mode"));
         assertFalse((boolean)getField(activity,"listening"));
         assertTrue(((View)getField(ai,"suggestions")).hasFocus());
-        // Ask AI keeps no recent searches: the ones saved before are dropped unread.
-        assertFalse(app.getSharedPreferences("search", 0).contains("recentAI:" + Profiles.INSTANCE.active(app).getId()));
+        // Ask AI keeps no recent searches: every profile's saved before is dropped unread; Search keeps its own.
+        var search = app.getSharedPreferences("search", 0).getAll();
+        assertTrue(search.keySet().stream().noneMatch(k -> k.startsWith("recentAI:")));
+        assertEquals("dune", search.get("recent:" + Profiles.INSTANCE.active(app).getId()));
         int posterPx = Math.round(AiViewsKt.AI_POSTER_DP * activity.getResources().getDisplayMetrics().density);
         for (AiExample example : AiViewsKt.getAiExamples()) for (AiPoster poster : example.getPosters()) {
             if (art == null) until(() -> Images.INSTANCE.missing(poster.getUrl()));
@@ -574,7 +627,7 @@ public class VoiceTest {
                     .put("imdbRating","8.4").put("releaseInfo","2024").put("genres",new JSONArray().put("Science Fiction")).put("runtime","167 min")
                     .put("description","Follow the mythic journey of Paul Atreides as he unites with Chani and the Fremen while on a path of revenge against the conspirators who destroyed his family.");
                 if (art != null) item.put("poster",base()+"/"+images[i]+"-p.jpg").put("background",base()+"/dune2-b.jpg");
-                grid.add(new Meta(item,null), ((LinearLayout)getField(activity,"results")).getChildCount(), 0, null, null).load(null);
+                grid.add(new Meta(item,null), ((LinearLayout)getField(activity,"results")).getChildCount(), 0, null).load(null);
             }
             advance(550);
             if (art != null) Thread.sleep(550);
