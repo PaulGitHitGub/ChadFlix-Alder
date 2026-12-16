@@ -43,7 +43,6 @@ public class TabsEditorScenesTest {
     @Before public void setup() throws Exception {
         java.util.Locale.setDefault(java.util.Locale.US);
         new android.app.Instrumentation().setInTouchMode(false);
-        // Seed active profile "Alex" (Profiles reads "profiles" + "active" from "account" prefs)
         JSONArray profiles = new JSONArray().put(new JSONObject()
             .put("id", "p1").put("name", "Alex").put("color", Profiles.INSTANCE.getCOLORS()[0]).put("authKey", "tabs-editor-fixture"));
         app.getSharedPreferences("account", 0).edit()
@@ -54,7 +53,7 @@ public class TabsEditorScenesTest {
         app.getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit();
         Http.INSTANCE.setSaved(new File(app.getCacheDir(), "tabs_http"));
 
-        // Seed Stremboxd + Live channel addons in Http saved answers so all 8 tabs exist
+        // Seed Stremboxd + Live channel addons so all 8 tabs exist
         JSONObject stremboxd = new JSONObject()
             .put("transportUrl", "http://127.0.0.1/stremboxd/manifest.json")
             .put("manifest", new JSONObject()
@@ -71,13 +70,16 @@ public class TabsEditorScenesTest {
         String addonsAnswer = new JSONObject().put("result", new JSONObject().put("addons", new JSONArray().put(stremboxd).put(liveAddon))).toString();
         Http.INSTANCE.keep("https://api.strem.io/api/addonCollectionGet", addonsBody, addonsAnswer);
 
-        // Seed 2 unread Calendar notifications so Calendar's count circle matches the preview
-        String notifyKey = "showing:Releases:notify@p1";
-        JSONArray items = new JSONArray()
-            .put(new JSONObject().put("tmdb", 101).put("title", "Film A").put("poster", "").put("digital", "2026-12-16").put("seen", false))
-            .put(new JSONObject().put("tmdb", 102).put("title", "Film B").put("poster", "").put("digital", "2026-12-16").put("seen", false));
+        // Seed 2 real verified unread Calendar alerts matching NotifyList.decode's schema (v=1)
+        JSONArray films = new JSONArray()
+            .put(new JSONObject().put("id", "tt1000001").put("name", "Film A").put("added", 1L)
+                .put("attempt", 1L).put("checked", 1L).put("match", 1L).put("alerted", true).put("unread", true))
+            .put(new JSONObject().put("id", "tt1000002").put("name", "Film B").put("added", 2L)
+                .put("attempt", 1L).put("checked", 1L).put("match", 1L).put("alerted", true).put("unread", true));
+        JSONObject notifyDoc = new JSONObject()
+            .put("v", 1).put("films", films).put("batch", 0L).put("cooldown", 0L).put("rotation", 0);
         app.getSharedPreferences("settings", 0).edit()
-            .putString(notifyKey, new JSONObject().put("items", items).toString())
+            .putString("showing:Releases:notify@p1", notifyDoc.toString())
             .commit();
     }
 
@@ -134,18 +136,15 @@ public class TabsEditorScenesTest {
         controller = Robolectric.buildActivity(SettingsActivity.class).setup();
         activity = controller.get();
         View root = activity.getWindow().getDecorView();
-        // Navigate left sidebar down to Customize Home
         TextView customizeLabel = findText(root, "Customize Home");
         assertNotNull(customizeLabel);
         ((View) customizeLabel.getParent()).requestFocus();
         shadowOf(Looper.getMainLooper()).idle();
-        // Wait for addons to populate Letterboxd + Live
         await(() -> findText(root, "Letterboxd") != null && findText(root, "Letterboxd").getVisibility() == View.VISIBLE);
-        // Move Right to General pill, then Right to Tabs pill, then Down to Top Bar
-        key(KeyEvent.KEYCODE_DPAD_RIGHT);
-        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // General pill
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Tabs pill
         assertEquals("Tabs", ((TextView) focus()).getText().toString());
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // Top Bar
         await(() -> focus() != null && focus().getContentDescription() != null &&
             focus().getContentDescription().toString().startsWith("Movies,"));
     }
@@ -154,29 +153,39 @@ public class TabsEditorScenesTest {
         openTabsEditor();
         View root = activity.getWindow().getDecorView();
 
+        // Calendar count circle shows "2" from real NotifyList unread count
+        assertNotNull(findText(root, "2"));
+
         // Scene 1: focus on Calendar (index 2 -> Position 3 of 6)
         key(KeyEvent.KEYCODE_DPAD_RIGHT); // Shows
         key(KeyEvent.KEYCODE_DPAD_RIGHT); // Calendar
         assertEquals("Calendar, Position 3 of 6", focus().getContentDescription().toString());
         assertNotNull(findText(root, "6 of 8 Shown"));
+        TextView hideBtn = findText(root, "Hide");
+        assertNotNull(hideBtn);
+        assertEquals("Hide Calendar", hideBtn.getContentDescription().toString());
         shot("scene-1");
 
-        // Scene 2: OK picks up Calendar, Left moves it to Position 2 of 6
+        // Scene 2: OK picks up Calendar, Left moves it in place to Position 2 of 6
+        View pickedView = focus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertSame(pickedView, focus()); // no rebuild / no focus bounce
         assertEquals("Moving Calendar, Position 3 of 6", focus().getContentDescription().toString());
         key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(pickedView, focus()); // stays on same view during move
         assertEquals("Moving Calendar, Position 2 of 6", focus().getContentDescription().toString());
         shot("scene-2");
 
-        // Back cancels the move and restores Calendar to Position 3 of 6
+        // Back cancels the move in place and restores Calendar to Position 3 of 6
         key(KeyEvent.KEYCODE_BACK);
+        assertSame(pickedView, focus());
         assertEquals("Calendar, Position 3 of 6", focus().getContentDescription().toString());
 
         // Move Right to Services, Down to Hide, OK hides Services
         key(KeyEvent.KEYCODE_DPAD_RIGHT); // Services
         assertEquals("Services, Position 4 of 6", focus().getContentDescription().toString());
         key(KeyEvent.KEYCODE_DPAD_DOWN); // Hide button
-        assertEquals("Hide", ((TextView) focus()).getText().toString());
+        assertEquals("Hide Services", focus().getContentDescription().toString());
         key(KeyEvent.KEYCODE_DPAD_CENTER); // Hide Services
         assertFalse(Settings.INSTANCE.tabShown(app, "services"));
         assertNotNull(findText(root, "5 of 8 Shown"));
@@ -184,14 +193,20 @@ public class TabsEditorScenesTest {
         // Scene 3: Down to Hide, Down to Hidden Tabs (+ Services)
         key(KeyEvent.KEYCODE_DPAD_DOWN); // Hide
         key(KeyEvent.KEYCODE_DPAD_DOWN); // + Services
-        assertNotNull(findText(focus(), "Services"));
+        assertEquals("Show Services", focus().getContentDescription().toString());
         shot("scene-3");
 
-        // Now build Scene 4 state: restore Discover (Right -> OK), move Calendar left (drop), focus Reset to Default
+        // Blocker #1 regression check: Up from Hidden Tabs MUST return to the Top Bar (not get stuck on GONE Hide)
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue(focus().getContentDescription().toString().contains("Position"));
+        // Go back down to + Services for Scene 4 setup
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // Hide
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // + Services
+
+        // Scene 4 state: restore Discover, move Calendar left (drop), focus Reset to Default
         key(KeyEvent.KEYCODE_DPAD_RIGHT); // + Discover
-        key(KeyEvent.KEYCODE_DPAD_CENTER); // restores Discover to end of top bar
+        key(KeyEvent.KEYCODE_DPAD_CENTER); // restores Discover
         assertTrue(Settings.INSTANCE.tabShown(app, "discover"));
-        // Move Left to Calendar (index 2), pick up, move Left to index 1, drop with OK
         key(KeyEvent.KEYCODE_DPAD_LEFT); // Letterboxd
         key(KeyEvent.KEYCODE_DPAD_LEFT); // My Lists
         key(KeyEvent.KEYCODE_DPAD_LEFT); // Calendar
@@ -201,10 +216,15 @@ public class TabsEditorScenesTest {
         key(KeyEvent.KEYCODE_DPAD_CENTER); // drop
         assertEquals("Calendar, Position 2 of 6", focus().getContentDescription().toString());
 
-        // Down to Hide -> Down to Hidden Tabs -> Down to Reset to Default
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        // Verify saved prefs produce the exact bar Home would show
+        List<String> available = List.of("movies", "shows", "calendar", "services", "library", "letterboxd", "discover", "live");
+        List<String> homeVisible = MainActivityKt.orderTabs(Settings.INSTANCE.tabOrder(app), available)
+            .stream().filter(id -> Settings.INSTANCE.tabShown(app, id)).toList();
+        assertEquals(List.of("movies", "calendar", "shows", "library", "letterboxd", "discover"), homeVisible);
+
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // Hide
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // Hidden Tabs
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // Reset to Default
         assertNotNull(findText(focus(), "Reset to Default"));
         assertNotNull(findText(focus(), "Custom"));
         shot("scene-4");
@@ -223,20 +243,68 @@ public class TabsEditorScenesTest {
         assertEquals(List.of(), Settings.INSTANCE.tabOrder(app));
     }
 
+    @Test public void upFromResetWhenNoHiddenTabsAndHiddenDefaultTabShowsHome() throws Exception {
+        // Show all tabs so Hidden Tabs is empty
+        Settings.INSTANCE.setTabShown(app, "discover", true);
+        Settings.INSTANCE.setTabShown(app, "live", true);
+        openTabsEditor();
+        View root = activity.getWindow().getDecorView();
+        // Down -> Hide, Down -> Reset to Default (since Hidden Tabs is empty)
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // Hide
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // Reset to Default
+        assertNotNull(findText(focus(), "Reset to Default"));
+        // Blocker #1: Up from Reset when no hidden tabs lands back on Top Bar
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue(focus().getContentDescription().toString().startsWith("Movies,"));
+
+        // Hide Default Tab (Movies) -> locked Home appears in preview & inspector says Opens on Home
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // Hide Movies
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(Settings.INSTANCE.tabShown(app, "movies"));
+        assertNotNull(findText(root, "Home"));
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // Hide
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // + Movies (idle inspector shows Opens on Home)
+        assertNotNull(findText(root, "Opens on Home"));
+        // Back when not moving returns focus to the sidebar (Customize Home)
+        activity.getWindow().getDecorView().dispatchWindowFocusChanged(true);
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNotNull("focus=" + focus() + " cur=" + activity.getCurrentFocus(), findText(focus(), "Customize Home"));
+    }
+
     @Test public void lastTabCannotBeHiddenInUi() throws Exception {
-        // Pre-hide all but Movies and Shows
         for (String id : List.of("calendar", "services", "library", "letterboxd", "discover", "live")) {
             Settings.INSTANCE.setTabShown(app, id, false);
         }
         openTabsEditor();
-        // Hide Movies -> only Shows remains
-        key(KeyEvent.KEYCODE_DPAD_DOWN); // Hide
+        View root = activity.getWindow().getDecorView();
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // Hide Movies
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(Settings.INSTANCE.tabShown(app, "movies"));
         assertTrue(Settings.INSTANCE.tabShown(app, "shows"));
-        // Down from Shows skips disabled Hide button and goes to Hidden Tabs
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertNotEquals("Hide", focus() instanceof TextView ? ((TextView) focus()).getText().toString() : "");
+        TextView hideBtn = findText(root, "Hide");
+        assertNotNull(hideBtn);
+        assertFalse(hideBtn.isFocusable());
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // skips disabled Hide -> lands on Hidden Tabs
+        assertEquals("Show Movies", focus().getContentDescription().toString());
         assertTrue(Settings.INSTANCE.tabShown(app, "shows"));
+    }
+
+    @Test public void quickSettingsPinnedTabsOpensCustomizeTabs() throws Exception {
+        app.getSharedPreferences("settings", 0).edit()
+            .putString("quickSettings@p1", "[\"tabs\"]")
+            .commit();
+        controller = Robolectric.buildActivity(SettingsActivity.class).setup();
+        activity = controller.get();
+        View root = activity.getWindow().getDecorView();
+        // Quick Settings starts selected and keeps the pinned Tabs row (did not vanish)
+        TextView pinnedTabs = findText(root, "Tabs");
+        assertNotNull(pinnedTabs);
+        View row = (View) pinnedTabs.getParent().getParent();
+        row.requestFocus();
+        row.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        await(() -> findText(root, "Top Bar") != null);
+        assertEquals("Tabs", ((TextView) focus()).getText().toString());
     }
 }

@@ -2,9 +2,13 @@ package dev.alder
 
 import android.content.Context
 
-/** Default visibility for a tab id in [tabsFor]: matches [Settings.tabShown]'s fallback. */
+/** Default visibility for a tab id in [tabsFor]: single source of truth shared with [Settings.tabShown]. */
 internal fun defaultTabShown(id: String): Boolean =
     id != "discover" && id != "live" && !id.startsWith("type:")
+
+/** Which tab Home actually opens on, matching MainActivity's fallback to Home when [startTab] is hidden. */
+internal fun effectiveStartTab(startTab: String, shown: List<String>): String =
+    if (startTab == "home" || startTab !in shown) "home" else startTab
 
 /**
  * Pure state machine for Settings › Customize Home › Tabs.
@@ -80,7 +84,7 @@ internal class TabsEditorState(
         if (moving || !canHide || index !in shown.indices) return null
         val id = shown.removeAt(index)
         hidden.add(0, id)
-        focusedBarIndex = index.coerceAtMost(shown.lastIndex)
+        focusedBarIndex = index.coerceAtMost((shown.lastIndex).coerceAtLeast(0))
         focusedHiddenIndex = 0
         return id
     }
@@ -115,10 +119,7 @@ internal class TabsEditorState(
         fun fromSettings(c: Context, available: List<String>): TabsEditorState {
             val ordered = orderTabs(Settings.tabOrder(c), available)
             val (on, off) = ordered.partition { Settings.tabShown(c, it) }
-            // Safety: if every tab was somehow hidden in prefs, show the first available tab.
-            val safeShown = on.ifEmpty { listOfNotNull(ordered.firstOrNull()) }
-            val safeHidden = ordered.filter { it !in safeShown }
-            return TabsEditorState(available, safeShown, safeHidden)
+            return TabsEditorState(available, on, off)
         }
     }
 }

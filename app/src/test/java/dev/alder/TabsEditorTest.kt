@@ -90,4 +90,38 @@ class TabsEditorTest {
         assertEquals(listOf("discover", "live"), s.hidden)
         assertEquals(0, s.focusedBarIndex)
     }
+
+    @Test fun savedOrderProducesExactHomeBarAndKeepsUnavailableAddonTabs() {
+        val s = fresh()
+        val priorSaved = listOf("movies", "type:anime", "shows", "calendar", "services", "library", "letterboxd", "discover", "live")
+        val shownFlags = available.associateWith { defaultTabShown(it) }.toMutableMap()
+
+        // Hide services, restore discover, move calendar left
+        val hiddenId = s.hide(3)!!
+        shownFlags[hiddenId] = false
+        val restoredId = s.restore(1)!! // discover
+        shownFlags[restoredId] = true
+        s.pickUp(2); s.move(-1); s.drop()
+
+        val persisted = saveTabOrder(priorSaved, s.combinedOrder())
+        // Home computes orderTabs(persisted, available).filter { tabShown }
+        val homeBar = orderTabs(persisted, available).filter { shownFlags[it] == true }
+        assertEquals(s.shown, homeBar)
+        // Unavailable add-on tab "type:anime" is still preserved in persisted order
+        assertTrue("type:anime" in persisted)
+    }
+
+    @Test fun effectiveStartTabFallsBackToHomeWhenHiddenOrAllHidden() {
+        assertEquals("movies", effectiveStartTab("movies", listOf("movies", "shows")))
+        assertEquals("home", effectiveStartTab("movies", listOf("shows", "calendar")))
+        assertEquals("home", effectiveStartTab("home", listOf("movies", "shows")))
+        assertEquals("home", effectiveStartTab("movies", emptyList()))
+    }
+
+    @Test fun calendarBadgeCapsAtNinePlus() {
+        assertEquals("", FriendsBadge.label(0))
+        assertEquals("2", FriendsBadge.label(2))
+        assertEquals("9", FriendsBadge.label(9))
+        assertEquals("9+", FriendsBadge.label(12))
+    }
 }
