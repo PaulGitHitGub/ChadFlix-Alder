@@ -15,11 +15,13 @@ private val tmdbArt = Regex("https://image\\.tmdb\\.org/t/p/(?:w[0-9]+|original)
 internal fun notifyPoster(url: String?) = url?.let { tmdbArt.matchEntire(it)?.groupValues?.get(1) }?.takeIf(posterPath::matches)
 
 // A display summary lasts this session only. Never serialize a Stream, provider, URL or the caller's WatchTitle.
-internal data class NotifyFilm(
+internal data class NotifyFilm @JvmOverloads constructor(
     val id: String, val name: String, val added: Long, val year: String? = null, val path: String? = null,
     val tmdb: String? = null, val day: Long? = null, val attempt: Long = 0, val checked: Long = 0,
     val match: Long = 0, val alerted: Boolean = false, val unread: Boolean = false, val source: String? = null,
     val tier: String? = null, // "4K · Web": kept, unlike [source], which names the add-on
+    val episode: TvEpisode? = null, // Only on display cards, never part of a movie subscription.
+    val show: ShowAlert? = null,
 ) {
     val ready get() = match > 0
     val incomplete get() = attempt > checked
@@ -61,14 +63,17 @@ internal data class NotifyFilm(
     }
 }
 
-internal data class NotifyList(val films: List<NotifyFilm> = emptyList(), val batch: Long = 0, val cooldown: Long = 0,
-                               val rotation: Int = 0, val retries: Map<Int, Long> = emptyMap()) {
-    val unread = films.count { it.news }
+internal data class NotifyList @JvmOverloads constructor(val films: List<NotifyFilm> = emptyList(), val batch: Long = 0, val cooldown: Long = 0,
+                               val rotation: Int = 0, val retries: Map<Int, Long> = emptyMap(),
+                               val episodes: List<EpisodeNotice> = emptyList(), val shows: List<ShowAlert> = emptyList()) {
+    val unread = films.count { it.news } + episodes.count { it.unread && !it.removed }
     fun find(id: String): NotifyFilm? {
         for (i in films.indices) if (films[i].matches(id)) return films[i]
         return null
     }
-    fun sorted() = films.sortedWith(compareByDescending<NotifyFilm> { if (it.verified) it.match else 0L }.thenBy { it.day ?: Long.MAX_VALUE }.thenBy { it.added })
+    fun containsCard(id: String) = find(id) != null || shows.any { it.key == id } || episodes.any { !it.removed && it.episode.key == id }
+    fun sorted() = (films + episodes.filterNot { it.removed }.map { it.card() }).sortedWith(
+        compareByDescending<NotifyFilm> { if (it.verified) it.match else 0L }.thenBy { it.day ?: Long.MAX_VALUE }.thenBy { it.added })
     fun replace(old: NotifyFilm, next: NotifyFilm?) = copy(films = films.mapNotNull { if (it === old) next else it })
     fun read(id: String): NotifyList = find(id)?.takeIf { it.unread }?.let { replace(it, it.copy(unread = false)) } ?: this
 
@@ -91,7 +96,9 @@ internal data class NotifyList(val films: List<NotifyFilm> = emptyList(), val ba
 
     fun encode(): String = JSONObject().put("v", 1).put("batch", batch).put("cooldown", cooldown)
         .put("retry", JSONObject().apply { retries.forEach { (slot, until) -> put(slot.toString(), until) } })
-        .put("rotation", rotation).put("films", JSONArray(films.map { it.json() })).toString()
+        .put("rotation", rotation).put("films", JSONArray(films.map { it.json() }))
+        .putOpt("episodes", episodes.takeIf { it.isNotEmpty() }?.let { JSONArray(it.map(EpisodeNotice::json)) })
+        .putOpt("shows", shows.takeIf { it.isNotEmpty() }?.let { JSONArray(it.map(ShowAlert::json)) }).toString()
 
     companion object {
         fun decode(raw: String?): NotifyList? {
@@ -105,7 +112,9 @@ internal data class NotifyList(val films: List<NotifyFilm> = emptyList(), val ba
                 val rotation = j.getInt("rotation")
                 require(rotation in 0..1_000_000)
                 NotifyList(films, j.getLong("batch"), j.getLong("cooldown"), rotation,
-                    j.optJSONObject("retry")?.let { r -> r.keys().asSequence().associate { it.toInt() to r.getLong(it) } }.orEmpty())
+                    j.optJSONObject("retry")?.let { r -> r.keys().asSequence().associate { it.toInt() to r.getLong(it) } }.orEmpty(),
+                    j.optJSONArray("episodes").objects().map(EpisodeNotice::read),
+                    j.optJSONArray("shows").objects().map(ShowAlert::read))
             }.getOrNull()
         }
     }
