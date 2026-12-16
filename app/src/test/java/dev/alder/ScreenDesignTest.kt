@@ -98,6 +98,7 @@ class ScreenDesignTest {
         assertEquals(2, changesFor(log, "1.2-audit7").size)
         assertEquals(2, changesFor(log, "1.2-rc1").size)
         assertEquals(2, changesFor(log, "1.2-tp4a").size)
+        assertEquals(2, changesFor(log, "1.2-trailers4b").size)
     }
 
     @Test fun whatsNewHighlightsFollowEditorialOrderAcrossGroups() {
@@ -157,7 +158,7 @@ class ScreenDesignTest {
         val gradle = java.io.File(root, "app/build.gradle.kts").readText()
         // A test build's label (1.4-chadflix.17-cinema25, -rc1, -b23A2) is the release it leads to.
         val build = Regex("""versionName = "([^"]+)"""").find(gradle)!!.groupValues[1]
-        val version = build.replace(Regex("""-(?:(?:rc|b)\d+\w*|[a-z]+\d+[A-Z]?)$"""), "")
+        val version = build.replace(Regex("""-(?:(?:rc|b|trailers)\d+\w*|[a-z]+\d+[A-Z]?)$"""), "")
             .replace(Regex("""(chadflix\.\d+)\.\d+$"""), "$1") // a hotfix (1.4-chadflix.17.1) of its release
         val spotlights = changesFor(log, version).filter { it.spotlight }
         assertTrue("$version has no Spotlight", spotlights.isNotEmpty())
@@ -811,17 +812,22 @@ class ScreenDesignTest {
     @Test fun trailerQualityMenusHaveIndependentChoicesAndDefaultTo1080p() {
         assertEquals(1080, DEFAULT_TRAILER_QUALITY)
         assertEquals(listOf(1080 to "1080p", 1440 to "1440p", 2160 to "4K", 0 to "Auto"), trailerQualityOptions(false, "Auto"))
-        assertEquals(listOf(720 to "720p", 1080 to "1080p", 0 to "Auto"), trailerQualityOptions(true, "Auto"))
+        assertEquals(listOf(720 to "720p", 1080 to "1080p", 1440 to "1440p", 0 to "Auto"), trailerQualityOptions(true, "Auto"))
     }
 
     @Test fun previewQualityPreservesSavedValuesAndDefaultsObsoleteSettingsToImdb() {
-        for (value in listOf(0, 720, 1080)) assertEquals(value, savedPreviewQuality(value))
-        for (value in listOf(-1, 480, 1440, 2160)) assertEquals(1080, savedPreviewQuality(value))
+        for (value in listOf(0, 720, 1080, 1440)) assertEquals(value, savedPreviewQuality(value))
+        for (value in listOf(-1, 480, 2160)) assertEquals(1080, savedPreviewQuality(value))
     }
 
-    @Test fun youtubeFirstFrameBudgetEndsWithinDwellAndTimingPreservesItsSign() {
-        assertEquals(1_400L, previewCutoff(400L, 2_000L))
-        assertEquals(2_000L, previewCutoff(1_900L, 2_000L))
+    @Test fun youtubeSkipsFastTapsIncludingOnExplore() {
+        for (now in listOf(0L, 250L, 300L, 400L, 499L))
+            assertEquals(500L, now + previewLookupDelay(2_000L, now))
+        assertEquals(0L, previewLookupDelay(2_000L, 510L))
+    }
+
+    @Test fun youtubeHasOneSecondPastDwellAndTimingPreservesItsSign() {
+        assertEquals(3_000L, previewCutoff(2_000L))
         assertEquals("Preview path=YouTube deadlineToFirstFrameMs=-50", previewTiming("YouTube", 2_000L, 1_950L))
         for (path in listOf("IMDb", "YouTube-then-IMDb"))
             assertEquals("Preview path=$path deadlineToFirstFrameMs=350", previewTiming(path, 2_000L, 2_350L))
@@ -1019,6 +1025,20 @@ class ScreenDesignTest {
         assertNull(blackBars(IntArray(256 * 144) { 0xFF000000.toInt() }, 256, 144))
         assertNull(blackBars(frame(256, 144, top = 60, bottom = 60), 256, 144))
         assertNull(blackBars(frame(256, 144, grey = 0xFF101010.toInt()), 256, 144))
+    }
+
+    @Test fun scopeBarsWithCornerTextOrSilhouettes() {
+        val caption = frame(256, 144, top = 18, bottom = 18)
+        for (y in 3..15) for (x in 196..235) caption[y * 256 + x] = -1
+        val scope = 19f / 144 to 0f
+        assertEquals(scope, blackBars(caption, 256, 144))
+        for (bottom in listOf(23, 29, 33))
+            assertEquals(scope, blackBars(frame(256, 144, top = 18, bottom = bottom), 256, 144))
+        assertEquals(scope, blackBars(frame(256, 144, top = 29, bottom = 18), 256, 144))
+        val dark = frame(256, 144, top = 18, bottom = 29)
+        for (x in 25..145) dark[18 * 256 + x] = 0
+        assertNull(blackBars(dark, 256, 144))
+        assertNull(blackBars(frame(256, 144, top = 18, bottom = 49), 256, 144))
     }
 
     @Test fun barZoomHidesTheBarsUpToItsCap() {
