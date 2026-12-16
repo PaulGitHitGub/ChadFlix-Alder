@@ -490,6 +490,7 @@
     <string name="tabs_hint_bar">Press OK to pick up and move %1$s, or Down to hide it.</string>
     <string name="tabs_hint_bar_last">Press OK to pick up and move %1$s.</string>
     <string name="tabs_hint_moving">Use Left or Right to move %1$s, then press OK to place it.</string>
+    <string name="rows_hint_moving">Use Up or Down to move %1$s, then press OK to place it.</string>
     <string name="tabs_hint_hide">Remove %1$s from the top bar for this profile.</string>
     <string name="tabs_hint_hidden">Press OK to add %1$s back to the top bar.</string>
     <string name="tabs_hint_reset">Restore ChadFlix’s default tabs and order for this profile.</string>
@@ -824,7 +825,6 @@
     <string name="dubbed_original_hint">%1$s: dubbed releases go to the end of the list.</string>
     <string name="dubbed_mine_hint">%1$s: releases in your audio language come first. Automatic play starts only one in that language or the fallback; if there is none, the source list opens.</string>
     <string name="quick_pin_hint">%1$s  Hold OK to pin it.</string>
-    <string name="hint_customize_edit">Press OK to pick up or drop a row, Up or Down to move it, and Back when you\'re done.</string>
     <string name="nothing_off">Nothing is off.</string>
     <string name="addons_options">Options</string>
     <string name="updates_checked_now">Up to Date · Checked Just Now</string>

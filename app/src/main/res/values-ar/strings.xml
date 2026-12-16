@@ -504,6 +504,7 @@
     <string name="tabs_hint_bar">اضغط موافق لالتقاط %1$s وتحريكه، أو للأسفل لإخفائه.</string>
     <string name="tabs_hint_bar_last">اضغط موافق لالتقاط %1$s وتحريكه.</string>
     <string name="tabs_hint_moving">استخدم اليسار أو اليمين لتحريك %1$s، ثم اضغط موافق لتثبيته.</string>
+    <string name="rows_hint_moving">استخدم السهم لأعلى أو لأسفل لتحريك %1$s، ثم اضغط موافق لتثبيته.</string>
     <string name="tabs_hint_hide">إزالة %1$s من الشريط العلوي لهذا الملف الشخصي.</string>
     <string name="tabs_hint_hidden">اضغط موافق لإعادة %1$s إلى الشريط العلوي.</string>
     <string name="tabs_hint_reset">استعادة علامات التبويب والترتيب الافتراضي في ChadFlix لهذا الملف الشخصي.</string>
@@ -852,7 +853,6 @@
     <string name="dubbed_original_hint">%1$s: تنتقل الإصدارات المدبلجة إلى آخر القائمة.</string>
     <string name="dubbed_mine_hint">%1$s: تأتي الإصدارات بلغة الصوت التي اخترتها أولًا. لا يبدأ التشغيل التلقائي إلا إصدارًا بهذه اللغة أو باللغة الاحتياطية؛ وإن لم يوجد، تُفتح قائمة المصادر.</string>
     <string name="quick_pin_hint">%1$s  اضغط مطوّلًا على زر الموافقة لتثبيته.</string>
-    <string name="hint_customize_edit">اضغط على زر الموافقة لالتقاط صف أو إفلاته، وعلى السهم لأعلى أو لأسفل لنقله، وعلى رجوع عند الانتهاء.</string>
     <string name="nothing_off">لا يوجد شيء متوقف.</string>
     <string name="addons_options">خيارات</string>
     <string name="updates_checked_now">لديك أحدث إصدار · تم التحقق الآن</string>

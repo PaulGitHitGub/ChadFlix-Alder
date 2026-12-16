@@ -546,7 +546,7 @@ class SettingsActivity : Screen() {
 
     override fun onPause() {
         if (selectedGroup == Group.QUICK) { endQuickReorder(); refresh.forEach { it() } }
-        customStop?.invoke() // ChadFlix: Customize Home's edit mode ends (and its rows stop wobbling)
+        customStop?.invoke() // ChadFlix: a row or tab carried in Customize Home goes back where it was
         super.onPause()
     }
 
@@ -620,7 +620,7 @@ class SettingsActivity : Screen() {
                     rowsScroll.smoothScrollTo(0, detailRows.height)
                 return true
             }
-            // ChadFlix: in Customize Home, Back drops/cancels a picked-up item or leaves edit mode before leaving the panel.
+            // ChadFlix: in Customize Home, Back puts a carried row or tab back before leaving the panel.
             // Fallback to decorView.findFocus() when Activity.getCurrentFocus() is null (Robolectric window focus).
             val backFocus = currentFocus ?: window.decorView.findFocus()
             if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK &&
@@ -674,7 +674,7 @@ class SettingsActivity : Screen() {
             if (!view.hasFocus()) view.background = if (item == group) tile(8) else null
         }
         detailTitle.text = getString(group.words)
-        customStop?.invoke() // ChadFlix: Customize Home's edit mode ends with its group
+        customStop?.invoke() // ChadFlix: a row or tab carried in Customize Home goes back with its group
         customStop = null; customBack = null; customOwnsLeft = { false }
         detailRows.removeAllViews()
         rowsScroll.scrollTo(0, 0)
@@ -1160,11 +1160,11 @@ class SettingsActivity : Screen() {
         else -> typeTabName(this, id.removePrefix("type:"))
     }
 
-    // ---------- ChadFlix: Customize Home v2: an On and an Off column, and an iPhone-style edit mode ----------
+    // ---------- ChadFlix: Customize Home v2: an On and an Off column; On rows picked up and moved as in the Tabs editor ----------
 
     private var customOwnsLeft: (View?) -> Boolean = { false } // views where Left stays in the panel (not back to the menu)
-    private var customBack: (() -> Boolean)? = null // Back: drops a picked-up row, or leaves edit mode
-    private var customStop: (() -> Unit)? = null // stops the jiggle (leaving the group, pausing)
+    private var customBack: (() -> Boolean)? = null // Back: puts a carried row or tab back where it was
+    private var customStop: (() -> Unit)? = null // cancels a carry (leaving the group, pausing)
 
     /** A list that scrolls in its own space, with the thin scroll bar whenever it runs past it; [maxH] caps its height. */
     /** [clipRows]: rows scrolled past the top or bottom are cut at its edges (its parents don't clip, for focus growth),
@@ -1197,23 +1197,22 @@ class SettingsActivity : Screen() {
      * General | Movies | Shows | Services | Letterboxd (with Stremboxd) pills, focus opening each. General: settings rows, straight under the pills.
      * The others: two columns. On: "Continue Watching · Always First", then the page's rows in their order,
      * each with a grip. Off: every other row it could show (genres, then add-on rows), A to Z. OK moves a row to the other
-     * column (turned on, it goes to the bottom of On); Left / Right switch columns. Hold OK in On: edit mode, every On row
-     * wobbles; OK picks one up (red outline) and drops it, Up / Down move it; hold OK again or Back leaves (Back drops a
-     * picked-up row first). The new row order is saved immediately.
+     * column (turned on, it goes to the bottom of On); Left / Right switch columns. Hold OK on an On row picks it up as the
+     * Tabs editor does ([PickUpOrder]: red ring, raised, the rest dimmed); Up / Down move it, OK drops it and saves the
+     * order, Back puts it back where it was.
      */
     private fun customizeHome() {
         var tab = customizeStartTab.also { customizeStartTab = 0 } // 0 General, 1 Tabs, 2 Movies, 3 Shows, 4 Services, 5 Letterboxd
         var letterboxdNames = emptyMap<String, String>()
         var availableTabs = searchTabs(this)
         var movie = true
-        var edit = false
-        var picked = -1 // the On row picked up in edit mode
-        var onRows = mutableListOf<String>()
+        var order = PickUpOrder(emptyList()) // the On rows; one can be picked up and carried
         var offRows = listOf<String>()
         val onViews = mutableListOf<View>()
         val offViews = mutableListOf<View>()
-        val jiggles = HashMap<View, android.animation.ValueAnimator>()
-        val still = android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        var lockRow: View? = null // Continue Watching's locked line
+        var moveAnim: android.animation.ValueAnimator? = null
+        var moveFraction = 0f
         val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         // General, Tabs, then one pill per page; one line each, closer together at Large text (A-729).
         val pad = dp(if (Settings.uiScale(this) > 1f) 12 else 18)
@@ -1248,6 +1247,7 @@ class SettingsActivity : Screen() {
         val (onList, onScroll) = column(on)
         val (offList, offScroll) = column(off)
         val columns = LinearLayout(this).apply {
+            clipChildren = false // a picked-up row grows a little past its column
             listOf(onScroll, offScroll).forEachIndexed { i, sc ->
                 addView(column(Gravity.START,
                     text(sc.tag as String, SMALL, bold = true, color = TEXT).apply {
@@ -1260,81 +1260,149 @@ class SettingsActivity : Screen() {
         }
         fun page() = listOf("Movies", "Shows", HomeStyle.SERVICES, LETTERBOXD)[tab - 2] // the page's label in MainActivity
         fun label(t: String) = if (tab == 5) letterboxdNames[t] ?: t else HomeStyle.rowName(this, t)
-        fun save() = HomeStyle.saveRowOrder(this, page(), onRows + offRows)
-        fun jiggle() = onViews.forEachIndexed { i, v -> // the visible On rows only; transforms on the render thread, no layout
-            val visible = v.bottom > onScroll.scrollY && v.top < onScroll.scrollY + onScroll.height
-            val want = edit && visible && i != picked && !still
-            val a = jiggles[v]
-            if (want && a == null) jiggles[v] = android.animation.ValueAnimator.ofFloat(-1f, 1f).apply {
-                v.animate().cancel() // a settle still running would fight the new wobble
-                duration = (250L..300L).random()
-                repeatCount = android.animation.ValueAnimator.INFINITE
-                repeatMode = android.animation.ValueAnimator.REVERSE
-                interpolator = android.view.animation.AccelerateDecelerateInterpolator()
-                val lift = resources.displayMetrics.density * 0.5f
-                addUpdateListener { val f = it.animatedValue as Float; v.rotation = 0.8f * f; v.translationY = lift * f }
-                start()
-                currentPlayTime = (0L until duration).random() // out of phase
-            } else if (!want && a != null) {
-                a.cancel(); jiggles.remove(v)
-                v.animate().rotation(0f).translationY(0f).setDuration(Screen.FOCUS_MS).setInterpolator(Screen.EASE_OUT).start()
+        fun save() = HomeStyle.saveRowOrder(this, page(), order.shown + offRows)
+        /**
+         * The Tabs editor's pick-up look at [f] (0 resting, 1 carried): everything else at 42%, the carried row raised 1.03×
+         * (a full-width row at a tab's 1.06× would grow 17 dp and run into the column's scroll bar).
+         */
+        fun applyMoveVisuals(f: Float) {
+            moveFraction = f
+            val dim = 1f - 0.58f * f
+            columns.getChildAt(1)?.alpha = dim // the Off column, header and all
+            lockRow?.alpha = dim
+            onViews.forEachIndexed { i, v ->
+                val here = i == order.focusedBarIndex
+                v.alpha = if (here) 1f else dim
+                v.scaleX = if (here) 1f + 0.03f * f else 1f
+                v.scaleY = v.scaleX
             }
         }
-        fun stopJiggle() { jiggles.forEach { (v, a) -> a.cancel(); v.animate().cancel(); v.rotation = 0f; v.translationY = 0f }; jiggles.clear() }
+        fun animateMoving(on: Boolean) {
+            val from = (moveAnim?.animatedValue as? Float) ?: if (on) 0f else 1f
+            moveAnim?.cancel(); moveAnim = null
+            val target = if (on) 1f else 0f
+            if (!animationsOn()) { applyMoveVisuals(target); return }
+            moveAnim = android.animation.ValueAnimator.ofFloat(from, target).apply {
+                duration = FOCUS_MS; interpolator = EASE_OUT
+                addUpdateListener { applyMoveVisuals(it.animatedValue as Float) }
+                start()
+            }
+        }
         fun style(v: View, name: TextView, grip: ImageView?, lit: Boolean, isOn: Boolean, up: Boolean) {
             v.background = when {
                 up -> pickedOutline(999, HomeStyle.WHITE)
                 lit -> HomeStyle.pill(HomeStyle.WHITE)
-                edit && still && isOn -> android.graphics.drawable.GradientDrawable().apply { cornerRadius = 999f; setStroke(dp(1), 0x66FFFFFF) }
                 else -> null
             }
-            v.scaleX = if (up) 1.03f else 1f; v.scaleY = v.scaleX
             name.setTextColor(if (lit || up) HomeStyle.BLACK else if (isOn) HomeStyle.WHITE else 0xB3FFFFFF.toInt())
             name.paint.isFakeBoldText = lit || up
             grip?.imageTintList = ColorStateList.valueOf(if (lit || up) 0xFF3A3A3A.toInt() else 0x80FFFFFF.toInt())
         }
         lateinit var render: (Boolean, Int, Boolean) -> Unit // (in On, at index, move the remote there)
-        val restyles = mutableListOf<() -> Unit>() // every row's own restyle, for edit mode in and out without a rebuild
+        val restyles = mutableListOf<() -> Unit>() // every row's own restyle, for pick-up and drop without a rebuild
         var swallowUp = false // a held OK's release: it clicks nothing
         var focusedName: TextView? = null // the focused row's name, for the hint
-        /** The focused row's hint: its full name when the row cuts it (A-717), then edit mode's keys (A-715) or the page's help. */
+        /** The focused row's hint: its full name when the row cuts it (A-717), then the carry keys or the page's help. */
         fun rowHint() {
             val name = focusedName ?: return
             // Cut with "…", or only just too wide once focus makes it bold (A-717)
             val cut = name.layout?.let { it.lineCount > 0 && it.getEllipsisCount(0) > 0 } == true ||
                 name.paint.measureText(name.text, 0, name.length()) > name.width - name.totalPaddingLeft - name.totalPaddingRight
-            hint.text = listOfNotNull(name.text.takeIf { cut },
-                if (edit) getString(R.string.hint_customize_edit) else getString(R.string.hint_customize).takeIf { !cut }).joinToString("\n")
+            hint.text = if (order.moving) getString(R.string.rows_hint_moving, name.text)
+                else listOfNotNull(name.text.takeIf { cut }, getString(R.string.hint_customize).takeIf { !cut }).joinToString("\n")
         }
-        fun editMode(on: Boolean) { edit = on; picked = -1; restyles.forEach { it() }; jiggle(); rowHint() } // rows settle (150 ms) as they stop
-        fun row(title: String, isOn: Boolean, index: Int): View {
+        fun pickUp(i: Int) {
+            if (!order.pickUp(i)) return
+            restyles.forEach { it() }; animateMoving(true); rowHint()
+        }
+        /** OK: the carried row stays where it is now, and the page's order is saved. */
+        fun drop() {
+            if (!order.drop()) return
+            save(); restyles.forEach { it() }; animateMoving(false); rowHint()
+        }
+        /** Up / Down while carrying: the neighbour moves around the carried row, so the remote never leaves it (as in Tabs). */
+        fun moveInPlace(step: Int) {
+            val from = order.focusedBarIndex
+            if (!order.move(step)) return
+            val to = order.focusedBarIndex
+            val carried = onViews[from]
+            val neighbour = onViews[to]
+            onViews[from] = neighbour; onViews[to] = carried
+            val spot = android.graphics.Rect(neighbour.left, neighbour.top, neighbour.right, neighbour.bottom) // where it lands
+            val at = onList.indexOfChild(carried)
+            onList.removeView(neighbour)
+            onList.addView(neighbour, at)
+            onList.requestRectangleOnScreen(spot, !animationsOn())
+            restyles.forEach { it() }; applyMoveVisuals(moveFraction)
+        }
+        /** Back while carrying: every row back in its pre-pickup place, the remote still on the carried row. */
+        fun cancelMove(): Boolean {
+            val carried = onViews.getOrNull(order.focusedBarIndex)
+            if (!order.cancelMove() || carried == null) return false
+            val sorted = order.shown.map { t -> onViews.first { it.tag == t } }
+            onViews.forEach { if (it !== carried) onList.removeView(it) }
+            val first = onList.indexOfChild(carried) // after Continue Watching's line, when the page has it
+            onViews.clear(); onViews.addAll(sorted)
+            sorted.forEachIndexed { i, v -> if (v !== carried) onList.addView(v, first + i) }
+            carried.post { carried.requestRectangleOnScreen(android.graphics.Rect(0, 0, carried.width, carried.height), !animationsOn()) }
+            restyles.forEach { it() }; animateMoving(false); rowHint()
+            return true
+        }
+        fun stopMove() { cancelMove(); moveAnim?.cancel(); moveAnim = null; applyMoveVisuals(0f) }
+        fun row(title: String, isOn: Boolean): View {
             val name = text(label(title), BODY).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
             val grip = if (isOn) ImageView(this).apply { setImageResource(R.drawable.ic_grip) } else null
+            // Carried, the grip becomes the Tabs editor's arrows turned upright (‹ › → ˄ ˅), each hidden at its end.
+            val arrows = if (isOn) LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; visibility = View.GONE
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                listOf(R.drawable.ic_cal_prev, R.drawable.ic_cal_next).forEach { res ->
+                    addView(ImageView(context).apply {
+                        setImageResource(res); rotation = 90f; imageTintList = ColorStateList.valueOf(HomeStyle.BLACK)
+                    }, LinearLayout.LayoutParams(dp(14), dp(14)))
+                }
+            } else null
             val v = LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 isFocusable = true
+                tag = title
                 setPadding(dp(12), 0, dp(14), 0)
                 addView(name, LinearLayout.LayoutParams(0, -2, 1f))
                 grip?.let { addView(it, LinearLayout.LayoutParams(dp(14), dp(14))) }
+                arrows?.let { addView(it, LinearLayout.LayoutParams(dp(14), -2)) }
             }
-            fun restyle() = style(v, name, grip, v.isFocused, isOn, isOn && index == picked)
+            fun at() = (if (isOn) onViews else offViews).indexOf(v)
+            fun restyle() {
+                val i = at()
+                val up = isOn && order.moving && i == order.focusedBarIndex
+                style(v, name, grip, v.isFocused, isOn, up)
+                if (arrows != null) {
+                    grip?.visibility = if (up) View.GONE else View.VISIBLE
+                    arrows.visibility = if (up) View.VISIBLE else View.GONE
+                    arrows.getChildAt(0).visibility = if (i > 0) View.VISIBLE else View.INVISIBLE
+                    arrows.getChildAt(1).visibility = if (i < order.shown.lastIndex) View.VISIBLE else View.INVISIBLE
+                }
+                v.contentDescription = if (up)
+                    "${getString(R.string.tabs_moving, name.text)}, ${getString(R.string.tabs_position, i + 1, order.shown.size)}" else null
+            }
             restyles += ::restyle
             v.setOnFocusChangeListener { _, has ->
                 restyle()
                 if (has) { focusedName = name; rowHint() } else if (focusedName === name) focusedName = null
             }
             v.setOnClickListener {
+                val index = at()
                 when {
-                    isOn && edit -> { picked = if (picked == index) -1 else index; restyle(); jiggle() } // pick it up / drop it
+                    isOn && order.moving -> drop() // OK places the carried row
                     isOn -> { // off: out of the order, into Off
                         HomeStyle.setRowOn(this, page(), title, false)
-                        onRows.removeAt(index); offRows = (offRows + title).sortedBy { label(it).lowercase() }; save()
+                        order.shown.removeAt(index); offRows = (offRows + title).sortedBy { label(it).lowercase() }; save()
                         render(false, offRows.indexOf(title), true) // the remote follows the row (A-714)
                     }
                     else -> { // on: at the bottom of On
                         HomeStyle.setRowOn(this, page(), title, true)
-                        onRows.add(title); offRows = offRows - title; save()
-                        render(true, onRows.lastIndex, true)
+                        order.shown.add(title); offRows = offRows - title; save()
+                        render(true, order.shown.lastIndex, true)
                     }
                 }
             }
@@ -1342,36 +1410,28 @@ class SettingsActivity : Screen() {
                 val confirm = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER
                 if (event.action == android.view.KeyEvent.ACTION_UP && confirm && swallowUp) { swallowUp = false; v.isPressed = false; return@setOnKeyListener true }
                 if (event.action != android.view.KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-                // Hold OK: OK repeating (the remote held) toggles edit mode once; the lists are rebuilt, so the key's
-                // release lands on a fresh row and clicks nothing.
+                // Hold OK: OK repeating (the remote held) picks an On row up, or drops the carried one; its release clicks nothing.
                 if (confirm && event.repeatCount > 0) {
                     swallowUp = true // in either column, a held OK's release is no click
-                    if (isOn && event.repeatCount == 1) editMode(!edit)
+                    if (isOn && event.repeatCount == 1) { if (order.moving) drop() else pickUp(at()) }
                     return@setOnKeyListener true
                 }
-                val list = if (isOn) onRows else offRows
+                val index = at()
+                val list = if (isOn) order.shown else offRows
                 when (code) {
                     android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (isOn && !edit) offViews.getOrNull(index.coerceAtMost(offViews.size - 1))?.requestFocus()
+                        if (isOn && !order.moving) offViews.getOrNull(index.coerceAtMost(offViews.size - 1))?.requestFocus()
                         true
                     }
                     android.view.KeyEvent.KEYCODE_DPAD_LEFT -> {
                         if (!isOn) onViews.getOrNull(index.coerceAtMost(onViews.size - 1))?.requestFocus()
-                        !isOn || edit // in On (not editing) Left goes back to the menu, as elsewhere in Settings
+                        !isOn || order.moving // in On (not carrying) Left goes back to the menu, as elsewhere in Settings
                     }
                     android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        val up = code == android.view.KeyEvent.KEYCODE_DPAD_UP
-                        val j = index + if (up) -1 else 1
+                        val step = if (code == android.view.KeyEvent.KEYCODE_DPAD_UP) -1 else 1
                         when {
-                            isOn && edit && picked == index -> { // move the picked-up row
-                                if (j in onRows.indices) {
-                                    onRows[index] = onRows[j].also { onRows[j] = onRows[index] }
-                                    picked = j; save(); render(true, j, true)
-                                }
-                                true
-                            }
-                            isOn && edit && j < 0 -> true // while rows wobble, the remote stays in the column
-                            j > list.lastIndex -> true // the list ends here
+                            isOn && order.moving -> { moveInPlace(step); true } // carried: it stops at either end
+                            index + step > list.lastIndex -> true // the list ends here
                             else -> false
                         }
                     }
@@ -1383,9 +1443,8 @@ class SettingsActivity : Screen() {
         }
         render = { inOn, at, refocus ->
             if (refocus) openPill().requestFocus() // focus waits on the panel's own pill while the lists are rebuilt
-            stopJiggle()
             onList.removeAllViews(); offList.removeAllViews(); onViews.clear(); offViews.clear(); restyles.clear()
-            if (tab < 4) onList.addView(LinearLayout(this).apply { // Continue Watching: always first, can't move or turn off (not on Services)
+            lockRow = if (tab < 4) LinearLayout(this).apply { // Continue Watching: always first, can't move or turn off (not on Services)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(6), dp(14), dp(6))
                 minimumHeight = dp(34)
@@ -1394,9 +1453,9 @@ class SettingsActivity : Screen() {
                 // Locked, so nothing else says what it is: the whole line, wrapping at Large text, never cut.
                 addView(text("${getString(R.string.row_continue)}  ·  ${getString(R.string.always_first)}", SMALL, color = 0x99FFFFFF.toInt()),
                     LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
-            }, LinearLayout.LayoutParams(-1, -2))
-            onRows.forEachIndexed { i, t -> row(t, true, i).also { onViews += it; onList.addView(it, LinearLayout.LayoutParams(-1, dp(34))) } }
-            offRows.forEachIndexed { i, t -> row(t, false, i).also { offViews += it; offList.addView(it, LinearLayout.LayoutParams(-1, dp(34))) } }
+            }.also { onList.addView(it, LinearLayout.LayoutParams(-1, -2)) } else null
+            order.shown.forEach { t -> row(t, true).also { onViews += it; onList.addView(it, LinearLayout.LayoutParams(-1, dp(34))) } }
+            offRows.forEach { t -> row(t, false).also { offViews += it; offList.addView(it, LinearLayout.LayoutParams(-1, dp(34))) } }
             if (offRows.isEmpty()) offList.addView(text(getString(R.string.nothing_off), SMALL, color = 0x99FFFFFF.toInt()).apply { // A-716
                 gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(14), 0)
             }, LinearLayout.LayoutParams(-1, dp(34)))
@@ -1404,7 +1463,7 @@ class SettingsActivity : Screen() {
             listOfNotNull(onViews.firstOrNull(), offViews.firstOrNull()).forEach { it.nextFocusUpId = openPill().id }
             if (refocus) ((if (inOn) onViews else offViews).let { it.getOrNull(at.coerceAtMost(it.size - 1)) }
                 ?: (if (inOn) offViews else onViews).firstOrNull())?.requestFocus()
-            onScroll.post { jiggle() }
+            restyles.forEach { it() } // the arrows' ends, now every row is in its list
         }
         fun load() {
             val known = if (tab == 5) letterboxdNames.keys.toList() else HomeStyle.knownRows(this, page(), movie)
@@ -1412,10 +1471,11 @@ class SettingsActivity : Screen() {
             val state = HomeStyle.rowsOn(this, page())
             val (enabled, disabled) = all.partition { t -> if (tab == 5) state.optBoolean(t, true)
                 else HomeStyle.isOn(state, t, movie, services = tab == 4) }
-            onRows = enabled.toMutableList()
+            moveAnim?.cancel(); moveAnim = null
+            order = PickUpOrder(enabled)
             offRows = disabled.sortedBy { label(it).lowercase() }
-            edit = false; picked = -1
             render(true, 0, false) // the remote stays where it is (a pill, or the menu)
+            applyMoveVisuals(0f)
         }
         var tabsPanelStop: (() -> Unit)? = null
         var tabsPanelBack: (() -> Boolean)? = null
@@ -1424,7 +1484,7 @@ class SettingsActivity : Screen() {
 
         /** The open pill's content under the pills: General's rows, the live Tabs editor, or the On and Off columns. Focus stays on the pill. */
         fun showTab() {
-            edit = false; picked = -1; stopJiggle()
+            stopMove()
             tabsPanelStop?.invoke()
             tabsPanelStop = null; tabsPanelBack = null; tabsPanelOwnsLeft = null; tabsFirstFocus = null; tabsRefreshAddons = null
             detailRows.removeViews(1, detailRows.childCount - 1) // everything under the pills
@@ -1452,7 +1512,6 @@ class SettingsActivity : Screen() {
                 }
             }
         }
-        onScroll.setOnScrollChangeListener { _, _, _, _, _ -> if (edit) jiggle() }
         tabViews.forEachIndexed { i, t ->
             t.setOnFocusChangeListener { _, has ->
                 if (has && tab != i) { tab = i; movie = i == 2; showTab() }
@@ -1495,19 +1554,18 @@ class SettingsActivity : Screen() {
         detailRows.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tabs) },
             LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12); bottomMargin = dp(8) })
         customOwnsLeft = { v ->
-            (v in tabViews && v !== tabViews[0]) || v in offViews || (edit && v in onViews) || (tabsPanelOwnsLeft?.invoke(v) == true)
+            (v in tabViews && v !== tabViews[0]) || v in offViews || (order.moving && v in onViews) || (tabsPanelOwnsLeft?.invoke(v) == true)
         }
         customBack = {
             when {
                 tabsPanelBack?.invoke() == true -> true
-                picked >= 0 -> { picked = -1; restyles.forEach { it() }; jiggle(); true } // drop it first
-                edit -> { editMode(false); true } // leave edit mode
+                cancelMove() -> true // Back puts a carried row back where it was
                 else -> false
             }
         }
         customStop = {
             tabsPanelStop?.invoke()
-            edit = false; picked = -1; stopJiggle(); restyles.forEach { it() }; rowHint()
+            stopMove(); rowHint()
         } // no picked-up style left either
         showTab()
         styleTabs()

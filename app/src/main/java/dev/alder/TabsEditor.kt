@@ -11,33 +11,20 @@ internal fun effectiveStartTab(startTab: String, shown: List<String>): String =
     if (startTab == "home" || startTab !in shown) "home" else startTab
 
 /**
- * Pure state machine for Settings › Customize Home › Tabs.
- * Holds visible ([shown]) and [hidden] tabs in their current display order, supports
- * pick-up / move / drop / Back-cancel, hide (locked when 1 tab remains), restore, and reset.
+ * Pick up / move / drop / Back-cancel over one ordered list: the Tabs editor's top bar and Customize Home's On rows.
+ * [focusedBarIndex] is the carried item while [moving]; Back ([cancelMove]) restores the pre-pickup order and index.
  */
-internal class TabsEditorState(
-    val available: List<String>,
-    initialShown: List<String>,
-    initialHidden: List<String>,
-) {
+internal open class PickUpOrder(initialShown: List<String>) {
     val shown: MutableList<String> = initialShown.toMutableList()
-    val hidden: MutableList<String> = initialHidden.toMutableList()
 
     var moving: Boolean = false
         private set
     var focusedBarIndex: Int = 0
-    var focusedHiddenIndex: Int = 0
 
     private var preMoveOrder: List<String>? = null
     private var preMoveIndex: Int = 0
 
-    val totalCount: Int get() = shown.size + hidden.size
-    val canHide: Boolean get() = shown.size > 1
-
-    /** True when visible tabs and their order match [available]'s defaults from [tabsFor]. */
-    fun isDefault(): Boolean = shown == available.filter(::defaultTabShown)
-
-    /** Enter moving state for the tab at [index]. */
+    /** Enter moving state for the item at [index]. */
     fun pickUp(index: Int): Boolean {
         if (index !in shown.indices) return false
         focusedBarIndex = index
@@ -47,7 +34,7 @@ internal class TabsEditorState(
         return true
     }
 
-    /** Swap the picked-up tab by [step] (-1 left, +1 right). Returns true if it moved. */
+    /** Swap the picked-up item by [step] (-1 left/up, +1 right/down). Returns true if it moved. */
     fun move(step: Int): Boolean {
         if (!moving) return false
         val from = focusedBarIndex
@@ -58,7 +45,7 @@ internal class TabsEditorState(
         return true
     }
 
-    /** Drop the picked-up tab at its current position, keeping the new order. */
+    /** Drop the picked-up item at its current position, keeping the new order. */
     fun drop(): Boolean {
         if (!moving) return false
         moving = false
@@ -78,6 +65,27 @@ internal class TabsEditorState(
         preMoveOrder = null
         return true
     }
+}
+
+/**
+ * Pure state machine for Settings › Customize Home › Tabs.
+ * Holds visible ([shown]) and [hidden] tabs in their current display order, supports
+ * pick-up / move / drop / Back-cancel ([PickUpOrder]), hide (locked when 1 tab remains), restore, and reset.
+ */
+internal class TabsEditorState(
+    val available: List<String>,
+    initialShown: List<String>,
+    initialHidden: List<String>,
+) : PickUpOrder(initialShown) {
+    val hidden: MutableList<String> = initialHidden.toMutableList()
+
+    var focusedHiddenIndex: Int = 0
+
+    val totalCount: Int get() = shown.size + hidden.size
+    val canHide: Boolean get() = shown.size > 1
+
+    /** True when visible tabs and their order match [available]'s defaults from [tabsFor]. */
+    fun isDefault(): Boolean = shown == available.filter(::defaultTabShown)
 
     /** Hide the visible tab at [index]. Refuses when only one visible tab remains. */
     fun hide(index: Int): String? {
@@ -101,8 +109,7 @@ internal class TabsEditorState(
 
     /** Restore [available]'s default visibility and order from [tabsFor]. */
     fun resetToDefault() {
-        moving = false
-        preMoveOrder = null
+        drop()
         shown.clear()
         hidden.clear()
         available.forEach { id ->
