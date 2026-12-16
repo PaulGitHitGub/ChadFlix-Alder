@@ -562,7 +562,7 @@ class SearchActivity : ExploreScreen() {
 
     private fun updateAiButton() {
         if (!::aiButton.isInitialized) return
-        val available = Stremio.cachedAiSearch(authKey.orEmpty()) == true
+        val available = searchAiAvailable(this)
         if (!available && aiButton.hasFocus()) keyboardButton.requestFocus()
         aiButton.visibility = if (available) View.VISIBLE else View.GONE
         linkCapsule()

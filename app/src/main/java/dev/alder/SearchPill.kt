@@ -31,6 +31,21 @@ internal fun animationsOn() = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAni
 
 private const val PILL_PREFS = "searchPill"
 
+/** Last known button state for a cold first layout only. Prompts still use Stremio.searchAddons. */
+internal fun searchAiAvailable(c: Context): Boolean {
+    val profile = Profiles.active(c) ?: return false
+    val prefs = c.getSharedPreferences(PILL_PREFS, Context.MODE_PRIVATE)
+    val key = "ai@${profile.id}"
+    val saved = prefs.getBoolean(key, false)
+    val available = Stremio.cachedAiSearch(profile.authKey) ?: return saved
+    if (saved != available) prefs.edit().putBoolean(key, available).apply()
+    return available
+}
+
+internal fun forgetSearchAi(c: Context, id: String) {
+    c.getSharedPreferences(PILL_PREFS, Context.MODE_PRIVATE).edit().remove("ai@$id").apply()
+}
+
 /**
  * The tab ids Search's top bar last had (they add Live and per-type tabs), so its first layout already has
  * them and the names don't shift when they arrive; [save] keeps a newly fetched list, empty too. Per profile: each has
