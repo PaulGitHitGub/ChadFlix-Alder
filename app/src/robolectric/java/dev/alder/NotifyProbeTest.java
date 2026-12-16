@@ -212,6 +212,14 @@ public class NotifyProbeTest {
     }
 
     @Test public void myListsCheckUsesAiredEpisodesOnlyAndDoesNotRepeatAfterSixHours() throws Exception {
+        checkSeries(false);
+    }
+
+    @Test public void followedSeriesStillAlertsWithAutomaticOffAndNoLibrary() throws Exception {
+        checkSeries(true);
+    }
+
+    private void checkSeries(boolean followed) throws Exception {
         var screen = Robolectric.buildActivity(TestScreen.class).setup().get();
         var profile = Profiles.INSTANCE.add(screen,"Alice","fixture",0);
         var dir = java.nio.file.Files.createTempDirectory("episode-check").toFile();
@@ -231,9 +239,14 @@ public class NotifyProbeTest {
             Http.INSTANCE.keep(Tmdb.INSTANCE.seasonUrl$app(2,3),null,new JSONObject().put("season_number",3)
                 .put("episodes",new org.json.JSONArray().put(aired).put(next)).toString());
             var store = NotifyMe.INSTANCE.store(screen,"showing:Releases:notify@" + profile.getId());
+            if (followed) {
+                screen.getSharedPreferences("settings",0).edit().putBoolean("episodeAlerts@" + profile.getId(),false).apply();
+                var choice = new ShowAlert("tt2","tmdb:2","Series",null,false,today.minusDays(1).toEpochDay());
+                assertTrue(store.write(new NotifyList(List.of(),0,0,0,Map.of(),List.of(),List.of(choice))));
+            }
             for (int pass=0; pass<2; pass++) {
                 screen.getSharedPreferences("settings",0).edit().remove("showing:Releases:notify:batch@" + profile.getId()).apply();
-                NotifyChecks.INSTANCE.startEpisodes(screen,profile,List.of(item));
+                NotifyChecks.INSTANCE.startEpisodes(screen,profile,followed ? List.of() : List.of(item));
                 kotlinx.coroutines.Job job = getField(NotifyChecks.INSTANCE,"episodes");
                 for (int i=0; i<200 && job.isActive(); i++) { Thread.sleep(5); idle(10); }
                 assertTrue(job.isCompleted());
@@ -247,6 +260,58 @@ public class NotifyProbeTest {
             for (var f : dir.listFiles()) f.delete();
             dir.delete();
         }
+    }
+
+    @Test public void posterActionUsesThisProfilesActualProgressAndUnmuteReversesIt() throws Exception {
+        var home = Robolectric.buildActivity(MainActivity.class).get();
+        var profile = Profiles.INSTANCE.add(home,"Alice","fixture",0);
+        setField(home,"profile",profile);
+        setField(home,"resumedNow",true);
+        setField(home,"page",getStaticField(Class.forName("dev.alder.MainActivity$Page"),"DISCOVER"));
+        var title = new WatchTitle("tt2","series","Watching",null,null,null,null,List.of(),null,null,null,null);
+        var state = new JSONObject().put("video_id","tt2:3:3").put("timeOffset",2000)
+            .put("lastWatched",java.time.Instant.now().minus(Duration.ofDays(1)).toString());
+        var item = new JSONObject().put("_id","tt2").put("type","series").put("state",state);
+        setField(home,"scroller",new android.widget.ScrollView(home));
+        setField(home,"content",new LinearLayout(home));
+        setField(home,"libraryById",Map.of("tt2",item));
+        for (String label : List.of("Notify Me","Unmute")) {
+            List<kotlin.Pair<String,kotlin.jvm.functions.Function0<kotlin.Unit>>> rows =
+                callInstanceMethod(home,"notifyRow",ClassParameter.from(WatchTitle.class,title),ClassParameter.from(String.class,null));
+            assertEquals(label,rows.get(0).getFirst());
+            rows.get(0).getSecond().invoke();
+            boolean muted = label.equals("Notify Me");
+            for (int i=0; i<100 && NotifyMe.INSTANCE.isMuted(home,"tt2",null) != muted; i++) { Thread.sleep(5); idle(10); }
+            assertEquals(muted,NotifyMe.INSTANCE.isMuted(home,"tt2",null));
+            assertFalse(NotifyMe.INSTANCE.isFollowed(home,"tt2",null));
+        }
+    }
+
+    @Test public void showChoicesAppearInNotifyMeAndTogglingAgainRestoresAutomatic() throws Exception {
+        var screen = Robolectric.buildActivity(TestScreen.class).setup().get();
+        var profile = Profiles.INSTANCE.add(screen,"Alice","fixture",0);
+        var follow = new WatchTitle("tt1","series","Unseen",null,null,null,null,List.of(),null,null,null,null);
+        var mute = new WatchTitle("tt2","series","Watching",null,null,null,null,List.of(),null,null,null,null);
+        var api = NotifyMe.INSTANCE;
+        api.toggle(screen,follow,false,"tmdb:1");
+        api.toggle(screen,mute,true,"tmdb:2");
+        assertTrue(api.isFollowed(screen,"tmdb:1",null));
+        assertTrue(api.isMuted(screen,"tt2",null));
+        var home = Robolectric.buildActivity(MainActivity.class).get();
+        setField(home,"profile",profile);
+        setField(home,"page",getStaticField(Class.forName("dev.alder.MainActivity$Page"),"LIBRARY"));
+        callInstanceMethod(home,"header");
+        NotifyList list = callInstanceMethod(home,"readNotify");
+        assertEquals(0,list.getUnread());
+        var column = new LinearLayout(home);
+        callInstanceMethod(home,"drawNotifyList",ClassParameter.from(LinearLayout.class,column),ClassParameter.from(Object.class,null));
+        assertTrue(column.findViewWithTag("notify:show:tt1").getContentDescription().toString().contains("Followed"));
+        assertTrue(column.findViewWithTag("notify:show:tt2").getContentDescription().toString().contains("Muted"));
+        api.toggle(screen,follow,true,"tmdb:1");
+        api.toggle(screen,mute,false,"tmdb:2");
+        assertFalse(api.isFollowed(screen,"tt1",null));
+        assertFalse(api.isMuted(screen,"tt2",null));
+        assertTrue(api.store(screen,"showing:Releases:notify@" + profile.getId()).getList().getShows().isEmpty());
     }
 
     @Test public void alertsOffNeverStartsAJobOrReadsTheLibrary() {
@@ -642,7 +707,7 @@ public class NotifyProbeTest {
         slates().remove("tt1");
     }
 
-    /** Owner note 3: Notify Me only while a release is still to come; once its date is reached, none anywhere; never for shows. */
+    /** Movies retain the release-date gate. The owner now offers recurring alerts for series. */
     @Test public void notifyMeOnlyForReleasesStillToCome() throws Exception {
         long today = java.time.LocalDate.now().toEpochDay();
         slates().put("tt5",new CinemaOnly.Slate(false,null,today-40)); // out: its date reached (I Play Rocky), add-ons or not
@@ -655,7 +720,7 @@ public class NotifyProbeTest {
             List<kotlin.Pair<String,?>> rows = callInstanceMethod(home,"posterActions$app",ClassParameter.from(WatchTitle.class,title),
                 ClassParameter.from(kotlin.Pair.class,null),ClassParameter.from(String.class,null),ClassParameter.from(String.class,null),
                 ClassParameter.from(kotlin.jvm.functions.Function0.class,(kotlin.jvm.functions.Function0<kotlin.Unit>)() -> kotlin.Unit.INSTANCE));
-            assertEquals(id,id.equals("tt6"),rows.stream().anyMatch(r -> r.getFirst().equals("Notify Me")));
+            assertEquals(id,id.equals("tt6") || id.equals("tt7"),rows.stream().anyMatch(r -> r.getFirst().equals("Notify Me")));
         }
         for (String id : new String[]{"tt5","tt6","tt8"}) {
             assertFalse(CinemaOnly.INSTANCE.waitsForDates$app(id,2026)); // known dates: no wait

@@ -1002,11 +1002,11 @@ internal class MediaCardView(
      * the corner; a ready one in colour, Watch Now over its source, and a red dot while unread.
      */
     fun showNotify(f: NotifyFilm, status: String, detail: String) {
-        notifyWaiting = !f.ready
+        notifyWaiting = f.show?.muted ?: !f.ready
         if (notifyWaiting) veil.alpha = veilAlpha
         // A date still to come (or a confirmed source) in tungsten; Date TBD, and a source not reconfirmed, muted.
         cornerLines(status, detail, if (f.verified || !f.ready && f.day != null && f.day >= localEpochDay()) Screen.TUNGSTEN else Screen.TEXT_2)
-        if (!f.ready) showBellBadge()
+        if (!f.ready && f.show?.muted != true) showBellBadge()
         else if (f.news) face.addView(View(screen).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL

@@ -460,7 +460,11 @@
     <string name="ratings_both">Ambas</string>
     <string name="ratings_needs_key">%1$s · Falta la clave</string>
     <string name="episode_alerts">Avisos de nuevos episodios</string>
-    <string name="episode_alerts_hint">Al abrir Mis listas, busca episodios nuevos de las series que has visto en los últimos 90 días. Consulta los avisos en Avisarme.</string>
+    <string name="episode_alerts_hint">Busca episodios nuevos en Mis listas de las series vistas en los últimos 90 días. Si desactivas esta opción, seguirás recibiendo avisos de las series que sigues. Las silenciadas nunca envían avisos.</string>
+    <string name="show_followed">Siguiendo</string>
+    <string name="show_muted">Silenciada</string>
+    <string name="show_unfollow">Dejar de seguir</string>
+    <string name="show_unmute">Activar avisos</string>
     <string name="new_episode">Nuevo episodio</string>
     <string name="episode_badges">Avisos de episodios nuevos</string>
     <string name="episode_badges_hint">Elige el número en los pósteres de series. Recién emitidos cuenta los episodios que salieron después de tu última visualización. Temporada actual cuenta los episodios que quedan en la temporada que ves.</string>

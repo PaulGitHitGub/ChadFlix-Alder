@@ -10,7 +10,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 
-/** Main thread. The calendar uses only isSet(id), with a canonical movie ID. */
+/** Main thread. Movie and series IDs occupy independent namespaces. */
 internal object NotifyMe {
     var screen: Screen? = null
     @Volatile private var cached: NotifyStore? = null
@@ -36,6 +36,21 @@ internal object NotifyMe {
         val s = screen ?: return false
         val selected = s.notifyStore?.takeIf { it.current() } ?: store(s).also { s.notifyStore = it }
         return selected.list?.find(id) != null
+    }
+
+    // The TV Calendar can pass the two IDs from a TvEpisode and its watching membership directly.
+    fun isFollowed(s: Screen, id: String, tmdb: String? = null) = store(s).list?.showAlert(id, tmdb)?.muted == false
+    fun isMuted(s: Screen, id: String, tmdb: String? = null) = store(s).list?.showAlert(id, tmdb)?.muted == true
+
+    fun toggle(s: Screen, title: WatchTitle, watching: Boolean, tmdb: String? = null) {
+        if (!s.resumedNow || s.isFinishing || title.type != "series" || !NotifyFilm.validId(title.id) || Profiles.active(s) == null) return
+        val store = store(s)
+        val next = store.list?.toggleShow(title, tmdb, watching, System.currentTimeMillis())
+        if (next == null || !store.write(next)) return s.notifyToast(R.string.notify_storage)
+        s.notifyChanged()
+        val choice = next.showAlert(title.id, tmdb)
+        if (choice != null) s.notifyToast(choice.status)
+        else Toast.makeText(s, s.getString(R.string.removed_from_liked_list, s.getString(R.string.notify_me)), Toast.LENGTH_SHORT).show()
     }
 
     // Move the existing Home above Calendar, keeping both alive for the return trip.
@@ -83,6 +98,7 @@ internal fun Screen.digitalDate(day: Long, today: Long): String {
 
 /** A saved film's two poster corner lines (design C 4, tbd-C d2): Watch Now over its source, else its date or status. */
 internal fun Screen.notifyCorner(f: NotifyFilm, inTheaters: Boolean, today: Long = localEpochDay()): Pair<String, String> = when {
+    f.show != null -> getString(f.show.status) to getString(R.string.notify_me)
     f.episode != null -> getString(R.string.new_episode) to episodeCode(f.episode.season, f.episode.number)
     f.verified -> getString(R.string.notify_watch) to (f.tier ?: getString(R.string.notify_non_cam))
     f.ready -> getString(R.string.notify_last_found) to (f.tier ?: getString(R.string.notify_non_cam)) // not reconfirmed yet

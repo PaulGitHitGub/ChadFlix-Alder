@@ -460,7 +460,11 @@
     <string name="ratings_both">Entrambe</string>
     <string name="ratings_needs_key">%1$s · Serve la chiave</string>
     <string name="episode_alerts">Avvisi per i nuovi episodi</string>
-    <string name="episode_alerts_hint">Quando apri Le mie liste, cerca nuovi episodi delle serie viste negli ultimi 90 giorni. Trovi gli avvisi in Avvisami.</string>
+    <string name="episode_alerts_hint">In Le mie liste, cerca nuovi episodi delle serie viste negli ultimi 90 giorni. Le serie che segui inviano avvisi anche se disattivi questa opzione. Le serie silenziate non inviano mai avvisi.</string>
+    <string name="show_followed">Seguita</string>
+    <string name="show_muted">Silenziata</string>
+    <string name="show_unfollow">Smetti di seguire</string>
+    <string name="show_unmute">Riattiva avvisi</string>
     <string name="new_episode">Nuovo episodio</string>
     <string name="episode_badges">Badge nuovi episodi</string>
     <string name="episode_badges_hint">Sceglie il numero sui poster delle serie. Appena usciti conta gli episodi usciti dopo l’ultima visione. Stagione attuale conta gli episodi rimasti nella stagione che guardi.</string>

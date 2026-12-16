@@ -628,6 +628,7 @@ class MainActivity : Screen() {
     private lateinit var warningHost: FrameLayout
     private var mode = Mode.BROWSE
     private var libraryById: Map<String, JSONObject> = emptyMap()
+    internal fun seriesEntry(id: String) = libraryById[id]
     private var continuingIds: Set<String> = emptySet()
     private var showsReady = false
     private var pendingShows: List<JSONObject>? = null
@@ -4365,7 +4366,8 @@ class MainActivity : Screen() {
         }
     }
 
-    private fun notifyItem(f: NotifyFilm) = Item(f.episode?.show ?: f.id, if (f.episode == null) "movie" else "series", f.name, f.poster, null, null, "",
+    private fun notifyItem(f: NotifyFilm) = Item(f.show?.id ?: f.episode?.show ?: f.id,
+        if (f.episode == null && f.show == null) "movie" else "series", f.name, f.poster, null, null, "",
         listOfNotNull(f.year), null, 0f, false, notify = f)
 
     private fun drawNotifyHome() {
@@ -4423,6 +4425,7 @@ class MainActivity : Screen() {
      * "In Theaters Only · Digital Release TBD · 2026", its status in tungsten.
      */
     private fun notifyFacts(f: NotifyFilm): CharSequence {
+        f.show?.let { return factsLine(getString(R.string.episode_alerts), getString(it.status)) }
         f.episode?.let { return factsLine(getString(R.string.new_episode), episodeCode(it.season, it.number), it.title) }
         val today = localEpochDay()
         val (status, detail) = when {
@@ -4446,12 +4449,17 @@ class MainActivity : Screen() {
         }
     }
 
-    // My Lists leads with Notify Me only while it holds films (design C 4): ready ones first, then a quiet Waiting divider.
+    // Show preferences appear in All between arrivals and waiting films, without counting as either.
     private fun drawNotifyList(column: LinearLayout, focusTag: Any?) {
         val all = notifyList?.sorted().orEmpty()
-        if (all.isEmpty()) return
+        val shows = notifyList?.shows.orEmpty()
+        if (all.isEmpty() && shows.isEmpty()) return
         val ready = all.count { it.verified } // a hit not reconfirmed (Last Found) waits with the others
-        val visible = all.filter { notifyFilter == 0 || it.verified == (notifyFilter == 1) }
+        val visible = when (notifyFilter) {
+            1 -> all.take(ready)
+            2 -> all.drop(ready)
+            else -> if (shows.isEmpty()) all else all.take(ready) + shows.map { it.card() } + all.drop(ready)
+        }
         val tile = Item(NOTIFY_TILE, "movie", "", null, null, null, "", emptyList(), null, 0f, false)
         val items = listOf(tile) + visible.map(::notifyItem)
         val first = items.take(maxOf(START, 1 + items.indexOfFirst { it.cardTag == focusTag }))
@@ -4460,7 +4468,7 @@ class MainActivity : Screen() {
         val row = row(getString(R.string.notify_me), first, later(items), subtitle = plural(R.plurals.notify_ready, ready).takeIf { ready > 0 },
             tileLabel = label + DOT + visible.size, tileSub = counts)
         // Between the last ready poster and the first waiting one: a hairline in the gap and "WAITING · 3" over the posters.
-        val firstWaiting = items.indexOfFirst { it.notify?.verified == false }
+        val firstWaiting = items.indexOfFirst { it.notify?.verified == false && it.notify.show == null }
         if (firstWaiting > 1 && firstWaiting < row.cards.size) {
             row.rail.strip.addView(WaitingDivider(this, dp(HomeStyle.CARD_GAP), row.cards[0].heightPx,
                 (getString(R.string.notify_wait) + DOT + (all.size - ready)).uppercase(java.util.Locale.getDefault())),
@@ -5576,6 +5584,9 @@ class MainActivity : Screen() {
                 usedHoldOk()
                 when {
                     item.id == NOTIFY_TILE -> cycleNotify()
+                    film?.show != null -> choose(item.name, listOf(getString(R.string.notify_open), getString(film.show.undo))) {
+                        if (it == 0) openDetails(item) else NotifyMe.toggle(this@MainActivity, watchTitle(item), false, film.show.tmdb)
+                    }
                     film?.episode != null -> notifyEpisodeMenu(film) { openDetails(item) }
                     film != null -> notifyMenu(watchTitle(item)) { play(item) }
                     (compact || feed) && HomeStyle.isTile(item.id) -> showingMenu(this@Row)

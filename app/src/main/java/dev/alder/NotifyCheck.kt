@@ -70,27 +70,31 @@ internal object NotifyChecks {
         val now = System.currentTimeMillis()
         val batch = "$NOTIFY_KEY:batch@${profile.id}"
         val cursor = "$NOTIFY_KEY:cursor@${profile.id}"
-        if (!episodeCheckDue(prefs, profile.id, now) || library.isEmpty()) return
         val store = NotifyMe.store(s, "$NOTIFY_KEY@${profile.id}")
-        fun valid() = s.resumedNow && !s.isFinishing && store.current() && store.list != null &&
+        val snapshot = store.list ?: return
+        val followed = snapshot.shows.any { !it.muted }
+        if (!episodeCheckDue(prefs, profile.id, now, followed) || !followed && library.isEmpty()) return
+        val automatic = prefs.getBoolean("$EPISODE_ALERTS@${profile.id}", true)
+        fun current() = snapshot.shows == store.list?.shows && prefs.getBoolean("$EPISODE_ALERTS@${profile.id}", true) == automatic
+        fun valid() = s.resumedNow && !s.isFinishing && store.current() && current() &&
             Profiles.active(s)?.let { it.id == profile.id && it.authKey == profile.authKey } == true &&
-            !Profiles.signedOut(s, profile.id) && prefs.getBoolean("$EPISODE_ALERTS@${profile.id}", true)
+            !Profiles.signedOut(s, profile.id)
         if (!valid()) return
         episodes = CoroutineScope(Dispatchers.Main.immediate).launch {
-            val shows = withContext(Dispatchers.IO) { watchingShows(library, now) }
+            val shows = withContext(Dispatchers.IO) { snapshot.targets(library, automatic, now) }
             if (!valid() || shows.isEmpty()) return@launch
             val start = prefs.getInt(cursor, 0).coerceIn(0, shows.lastIndex)
             val count = minOf(TV_BATCH, shows.size)
             prefs.edit().putLong(batch, now).putInt(cursor, (start + count) % shows.size).apply()
             val today = java.time.LocalDate.ofEpochDay(localEpochDay(now))
             val window = ReleaseWindow(today.minusDays(6))
-            val releases = TvReleases { isActive && prefs.getBoolean("$EPISODE_ALERTS@${profile.id}", true) }
+            val releases = TvReleases { isActive && current() }
             val arrivals = mutableListOf<TvEpisode>()
             for (i in 0 until count) {
                 if (!valid()) return@launch
                 val show = shows[(start + i) % shows.size]
                 arrivals += withContext(Dispatchers.IO) {
-                    runCatching { releases.episodes(show.id, window).filter(show::newToViewer) }.getOrDefault(emptyList())
+                    runCatching { releases.episodes(show.id, window).filter(show::accepts) }.getOrDefault(emptyList())
                 }
             }
             if (!valid()) return@launch

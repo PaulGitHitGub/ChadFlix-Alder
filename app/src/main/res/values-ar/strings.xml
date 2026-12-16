@@ -505,7 +505,11 @@
     <string name="ratings_both">كلاهما</string>
     <string name="ratings_needs_key">%1$s · يلزم مفتاح</string>
     <string name="episode_alerts">تنبيهات الحلقات الجديدة</string>
-    <string name="episode_alerts_hint">عند فتح قوائمي، تحقق من الحلقات الجديدة للمسلسلات التي شاهدتها خلال آخر 90 يومًا. تظهر التنبيهات في أبلغني.</string>
+    <string name="episode_alerts_hint">تحقق في قوائمي من الحلقات الجديدة للمسلسلات التي شاهدتها خلال آخر 90 يومًا. تستمر تنبيهات المسلسلات التي تتابعها حتى عند إيقاف هذا الخيار. لا تصلك تنبيهات للمسلسلات المكتومة أبدًا.</string>
+    <string name="show_followed">تتم متابعته</string>
+    <string name="show_muted">مكتوم</string>
+    <string name="show_unfollow">إلغاء المتابعة</string>
+    <string name="show_unmute">إلغاء الكتم</string>
     <string name="new_episode">حلقة جديدة</string>
     <string name="episode_badges">شارات الحلقات الجديدة</string>
     <string name="episode_badges_hint">اختر الرقم على ملصقات المسلسلات. «المعروضة حديثًا» تعدّ الحلقات التي صدرت بعد آخر مشاهدة. «الموسم الحالي» تعدّ الحلقات المتبقية في الموسم الذي تشاهده.</string>

@@ -74,6 +74,52 @@ class TvReleasesTest {
         assertEquals(NotifyList(listOf(film)), back.withEpisodes(emptyList(), now + 31 * CinemaOnly.DAY_MS))
     }
 
+    private val title = WatchTitle("tt2", "series", "Show", "https://image.tmdb.org/t/p/w342/show.jpg", null)
+
+    @Test fun followIsFutureOnlyEvenWithNoLibraryAndTheMasterOff() {
+        val list = NotifyList().toggleShow(title, "tmdb:2", watching = false, now)
+        prefs.edit().putBoolean("episodeAlerts@1", false).apply()
+        assertTrue(episodeCheckDue(prefs, "1", now, list.shows.any { !it.muted }))
+        val target = list.targets(emptyList(), false, now).single()
+        assertFalse(target.accepts(episode.copy(day = today.minusDays(1))))
+        assertFalse(target.accepts(episode))
+        assertTrue(target.accepts(episode.copy(day = today.plusDays(1))))
+        assertEquals("tt2", list.targets(listOf(show("tt3")), false, now).single().id)
+        assertTrue(list.toggleShow(title, null, watching = true, now).targets(emptyList(), false, now).isEmpty())
+    }
+
+    @Test fun watchingAndFollowingShareOneTargetAndKeepTheWatchPoint() {
+        val list = NotifyList().toggleShow(title, "tmdb:2", false, now - CinemaOnly.DAY_MS)
+        for (auto in listOf(true, false)) {
+            val target = list.targets(listOf(show(), show("tmdb:2")), auto, now).single()
+            assertTrue(target.accepts(episode))
+            assertFalse(target.accepts(episode.copy(number = 1)))
+        }
+        val arrived = list.withEpisodes(listOf(episode), now)
+        val undone = arrived.toggleShow(title, null, true, now)
+        assertEquals(undone, undone.withEpisodes(listOf(episode), now + SIX_HOURS))
+        assertEquals(1, undone.targets(listOf(show()), true, now).size)
+    }
+
+    @Test fun muteWinsAcrossIdsUntilUndoneWithoutChangingAnotherProfileOrFilms() {
+        val film = NotifyFilm("tt2", "Movie", now)
+        val muted = NotifyList(listOf(film)).toggleShow(title, "tmdb:2", true, now)
+        assertTrue(NotifyStore(prefs, "$NOTIFY_KEY@1").write(muted))
+        val saved = NotifyStore(prefs, "$NOTIFY_KEY@1").list!!
+        assertEquals(muted, saved)
+        assertTrue(saved.showAlert("tmdb:2")!!.muted)
+        assertEquals(film, saved.find("tt2"))
+        assertEquals("tt3", saved.targets(listOf(show(), show("tmdb:2"), show("tt3")), true, now).single().id)
+        assertTrue(saved.targets(listOf(show()), false, now).isEmpty())
+        assertTrue(saved.withEpisodes(listOf(episode.copy(show = "tmdb:2")), now).episodes.isEmpty())
+        val second = NotifyStore(prefs, "$NOTIFY_KEY@2").list!!
+        assertNull(second.showAlert("tt2"))
+        assertEquals("tt2", second.targets(listOf(show()), true, now).single().id)
+        val undone = saved.toggleShow(title.copy(id = "tmdb:2"), null, false, now)
+        assertEquals(NotifyList(listOf(film)), undone)
+        assertEquals("tt2", undone.targets(listOf(show()), true, now).single().id)
+    }
+
     @Test fun cachedCalendarPagesDiscoverAndWatchingExcludeFinishedShowsAndDedupeSeasonPremieres() {
         val old = Http.saved
         val dir = createTempDirectory().toFile()
