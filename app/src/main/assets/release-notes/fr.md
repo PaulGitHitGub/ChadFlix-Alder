@@ -46,7 +46,7 @@
 <!-- Spotlight -->
 - **Demander à l’IA.** Avec BingeCat et la recherche vocale, choisissez **AI** près de **Rechercher**. Dites « polars britanniques légers » pour trouver des films et séries.
 <!-- Spotlight -->
-- **Qualité des Bandes-Annonces et des Aperçus.** Les bandes-annonces et les aperçus sont réglés sur 1080p par défaut. Pour les bandes-annonces, choisissez jusqu’à 4K selon les disponibilités. **Paramètres → Image et son**.
+- **Qualité des Bandes-Annonces et des Aperçus.** Les bandes-annonces et les aperçus sont réglés sur 1080p par défaut. Pour les bandes-annonces, choisissez jusqu’à 4K selon les disponibilités. **Paramètres → Avancé**.
 
 ### Plus simple à utiliser
 - **Du Nouveau sur Letterboxd.** Un chiffre rouge indique le nombre de nouveautés dans **Amis**. Sous **Trier**, appuyez à gauche ou à droite pour inverser l’ordre, puis sur **OK** pour valider.

@@ -46,7 +46,7 @@
 <!-- Spotlight -->
 - **Chiedi all’IA.** Con BingeCat e la ricerca vocale, scegli **AI** accanto a **Cerca**. Di’ «gialli britannici leggeri» per trovare film e serie.
 <!-- Spotlight -->
-- **Qualità di Trailer e Anteprime.** La qualità predefinita per trailer e anteprime è 1080p. Per i trailer puoi scegliere fino a 4K, se disponibile. **Impostazioni → Immagine e suono**.
+- **Qualità di Trailer e Anteprime.** La qualità predefinita per trailer e anteprime è 1080p. Per i trailer puoi scegliere fino a 4K, se disponibile. **Impostazioni → Avanzate**.
 
 ### Più facile da usare
 - **Novità su Letterboxd.** Un numero rosso indica le nuove attività degli **Amici**. In **Ordina**, premi sinistra o destra per invertire l’ordine e **OK** per confermare.

@@ -695,12 +695,13 @@ class SettingsActivity : Screen() {
                 }
                 lateinit var reloadValue: TextView
                 reloadValue = actionRow(getString(R.string.reload_addons), "", getString(R.string.reload_addons_hint), chevron = false) {
-                    val key = authKey ?: return@actionRow
+                    val reloadKey = authKey ?: return@actionRow
                     reloadValue.text = getString(R.string.reloading)
                     reloadValue.busy(true)
-                    background({ Stremio.addons(key, refresh = true).size }) { result ->
+                    background({ Stremio.addons(reloadKey, refresh = true).size }) { result ->
                         reloadValue.busy(false)
                         reloadValue.text = installed(result.getOrNull(), R.string.reload_failed)
+                        result.getOrNull()?.let { addonValue?.text = installed(it, R.string.addons_unavailable) } // My Add-ons above agrees
                     }
                 }
                 drawSettings(group)
