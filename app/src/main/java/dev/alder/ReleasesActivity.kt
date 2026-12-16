@@ -110,15 +110,20 @@ class ReleasesActivity : Screen() {
     // TV mode (the Movies | TV switch): Movies on every fresh entry. Each mode keeps its page as read (for which window and
     // filters, [moviesRead] and [tvRead]), so switching back shows it again without reading it.
     private var tv = false
-    private lateinit var tvFilters: TvFilters
+    private var tvFiltersRead: TvFilters? = null
+    private var tvFilters: TvFilters // read on the first TV use, never on Calendar's first frame
+        get() = tvFiltersRead ?: TvFilters.read(this).also { tvFiltersRead = it }
+        set(value) { tvFiltersRead = value }
     private var tvPage = TvPage()
     private var shows = emptyList<CalShow>()
     private var show: CalShow? = null
     private var moviesRead: Pair<ReleaseWindow, ReleaseFilters>? = null
     private var tvRead: Pair<ReleaseWindow, TvFilters>? = null
     private var tvMerge = false // the TV read under way adds to the page shown ([tvRead] still holds for it)
-    private var tvProgress: Set<WatchingShow>? = null // the profile's watch points the TV page was read with
-    private var previousTv: Pair<TvFilters, Pair<TvPage, List<CalShow>>>? = null // as [previousPage], for TV
+    private var tvProgress: List<ShowProgress>? = null // the profile's watch points (in order) the TV page was read with; null: no history
+    private var tvFresh = 0L // Refresh pressed then: the TV page and its later batches read TMDB again ([TvReleases.since])
+    // As [previousPage], for TV: the week shown (later pages too) with its filters and the watch points it was read with.
+    private var previousTv: Triple<TvFilters, Pair<TvPage, List<CalShow>>, List<ShowProgress>?>? = null
     private var later = false // the empty-week pill reads on (Later Results) rather than offering All Upcoming TV
     private val current: Any? get() = if (tv) show else selected
     // A day's row: its date, the index label over it, and (with movies) its posters, which shelf shows from [first].
@@ -156,6 +161,8 @@ class ReleasesActivity : Screen() {
     private lateinit var blankTitle: TextView
     private lateinit var blankText: TextView
     private lateinit var action: TextView
+    private val actionFocused get() = ::action.isInitialized && action.isFocused
+    private val actionShown get() = ::action.isInitialized && action.isShown
     private val rtl get() = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
     private val scale get() = resources.displayMetrics.widthPixels / 960f
     private fun px(value: Int) = Math.round(value * scale)
@@ -179,7 +186,6 @@ class ReleasesActivity : Screen() {
         super.onCreate(savedInstanceState)
         profile = Profiles.active(this)?.id ?: return finish()
         filters = ReleaseFilters.read(this)
-        tvFilters = TvFilters.read(this)
         dates = ReleaseWindow(today, filters.month)
         val root = FrameLayout(this).apply {
             clipChildren = false
@@ -265,9 +271,20 @@ class ReleasesActivity : Screen() {
         underline = View(this).apply { setBackgroundColor(TUNGSTEN); visibility = View.INVISIBLE }.at(0f, 24f, 52f, 1.5f, index)
         count = line(13f, color = TEXT_2).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; cut(500) }.at(0f, 3.375f, 512f, 16.25f, index)
         agenda = FrameLayout(this).apply { clipChildren = false }.at(400f, 72f, 512f, VIEW)
-        // TV's empty week ([blank]): the title, two lines of plot and the All Upcoming TV pill, 12 and 24 apart.
+        tab = intent.getBooleanExtra("tab", false)
+        if (tab) attachBar(root)
+        setContentView(root)
+        if (!tab) filter.requestFocus() else if (::calendarName.isInitialized) calendarName.requestFocus() // else hidden: going
+        headers()
+    }
+
+    /** TV's empty week ([blank]): the title, two lines of plot and the All Upcoming TV pill, 12 and 24 apart; made when first shown. */
+    private fun blankViews() {
+        if (::blankTitle.isInitialized) return
         blank = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; visibility = View.GONE }
-            .at(240f, 176f, 480f, 160f)
+        (heading.parent as FrameLayout).addView(blank, FrameLayout.LayoutParams(px(480), px(160), Gravity.START).apply {
+            marginStart = px(240); topMargin = px(176)
+        })
         blankTitle = line(24f, true).apply { gravity = Gravity.CENTER; letterSpacing = -1.4f / 48; cut(700) }
         blank.addView(blankTitle, LinearLayout.LayoutParams(-1, px(30)))
         blankText = line(14f, color = HomeStyle.PLOT).apply { gravity = Gravity.CENTER_HORIZONTAL; maxLines = 2; leading(20.44f); cut(450) }
@@ -291,11 +308,6 @@ class ReleasesActivity : Screen() {
             onCardHold { offered() }
         }
         blank.addView(action, LinearLayout.LayoutParams(-2, px(28)).apply { topMargin = px(24) })
-        tab = intent.getBooleanExtra("tab", false)
-        if (tab) attachBar(root)
-        setContentView(root)
-        if (!tab) filter.requestFocus() else if (::calendarName.isInitialized) calendarName.requestFocus() // else hidden: going
-        headers()
     }
 
     private fun TextView.leading(dp: Float) {
@@ -327,13 +339,15 @@ class ReleasesActivity : Screen() {
     }
 
     private fun toBar() {
+        if (tv && loading && tvMerge) { ++generation; loading = false } // Shows I'm Watching reading on: stops at the bar
         bar.visibility = View.VISIBLE
         calendarName.requestFocus()
     }
 
     /** Down from the bar or the switch, or OK on either: the poster the remote was on, else the first; TV's empty-week pill or Filters with none. */
     private fun down() {
-        if (currentCard() != null) focus(rowIndex, days[rowIndex].index) else (if (action.isShown) action else filter).requestFocus()
+        if (currentCard() != null) focus(rowIndex, days[rowIndex].index) else (if (actionShown) action else filter).requestFocus()
+        readOn() // reads stopped at the bar go on
     }
 
     /**
@@ -522,8 +536,7 @@ class ReleasesActivity : Screen() {
         if (!::profile.isInitialized || profile != Profiles.active(this)?.id) return finish()
         if (tab && ::nav.isInitialized && !updateBarTabs()) return // Settings › Tabs hid Calendar meanwhile
         if (searchOut) { searchOut = false; if (tab) toBar() }
-        previousPage = null
-        previousTv = null
+        previousPage = null // (previousTv: kept while its watch points still hold, checked on Back)
         notifyChanged()
         if (NotifyMe.tracking) NotifyChecks.start(this)
         val now = LocalDate.now()
@@ -535,7 +548,8 @@ class ReleasesActivity : Screen() {
                 dates.day?.takeIf { it >= today })
             load(keepWeek = notify.isFocused)
         } else if (tv) when {
-            loading && tvMerge && tvRead == tvKey() -> load(merge = true, keepWeek = true) // the page shown read on
+            // The page shown, stopped reading on by leaving: read on, unless what's been watched changed meanwhile.
+            loading && tvMerge && tvRead == tvKey() -> { loading = false; recheck { load(merge = true, keepWeek = true) } }
             loading || tvRead != tvKey() -> load(keepWeek = notify.isFocused) // one stopped by leaving
             else -> recheck()
         } else if (loading || page.next == 1 || filters.watchlists) {
@@ -599,11 +613,12 @@ class ReleasesActivity : Screen() {
         val key = tvKey()
         loading = true
         tvMerge = merge
-        if (!merge) tvRead = null
+        if (!merge) { tvRead = null; tvFresh = if (refresh) System.currentTimeMillis() else 0L }
+        val since = tvFresh
         val prior = if (merge) tvPage else TvPage()
         val before = if (merge) shows.size else 0
         if (!merge) {
-            if (agenda.hasFocus() || action.isFocused) { filter.requestFocus(); refocus = true }
+            if (agenda.hasFocus() || actionFocused) { filter.requestFocus(); refocus = true }
             clearGrid()
             tvPage = prior
             shows = emptyList()
@@ -621,8 +636,8 @@ class ReleasesActivity : Screen() {
                 val library = Stremio.savedLibrary(auth) // kept: never read from the network here
                 // Shows I'm Watching with no history on this device yet: Couldn't Load, never "no episodes".
                 if (query.watching) checkNotNull(library)
-                val watching = watchingShows(library.orEmpty(), System.currentTimeMillis())
-                val reader = TvReleases { token == generation }.apply { fresh = refresh }
+                val watching = library?.let { showProgress(it, System.currentTimeMillis()) }
+                val reader = TvReleases { token == generation }.apply { this.since = since }
                 var next = prior
                 var reads = 0
                 var found: List<CalShow>? = null
@@ -630,11 +645,11 @@ class ReleasesActivity : Screen() {
                 // until six more shows to show (its genre applied), at most a discover page.
                 do {
                     next = reader.load(window, if (query.watching) library else null, next)
-                    found = if (query.watching || token != generation) null else calShows(next.episodes, watching, true, query.genre)
+                    found = if (query.watching || token != generation) null else calShows(next.episodes, watching.orEmpty(), true, query.genre)
                 } while (++reads < (if (query.watching) 3 else 5) && next.more && !next.failed && token == generation &&
                     (found?.size ?: 0) < before + 6)
                 check(token == generation) // superseded: nothing more read for it
-                Triple(next, found ?: calShows(next.episodes, watching, !query.watching, query.genre), watching.map { it.copy(last = 0) }.toSet())
+                Triple(next, found ?: calShows(next.episodes, watching.orEmpty(), !query.watching, query.genre), watching)
             }
         }) { result ->
             if (token != generation || isFinishing || profile != Profiles.active(this)?.id) return@background
@@ -648,23 +663,23 @@ class ReleasesActivity : Screen() {
             }, { tvPage = prior.copy(failed = true) })
             if (!tvPage.failed) tvRead = key
             render(if (merge) show else old, keepWeek, merge)
-            readOn(refresh)
+            readOn()
         }
     }
 
     /** Shows I'm Watching: the rest of the profile's shows read on, a batch at a time, under what's shown (never moving the remote). */
-    private fun readOn(refresh: Boolean = false) {
-        if (tv && !loading && tvFilters.watching && tvPage.more && !tvPage.failed && tvRead == tvKey()) load(merge = true, keepWeek = true, refresh = refresh)
+    private fun readOn() {
+        if (tv && !loading && !inBar() && tvFilters.watching && tvPage.more && !tvPage.failed && tvRead == tvKey()) load(merge = true, keepWeek = true)
     }
 
     /** Back on the page: an episode watched meanwhile (or a show started) changes what's watched and what OK opens; read again. */
-    private fun recheck() {
+    private fun recheck(same: () -> Unit = {}) {
         val token = generation
         val auth = authKey.orEmpty()
-        val had = tvProgress ?: return
-        background({ watchingShows(Stremio.savedLibrary(auth).orEmpty(), System.currentTimeMillis()).map { it.copy(last = 0) }.toSet() }) { result ->
-            if (token != generation || !tv || loading || result.getOrNull() ?: had == had) return@background
-            load(keepWeek = notify.isFocused)
+        val had = tvProgress
+        background({ Stremio.savedLibrary(auth)?.let { showProgress(it, System.currentTimeMillis()) } }) { result ->
+            if (token != generation || !tv || loading) return@background
+            if (result.getOrNull() ?: had == had) same() else load(keepWeek = notify.isFocused) // read again from the start
         }
     }
 
@@ -768,11 +783,13 @@ class ReleasesActivity : Screen() {
      */
     private fun blank(title: Int, words: Int = 0, offer: Boolean = false, readOn: Boolean = false) {
         if (title == 0) {
+            if (!::blankTitle.isInitialized) return
             if (action.isFocused) filter.requestFocus() // never lost with the pill: the render that hid it moves it on
             blank.visibility = View.GONE
             notify.visibility = View.VISIBLE
             return
         }
+        blankViews()
         if (notify.isFocused) filter.requestFocus()
         notify.visibility = View.GONE
         blankTitle.setText(title)
@@ -871,9 +888,11 @@ class ReleasesActivity : Screen() {
 
     private fun render(old: Any?, keepWeek: Boolean, merged: Boolean = false) {
         // A merge asked from a poster (not a pick such as Later Results), the remote gone since to a pill or a dialog: it stays there.
+        // The empty week's pill (Later Results), gone with what's now found: the remote goes on to the first of it.
+        val fromPill = actionFocused
+        if (fromPill) refocus = true
         val stay = merged && !agenda.hasFocus() && !refocus
-        val keep = keepWeek && !action.isFocused // the empty week's pill gone with what's now found: the remote goes on to it
-        if (!keep && action.isFocused) refocus = true
+        val keep = keepWeek && !fromPill
         val positions = days.mapNotNull { d -> keyOf(d.cards.getOrNull(d.index)?.payload) }
         val movies = page.movies
         val items: List<Any> = if (tv) shows else movies
@@ -1272,10 +1291,11 @@ class ReleasesActivity : Screen() {
         val ask = ++notifyAsks
         notifying = ask
         // Whether it's being watched now (as the show menu reads it, only on a press): the page's read may be older.
-        background({ watchingShows(Stremio.savedLibrary(auth).orEmpty(), System.currentTimeMillis()).any { it.id == e.show || it.id == tmdb } }) { result ->
+        background({ Stremio.savedLibrary(auth)?.let { lib -> showProgress(lib, System.currentTimeMillis()).any { it.id == e.show || it.id == tmdb } } }) { result ->
             if (notifying != ask || show !== s || !notify.isFocused || !resumedNow) return@background
             notifying = 0
-            val watching = result.getOrDefault(s.watching)
+            // No history to read now: the page's, if it was read with some; else nothing is written on a guess.
+            val watching = result.getOrNull() ?: s.watching.takeIf { tvProgress != null } ?: return@background notifyToast(R.string.cal_failed)
             val automatic = getSharedPreferences("settings", 0).getBoolean("$EPISODE_ALERTS@$profile", true)
             fun choice() = NotifyMe.store(this).list?.showAlert(e.show, tmdb)
             fun on() = choice()?.let { !it.muted } ?: (watching && automatic)
@@ -1331,7 +1351,8 @@ class ReleasesActivity : Screen() {
                     previous = current
                     previousBlock = block
                     previousPage = (filters.movies to page).takeUnless { loading || tv }
-                    previousTv = (tvFilters.copy(days = true) to (tvPage to shows)).takeUnless { loading || !tv }
+                    // TV: the week as shown, later pages too, even while it reads on.
+                    previousTv = if (tv && (!loading || tvMerge) && tvRead == tvKey()) Triple(tvFilters.copy(days = true), tvPage to shows, tvProgress) else null
                 }
                 dates = window.copy(day = pick)
                 load()
@@ -1348,7 +1369,7 @@ class ReleasesActivity : Screen() {
             if (event.action == KeyEvent.ACTION_UP) {
                 dates = dates.copy(day = null)
                 load(previousBlock, old = previous, kept = previousPage?.takeIf { !tv && it.first == filters.movies }?.second,
-                    keptTv = previousTv?.takeIf { tv && it.first == tvFilters.copy(days = true) }?.second)
+                    keptTv = previousTv?.takeIf { tv && it.first == tvFilters.copy(days = true) && it.third == tvProgress }?.second)
                 previousPage = null
                 previousTv = null
             }
@@ -1391,7 +1412,7 @@ class ReleasesActivity : Screen() {
                 up -> if (tab) toBar()
                 else -> down()
             }
-            action.isFocused -> if (up) switch.requestFocus() else if (dx == 0) filter.requestFocus()
+            actionFocused -> if (up) switch.requestFocus() else if (dx == 0) filter.requestFocus()
             week.isFocused && weekMode && dx != 0 -> if (event.repeatCount == 0) step(dx)
             dx != 0 -> when {
                 week.isFocused -> if (dx > 0) filter.requestFocus()
@@ -1399,7 +1420,7 @@ class ReleasesActivity : Screen() {
                 else -> if (dx < 0) filter.requestFocus() else if (currentCard() != null) down() // Notify Me: Right to the poster selected
             }
             up -> switch.requestFocus()
-            else -> if (currentCard() != null || action.isShown) down() // nothing below: the pill keeps the remote
+            else -> if (currentCard() != null || actionShown) down() // nothing below: the pill keeps the remote
         }
         return true
     }

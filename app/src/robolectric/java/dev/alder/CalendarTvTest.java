@@ -18,6 +18,9 @@ import java.io.FileOutputStream;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -30,6 +33,7 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowDialog;
+import org.robolectric.shadows.ShadowToast;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.getField;
@@ -125,10 +129,41 @@ public class CalendarTvTest {
         keepLibrary(items);
     }
 
-    private void keepLibrary(JSONArray items) throws Exception {
+    private void keepLibrary(JSONArray items) throws Exception { keepLibrary(new JSONObject().put("result",items).toString()); }
+
+    private void keepLibrary(String answer) throws Exception {
         String body = new JSONObject().put("authKey","fixture").put("collection","libraryItem").put("ids",new JSONArray())
             .put("all",true).toString();
-        Http.INSTANCE.keep("https://api.strem.io/api/datastoreGet",body,new JSONObject().put("result",items).toString());
+        Http.INSTANCE.keep("https://api.strem.io/api/datastoreGet",body,answer);
+    }
+
+    private static final long LENGTH = 3_000_000L, DONE = 2_900_000L; // an episode's length; stopped past its credits
+
+    /** A library item: [tmdb]'s S[season]E[episode] stopped at [offset] of [duration] (0: none kept), [ago] seconds ago. */
+    private JSONObject watched(int tmdb, int season, int episode, long offset, long duration, long ago) throws Exception {
+        JSONObject state = new JSONObject().put("video_id","tmdb:"+tmdb+":"+season+":"+episode).put("timeOffset",offset)
+            .put("lastWatched",java.time.Instant.now().minusSeconds(ago).toString());
+        if (duration > 0) state.put("duration",duration);
+        return new JSONObject().put("_id","tmdb:"+tmdb).put("type","series").put("name","Show "+tmdb).put("removed",false)
+            .put("temp",false).put("state",state);
+    }
+
+    /** [name]'s season 2 episodes 5 and 6, both [days] from today. */
+    private void drop(int tmdb, String name, int days) throws Exception {
+        LocalDate day = today.plusDays(days);
+        for (int w : new int[]{128,160}) image("cards",BASE+"w342/p-severance.jpg#"+w,art("p-severance.jpg"));
+        Map<String,String> details = new LinkedHashMap<>();
+        details.put("append_to_response","external_ids");
+        Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("tv/"+tmdb,details),null,new JSONObject().put("id",tmdb).put("adult",false)
+            .put("status","Returning Series").put("name",name).put("poster_path","/p-severance.jpg")
+            .put("networks",new JSONArray().put(new JSONObject().put("name","Apple TV")))
+            .put("seasons",new JSONArray().put(new JSONObject().put("season_number",2).put("air_date",day.minusDays(28).toString())))
+            .put("next_episode_to_air",new JSONObject().put("air_date",day.toString()).put("season_number",2).put("episode_number",5).put("name","Trojan’s Horse"))
+            .toString());
+        JSONArray rows = new JSONArray();
+        for (int n : new int[]{5,6}) rows.put(new JSONObject().put("episode_number",n).put("season_number",2).put("air_date",day.toString())
+            .put("name",n == 5 ? "Trojan’s Horse" : "Attila"));
+        Http.INSTANCE.keep(Tmdb.INSTANCE.seasonUrl$app(tmdb,2),null,new JSONObject().put("season_number",2).put("episodes",rows).toString());
     }
 
     private void popular(int... ids) throws Exception { page(1,1,ids); }
@@ -137,15 +172,26 @@ public class CalendarTvTest {
     private void page(int page, int pages, int... ids) throws Exception { page(today,today.plusDays(6),page,pages,ids); }
 
     private void page(LocalDate first, LocalDate last, int page, int pages, int... ids) throws Exception {
+        JSONArray results = new JSONArray();
+        for (int i : ids) results.put(new JSONObject().put("id",i).put("adult",false));
+        Http.INSTANCE.keep(discover(first,last,page),null,new JSONObject().put("total_pages",pages).put("results",results).toString());
+    }
+
+    private String discover(LocalDate first, LocalDate last, int page) {
         Map<String,String> q = new LinkedHashMap<>();
         q.put("air_date.gte",first.toString());
         q.put("air_date.lte",last.toString());
         q.put("include_adult","false");
         q.put("sort_by","popularity.desc");
         q.put("page",String.valueOf(page));
-        JSONArray results = new JSONArray();
-        for (int i : ids) results.put(new JSONObject().put("id",i).put("adult",false));
-        Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/tv",q),null,new JSONObject().put("total_pages",pages).put("results",results).toString());
+        return Tmdb.INSTANCE.exploreUrl$app("discover/tv",q);
+    }
+
+    /** The file [Http] keeps [url]'s answer in. */
+    private File kept(String url) throws Exception {
+        StringBuilder name = new StringBuilder();
+        for (byte b : java.security.MessageDigest.getInstance("SHA-1").digest((url + "\n").getBytes("UTF-8"))) name.append(String.format("%02x",b));
+        return new File(Http.INSTANCE.getSaved(),name.toString());
     }
 
     private void watching() throws Exception {
@@ -156,6 +202,11 @@ public class CalendarTvTest {
     }
 
     private void upcoming() throws Exception {
+        upcomingShows();
+        library();
+    }
+
+    private void upcomingShows() throws Exception {
         shogun();
         episode(201,"Dark","p-dark.jpg",null,"Netflix",1,1,1,"Secrets",null,null);
         episode(202,"Stranger Things","p-strangerthings.jpg",null,"Netflix",5,1,1,"The Crawl",null,null);
@@ -163,7 +214,6 @@ public class CalendarTvTest {
         episode(204,"Arcane","p-arcane.jpg","b-arcane.jpg","Netflix",1,1,3,"Welcome to the Playground",ARCANE,null);
         episode(205,"The Last of Us","p-lastofus.jpg",null,"HBO",3,1,4,"The Coast",null,null);
         popular(201,202,203,204,205,102);
-        library();
     }
 
     // --- Movies, as CalendarScenesTest keeps them ---
@@ -473,6 +523,8 @@ public class CalendarTvTest {
         watching();
         launch(true);
         assertFalse((boolean)getField(activity,"tv"));
+        assertNull(getField(activity,"tvFiltersRead")); // Movies' first frame: TV's filters unread, its empty week unmade
+        assertNull(getField(activity,"blank"));
         await(() -> focus() instanceof MediaCardView);
         assertEquals("Dune: Part Two",focused());
         key(KeyEvent.KEYCODE_DPAD_UP); // above the first date: the switch
@@ -643,26 +695,10 @@ public class CalendarTvTest {
         assertEquals(1,NotifyMe.INSTANCE.store(activity,Settings.INSTANCE.profileKey(activity,NotifyListKt.NOTIFY_KEY)).getList().getShows().size());
     }
 
-    /** Fix 1 (deviation 6 refined): a day's two episodes show the first; OK opens the first not yet watched. */
-    @Test public void sameDayDropOpensTheFirstUnwatched() throws Exception {
-        LocalDate day = today.plusDays(2);
-        image("cards",BASE+"w342/p-severance.jpg#160",art("p-severance.jpg"));
-        Map<String,String> details = new LinkedHashMap<>();
-        details.put("append_to_response","external_ids");
-        Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("tv/301",details),null,new JSONObject().put("id",301).put("adult",false)
-            .put("status","Returning Series").put("name","Severance").put("poster_path","/p-severance.jpg")
-            .put("networks",new JSONArray().put(new JSONObject().put("name","Apple TV")))
-            .put("seasons",new JSONArray().put(new JSONObject().put("season_number",2).put("air_date",day.minusDays(28).toString())))
-            .put("next_episode_to_air",new JSONObject().put("air_date",day.toString()).put("season_number",2).put("episode_number",5).put("name","Trojan’s Horse"))
-            .toString());
-        JSONArray rows = new JSONArray();
-        for (int n : new int[]{5,6}) rows.put(new JSONObject().put("episode_number",n).put("season_number",2).put("air_date",day.toString())
-            .put("name",n == 5 ? "Trojan’s Horse" : "Attila"));
-        Http.INSTANCE.keep(Tmdb.INSTANCE.seasonUrl$app(301,2),null,new JSONObject().put("season_number",2).put("episodes",rows).toString());
-        // Episode 5 watched to its end on another device already: its progress points past it.
-        keepLibrary(new JSONArray().put(new JSONObject().put("_id","tmdb:301").put("type","series").put("name","Severance")
-            .put("removed",false).put("temp",false).put("state",new JSONObject().put("video_id","tmdb:301:2:5")
-                .put("timeOffset",12000).put("lastWatched",java.time.Instant.now().minusSeconds(86400).toString()))));
+    /** Fix 2 (deviation 6): a day's two episodes show the first; OK opens the first not finished, by Library's resume rule. */
+    private int opens(int episode, long offset, long duration) throws Exception {
+        drop(301,"Severance",2);
+        keepLibrary(new JSONArray().put(watched(301,2,episode,offset,duration,86400)));
         movies(new JSONArray());
         launch(true);
         toTv();
@@ -673,7 +709,239 @@ public class CalendarTvTest {
         focus().performClick();
         android.content.Intent opened = shadowOf(activity).getNextStartedActivity();
         assertEquals(2,opened.getIntExtra("savedSeason",0));
-        assertEquals(6,opened.getIntExtra("savedEpisode",0)); // 5 under way: the next one
+        return opened.getIntExtra("savedEpisode",0);
+    }
+
+    @Test public void sameDayDropOpensAnUnfinishedEpisode() throws Exception {
+        assertEquals(5,opens(5,12_000,LENGTH)); // 12 s into E5: E5 again
+    }
+
+    @Test public void sameDayDropOpensTheNextAfterAFinishedOne() throws Exception {
+        assertEquals(6,opens(5,DONE,LENGTH)); // E5 stopped past its credits: E6
+    }
+
+    @Test public void sameDayDropOpensAQueuedEpisode() throws Exception {
+        assertEquals(6,opens(6,1,0)); // E6 queued next (a 1 ms offset), nothing played: E6
+    }
+
+    @Test public void sameDayDropAllWatchedOpensTheFirst() throws Exception {
+        assertEquals(5,opens(6,DONE,LENGTH)); // both finished: the day's first
+    }
+
+    // --- Shows I'm Watching reading on: thirteen shows, the thirteenth asked of TMDB, held ---
+
+    private ThreadPoolExecutor pool;
+
+    /** Thirteen shows being watched, Severance last (E4 finished; E5 and E6 tomorrow): twelve read at once, all kept; the
+     *  thirteenth's TMDB answers not, so reading on asks the network ([hold]). */
+    private JSONArray thirteen() throws Exception {
+        drop(601,"Severance",1);
+        JSONArray items = new JSONArray().put(watched(601,2,4,DONE,LENGTH,60));
+        for (int i=1; i<13; i++) {
+            if (i < 12) episode(601+i,"Show "+(601+i),"p-dark.jpg",null,"Netflix",1,2,i % 5,"Next",null,null);
+            items.put(watched(601+i,1,1,DONE,LENGTH,3600L*i));
+        }
+        keepLibrary(items);
+        movies(new JSONArray());
+        return items;
+    }
+
+    /** Both of the calendar's network threads busy and TMDB refusing: a read asking it waits, then fails. */
+    private CountDownLatch hold() throws Exception {
+        java.lang.reflect.Field calls = Releases.class.getDeclaredField("calls");
+        calls.setAccessible(true);
+        pool = (ThreadPoolExecutor)calls.get(null);
+        CountDownLatch release = new CountDownLatch(1);
+        retryAt(System.currentTimeMillis() + 120_000);
+        for (int i=0; i<2; i++) pool.submit(() -> release.await(20,TimeUnit.SECONDS));
+        await(() -> pool.getActiveCount() == 2);
+        return release;
+    }
+
+    private void release(CountDownLatch release) throws Exception {
+        release.countDown();
+        await(() -> pool.getActiveCount() == 0 && pool.getQueue().isEmpty()); // every call held refused, never sent
+        retryAt(0);
+    }
+
+    private boolean readingOn() {
+        return (boolean)getField(activity,"loading") && (boolean)getField(activity,"tvMerge");
+    }
+
+    /** Up to the switch, Right to TV: the first twelve shown, the thirteenth being asked for. */
+    private void toTvReadingOn() throws Exception {
+        ((View)getField(activity,"switch")).requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        await(() -> readingOn() && show(601) != null && pool.getQueue().size() > 0);
+    }
+
+    @SuppressWarnings("unchecked")
+    private CalShow show(int tmdb) {
+        for (CalShow s : (java.util.List<CalShow>)getField(activity,"shows")) if (s.getEpisode().getTmdb() == tmdb) return s;
+        return null;
+    }
+
+    /** Fix 2: Details and back while reading on: it goes on with nothing watched; an episode watched there reads the week again. */
+    @Test public void detailsBackMidMergeReadsAgainWhenWatched() throws Exception {
+        JSONArray items = thirteen();
+        CountDownLatch release = hold();
+        try {
+            launch(true);
+            toTvReadingOn();
+            CalShow severance = show(601);
+            assertEquals(5,severance.getOpens().getNumber());
+            controller.pause().resume(); // nothing watched
+            await(this::readingOn);
+            assertSame(severance,show(601));
+            controller.pause();
+            items.put(0,watched(601,2,5,DONE,LENGTH,30)); // E5 watched to its end there
+            keepLibrary(items);
+            controller.resume();
+            await(() -> show(601) != null && show(601).getOpens().getNumber() == 6);
+            assertEquals(5,((java.util.List<ShowProgress>)getField(activity,"tvProgress")).get(0).getEpisode());
+        } finally { release(release); }
+    }
+
+    /** Fix 2: a single date picked while reading on, Details from it and back: Back brings the week as it was, and reads on. */
+    @Test public void singleDateBackKeepsTheWeekReadingOn() throws Exception {
+        thirteen();
+        CountDownLatch release = hold();
+        try {
+            launch(true);
+            toTvReadingOn();
+            Object week = getField(activity,"tvPage");
+            CalShow severance = show(601);
+            callInstanceMethod(activity,"datesMenu");
+            pick(callInstanceMethod(activity,"dayLabel",
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(LocalDate.class,today.plusDays(1))));
+            await(() -> ((ReleaseWindow)getField(activity,"dates")).getDay() != null && show(601) != null && show(601) != severance);
+            controller.pause().resume(); // Details from the date, nothing watched
+            await(this::readingOn);
+            key(KeyEvent.KEYCODE_BACK);
+            await(() -> getField(activity,"tvPage") == week);
+            assertNull(((ReleaseWindow)getField(activity,"dates")).getDay());
+            assertSame(severance,show(601));
+            await(this::readingOn);
+        } finally { release(release); }
+    }
+
+    /** Fix 2: Up to the tab's bar stops reading on (nothing chained after it); Down goes on. */
+    @Test public void theBarStopsReadingOn() throws Exception {
+        thirteen();
+        CountDownLatch release = hold();
+        try {
+            new ReleaseFilters(true,false,0,false,true,false,false,true).save(app);
+            new TvFilters(true,false,true,0).save(app);
+            controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true)).setup();
+            activity = controller.get();
+            await(() -> !(boolean)getField(activity,"loading"));
+            toTvReadingOn();
+            int gen = getField(activity,"generation");
+            key(KeyEvent.KEYCODE_DPAD_UP);
+            assertSame(getField(activity,"calendarName"),focus());
+            assertFalse((boolean)getField(activity,"loading"));
+            assertTrue((int)getField(activity,"generation") > gen);
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500));
+            assertFalse((boolean)getField(activity,"loading"));
+            key(KeyEvent.KEYCODE_DPAD_DOWN);
+            assertTrue(readingOn());
+        } finally { release(release); }
+    }
+
+    /** Fix 2: Notify Me with no viewing history to read: Couldn't Load, no Episode Alerts asked, nothing written. */
+    @Test public void notifyMeWithNoHistoryWritesNothing() throws Exception {
+        upcomingShows();
+        movies(new JSONArray());
+        launch(false);
+        toTv();
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        for (int i=0; i<2; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("Arcane",focused());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        TextView notify = getField(activity,"notify");
+        Dialog before = ShadowDialog.getLatestDialog();
+        notify.performClick();
+        await(() -> "Couldn’t Load".equals(ShadowToast.getTextOfLatestToast()));
+        assertSame(before,ShadowDialog.getLatestDialog());
+        assertFalse(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
+        assertFalse(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
+    }
+
+    /** Fix 2: the history gone after the page was read with it: the page's own says it's watched, so Off mutes. */
+    @Test public void notifyMeKeepsThePagesHistory() throws Exception {
+        upcomingShows();
+        library(204);
+        movies(new JSONArray());
+        launch(false);
+        toTv();
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        for (int i=0; i<2; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("Arcane",focused());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        keepLibrary("not an answer");
+        Dialog dialog = alerts(getField(activity,"notify"));
+        assertEquals("On",((TextView)dialog.getCurrentFocus()).getText().toString());
+        pick("Off");
+        assertTrue(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
+    }
+
+    // --- All Upcoming TV with no premieres for a while: twenty shows a page, none new ---
+
+    private static final int[] QUIET = java.util.stream.IntStream.rangeClosed(701,720).toArray();
+
+    private void quiet() throws Exception {
+        for (int n : QUIET) episode(n,"Show "+n,"p-dark.jpg",null,"Netflix",1,2,n % 7,"Next",null,null);
+        episode(721,"Show 721","p-dark.jpg",null,"Netflix",1,1,2,"Pilot",null,null);
+        library();
+        movies(new JSONArray());
+    }
+
+    /**
+     * Fix 2: Refresh reads each answer once (a discover page kept since the press serves all its four-show batches) and still
+     * holds when the page reads on by itself (page 2, kept from before it, asked again: TMDB refusing here).
+     */
+    @Test public void refreshReadsEachAnswerOnceAndCarriesOn() throws Exception {
+        quiet();
+        page(1,2,QUIET);
+        page(2,2,721);
+        launch(false);
+        ((View)getField(activity,"switch")).requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        await(() -> !(boolean)getField(activity,"loading") && show(721) != null); // page 1 none: on to page 2 by itself
+        long now = System.currentTimeMillis();
+        for (File f : Http.INSTANCE.getSaved().listFiles()) assertTrue(f.setLastModified(now + 60_000)); // as if read just after the press
+        assertTrue(kept(discover(today,today.plusDays(6),2)).setLastModified(now - 60_000)); // but page 2, from before it
+        try {
+            retryAt(now + 120_000);
+            callInstanceMethod(activity,"datesMenu");
+            pick("Refresh");
+            await(() -> !(boolean)getField(activity,"loading"));
+            TvPage read = getField(activity,"tvPage");
+            assertEquals(2,read.getNext()); // page 1's five batches from the one answer
+            assertTrue(read.getFailed()); // page 2 asked again
+            assertNull(show(721));
+        } finally { retryAt(0); }
+    }
+
+    /** Fix 2 (TV test): Nothing Found Yet, then Later Results finding a show: the remote goes on to its poster. */
+    @Test public void laterResultsFocusesTheFirstFound() throws Exception {
+        quiet();
+        page(1,3,QUIET);
+        page(2,3,QUIET);
+        page(3,3,721);
+        launch(false);
+        ((View)getField(activity,"switch")).requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        View root = activity.getWindow().getDecorView();
+        await(() -> !(boolean)getField(activity,"loading") && text(root,"Nothing Found Yet") != null);
+        TextView action = getField(activity,"action");
+        assertEquals("Later Results",action.getText().toString());
+        if (focus() != action) key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(action,focus());
+        action.performClick();
+        await(() -> !(boolean)getField(activity,"loading") && focus() instanceof MediaCardView);
+        assertEquals("Show 721",focused());
+        assertNull(text(root,"Nothing Found Yet"));
     }
 
     /** Fix 1: Shows I'm Watching with no viewing history on this device: Couldn't Load, never "No Upcoming Episodes". */
