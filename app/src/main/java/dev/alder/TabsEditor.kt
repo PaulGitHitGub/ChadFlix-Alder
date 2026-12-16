@@ -1,0 +1,124 @@
+package dev.alder
+
+import android.content.Context
+
+/** Default visibility for a tab id in [tabsFor]: matches [Settings.tabShown]'s fallback. */
+internal fun defaultTabShown(id: String): Boolean =
+    id != "discover" && id != "live" && !id.startsWith("type:")
+
+/**
+ * Pure state machine for Settings › Customize Home › Tabs.
+ * Holds visible ([shown]) and [hidden] tabs in their current display order, supports
+ * pick-up / move / drop / Back-cancel, hide (locked when 1 tab remains), restore, and reset.
+ */
+internal class TabsEditorState(
+    val available: List<String>,
+    initialShown: List<String>,
+    initialHidden: List<String>,
+) {
+    val shown: MutableList<String> = initialShown.toMutableList()
+    val hidden: MutableList<String> = initialHidden.toMutableList()
+
+    var moving: Boolean = false
+        private set
+    var focusedBarIndex: Int = 0
+    var focusedHiddenIndex: Int = 0
+
+    private var preMoveOrder: List<String>? = null
+    private var preMoveIndex: Int = 0
+
+    val totalCount: Int get() = shown.size + hidden.size
+    val canHide: Boolean get() = shown.size > 1
+
+    /** True when visible tabs and their order match [available]'s defaults from [tabsFor]. */
+    fun isDefault(): Boolean = shown == available.filter(::defaultTabShown)
+
+    /** Enter moving state for the tab at [index]. */
+    fun pickUp(index: Int): Boolean {
+        if (index !in shown.indices) return false
+        focusedBarIndex = index
+        preMoveOrder = shown.toList()
+        preMoveIndex = index
+        moving = true
+        return true
+    }
+
+    /** Swap the picked-up tab by [step] (-1 left, +1 right). Returns true if it moved. */
+    fun move(step: Int): Boolean {
+        if (!moving) return false
+        val from = focusedBarIndex
+        val to = from + step
+        if (from !in shown.indices || to !in shown.indices) return false
+        shown[from] = shown[to].also { shown[to] = shown[from] }
+        focusedBarIndex = to
+        return true
+    }
+
+    /** Drop the picked-up tab at its current position, keeping the new order. */
+    fun drop(): Boolean {
+        if (!moving) return false
+        moving = false
+        preMoveOrder = null
+        return true
+    }
+
+    /** Cancel an in-progress move (Back), restoring the pre-pickup order and index. */
+    fun cancelMove(): Boolean {
+        if (!moving) return false
+        preMoveOrder?.let { saved ->
+            shown.clear()
+            shown.addAll(saved)
+        }
+        focusedBarIndex = preMoveIndex.coerceIn(0, (shown.lastIndex).coerceAtLeast(0))
+        moving = false
+        preMoveOrder = null
+        return true
+    }
+
+    /** Hide the visible tab at [index]. Refuses when only one visible tab remains. */
+    fun hide(index: Int): String? {
+        if (moving || !canHide || index !in shown.indices) return null
+        val id = shown.removeAt(index)
+        hidden.add(0, id)
+        focusedBarIndex = index.coerceAtMost(shown.lastIndex)
+        focusedHiddenIndex = 0
+        return id
+    }
+
+    /** Restore the hidden tab at [hiddenIndex] to the end of the visible top bar and focus it. */
+    fun restore(hiddenIndex: Int): String? {
+        if (moving || hiddenIndex !in hidden.indices) return null
+        val id = hidden.removeAt(hiddenIndex)
+        shown.add(id)
+        focusedBarIndex = shown.lastIndex
+        focusedHiddenIndex = hiddenIndex.coerceAtMost((hidden.lastIndex).coerceAtLeast(0))
+        return id
+    }
+
+    /** Restore [available]'s default visibility and order from [tabsFor]. */
+    fun resetToDefault() {
+        moving = false
+        preMoveOrder = null
+        shown.clear()
+        hidden.clear()
+        available.forEach { id ->
+            if (defaultTabShown(id)) shown.add(id) else hidden.add(id)
+        }
+        focusedBarIndex = 0
+        focusedHiddenIndex = 0
+    }
+
+    /** Combined order for persistence via [Settings.setTabOrder]. */
+    fun combinedOrder(): List<String> = shown + hidden
+
+    companion object {
+        fun fromSettings(c: Context, available: List<String>): TabsEditorState {
+            val ordered = orderTabs(Settings.tabOrder(c), available)
+            val (on, off) = ordered.partition { Settings.tabShown(c, it) }
+            // Safety: if every tab was somehow hidden in prefs, show the first available tab.
+            val safeShown = on.ifEmpty { listOfNotNull(ordered.firstOrNull()) }
+            val safeHidden = ordered.filter { it !in safeShown }
+            return TabsEditorState(available, safeShown, safeHidden)
+        }
+    }
+}

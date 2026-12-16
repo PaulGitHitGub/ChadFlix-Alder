@@ -432,6 +432,7 @@ class SettingsActivity : Screen() {
         QuickSettings(prefs, Settings.profileKey(this, "quickSettings")) { it in quickRows }
     }
     private var reordering = false
+    private var swallowBackUp = false
     private var pickedSetting: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -589,6 +590,11 @@ class SettingsActivity : Screen() {
             }
             return true
         }
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && event.action == android.view.KeyEvent.ACTION_UP &&
+            swallowBackUp) {
+            swallowBackUp = false
+            return true
+        }
         if (event.action == android.view.KeyEvent.ACTION_DOWN) {
             if (event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT &&
                 groupViews.values.any { it.hasFocus() }) {
@@ -607,11 +613,17 @@ class SettingsActivity : Screen() {
                 return true
             }
             // ChadFlix: in Customize Home, Back drops a picked-up row or leaves edit mode before it leaves the panel.
-            if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && currentFocus?.let { isInside(it, detailRows) } == true &&
-                customBack?.invoke() == true) return true
+            if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && (currentFocus ?: window.decorView.findFocus())?.let { isInside(it, detailRows) } == true &&
+                customBack?.invoke() == true) {
+                swallowBackUp = true
+                return true
+            }
             if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK &&
-                currentFocus?.let { isInside(it, detailRows) } == true) {
-                if (selectedGroup?.let { groupViews[it]?.requestFocus() } == true) return true
+                (currentFocus ?: window.decorView.findFocus())?.let { isInside(it, detailRows) } == true) {
+                if (selectedGroup?.let { groupViews[it]?.requestFocus() } == true) {
+                    swallowBackUp = true
+                    return true
+                }
             }
         }
         return super.dispatchKeyEvent(event)
@@ -837,16 +849,6 @@ class SettingsActivity : Screen() {
                     listOf(true to on, false to off), perProfile = true)) // ChadFlix
                 option(Choice("foreignVotes", getString(R.string.hide_foreign), getString(R.string.hide_foreign_hint),
                     listOf(0 to off) + listOf(100, 300, 1000).map { it to getString(R.string.under_votes, it) }, perProfile = true))
-                add("tabs") {
-                    lateinit var tabsValue: TextView
-                    tabsValue = actionRow(getString(R.string.tabs), "…", getString(R.string.tabs_hint), perProfile = true, openOnRight = true) {
-                        tabsMenu { tabs -> tabsValue.text = tabsSummary(tabs) }
-                    }
-                    withAddons { addons ->
-                        onAddons(addons)
-                        tabsValue.text = tabsSummary(orderTabs(Settings.tabOrder(this), addons.availableTabs()))
-                    }
-                }
                 option(Choice("featuredHome", getString(R.string.featured_home), getString(R.string.featured_home_hint),
                     listOf(false to off, true to on), perProfile = true))
                 add("ratings") { // built when drawn: without an MDBList key, the two that need it say so (A-718)
@@ -1129,11 +1131,6 @@ class SettingsActivity : Screen() {
         }
     }
 
-    /** This profile's tabs after Home, in its order; its add-ons say whether Live and their own tabs (Trakt…) exist. */
-    private fun withTabs(then: (List<String>) -> Unit) = withAddons { addons ->
-        then(orderTabs(Settings.tabOrder(this), addons.availableTabs()))
-    }
-
     private fun withAddons(then: (List<Addon>) -> Unit) {
         val key = authKey ?: return
         background({
@@ -1141,9 +1138,8 @@ class SettingsActivity : Screen() {
         }) { result -> then(result.getOrDefault(emptyList())) }
     }
 
-    private fun tabsSummary(tabs: List<String>) = getString(R.string.tabs_count, tabs.count { Settings.tabShown(this, it) }, tabs.size)
-
     private fun tabName(id: String) = when (id) {
+        "home" -> getString(R.string.tab_home)
         "discover" -> getString(R.string.tab_discover)
         "shows" -> getString(R.string.tab_shows)
         "movies" -> getString(R.string.tab_movies)
@@ -1155,38 +1151,11 @@ class SettingsActivity : Screen() {
         else -> typeTabName(this, id.removePrefix("type:"))
     }
 
-    /**
-     * Settings › Tabs: the tabs after Home, left to right as in the top bar. OK on one shows or hides it, or moves it a
-     * place; the list then opens again on that tab, so moving it several places is OK, OK, OK.
-     */
-    private fun tabsMenu(focus: Int = 0, done: (List<String>) -> Unit): Unit = withTabs { tabs ->
-        choose(getString(R.string.tabs), tabs.map(::tabName),
-            getString(R.string.tabs_desc), focus = focus.coerceIn(0, tabs.lastIndex), maxHeightFraction = 0.85f,
-            shown = { rows ->
-                rows.forEachIndexed { i, row -> // each tab's switch at its end (D07)
-                    val shows = Settings.tabShown(this, tabs[i])
-                    row.setCompoundDrawablesRelative(null, null, switchFace(shows), null)
-                    row.compoundDrawablePadding = dp(24)
-                    row.contentDescription = "${tabName(tabs[i])}, ${if (shows) on else off}"
-                }
-            }) { i ->
-            val id = tabs[i]
-            val shown = Settings.tabShown(this, id)
-            fun move(to: Int) {
-                val reordered = tabs.toMutableList().apply { add(to, removeAt(i)) }
-                Settings.setTabOrder(this, saveTabOrder(Settings.tabOrder(this), reordered))
-            }
-            val actions = listOfNotNull(
-                getString(if (shown) R.string.tab_hide else R.string.tab_show) to { Settings.setTabShown(this, id, !shown); i },
-                if (i > 0) getString(R.string.tab_move_left) to { move(i - 1); i - 1 } else null,
-                if (i < tabs.lastIndex) getString(R.string.tab_move_right) to { move(i + 1); i + 1 } else null,
-            )
-            choose(tabName(id), actions.map { it.first }) { a ->
-                val at = actions[a].second()
-                withTabs(done)
-                tabsMenu(at, done)
-            }
-        }
+    /** The tab Home actually opens on, matching MainActivity's fallback to Home when the chosen start tab is hidden. */
+    private fun effectiveStartTabName(): String {
+        val start = Settings.startTab(this)
+        val shown = start == "home" || Settings.tabShown(this, start)
+        return tabName(if (shown) start else "home")
     }
 
     // ---------- ChadFlix: Customize Home v2: an On and an Off column, and an iPhone-style edit mode ----------
@@ -1231,8 +1200,9 @@ class SettingsActivity : Screen() {
      * picked-up row first). The new row order is saved immediately.
      */
     private fun customizeHome() {
-        var tab = 0 // 0 General, 1 Movies, 2 Shows, 3 Services, 4 Letterboxd
+        var tab = 0 // 0 General, 1 Tabs, 2 Movies, 3 Shows, 4 Services, 5 Letterboxd
         var letterboxdNames = emptyMap<String, String>()
+        var availableTabs = tabsFor(emptyList())
         var movie = true
         var edit = false
         var picked = -1 // the On row picked up in edit mode
@@ -1243,20 +1213,24 @@ class SettingsActivity : Screen() {
         val jiggles = HashMap<View, android.animation.ValueAnimator>()
         val still = android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        // General, then one pill per page; one line each, closer together at Large text (A-729).
+        // General, Tabs, then one pill per page; one line each, closer together at Large text (A-729).
         val pad = dp(if (Settings.uiScale(this) > 1f) 12 else 18)
-        val tabViews = listOf(R.string.customize_general, R.string.tab_movies, R.string.tab_shows, R.string.tab_services, R.string.tab_letterboxd).map { words ->
+        val tabViews = listOf(R.string.customize_general, R.string.tabs, R.string.tab_movies, R.string.tab_shows, R.string.tab_services, R.string.tab_letterboxd).map { words ->
             text(words, BODY, bold = true).apply {
                 id = View.generateViewId(); gravity = Gravity.CENTER; isFocusable = true; isSingleLine = true; setPadding(pad, 0, pad, 0)
             }
         }
         val letterboxdTab = tabViews.last().apply { visibility = View.GONE }
+        var tabsRefreshAddons: ((List<String>) -> Unit)? = null
         fun showLetterboxdTab(addons: List<Addon>) {
             val installed = addons.filter { Stremboxd.installed(it.id) }
             letterboxdNames = LetterboxdLanding.byDefault(installed.flatMap { it.catalogs }.filter { LetterboxdLanding.onPage(it, true) }) { it.id }
                 .associate { it.id to (LetterboxdLanding.name(it.id)?.let(::getString) ?: it.name) } // as the tab names them
             letterboxdTab.visibility = if (installed.isEmpty()) View.GONE else View.VISIBLE
+            availableTabs = addons.availableTabs()
+            tabsRefreshAddons?.invoke(availableTabs)
         }
+        withAddons(::showLetterboxdTab)
         fun openPill() = tabViews[tab]
         fun styleTabs() = tabViews.forEach { t ->
             val open = t === openPill()
@@ -1282,8 +1256,8 @@ class SettingsActivity : Screen() {
                     LinearLayout.LayoutParams(0, -2, 1f).apply { if (i == 1) marginStart = dp(8) })
             }
         }
-        fun page() = listOf("Movies", "Shows", HomeStyle.SERVICES, LETTERBOXD)[tab - 1] // the page's label in MainActivity
-        fun label(t: String) = if (tab == 4) letterboxdNames[t] ?: t else HomeStyle.rowName(this, t)
+        fun page() = listOf("Movies", "Shows", HomeStyle.SERVICES, LETTERBOXD)[tab - 2] // the page's label in MainActivity
+        fun label(t: String) = if (tab == 5) letterboxdNames[t] ?: t else HomeStyle.rowName(this, t)
         fun save() = HomeStyle.saveRowOrder(this, page(), onRows + offRows)
         fun jiggle() = onViews.forEachIndexed { i, v -> // the visible On rows only; transforms on the render thread, no layout
             val visible = v.bottom > onScroll.scrollY && v.top < onScroll.scrollY + onScroll.height
@@ -1409,7 +1383,7 @@ class SettingsActivity : Screen() {
             if (refocus) openPill().requestFocus() // focus waits on the panel's own pill while the lists are rebuilt
             stopJiggle()
             onList.removeAllViews(); offList.removeAllViews(); onViews.clear(); offViews.clear(); restyles.clear()
-            if (tab < 3) onList.addView(LinearLayout(this).apply { // Continue Watching: always first, can't move or turn off (not on Services)
+            if (tab < 4) onList.addView(LinearLayout(this).apply { // Continue Watching: always first, can't move or turn off (not on Services)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(6), dp(14), dp(6))
                 minimumHeight = dp(34)
@@ -1431,46 +1405,85 @@ class SettingsActivity : Screen() {
             onScroll.post { jiggle() }
         }
         fun load() {
-            val known = if (tab == 4) letterboxdNames.keys.toList() else HomeStyle.knownRows(this, page(), movie)
+            val known = if (tab == 5) letterboxdNames.keys.toList() else HomeStyle.knownRows(this, page(), movie)
             val all = HomeStyle.ordered(this, page(), movie, known) { it }
             val state = HomeStyle.rowsOn(this, page())
-            val (enabled, disabled) = all.partition { t -> if (tab == 4) state.optBoolean(t, true)
-                else HomeStyle.isOn(state, t, movie, services = tab == 3) }
+            val (enabled, disabled) = all.partition { t -> if (tab == 5) state.optBoolean(t, true)
+                else HomeStyle.isOn(state, t, movie, services = tab == 4) }
             onRows = enabled.toMutableList()
             offRows = disabled.sortedBy { label(it).lowercase() }
             edit = false; picked = -1
             render(true, 0, false) // the remote stays where it is (a pill, or the menu)
         }
-        /** The open pill's content under the pills: General's rows, or the On and Off columns. Focus stays on the pill. */
+        var tabsPanelStop: (() -> Unit)? = null
+        var tabsPanelBack: (() -> Boolean)? = null
+        var tabsPanelOwnsLeft: ((View?) -> Boolean)? = null
+        var tabsFirstFocus: (() -> View?)? = null
+
+        /** The open pill's content under the pills: General's rows, the live Tabs editor, or the On and Off columns. Focus stays on the pill. */
         fun showTab() {
             edit = false; picked = -1; stopJiggle()
+            tabsPanelStop?.invoke()
+            tabsPanelStop = null; tabsPanelBack = null; tabsPanelOwnsLeft = null; tabsFirstFocus = null; tabsRefreshAddons = null
             detailRows.removeViews(1, detailRows.childCount - 1) // everything under the pills
             refresh.clear() // the rows that just went don't redraw on resume
             rowsScroll.scrollTo(0, 0)
             firstDetail = openPill() // Right from the menu comes back to this pill
-            if (tab == 0) {
-                drawSettings(Group.CUSTOMIZE, ::showLetterboxdTab)
-                detailRows.getChildAt(1)?.nextFocusUpId = tabViews[0].id // Up: General, not the pill nearest the row's middle
-            } else {
-                detailRows.addView(columns, LinearLayout.LayoutParams(-1, -2))
-                load()
-                onScroll.scrollTo(0, 0); offScroll.scrollTo(0, 0) // each pill opens at the top of both columns (A-726)
+            when (tab) {
+                0 -> {
+                    drawSettings(Group.CUSTOMIZE, ::showLetterboxdTab)
+                    detailRows.getChildAt(1)?.nextFocusUpId = tabViews[0].id // Up: General, not the pill nearest the row's middle
+                }
+                1 -> {
+                    val handle = buildTabsEditor(availableTabs, openPill())
+                    tabsPanelStop = handle.stop
+                    tabsPanelBack = handle.back
+                    tabsPanelOwnsLeft = handle.ownsLeft
+                    tabsFirstFocus = handle.firstFocus
+                    tabsRefreshAddons = handle.onAddons
+                    detailRows.addView(handle.root, LinearLayout.LayoutParams(-1, -2))
+                }
+                else -> {
+                    detailRows.addView(columns, LinearLayout.LayoutParams(-1, -2))
+                    load()
+                    onScroll.scrollTo(0, 0); offScroll.scrollTo(0, 0) // each pill opens at the top of both columns (A-726)
+                }
             }
         }
         onScroll.setOnScrollChangeListener { _, _, _, _, _ -> if (edit) jiggle() }
         tabViews.forEachIndexed { i, t ->
             t.setOnFocusChangeListener { _, has ->
-                if (has && tab != i) { tab = i; movie = i == 1; showTab() }
-                if (has) hint.text = getString(if (i == 0) R.string.hint_home_display else R.string.hint_customize)
+                if (has && tab != i) { tab = i; movie = i == 2; showTab() }
+                if (has) hint.text = getString(when (i) {
+                    0 -> R.string.hint_home_display
+                    1 -> R.string.tabs_hint
+                    else -> R.string.hint_customize
+                })
                 styleTabs()
             }
-            // OK or Down: the open pill's first row (General's first; else On's first, or Off's when On is empty).
-            t.setOnClickListener { (if (tab == 0) detailRows.getChildAt(1) else onViews.firstOrNull() ?: offViews.firstOrNull())?.requestFocus() }
+            // OK or Down: the open pill's first control (General's first row, Tabs' first bar tab, or On/Off's first row).
+            t.setOnClickListener {
+                when (tab) {
+                    0 -> detailRows.getChildAt(1)
+                    1 -> tabsFirstFocus?.invoke()
+                    else -> onViews.firstOrNull() ?: offViews.firstOrNull()
+                }?.requestFocus()
+            }
             t.setOnKeyListener { _, code, event ->
                 event.action == android.view.KeyEvent.ACTION_DOWN && when (code) {
                     android.view.KeyEvent.KEYCODE_DPAD_DOWN -> t.callOnClick()
                     android.view.KeyEvent.KEYCODE_DPAD_UP -> true // nothing above the pills (Android would pick a menu page and open it)
-                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> t === tabViews.last { it.visibility == View.VISIBLE } // stay on the last available tab
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        val visible = tabViews.filter { it.visibility == View.VISIBLE }
+                        val idx = visible.indexOf(t)
+                        if (idx in 0 until visible.lastIndex) visible[idx + 1].requestFocus()
+                        true
+                    }
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        val visible = tabViews.filter { it.visibility == View.VISIBLE }
+                        val idx = visible.indexOf(t)
+                        if (idx > 0) { visible[idx - 1].requestFocus(); true } else false
+                    }
                     else -> false
                 }
             }
@@ -1479,17 +1492,639 @@ class SettingsActivity : Screen() {
         // A language too long for the panel scrolls the pills rather than squeezing the last one.
         detailRows.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tabs) },
             LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12); bottomMargin = dp(8) })
-        customOwnsLeft = { v -> (v in tabViews && v !== tabViews[0]) || v in offViews || (edit && v in onViews) }
+        customOwnsLeft = { v ->
+            (v in tabViews && v !== tabViews[0]) || v in offViews || (edit && v in onViews) || (tabsPanelOwnsLeft?.invoke(v) == true)
+        }
         customBack = {
             when {
+                tabsPanelBack?.invoke() == true -> true
                 picked >= 0 -> { picked = -1; restyles.forEach { it() }; jiggle(); true } // drop it first
                 edit -> { editMode(false); true } // leave edit mode
                 else -> false
             }
         }
-        customStop = { edit = false; picked = -1; stopJiggle(); restyles.forEach { it() }; rowHint() } // no picked-up style left either
+        customStop = {
+            tabsPanelStop?.invoke()
+            edit = false; picked = -1; stopJiggle(); restyles.forEach { it() }; rowHint()
+        } // no picked-up style left either
         showTab()
         styleTabs()
+    }
+
+    private class TabsEditorHandle(
+        val root: View,
+        val firstFocus: () -> View?,
+        val ownsLeft: (View?) -> Boolean,
+        val back: () -> Boolean,
+        val stop: () -> Unit,
+        val onAddons: (List<String>) -> Unit,
+    )
+
+    /**
+     * Settings › Customize Home › Tabs: live horizontal top-bar editor.
+     * OK picks up a tab (red outline + Left/Right arrows); Left/Right moves it live; OK drops & saves; Back cancels.
+     * Down from a tab focuses Hide; Hidden Tabs sit below to restore with OK; Reset to Default sits at the bottom.
+     */
+    private fun buildTabsEditor(initialAvailable: List<String>, tabsPill: View): TabsEditorHandle {
+        var state = TabsEditorState.fromSettings(this, initialAvailable)
+        val notifyKey = "$NOTIFY_KEY@${Profiles.active(this)?.id}"
+        val notifyCount = if (prefs.contains(notifyKey)) NotifyMe.store(this, notifyKey).list?.unread ?: 0 else 0
+
+        val root = column(Gravity.START).apply {
+            clipChildren = false
+            clipToPadding = false
+            setPadding(dp(12), dp(6), dp(12), 0)
+        }
+
+        // Section header: "Top Bar" | "6 of 8 Shown"  [THIS PROFILE]
+        val shownCount = text("", 11.5f, color = TEXT_2).apply { typeface = mediumFace; fontFeatureSettings = "tnum" }
+        val topHead = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text(R.string.tabs_top_bar, SMALL, bold = true, color = TEXT_2), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(shownCount, LinearLayout.LayoutParams(-2, -2))
+            addView(text(getString(R.string.this_profile).uppercase(), TAG_SP, color = TUNGSTEN).apply {
+                letterSpacing = TAG_TRACK
+                setPadding(dp(5), dp(2), dp(5), dp(2))
+                background = glass(6)
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
+        }
+        root.addView(topHead, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+
+        // Stage Card: cinema-black live top bar + attached glass inspector footer
+        val stageBg = android.graphics.drawable.GradientDrawable().apply {
+            setColor(HomeStyle.BLACK)
+            cornerRadius = dp(14).toFloat()
+            setStroke(dp(1), GLASS_EDGE)
+        }
+        val stageCard = column(Gravity.START).apply {
+            clipChildren = false
+            clipToPadding = false
+            background = stageBg
+        }
+
+        val barScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = true
+            clipChildren = false
+            clipToPadding = false
+            setPadding(dp(6), 0, dp(6), 0)
+        }
+        val navStrip = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            clipChildren = false
+            clipToPadding = false
+        }
+        barScroll.addView(navStrip, FrameLayout.LayoutParams(-2, -1))
+
+        val avatarLetter = Profiles.active(this)?.name?.take(1)?.uppercase() ?: "A"
+        val topBar = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            setPadding(dp(14), 0, dp(14), 0)
+            addView(text(avatarLetter, SMALL, bold = true, color = HomeStyle.WHITE).apply {
+                gravity = Gravity.CENTER
+                background = rounded(HomeStyle.AVATAR, 15)
+                alpha = 0.42f
+            }, LinearLayout.LayoutParams(dp(30), dp(30)))
+            addView(barScroll, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_settings)
+                imageTintList = ColorStateList.valueOf(HomeStyle.WHITE)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                alpha = 0.42f
+            }, LinearLayout.LayoutParams(dp(30), dp(30)))
+        }
+        stageCard.addView(topBar, LinearLayout.LayoutParams(-1, dp(66)))
+
+        // Inspector hairline + footer
+        stageCard.addView(View(this).apply { setBackgroundColor(GLASS_EDGE) }, LinearLayout.LayoutParams(-1, dp(1)))
+        val inspectorLeft = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val inspectorRight = FrameLayout(this)
+        val hideBtn = text(R.string.tab_hide, 13f, color = TEXT).apply {
+            typeface = semiBoldFace
+            gravity = Gravity.CENTER
+            isFocusable = true
+            setPadding(dp(16), 0, dp(16), 0)
+        }
+        val opensOnText = text("", SMALL, color = TEXT_2).apply {
+            typeface = mediumFace
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        }
+        val inspector = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), 0, dp(16), 0)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(GLASS)
+                val r = dp(13).toFloat()
+                cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+            }
+            addView(inspectorLeft, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(inspectorRight, LinearLayout.LayoutParams(-2, -2))
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 26) hideBtn.defaultFocusHighlightEnabled = false
+        inspectorRight.addView(hideBtn, FrameLayout.LayoutParams(-2, dp(30), Gravity.END or Gravity.CENTER_VERTICAL))
+        inspectorRight.addView(opensOnText, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
+        stageCard.addView(inspector, LinearLayout.LayoutParams(-1, dp(44)))
+        root.addView(stageCard, LinearLayout.LayoutParams(-1, -2))
+
+        // Lower sections (Hidden Tabs + Reset to Default), dimmed while moving
+        val lowerSections = column(Gravity.START).apply { clipChildren = false; clipToPadding = false }
+
+        lowerSections.addView(text(R.string.tabs_hidden_heading, SMALL, bold = true, color = TEXT_2),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14); bottomMargin = dp(6) })
+        val hiddenTray = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
+        val hiddenScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipChildren = false
+            clipToPadding = false
+            addView(hiddenTray, FrameLayout.LayoutParams(-2, -2))
+        }
+        lowerSections.addView(hiddenScroll, LinearLayout.LayoutParams(-1, dp(34)))
+
+        // Reset to Default divider + settingRow-styled row
+        lowerSections.addView(View(this).apply { setBackgroundColor(GLASS_EDGE) },
+            LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(10); bottomMargin = dp(8) })
+        val resetValue = text("", BODY, color = TEXT_2).apply { opens() }
+        val resetChevron = resetValue.compoundDrawablesRelative[2]
+        val resetRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, dp(12), 0)
+            addView(text(R.string.tabs_reset, BODY, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(resetValue, LinearLayout.LayoutParams(-2, -2))
+        }
+        lowerSections.addView(resetRow, LinearLayout.LayoutParams(-1, dp(42)).apply { marginStart = -dp(12); marginEnd = -dp(12) })
+        root.addView(lowerSections, LinearLayout.LayoutParams(-1, -2))
+
+        val barViews = mutableListOf<View>()
+        val barWraps = mutableListOf<View>()
+        val hiddenViews = mutableListOf<View>()
+        var focusZone = "bar" // "bar" | "hide" | "hidden" | "reset"
+        var moveAnim: android.animation.ValueAnimator? = null
+        var moveFraction = 0f
+
+        fun persistOrder() {
+            Settings.setTabOrder(this, saveTabOrder(Settings.tabOrder(this), state.combinedOrder()))
+        }
+
+        fun applyMoveVisuals(f: Float) {
+            moveFraction = f
+            val dimAlpha = 1f - 0.58f * f
+            lowerSections.alpha = dimAlpha
+            barWraps.forEachIndexed { idx, wrap ->
+                val pickedHere = state.moving && idx == state.focusedBarIndex
+                wrap.alpha = if (pickedHere) 1f else dimAlpha
+            }
+            barViews.forEachIndexed { idx, pill ->
+                val s = if (state.moving && idx == state.focusedBarIndex) 1f + 0.06f * f else 1f
+                pill.scaleX = s
+                pill.scaleY = s
+            }
+        }
+
+        fun animateMoving(on: Boolean) {
+            moveAnim?.cancel()
+            moveAnim = null
+            val target = if (on) 1f else 0f
+            if (!animationsOn() || moveFraction == target) {
+                applyMoveVisuals(target)
+                return
+            }
+            moveAnim = android.animation.ValueAnimator.ofFloat(moveFraction, target).apply {
+                duration = FOCUS_MS
+                interpolator = EASE_OUT
+                addUpdateListener { applyMoveVisuals(it.animatedValue as Float) }
+                start()
+            }
+        }
+
+        fun styleHideButton() {
+            val disabled = state.moving || !state.canHide
+            val lit = hideBtn.isFocused && !disabled
+            hideBtn.isFocusable = !disabled
+            hideBtn.alpha = if (disabled) 0.30f else 1f
+            hideBtn.background = if (lit) HomeStyle.pill(HomeStyle.WHITE) else android.graphics.drawable.GradientDrawable().apply {
+                setColor(SEGMENT)
+                cornerRadius = dp(999).toFloat()
+                setStroke(dp(1), GLASS_EDGE)
+            }
+            hideBtn.setTextColor(if (lit) HomeStyle.BLACK else TEXT)
+        }
+
+        fun updateHint() {
+            val activeId = state.shown.getOrNull(state.focusedBarIndex)
+            hint.text = when {
+                focusZone == "bar" && state.moving && activeId != null -> getString(R.string.tabs_hint_moving, tabName(activeId))
+                focusZone == "bar" && activeId != null -> getString(R.string.tabs_hint_bar, tabName(activeId))
+                focusZone == "hide" && activeId != null -> getString(R.string.tabs_hint_hide, tabName(activeId))
+                focusZone == "hidden" -> state.hidden.getOrNull(state.focusedHiddenIndex)?.let { getString(R.string.tabs_hint_hidden, tabName(it)) } ?: ""
+                focusZone == "reset" -> getString(R.string.tabs_hint_reset)
+                else -> getString(R.string.tabs_hint)
+            }
+        }
+
+        fun updateInspector() {
+            inspectorLeft.removeAllViews()
+            stageBg.setStroke(dp(1), if (state.moving) CHOSEN_EDGE else GLASS_EDGE)
+            if (focusZone == "bar" || focusZone == "hide") {
+                val id = state.shown.getOrNull(state.focusedBarIndex) ?: return
+                val iconRes = when (id) {
+                    "calendar" -> R.drawable.ic_release_calendar
+                    "letterboxd" -> R.drawable.ic_letterboxd_tab
+                    else -> 0
+                }
+                if (iconRes != 0) {
+                    inspectorLeft.addView(ImageView(this).apply {
+                        setImageResource(iconRes)
+                        imageTintList = ColorStateList.valueOf(if (state.moving) TUNGSTEN else TEXT)
+                    }, LinearLayout.LayoutParams(dp(14), dp(14)).apply { marginEnd = dp(8) })
+                }
+                val titleStr = if (state.moving) getString(R.string.tabs_moving, tabName(id)) else tabName(id)
+                inspectorLeft.addView(text(titleStr, 14f, bold = true, color = if (state.moving) TUNGSTEN else TEXT))
+                inspectorLeft.addView(text("  ·  ", SMALL, color = TEXT_3))
+                inspectorLeft.addView(text(getString(R.string.tabs_position, state.focusedBarIndex + 1, state.shown.size), SMALL, color = TEXT_2).apply {
+                    typeface = mediumFace; fontFeatureSettings = "tnum"
+                })
+                styleHideButton()
+                hideBtn.visibility = View.VISIBLE
+                opensOnText.visibility = View.GONE
+            } else {
+                inspectorLeft.addView(text(R.string.tabs_preview_idle, 14f, color = TEXT_2).apply { typeface = mediumFace })
+                opensOnText.text = getString(R.string.tabs_opens_on, effectiveStartTabName())
+                hideBtn.visibility = View.GONE
+                opensOnText.visibility = View.VISIBLE
+            }
+        }
+
+        fun updateResetRow() {
+            val isDef = state.isDefault()
+            resetValue.text = getString(if (isDef) R.string.tabs_state_default else R.string.tabs_state_custom)
+            val lit = resetRow.isFocused
+            resetValue.setTextColor(if (lit) TUNGSTEN else if (isDef) TEXT_2 else TEXT)
+            resetChevron?.setTint(if (lit) TUNGSTEN else TEXT_2)
+        }
+
+        lateinit var renderAll: (String?) -> Unit
+
+        fun styleBarPill(pill: View, id: String, lit: Boolean, pickedHere: Boolean) {
+            pill.background = when {
+                pickedHere -> pickedOutline(999, HomeStyle.WHITE)
+                lit -> HomeStyle.pill(HomeStyle.WHITE)
+                else -> null
+            }
+            val ink = if (lit || pickedHere) HomeStyle.BLACK else HomeStyle.WHITE
+            when (pill) {
+                is TextView -> pill.setTextColor(ink)
+                is LinearLayout -> for (c in 0 until pill.childCount) {
+                    val child = pill.getChildAt(c)
+                    if (child is ImageView) child.imageTintList = ColorStateList.valueOf(ink)
+                }
+            }
+        }
+
+        fun makeBarTabView(id: String, index: Int): Pair<View, View> {
+            val isPicked = state.moving && index == state.focusedBarIndex
+            val pill: View = when (id) {
+                "calendar" -> LinearLayout(this).apply {
+                    gravity = Gravity.CENTER
+                    isFocusable = true
+                    setPadding(dp(10), 0, dp(if (notifyCount > 0) 8 else 10), 0)
+                    minimumWidth = dp(40)
+                    addView(ImageView(context).apply {
+                        setImageResource(R.drawable.ic_release_calendar)
+                        imageTintList = ColorStateList.valueOf(HomeStyle.WHITE)
+                    }, LinearLayout.LayoutParams(dp(18), dp(18)))
+                    if (notifyCount > 0) addView(text(notifyCount.toString(), 10.5f, bold = true, color = HomeStyle.BLACK).apply {
+                        gravity = Gravity.CENTER
+                        background = rounded(HomeStyle.LIST_RED, 9)
+                        fontFeatureSettings = "tnum"
+                    }, LinearLayout.LayoutParams(dp(17), dp(17)).apply { marginStart = dp(5) })
+                }
+                "letterboxd" -> LinearLayout(this).apply {
+                    gravity = Gravity.CENTER
+                    isFocusable = true
+                    setPadding(dp(11), 0, dp(11), 0)
+                    minimumWidth = dp(40)
+                    addView(ImageView(context).apply {
+                        setImageResource(R.drawable.ic_letterboxd_tab)
+                        imageTintList = ColorStateList.valueOf(HomeStyle.WHITE)
+                    }, LinearLayout.LayoutParams(dp(18), dp(18)))
+                }
+                else -> text(tabName(id), HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
+                    typeface = semiBoldFace
+                    gravity = Gravity.CENTER
+                    isFocusable = true
+                    isSingleLine = true
+                    setPadding(dp(11), 0, dp(11), 0)
+                }
+            }
+            pill.id = View.generateViewId()
+            if (android.os.Build.VERSION.SDK_INT >= 26) pill.defaultFocusHighlightEnabled = false
+            pill.nextFocusUpId = tabsPill.id
+            pill.contentDescription = if (isPicked)
+                "${getString(R.string.tabs_moving, tabName(id))}, ${getString(R.string.tabs_position, index + 1, state.shown.size)}"
+            else
+                "${tabName(id)}, ${getString(R.string.tabs_position, index + 1, state.shown.size)}"
+
+            val wrap = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                clipChildren = false
+                clipToPadding = false
+                if (isPicked) addView(ImageView(context).apply {
+                    setImageResource(R.drawable.ic_cal_prev)
+                    imageTintList = ColorStateList.valueOf(TUNGSTEN)
+                    visibility = if (index > 0) View.VISIBLE else View.INVISIBLE
+                }, LinearLayout.LayoutParams(dp(15), dp(15)).apply { marginEnd = dp(5) })
+                addView(pill, LinearLayout.LayoutParams(-2, dp(34)))
+                if (isPicked) addView(ImageView(context).apply {
+                    setImageResource(R.drawable.ic_cal_next)
+                    imageTintList = ColorStateList.valueOf(TUNGSTEN)
+                    visibility = if (index < state.shown.lastIndex) View.VISIBLE else View.INVISIBLE
+                }, LinearLayout.LayoutParams(dp(15), dp(15)).apply { marginStart = dp(5) })
+            }
+
+            pill.setOnFocusChangeListener { _, has ->
+                styleBarPill(pill, id, has, state.moving && index == state.focusedBarIndex)
+                if (has) {
+                    focusZone = "bar"
+                    state.focusedBarIndex = index
+                    updateInspector()
+                    updateHint()
+                    barScroll.post {
+                        val center = (wrap.left + wrap.right) / 2 - barScroll.width / 2
+                        barScroll.smoothScrollTo(center.coerceAtLeast(0), 0)
+                    }
+                }
+            }
+            pill.setOnClickListener {
+                if (state.moving) {
+                    state.drop()
+                    persistOrder()
+                    renderAll("bar")
+                    animateMoving(false)
+                } else {
+                    state.pickUp(index)
+                    renderAll("bar")
+                    animateMoving(true)
+                }
+            }
+            pill.setOnKeyListener { _, code, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        if (state.moving) {
+                            if (state.move(-1)) renderAll("bar")
+                            true
+                        } else if (index > 0) {
+                            barViews.getOrNull(index - 1)?.requestFocus()
+                            true
+                        } else false // SettingsActivity returns focus to sidebar
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (state.moving) {
+                            if (state.move(1)) renderAll("bar")
+                            true
+                        } else {
+                            if (index < barViews.lastIndex) barViews[index + 1].requestFocus()
+                            true
+                        }
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> state.moving // consume while moving; else let nextFocusUpId go to Tabs pill
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (state.moving) true
+                        else {
+                            when {
+                                state.canHide -> hideBtn.requestFocus()
+                                hiddenViews.isNotEmpty() -> hiddenViews[0].requestFocus()
+                                else -> resetRow.requestFocus()
+                            }
+                            true
+                        }
+                    }
+                    else -> false
+                }
+            }
+            styleBarPill(pill, id, false, isPicked)
+            return wrap to pill
+        }
+
+        fun makeHiddenPill(id: String, index: Int): View {
+            val plus = ImageView(this).apply {
+                setImageResource(R.drawable.ic_add)
+                imageTintList = ColorStateList.valueOf(TEXT_3)
+            }
+            val iconRes = when (id) {
+                "calendar" -> R.drawable.ic_release_calendar
+                "letterboxd" -> R.drawable.ic_letterboxd_tab
+                else -> 0
+            }
+            val glyph = if (iconRes != 0) ImageView(this).apply {
+                setImageResource(iconRes)
+                imageTintList = ColorStateList.valueOf(TEXT_2)
+            } else null
+            val label = text(tabName(id), 13f, color = TEXT_2).apply { typeface = semiBoldFace; isSingleLine = true }
+            val pill = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                isFocusable = true
+                if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
+                setPadding(dp(11), 0, dp(14), 0)
+                addView(plus, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(6) })
+                glyph?.let { addView(it, LinearLayout.LayoutParams(dp(13), dp(13)).apply { marginEnd = dp(6) }) }
+                addView(label, LinearLayout.LayoutParams(-2, -2))
+            }
+            fun styleHidden(lit: Boolean) {
+                pill.background = if (lit) HomeStyle.pill(HomeStyle.WHITE) else android.graphics.drawable.GradientDrawable().apply {
+                    setColor(GLASS)
+                    cornerRadius = dp(999).toFloat()
+                    setStroke(dp(1), GLASS_EDGE)
+                }
+                plus.imageTintList = ColorStateList.valueOf(if (lit) HomeStyle.BLACK else TEXT_3)
+                glyph?.imageTintList = ColorStateList.valueOf(if (lit) HomeStyle.BLACK else TEXT_2)
+                label.setTextColor(if (lit) HomeStyle.BLACK else TEXT_2)
+            }
+            styleHidden(false)
+            pill.setOnFocusChangeListener { _, has ->
+                styleHidden(has)
+                if (has) {
+                    focusZone = "hidden"
+                    state.focusedHiddenIndex = index
+                    updateInspector()
+                    updateHint()
+                }
+            }
+            pill.setOnClickListener {
+                val restored = state.restore(index) ?: return@setOnClickListener
+                Settings.setTabShown(this, restored, true)
+                persistOrder()
+                renderAll("bar")
+            }
+            pill.setOnKeyListener { _, code, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        if (index > 0) { hiddenViews[index - 1].requestFocus(); true } else false
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (index < hiddenViews.lastIndex) hiddenViews[index + 1].requestFocus()
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        if (state.canHide) hideBtn.requestFocus() else barViews.getOrNull(state.focusedBarIndex)?.requestFocus()
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> { resetRow.requestFocus(); true }
+                    else -> false
+                }
+            }
+            return pill
+        }
+
+        hideBtn.setOnFocusChangeListener { _, has ->
+            styleHideButton()
+            if (has) { focusZone = "hide"; updateInspector(); updateHint() }
+        }
+        hideBtn.setOnClickListener {
+            val removed = state.hide(state.focusedBarIndex) ?: return@setOnClickListener
+            Settings.setTabShown(this, removed, false)
+            persistOrder()
+            renderAll("bar")
+        }
+        hideBtn.setOnKeyListener { _, code, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP -> { barViews.getOrNull(state.focusedBarIndex)?.requestFocus(); true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    (hiddenViews.firstOrNull() ?: resetRow).requestFocus()
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> true
+                else -> false
+            }
+        }
+
+        resetRow.rowFocus(8) { has ->
+            updateResetRow()
+            if (has) { focusZone = "reset"; updateInspector(); updateHint() }
+        }
+        resetRow.setOnClickListener {
+            choose(getString(R.string.tabs_reset_title), listOf(getString(R.string.action_cancel), getString(R.string.action_reset)),
+                getString(R.string.tabs_reset_msg)) { pick ->
+                if (pick == 1) {
+                    state.resetToDefault()
+                    Settings.setTabOrder(this, emptyList())
+                    state.available.forEach { Settings.setTabShown(this, it, defaultTabShown(it)) }
+                    renderAll("bar")
+                }
+            }
+        }
+        resetRow.setOnKeyListener { _, code, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    when {
+                        hiddenViews.isNotEmpty() -> hiddenViews[0].requestFocus()
+                        state.canHide -> hideBtn.requestFocus()
+                        else -> barViews.getOrNull(state.focusedBarIndex)?.requestFocus()
+                    }
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT -> true
+                else -> false
+            }
+        }
+
+        renderAll = { refocusZone ->
+            if (refocusZone != null) tabsPill.requestFocus()
+            shownCount.text = getString(R.string.tabs_count, state.shown.size, state.totalCount)
+
+            navStrip.removeAllViews()
+            barViews.clear()
+            barWraps.clear()
+
+            // Fixed Search magnifier anchor
+            navStrip.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_search)
+                imageTintList = ColorStateList.valueOf(HomeStyle.WHITE)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                alpha = 0.42f
+            }, LinearLayout.LayoutParams(dp(34), dp(34)))
+
+            // Optional locked Home tab when Default Tab is Home (matches SearchPill.barTabs)
+            if (Settings.startTab(this) == "home") {
+                navStrip.addView(text(R.string.tab_home, HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
+                    typeface = semiBoldFace
+                    gravity = Gravity.CENTER
+                    setPadding(dp(11), 0, dp(11), 0)
+                    alpha = 0.42f
+                }, LinearLayout.LayoutParams(-2, dp(34)).apply { marginStart = dp(3) })
+            }
+
+            state.shown.forEachIndexed { idx, id ->
+                val (wrap, pill) = makeBarTabView(id, idx)
+                barWraps += wrap
+                barViews += pill
+                navStrip.addView(wrap, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(3) })
+            }
+
+            hiddenTray.removeAllViews()
+            hiddenViews.clear()
+            if (state.hidden.isEmpty()) {
+                hiddenTray.addView(text(R.string.tabs_all_shown, SMALL, color = TEXT_3).apply {
+                    setPadding(dp(2), dp(8), 0, dp(8))
+                })
+            } else {
+                state.hidden.forEachIndexed { idx, id ->
+                    val pill = makeHiddenPill(id, idx)
+                    hiddenViews += pill
+                    hiddenTray.addView(pill, LinearLayout.LayoutParams(-2, dp(32)).apply { marginEnd = dp(8) })
+                }
+            }
+
+            applyMoveVisuals(if (state.moving) 1f else 0f)
+            updateResetRow()
+            updateInspector()
+
+            when (refocusZone) {
+                "bar" -> barViews.getOrNull(state.focusedBarIndex.coerceIn(0, (barViews.lastIndex).coerceAtLeast(0)))?.requestFocus()
+                "hidden" -> (hiddenViews.getOrNull(state.focusedHiddenIndex) ?: barViews.firstOrNull())?.requestFocus()
+                "reset" -> resetRow.requestFocus()
+            }
+        }
+
+        renderAll(null)
+
+        return TabsEditorHandle(
+            root = root,
+            firstFocus = { barViews.getOrNull(state.focusedBarIndex) ?: barViews.firstOrNull() },
+            ownsLeft = { v ->
+                state.moving ||
+                    (v in barViews && barViews.indexOf(v) > 0) ||
+                    (v in hiddenViews && hiddenViews.indexOf(v) > 0)
+            },
+            back = {
+                if (state.cancelMove()) {
+                    renderAll("bar")
+                    animateMoving(false)
+                    true
+                } else false
+            },
+            stop = {
+                moveAnim?.cancel(); moveAnim = null
+                if (state.cancelMove()) {
+                    renderAll(null)
+                    applyMoveVisuals(0f)
+                }
+            },
+            onAddons = { fresh ->
+                if (fresh != state.available && !state.moving) {
+                    val hadFocus = barViews.any { it.isFocused }
+                    state = TabsEditorState.fromSettings(this, fresh)
+                    renderAll(if (hadFocus) "bar" else null)
+                }
+            },
+        )
     }
 
     /** The hidden catalog rows on pages without row toggles; OK on one puts it back. */
