@@ -11,6 +11,7 @@ import android.util.LruCache;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -483,6 +484,66 @@ public class CalendarScenesTest {
         assertEquals("Dune: Part Two",focused());
         assertEquals(View.VISIBLE,faces.getChildAt(0).getVisibility()); // kept: the same title
         assertEquals("Timothée Chalamet",((TextView)faces.getChildAt(1)).getText().toString().replace('\n',' '));
+    }
+
+    /**
+     * Fix 5: cast photos come painted into their circles once ([FaceView#circle]), drawn with no live oval clip. Seeds each
+     * photo under both its plain key (as calr2d read it) and its circle's key, so this scene renders on either build for a
+     * pixel comparison (cast-photos.png). The circle: transparent at its corners, the photo whole across its width and
+     * cut from the top by the same 15% trim, nothing left to clip or scale.
+     */
+    @Test public void castPhotosDrawnAsTheyCome() throws Exception {
+        String[] names = {"Timothée Chalamet","Zendaya","Rebecca Ferguson","Javier Bardem","Josh Brolin"};
+        String[] art = {"p-severance","p-dark","p-sherlock","p-shogun","p-arcane"};
+        java.lang.reflect.Method circle = null; // by reflection: calr2d has none, and its companion is private
+        java.lang.reflect.Field companion = FaceView.class.getDeclaredField("Companion");
+        companion.setAccessible(true);
+        Object faceCompanion = companion.get(null);
+        for (java.lang.reflect.Method m : faceCompanion.getClass().getDeclaredMethods())
+            if (m.getName().startsWith("circle")) circle = m;
+        cast = new JSONArray();
+        for (int i = 0; i < 5; i++) {
+            cast.put(new JSONObject().put("name",names[i]).put("profile_path","/face"+i+".jpg"));
+            Bitmap src = art(art[i]);
+            if (src.getWidth() < 40) { // no art folder: a portrait drawn here
+                src = Bitmap.createBitmap(185,278,Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(src);
+                c.drawColor(0xFF3050A0 + i * 0x101010);
+                android.graphics.Paint skin = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                skin.setColor(0xFFE0B090);
+                c.drawCircle(92,90,50,skin);
+            }
+            Bitmap decoded = Bitmap.createScaledBitmap(src,80,80 * src.getHeight() / src.getWidth(),true); // as Images decodes it, 40 dp wide
+            String url = "https://image.tmdb.org/t/p/w185/face"+i+".jpg";
+            image("cards",url+"#80",decoded);
+            if (circle != null) {
+                circle.setAccessible(true);
+                image("cards",url+"#80#calendar-face",(Bitmap)circle.invoke(faceCompanion,decoded.copy(Bitmap.Config.ARGB_8888,false),80));
+            }
+        }
+        busy(DUNE_LONG);
+        launch();
+        ViewGroup faces = getField(activity,"cast");
+        await(() -> faces.getChildAt(8).getVisibility() == View.VISIBLE);
+        for (int i = 0; i < 5; i++) {
+            ViewGroup face = (ViewGroup)faces.getChildAt(i * 2);
+            assertEquals(80,face.getWidth());
+            ImageView photo = (ImageView)face.getChildAt(1);
+            await(() -> photo.getDrawable() != null);
+            assertEquals(View.INVISIBLE,face.getChildAt(0).getVisibility()); // the photo, not the initials
+        }
+        shot("cast-photos");
+        if (circle == null) return; // calr2d: the render only
+        ViewGroup face = (ViewGroup)faces.getChildAt(0);
+        ImageView photo = (ImageView)face.getChildAt(1);
+        assertFalse(face.getClipToOutline()); // no live clip
+        Bitmap round = ((android.graphics.drawable.BitmapDrawable)photo.getDrawable()).getBitmap();
+        assertEquals(80,round.getWidth());
+        assertEquals(80,round.getHeight());
+        assertEquals(80,photo.getDrawable().getIntrinsicWidth()); // drawn 1:1, unscaled
+        Bitmap soft = round.copy(Bitmap.Config.ARGB_8888,false);
+        assertEquals(0,soft.getPixel(1,1) >>> 24); // outside the circle: clear
+        assertEquals(255,soft.getPixel(40,40) >>> 24);
     }
 
     /**

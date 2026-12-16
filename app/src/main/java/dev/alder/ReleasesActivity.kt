@@ -212,6 +212,8 @@ class ReleasesActivity : Screen() {
     private var lit = -1 // the selected title's date (in [days]), warm
     private lateinit var cast: FrameLayout // cast A: five faces and names under the plot
     private var castShown = false
+    /** Cast A's photos as 40 dp circles, painted once as they're decoded ([FaceView.circle]); kept apart from other copies. */
+    private val faceLook by lazy { Images.Look("calendar-face") { FaceView.circle(it, px(40)) } }
     private var castKey: Any? = null // the title the faces are for, shown or on their way ([rested])
     private var lowered = 0f // the page's drop while the top bar has the remote ([headers]), px
 
@@ -307,11 +309,11 @@ class ReleasesActivity : Screen() {
         repeat(CAST) { i ->
             val face = FrameLayout(this).apply {
                 background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x33F3D9B1) }
-                clipToOutline = true // the photo cut to the circle
                 visibility = View.INVISIBLE
             }.at(i * 64f, 0f, 40f, 40f, cast)
             face.addView(line(13f, color = TUNGSTEN).apply { gravity = Gravity.CENTER; cut(600) }, FrameLayout.LayoutParams(-1, -1))
-            face.addView(FaceView(this), FrameLayout.LayoutParams(-1, -1))
+            // The photo comes already cut to its circle ([faceLook]), drawn as it is: no clip, no scaling.
+            face.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER }, FrameLayout.LayoutParams(-1, -1))
             line(11f, color = HomeStyle.PLOT).apply {
                 gravity = Gravity.TOP or Gravity.START
                 maxLines = 2
@@ -1584,7 +1586,7 @@ class ReleasesActivity : Screen() {
             val initials = face.getChildAt(0) as TextView
             initials.text = p?.initials
             initials.visibility = View.INVISIBLE // a plain circle while the photo loads: initials then a face flickered
-            Images.load(p?.photo, face.getChildAt(1) as ImageView, px(40), failed = { if (p != null) initials.visibility = View.VISIBLE })
+            Images.load(p?.photo, face.getChildAt(1) as ImageView, px(40), look = faceLook, failed = { if (p != null) initials.visibility = View.VISIBLE })
         }
     }
 
