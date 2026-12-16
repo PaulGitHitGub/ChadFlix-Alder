@@ -209,10 +209,10 @@ internal object HomeStyle {
      * A home card: a rounded placeholder until the picture comes, and the picture rounded on its own, so the card can
      * widen ([MediaCardView.expand]) without a clip of its own.
      */
-    fun posterCard(card: FrameLayout, face: View, shade: View, radius: Float = CARD_RADIUS) {
+    fun posterCard(card: FrameLayout, face: View, shade: View? = null, radius: Float = CARD_RADIUS) {
         val c = card.context
         val r = px(c, radius)
-        shade.background = GradientDrawable().apply { setColor(BLACK); cornerRadius = r } // the dimming keeps the corners round
+        shade?.background = GradientDrawable().apply { setColor(BLACK); cornerRadius = r } // the dimming keeps the corners round
         card.background = GradientDrawable().apply { setColor(PLACEHOLDER); cornerRadius = r }
         card.clipToOutline = false
         face.outlineProvider = object : ViewOutlineProvider() {

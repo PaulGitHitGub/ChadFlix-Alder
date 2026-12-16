@@ -1,13 +1,14 @@
 package dev.alder
 
 import android.animation.ValueAnimator
-import android.graphics.LinearGradient
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.ShapeDrawable
-import android.graphics.drawable.shapes.RectShape
+import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
@@ -34,99 +35,145 @@ internal fun Screen.aiBox(fill: Int) = rounded(fill, 0).apply {
     cornerRadius = HomeStyle.CARD_RADIUS * resources.displayMetrics.density
 }
 
-// Pin the selected TMDB shots. All three card sizes share the 850 px decode.
-internal class AiExample(val name: Int, val titles: String, path: String) {
-    val art = "https://image.tmdb.org/t/p/w1280$path"
+/** One of a Try Asking card's posters: [focus] is where its subject sits, [top]–[bottom] the band with no printed
+ *  lettering, all as fractions of the poster's height. */
+internal class AiPoster(val title: String, path: String, val focus: Float, val top: Float, val bottom: Float) {
+    val url = "https://image.tmdb.org/t/p/w342$path"
+}
+
+// Pin the selected TMDB shots: the still feeds the page's wash, the four posters the card, in the order the list reads.
+internal class AiExample(val name: Int, path: String, vararg val posters: AiPoster) {
+    val art = "https://image.tmdb.org/t/p/w300$path" // only the page wash uses it, at 120 px
+    val titles = posters.joinToString(" / ") { it.title }
 }
 
 internal val aiExamples = listOf(
-    AiExample(R.string.ai_sci_fi, "Arrival / Interstellar / Her / Dark", "/8sNiAPPYU14PUepFNeSNGUTiHW.jpg"),
-    AiExample(R.string.ai_mysteries, "Poirot / Midsomer Murders / Cadfael / Lovejoy", "/jB3CQHS4zBzD00yZG936WmsH6P4.jpg"),
-    AiExample(R.string.ai_heist, "Inception / Heat / Reservoir Dogs / The Town", "/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg"),
-    AiExample(R.string.ai_animated, "Arcane / Castlevania / Invincible / Pantheon", "/5cvnxEHT3e39DvT6ARw4GNCFrB0.jpg")
+    AiExample(R.string.ai_sci_fi, "/8sNiAPPYU14PUepFNeSNGUTiHW.jpg",
+        AiPoster("Her", "/eCOtqtfvn7mxGl6nfmq4b1exJRc.jpg", .36f, 0f, .75f),
+        AiPoster("Dark", "/wiiyc3m6HKaQhFBYeuM7ySCNQsG.jpg", .50f, 0f, .79f),
+        AiPoster("Interstellar", "/yQvGrMoipbRoddT0ZR8tPoR7NfX.jpg", .62f, 0f, .84f),
+        AiPoster("Arrival", "/pEzNVQfdzYDzVK0XqxERIw2x2se.jpg", .27f, 0f, .86f)),
+    AiExample(R.string.ai_mysteries, "/jB3CQHS4zBzD00yZG936WmsH6P4.jpg",
+        AiPoster("Poirot", "/6f4IVfbn8knb7RjdZlGLuW5guDc.jpg", .22f, 0f, .80f),
+        AiPoster("Cadfael", "/gZUCGw4DOJZXMVcPnoUQi7cfY3n.jpg", .30f, 0f, .79f),
+        AiPoster("Midsomer Murders", "/pz7tsWxe0TTdfJnWPjZAEnrSl5M.jpg", .22f, 0f, .64f),
+        AiPoster("Lovejoy", "/d433J9jLaOI3T99mPIudkW6b9RO.jpg", .28f, 0f, .70f)),
+    AiExample(R.string.ai_heist, "/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg",
+        AiPoster("The Town", "/mBkUUTrUpn2FfQHibMBupflBNSU.jpg", .30f, 0f, .775f),
+        AiPoster("Heat", "/umSVjVdbVwtx5ryCA2QXL44Durm.jpg", .30f, 0f, .85f),
+        AiPoster("Inception", "/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg", .52f, 0f, .84f),
+        AiPoster("Reservoir Dogs", "/xi8Iu6qyTfyZVDVy60raIOYJJmk.jpg", .32f, 0f, .54f)),
+    AiExample(R.string.ai_animated, "/5cvnxEHT3e39DvT6ARw4GNCFrB0.jpg",
+        AiPoster("Castlevania", "/WzFHnJY44uDERER0xi1jOdoafT.jpg", .40f, .17f, 1f),
+        AiPoster("Arcane", "/87C0wecB8bHb1PsrKBI4kJiEkgV.jpg", .20f, 0f, .77f),
+        AiPoster("Invincible", "/4tblBrslcKSifMVZ3TmtT2ukMor.jpg", .36f, 0f, .73f),
+        AiPoster("Pantheon", "/28xQt18ryWRcx9tBkK0MBsNNRw5.jpg", .36f, 0f, .77f))
 )
 
-// CSS 95° runs 5° below horizontal, with the opposite corners projected onto the gradient line.
-private fun promptScrim(small: Boolean) = ShapeDrawable(RectShape()).apply {
-    shaderFactory = object : ShapeDrawable.ShaderFactory() {
-        override fun resize(width: Int, height: Int): Shader {
-            val x = width / 2f
-            val y = height / 2f
-            val dx = .9961947f // cos 5°
-            val dy = .08715574f // sin 5°
-            val radius = x * dx + y * dy
-            return LinearGradient(x - radius * dx, y - radius * dy, x + radius * dx, y + radius * dy,
-                if (small) intArrayOf(0xe0000000.toInt(), 0x73000000)
-                else intArrayOf(0xe0000000.toInt(), 0xad000000.toInt(), 0x38000000),
-                if (small) null else floatArrayOf(0f, .54f, 1f), Shader.TileMode.CLAMP)
-        }
+/** Every card size shares this decode: the widest slice draws a poster 306 px wide. */
+internal const val AI_POSTER_DP = 148
+
+/**
+ * Slice [k] of 4 across a card, cut at 18° from vertical. A slice simply ends where the next begins, with no line or
+ * gap: each but the last runs 1 px under the next. The ImageView only loads; the slice fills its path with the poster.
+ */
+private class PosterSlice(context: android.content.Context, private val k: Int, private val poster: AiPoster) : ImageView(context) {
+    private val path = Path()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val place = Matrix()
+    private var shown: android.graphics.Bitmap? = null
+    private var shader: BitmapShader? = null
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        val d = h * SLANT
+        val p = w / 4f
+        path.rewind()
+        if (k == 0) path.moveTo(0f, 0f) else path.moveTo(k * p + d / 2, 0f)
+        if (k == 3) { path.lineTo(w.toFloat(), 0f); path.lineTo(w.toFloat(), h.toFloat()) }
+        else { path.lineTo((k + 1) * p + d / 2 + 1, 0f); path.lineTo((k + 1) * p - d / 2 + 1, h.toFloat()) }
+        path.lineTo(if (k == 0) 0f else k * p - d / 2, h.toFloat())
+        path.close()
+        fit()
+    }
+
+    /** Called once the poster arrives (and on resize): the shader and its matrix, never per frame. */
+    fun fit() {
+        val bitmap = (drawable as? BitmapDrawable)?.bitmap
+        if (bitmap == null || width == 0 || height == 0) { paint.shader = null; invalidate(); return }
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val box = w / 4 + h * SLANT
+        // Zoom in only when the poster's printed lettering would otherwise show.
+        val posterH = maxOf(box * 1.5f, h / (poster.bottom - poster.top))
+        val posterW = posterH / 1.5f
+        val y = (h * AIM - poster.focus * posterH).coerceIn(h - poster.bottom * posterH, -poster.top * posterH)
+        place.setScale(posterW / bitmap.width, posterH / bitmap.height)
+        place.postTranslate(k * w / 4 - h * SLANT / 2 + (box - posterW) / 2, y)
+        if (bitmap !== shown) { shown = bitmap; shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+        shader!!.setLocalMatrix(place)
+        paint.shader = shader
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (paint.shader != null) canvas.drawPath(path, paint)
+    }
+
+    companion object {
+        const val SLANT = .32492f // tan 18°, the slant of the list's "/"
+        const val AIM = .40f // where each poster's subject sits in the card
     }
 }
 
-internal fun Screen.promptCard(example: AiExample, mode: AiStage, focus: () -> Unit, ask: (String) -> Unit): View {
+internal fun Screen.promptCard(example: AiExample, mode: AiStage, artHeight: Int, focus: () -> Unit, ask: (String) -> Unit): View {
     val small = mode == AiStage.TYPE
     val narrow = mode == AiStage.MIC || mode == AiStage.EMPTY
     val large = !small && !narrow
-    val inset = dp(if (large) 18 else if (small) 13 else 9)
     val query = getString(example.name)
-    val heading = aiText(query, if (large) 17f else if (small) 12f else 11.5f, face = heavyFace).apply {
-        maxLines = 2
-        if (large) { maxWidth = dp(330); letterSpacing = -.015f }
-    }
-    val subtitle = example.titles + " " + getString(R.string.ai_and_more)
-    val sub = aiText(subtitle,
-        if (large) 10.5f else if (small) 8.25f else 6.75f, Screen.TEXT_2).apply {
-        if (narrow) letterSpacing = -.015f
-        // Keep all four titles even on the narrow fallback cards and in longer translations.
-        val natural = paint.measureText(subtitle)
+    // One line each: a string wider than the card is squeezed, not cut, so all four titles show in any language.
+    fun squeeze(line: android.widget.TextView) = line.apply {
+        val natural = paint.measureText(text.toString())
         addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
             if (r > l) textScaleX = minOf(1f, (r - l - 1) / natural)
         }
     }
-    val art = ImageView(this).apply {
-        scaleType = ImageView.ScaleType.MATRIX
-        alpha = if (large) 1f else if (small) .45f else .44f
-        fun crop() {
-            val image = drawable ?: return
-            if (width == 0 || height == 0) return
-            val scale = maxOf(width.toFloat() / image.intrinsicWidth, height.toFloat() / image.intrinsicHeight)
-            imageMatrix = android.graphics.Matrix().apply {
-                setScale(scale, scale)
-                postTranslate((width - image.intrinsicWidth * scale) / 2,
-                    (height - image.intrinsicHeight * scale) * if (small) .5f else if (large) .25f else .22f)
-            }
-        }
-        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> crop() }
-        Images.load(example.art, this, 850) { crop() }
-    }
-    val shade = View(this)
+    val heading = squeeze(aiText(query, if (large) 16f else if (small) 12f else 10.5f, face = heavyFace).apply {
+        if (!small) letterSpacing = -.015f
+    })
+    val sub = squeeze(aiText(example.titles + " " + getString(R.string.ai_and_more),
+        if (large) 12f else if (small) 9f else 8f, Screen.TUNGSTEN).apply {
+        if (narrow) letterSpacing = -.015f
+    })
     val face = FrameLayout(this)
     val ring = HomeStyle.ring(this)
-    val card = FrameLayout(this)
-    HomeStyle.posterCard(card, face, shade)
-    face.addView(art, -1, -1)
-    face.addView(shade, -1, -1)
-    shade.background = if (narrow) GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(0x38000000, 0xe6000000.toInt())) else promptScrim(small)
-    if (mode == AiStage.IDLE) shade.foreground = ColorDrawable(HomeStyle.BLACK).apply { alpha = 82 }
-    face.addView(LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(heading, -2, -2)
-        addView(sub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (large) 5 else 4) })
-    }, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
-        setMargins(inset, 0, inset, dp(if (large) 15 else if (small) 11 else 10))
-    })
-    card.clipChildren = false
-    card.addView(face, -1, -1)
+    val box = FrameLayout(this)
+    HomeStyle.posterCard(box, face)
+    example.posters.forEachIndexed { k, poster ->
+        val slice = PosterSlice(this, k, poster)
+        face.addView(slice, -1, -1)
+        Images.load(poster.url, slice, dp(AI_POSTER_DP)) { slice.fit() }
+    }
+    box.clipChildren = false
+    box.addView(face, -1, -1)
     val out = -dp(2)
-    card.addView(ring, FrameLayout.LayoutParams(-1, -1).apply { setMargins(out, out, out, out) })
+    box.addView(ring, FrameLayout.LayoutParams(-1, -1).apply { setMargins(out, out, out, out) })
+    val card = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        clipChildren = false
+        if (Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false // the ring alone shows focus
+        addView(box, LinearLayout.LayoutParams(-1, artHeight))
+        addView(heading, LinearLayout.LayoutParams(-1, dp(if (large) 19 else if (small) 15 else 13)).apply {
+            topMargin = dp(if (large) 7 else if (small) 5 else 6)
+        })
+        addView(sub, LinearLayout.LayoutParams(-1, dp(if (large) 15 else if (small) 11 else 10)).apply {
+            topMargin = dp(if (small) 1 else 2)
+        })
+    }
     card.isFocusable = mode != AiStage.LISTEN
     if (card.isFocusable) {
         card.setOnClickListener { ask(query) }
         card.setOnFocusChangeListener { _, on ->
             ring.visibility = if (on) View.VISIBLE else View.INVISIBLE
-            shade.foreground?.alpha = if (on) 0 else 82 // 32% black above the scrim, below the text
-            sub.setTextColor(if (on) Screen.TUNGSTEN else Screen.TEXT_2)
             if (on) focus()
         }
     }

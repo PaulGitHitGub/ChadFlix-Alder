@@ -46,6 +46,7 @@ public class VoiceTest {
     private Object ai;
     private ServerSocket server;
     private final Map<AiExample, String> stills = new HashMap<>();
+    private final Map<AiPoster, String> posters = new HashMap<>();
     private volatile String mode = "results";
     private volatile int movieSkip;
 
@@ -65,6 +66,10 @@ public class VoiceTest {
         for (AiExample example : AiViewsKt.getAiExamples()) {
             stills.put(example, example.getArt());
             setField(example, "art", base()+"/"+names.next()+"-b.jpg");
+            for (AiPoster poster : example.getPosters()) {
+                posters.put(poster, poster.getUrl());
+                setField(poster, "url", base()+"/"+poster.getTitle().toLowerCase().replace(" ", "")+".jpg");
+            }
         }
         catalogs("movie", "series", "all");
         controller = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class)
@@ -79,6 +84,7 @@ public class VoiceTest {
         release.countDown();
         if (controller != null) controller.pause().stop().destroy();
         stills.forEach((example, url) -> setField(example, "art", url));
+        posters.forEach((poster, url) -> setField(poster, "url", url));
         server.close();
     }
 
@@ -317,12 +323,25 @@ public class VoiceTest {
         assertEquals(AiStage.IDLE, getField(ai,"mode"));
         assertFalse((boolean)getField(activity,"listening"));
         assertTrue(((View)getField(ai,"suggestions")).hasFocus());
-        for (AiExample example : AiViewsKt.getAiExamples()) {
-            if (art == null) until(() -> Images.INSTANCE.missing(example.getArt()));
-            else until(() -> Images.INSTANCE.cached(example.getArt(), 850, null, false));
+        // Ask AI keeps no recent searches: the ones saved before are dropped unread.
+        assertFalse(app.getSharedPreferences("search", 0).contains("recentAI:" + Profiles.INSTANCE.active(app).getId()));
+        int posterPx = Math.round(AiViewsKt.AI_POSTER_DP * activity.getResources().getDisplayMetrics().density);
+        for (AiExample example : AiViewsKt.getAiExamples()) for (AiPoster poster : example.getPosters()) {
+            if (art == null) until(() -> Images.INSTANCE.missing(poster.getUrl()));
+            else until(() -> Images.INSTANCE.cached(poster.getUrl(), posterPx, null, false));
         }
         if (art != null) until(() -> ((android.widget.ImageView)getField(ai,"wash")).getDrawable() != null);
         frame(1);
+        // ref-2: a card of the lower row, with its own wash. Down on the bottom row stays there.
+        press(KEYCODE_DPAD_DOWN);
+        LinearLayout grid = getField(ai, "suggestions");
+        View heist = ((LinearLayout)grid.getChildAt(2)).getChildAt(0);
+        assertSame(heist, focus());
+        press(KEYCODE_DPAD_DOWN);
+        assertSame(heist, focus());
+        if (art != null) until(() -> (base()+"/inception-b.jpg").equals(((android.widget.ImageView)getField(ai,"wash")).getTag()));
+        frame(12);
+        press(KEYCODE_DPAD_UP);
         listen();
         Bundle partial = words();
         partial.putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, new ArrayList<>(List.of("Slow-burn sci-fi about grief and time")));
