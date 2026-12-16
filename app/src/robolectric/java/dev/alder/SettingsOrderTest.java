@@ -91,6 +91,25 @@ public class SettingsOrderTest {
         assertEquals(List.of(s(app, R.string.quick_reorder), s(app, R.string.trailer_quality)), labels);
     }
 
+    /** Reload to "4 Installed", remove one in My Add-ons, Back: Reload no longer shows the old count. */
+    @Test public void backFromMyAddonsClearsTheReloadCount() {
+        new android.app.Instrumentation().setInTouchMode(false);
+        Context app = RuntimeEnvironment.getApplication();
+        Http.INSTANCE.setSaved(new File(app.getCacheDir(), "settings-order"));
+        Profiles.INSTANCE.add(app, "Alice", "fixture", Profiles.INSTANCE.getCOLORS()[0]);
+        controller = Robolectric.buildActivity(SettingsActivity.class).setup();
+        SettingsActivity activity = controller.get();
+        Map<?, View> groups = getField(activity, "groupViews");
+        for (Map.Entry<?, View> group : groups.entrySet())
+            if (group.getKey().toString().equals("PROFILE")) group.getValue().requestFocus();
+        shadowOf(Looper.getMainLooper()).idle();
+        android.widget.TextView reload = getField(activity, "reloadValue");
+        assertNotNull(reload);
+        reload.setText("4 Installed");
+        controller.pause().resume();
+        assertEquals("", reload.getText().toString());
+    }
+
     private static String s(Context c, int id) { return c.getString(id); }
 
     private static void labels(View v, List<String> out) {

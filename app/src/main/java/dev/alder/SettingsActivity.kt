@@ -425,6 +425,7 @@ class SettingsActivity : Screen() {
     private var reopenGroup: Group? = null
     private var firstDetail: View? = null
     private var addonValue: TextView? = null
+    private var reloadValue: TextView? = null // Profile's Reload row: its count goes stale once My Add-ons changes
     private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
 
     private val quickRows by lazy { Group.entries.flatMap { settingsFor(it).entries }.associate { it.key to it.value } }
@@ -547,6 +548,8 @@ class SettingsActivity : Screen() {
             avatar.text = name?.take(1)?.uppercase() ?: "A"
             refresh.forEach { it() }
         }
+        // Back from My Add-ons: the last reload's count may be stale, so the row goes back to its plain label.
+        reloadValue?.takeIf { it.text != getString(R.string.reloading) }?.text = ""
         val key = authKey ?: return
         background({ Stremio.addons(key).size }) { result ->
             addonValue?.text = installed(result.getOrNull(), R.string.addons_unavailable)
@@ -665,6 +668,7 @@ class SettingsActivity : Screen() {
         refresh.clear()
         firstDetail = null
         addonValue = null
+        reloadValue = null
         hint.text = getString(when (group) {
             Group.QUICK -> R.string.quick_hint
             Group.STREAMS -> R.string.hint_streams
@@ -693,17 +697,18 @@ class SettingsActivity : Screen() {
                 if (key != null) background({ Stremio.addons(key).size }) { result ->
                     addonValue?.text = installed(result.getOrNull(), R.string.addons_unavailable)
                 }
-                lateinit var reloadValue: TextView
-                reloadValue = actionRow(getString(R.string.reload_addons), "", getString(R.string.reload_addons_hint), chevron = false) {
+                lateinit var reload: TextView
+                reload = actionRow(getString(R.string.reload_addons), "", getString(R.string.reload_addons_hint), chevron = false) {
                     val reloadKey = authKey ?: return@actionRow
-                    reloadValue.text = getString(R.string.reloading)
-                    reloadValue.busy(true)
+                    reload.text = getString(R.string.reloading)
+                    reload.busy(true)
                     background({ Stremio.addons(reloadKey, refresh = true).size }) { result ->
-                        reloadValue.busy(false)
-                        reloadValue.text = installed(result.getOrNull(), R.string.reload_failed)
+                        reload.busy(false)
+                        reload.text = installed(result.getOrNull(), R.string.reload_failed)
                         result.getOrNull()?.let { addonValue?.text = installed(it, R.string.addons_unavailable) } // My Add-ons above agrees
                     }
                 }
+                reloadValue = reload
                 drawSettings(group)
                 Profiles.streamLenders(this).forEach { lender ->
                     val value = actionRow(getString(R.string.shared_by, lender.name), "…",
