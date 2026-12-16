@@ -43,4 +43,31 @@
         <item quantity="one">%1$d रिलीज़</item>
         <item quantity="other">%1$d रिलीज़</item>
     </plurals>
+    <string name="cal_tv">टीवी</string>
+    <string name="cal_tv_shows">टीवी शो</string>
+    <string name="cal_watching">जो शो मैं देख रहा हूँ</string>
+    <string name="cal_all_tv">सभी आने वाले टीवी शो</string>
+    <string name="cal_tv_hint">सभी आने वाले टीवी शो में नई सीरीज़ और लोकप्रिय शो के नए सीज़न शामिल हैं।</string>
+    <plurals name="cal_show_count">
+        <item quantity="one">1 शो</item>
+        <item quantity="other">%1$d शो</item>
+    </plurals>
+    <plurals name="cal_show_episodes">
+        <item quantity="one">1 एपिसोड दिखाएँ</item>
+        <item quantity="other">%1$d एपिसोड दिखाएँ</item>
+    </plurals>
+    <string name="cal_episodes_apply">एपिसोड दिखाएँ</string>
+    <string name="cal_more">+%1$d और</string>
+    <string name="cal_no_episodes">कोई आने वाला एपिसोड नहीं</string>
+    <string name="cal_no_episodes_week">आपके देखे जा रहे किसी भी शो का इस हफ़्ते कोई एपिसोड तय नहीं है।</string>
+    <string name="cal_no_episodes_month">आपके देखे जा रहे किसी भी शो का इस महीने कोई एपिसोड तय नहीं है।</string>
+    <string name="cal_no_episodes_day">आपके देखे जा रहे किसी भी शो का उस दिन कोई एपिसोड तय नहीं है।</string>
+    <string name="cal_no_details">एपिसोड की जानकारी अभी उपलब्ध नहीं है।</string>
+    <string name="cal_new_episode">नया एपिसोड</string>
+    <string name="cal_series_premiere">सीरीज़ प्रीमियर</string>
+    <string name="cal_season_premiere">सीज़न प्रीमियर</string>
+    <string name="cal_finale">फ़िनाले</string>
+    <string name="cal_aired">%1$s %2$s</string>
+    <string name="cal_episode">S%1$d · E%2$d</string>
+    <string name="cal_alerts">एपिसोड अलर्ट</string>
 </resources>

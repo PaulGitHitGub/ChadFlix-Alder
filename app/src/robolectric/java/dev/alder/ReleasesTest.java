@@ -204,8 +204,8 @@ public class ReleasesTest {
         assertTrue(root.findFocus() instanceof MediaCardView);
         assertEquals(View.INVISIBLE,((View)getField(activity,"bar")).getVisibility());
         assertEquals(View.VISIBLE,((View)getField(activity,"heading")).getVisibility());
-        key(KeyEvent.KEYCODE_DPAD_UP); // above the first date: Filters
-        assertSame(getField(activity,"filter"),root.findFocus());
+        key(KeyEvent.KEYCODE_DPAD_UP); // above the first date: the Movies | TV switch (TV design)
+        assertSame(getField(activity,"switch"),root.findFocus());
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(calendar,root.findFocus());
         key(KeyEvent.KEYCODE_DPAD_DOWN);
@@ -215,7 +215,7 @@ public class ReleasesTest {
         assertEquals(View.VISIBLE,((View)getField(activity,"bar")).getVisibility());
         assertFalse(activity.isFinishing());
         // Another name: its page opens on Home, with no screen change (resting on it does too, once the window has focus).
-        text(root,"Movies").performClick();
+        text((View)getField(activity,"bar"),"Movies").performClick(); // the bar's, not the switch's
         android.content.Intent next = shadowOf(activity).getNextStartedActivity();
         assertEquals("Movies",next.getStringExtra("page"));
         assertTrue(activity.isFinishing());
@@ -690,8 +690,10 @@ public class ReleasesTest {
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertSame(second,activity.getWindow().getDecorView().findFocus());
-        for (int i=0; i<4; i++) key(KeyEvent.KEYCODE_DPAD_UP); // up the dates, then above the first
-        View filter = activity.getWindow().getDecorView().findFocus();
+        for (int i=0; i<4; i++) key(KeyEvent.KEYCODE_DPAD_UP); // up the dates, then above the first: the switch (TV design)
+        assertSame(getField(activity,"switch"),activity.getWindow().getDecorView().findFocus());
+        View filter = getField(activity,"filter");
+        filter.requestFocus();
         assertTrue(((TextView)filter).getText().toString().startsWith("Filters"));
         filter.performClick();
         Dialog dialog = ShadowDialog.getLatestDialog();
@@ -760,8 +762,7 @@ public class ReleasesTest {
                 .put("poster_path","/matrix").put("original_language","en").put("popularity",8)));
         }
         View root = activity.getWindow().getDecorView();
-        key(KeyEvent.KEYCODE_DPAD_UP);
-        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        for (int i=0; i<3; i++) key(KeyEvent.KEYCODE_DPAD_LEFT); // the first poster: Notify Me, Filters, This Week
         View pill = root.findFocus();
         assertSame(getField(activity,"week"),pill);
         key(KeyEvent.KEYCODE_DPAD_LEFT); // Left and Right move along the pills until OK

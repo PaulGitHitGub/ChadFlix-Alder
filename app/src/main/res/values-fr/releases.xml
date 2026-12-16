@@ -43,4 +43,31 @@
         <item quantity="one">%1$d sortie</item>
         <item quantity="other">%1$d sorties</item>
     </plurals>
+    <string name="cal_tv">Séries</string>
+    <string name="cal_tv_shows">Séries</string>
+    <string name="cal_watching">Séries que je regarde</string>
+    <string name="cal_all_tv">Toutes les séries à venir</string>
+    <string name="cal_tv_hint">Toutes les séries à venir inclut les nouvelles séries et les nouvelles saisons des séries populaires.</string>
+    <plurals name="cal_show_count">
+        <item quantity="one">1 série</item>
+        <item quantity="other">%1$d séries</item>
+    </plurals>
+    <plurals name="cal_show_episodes">
+        <item quantity="one">Afficher 1 épisode</item>
+        <item quantity="other">Afficher %1$d épisodes</item>
+    </plurals>
+    <string name="cal_episodes_apply">Afficher les épisodes</string>
+    <string name="cal_more">+%1$d de plus</string>
+    <string name="cal_no_episodes">Aucun épisode à venir</string>
+    <string name="cal_no_episodes_week">Aucune des séries que vous regardez n’a d’épisode prévu cette semaine.</string>
+    <string name="cal_no_episodes_month">Aucune des séries que vous regardez n’a d’épisode prévu ce mois-ci.</string>
+    <string name="cal_no_episodes_day">Aucune des séries que vous regardez n’a d’épisode prévu ce jour-là.</string>
+    <string name="cal_no_details">Les détails de l’épisode ne sont pas encore disponibles.</string>
+    <string name="cal_new_episode">Nouvel épisode</string>
+    <string name="cal_series_premiere">Début de série</string>
+    <string name="cal_season_premiere">Début de saison</string>
+    <string name="cal_finale">Final</string>
+    <string name="cal_aired">%1$s %2$s</string>
+    <string name="cal_episode">S%1$d · É%2$d</string>
+    <string name="cal_alerts">Alertes d’épisodes</string>
 </resources>
