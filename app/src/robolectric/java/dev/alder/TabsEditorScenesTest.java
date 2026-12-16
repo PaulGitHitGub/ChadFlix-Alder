@@ -307,4 +307,66 @@ public class TabsEditorScenesTest {
         await(() -> findText(root, "Top Bar") != null);
         assertEquals("Tabs", ((TextView) focus()).getText().toString());
     }
+
+    /** Returns the editable tab labels in navStrip's exact child order, verifying Search stays at child 0. */
+    private List<String> navStripTabNames() {
+        ViewGroup wrap = (ViewGroup) focus().getParent();
+        ViewGroup navStrip = (ViewGroup) wrap.getParent();
+        assertTrue("Search magnifier must remain at child 0", navStrip.getChildAt(0) instanceof android.widget.ImageView);
+        java.util.ArrayList<String> names = new java.util.ArrayList<>();
+        for (int i = 1; i < navStrip.getChildCount(); i++) {
+            View child = navStrip.getChildAt(i);
+            if (child instanceof ViewGroup) {
+                View pill = ((ViewGroup) child).getChildAt(1);
+                String cd = pill.getContentDescription() != null ? pill.getContentDescription().toString() : "";
+                names.add(cd.replaceFirst("^Moving ", "").split(",")[0]);
+            }
+        }
+        return names;
+    }
+
+    @Test public void cancelAndDropOrderAcrossAllPositionsAndNoFlash() throws Exception {
+        openTabsEditor();
+        List<String> initial = List.of("Movies", "Shows", "Calendar", "Services", "My Lists", "Letterboxd");
+        assertEquals(initial, navStripTabNames());
+
+        // Test Back-cancel from every position (0..5) moving 1..3 steps Left and Right
+        for (int pos = 0; pos < initial.size(); pos++) {
+            for (int dir : new int[]{-1, 1}) {
+                for (int steps = 1; steps <= 3; steps++) {
+                    // Navigate to pos from index 0
+                    while (true) {
+                        String cur = focus().getContentDescription().toString();
+                        int curIdx = Integer.parseInt(cur.replaceAll(".*Position (\\d+) of.*", "$1")) - 1;
+                        if (curIdx == pos) break;
+                        key(curIdx < pos ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
+                    }
+                    // Pick up
+                    key(KeyEvent.KEYCODE_DPAD_CENTER);
+                    for (int s = 0; s < steps; s++) {
+                        key(dir < 0 ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT);
+                    }
+                    // Cancel with Back
+                    key(KeyEvent.KEYCODE_BACK);
+                    // Must not flash to 0.42f on cancel
+                    assertEquals(1.0f, ((View) focus().getParent()).getAlpha(), 0.001f);
+                    // Exact DOM order (including Search at 0) must equal initial
+                    assertEquals("pos=" + pos + " dir=" + dir + " steps=" + steps, initial, navStripTabNames());
+                }
+            }
+        }
+
+        // Test OK-drop: move Shows (index 1) right 2 times -> index 3, verify exact DOM order and no flash
+        while (!focus().getContentDescription().toString().startsWith("Shows,")) {
+            String cur = focus().getContentDescription().toString();
+            int curIdx = Integer.parseInt(cur.replaceAll(".*Position (\\d+) of.*", "$1")) - 1;
+            key(curIdx < 1 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
+        }
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        key(KeyEvent.KEYCODE_DPAD_CENTER); // drop
+        assertEquals(1.0f, ((View) focus().getParent()).getAlpha(), 0.001f);
+        assertEquals(List.of("Movies", "Calendar", "Services", "Shows", "My Lists", "Letterboxd"), navStripTabNames());
+    }
 }

@@ -623,9 +623,9 @@ class SettingsActivity : Screen() {
             // ChadFlix: in Customize Home, Back drops/cancels a picked-up item or leaves edit mode before leaving the panel.
             // Fallback to decorView.findFocus() when Activity.getCurrentFocus() is null (Robolectric window focus).
             val backFocus = currentFocus ?: window.decorView.findFocus()
-            if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && event.repeatCount == 0 &&
+            if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK &&
                 backFocus?.let { isInside(it, detailRows) } == true && customBack?.invoke() == true) return true
-            if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && event.repeatCount == 0 &&
+            if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK &&
                 backFocus?.let { isInside(it, detailRows) } == true) {
                 if (selectedGroup?.let { groupViews[it]?.requestFocus() } == true) return true
             }
@@ -1659,9 +1659,9 @@ class SettingsActivity : Screen() {
             val dimAlpha = 1f - 0.58f * f
             lowerSections.alpha = dimAlpha
             barEntries.forEachIndexed { idx, entry ->
-                val pickedHere = state.moving && idx == state.focusedBarIndex
-                entry.wrap.alpha = if (pickedHere) 1f else dimAlpha
-                val s = if (pickedHere) 1f + 0.06f * f else 1f
+                val activeHere = idx == state.focusedBarIndex
+                entry.wrap.alpha = if (activeHere) 1f else dimAlpha
+                val s = if (activeHere) 1f + 0.06f * f else 1f
                 entry.pill.scaleX = s
                 entry.pill.scaleY = s
             }
@@ -1840,12 +1840,12 @@ class SettingsActivity : Screen() {
             // Re-insert only non-focused wraps around the focused wrap so focus never leaves the pill.
             val focusedEntry = ordered.firstOrNull { it.id == targetId }
             if (focusedEntry != null) {
-                val baseNavIdx = navStrip.indexOfChild(focusedEntry.wrap) - ordered.indexOf(focusedEntry)
                 ordered.forEach { if (it !== focusedEntry) navStrip.removeView(it.wrap) }
+                // After removing all other editable wraps, focusedEntry.wrap sits right after the fixed prefix (Search / Home).
+                val prefixCount = navStrip.indexOfChild(focusedEntry.wrap)
                 val focusedPos = ordered.indexOf(focusedEntry)
-                for (i in 0 until focusedPos) navStrip.addView(ordered[i].wrap, (baseNavIdx + i).coerceAtLeast(0))
-                val afterIdx = navStrip.indexOfChild(focusedEntry.wrap) + 1
-                for (i in focusedPos + 1 until ordered.size) navStrip.addView(ordered[i].wrap, afterIdx + (i - focusedPos - 1))
+                for (i in 0 until focusedPos) navStrip.addView(ordered[i].wrap, prefixCount + i)
+                for (i in focusedPos + 1 until ordered.size) navStrip.addView(ordered[i].wrap, prefixCount + i)
             }
             syncAllBarEntries()
             updateInspector()
