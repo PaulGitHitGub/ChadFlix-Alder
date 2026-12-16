@@ -226,15 +226,22 @@ public class CalendarScenesTest {
         assertEquals(160,focus().getWidth()); // three dates: the large posters
         assertArrayEquals(new int[]{976,448},at(focus()));
         assertNotNull(text(root,"7 Movies"));
-        assertNull(text(root,"Wed"));
+        // Only days with releases: the empty days between (any weekday today) have no date heading, the release days do.
+        java.time.format.DateTimeFormatter heading = java.time.format.DateTimeFormatter.ofPattern("EEE d",java.util.Locale.US);
+        for (int day : new int[]{1,2,4,5}) assertNull(text(root,today.plusDays(day).format(heading)));
+        for (int day : new int[]{3,6}) assertNotNull(text(root,today.plusDays(day).format(heading)));
         shot("scene-3");
-        // Left from the day's first poster to Filters (no Notify Me pill), Friday and Dune kept.
+        // Left from the day's first poster to Filters (no Notify Me pill), the day and Dune kept; Left again to This Week.
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         TextView filter = getField(activity,"filter");
         assertSame(filter,focus());
         assertEquals(2,((ViewGroup)filter.getParent()).getChildCount());
         assertEquals("Dune: Part Two",((TextView)getField(activity,"name")).getText().toString());
         shot("scene-7");
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(getField(activity,"week"),focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(filter,focus());
         filter.performClick();
         Dialog dialog = ShadowDialog.getLatestDialog();
         View popup = dialog.getWindow().getDecorView();
@@ -263,7 +270,7 @@ public class CalendarScenesTest {
         quiet();
         launch(false);
         View root = activity.getWindow().getDecorView();
-        key(KeyEvent.KEYCODE_DPAD_DOWN); // past the empty Wednesday and Thursday
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // past the two empty days after today
         assertEquals("Dune: Part Two",focused());
         assertEquals(128,focus().getWidth());
         assertArrayEquals(new int[]{976,488},at(focus()));
