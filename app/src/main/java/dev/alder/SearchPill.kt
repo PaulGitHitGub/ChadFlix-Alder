@@ -117,6 +117,9 @@ internal fun TextView.calendarMark() {
     }, null, null, null)
 }
 
+/** What TalkBack calls a tab: its words, or "Calendar" for the mark. */
+internal fun TextView.words(): CharSequence = if (length() == 0) context.getString(R.string.tab_calendar) else text
+
 /** The mark in [name]'s text colour: black when the name is black, nothing when it's clear, else white; both tinted once. */
 private class NameInk(private val name: TextView, white: Drawable, private val black: Drawable) :
     android.graphics.drawable.DrawableWrapper(white) {
@@ -399,7 +402,7 @@ internal class SearchPill(
             val layout = t.layout ?: continue
             val paint = layout.paint
             val own = paint.color
-            val mark = t.length() == 0 && android.text.TextUtils.equals(t.contentDescription, markWords) // centred as the TextView draws it
+            val mark = t.length() == 0 && t.contentDescription?.startsWith(markWords) == true // "Calendar" or "Calendar, 3 New"; centred as the TextView draws it
             val size = resources.displayMetrics.density * GLYPH_DP
             canvas.save()
             if (mark) icon(canvas, markWhite.tint(HomeStyle.WHITE), r.centerX(), r.centerY(), size, size, 1f, 1f)

@@ -454,8 +454,10 @@ public class VoiceTest {
                 layoutBar(getField(screen, screen instanceof ReleasesActivity ? "bar" : "headerBar"));
                 assertHomeTabs(home, screen);
                 LinearLayout nav = getField(screen,"nav");
-                View library = nav.findViewWithTag("library");
-                assertEquals(pass == 1, ((LinearLayout.LayoutParams)library.getLayoutParams()).getMarginEnd() > 0);
+                View library = nav.findViewWithTag("library"), calendarTab = nav.findViewWithTag("calendar");
+                assertEquals(0, ((LinearLayout.LayoutParams)library.getLayoutParams()).getMarginEnd()); // no count on My Lists
+                assertEquals(counts && nav.indexOfChild(calendarTab) != nav.getChildCount() - 1,
+                    ((LinearLayout.LayoutParams)calendarTab.getLayoutParams()).getMarginEnd() > 0);
                 Object badges = getField(screen,"barBadges");
                 for (String key : List.of("friends","notify")) {
                     TextView badge = getField(badges,key);

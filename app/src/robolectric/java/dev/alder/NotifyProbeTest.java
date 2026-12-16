@@ -153,7 +153,7 @@ public class NotifyProbeTest {
         Settings.INSTANCE.setTabShown(home,"discover",true); // Exercise the gap before a visible neighbour.
         View header = callInstanceMethod(home,"header");
         Map<Object,TextView> nav = getField(home,"navItems");
-        TextView tab = nav.get(library);
+        TextView tab = nav.get(getStaticField(pageClass, "CALENDAR")), lists = nav.get(library); // owner 2026-12-15: the count is Calendar's
         int spec = View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY);
         header.measure(spec,View.MeasureSpec.makeMeasureSpec(120,View.MeasureSpec.EXACTLY));
         header.layout(0,0,1920,120);
@@ -165,7 +165,9 @@ public class NotifyProbeTest {
         assertTrue(home.getSharedPreferences("settings",0).contains("showing:Releases:notify@1"));
         NotifyList shown = callInstanceMethod(home,"readNotify");
         assertEquals(1,shown.getUnread());
-        assertEquals("My Lists, 1 New", tab.getContentDescription());
+        assertEquals("Calendar, 1 New", tab.getContentDescription());
+        assertNull(lists.getContentDescription()); // My Lists has no count any more
+        assertEquals(0,((LinearLayout.LayoutParams)lists.getLayoutParams()).getMarginEnd());
         TextView badge = getField(home,"notifyBadge"), other = getField(home,"friendBadge");
         assertEquals(View.VISIBLE,badge.getVisibility());
         assertTrue(params.getMarginEnd()>0);
@@ -207,6 +209,7 @@ public class NotifyProbeTest {
         assertNull(tab.getCompoundDrawablesRelative()[2]);
         assertEquals(View.INVISIBLE,badge.getVisibility());
         assertEquals(0,params.getMarginEnd());
+        assertEquals("Calendar",tab.getContentDescription());
         assertEquals(0,content.getChildCount());
         assertEquals(2,store.getList().getFilms().size());
     }

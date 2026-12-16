@@ -538,12 +538,12 @@ class MainActivity : Screen() {
         showCount(tab, friendBadge, friendGlass, count)
     }
 
-    private fun showCount(tab: TextView, badge: TextView, glass: android.graphics.drawable.Drawable, count: Int) {
+    private fun showCount(tab: TextView, badge: TextView, glass: android.graphics.drawable.Drawable?, count: Int) {
         if (count > 0) {
             val label = FriendsBadge.label(count)
             if (badge.text != label) badge.text = label
-            tab.contentDescription = "${tab.text}, ${getString(R.string.lbx_new_count, count)}"
-        } else tab.contentDescription = null
+            tab.contentDescription = "${tab.words()}, ${getString(R.string.lbx_new_count, count)}"
+        } else tab.contentDescription = if (tab.length() == 0) tab.words() else null
         val visibility = if (count > 0) View.VISIBLE else View.INVISIBLE
         if (badge.visibility != visibility) {
             badge.visibility = visibility
@@ -1806,15 +1806,14 @@ class MainActivity : Screen() {
 
     private val friendGlass = HomeStyle.pill(GLASS_EDGE)
 
-    private var notifyBadge: TextView? = null
-    private val notifyGlass by lazy { HomeStyle.pill(GLASS_EDGE) }
+    private var notifyBadge: TextView? = null // on the Calendar tab (owner 2026-12-15), which never opens here: no glass
 
     private fun header(): View {
         header = object : FrameLayout(this) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
                 placeBadge(navItems.getValue(Page.LETTERBOXD), friendBadge, launchPill, friendGlass)
-                notifyBadge?.let { placeBadge(navItems.getValue(Page.LIBRARY), it, launchPill, notifyGlass) }
+                notifyBadge?.let { placeBadge(navItems.getValue(Page.CALENDAR), it, launchPill) }
             }
 
             // Coming up from below, the remote lands on the page you're on.
@@ -1994,9 +1993,9 @@ class MainActivity : Screen() {
         for (i in navBar.childCount - 1 downTo 0) {
             val item = navBar.getChildAt(i)
             if (item.visibility != View.VISIBLE) continue
-            if (item === letterboxd || item === navItems[Page.LIBRARY]) {
-                val id = if (item === letterboxd) "letterboxd" else "library"
-                val space = badgeGap(id, right === settingsGear, notifyCount > 0, friendBadge)
+            if (item === letterboxd || item === navItems[Page.CALENDAR]) {
+                val id = if (item === letterboxd) "letterboxd" else "calendar"
+                val space = badgeGap(id, right === settingsGear, notifyCount > 0, friendBadge, item.paddingEnd)
                 val params = item.layoutParams as LinearLayout.LayoutParams
                 if (params.marginEnd != space) {
                     params.marginEnd = space
@@ -2064,7 +2063,7 @@ class MainActivity : Screen() {
         navItems.forEach { (p, item) ->
             val lit = item.isFocused || (p == page && !inBar)
             item.background = if (pill == null && lit) HomeStyle.pill(HomeStyle.WHITE)
-                else if (aside && p == page && p != Page.LETTERBOXD && !(p == Page.LIBRARY && notifyBadge != null)) HomeStyle.pill(GLASS_EDGE) else null
+                else if (aside && p == page && p != Page.LETTERBOXD) HomeStyle.pill(GLASS_EDGE) else null
             if (pill == null) item.setTextColor(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
             if (p != Page.CALENDAR) item.text = pageName(p) // the Calendar tab is its mark ([calendarMark])
         }
@@ -2077,10 +2076,6 @@ class MainActivity : Screen() {
         if (pill == null) return
         if (aside && page == Page.LETTERBOXD) pill.overlay.add(friendGlass)
         else if (friendGlass.callback != null) pill.overlay.remove(friendGlass)
-        if (notifyBadge != null) {
-            if (aside && page == Page.LIBRARY) pill.overlay.add(notifyGlass)
-            else if (notifyGlass.callback != null) pill.overlay.remove(notifyGlass)
-        }
         val target = navTarget() ?: return
         pill.moveTo(target, navLit(target))
     }
@@ -4325,8 +4320,7 @@ class MainActivity : Screen() {
             notifyCount = count
             if (changedWidth) arrangeTabs()
             val badge = notifyBadge ?: countBadge(header).also { notifyBadge = it }
-            showCount(navItems.getValue(Page.LIBRARY), badge, notifyGlass, count)
-            if (page == Page.LIBRARY && launchPill != null) styleNav()
+            showCount(navItems.getValue(Page.CALENDAR), badge, null, count)
         }
         return notifyList
     }

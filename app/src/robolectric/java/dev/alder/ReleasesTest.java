@@ -162,7 +162,8 @@ public class ReleasesTest {
 
     /** The Calendar tab: its mark, no words, "Calendar" for TalkBack (owner 2026-12-15). */
     private TextView mark(View root) {
-        if (root instanceof TextView && "Calendar".contentEquals(root.getContentDescription() == null ? "" : root.getContentDescription())) {
+        if (root instanceof TextView && ((TextView)root).length() == 0 && root.getContentDescription() != null
+                && root.getContentDescription().toString().startsWith("Calendar")) { // "Calendar" or "Calendar, 3 New"
             assertEquals("",((TextView)root).getText().toString());
             return (TextView)root;
         }
@@ -206,6 +207,63 @@ public class ReleasesTest {
                 b.compress(Bitmap.CompressFormat.PNG,100,out);
             }
         }
+    }
+
+    /** Owner 2026-12-15: the Notify Me count (unread films + episode notices) sits on the Calendar tab, as Letterboxd's does; My Lists has none. */
+    @Test public void notifyCountOnTheCalendarTab() throws Exception {
+        Settings.INSTANCE.setTabShown(app,"services",true);
+        var home = Robolectric.buildActivity(MainActivity.class).get();
+        setField(home,"profile",new Profile("1","Alice",0,"fixture",null));
+        View header = callInstanceMethod(home,"header");
+        long now = System.currentTimeMillis();
+        var films = new java.util.ArrayList<NotifyFilm>();
+        for (int i = 1; i <= 2; i++) films.add(new NotifyFilm("tt"+i,"Movie "+i,now,"2026",null,null,null,now,now,now,true,true,"4K","4K"));
+        var episode = new EpisodeNotice(new TvEpisode("tt9",9,"Show",null,1,1,null,today),now,true,false);
+        var store = NotifyMe.INSTANCE.store(home,NotifyListKt.NOTIFY_KEY + "@1");
+        assertTrue(store.write(new NotifyList(films,now,0,0,java.util.Map.of(),java.util.List.of(episode))));
+        NotifyList list = callInstanceMethod(home,"readNotify");
+        String dir = System.getProperty("voiceFrames");
+        for (int count : new int[]{3,0}) {
+            if (count == 0) {
+                assertTrue(store.write(new NotifyList(java.util.List.of(),now,0,0,java.util.Map.of(),java.util.List.of())));
+                callInstanceMethod(home,"readNotify");
+            }
+            header.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(152,View.MeasureSpec.EXACTLY));
+            header.layout(0,0,1920,152);
+            Bitmap b = Bitmap.createBitmap(1920,152,Bitmap.Config.ARGB_8888);
+            new Canvas(b).drawColor(0xFF000000);
+            header.draw(new Canvas(b));
+            if (dir != null) try (FileOutputStream out = new FileOutputStream(new File(dir,"badge-home-"+count+".png"))) {
+                b.compress(Bitmap.CompressFormat.PNG,100,out);
+            }
+            TextView badge = getField(home,"notifyBadge"), calendar = mark(header), lists = text(header,"My Lists");
+            assertEquals(count > 0 ? View.VISIBLE : View.INVISIBLE,badge.getVisibility());
+            assertNull(lists.getContentDescription());
+            assertEquals(0,((android.widget.LinearLayout.LayoutParams)lists.getLayoutParams()).getMarginEnd());
+            View nav = (View)calendar.getParent();
+            if (count > 0) {
+                assertEquals(3,list.getUnread()); // two ready films and an episode notice
+                assertEquals("3",badge.getText().toString());
+                assertEquals("Calendar, 3 New",calendar.getContentDescription());
+                float x = badge.getX() - nav.getLeft();
+                assertTrue(x > calendar.getLeft() + calendar.getWidth() / 2f && x < calendar.getRight() + ((android.widget.LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd());
+            } else assertEquals("Calendar",calendar.getContentDescription());
+        }
+        // The Calendar page's own bar: the count from Home on its open (white) tab.
+        seed(new ReleaseWindow(today,false,null),new JSONArray().put(new JSONObject().put("id",1).put("adult",false).put("title","Arrival")
+            .put("poster_path","/arrival").put("original_language","en").put("popularity",9).put("release_date",today.toString())));
+        controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true).putExtra("notifyBadge","3")).setup();
+        activity = controller.get();
+        await(() -> !(boolean)getField(activity,"loading"));
+        View root = activity.getWindow().getDecorView();
+        frame(root,"badge-calendar-3");
+        TextView badge = getField(getField(activity,"barBadges"),"notify"), calendar = getField(activity,"calendarName");
+        assertSame(calendar,root.findFocus());
+        assertEquals(View.VISIBLE,badge.getVisibility());
+        int[] at = new int[2], tab = new int[2];
+        badge.getLocationInWindow(at);
+        calendar.getLocationInWindow(tab);
+        assertTrue(at[0] > tab[0] + calendar.getWidth() / 2);
     }
 
     /** Owner note 4: the calendar inside its tab: the bar on top, Up from the pills to Calendar, Down back, Back up then out. */

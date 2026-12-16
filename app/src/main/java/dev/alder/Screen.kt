@@ -343,12 +343,12 @@ abstract class Screen : Activity() {
         if (glass.callback != null) glass.invalidateSelf()
     }
 
-    /** Home keeps Letterboxd's space even at zero. My Lists needs it only while a film is ready. */
-    internal fun badgeGap(id: String, last: Boolean, notify: Boolean, badge: TextView): Int {
-        if (last || id != "letterboxd" && (id != "library" || !notify)) return 0
+    /** Home keeps Letterboxd's space even at zero. Calendar's Notify Me count needs it only while there's news. */
+    internal fun badgeGap(id: String, last: Boolean, notify: Boolean, badge: TextView, padEnd: Int): Int {
+        if (last || id != "letterboxd" && (id != "calendar" || !notify)) return 0
         val cap = kotlin.math.ceil(badge.paint.measureText(FriendsBadge.CAP)).toInt()
         val width = maxOf(badge.minWidth, cap + badge.paddingLeft + badge.paddingRight)
-        return FriendsBadge.pillExtension(dp(16) - dp(4), width, dp(8), rtl = false)
+        return FriendsBadge.pillExtension(padEnd - dp(4), width, dp(8), rtl = false)
     }
 
     /** Search, Ask AI and Calendar keep Home's count snapshots outside the measured tab names. */
@@ -364,7 +364,7 @@ abstract class Screen : Activity() {
             }
             header.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 position("letterboxd", friends)
-                position("library", notify)
+                position("calendar", notify)
             }
         }
 
@@ -374,11 +374,11 @@ abstract class Screen : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(5), dp(16), dp(5))
             isFocusable = true
+            if (key == "calendar") calendarMark()
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
                 marginStart = dp(10)
-                marginEnd = badgeGap(key, last, notify.text.isNotEmpty(), friends)
+                marginEnd = badgeGap(key, last, notify.text.isNotEmpty(), friends, paddingEnd)
             }
-            if (key == "calendar") calendarMark()
         }
     }
 
