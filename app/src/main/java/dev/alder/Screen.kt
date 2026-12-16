@@ -351,21 +351,52 @@ abstract class Screen : Activity() {
         return FriendsBadge.pillExtension(padEnd - dp(4), width, dp(8), rtl = false)
     }
 
-    /** Search, Ask AI and Calendar keep Home's count snapshots outside the measured tab names. */
-    internal inner class BarBadges(header: FrameLayout, nav: LinearLayout, pill: () -> SearchPill?) {
-        private val friends = countBadge(header).apply { text = intent.getStringExtra("friendsBadge").orEmpty() }
-        private val notify = countBadge(header).apply { text = intent.getStringExtra("notifyBadge").orEmpty() }
+    /**
+     * Search, Ask AI and Calendar keep Home's count snapshots outside the measured tab names. Calendar's Notify Me count
+     * is read again on resume and on every change ([refresh]), so a notice read meanwhile shows here too.
+     */
+    internal inner class BarBadges(header: FrameLayout, private val nav: LinearLayout, private val pill: () -> SearchPill?) {
+        // Above the names: Ask AI's focused name draws its own white pill, which would cover a badge drawn under it.
+        private val friends = countBadge(header).apply { text = intent.getStringExtra("friendsBadge").orEmpty(); above() }
+        private val notify = countBadge(header).apply { text = intent.getStringExtra("notifyBadge").orEmpty(); above() }
+        private var notifyCount = -1 // not read yet: the snapshot's circle, the plain name for TalkBack
+
+        private fun TextView.above() { outlineProvider = null; translationZ = 1f } // no shadow, no layout
+
+        private fun position(id: String, badge: TextView) {
+            val tab = nav.findViewWithTag<TextView>(id)
+            badge.visibility = if (tab != null && badge.text.isNotEmpty()) View.VISIBLE else View.INVISIBLE
+            if (tab != null) placeBadge(tab, badge, pill())
+        }
 
         init {
-            fun position(id: String, badge: TextView) {
-                val tab = nav.findViewWithTag<TextView>(id)
-                badge.visibility = if (tab != null && badge.text.isNotEmpty()) View.VISIBLE else View.INVISIBLE
-                if (tab != null) placeBadge(tab, badge, pill())
-            }
             header.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 position("letterboxd", friends)
                 position("calendar", notify)
             }
+        }
+
+        /** "Calendar, 3 New" while there's news, else "Calendar", as Home's tab says it. */
+        private fun describe(tab: TextView) {
+            tab.contentDescription = if (notifyCount > 0) "${tab.words()}, ${getString(R.string.lbx_new_count, notifyCount)}" else tab.words()
+        }
+
+        /** Unread films and episode notices, as Home counts them: the circle, TalkBack and what's passed on; the gap only across zero. */
+        fun refresh() {
+            notifyCount = NotifyMe.store(this@Screen).list?.unread ?: 0
+            val label = if (notifyCount > 0) FriendsBadge.label(notifyCount) else ""
+            intent.putExtra("notifyBadge", label.ifEmpty { null })
+            val tab = nav.findViewWithTag<TextView>("calendar") ?: return run { notify.text = label }
+            describe(tab)
+            if (notify.text.toString() == label) return
+            val crossed = notify.text.isEmpty() != label.isEmpty()
+            notify.text = label
+            if (crossed) {
+                val params = tab.layoutParams as LinearLayout.LayoutParams
+                val gap = badgeGap("calendar", nav.indexOfChild(tab) == nav.childCount - 1, label.isNotEmpty(), friends, tab.paddingEnd)
+                if (params.marginEnd != gap) { params.marginEnd = gap; tab.layoutParams = params }
+            }
+            position("calendar", notify)
         }
 
         fun name(key: String, words: String, last: Boolean) = text(words, HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
@@ -374,7 +405,7 @@ abstract class Screen : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(5), dp(16), dp(5))
             isFocusable = true
-            if (key == "calendar") calendarMark()
+            if (key == "calendar") { calendarMark(); describe(this) }
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
                 marginStart = dp(10)
                 marginEnd = badgeGap(key, last, notify.text.isNotEmpty(), friends, paddingEnd)

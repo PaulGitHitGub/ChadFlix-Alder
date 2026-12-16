@@ -434,6 +434,7 @@ class ReleasesActivity : Screen() {
     private fun mayFocus() = (!settled || hasWindowFocus() || refocus).also { refocus = false }
 
     override fun notifyChanged() {
+        if (::barBadges.isInitialized) barBadges.refresh() // Calendar's own count
         for (day in days) for (card in day.cards) {
             val movie = card.payload as ReleaseMovie
             card.showBellBadge(bell(movie))

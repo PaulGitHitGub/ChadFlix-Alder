@@ -252,6 +252,8 @@ public class ReleasesTest {
         // The Calendar page's own bar: the count from Home on its open (white) tab.
         seed(new ReleaseWindow(today,false,null),new JSONArray().put(new JSONObject().put("id",1).put("adult",false).put("title","Arrival")
             .put("poster_path","/arrival").put("original_language","en").put("popularity",9).put("release_date",today.toString())));
+        var shared = NotifyMe.INSTANCE.store(home,Settings.INSTANCE.profileKey(app,NotifyListKt.NOTIFY_KEY)); // the active profile's, as the bar reads it
+        assertTrue(shared.write(new NotifyList(films,now,0,0,java.util.Map.of(),java.util.List.of(episode))));
         controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true).putExtra("notifyBadge","3")).setup();
         activity = controller.get();
         await(() -> !(boolean)getField(activity,"loading"));
@@ -264,6 +266,20 @@ public class ReleasesTest {
         badge.getLocationInWindow(at);
         calendar.getLocationInWindow(tab);
         assertTrue(at[0] > tab[0] + calendar.getWidth() / 2);
+        // Review re-check 2: Calendar → Notify Me → the notices read → Back: the bar reads the store again (it holds 3).
+        assertEquals("Calendar, 3 New",calendar.getContentDescription().toString());
+        assertTrue(shared.write(new NotifyList(films.subList(0,1),now,0,0,java.util.Map.of(),java.util.List.of())));
+        controller.pause().stop().restart().start().resume();
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));
+        assertEquals("1",badge.getText().toString());
+        assertEquals("Calendar, 1 New",calendar.getContentDescription().toString());
+        assertEquals("1",activity.getIntent().getStringExtra("notifyBadge"));
+        assertTrue(shared.write(new NotifyList(java.util.List.of(),now,0,0,java.util.Map.of(),java.util.List.of())));
+        controller.pause().stop().restart().start().resume();
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));
+        assertEquals(View.INVISIBLE,badge.getVisibility());
+        assertEquals("Calendar",calendar.getContentDescription().toString());
+        assertEquals(0,((android.widget.LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd());
     }
 
     /** Owner note 4: the calendar inside its tab: the bar on top, Up from the pills to Calendar, Down back, Back up then out. */

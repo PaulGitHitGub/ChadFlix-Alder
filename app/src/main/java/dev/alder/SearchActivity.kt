@@ -668,8 +668,11 @@ class SearchActivity : ExploreScreen() {
     override fun onResume() {
         super.onResume()
         if (::nav.isInitialized) updateNavTabs()
+        if (::barBadges.isInitialized) barBadges.refresh()
         updateAiButton()
     }
+
+    override fun notifyChanged() { if (::barBadges.isInitialized) barBadges.refresh() } // Calendar's count
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)

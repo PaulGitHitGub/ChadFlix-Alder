@@ -201,6 +201,46 @@ public class VoiceTest {
         until(() -> getField(ai,"mode") != AiStage.WAIT);
     }
 
+    /** Review re-check 2: Ask AI's Calendar count follows the store on return, sits above the focused white pill, and TalkBack says it. */
+    @Test public void askAiCalendarCountRefreshesAboveFocus() throws Exception {
+        long now = System.currentTimeMillis();
+        var store = NotifyMe.INSTANCE.store(activity, Settings.INSTANCE.profileKey(activity, NotifyListKt.NOTIFY_KEY));
+        var films = new ArrayList<NotifyFilm>();
+        for (int i = 1; i <= 3; i++) films.add(new NotifyFilm("tt"+i,"Movie "+i,now,"2026",null,null,null,now,now,now,true,true,"4K","4K"));
+        assertTrue(store.write(new NotifyList(films,now,0,0,Map.of())));
+        controller.pause().resume(); // back from a title page or Notify Me
+        advance(200);
+        LinearLayout nav = getField(activity,"nav");
+        TextView calendar = nav.findViewWithTag("calendar");
+        TextView badge = getField(getField(activity,"barBadges"),"notify");
+        assertEquals("3",badge.getText().toString());
+        assertEquals(View.VISIBLE,badge.getVisibility());
+        assertEquals("Calendar, 3 New",calendar.getContentDescription().toString());
+        assertEquals("3",activity.getIntent().getStringExtra("notifyBadge")); // passed on to Calendar or Search
+        assertTrue(((LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd() > 0);
+        calendar.requestFocus();
+        advance(300);
+        assertTrue(calendar.isFocused());
+        Bitmap b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+        activity.getWindow().getDecorView().draw(new Canvas(b));
+        String dir = System.getProperty("voiceFrames");
+        if (dir != null) try (var out = new FileOutputStream(new File(dir, "badge-ask-3.png"))) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, out);
+        }
+        int[] at = new int[2];
+        badge.getLocationInWindow(at);
+        int red = b.getPixel(at[0] + 3, at[1] + badge.getHeight() / 2); // the circle's left edge, inside the white pill's reach
+        assertTrue(Integer.toHexString(red), android.graphics.Color.red(red) > 180 && android.graphics.Color.green(red) < 120);
+        // The last notice read: no circle, the plain name, no gap, nothing passed on.
+        assertTrue(store.write(new NotifyList(List.of(),now,0,0,Map.of())));
+        controller.pause().resume();
+        advance(200);
+        assertEquals(View.INVISIBLE,badge.getVisibility());
+        assertEquals("Calendar",calendar.getContentDescription().toString());
+        assertEquals(0,((LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd());
+        assertNull(activity.getIntent().getStringExtra("notifyBadge"));
+    }
+
     @Test public void lateAnswerAfterBackAndTimeout() throws Exception {
         mode = "delayed";
         focus().performClick();
