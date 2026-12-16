@@ -279,9 +279,10 @@ internal class SearchPill(
     private val aiUnder = ai?.let { Ink(AiLetters((context as Screen).aiFace)) }
     private val keysOn = Ink(R.drawable.ic_search); private val keysUnder = Ink(R.drawable.ic_search)
     private val glyph = Ink(R.drawable.ic_search)
+    private val markPx get() = (resources.displayMetrics.density * GLYPH_DP).toInt() // as [icon] sets them: no first-draw Rect
     // The Calendar tab's mark ([calendarMark]), each tinted once here; a name is the mark by its TalkBack words.
-    private val markWhite = Ink(R.drawable.ic_release_calendar).apply { tint(HomeStyle.WHITE) }
-    private val markBlack = Ink(R.drawable.ic_release_calendar).apply { tint(HomeStyle.BLACK) }
+    private val markWhite = Ink(R.drawable.ic_release_calendar).apply { tint(HomeStyle.WHITE); d.setBounds(0, 0, markPx, markPx) }
+    private val markBlack = Ink(R.drawable.ic_release_calendar).apply { tint(HomeStyle.BLACK); d.setBounds(0, 0, markPx, markPx) }
     private val markWords = context.getString(R.string.tab_calendar)
 
     override fun onDraw(canvas: Canvas) {
