@@ -85,8 +85,12 @@ public class ReleasesTest {
     }
 
     private void seed(ReleaseWindow window, JSONArray films) throws Exception {
-        String url = Tmdb.INSTANCE.exploreUrl$app("discover/movie", new ReleaseFilters().params(window,1));
-        Http.INSTANCE.keep(url, null, new JSONObject().put("total_pages",1).put("results",films).toString());
+        // Switching Popular Movies Only off now uses a separate Discover cache entry.
+        for (boolean popular : new boolean[]{true, false}) {
+            ReleaseFilters filters = new ReleaseFilters(popular,false,0,false,true,false,false,true);
+            String url = Tmdb.INSTANCE.exploreUrl$app("discover/movie", filters.params(window,1));
+            Http.INSTANCE.keep(url, null, new JSONObject().put("total_pages",1).put("results",films).toString());
+        }
     }
 
     private void launch(int scale) throws Exception {
