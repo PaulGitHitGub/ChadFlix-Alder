@@ -357,7 +357,7 @@ abstract class Screen : Activity() {
      */
     internal inner class BarBadges(header: FrameLayout, private val nav: LinearLayout, private val pill: () -> SearchPill?) {
         // Above the names: Ask AI's focused name draws its own white pill, which would cover a badge drawn under it.
-        private val friendsCount = intent.getIntExtra("friendsBadge", 0) // Home's snapshot; TalkBack says the exact count
+        private var friendsCount = intent.getIntExtra("friendsBadge", 0) // Home's snapshot; TalkBack says the exact count
         private val friends = countBadge(header).apply { text = FriendsBadge.label(friendsCount); above() }
         private val notify = countBadge(header).apply { text = intent.getStringExtra("notifyBadge").orEmpty(); above() }
         private var notifyCount = -1 // not read yet: the snapshot's circle, the plain name for TalkBack
@@ -384,6 +384,7 @@ abstract class Screen : Activity() {
 
         /** Unread films and episode notices, as Home counts them: the circle, TalkBack and what's passed on; the gap only across zero. */
         fun refresh() {
+            friends() // a reused Calendar: Home's count may have changed meanwhile
             notifyCount = NotifyMe.store(this@Screen).list?.unread ?: 0
             val label = if (notifyCount > 0) FriendsBadge.label(notifyCount) else ""
             intent.putExtra("notifyBadge", label.ifEmpty { null })
@@ -399,6 +400,17 @@ abstract class Screen : Activity() {
                 if (params.marginEnd != gap) { params.marginEnd = gap; tab.layoutParams = params }
             }
             position("calendar", notify)
+        }
+
+        /** The friend circle and its TalkBack count from the current intent. Letterboxd keeps its gap at zero: nothing moves. */
+        private fun friends() {
+            val count = intent.getIntExtra("friendsBadge", 0)
+            if (count == friendsCount) return
+            friendsCount = count
+            friends.text = FriendsBadge.label(count)
+            val tab = nav.findViewWithTag<TextView>("letterboxd") ?: return
+            describe(tab, count)
+            position("letterboxd", friends)
         }
 
         private var waiting = false
