@@ -36,12 +36,13 @@ internal data class TvPage(val episodes: List<TvEpisode> = emptyList(), val next
 
 /** Worker thread only. Reuse the movie calendar's bounded calls, 429 handling and hashed disk cache. */
 internal class TvReleases(private val current: () -> Boolean) {
-    var fresh = false // the Calendar's Refresh: six-hour answers read again
+    var since = 0L // the Calendar's Refresh: six-hour answers kept before then read again (once: later slices reuse them)
     private var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
 
     private fun get(url: String, age: Long = SIX_HOURS): JSONObject {
         check(current() && System.nanoTime() < deadline)
-        return (if (fresh && age == SIX_HOURS) null else Http.savedAnswer(url, maxAgeMs = age))?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val fresh = if (since > 0 && age == SIX_HOURS) minOf(age, System.currentTimeMillis() - since) else age
+        return Http.savedAnswer(url, maxAgeMs = fresh)?.let { runCatching { JSONObject(it) }.getOrNull() }
             ?: Releases.fetch(url, deadline, current)
     }
 

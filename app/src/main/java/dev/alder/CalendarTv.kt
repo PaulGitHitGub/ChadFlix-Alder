@@ -40,7 +40,7 @@ internal class CalShow(val episode: TvEpisode, val more: Int, val title: String?
  * Worker thread only. [episodes] as the Calendar shows them: All Upcoming TV only premieres, one entry per show and date, the
  * TV genre applied. What [TvReleases] read is still kept ([Http.savedAnswer]): nothing is asked of the network here.
  */
-internal fun calShows(episodes: List<TvEpisode>, progress: List<WatchingShow>, premieres: Boolean, genre: Int): List<CalShow> {
+internal fun calShows(episodes: List<TvEpisode>, progress: List<ShowProgress>, premieres: Boolean, genre: Int): List<CalShow> {
     fun kept(url: String) = Http.savedAnswer(url, maxAgeMs = SIX_HOURS)?.let { runCatching { JSONObject(it) }.getOrNull() }
     val shows = HashMap<Int, JSONObject?>()
     val seasons = HashMap<Pair<Int, Int>, JSONObject?>()
@@ -60,5 +60,23 @@ internal fun calShows(episodes: List<TvEpisode>, progress: List<WatchingShow>, p
     }
 }
 
-/** Not watched yet at [w]: past its episode, or that episode itself while it's the next one queued. */
-internal fun TvEpisode.after(w: WatchingShow) = season > w.season || season == w.season && (number > w.episode || w.pending && number == w.episode)
+/** A watched show's place: its episode, and whether that episode is still to finish ([open]: under way, or queued next). */
+internal data class ShowProgress(val id: String, val season: Int, val episode: Int, val open: Boolean)
+
+/**
+ * Worker thread only. The watching shows' places, by Library's resume rule (an episode stopped past its credits is watched),
+ * in [watchingShows]' order: Shows I'm Watching reads on by place in it, so a reorder counts as a change too.
+ */
+internal fun showProgress(library: List<JSONObject>, now: Long): List<ShowProgress> {
+    val items = library.associateBy { it.optString("_id") }
+    return watchingShows(library, now).map { w ->
+        val item = items[w.id]
+        val state = item?.optJSONObject("state")
+        // Mark Watched moves the show on to the next episode and Mark Unwatched points at that one: neither started (0, unflagged).
+        val next = state != null && state.optLong("timeOffset") == 0L && state.optInt("flaggedWatched") == 0
+        ShowProgress(w.id, w.season, w.episode, w.pending || next || item != null && Library.resumeAt(item, Library.savedVideoId(item)) > 0)
+    }
+}
+
+/** Not watched yet at [p]: past its episode, or that episode itself while it's unfinished or queued. */
+internal fun TvEpisode.after(p: ShowProgress) = season > p.season || season == p.season && (number > p.episode || p.open && number == p.episode)
