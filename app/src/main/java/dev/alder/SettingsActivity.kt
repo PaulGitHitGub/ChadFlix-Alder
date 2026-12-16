@@ -343,13 +343,14 @@ class SettingsActivity : Screen() {
     private val streaming by lazy { listOf(
         Choice("alwaysList", getString(R.string.play_press), getString(R.string.play_press_hint),
             listOf(false to getString(R.string.play_best_source), true to getString(R.string.play_show_sources))),
+        Choice("confirmBeforeExit", getString(R.string.confirm_before_exit), getString(R.string.confirm_before_exit_hint), onOff()),
+        Choice("maxSizeGb", getString(R.string.max_size), getString(R.string.max_size_hint),
+            listOf(0 to getString(R.string.no_limit), 40 to "40 GB", 30 to "30 GB", 20 to "20 GB", 10 to "10 GB", 5 to "5 GB")),
+        Choice("maxHeight", getString(R.string.max_quality), getString(R.string.max_quality_hint),
+            listOf(0 to getString(R.string.no_limit), 2160 to "4K", 1080 to "1080p", 720 to "720p")),
         // My TV's Resolution: which sources fit this TV, beside the limit it works with (owner A-707; its key carries over).
         Choice("displayHeight", getString(R.string.display_resolution), getString(R.string.display_resolution_hint),
             listOf(0 to getString(R.string.streams_auto), 2160 to "4K", 1080 to "1080p")),
-        Choice("maxHeight", getString(R.string.max_quality), getString(R.string.max_quality_hint),
-            listOf(0 to getString(R.string.no_limit), 2160 to "4K", 1080 to "1080p", 720 to "720p")),
-        Choice("maxSizeGb", getString(R.string.max_size), getString(R.string.max_size_hint),
-            listOf(0 to getString(R.string.no_limit), 40 to "40 GB", 30 to "30 GB", 20 to "20 GB", 10 to "10 GB", 5 to "5 GB")),
     ) }
     // ChadFlix: Advanced. The Source Choice presets still set Release Type and HDR (see choice()).
     private val playerChoice by lazy {
@@ -357,24 +358,23 @@ class SettingsActivity : Screen() {
             listOf("" to getString(R.string.video_player_alder)) + ExternalPlayer.installed(this))
     }
     private val advanced by lazy { listOf(
-        Choice("confirmBeforeExit", getString(R.string.confirm_before_exit), getString(R.string.confirm_before_exit_hint), onOff()),
+        Choice("hdrPref", getString(R.string.hdr_choice), getString(R.string.hdr_choice_hint),
+            listOf("" to on, "dv" to getString(R.string.hdr_dv_first), "hdr10" to getString(R.string.hdr_hdr10_first), "off" to off)),
+        Choice("decodeAudio", getString(R.string.audio_output), getString(R.string.audio_output_hint),
+            listOf(false to getString(R.string.streams_auto), true to "PCM")),
+        Choice("matchFrameRate", getString(R.string.frame_rate), getString(R.string.frame_rate_hint), onOff()),
         Choice("release", getString(R.string.release_type), getString(R.string.release_type_hint),
             listOf("" to getString(R.string.no_preference), "remux" to getString(R.string.release_remux),
                 "encode" to getString(R.string.release_encode), "web" to getString(R.string.release_web)), true),
         Choice("addonText", getString(R.string.source_list), getString(R.string.source_list_hint),
             listOf(false to getString(R.string.source_list_clean), true to getString(R.string.source_list_addon))),
-        Choice("hdrPref", getString(R.string.hdr_choice), getString(R.string.hdr_choice_hint),
-            listOf("" to on, "dv" to getString(R.string.hdr_dv_first), "hdr10" to getString(R.string.hdr_hdr10_first), "off" to off)),
-        Choice("matchFrameRate", getString(R.string.frame_rate), getString(R.string.frame_rate_hint), onOff()),
-        Choice("decodeAudio", getString(R.string.audio_output), getString(R.string.audio_output_hint),
-            listOf(false to getString(R.string.streams_auto), true to "PCM")),
-        Choice("showFps", getString(R.string.show_fps), getString(R.string.show_fps_hint), listOf(false to off, true to on)),
     ) }
     private val pictureAndSound by lazy { listOf(
         Choice("highlightReduction", getString(R.string.highlight_reduction), getString(R.string.highlight_reduction_hint), onOff()),
         Choice("uiScale", getString(R.string.ui_size), getString(R.string.ui_size_hint),
             // ponytail: two steps; 130% pushed Home's title logo into the top bar on a 1080p TV.
             listOf(100 to getString(R.string.ui_size_normal), 115 to getString(R.string.size_large))),
+        Choice("wash", getString(R.string.background_wash), getString(R.string.background_wash_hint), listOf(true to on, false to off)), // ChadFlix
         Choice("clearDialogue", getString(R.string.clear_dialogue), getString(R.string.clear_dialogue_setting_hint),
             listOf(false to off, true to on)),
     ) }
@@ -393,16 +393,16 @@ class SettingsActivity : Screen() {
         Choice("subSize", getString(R.string.subtitle_size), getString(R.string.subtitle_size_hint),
             listOf(80 to getString(R.string.size_small), 100 to getString(R.string.size_medium),
                 130 to getString(R.string.size_large), 160 to getString(R.string.size_extra_large)), shortLabel = getString(R.string.streams_size)),
-        Choice("subColor", getString(R.string.subtitle_color), getString(R.string.subtitle_color_hint),
-            listOf("white" to getString(R.string.color_white), "gray" to getString(R.string.color_gray),
-                "yellow" to getString(R.string.color_yellow),
-                "cyan" to getString(R.string.color_cyan), "cream" to getString(R.string.color_cream)), shortLabel = getString(R.string.color)),
         Choice("subBackground", getString(R.string.subtitle_background), getString(R.string.subtitle_background_hint), onOff(),
             shortLabel = getString(R.string.appearance_background)),
         Choice("subPosition", getString(R.string.subtitle_position), getString(R.string.subtitle_position_hint),
             listOf("low" to getString(R.string.position_low), "standard" to getString(R.string.position_standard),
                 "high" to getString(R.string.position_high), "highest" to getString(R.string.position_highest),
                 "bar" to getString(R.string.position_bar)), shortLabel = getString(R.string.position)),
+        Choice("subColor", getString(R.string.subtitle_color), getString(R.string.subtitle_color_hint),
+            listOf("white" to getString(R.string.color_white), "gray" to getString(R.string.color_gray),
+                "yellow" to getString(R.string.color_yellow),
+                "cyan" to getString(R.string.color_cyan), "cream" to getString(R.string.color_cream)), shortLabel = getString(R.string.color)),
     ) }
 
     private lateinit var groups: LinearLayout
@@ -425,6 +425,7 @@ class SettingsActivity : Screen() {
     private var reopenGroup: Group? = null
     private var firstDetail: View? = null
     private var addonValue: TextView? = null
+    private var reloadValue: TextView? = null // Profile's Reload row: its count goes stale once My Add-ons changes
     private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
 
     private val quickRows by lazy { Group.entries.flatMap { settingsFor(it).entries }.associate { it.key to it.value } }
@@ -548,6 +549,8 @@ class SettingsActivity : Screen() {
             avatar.text = name?.take(1)?.uppercase() ?: "A"
             refresh.forEach { it() }
         }
+        // Back from My Add-ons: the last reload's count may be stale, so the row goes back to its plain label.
+        reloadValue?.takeIf { it.text != getString(R.string.reloading) }?.text = ""
         val key = authKey ?: return
         background({ Stremio.addons(key).size }) { result ->
             addonValue?.text = installed(result.getOrNull(), R.string.addons_unavailable)
@@ -677,6 +680,7 @@ class SettingsActivity : Screen() {
         refresh.clear()
         firstDetail = null
         addonValue = null
+        reloadValue = null
         hint.text = getString(when (group) {
             Group.QUICK -> R.string.quick_hint
             Group.STREAMS -> R.string.hint_streams
@@ -705,6 +709,18 @@ class SettingsActivity : Screen() {
                 if (key != null) background({ Stremio.addons(key).size }) { result ->
                     addonValue?.text = installed(result.getOrNull(), R.string.addons_unavailable)
                 }
+                lateinit var reload: TextView
+                reload = actionRow(getString(R.string.reload_addons), "", getString(R.string.reload_addons_hint), chevron = false) {
+                    val reloadKey = authKey ?: return@actionRow
+                    reload.text = getString(R.string.reloading)
+                    reload.busy(true)
+                    background({ Stremio.addons(reloadKey, refresh = true).size }) { result ->
+                        reload.busy(false)
+                        reload.text = installed(result.getOrNull(), R.string.reload_failed)
+                        result.getOrNull()?.let { addonValue?.text = installed(it, R.string.addons_unavailable) } // My Add-ons above agrees
+                    }
+                }
+                reloadValue = reload
                 drawSettings(group)
                 Profiles.streamLenders(this).forEach { lender ->
                     val value = actionRow(getString(R.string.shared_by, lender.name), "…",
@@ -717,16 +733,6 @@ class SettingsActivity : Screen() {
             }
             Group.ADVANCED -> {
                 drawSettings(group)
-                lateinit var reloadValue: TextView
-                reloadValue = actionRow(getString(R.string.reload_addons), "", getString(R.string.reload_addons_hint), chevron = false) {
-                    val key = authKey ?: return@actionRow
-                    reloadValue.text = getString(R.string.reloading)
-                    reloadValue.busy(true)
-                    background({ Stremio.addons(key, refresh = true).size }) { result ->
-                        reloadValue.busy(false)
-                        reloadValue.text = installed(result.getOrNull(), R.string.reload_failed)
-                    }
-                }
                 actionRow(getString(R.string.clear_storage), "", getString(R.string.clear_storage_desc)) { // one sentence in both (A-727)
                     choose(getString(R.string.clear_storage_title), listOf(getString(R.string.action_cancel), getString(R.string.action_clear)),
                         getString(R.string.clear_storage_desc)) { choice ->
@@ -740,15 +746,6 @@ class SettingsActivity : Screen() {
                 detailRows.addView(brand(28.5f), LinearLayout.LayoutParams(-2, -2).apply {
                     marginStart = dp(12); bottomMargin = dp(14)
                 })
-                actionRow(getString(R.string.app_name), getString(R.string.version, Updates.mine(this)), getString(R.string.about_hint)) {
-                    choose(getString(R.string.app_name), listOf(getString(R.string.action_ok)), getString(R.string.about_desc) + "\n\n" + getString(R.string.tmdb_notice)) {}
-                }
-                actionRow(getString(R.string.about_credit), "", getString(R.string.about_credit_desc), chevron = false) {} // ChadFlix: GPL credit
-                actionRow(getString(R.string.whats_new), getString(R.string.version, Updates.mine(this)), getString(R.string.whats_new_hint)) { whatsNew() }
-                // Only while a crash waits to be sent: answered "No" on Home, or the send failed.
-                if (Crashes.sendable(this)) actionRow(getString(R.string.report_send), "", getString(R.string.report_send_hint), chevron = false) {
-                    sendReport { showGroup(Group.ABOUT) }
-                }
                 if (Updates.ENABLED) { // ChadFlix fork: the switch for self-updates is in Updates.kt
                 var found: Updates.Release? = null
                 var checking = false
@@ -782,6 +779,15 @@ class SettingsActivity : Screen() {
                 }
                 check(byHand = false)
                 }
+                actionRow(getString(R.string.whats_new), getString(R.string.version, Updates.mine(this)), getString(R.string.whats_new_hint)) { whatsNew() }
+                // Only while a crash waits to be sent: answered "No" on Home, or the send failed.
+                if (Crashes.sendable(this)) actionRow(getString(R.string.report_send), "", getString(R.string.report_send_hint), chevron = false) {
+                    sendReport { showGroup(Group.ABOUT) }
+                }
+                actionRow(getString(R.string.app_name), getString(R.string.version, Updates.mine(this)), getString(R.string.about_hint)) {
+                    choose(getString(R.string.app_name), listOf(getString(R.string.action_ok)), getString(R.string.about_desc) + "\n\n" + getString(R.string.tmdb_notice)) {}
+                }
+                actionRow(getString(R.string.about_credit), "", getString(R.string.about_credit_desc), chevron = false) {} // ChadFlix: GPL credit
             }
         }
         if (group != Group.CUSTOMIZE) firstDetail?.nextFocusUpId = groupViews.getValue(group).id
@@ -793,20 +799,14 @@ class SettingsActivity : Screen() {
         fun option(c: Choice) = add(c.key) { choiceRow(c) }
         when (group) {
             Group.STREAMS -> {
+                option(streaming.first()) // When I Press Play, then the presets
                 add("sourceChoice", ::presetRow)
-                streaming.forEach(::option)
+                streaming.drop(1).forEach(::option)
             }
             Group.PICTURE -> {
-                pictureAndSound.forEach(::option)
-                option(Choice("wash", getString(R.string.background_wash), getString(R.string.background_wash_hint), listOf(true to on, false to off))) // ChadFlix
                 option(Choice("trailerPreviews", getString(R.string.trailer_previews), getString(R.string.trailer_previews_hint),
                     listOf(false to off, true to on)))
-                option(Choice("trailerQuality", getString(R.string.trailer_quality), getString(R.string.trailer_quality_hint),
-                    trailerQualityOptions(false, getString(R.string.streams_auto))))
-                add("previewQuality") {
-                    choiceRow(Choice("previewQuality", getString(R.string.preview_quality), getString(R.string.preview_quality_hint),
-                        trailerQualityOptions(true, getString(R.string.streams_auto))), read = { Settings.previewQuality(this) })
-                }
+                pictureAndSound.forEach(::option)
             }
             Group.SUBTITLES -> {
                 subtitles.forEach(::option)
@@ -814,10 +814,10 @@ class SettingsActivity : Screen() {
                 subtitleLooks.forEach(::option)
             }
             Group.LANGUAGE -> {
-                add("appLanguage", ::appLanguageRow)
                 add("audioLang") { languageRow("audioLang", getString(R.string.audio_language), getString(R.string.audio_language_hint)) }
-                add("audioFallback") { languageRow("audioFallback", getString(R.string.audio_fallback), getString(R.string.audio_fallback_hint, getString(R.string.dubbed_mine), off), R.string.state_off) }
                 dubbed.forEach(::option)
+                add("audioFallback") { languageRow("audioFallback", getString(R.string.audio_fallback), getString(R.string.audio_fallback_hint, getString(R.string.dubbed_mine), off), R.string.state_off) }
+                add("appLanguage", ::appLanguageRow)
             }
             Group.PROFILE -> Profiles.active(this)?.let { me ->
                 add("shareStreams") {
@@ -827,8 +827,15 @@ class SettingsActivity : Screen() {
                 }
             }
             Group.ADVANCED -> {
+                advanced.take(3).forEach(::option) // HDR, Audio Output, Match Frame Rate
                 add("videoPlayer") { choiceRow(playerChoice) }
-                advanced.forEach(::option)
+                advanced.drop(3).forEach(::option) // Release Type, Source List
+                option(Choice("trailerQuality", getString(R.string.trailer_quality), getString(R.string.trailer_quality_hint),
+                    trailerQualityOptions(false, getString(R.string.streams_auto))))
+                add("previewQuality") {
+                    choiceRow(Choice("previewQuality", getString(R.string.preview_quality), getString(R.string.preview_quality_hint),
+                        trailerQualityOptions(true, getString(R.string.streams_auto))), read = { Settings.previewQuality(this) })
+                }
                 add("mdblistKey") {
                     lateinit var keyValue: TextView
                     fun keyState() = getString(if (Settings.mdblistKey(this).isEmpty()) R.string.key_not_set else R.string.key_set)
@@ -840,6 +847,7 @@ class SettingsActivity : Screen() {
                         }
                     }
                 }
+                option(Choice("showFps", getString(R.string.show_fps), getString(R.string.show_fps_hint), listOf(false to off, true to on)))
             }
             Group.CUSTOMIZE -> {
                 option(Choice("startTab", getString(R.string.default_tab), getString(R.string.default_tab_hint),
@@ -847,8 +855,12 @@ class SettingsActivity : Screen() {
                         "shows" to getString(R.string.tab_shows), "library" to getString(R.string.tab_my_list)), perProfile = true))
                 option(Choice("hideWatched", getString(R.string.hide_watched), getString(R.string.hide_watched_hint),
                     listOf(true to on, false to off), perProfile = true)) // ChadFlix
-                option(Choice("foreignVotes", getString(R.string.hide_foreign), getString(R.string.hide_foreign_hint),
-                    listOf(0 to off) + listOf(100, 300, 1000).map { it to getString(R.string.under_votes, it) }, perProfile = true))
+                option(Choice("blurThumbnails", getString(R.string.blur_thumbnails), getString(R.string.blur_thumbnails_hint),
+                    listOf(false to off, true to on), perProfile = true))
+                option(Choice(EPISODE_ALERTS, getString(R.string.episode_alerts), getString(R.string.episode_alerts_hint),
+                    listOf(true to on, false to off), perProfile = true))
+                option(Choice("episodeBadges", getString(R.string.episode_badges), getString(R.string.episode_badges_hint),
+                    listOf("aired" to getString(R.string.episode_badges_aired), "season" to getString(R.string.episode_badges_season), "off" to off)))
                 option(Choice("featuredHome", getString(R.string.featured_home), getString(R.string.featured_home_hint),
                     listOf(false to off, true to on), perProfile = true))
                 add("ratings") { // built when drawn: without an MDBList key, the two that need it say so (A-718)
@@ -856,12 +868,8 @@ class SettingsActivity : Screen() {
                     choiceRow(Choice("ratings", getString(R.string.ratings_source), getString(R.string.ratings_source_hint),
                         listOf("imdb" to "IMDb", "letterboxd" to needs(LETTERBOXD), "both" to needs(getString(R.string.ratings_both)))))
                 }
-                option(Choice(EPISODE_ALERTS, getString(R.string.episode_alerts), getString(R.string.episode_alerts_hint),
-                    listOf(true to on, false to off), perProfile = true))
-                option(Choice("episodeBadges", getString(R.string.episode_badges), getString(R.string.episode_badges_hint),
-                    listOf("aired" to getString(R.string.episode_badges_aired), "season" to getString(R.string.episode_badges_season), "off" to off)))
-                option(Choice("blurThumbnails", getString(R.string.blur_thumbnails), getString(R.string.blur_thumbnails_hint),
-                    listOf(false to off, true to on), perProfile = true))
+                option(Choice("foreignVotes", getString(R.string.hide_foreign), getString(R.string.hide_foreign_hint),
+                    listOf(0 to off) + listOf(100, 300, 1000).map { it to getString(R.string.under_votes, it) }, perProfile = true))
                 if (Settings.hiddenRows(this).isNotEmpty()) add("hiddenRows") {
                     lateinit var value: TextView
                     value = actionRow(getString(R.string.hidden_rows), Settings.hiddenRows(this).size.toString(), getString(R.string.hidden_rows_hint), openOnRight = true) {

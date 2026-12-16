@@ -7,7 +7,7 @@
 - **Avisos de nuevos episodios.** Los nuevos episodios de las series que ves aparecen en **Avisarme**. Mantén pulsado **OK** en una serie y selecciona **Avisarme** para seguirla o silenciarla. **Configuración → Personalizar inicio → General → Avisos de nuevos episodios**
 <!-- Spotlight -->
 - **Nuevo diseño del Calendario.** Los estrenos de cada día aparecen junto a una imagen grande de la película seleccionada. **Solo días con estrenos** en **Filtros** omite los días vacíos.
-- **Vistas previas en 1440p.** Las vistas previas de tráileres se reproducen en 1440p cuando está disponible. **Configuración → Imagen y sonido → Calidad de la vista previa**
+- **Vistas previas en 1440p.** Las vistas previas de tráileres se reproducen en 1440p cuando está disponible. **Configuración → Avanzado → Calidad de la vista previa**
 
 ### Más fácil de usar
 <!-- Spotlight -->
@@ -46,7 +46,7 @@
 <!-- Spotlight -->
 - **Preguntar a la IA.** Con BingeCat y la búsqueda por voz, selecciona **AI** junto a **Buscar**. Di «misterios británicos ligeros» para encontrar películas y series.
 <!-- Spotlight -->
-- **Calidad de Tráilers y Vistas Previas.** Los tráilers y las vistas previas usan 1080p de forma predeterminada. Elige hasta 4K para los tráilers cuando esté disponible. **Configuración → Imagen y sonido**.
+- **Calidad de Tráilers y Vistas Previas.** Los tráilers y las vistas previas usan 1080p de forma predeterminada. Elige hasta 4K para los tráilers cuando esté disponible. **Configuración → Avanzado**.
 
 ### Más fácil de usar
 - **Novedades en Letterboxd.** Un número rojo indica cuántas novedades hay en **Amigos**. En **Ordenar**, pulsa izquierda o derecha para invertir el orden y **Aceptar** para aplicarlo.
