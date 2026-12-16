@@ -95,6 +95,34 @@ internal fun Screen.barTabs(available: List<String>): List<Pair<String, String>>
     }
 }
 
+/**
+ * The Calendar tab as its mark instead of the word (owner 2026-12-15), as wide as the magnifier: the 18 dp glyph with
+ * 13 dp each side, at the names' height. The mark takes the name's colour as it's drawn, so whatever colours the names
+ * (Home, Search, the Calendar tab, [SearchPill]) colours it too; TalkBack still says "Calendar".
+ */
+internal fun TextView.calendarMark() {
+    val density = resources.displayMetrics.density
+    contentDescription = text
+    text = ""
+    setPadding((13 * density).toInt(), paddingTop, (13 * density).toInt(), paddingBottom)
+    compoundDrawablePadding = 0
+    val size = (18 * density).toInt() // the magnifier's glyph ([SearchPill]'s GLYPH_DP)
+    setCompoundDrawablesRelative(NameInk(this, context.getDrawable(R.drawable.ic_release_calendar)!!.mutate()).apply {
+        setBounds(0, 0, size, size)
+    }, null, null, null)
+}
+
+/** [d] in [name]'s current text colour, tinted only when that changes. */
+private class NameInk(private val name: TextView, d: Drawable) : android.graphics.drawable.DrawableWrapper(d) {
+    private var color = 0
+    private var tinted = false
+    override fun draw(canvas: Canvas) {
+        val c = name.currentTextColor
+        if (!tinted || c != color) { tinted = true; color = c; drawable?.setTint(c) }
+        super.draw(canvas)
+    }
+}
+
 internal fun Intent.withBarCounts(from: Intent) = putExtra("friendsBadge", from.getStringExtra("friendsBadge"))
     .putExtra("notifyBadge", from.getStringExtra("notifyBadge"))
 
@@ -246,6 +274,7 @@ internal class SearchPill(
     private val aiUnder = ai?.let { Ink(AiLetters((context as Screen).aiFace)) }
     private val keysOn = Ink(R.drawable.ic_search); private val keysUnder = Ink(R.drawable.ic_search)
     private val glyph = Ink(R.drawable.ic_search)
+    private val markWhite = Ink(R.drawable.ic_release_calendar); private val markBlack = Ink(R.drawable.ic_release_calendar) // [calendarMark]
 
     override fun onDraw(canvas: Canvas) {
         if (!started) return
@@ -361,19 +390,27 @@ internal class SearchPill(
             val layout = t.layout ?: continue
             val paint = layout.paint
             val own = paint.color
+            val mark = t.length() == 0 // the Calendar tab's mark ([calendarMark]), centred as the TextView draws it
+            val size = resources.displayMetrics.density * GLYPH_DP
             canvas.save()
-            canvas.translate(r.left + t.totalPaddingLeft, r.top + t.totalPaddingTop)
-            paint.color = HomeStyle.WHITE
-            layout.draw(canvas)
+            if (mark) icon(canvas, markWhite.tint(HomeStyle.WHITE), r.centerX(), r.centerY(), size, size, 1f, 1f)
+            else {
+                canvas.translate(r.left + t.totalPaddingLeft, r.top + t.totalPaddingTop)
+                paint.color = HomeStyle.WHITE
+                layout.draw(canvas)
+            }
             canvas.restore()
             canvas.save()
             // The pill's own rounded shape, so the black follows its caps, not their square corners.
             round.reset()
             round.addRoundRect(box, box.height() / 2f, box.height() / 2f, android.graphics.Path.Direction.CW)
             canvas.clipPath(round)
-            canvas.translate(r.left + t.totalPaddingLeft, r.top + t.totalPaddingTop)
-            paint.color = HomeStyle.BLACK
-            layout.draw(canvas)
+            if (mark) icon(canvas, markBlack.tint(HomeStyle.BLACK), r.centerX(), r.centerY(), size, size, 1f, 1f)
+            else {
+                canvas.translate(r.left + t.totalPaddingLeft, r.top + t.totalPaddingTop)
+                paint.color = HomeStyle.BLACK
+                layout.draw(canvas)
+            }
             canvas.restore()
             paint.color = own
         }

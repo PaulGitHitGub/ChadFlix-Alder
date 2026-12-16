@@ -378,6 +378,7 @@ abstract class Screen : Activity() {
                 marginStart = dp(10)
                 marginEnd = badgeGap(key, last, notify.text.isNotEmpty(), friends)
             }
+            if (key == "calendar") calendarMark()
         }
     }
 

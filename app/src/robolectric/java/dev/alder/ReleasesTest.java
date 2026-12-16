@@ -160,6 +160,22 @@ public class ReleasesTest {
         return null;
     }
 
+    /** The Calendar tab: its mark, no words, "Calendar" for TalkBack (owner 2026-12-15). */
+    private TextView mark(View root) {
+        if (root instanceof TextView && "Calendar".contentEquals(root.getContentDescription() == null ? "" : root.getContentDescription())) {
+            assertEquals("",((TextView)root).getText().toString());
+            return (TextView)root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup)root;
+            for (int i=0; i<group.getChildCount(); i++) {
+                TextView found = mark(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
     /** Owner note 4: Home's top bar with the Calendar tab after Shows, and without it once hidden in Settings › Tabs. */
     @Test public void calendarTabInHomesBar() throws Exception {
         Settings.INSTANCE.setTabShown(app,"services",true);
@@ -170,8 +186,15 @@ public class ReleasesTest {
             View header = org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"header");
             header.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(152,View.MeasureSpec.EXACTLY));
             header.layout(0,0,1920,152);
-            TextView calendar = text(header,"Calendar"), shows = text(header,"Shows"), services = text(header,"Services");
+            TextView calendar = mark(header), shows = text(header,"Shows"), services = text(header,"Services");
             assertEquals(shown ? View.VISIBLE : View.GONE,calendar.getVisibility());
+            if (shown) {
+                // Owner 2026-12-15: the mark in the word's place, as wide as the magnifier, as tall as the names, same gaps.
+                View search = getField(home,"search");
+                assertEquals(search.getWidth(),calendar.getWidth());
+                assertEquals(shows.getHeight(),calendar.getHeight());
+                assertEquals(calendar.getLeft() - shows.getRight(),services.getLeft() - calendar.getRight());
+            }
             ViewGroup nav = (ViewGroup)calendar.getParent();
             assertEquals(nav.indexOfChild(shows)+1,nav.indexOfChild(calendar));
             assertEquals(nav.indexOfChild(calendar)+1,nav.indexOfChild(services));
@@ -185,6 +208,29 @@ public class ReleasesTest {
         }
     }
 
+    /** Owner 2026-12-15 (icon C1): Home's Coming This Week tile with the calendar mark, as a card on black. */
+    @Test public void comingThisWeekTile() throws Exception {
+        var home = Robolectric.buildActivity(MainActivity.class).get();
+        float d = home.getResources().getDisplayMetrics().density;
+        int w = Math.round(HomeStyle.CARD_W * d), h = Math.round(HomeStyle.CARD_H * d);
+        MediaCardView card = new MediaCardView(home,"Release Calendar",null,null,w,h,false,false,0f,0f,false,0,false,true,true,false,
+            true,true,0,false,null,HomeStyle.CARD_RADIUS);
+        TextView count = ReleaseTileKt.calendarTile(card,home);
+        count.setText("7 This Week");
+        assertEquals("Release Calendar",card.getContentDescription());
+        card.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+        card.layout(0,0,w,h);
+        Bitmap b = Bitmap.createBitmap(w + 40,h + 40,Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.drawColor(0xFF000000);
+        c.translate(20,20);
+        card.draw(c);
+        String dir = System.getProperty("voiceFrames");
+        if (dir != null) try (FileOutputStream out = new FileOutputStream(new File(dir,"tile-coming-this-week.png"))) {
+            b.compress(Bitmap.CompressFormat.PNG,100,out);
+        }
+    }
+
     /** Owner note 4: the calendar inside its tab: the bar on top, Up from the pills to Calendar, Down back, Back up then out. */
     @Test public void calendarInsideItsTab() throws Exception {
         seed(new ReleaseWindow(today,false,null),new JSONArray().put(new JSONObject().put("id",1).put("adult",false).put("title","Arrival")
@@ -195,6 +241,8 @@ public class ReleasesTest {
         TextView calendar = getField(activity,"calendarName");
         await(() -> !(boolean)getField(activity,"loading"));
         assertSame(calendar,root.findFocus()); // arrived from the bar: the remote stays on Calendar
+        assertSame(calendar,mark(root));
+        assertEquals(((View)getField(activity,"magnifier")).getWidth(),calendar.getWidth());
         assertNotNull(text(root,"Movies"));
         // Design B: the bar over the page while it has the remote, the page's own headings once Down leaves it.
         assertEquals(View.VISIBLE,((View)getField(activity,"bar")).getVisibility());
@@ -561,7 +609,7 @@ public class ReleasesTest {
                 if (tab) {
                     assertTrue(text(header,"Movies").performClick());
                     assertFalse((boolean)callInstanceMethod(list,"viaNotify"));
-                    assertTrue(text(header,"Calendar").performClick());
+                    assertTrue(mark(header).performClick());
                 } else if (tile) {
                     View shortcut = root.findViewWithTag("card:list:" + HomeStyle.INSTANCE.tileId("calendar"));
                     assertTrue(shortcut.performClick());

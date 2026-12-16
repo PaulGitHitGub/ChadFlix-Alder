@@ -82,7 +82,7 @@ public class PreviewRaceTest {
     }
     void setup(){
         screen=Robolectric.buildActivity(MainActivity.class).get();
-        card=new MediaCardView(screen,"title",null,null,960,540,true,false,0f,0f,false,0,false,true,false,false,false,true,960,false,null);
+        card=new MediaCardView(screen,"title",null,null,960,540,true,false,0f,0f,false,0,false,true,false,false,false,true,960,false,null,HomeStyle.CARD_RADIUS);
         deadline=SystemClock.uptimeMillis()+300;
         p=new PreviewPlayer(screen,()->false,()->false,()->{
             wins++;
