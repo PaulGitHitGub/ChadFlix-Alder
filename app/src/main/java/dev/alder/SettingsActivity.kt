@@ -99,7 +99,7 @@ object Settings {
         listOf(
             "release", "dub", "audioLang", "audioFallback", "subLang", "subPref", "hidden", "blurThumbnails",
             "hiddenRows", "hiddenRowsMoved", "startTab", "showMovies", "showShows", "showLive", "showLibrary",
-            "watchlists", "likedParts", "quickSettings", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs", "hideWatched", "foreignVotes",
+            "watchlists", "likedParts", "quickSettings", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs", "hideWatched", "foreignVotes", EPISODE_ALERTS,
         ).forEach { remove("$it@$profileId") }
         prefs.all.keys.filter { (it.startsWith("title:") || it.startsWith("showTab:") || it.startsWith("rowOrder:") ||
             it.startsWith("rowsOn:") || it.startsWith("rowsKnown:") || it.startsWith("showing:") ||
@@ -856,6 +856,8 @@ class SettingsActivity : Screen() {
                     choiceRow(Choice("ratings", getString(R.string.ratings_source), getString(R.string.ratings_source_hint),
                         listOf("imdb" to "IMDb", "letterboxd" to needs(LETTERBOXD), "both" to needs(getString(R.string.ratings_both)))))
                 }
+                option(Choice(EPISODE_ALERTS, getString(R.string.episode_alerts), getString(R.string.episode_alerts_hint),
+                    listOf(true to on, false to off), perProfile = true))
                 option(Choice("episodeBadges", getString(R.string.episode_badges), getString(R.string.episode_badges_hint),
                     listOf("aired" to getString(R.string.episode_badges_aired), "season" to getString(R.string.episode_badges_season), "off" to off)))
                 option(Choice("blurThumbnails", getString(R.string.blur_thumbnails), getString(R.string.blur_thumbnails_hint),

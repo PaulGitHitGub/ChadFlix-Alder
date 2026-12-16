@@ -151,7 +151,7 @@ internal object Releases {
         allowCoreThreadTimeOut(true)
     }
 
-    private fun fetch(url: String, deadline: Long, current: () -> Boolean): JSONObject {
+    internal fun fetch(url: String, deadline: Long, current: () -> Boolean): JSONObject {
         val timeout = minOf(6000L, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())).toInt()
         if (timeout <= 0 || !current()) throw TimeoutException()
         val call = calls.submit<JSONObject> {

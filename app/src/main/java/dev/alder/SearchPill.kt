@@ -103,7 +103,7 @@ internal fun Screen.openTab(id: String) {
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
         return
     }
-    startActivity(if (page == null) Intent(this, ReleasesActivity::class.java).withBarCounts(intent).putExtra("tab", true)
+    startActivity(if (page == null) calendarIntent().withBarCounts(intent).putExtra("tab", true)
         else Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("page", page))
     finish()
     @Suppress("DEPRECATION") overridePendingTransition(0, 0)

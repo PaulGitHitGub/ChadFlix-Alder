@@ -3,6 +3,7 @@ package dev.alder;
 import android.app.Application;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -495,6 +496,106 @@ public class ReleasesTest {
         assertTrue(pill.performClick()); // reads the film's dates first: none, so the list opens
         await(() -> shadowOf(activity).peekNextStartedActivity() != null);
         assertTrue(shadowOf(activity).getNextStartedActivity().getBooleanExtra("notifyRoute",false));
+    }
+
+    // Keep Home's refresh local. A real request with the fixture key would send Home to sign-in.
+    @org.robolectric.annotation.Implements(value=Stremio.class, isInAndroidSdk=false)
+    public static class LocalAccount {
+        @org.robolectric.annotation.Implementation
+        protected java.util.List<JSONObject> library(String key, java.util.List<String> ids) { return java.util.List.of(); }
+        @org.robolectric.annotation.Implementation
+        protected java.util.List<Addon> addons(String key, boolean refresh) { return java.util.List.of(); }
+    }
+
+    @Test @Config(shadows=LocalAccount.class) public void notifyRouteBackKeepsCalendarAndItsSelection() throws Exception { notifyRoute("back"); }
+    @Test @Config(shadows=LocalAccount.class) public void notifyRouteMoviesThenCalendarTab() throws Exception { notifyRoute("tab"); }
+    @Test @Config(shadows=LocalAccount.class) public void notifyRouteCalendarShortcut() throws Exception { notifyRoute("tile"); }
+
+    // Robolectric does not reorder tasks. Check each launch, then deliver it to the same two controllers.
+    private void notifyRoute(String path) throws Exception {
+        boolean tab = path.equals("tab"), tile = path.equals("tile");
+        if (tile) {
+            Settings.INSTANCE.setTabShown(app,"calendar",false);
+            Settings.INSTANCE.setTabShown(app,"movies",false);
+        }
+        try (var home = Robolectric.buildActivity(MainActivity.class,new Intent().putExtra("page","My Alder")).setup()) {
+            MainActivity list = home.get();
+            View root = list.getWindow().getDecorView(), header = getField(list,"header");
+            // ShadowActivity.getCurrentFocus() is independent of the decor. Mirror it for library refreshes.
+            root.getViewTreeObserver().addOnGlobalFocusChangeListener((old, focus) -> shadowOf(list).setCurrentFocus(focus));
+            home.pause().stop();
+            if (path.equals("back")) {
+                calendarTab(new Intent());
+                key(KeyEvent.KEYCODE_DPAD_DOWN);
+            } else {
+                launch(100);
+                key(KeyEvent.KEYCODE_DPAD_RIGHT);
+            }
+            Object movie = getField(activity,"selected"), dates = getField(activity,"dates");
+            assertNotNull(movie);
+            View pill = getField(activity,"notify");
+            for (int visit = 0; visit < 2; visit++) {
+                assertTrue(pill.requestFocus());
+                if (visit == 0) {
+                    assertTrue(pill.performClick()); // no alert source, empty list
+                    await(() -> shadowOf(activity).peekNextStartedActivity() != null);
+                } else {
+                    long now = System.currentTimeMillis();
+                    var film = new NotifyFilm("tt101","Fixture",now,null,null,null,null,now,now,0,false,false,null,null);
+                    var store = NotifyMe.INSTANCE.store(activity,Settings.INSTANCE.profileKey(activity,NotifyListKt.NOTIFY_KEY));
+                    assertTrue(store.write(new NotifyList(java.util.List.of(film),now,0,0,java.util.Map.of())));
+                    assertTrue(pill.performLongClick());
+                }
+                Intent route = shadowOf(activity).getNextStartedActivity();
+                assertEquals(MainActivity.class.getName(),route.getComponent().getClassName());
+                assertEquals(0,route.getFlags() & Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                assertTrue("reuse Home", (route.getFlags() & Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) != 0);
+                assertFalse(activity.isFinishing());
+                controller.pause().stop();
+                shadowOf(list).setIsTaskRoot(false);
+                home.restart().start().newIntent(route).resume();
+                assertTrue((boolean)callInstanceMethod(list,"viaNotify"));
+                String tag = "card:movie:" + HomeStyle.INSTANCE.tileId("notify");
+                if (visit == 0) await(() -> text(header,"My Lists").isFocused());
+                else await(() -> root.findFocus() != null && tag.equals(root.findFocus().getTag()));
+                if (tab) {
+                    assertTrue(text(header,"Movies").performClick());
+                    assertFalse((boolean)callInstanceMethod(list,"viaNotify"));
+                    assertTrue(text(header,"Calendar").performClick());
+                } else if (tile) {
+                    View shortcut = root.findViewWithTag("card:list:" + HomeStyle.INSTANCE.tileId("calendar"));
+                    assertTrue(shortcut.performClick());
+                } else {
+                    list.overridePendingTransition(android.R.anim.fade_in,android.R.anim.fade_out);
+                    list.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BACK));
+                    list.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BACK));
+                }
+                Intent back = shadowOf(list).getNextStartedActivity();
+                assertFalse(list.isFinishing());
+                assertFalse((boolean)callInstanceMethod(list,"viaNotify"));
+                assertEquals(ReleasesActivity.class.getName(),back.getComponent().getClassName());
+                assertEquals(0,back.getFlags() & Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                assertTrue("reuse Calendar", (back.getFlags() & Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) != 0);
+                assertNull(shadowOf(list).getNextStartedActivity());
+                home.pause().stop();
+                controller.restart().start().newIntent(back).resume();
+                if (tab) assertTrue(((View)getField(activity,"calendarName")).isFocused());
+                else assertTrue(pill.isFocused());
+                assertSame(movie,getField(activity,"selected"));
+                assertSame(dates,getField(activity,"dates"));
+            }
+            if (path.equals("back")) {
+                assertTrue(shadowOf(list).hasCancelledPendingTransitions());
+                key(KeyEvent.KEYCODE_BACK); // pill to the Calendar tab
+                key(KeyEvent.KEYCODE_BACK); // tab to Home
+                assertTrue(activity.isFinishing());
+                controller.pause().stop().destroy();
+                controller = null;
+                shadowOf(list).setIsTaskRoot(true);
+                home.restart().start().resume();
+                assertTrue(text(header,"My Lists").isFocused());
+            }
+        }
     }
 
     /** Review (fix 2): an alert saved by the TMDB id before the IMDb one was known is the one Notify Me OK removes. */

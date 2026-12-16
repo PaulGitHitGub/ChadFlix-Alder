@@ -628,6 +628,7 @@ class MainActivity : Screen() {
     private lateinit var warningHost: FrameLayout
     private var mode = Mode.BROWSE
     private var libraryById: Map<String, JSONObject> = emptyMap()
+    internal fun seriesEntry(id: String) = libraryById[id]
     private var continuingIds: Set<String> = emptySet()
     private var showsReady = false
     private var pendingShows: List<JSONObject>? = null
@@ -881,7 +882,7 @@ class MainActivity : Screen() {
         var seasonsLabel: String? = null
         val canSave get() = (type == "movie" || type == "series") && !HomeStyle.isTile(id)
         val cardTag get() = when {
-            notify != null -> "notify:$id"
+            notify != null -> "notify:${notify.id}"
             collectionCard -> "watchlist:${watchlist?.name.orEmpty()}"
             activity?.name != null -> "card:$type:$id:${activity.hashCode()}"
             else -> "card:$type:$id"
@@ -1121,6 +1122,20 @@ class MainActivity : Screen() {
     }
 
     private fun viaNotify() = page == Page.LIBRARY && intent.getBooleanExtra("notifyRoute", false)
+
+    // Only Notify Me moves Home above Calendar. Back from the list restores their order. Leaving
+    // through another tab ends the visit, so exiting Home must close the Calendar underneath too.
+    override fun onBackPressed() {
+        when {
+            isTaskRoot -> super.onBackPressed()
+            viaNotify() -> {
+                calendarOut = true
+                startActivity(calendarIntent())
+                @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+            }
+            else -> finishAffinity()
+        }
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -1694,7 +1709,7 @@ class MainActivity : Screen() {
         }
         // Back from the rows goes up, not out: to the chips on a page that has them (a genre jump left you deep in
         // the page), else to the open page's name. Back from there leaves as usual.
-        if (event.keyCode == KeyEvent.KEYCODE_BACK && mode == Mode.BROWSE && scroller.hasFocus()) {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && mode == Mode.BROWSE && scroller.hasFocus() && (!viaNotify() || isTaskRoot)) {
             if (event.action == KeyEvent.ACTION_UP) {
                 revealLeadingNotices()
                 val chip = pageChip()
@@ -2922,7 +2937,7 @@ class MainActivity : Screen() {
         calendarOut = true
         jump = false // OK on its name: Calendar takes the remote, not a row of this page later
         releasePreview()
-        startActivity(Intent(this, ReleasesActivity::class.java).withBarCounts().putExtra("tab", true))
+        startActivity(calendarIntent().withBarCounts().putExtra("tab", true))
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
     private var calendarOut = false
@@ -3217,6 +3232,7 @@ class MainActivity : Screen() {
                         fresh = true
                         clearFailure()
                         show(it, force = true)
+                        if (savedLists) NotifyChecks.startEpisodes(this, profile, it.list)
                     }) { failedToLoad(it) }
                 }
             }
@@ -4341,7 +4357,7 @@ class MainActivity : Screen() {
             val film = ((currentFocus as? MediaCardView)?.payload as? Item)?.notify
             val row = if (film != null) rows.firstOrNull { it.active } else null
             val next = row?.let { it.items.getOrNull(it.selected + 1) ?: it.items.getOrNull(it.selected - 1) }
-            redrawLibrary(if (film != null && notifyList?.find(film.id) == null) next?.cardTag else null)
+            redrawLibrary(if (film != null && notifyList?.containsCard(film.id) != true) next?.cardTag else null)
         } else if (page == Page.HOME || page == Page.MOVIES) {
             if (notifyHome == null && notifyCount > 0) {
                 notifyHome = FrameLayout(this).also { content.addView(it, minOf(1, content.childCount), LinearLayout.LayoutParams(-1, -2)) }
@@ -4350,7 +4366,8 @@ class MainActivity : Screen() {
         }
     }
 
-    private fun notifyItem(f: NotifyFilm) = Item(f.id, "movie", f.name, f.poster, null, null, "",
+    private fun notifyItem(f: NotifyFilm) = Item(f.show?.id ?: f.episode?.show ?: f.id,
+        if (f.episode == null && f.show == null) "movie" else "series", f.name, f.poster, null, null, "",
         listOfNotNull(f.year), null, 0f, false, notify = f)
 
     private fun drawNotifyHome() {
@@ -4408,6 +4425,8 @@ class MainActivity : Screen() {
      * "In Theaters Only · Digital Release TBD · 2026", its status in tungsten.
      */
     private fun notifyFacts(f: NotifyFilm): CharSequence {
+        f.show?.let { return factsLine(getString(R.string.episode_alerts), getString(it.status)) }
+        f.episode?.let { return factsLine(getString(R.string.new_episode), episodeCode(it.season, it.number), it.title) }
         val today = localEpochDay()
         val (status, detail) = when {
             f.verified -> getString(R.string.notify_now) to f.tier
@@ -4430,12 +4449,17 @@ class MainActivity : Screen() {
         }
     }
 
-    // My Lists leads with Notify Me only while it holds films (design C 4): ready ones first, then a quiet Waiting divider.
+    // Show preferences appear in All between arrivals and waiting films, without counting as either.
     private fun drawNotifyList(column: LinearLayout, focusTag: Any?) {
         val all = notifyList?.sorted().orEmpty()
-        if (all.isEmpty()) return
+        val shows = notifyList?.shows.orEmpty()
+        if (all.isEmpty() && shows.isEmpty()) return
         val ready = all.count { it.verified } // a hit not reconfirmed (Last Found) waits with the others
-        val visible = all.filter { notifyFilter == 0 || it.verified == (notifyFilter == 1) }
+        val visible = when (notifyFilter) {
+            1 -> all.take(ready)
+            2 -> all.drop(ready)
+            else -> if (shows.isEmpty()) all else all.take(ready) + shows.map { it.card() } + all.drop(ready)
+        }
         val tile = Item(NOTIFY_TILE, "movie", "", null, null, null, "", emptyList(), null, 0f, false)
         val items = listOf(tile) + visible.map(::notifyItem)
         val first = items.take(maxOf(START, 1 + items.indexOfFirst { it.cardTag == focusTag }))
@@ -4444,7 +4468,7 @@ class MainActivity : Screen() {
         val row = row(getString(R.string.notify_me), first, later(items), subtitle = plural(R.plurals.notify_ready, ready).takeIf { ready > 0 },
             tileLabel = label + DOT + visible.size, tileSub = counts)
         // Between the last ready poster and the first waiting one: a hairline in the gap and "WAITING · 3" over the posters.
-        val firstWaiting = items.indexOfFirst { it.notify?.verified == false }
+        val firstWaiting = items.indexOfFirst { it.notify?.verified == false && it.notify.show == null }
         if (firstWaiting > 1 && firstWaiting < row.cards.size) {
             row.rail.strip.addView(WaitingDivider(this, dp(HomeStyle.CARD_GAP), row.cards[0].heightPx,
                 (getString(R.string.notify_wait) + DOT + (all.size - ready)).uppercase(java.util.Locale.getDefault())),
@@ -5416,7 +5440,7 @@ class MainActivity : Screen() {
                 dim(!active, animate = false)
                 if (item.release == null) {
                     calendarCount = calendarTile(this@MainActivity)
-                    setOnClickListener { startActivity(Intent(this@MainActivity, ReleasesActivity::class.java)) }
+                    setOnClickListener { startActivity(calendarIntent().putExtra("tab", false)) }
                 } else {
                     releaseCaption(this@MainActivity, item.release)
                     releaseActions(this, item.release)
@@ -5560,6 +5584,10 @@ class MainActivity : Screen() {
                 usedHoldOk()
                 when {
                     item.id == NOTIFY_TILE -> cycleNotify()
+                    film?.show != null -> choose(item.name, listOf(getString(R.string.notify_open), getString(film.show.undo))) {
+                        if (it == 0) openDetails(item) else NotifyMe.toggle(this@MainActivity, watchTitle(item), false, film.show.tmdb)
+                    }
+                    film?.episode != null -> notifyEpisodeMenu(film) { openDetails(item) }
                     film != null -> notifyMenu(watchTitle(item)) { play(item) }
                     (compact || feed) && HomeStyle.isTile(item.id) -> showingMenu(this@Row)
                     page == Page.LIBRARY -> listMenu(item)
@@ -6032,7 +6060,13 @@ class MainActivity : Screen() {
         leftForTitle = true
         main.removeCallbacks(factsTask)
         main.removeCallbacks(titleTask) // ChadFlix: the title page asks for its pictures itself now
-        startActivity(homeDetailsIntent(item.type, item.id, item.name, item.poster, item.art, item.videoId, item.logo))
+        val details = homeDetailsIntent(item.type, item.id, item.name, item.poster, item.art, item.videoId, item.logo)
+        item.notify?.episode?.let {
+            details.putExtra("savedSeason", it.season).putExtra("savedEpisode", it.number)
+            val store = NotifyMe.store(this)
+            store.list?.let { list -> store.write(list.readEpisode(it.key)) }
+        }
+        startActivity(details)
     }
 
     // ---------- vertical movement ----------

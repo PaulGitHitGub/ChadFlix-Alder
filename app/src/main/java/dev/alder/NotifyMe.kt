@@ -10,7 +10,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 
-/** Main thread. The calendar uses only isSet(id), with a canonical movie ID. */
+/** Main thread. Movie and series IDs occupy independent namespaces. */
 internal object NotifyMe {
     var screen: Screen? = null
     @Volatile private var cached: NotifyStore? = null
@@ -38,8 +38,24 @@ internal object NotifyMe {
         return selected.list?.find(id) != null
     }
 
-    fun open(screen: Screen) = screen.startActivity(Intent(screen, MainActivity::class.java).putExtra("page", "My Alder").putExtra("notifyRoute", true)
-        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    // The TV Calendar can pass the two IDs from a TvEpisode and its watching membership directly.
+    fun isFollowed(s: Screen, id: String, tmdb: String? = null) = store(s).list?.showAlert(id, tmdb)?.muted == false
+    fun isMuted(s: Screen, id: String, tmdb: String? = null) = store(s).list?.showAlert(id, tmdb)?.muted == true
+
+    fun toggle(s: Screen, title: WatchTitle, watching: Boolean, tmdb: String? = null) {
+        if (!s.resumedNow || s.isFinishing || title.type != "series" || !NotifyFilm.validId(title.id) || Profiles.active(s) == null) return
+        val store = store(s)
+        val next = store.list?.toggleShow(title, tmdb, watching, System.currentTimeMillis())
+        if (next == null || !store.write(next)) return s.notifyToast(R.string.notify_storage)
+        s.notifyChanged()
+        val choice = next.showAlert(title.id, tmdb)
+        if (choice != null) s.notifyToast(choice.status)
+        else Toast.makeText(s, s.getString(R.string.removed_from_liked_list, s.getString(R.string.notify_me)), Toast.LENGTH_SHORT).show()
+    }
+
+    // Move the existing Home above Calendar, keeping both alive for the return trip.
+    fun open(screen: Screen) = screen.startActivity(Intent(screen, MainActivity::class.java).putExtra("page", "My Alder")
+        .putExtra("notifyRoute", true).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
 
     fun show(s: Screen, card: View) {
         val host = s.findViewById<FrameLayout>(android.R.id.content)
@@ -82,6 +98,8 @@ internal fun Screen.digitalDate(day: Long, today: Long): String {
 
 /** A saved film's two poster corner lines (design C 4, tbd-C d2): Watch Now over its source, else its date or status. */
 internal fun Screen.notifyCorner(f: NotifyFilm, inTheaters: Boolean, today: Long = localEpochDay()): Pair<String, String> = when {
+    f.show != null -> getString(f.show.status) to getString(R.string.notify_me)
+    f.episode != null -> getString(R.string.new_episode) to episodeCode(f.episode.season, f.episode.number)
     f.verified -> getString(R.string.notify_watch) to (f.tier ?: getString(R.string.notify_non_cam))
     f.ready -> getString(R.string.notify_last_found) to (f.tier ?: getString(R.string.notify_non_cam)) // not reconfirmed yet
     f.day != null && f.day >= today -> java.time.LocalDate.ofEpochDay(f.day).releaseDate("MMMd") to
@@ -162,6 +180,16 @@ internal fun Screen.notifyMenu(title: WatchTitle, play: () -> Unit) {
     choose(old.name, actions.map { it.first }, message) { actions[it].second() }
 }
 
+internal fun Screen.notifyEpisodeMenu(card: NotifyFilm, open: () -> Unit) {
+    val store = NotifyMe.store(this)
+    val actions = listOf(getString(R.string.notify_open), getString(R.string.remove_from_list, getString(R.string.notify_me)))
+    choose(card.name, actions) { index ->
+        if (index == 0) open() else store.list?.let {
+            if (store.write(it.readEpisode(card.id, remove = true))) notifyChanged()
+        }
+    }
+}
+
 internal fun Screen.nowWatchable(arrivals: List<NotifyFilm>) {
     // Not on the film's own title page, which has already turned to Play (design C notes, scene 5).
     val films = arrivals.filterNot { (this as? DetailsActivity)?.showsFilm(it) == true }
@@ -186,12 +214,14 @@ internal fun Screen.nowWatchable(arrivals: List<NotifyFilm>) {
         setSingleLine(); ellipsize = TextUtils.TruncateAt.END
     })
     // "● NOW WATCHABLE": a red dot, tungsten words (design C 5).
-    val heading = getString(R.string.notify_now).uppercase(java.util.Locale.getDefault())
+    val heading = getString(if (f.episode == null) R.string.notify_now else R.string.new_episode).uppercase(java.util.Locale.getDefault())
     line(android.text.SpannableString("●  $heading").apply {
         setSpan(android.text.style.ForegroundColorSpan(HomeStyle.LIST_RED), 0, 1, 0)
     }, 8.5f, true, Screen.TUNGSTEN)
     line(f.name, 13f, true, Screen.TEXT)
-    line(f.tier?.let { getString(R.string.notify_found, it) } ?: getString(R.string.notify_found_any), 10f, false, Screen.TEXT_2)
+    val detail = f.episode?.let { listOfNotNull(episodeCode(it.season, it.number), it.title).joinToString(" · ") }
+        ?: f.tier?.let { getString(R.string.notify_found, it) } ?: getString(R.string.notify_found_any)
+    line(detail, 10f, false, Screen.TEXT_2)
     line(if (films.size == 1) getString(R.string.notify_ready_in)
         else resources.getQuantityString(R.plurals.notify_ready_more, films.size - 1, films.size - 1), 9f, false, Screen.TEXT_3)
     banner.addView(words, -1, -2)

@@ -995,15 +995,31 @@ abstract class Screen : Activity() {
             } } } + notifyRow(title, tmdb)
     }
 
-    /**
-     * Notify Me, for a movie whose release is still to come ([CinemaOnly.slated]; owner 2026-12-15: none once its date is
-     * reached, nor for shows), or Stop Notifying for one already saved.
-     */
+    /** A series has its own recurring alerts, independent of a film's release date. */
     private fun notifyRow(title: WatchTitle, tmdb: String?): List<Pair<String, () -> Unit>> {
+        if (title.type == "series" && NotifyFilm.validId(title.id)) {
+            val choice = NotifyMe.store(this).list?.showAlert(title.id, tmdb)
+            return listOf(getString(choice?.undo ?: R.string.notify_me) to { toggleSeries(title, tmdb) })
+        }
         if (title.type != "movie") return emptyList()
         val saved = NotifyMe.isSet(title.id)
         if (!saved && !CinemaOnly.slated(title.id) && !CinemaOnly.slated(tmdb)) return emptyList()
         return listOf(getString(if (saved) R.string.notify_stop else R.string.notify_me) to { notifyToggle(title, tmdb) })
+    }
+
+    // Only a press reads viewing history. A cached profile library suffices outside the browsing screen.
+    private fun toggleSeries(title: WatchTitle, tmdb: String?) {
+        val profile = Profiles.active(this) ?: return
+        val store = NotifyMe.store(this)
+        val entry = (this as? MainActivity)?.seriesEntry(title.id)
+        if (store.list?.showAlert(title.id, tmdb) != null) return NotifyMe.toggle(this, title, false, tmdb)
+        background({
+            val item = entry ?: Stremio.savedLibrary(profile.authKey)?.find { it.optString("_id") == title.id }
+            watchingShows(listOfNotNull(item), System.currentTimeMillis()).isNotEmpty()
+        }) { result ->
+            if (resumedNow && store === NotifyMe.store(this) && store.list?.showAlert(title.id, tmdb) == null)
+                result.fold({ NotifyMe.toggle(this, title, it, tmdb) }, { notifyToast(R.string.notify_storage) })
+        }
     }
 
     protected fun toast(words: String) = android.widget.Toast.makeText(this, words, android.widget.Toast.LENGTH_SHORT).show()
