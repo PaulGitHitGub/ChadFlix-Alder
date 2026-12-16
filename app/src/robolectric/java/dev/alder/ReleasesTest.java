@@ -748,7 +748,9 @@ public class ReleasesTest {
             await(() -> text(root,"Day "+offset) != null);
             assertSame(pill, root.findFocus());
         }
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // the switch under the pills; OK there: the poster
+        assertSame(getField(activity,"switch"),root.findFocus());
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(root.findFocus() instanceof MediaCardView);
         assertTrue(root.findFocus().getContentDescription().toString().contains("Day 7"));
         key(KeyEvent.KEYCODE_DPAD_UP);
@@ -790,8 +792,8 @@ public class ReleasesTest {
             key(KeyEvent.KEYCODE_DPAD_RIGHT);
             await(() -> text(root,"Couldn’t Load") != null);
             assertSame(pill,root.findFocus());
-            key(KeyEvent.KEYCODE_DPAD_DOWN); // no button above the dates (design B): nowhere to go
-            assertSame(pill,root.findFocus());
+            key(KeyEvent.KEYCODE_DPAD_DOWN); // the switch under the pills
+            assertSame(getField(activity,"switch"),root.findFocus());
         } finally { release.countDown(); retry.setLong(null,0); }
     }
 
@@ -852,7 +854,8 @@ public class ReleasesTest {
             (next.isClickable() ? next : (View)next.getParent()).performClick();
             await(() -> !(boolean)getField(activity,"loading") && ((ReleaseWindow)getField(activity,"dates")).getStart().isAfter(today));
             assertSame(week,root.findFocus());
-            key(KeyEvent.KEYCODE_DPAD_DOWN); // to the week's first poster
+            key(KeyEvent.KEYCODE_DPAD_RIGHT); // Filters, then Right to the week's first poster
+            key(KeyEvent.KEYCODE_DPAD_RIGHT);
             assertTrue(root.findFocus() instanceof MediaCardView);
         }
         key(KeyEvent.KEYCODE_DPAD_DOWN);
