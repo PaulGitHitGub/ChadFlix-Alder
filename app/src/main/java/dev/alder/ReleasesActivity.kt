@@ -79,11 +79,9 @@ private const val FACTS_WAIT_MS = 300L
 private const val MENU = 0xFF1E1A16.toInt() // the .23 menu brown: the panel, and the page's glow
 private const val VIEW = 444f // the agenda's height, dp
 
-/** Notify Me can leave Calendar below Home. Every way back must reuse that page. */
-internal fun Screen.calendarIntent(): Intent {
-    intent.removeExtra("notifyRoute") // Once Calendar is back on top, Back on Home must not reopen it.
-    return Intent(this, ReleasesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-}
+/** Calendar may sit below Home (its tab bar, Search): every way back reuses that page. */
+internal fun Screen.calendarIntent(): Intent =
+    Intent(this, ReleasesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
 
 class ReleasesActivity : Screen() {
     private lateinit var profile: String
@@ -517,7 +515,7 @@ class ReleasesActivity : Screen() {
     /** A poster may take the remote: not while a dialog is over the page, unless a reload or a pick asked for it. */
     private fun mayFocus() = (!settled || hasWindowFocus() || refocus).also { refocus = false }
 
-    /** A show's bell: followed by this profile (its Episode Alerts turned On here or on its menu). */
+    /** A show's bell: followed by this profile (Notify Me on its hold menu). */
     private fun followed(s: CalShow) = NotifyMe.isFollowed(this, s.episode.show, "tmdb:${s.episode.tmdb}")
 
     override fun notifyChanged() {
@@ -1081,7 +1079,8 @@ class ReleasesActivity : Screen() {
             setOnFocusChanged { if (it) select(days.indexOfFirst { d -> d.cards.getOrNull(i) === card }, i); grow(it, 1.05f).start() }
             if (s != null) {
                 setOnClickListener { openEpisode(s) }
-                onCardHold { holdMenu(seriesTitle(s), tmdb = "tmdb:${s.episode.tmdb}") }
+                // The page's watching membership, when it was read with the profile's history: the menu's row says Stop or Notify Me.
+                onCardHold { holdMenu(seriesTitle(s), tmdb = "tmdb:${s.episode.tmdb}", watching = s.watching.takeIf { tvProgress != null }) }
                 if (followed(s)) showBellBadge()
             } else {
                 releaseActions(this, movie!!, ::listsEdited)

@@ -263,15 +263,19 @@ public class NotifyProbeTest {
         setField(home,"scroller",new android.widget.ScrollView(home));
         setField(home,"content",new LinearLayout(home));
         setField(home,"libraryById",Map.of("tt2",item));
-        for (String label : List.of("Notify Me","Unmute")) {
+        // Watching unknown to the menu (no read before a press): Notify Me follows it, Stop Notifying then mutes it (the
+        // watched show would notify by itself), and Notify Me drops the mute, back to the automatic alerts.
+        String[][] steps = {{"Notify Me","followed"},{"Stop Notifying","muted"},{"Notify Me","automatic"}};
+        for (String[] step : steps) {
             List<kotlin.Pair<String,kotlin.jvm.functions.Function0<kotlin.Unit>>> rows =
-                callInstanceMethod(home,"notifyRow",ClassParameter.from(WatchTitle.class,title),ClassParameter.from(String.class,null));
-            assertEquals(label,rows.get(0).getFirst());
+                callInstanceMethod(home,"notifyRow",ClassParameter.from(WatchTitle.class,title),ClassParameter.from(String.class,null),
+                    ClassParameter.from(Boolean.class,null));
+            assertEquals(step[0],rows.get(0).getFirst());
             rows.get(0).getSecond().invoke();
-            boolean muted = label.equals("Notify Me");
-            for (int i=0; i<100 && NotifyMe.INSTANCE.isMuted(home,"tt2",null) != muted; i++) { Thread.sleep(5); idle(10); }
+            boolean muted = step[1].equals("muted"), followed = step[1].equals("followed");
+            for (int i=0; i<100 && (NotifyMe.INSTANCE.isMuted(home,"tt2",null) != muted || NotifyMe.INSTANCE.isFollowed(home,"tt2",null) != followed); i++) { Thread.sleep(5); idle(10); }
             assertEquals(muted,NotifyMe.INSTANCE.isMuted(home,"tt2",null));
-            assertFalse(NotifyMe.INSTANCE.isFollowed(home,"tt2",null));
+            assertEquals(followed,NotifyMe.INSTANCE.isFollowed(home,"tt2",null));
         }
     }
 
@@ -707,7 +711,7 @@ public class NotifyProbeTest {
             var title = new WatchTitle(id,id.equals("tt7") ? "series" : "movie","Film",null,null,"2026",null,List.of(),null,null,null,null);
             List<kotlin.Pair<String,?>> rows = callInstanceMethod(home,"posterActions$app",ClassParameter.from(WatchTitle.class,title),
                 ClassParameter.from(kotlin.Pair.class,null),ClassParameter.from(String.class,null),ClassParameter.from(String.class,null),
-                ClassParameter.from(kotlin.jvm.functions.Function0.class,(kotlin.jvm.functions.Function0<kotlin.Unit>)() -> kotlin.Unit.INSTANCE));
+                ClassParameter.from(Boolean.class,null),ClassParameter.from(kotlin.jvm.functions.Function0.class,(kotlin.jvm.functions.Function0<kotlin.Unit>)() -> kotlin.Unit.INSTANCE));
             assertEquals(id,id.equals("tt6") || id.equals("tt7"),rows.stream().anyMatch(r -> r.getFirst().equals("Notify Me")));
         }
         for (String id : new String[]{"tt5","tt6","tt8"}) {

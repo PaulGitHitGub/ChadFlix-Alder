@@ -1027,7 +1027,7 @@ abstract class Screen : Activity() {
      * own rows. A removal asks first and says "Removed from <list>", as Liked does (A-815).
      */
     internal fun posterActions(title: WatchTitle, like: Pair<String, () -> Unit>?, first: String? = null, tmdb: String? = null,
-                               changed: () -> Unit = {}): List<Pair<String, () -> Unit>> {
+                               watching: Boolean? = null, changed: () -> Unit = {}): List<Pair<String, () -> Unit>> {
         val store = Settings.watchlists(this)
         val holding = store.all().filter { list -> list.items.any(title::matches) }.sortedBy { it.name != first }
         return listOfNotNull(getString(R.string.add_to_a_watchlist) to { saveToWatchlist(title, changed) }, like) +
@@ -1039,33 +1039,41 @@ abstract class Screen : Activity() {
                         changed()
                     }
                 }
-            } } } + notifyRow(title, tmdb)
+            } } } + notifyRow(title, tmdb, watching)
     }
 
-    /** A series has its own recurring alerts, independent of a film's release date. */
-    private fun notifyRow(title: WatchTitle, tmdb: String?): List<Pair<String, () -> Unit>> {
+    /**
+     * A series has its own recurring alerts, independent of a film's release date. The row says what OK does: Stop Notifying
+     * while the show notifies (followed, or [watching] with New Episode Alerts on and not muted), else Notify Me. [watching]
+     * null: not known without a read, so a show with no choice of its own reads Notify Me.
+     */
+    private fun notifyRow(title: WatchTitle, tmdb: String?, watching: Boolean? = null): List<Pair<String, () -> Unit>> {
         if (title.type == "series" && NotifyFilm.validId(title.id)) {
             val choice = NotifyMe.store(this).list?.showAlert(title.id, tmdb)
-            return listOf(getString(choice?.undo ?: R.string.notify_me) to { toggleSeries(title, tmdb) })
+            val on = choice?.let { !it.muted } ?: (watching == true && automaticAlerts())
+            return listOf(getString(if (on) R.string.notify_stop else R.string.notify_me) to { setSeries(title, tmdb, !on, watching) })
         }
         if (title.type != "movie") return emptyList()
-        val saved = NotifyMe.isSet(title.id)
+        // Saved by its TMDB id before its IMDb one was known: that entry is the one shown and stopped ([notifyToggle]).
+        val saved = NotifyMe.isSet(title.id) || tmdb?.let(NotifyMe::isSet) == true
         if (!saved && !CinemaOnly.slated(title.id) && !CinemaOnly.slated(tmdb)) return emptyList()
         return listOf(getString(if (saved) R.string.notify_stop else R.string.notify_me) to { notifyToggle(title, tmdb) })
     }
 
-    // Only a press reads viewing history. A cached profile library suffices outside the browsing screen.
-    private fun toggleSeries(title: WatchTitle, tmdb: String?) {
+    private fun automaticAlerts() = Profiles.active(this)?.let { getSharedPreferences("settings", 0).getBoolean("$EPISODE_ALERTS@${it.id}", true) } == true
+
+    // Viewing history is read only on a press, when [watching] isn't known. A cached profile library suffices outside the browsing screen.
+    private fun setSeries(title: WatchTitle, tmdb: String?, want: Boolean, watching: Boolean?) {
         val profile = Profiles.active(this) ?: return
         val store = NotifyMe.store(this)
+        if (watching != null) return NotifyMe.set(this, title, tmdb, want, watching && automaticAlerts())
         val entry = (this as? MainActivity)?.seriesEntry(title.id)
-        if (store.list?.showAlert(title.id, tmdb) != null) return NotifyMe.toggle(this, title, false, tmdb)
         background({
             val item = entry ?: Stremio.savedLibrary(profile.authKey)?.find { it.optString("_id") == title.id }
             watchingShows(listOfNotNull(item), System.currentTimeMillis()).isNotEmpty()
         }) { result ->
-            if (resumedNow && store === NotifyMe.store(this) && store.list?.showAlert(title.id, tmdb) == null)
-                result.fold({ NotifyMe.toggle(this, title, it, tmdb) }, { notifyToast(R.string.notify_storage) })
+            if (resumedNow && store === NotifyMe.store(this))
+                result.fold({ NotifyMe.set(this, title, tmdb, want, it && automaticAlerts()) }, { notifyToast(R.string.notify_storage) })
         }
     }
 
@@ -1079,11 +1087,11 @@ abstract class Screen : Activity() {
      * A Search or catalogue poster's hold menu ([posterActions]). The Like row says Add until the saved library says
      * the title is liked (the menu never waits), and is as wide as Remove from Liked from the start.
      */
-    internal fun holdMenu(title: WatchTitle, first: String? = null, tmdb: String? = null, changed: () -> Unit = {}) {
+    internal fun holdMenu(title: WatchTitle, first: String? = null, tmdb: String? = null, changed: () -> Unit = {}, watching: Boolean? = null) {
         val profile = Profiles.active(this)
         var liked = false
         val like = profile?.let { likeLabel(title.type, false) to { setLiked(it, title, !liked) } }
-        val actions = posterActions(title, like, first, tmdb, changed)
+        val actions = posterActions(title, like, first, tmdb, watching, changed)
         var likeRow: TextView? = null
         choose(named(title), actions.map { it.first }, shown = { rows ->
             if (like != null) likeRow = rows[1].apply {

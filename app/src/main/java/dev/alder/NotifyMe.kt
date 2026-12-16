@@ -52,6 +52,22 @@ internal object NotifyMe {
         else Toast.makeText(s, s.getString(R.string.removed_from_liked_list, s.getString(R.string.notify_me)), Toast.LENGTH_SHORT).show()
     }
 
+    /**
+     * A series' alerts on ([want]) or off from a poster's menu, in one write: its own choice dropped, and a new one saved where
+     * the watching rule ([automatic]: watched with New Episode Alerts on) says otherwise, or where there was none to drop.
+     */
+    fun set(s: Screen, title: WatchTitle, tmdb: String?, want: Boolean, automatic: Boolean) {
+        if (!s.resumedNow || s.isFinishing || title.type != "series" || !NotifyFilm.validId(title.id) || Profiles.active(s) == null) return
+        val store = store(s)
+        val list = store.list ?: return s.notifyToast(R.string.notify_storage)
+        val old = list.showAlert(title.id, tmdb)
+        val base = old?.let { list.copy(shows = list.shows - it) } ?: list
+        val next = if (want != automatic || old == null) base.toggleShow(title, tmdb, !want, System.currentTimeMillis()) else base
+        if (!store.write(next)) return s.notifyToast(R.string.notify_storage)
+        s.notifyChanged()
+        s.notifyToast(if (want) R.string.show_followed else R.string.show_muted)
+    }
+
     fun show(s: Screen, card: View) {
         val host = s.findViewById<FrameLayout>(android.R.id.content)
         notice?.let { host.removeView(it) }
@@ -107,7 +123,7 @@ internal fun Screen.notifyCorner(f: NotifyFilm, inTheaters: Boolean, today: Long
 internal fun Screen.notifyToggle(title: WatchTitle, tmdb: String? = null) {
     val store = NotifyMe.store(this)
     val list = store.list ?: return notifyToast(R.string.notify_storage)
-    val old = list.find(title.id)
+    val old = list.find(title.id) ?: tmdb?.let(list::find) // saved by its TMDB id before the IMDb one was known
     fun update(next: NotifyList): Boolean {
         if (store !== NotifyMe.store(this) || !resumedNow || !store.write(next)) {
             notifyToast(R.string.notify_storage)

@@ -33,7 +33,6 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowDialog;
-import org.robolectric.shadows.ShadowToast;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.getField;
@@ -339,9 +338,10 @@ public class CalendarTvTest {
         return new int[]{xy[0] + v.getLeft(), xy[1] + v.getTop()};
     }
 
-    private void pick(String row) {
-        Dialog dialog = ShadowDialog.getLatestDialog();
-        View option = text(dialog.getWindow().getDecorView(),row);
+    private void pick(String row) { pick(row, ShadowDialog.getLatestDialog().getWindow().getDecorView()); }
+
+    private void pick(String row, View menu) {
+        View option = text(menu,row);
         (option.isClickable() ? option : (View)option.getParent()).performClick();
         shadowOf(Looper.getMainLooper()).idle();
     }
@@ -357,8 +357,6 @@ public class CalendarTvTest {
 
     /** The bar's controls: This Week and Filters only, no Notify Me (owner 2026-12-16: Notify Me only on the title page). */
     private void noNotifyPill() throws Exception {
-        java.lang.reflect.Field[] fields = ReleasesActivity.class.getDeclaredFields();
-        for (java.lang.reflect.Field f : fields) assertFalse(f.getName().equals("notify"));
         ViewGroup controls = (ViewGroup)((View)getField(activity,"filter")).getParent();
         assertEquals(2,controls.getChildCount());
         assertNull(text(controls,"Notify Me"));
@@ -465,14 +463,14 @@ public class CalendarTvTest {
         assertEquals("Arcane",hero("name"));
         shot("tv-4");
         noNotifyPill();
-        // The poster's hold menu: Notify Me follows a show not being watched; then Unfollow drops it.
+        // The poster's hold menu, a show not being watched: Notify Me follows it; then Stop Notifying drops the follow.
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("Arcane",focused());
         assertNotNull(text(holdMenu(),"Notify Me"));
         pick("Notify Me");
-        await(() -> NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
-        assertNotNull(text(holdMenu(),"Unfollow"));
-        pick("Unfollow");
+        assertTrue(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
+        assertNotNull(text(holdMenu(),"Stop Notifying"));
+        pick("Stop Notifying");
         assertFalse(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
         assertFalse(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
         // OK on a poster: the show's page at that season and episode.
@@ -482,6 +480,40 @@ public class CalendarTvTest {
         assertEquals(1,opened.getIntExtra("savedSeason",0));
         assertEquals(1,opened.getIntExtra("savedEpisode",0));
     }
+
+    /** A watched show's hold menu with New Episode Alerts [automatic]: the row says what OK does, and does it. */
+    private void watchedHoldMenu(boolean automatic) throws Exception {
+        upcomingShows();
+        library(204);
+        app.getSharedPreferences("settings",0).edit().putBoolean("episodeAlerts@" + Profiles.INSTANCE.active(app).getId(),automatic).commit();
+        movies(new JSONArray());
+        launch(false);
+        toTv();
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        for (int i=0; i<2; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("Arcane",focused());
+        if (automatic) {
+            // Notifying already: Stop Notifying mutes it; Notify Me then drops the mute, back to the automatic alerts.
+            assertNull(text(holdMenu(),"Notify Me"));
+            pick("Stop Notifying");
+            assertTrue(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
+            pick("Notify Me", holdMenu());
+            assertFalse(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
+            assertFalse(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
+            assertNotNull(text(holdMenu(),"Stop Notifying"));
+        } else {
+            // Alerts off: Notify Me follows it (never a mute); Stop Notifying drops the follow.
+            assertNull(text(holdMenu(),"Stop Notifying"));
+            pick("Notify Me");
+            assertTrue(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
+            pick("Stop Notifying", holdMenu());
+            assertFalse(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
+            assertFalse(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
+        }
+    }
+
+    @Test public void watchedShowWithAlertsOnStopsAndResumes() throws Exception { watchedHoldMenu(true); }
+    @Test public void watchedShowWithAlertsOffFollows() throws Exception { watchedHoldMenu(false); }
 
     /** Scene 5: nothing from the shows being watched; the pill offers All Upcoming TV for the same week. */
     @Test public void emptyWatching() throws Exception {

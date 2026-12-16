@@ -482,63 +482,20 @@ public class ReleasesTest {
         assertEquals("1 This Week",count.getText().toString());
     }
 
-    /** Recheck6 must-fix 4: Notify Me from Calendar puts the remote on My Lists' Notify Me row, else on My Lists' name. */
-    @Test public void notifyMeLeavesCalendarsName() throws Exception {
+    /** Recheck7 must-fix 2: OK on Calendar's name before its hover opened it: no row of the page under it takes the remote later. */
+    @Test public void openingCalendarDropsThePendingJump() throws Exception {
         var homeController = Robolectric.buildActivity(MainActivity.class);
         var home = homeController.get();
         org.robolectric.util.ReflectionHelpers.setField(home,"profile",new Profile("1","Alice",0,"fixture",null));
         View header = org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"header");
-        android.widget.FrameLayout slot = new android.widget.FrameLayout(home);
         android.widget.LinearLayout box = new android.widget.LinearLayout(home);
-        box.setOrientation(android.widget.LinearLayout.VERTICAL);
         box.addView(header,new android.widget.LinearLayout.LayoutParams(-1,152));
-        box.addView(slot,new android.widget.LinearLayout.LayoutParams(-1,300));
         home.setContentView(box);
         homeController.visible();
-        var pageClass = Class.forName("dev.alder.MainActivity$Page");
-        java.util.Map<Object,TextView> nav = getField(home,"navItems");
-        TextView calendar = nav.get(getStaticField(pageClass,"CALENDAR")), lists = nav.get(getStaticField(pageClass,"LIBRARY"));
-        org.robolectric.util.ReflectionHelpers.setField(home,"page",getStaticField(pageClass,"LIBRARY"));
-        org.robolectric.util.ReflectionHelpers.setField(home,"librarySlot",slot);
-        View tile = new View(home);
-        tile.setFocusable(true);
-        tile.setTag("card:movie:" + HomeStyle.INSTANCE.tileId("notify"));
-        // My Lists already open under Calendar, no Notify Me row: its name, not Calendar's.
-        org.robolectric.util.ReflectionHelpers.setField(home,"focusedSomething",true);
-        assertTrue(calendar.requestFocus());
-        org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"routeNotify");
-        assertTrue(lists.isFocused());
-        assertFalse((boolean)getField(home,"notifyFocus"));
-        // With its row: on it.
-        slot.addView(tile,new android.widget.FrameLayout.LayoutParams(100,100));
-        assertTrue(calendar.requestFocus());
-        org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"routeNotify");
-        assertTrue(tile.isFocused());
-        // My Lists still drawing: its name until the row is in, then the row.
-        slot.removeView(tile);
-        org.robolectric.util.ReflectionHelpers.setField(home,"focusedSomething",false);
-        assertTrue(calendar.requestFocus());
-        org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"routeNotify");
-        assertTrue(lists.isFocused());
-        assertTrue((boolean)getField(home,"notifyFocus"));
-        slot.addView(tile,new android.widget.FrameLayout.LayoutParams(100,100));
-        ((Runnable)getField(home,"focusTop")).run();
-        assertTrue(tile.isFocused());
-        assertFalse((boolean)getField(home,"notifyFocus"));
-        // Recheck7 must-fix 2: OK on Calendar's name before its hover opened it, then Notify Me to a new My Lists with no
-        // Notify Me row: the remote stays on My Lists' name, not its first poster (New Watchlist) 400 ms later.
-        slot.removeView(tile);
         org.robolectric.util.ReflectionHelpers.setField(home,"jump",true);
         org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"openCalendar");
         assertFalse((boolean)getField(home,"jump"));
         assertEquals(ReleasesActivity.class.getName(),shadowOf(home).getNextStartedActivity().getComponent().getClassName());
-        org.robolectric.util.ReflectionHelpers.setField(home,"jump",true);
-        org.robolectric.util.ReflectionHelpers.setField(home,"focusedSomething",false);
-        assertTrue(calendar.requestFocus());
-        org.robolectric.util.ReflectionHelpers.callInstanceMethod(home,"routeNotify");
-        assertFalse((boolean)getField(home,"jump"));
-        ((Runnable)getField(home,"focusTop")).run();
-        assertTrue(lists.isFocused());
     }
 
     /** Recheck5 must-fix 5: Settings › Tabs hid Calendar while it was open: back to it, it goes, opening nothing else. */
@@ -616,6 +573,26 @@ public class ReleasesTest {
         assertTrue(store.write(new NotifyList()));
         activity.notifyChanged$app();
         assertTrue(card.findViewWithTag("bellBadge") == null || card.findViewWithTag("bellBadge").getVisibility() != View.VISIBLE);
+    }
+
+    /** Review (fix 2, now the hold menu's): a film saved by its TMDB id before the IMDb one was known reads Stop Notifying and that entry goes. */
+    @Test public void holdMenuStopsTheEntrySavedByItsTmdbId() throws Exception {
+        launch(100);
+        View root = activity.getWindow().getDecorView();
+        ReleaseMovie movie = (ReleaseMovie) ((MediaCardView) root.findFocus()).getPayload();
+        String alias = movie.getMeta().getId();
+        long now = System.currentTimeMillis();
+        var store = NotifyMe.INSTANCE.store(activity,"showing:Releases:notify@1");
+        assertTrue(store.write(new NotifyList(java.util.List.of(new NotifyFilm(alias,"Fixture",now,null,null,null,null,0,0,0,false,false,null,null)),now,0,0,java.util.Map.of())));
+        var title = new WatchTitle("tt555","movie","Fixture",null,null,null,null,java.util.List.of(),null,null,null,null); // resolved after the alert was saved
+        activity.holdMenu$app(title,null,alias,() -> kotlin.Unit.INSTANCE,null);
+        Dialog menu = ShadowDialog.getLatestDialog();
+        View popup = menu.getWindow().getDecorView();
+        assertNull(text(popup,"Notify Me"));
+        View stop = text(popup,"Stop Notifying");
+        (stop.isClickable() ? stop : (View)stop.getParent()).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(store.getList().getFilms().isEmpty()); // the same entry removed, never a second one added
     }
 
     /** Review (fix 2): Back from a single date brings the week's pages back as they were, not page 1 read again. */
@@ -749,7 +726,9 @@ public class ReleasesTest {
                 .put("poster_path","/matrix").put("original_language","en").put("popularity",8)));
         }
         View root = activity.getWindow().getDecorView();
-        for (int i=0; i<3; i++) key(KeyEvent.KEYCODE_DPAD_LEFT); // the first poster: Notify Me, Filters, This Week
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // the first poster: Filters, then This Week
+        assertSame(getField(activity,"filter"),root.findFocus());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
         View pill = root.findFocus();
         assertSame(getField(activity,"week"),pill);
         key(KeyEvent.KEYCODE_DPAD_LEFT); // Left and Right move along the pills until OK
@@ -875,7 +854,9 @@ public class ReleasesTest {
         activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN));
         assertTrue((boolean)getField(activity,"loading"));
         View filter = (View)getField(activity,"filter");
-        assertTrue(filter.requestFocus());
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_LEFT)); // the row's first poster: Filters, the merge still out
+        assertTrue((boolean)getField(activity,"loading"));
+        assertSame(filter,root.findFocus());
         await(() -> !(boolean)getField(activity,"loading"));
         assertSame(filter,root.findFocus());
         assertNull(card(root,"Film 4a")); // pages 4–6 had none

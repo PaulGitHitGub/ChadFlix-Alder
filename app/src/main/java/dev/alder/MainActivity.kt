@@ -1121,33 +1121,19 @@ class MainActivity : Screen() {
         outState.putBoolean("onGear", ::settingsGear.isInitialized && settingsGear.isFocused)
     }
 
-    private fun viaNotify() = page == Page.LIBRARY && intent.getBooleanExtra("notifyRoute", false)
-
-    // Only Notify Me moves Home above Calendar. Back from the list restores their order. Leaving
-    // through another tab ends the visit, so exiting Home must close the Calendar underneath too.
+    // Home above Calendar (its tab bar, Search): exiting Home must close the Calendar underneath too.
     override fun onBackPressed() {
-        when {
-            isTaskRoot -> super.onBackPressed()
-            viaNotify() -> {
-                calendarOut = true
-                startActivity(calendarIntent())
-                @Suppress("DEPRECATION") overridePendingTransition(0, 0)
-            }
-            else -> finishAffinity()
-        }
+        if (isTaskRoot) super.onBackPressed() else finishAffinity()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val toNotify = intent.getBooleanExtra("notifyRoute", false)
-        if (toNotify) calendarOut = false // Notify Me from the Calendar tab: its row takes the remote ([routeNotify])
         val next = Page.find(intent.getStringExtra("page"))
         if (activityCatalog != null && next == page) openActivityFeed(null)
         else (next ?: Page.HOME.takeIf { activityCatalog != null })?.takeIf { it != page }?.let(::showPage)
         // ChadFlix: back from the search page by its top bar: the remote lands on the page's name, not on Search again.
         if (search?.isFocused == true) navItems[page]?.requestFocus()
-        if (toNotify) routeNotify()
         // Search's pill already went to that name: Home's rests there at once rather than gliding again.
         navTarget()?.let { t -> launchPill?.takeIf { it.isStarted }?.restOn(t, navLit(t)) }
     }
@@ -1252,7 +1238,7 @@ class MainActivity : Screen() {
         lastHiddenRows = hiddenRows
         arrangeTabs()
         if (notifyList !== readNotify()) refreshNotify()
-        if (page != Page.HOME && !viaNotify() && !Settings.tabShown(this, page.tabId)) { // its tab was hidden in Settings › Tabs
+        if (page != Page.HOME && !Settings.tabShown(this, page.tabId)) { // its tab was hidden in Settings › Tabs
             showPage(Page.HOME)
             return
         }
@@ -1709,7 +1695,7 @@ class MainActivity : Screen() {
         }
         // Back from the rows goes up, not out: to the chips on a page that has them (a genre jump left you deep in
         // the page), else to the open page's name. Back from there leaves as usual.
-        if (event.keyCode == KeyEvent.KEYCODE_BACK && mode == Mode.BROWSE && scroller.hasFocus() && (!viaNotify() || isTaskRoot)) {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && mode == Mode.BROWSE && scroller.hasFocus()) {
             if (event.action == KeyEvent.ACTION_UP) {
                 revealLeadingNotices()
                 val chip = pageChip()
@@ -2946,7 +2932,6 @@ class MainActivity : Screen() {
 
     private fun showPage(p: Page) {
         if (p == Page.CALENDAR) return openCalendar()
-        if (p != Page.LIBRARY) intent.removeExtra("notifyRoute")
         clearHolds()
         interruptedHold = false
         preview?.stop()
@@ -4389,26 +4374,6 @@ class MainActivity : Screen() {
         if (focused) ready.cards[index].requestFocus()
     }
 
-    private var notifyFocus = false // Notify Me opened My Lists while its rows are still coming: its row takes the remote ([focusTop])
-
-    /**
-     * Notify Me (the Calendar's pill, a notice): the remote on My Lists' Notify Me row, else on My Lists' name, never left on
-     * the name it was on (Calendar, where OK would open it again). A page still being drawn takes it as its rows come in.
-     */
-    private fun routeNotify() {
-        jump = false // the rows' first poster (New Watchlist) never takes it after the name
-        navItems[Page.LIBRARY]?.requestFocus()
-        notifyFocus = !focusNotify() && !focusedSomething
-    }
-
-    private fun focusNotify(): Boolean {
-        val tile = librarySlot?.findViewWithTag<View>("card:movie:$NOTIFY_TILE")?.takeIf { it.isAttachedToWindow }
-        if (tile?.requestFocus() != true) return false
-        notifyFocus = false
-        focusedSomething = true
-        return true
-    }
-
     private fun cycleNotify() {
         notifyFilter = (notifyFilter + 1) % 3
         redrawLibrary("card:movie:$NOTIFY_TILE")
@@ -5099,8 +5064,6 @@ class MainActivity : Screen() {
 
     private val focusTop = Runnable {
         if (focusedSomething || mode != Mode.BROWSE) return@Runnable
-        if (notifyFocus && focusNotify()) return@Runnable
-        notifyFocus = false // no Notify Me row: the remote stays on My Lists' name
         focusedSomething = true
         if (header.hasFocus() && !jump) return@Runnable
         jump = false
