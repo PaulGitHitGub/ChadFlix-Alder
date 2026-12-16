@@ -214,6 +214,7 @@ class ReleasesActivity : Screen() {
             typeface = semiBoldFace
             cut(600)
             isFocusable = true
+            noHighlight()
             gravity = Gravity.CENTER
             compoundDrawablePadding = px(8)
             background = HomeStyle.pill(0x12FFFFFF)
@@ -230,6 +231,7 @@ class ReleasesActivity : Screen() {
         // The TV design's Movies | TV switch under the pills, one focus stop as Search's: the mode a lit segment.
         switch = FrameLayout(this).apply {
             isFocusable = true
+            noHighlight()
             background = HomeStyle.pill(0x12FFFFFF)
             setOnFocusChangeListener { _, _ -> styleSwitch() }
             setOnClickListener { down() }
@@ -262,6 +264,7 @@ class ReleasesActivity : Screen() {
         action = line(13f).apply {
             setText(R.string.cal_all_tv)
             isFocusable = true
+            noHighlight()
             gravity = Gravity.CENTER
             compoundDrawablePadding = px(8)
             background = HomeStyle.pill(0x12FFFFFF)
@@ -278,6 +281,11 @@ class ReleasesActivity : Screen() {
             onCardHold { offered() }
         }
         blank.addView(action, LinearLayout.LayoutParams(-2, px(28)).apply { topMargin = px(24) })
+    }
+
+    /** The page draws its own focus (the poster ring, white pills and switch): no Android highlight over it. */
+    private fun View.noHighlight() {
+        if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
     }
 
     private fun TextView.leading(dp: Float) {
@@ -1030,6 +1038,7 @@ class ReleasesActivity : Screen() {
         return MediaCardView(this, s?.episode?.name ?: movie!!.meta.name, if (s != null) s.poster else movie!!.meta.poster,
             widthPx = px(size.cardW), heightPx = px(size.cardH), home = true, fadeIn = false, radius = 5f).apply {
             val card = this
+            noHighlight()
             payload = item
             contentDescription = if (s != null) s.episode.name + ", " + airLabel(s) else movie!!.meta.name + ", " + releaseLabel(movie)
             visibility = View.INVISIBLE

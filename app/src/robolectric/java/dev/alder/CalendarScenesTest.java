@@ -244,6 +244,9 @@ public class CalendarScenesTest {
         View sw = getField(activity,"switch");
         assertSame(sw,focus());
         assertEquals("Dune: Part Two",((TextView)getField(activity,"name")).getText().toString());
+        // Fix 3: no Android focus highlight over the page's own focus looks.
+        for (String v : new String[]{"switch","week","filter"}) assertFalse(v,((View)getField(activity,v)).getDefaultFocusHighlightEnabled());
+        assertFalse(strip.getChildAt(0).getDefaultFocusHighlightEnabled());
         shot("scene-3");
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertSame(sw,focus());
