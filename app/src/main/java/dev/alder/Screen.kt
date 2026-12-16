@@ -420,6 +420,7 @@ abstract class Screen : Activity() {
             setPadding(dp(16), dp(5), dp(16), dp(5))
             isFocusable = true
             if (key == "calendar") { calendarMark(); describe(this) }
+            if (key == "letterboxd") letterboxdMark()
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
                 marginStart = dp(10)
                 marginEnd = badgeGap(key, last, notify.text.isNotEmpty(), friends, paddingEnd)

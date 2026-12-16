@@ -1926,6 +1926,7 @@ class MainActivity : Screen() {
         compoundDrawablePadding = dp(2)
         setPadding(dp(16), dp(5), dp(16), dp(5))
         if (p == Page.CALENDAR) calendarMark()
+        else if (p == Page.LETTERBOXD) letterboxdMark()
         setOnFocusChangeListener { _, has ->
             // Losing focus, the bar is restyled once the new focus is known: a name or the magnifier restyles it itself,
             // so a Left onto the magnifier never first sends the pill towards the open page.
@@ -2065,7 +2066,7 @@ class MainActivity : Screen() {
             item.background = if (pill == null && lit) HomeStyle.pill(HomeStyle.WHITE)
                 else if (aside && p == page && p != Page.LETTERBOXD) HomeStyle.pill(GLASS_EDGE) else null
             if (pill == null) item.setTextColor(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
-            if (p != Page.CALENDAR) item.text = pageName(p) // the Calendar tab is its mark ([calendarMark])
+            if (p != Page.CALENDAR && p != Page.LETTERBOXD) item.text = pageName(p) // Calendar and Letterboxd are marks ([calendarMark], [letterboxdMark])
         }
         search?.apply {
             val lit = isFocused && pill == null

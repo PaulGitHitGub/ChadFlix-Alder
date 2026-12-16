@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="18dp"
+    android:viewportWidth="500"
+    android:viewportHeight="500">
+    <!-- From letterboxd-decal-dots-neg-mono.svg: outer disc (r=250) even-odd with the three ellipses
+         (rx=70.08, ry=70) at x=131.08, 250, 368.92 so dots knock out cleanly and their overlaps stay solid. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M250,0 A250,250 0 1,1 250,500 A250,250 0 1,1 250,0 Z M131.08,180 A70.08,70 0 1,1 131.08,320 A70.08,70 0 1,1 131.08,180 Z M250,180 A70.08,70 0 1,1 250,320 A70.08,70 0 1,1 250,180 Z M368.92,180 A70.08,70 0 1,1 368.92,320 A70.08,70 0 1,1 368.92,180 Z" />
+</vector>
