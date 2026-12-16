@@ -129,21 +129,6 @@ public class NotifyProbeTest {
         slates().remove("tt1");
     }
 
-    @Test public void hiddenTabShortcutLastsOnlyForThatVisit() throws Exception {
-        var source = Robolectric.buildActivity(TestScreen.class).setup().get();
-        Settings.INSTANCE.setTabShown(source,"library",false);
-        NotifyMe.INSTANCE.open(source);
-        Intent route = shadowOf(source).getNextStartedActivity();
-        assertEquals("My Alder",route.getStringExtra("page"));
-        var home = Robolectric.buildActivity(MainActivity.class,route).get();
-        var page = Class.forName("dev.alder.MainActivity$Page");
-        setField(home,"page",getStaticField(page,"LIBRARY"));
-        assertTrue((boolean)callInstanceMethod(home,"viaNotify"));
-        assertFalse(Settings.INSTANCE.tabShown(home,"library"));
-        setField(home,"page",getStaticField(page,"HOME"));
-        assertFalse((boolean)callInstanceMethod(home,"viaNotify"));
-    }
-
     @Test public void collectionBadgeReadAndHomeRow() throws Exception {
         var home = Robolectric.buildActivity(MainActivity.class).get();
         var pageClass = Class.forName("dev.alder.MainActivity$Page");

@@ -1,6 +1,5 @@
 package dev.alder
 
-import android.content.Intent
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -52,10 +51,6 @@ internal object NotifyMe {
         if (choice != null) s.notifyToast(choice.status)
         else Toast.makeText(s, s.getString(R.string.removed_from_liked_list, s.getString(R.string.notify_me)), Toast.LENGTH_SHORT).show()
     }
-
-    // Move the existing Home above Calendar, keeping both alive for the return trip.
-    fun open(screen: Screen) = screen.startActivity(Intent(screen, MainActivity::class.java).putExtra("page", "My Alder")
-        .putExtra("notifyRoute", true).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
 
     fun show(s: Screen, card: View) {
         val host = s.findViewById<FrameLayout>(android.R.id.content)

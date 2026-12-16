@@ -21,7 +21,7 @@ internal data class TvFilters(val watching: Boolean = true, val month: Boolean =
  * answers say of it (its network, series art, the episode's synopsis, a confirmed finale).
  */
 internal class CalShow(val episode: TvEpisode, val more: Int, val title: String?, val network: String?, val backdrop: String?,
-                       val overview: String?, val finale: Boolean, val watching: Boolean,
+                       val overview: String?, val finale: Boolean,
                        val opens: TvEpisode = episode) { // OK's episode: the day's first unwatched one when progress is known
     val key get() = episode.key
     val day get() = episode.day
@@ -56,7 +56,7 @@ internal fun calShows(episodes: List<TvEpisode>, progress: List<ShowProgress>, p
             ?.optJSONArray("episodes").objects().firstOrNull { it.optInt("episode_number") == e.number }
         CalShow(e, drop.size - 1, e.title ?: row?.text("name")?.takeUnless { "://" in it }, tv?.optJSONArray("networks")?.optJSONObject(0)?.text("name"),
             tv?.text("backdrop_path")?.let { "https://image.tmdb.org/t/p/w1280$it" }, row?.text("overview"),
-            row?.optString("episode_type") == "finale", at != null, opens)
+            row?.optString("episode_type") == "finale", opens)
     }
 }
 

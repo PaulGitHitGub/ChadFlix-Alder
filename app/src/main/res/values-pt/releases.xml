@@ -69,6 +69,5 @@
     <string name="cal_finale">Final</string>
     <string name="cal_aired">%1$s %2$s</string>
     <string name="cal_episode">T%1$d · E%2$d</string>
-    <string name="cal_alerts">Alertas de episódios</string>
     <string name="cal_tv_partial">Nada encontrado ainda</string>
 </resources>

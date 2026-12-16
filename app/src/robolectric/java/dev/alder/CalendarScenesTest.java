@@ -228,14 +228,13 @@ public class CalendarScenesTest {
         assertNotNull(text(root,"7 Movies"));
         assertNull(text(root,"Wed"));
         shot("scene-3");
-        // Upcoming: Left from the day's first poster to Notify Me, Friday and Dune kept.
-        key(KeyEvent.KEYCODE_DPAD_LEFT);
-        assertSame(getField(activity,"notify"),focus());
-        assertEquals("Dune: Part Two",((TextView)getField(activity,"name")).getText().toString());
-        shot("scene-7");
+        // Left from the day's first poster to Filters (no Notify Me pill), Friday and Dune kept.
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         TextView filter = getField(activity,"filter");
         assertSame(filter,focus());
+        assertEquals(2,((ViewGroup)filter.getParent()).getChildCount());
+        assertEquals("Dune: Part Two",((TextView)getField(activity,"name")).getText().toString());
+        shot("scene-7");
         filter.performClick();
         Dialog dialog = ShadowDialog.getLatestDialog();
         View popup = dialog.getWindow().getDecorView();

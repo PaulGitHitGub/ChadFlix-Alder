@@ -41,7 +41,7 @@ import static org.robolectric.util.ReflectionHelpers.callInstanceMethod;
 
 /**
  * The Calendar's TV mode (episodes-20261215/design/sheet-tv.md): the six reference scenes with the mock's shows as kept TMDB
- * answers and a kept library, the switch's focus order, Filters, the empty week and the Notify Me follow or mute. With
+ * answers and a kept library, the switch's focus order, Filters, the empty week, no Notify Me pill and a poster's hold menu. With
  * -PvoiceArt (the design's img folder) and -PvoiceFrames each scene is saved as tv-N.png.
  */
 @RunWith(RobolectricTestRunner.class)
@@ -346,16 +346,25 @@ public class CalendarTvTest {
         shadowOf(Looper.getMainLooper()).idle();
     }
 
-    /** Notify Me's OK: Episode Alerts once the show's viewing history is read. */
-    private Dialog alerts(TextView notify) throws Exception {
-        notify.requestFocus();
+    /** The focused poster's hold menu. */
+    private View holdMenu() {
         Dialog before = ShadowDialog.getLatestDialog();
-        notify.performClick();
-        await(() -> ShadowDialog.getLatestDialog() != before && ShadowDialog.getLatestDialog().isShowing());
-        return ShadowDialog.getLatestDialog();
+        assertTrue(focus().performLongClick());
+        Dialog menu = ShadowDialog.getLatestDialog();
+        assertTrue(menu != before && menu.isShowing());
+        return menu.getWindow().getDecorView();
     }
 
-    /** Scenes 1 and 3: Shows I'm Watching, three dates and large posters; Filters' TV rows; Notify Me's mute and unmute. */
+    /** The bar's controls: This Week and Filters only, no Notify Me (owner 2026-12-16: Notify Me only on the title page). */
+    private void noNotifyPill() throws Exception {
+        java.lang.reflect.Field[] fields = ReleasesActivity.class.getDeclaredFields();
+        for (java.lang.reflect.Field f : fields) assertFalse(f.getName().equals("notify"));
+        ViewGroup controls = (ViewGroup)((View)getField(activity,"filter")).getParent();
+        assertEquals(2,controls.getChildCount());
+        assertNull(text(controls,"Notify Me"));
+    }
+
+    /** Scenes 1 and 3: Shows I'm Watching, three dates and large posters; Filters' TV rows; no Notify Me pill. */
     @Test public void watchingWeek() throws Exception {
         watching();
         movies(new JSONArray());
@@ -389,14 +398,17 @@ public class CalendarTvTest {
         assertSame(getField(activity,"switch"),focus());
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals("Severance",focused());
-        // Left from the first poster: Notify Me, then Filters; Up from a pill: the switch.
+        // Left from the first poster: Filters, Right back to the poster; Left again to This Week; Up from a pill: the switch.
+        noNotifyPill();
         key(KeyEvent.KEYCODE_DPAD_LEFT);
-        assertSame(getField(activity,"notify"),focus());
-        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Right from Notify Me: the poster
+        TextView filter = getField(activity,"filter");
+        assertSame(filter,focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Right from Filters: the poster
         assertEquals("Severance",focused());
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         key(KeyEvent.KEYCODE_DPAD_LEFT);
-        TextView filter = getField(activity,"filter");
+        assertSame(getField(activity,"week"),focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertSame(filter,focus());
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(getField(activity,"switch"),focus());
@@ -418,22 +430,9 @@ public class CalendarTvTest {
         assertNotNull(text(popup,"Show Episodes")); // another scope: never this week's count
         assertTrue(TvFilters.Companion.read(activity).getWatching()); // still a draft
         dialog.dismiss();
-        // Notify Me on a show being watched: Episode Alerts, On focused; Off mutes it, On again unmutes.
-        TextView notify = getField(activity,"notify");
-        notify.requestFocus();
-        Dialog alerts = alerts(notify);
-        assertNotNull(text(alerts.getWindow().getDecorView(),"Episode Alerts"));
-        assertEquals("On",((TextView)alerts.getCurrentFocus()).getText().toString());
-        pick("Off");
-        assertTrue(NotifyMe.INSTANCE.isMuted(activity,"tmdb:101","tmdb:101"));
-        alerts(notify);
-        assertEquals("Off",((TextView)ShadowDialog.getLatestDialog().getCurrentFocus()).getText().toString());
-        pick("On");
-        assertFalse(NotifyMe.INSTANCE.isMuted(activity,"tmdb:101","tmdb:101"));
-        assertFalse(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:101","tmdb:101"));
     }
 
-    /** Scenes 2 and 4: All Upcoming TV's premieres, two shows to a row; Notify Me follows a show not being watched. */
+    /** Scenes 2 and 4: All Upcoming TV's premieres, two shows to a row; the hold menu's Notify Me follows a show not being watched. */
     @Test public void allUpcoming() throws Exception {
         upcoming();
         movies(new JSONArray());
@@ -462,25 +461,22 @@ public class CalendarTvTest {
         assertEquals("Netflix",hero("network"));
         shot("tv-2");
         key(KeyEvent.KEYCODE_DPAD_LEFT);
-        TextView notify = getField(activity,"notify");
-        assertSame(notify,focus());
+        assertSame(getField(activity,"filter"),focus());
         assertEquals("Arcane",hero("name"));
         shot("tv-4");
-        // Not being watched: Off focused; On follows it, and its poster wears the bell.
-        alerts(notify);
-        assertEquals("Off",((TextView)ShadowDialog.getLatestDialog().getCurrentFocus()).getText().toString());
-        pick("On");
-        assertTrue(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
+        noNotifyPill();
+        // The poster's hold menu: Notify Me follows a show not being watched; then Unfollow drops it.
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("Arcane",focused());
-        notify.requestFocus();
-        alerts(notify);
-        assertEquals("On",((TextView)ShadowDialog.getLatestDialog().getCurrentFocus()).getText().toString());
-        pick("Off");
+        assertNotNull(text(holdMenu(),"Notify Me"));
+        pick("Notify Me");
+        await(() -> NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
+        assertNotNull(text(holdMenu(),"Unfollow"));
+        pick("Unfollow");
         assertFalse(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
         assertFalse(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
         // OK on a poster: the show's page at that season and episode.
-        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("Arcane",focused());
         focus().performClick();
         android.content.Intent opened = shadowOf(activity).getNextStartedActivity();
         assertEquals(1,opened.getIntExtra("savedSeason",0));
@@ -497,7 +493,6 @@ public class CalendarTvTest {
         assertNotNull(text(root,"No Upcoming Episodes"));
         assertNotNull(text(root,"None of the shows you’re watching have episodes scheduled for this week."));
         assertNotNull(text(root,"Shows I'm Watching"));
-        assertEquals(View.GONE,((View)getField(activity,"notify")).getVisibility());
         key(KeyEvent.KEYCODE_DPAD_DOWN); // the switch: down to the pill
         TextView action = getField(activity,"action");
         assertSame(action,focus());
@@ -513,7 +508,6 @@ public class CalendarTvTest {
         await(() -> !(boolean)getField(activity,"loading") && focus() instanceof MediaCardView);
         assertFalse(TvFilters.Companion.read(activity).getWatching());
         assertEquals("Dark",focused());
-        assertEquals(View.VISIBLE,((View)getField(activity,"notify")).getVisibility());
         assertNull(text(root,"No Upcoming Episodes"));
     }
 
@@ -670,29 +664,6 @@ public class CalendarTvTest {
         ReleaseWindow moviesWeek = getField(activity,"dates");
         assertFalse(moviesWeek.getMonth());
         assertEquals(kept,moviesWeek.getStart());
-    }
-
-    /** Fix 1: follow a show not watched, start watching it, then Off: one write, a mute (automatic alerts would go on). */
-    @Test public void followThenWatchThenOffMutes() throws Exception {
-        upcoming();
-        movies(new JSONArray());
-        launch(false);
-        toTv();
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        for (int i=0; i<2; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals("Arcane",focused());
-        key(KeyEvent.KEYCODE_DPAD_LEFT);
-        TextView notify = getField(activity,"notify");
-        alerts(notify);
-        pick("On");
-        assertTrue(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
-        library(204); // watched since (its page, another device): the page's read is older
-        Dialog dialog = alerts(notify);
-        assertEquals("On",((TextView)dialog.getCurrentFocus()).getText().toString());
-        pick("Off");
-        assertTrue(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
-        assertFalse(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
-        assertEquals(1,NotifyMe.INSTANCE.store(activity,Settings.INSTANCE.profileKey(activity,NotifyListKt.NOTIFY_KEY)).getList().getShows().size());
     }
 
     /** Fix 2 (deviation 6): a day's two episodes show the first; OK opens the first not finished, by Library's resume rule. */
@@ -876,43 +847,6 @@ public class CalendarTvTest {
             key(KeyEvent.KEYCODE_DPAD_DOWN);
             assertTrue(readingOn());
         } finally { release(release); }
-    }
-
-    /** Fix 2: Notify Me with no viewing history to read: Couldn't Load, no Episode Alerts asked, nothing written. */
-    @Test public void notifyMeWithNoHistoryWritesNothing() throws Exception {
-        upcomingShows();
-        movies(new JSONArray());
-        launch(false);
-        toTv();
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        for (int i=0; i<2; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals("Arcane",focused());
-        key(KeyEvent.KEYCODE_DPAD_LEFT);
-        TextView notify = getField(activity,"notify");
-        Dialog before = ShadowDialog.getLatestDialog();
-        notify.performClick();
-        await(() -> "Couldn’t Load".equals(ShadowToast.getTextOfLatestToast()));
-        assertSame(before,ShadowDialog.getLatestDialog());
-        assertFalse(NotifyMe.INSTANCE.isFollowed(activity,"tmdb:204","tmdb:204"));
-        assertFalse(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
-    }
-
-    /** Fix 2: the history gone after the page was read with it: the page's own says it's watched, so Off mutes. */
-    @Test public void notifyMeKeepsThePagesHistory() throws Exception {
-        upcomingShows();
-        library(204);
-        movies(new JSONArray());
-        launch(false);
-        toTv();
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        for (int i=0; i<2; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals("Arcane",focused());
-        key(KeyEvent.KEYCODE_DPAD_LEFT);
-        keepLibrary("not an answer");
-        Dialog dialog = alerts(getField(activity,"notify"));
-        assertEquals("On",((TextView)dialog.getCurrentFocus()).getText().toString());
-        pick("Off");
-        assertTrue(NotifyMe.INSTANCE.isMuted(activity,"tmdb:204","tmdb:204"));
     }
 
     // --- All Upcoming TV with no premieres for a while: twenty shows a page, none new ---
