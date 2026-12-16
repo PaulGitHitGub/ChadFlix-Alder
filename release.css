@@ -3,15 +3,11 @@
 #topbar.calAway { visibility:hidden }
 #calendar, #ask { position:absolute; inset:0; padding:46px 72px; overflow:hidden }
 #calendar { padding:44px 96px; font:500 26px Inter; background:linear-gradient(105deg,rgba(29,23,19,.91),#000 55%) }
-#calendar.down header, #calendar.down nav { visibility:hidden }
-#calendar header, #calendar nav, #calendar section, .calActions { display:flex; align-items:center }
-#calendar header { justify-content:space-between; width:640px; height:56px; margin-bottom:44px; color:var(--text2) }
-#calendar nav, .days { position:absolute; left:800px; right:96px; overflow:hidden }
-#calendar nav { top:44px; height:52px; border-bottom:1px solid #444; justify-content:space-between; color:var(--text2); gap:10px }
-#calendar nav span { line-height:50px; text-align:center; white-space:nowrap; flex:1; max-width:125px }
-#calendar nav label { margin-left:auto; white-space:nowrap }
-#calendar .selected, #calendar strong { color:var(--tungsten); font-weight:600 }
-#calendar nav .selected { border-bottom:4px solid }
+#calendar header, .days section, .calActions { display:flex; align-items:center; gap:16px }
+#calendar header { margin:4px 0 16px }
+#calendar.down { padding-top:140px }
+#calendar.down .days { top:144px }
+#calendar.down .faces { display:none }
 #calendar button { display:inline-flex; align-items:center; justify-content:center; gap:12px; height:56px; padding:0 24px; color:white; background:var(--seg); border:0; border-radius:36px; cursor:pointer; font:600 26px Inter }
 #calendar .focus { background:white; color:#101010 }
 #calendar .mode { padding:4px; gap:0; color:var(--text2) }
@@ -21,22 +17,37 @@
 #calendar .mode.focus .active { background:black }
 #calendar .calArt { position:static; width:640px; height:360px; display:block }
 #calendar h1, #calendar p, #calendar article { width:640px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
-#calendar h1 { font-size:48px; letter-spacing:-1.6px; margin:32px 0 14px }
-#calendar strong { font-size:28px }
-#calendar p { margin:16px 0; color:var(--text2) }
-#calendar article { font-size:27px; line-height:41px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:5; white-space:normal; color:var(--overview) }
-.calActions { position:absolute; bottom:72px; gap:16px }
-.days { top:128px; padding:0 4px; bottom:52px }
-.days section { height:var(--height); gap:16px; font-size:32px; font-weight:600 }
-.days section>div:first-child { min-width:156px }
-.days small, .calMeta { display:block; font:500 23px Inter; color:var(--text2); margin-top:12px }
-#calendar .days button { position:relative; flex:none; height:calc(var(--height) - 32px); width:calc((var(--height) - 32px) * 2 / 3); border-radius:12px; overflow:hidden; padding:0 }
+#calendar h1 { font-size:48px; letter-spacing:-1.6px; margin:32px 0 14px; line-height:60px }
+#calendar p { margin:16px 0 22px; color:var(--text2); line-height:32px }
+#calendar article { font-size:27px; line-height:41px; height:123px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; white-space:normal; color:var(--overview) }
+.spoiler:before,.spoiler:after { content:''; display:block; background:var(--edge); height:16px; border-radius:12px; margin-top:14px }
+.spoiler:after { width:54%; margin-top:25px }
+#calendar .sw { display:flex; width:64px; border-radius:18px; background:#ffffff40; padding:4px }
+#calendar .sw i { width:26px; height:26px; background:white; border-radius:50% }
+#calendar .sw.on { background:var(--tungsten); justify-content:flex-end }
+#calendar .sw.on i, #calendar .focus .sw { background:var(--base) }
+#calendar .focus .sw.on { background:var(--tungsten); outline:2px solid #111 }
+.faces { display:flex; margin-top:20px; width:640px }
+.faces div { text-align:center; width:128px; font-size:20px; line-height:24px; max-height:148px; overflow:hidden; text-wrap:balance }
+.faces img,.faces b { display:block; width:88px; height:88px; object-fit:cover; object-position:center 30%; border-radius:50%; margin:0 auto 8px; background:var(--seg); line-height:88px }
+.calActions { position:absolute; bottom:72px }
+.days { position:absolute; left:800px; right:96px; top:48px; --w:148px; --gap:27.2px }
+.days.large { --w:192px; --gap:16px }
+.days section,.covers { display:flex; gap:var(--gap); align-items:center }
+.days section { margin-bottom:54px }
+.days.large section { margin-bottom:56px }
+.dateHead { display:flex; align-items:center; gap:10px; height:46px; margin-bottom:10px; color:var(--text2); font-size:21px; line-height:22px }
+.dateHead:after { content:''; flex:1; height:2px; background:#ffffff40 }
+.dateHead b { font-size:46px; letter-spacing:-1px; color:white }
+.selected .dateHead,.selected .dateHead b { color:var(--tungsten) }
+.selected .dateHead:after { background:currentColor }
+#calendar .days button { position:relative; flex:none; width:var(--w); height:calc(var(--w) * 1.5); border-radius:12px; overflow:hidden; padding:0 }
 #calendar .days .focus { outline:4px solid white; outline-offset:2px }
 .days svg { position:absolute; top:8px; left:8px; background:#111; color:white; border-radius:50% }
-.calMeta { flex:none; width:264px; margin:0 0 0 24px }
-.days button:only-of-type + .calMeta { width:540px }
-.calMeta b { display:block; color:white; font-size:28px; margin-bottom:15px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
-#calendar .calMeta strong { font-size:22px; display:block; margin-top:10px }
+.calMeta { width:calc(492px - var(--w) - var(--gap)); color:var(--text2); font-size:23px }
+.calMeta b,.calMeta small,.calMeta strong { display:block; margin:12px 0; font-size:23px }
+.calMeta b { color:white; font-size:28px }
+.calMeta strong { color:var(--tungsten) }
 .releaseTab { display:flex; align-items:center }
 
 #ask small, .showing small { font-size:24px; font-weight:500; color:var(--text2); margin-left:22px; letter-spacing:0 }
@@ -48,7 +59,7 @@
 #ask button.focus { background:white; color:#101010 }
 .askActions { position:absolute; display:flex; gap:16px; top:482px }
 #ask .aiRails button { position:relative; width:240px; height:360px; border-radius:12px; overflow:hidden; margin-bottom:14px; vertical-align:top }
-#ask .prompts .focus, .aiRails .focus { outline:3px solid var(--ring); outline-offset:2px }
+#ask .prompts .focus .slices, .aiRails .focus { outline:3px solid var(--ring); outline-offset:2px }
 .datecard { position:absolute; inset:0; background:linear-gradient(205deg,#000 1%,transparent 35%); text-align:right; padding:16px; font-size:24px; line-height:32px; text-shadow:0 1px 5px black }
 .datecard.dim { background:linear-gradient(200deg,black,rgba(0,0,0,.45) 50%,#000); color:var(--tungsten) }
 .showing small { display:block; margin:14px 0 0; font-size:22px }
@@ -73,14 +84,21 @@
 #ask .askActions button.focus { background:white; color:black }
 .prompts { display:grid; grid-template-columns:1fr 1fr; gap:28px; position:absolute; top:288px; left:96px; right:96px }
 #ask .prompts h2 { grid-column:1/-1; margin:0 0 -10px }
-#ask .prompts button { height:228px; padding:0 36px 28px; position:relative; text-align:left; align-items:flex-start; justify-content:flex-end; flex-direction:column; border-radius:14px; isolation:isolate; overflow:hidden; background:#161616; color:white }
-.prompts img, .prompts button::after { width:100%; height:100%; position:absolute; inset:0; object-fit:cover; z-index:-2 }
-.prompts button::after { content:''; background:linear-gradient(90deg,rgba(0,0,0,.84),rgba(0,0,0,.1)),linear-gradient(0deg,rgba(0,0,0,.55),transparent); z-index:-1 }
-.prompts button.focus::after { opacity:.72 }
-.prompts b { font-size:34px; letter-spacing:-.8px; line-height:1.1; font-weight:650; max-width:680px }
-#ask small { margin-left:0; font-size:21px; color:var(--plot) }
-.aiRecent { position:absolute; top:864px; left:96px; right:96px }
-#ask .aiRecent button { margin-right:16px; display:inline-block; max-width:410px; font-size:23px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#ask .prompts button { padding:0; height:auto; align-items:flex-start; flex-direction:column; background:none; color:white; gap:4px; min-width:0 }
+.slices { display:flex; width:100%; height:248px; border-radius:14px; overflow:hidden; margin-bottom:10px; background:var(--seg); --cut:80px }
+.slices img { flex:none; width:calc(25% + var(--cut)); object-fit:cover; margin-left:calc(-1 * var(--cut) - 1px); clip-path:polygon(var(--cut) 0,100% 0,100% 100%,0 100%) }
+.slices img:first-child { margin-left:calc(-.5 * var(--cut)); clip-path:none }
+.prompts b { font-size:32px; letter-spacing:-.5px; line-height:38px; font-weight:650 }
+#ask .prompts small { margin:0; color:var(--tungsten); line-height:30px }
+#ask.type .prompts { top:436px; left:518px; gap:20px }
+#ask.type .slices { height:200px; --cut:64px; margin-bottom:6px }
+#ask.type .prompts b { font-size:24px; line-height:30px }
+#ask.type .prompts small { font-size:18px; line-height:22px }
+#ask:is(.empty,.missed) .prompts { top:694px; grid-template-columns:repeat(4,1fr); gap:20px }
+#ask:is(.empty,.missed) .slices { height:176px; --cut:57px }
+#ask:is(.empty,.missed) .prompts b { font-size:20px; line-height:26px }
+#ask:is(.empty,.missed) .prompts small { font-size:15px; line-height:20px }
+
 #ask.listen { padding:126px 0 0 294px }
 #ask.listen .prompts { top:416px; opacity:.24 }
 #ask.listen p { margin-bottom:12px }
@@ -94,13 +112,6 @@
 #ask.type h2, #ask.missed h2, #ask.empty h2 { font-size:24px; color:var(--text2) }
 .aiField { padding:30px; border-radius:12px; height:110px; font-size:34px; background:var(--seg); white-space:nowrap; overflow:hidden; text-align:left }
 #ask.type .askActions { top:336px; left:518px }
-#ask.type .prompts, #ask.empty .prompts, #ask.missed .prompts { top:434px; left:518px; grid-template-columns:repeat(4,1fr); gap:18px }
-#ask.type .prompts button, #ask.empty .prompts button, #ask.missed .prompts button { padding:16px 22px; height:160px }
-#ask:is(.type,.empty,.missed) b { font-size:23px }
-#ask:is(.type,.empty,.missed) small { font-size:16px }
-#ask.type .aiRecent { top:638px; left:518px }
-#ask.type .aiRecent button { display:block; margin-bottom:8px; max-width:1230px; height:46px }
-#ask.empty .prompts, #ask.missed .prompts { top:744px; left:96px; padding-top:38px; border-top:1px solid var(--edge) }
 #ask.wait { padding-top:80px }
 #ask.wait h1 { max-width:1430px }
 #ask.wait .askActions { top:92px }
@@ -129,7 +140,7 @@
 #ask.results article { -webkit-line-clamp:3 }
 #ask.results .score { display:inline-flex }
 #ask .aiRails .badge { bottom:8px; left:8px; right:auto; background:rgba(0,0,0,.6); border-radius:10px; padding:4px }
-#ask.type .prompts small { font-size:15px }
+
 #ask.type .entrykeys button { font-size:24px }
 #ask.type .aiField { direction:ltr }
 .partLabel { position:absolute; bottom:0; left:0; right:0; background:linear-gradient(transparent,#000); padding:40px 16px 16px; color:white; font-size:24px }
@@ -143,3 +154,25 @@
 #ask .aiRails button { text-align:left }
 #ask.type .aiField { white-space:pre }
 #ask.idle .prompts button, #ask.listen .prompts button { min-width:0 }
+.ctabs .ctab { padding-inline:24px }
+.editor { padding:14px 26px; font:600 26px Inter; color:var(--text2) }
+.editor small { float:right; color:var(--tungsten) }
+.editor section, .editor nav, .editor footer { display:flex; align-items:center; gap:12px; padding:18px 0 }
+.editor section { justify-content:center; background:black; border-radius:22px 22px 0 0; margin-top:18px; height:142px; padding-inline:20px }
+.editor footer { justify-content:space-between; background:var(--seg); padding:14px 24px; height:88px; margin-bottom:30px; border-radius:0 0 22px 22px; color:white }
+.editor button { cursor:pointer; display:inline-flex; align-items:center; background:var(--seg); padding:12px 16px; border-radius:32px; color:white; border:0; font:600 24px Inter }
+.editor section button { background:none }
+.editor button.focus { background:white; color:black }
+.editor.moving .focus { outline:4px solid var(--red); outline-offset:3px }
+.editor.moving .focus:before { content:'‹'; margin-right:6px }
+.editor.moving .focus:after { content:'›'; margin-left:6px }
+.editor section>svg:last-child { margin-left:auto }
+.editor section>svg:first-child { margin-right:auto }
+.editor > button { border-top:1px solid var(--edge); border-radius:0; padding:26px 0; width:100%; background:none; justify-content:space-between }
+.editor > button.focus { padding-inline:18px; border-radius:14px }
+.editor nav { margin-bottom:12px }
+.editor nav button { white-space:nowrap }
+.editor nav:has(:nth-child(5)), .editor section:has(button:nth-of-type(7)) { font-size:20px; gap:6px }
+.editor nav:has(:nth-child(5)) button, .editor section:has(button:nth-of-type(7)) button { font-size:20px; padding-inline:10px }
+.large-ui .editor { zoom:.8 }
+.large-ui .ctabs .ctab { padding-inline:12px }

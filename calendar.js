@@ -71,6 +71,11 @@ function showAlerts(f) {
   choose({title:'Episode Alerts',items:['On','Off'],checked:alertOn(f) ? 0 : 1,pick:i => {
     const enabled = i === 0;
     if (alertOn(f) !== enabled) choicesForShows().set(f.id,enabled);
+    if (DT?.f === f) {
+      const label = enabled ? 'Stop Notifying' : 'Notify Me';
+      DT.acts[DT.acts.length-1] = label;
+      $('#details .dacts').lastElementChild.textContent = label;
+    }
     homeOn = null;
     buildHome();
   }});
@@ -78,8 +83,8 @@ function showAlerts(f) {
 const tvLabel = q => q.all ? 'All Upcoming TV' : "Shows I'm Watching";
 const filtersNow = () => cal.tv ? cal.tvFilters : cal.filters;
 function agendaItems(q = filtersNow(), week = cal.week) {
-  if (!cal.tv) return weekMovies(q,week);
-  return episodes.filter(f => releaseDay(f) >= week && releaseDay(f) < week + 7 &&
+  if (!cal.tv) return weekMovies(q,week,q.month ? 17 : 365);
+  return episodes.filter(f => releaseDay(f) >= week && releaseDay(f) < week + (q.month ? 17 : 365) &&
     (q.all ? f.event?.endsWith('Premiere') : f.watching || choicesForShows().get(f.id)) &&
     (q.genre === 'All Genres' || f.g.includes(q.genre))).sort((a,b) => releaseDay(a)-releaseDay(b));
 }
@@ -97,7 +102,7 @@ function homeMenu(r, f) {
     if (r.notify) return showAlerts(f);
     if (!myLists()) {
       usedHoldOk();
-      const acts = [...homeActs(r,f), ['Notify Me', () => showAlerts(f)]];
+      const acts = [...homeActs(r,f), [alertOn(f) ? 'Stop Notifying' : 'Notify Me', () => showAlerts(f)]];
       return choose({title:named(f),items:acts.map(a => a[0]),pick:i => acts[i][1]()});
     }
   }
@@ -106,12 +111,13 @@ function homeMenu(r, f) {
     pick:i => i === 0 ? toggleNotify(f) : i === 1 ? watchlistPicker(f) : hideRow(r) });
   cardMenu(r, f);
 }
-const defaults = {days:true, month:false, cinema:false, genre:'All Genres', foreign:false, popular:true, us:true, lists:false};
-const cal = {tv:false, tvFilters:{days:true,all:false,month:false,genre:'All Genres'}, filters:{...defaults}, week:0, index:0, action:-1, show:'All'};
-function weekMovies(filters = cal.filters, week = cal.week) {
-  return releaseFilms.filter(f => releaseDay(f) >= week && releaseDay(f) < week + 7 && (!filters.month || releaseDay(f) <= 16) &&
+const defaults = {month:false, cinema:false, genre:'All Genres', foreign:false, popular:true, us:true, lists:false};
+const cal = {tv:false, tvFilters:{all:false,month:false,genre:'All Genres'}, filters:{...defaults}, week:0, index:0, action:-1, show:'All'};
+function weekMovies(filters = cal.filters, week = cal.week, span = 7) {
+  const popularHome = filters.us && !filters.cinema && filters.genre === "All Genres" && !filters.lists;
+  return releaseFilms.filter(f => releaseDay(f) >= week && releaseDay(f) < week + span && (!filters.month || releaseDay(f) <= 16) &&
     !!f.cinema === filters.cinema && (!filters.us || !f.abroad) && (filters.genre === 'All Genres' || f.g.includes(filters.genre)) &&
-    (filters.foreign || f.lang === 'en' || f.pop >= 25) && (!filters.popular || f.pop >= 5 || f.votes >= 25) &&
+    (filters.foreign || f.lang === 'en' || f.pop >= 25) && (!filters.popular || f.pop >= (popularHome ? 10 : 5) || f.votes >= (popularHome ? 50 : 25)) &&
     (!filters.lists || watchlists.some(l => l.films.includes(f)))).sort((a,b) => releaseDay(a)-releaseDay(b));
 }
 function comingWeek() {
@@ -121,11 +127,11 @@ function comingWeek() {
     open:() => { Object.assign(cal,{fromMovies:true,tv:false,index:0,week:0,action:-1}); H.tab = 'calendar'; H.zone = 'rows'; buildHome(); }};
 }
 function enterCalendar() {
-  H.zone = 'rows'; cal.action = 3; updateHome();
+  H.zone = 'rows'; cal.action = -1; updateHome();
 }
 function calendarFilters() {
   const q = {...filtersNow()}, tv = cal.tv;
-  const options = [...(tv ? [['TV Shows','all']] : []), ['Dates','month'],['Only Days with Releases','days'],
+  const options = [...(tv ? [['TV Shows','all']] : []), ['Dates','month'],
     ...(tv ? [] : [['Release Type','cinema']]),['Genre','genre'],...(tv ? [] : [['Lesser-Known Foreign Films','foreign'],
     ['Popular Movies Only','popular'],['US Releases Only','us'],['My Watchlists Only','lists']])];
   const genres = ['All Genres', ...new Set((tv ? episodes : releaseFilms).flatMap(f => f.g).sort())];
@@ -138,13 +144,13 @@ function calendarFilters() {
   const hint = tv ? 'All Upcoming TV includes series premieres and new seasons of popular shows.' :
     'Release dates include rentals and streaming. A date doesn’t guarantee a source in your add-ons.';
   choose({title:'Filters', header:true, x:568, w:784, maxHeight:.95, stay:true, items:[...options.map(r => r[0]), 'Show Results'],
-    ticks:i => i >= 5 && options[i] && q[options[i][1]], flip:change, html:i => {
+    ticks:i => i >= 4 && options[i] && q[options[i][1]], flip:change, html:i => {
       if (!options[i]) {
         const n = agendaItems(q,week()).length;
         return `<small class="calHint">${hint}</small>Show ${n} ${tv ? 'Episode' : 'Movie'}${n === 1 ? '' : 's'}　›`;
       }
       const [label,key] = options[i];
-      const value = {all:tvLabel(q),month:q.month ? 'This Month' : 'This Week',days:q.days ? 'On' : 'Off',
+      const value = {all:tvLabel(q),month:q.month ? 'This Month' : 'Upcoming',
         cinema:q.cinema ? 'Theatrical' : 'At Home',genre:q.genre,foreign:q.foreign ? 'Show' : 'Hide'}[key];
       return `<em class="direction" data-go="flip:${i}">${value ? '‹ '+value+' ›' : q[key] ? '' : 'Off'}</em>${label}`;
     }, pick:i => {
@@ -152,88 +158,133 @@ function calendarFilters() {
       closeChoose(); cal.week = week(); Object.assign(filtersNow(),q); cal.index = 0; cal.action = -1; drawCalendar();
     }});
 }
+// Pack whole dates together. Only a long date can continue across a line break.
+function dateLines(items) {
+  const wide = cal.tv && items.length <= 6;
+  function pack(cols) {
+    const rows = [[]];
+    let line = rows[0];
+    for (let i=0; i<items.length;) {
+      const day = releaseDay(items[i]);
+      let end = i+1;
+      while (end < items.length && releaseDay(items[end]) === day) end++;
+      while (i < end) {
+        let room = cols-line.length;
+        if (!room || (room < end-i && !wide && (end-i < 4 || room < 2))) {
+          rows.push(line=[]); room = cols;
+        }
+        if (!wide && end-i === room+1) room--;
+        for (let n=0; i<end && n<room; n++) line.push(i++);
+      }
+    }
+    return rows;
+  }
+  let rows = pack(wide ? 2 : 5);
+  // Keep the opening week's poster size as later dates scroll into view.
+  const large = !rows[2] || releaseDay(items[rows[2][0]]) >= cal.week + 7;
+  if (!large && !wide) rows = pack(6);
+  return {rows,wide,large,row:rows.findIndex(r=>r.includes(cal.index))};
+}
 function drawCalendar() {
   clearTimeout(homeEndsTimer); Trailer.stop(); $('#rail').hidden = true;
-  const movies = agendaItems(), top = H.zone === 'top', q = filtersNow(), {tv,week} = cal;
-  cal.index = clamp(cal.index, 0, Math.max(0,movies.length - 1));
-  const f = movies[cal.index], day = f && releaseDay(f);
-  if (!f && (cal.action === 2 || cal.action < 0)) cal.action = 1;
+  const items = agendaItems(), top = H.zone === 'top', q = filtersNow(), {tv,week} = cal;
+  cal.index = clamp(cal.index,0,Math.max(0,items.length-1));
+  const f = items[cal.index], blur = tv && settingValue('blurThumbnails');
+  if (!f && cal.action < 0) cal.action = 1;
   setWash(f);
   let page = $('#calendar');
   if (!page) { page = document.createElement('div'); page.id = 'calendar'; $('#layer').append(page); }
   $('#topbar').classList.toggle('calAway', !top);
   page.classList.toggle('down',top);
   const focus = i => !top && cal.action === i ? 'focus' : '';
-  const buttons = [`‹  ${week ? releaseDate(week) : 'This Week'}  ›`, 'Filters ›'];
-  if (f) buttons.push(bell + (tv ? 'Notify Me' : notifyLabel(f)));
-  const days = Array.from({length:q.month ? Math.min(7,17-week) : 7},(_,i) => week+i)
-    .filter(d => !q.days || movies.some(m => releaseDay(m) === d));
-  const tall = days.length <= 3, height = tall ? 304 : 224;
-  const rows = days.map(d => {
-    const list = movies.filter(m => releaseDay(m) === d), n = list.length;
-    const visible = tv ? (tall ? 1 : 2) : (tall ? 4 : 6);
-    const cards = list.slice(Math.max(0,list.indexOf(f)-visible+1)).map(m =>
-      `<button class="${m === f ? focus(-1) : ''}" data-go="cal:card:${movies.indexOf(m)}">${posterArt(m,false)}
-      ${notifications().has(m) ? bell : ''}</button>${tv || n === 1 ? `<div class="calMeta"><b>${esc(m.t)}</b>
-      ${tv ? `${m.number} · ${m.service}<small>${m.title}</small><strong>${m.event || ''}</strong>` : m.g[0]}</div>` : ''}`).join('');
-    return `<section class="${d === day ? 'selected' : ''}"><div>${d ? releaseDate(d,{weekday:'short'}) : 'Today'}<br>${releaseDate(d)}
-      <small>${n} ${tv ? 'Show' : 'Movie'}${n === 1 ? '' : 's'}</small></div>${cards}</section>`;
-  });
-  const first = Math.max(0,days.indexOf(day)-(tall ? 2 : 3));
-  const end = week + (q.month ? Math.min(6,16-week) : 6);
-  const range = releaseDate(week) + '–' + (end > 16 ? releaseDate(end) : releaseDate(end,{day:'numeric'})) + (end > 16 ? ', 2027' : ', 2026');
-  page.innerHTML = `<header><button class="mode ${focus(3)}" data-go="cal:action:3"><span class="${tv?'':'active'}">Movies</span><span class="${tv?'active':''}">TV</span></button>
-    ${range}${!tv && q.us ? ' · US' : ''}</header>
-    <nav>${days.map(d => `<span class="${day===d?'selected':''}">${releaseDate(d,{weekday:'short'})} ${releaseDate(d,{day:'numeric'})}</span>`).join('')}${tv ? `<label>${tvLabel(q)}</label>` : ''}</nav>
-    ${f ? `<img class="calArt" src="${IMG('w1280',f.back)}"><h1>${esc(f.t)}</h1><strong>${tv ? f.event || 'New Episode' : q.cinema ? 'In Theaters' : 'Digital'} ${day ? 'on '+releaseDate(day,{weekday:'long',month:'short',day:'numeric'}) : 'Today, Dec 15'}</strong>
-      <p>${tv ? [f.number,f.title,f.service].join(DOT) : [f.y,f.g[0],f.rt,f.cert].filter(Boolean).join(DOT)}</p><article>${esc(f.plot)}</article>` :
+  const {rows,row,large,wide} = dateLines(items);
+  const visible = large ? 2 : 3;
+  const first = clamp(cal.first || 0,Math.max(0,row-visible+1),Math.max(0,Math.min(row,rows.length-visible)));
+  cal.first = first;
+  const lines = rows.slice(first,first+visible).map(line => {
+    const spans = [];
+    for (const i of line) {
+      const day = releaseDay(items[i]);
+      if (spans.at(-1)?.day !== day) spans.push({day,cols:[]});
+      spans.at(-1).cols.push(i);
+    }
+    return `<section>${spans.map(({day,cols})=>`<div class="span${day===releaseDay(f)?' selected':''}">
+      <div class="dateHead"><b>${releaseDate(day,{day:'numeric'})}</b><span>${day ? releaseDate(day,{weekday:'short'}) : 'Today'}<br>${releaseDate(day,{month:'short'})}</span></div>
+      <div class="covers">${cols.map(i=>{
+        const m = items[i];
+        return `<button class="${m===f?focus(-1):''}" data-go="cal:card:${i}">${posterArt(m,false)}${notifications().has(m)?bell:''}</button>
+          ${wide?`<div class="calMeta"><b>${esc(m.t)}</b>${m.number} · ${m.service}<small>${m.title}</small><strong>${m.event || ''}</strong></div>`:''}`;
+      }).join('')}</div></div>`).join('')}</section>`;
+  }).join('');
+  page.innerHTML = `<header><button class="mode ${focus(3)}" data-go="cal:mode:0"><span data-go="cal:mode:0" class="${tv?'':'active'}">Movies</span><span data-go="cal:mode:1" class="${tv?'active':''}">TV</span></button>
+    ${tv?`<button class="${focus(4)}" data-go="cal:action:4">Blur Spoilers<span class="sw${blur?' on':''}"><i></i></span></button>`:''}</header>
+    ${f ? `<img class="calArt" src="${IMG('w1280',f.back)}"><h1>${esc(f.t)}</h1>
+      <p>${tv ? [f.number,f.title,f.service].join(DOT) : [f.y,f.g[0],f.rt,f.cert].filter(Boolean).join(DOT)}</p>
+      <article class="${blur?'spoiler':''}">${blur?'':esc(f.plot)}</article>
+      <div class="faces">${f.cast.slice(0,5).map(c=>`<div>${c.p?`<img src="${IMG('w185',c.p)}">`:`<b>${esc(initials(c.n))}</b>`}${esc(c.n)}</div>`).join('')}</div>` :
       `<h1>${tv ? 'No Upcoming Episodes' : 'No Matches'}</h1>`}
-    <div class="calActions">${buttons.map((t,i) => `<button data-go="cal:action:${i}" class="${focus(i)}">${t}</button>`).join('')}</div>
-    <div class="days" style="--height:${height}px">${rows.slice(first,first+4).join('')}</div>`;
+    <div class="calActions"><button class="${focus(0)}" data-go="cal:action:0">${week?releaseDate(week):q.month?'This Month':'Upcoming'} ›</button>
+    <button class="${focus(1)}" data-go="cal:action:1">${tv && !q.all ? tvLabel(q) : "Filters"} ›</button></div>
+    <div class="days ${large?'large':''}">${lines}</div>`;
 }
-function calendarClick(kind, i) {
-  H.zone = 'rows'; cal.action = kind === 'card' ? -1 : i;
+function calendarClick(kind,i) {
+  H.zone = 'rows';
+  if (kind === 'mode') {
+    cal.action = 3; return i && cal.tv ? drawCalendar() : calendarKey(i?'Right':'Left');
+  }
+  cal.action = kind === 'card' ? -1 : i;
   if (kind === 'card') cal.index = i;
   calendarKey('OK');
 }
-function calendarKey(k) {
-  const movies = agendaItems(), f = movies[cal.index], action = cal.action;
+function calendarKey(k,o={}) {
+  const items = agendaItems(), f = items[cal.index], action = cal.action;
   const delta = k === 'Left' ? -1 : k === 'Right' ? 1 : 0;
   if (k === 'Back' && cal.fromMovies) {
     cal.fromMovies = false; H.tab = 'movies'; H.row = Math.max(0,tabRows('movies').findIndex(r => r.coming)); return buildHome();
   }
-  if (k === 'Back' || (k === 'Up' && action === 3)) {
+  const {rows,row} = dateLines(items);
+  if (k === 'Back' || (k === 'Up' && (action>=3 || (action<0 && row===0)))) {
     if (cal.fromMovies && !TOP.some(t => t.id === 'calendar')) return calendarKey('Back');
     cal.fromMovies = false;
     H.zone = 'top'; H.top = TOP.findIndex(t => t.id === 'calendar'); return updateHome();
   }
+  if (delta || k==='OK') cal.column = null;
   if (action === 3) {
-    const tv = k === 'OK' ? !cal.tv : delta ? delta > 0 : cal.tv;
-    if (tv !== cal.tv) { cal.tv = tv; cal.index = cal.week = 0; }
-    if (k === 'Down') cal.action = f ? -1 : 1;
+    if (k === 'Right' && cal.tv) cal.action = 4;
+    else if (delta) {
+      const tv = k !== 'Left';
+      if (cal.tv !== tv) { cal.tv = tv; cal.index = cal.week = 0; }
+    } else if (k === 'OK') cal.action = f ? -1 : 1;
+    else if (k === 'Down') cal.action = 0;
+  } else if (action === 4) {
+    if (k === 'OK' && !o.rep) setSetting('blurThumbnails',!settingValue('blurThumbnails'));
+    if (k === 'Down') cal.action = 1;
+    if (delta) cal.action = delta<0 ? 3 : f ? -1 : 1;
   } else if (action >= 0) {
-    if (delta && action === 0) { cal.week = clamp(cal.week + delta * 7,0,14); cal.index = 0; }
-    else if (delta) cal.action = action === 2 && delta > 0 ? -1 : clamp(action + delta,0,f ? 2 : 1);
-    if (k === 'Down' && f) cal.action = -1;
-    if (k === 'Up') cal.action = 3;
+    if (delta) cal.action = action === 1 && delta>0 && f ? -1 : clamp(action+delta,0,1);
+    if (k === 'Up') cal.action = action && cal.tv ? 4 : 3;
     if (k === 'OK' && action === 1) return calendarFilters();
-    if (k === 'OK' && action === 2 && f) {
-      if (cal.tv) return showAlerts(f);
-      toggleNotify(f);
+    if (k === 'OK' && action === 0) {
+      const dates = [[filtersNow().month?'Today':'Upcoming',0]];
+      if (cal.week) dates.push(['Previous Week',cal.week-7]);
+      if (items.some(m=>releaseDay(m)>=cal.week+7)) dates.push(['Next Week',cal.week+7]);
+      return choose({title:'Dates',items:dates.map(d=>d[0]),pick:i=>{
+        cal.week = dates[i][1]; cal.index = 0; cal.action = -1; drawCalendar();
+      }});
     }
-    if (k === 'OK' && action === 0) return choose({title:'Dates',items:[...(cal.week ? ['Previous Week'] : []),'Today',...(cal.week < 14 ? ['Next Week'] : [])],focus:cal.week ? 1 : 0,
-      pick:i => { const step = i - Number(cal.week > 0); cal.week = step ? cal.week + step*7 : 0; cal.index = 0; cal.action = 1; drawCalendar(); }});
   } else if (f) {
-    if (k === 'OK') return openDetails(cal.tv ? SHOWS.find(s => s.id === f.id) : f);
-    const row = movies.filter(m => releaseDay(m) === releaseDay(f)), col = row.indexOf(f);
+    const title = cal.tv ? SHOWS.find(s=>s.id===f.id) : f;
+    if (k === 'OK') return holdOK(o,()=>openDetails(title),()=>choose({title:f.t,
+      items:[(cal.tv?alertOn(f):notifications().has(f))?'Stop Notifying':'Notify Me','Add to a Watchlist'],
+      pick:i=>{ if (i) return watchlistPicker(title); if (cal.tv) return showAlerts(f); toggleNotify(f); drawCalendar(); }}));
+    const col = rows[row].indexOf(cal.index);
     if (delta) {
-      if (col + delta < 0) cal.action = 2;
-      else if (row[col+delta]) cal.index += delta;
+      const next = cal.index+delta;
+      if (rows[row].includes(next) || (items[next] && releaseDay(items[next])===releaseDay(f))) cal.index = next;
+      else if (delta<0) cal.action = 1;
     } else if (k === 'Up' || k === 'Down') {
-      const days = [...new Set(movies.map(releaseDay))], day = days[days.indexOf(releaseDay(f)) + (k === 'Up' ? -1 : 1)];
-      const next = movies.filter(m => releaseDay(m) === day);
-      if (next.length) cal.index = movies.indexOf(next[Math.min(col,next.length-1)]);
-      else if (k === 'Up') cal.action = 3;
+      const next = rows[row+(k==='Up'?-1:1)];
+      if (next) cal.index = next[Math.min(cal.column ??= col,next.length-1)];
     }
   }
   drawCalendar();

@@ -944,7 +944,7 @@ function titleFacts(r, f, lead = null) {
   return `<span class="fx">${head}${SEP}</span><span class="ew">Ends at </span><b class="ec">${endsAt((total - at) / 60000)}</b>`;
 }
 function homeKey(k, o = {}) {
-  if (H.tab === 'calendar' && H.zone !== 'top') return calendarKey(k);
+  if (H.tab === 'calendar' && H.zone !== 'top') return calendarKey(k,o);
   if (H.zone === 'top') {
     if (k === 'Left') H.top = Math.max(0, H.top - 1);
     else if (k === 'Right') H.top = Math.min(TOP.length - 1, H.top + 1);
@@ -1563,6 +1563,7 @@ function openDetails(f) {
   // DetailsActivity.addWatch: [Play (More Episodes leads when caught up on a show)] [More Episodes] [Trailer] in a row, the icons 12 dp under them
   DT = { f, parent, people: peopleOf(f), zone: 'acts', i: 0, upFrom: 0, acts: [...(up ? [] : [playLabel(f)]), ...(f.show ? ['More Episodes'] : []), ...(window.TRAILERS?.[f.id] ? ['Trailer'] : [])],
     icons: [...(resumeAt ? ['over'] : []), 'rate', 'list', 'similar'] }; // Start Over only for a title part-watched (DetailsActivity)
+  if (f.show) DT.acts.push(alertOn(f) ? "Stop Notifying" : "Notify Me");
   if (f.out) DT.acts = [notifyLabel(f), ...(window.TRAILERS?.[f.id] ? ['Trailer'] : []), 'Sources'];
   const el = $('#details');
   const facts = [String(f.y), f.out && IN_THEATERS.has(f.id) && 'In Theaters Only', f.g[0], f.show ? f.rt : summaryLength(f)].filter(Boolean).join(DOT);
@@ -1672,6 +1673,7 @@ function detailsKey(k, o = {}) {
     }
     const a = DT.acts[DT.i];
     if (f.out && DT.i === 0) { if (!o.rep) { toggleNotify(f); releaseDetails(f); } return; }
+    if (f.show && ['Stop Notifying','Notify Me'].includes(a)) return showAlerts(f);
     if (a === 'Sources') return playTitle(f, false, undefined, true);
     if (a === 'More Episodes') return showGuide();
     if (DT.i === 0) { // Play or Resume (player.js); holding OK opens the streams

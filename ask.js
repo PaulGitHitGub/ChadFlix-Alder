@@ -2,13 +2,11 @@
 // TV examples and backdrops from AiViews. Answers use only the demo catalog.
 // Simulate the listening timeout without requesting a microphone or sending prompts.
 const examples = [
-  ['Slow-Burn Sci-Fi About Grief','Arrival / Interstellar / Her / Dark','/8sNiAPPYU14PUepFNeSNGUTiHW.jpg', /sci.fi|grief|space|arrival/i, ['Arrival','Interstellar','The Martian','The Matrix','Dune: Part Two','Dark','Severance','The Last of Us']],
-  ['Cozy British Mysteries from the 90s','Poirot / Midsomer Murders / Cadfael / Lovejoy','/jB3CQHS4zBzD00yZG936WmsH6P4.jpg', /cozy|british|mysteri|mystery/i, ['Knives Out','Sherlock','Only Murders in the Building']],
-  ['Heist Movies Where the Plan Goes Wrong','Inception / Heat / Reservoir Dogs / The Town','/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg', /heist|inception|robber/i, ['Inception','The Dark Knight','Pulp Fiction']],
-  ['Animated Shows for Adults Like Arcane','Arcane / Castlevania / Invincible / Pantheon','/5cvnxEHT3e39DvT6ARw4GNCFrB0.jpg', /animat|arcane/i, ['Arcane','Attack on Titan']]
+  ['Slow-Burn Sci-Fi About Grief',[["Her", "/eCOtqtfvn7mxGl6nfmq4b1exJRc.jpg", 36], ["Dark", "/wiiyc3m6HKaQhFBYeuM7ySCNQsG.jpg", 50], ["Interstellar", "/yQvGrMoipbRoddT0ZR8tPoR7NfX.jpg", 62], ["Arrival", "/pEzNVQfdzYDzVK0XqxERIw2x2se.jpg", 27]],'/8sNiAPPYU14PUepFNeSNGUTiHW.jpg', /sci.fi|grief|space|arrival/i, ['Arrival','Interstellar','The Martian','The Matrix','Dune: Part Two','Dark','Severance','The Last of Us']],
+  ['Cozy British Mysteries from the 90s',[["Poirot", "/6f4IVfbn8knb7RjdZlGLuW5guDc.jpg", 22], ["Cadfael", "/gZUCGw4DOJZXMVcPnoUQi7cfY3n.jpg", 30], ["Midsomer Murders", "/pz7tsWxe0TTdfJnWPjZAEnrSl5M.jpg", 22], ["Lovejoy", "/d433J9jLaOI3T99mPIudkW6b9RO.jpg", 28]],'/jB3CQHS4zBzD00yZG936WmsH6P4.jpg', /cozy|british|mysteri|mystery/i, ['Knives Out','Sherlock','Only Murders in the Building']],
+  ['Heist Movies Where the Plan Goes Wrong',[["The Town", "/mBkUUTrUpn2FfQHibMBupflBNSU.jpg", 30], ["Heat", "/umSVjVdbVwtx5ryCA2QXL44Durm.jpg", 30], ["Inception", "/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg", 52], ["Reservoir Dogs", "/xi8Iu6qyTfyZVDVy60raIOYJJmk.jpg", 32]],'/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg', /heist|inception|robber/i, ['Inception','The Dark Knight','Pulp Fiction']],
+  ['Animated Shows for Adults Like Arcane',[["Castlevania", "/WzFHnJY44uDERER0xi1jOdoafT.jpg", 40], ["Arcane", "/87C0wecB8bHb1PsrKBI4kJiEkgV.jpg", 20], ["Invincible", "/4tblBrslcKSifMVZ3TmtT2ukMor.jpg", 36], ["Pantheon", "/28xQt18ryWRcx9tBkK0MBsNNRw5.jpg", 36]],'/5cvnxEHT3e39DvT6ARw4GNCFrB0.jpg', /animat|arcane/i, ['Arcane','Attack on Titan']]
 ];
-const aiHistory = new WeakMap();
-const aiRecent = () => aiHistory.get(PROFILES[PROFILE]) || [];
 const keyboardIcon = stroke(24,'M2 5h20v14H2z M5 9h1m3 0h1m3 0h1m3 0h1 M5 12h1m3 0h1m3 0h1m3 0h1 M8 15h8',1.8);
 function askAI() {
   clearTimeout(searchSwitch); stopEntry(); Trailer.stop();
@@ -42,19 +40,20 @@ function aiSubmit(words) {
   }, 1000);
 }
 function drawAI() {
-  const a = X.ask, {stage,zone,i} = a, recent = aiRecent();
+  const a = X.ask, {stage,zone,i} = a;
   const button = (z,j,content) => `<button data-go="ask:${z}:${j}" class="${z === zone && i === j ? 'focus' : ''}">${content}</button>`;
   const actions = (...names) => `<div class="askActions">${names.map((t,j) => button('action',j,t)).join('')}</div>`;
   const mic = micIcon(24), header = TOP.map((t,j) => button('nav',j,j === 0 ? esc(initialOf(profileName())) :
     t.icon || tabLabel(t))).join('');
-  const gallery = `<div class="prompts"><h2>Try Asking</h2>${examples.map(([title,sub,path],j) =>
-    button('example',j,`<img src="${IMG('w1280',path)}"><b>${title}</b><small>${sub} and More</small>`)).join('')}</div>`;
-  const history = recent.length ? `<div class="aiRecent"><h2>Recent</h2>${recent.map((q,j) => button('recent',j,esc(q))).join('')}</div>` : '';
+  const gallery = `<div class="prompts"><h2>Try Asking</h2>${examples.slice(0,stage === 'listen' ? 2 : 4).map(([title,posters],j) =>
+    button('example',j,`<span class="slices">${posters.map(([,path,y]) =>
+      `<img src="${IMG('w342',path)}" style="object-position:center ${y}%">`).join('')}</span>
+      <b>${title}</b><small>${posters.map(p => p[0]).join(' / ')} and More</small>`)).join('')}</div>`;
   let main = '';
   setWash(stage === 'idle' || stage === 'listen' || stage === 'wait' ? {back:examples[zone === 'example' ? i : 0][2]} : null);
-  if (stage === 'idle') main = `<h1>Ask AI</h1><p>Say a Mood, Plot, or Genre</p>${actions(mic+'Voice',keyboardIcon+'Keyboard')}${gallery}${history}`;
+  if (stage === 'idle') main = `<h1>Ask AI</h1><p>Say a Mood, Plot, or Genre</p>${actions(mic+'Voice',keyboardIcon+'Keyboard')}${gallery}`;
   else if (stage === 'listen') main = `<div class="listeningMic">${micIcon(60)}</div><p>Listening…　<span>ııIıIıı</span></p><h1>Say a Mood, Plot, or Genre</h1>${actions('Stop Listening','Switch to Keyboard')}${gallery}`;
-  else if (stage === 'type') main = `<div class="entrykeys">${entryKeys.map((t,j) => button('keys',j,t)).join('')}</div><h2>Ask AI</h2><div class="aiField">${esc(a.text)}│</div>${actions('Ask AI',mic+'Voice','Clear')}${gallery}${history}`;
+  else if (stage === 'type') main = `<div class="entrykeys">${entryKeys.map((t,j) => button('keys',j,t)).join('')}</div><h2>Ask AI</h2><div class="aiField">${esc(a.text)}│</div>${actions('Ask AI',mic+'Voice','Clear')}${gallery}`;
   else if (stage === 'wait') main = `<h1>“${esc(a.text)}”</h1><div class="progress"></div><p>● Reading Your Prompt　　 ● Finding Matches…　　 ● Building Your Rows</p><p>AI search usually takes 10 to 30 seconds.</p>${actions('Cancel')}<div class="skeleton">${'<i></i>'.repeat(16)}</div>`;
   else if (stage === 'results') {
     const row = zone === 'action' ? a.last : [zone,i];
@@ -95,7 +94,7 @@ function askClick(g,zone,i,context = false) {
   Object.assign(X.ask,{zone,i}); askKey('OK',{context});
 }
 function askKey(k, o = {}) {
-  const a = X.ask, {zone,i,stage} = a, recent = aiRecent();
+  const a = X.ask, {zone,i,stage} = a;
   const move = (zone,i = 0) => Object.assign(a,{zone,i});
   if (k === 'Back') {
     if (stage !== 'idle') return a.rows && stage !== 'results' ? aiStage('results','action') : aiStage('idle');
@@ -113,15 +112,10 @@ function askKey(k, o = {}) {
       closeExplore(); H.zone = 'top'; H.top = i; return homeKey('OK');
     }
     if (zone === 'example') return aiSubmit(examples[i][0]);
-    if (zone === 'recent') {
-      const remove = () => { recent.splice(i,1); aiStage(stage); };
-      return o.context ? remove() : holdOK(o, () => aiSubmit(recent[i]), remove);
-    }
     if (zone === 'keys') { aiEdit(entryKeys[i]); return drawAI(); }
     if (zone === 'movies' || zone === 'shows') {
       drawAI();
       const f = a.rows[Number(zone === 'shows')][i];
-      aiHistory.set(PROFILES[PROFILE],[a.text, ...recent.filter(q => q !== a.text)].slice(0,4));
       return openDetails(f);
     }
     if (stage === 'wait') return aiStage('idle');
@@ -153,15 +147,13 @@ function askKey(k, o = {}) {
   } else if (stage === 'listen') {
     if (k === 'Down') return aiStage('idle');
   } else if (k === 'Up') {
-    if (zone === 'recent') move('example',2);
-    else if (zone === 'example' && stage === 'idle' && i >= 2) a.i -= 2;
+    if (zone === 'example' && ['idle','type'].includes(stage) && i >= 2) a.i -= 2;
     else if (zone === 'example') move('action',stage === 'idle' ? 1 : 0);
     else move('nav',1);
   } else if (k === 'Down') {
     if (zone === 'nav') move(stage === 'type' ? 'keys' : 'action');
     else if (zone === 'action') move('example');
-    else if (zone === 'example' && stage === 'idle' && i < 2) a.i += 2;
-    else if (recent.length && ['type','idle'].includes(stage)) move('recent');
+    else if (zone === 'example' && ['idle','type'].includes(stage) && i < 2) a.i += 2;
   }
   drawAI();
 }

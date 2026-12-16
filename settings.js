@@ -157,35 +157,36 @@ const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Hold OK 
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.24', DEMO_UPDATE = '1.4-chadflix.25';
+const VERSION = '1.4-chadflix.25', DEMO_UPDATE = '1.4-chadflix.26';
 let updateReady = new URLSearchParams(location.hash.slice(1)).has('update');
 const updateDot = () => updateReady ? '<i class="update-dot"></i>' : '';
 function groupRows(g) {
   const S = SETTINGS;
   switch (g) {
     case 0: return [QUICK_REORDER, ...quickIds().map(quickRow)];
-    case 1: return [{ kind: 'preset', label: 'Source Choice', hint: 'Best picture: full Blu-ray and Dolby Vision first. Balanced: smaller files. Fast start: web releases. Any release: the sharpest copy, whatever the release.' },
-      S.alwaysList, S.maxHeight, S.maxSizeGb, S.displayHeight];
-    case 2: return [S.highlightReduction, S.uiScale, S.clearDialogue, S.wash, S.trailerPreviews, S.trailerQuality, S.previewQuality];
-    case 3: return [S.subPref, lang('subLang', 'Subtitle Language', 'Which subtitles start with the video, and which come first in the list while watching.'), S.subSize, S.subColor, S.subBackground, S.subPosition];
-    case 4: return [act('App Language', () => APP_LANGUAGES[SV.appLang || 0], 'Menus, buttons and settings show in this language. Titles and descriptions come from your add-ons.',
-        () => choose({ title: 'App Language', items: APP_LANGUAGES, checked: SV.appLang || 0, pick: i => { SV.appLang = i; if (i > 1) toast('The demo stays in English.'); renderSettings(); } }), { right: true }),
-      lang('audioLang', 'Audio Language', 'The dub to start with when a file has several. Changeable while watching.'),
-      lang('audioFallback', 'Fallback Audio Language', 'With My language first, ChadFlix tries your chosen language, this fallback, then English. Select Off to use only your chosen language.', OFF), S.dub];
+    case 1: return [S.alwaysList, { kind: 'preset', label: 'Source Choice', hint: 'Best picture: full Blu-ray and Dolby Vision first. Balanced: smaller files. Fast start: web releases. Any release: the sharpest copy, whatever the release.' },
+      S.confirmBeforeExit, S.maxSizeGb, S.maxHeight, S.displayHeight];
+    case 2: return [S.trailerPreviews, S.highlightReduction, S.uiScale, S.wash, S.clearDialogue];
+    case 3: return [S.subPref, lang('subLang', 'Subtitle Language', 'Which subtitles start with the video, and which come first in the list while watching.'), S.subSize, S.subBackground, S.subPosition, S.subColor];
+    case 4: return [lang('audioLang', 'Audio Language', 'The dub to start with when a file has several. Changeable while watching.'), S.dub,
+      lang('audioFallback', 'Fallback Audio Language', 'With My language first, ChadFlix tries your chosen language, this fallback, then English. Select Off to use only your chosen language.', OFF),
+      act('App Language', () => APP_LANGUAGES[SV.appLang || 0], 'Menus, buttons and settings show in this language. Titles and descriptions come from your add-ons.',
+        () => choose({ title: 'App Language', items: APP_LANGUAGES, checked: SV.appLang || 0, pick: i => { SV.appLang = i; if (i > 1) toast('The demo stays in English.'); renderSettings(); } }), { right: true })];
     case 6: return [act('Switch Profile', () => '', 'Choose who is watching.', () => openProfiles(true)),
       act('My Add-ons', () => `${ADDONS.length} Installed`, 'Add by URL, reorder or remove this profile’s add-ons.', openAddons),
+      act('Reload Add-ons from Stremio', () => SV.reload || '', 'Fetch this profile’s add-ons after installing some elsewhere.', () => { SV.reload = 'Reloading…'; renderSettings(); setTimeout(() => { SV.reload = `${ADDONS.length} Installed`; if (SET) renderSettings(); }, 900); }),
       act('Share My Streaming Sources', () => profileSettings().share ? ON : OFF, 'Other profiles on this TV can find sources with this profile’s stream add-ons. Your add-on’s provider may see what they play.', () => { profileSettings().share = !profileSettings().share; saveProfiles(); renderSettings(); }),
       act('Shared by Sam', () => 'Example Add-on', 'Sam shares these stream add-ons with every profile on this TV. Your history stays yours.', () => {})];
-    case 7: return [S.videoPlayer, S.confirmBeforeExit, S.release, S.addonText, S.hdrPref, S.matchFrameRate, S.decodeAudio, S.showFps,
+    case 7: return [S.hdrPref, S.decodeAudio, S.matchFrameRate, S.videoPlayer, S.release, S.addonText, S.trailerQuality, S.previewQuality,
       act('MDBList Key', () => SV.mdb ? 'Set' : 'Not Set', 'Your free API key from mdblist.com/preferences. ChadFlix uses it only to get Letterboxd ratings.', openMdbKey),
-      act('Reload Add-ons from Stremio', () => SV.reload || '', 'Fetch this profile’s add-ons after installing some elsewhere.', () => { SV.reload = 'Reloading…'; renderSettings(); setTimeout(() => { SV.reload = `${ADDONS.length} Installed`; if (SET) renderSettings(); }, 900); }),
+      S.showFps,
       act('Clear Local Storage', () => '', 'Removes profiles, settings and saved data from this TV. Stremio accounts stay as they are.', () => choose({ title: 'Clear Local Storage?', message: 'This removes saved profiles, settings and cached data from this TV. It does not cancel your Stremio account.',
         items: ['Cancel', 'Clear'], pick: i => { if (i === 1) confirmDemoClear(); } }))];
     case 8: return [{ kind: 'brand' },
-      act('ChadFlix', () => `Version ${VERSION}`, 'ChadFlix is a TV interface for your Stremio account.', () => choose({ title: 'ChadFlix', message: 'A TV interface for your Stremio account.\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB.', items: ['OK'], pick: () => {} })),
-      act('Based on Alder by aradhyas8', () => '', 'ChadFlix is a fork of Alder by aradhyas8 (github.com/aradhyas8/Alder), licensed under GPL-3.0.', () => {}),
+      act('Updates', () => updateReady ? `Install ${DEMO_UPDATE}` : 'Up to Date', 'New versions come from ChadFlix’s releases on GitHub.', () => { if (updateReady) installDemoUpdate(); }),
       act('What’s New', () => `Version ${VERSION}`, 'The changes in the version on this TV.', openWhatsNew),
-      act('Updates', () => updateReady ? `Install ${DEMO_UPDATE}` : 'Up to Date', 'New versions come from ChadFlix’s releases on GitHub.', () => { if (updateReady) installDemoUpdate(); })];
+      act('ChadFlix', () => `Version ${VERSION}`, 'ChadFlix is a TV interface for your Stremio account.', () => choose({ title: 'ChadFlix', message: 'A TV interface for your Stremio account.\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB.', items: ['OK'], pick: () => {} })),
+      act('Based on Alder by aradhyas8', () => '', 'ChadFlix is a fork of Alder by aradhyas8 (github.com/aradhyas8/Alder), licensed under GPL-3.0.', () => {})];
   }
   return [];
 }
@@ -193,7 +194,7 @@ function groupRows(g) {
 const QUICK_REORDER = C_('quickReorder', 'Reorder', 'Press OK to pick up or drop an item. Use Up or Down to move it.', [[false, OFF], [true, ON]]);
 const NO_QUICK = ['Switch Profile', 'My Add-ons', 'Shared by Sam', 'Reload Add-ons from Stremio', 'Clear Local Storage']; // actions, not settings
 const quickId = row => row.key || row.label;
-const quickRows = () => [1, 2, 3, 4, 6, 7].flatMap(groupRows).concat(generalRows()).filter(r => !NO_QUICK.includes(r.label));
+const quickRows = () => [1, 2, 3, 4, 6, 7].flatMap(groupRows).concat(generalRows(), tabsShortcut).filter(r => !NO_QUICK.includes(r.label));
 const quickRow = id => quickRows().find(r => quickId(r) === id);
 const quickIds = () => (profileSettings().quick ||= []).filter(quickRow);
 function endQuickReorder() { SV.quickReorder = false; if (SET) SET.picked = null; }
@@ -246,16 +247,18 @@ function confirmDemoClear() {
   animateSettings();
 }
 
-// Only the 1.4-chadflix.24 entries from CHANGELOG.md are listed.
+// Only the 1.4-chadflix.25 entries from CHANGELOG.md are listed.
 const RELEASE_NOTES = [
-  ["New", "TV in the Calendar", "Switch the <b>Calendar</b> from <b>Movies</b> to <b>TV</b> to see new episodes of shows you're watching. In <b>Filters</b>, choose <b>All Upcoming TV</b> for premieres."],
-  ["", "New Episode Alerts", "New episodes of shows you're watching appear in <b>Notify Me</b>. Hold <b>OK</b> on a show, then select <b>Notify Me</b> to follow or mute it.", null, "Settings → Customize Home → General → New Episode Alerts"],
-  ["", "A New Calendar Look", "Each day's releases are listed beside a large picture of the movie you're on. <b>Only Days with Releases</b> in <b>Filters</b> skips empty days."],
-  ["", "1440p Previews", "Trailer previews can play in 1440p when available.", null, "Settings → Picture & Sound → Preview Quality"],
-  ["Easier to use", "Calendar and Letterboxd Icons", "The <b>Calendar</b> and <b>Letterboxd</b> tabs now show icons. The number of new <b>Notify Me</b> alerts now shows on the Calendar icon."],
-  ["Fixes", "Back to the Calendar", "<b>Back</b> from <b>Notify Me</b> returns to the same week and movie in the <b>Calendar</b>."],
-  ["", "Small Fixes for Search", "The <b>AI</b> button is ready as soon as <b>Search</b> opens."],
-  ["", "Trailer Previews", "Previews hide the black bars of widescreen trailers more reliably, even when text runs across them."],
+  ["New", "A Bigger Calendar", "Dates share each line, with bigger posters and the cast's faces under the story. Days without releases are never shown."],
+  ["", "Blur Spoilers in the Calendar", "<b>Movies</b> and <b>TV</b> now sit at the top of the <b>Calendar</b>, beside a new <b>Blur Spoilers</b> switch for TV."],
+  ["", "Try Asking Cards", "In <b>Ask AI</b>, each <b>Try Asking</b> card shows 4 posters, with its question under the card. <b>Recent</b> is gone."],
+  ["", "Reorder and Hide Tabs", "Put the tabs at the top in any order, or hide the ones you don't use.", null, "Settings → Customize Home → Tabs"],
+  ["Easier to use", "An Endless Upcoming", "<b>Upcoming</b> in the <b>Calendar</b> starts today and keeps going as you scroll, up to a year ahead."],
+  ["", "Fewer Minor Films", "<b>At Home</b> in the <b>Calendar</b> now shows only popular films."],
+  ["", "Notify Me on Title Pages", "The <b>Calendar</b>'s <b>Notify Me</b> pill is gone. Select <b>Notify Me</b> on a title's page. Hold menus show <b>Stop Notifying</b> when a title already notifies you."],
+  ["", "Settings in a New Order", "<b>Settings</b> rows are in a clearer order, with <b>Clear Dialogue</b> last in <b>Picture & Sound</b>."],
+  ["", "Letterboxd and TalkBack", "TalkBack now reads the friend count on the <b>Letterboxd</b> tab."],
+  ["Fixes", "Continue Watching", "Movies left in their end credits no longer stay in <b>Continue Watching</b>."],
 ];
 let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false, releaseDue = false; // releaseDue: What's New is about to open (the Hold OK tip waits)
 function openWhatsNew() {
@@ -320,8 +323,7 @@ function showReleaseOnStart() {
 }
 function generalRows() {
   const S = SETTINGS;
-  return [S.startTab, S.hideWatched, S.foreignVotes, act('Tabs', () => `${TABS.filter(t => t[1]).length} of ${TABS.length} Shown`, 'Choose which tabs the top bar shows, and in what order.', tabsMenu, { perProfile: true }),
-    S.featuredHome, S.ratings, S.episodeAlerts, S.episodeBadges, S.blurThumbnails,
+  return [S.startTab, S.hideWatched, S.blurThumbnails, S.episodeAlerts, S.episodeBadges, S.featuredHome, S.ratings, S.foreignVotes,
     ...(HIDDEN_ROWS.size ? [act('Hidden Rows', () => String(HIDDEN_ROWS.size), 'Put back a catalog row you hid.', () => {
       const rows = [...HIDDEN_ROWS].sort();
       choose({ title: 'Hidden Rows', message: 'Select a row to put it back.', items: rows, pick: i => {
@@ -336,13 +338,61 @@ function generalRows() {
       choose({ title: 'Hidden from Continue Watching', message: 'Select a title to put it back.', items: titles.map(f => f.t), pick: i => { HIDDEN_CW.delete(titles[i]); renderSettings(); } });
     })];
 }
-function tabsMenu(focus = 0) {
-  choose({ title: 'Tabs', maxHeight: 0.85, message: 'Left to right, as in the top bar. Select a tab to show, hide or move it.', items: TABS.map(([n, on]) => `${n}  ·  ${on ? ON : OFF}`), focus,
-    pick: i => {
-      const opts = [[TABS[i][1] ? 'Hide' : 'Show', () => { TABS[i][1] = !TABS[i][1]; return i; }], ...(i > 0 ? [['Move Left', () => { TABS.splice(i - 1, 0, TABS.splice(i, 1)[0]); return i - 1; }]] : []),
-        ...(i < TABS.length - 1 ? [['Move Right', () => { TABS.splice(i + 1, 0, TABS.splice(i, 1)[0]); return i + 1; }]] : [])];
-      choose({ title: TABS[i][0], items: opts.map(o => o[0]), pick: j => { const at = opts[j][1](); saveTabs(); renderSettings(); tabsMenu(at); } });
-    }, back: renderSettings });
+const tabsShortcut = act('Tabs', () => 'Customize Home', 'Choose which tabs the top bar shows, and in what order.', () => {
+  SET.g = 5; SET.zone = 'rows';
+  Object.assign(SET.cust,{tab:1,zone:'tabs',i:1,edit:false});
+  renderSettings();
+}, {perProfile:true});
+function tabEditor(C,pills,inC) {
+  const shown = TABS.filter(t => t[1]), hidden = TABS.filter(t => !t[1]);
+  const at = C.active = clamp(C.active || 0,0,shown.length-1), name = shown[at][0];
+  const button = (zone,i,label) => `<button data-go="te:${zone}:${i}" class="${inC && C.zone === zone && C.i === i ? 'focus' : ''}">${label}</button>`;
+  const hint = C.edit ? `Use Left or Right to move ${name}, then press OK to place it.` :
+    ({bar:`Press OK to pick up and move ${name}${shown.length > 1 ? ', or Down to hide it' : ''}.`,
+      hide:`Remove ${name} from the top bar for this profile.`, hidden:`Press OK to add ${hidden[C.i]?.[0]} back to the top bar.`,
+      reset:'Restore ChadFlix’s default tabs and order for this profile.'})[C.zone] || tabsShortcut.hint;
+  return {hint,html:pills+`<div class="editor${C.edit?' moving':''}">
+    <div>Top Bar <small>${shown.length} of ${TABS.length} Shown　 •　 THIS PROFILE</small></div>
+    <section>${ico('search',30)}${shown.map(([label,,id],i)=>button('bar',i,tabLabel({id,label}))).join('')}${ico('settings',30)}</section>
+    <footer>${C.edit?'Moving ':''}${name}　 ·　 Position ${at+1} of ${shown.length}${shown.length>1?button('hide',0,'Hide'):''}</footer>
+    Hidden Tabs<nav>${hidden.map(([label],i)=>button('hidden',i,'＋ '+label)).join('') || 'All tabs are shown.'}</nav>
+    ${button('reset',0,'Reset to Default<span>'+(JSON.stringify(TABS)===JSON.stringify(DEFAULT_TABS)?'Default':'Custom')+'　›</span>')}</div>`};
+}
+function tabKey(C,k) {
+  const shown = TABS.filter(t => t[1]), hidden = TABS.filter(t => !t[1]);
+  const move = (zone,i=0) => Object.assign(C,{zone,i});
+  const delta = k === 'Left' ? -1 : k === 'Right' ? 1 : 0;
+  if (C.edit && (k === 'Back' || k === 'OK')) C.edit = false;
+  else if (C.zone === 'bar' && delta) {
+    const to = clamp(C.i+delta,0,shown.length-1);
+    if (C.edit) {
+      const a = TABS.indexOf(shown[C.i]), b = TABS.indexOf(shown[to]);
+      [TABS[a],TABS[b]] = [TABS[b],TABS[a]]; saveTabs();
+    }
+    C.i = C.active = to;
+  } else if (C.edit) return;
+  else if (k === 'Back') move('tabs',1);
+  else if (k === 'OK') {
+    if (C.zone === 'bar') C.edit = true;
+    else if (C.zone === 'reset') return choose({title:'Reset Tabs',message:'Restore the default tabs and order for this profile?',items:['Cancel','Reset'],pick:i=>{
+      if (i) { TABS.splice(0,TABS.length,...structuredClone(DEFAULT_TABS)); C.active=0; saveTabs(); renderSettings(); }
+    }});
+    else {
+      if (C.zone === 'hide') {
+        if (shown.length <= 1) return;
+        shown[C.active][1] = false; C.active = Math.min(C.active,shown.length-2);
+      } else {
+        hidden[C.i][1] = true; C.active = TABS.filter(t=>t[1]).indexOf(hidden[C.i]);
+      }
+      move('bar',C.active); saveTabs();
+    }
+  } else if (delta && C.zone === 'hidden') C.i = clamp(C.i+delta,0,hidden.length-1);
+  else if (k === 'Up' || k === 'Down') {
+    const zones = ['tabs','bar',...(shown.length>1?['hide']:[]),...(hidden.length?['hidden']:[]),'reset'];
+    const next = zones[zones.indexOf(C.zone)+(k==='Up'?-1:1)];
+    if (next) move(next,next==='bar'?C.active:next==='tabs'?1:0);
+  }
+  renderSettings();
 }
 
 /* ===== State, open and close ===== */
@@ -460,10 +510,11 @@ function layoutPanelPill(viewport, total, offset) {
 }
 
 /* Customize Home: General | Movies | Shows | Services | Letterboxd pills; General's rows, or On and Off columns */
-const CUST_TABS = ['General', 'Movies', 'Shows', 'Services', 'Letterboxd'], CUST_KEY = [null, 'movies', 'shows', 'services', 'letterboxd'];
+const CUST_TABS = ['General', 'Tabs', 'Movies', 'Shows', 'Services', 'Letterboxd'], CUST_KEY = [null, null, 'movies', 'shows', 'services', 'letterboxd'];
 function customizeHtml() {
   const C = SET.cust, inC = SET.zone === 'rows';
   const pills = `<div class="ctabs">${CUST_TABS.map((t, i) => `<div class="ctab${i === C.tab ? ' open' : ''}${inC && C.zone === 'tabs' && C.i === i ? ' focus' : ''}" data-go="ct:${i}">${t}</div>`).join('')}</div>`;
+  if (C.tab === 1) return tabEditor(C,pills,inC);
   if (C.tab === 0) {
     const rows = generalRows(), hint = inC && C.zone === 'rows' ? rows[C.i].hint : 'How Home looks for this profile.';
     return { html: pills + rows.map((r, i) => rowHtml(r, i, inC && C.zone === 'rows' && C.i === i, 'cr')).join(''), hint, count: rows.length };
@@ -471,7 +522,7 @@ function customizeHtml() {
   const L = CUSTOM[CUST_KEY[C.tab]], COL_H = settingsRowsMax() - 160, CROW = 68;
   C.off = C.off || {};
   const col = (name, list) => {
-    const locked = name === 'on' && C.tab < 3;
+    const locked = name === 'on' && [2,3].includes(C.tab);
     const content = 16 + (list.length + Number(locked)) * CROW, range = Math.max(0, content - COL_H);
     let off = clamp(C.off[name] || 0, 0, range);
     if (inC && C.zone === name) off = scrollRow(off, 8 + (C.i + Number(locked)) * CROW, CROW, COL_H, content);
@@ -552,12 +603,13 @@ function customizeKey(k, o) {
   if (C.zone === 'tabs') {
     if (k === 'Left') { if (C.i === 0) SET.zone = 'groups'; else C.i--; }
     else if (k === 'Right') C.i = Math.min(CUST_TABS.length - 1, C.i + 1);
-    else if (k === 'Down' || k === 'OK') { const L = CUSTOM[CUST_KEY[C.tab]]; if (C.tab === 0) { C.zone = 'rows'; C.i = 0; } else if (L.on.length) { C.zone = 'on'; C.i = 0; } else if (L.off.length) { C.zone = 'off'; C.i = 0; } }
+    else if (k === 'Down' || k === 'OK') { const L = CUSTOM[CUST_KEY[C.tab]]; if (C.tab === 0) { C.zone = 'rows'; C.i = 0; } else if (C.tab === 1) { C.zone = 'bar'; C.i = C.active = 0; } else if (L.on.length) { C.zone = 'on'; C.i = 0; } else if (L.off.length) { C.zone = 'off'; C.i = 0; } }
     else if (k === 'Back') SET.zone = 'groups';
     else return;
     if (C.zone === 'tabs' && C.tab !== C.i) { C.tab = C.i; C.edit = false; C.picked = -1; } // focus on a pill opens it
     return renderSettings();
   }
+  if (C.tab === 1) return tabKey(C,k);
   if (C.zone === 'rows') { // General
     const rows = generalRows(), row = rows[C.i];
     if (k === 'OK' && o.kb && !o.rep) { SET.okDown = row; return; }
@@ -849,6 +901,17 @@ function settingsClick(g, a, b) {
   if (S.page === 'addons') { if (g === 'ad') { S.ai = +a; press('OK'); } return; }
   if (g === 'sg') { S.g = +a; S.zone = 'groups'; S.r = 0; return renderSettings(); }
   if (g === 'sr') { S.zone = 'rows'; S.r = +a; renderSettings(); return press('OK'); }
+  if (g === 'te') {
+    S.zone = 'rows';
+    if (S.cust.edit && a === 'bar') {
+      const shown = TABS.filter(t=>t[1]), from = TABS.indexOf(shown[S.cust.active]), to = TABS.indexOf(shown[+b]);
+      TABS.splice(to,0,TABS.splice(from,1)[0]); saveTabs();
+      Object.assign(S.cust,{active:+b,i:+b,edit:false}); return renderSettings();
+    }
+    Object.assign(S.cust, {zone:a,i:+b,edit:false});
+    if (a === 'bar') S.cust.active = +b;
+    return tabKey(S.cust,'OK');
+  }
   if (g === 'ct') { S.zone = 'rows'; Object.assign(S.cust, { zone: 'tabs', i: +a, tab: +a, edit: false, picked: -1 }); return renderSettings(); }
   if (g === 'cr') { S.zone = 'rows'; Object.assign(S.cust, { zone: 'rows', i: +a }); renderSettings(); return press('OK'); }
   if (g === 'cc') { S.zone = 'rows'; Object.assign(S.cust, { zone: a, i: +b }); renderSettings(); return custClick(); }
