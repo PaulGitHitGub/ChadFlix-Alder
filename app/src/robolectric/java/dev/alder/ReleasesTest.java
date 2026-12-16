@@ -52,6 +52,11 @@ public class ReleasesTest {
         new android.app.Instrumentation().setInTouchMode(false);
         app.getSharedPreferences("account", 0).edit().putString("authKey", "fixture").commit();
         Http.INSTANCE.setSaved(new File(app.getCacheDir(),"cal"));
+        // Upcoming (calr2 addendum 4) reads on a week at a time, a year ahead, and the week before on Up from the top: none
+        // with a film, unless a test keeps some.
+        try {
+            for (int w=-1; w<=54; w++) if (w != 0) seed(new ReleaseWindow(today.plusDays(7L*w),false,null),new JSONArray());
+        } catch (Exception e) { throw new RuntimeException(e); }
     }
 
     @After public void close() {
@@ -332,23 +337,26 @@ public class ReleasesTest {
         assertSame(calendar,mark(root));
         assertEquals(((View)getField(activity,"magnifier")).getWidth(),calendar.getWidth());
         assertNotNull(text(root,"Movies"));
-        // The bar over the page while it has the remote: the art, its words and the rows 96 px lower, the status hidden, the
-        // pills and the switch where they are; all back at once when Down leaves it.
+        // The bar over the page while it has the remote: the switch over the art, the art, its words and the rows 96 px lower,
+        // the status hidden, the pills where they are; all back at once when Down leaves it.
         assertEquals(View.VISIBLE,((View)getField(activity,"bar")).getVisibility());
         assertEquals(View.INVISIBLE,((View)getField(activity,"range")).getVisibility());
         for (String lowered : new String[]{"art","name","plot","agenda"}) assertEquals(lowered,96f,((View)getField(activity,lowered)).getTranslationY(),0.01f);
-        assertEquals(0f,((View)getField(activity,"switch")).getTranslationY(),0.01f);
+        assertEquals(96f,((View)getField(activity,"switch")).getTranslationY(),0.01f);
+        assertEquals(0f,((View)((View)getField(activity,"week")).getParent()).getTranslationY(),0.01f);
         frame(root,"tab-calendar");
         key(KeyEvent.KEYCODE_DPAD_DOWN); // straight to the poster
         assertTrue(root.findFocus() instanceof MediaCardView);
         assertEquals(View.INVISIBLE,((View)getField(activity,"bar")).getVisibility());
         assertEquals(View.VISIBLE,((View)getField(activity,"range")).getVisibility());
         for (String lowered : new String[]{"art","name","plot","agenda"}) assertEquals(lowered,0f,((View)getField(activity,lowered)).getTranslationY(),0.01f);
-        key(KeyEvent.KEYCODE_DPAD_UP); // above the first date: straight to the tab bar
-        assertSame(calendar,root.findFocus());
+        key(KeyEvent.KEYCODE_DPAD_UP); // above the first line: the week before read (no films), and on to the tab bar
+        await(() -> calendar.isFocused());
         key(KeyEvent.KEYCODE_DPAD_DOWN);
-        key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters; Up from it: the tab bar too
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters; Up from it: Movies | TV, and Up again the tab bar
         assertSame(getField(activity,"filter"),root.findFocus());
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(getField(activity,"switch"),root.findFocus());
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(calendar,root.findFocus());
         key(KeyEvent.KEYCODE_DPAD_DOWN);
@@ -486,7 +494,7 @@ public class ReleasesTest {
         assertSame(count,getField(row,"uncounted"));
         // The preview counts by popularity even with browse filtering off and Calendar set to Show.
         app.getSharedPreferences("settings",0).edit().putInt(Settings.INSTANCE.profileKey(app,"foreignVotes"),0).commit();
-        new ReleaseFilters(true,false,0,false,true,false,true,true).save(app);
+        new ReleaseFilters(true,false,0,false,true,false,true).save(app);
         JSONArray films = new JSONArray();
         for (int i = 0; i < 2; i++) films.put(new JSONObject().put("id",i+1).put("adult",false).put("title","Upcoming "+i)
             .put("release_date",today).put("poster_path","/poster").put("original_language","ko").put("popularity",24+i));
@@ -528,7 +536,7 @@ public class ReleasesTest {
     /** Recheck5 must-fix 3: a watchlist edited from a poster's menu, with My Watchlists Only, counts the week again. */
     @Test public void aWatchlistEditCountsTheWeekAgain() throws Exception {
         calendarTab(new android.content.Intent());
-        org.robolectric.util.ReflectionHelpers.setField(activity,"filters",new ReleaseFilters(true,false,0,true,true,false,false,true));
+        org.robolectric.util.ReflectionHelpers.setField(activity,"filters",new ReleaseFilters(true,false,0,true,true,false,false));
         Object counted = new kotlin.Pair<>(new kotlin.Pair<>(getField(activity,"dates"),getField(activity,"filters")),12);
         org.robolectric.util.ReflectionHelpers.setField(activity,"weekTotal",counted);
         int generation = getField(activity,"generation");
@@ -655,7 +663,7 @@ public class ReleasesTest {
 
     private void scene(int scale) throws Exception {
         launch(scale);
-        for (int i=0; i<3; i++) key(KeyEvent.KEYCODE_DPAD_DOWN); // a date a press: Thursday's first
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // Date Spans: Saturday's first starts line two, under today's
         View root = activity.getWindow().getDecorView();
         assertTrue(activity.getWindow().getDecorView().findFocus().getContentDescription().toString().contains("Dune: Part Two"));
         assertEquals(148,activity.getWindow().getDecorView().findFocus().getWidth());
@@ -671,8 +679,10 @@ public class ReleasesTest {
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertSame(second,activity.getWindow().getDecorView().findFocus());
-        for (int i=0; i<4; i++) key(KeyEvent.KEYCODE_DPAD_UP); // up the dates; above the first, no tab bar: stays
+        for (int i=0; i<3; i++) key(KeyEvent.KEYCODE_DPAD_UP); // up the lines; above the first (the week before read), no tab bar: stays
+        await(() -> !(boolean)getField(activity,"loading"));
         assertTrue(activity.getWindow().getDecorView().findFocus() instanceof MediaCardView);
+        String left = activity.getWindow().getDecorView().findFocus().getContentDescription().toString().split(",")[0];
         View filter = getField(activity,"filter");
         filter.requestFocus();
         assertTrue(((TextView)filter).getText().toString().startsWith("Filters"));
@@ -683,7 +693,7 @@ public class ReleasesTest {
         screen(root,dialog,"cal2-"+scale);
         assertNotNull(text(popup,"Release Type"));
         assertSame(text(popup,"Dates").getParent(),dialog.getCurrentFocus()); // design B: the panel opens on Dates
-        assertNotNull(text(popup,"Only Days with Releases"));
+        assertNull(text(popup,"Only Days with Releases")); // owner, calr2 addendum 1
         // Design B: the draft is what's showing, so the count is known.
         assertNotNull(text(popup,"Show 12 Movies"));
         for (String gone : new String[]{"Sort","Original Language","Length","Clear"}) assertNull(gone,text(popup,gone));
@@ -713,99 +723,36 @@ public class ReleasesTest {
         assertEquals(300, Settings.INSTANCE.foreignVotes(activity));
         app.getSharedPreferences("settings",0).edit().putInt(Settings.INSTANCE.profileKey(app,"foreignVotes"),1000).commit();
         assertTrue(ReleaseFilters.Companion.read(activity).getForeign());
-        assertTrue(activity.getWindow().getDecorView().findFocus().getContentDescription().toString().contains("interstellar")); // the film the remote left for Filters
-        seed(new ReleaseWindow(today.plusDays(7),false,null), new JSONArray());
-        View pill = weekPill();
-        key(KeyEvent.KEYCODE_DPAD_RIGHT);
-        await(() -> text(root,"No Releases") != null);
-        assertSame(pill,root.findFocus());
+        assertTrue(activity.getWindow().getDecorView().findFocus().getContentDescription().toString().startsWith(left)); // the film the remote left for Filters
+        // Upcoming (calr2 addendum 4): OK on the pill opens the Dates menu, Upcoming first; no week stepping. Next Week (no films
+        // for a year from it): No Releases, the remote kept on the pill.
+        TextView week = getField(activity,"week");
+        assertEquals("Upcoming",week.getText().toString());
+        week.requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Right: Filters, never a week on
+        assertSame(filter,root.findFocus());
+        week.requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        View menu = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        assertNotNull(text(menu,"Upcoming"));
+        assertNull(text(menu,"Previous Week")); // Upcoming starts today
+        pick(menu,"Next Week");
+        await(() -> !(boolean)getField(activity,"loading") && text(root,"No Releases") != null);
+        assertSame(week,root.findFocus()); // the pick's control keeps the remote
+        assertEquals(today.plusDays(7).format(java.time.format.DateTimeFormatter.ofPattern("MMM d")),week.getText().toString());
         assertEquals("",((TextView)getField(activity,"plot")).getText().toString()); // B: the note is in Filters only
     }
 
-    /** This Week, in week selection (OK on it): Left and Right step weeks there. */
-    private View weekPill() {
-        TextView week = getField(activity,"week");
-        week.requestFocus();
-        week.performClick();
-        assertTrue((boolean)getField(activity,"weekMode"));
-        return week;
+    private void pick(View menu, String row) {
+        View option = text(menu,row);
+        (option.isClickable() ? option : (View)option.getParent()).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
     }
 
     @Test public void calendarAndDraft() throws Exception { scene(100); }
     @Test public void largeCalendarAndDraft() throws Exception { scene(115); }
 
-    @Test public void repeatedWeekStepsKeepThePillUntilDown() throws Exception {
-        launch(100);
-        for (int offset : new int[]{7,14}) {
-            LocalDate day = today.plusDays(offset);
-            seed(new ReleaseWindow(day,false,null), new JSONArray().put(new JSONObject()
-                .put("id",offset).put("adult",false).put("title","Day "+offset).put("release_date",day)
-                .put("poster_path","/matrix").put("original_language","en").put("popularity",8)));
-        }
-        View root = activity.getWindow().getDecorView();
-        key(KeyEvent.KEYCODE_DPAD_LEFT); // the first poster: Filters, then This Week
-        assertSame(getField(activity,"filter"),root.findFocus());
-        key(KeyEvent.KEYCODE_DPAD_LEFT);
-        View pill = root.findFocus();
-        assertSame(getField(activity,"week"),pill);
-        key(KeyEvent.KEYCODE_DPAD_LEFT); // Left and Right move along the pills until OK
-        assertSame(pill,root.findFocus());
-        pill.performClick();
-        int previous = 0;
-        for (int offset : new int[]{7,14,7}) {
-            key(offset < previous ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT);
-            previous = offset;
-            await(() -> text(root,"Day "+offset) != null);
-            assertSame(pill, root.findFocus());
-        }
-        key(KeyEvent.KEYCODE_DPAD_DOWN); // the switch under the pills; OK there: the poster
-        assertSame(getField(activity,"switch"),root.findFocus());
-        key(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertTrue(root.findFocus() instanceof MediaCardView);
-        assertTrue(root.findFocus().getContentDescription().toString().contains("Day 7"));
-        key(KeyEvent.KEYCODE_DPAD_UP);
-        key(KeyEvent.KEYCODE_DPAD_LEFT);
-        seed(new ReleaseWindow(today.plusDays(14),false,null), new JSONArray());
-        weekPill();
-        key(KeyEvent.KEYCODE_DPAD_RIGHT);
-        await(() -> text(root,"No Releases") != null);
-        assertNull(text(root,"Show All Releases"));
-    }
-
-    @Test public void fiveRapidRightsQueueTheLastWeekAndKeepFocusOnFailure() throws Exception {
-        launch(100);
-        View root = activity.getWindow().getDecorView();
-        View pill = weekPill();
-        // Force a fetch for every tap. Only the fifth week has an offline fallback.
-        LocalDate day = today.plusWeeks(5);
-        seed(new ReleaseWindow(day,false,null),new JSONArray().put(new JSONObject()
-            .put("id",35).put("adult",false).put("title","Week Five").put("release_date",day)
-            .put("poster_path","/matrix").put("original_language","en").put("popularity",8)));
-        for (File f : Http.INSTANCE.getSaved().listFiles())
-            assertTrue(f.setLastModified(System.currentTimeMillis() - 30*3600_000L));
-        java.lang.reflect.Field retry = Releases.class.getDeclaredField("retryAt");
-        retry.setAccessible(true);
-        ThreadPoolExecutor pool = calendarPool();
-        CountDownLatch release = new CountDownLatch(1);
-        retry.setLong(null, System.currentTimeMillis() + 60_000);
-        try {
-            for (int i=0; i<2; i++) pool.submit(() -> release.await(10,TimeUnit.SECONDS));
-            await(() -> pool.getActiveCount() == 2);
-            for (int i=1; i<=5; i++) {
-                key(KeyEvent.KEYCODE_DPAD_RIGHT);
-                int queued = i;
-                await(() -> pool.getQueue().size() == queued);
-            }
-            release.countDown();
-            await(() -> text(root,"Week Five") != null);
-            assertSame(pill,root.findFocus());
-            key(KeyEvent.KEYCODE_DPAD_RIGHT);
-            await(() -> text(root,"Couldn’t Load") != null);
-            assertSame(pill,root.findFocus());
-            key(KeyEvent.KEYCODE_DPAD_DOWN); // the switch under the pills
-            assertSame(getField(activity,"switch"),root.findFocus());
-        } finally { release.countDown(); retry.setLong(null,0); }
-    }
+    // (Week stepping and its tests went with calr2 addendum 4: OK on the week pill opens the Dates menu.)
 
     private ThreadPoolExecutor calendarPool() throws Exception {
         java.lang.reflect.Field calls = Releases.class.getDeclaredField("calls");
@@ -817,37 +764,38 @@ public class ReleasesTest {
         assertEquals("Film 4",pastEmptyBlocks(4));
     }
 
-    /** Review: pages 1–6 miss and page 7 matches. Pages 4–6 come up empty with more to come: Dates › Later Results goes on. */
+    /**
+     * Review: pages 1–6 miss and page 7 matches. Pages 4–6 come up empty with more to come: Dates › Later Results goes on (kept
+     * in Upcoming for this). Once a film is there the rest of the week is read on its own: no Later Results left.
+     */
     @Test public void laterResultsReachAMatchPastTwoEmptyBlocks() throws Exception {
         assertEquals("Film 7",pastEmptyBlocks(7));
+        await(() -> !(boolean)getField(activity,"loading"));
         View menu = openDates();
         assertNotNull(text(menu,"Previous Results"));
-        assertNotNull(text(menu,"Later Results")); // TMDB still has more
+        assertNull(text(menu,"Later Results")); // pages 8–9 read under the remote
     }
 
     /**
-     * TV (fix 4): three dates from pages 1–3, more pages to come. Down past the last date adds page 4's film under them, keeps
-     * the remote on the poster it was on (the same view: unchanged rows aren't made again), and never shows No Matches.
+     * Upcoming (calr2 addendum 4): three dates from pages 1–3, more pages to come. The remote near the last line, pages 4–6 come
+     * in on their own: page 4's film on a fourth date, the remote kept on its poster, never No Matches.
      */
-    @Test public void downPastTheLastDateAddsTheNextPages() throws Exception {
+    @Test public void theNextPagesComeOnTheirOwn() throws Exception {
         threeDatesThenMore(true);
         View root = activity.getWindow().getDecorView();
         toPoster(root);
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        key(KeyEvent.KEYCODE_DPAD_DOWN); // the last date read
-        View last = root.findFocus();
-        assertTrue(last.getContentDescription().toString().startsWith("Film 1c"));
-        key(KeyEvent.KEYCODE_DPAD_DOWN); // past it: pages 4–6
-        await(() -> !(boolean)getField(activity,"loading"));
-        assertSame(last,root.findFocus());
-        assertNotNull(card(root,"Film 1a"));
+        View first = root.findFocus();
+        assertTrue(first.getContentDescription().toString().startsWith("Film 1a"));
         assertNotNull(card(root,"Film 4a"));
+        assertFalse(((ReleasePage)getField(activity,"page")).getMore()); // the week read to its end
         assertNull(text(root,"No Matches"));
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // one line: Wednesday to Saturday
         assertTrue(root.findFocus().getContentDescription().toString().startsWith("Film 4a"));
     }
 
-    /** Review (fix 5): Down past the last date, then Left to Notify Me before the answer lands: the remote stays on the pill. */
+    /** Review (fix 5): a read under way, then Left to Filters before the answer lands: the remote stays on the pill. */
     @Test public void aMergeLeavesThePillItWasLeftFor() throws Exception { leaveForThePill(false); }
 
     /** Review (fix 6): the same after Dates › Next Week from the week pill, whose pick asked for the remote and kept it there. */
@@ -868,13 +816,13 @@ public class ReleasesTest {
             key(KeyEvent.KEYCODE_DPAD_RIGHT);
             assertTrue(root.findFocus() instanceof MediaCardView);
         }
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        // Down past it and Left at once, before the main thread hears back: the answer is late for the poster.
-        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN));
+        await(() -> !(boolean)getField(activity,"loading"));
+        // Up above the first line (the week before asked) and Left at once, before the main thread hears back: the answer is
+        // late for the poster, and the remote stays on Filters.
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_UP));
         assertTrue((boolean)getField(activity,"loading"));
         View filter = (View)getField(activity,"filter");
-        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_LEFT)); // the row's first poster: Filters, the merge still out
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_LEFT)); // the line's first poster: Filters, the read still out
         assertTrue((boolean)getField(activity,"loading"));
         assertSame(filter,root.findFocus());
         await(() -> !(boolean)getField(activity,"loading"));
@@ -883,54 +831,74 @@ public class ReleasesTest {
     }
 
     /**
-     * TV freeze (after fix 6): pages 4–6 add nothing but end the week, which has three dates. Every row and poster stays the
-     * view it was, at its size (no rebuild at 80 × 120 under the remote).
+     * TV freeze (after fix 6): a read that adds nothing (the week before, on Up). Every poster stays the view it was, at its size
+     * (no rebuild under the remote).
      */
     @Test public void anEmptyLastMergeKeepsEveryRow() throws Exception {
         threeDatesThenMore(false);
         View root = activity.getWindow().getDecorView();
         toPoster(root);
+        assertFalse(((ReleasePage)getField(activity,"page")).getMore()); // pages 4–6 read on their own, no match
         View a = card(root,"Film 1a"), b = card(root,"Film 1b");
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
         View last = root.findFocus();
-        key(KeyEvent.KEYCODE_DPAD_DOWN); // past it: the week's last pages, no match
+        int size = last.getWidth();
+        key(KeyEvent.KEYCODE_DPAD_UP); // the week before: no films
         await(() -> !(boolean)getField(activity,"loading"));
-        assertFalse(((ReleasePage)getField(activity,"page")).getMore());
         assertSame(last,root.findFocus());
         assertSame(a,card(root,"Film 1a"));
         assertSame(b,card(root,"Film 1b"));
-        assertEquals(148,last.getWidth());
+        assertEquals(size,last.getWidth());
     }
 
     /**
-     * TV trace (freeze 2): page 4 adds a film to a date already shown and a new date. The shown date keeps its row, its poster
-     * and its count line (now "2 Movies"); nothing makes a new Inter cut, and equal cuts are one typeface.
+     * Rule 7 and the week before (calr2 addendum 4): Up from the top line reads the 7 days before; its films come in above, the
+     * posters and heads shown stay the same views (re-placed, at their size), the remote goes up into the new line, and nothing
+     * makes a new Inter cut.
      */
-    @Test public void aMergeAddsToTheRowsItKeeps() throws Exception {
-        threeDatesThenMore(true,true);
+    @Test public void theWeekBeforeKeepsTheViewsShown() throws Exception {
+        ReleaseWindow before = new ReleaseWindow(today.minusDays(7),false,null);
+        seed(before,new JSONArray().put(new JSONObject().put("id",90).put("adult",false).put("title","Film Earlier")
+            .put("poster_path","/poster").put("original_language","en").put("popularity",5).put("release_date",today.minusDays(2).toString())));
+        threeDatesThenMore(false);
         View root = activity.getWindow().getDecorView();
         toPoster(root);
-        View first = card(root,"Film 1a");
-        ViewGroup row = (ViewGroup)first.getParent().getParent();
-        assertEquals(2,row.getChildCount()); // the date and the posters: a lone film has no title beside it
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        View last = root.findFocus();
-        TextView one = (TextView)((ViewGroup)row.getChildAt(0)).getChildAt(2), two = (TextView)((ViewGroup)((ViewGroup)last.getParent().getParent()).getChildAt(0)).getChildAt(2);
-        assertSame(one.getTypeface(),two.getTypeface()); // two dates' "1 Movie": 450
+        View first = card(root,"Film 1a"), second = card(root,"Film 1b");
+        int size = first.getWidth();
         java.util.Map<?,?> made = getStaticField(Class.forName("dev.alder.ReleasesActivityKt"),"interCuts");
-        assertTrue(made.containsValue(one.getTypeface())); // the kept cut, not a view's own
         int cuts = made.size();
-        key(KeyEvent.KEYCODE_DPAD_DOWN); // past it: page 4's two
+        assertNull(card(root,"Film Earlier")); // not read until Up asks
+        key(KeyEvent.KEYCODE_DPAD_UP);
         await(() -> !(boolean)getField(activity,"loading"));
-        assertSame(last,root.findFocus());
+        assertTrue(root.findFocus().getContentDescription().toString().startsWith("Film Earlier")); // up into it
         assertSame(first,card(root,"Film 1a"));
-        assertSame(row,card(root,"Film 4b").getParent().getParent());
-        assertNotNull(text(row,"2 Movies"));
-        assertEquals(2,row.getChildCount());
-        assertNotNull(card(root,"Film 4a"));
+        assertSame(second,card(root,"Film 1b"));
+        assertEquals(size,first.getWidth());
         assertEquals(cuts,((java.util.Map<?,?>)getStaticField(Class.forName("dev.alder.ReleasesActivityKt"),"interCuts")).size());
+        key(KeyEvent.KEYCODE_DPAD_UP); // once only: above it, no tab bar, stays
+        assertTrue(root.findFocus().getContentDescription().toString().startsWith("Film Earlier"));
+        assertFalse((boolean)getField(activity,"loading"));
+    }
+
+    /** Upcoming's loading line: only when the remote goes past the end while a read is out; gone when it lands. */
+    @Test public void aLoadingLineOnlyAtTheEnd() throws Exception {
+        threeDatesThenMore(false);
+        View root = activity.getWindow().getDecorView();
+        toPoster(root);
+        await(() -> !(boolean)getField(activity,"loading"));
+        TextView range = getField(activity,"range");
+        assertEquals("",range.getText().toString());
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_UP)); // a read out (the week before)
+        assertTrue((boolean)getField(activity,"loading"));
+        assertEquals("",range.getText().toString()); // not at the end: nothing said
+        int[] lines = getField(activity,"lineOf");
+        for (int i=(int)getField(activity,"at"); lines[i] < lines[lines.length - 1]; i=(int)getField(activity,"at"))
+            activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN)); // down to the last line
+        assertEquals("",range.getText().toString());
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN)); // past it meanwhile
+        assertEquals("Loading",range.getText().toString());
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertEquals("",range.getText().toString());
     }
 
     /** This week and next: pages 1–3 three dates; pages 4–6 page 4's film on a fourth date if [match], else nothing. */
@@ -975,7 +943,7 @@ public class ReleasesTest {
             JSONArray films = new JSONArray().put(new JSONObject().put("id",page).put("adult",false)
                 .put("title","Film "+page).put("poster_path","/poster").put("original_language","en").put("popularity",page==match ? 5 : 0)
                 .put("release_date",today.toString()));
-            Http.INSTANCE.keep(url,null,new JSONObject().put("total_pages",999).put("results",films).toString());
+            Http.INSTANCE.keep(url,null,new JSONObject().put("total_pages",9).put("results",films).toString());
         }
         controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
         activity = controller.get();
@@ -1014,9 +982,7 @@ public class ReleasesTest {
         View panel = ShadowDialog.getLatestDialog().getWindow().getDecorView();
         assertNotNull(text(panel,"Show 15 Movies"));
         ShadowDialog.getLatestDialog().dismiss();
-        // Design B (fix 4): Later Results adds pages 4–5 under pages 1–3 (15 matches); the week is still 15.
-        View later = text(openDates(),"Later Results");
-        (later.isClickable() ? later : (View)later.getParent()).performClick();
+        // Upcoming (calr2 addendum 4): pages 4–5 come in under pages 1–3 on their own (15 matches); the week is still 15.
         await(() -> !(boolean)getField(activity,"loading") && ((ReleasePage)getField(activity,"page")).getMovies().size() == 15);
         assertEquals(1,(int)getField(activity,"block"));
         ((TextView)getField(activity,"filter")).performClick();
@@ -1058,7 +1024,7 @@ public class ReleasesTest {
         long before = pool.getTaskCount();
         retry.setLong(null, System.currentTimeMillis() + 60_000);
         try {
-            ReleaseFilters filters = new ReleaseFilters(true,false,0,true,true,false,false,true);
+            ReleaseFilters filters = new ReleaseFilters(true,false,0,true,true,false,false);
             ReleasePage page = Releases.INSTANCE.load(app,window,filters,new ReleasePage(),false,System.nanoTime() + 10_000_000_000L,() -> true);
             assertEquals(3, pool.getTaskCount() - before);
             assertTrue(page.getPartialLists());
@@ -1077,17 +1043,21 @@ public class ReleasesTest {
         retry.setLong(null, System.currentTimeMillis() + 60_000);
         try {
             assertTrue(busy.await(2,TimeUnit.SECONDS));
+            for (File f : Http.INSTANCE.getSaved().listFiles()) assertTrue(f.delete()); // only this week's answer kept
             seed(new ReleaseWindow(today,false,null),new JSONArray());
-            File[] saved = Http.INSTANCE.getSaved().listFiles();
-            assertEquals(1,saved.length);
-            assertTrue(saved[0].setLastModified(System.currentTimeMillis() - 30*3600_000L));
+            String url = Tmdb.INSTANCE.exploreUrl$app("discover/movie", new ReleaseFilters().params(new ReleaseWindow(today,false,null),1));
+            StringBuilder name = new StringBuilder();
+            for (byte b : java.security.MessageDigest.getInstance("SHA-1").digest((url + "\n").getBytes("UTF-8"))) name.append(String.format("%02x",b));
+            File saved = new File(Http.INSTANCE.getSaved(),name.toString()); // this week's answer (an earlier test's stray write aside)
+            assertTrue(saved.exists());
+            assertTrue(saved.setLastModified(System.currentTimeMillis() - 30*3600_000L));
             controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
             activity = controller.get();
             View root = activity.getWindow().getDecorView();
             TextView range = getField(activity,"range");
             await(() -> range.getText().toString().contains("Offline"));
             assertTrue(range.getText().toString().contains("30 h"));
-            assertTrue(saved[0].setLastModified(System.currentTimeMillis() - 49*3600_000L));
+            assertTrue(saved.setLastModified(System.currentTimeMillis() - 49*3600_000L));
             View menu = openDates(); // Refresh is in the dates menu
             View refresh = text(menu,"Refresh");
             (refresh.isClickable() ? refresh : (View)refresh.getParent()).performClick();

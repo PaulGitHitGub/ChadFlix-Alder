@@ -21,7 +21,6 @@
     <string name="cal_on">%1$s il %2$s</string>
     <string name="cal_popular">Solo film popolari</string>
     <string name="cal_us">Solo uscite USA</string>
-    <string name="cal_days">Solo giorni con uscite</string>
     <string name="cal_digital">In digitale il %1$s</string>
     <string name="cal_digital_today">In digitale oggi, %1$s</string>
     <plurals name="cal_show">
@@ -48,10 +47,6 @@
     <string name="cal_watching">Serie che guardo</string>
     <string name="cal_all_tv">Tutte le serie in arrivo</string>
     <string name="cal_tv_hint">Tutte le serie in arrivo include le nuove serie e le nuove stagioni delle serie popolari.</string>
-    <plurals name="cal_show_count">
-        <item quantity="one">1 serie</item>
-        <item quantity="other">%1$d serie</item>
-    </plurals>
     <plurals name="cal_show_episodes">
         <item quantity="one">Mostra 1 episodio</item>
         <item quantity="other">Mostra %1$d episodi</item>
@@ -70,4 +65,5 @@
     <string name="cal_aired">%1$s %2$s</string>
     <string name="cal_episode">S%1$d · E%2$d</string>
     <string name="cal_tv_partial">Ancora nessun risultato</string>
+    <string name="cal_blur_spoilers">Sfoca gli spoiler</string>
 </resources>

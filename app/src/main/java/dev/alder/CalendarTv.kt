@@ -3,15 +3,15 @@ package dev.alder
 import android.content.Context
 import org.json.JSONObject
 
-/** The TV Calendar's filters, kept apart from the movie ones: whose shows, the window, empty dates and a TV genre. */
-internal data class TvFilters(val watching: Boolean = true, val month: Boolean = false, val days: Boolean = true, val genre: Int = 0) {
+/** The TV Calendar's filters, kept apart from the movie ones: whose shows, the window and a TV genre. */
+internal data class TvFilters(val watching: Boolean = true, val month: Boolean = false, val genre: Int = 0) {
     fun save(c: Context) = HomeStyle.setShowing(c, "Movies", "tvcalendar", JSONObject()
-        .put("watching", watching).put("month", month).put("days", days).put("genre", genre).toString())
+        .put("watching", watching).put("month", month).put("genre", genre).toString())
 
     companion object {
         fun read(c: Context) = runCatching {
             val j = JSONObject(HomeStyle.showing(c, "Movies", "tvcalendar", "{}"))
-            TvFilters(j.optBoolean("watching", true), j.optBoolean("month"), j.optBoolean("days", true), j.optInt("genre"))
+            TvFilters(j.optBoolean("watching", true), j.optBoolean("month"), j.optInt("genre"))
         }.getOrDefault(TvFilters())
     }
 }

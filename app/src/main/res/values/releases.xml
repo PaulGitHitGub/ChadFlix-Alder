@@ -21,7 +21,6 @@
     <string name="cal_on">%1$s on %2$s</string>
     <string name="cal_popular">Popular Movies Only</string>
     <string name="cal_us">US Releases Only</string>
-    <string name="cal_days">Only Days with Releases</string>
     <string name="cal_digital">Digital on %1$s</string>
     <string name="cal_digital_today">Digital Today, %1$s</string>
     <plurals name="cal_show">
@@ -48,10 +47,6 @@
     <string name="cal_watching">Shows I\'m Watching</string>
     <string name="cal_all_tv">All Upcoming TV</string>
     <string name="cal_tv_hint">All Upcoming TV includes series premieres and new seasons of popular shows.</string>
-    <plurals name="cal_show_count">
-        <item quantity="one">1 Show</item>
-        <item quantity="other">%1$d Shows</item>
-    </plurals>
     <plurals name="cal_show_episodes">
         <item quantity="one">Show 1 Episode</item>
         <item quantity="other">Show %1$d Episodes</item>
@@ -70,4 +65,5 @@
     <string name="cal_aired">%1$s %2$s</string>
     <string name="cal_episode">S%1$d · E%2$d</string>
     <string name="cal_tv_partial">Nothing Found Yet</string>
+    <string name="cal_blur_spoilers">Blur Spoilers</string>
 </resources>

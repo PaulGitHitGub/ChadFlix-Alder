@@ -59,6 +59,7 @@ public class CalendarTvTest {
     private static final String ARRIVAL = "When twelve spacecraft appear around the world, a linguist races to decipher the visitors’ language before fear turns into war.";
     private int id;
     private int genre = 18; // the next [episode]'s TV genre
+    private String imdbNext; // the next [episode]'s IMDb id (its external_ids), once
 
     @Before public void setup() {
         java.util.Locale.setDefault(java.util.Locale.US);
@@ -66,6 +67,16 @@ public class CalendarTvTest {
         app.getSharedPreferences("account", 0).edit().putString("authKey", "fixture").commit();
         app.getSharedPreferences("settings",0).edit().putString("appLanguage","en-US").commit();
         Http.INSTANCE.setSaved(new File(app.getCacheDir(),"caltv"));
+        // Upcoming reads on a week at a time, a year ahead, and the week before on Up from the top: none with a title, unless a
+        // test keeps one.
+        try {
+            for (int w=-1; w<=54; w++) if (w != 0) {
+                LocalDate first = today.plusDays(7L*w);
+                Http.INSTANCE.keep(discover(first,first.plusDays(6),1),null,"{\"total_pages\":1,\"results\":[]}");
+                Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/movie",new ReleaseFilters().params(new ReleaseWindow(first,false,null),1)),
+                    null,"{\"total_pages\":1,\"results\":[]}");
+            }
+        } catch (Exception e) { throw new RuntimeException(e); }
     }
 
     @After public void close() {
@@ -103,6 +114,7 @@ public class CalendarTvTest {
             show.put("backdrop_path","/"+backdrop);
             image("screens",BASE+"w1280/"+backdrop+"#640",art(backdrop));
         }
+        if (imdbNext != null) { show.put("external_ids",new JSONObject().put("imdb_id",imdbNext)); imdbNext = null; }
         Map<String,String> details = new LinkedHashMap<>();
         details.put("append_to_response","external_ids");
         Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("tv/"+tmdb,details),null,show.toString());
@@ -216,14 +228,27 @@ public class CalendarTvTest {
         library();
     }
 
-    private void upcomingShows() throws Exception {
-        shogun();
+    /** Scene s4's 11 premieres: Thu 2, Fri 1, Sat 4, Sun 3, Mon 1, in popularity order. */
+    private void upcomingShows() throws Exception { upcomingShows(false); }
+
+    /** [withCast]: Arcane with its IMDb id and cast (its alerts then go by that id, so the hold menu tests go without). */
+    private void upcomingShows(boolean withCast) throws Exception {
         episode(201,"Dark","p-dark.jpg",null,"Netflix",1,1,1,"Secrets",null,null);
         episode(202,"Stranger Things","p-strangerthings.jpg",null,"Netflix",5,1,1,"The Crawl",null,null);
         episode(203,"Sherlock","p-sherlock.jpg",null,"BBC One",5,1,2,"The Visitor",null,null);
+        if (withCast) {
+            imdbNext = "tt11126994";
+            cast(imdbNext,"Hailee Steinfeld","Ella Purnell","Kevin Alejandro","Katie Leung","Jason Spisak");
+        }
         episode(204,"Arcane","p-arcane.jpg","b-arcane.jpg","Netflix",1,1,3,"Welcome to the Playground",ARCANE,null);
-        episode(205,"The Last of Us","p-lastofus.jpg",null,"HBO",3,1,4,"The Coast",null,null);
-        popular(201,202,203,204,205,102);
+        episode(206,"Severance","p-severance.jpg",null,"Apple TV",3,1,3,"Cold Harbor",null,null);
+        episode(102,"Shōgun","p-shogun.jpg",null,"FX",2,1,3,"The Regent",null,null);
+        episode(205,"The Last of Us","p-lastofus.jpg",null,"HBO",3,1,3,"The Coast",null,null);
+        episode(207,"Chernobyl","p-chernobyl.jpg",null,"HBO",1,1,4,"1:23:45",null,null);
+        episode(208,"The Bear","poster-bear.jpg",null,"FX",5,1,4,"Tomorrow",null,null);
+        episode(209,"Succession","p-succession.jpg",null,"HBO",5,1,4,"Return",null,null);
+        episode(210,"Breaking Bad","p-breakingbad.jpg",null,"AMC",6,1,5,"Pilot",null,null);
+        popular(201,202,203,204,206,102,205,207,208,209,210);
     }
 
     // --- Movies, as CalendarScenesTest keeps them ---
@@ -271,8 +296,8 @@ public class CalendarTvTest {
     // --- The page ---
 
     private void launch(boolean watching) throws Exception {
-        new ReleaseFilters(true,false,0,false,true,false,false,true).save(app);
-        new TvFilters(watching,false,true,0).save(app);
+        new ReleaseFilters(true,false,0,false,true,false,false).save(app);
+        new TvFilters(watching,false,0).save(app);
         controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
         activity = controller.get();
         await(() -> !(boolean)getField(activity,"loading") && focus() != null);
@@ -376,57 +401,134 @@ public class CalendarTvTest {
         assertNull(text(controls,"Notify Me"));
     }
 
-    /** Scenes 1 and 3: Shows I'm Watching, three dates and large posters; Filters' TV rows; no Notify Me pill. */
+    /** The selected show's regular cast, as [Tmdb.cast] keeps it in memory: names only, so initials (as the mock). */
+    @SuppressWarnings("unchecked")
+    private void cast(String imdb, String... names) throws Exception {
+        java.util.List<CastMember> people = new java.util.ArrayList<>();
+        for (String n : names) people.add(new CastMember(n,null,null,"actor",null));
+        java.lang.reflect.Field f = Tmdb.class.getDeclaredField("memoryCache");
+        f.setAccessible(true);
+        ((Map<String,java.util.List<CastMember>>)f.get(Tmdb.INSTANCE)).put(imdb,people);
+    }
+
+    /** Right along the posters until [name] has the remote. */
+    private void to(String name) {
+        for (int i=0; i<16 && !name.equals(focused()); i++) key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals(name,focused());
+    }
+
+    private ViewGroup faces() { return getField(activity,"cast"); }
+
+    /**
+     * Scenes s3, s8 and top-2…top-4: Shows I'm Watching, three shows (large, text beside); the controls on top and Blur Spoilers
+     * (calr2 addendum 3) with its focus order; cast A for a show; no Notify Me pill; Filters' TV rows.
+     */
     @Test public void watchingWeek() throws Exception {
+        imdbNext = "tt11280740";
         watching();
+        cast("tt11280740","Adam Scott","Britt Lower","Zach Cherry","Tramell Tillman","John Turturro");
         movies(new JSONArray());
         launch(true);
         toTv();
         View root = activity.getWindow().getDecorView();
         TextView filter = getField(activity,"filter");
+        TextView blur = getField(activity,"blur");
+        View sw = getField(activity,"switch");
+        View week = getField(activity,"week");
         assertEquals("Shows I'm Watching",filter.getText().toString()); // the scope on the Filters pill
-        key(KeyEvent.KEYCODE_DPAD_DOWN); // the switch, the bar's lowest: stays
-        assertSame(getField(activity,"switch"),focus());
+        assertEquals(View.VISIBLE,blur.getVisibility());
+        assertEquals("Blur Spoilers",blur.getText().toString());
+        assertEquals("Blur Spoilers, Off",blur.getContentDescription().toString());
+        assertArrayEquals(new int[]{368,48},at(blur));
+        assertArrayEquals(new int[]{96,48},at(sw));
+        // The switch: Down to This Week (no empty-week pill), Up back; Right on TV to Blur Spoilers, Left back, the mode kept.
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(week,focus());
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(sw,focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(blur,focus());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(sw,focus());
+        assertTrue((boolean)getField(activity,"tv"));
         ok(); // OK: the first poster
         assertEquals("Severance",focused());
         assertEquals(192,focus().getWidth());
-        assertArrayEquals(new int[]{976,48},at(focus()));
-        assertEquals(976 + 192 + 24,at(text(root,"S2 · E5 · Apple TV"))[0]); // the caption 24 after its poster
-        assertNull(text(root,"New Episode")); // no date line under the title
+        assertArrayEquals(new int[]{800,104},at(focus()));
+        assertEquals(800 + 192 + 24,at(text(root,"S2 · E5 · Apple TV"))[0]); // the words 24 after the poster
         assertEquals("S2 · E5 · Trojan’s Horse",hero("facts"));
         assertEquals("Apple TV",hero("network"));
         assertEquals(SEVERANCE,hero("plot"));
+        assertArrayEquals(new int[]{96,120},at(getField(activity,"art")));
         assertNotNull(text(root,"S2 · E1 · FX"));
         assertNotNull(text(root,"Season Premiere"));
         assertNotNull(text(root,"Finale"));
-        assertNotNull(text(root,"1 Show"));
-        shot("scene-4");
-        // Down a date, Up back, Up past the first date: no tab bar, so it stays.
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals("Shōgun",focused());
-        assertEquals("Episode details aren’t available yet.",hero("plot"));
-        key(KeyEvent.KEYCODE_DPAD_UP);
-        key(KeyEvent.KEYCODE_DPAD_UP); // no tab bar: stays
-        assertEquals("Severance",focused());
-        // Left from the first poster: Filters, Right back to the poster; Left again to This Week; Down from a pill: the switch,
-        // Up from it This Week; Up from a pill with no tab bar: stays.
-        noNotifyPill();
-        key(KeyEvent.KEYCODE_DPAD_LEFT);
-        assertSame(filter,focus());
-        shot("scene-6");
-        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Right from Filters: the poster
-        assertEquals("Severance",focused());
-        key(KeyEvent.KEYCODE_DPAD_LEFT);
-        key(KeyEvent.KEYCODE_DPAD_LEFT);
-        assertSame(getField(activity,"week"),focus());
+        assertNull(text(root,"1 Show")); // no counts per date
+        await(() -> faces().getChildAt(8).getVisibility() == View.VISIBLE); // the remote rested: the series' cast
+        assertEquals("John Turturro",((TextView)faces().getChildAt(9)).getText().toString().replace('\n',' '));
+        assertEquals("AS",((TextView)((ViewGroup)faces().getChildAt(0)).getChildAt(0)).getText().toString());
+        assertArrayEquals(new int[]{96,784},at(faces().getChildAt(0)));
+        shot("s3");
+        shot("top-2");
+        shot("cast-tv");
+        // Right along the line to Shōgun (no story: no cast either until it rests), Down from Severance to The Bear.
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertSame(filter,focus());
-        key(KeyEvent.KEYCODE_DPAD_UP);
-        assertSame(filter,focus());
+        assertEquals("Shōgun",focused());
+        assertArrayEquals(new int[]{800 + 532,104},at(focus()));
+        assertEquals("Episode details aren’t available yet.",hero("plot"));
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
         key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertSame(getField(activity,"switch"),focus());
+        assertEquals("The Bear",focused());
+        assertArrayEquals(new int[]{800,504},at(focus()));
         key(KeyEvent.KEYCODE_DPAD_UP);
-        assertSame(getField(activity,"week"),focus());
+        key(KeyEvent.KEYCODE_DPAD_UP); // the week before read (nothing), no tab bar: stays
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertEquals("Severance",focused());
+        noNotifyPill();
+        // Left from the first poster: Filters (s8). Up from Filters on TV: Blur Spoilers; Up there (no tab bar) stays.
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(filter,focus());
+        shot("s8");
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // the bottom line: stays
+        assertSame(filter,focus());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(week,focus());
+        key(KeyEvent.KEYCODE_DPAD_UP); // This Week: Up to the switch
+        assertSame(sw,focus());
+        filter.requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(blur,focus());
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(blur,focus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(filter,focus());
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        // OK flips the profile's Blur Episode Thumbnails: the story becomes two blank bars, the remote stays (top-4).
+        TextView plot = getField(activity,"plot");
+        int gen = getField(activity,"generation");
+        ok();
+        assertSame(blur,focus());
+        assertTrue(Settings.INSTANCE.blurThumbnails(activity));
+        assertEquals(gen,(int)getField(activity,"generation")); // nothing read again
+        assertEquals("",plot.getText().toString());
+        assertNotNull(plot.getBackground());
+        assertEquals("Story hidden",plot.getContentDescription().toString());
+        assertEquals("Blur Spoilers, On",blur.getContentDescription().toString());
+        shot("top-4");
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Right: the poster selected (top-3)
+        assertEquals("Severance",focused());
+        shot("top-3");
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // no story at all: the words, never bars
+        assertEquals("Episode details aren’t available yet.",hero("plot"));
+        assertNull(plot.getBackground());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertEquals("",plot.getText().toString());
+        // Settings turned it off meanwhile: read again on the way back.
+        app.getSharedPreferences("settings",0).edit().putBoolean(Settings.INSTANCE.profileKey(activity,"blurThumbnails"),false).commit();
+        controller.pause().resume();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(SEVERANCE,hero("plot"));
+        assertEquals("Blur Spoilers, Off",blur.getContentDescription().toString());
         filter.requestFocus();
         filter.performClick();
         Dialog dialog = ShadowDialog.getLatestDialog();
@@ -434,10 +536,9 @@ public class CalendarTvTest {
         View shows = (View)text(popup,"TV Shows").getParent();
         assertSame(shows,dialog.getCurrentFocus()); // the panel opens on TV Shows
         assertNotNull(text(shows,"Shows I'm Watching"));
-        assertNotNull(text(popup,"Only Days with Releases"));
+        assertNull(text(popup,"Only Days with Releases")); // owner, calr2 addendum 1
         assertNotNull(text(popup,"All Upcoming TV includes series premieres"));
         assertNull(text(popup,"Release Type"));
-        assertNotNull(text(popup,"Show 3 Episodes"));
         assertEquals(Gravity.CENTER,dialog.getWindow().getAttributes().gravity);
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400)); // the panel settled
         shows.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT));
@@ -447,39 +548,139 @@ public class CalendarTvTest {
         dialog.dismiss();
     }
 
-    /** Scenes 2 and 4: All Upcoming TV's premieres, two shows to a row; the hold menu's Notify Me follows a show not being watched. */
-    @Test public void allUpcoming() throws Exception {
-        upcoming();
+    /** Scene s3b: five shows, one date with two: 148×222 beside their words, Sunday's two across both columns. */
+    @Test public void watchingFive() throws Exception {
+        episode(202,"Stranger Things","p-strangerthings.jpg",null,"Netflix",5,4,1,"The Sorcerer",null,null);
+        severance();
+        episode(102,"Shōgun","p-shogun.jpg",null,"FX",2,1,4,"The Regent",null,null);
+        episode(205,"The Last of Us","p-lastofus.jpg",null,"HBO",3,3,4,"The Coast",null,null);
+        episode(103,"The Bear","poster-bear.jpg",null,"Hulu",4,10,6,"Goodbye",null,"finale");
+        library(202,101,102,205,103);
+        movies(new JSONArray());
+        launch(true);
+        toTv();
+        ok();
+        assertEquals("Stranger Things",focused());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("Severance",focused());
+        assertEquals(148,focus().getWidth());
+        assertArrayEquals(new int[]{800 + 532,104},at(focus()));
+        shot("s3b");
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Sunday starts the next line: stays
+        assertEquals("Severance",focused());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("The Last of Us",focused());
+        assertArrayEquals(new int[]{800 + 532,104 + 332},at(focus()));
+    }
+
+    /** Scene s11, stress: watching 8 shows (1, 3, 1, 1, 2): poster lines with one label each, a long name, a premiere, a finale. */
+    @Test public void watchingEight() throws Exception {
+        imdbNext = "tt7631058";
+        cast(imdbNext,"Morfydd Clark","Robert Aramayo","Owain Arthur","Charlie Vickers","Ismael Cruz Córdova");
+        episode(501,"The Lord of the Rings: The Rings of Power","p-rings.jpg",null,"Prime Video",3,4,0,"",
+            "The rings begin to change the people who wear them, while an army gathers in the south.",null);
+        episode(101,"Severance","p-severance.jpg","b-severance.jpg","Apple TV",2,5,1,"Trojan’s Horse",SEVERANCE,null);
+        episode(102,"Shōgun","p-shogun.jpg",null,"FX",2,1,1,"The Regent",null,null);
+        episode(103,"The Bear","poster-bear.jpg",null,"Hulu",4,10,1,"Goodbye",null,"finale");
+        episode(202,"Stranger Things","p-strangerthings.jpg",null,"Netflix",5,4,2,"The Sorcerer",null,null);
+        episode(205,"The Last of Us","p-lastofus.jpg",null,"HBO",3,3,3,"The Coast",null,null);
+        episode(203,"Sherlock","p-sherlock.jpg",null,"BBC One",5,2,6,"",null,null);
+        episode(209,"Succession","p-succession.jpg",null,"HBO",4,9,6,"",null,null);
+        library(501,101,102,103,202,205,203,209);
+        movies(new JSONArray());
+        launch(true);
+        toTv();
+        ok();
+        View root = activity.getWindow().getDecorView();
+        assertEquals("The Lord of the Rings: The Rings of Power",focused());
+        assertEquals(192,focus().getWidth()); // two large lines of five
+        assertArrayEquals(new int[]{800,104},at(focus()));
+        assertNotNull(text(root,"Season Premiere"));
+        assertNotNull(text(root,"Finale"));
+        assertNotNull(text(root,"S5 · E4"));
+        await(() -> faces().getChildAt(8).getVisibility() == View.VISIBLE);
+        shot("s11");
+    }
+
+    /** Scene top-5: TV, the tab bar with the remote: the top controls drop 96 px with the page, the cast hides. */
+    @Test public void tabBarTv() throws Exception {
+        imdbNext = "tt11280740";
+        watching();
+        cast("tt11280740","Adam Scott","Britt Lower","Zach Cherry","Tramell Tillman","John Turturro");
+        movies(new JSONArray());
+        app.getSharedPreferences("settings",0).edit().putBoolean(Settings.INSTANCE.profileKey(app,"blurThumbnails"),true).commit();
+        new ReleaseFilters(true,false,0,false,true,false,false).save(app);
+        new TvFilters(true,false,0).save(app);
+        controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true)).setup();
+        activity = controller.get();
+        await(() -> !(boolean)getField(activity,"loading") && focus() != null);
+        View calendar = getField(activity,"calendarName");
+        toTv();
+        ok();
+        assertEquals("Severance",focused());
+        await(() -> faces().getChildAt(8).getVisibility() == View.VISIBLE);
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        key(KeyEvent.KEYCODE_DPAD_UP); // Filters, Blur Spoilers, the tab bar
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(calendar,focus());
+        assertEquals(96f,((View)getField(activity,"switch")).getTranslationY(),0.01f);
+        assertEquals(96f,((View)getField(activity,"blur")).getTranslationY(),0.01f);
+        assertEquals(96f,((View)getField(activity,"agenda")).getTranslationY(),0.01f);
+        assertEquals(View.INVISIBLE,faces().getVisibility());
+        assertEquals("Story hidden",((View)getField(activity,"plot")).getContentDescription().toString());
+        shot("top-5");
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // all back at once
+        assertEquals("Severance",focused());
+        assertEquals(0f,((View)getField(activity,"switch")).getTranslationY(),0.01f);
+        assertEquals(View.VISIBLE,faces().getVisibility());
+    }
+
+    /** Scene s4: All Upcoming TV's 11 premieres as poster lines, one label each; Saturday split 2 + 2. */
+    @Test public void allUpcomingScene() throws Exception {
+        upcomingShows(true);
+        library();
         movies(new JSONArray());
         launch(false);
         toTv();
         View root = activity.getWindow().getDecorView();
         assertEquals("Filters",((TextView)getField(activity,"filter")).getText().toString()); // All Upcoming TV: not named on the page
-        assertNotNull(text(root,"2 Shows"));
+        assertNull(text(root,"2 Shows"));
         ok();
         assertEquals("Dark",focused());
-        assertEquals(148,focus().getWidth());
-        key(KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertEquals("Stranger Things",focused());
-        assertArrayEquals(new int[]{1412,48},at(focus()));
-        key(KeyEvent.KEYCODE_DPAD_RIGHT); // the date's last: stays
-        assertEquals("Stranger Things",focused());
-        key(KeyEvent.KEYCODE_DPAD_DOWN); // the column clamped to Thursday's one show
-        assertEquals("Sherlock",focused());
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals("Arcane",focused());
-        assertArrayEquals(new int[]{976,540},at(focus()));
+        // The first batch (8 of the 11, as TMDB is read 4 shows at a time) fits two large lines, and later batches keep the
+        // size (rule 7): large, where the mock, with all 11 at once, is normal (deviations.md).
+        assertEquals(192,focus().getWidth());
+        to("Arcane");
+        assertArrayEquals(new int[]{800 + 3*208,104},at(focus()));
         assertEquals("S1 · E1 · Welcome to the Playground",hero("facts"));
         assertEquals("Netflix",hero("network"));
-        shot("scene-5");
+        assertNotNull(text(root,"Series Premiere"));
+        await(() -> !(boolean)getField(activity,"loading") && faces().getChildAt(8).getVisibility() == View.VISIBLE);
+        assertNotNull(text(root,"Season 5"));
+        shot("s4");
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Saturday goes on across the break
+        assertEquals("Shōgun",focused());
+        assertArrayEquals(new int[]{800,104 + 400},at(focus()));
+        await(() -> !(boolean)getField(activity,"loading")); // the rest of the week read under the remote
+        assertNotNull(cardOf("Breaking Bad"));
         key(KeyEvent.KEYCODE_DPAD_LEFT);
-        assertSame(getField(activity,"filter"),focus());
-        assertEquals("Arcane",hero("name"));
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertEquals("Arcane",focused());
+        noNotifyPill();
+    }
+
+    /** The hold menu on All Upcoming TV: Notify Me follows a show not being watched. */
+    @Test public void allUpcoming() throws Exception {
+        upcoming();
+        movies(new JSONArray());
+        launch(false);
+        toTv();
+        ok();
+        to("Arcane");
         noNotifyPill();
         // The poster's hold menu, a show not being watched: Notify Me follows it, and keeps alerting with New Episode Alerts
         // off; Stop Notifying saves a mute, which stays stopped once it's watched with the alerts on.
-        key(KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertEquals("Arcane",focused());
         assertNotNull(text(holdMenu(),"Notify Me"));
         pick("Notify Me");
         assertEquals("Notifying",ShadowToast.getTextOfLatestToast());
@@ -514,8 +715,7 @@ public class CalendarTvTest {
         launch(false);
         toTv();
         ok();
-        for (int i=0; i<2; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals("Arcane",focused());
+        to("Arcane");
         if (automatic) {
             // Notifying already: Stop Notifying mutes it; Notify Me then follows it, so turning New Episode Alerts off keeps it on.
             assertNull(text(holdMenu(),"Notify Me"));
@@ -556,7 +756,11 @@ public class CalendarTvTest {
         TextView action = getField(activity,"action");
         assertSame(action,focus());
         assertArrayEquals(new int[]{818,566},at(action));
-        key(KeyEvent.KEYCODE_DPAD_UP); // no tab bar: stays
+        key(KeyEvent.KEYCODE_DPAD_UP); // Up: Movies | TV, and Down from it back to the pill
+        assertSame(getField(activity,"switch"),focus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(action,focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // stays
         assertSame(action,focus());
         key(KeyEvent.KEYCODE_DPAD_DOWN); // the pill: down to Filters
         assertSame(getField(activity,"filter"),focus());
@@ -582,8 +786,8 @@ public class CalendarTvTest {
         assertSame(getField(activity,"filter"),focus()); // from a tile: Filters through the first results
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("Dune: Part Two",focused());
-        key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters, then Down: the switch
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters, then Up: the switch (Movies: no Blur Spoilers)
+        key(KeyEvent.KEYCODE_DPAD_UP);
         View sw = getField(activity,"switch");
         assertSame(sw,focus());
         assertEquals("Dune: Part Two",hero("name"));
@@ -617,42 +821,45 @@ public class CalendarTvTest {
     }
 
     /**
-     * Fix 1: paging All Upcoming TV's second discover page from a populated row, Right and Down, each first failing (TMDB
-     * refused) then retried: kept rows keep their posters and the remote, the new date and show come in. Single-date Back
-     * brings the paged week back as it was.
+     * Fix 1, Upcoming (calr2 addendum 4): All Upcoming TV's second discover page is read on its own once the remote is near the
+     * last line; refused (TMDB's wait), the remote and the posters stay and it's read again only on a press past the end (Right
+     * after the very last, or Down below the last line); then the new date and show come in. Single-date Back brings the paged week
+     * back as it was.
      */
     @Test public void pagingWithARetry() throws Exception {
         for (int i=0; i<8; i++) episode(401+i,"Show "+(401+i),"p-dark.jpg",null,"Netflix",1,1,i/2,"Pilot",null,null);
         page(1,2,401,402,403,404,405,406,407,408);
         library();
         movies(new JSONArray());
-        launch(false);
-        toTv();
-        ok();
-        assertEquals("Show 401",focused());
-        assertTrue(((TvPage)getField(activity,"tvPage")).getMore());
         try {
-            retryAt(System.currentTimeMillis() + 60_000);
-            key(KeyEvent.KEYCODE_DPAD_RIGHT);
-            assertEquals("Show 402",focused());
-            key(KeyEvent.KEYCODE_DPAD_RIGHT); // the date's last: the next page, refused
+            retryAt(System.currentTimeMillis() + 60_000); // page 1 is kept; page 2, asked of TMDB, is refused
+            launch(false);
+            toTv();
+            assertTrue(((TvPage)getField(activity,"tvPage")).getFailed()); // read ahead already, refused
+            ok();
+            assertEquals("Show 401",focused());
+            assertTrue(((TextView)getField(activity,"range")).getText().toString().contains("Couldn’t Load"));
+            int gen = getField(activity,"generation");
+            to("Show 404"); // moving about never asks again
+            assertEquals(gen,(int)getField(activity,"generation"));
+            key(KeyEvent.KEYCODE_DPAD_DOWN); // the last line, the same column
+            assertEquals("Show 408",focused());
+            key(KeyEvent.KEYCODE_DPAD_RIGHT); // the very last: asked again, refused again
             await(() -> !(boolean)getField(activity,"loading"));
             assertTrue(((TvPage)getField(activity,"tvPage")).getFailed());
-            assertEquals("Show 402",focused());
-            assertTrue(((TextView)getField(activity,"range")).getText().toString().contains("Couldn’t Load"));
+            assertEquals("Show 408",focused());
             retryAt(0);
             episode(409,"Show 409","p-dark.jpg",null,"Netflix",1,1,0,"Pilot",null,null);
             episode(410,"Show 410","p-dark.jpg",null,"Netflix",1,1,5,"Pilot",null,null);
             page(2,2,409,410);
-            key(KeyEvent.KEYCODE_DPAD_RIGHT); // again: read, added after the kept posters
+            key(KeyEvent.KEYCODE_DPAD_RIGHT); // again: read, added among the kept posters
             await(() -> !(boolean)getField(activity,"loading"));
-            assertEquals("Show 402",focused());
-            key(KeyEvent.KEYCODE_DPAD_RIGHT);
-            assertEquals("Show 409",focused());
-            assertNotNull(text(activity.getWindow().getDecorView(),"3 Shows"));
-            for (int i=0; i<4; i++) key(KeyEvent.KEYCODE_DPAD_DOWN); // down the dates to the new one
-            assertEquals("Show 410",focused());
-            key(KeyEvent.KEYCODE_DPAD_DOWN); // the last date, nothing more: stays
+            assertFalse(((TvPage)getField(activity,"tvPage")).getFailed());
+            assertEquals("Show 408",focused());
+            to("Show 410"); // the new date, after 408's on its line
+            assertNotNull(cardOf("Show 409"));
+            key(KeyEvent.KEYCODE_DPAD_DOWN); // the last date, the next weeks empty: stays
+            await(() -> !(boolean)getField(activity,"loading"));
             assertEquals("Show 410",focused());
         } finally { retryAt(0); }
         Object paged = getField(activity,"tvPage");
@@ -663,37 +870,44 @@ public class CalendarTvTest {
         pick(day);
         await(() -> !(boolean)getField(activity,"loading"));
         assertNotSame(paged,getField(activity,"tvPage"));
-        key(KeyEvent.KEYCODE_BACK); // the week as it was: its two pages, not read again
+        key(KeyEvent.KEYCODE_BACK); // the week as it was: its pages and the weeks read after it, not read again
         assertFalse((boolean)getField(activity,"loading"));
         assertSame(paged,getField(activity,"tvPage"));
         assertEquals("Show 410",hero("name")); // and the show it was on
     }
 
-    /** Fix 1: Down past the last date into a refused second page, then retried. */
+    /** The poster (made or not) whose words start with [name]. */
+    private View cardOf(String name) {
+        for (Object c : (Object[])getField(activity,"cards"))
+            if (c != null && ((View)c).getContentDescription().toString().startsWith(name)) return (View)c;
+        return null;
+    }
+
+    /** Fix 1: Down below the last line asks for a refused page again; the new date comes in under the remote. */
     @Test public void pagingDownWithARetry() throws Exception {
         for (int i=0; i<8; i++) episode(401+i,"Show "+(401+i),"p-dark.jpg",null,"Netflix",1,1,i/2,"Pilot",null,null);
         page(1,2,401,402,403,404,405,406,407,408);
         library();
         movies(new JSONArray());
-        launch(false);
-        toTv();
-        ok();
-        for (int i=0; i<3; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals("Show 407",focused());
         try {
             retryAt(System.currentTimeMillis() + 60_000);
+            launch(false);
+            toTv();
+            ok();
             key(KeyEvent.KEYCODE_DPAD_DOWN);
+            assertEquals("Show 405",focused());
+            key(KeyEvent.KEYCODE_DPAD_DOWN); // below the last line: asked again, refused
             await(() -> !(boolean)getField(activity,"loading"));
             assertTrue(((TvPage)getField(activity,"tvPage")).getFailed());
-            assertEquals("Show 407",focused());
+            assertEquals("Show 405",focused());
             retryAt(0);
             episode(410,"Show 410","p-dark.jpg",null,"Netflix",1,1,5,"Pilot",null,null);
             page(2,2,410);
             key(KeyEvent.KEYCODE_DPAD_DOWN);
             await(() -> !(boolean)getField(activity,"loading"));
-            assertEquals("Show 407",focused()); // the remote stays; the new date under it
-            key(KeyEvent.KEYCODE_DPAD_DOWN);
-            assertEquals("Show 410",focused());
+            assertEquals("Show 405",focused()); // the remote stays; the new date under it
+            to("Show 410"); // its date after 408's, on the same line
+            assertEquals(1,((int[])getField(activity,"lineOf"))[(int)getField(activity,"at")]);
         } finally { retryAt(0); }
     }
 
@@ -704,15 +918,16 @@ public class CalendarTvTest {
         Http.INSTANCE.keep(url, null, new JSONObject().put("total_pages",1).put("results",new JSONArray()).toString());
         movies(new JSONArray());
         library();
-        new ReleaseFilters(true,false,0,false,true,false,false,true).save(app);
-        new TvFilters(true,true,true,0).save(app);
+        new ReleaseFilters(true,false,0,false,true,false,false).save(app);
+        new TvFilters(true,true,0).save(app);
         controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
         activity = controller.get();
         await(() -> !(boolean)getField(activity,"loading") && focus() != null);
         TextView week = getField(activity,"week");
         week.requestFocus();
-        week.performClick(); // stepping weeks
-        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        ok(); // OK on Upcoming: the Dates menu (no week stepping, calr2 addendum 4)
+        assertNotNull(text(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Upcoming"));
+        pick("Next Week");
         await(() -> !(boolean)getField(activity,"loading"));
         assertEquals(next,((ReleaseWindow)getField(activity,"dates")).getStart());
         toTv();
@@ -884,8 +1099,8 @@ public class CalendarTvTest {
 
     /** The Calendar tab, the remote on its name in the bar. */
     private void launchTab(boolean watching) throws Exception {
-        new ReleaseFilters(true,false,0,false,true,false,false,true).save(app);
-        new TvFilters(watching,false,true,0).save(app);
+        new ReleaseFilters(true,false,0,false,true,false,false).save(app);
+        new TvFilters(watching,false,0).save(app);
         controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true)).setup();
         activity = controller.get();
         await(() -> !(boolean)getField(activity,"loading"));
@@ -898,11 +1113,10 @@ public class CalendarTvTest {
         try {
             launchTab(true);
             toTvReadingOn();
-            key(KeyEvent.KEYCODE_DPAD_UP); // the switch: Up to This Week, Up again to the bar
-            assertSame(getField(activity,"week"),focus());
+            assertSame(getField(activity,"switch"),focus());
             assertTrue(readingOn());
             int gen = getField(activity,"generation");
-            key(KeyEvent.KEYCODE_DPAD_UP);
+            key(KeyEvent.KEYCODE_DPAD_UP); // the switch: Up to the bar
             assertSame(getField(activity,"calendarName"),focus());
             assertFalse((boolean)getField(activity,"loading"));
             assertTrue((int)getField(activity,"generation") > gen);
@@ -1056,8 +1270,8 @@ public class CalendarTvTest {
         page(2,2,509);
         library();
         movies(new JSONArray());
-        new ReleaseFilters(true,false,0,false,true,false,false,true).save(app);
-        new TvFilters(false,false,true,18).save(app);
+        new ReleaseFilters(true,false,0,false,true,false,false).save(app);
+        new TvFilters(false,false,18).save(app);
         controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
         activity = controller.get();
         await(() -> !(boolean)getField(activity,"loading") && focus() != null);
