@@ -2,28 +2,53 @@
 #xbar .ai .cico { display:none }
 #topbar.calAway { visibility:hidden }
 #calendar, #ask { position:absolute; inset:0; padding:46px 72px; overflow:hidden }
-#calendar.down { top:88px; pointer-events:none }
-#calendar.down button { pointer-events:auto }
-#calendar.down .calArt { height:440px }
-#calendar.down article { -webkit-line-clamp:2 }
-#calendar.down .calActions { top:424px }
-#calendar.down .days { top:522px }
-#calendar h2 { font-size:38px; letter-spacing:-1.3px }
-#calendar small, #ask small, .showing small { font-size:24px; font-weight:500; color:var(--text2); margin-left:22px; letter-spacing:0 }
-#calendar h1, #ask h1 { font-size:40px; letter-spacing:-1.2px; margin:34px 0 12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:858px }
-#calendar strong { font-size:26px; color:var(--tungsten) }
-#calendar p, #ask p { font-size:26px; color:var(--text2); margin:20px 0 12px }
-#calendar article, #ask article { font-size:27px; line-height:40px; width:855px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; color:var(--overview) }
+#calendar { padding:44px 96px; font:500 26px Inter; background:linear-gradient(105deg,rgba(29,23,19,.91),#000 55%) }
+#calendar.down header, #calendar.down nav { visibility:hidden }
+#calendar header, #calendar nav, #calendar section, .calActions { display:flex; align-items:center }
+#calendar header { justify-content:space-between; width:640px; height:56px; margin-bottom:44px; color:var(--text2) }
+#calendar nav, .days { position:absolute; left:800px; right:96px; overflow:hidden }
+#calendar nav { top:44px; height:52px; border-bottom:1px solid #444; justify-content:space-between; color:var(--text2); gap:10px }
+#calendar nav span { line-height:50px; text-align:center; white-space:nowrap; flex:1; max-width:125px }
+#calendar nav label { margin-left:auto; white-space:nowrap }
+#calendar .selected, #calendar strong { color:var(--tungsten); font-weight:600 }
+#calendar nav .selected { border-bottom:4px solid }
+#calendar button { display:inline-flex; align-items:center; justify-content:center; gap:12px; height:56px; padding:0 24px; color:white; background:var(--seg); border:0; border-radius:36px; cursor:pointer; font:600 26px Inter }
+#calendar .focus { background:white; color:#101010 }
+#calendar .mode { padding:4px; gap:0; color:var(--text2) }
+#calendar .mode span { padding:8px 32px; border-radius:36px }
+#calendar .mode .active { background:#ffffff24; color:white }
+#calendar .mode.focus { color:black }
+#calendar .mode.focus .active { background:black }
+#calendar .calArt { position:static; width:640px; height:360px; display:block }
+#calendar h1, #calendar p, #calendar article { width:640px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+#calendar h1 { font-size:48px; letter-spacing:-1.6px; margin:32px 0 14px }
+#calendar strong { font-size:28px }
+#calendar p { margin:16px 0; color:var(--text2) }
+#calendar article { font-size:27px; line-height:41px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:5; white-space:normal; color:var(--overview) }
+.calActions { position:absolute; bottom:72px; gap:16px }
+.days { top:128px; padding:0 4px; bottom:52px }
+.days section { height:var(--height); gap:16px; font-size:32px; font-weight:600 }
+.days section>div:first-child { min-width:156px }
+.days small, .calMeta { display:block; font:500 23px Inter; color:var(--text2); margin-top:12px }
+#calendar .days button { position:relative; flex:none; height:calc(var(--height) - 32px); width:calc((var(--height) - 32px) * 2 / 3); border-radius:12px; overflow:hidden; padding:0 }
+#calendar .days .focus { outline:4px solid white; outline-offset:2px }
+.days svg { position:absolute; top:8px; left:8px; background:#111; color:white; border-radius:50% }
+.calMeta { flex:none; width:264px; margin:0 0 0 24px }
+.days button:only-of-type + .calMeta { width:540px }
+.calMeta b { display:block; color:white; font-size:28px; margin-bottom:15px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+#calendar .calMeta strong { font-size:22px; display:block; margin-top:10px }
+.releaseTab { display:flex; align-items:center }
+
+#ask small, .showing small { font-size:24px; font-weight:500; color:var(--text2); margin-left:22px; letter-spacing:0 }
+#ask h1 { font-size:40px; letter-spacing:-1.2px; margin:34px 0 12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:858px }
+#ask p { font-size:26px; color:var(--text2); margin:20px 0 12px }
+#ask article { font-size:27px; line-height:40px; width:855px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; color:var(--overview) }
 .calArt { position:absolute; right:72px; top:46px; height:496px; width:882px; border-radius:14px; object-fit:cover }
-#calendar button, #ask button { display:inline-flex; align-items:center; justify-content:center; gap:10px; height:56px; padding:0 26px; color:white; background:var(--seg); border:0; border-radius:36px; cursor:pointer; font:500 25px Inter }
-#calendar button.focus, #ask button.focus { background:white; color:#101010 }
-.calActions, .askActions { position:absolute; display:flex; gap:16px; top:482px }
-.days { display:grid; position:absolute; top:578px; grid-template-columns:repeat(7,240px); gap:16px; text-align:center }
-.days h3 { font-size:28px; font-weight:500; margin:4px 0 22px; color:var(--plot) }
-.days .selected h3 { color:var(--tungsten); font-weight:700 }
-#calendar .days button, #ask .aiRails button { position:relative; width:240px; height:360px; border-radius:12px; overflow:hidden; margin-bottom:14px; vertical-align:top }
-.days svg, .datecard svg { position:absolute; top:14px; left:14px; color:white; background:rgba(0,0,0,.8); border-radius:14px; width:42px; height:42px; padding:7px }
-.days .focus, #ask .prompts .focus, .aiRails .focus { outline:3px solid var(--ring); outline-offset:2px }
+#ask button { display:inline-flex; align-items:center; justify-content:center; gap:10px; height:56px; padding:0 26px; color:white; background:var(--seg); border:0; border-radius:36px; cursor:pointer; font:500 25px Inter }
+#ask button.focus { background:white; color:#101010 }
+.askActions { position:absolute; display:flex; gap:16px; top:482px }
+#ask .aiRails button { position:relative; width:240px; height:360px; border-radius:12px; overflow:hidden; margin-bottom:14px; vertical-align:top }
+#ask .prompts .focus, .aiRails .focus { outline:3px solid var(--ring); outline-offset:2px }
 .datecard { position:absolute; inset:0; background:linear-gradient(205deg,#000 1%,transparent 35%); text-align:right; padding:16px; font-size:24px; line-height:32px; text-shadow:0 1px 5px black }
 .datecard.dim { background:linear-gradient(200deg,black,rgba(0,0,0,.45) 50%,#000); color:var(--tungsten) }
 .showing small { display:block; margin:14px 0 0; font-size:22px }

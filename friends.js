@@ -9,8 +9,11 @@ const seenFriends = new WeakSet(); // demo activity is fixed for this visit, sep
 const isFresh = a => !seenFriends.has(PROFILES[PROFILE]) && a.day >= TODAY;
 const freshCount = () => ENTRIES.filter(e => isFresh(e.act)).length;
 function tabLabel(t) {
-  const count = t.id === 'letterboxd' && friendsOn() && freshCount();
-  return t.label + (count ? `<span class="friend-count">${count > 9 ? '9+' : count}</span>` : '');
+  if (t.id !== 'calendar' && t.id !== 'letterboxd') return t.label;
+  const count = t.id === 'calendar' ? readyShows().length : friendsOn() && freshCount();
+  const icon = t.id === 'calendar' ? calendarIcon :
+    svg(36,36,'0 0 500 500','<path fill="currentColor" fill-rule="evenodd" d="M250,0 A250,250 0 1,1 250,500 A250,250 0 1,1 250,0 Z M131.08,180 A70.08,70 0 1,1 131.08,320 A70.08,70 0 1,1 131.08,180 Z M250,180 A70.08,70 0 1,1 250,320 A70.08,70 0 1,1 250,180 Z M368.92,180 A70.08,70 0 1,1 368.92,320 A70.08,70 0 1,1 368.92,180 Z"/>');
+  return `<span class="releaseTab" role="img" aria-label="${t.label}">${icon}</span>` + (count ? `<span class="friend-count">${count > 9 ? '9+' : count}</span>` : '');
 }
 // [film (FILMS index or ID), friend, what, stars, liked, days ago, review]; what: 'rated' | 'watched' | 'watchlist' | 'activity'
 const ACTIVITY = [

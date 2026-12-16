@@ -22,7 +22,7 @@ const SETTINGS = {
   wash: C_('wash', 'Blurred Background', 'A soft, dimmed blur of the focused title behind the home rows. Off: plain black.', [[true, ON], [false, OFF]]),
   trailerPreviews: C_('trailerPreviews', 'Trailer Previews', 'Play a trailer with sound when you pause on a title.', [[false, OFF], [true, ON]]),
   trailerQuality: C_('trailerQuality', 'Trailer Quality', 'For the Trailer button on title pages. Previews are not affected.', [[1080, '1080p'], [1440, '1440p'], [2160, '4K'], [0, 'Auto']]),
-  previewQuality: C_('previewQuality', 'Preview Quality', 'For previews on Home, Explore and list pages. Higher quality uses more power.', [[720, '720p'], [1080, '1080p'], [0, 'Auto']]),
+  previewQuality: C_('previewQuality', 'Preview Quality', 'For previews on Home, Explore and list pages. Higher quality uses more power.', [[720, '720p'], [1080, '1080p'], [1440, '1440p'], [0, 'Auto']]),
   dub: C_('dub', 'Dubbed Releases', 'Original first puts dubbed releases last. My language first uses ChadFlix’s player to check the audio before automatic playback. You can still choose any source.', [['', 'No Preference'], ['original', 'Original First'], ['mine', 'My Language First']], true),
   subPref: C_('subPref', 'Subtitles by Default', 'Subtitles in your subtitle language start with the video when available.', [['on', 'Always On'], ['foreign', 'Foreign Audio Only'], ['off', OFF]], true),
   subSize: C_('subSize', 'Subtitle Size', 'How big subtitles are on screen.', [[100, 'Medium'], [130, 'Large'], [160, 'Extra Large'], [80, 'Small']]),
@@ -32,6 +32,7 @@ const SETTINGS = {
   startTab: C_('startTab', 'Default Tab', 'Which tab opens when starting the app.', [['movies', 'Movies'], ['home', 'Home'], ['shows', 'Shows'], ['library', 'My Lists']], true),
   featuredHome: C_('featuredHome', 'Featured on Home', 'Show top recommendations and trending rows below Continue Watching.', [[false, OFF], [true, ON]], true),
   ratings: C_('ratings', 'Ratings', 'Choose the ratings on title pages and Home. Letterboxd is for films only and needs an MDBList key. Shows always use IMDb.', [['imdb', 'IMDb'], ['letterboxd', 'Letterboxd'], ['both', 'Both']]),
+  episodeAlerts: C_('episodeAlerts', 'New Episode Alerts', 'Check for new episodes in My Lists for shows watched in the last 90 days. Followed shows still alert when this is off. Muted shows never alert.', onOff, true),
   episodeBadges: C_('episodeBadges', 'New Episode Badges', 'Choose the number on series posters. Newly aired counts episodes that came out after you last watched. Current season counts the episodes left in the season you watch.', [['aired', 'Newly Aired'], ['season', 'Current Season'], ['off', OFF]]),
   foreignVotes: C_('foreignVotes', 'Hide Lesser-Known Foreign Titles', 'Hides movies and shows originally in a language other than English if they have fewer TMDB votes than you choose. The Anime row, language filters, searches by name and your lists are unaffected.', [[0, OFF], [100, 'Under 100 Votes'], [300, 'Under 300 Votes'], [1000, 'Under 1,000 Votes']], true),
   hideWatched: C_('hideWatched', 'Hide Watched Movies', 'Leaves out movies you’ve finished from Home, Discover and Search’s catalogue. Watched means finished in ChadFlix or logged in your Letterboxd diary. Your lists, Search results and Letterboxd still show them, marked Watched.', [[true, ON], [false, OFF]], true),
@@ -50,6 +51,7 @@ function setSetting(k, v) {
   if (k === 'wash') document.body.classList.toggle('nowash', v === false);
   if (k === 'uiScale') document.body.classList.toggle('large-ui', v === 115);
   if (k === 'showFps') syncFps();
+  if (k === 'episodeAlerts') homeOn = null;
 }
 const PRESETS = [['Any Release', { release: '', hdrPref: '', maxHeight: 0, maxSizeGb: 0 }], ['Best Picture', { release: 'remux', hdrPref: 'dv', maxHeight: 0, maxSizeGb: 0 }],
   ['Balanced', { release: 'encode', hdrPref: '', maxHeight: 0, maxSizeGb: 20 }], ['Fast Start', { release: 'web', hdrPref: '', maxHeight: 1080, maxSizeGb: 10 }]];
@@ -155,7 +157,7 @@ const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Hold OK 
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.23', DEMO_UPDATE = '1.4-chadflix.24';
+const VERSION = '1.4-chadflix.24', DEMO_UPDATE = '1.4-chadflix.25';
 let updateReady = new URLSearchParams(location.hash.slice(1)).has('update');
 const updateDot = () => updateReady ? '<i class="update-dot"></i>' : '';
 function groupRows(g) {
@@ -244,17 +246,16 @@ function confirmDemoClear() {
   animateSettings();
 }
 
-// Only the 1.4-chadflix.23 entries from CHANGELOG.md are listed.
+// Only the 1.4-chadflix.24 entries from CHANGELOG.md are listed.
 const RELEASE_NOTES = [
-  ["New", "Release Calendar", "A new <b>Calendar</b> tab shows the movies coming out each week, with <b>Filters</b> for type, genre and lesser-known foreign films."],
-  ["", "Notify Me", "For an upcoming movie, select <b>Notify Me</b> on its title page. When a good source appears, it shows on <b>Movies</b> and in <b>My Lists</b>."],
-  ["", "A New Ask AI", "With BingeCat, Ask AI has a fresh look, <b>Try Asking</b> ideas and your recent prompts. Select <b>AI</b> beside <b>Voice</b> in <b>Search</b>."],
-  ["", "Like and Save Seasons and Episodes", "Hold <b>OK</b> on a season or episode to like it or add it to a watchlist."],
-  ["", "Coming This Week", "A new row on <b>Movies</b> shows this week's releases. Hide it like any other row."],
-  ["Easier to use", "Fewer Obscure Foreign Titles", "Rows and the <b>Search</b> page now skip little-known foreign titles, while favorites like Parasite and Squid Game stay.", null, "Settings → Customize Home → General → Hide Lesser-Known Foreign Titles"],
-  ["", "Cast Names Stay Readable", "When names are long, Search shows four cast members at full size instead of shrinking them."],
-  ["Fixes", "Small Fixes for Letterboxd", "Changing <b>Sort</b> on a list keeps the posters on screen until the new order arrives."],
-  ["", "Playback and Posters", "ChadFlix uses less memory during playback and keeps your posters ready when you come back."],
+  ["New", "TV in the Calendar", "Switch the <b>Calendar</b> from <b>Movies</b> to <b>TV</b> to see new episodes of shows you're watching. In <b>Filters</b>, choose <b>All Upcoming TV</b> for premieres."],
+  ["", "New Episode Alerts", "New episodes of shows you're watching appear in <b>Notify Me</b>. Hold <b>OK</b> on a show, then select <b>Notify Me</b> to follow or mute it.", null, "Settings → Customize Home → General → New Episode Alerts"],
+  ["", "A New Calendar Look", "Each day's releases are listed beside a large picture of the movie you're on. <b>Only Days with Releases</b> in <b>Filters</b> skips empty days."],
+  ["", "1440p Previews", "Trailer previews can play in 1440p when available.", null, "Settings → Picture & Sound → Preview Quality"],
+  ["Easier to use", "Calendar and Letterboxd Icons", "The <b>Calendar</b> and <b>Letterboxd</b> tabs now show icons. The number of new <b>Notify Me</b> alerts now shows on the Calendar icon."],
+  ["Fixes", "Back to the Calendar", "<b>Back</b> from <b>Notify Me</b> returns to the same week and movie in the <b>Calendar</b>."],
+  ["", "Small Fixes for Search", "The <b>AI</b> button is ready as soon as <b>Search</b> opens."],
+  ["", "Trailer Previews", "Previews hide the black bars of widescreen trailers more reliably, even when text runs across them."],
 ];
 let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false, releaseDue = false; // releaseDue: What's New is about to open (the Hold OK tip waits)
 function openWhatsNew() {
@@ -320,7 +321,7 @@ function showReleaseOnStart() {
 function generalRows() {
   const S = SETTINGS;
   return [S.startTab, S.hideWatched, S.foreignVotes, act('Tabs', () => `${TABS.filter(t => t[1]).length} of ${TABS.length} Shown`, 'Choose which tabs the top bar shows, and in what order.', tabsMenu, { perProfile: true }),
-    S.featuredHome, S.ratings, S.episodeBadges, S.blurThumbnails,
+    S.featuredHome, S.ratings, S.episodeAlerts, S.episodeBadges, S.blurThumbnails,
     ...(HIDDEN_ROWS.size ? [act('Hidden Rows', () => String(HIDDEN_ROWS.size), 'Put back a catalog row you hid.', () => {
       const rows = [...HIDDEN_ROWS].sort();
       choose({ title: 'Hidden Rows', message: 'Select a row to put it back.', items: rows, pick: i => {
