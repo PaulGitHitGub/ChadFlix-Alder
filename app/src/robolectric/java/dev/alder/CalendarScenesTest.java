@@ -482,28 +482,37 @@ public class CalendarScenesTest {
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("Dune: Part Two",focused());
         assertEquals(View.VISIBLE,faces.getChildAt(0).getVisibility()); // kept: the same title
-        assertEquals("Timothée Chalamet",((TextView)faces.getChildAt(1)).getText().toString());
+        assertEquals("Timothée Chalamet",((TextView)faces.getChildAt(1)).getText().toString().replace('\n',' '));
     }
 
-    /** Designer pre-check: the names share one size, every one whole in its two lines, none cut or ended in "…". */
-    @Test public void castNamesShareOneSizeAndStayWhole() throws Exception {
-        busy();
+    /**
+     * Fix 4 (designer sign-off): one very long name ("Nuttawatt Thanathaveeprasert", the Shield's) no longer shrinks all five.
+     * Every name keeps the cast-name size (22 px) in its own two lines, broken only between words; the long one ends in "…".
+     */
+    @Test public void castNamesKeepTheirSize() throws Exception {
+        String[] names = {"Timothée Chalamet","Zendaya","Nuttawatt Thanathaveeprasert","Javier Bardem","Josh Brolin"};
+        cast = new JSONArray();
+        for (String n : names) cast.put(new JSONObject().put("name",n).put("profile_path",JSONObject.NULL));
+        busy(); // Dune's details with these credits
         launch();
-        keys(KeyEvent.KEYCODE_DPAD_DOWN,1);
-        keys(KeyEvent.KEYCODE_DPAD_RIGHT,3);
-        assertEquals("The Matrix",focused());
+        assertEquals("Dune: Part Two",focused());
         ViewGroup faces = getField(activity,"cast");
         await(() -> faces.getChildAt(8).getVisibility() == View.VISIBLE);
-        float size = ((TextView)faces.getChildAt(1)).getTextSize();
-        assertTrue(size < 22f); // stepped down from 22 px for "Carrie-Anne", "Joe Pantoliano"
-        for (int i = 1; i < 10; i += 2) {
-            TextView who = (TextView)faces.getChildAt(i);
-            assertEquals(size,who.getTextSize(),0.01f);
-            assertFalse(who.getText().toString().contains("…"));
+        shot("cast-long");
+        for (int i = 0; i < 5; i++) {
+            TextView who = (TextView)faces.getChildAt(i * 2 + 1);
+            String text = who.getText().toString();
+            assertEquals(text,22f,who.getTextSize(),0.01f); // never smaller
             android.text.Layout layout = who.getLayout();
-            assertTrue(layout.getLineCount() <= 2);
-            assertEquals(0,layout.getEllipsisCount(layout.getLineCount() - 1));
-            for (String word : who.getText().toString().split(" ")) assertTrue(word, who.getPaint().measureText(word) <= who.getWidth());
+            assertTrue(text,layout.getLineCount() <= 2);
+            assertEquals(text,0,layout.getEllipsisCount(layout.getLineCount() - 1)); // its own lines, as given
+            String[] lines = text.split("\n");
+            assertTrue(text,lines.length <= 2);
+            for (String line : lines) assertTrue(line,who.getPaint().measureText(line) <= who.getWidth());
+            if (i == 2) {
+                assertTrue(text,text.endsWith("…"));
+                assertTrue(text,text.startsWith("Nuttawatt\nThana")); // the first name whole, the last cut at the edge
+            } else assertEquals(names[i],text.replace('\n',' ')); // the rest whole
         }
     }
 

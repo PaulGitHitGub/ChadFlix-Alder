@@ -212,7 +212,6 @@ class ReleasesActivity : Screen() {
     private var lit = -1 // the selected title's date (in [days]), warm
     private lateinit var cast: FrameLayout // cast A: five faces and names under the plot
     private var castShown = false
-    private var nameProbe: TextView? = null // a name as styled, never shown: measures the shared size ([faces])
     private var castKey: Any? = null // the title the faces are for, shown or on their way ([rested])
     private var lowered = 0f // the page's drop while the top bar has the remote ([headers]), px
 
@@ -1571,24 +1570,35 @@ class ReleasesActivity : Screen() {
 
     /**
      * Cast A's faces: up to five, each its photo (TMDB w185 at 40 dp), or its initials on the warm circle without one. The names
-     * share one size, the largest at which every one is whole in its two lines (owner A-017: never split or cut).
+     * all keep the one cast-name size, never smaller, each in its own two lines ([nameLines]).
      */
     private fun faces(people: List<CastMember>) {
         castShown = people.isNotEmpty()
-        val size = (nameProbe ?: line(11f).apply { cut(500) }.also { nameProbe = it }).sharedNameSize(people.map { it.name }, px(52f), 2)
         for (i in 0 until CAST) {
             val p = people.getOrNull(i)
             val face = cast.getChildAt(i * 2) as FrameLayout
             val who = cast.getChildAt(i * 2 + 1) as TextView
             face.visibility = if (p == null) View.INVISIBLE else View.VISIBLE
             who.visibility = face.visibility
-            who.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
-            who.text = p?.name
+            who.text = p?.name?.let { nameLines(it, who.paint, px(52f).toFloat()) }
             val initials = face.getChildAt(0) as TextView
             initials.text = p?.initials
             initials.visibility = View.INVISIBLE // a plain circle while the photo loads: initials then a face flickered
             Images.load(p?.photo, face.getChildAt(1) as ImageView, px(40), failed = { if (p != null) initials.visibility = View.VISIBLE })
         }
+    }
+
+    /**
+     * A cast name in its two lines: whole words a line, broken only between words; a line that doesn't fit ends in "…", and so
+     * does the second when words are left over (fix 4: a long name no longer shrinks all five).
+     */
+    private fun nameLines(name: String, paint: android.text.TextPaint, width: Float): String {
+        val words = name.trim().split(Regex("\\s+"))
+        var first = words[0]
+        var n = 1
+        while (n < words.size && paint.measureText("$first ${words[n]}") <= width) first += " " + words[n++]
+        fun fit(line: String) = TextUtils.ellipsize(line, paint, width, TextUtils.TruncateAt.END).toString()
+        return if (n == words.size) fit(first) else fit(first) + "\n" + fit(words.drop(n).joinToString(" "))
     }
 
     /**
