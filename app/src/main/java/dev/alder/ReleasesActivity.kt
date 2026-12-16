@@ -759,9 +759,10 @@ class ReleasesActivity : Screen() {
         // pages left apart, never in place of the forward ones.
         if (extra != null) {
             val earlier = reach.earlier(extra)
-            if (page.failed) { if (earlier) { page = before; reached = reach.copy(refused = true) } else page = before.copy(failed = true) }
+            // The reach as it is now (never the copy taken when the read went out: an Up meanwhile may have asked again).
+            if (page.failed) { if (earlier) { page = before; reached = reached.copy(refused = true) } else page = before.copy(failed = true) }
             else {
-                reached = reach.further(extra, page.copy(movies = emptyList()).takeIf { earlier && it.more })
+                reached = reached.further(extra, page.copy(movies = emptyList()).takeIf { earlier && it.more })
                 if (earlier) page = page.copy(next = before.next, last = before.last, failed = before.failed)
             }
         }
@@ -777,7 +778,7 @@ class ReleasesActivity : Screen() {
      * never. Animations off: at once.
      */
     private fun afterGrow(token: Int, merged: Boolean, then: () -> Unit) {
-        if (!merged || !android.animation.ValueAnimator.areAnimatorsEnabled() ||
+        if (!merged || !animationsOn() ||
             currentCard()?.let { it.isFocused && it.scaleX < 1.05f } != true) return then()
         main.postDelayed({ if (token == generation && !isFinishing) then() }, FOCUS_MS)
     }
@@ -886,7 +887,7 @@ class ReleasesActivity : Screen() {
             // Another week refused: the page stays as it was (its own batches next), and that week is asked again; the failure
             // kept by direction (the next week's on the page, the week before's on the reach).
             var back = false // the week before refused
-            fun refused() { if (earlier) { tvPage = paged; reached = reach.copy(refused = true); back = true } else tvPage = paged.copy(failed = true) }
+            fun refused() { if (earlier) { tvPage = paged; reached = reached.copy(refused = true); back = true } else tvPage = paged.copy(failed = true) }
             result.fold({ (page, found, progress) ->
                 if (extra != null && page.failed) return@fold refused()
                 tvPage = page
@@ -898,7 +899,7 @@ class ReleasesActivity : Screen() {
             }, { if (extra != null) refused() else tvPage = prior.copy(failed = true) })
             // The week before keeps its batches left apart, never in place of the forward ones.
             if (extra != null && !tvPage.failed && !back) {
-                reached = reach.further(extra, tvPage.copy(episodes = emptyList()).takeIf { earlier && it.more })
+                reached = reached.further(extra, tvPage.copy(episodes = emptyList()).takeIf { earlier && it.more }) // as it is now (see [landed])
                 if (earlier) tvPage = tvPage.copy(next = paged.next, offset = paged.offset, last = paged.last, failed = paged.failed)
             }
             if (!tvPage.failed) tvRead = key

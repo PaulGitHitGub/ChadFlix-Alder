@@ -1008,6 +1008,31 @@ public class ReleasesTest {
         assertTrue(((ReleasePage)getField(activity,"page")).getFailed()); // the next week's failure stays the next week's
     }
 
+    /**
+     * Fix 3 (re-check 2): Up refused on a one-line week; then, while the next week is read, Up again. The next week's
+     * landing keeps that new ask (never the refusal from before it): the week before is read and the remote goes up into it.
+     */
+    @Test public void anUpRetriedDuringTheNextWeekIsKept() throws Exception {
+        ReleaseWindow before = new ReleaseWindow(today.minusDays(7),false,null), next = new ReleaseWindow(today.plusDays(7),false,null);
+        refuse(before,1);
+        seedPage(new ReleaseWindow(today,false,null),1,1,films(film(621,"Film A",today,true),film(622,"Film B",today,true)));
+        refuse(next,1); // the read ahead stops here, so the next one waits for a press
+        controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
+        activity = controller.get();
+        toPoster(activity.getWindow().getDecorView());
+        await(() -> !(boolean)getField(activity,"loading") && ((ReleasePage)getField(activity,"page")).getFailed());
+        key(KeyEvent.KEYCODE_DPAD_UP); // refused
+        await(() -> !(boolean)getField(activity,"loading") && (boolean)getField(reach(),"refused"));
+        assertEquals("Couldn’t Load",((TextView)getField(activity,"range")).getText().toString());
+        seedPage(before,1,1,films(film(623,"Film Earlier",today.minusDays(2),true)));
+        seedPage(next,1,1,new JSONArray());
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN)); // the next week, read now
+        assertTrue((boolean)getField(activity,"loading"));
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_UP)); // Up again meanwhile
+        await(() -> focusedName().startsWith("Film Earlier"));
+        assertEquals("",((TextView)getField(activity,"range")).getText().toString());
+    }
+
     private void keys(int code, int times) { for (int i = 0; i < times; i++) key(code); }
 
     private void mode(boolean tv) {

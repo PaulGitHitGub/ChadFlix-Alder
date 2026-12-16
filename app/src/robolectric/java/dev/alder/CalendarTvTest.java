@@ -625,6 +625,33 @@ public class CalendarTvTest {
         await(() -> "Show 912".equals(focused()));
     }
 
+    /** Fix 3 (re-check 2), TV: Up refused, then Up again while the next week is read: kept through that landing, and done. */
+    @Test public void anUpRetriedDuringTheNextWeekIsKept() throws Exception {
+        episode(931,"Show 931","p-dark.jpg",null,"Netflix",1,1,0,"Pilot",null,null);
+        episode(932,"Show 932","p-dark.jpg",null,"Netflix",1,1,-3,"Pilot",null,null);
+        library();
+        movies(new JSONArray());
+        page(1,1,931);
+        LocalDate before = today.minusDays(7), next = today.plusDays(7);
+        Http.INSTANCE.keep(discover(before,before.plusDays(6),1),null,"{}"); // refused
+        Http.INSTANCE.keep(discover(next,next.plusDays(6),1),null,"{}"); // the read ahead stops here
+        launch(false);
+        toTv();
+        await(() -> !(boolean)getField(activity,"loading") && ((TvPage)getField(activity,"tvPage")).getFailed());
+        ok();
+        assertEquals("Show 931",focused());
+        key(KeyEvent.KEYCODE_DPAD_UP); // refused
+        await(() -> !(boolean)getField(activity,"loading") && (boolean)getField(tvReach(),"refused"));
+        assertEquals("Couldn’t Load",status());
+        page(before,before.plusDays(6),1,1,932);
+        page(next,next.plusDays(6),1,1);
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN)); // the next week, read now
+        assertTrue((boolean)getField(activity,"loading"));
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_UP)); // Up again meanwhile
+        await(() -> "Show 932".equals(focused()));
+        assertEquals("",status());
+    }
+
     /**
      * Fix 2 (re-check, MUST-FIX), TV's side: three weeks of premieres read (the fourth refused); Movies and back: the same
      * shows, reach and selection, nothing read again. Each poster's bell comes from the page's own store: no profile read.
