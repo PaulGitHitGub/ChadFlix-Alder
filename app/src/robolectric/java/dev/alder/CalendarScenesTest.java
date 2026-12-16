@@ -211,8 +211,8 @@ public class CalendarScenesTest {
         shot("scene-2");
         for (int i=0; i<4; i++) key(KeyEvent.KEYCODE_DPAD_UP); // back up the dates: Tuesday scrolls back
         assertArrayEquals(new int[]{976,144},at(focus()));
-        key(KeyEvent.KEYCODE_DPAD_UP); // above the first: Filters
-        assertSame(getField(activity,"filter"),focus());
+        key(KeyEvent.KEYCODE_DPAD_UP); // above the first: the Movies | TV switch (TV design)
+        assertSame(getField(activity,"switch"),focus());
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals("Dune: Part Two",focused()); // the poster the remote left
     }

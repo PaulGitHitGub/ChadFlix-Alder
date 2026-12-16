@@ -43,4 +43,32 @@
         <item quantity="one">%1$d Start</item>
         <item quantity="other">%1$d Starts</item>
     </plurals>
+    <string name="cal_tv">TV</string>
+    <string name="cal_tv_shows">Serien</string>
+    <string name="cal_watching">Serien, die ich schaue</string>
+    <string name="cal_all_tv">Alle kommenden Serien</string>
+    <string name="cal_tv_hint">Alle kommenden Serien umfasst Serienstarts und neue Staffeln beliebter Serien.</string>
+    <plurals name="cal_show_count">
+        <item quantity="one">1 Serie</item>
+        <item quantity="other">%1$d Serien</item>
+    </plurals>
+    <plurals name="cal_show_episodes">
+        <item quantity="one">1 Folge zeigen</item>
+        <item quantity="other">%1$d Folgen zeigen</item>
+    </plurals>
+    <string name="cal_episodes_apply">Folgen zeigen</string>
+    <string name="cal_more">+%1$d weitere</string>
+    <string name="cal_no_episodes">Keine kommenden Folgen</string>
+    <string name="cal_no_episodes_week">Für keine deiner Serien sind diese Woche Folgen geplant.</string>
+    <string name="cal_no_episodes_month">Für keine deiner Serien sind diesen Monat Folgen geplant.</string>
+    <string name="cal_no_episodes_day">Für keine deiner Serien sind an diesem Tag Folgen geplant.</string>
+    <string name="cal_no_details">Zu dieser Folge gibt es noch keine Details.</string>
+    <string name="cal_new_episode">Neue Folge</string>
+    <string name="cal_series_premiere">Serienstart</string>
+    <string name="cal_season_premiere">Staffelstart</string>
+    <string name="cal_finale">Finale</string>
+    <string name="cal_aired">%1$s %2$s</string>
+    <string name="cal_episode">S%1$d · F%2$d</string>
+    <string name="cal_alerts">Folgen-Benachrichtigungen</string>
+    <string name="cal_tv_partial">Noch nichts gefunden</string>
 </resources>
