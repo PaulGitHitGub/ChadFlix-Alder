@@ -7,7 +7,7 @@
 - **Avisos de nuevos episodios.** Los nuevos episodios de las series que ves aparecen en **Avisarme**. Mantén pulsado **OK** en una serie y selecciona **Avisarme** para seguirla o silenciarla. **Configuración → Personalizar inicio → General → Avisos de nuevos episodios**
 <!-- Spotlight -->
 - **Nuevo diseño del Calendario.** Los estrenos de cada día aparecen junto a una imagen grande de la película seleccionada. **Solo días con estrenos** en **Filtros** omite los días vacíos.
-- **Vistas previas en 1440p.** Las vistas previas de tráileres se reproducen en 1440p cuando está disponible. **Configuración → Imagen y sonido → Calidad de la vista previa**
+- **Vistas previas en 1440p.** Las vistas previas de tráileres se reproducen en 1440p cuando está disponible. **Configuración → Avanzado → Calidad de la vista previa**
 
 ### Más fácil de usar
 <!-- Spotlight -->

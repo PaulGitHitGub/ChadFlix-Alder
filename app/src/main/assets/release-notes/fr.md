@@ -7,7 +7,7 @@
 - **Alertes de nouveaux épisodes.** Les nouveaux épisodes des séries que vous regardez apparaissent dans **Me prévenir**. Maintenez **OK** sur une série, puis choisissez **Me prévenir** pour la suivre ou la mettre en sourdine. **Paramètres → Personnaliser l'accueil → Général → Alertes de nouveaux épisodes**
 <!-- Spotlight -->
 - **Un nouveau look pour le Calendrier.** Les sorties de chaque jour s’affichent à côté d’une grande image du film sélectionné. **Seulement les jours avec sorties** dans **Filtres** masque les jours vides.
-- **Aperçus en 1440p.** Les aperçus des bandes-annonces peuvent passer en 1440p si disponible. **Paramètres → Image et son → Qualité des aperçus**
+- **Aperçus en 1440p.** Les aperçus des bandes-annonces peuvent passer en 1440p si disponible. **Paramètres → Avancé → Qualité des aperçus**
 
 ### Plus simple à utiliser
 <!-- Spotlight -->

@@ -7,7 +7,7 @@
 - **Alertas de novos episódios.** Novos episódios das séries que você assiste aparecem em **Avise-me**. Mantenha **OK** pressionado em uma série e selecione **Avise-me** para seguir ou silenciar. **Configurações → Personalizar início → Geral → Alertas de novos episódios**
 <!-- Spotlight -->
 - **Novo visual do Calendário.** Os lançamentos de cada dia aparecem ao lado de uma imagem grande do filme selecionado. **Só dias com estreias** em **Filtros** pula os dias vazios.
-- **Prévias em 1440p.** As prévias de trailers podem ser exibidas em 1440p quando disponível. **Configurações → Imagem e som → Qualidade da prévia**
+- **Prévias em 1440p.** As prévias de trailers podem ser exibidas em 1440p quando disponível. **Configurações → Avançado → Qualidade da prévia**
 
 ### Mais fácil de usar
 <!-- Spotlight -->

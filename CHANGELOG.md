@@ -26,7 +26,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
 - **New Episode Alerts.** New episodes of shows you're watching appear in **Notify Me**. Hold **OK** on a show, then select **Notify Me** to follow or mute it. **Settings → Customize Home → General → New Episode Alerts**
 <!-- Spotlight -->
 - **A New Calendar Look.** Each day's releases are listed beside a large picture of the movie you're on. **Only Days with Releases** in **Filters** skips empty days.
-- **1440p Previews.** Trailer previews can play in 1440p when available. **Settings → Picture & Sound → Preview Quality**
+- **1440p Previews.** Trailer previews can play in 1440p when available. **Settings → Advanced → Preview Quality**
 
 ### Easier to use
 <!-- Spotlight -->
@@ -65,7 +65,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
 <!-- Spotlight -->
 - **Ask AI.** With BingeCat and voice search, select **AI** beside **Search**. Say “cozy British mysteries” to find movies and shows.
 <!-- Spotlight -->
-- **Trailer and Preview Quality.** Trailers and previews default to 1080p. Choose up to 4K for trailers when available. **Settings → Picture & Sound**.
+- **Trailer and Preview Quality.** Trailers and previews default to 1080p. Choose up to 4K for trailers when available. **Settings → Advanced**.
 
 ### Easier to use
 - **Catch Up on Letterboxd.** A red number counts new updates from **Friends**. In lists with **Sort**, press Left or Right to switch direction, then **OK** to apply.
@@ -231,7 +231,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
 - **A Clearer Sources List.** Sources are sorted by size and filtered by your audio language. Each row shows its quality, like **Full Blu-ray** or **Web**.
   ![The Sources list sorted by size, with Full Blu-ray, Slow Start and format labels](docs/whats-new/1.4-chadflix.15/15-sources-list.jpg)
 <!-- Spotlight -->
-- **Confirm Before Exit.** Press **Back** in a movie or episode to see **Exit?** over the paused picture. Turn it off to leave with one press. **Settings → Advanced → Confirm Before Exit**
+- **Confirm Before Exit.** Press **Back** in a movie or episode to see **Exit?** over the paused picture. Turn it off to leave with one press. **Settings → Sources → Confirm Before Exit**
   ![Back in a movie: Exit? appears over the paused, blurred picture, and No resumes](docs/whats-new/1.4-chadflix.15/15-exit-confirm.gif)
 - **Subtitle Position.** Pick where subtitles sit: **Black Bar**, **Low**, **Standard**, **High** or **Highest**. **Low** is the default. **Settings → Subtitles → Subtitle Position**
   ![Stepping Subtitle Position from Low to Highest in the player's Appearance menu](docs/whats-new/1.4-chadflix.15/15-subtitle-position.gif)

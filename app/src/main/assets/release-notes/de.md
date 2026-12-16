@@ -7,7 +7,7 @@
 - **Hinweise zu neuen Folgen.** Neue Folgen von Serien, die du schaust, erscheinen unter **Benachrichtigen**. Halte **OK** auf einer Serie gedrückt und wähle **Benachrichtigen**, um ihr zu folgen oder sie stummzuschalten. **Einstellungen → Startseite anpassen → Allgemein → Hinweise zu neuen Folgen**
 <!-- Spotlight -->
 - **Neuer Look für den Kalender.** Die Starts jedes Tages stehen neben einem großen Bild des ausgewählten Films. **Nur Tage mit Starts** unter **Filter** überspringt leere Tage.
-- **Vorschauen in 1440p.** Trailer-Vorschauen laufen in 1440p, wenn verfügbar. **Einstellungen → Bild und Ton → Vorschauqualität**
+- **Vorschauen in 1440p.** Trailer-Vorschauen laufen in 1440p, wenn verfügbar. **Einstellungen → Erweitert → Vorschauqualität**
 
 ### Einfachere Bedienung
 <!-- Spotlight -->

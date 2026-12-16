@@ -7,7 +7,7 @@
 - **Avvisi per i nuovi episodi.** I nuovi episodi delle serie che guardi appaiono in **Avvisami**. Tieni premuto **OK** su una serie e scegli **Avvisami** per seguirla o silenziarla. **Impostazioni → Personalizza Home → Generale → Avvisi per i nuovi episodi**
 <!-- Spotlight -->
 - **Nuovo look per il Calendario.** Le uscite di ogni giorno sono elencate accanto a una grande immagine del film selezionato. **Solo giorni con uscite** in **Filtri** salta i giorni vuoti.
-- **Anteprime in 1440p.** Le anteprime dei trailer possono essere riprodotte in 1440p, se disponibile. **Impostazioni → Immagine e suono → Qualità delle anteprime**
+- **Anteprime in 1440p.** Le anteprime dei trailer possono essere riprodotte in 1440p, se disponibile. **Impostazioni → Avanzate → Qualità delle anteprime**
 
 ### Più facile da usare
 <!-- Spotlight -->
