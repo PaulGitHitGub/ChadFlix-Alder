@@ -11,6 +11,7 @@ import android.util.LruCache;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -482,29 +483,145 @@ public class CalendarScenesTest {
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("Dune: Part Two",focused());
         assertEquals(View.VISIBLE,faces.getChildAt(0).getVisibility()); // kept: the same title
-        assertEquals("Timothée Chalamet",((TextView)faces.getChildAt(1)).getText().toString());
+        assertEquals("Timothée Chalamet",((TextView)faces.getChildAt(1)).getText().toString().replace('\n',' '));
     }
 
-    /** Designer pre-check: the names share one size, every one whole in its two lines, none cut or ended in "…". */
-    @Test public void castNamesShareOneSizeAndStayWhole() throws Exception {
+    /**
+     * Fix 5: cast photos come painted into their circles once ([FaceView#circle]), drawn with no live oval clip. Seeds each
+     * photo under both its plain key (as calr2d read it) and its circle's key, so this scene renders on either build for a
+     * pixel comparison (cast-photos.png). The circle: transparent at its corners, the photo whole across its width and
+     * cut from the top by the same 15% trim, nothing left to clip or scale.
+     */
+    @Test public void castPhotosDrawnAsTheyCome() throws Exception {
+        String[] names = {"Timothée Chalamet","Zendaya","Rebecca Ferguson","Javier Bardem","Josh Brolin"};
+        String[] art = {"p-severance","p-dark","p-sherlock","p-shogun","p-arcane"};
+        java.lang.reflect.Method circle = null; // by reflection: calr2d has none, and its companion is private
+        java.lang.reflect.Field companion = FaceView.class.getDeclaredField("Companion");
+        companion.setAccessible(true);
+        Object faceCompanion = companion.get(null);
+        for (java.lang.reflect.Method m : faceCompanion.getClass().getDeclaredMethods())
+            if (m.getName().startsWith("circle")) circle = m;
+        cast = new JSONArray();
+        for (int i = 0; i < 5; i++) {
+            cast.put(new JSONObject().put("name",names[i]).put("profile_path","/face"+i+".jpg"));
+            Bitmap src = art(art[i]);
+            if (src.getWidth() < 40) { // no art folder: a portrait drawn here
+                src = Bitmap.createBitmap(185,278,Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(src);
+                c.drawColor(0xFF3050A0 + i * 0x101010);
+                android.graphics.Paint skin = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                skin.setColor(0xFFE0B090);
+                c.drawCircle(92,90,50,skin);
+            }
+            Bitmap decoded = Bitmap.createScaledBitmap(src,80,80 * src.getHeight() / src.getWidth(),true); // as Images decodes it, 40 dp wide
+            String url = "https://image.tmdb.org/t/p/w185/face"+i+".jpg";
+            image("cards",url+"#80",decoded);
+            if (circle != null) {
+                circle.setAccessible(true);
+                image("cards",url+"#80#calendar-face",(Bitmap)circle.invoke(faceCompanion,decoded.copy(Bitmap.Config.ARGB_8888,false),80));
+            }
+        }
+        busy(DUNE_LONG);
+        launch();
+        ViewGroup faces = getField(activity,"cast");
+        await(() -> faces.getChildAt(8).getVisibility() == View.VISIBLE);
+        for (int i = 0; i < 5; i++) {
+            ViewGroup face = (ViewGroup)faces.getChildAt(i * 2);
+            assertEquals(80,face.getWidth());
+            ImageView photo = (ImageView)face.getChildAt(1);
+            await(() -> photo.getDrawable() != null);
+            assertEquals(View.INVISIBLE,face.getChildAt(0).getVisibility()); // the photo, not the initials
+        }
+        shot("cast-photos");
+        if (circle == null) return; // calr2d: the render only
+        ViewGroup face = (ViewGroup)faces.getChildAt(0);
+        ImageView photo = (ImageView)face.getChildAt(1);
+        assertFalse(face.getClipToOutline()); // no live clip
+        Bitmap round = ((android.graphics.drawable.BitmapDrawable)photo.getDrawable()).getBitmap();
+        assertEquals(80,round.getWidth());
+        assertEquals(80,round.getHeight());
+        assertEquals(80,photo.getDrawable().getIntrinsicWidth()); // drawn 1:1, unscaled
+        Bitmap soft = round.copy(Bitmap.Config.ARGB_8888,false);
+        assertEquals(0,soft.getPixel(1,1) >>> 24); // outside the circle: clear
+        assertEquals(255,soft.getPixel(40,40) >>> 24);
+    }
+
+    /**
+     * The focused title's five names: one size shared by all, from 22 px down to no less than 18; each in its two lines (fitting
+     * their width, broken between words), whole, or for a name in [cut] ending in "…". The shared size.
+     */
+    private float names(String[] names, String cut) throws Exception { return names(names,cut,22f); }
+
+    /** [names], the shared size from [full] px (the cast-name size at this text size) down. */
+    private float names(String[] names, String cut, float full) throws Exception {
+        ViewGroup faces = getField(activity,"cast");
+        await(() -> faces.getChildAt(8).getVisibility() == View.VISIBLE);
+        float size = ((TextView)faces.getChildAt(1)).getTextSize();
+        assertTrue(String.valueOf(size),size >= 18f && size <= full + 0.01f);
+        for (int i = 0; i < 5; i++) {
+            TextView who = (TextView)faces.getChildAt(i * 2 + 1);
+            String text = who.getText().toString();
+            assertEquals(text,size,who.getTextSize(),0.01f); // one size
+            android.text.Layout layout = who.getLayout();
+            assertTrue(text,layout.getLineCount() <= 2);
+            assertEquals(text,0,layout.getEllipsisCount(layout.getLineCount() - 1)); // its own lines, as given
+            String[] lines = text.split("\\n");
+            assertTrue(text,lines.length <= 2);
+            for (String line : lines) assertTrue(line,who.getPaint().measureText(line) <= who.getWidth());
+            if (names[i].equals(cut)) assertTrue(text,text.endsWith("…"));
+            else assertEquals(names[i],text.replace('\n',' ')); // whole
+        }
+        return size;
+    }
+
+    /** Fix 6 (Fable's re-check): ordinary names, cut by fix 4's fixed size, are whole again at one shared size (s5, s10). */
+    @Test public void ordinaryCastNamesShowWhole() throws Exception {
         busy();
         launch();
         keys(KeyEvent.KEYCODE_DPAD_DOWN,1);
         keys(KeyEvent.KEYCODE_DPAD_RIGHT,3);
         assertEquals("The Matrix",focused());
+        assertTrue(names(new String[]{"Keanu Reeves","Laurence Fishburne","Carrie-Anne Moss","Hugo Weaving","Joe Pantoliano"},null) < 22f);
+        keys(KeyEvent.KEYCODE_DPAD_UP,1);
+        for (int i = 0; i < 6 && !"future".equals(focused()); i++) key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("future",focused());
+        names(new String[]{"Michael J. Fox","Christopher Lloyd","Lea Thompson","Crispin Glover","Thomas F. Wilson"},null);
+    }
+
+    /**
+     * Fix 7 (Astra's re-check 5): with Large text (115%) the names start larger (25.3 px), but the floor stays 18 px at 1080p,
+     * not 115% of it: "Carrie-Anne" and "Christopher" are whole in their 104 px.
+     */
+    @Test public void ordinaryCastNamesShowWholeWithLargeText() throws Exception {
+        app.getSharedPreferences("settings",0).edit().putInt("uiScale",115).commit();
+        busy();
+        launch();
+        keys(KeyEvent.KEYCODE_DPAD_DOWN,1);
+        keys(KeyEvent.KEYCODE_DPAD_RIGHT,3);
+        assertEquals("The Matrix",focused());
+        float matrix = names(new String[]{"Keanu Reeves","Laurence Fishburne","Carrie-Anne Moss","Hugo Weaving","Joe Pantoliano"},null,25.3f);
+        assertTrue(String.valueOf(matrix),matrix < 20.7f); // under the old, scaled floor
+        keys(KeyEvent.KEYCODE_DPAD_UP,1);
+        for (int i = 0; i < 6 && !"future".equals(focused()); i++) key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("future",focused());
+        names(new String[]{"Michael J. Fox","Christopher Lloyd","Lea Thompson","Crispin Glover","Thomas F. Wilson"},null,25.3f);
+    }
+
+    /**
+     * Fix 6 (and the designer's sign-off): one very long name ("Nuttawatt Thanathaveeprasert", the Shield's) takes the five down
+     * to 18 px and no further; it alone ends in "…", the rest whole.
+     */
+    @Test public void aVeryLongCastNameStopsAt18() throws Exception {
+        String[] names = {"Timothée Chalamet","Zendaya","Nuttawatt Thanathaveeprasert","Javier Bardem","Josh Brolin"};
+        cast = new JSONArray();
+        for (String n : names) cast.put(new JSONObject().put("name",n).put("profile_path",JSONObject.NULL));
+        busy(); // Dune's details with these credits
+        launch();
+        assertEquals("Dune: Part Two",focused());
+        assertEquals(18f,names(names,"Nuttawatt Thanathaveeprasert"),0.01f);
+        shot("cast-long");
         ViewGroup faces = getField(activity,"cast");
-        await(() -> faces.getChildAt(8).getVisibility() == View.VISIBLE);
-        float size = ((TextView)faces.getChildAt(1)).getTextSize();
-        assertTrue(size < 22f); // stepped down from 22 px for "Carrie-Anne", "Joe Pantoliano"
-        for (int i = 1; i < 10; i += 2) {
-            TextView who = (TextView)faces.getChildAt(i);
-            assertEquals(size,who.getTextSize(),0.01f);
-            assertFalse(who.getText().toString().contains("…"));
-            android.text.Layout layout = who.getLayout();
-            assertTrue(layout.getLineCount() <= 2);
-            assertEquals(0,layout.getEllipsisCount(layout.getLineCount() - 1));
-            for (String word : who.getText().toString().split(" ")) assertTrue(word, who.getPaint().measureText(word) <= who.getWidth());
-        }
+        assertTrue(((TextView)faces.getChildAt(5)).getText().toString().startsWith("Nuttawatt\n")); // its first name whole
     }
 
     /** Opened from a tile, the remote stays on Filters when the first results land; OK there opens the panel. */

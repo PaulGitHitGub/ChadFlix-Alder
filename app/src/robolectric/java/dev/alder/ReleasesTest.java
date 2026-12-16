@@ -1420,17 +1420,25 @@ public class ReleasesTest {
 
     @Test public void staleThenExpiredDuringRateLimit() throws Exception {
         CountDownLatch busy = new CountDownLatch(2), release = new CountDownLatch(1);
-        for (int i=0; i<2; i++) HomeStyle.INSTANCE.getRowPool().submit(() -> {
+        java.util.List<java.util.concurrent.Future<Boolean>> rows = new java.util.ArrayList<>();
+        for (int i=0; i<2; i++) rows.add(HomeStyle.INSTANCE.getRowPool().submit(() -> {
             busy.countDown();
             return release.await(15,TimeUnit.SECONDS);
-        });
+        }));
         java.lang.reflect.Field retry = Releases.class.getDeclaredField("retryAt");
         retry.setAccessible(true);
         retry.setLong(null, System.currentTimeMillis() + 60_000);
+        CountDownLatch quiet = new CountDownLatch(1);
         try {
-            assertTrue(busy.await(2,TimeUnit.SECONDS));
+            assertTrue(busy.await(15,TimeUnit.SECONDS)); // the row pool's two threads, once whatever came before is done
+            // Earlier tests' reads may still be keeping answers: hold the calendar's pools, every task before ours done, while
+            // the kept answers are cleared (a write landing between the listing and the delete failed it now and then).
+            java.util.List<java.util.concurrent.Future<Boolean>> held = hold(getStaticField(Screen.class,"pool"),6,quiet);
+            held.addAll(hold(calendarPool(),2,quiet));
             for (File f : Http.INSTANCE.getSaved().listFiles()) assertTrue(f.delete()); // only this week's answer kept
             seed(new ReleaseWindow(today,false,null),new JSONArray());
+            quiet.countDown();
+            for (java.util.concurrent.Future<Boolean> f : held) assertTrue(f.get(15,TimeUnit.SECONDS)); // held until here, not timed out
             String url = Tmdb.INSTANCE.exploreUrl$app("discover/movie", new ReleaseFilters().params(new ReleaseWindow(today,false,null),1));
             StringBuilder name = new StringBuilder();
             for (byte b : java.security.MessageDigest.getInstance("SHA-1").digest((url + "\n").getBytes("UTF-8"))) name.append(String.format("%02x",b));
@@ -1450,7 +1458,23 @@ public class ReleasesTest {
             await(() -> text(root,"Couldn’t Load") != null);
             assertSame(getField(activity,"filter"),root.findFocus());
             assertTrue(((ThreadPoolExecutor)HomeStyle.INSTANCE.getRowPool()).getQueue().isEmpty());
-        } finally { release.countDown(); retry.setLong(null,0); }
+            release.countDown();
+            // Both row threads were held the whole test: their waits ended by the release, not by timing out first.
+            for (java.util.concurrent.Future<Boolean> f : rows) assertTrue(f.get(15,TimeUnit.SECONDS));
+        } finally { quiet.countDown(); release.countDown(); retry.setLong(null,0); }
+    }
+
+    /**
+     * Fills [pool]'s [threads] threads with waits on [until], and returns once all run: every task queued before them done.
+     * Each wait's result (true: ended by [until], not timed out) is for the caller to check.
+     */
+    private static java.util.List<java.util.concurrent.Future<Boolean>> hold(java.util.concurrent.ExecutorService pool, int threads,
+                                                                            CountDownLatch until) throws Exception {
+        CountDownLatch running = new CountDownLatch(threads);
+        java.util.List<java.util.concurrent.Future<Boolean>> waits = new java.util.ArrayList<>();
+        for (int i=0; i<threads; i++) waits.add(pool.submit(() -> { running.countDown(); return until.await(15,TimeUnit.SECONDS); }));
+        assertTrue(running.await(15,TimeUnit.SECONDS));
+        return waits;
     }
 
     @Test public void backDuringLoad() throws Exception {

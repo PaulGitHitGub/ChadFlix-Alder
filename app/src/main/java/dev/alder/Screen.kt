@@ -58,8 +58,27 @@ class FaceView(context: Context) : ImageView(context) {
         }
     }
 
-    private companion object {
-        const val TOP_TRIM = 0.15f // of the overflow: a little air above the hair, the chin still in
+    companion object {
+        private const val TOP_TRIM = 0.15f // of the overflow: a little air above the hair, the chin still in
+
+        /**
+         * This crop painted once, off the main thread, into a [size] px circle (sRGB, transparent outside it, antialiased),
+         * so a view draws it as a plain picture: no live oval clip, whose first draw after install compiles a shader in that
+         * frame (Calendar fix 5). Then on the GPU, uploaded here like the pictures it stands in for.
+         */
+        internal fun circle(src: Bitmap, size: Int): Bitmap {
+            val scale = maxOf(size.toFloat() / src.width, size.toFloat() / src.height)
+            val shader = android.graphics.BitmapShader(src, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+            shader.setLocalMatrix(android.graphics.Matrix().apply {
+                setScale(scale, scale)
+                postTranslate((size - src.width * scale) / 2f, -(src.height * scale - size) * TOP_TRIM)
+            })
+            val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            Canvas(out).drawOval(RectF(0f, 0f, size.toFloat(), size.toFloat()),
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.shader = shader })
+            src.recycle()
+            return out.copy(GPU_BITMAP, false)?.also { out.recycle() } ?: out
+        }
     }
 }
 

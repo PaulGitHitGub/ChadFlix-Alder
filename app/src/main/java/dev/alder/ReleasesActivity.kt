@@ -213,6 +213,8 @@ class ReleasesActivity : Screen() {
     private lateinit var cast: FrameLayout // cast A: five faces and names under the plot
     private var castShown = false
     private var nameProbe: TextView? = null // a name as styled, never shown: measures the shared size ([faces])
+    /** Cast A's photos as 40 dp circles, painted once as they're decoded ([FaceView.circle]); kept apart from other copies. */
+    private val faceLook by lazy { Images.Look("calendar-face") { FaceView.circle(it, px(40)) } }
     private var castKey: Any? = null // the title the faces are for, shown or on their way ([rested])
     private var lowered = 0f // the page's drop while the top bar has the remote ([headers]), px
 
@@ -308,11 +310,11 @@ class ReleasesActivity : Screen() {
         repeat(CAST) { i ->
             val face = FrameLayout(this).apply {
                 background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x33F3D9B1) }
-                clipToOutline = true // the photo cut to the circle
                 visibility = View.INVISIBLE
             }.at(i * 64f, 0f, 40f, 40f, cast)
             face.addView(line(13f, color = TUNGSTEN).apply { gravity = Gravity.CENTER; cut(600) }, FrameLayout.LayoutParams(-1, -1))
-            face.addView(FaceView(this), FrameLayout.LayoutParams(-1, -1))
+            // The photo comes already cut to its circle ([faceLook]), drawn as it is: no clip, no scaling.
+            face.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER }, FrameLayout.LayoutParams(-1, -1))
             line(11f, color = HomeStyle.PLOT).apply {
                 gravity = Gravity.TOP or Gravity.START
                 maxLines = 2
@@ -1573,11 +1575,13 @@ class ReleasesActivity : Screen() {
 
     /**
      * Cast A's faces: up to five, each its photo (TMDB w185 at 40 dp), or its initials on the warm circle without one. The names
-     * share one size, the largest at which every one is whole in its two lines (owner A-017: never split or cut).
+     * share one size, the largest at which every one is whole in its two lines (the title page's rule), but never under 18 px at
+     * 1080p (whatever the text size): a name still too long there ends in "…" ([nameLines]).
      */
     private fun faces(people: List<CastMember>) {
         castShown = people.isNotEmpty()
-        val size = (nameProbe ?: line(11f).apply { cut(500) }.also { nameProbe = it }).sharedNameSize(people.map { it.name }, px(52f), 2)
+        val probe = nameProbe ?: line(11f).apply { cut(500) }.also { nameProbe = it }
+        val size = maxOf(probe.sharedNameSize(people.map { it.name }, px(52f), 2), px(9f).toFloat()) // fixed: Large text never raises it
         for (i in 0 until CAST) {
             val p = people.getOrNull(i)
             val face = cast.getChildAt(i * 2) as FrameLayout
@@ -1585,12 +1589,25 @@ class ReleasesActivity : Screen() {
             face.visibility = if (p == null) View.INVISIBLE else View.VISIBLE
             who.visibility = face.visibility
             who.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
-            who.text = p?.name
+            who.text = p?.name?.let { nameLines(it, who.paint, px(52f).toFloat()) }
             val initials = face.getChildAt(0) as TextView
             initials.text = p?.initials
             initials.visibility = View.INVISIBLE // a plain circle while the photo loads: initials then a face flickered
-            Images.load(p?.photo, face.getChildAt(1) as ImageView, px(40), failed = { if (p != null) initials.visibility = View.VISIBLE })
+            Images.load(p?.photo, face.getChildAt(1) as ImageView, px(40), look = faceLook, failed = { if (p != null) initials.visibility = View.VISIBLE })
         }
+    }
+
+    /**
+     * A cast name in its two lines: whole words a line, broken only between words; a line that doesn't fit ends in "…", and so
+     * does the second when words are left over (a name too long even at the smallest shared size).
+     */
+    private fun nameLines(name: String, paint: android.text.TextPaint, width: Float): String {
+        val words = name.trim().split(Regex("\\s+"))
+        var first = words[0]
+        var n = 1
+        while (n < words.size && paint.measureText("$first ${words[n]}") <= width) first += " " + words[n++]
+        fun fit(line: String) = TextUtils.ellipsize(line, paint, width, TextUtils.TruncateAt.END).toString()
+        return if (n == words.size) fit(first) else fit(first) + "\n" + fit(words.drop(n).joinToString(" "))
     }
 
     /**
