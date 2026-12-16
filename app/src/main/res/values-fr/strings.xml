@@ -460,6 +460,7 @@
     <string name="tabs_hint_bar_last">Appuyez sur OK pour déplacer %1$s.</string>
     <string name="tabs_hint_moving">Utilisez Gauche ou Droite pour déplacer %1$s, puis OK pour valider.</string>
     <string name="rows_hint_moving">Utilisez Haut ou Bas pour déplacer %1$s, puis OK pour valider.</string>
+    <string name="rows_hint_on">Maintenez OK pour saisir et déplacer %1$s, ou appuyez sur OK pour la désactiver.</string>
     <string name="tabs_hint_hide">Retirer %1$s de la barre du haut pour ce profil.</string>
     <string name="tabs_hint_hidden">Appuyez sur OK pour rajouter %1$s à la barre du haut.</string>
     <string name="tabs_hint_reset">Rétablir les onglets et l’ordre par défaut de ChadFlix pour ce profil.</string>

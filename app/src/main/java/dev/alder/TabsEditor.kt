@@ -1,5 +1,6 @@
 package dev.alder
 
+import android.animation.ValueAnimator
 import android.content.Context
 
 /** Default visibility for a tab id in [tabsFor]: single source of truth shared with [Settings.tabShown]. */
@@ -64,6 +65,35 @@ internal open class PickUpOrder(initialShown: List<String>) {
         moving = false
         preMoveOrder = null
         return true
+    }
+}
+
+/**
+ * The pick-up look shared by the Tabs editor and Customize Home's rows: one float, 0 resting to 1 carried, eased over
+ * [Screen.FOCUS_MS] from wherever it is, instant when animations are off. [look] only sets alpha and scale.
+ */
+internal class PickUpLift(private val look: Look) {
+    fun interface Look { fun show(f: Float) }
+
+    var fraction = 0f
+        private set
+    private var anim: ValueAnimator? = null
+
+    /** Show [f] now (a running animation carries on from it). */
+    fun show(f: Float) { fraction = f; look.show(f) }
+
+    fun cancel() { anim?.cancel(); anim = null }
+
+    fun animate(on: Boolean) {
+        cancel()
+        val target = if (on) 1f else 0f
+        if (!animationsOn() || fraction == target) { show(target); return }
+        val from = fraction
+        anim = ValueAnimator.ofFloat(from, target).apply {
+            duration = Screen.FOCUS_MS; interpolator = Screen.EASE_OUT
+            addUpdateListener { show(from + (target - from) * it.animatedFraction) } // no boxed value per frame
+            start()
+        }
     }
 }
 

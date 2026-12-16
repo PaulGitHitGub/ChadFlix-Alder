@@ -505,6 +505,7 @@
     <string name="tabs_hint_bar_last">اضغط موافق لالتقاط %1$s وتحريكه.</string>
     <string name="tabs_hint_moving">استخدم اليسار أو اليمين لتحريك %1$s، ثم اضغط موافق لتثبيته.</string>
     <string name="rows_hint_moving">استخدم السهم لأعلى أو لأسفل لتحريك %1$s، ثم اضغط موافق لتثبيته.</string>
+    <string name="rows_hint_on">اضغط مطولًا على موافق لالتقاط %1$s ونقله، أو اضغط موافق لإيقافه.</string>
     <string name="tabs_hint_hide">إزالة %1$s من الشريط العلوي لهذا الملف الشخصي.</string>
     <string name="tabs_hint_hidden">اضغط موافق لإعادة %1$s إلى الشريط العلوي.</string>
     <string name="tabs_hint_reset">استعادة علامات التبويب والترتيب الافتراضي في ChadFlix لهذا الملف الشخصي.</string>

@@ -455,6 +455,7 @@
     <string name="tabs_hint_bar_last">%1$s को खिसकाने के लिए OK दबाएँ।</string>
     <string name="tabs_hint_moving">%1$s को खिसकाने के लिए बाएँ या दाएँ दबाएँ, फिर रखने के लिए OK दबाएँ।</string>
     <string name="rows_hint_moving">%1$s को खिसकाने के लिए ऊपर या नीचे दबाएँ, फिर रखने के लिए OK दबाएँ।</string>
+    <string name="rows_hint_on">%1$s को उठाकर खिसकाने के लिए OK दबाए रखें, या इसे बंद करने के लिए OK दबाएँ।</string>
     <string name="tabs_hint_hide">इस प्रोफ़ाइल के लिए शीर्ष बार से %1$s हटाएँ।</string>
     <string name="tabs_hint_hidden">%1$s को शीर्ष बार में वापस जोड़ने के लिए OK दबाएँ।</string>
     <string name="tabs_hint_reset">इस प्रोफ़ाइल के लिए ChadFlix के डिफ़ॉल्ट टैब और क्रम वापस लाएँ।</string>

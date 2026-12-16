@@ -175,6 +175,12 @@ public class RowPickScenesTest {
         return all;
     }
 
+    /** The Off column's list, beside [on]: columns › Off column › its scroll › the list. */
+    private static ViewGroup offList(ViewGroup on) {
+        ViewGroup columns = (ViewGroup) on.getParent().getParent().getParent();
+        return (ViewGroup) ((ViewGroup) ((ViewGroup) columns.getChildAt(1)).getChildAt(1)).getChildAt(0);
+    }
+
     private static List<Object> titles(ViewGroup on) {
         List<Object> all = new java.util.ArrayList<>();
         for (View v : rows(on)) all.add(v.getTag());
@@ -201,6 +207,17 @@ public class RowPickScenesTest {
     }
 
     private TextView hint() { return findHint(activity.getWindow().getDecorView()); }
+
+    private String restingHint() { return findStart(activity.getWindow().getDecorView(), "Hold OK to pick up and move ").getText().toString(); }
+
+    private TextView findStart(View root, String start) {
+        if (root instanceof TextView && ((TextView) root).getText().toString().startsWith(start)) return (TextView) root;
+        if (root instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) root).getChildCount(); i++) {
+            TextView t = findStart(((ViewGroup) root).getChildAt(i), start);
+            if (t != null) return t;
+        }
+        return null;
+    }
 
     private TextView findHint(View root) {
         if (root instanceof TextView && ((TextView) root).getText().toString().startsWith("Use Up or Down to move ")) return (TextView) root;
@@ -255,8 +272,12 @@ public class RowPickScenesTest {
             List<Object> expected = new java.util.ArrayList<>(start);
             expected.add(3, expected.remove(1));
             assertEquals(expected, titles(on));
-            assertEquals(page, expected, new java.util.ArrayList<Object>(saved(page).subList(0, n)));
+            List<Object> all = new java.util.ArrayList<>(expected);
+            all.addAll(titles(offList(on))); // On, then Off
+            assertEquals(page, all, new java.util.ArrayList<Object>(saved(page)));
             assertNull(hint());
+            assertEquals("Hold OK to pick up and move " + ((TextView) ((ViewGroup) carried).getChildAt(0)).getText()
+                + ", or press OK to turn it off.", restingHint());
         }
     }
 
@@ -296,6 +317,89 @@ public class RowPickScenesTest {
         assertEquals(1f, other.getAlpha(), 0.0001f);
     }
 
+    /**
+     * Up as the TV does it: the focused row's keys first, then, when nothing took it, the view root's focus search
+     * (which [Activity.dispatchKeyEvent] alone skips), honouring nextFocusUp.
+     */
+    private void up() {
+        View from = focus();
+        boolean taken = activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP));
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_UP));
+        if (!taken && focus() == from) {
+            View next = from.focusSearch(View.FOCUS_UP);
+            if (next != null) next.requestFocus(View.FOCUS_UP);
+        }
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    /** A drop that changes the top On row: Up from the new top row opens nothing else, it goes to the page's pill. */
+    @Test public void upFromTheNewTopRowAfterADrop() throws Exception {
+        ViewGroup on = openPage("Letterboxd");
+        // Row two up to the top.
+        View second = rows(on).get(1);
+        View first = rows(on).get(0);
+        second.requestFocus();
+        hold(KeyEvent.KEYCODE_DPAD_CENTER);
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertSame(second, rows(on).get(0));
+        first.requestFocus();
+        up();
+        assertSame("Up from row two: the new top row", second, focus());
+        up();
+        assertEquals("Letterboxd", ((TextView) focus()).getText().toString());
+        // The top row down one: the old row two is the top again.
+        second.requestFocus();
+        hold(KeyEvent.KEYCODE_DPAD_CENTER);
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertSame(first, rows(on).get(0));
+        up();
+        assertSame(first, focus());
+        up();
+        assertEquals("Letterboxd", ((TextView) focus()).getText().toString());
+    }
+
+    /** While a row is carried, a click on an Off row (TalkBack can still send one) does nothing and saves nothing. */
+    @Test public void offRowsDoNothingWhileCarrying() throws Exception {
+        ViewGroup on = openPage("Movies");
+        List<Object> start = titles(on);
+        List<Object> off = titles(offList(on));
+        String rowsOn = HomeStyle.INSTANCE.rowsOn(app, "Movies").toString();
+        rows(on).get(1).requestFocus();
+        hold(KeyEvent.KEYCODE_DPAD_CENTER);
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        View offRow = rows(offList(on)).get(0);
+        offRow.performClick();
+        rows(on).get(0).performClick(); // nor another On row
+        shadowOf(Looper.getMainLooper()).idle();
+        key(KeyEvent.KEYCODE_BACK);
+        assertEquals(start, titles(on));
+        assertEquals(off, titles(offList(on)));
+        assertEquals(List.of(), saved("Movies"));
+        assertEquals(rowsOn, HomeStyle.INSTANCE.rowsOn(app, "Movies").toString());
+    }
+
+    /** A hold cut short by leaving the app doesn't eat the next OK. */
+    @Test public void heldOkCutShortEatsNoLaterPress() throws Exception {
+        ViewGroup on = openPage("Shows");
+        View row = rows(on).get(1);
+        Object title = row.getTag();
+        row.requestFocus();
+        long t = android.os.SystemClock.uptimeMillis();
+        activity.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        activity.dispatchKeyEvent(new KeyEvent(t, t + 500, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 1));
+        assertTrue(description().startsWith("Moving "));
+        controller.pause();
+        controller.resume();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNull(description()); // the carry was put back
+        row.requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER); // a plain OK: the row turns off
+        assertFalse(titles(on).contains(title));
+        assertTrue(titles(offList(on)).contains(title));
+    }
+
     /** Design gate: per page, a row picked up, moved one place down, and dropped. */
     @Test public void scenes() throws Exception {
         for (String page : PAGES) {
@@ -309,5 +413,17 @@ public class RowPickScenesTest {
             key(KeyEvent.KEYCODE_DPAD_CENTER);
             shot(page.toLowerCase() + "-3-dropped");
         }
+        // The two ends: only one arrow each.
+        if (controller != null) { controller.pause().stop().destroy(); controller = null; }
+        ViewGroup on = openPage("Movies");
+        rows(on).get(0).requestFocus();
+        hold(KeyEvent.KEYCODE_DPAD_CENTER);
+        shot("movies-4-first");
+        key(KeyEvent.KEYCODE_BACK);
+        List<View> all = rows(on);
+        all.get(all.size() - 1).requestFocus();
+        hold(KeyEvent.KEYCODE_DPAD_CENTER);
+        shot("movies-5-last");
+        key(KeyEvent.KEYCODE_BACK);
     }
 }
