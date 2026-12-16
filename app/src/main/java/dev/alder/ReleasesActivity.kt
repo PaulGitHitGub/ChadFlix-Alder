@@ -846,7 +846,7 @@ class ReleasesActivity : Screen() {
         if (!merge) { tvRead = null; tvFresh = if (refresh) System.currentTimeMillis() else 0L }
         val since = tvFresh
         val paged = tvPage
-        val chronological = endless && !query.watching && (extra == null || !reach.earlier(extra))
+        val chronological = dates.day == null && !query.watching && (extra == null || !reach.earlier(extra))
         // Another week from its first (the week before's from where its last read stopped).
         val rest = (reach.rest as? TvPage)?.takeIf { extra != null && reach.earlier(extra) }
         val prior = if (extra != null) TvPage(tvPage.episodes, rest?.next ?: 1, rest?.offset ?: 0, rest?.last ?: 500)
@@ -878,7 +878,7 @@ class ReleasesActivity : Screen() {
                 var reads = 0
                 var found: List<CalShow>? = null
                 // A bounded batch: Shows I'm Watching three (twelve shows, the rest read on under them); All Upcoming TV
-                // until six more matches (genre applied), at most five four-show reads.
+                // until six more matches (genre applied), at most five reads of up to four shows, including empty dates.
                 do {
                     next = if (chronological) reader.upcoming(window, next)
                         else reader.load(window, if (query.watching) library else null, next)
@@ -1165,8 +1165,11 @@ class ReleasesActivity : Screen() {
         tier = next
         // Only forward All Upcoming TV has an append-only order. Up's separate week is packed above it.
         val prefix = when {
-            !kept || !tv || !endless || tvFilters.watching || tier.pairs -> emptyList()
-            reach.past -> spans.dropWhile { days[it.date].date < dates.first }
+            !kept || !tv || dates.day != null || tvFilters.watching || tier.pairs -> emptyList()
+            reach.past -> {
+                val first = reach.since.plusDays(7)
+                spans.dropWhile { days[it.date].date < first }
+            }
             else -> spans
         }
         days = shown.map { Day(it, byDay.getValue(it)) }

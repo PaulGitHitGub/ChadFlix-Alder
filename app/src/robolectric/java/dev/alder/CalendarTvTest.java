@@ -1009,6 +1009,51 @@ public class CalendarTvTest {
         assertEquals("Later",focused());
     }
 
+    @Test public void thisMonthStartsTodayAndDownOnlyAppends() throws Exception {
+        // Pin a four-day window at month end even when this test runs on the last day.
+        LocalDate last = today.withDayOfMonth(today.lengthOfMonth()), start = last.minusDays(3);
+        int offset = start.getDayOfMonth() - today.getDayOfMonth();
+        for (int i=1; i<=17; i++) episode(i,"Show "+i,"p-dark.jpg",null,"Netflix",1,1,
+            offset + (i<=8 ? 0 : i<=10 ? 1 : i<=13 ? 2 : 3),"Pilot",null,null);
+        page(start,last,1,2,9,10,11,12,13,14,15,16,17); // the old popularity query ranks today last
+        page(start,last,2,2,1,2,3,4,5,6,7,8);
+        page(start,start,1,1,1,2,3,4,5,6,7,8);
+        page(start.plusDays(1),start.plusDays(1),1,1,9,10);
+        page(start.plusDays(2),start.plusDays(2),1,1,11,12,13);
+        page(last,last,1,2,14,15,16);
+        page(last,last,2,2,17);
+        library();
+        movies(new JSONArray());
+        launch(false);
+        org.robolectric.util.ReflectionHelpers.setField(activity,"today",start);
+        org.robolectric.util.ReflectionHelpers.setField(activity,"dates",new ReleaseWindow(start,false,null));
+        new TvFilters(false,true,0).save(app);
+        toTv();
+        ok();
+        assertTrue(((ReleaseWindow)getField(activity,"dates")).getMonth());
+        assertEquals("Show 1",focused());
+        assertEquals(start,show(1).getDay());
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // second line of today
+        for (int count : new int[]{16,17}) {
+            java.util.List<?> before = getField(activity,"order");
+            View held = focus();
+            int[] position = at(held);
+            key(KeyEvent.KEYCODE_DPAD_DOWN);
+            await(() -> !(boolean)getField(activity,"loading"));
+            java.util.List<?> after = getField(activity,"order");
+            assertEquals(count,after.size());
+            assertEquals(before,after.subList(0,before.size()));
+            assertSame(held,focus());
+            assertArrayEquals(position,at(held));
+            if (count == 16) {
+                key(KeyEvent.KEYCODE_DPAD_DOWN);
+                key(KeyEvent.KEYCODE_DPAD_DOWN); // last date grows from three to four, which would change its line break
+                assertEquals("Show 14",focused());
+            }
+        }
+        assertFalse(((TvPage)getField(activity,"tvPage")).getMore());
+    }
+
     /**
      * Fix 1, Upcoming (calr2 addendum 4): All Upcoming TV's second discover page is read on its own once the remote is near the
      * last line; refused (TMDB's wait), the remote and the posters stay and it's read again only on a press past the end (Right
