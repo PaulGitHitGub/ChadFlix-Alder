@@ -581,7 +581,6 @@ class PlayerActivity : Screen() {
     private var exitPanel: FrameLayout? = null
     private val playBeforeExit: Boolean? get() = exitPanel?.tag as? Boolean
     private var exitKeyDown = KeyEvent.KEYCODE_UNKNOWN
-    private var leavingAtCredits = false
     private var exitTraceTicks = 0
 
     private fun traceExit(event: String) {
@@ -1496,22 +1495,13 @@ class PlayerActivity : Screen() {
         val canCommit = item != null && position > 0 && duration > 0 && !isLiveType(type) && !placeholderAtEnd(duration)
         checkpoint.commitExternal(canCommit) {
             val current = item!!
-            val nextId = nextVideo(onlyAired = false)?.id ?: intent.getStringExtra("nextVideoId")
-            commitStopCheckpoint(
-                record = {
-                    Library.record(current, videoId, position, duration, (position - startAt).coerceAtLeast(0))
-                    val videos = meta?.videos
-                    if (videos != null && countsWatched(current.optJSONObject("state")?.optInt("flaggedWatched") == 1, duration, position, creditsAt))
-                        Library.markWatched(current, videos, videoId)
-                    keepLeftOff(current)
-                    current
-                },
-                nextVideoId = nextId,
-                push = { snapshot ->
-                    watched = true
-                    push(snapshot)
-                },
-            )
+            Library.record(current, videoId, position, duration, (position - startAt).coerceAtLeast(0))
+            val videos = meta?.videos
+            if (videos != null && countsWatched(current.optJSONObject("state")?.optInt("flaggedWatched") == 1, duration, position, creditsAt))
+                Library.markWatched(current, videos, videoId)
+            keepLeftOff(current)
+            watched = true
+            saveCheckpoint(current)
         }
         finish()
     }
@@ -1701,8 +1691,8 @@ class PlayerActivity : Screen() {
             traceExit("afterDismiss")
             exitTraceTicks--
         }
-        record()
-        if (++ticks % 6 == 0) push()
+        val recorded = record()
+        if (++ticks % 6 == 0 && recorded != null) saveCheckpoint(recorded)
         main.postDelayed(tickTask, TICK)
     }
 
@@ -2033,11 +2023,21 @@ class PlayerActivity : Screen() {
     }
 
     private fun commitPauseCheckpoint() {
+        saveCheckpoint((if (started) record()?.also(::keepLeftOff) else null) ?: item ?: return)
+    }
+
+    // Home, sleep, exit, the minute checkpoint and external players all save the same way.
+    private fun saveCheckpoint(recorded: JSONObject) {
         val nextId = nextVideo(onlyAired = false)?.id ?: intent.getStringExtra("nextVideoId")
+        val duration = recorded.state.optLong("duration")
+        val offset = recorded.state.optLong("timeOffset")
+        // Back's five-minute prompt shortcut alone isn't evidence of credits on a short film.
+        val credits = if (episodic) inUpNextWindow(duration, offset, creditsAt)
+            else validFilmChapter(duration, filmChapter) && offset >= filmChapter
         commitStopCheckpoint(
-            record = { (if (started) record()?.also(::keepLeftOff) else null) ?: item },
+            record = { recorded },
             nextVideoId = nextId,
-            creditsExit = leavingAtCredits,
+            creditsExit = credits && Library.savedVideoId(recorded) == videoId,
             push = ::push,
         )
     }
@@ -2048,11 +2048,10 @@ class PlayerActivity : Screen() {
         Library.keepLeftOff(Library.leftOff(this, profile.id), recorded, videoId)
     }
 
-    private fun push(snapshot: JSONObject? = item?.let { JSONObject(it.toString()) }) {
+    private fun push(snapshot: JSONObject) {
         if (isTrailer || !watched || player.isCurrentMediaItemLive || isLiveType(type)) return
         val key = authKey ?: return
-        val copy = snapshot ?: return
-        ProgressSaves.keep(key, copy, provisionalProgress)
+        ProgressSaves.keep(key, snapshot, provisionalProgress)
         background({ syncWatchProgress(key) }) { result ->
             result.getOrNull()?.let { failure ->
                 android.widget.Toast.makeText(this, failureMessage(R.string.progress_saved_on_tv, failure, source = "Stremio", advice = false),
@@ -2225,7 +2224,6 @@ class PlayerActivity : Screen() {
     }
 
     private fun leaveAtCredits() {
-        leavingAtCredits = true // The pause checkpoint must finish even when credits start before 90%.
         traceBack("credits")
         val picked = sourcesPageUnder(callingActivity?.className)
         if (picked) setResult(StreamsActivity.RESULT_CREDITS)
@@ -2425,7 +2423,7 @@ class PlayerActivity : Screen() {
     private var outroAt = 0L
     // Where the credits start (a chapter named for them, else IntroDB's outro), 0 when not known: Next Episode opens there.
     private var creditsAt = 0L
-    private var filmChapter = 0L // Back alone accepts longer credits. Match chapter names off the key path.
+    private var filmChapter = 0L // Films accept longer credits. Match chapter names off the key path.
     // Where the Next Episode button up now opened: it holds there (no out and back, no fill jump) if the credits time changes.
     private var upNextAt = 0L
     private val skipped = mutableSetOf<IntroSegment>() // passed on with Back: not offered again until a seek lands before its intro, at 0:00, or in it from outside

@@ -145,11 +145,25 @@ object Library {
         val s = item.state
         val offset = s.optLong("timeOffset")
         if (s.text("video_id") == null && item.optString("type") != "movie") return 0
-        return if (savedVideoId(item) == videoId && offset > 1 && !pastCredits(offset, s.optLong("duration"))) offset else 0
+        return if (savedVideoId(item) == videoId && offset > 1 && !pastCredits(item)) offset else 0
     }
 
     /** Stopped here, it's finished: [stopped] moves a show on to the next episode, and the episode counts as watched. */
     internal fun pastCredits(offset: Long, duration: Long) = duration > 0 && offset >= duration * CREDITS
+
+    // Older and remote checkpoints have no chapter data. Allow long movie credits without
+    // extending the 90% window on films over 100 minutes or finishing a short at its halfway point.
+    private fun pastCredits(item: JSONObject): Boolean {
+        val state = item.state
+        val offset = state.optLong("timeOffset")
+        val duration = state.optLong("duration")
+        if (pastCredits(offset, duration)) return true
+        return when (item.optString("type")) {
+            "movie" -> duration > 0 && offset >= duration * 0.88 && duration - offset <= 10 * 60_000L
+            "series" -> inUpNextWindow(duration, offset)
+            else -> false
+        }
+    }
 
     internal class WatchedBits(val anchor: String, val anchorLength: Int, val bits: ByteArray)
 
@@ -408,10 +422,11 @@ object Library {
         item.put("_mtime", now)
     }
 
-    /** When playback stops: past the credits it's finished, and a series moves on to [nextVideoId]. */
+    /** On a saved snapshot only. The active player keeps its actual position and episode. */
     fun stopped(item: JSONObject, nextVideoId: String?, creditsExit: Boolean = false) {
+        if (!creditsExit && !pastCredits(item)) return
+        if (item.optString("type") == "movie") return markTitleWatched(item)
         val s = item.state
-        if (!creditsExit && !pastCredits(s.optLong("timeOffset"), s.optLong("duration"))) return
         s.put("timeOffset", 0)
         if (nextVideoId != null) {
             s.put("video_id", nextVideoId)
