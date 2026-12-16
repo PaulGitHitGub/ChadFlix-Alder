@@ -1,3 +1,23 @@
+## 1.4-chadflix.24
+
+### Neu
+<!-- Spotlight -->
+- **Serien im Kalender.** Schalte den **Kalender** von **Filme** auf **TV**, um neue Folgen deiner Serien zu sehen. Unter **Filter** zeigt **Alle kommenden Serien** auch Premieren.
+<!-- Spotlight -->
+- **Hinweise zu neuen Folgen.** Neue Folgen von Serien, die du schaust, erscheinen unter **Benachrichtigen**. Halte **OK** auf einer Serie gedrückt und wähle **Benachrichtigen**, um ihr zu folgen oder sie stummzuschalten. **Einstellungen → Startseite anpassen → Allgemein → Hinweise zu neuen Folgen**
+<!-- Spotlight -->
+- **Neuer Look für den Kalender.** Die Starts jedes Tages stehen neben einem großen Bild des ausgewählten Films. **Nur Tage mit Starts** unter **Filter** überspringt leere Tage.
+- **Vorschauen in 1440p.** Trailer-Vorschauen laufen in 1440p, wenn verfügbar. **Einstellungen → Bild und Ton → Vorschauqualität**
+
+### Einfachere Bedienung
+<!-- Spotlight -->
+- **Symbole für Kalender und Letterboxd.** Die Tabs **Kalender** und **Letterboxd** zeigen jetzt Symbole. Die Zahl neuer Hinweise aus **Benachrichtigen** steht jetzt am Kalender-Symbol.
+
+### Fehlerbehebungen
+- **Zurück zum Kalender.** **Zurück** aus **Benachrichtigen** führt zur selben Woche und zum selben Film im **Kalender**.
+- **Kleine Korrekturen für die Suche.** Die Schaltfläche **AI** ist bereit, sobald die **Suche** öffnet.
+- **Trailer-Vorschau.** Vorschauen blenden die schwarzen Balken von Breitbild-Trailern zuverlässiger aus, auch wenn Text darüber läuft.
+
 ## 1.4-chadflix.23
 
 ### Neu

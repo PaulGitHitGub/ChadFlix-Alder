@@ -17,6 +17,26 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.24
+
+### New
+<!-- Spotlight -->
+- **TV in the Calendar.** Switch the **Calendar** from **Movies** to **TV** to see new episodes of shows you're watching. In **Filters**, choose **All Upcoming TV** for premieres.
+<!-- Spotlight -->
+- **New Episode Alerts.** New episodes of shows you're watching appear in **Notify Me**. Hold **OK** on a show, then select **Notify Me** to follow or mute it. **Settings → Customize Home → General → New Episode Alerts**
+<!-- Spotlight -->
+- **A New Calendar Look.** Each day's releases are listed beside a large picture of the movie you're on. **Only Days with Releases** in **Filters** skips empty days.
+- **1440p Previews.** Trailer previews can play in 1440p when available. **Settings → Picture & Sound → Preview Quality**
+
+### Easier to use
+<!-- Spotlight -->
+- **Calendar and Letterboxd Icons.** The **Calendar** and **Letterboxd** tabs now show icons. The number of new **Notify Me** alerts now shows on the Calendar icon.
+
+### Fixes
+- **Back to the Calendar.** **Back** from **Notify Me** returns to the same week and movie in the **Calendar**.
+- **Small Fixes for Search.** The **AI** button is ready as soon as **Search** opens.
+- **Trailer Previews.** Previews hide the black bars of widescreen trailers more reliably, even when text runs across them.
+
 ## 1.4-chadflix.23
 
 ### New

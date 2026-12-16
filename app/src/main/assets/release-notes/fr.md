@@ -1,3 +1,23 @@
+## 1.4-chadflix.24
+
+### Nouveautés
+<!-- Spotlight -->
+- **Les séries dans le Calendrier.** Passez le **Calendrier** de **Films** à **Séries** pour voir les nouveaux épisodes des séries que vous regardez. Dans **Filtres**, choisissez **Toutes les séries à venir** pour les premières.
+<!-- Spotlight -->
+- **Alertes de nouveaux épisodes.** Les nouveaux épisodes des séries que vous regardez apparaissent dans **Me prévenir**. Maintenez **OK** sur une série, puis choisissez **Me prévenir** pour la suivre ou la mettre en sourdine. **Paramètres → Personnaliser l'accueil → Général → Alertes de nouveaux épisodes**
+<!-- Spotlight -->
+- **Un nouveau look pour le Calendrier.** Les sorties de chaque jour s’affichent à côté d’une grande image du film sélectionné. **Seulement les jours avec sorties** dans **Filtres** masque les jours vides.
+- **Aperçus en 1440p.** Les aperçus des bandes-annonces peuvent passer en 1440p si disponible. **Paramètres → Image et son → Qualité des aperçus**
+
+### Plus simple à utiliser
+<!-- Spotlight -->
+- **Icônes pour Calendrier et Letterboxd.** Les onglets **Calendrier** et **Letterboxd** affichent désormais des icônes. Le nombre de nouvelles alertes de **Me prévenir** s’affiche sur l’icône du Calendrier.
+
+### Corrections
+- **Retour au Calendrier.** **Retour** depuis **Me prévenir** ramène à la même semaine et au même film dans le **Calendrier**.
+- **Petites corrections pour Rechercher.** Le bouton **AI** est prêt dès l’ouverture de **Rechercher**.
+- **Aperçu des bandes-annonces.** Les aperçus masquent mieux les bandes noires des bandes-annonces en format large, même quand du texte les traverse.
+
 ## 1.4-chadflix.23
 
 ### Nouveautés

@@ -1,3 +1,23 @@
+## 1.4-chadflix.24
+
+### Novità
+<!-- Spotlight -->
+- **Serie nel Calendario.** Passa il **Calendario** da **Film** a **TV** per vedere i nuovi episodi delle serie che guardi. In **Filtri**, scegli **Tutte le serie in arrivo** per le prime visioni.
+<!-- Spotlight -->
+- **Avvisi per i nuovi episodi.** I nuovi episodi delle serie che guardi appaiono in **Avvisami**. Tieni premuto **OK** su una serie e scegli **Avvisami** per seguirla o silenziarla. **Impostazioni → Personalizza Home → Generale → Avvisi per i nuovi episodi**
+<!-- Spotlight -->
+- **Nuovo look per il Calendario.** Le uscite di ogni giorno sono elencate accanto a una grande immagine del film selezionato. **Solo giorni con uscite** in **Filtri** salta i giorni vuoti.
+- **Anteprime in 1440p.** Le anteprime dei trailer possono essere riprodotte in 1440p, se disponibile. **Impostazioni → Immagine e suono → Qualità delle anteprime**
+
+### Più facile da usare
+<!-- Spotlight -->
+- **Icone per Calendario e Letterboxd.** Le schede **Calendario** e **Letterboxd** ora mostrano delle icone. Il numero di nuovi avvisi di **Avvisami** ora appare sull’icona del Calendario.
+
+### Correzioni
+- **Ritorno al Calendario.** **Indietro** da **Avvisami** riporta alla stessa settimana e allo stesso film nel **Calendario**.
+- **Piccole correzioni per Cerca.** Il pulsante **AI** è pronto appena si apre **Cerca**.
+- **Anteprime dei trailer.** Le anteprime nascondono meglio le bande nere dei trailer in formato panoramico, anche quando c’è del testo sopra.
+
 ## 1.4-chadflix.23
 
 ### Novità
