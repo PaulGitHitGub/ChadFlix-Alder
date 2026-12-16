@@ -85,12 +85,12 @@ public class ReleasesTest {
     }
 
     private void seed(ReleaseWindow window, JSONArray films) throws Exception {
-        // Switching Popular Movies Only off now uses a separate Discover cache entry.
-        for (boolean popular : new boolean[]{true, false}) {
-            ReleaseFilters filters = new ReleaseFilters(popular,false,0,false,true,false,false,true);
-            String url = Tmdb.INSTANCE.exploreUrl$app("discover/movie", filters.params(window,1));
-            Http.INSTANCE.keep(url, null, new JSONObject().put("total_pages",1).put("results",films).toString());
-        }
+        seed(window, films, new ReleaseFilters());
+    }
+
+    private void seed(ReleaseWindow window, JSONArray films, ReleaseFilters filters) throws Exception {
+        String url = Tmdb.INSTANCE.exploreUrl$app("discover/movie", filters.params(window,1));
+        Http.INSTANCE.keep(url, null, new JSONObject().put("total_pages",1).put("results",films).toString());
     }
 
     private void launch(int scale) throws Exception {
@@ -113,6 +113,8 @@ public class ReleasesTest {
                 .put("overview","Paul Atreides joins Chani and the Fremen to avenge his family. He must choose between the woman he loves and the fate of the known universe."));
         }
         seed(new ReleaseWindow(today,false,null),films);
+        // Switching Popular Movies Only off uses a separate Discover cache entry.
+        seed(new ReleaseWindow(today,false,null),films,new ReleaseFilters(false,false,0,false,true,false,true,true));
         controller = Robolectric.buildActivity(ReleasesActivity.class).setup();
         activity = controller.get();
         await(() -> activity.getWindow().getDecorView().findFocus() instanceof MediaCardView);
@@ -869,7 +871,7 @@ public class ReleasesTest {
         app.getSharedPreferences("settings",0).edit().putInt(Settings.INSTANCE.profileKey(app,"foreignVotes"),1000).commit();
         assertTrue(ReleaseFilters.Companion.read(activity).getForeign());
         assertTrue(activity.getWindow().getDecorView().findFocus().getContentDescription().toString().contains("interstellar")); // the film the remote left for Filters
-        seed(new ReleaseWindow(today.plusDays(7),false,null), new JSONArray());
+        seed(new ReleaseWindow(today.plusDays(7),false,null), new JSONArray(), ReleaseFilters.Companion.read(activity));
         View pill = weekPill();
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         await(() -> text(root,"No Releases") != null);
@@ -1198,15 +1200,15 @@ public class ReleasesTest {
         app.getSharedPreferences("settings",0).edit().putString(Settings.INSTANCE.profileKey(app,"watchlists"),lists).commit();
         Http.INSTANCE.keep(Tmdb.INSTANCE.findUrl$app("tt6"),null,"{\"movie_results\":[{\"id\":17}]}");
         ReleaseWindow window = new ReleaseWindow(today,false,null);
+        ReleaseFilters filters = new ReleaseFilters(true,false,0,true,true,false,false,true);
         seed(window,new JSONArray().put(new JSONObject().put("id",17).put("adult",false).put("title","Film 6")
-            .put("release_date",today).put("poster_path","/matrix").put("original_language","en").put("popularity",10)));
+            .put("release_date",today).put("poster_path","/matrix").put("original_language","en").put("popularity",8)),filters);
         java.lang.reflect.Field retry = Releases.class.getDeclaredField("retryAt");
         retry.setAccessible(true);
         ThreadPoolExecutor pool = calendarPool();
         long before = pool.getTaskCount();
         retry.setLong(null, System.currentTimeMillis() + 60_000);
         try {
-            ReleaseFilters filters = new ReleaseFilters(true,false,0,true,true,false,false,true);
             ReleasePage page = Releases.INSTANCE.load(app,window,filters,new ReleasePage(),false,System.nanoTime() + 10_000_000_000L,() -> true);
             assertEquals(3, pool.getTaskCount() - before);
             assertTrue(page.getPartialLists());

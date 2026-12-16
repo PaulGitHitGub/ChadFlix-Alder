@@ -226,7 +226,7 @@ public class CalendarScenesTest {
         assertEquals(160,focus().getWidth()); // three dates: the large posters
         assertArrayEquals(new int[]{976,448},at(focus()));
         assertNotNull(text(root,"7 Movies"));
-        assertNull(text(root,"Wed"));
+        assertNull(text(root,today.plusDays(1).getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT,java.util.Locale.US)));
         shot("scene-3");
         // Upcoming: Left from the day's first poster to Notify Me, Friday and Dune kept.
         key(KeyEvent.KEYCODE_DPAD_LEFT);
