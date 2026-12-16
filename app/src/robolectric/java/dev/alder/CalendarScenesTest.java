@@ -226,9 +226,12 @@ public class CalendarScenesTest {
         assertEquals(160,focus().getWidth()); // three dates: the large posters
         assertArrayEquals(new int[]{976,448},at(focus()));
         assertNotNull(text(root,"7 Movies"));
-        assertNull(text(root,"Wed"));
+        // Only days with releases: the empty days between (any weekday today) have no date heading, the release days do.
+        java.time.format.DateTimeFormatter heading = java.time.format.DateTimeFormatter.ofPattern("EEE d",java.util.Locale.US);
+        for (int day : new int[]{1,2,4,5}) assertNull(text(root,today.plusDays(day).format(heading)));
+        for (int day : new int[]{3,6}) assertNotNull(text(root,today.plusDays(day).format(heading)));
         shot("scene-3");
-        // Upcoming: Left from the day's first poster to Notify Me, Friday and Dune kept.
+        // Upcoming: Left from the day's first poster to Notify Me, the day and Dune kept.
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         assertSame(getField(activity,"notify"),focus());
         assertEquals("Dune: Part Two",((TextView)getField(activity,"name")).getText().toString());
@@ -264,7 +267,7 @@ public class CalendarScenesTest {
         quiet();
         launch(false);
         View root = activity.getWindow().getDecorView();
-        key(KeyEvent.KEYCODE_DPAD_DOWN); // past the empty Wednesday and Thursday
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // past the two empty days after today
         assertEquals("Dune: Part Two",focused());
         assertEquals(128,focus().getWidth());
         assertArrayEquals(new int[]{976,488},at(focus()));

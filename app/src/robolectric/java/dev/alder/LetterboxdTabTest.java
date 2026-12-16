@@ -179,6 +179,7 @@ public class LetterboxdTabTest {
         assertEquals(View.VISIBLE, badge.getVisibility());
         assertEquals("3", badge.getText().toString());
         assertEquals("Letterboxd, 3 New", lb.getContentDescription().toString());
+        assertEquals(3, (int) getField(home, "friendsNew")); // passed on to the off-Home bars
         View nav = (View) lb.getParent();
         float bx = badge.getX() - nav.getLeft();
         assertTrue(bx > lb.getLeft() + lb.getWidth() / 2f);
@@ -273,7 +274,7 @@ public class LetterboxdTabTest {
         // Calendar page bar (uses SearchPill + BarBadges)
         Http.INSTANCE.setSaved(new File(app.getCacheDir(), "lbcal"));
         ActivityController<ReleasesActivity> calCtrl = Robolectric.buildActivity(ReleasesActivity.class,
-            new Intent().putExtra("tab", true).putExtra("friendsBadge", "3")).setup();
+            new Intent().putExtra("tab", true).putExtra("friendsBadge", 12)).setup();
         try {
             ReleasesActivity calAct = calCtrl.get();
             View root = calAct.getWindow().getDecorView();
@@ -285,7 +286,9 @@ public class LetterboxdTabTest {
             assertNotNull(lb);
             assertNotNull(cal);
             assertEquals("", lb.getText().toString());
-            assertEquals("Letterboxd", lb.getContentDescription().toString());
+            // TalkBack says the exact count, as on Home, while the circle caps at 9+.
+            assertEquals("Letterboxd, 12 New", lb.getContentDescription().toString());
+            assertNotNull(findByText(root, "9+"));
             assertEquals(cal.getWidth(), lb.getWidth());
             // Verify real SearchPill draws Letterboxd black on white pill without error
             SearchPill barPill = getField(calAct, "barPill");
@@ -294,6 +297,42 @@ public class LetterboxdTabTest {
             root.draw(new Canvas(shot));
         } finally {
             calCtrl.pause().stop().destroy();
+        }
+        // A reused Calendar (REORDER_TO_FRONT) takes Home's current count: past nine, 12 -> 10 under the same 9+, cleared to zero.
+        ActivityController<ReleasesActivity> reCtrl = Robolectric.buildActivity(ReleasesActivity.class,
+            new Intent().putExtra("tab", true).putExtra("friendsBadge", 3)).setup();
+        try {
+            View root = reCtrl.get().getWindow().getDecorView();
+            TextView lb = findByContentDesc(root, "Letterboxd");
+            assertEquals("Letterboxd, 3 New", lb.getContentDescription().toString());
+            Object badges = getField(reCtrl.get(), "barBadges");
+            TextView circle = getField(badges, "friends");
+            int[][] steps = {{12, 1}, {10, 1}, {0, 0}};
+            for (int[] step : steps) {
+                Intent next = new Intent().putExtra("friendsBadge", step[0]);
+                if (step[0] > 0) next.putExtra("tab", true); // zero: the Back route from Notify Me carries no tab
+                reCtrl.pause().newIntent(next).resume();
+                assertEquals(step[0] > 0 ? "Letterboxd, " + step[0] + " New" : "Letterboxd", lb.getContentDescription().toString());
+                assertEquals(step[0] > 0 ? "9+" : "", circle.getText().toString());
+                root.layout(0, 0, 1920, 1080);
+                assertEquals(step[1] == 1 ? View.VISIBLE : View.INVISIBLE, circle.getVisibility());
+            }
+            // Ask AI's return to Calendar carries no count: the circle keeps Home's.
+            reCtrl.pause().newIntent(new Intent().putExtra("friendsBadge", 12).putExtra("tab", true)).resume();
+            reCtrl.pause().newIntent(new Intent()).resume();
+            assertEquals("Letterboxd, 12 New", lb.getContentDescription().toString());
+        } finally {
+            reCtrl.pause().stop().destroy();
+        }
+        // No count: the plain name.
+        ActivityController<ReleasesActivity> zeroCtrl = Robolectric.buildActivity(ReleasesActivity.class,
+            new Intent().putExtra("tab", true)).setup();
+        try {
+            TextView lb = findByContentDesc(zeroCtrl.get().getWindow().getDecorView(), "Letterboxd");
+            assertNotNull(lb);
+            assertEquals("Letterboxd", lb.getContentDescription().toString());
+        } finally {
+            zeroCtrl.pause().stop().destroy();
         }
     }
 }

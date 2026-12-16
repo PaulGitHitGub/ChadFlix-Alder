@@ -535,8 +535,10 @@ class MainActivity : Screen() {
                 return
             }
         }
+        friendsNew = count
         showCount(tab, friendBadge, friendGlass, count)
     }
+    private var friendsNew = 0 // the friend count the circle shows, passed on to the off-Home bars
 
     private fun showCount(tab: TextView, badge: TextView, glass: android.graphics.drawable.Drawable?, count: Int) {
         if (count > 0) {
@@ -1130,7 +1132,7 @@ class MainActivity : Screen() {
             isTaskRoot -> super.onBackPressed()
             viaNotify() -> {
                 calendarOut = true
-                startActivity(calendarIntent())
+                startActivity(calendarIntent().withBarCounts()) // the friend count may have cleared meanwhile
                 @Suppress("DEPRECATION") overridePendingTransition(0, 0)
             }
             else -> finishAffinity()
@@ -2032,7 +2034,7 @@ class MainActivity : Screen() {
     private var searching = false // Search is opening: OK or another landing before it shows starts nothing more
 
     private fun Intent.withBarCounts() = apply {
-        if (friendBadge.visibility == View.VISIBLE) putExtra("friendsBadge", friendBadge.text.toString())
+        putExtra("friendsBadge", friendsNew) // the exact count, zero too: the circle says 9+, TalkBack the number
         if (notifyCount > 0) putExtra("notifyBadge", FriendsBadge.label(notifyCount))
     }
 
@@ -5436,7 +5438,7 @@ class MainActivity : Screen() {
                 dim(!active, animate = false)
                 if (item.release == null) {
                     calendarCount = calendarTile(this@MainActivity)
-                    setOnClickListener { startActivity(calendarIntent().putExtra("tab", false)) }
+                    setOnClickListener { startActivity(calendarIntent().withBarCounts().putExtra("tab", false)) }
                 } else {
                     releaseCaption(this@MainActivity, item.release)
                     releaseActions(this, item.release)

@@ -504,6 +504,8 @@ class ReleasesActivity : Screen() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Home's current friend count, read by the bar on resume ([BarBadges.refresh]).
+        if (intent.hasExtra("friendsBadge")) getIntent().putExtra("friendsBadge", intent.getIntExtra("friendsBadge", 0))
         if (!intent.hasExtra("tab")) return // Back from Notify Me keeps the pill, film and week.
         setIntent(intent)
         tab = intent.getBooleanExtra("tab", false)

@@ -68,7 +68,7 @@ public class VoiceTest {
         }
         catalogs("movie", "series", "all");
         controller = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class)
-            .putExtra("aiSearch", true).putExtra("friendsBadge","4")).setup();
+            .putExtra("aiSearch", true).putExtra("friendsBadge",4)).setup();
         activity = controller.get();
         ai = getField(activity, "ai");
         advance(750);
@@ -511,7 +511,7 @@ public class VoiceTest {
             }
             ((View)getField(calendar.get(),"magnifier")).performClick();
             Intent back = shadowOf(calendar.get()).getNextStartedActivity();
-            assertEquals(counts ? "9+" : null, back.getStringExtra("friendsBadge"));
+            assertEquals(counts ? 12 : 0, back.getIntExtra("friendsBadge", 0)); // the exact count; the circle says 9+
             assertEquals(counts ? "1" : null, back.getStringExtra("notifyBadge"));
             calendar.destroy();
             ask.destroy();
@@ -541,7 +541,7 @@ public class VoiceTest {
         Http.INSTANCE.keep(url,null,new JSONObject().put("credits",credits).toString());
         for (boolean installed : new boolean[]{true, false}) {
             if (!installed) catalogs();
-            var regular = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class).putExtra("friendsBadge","4")).create();
+            var regular = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class).putExtra("friendsBadge",4)).create();
             activity = regular.get();
             // Substitute the catalogue data before Search schedules its first discover request.
             setField(activity, "searched", "");
