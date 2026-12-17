@@ -36,6 +36,9 @@ class StreamsActivity : Screen() {
     private val togetherSteps = { showStep() }
     private var stepCard: Dialog? = null
     private var stepFor: RoomStep? = null
+    private val forMovie = RoomUi.picker != null // opened by Choose Another Movie, for the movie its host chose
+    private var pickFor: RoomMoviePicker.Step? = null // the picker's step its card is for
+    private var lastPicked: Stream? = null
     private var panelRoot: FrameLayout? = null
 
     private val asAddonWrites by lazy { Settings.addonText(this) }
@@ -580,9 +583,11 @@ class StreamsActivity : Screen() {
     /** The room's answer to Use File: its card over the list, then the lobby once the room is made. */
     private fun showStep() {
         if (isFinishing || isDestroyed) return
+        RoomUi.picker?.let { return showPick(it) }
+        if (forMovie) return finish() // the picker closed (a new movie, or back to Movie Finished): the page under goes on
         val step = RoomUi.step
         if (step == null && RoomUi.state != null) {
-            startActivity(Intent(this, LobbyActivity::class.java))
+            openNewRoom() // the lobby, with Room Created over it
             return finish() // Back from the lobby (after Leave Room) lands on the title page
         }
         if (stepFor == step) return
@@ -597,7 +602,18 @@ class StreamsActivity : Screen() {
         }
     }
 
+    /** Choose Another Movie's file list: its card for the picker's step; Back to Movies (or Back past the list) closes it. */
+    private fun showPick(p: RoomMoviePicker.State) {
+        if (p.step < RoomMoviePicker.Step.SOURCES) return finish()
+        if (p.step == pickFor) return
+        pickFor = p.step
+        stepCard?.dismiss()
+        stepCard = moviePickCard(p) { lastPicked?.let { RoomUi.actions?.useFile(it) } }
+    }
+
     private fun pickedTogether(s: Stream, can: Boolean) {
+        // Another movie for the room: the file opens on this TV first, then Bring Everyone Back to the Lobby? asks.
+        if (RoomUi.picker != null) { lastPicked = s; RoomUi.actions?.useFile(s); return }
         if (!can) return flash(getString(R.string.room_cant_match_msg))
         confirmFile(s.torrent != null) { RoomUi.actions?.useFile(s) }
     }

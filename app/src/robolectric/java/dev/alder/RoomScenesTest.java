@@ -85,11 +85,18 @@ public class RoomScenesTest {
         public void start(RoomState shown) { calls.add("start"); }
         public void startWithout(RoomState shown) { calls.add("startWithout"); }
         public void cancelStart(RoomState shown) { calls.add("cancelStart"); }
-        public void invitePeople() { calls.add("invitePeople"); }
+        public void newCode() { calls.add("newCode"); }
         public void chooseAnotherFile() { calls.add("chooseAnotherFile"); }
         public void audioAndSubtitles() { calls.add("audioAndSubtitles"); }
         public void leaveRoom() { calls.add("leaveRoom"); }
         public void endRoom() { calls.add("endRoom"); }
+        public void chooseAnotherMovie() { calls.add("chooseAnotherMovie"); }
+        public void findMovie(String query) { calls.add("findMovie " + query); }
+        public void pickMovie(RoomMoviePicker.State shown, int index) { calls.add("pickMovie " + index); }
+        public void movieFiles(RoomMoviePicker.State shown) { calls.add("movieFiles"); }
+        public void useMovie(RoomMoviePicker.State shown) { calls.add("useMovie"); }
+        public void pickerBack() { calls.add("pickerBack"); }
+        public void cancelPicker() { calls.add("cancelPicker"); }
     }
 
     // ---------------------------------------------------------------- helpers
@@ -255,7 +262,7 @@ public class RoomScenesTest {
     private RoomState room(List<Seat> seats, int seconds, boolean cancelled, boolean matching, MatchFault fault, boolean startedWithout) {
         return new RoomState("Interstellar", "PG-13", List.of("2014", "Adventure", "2h 49m", "4K Blu-ray", "Dolby Vision"), "5163",
             seats, "https://art.test/logo", "https://art.test/back", seconds, cancelled, false, null, matching, fault, startedWithout,
-            java.util.Collections.emptySet());
+            java.util.Collections.emptySet(), null, null, null, null);
     }
 
     /** A guest's TV still finding the room's file (G5): Maya hosts, Alex is you, Sam and Priya are Ready. */
@@ -356,7 +363,8 @@ public class RoomScenesTest {
         assertTrue("an open place is the host's to fill", seats.get(2).isFocusable());
         seats.get(2).requestFocus();
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals(List.of("invitePeople"), calls);
+        assertTrue("Invite People is this TV's own page", calls.isEmpty());
+        assertEquals(InviteActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
         controller.pause().stop().destroy();
         LobbyActivity g = lobby(guest(0, false, "READY", "sam:READY"), null);
         List<RoomSeat> theirs = getField(g, "seats");
@@ -1113,7 +1121,10 @@ public class RoomScenesTest {
         RoomUi.INSTANCE.show(host(0, false));
         RoomUi.INSTANCE.step(null);
         idle(50);
-        assertEquals(LobbyActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+        // Room Created (H5) opens over the lobby.
+        java.util.Set<String> opened = new java.util.HashSet<>();
+        for (Intent i; (i = shadowOf(a).getNextStartedActivity()) != null; ) opened.add(i.getComponent().getClassName());
+        assertEquals(java.util.Set.of(LobbyActivity.class.getName(), InviteActivity.class.getName()), opened);
         assertTrue(a.isFinishing());
     }
 

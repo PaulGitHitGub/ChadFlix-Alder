@@ -1,0 +1,352 @@
+package dev.alder
+
+import android.app.Activity
+import android.app.Dialog
+import android.content.Intent
+import android.os.Bundle
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.alder.RoomMoviePicker.Step
+
+/**
+ * Movie Finished (H8) and, for the host, Choose Another Movie (H9) over it. Both are drawn from [RoomUi.state] (its
+ * [RoomState.finished]) and [RoomUi.picker]; the picker's search, posters and cards are here, its file list is the Sources list
+ * in pick mode ([StreamsActivity], cards from [moviePickCard]). Once the room is back in a lobby (a new movie) the lobby opens.
+ */
+class MovieFinishedActivity : Screen() {
+    private val redraw = { render() }
+    private val scene by lazy { ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP } }
+    private lateinit var logo: ImageView
+    private lateinit var titleText: TextView
+    private lateinit var sub: TextView
+    private lateinit var people: LinearLayout
+    private lateinit var tally: LinearLayout
+    private lateinit var pills: LinearLayout
+    private lateinit var foot: TextView
+    private lateinit var column: LinearLayout
+    private lateinit var pickPage: FrameLayout
+    private lateinit var search: EditText
+    private lateinit var spinner: RoomFace
+    private lateinit var rail: HorizontalCardRail
+    private var railMovies: List<Meta> = emptyList()
+    private var artShown: String? = null
+    private var logoShown: String? = null
+    private var drawn: Any? = null // the seats, reactions and role last drawn, to rebuild only when they change
+    private var pickShown: RoomMoviePicker.State? = null
+    private var cardFor: Any? = null
+    private var card: Dialog? = null
+    private var filesOpen = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (RoomUi.state?.finished == null) return finish()
+        logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
+        titleText = text("", SERIF_HERO, bold = true).apply { includeFontPadding = false; visibility = View.GONE }
+        sub = text("", BODY, color = TEXT_2).apply { includeFontPadding = false }
+        people = LinearLayout(this)
+        tally = LinearLayout(this)
+        pills = LinearLayout(this)
+        foot = text("", SMALL, color = TEXT_3).apply { includeFontPadding = false }
+        column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(logo, LinearLayout.LayoutParams(dp(210), dp(60)).apply { bottomMargin = dp(13) })
+            addView(titleText, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(13) })
+            addView(text(R.string.room_movie_finished, SERIF_HERO, bold = true).apply { includeFontPadding = false }, LinearLayout.LayoutParams(-2, -2))
+            addView(sub, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(9) })
+            addView(people, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
+            addView(tally, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(15) })
+            addView(pills, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(22) })
+            addView(foot, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) })
+        }
+        pickPage = pickerPage()
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(BASE))
+        setContentView(FrameLayout(this).apply {
+            addView(scene, FrameLayout.LayoutParams(-1, -1))
+            addView(View(context).apply { setBackgroundColor(InviteActivity.DEEP) }, FrameLayout.LayoutParams(-1, -1))
+            addView(column, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            addView(pickPage, FrameLayout.LayoutParams(-1, -1))
+        })
+        RoomUi.listen(redraw)
+        render()
+    }
+
+    override fun onDestroy() {
+        RoomUi.unlisten(redraw)
+        card?.dismiss()
+        if (::rail.isInitialized) rail.cards.forEach { it.unload() }
+        super.onDestroy()
+    }
+
+    /** Back from the Sources list (its Back, not a pick): the picker goes back to the movie it was choosing a file for. */
+    override fun onRestart() {
+        super.onRestart()
+        if (filesOpen) {
+            filesOpen = false
+            if (RoomUi.picker?.step == Step.SOURCES) RoomUi.actions?.pickerBack()
+        }
+    }
+
+    private fun render() {
+        if (isFinishing || isDestroyed) return
+        val s = RoomUi.state ?: return finish()
+        if (s.finished == null) { RoomUi.openLobby(this); return finish() } // a new movie: everyone is back in the lobby
+        val done = s.finished
+        if (s.art != artShown) { artShown = s.art; Images.load(s.art, scene, resources.displayMetrics.widthPixels, urgent = true) }
+        if (s.logo != logoShown || titleText.text != s.title) showTitle(s)
+        sub.setText(if (s.isHost) R.string.room_watched_together else R.string.room_wait_choose)
+        foot.text = if (done.tooLong) getString(R.string.room_too_long)
+            else resources.getQuantityString(R.plurals.room_closes_in, done.minutes, done.minutes)
+        val look = listOf(s.seats.map { Triple(it.name, it.color, it.host to it.you) }, done.reactions, s.isHost)
+        if (look != drawn) { drawn = look; people(s); tally(done); buttons(s) }
+        (pills.findViewWithTag<RoomPill>("again"))?.off = done.minutes <= 0 // the room is closing: no time for another
+        picking(if (s.isHost) RoomUi.picker else null)
+    }
+
+    /** The logo when the title has one and it loads, else the title in words. */
+    private fun showTitle(s: RoomState) {
+        logoShown = s.logo
+        titleText.text = s.title
+        val words = { titleText.visibility = View.VISIBLE; logo.visibility = View.GONE }
+        if (s.logo == null) return words()
+        titleText.visibility = View.GONE
+        Images.load(s.logo, logo, Images.TITLE_LOGO_PX, urgent = true, look = Images.trimmedLogo, failed = words) { logo.visibility = View.VISIBLE }
+    }
+
+    /** Everyone still in the room: the circle, the name, and Host and You where they apply. */
+    private fun people(s: RoomState) {
+        people.removeAllViews()
+        for (p in s.seats) people.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(9), 0, 0)
+            addView(roomFace().apply { letter = p.name.take(1).uppercase(); color = p.color }, LinearLayout.LayoutParams(dp(60), dp(60)))
+            addView(text(p.name, SMALL, bold = true).apply { includeFontPadding = false; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(9) })
+            val role = listOfNotNull(getString(R.string.room_host).takeIf { p.host }, getString(R.string.lbx_you).takeIf { p.you })
+            addView(text(role.joinToString(" · "), LABEL_SP, color = TEXT_2).apply { includeFontPadding = false },
+                LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) })
+        }, LinearLayout.LayoutParams(dp(100), dp(119)).apply { if (people.childCount > 0) marginStart = dp(6) })
+    }
+
+    /** How often each reaction showed during the movie, as glass chips; none, no row. */
+    private fun tally(done: RoomFinished) {
+        tally.removeAllViews()
+        for ((emoji, n) in done.reactions) tally.addView(text("$emoji $n", BODY).apply {
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            background = glass(15)
+            setPadding(dp(12), 0, dp(12), 0)
+        }, LinearLayout.LayoutParams(-2, dp(30)).apply { if (tally.childCount > 0) marginStart = dp(7) })
+        tally.visibility = if (done.reactions.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    /** The host: Choose Another Movie, Leave Room, End Room. A guest: Leave Room. */
+    private fun buttons(s: RoomState) {
+        val keep = (pills.findFocus() as? RoomPill)?.tag
+        pills.removeAllViews()
+        fun addPill(key: String, words: Int, first: Boolean, go: () -> Unit) = RoomPill(this, getString(words), BUTTON_H, SMALL * 1.1f, 16, first)
+            .apply { tag = key; setOnClickListener { if (!off) go() } }
+            .also { pills.addView(it, LinearLayout.LayoutParams(-2, -2).apply { if (pills.childCount > 0) marginStart = dp(8) }) }
+        if (s.isHost) addPill("again", R.string.room_choose_movie, true) { RoomUi.actions?.chooseAnotherMovie() }
+        addPill("leave", R.string.room_leave, !s.isHost) { show(askLeaveRoom()) }
+        if (s.isHost) addPill("endroom", R.string.room_end, false) { show(askEndRoom()) }
+        // The row's two ends stop the remote.
+        pills.getChildAt(0).let { it.id = View.generateViewId(); it.nextFocusLeftId = it.id }
+        pills.getChildAt(pills.childCount - 1).let { if (it.id == View.NO_ID) it.id = View.generateViewId(); it.nextFocusRightId = it.id }
+        if (RoomUi.picker == null) ((keep?.let { pills.findViewWithTag<View>(it) }) ?: pills.getChildAt(0)).requestFocus()
+    }
+
+    private fun show(next: Dialog?) { card?.takeIf { it !== next }?.dismiss(); card = next }
+
+    // ---------------------------------------------------------------- Choose Another Movie
+
+    /** The search page: the title, Search Movies (the TV's keyboard), Cancel, and up to 12 posters under them. */
+    private fun pickerPage(): FrameLayout {
+        val page = FrameLayout(this).apply { setBackgroundColor(BASE); visibility = View.GONE; isClickable = true }
+        page.addView(text(R.string.room_choose_movie, SERIF_HERO, bold = true).apply { includeFontPadding = false }, at(96, 78))
+        search = (text("", SMALL * 1.1f, view = EditText(this)) as EditText).apply {
+            tag = "search"
+            hint = getString(R.string.room_search_movies)
+            setSingleLine()
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            gravity = Gravity.CENTER_VERTICAL
+            compoundDrawablePadding = dp(8)
+            setPadding(dp(16), 0, dp(16), 0)
+            setOnEditorActionListener { v, _, _ ->
+                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)
+                val query = v.text.toString()
+                if (query.isNotBlank()) RoomUi.actions?.findMovie(query)
+                true
+            }
+            onFocusChangeListener = View.OnFocusChangeListener { _, has -> searchLook(has) }
+        }
+        searchLook(false)
+        page.addView(search, at(96, 200, 560, 68))
+        val cancel = RoomPill(this, getString(R.string.action_cancel), BUTTON_H, SMALL * 1.1f, 16).apply {
+            tag = "cancel"
+            id = View.generateViewId(); nextFocusRightId = id
+            setOnClickListener { RoomUi.actions?.cancelPicker() }
+        }
+        page.addView(cancel, at(672, 200, -2, 68))
+        rail = HorizontalCardRail(this, dp(8), dp(48), dp(5), dp(48), dp(5))
+        page.addView(rail.scroller, at(0, 320, 1920, -2))
+        spinner = roomFace().apply { ringOnly = true; visibility = View.GONE }
+        page.addView(spinner, at(920, 538, 80, 80))
+        return page
+    }
+
+    private val searchOn by lazy { rounded(HomeStyle.WHITE, 17) }
+    private val searchOff by lazy { rounded(GLASS_HIGHLIGHT, 17).apply { setStroke(dp(1), TEXT and 0x8CFFFFFF.toInt()) } }
+    private val searchIcon by lazy { getDrawable(R.drawable.ic_search)!!.mutate().apply { setBounds(0, 0, dp(17), dp(17)) } }
+
+    /** Search Movies is a pill: white with dark words while the remote is on it, the lighter glass of a screen's first button at rest. */
+    private fun searchLook(has: Boolean) {
+        search.background = if (has) searchOn else searchOff
+        val ink = if (has) BASE else TEXT
+        search.setTextColor(ink)
+        search.setHintTextColor(ink and 0x00FFFFFF or (0xB8 shl 24)) // the words at 72%, as drawn
+        searchIcon.setTint(ink)
+        search.setCompoundDrawablesRelative(searchIcon, null, null, null)
+    }
+
+    /** What the picker shows: nothing (Movie Finished), the search page and its posters, or a card over it. */
+    private fun picking(p: RoomMoviePicker.State?) {
+        if (p == null) {
+            if (pickShown != null) {
+                pickShown = null; cardFor = null; show(null)
+                pickPage.visibility = View.GONE
+                column.visibility = View.VISIBLE
+                spinner.ring = Ring.NONE
+                pills.findViewWithTag<View>("again")?.requestFocus()
+            }
+            return
+        }
+        if (p === pickShown) return
+        val before = pickShown
+        pickShown = p
+        pickPage.visibility = View.VISIBLE
+        column.visibility = View.INVISIBLE // Movie Finished's buttons are under the page: the remote can't reach them
+        if (!search.isFocused && search.text.toString() != p.query) search.setText(p.query)
+        // The ring turns only while a search is out: a hidden spinner never runs.
+        val searching = p.step == Step.SEARCHING
+        spinner.visibility = if (searching) View.VISIBLE else View.GONE
+        spinner.ring = if (searching) Ring.CHECKING else Ring.NONE
+        if (p.movies != railMovies) posters(p.movies)
+        rail.scroller.visibility = if (p.movies.isNotEmpty() && p.step != Step.INPUT && p.step != Step.SEARCHING) View.VISIBLE else View.INVISIBLE
+        when (p.step) {
+            Step.INPUT -> if (before == null || before.step != Step.INPUT) search.requestFocus()
+            Step.RESULTS -> if (before?.step != Step.RESULTS) { rail.selectIndex(p.focus); rail.focusSelected() }
+            Step.SOURCES -> openFiles(p)
+            else -> Unit
+        }
+        pickCard(p)
+    }
+
+    /** The cards over the search page: nothing found, search unavailable, Choose {title}?, and the release check. */
+    private fun pickCard(p: RoomMoviePicker.State) {
+        val key = p.step to p.focus
+        if (key == cardFor) return
+        cardFor = key
+        val a = RoomUi.actions
+        val back: () -> Unit = { cardFor = null; a?.pickerBack() }
+        show(when (p.step) {
+            Step.EMPTY -> roomCard(getString(R.string.room_no_movies), getString(R.string.room_try_another), back = back, buttons = arrayOf(
+                getString(R.string.action_try_again) to { cardFor = null; a?.pickerBack(); typeAgain() }, getString(R.string.action_cancel) to back))
+            Step.UNAVAILABLE -> roomCard(getString(R.string.room_search_unavailable), getString(R.string.check_connection), back = back, buttons = arrayOf(
+                getString(R.string.action_try_again) to { cardFor = null; a?.findMovie(p.query); Unit }, getString(R.string.action_cancel) to back))
+            Step.MOVIE -> roomCard(getString(R.string.room_choose_movie_q, p.movie?.name.orEmpty()), back = back, buttons = arrayOf(
+                getString(R.string.room_choose_file) to { cardFor = null; a?.movieFiles(p); Unit }, getString(R.string.action_cancel) to back))
+            Step.CHECKING -> roomCard(getString(R.string.room_preparing), spinner = true, back = back,
+                buttons = arrayOf(getString(R.string.action_cancel) to back))
+            else -> null
+        })
+    }
+
+    /** Try Again after nothing was found: back on Search Movies with the TV's keyboard up. */
+    private fun typeAgain() {
+        search.requestFocus()
+        search.post { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(search, InputMethodManager.SHOW_IMPLICIT) }
+    }
+
+    /** The results as Home's posters (its white focus border), each with its name under it. Built once per search. */
+    private fun posters(movies: List<Meta>) {
+        rail.cards.forEach { it.unload() }
+        rail.cards.clear()
+        rail.strip.removeAllViews()
+        railMovies = movies
+        movies.forEachIndexed { i, meta ->
+            val card = MediaCardView(this, meta.name, meta.poster, meta.background, widthPx = dp(152), heightPx = dp(248),
+                dimAlpha = 0f, fadeIn = false, retryOnFailure = true, home = true, nameYear = meta.year?.take(4)).apply {
+                tag = "r$i"
+                setOnFocusChanged { has -> if (has) rail.scrollToCard(i) }
+                setOnClickListener { RoomUi.picker?.let { shown -> RoomUi.actions?.pickMovie(shown, i) } }
+            }
+            val name = text(meta.name, SMALL, color = TEXT_2).apply {
+                includeFontPadding = false; setSingleLine(); ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(10), 0, 0)
+            }
+            rail.appendCard(card, name)
+            card.load()
+        }
+    }
+
+    /** Choose a File: the Sources list in pick mode for the chosen movie, over this page. */
+    private fun openFiles(p: RoomMoviePicker.State) {
+        val m = p.movie ?: return
+        if (filesOpen) return
+        filesOpen = true
+        startActivity(Intent(this, StreamsActivity::class.java)
+            .putExtra("type", "movie").putExtra("id", m.id).putExtra("videoId", m.id).putExtra("name", m.name)
+            .putExtra("poster", m.poster).putExtra("background", Tmdb.savedBackdrop(m.id) ?: m.background).putExtra("logo", m.logo)
+            .putExtra("label", m.name).putExtra("pick", true).putExtra("together", true))
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) {
+            if (RoomUi.picker != null && RoomUi.state?.isHost == true) RoomUi.actions?.pickerBack() else show(askLeaveRoom())
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+}
+
+/** Leave Room?, as the lobby asks it: a host with nobody else here is asked to end the room instead. */
+internal fun Screen.askLeaveRoom(): Dialog? {
+    val s = RoomUi.state ?: return null
+    if (s.isHost && s.seats.none { !it.host }) return askEndRoom()
+    return roomCard(getString(R.string.room_leave_q), getString(if (s.isHost) R.string.room_leave_host_body else R.string.room_leave_guest_body),
+        wide = s.isHost, buttons = arrayOf(getString(R.string.room_stay) to {}, getString(R.string.room_leave) to { RoomUi.actions?.leaveRoom() }))
+}
+
+internal fun Screen.askEndRoom(): Dialog = roomCard(getString(R.string.room_end_q), getString(R.string.room_end_body),
+    buttons = arrayOf(getString(R.string.room_stay) to {}, getString(R.string.room_end) to { RoomUi.actions?.endRoom() }))
+
+/** The movie is over: Movie Finished over the screen that saw it, which goes (the lobby or the player). */
+internal fun Activity.openFinished() = startActivity(Intent(this, MovieFinishedActivity::class.java))
+
+/**
+ * Choose Another Movie's cards over its file list: Preparing Movie… while the chosen file opens on this TV, Couldn't Load This
+ * Movie when it doesn't ([retry] tries the same file), and Bring Everyone Back to the Lobby? once it's ready. Null: no card.
+ */
+internal fun StreamsActivity.moviePickCard(p: RoomMoviePicker.State, retry: () -> Unit): Dialog? {
+    val a = RoomUi.actions
+    val back = { a?.pickerBack(); Unit }
+    return when (p.step) {
+        Step.PREPARING -> roomCard(getString(R.string.room_preparing), spinner = true, back = back,
+            buttons = arrayOf(getString(R.string.action_cancel) to back))
+        Step.FAILED -> roomCard(getString(R.string.room_load_failed), getString(R.string.room_stays), back = back, buttons = arrayOf(
+            getString(R.string.action_try_again) to retry, getString(R.string.room_back_to_movies) to back))
+        Step.CONFIRM -> roomCard(getString(R.string.room_bring_back_q), getString(R.string.room_ready_again), back = back, buttons = arrayOf(
+            getString(R.string.action_cancel) to back, getString(R.string.room_use_movie) to { a?.useMovie(p); Unit }))
+        else -> null
+    }
+}

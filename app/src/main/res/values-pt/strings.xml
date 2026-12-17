@@ -1034,4 +1034,47 @@
         <item quantity="other">Depois que mais %1$d estiverem Prontos</item>
     </plurals>
     <string name="room_peer_to_peer">Ponto a Ponto</string>
+    <!-- Watch Together: invite, Movie Finished, Choose Another Movie, late arrival -->
+    <string name="room_created">Sala Criada</string>
+    <string name="room_anyone_join">Qualquer pessoa com este código pode entrar.</string>
+    <string name="room_open_lobby">Abrir a Sala de Espera</string>
+    <string name="room_new_code">Novo Código</string>
+    <string name="room_share_trust">Compartilhe só com pessoas de confiança.</string>
+    <string name="room_scan_share">Escaneie para Compartilhar</string>
+    <string name="room_close">Fechar</string>
+    <string name="room_replace_q">Trocar o Código?</string>
+    <string name="room_replace_body">O código antigo vai parar de funcionar.</string>
+    <string name="room_replace">Trocar</string>
+    <string name="room_movie_finished">Filme Terminado</string>
+    <string name="room_watched_together">Vocês assistiram juntos.</string>
+    <string name="room_wait_choose">Esperando o anfitrião escolher um filme.</string>
+    <string name="room_choose_movie">Escolher Outro Filme</string>
+    <string name="room_too_long">Não resta tempo suficiente nesta sala.</string>
+    <string name="room_search_movies">Buscar Filmes</string>
+    <string name="room_choose_movie_q">Escolher %1$s?</string>
+    <string name="room_no_movies">Nenhum Filme Encontrado</string>
+    <string name="room_try_another">Tente outro título.</string>
+    <string name="room_search_unavailable">Busca Indisponível</string>
+    <string name="room_preparing">Preparando o filme…</string>
+    <string name="room_bring_back_q">Levar Todos de Volta à Sala de Espera?</string>
+    <string name="room_ready_again">Todos vão apertar Pronto de novo.</string>
+    <string name="room_use_movie">Usar Este Filme</string>
+    <string name="room_load_failed">Não Foi Possível Carregar Este Filme</string>
+    <string name="room_stays">A sala continua como estava.</string>
+    <string name="room_back_to_movies">Voltar aos Filmes</string>
+    <string name="room_new_movie">Novo Filme</string>
+    <string name="room_file_changed">Arquivo Alterado</string>
+    <string name="room_presses_ready">Todos apertam Pronto de novo.</string>
+    <string name="room_in_progress">Filme em Andamento</string>
+    <string name="room_join_at">Entrar em %1$s</string>
+    <string name="room_paused_at">Pausado em %1$s</string>
+    <string name="room_catching_up">Alcançando…</string>
+    <plurals name="room_people_joined">
+        <item quantity="one">%1$d pessoa entrou</item>
+        <item quantity="other">%1$d pessoas entraram</item>
+    </plurals>
+    <plurals name="room_closes_in">
+        <item quantity="one">A sala fecha em %1$d min.</item>
+        <item quantity="other">A sala fecha em %1$d min.</item>
+    </plurals>
 </resources>

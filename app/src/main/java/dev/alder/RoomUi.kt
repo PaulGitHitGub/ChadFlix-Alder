@@ -48,6 +48,14 @@ internal data class RoomState(
     val fault: MatchFault? = null,
     val startedWithout: Boolean = false,
     val muted: Set<String> = emptySet(),
+    /** H5: what the invite's QR holds (the room service's invite link with the code); null, no QR. */
+    val invite: String? = null,
+    /** G7: this guest came in while the movie is under way. */
+    val late: RoomLate? = null,
+    /** H8: the movie is over and the room waits for the host's next one. */
+    val finished: RoomFinished? = null,
+    /** H10: the room is back in the lobby with a new movie or a new file, said once per change. */
+    val change: RoomLobby.Change? = null,
 ) {
     val you get() = seats.firstOrNull { it.you }
     val isHost get() = you?.host == true
@@ -77,6 +85,15 @@ internal data class RoomState(
         const val MAX_SEATS = 6
     }
 }
+
+/** Where the group is in the movie ([position] ms) for a guest arriving late; the session sends it again each second while it plays. */
+internal data class RoomLate(val position: Long, val paused: Boolean)
+
+/**
+ * Movie Finished: [minutes] until the room closes when nobody picks a movie; [tooLong], the host's pick doesn't fit the time
+ * left; [reactions], each reaction and how often it showed on this TV during the movie, most first (none, no row).
+ */
+internal data class RoomFinished(val minutes: Int, val tooLong: Boolean = false, val reactions: List<Pair<String, Int>> = emptyList())
 
 internal enum class StartBlock { CHECKING_YOUR_FILE, NOBODY, WAITING }
 
@@ -117,13 +134,28 @@ internal interface RoomActions {
     fun startWithout(shown: RoomState)
     /** The host's Cancel during the countdown. A guest's Not Ready there is [toggleReady]. */
     fun cancelStart(shown: RoomState)
-    fun invitePeople()
+    /** Confirmed (Replace the Code?): the room's code changes and the old one stops working. */
+    fun newCode()
     fun chooseAnotherFile()
     fun audioAndSubtitles()
     /** Confirmed: the screen asked first (Leave Room?). */
     fun leaveRoom()
     /** Confirmed: the screen asked first (End Room for Everyone?). */
     fun endRoom()
+
+    // Choose Another Movie (the host, on Movie Finished): the room's picker ([RoomMoviePicker]) answers with [RoomUi.pick].
+    // Each call but the first and the last two takes the picker state the viewer saw.
+    fun chooseAnotherMovie()
+    fun findMovie(query: String)
+    fun pickMovie(shown: RoomMoviePicker.State, index: Int)
+    /** Choose a File on Choose {title}?: the Sources list opens for it; there [useFile] prepares the movie's file. */
+    fun movieFiles(shown: RoomMoviePicker.State)
+    /** Use This Movie on Bring Everyone Back to the Lobby?. */
+    fun useMovie(shown: RoomMoviePicker.State)
+    /** Back (and Cancel on a picker card): one step back, as [RoomMoviePicker.back]. */
+    fun pickerBack()
+    /** Cancel on Choose Another Movie: back to Movie Finished. */
+    fun cancelPicker()
 }
 
 /** Seat colours: the sheet's five profile colours, picked by the room's member number so every TV paints a person alike. */
@@ -142,6 +174,9 @@ internal object RoomUi {
     var canMatch: ((Stream) -> Boolean)? = null
     var step: RoomStep? = null
         private set
+    /** Choose Another Movie, while the host has it open (null otherwise). */
+    var picker: RoomMoviePicker.State? = null
+        private set
     private val listeners = ArrayList<() -> Unit>()
 
     /** Only the room closing for good sets null; a short drop while it reconnects keeps the last state on show. */
@@ -153,6 +188,12 @@ internal object RoomUi {
     /** Creating or joining moved on: [next] is the card to show, or null to clear it. */
     fun step(next: RoomStep?) {
         step = next
+        for (l in listeners.toList()) l()
+    }
+
+    /** The picker moved on: [next] is what it shows, or null once it closes. */
+    fun pick(next: RoomMoviePicker.State?) {
+        picker = next
         for (l in listeners.toList()) l()
     }
 
@@ -179,5 +220,9 @@ internal object RoomCode {
 internal fun canHost(type: String, id: String) = RoomUi.available && type == "movie" && IMDB_ID.matches(id)
 private val IMDB_ID = Regex("tt[0-9]{7,10}")
 
-/** "0:42", for a seat's reconnect countdown. */
-internal fun clockText(seconds: Int) = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+/** "0:42", for a seat's reconnect countdown; "1:12:40" for a place in the movie. */
+internal fun clockText(seconds: Int): String {
+    val m = (seconds % 3600 / 60).toString()
+    val s = (seconds % 60).toString().padStart(2, '0')
+    return if (seconds < 3600) "${seconds / 60}:$s" else "${seconds / 3600}:${m.padStart(2, '0')}:$s"
+}
