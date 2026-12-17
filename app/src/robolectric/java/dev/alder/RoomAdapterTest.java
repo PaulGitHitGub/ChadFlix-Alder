@@ -736,7 +736,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
     @Test public void slowPeerStillShowsInPeopleWithoutACatchingCornerOnTheFastTv() {
         playFilm();
         getLink().receive("PEOPLE","\"g\":1,\"seq\":6,\"members\":[[1,\"Jo\",\"watching\",true,true],[2,\"Pat\",\"catching\",true,true]]");
-        getLink().receive("STATE","\"g\":1,\"rev\":6,\"mode\":\"running\",\"media\":0,\"at\":1000,\"until\":81000,\"actor\":0,\"cause\":\"continue\"");
+        getLink().receive("STATE","\"g\":1,\"rev\":6,\"mode\":\"running\",\"media\":0,\"at\":"+(now()+1500)+",\"until\":81000,\"actor\":0,\"cause\":\"continue\"");
         assertEquals(Presence.CATCHING_UP, playUI.getState().getViewers().get(1).getPresence());
         assertNull(playUI.getState().getOff());
     }
