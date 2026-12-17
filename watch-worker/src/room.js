@@ -153,7 +153,7 @@ export class Room {
       this.assignHost(next);
       changed = true;
     }
-    if (!this.seats.size) return this.close("empty");
+    if (!r.members.length) return this.close("empty");
     if (changed) this.rosterChanged(now);
     else if (r.timeline.wakeAt && now >= r.timeline.wakeAt) this.advance(now);
     if (r.idle && now >= r.idle) return this.close("idle");
@@ -175,7 +175,8 @@ export class Room {
   }
 
   disconnect(m, now) {
-    this.evict(m.number, "server");
+    // A held seat may resume. Only revoked seats receive a terminal CLOSED frame.
+    this.evict(m.number);
     m.lost = now + GRACE;
     m.ready = false;
     m.phase = "reconnecting";
@@ -185,7 +186,7 @@ export class Room {
   evict(number, reason) {
     const ws = this.seats.get(number);
     this.seats.delete(number);
-    if (ws) drop(ws, frame("CLOSED", { reason }));
+    if (ws) drop(ws, reason && frame("CLOSED", { reason }));
   }
 
   throttle(ws, seat, id) {
@@ -473,7 +474,7 @@ export class Room {
       this.forget(seat);
       if (seat.number === r.host) r.grace = Date.now() + GRACE;
     } else this.disconnect(seat, Date.now());
-    if (!this.seats.size) return this.close("empty");
+    if (!r.members.length) return this.close("empty");
     this.rosterChanged(Date.now());
   }
 

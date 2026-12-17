@@ -85,7 +85,50 @@ test("an older guest still disconnected at election keeps their seat without dis
   assert.equal(back.last("WELCOME").member, 2);
   await other.lose();
   await back.lose();
+  w.tick(30000);
   assert.equal((await w.join(h.code)).reason, "expired");
+});
+
+test("a lone host can resume before 30 s, voluntary last exit is terminal", async t => {
+  const w = world(t), h = await w.host();
+  await h.ws.lose();
+  w.tick(29999);
+  const back = await w.attach(await w.resume(h, h.ws));
+  assert.equal(back.last("HOST").member, 1);
+  assert.equal(back.last("HOST").term, 2);
+  assert.deepEqual(back.last("TITLE"), h.ws.last("TITLE"));
+  await back.sendFrame("LEAVE", { id: 1 });
+  assert.equal(back.last("CLOSED").reason, "left");
+  assert.equal((await w.join(h.code)).reason, "expired");
+});
+
+test("shared drop holds the running room, guest may return first without restarting grace", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(4000);
+  const anchor = guest.last("STATE"), deadline = Date.now() + 30000;
+  await h.ws.lose();
+  await guest.lose();
+  w.tick(20000);
+  const first = await w.attach(await w.resume(h, guest));
+  assert.equal(first.last("HOST").until, deadline);
+  assert.deepEqual(first.last("STATE"), anchor);
+  assert.equal(first.last("PEOPLE").members[1][3], false);
+  w.tick(9999);
+  const host = await w.attach(await w.resume(h, h.ws));
+  assert.equal(first.last("HOST").member, 1);
+  assert.deepEqual(host.last("STATE"), anchor);
+});
+
+test("all sockets lost at once cannot revive expired or unloaded room state", async t => {
+  const w = world(t), h = await w.host();
+  await h.ws.lose();
+  w.tick(30000);
+  assert.equal((await w.resume(h, h.ws)).reason, "expired");
+  const next = await w.host();
+  await next.ws.lose();
+  next.ws.object.restart();
+  assert.equal((await w.resume(next, next.ws)).reason, "expired");
+  assert.equal((await w.join(next.code)).reason, "expired");
 });
 
 test("loss during countdown cancels, after cutoff election preserves the running anchor", async t => {

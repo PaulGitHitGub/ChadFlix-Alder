@@ -178,6 +178,10 @@ test("attach and grant deadlines, repeated alarms, heartbeat expiry and empty cl
   w.tick(35000);
   await h.ws.object.instance.alarm();
   assert.ok(h.ws.closed);
+  assert.equal(h.ws.last("CLOSED"), undefined);
+  assert.equal((await w.resume(h, h.ws)).type, "OPEN");
+  w.tick(30000);
+  await h.ws.object.instance.alarm();
   assert.equal((await w.socket(h.route)).reason, "expired");
   assert.equal(h.ws.object.db.size, 0);
 });
@@ -358,6 +362,9 @@ test("repeated throttling detaches an abusive seat and preserves other viewers",
   for (let id = 1; id <= 4; id++) await guest.sendFrame("SNAPSHOT", { id, g: 1, rev: 1 });
   assert.ok(guest.closed);
   assert.equal(guest.frames.filter(m => m.reason === "throttled").length, 3);
+  assert.equal(guest.last("CLOSED"), undefined);
   assert.equal(h.ws.last("PEOPLE").members[1][2], "reconnecting");
   assert.ok(!h.ws.closed);
+  const back = await w.attach(await w.resume(h, guest));
+  assert.equal(back.last("WELCOME").member, 2);
 });

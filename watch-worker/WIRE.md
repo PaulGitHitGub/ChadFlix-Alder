@@ -54,7 +54,7 @@ A successful attach receives WELCOME, TITLE, HOST, PEOPLE and STATE, in order. A
 | PONG | a, b, c, rev | Echo of TV send timestamp, server receipt and reply times, current revision. |
 | ACK | id | Command accepted or duplicate without replay. |
 | ERROR | reason, retryMs, optional id | Sent instead of ACK. No raw exception text. |
-| CLOSED | reason | Terminal. Stop sending and discard room credentials. |
+| CLOSED | reason | Terminal. Stop sending and discard room credentials. A socket close without CLOSED is a transport loss. Pause locally and attempt RESUME within the hold. |
 
 ## Commands after WELCOME
 
@@ -77,7 +77,11 @@ A successful attach receives WELCOME, TITLE, HOST, PEOPLE and STATE, in order. A
 
 Use snapshots on stale state. Duplicate command numbers do not repeat a mutation. A roster change sends HOST, PEOPLE and STATE. Cases that close the socket include malformed frames and unsuccessful ATTACH. ERROR reasons here are invalid, badName, version, expired, full, busy, forbidden, timeout, stale, tooLong, unavailable and throttled. Only throttled has a nonzero retry hint of 1,000 ms. Avoid automatic retry loops. CLOSED reasons here are left, removed, ended, empty, idle, expired, server and noSuccessor. Transport loss can occur without a terminal frame.
 
-Send five clock probes about 150 ms apart on connection, then a heartbeat every 15 s. A fresh five-probe burst is allowed after 30 s. Suspend local playback on loss. A silent seat disconnects at 35 s. A detected loss holds the seat for 30 s if another TV remains. A voluntary exit frees it immediately. Either starts a single 30-second host vacancy when the host leaves. Exclusive commands stop during grace. An involuntarily lost host can resume strictly before expiry. Otherwise the lowest numbered connected guest becomes host, even if still waiting. Restoration, socket takeover by the host and succession advance the term. Discard old picker work and exclusive commands. The former host may rejoin with the code as a new guest. The room closes with no connected TV.
+Send five clock probes about 150 ms apart on connection, then a heartbeat every 15 s. A fresh five-probe burst is allowed after 30 s. A silent seat disconnects at 35 s. Detachment for silence or throttling closes the socket without CLOSED. Keep the in-memory resume capability, pause locally and use a fresh OPEN and ATTACH. Only a new WELCOME and current snapshot restore membership on the socket.
+
+Detected loss holds each seat for 30 s, even for a lone host or simultaneous Wi-Fi loss. With every socket gone this hold is in memory only. An object unload without a surviving recovery copy ends the room. A voluntary exit frees its seat immediately. The last voluntary exit with no held seats closes the room.
+
+Host exit or loss starts a single 30-second vacancy. Exclusive commands stop during grace. An involuntarily lost host can resume strictly before expiry. Otherwise the lowest numbered connected guest becomes host, even if still waiting. With no connected successor at that deadline the room closes. Restoration, socket takeover by the host and succession advance the term. Discard old picker work and exclusive commands. The former host may rejoin with the code as a new guest.
 
 Only running advances, by the nonnegative elapsed ms since at, capped by duration. Until gives projected end when running, the ten-second wait deadline in hold, zero when paused and the idle deadline in lobby or finished. Host changes leave playback anchored. A countdown cancels on host loss. At projected end, silence playback and wait for a new title. A new generation arrives as TITLE then HOST, PEOPLE and STATE. Reset preparation and consent, discard old media callbacks and start at zero only after another Start. Keep the invite, seat order, command IDs and hard deadline. The code stays valid through handover and title changes until explicitly replaced, removal or closure.
 
