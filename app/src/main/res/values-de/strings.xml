@@ -122,7 +122,6 @@
     <string name="ai_stop">Zuhören beenden</string>
     <string name="ai_switch">Zur Tastatur wechseln</string>
     <string name="ai_clear">Löschen</string>
-    <string name="ai_refine">Anfrage bearbeiten</string>
     <string name="ai_back_search">Zurück zur Suche</string>
     <string name="ai_type_instead">Stattdessen tippen</string>
     <string name="ai_reading">Anfrage wird gelesen</string>
@@ -133,6 +132,9 @@
     <string name="ai_mysteries">Gemütliche britische Krimis aus den 90ern</string>
     <string name="ai_heist">Filme über Raubzüge, bei denen der Plan schiefgeht</string>
     <string name="ai_animated">Animationsserien für Erwachsene wie Arcane</string>
+    <string name="ai_auto">Auto</string>
+    <string name="ai_switched">Zu %1$s gewechselt</string>
+    <string name="ai_both">Suche nach %1$s und %2$s</string>
     <string name="ai_finding">Suche nach Treffern…</string>
     <string name="ai_wait">Die KI-Suche dauert meist 10 bis 30 Sekunden.</string>
     <string name="ai_empty">Keine Treffer für diese Anfrage</string>
@@ -141,6 +143,7 @@
     <string name="ai_timeout">BingeCat hat nicht rechtzeitig geantwortet. Prüfe deine Verbindung und versuche es gleich noch einmal.</string>
     <string name="ai_row_empty">Keine Treffer in dieser Reihe.</string>
     <string name="ai_more">Mehr laden…</string>
+    <string name="ai_keep_looking">Weitersuchen</string>
     <string name="updates_ready">ChadFlix %1$s ist bereit</string>
     <string name="updates_ready_desc">Jetzt installieren? Es dauert eine Minute, und deine Profile und Einstellungen bleiben erhalten.</string>
     <string name="action_later">Später</string>
@@ -921,4 +924,53 @@
         <item quantity="one">In %1$d Monat erwartet — noch keine Quelle ohne Mitschnitt.</item>
         <item quantity="other">In %1$d Monaten erwartet — noch keine Quelle ohne Mitschnitt.</item>
     </plurals>
+
+    <!-- Ask AI: words that ask for a kind (AiKindWords). One idea an item, its forms split by "|"; "^" only as the
+         prompt's first words. Accents and Arabic vowel marks don't matter. -->
+    <string-array name="ai_words_shows">
+        <item>tv show|tv shows|tv sendung|tv sendungen|fernsehsendung|fernsehsendungen</item>
+        <item>show|shows|sendung|sendungen</item>
+        <item>serie|serien|tv serie|tv serien|fernsehserie|fernsehserien|krimiserie|krimiserien|dramaserie|dramaserien</item>
+        <item>sitcom|sitcoms</item>
+        <item>miniserie|miniserien|mini serie</item>
+        <item>dokuserie|dokuserien|animeserie|animeserien|anime serie|animationsserie|animationsserien</item>
+    </string-array>
+    <string-array name="ai_words_show_hints">
+        <item>staffel|staffeln</item>
+        <item>folge|folgen|episode|episoden</item>
+    </string-array>
+    <string-array name="ai_words_movies">
+        <item>film|filme|filmen|fernsehfilm|fernsehfilme|tv film</item>
+        <item>spielfilm|spielfilme|kinofilm|kinofilme|actionfilm|actionfilme|horrorfilm|horrorfilme|movie|movies</item>
+        <item>streifen</item>
+        <item>filmreihe|filmreihen|filmserie|filmserien</item>
+    </string-array>
+    <string-array name="ai_words_ignore">
+        <item>zeig mir|zeige mir|zeigt mir|zeig uns|^zeig|^zeige</item>
+        <item>weihnachtszeit|feiertagssaison|halloweensaison|preissaison|diese saison</item>
+    </string-array>
+    <string-array name="ai_words_not">
+        <item>nicht|kein|keine|keinen|keiner|ich will keinen|ich will keine</item>
+        <item>ohne</item>
+        <item>alles außer|außer</item>
+        <item>statt|anstatt|lieber als</item>
+    </string-array>
+    <string-array name="ai_words_not_after">
+        <item>nein danke</item>
+    </string-array>
+    <string-array name="ai_words_articles">
+        <item>ein|eine|einen|der|die|das|den|noch</item>
+    </string-array>
+    <string-array name="ai_words_skip">
+        <item>mehr|sehen|schauen|gucken|will|möchte|lust auf</item>
+    </string-array>
+    <string-array name="ai_words_like">
+        <item>wie|ähnlich wie|ähnlich|im stil von</item>
+    </string-array>
+    <string-array name="ai_words_topic">
+        <item>über|mit|wo|basierend auf|spielt in</item>
+    </string-array>
+    <string-array name="ai_words_or">
+        <item>und|oder|sowie|plus</item>
+    </string-array>
 </resources>

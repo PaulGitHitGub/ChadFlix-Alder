@@ -29,7 +29,7 @@ public class DisconnectTest {
             server.setSoTimeout(4000);
             Addon addon = new Addon(new JSONObject().put("transportUrl","http://127.0.0.1:"+server.getLocalPort()));
             for(int i=0;i<8;i++) {
-                AiSection row = new AiSection(new Addon.Catalog(addon,"movie","fixture"+i,"Fixture",false,List.of(),Map.of()));
+                AiSection row = new AiSection(new Addon.Catalog(addon,"movie","fixture"+i,"Fixture",false,List.of(),Map.of()), null);
                 sections.add(row);
                 row.load(main,pool,"fixture",items -> { deliveries.incrementAndGet(); return kotlin.Unit.INSTANCE; });
                 Socket client = server.accept();

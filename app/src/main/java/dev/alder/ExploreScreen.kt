@@ -111,10 +111,11 @@ abstract class ExploreScreen : Screen() {
             addView(results)
         }
         // The posters' first column keeps 2 dp at its left for its ring, and the first row 4 dp above it, as in Search.
-        val x = dp(if (aiSearch) 31 else SearchLayout.SIDE - 2)
+        val x = dp(SearchLayout.SIDE - 2)
         root.addView(resultsScroll, FrameLayout.LayoutParams(resources.displayMetrics.widthPixels - x, -1).apply {
             leftMargin = x
-            topMargin = if (aiSearch) (dp(246) / grow).toInt() else (dp(SearchLayout.LIST_GRID_TOP + SearchLayout.LIST_HEADING) / grow).toInt() - dp(4) // under the 100% hero
+            // Under the 100% hero; Ask AI has no list heading line.
+            topMargin = (dp(SearchLayout.LIST_GRID_TOP + if (aiSearch) 0 else SearchLayout.LIST_HEADING) / grow).toInt() - dp(4)
         })
     }
 
@@ -242,11 +243,27 @@ abstract class ExploreScreen : Screen() {
      * [stylePill]'s states, except with no filters set: the word "Filters" semibold in white, black while focused (not a
      * grey name), its chevron as [stylePill] tints it (grey, dark while focused), as quiet as Sort's.
      */
-    private fun styleFilters() {
-        val chosen = filters.value.visibility == View.VISIBLE
-        stylePill(filters, chosen, edge = false)
-        filters.key.typeface = if (chosen) medium else semiBold
-        if (!chosen) filters.key.setTextColor(if (filters.view.isFocused) HomeStyle.BLACK else HomeStyle.WHITE)
+    private fun styleFilters(p: Pill = filters) {
+        val chosen = p.value.visibility == View.VISIBLE
+        stylePill(p, chosen, edge = false)
+        p.key.typeface = if (chosen) medium else semiBold
+        if (!chosen) p.key.setTextColor(if (p.view.isFocused) HomeStyle.BLACK else HomeStyle.WHITE)
+    }
+
+    /**
+     * Filters' look for an action in its slot (Ask AI's Ask Again, its Cancel): the word semibold in white, black while
+     * focused, with [icon] (if any) at the start in the chevron's grey where Filters has its chevron at the end.
+     */
+    protected fun actionPill(name: String, icon: Int = 0) = sortPill(name).apply {
+        value.visibility = View.GONE
+        view.removeView(chevron)
+        if (icon != 0) {
+            chevron.setImageResource(icon)
+            view.addView(chevron, 0, LinearLayout.LayoutParams(dp(11), dp(11)).apply { marginEnd = dp(SORT_GAP) })
+        }
+        view.gravity = Gravity.CENTER
+        view.setOnFocusChangeListener { _, _ -> styleFilters(this) }
+        styleFilters(this)
     }
 
     /**
@@ -473,7 +490,7 @@ abstract class ExploreScreen : Screen() {
         infoPanel.visibility = if (on) View.VISIBLE else View.GONE
         wash.visibility = infoPanel.visibility
         washBack.visibility = infoPanel.visibility
-        if (on) return run { unseen?.let(::showInfo) }
+        if (on) return showUnseen()
         closeMenu(focusButton = false)
         preview?.stop()
         // Lookups for a hero no one sees wait until it's back: the film comes back with it.
@@ -484,6 +501,9 @@ abstract class ExploreScreen : Screen() {
             shown = null
         }
     }
+
+    /** Replay the pending title when the hero returns, even if focus stays on a pill. */
+    protected fun showUnseen() { unseen?.let(::showInfo) }
 
     /** How many filters are set ("Filters · 2 ›") and Sort's name, after any change to the filters or the sort. */
     private fun updatePanel() {
@@ -798,8 +818,16 @@ abstract class ExploreScreen : Screen() {
         val cols = columns(if (wall) SearchLayout.COLUMNS else COLUMNS)
         val gap = dp(if (wall) WIDE_GAP else GRID_GAP)
         val rowGap = dp(if (wall) WIDE_GAP else GRID_ROW_GAP)
-        val width = if (aiSearch) dp(107) else ((gridWidth - (cols - 1) * gap) / cols).coerceAtLeast(dp(48))
+        val width = ((gridWidth - (cols - 1) * gap) / cols).coerceAtLeast(dp(48))
         init { gridStep = width * 3 / 2 + rowGap; gridWide = wall }
+
+        /** Uniform poster lines, including Ask AI's grid. Keep only two lines each side of the remote loaded. */
+        fun loadWindow(previous: Int, at: Int) {
+            if (previous >= 0) for (i in maxOf(0, previous - 2) * cols until minOf(catalogueCards.size, (previous + 3) * cols)) {
+                if (kotlin.math.abs(i / cols - at) > 2) catalogueCards[i].unload()
+            }
+            for (i in maxOf(0, at - 2) * cols until minOf(catalogueCards.size, (at + 3) * cols)) catalogueCards[i].load()
+        }
 
         fun add(meta: Meta, at: Int = results.childCount, focusIndex: Int = 0, rail: HorizontalCardRail? = null): MediaCardView {
             val saved = meta.savedPart
@@ -975,10 +1003,7 @@ abstract class ExploreScreen : Screen() {
                                         sectionImages(grid.sectionRows, previous.coerceAtLeast(0), bandIndex)
                                         sectionImages(grid.sectionRows, bandIndex)
                                     } else {
-                                        if (previous >= 0) for (i in maxOf(0,previous-2)*cols until minOf(catalogueCards.size,(previous+3)*cols)) {
-                                            if (kotlin.math.abs(i/cols-bandIndex)>2) catalogueCards[i].unload()
-                                        }
-                                        for (i in maxOf(0,bandIndex-2)*cols until minOf(catalogueCards.size,(bandIndex+3)*cols)) catalogueCards[i].load()
+                                        grid.loadWindow(previous, bandIndex)
                                         if (letterboxdList && watchlistName == null) prioritizePosters(band)
                                     }
                                 }
@@ -1101,7 +1126,7 @@ abstract class ExploreScreen : Screen() {
 
     /** Up to five top-billed faces under the plot, with two lines for each name. */
     private fun castFaces() = LinearLayout(this).apply {
-        repeat(if (aiSearch) 0 else SearchLayout.CAST_FACES) {
+        repeat(SearchLayout.CAST_FACES) {
             addView(column(Gravity.CENTER_HORIZONTAL).apply {
                 clipChildren = true
                 addView(FaceView(this@ExploreScreen).apply {
@@ -1158,7 +1183,7 @@ abstract class ExploreScreen : Screen() {
      * Search's Filters over it ([buildFilters]). It never moves or changes size; what the grid's answer holds shows at
      * once, the rest after a rest on the poster, into fixed-size slots.
      */
-    private fun buildHero(band: TextView, picture: MediaCardView, sort: View): FrameLayout {
+    private fun buildHero(band: TextView, picture: MediaCardView, sort: View, upper: View?): FrameLayout {
         infoFacts = text("", SMALL, color = HomeStyle.PLOT).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
         infoScores = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         if (letterboxdList) {
@@ -1181,7 +1206,7 @@ abstract class ExploreScreen : Screen() {
         }
         infoOverview = plotText("", HERO_OVERVIEW_SP).apply {
             ellipsize = TextUtils.TruncateAt.END
-            maxLines = if (letterboxdList || aiSearch) LIST_OVERVIEW_LINES else SEARCH_PLOT_LINES // the last ending in "…"
+            maxLines = if (letterboxdList) LIST_OVERVIEW_LINES else SEARCH_PLOT_LINES // the last ending in "…"
         }
         val textW = dp(LIST_TEXT_W)
         infoFacts.maxWidth = textW * 2 / 3 // the genre is in it now (A-024); still room for the scores
@@ -1194,45 +1219,13 @@ abstract class ExploreScreen : Screen() {
                 addView(infoFacts, LinearLayout.LayoutParams(-2, -2))
                 addView(infoScores, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(14) })
             }, LinearLayout.LayoutParams(-2, dp(18)).apply { topMargin = dp(4) })
-            addView(infoOverview, LinearLayout.LayoutParams(textW, dp(LIST_OVERVIEW_H)).apply { topMargin = dp(6) })
+            // Ask AI's question line takes AI_QUESTION_ROOM from the plot's room: the cast stays where Search has it.
+            addView(infoOverview, LinearLayout.LayoutParams(textW, dp(LIST_OVERVIEW_H - if (aiSearch) AI_QUESTION_ROOM else 0)).apply { topMargin = dp(6) })
             addView(infoFaces, LinearLayout.LayoutParams(-2, -2).apply {
                 marginStart = -dp(SearchLayout.CAST_INSET) // keep the first face aligned with the plot
                 topMargin = dp(7)
             })
             visibility = View.INVISIBLE
-        }
-        if (aiSearch) {
-            infoOverview.apply {
-                textSize = 11.5f
-                maxLines = 2
-                setTextColor(HomeStyle.PLOT)
-                setLineSpacing(dp(2).toFloat(), 1f)
-                layoutParams.height = dp(35)
-            }
-            infoFacts.apply { textSize = 11.5f; typeface = semiBoldFace; setTextColor(TEXT) }
-            band.apply { typeface = aiFace; textSize = 24f; letterSpacing = -.02f; textScaleX = 1f; includeFontPadding = false; setLineSpacing(0f, 1f) }
-            listName = aiText("", 12f, TEXT, semiBoldFace)
-            count = aiText("", 10f, TUNGSTEN, aiFace).apply {
-                background = outlined(CHOSEN_FILL, CHOSEN_EDGE)
-                setPadding(dp(9), 0, dp(9), 0)
-            }
-            return FrameLayout(this).apply {
-                fun slot(v: View, y: Int, h: Int) = addView(v, FrameLayout.LayoutParams(dp(430), dp(h)).apply {
-                    marginStart = dp(33); topMargin = dp(y)
-                })
-                addView(picture, FrameLayout.LayoutParams(dp(410), dp(208), Gravity.END).apply {
-                    marginEnd = dp(33); topMargin = dp(22)
-                })
-                slot(LinearLayout(context).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(count, -2, -1)
-                    addView(listName, LinearLayout.LayoutParams(-1, -1).apply { marginStart = dp(7) })
-                }, 22, 21)
-                slot(band, 54, 26)
-                slot(infoBody, 82, 95)
-                slot(sort, 202, 28)
-                infoPanel = this
-            }
         }
         val heroFull = FrameLayout(this).apply {
             clipChildren = false // the first centred cast name extends past infoBody
@@ -1240,13 +1233,17 @@ abstract class ExploreScreen : Screen() {
                 marginEnd = dp(SearchLayout.SIDE); topMargin = dp(SearchLayout.LIST_PICTURE_TOP)
             })
             // The band's size is fixed (the width between its margins), so a new title in it never lays out the page again.
-            addView(band, FrameLayout.LayoutParams(-1, dp(LIST_BAND_H)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(HomeStyle.WIDE_W + SearchLayout.SIDE + 16); topMargin = dp(LIST_BAND_TOP) })
-            addView(infoBody, FrameLayout.LayoutParams(textW, -2).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(LIST_BODY_TOP) })
+            val below = if (aiSearch) AI_QUESTION_ROOM else 0
+            addView(band, FrameLayout.LayoutParams(-1, dp(LIST_BAND_H)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(HomeStyle.WIDE_W + SearchLayout.SIDE + 16); topMargin = dp(LIST_BAND_TOP + below) })
+            addView(infoBody, FrameLayout.LayoutParams(textW, -2).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(LIST_BODY_TOP + below) })
+            // Ask AI: the question, then "Ask AI" in the plot's grey, one line over the title, cut at the plot's width.
+            if (aiSearch) addView(aiQuestion(aiPrompt().also { listName = it }),
+                FrameLayout.LayoutParams(textW, dp(15)).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(13) })
             // One block between the fifth face and the picture (Neon's layout): Search's Filters on the cast faces' line,
             // or nothing there on a list; Sort 12 dp under it on the names' line, as wide.
             val pillH = dp(LIST_BAND_H)
             addView(column(Gravity.START).apply {
-                addView(if (::filters.isInitialized) filters.view else View(this@ExploreScreen), LinearLayout.LayoutParams(-1, pillH))
+                addView(upper ?: View(this@ExploreScreen), LinearLayout.LayoutParams(-1, pillH))
                 addView(sort, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = dp(LIST_BLOCK_GAP) })
             }, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), -2).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = dp(LIST_BLOCK_TOP) })
         }
@@ -1262,10 +1259,11 @@ abstract class ExploreScreen : Screen() {
      * screen would be, then drawn back down, so its words, faces, Sort and picture keep their places. Only the grid
      * follows it.
      */
-    protected fun listHero(root: FrameLayout, name: String, sortUp: View? = null, actions: View? = null, onSort: () -> Unit): View {
+    protected fun listHero(root: FrameLayout, name: String, sortUp: View? = null, upper: View? = if (::filters.isInitialized) filters.view else null,
+                           onSort: () -> Unit): View {
         fun washLayer(at: Int) = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            imageAlpha = if (aiSearch) 32 else 124 // 5A uses 34% brightness, using the same cached 70% Home wash.
+            imageAlpha = 124 // 5A uses 34% brightness, using the same cached 70% Home wash.
             val inset = -dp(40)
             root.addView(this, at, FrameLayout.LayoutParams(-1, -1).apply { setMargins(inset, inset, inset, inset) })
         }
@@ -1281,8 +1279,8 @@ abstract class ExploreScreen : Screen() {
         count = text("", SORT_SP, color = HomeStyle.PLOT).apply { // the facts line's grey: it reads on a bright wash
             setSingleLine(); textScaleX = BAND_TEXT_SCALE; includeFontPadding = false
         }
-        if (!aiSearch) sortButton = sortPill()
-        if (!aiSearch) sortButton.view.apply {
+        sortButton = sortPill()
+        sortButton.view.apply {
             gravity = Gravity.CENTER // as wide as the block, whatever its name
             setOnFocusChangeListener { _, _ -> stylePill(sortButton, chosen = false, edge = false) }
             setOnClickListener { onSort() }
@@ -1297,13 +1295,13 @@ abstract class ExploreScreen : Screen() {
             }
         }
         // The film's backdrop in Home's widened card, which the trailer preview already knows how to play in.
-        val artWidth = dp(if (aiSearch) 410 else HomeStyle.WIDE_W)
-        picture = MediaCardView(this, "", null, null, widthPx = artWidth, heightPx = dp(if (aiSearch) 208 else HomeStyle.CARD_H), dimAlpha = 0f,
+        val artWidth = dp(HomeStyle.WIDE_W)
+        picture = MediaCardView(this, "", null, null, widthPx = artWidth, heightPx = dp(HomeStyle.CARD_H), dimAlpha = 0f,
             home = true, wideW = artWidth).apply {
             isFocusable = false
             onImageFailed = { clearPicture(); clearWash() }
         }
-        val hero = buildHero(band, picture, actions ?: sortButton.view).apply {
+        val hero = buildHero(band, picture, sortButton.view, upper).apply {
             pivotX = 0f; pivotY = 0f; scaleX = 1 / grow; scaleY = 1 / grow
         }
         var height = SearchLayout.LIST_GRID_TOP
@@ -1345,8 +1343,7 @@ abstract class ExploreScreen : Screen() {
     }
 
     /** Sort's name whole if the pill fits the block; else without the word "Sort"; else cut, ending in "…". */
-    protected fun fitSort(name: String) {
-        val p = sortButton
+    @JvmOverloads protected fun fitSort(name: String, p: Pill = sortButton) {
         val room = dp(LIST_BLOCK_W)
         stylePill(p, chosen = false, edge = false)
         p.value.text = name
@@ -1364,12 +1361,15 @@ abstract class ExploreScreen : Screen() {
         fitPills(p.view, room, listOf(p.value), emptyList())
     }
 
-    /** Sort's list beside it, centred top to bottom. */
-    protected fun chooseSort(names: List<String>, checked: Int, shown: ((List<TextView>) -> Unit)? = null, pick: (Int) -> Unit) {
-        val at = IntArray(2).also(sortButton.view::getLocationOnScreen)
-        choose(getString(R.string.list_sort), names, checked = checked, boxed = names.indices, shown = shown ?: {},
+    /** Sort's list beside [pill], centred top to bottom; or, [below], hanging under it from its left edge. */
+    protected fun chooseSort(names: List<String>, checked: Int, shown: ((List<TextView>) -> Unit)? = null, title: String = getString(R.string.list_sort),
+                             pill: View = sortButton.view, below: Boolean = false, pick: (Int) -> Unit) {
+        val at = IntArray(2).also(pill::getLocationOnScreen)
+        val density = resources.displayMetrics.density
+        choose(title, names, checked = checked, boxed = names.indices, shown = shown ?: {},
             directionRows = shown != null,
-            anchorStartDp = ((at[0] + sortButton.view.width / grow) / resources.displayMetrics.density).toInt() + DROP, pick = pick)
+            anchorStartDp = if (below) (at[0] / density).toInt() else ((at[0] + pill.width / grow) / density).toInt() + DROP,
+            anchorTopDp = if (below) ((at[1] + pill.height / grow) / density).toInt() + DROP else null, pick = pick)
     }
 
     /** After the rest on a poster: its backdrop in the picture and the wash, then its trailer after Home's 2 s. */
@@ -2060,7 +2060,7 @@ abstract class ExploreScreen : Screen() {
         if (now != null && menuOpen && !isInside(now, pickerHost)) closeMenu(focusButton = false)
     }
 
-    protected companion object {
+    internal companion object {
         // dp at 1080p. While typing: five ~126 dp posters with 10 dp gutters, 9 dp between rows, the grid stopping
         // 33 dp from the right edge (the keys at the left).
         const val GRID_GAP = 10
@@ -2106,6 +2106,7 @@ abstract class ExploreScreen : Screen() {
         const val LIST_LINE = 20.5f // dp from one plot line to the next
         const val LIST_OVERVIEW_LINES = 5 // 5 × 20.5 = 102.5 dp of the 106
         const val LIST_OVERVIEW_H = 106
+        const val AI_QUESTION_ROOM = 11 // Ask AI's question line over the title moves the title, facts and plot down this much
         const val LIST_CAST_SP = 11f
         // Beside the cast (Neon's layout), a list's count or Search's Filters over Sort: one block 140 wide, 18 dp past
         // the fifth face and 21 before the picture. Its top slot 196 to 222 on the faces' line (190 to 234; the count's

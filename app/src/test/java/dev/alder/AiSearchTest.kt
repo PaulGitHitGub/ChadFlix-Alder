@@ -69,4 +69,14 @@ class AiSearchTest {
             assertFalse(row.more)
         }
     }
+
+    /** Ask AI on Shows: an "all" row keeps only shows, but its other titles still count toward paging on. */
+    @Test fun allRowKeptToOneTypePagesOnPastTheOthers() {
+        val row = AiSection(addon(exact.replace("""["search"]""", """["search","skip"]""")).aiCatalogs().single(), "series")
+        assertTrue(row.append((1..20).map { item(it, "movie") }).isEmpty())
+        assertTrue(row.more)
+        assertEquals("0", row.label)
+        assertEquals(listOf("21"), row.append(listOf(item(21, "series"), item(22, "movie"))).map { it.id })
+        assertEquals("1+", row.label)
+    }
 }
