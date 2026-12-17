@@ -31,7 +31,7 @@ object MkvChapters {
     const val ID_CHAPTER_DISPLAY = 0x80L
     const val ID_CHAP_STRING = 0x85L
 
-    private const val BUFFER_SIZE = 65536 // 64 KB
+    internal const val BUFFER_SIZE = 65536 // 64 KB
 
     // ChadFlix (owner): Intro, OP, Title Sequence, Main Title(s), Recap, Previously On; Opening only as the whole name or
     // with Credits, Title(s) or Theme (not "Opening Scene", a story chapter). Not Prologue: that is a cold open.
@@ -82,12 +82,12 @@ object MkvChapters {
      * 1. Reads the first 64 KB. If chapters sit in the header, parses immediately.
      * 2. If chapters sit at a seek offset, makes a targeted 64 KB request to that exact offset.
      */
-    fun fetch(url: String, headers: Map<String, String> = emptyMap()): List<MkvChapter> = runCatching {
+    fun fetch(url: String, headers: Map<String, String> = emptyMap(), first: ByteArray? = null): List<MkvChapter> = runCatching {
         // Skip obvious non-MKV / HLS streams
         val path = url.substringBefore('?').lowercase()
         if (path.endsWith(".m3u8") || path.endsWith(".mp4")) return emptyList()
 
-        val initialBytes = range(url, 0L, BUFFER_SIZE, headers) ?: return emptyList()
+        val initialBytes = first ?: range(URL(url), 0L, headers)?.bytes ?: return emptyList()
         val direct = parseChaptersFromBuffer(initialBytes)
         if (direct.isNotEmpty()) return direct
 
@@ -95,7 +95,7 @@ object MkvChapters {
         val segStart = findSegmentDataStart(initialBytes) ?: return emptyList()
         val targetOffset = segStart + seekPos
 
-        val chapterBytes = range(url, targetOffset, BUFFER_SIZE, headers) ?: return emptyList()
+        val chapterBytes = range(URL(url), targetOffset, headers)?.bytes ?: return emptyList()
         parseChaptersFromBuffer(chapterBytes)
     }.getOrDefault(emptyList())
 
@@ -270,42 +270,67 @@ object MkvChapters {
         return result
     }
 
-    private fun range(urlStr: String, start: Long, length: Int, headers: Map<String, String>): ByteArray? {
-        var currentUrl = urlStr
-        val host = URL(urlStr).host
+    internal class Block(val bytes: ByteArray, val total: Long, val etag: String?, val resolved: URL)
+
+    private fun exactSize(c: HttpURLConnection, start: Long, end: Long): Long? {
+        if (c.contentEncoding?.equals("identity", true) == false ||
+            c.contentType.orEmpty().contains("mpegurl", true) || c.url.path.endsWith(".m3u8", true)) return null
+        val length = c.getHeaderField("Content-Length")
+        if (length != null && length.toIntOrNull() != BUFFER_SIZE) return null
+        val value = c.getHeaderField("Content-Range") ?: return null
+        val prefix = "bytes $start-$end/"
+        if (!value.startsWith(prefix, true)) return null
+        val size = value.substring(prefix.length)
+        if (size.any { it !in '0'..'9' }) return null
+        return size.toLongOrNull()?.takeIf { it > end }
+    }
+
+    // Ordinary chapter reads can use a partial header or a server that ignores Range.
+    // A room needs the exact identity-encoded range and the full file length on both reads.
+    internal fun range(url: URL, start: Long, headers: Map<String, String>, exact: Boolean = false,
+                       canceled: () -> Boolean = { false }): Block? {
+        var current = url
+        val end = start + (BUFFER_SIZE - 1)
+        val began = System.nanoTime()
+        fun stopped() = exact && (canceled() || System.nanoTime() - began >= 8_000_000_000L)
         for (redirect in 0..3) {
-            val end = start + length - 1
-            val c = URL(currentUrl).openConnection() as HttpURLConnection
+            if (stopped() || (current.protocol != "http" && current.protocol != "https")) return null
+            val c = current.openConnection() as HttpURLConnection
             c.instanceFollowRedirects = false
             c.useCaches = false
             c.connectTimeout = 8_000
             c.readTimeout = 8_000
-            c.setRequestProperty("User-Agent", headers["User-Agent"] ?: Http.userAgent)
-            // The add-on's headers may carry a key: only the host it named gets them, not a host a redirect names.
-            if (c.url.host == host) for ((k, v) in headers) if (!k.equals("User-Agent", ignoreCase = true)) c.setRequestProperty(k, v)
+            // Never forward the add-on's private headers to another host.
+            val same = current.host == url.host && (!exact || current.protocol == url.protocol && current.port == url.port)
+            c.setRequestProperty("User-Agent", headers["User-Agent"].takeIf { same || !exact } ?: Http.userAgent)
+            if (same) for ((k, v) in headers) if (!k.equals("User-Agent", ignoreCase = true)) c.setRequestProperty(k, v)
+            if (exact) c.setRequestProperty("Accept-Encoding", "identity")
             c.setRequestProperty("Range", "bytes=$start-$end")
-
-            val code = c.responseCode
-            if (code in 301..308) {
-                currentUrl = c.getHeaderField("Location") ?: return null
-                c.disconnect()
-                continue
-            }
-            if (code !in 200..206) {
-                c.disconnect()
-                return null
-            }
-            return c.inputStream.use { input ->
-                val out = java.io.ByteArrayOutputStream(length)
-                val buf = ByteArray(8192)
-                var remaining = length
-                while (remaining > 0) {
-                    val read = input.read(buf, 0, minOf(buf.size, remaining))
-                    if (read < 0) break
-                    out.write(buf, 0, read)
-                    remaining -= read
+            try {
+                val code = c.responseCode
+                if (code in 301..308) {
+                    val location = c.getHeaderField("Location") ?: return null
+                    current = if (exact) URL(current, location) else URL(location)
+                    continue
                 }
-                out.toByteArray()
+                if (code !in 200..206) return null
+                if (exact && (code != 206 || stopped())) return null
+                val total = if (exact) exactSize(c, start, end) ?: return null else 0L
+                return c.inputStream.use { input ->
+                    val bytes = ByteArray(BUFFER_SIZE)
+                    var count = 0
+                    while (count < BUFFER_SIZE) {
+                        if (stopped()) return null
+                        val read = input.read(bytes, count, BUFFER_SIZE - count)
+                        if (read <= 0) break
+                        count += read
+                    }
+                    if (exact && (count != BUFFER_SIZE || stopped() || input.read() != -1)) return null
+                    Block(if (count == BUFFER_SIZE) bytes else bytes.copyOf(count), total,
+                        if (exact) c.getHeaderField("ETag") else null, current)
+                }
+            } finally {
+                c.disconnect()
             }
         }
         return null
