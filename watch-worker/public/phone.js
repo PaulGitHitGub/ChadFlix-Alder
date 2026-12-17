@@ -8,11 +8,11 @@
   let abort, route, resuming = false, retryMs = 2000;
   let socket, deadline, beat, request, member, ping, missed = 0, id = 0, pending = 0, stopped = false;
   const draft = $("draft"), picker = $("picker"), messages = $("messages");
+  const piece = (tag, className = "", text = "") => Object.assign(document.createElement(tag), { className, textContent: text });
+  const digits = (output, text) => output.replaceChildren(...[...text].map(digit => piece("span", "", digit)));
 
   function show(page) {
     for (const section of document.querySelectorAll("section")) section.hidden = section.id !== page;
-    $("idle").hidden = page !== "idle";
-    $("reconnecting").hidden = page !== "reconnecting";
   }
 
   function finish(page) {
@@ -25,7 +25,7 @@
     request = member = ping = undefined;
     missed = pending = id = 0;
     draft.readOnly = $("approve").disabled = false;
-    if (picker.open) picker.close();
+    picker.hidden = true;
     draft.value = "";
     messages.replaceChildren();
     for (const key of ["code", "comparison", "error"]) $(key).textContent = "";
@@ -95,15 +95,17 @@
     $("send").disabled = !enabled || !!pending;
     $("react").disabled = !enabled;
     if (!enabled) {
-      if (picker.open) picker.close();
+      picker.hidden = true;
       messages.replaceChildren();
     }
   }
 
-  $("react").onclick = () => picker.showModal();
-  $("closePicker").onclick = () => picker.close();
+  $("react").onclick = () => {
+    picker.hidden = !picker.hidden;
+    messages.scrollTop = messages.scrollHeight; // The list shrinks or grows. Keep the newest line in view.
+  };
   for (let emoji = 0; emoji < 6; emoji++) picker.children[emoji].onclick = () => {
-    picker.close();
+    picker.hidden = true;
     if (!$("react").disabled) send("REACT", { id: ++id, emoji });
   };
   draft.onkeydown = e => {
@@ -162,7 +164,7 @@
       clearTimeout(deadline);
       // Use the remainder of the TV offer, independent of the phone's wall clock.
       deadline = setTimeout(fail, m.remainingMs);
-      $("comparison").textContent = m.comparison;
+      digits($("comparison"), m.comparison);
       show("check");
       heartbeat();
     } else if (m.type === "PONG" && m.rev === 0) {
@@ -190,10 +192,14 @@
       if (m.type === "REACTION" && !Number.isInteger(m.emoji)) return fail();
       const content = m.type === "MESSAGE" ? m.text : ["👍", "❤️", "😂", "😮", "😢", "👏"][m.emoji];
       if (typeof content !== "string") return fail();
-      const row = document.createElement("p");
-      row.textContent = "\u2068" + (m.member === member ? "You" : m.name) + "\u2069 \u2068" + content + "\u2069";
+      const row = piece("div", "m c" + (m.member % 5)), lines = piece("div");
+      const who = piece("span", "who", m.member === member ? "You" : m.name), said = piece("span", "said", content);
+      who.dir = said.dir = "auto"; // A name can never reorder the text beside it.
+      lines.append(who, said);
+      row.append(piece("span", "face", [...m.name][0]?.toUpperCase() ?? ""), lines);
       messages.append(row);
       if (messages.childElementCount > 30) messages.firstElementChild.remove();
+      messages.scrollTop = messages.scrollHeight;
     } else if ((request || member) && positive(m.id) && (m.type === "ACK" || m.type === "ERROR")) {
       if (m.id === pending) {
         pending = 0;
@@ -260,7 +266,7 @@
     if (parts.length === 1 && !parts[0]) return resume();
     if (parts[0] !== "1") return;
     if (parts.length === 3 && parts[1] === "i" && /^\d{4}$/.test(parts[2])) {
-      $("code").textContent = parts[2];
+      digits($("code"), parts[2]);
       $("share").hidden = !navigator.share;
       stopped = false;
       show("invite");

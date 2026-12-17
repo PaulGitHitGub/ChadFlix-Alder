@@ -1,0 +1,52 @@
+/* Phone pages. Same tokens as the TV, no other colours. The security header forbids web fonts, so the system font stands in for Inter. */
+:root { --base: #0E0C0A; --text: #F3EEE6; --text2: rgba(243,238,230,.72); --text3: rgba(243,238,230,.45); --tungsten: #F3D9B1; --glass: rgba(40,34,28,.55); --edge: rgba(255,240,220,.14); --alert: #FF3B47; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html { background: var(--base); color: var(--text); color-scheme: dark; -webkit-text-size-adjust: 100%; }
+body { font: 500 16px system-ui, -apple-system, Roboto, sans-serif; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+main { max-width: 480px; margin: 0 auto; }
+section { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding: 56px 20px 28px; }
+#chat { height: 100vh; height: 100dvh; padding-top: 48px; }
+
+.eyebrow { font-size: 13px; line-height: 18px; margin: 0; }
+h1 { font-size: 28px; font-weight: 600; line-height: 34px; margin-top: 4px; }
+p { font-size: 16px; line-height: 22px; color: var(--text2); margin-top: 10px; }
+label { font-size: 13px; color: var(--text2); margin: 28px 0 10px; }
+.note { font-size: 13px; color: var(--text3); line-height: 18px; margin-top: 14px; text-align: center; }
+
+#code { display: flex; gap: 10px; }
+#code span { flex: 0 1 76px; height: 96px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 56px; font-weight: 700; background: var(--glass); box-shadow: inset 0 0 0 1.5px var(--edge); font-variant-numeric: tabular-nums; }
+#code + p { margin-top: 20px; }
+#comparison { display: flex; gap: 12px; justify-content: center; margin: 36px 0 8px; font-size: 56px; font-weight: 700; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+
+button { height: 52px; border: 0; border-radius: 26px; margin-top: auto; background: var(--glass); box-shadow: inset 0 0 0 1.5px var(--edge); color: var(--text); font: inherit; font-size: 17px; font-weight: 600; -webkit-appearance: none; appearance: none; }
+section > button:not([hidden]) ~ button { margin-top: 10px; }
+button:active { opacity: .7; }
+.main { background: var(--text); color: var(--base); box-shadow: none; }
+.main:disabled { color: var(--text3); background: rgba(14,12,10,.45); }
+.row { display: flex; gap: 10px; margin-top: 10px; }
+#check .row { margin-top: auto; }
+.row button { flex: 1; min-width: 0; margin: 0; }
+
+#chat > :not(#log) { flex: none; }
+#log { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 0; }
+#waiting { margin: auto; color: var(--text3); text-align: center; }
+#messages { display: flex; flex-direction: column; gap: 8px; margin-top: auto; overflow-y: auto; }
+#messages:empty { display: none; }
+.m { display: flex; gap: 10px; align-items: flex-start; }
+.m > div { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.face { width: 30px; height: 30px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: var(--base); }
+.c0 .face { background: #F3D9B1; } .c1 .face { background: #C98E6A; } .c2 .face { background: #8FA39A; } .c3 .face { background: #A6A2BD; } .c4 .face { background: #D3A66B; }
+.who { display: block; font-size: 13px; font-weight: 600; color: var(--text2); line-height: 16px; }
+.said { display: block; line-height: 22px; }
+
+#picker { display: flex; gap: 6px; margin: 12px 0; }
+#picker button { flex: 1; min-width: 0; height: 56px; border-radius: 14px; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 22px; font-weight: 500; line-height: 26px; }
+#picker small { font-size: 10px; color: var(--text2); line-height: 12px; }
+
+input { height: 48px; border: 0; border-radius: 12px; background: #000; box-shadow: inset 0 0 0 1.5px var(--edge); padding: 0 14px; color: var(--text); font: inherit; caret-color: var(--tungsten); text-overflow: ellipsis; outline: 0; -webkit-appearance: none; appearance: none; }
+input::placeholder { color: var(--text3); opacity: 1; }
+.hint { font-size: 13px; color: var(--text3); margin: 8px 2px 10px; line-height: 18px; }
+#error { font-size: 13px; line-height: 18px; color: var(--alert); margin: -4px 2px 10px; }
+#error:empty { margin: 0; }
+#chat h1 { margin: 0; padding-bottom: 12px; border-bottom: 1.5px solid var(--edge); }
