@@ -36,8 +36,9 @@ async function join(d, env, { ip, hash }, now) {
   const code = await lookup(env, "invite", hash);
   const found = d.rooms.find(r => r.version && r.hash === code);
   if (found) {
-    a.until = now + MINUTE;
-    a.misses = a.retry = 0;
+    // Knowing one invitation must not replenish the address's miss budget.
+    if (!a.misses) a.until = now + MINUTE;
+    a.retry = 0;
     return { route: found.route, version: found.version };
   }
   d.misses.push(now);
@@ -116,7 +117,12 @@ export class Directory {
       // Keep JOIN pressure out of CREATE and credentialed RESUME, including storage reads.
       if ((m?.op === "join" && d.misses.length < 30) || d.joinExpiry <= now) {
         d.joins = await store.get("joins") ?? {};
-        for (const [key, a] of Object.entries(d.joins)) if (a.until <= now) delete d.joins[key];
+        for (const [key, a] of Object.entries(d.joins)) if (a.until <= now) {
+          // A successful lookup in the last minute can outlive six-hour miss memory.
+          const until = a.recent.at(-1) + MINUTE;
+          if (until > now) d.joins[key] = { recent: a.recent, misses: 0, retry: 0, until };
+          else delete d.joins[key];
+        }
       }
       for (const r of [...d.rooms]) if (now >= r.until) retire(d, r, now);
       d.attempts = d.attempts.filter(a => a.until > now);
