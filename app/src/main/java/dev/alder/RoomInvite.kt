@@ -70,7 +70,8 @@ class InviteActivity : Screen() {
         setContentView(FrameLayout(this).apply {
             addView(scene, FrameLayout.LayoutParams(-1, -1))
             addView(View(context).apply { setBackgroundColor(DEEP) }, FrameLayout.LayoutParams(-1, -1))
-            addView(column, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            // Top-anchored where the alone page centres it: the joined line comes in under the rest and moves nothing.
+            addView(column, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = dp(126) })
         })
         RoomUi.listen(redraw)
         render()

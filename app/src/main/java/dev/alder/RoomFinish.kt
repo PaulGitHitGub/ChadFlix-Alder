@@ -35,6 +35,7 @@ class MovieFinishedActivity : Screen() {
     private lateinit var column: LinearLayout
     private lateinit var pickPage: FrameLayout
     private lateinit var search: EditText
+    private lateinit var cancel: RoomPill
     private lateinit var spinner: RoomFace
     private lateinit var rail: HorizontalCardRail
     private var railMovies: List<Meta> = emptyList()
@@ -80,6 +81,14 @@ class MovieFinishedActivity : Screen() {
         render()
     }
 
+    /** A card over the search page has the remote: the page behind it shows no focus, as the sheet draws it. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (pickShown == null) return
+        searchLook(hasFocus && search.isFocused)
+        rail.cards.forEach { it.ringShown(hasFocus) }
+    }
+
     override fun onDestroy() {
         RoomUi.unlisten(redraw)
         card?.dismiss()
@@ -101,7 +110,12 @@ class MovieFinishedActivity : Screen() {
     private fun render() {
         if (isFinishing || isDestroyed) return
         val s = RoomUi.state ?: return finish()
-        if (s.finished == null) { RoomUi.openLobby(this); return finish() } // a new movie: everyone is back in the lobby
+        if (s.finished == null) { // a new movie: everyone is back in the lobby, and an open Leave Room? stays until answered
+            startActivity(Intent(this, LobbyActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                .putExtra(ASK_LEAVE, asking == Asking.LEAVE && card?.isShowing == true))
+            return finish()
+        }
+        if (asking == Asking.END && !s.isHost) show(null) // End Room? is only the host's: no longer theirs, it goes
         val done = s.finished
         if (s.art != artShown) { artShown = s.art; Images.load(s.art, scene, resources.displayMetrics.widthPixels, urgent = true) }
         if (s.logo != logoShown || titleText.text.toString() != s.title) showTitle(s)
@@ -160,22 +174,32 @@ class MovieFinishedActivity : Screen() {
             .apply { tag = key; setOnClickListener { if (!off) go() } }
             .also { pills.addView(it, LinearLayout.LayoutParams(-2, -2).apply { if (pills.childCount > 0) marginStart = dp(8) }) }
         if (s.isHost) addPill("again", R.string.room_choose_movie, true) { RoomUi.actions?.chooseAnotherMovie() }
-        addPill("leave", R.string.room_leave, !s.isHost) { show(askLeaveRoom()) }
-        if (s.isHost) addPill("endroom", R.string.room_end, false) { show(askEndRoom()) }
+        addPill("leave", R.string.room_leave, !s.isHost) { askLeave() }
+        if (s.isHost) addPill("endroom", R.string.room_end, false) { show(askEndRoom(), Asking.END) }
         // The row's two ends stop the remote.
         pills.getChildAt(0).let { it.id = View.generateViewId(); it.nextFocusLeftId = it.id }
         pills.getChildAt(pills.childCount - 1).let { if (it.id == View.NO_ID) it.id = View.generateViewId(); it.nextFocusRightId = it.id }
         if (RoomUi.picker == null) ((keep?.let { pills.findViewWithTag<View>(it) }) ?: pills.getChildAt(0)).requestFocus()
     }
 
-    private fun show(next: Dialog?) { card?.takeIf { it !== next }?.dismiss(); card = next }
+    private enum class Asking { LEAVE, END }
+    private var asking: Asking? = null // what [card] asks, when it's Leave Room? or End Room?
+
+    private fun show(next: Dialog?, what: Asking? = null) { card?.takeIf { it !== next }?.dismiss(); card = next; asking = what }
+
+    /** Leave Room? (End Room? for a host on their own). */
+    private fun askLeave() {
+        val alone = RoomUi.state?.let { it.isHost && it.seats.none { p -> !p.host } } == true
+        show(askLeaveRoom(), if (alone) Asking.END else Asking.LEAVE)
+    }
 
     // ---------------------------------------------------------------- Choose Another Movie
 
     /** The search page: the title, Search Movies (the TV's keyboard), Cancel, and up to 12 posters under them. */
     private fun pickerPage(): FrameLayout {
-        val page = FrameLayout(this).apply { setBackgroundColor(BASE); visibility = View.GONE; isClickable = true }
-        page.addView(text(R.string.room_choose_movie, SERIF_HERO, bold = true).apply { includeFontPadding = false }, at(96, 78))
+        // Clickable so nothing under it is reached, never focusable: a focused page draws the TV's grey focus wash over all of it.
+        val page = FrameLayout(this).apply { setBackgroundColor(BASE); visibility = View.GONE; isClickable = true; isFocusable = false }
+        page.addView(text(R.string.room_choose_movie, SERIF_HERO, bold = true).apply { includeFontPadding = false }, at(96, 84))
         search = (text("", SMALL * 1.1f, view = EditText(this)) as EditText).apply {
             tag = "search"
             hint = getString(R.string.room_search_movies)
@@ -197,11 +221,14 @@ class MovieFinishedActivity : Screen() {
         }
         searchLook(false)
         page.addView(search, at(96, 200, 560, 68))
-        val cancel = RoomPill(this, getString(R.string.action_cancel), BUTTON_H, SMALL * 1.1f, 16).apply {
+        cancel = RoomPill(this, getString(R.string.action_cancel), BUTTON_H, SMALL * 1.1f, 16).apply {
             tag = "cancel"
-            id = View.generateViewId(); nextFocusRightId = id
+            id = View.generateViewId(); nextFocusRightId = id; nextFocusUpId = id
             setOnClickListener { RoomUi.actions?.cancelPicker() }
         }
+        search.id = View.generateViewId()
+        search.nextFocusUpId = search.id; search.nextFocusLeftId = search.id; search.nextFocusRightId = cancel.id
+        cancel.nextFocusLeftId = search.id
         page.addView(cancel, at(672, 200, -2, 68))
         rail = HorizontalCardRail(this, dp(8), dp(48), dp(5), dp(48), dp(5))
         page.addView(rail.scroller, at(0, 320, 1920, -2))
@@ -247,7 +274,12 @@ class MovieFinishedActivity : Screen() {
         spinner.visibility = if (searching) View.VISIBLE else View.GONE
         spinner.ring = if (searching) Ring.CHECKING else Ring.NONE
         if (p.movies != railMovies) posters(p.movies)
-        rail.scroller.visibility = if (p.movies.isNotEmpty() && p.step != Step.INPUT && p.step != Step.SEARCHING) View.VISIBLE else View.INVISIBLE
+        val postersShown = p.movies.isNotEmpty() && p.step != Step.INPUT && p.step != Step.SEARCHING
+        rail.scroller.visibility = if (postersShown) View.VISIBLE else View.INVISIBLE
+        // Down from the top row, as the sheet draws it: Search Movies to the first poster, Cancel to the third (the last of
+        // fewer); nothing while no posters show.
+        search.nextFocusDownId = if (postersShown) rail.cards[0].id else search.id
+        cancel.nextFocusDownId = if (postersShown) rail.cards[minOf(2, rail.cards.size - 1)].id else cancel.id
         when (p.step) {
             Step.INPUT -> if (before == null || before.step != Step.INPUT) search.requestFocus()
             Step.RESULTS -> if (before?.step != Step.RESULTS) { rail.selectIndex(p.focus); rail.focusSelected() }
@@ -293,6 +325,8 @@ class MovieFinishedActivity : Screen() {
             val card = MediaCardView(this, meta.name, meta.poster, meta.background, widthPx = dp(152), heightPx = dp(248),
                 dimAlpha = 0f, fadeIn = false, retryOnFailure = true, home = true, nameYear = meta.year?.take(4)).apply {
                 tag = "r$i"
+                // Up: the first poster to Search Movies, the rest to Cancel; Down stops.
+                id = View.generateViewId(); nextFocusDownId = id; nextFocusUpId = if (i == 0) search.id else cancel.id
                 setOnFocusChanged { has -> if (has) rail.scrollToCard(i) }
                 setOnClickListener { RoomUi.picker?.let { shown -> RoomUi.actions?.pickMovie(shown, i) } }
             }
@@ -318,12 +352,15 @@ class MovieFinishedActivity : Screen() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) {
             // On the search page Back is its Cancel (the cards over it have their own Back).
-            if (RoomUi.picker != null && RoomUi.state?.isHost == true) RoomUi.actions?.cancelPicker() else show(askLeaveRoom())
+            if (RoomUi.picker != null && RoomUi.state?.isHost == true) RoomUi.actions?.cancelPicker() else askLeave()
             return true
         }
         return super.onKeyDown(keyCode, event)
     }
 }
+
+/** The lobby that opens on a new movie asks Leave Room? again: it was open on Movie Finished when the movie changed. */
+internal const val ASK_LEAVE = "askLeave"
 
 /** Leave Room?, as the lobby asks it: a host with nobody else here is asked to end the room instead. */
 internal fun Screen.askLeaveRoom(): Dialog? {

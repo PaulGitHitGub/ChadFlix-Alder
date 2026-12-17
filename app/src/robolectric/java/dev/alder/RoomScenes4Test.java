@@ -49,6 +49,7 @@ public class RoomScenes4Test {
     private ActivityController<?> controller;
 
     private static final int MAYA = 0xFFF3D9B1, SAM = 0xFF8FA39A, PRIYA = 0xFFC98E6A, JORDAN = 0xFFA6A2BD, ALEX = 0xFFD3A66B;
+    private static final String ASK_LEAVE_KEY = RoomFinishKt.ASK_LEAVE;
     private static final List<String> INTERSTELLAR = List.of("2014", "Adventure", "2h 49m", "4K Blu-ray", "Dolby Vision");
     private static final List<String> INCEPTION = List.of("2010", "Sci-Fi", "2h 28m", "4K Blu-ray", "Dolby Vision");
 
@@ -163,11 +164,15 @@ public class RoomScenes4Test {
         idle(600);
         String dir = System.getProperty("voiceFrames");
         if (dir == null) return;
+        boolean up = dialog != null && dialog.isShowing();
+        // The card has the window's focus, as on the TV: the page under it draws as it does then.
+        if (up && controller != null) { controller.windowFocusChanged(false); idle(50); }
         Bitmap b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         c.drawColor(0xFF000000);
         view.draw(c);
-        if (dialog != null && dialog.isShowing()) {
+        if (up && controller != null) controller.windowFocusChanged(true);
+        if (up) {
             c.drawColor(0x99000000);
             View card = ((ViewGroup) dialog.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0);
             int fixed = dialog.getWindow().getAttributes().width;
@@ -301,11 +306,18 @@ public class RoomScenes4Test {
         assertTrue("nobody yet, no line", nobody == null || !nobody.isShown());
         assertTrue("Open Lobby has the remote", tagged(root, "lobby").isFocused());
         shot("H5-invite", root, null);
+        int[] before = new int[2];
+        find(root, "Room Created").getLocationOnScreen(before);
         RoomUi.INSTANCE.show(hostRoom("sam:JOINED", "priya:JOINED"));
         idle(50);
         assertNotNull(find(root, "2 people joined"));
+        int[] after = new int[2];
+        find(root, "Room Created").getLocationOnScreen(after);
+        assertEquals("a person joining moves nothing", before[1], after[1]);
         shot("H5-invite-joined", root, null);
         // New Code asks first; Replace asks the room, Cancel does nothing.
+        RoomUi.INSTANCE.show(hostRoom());
+        idle(50);
         tagged(root, "new").performClick();
         idle(50);
         Dialog ask = ShadowDialog.getLatestDialog();
@@ -522,6 +534,74 @@ public class RoomScenes4Test {
         assertEquals("tt15398776", other.getStringExtra("id"));
     }
 
+    /** The sheet's focus map: Down from Search Movies is the first poster, from Cancel the third; Up from a poster goes back. */
+    @Test public void theSearchPagesUpAndDownGoWhereTheSheetSays() throws Exception {
+        MovieFinishedActivity a = finishedFor("maya");
+        View root = a.getWindow().getDecorView();
+        RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.INPUT, "", List.of()));
+        idle(50);
+        View search = tagged(root, "search"), cancel = tagged(root, "cancel");
+        assertSame("no posters: Down stops", search, search.focusSearch(View.FOCUS_DOWN));
+        RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.RESULTS, "", movies()));
+        idle(50);
+        assertSame(tagged(root, "r0"), search.focusSearch(View.FOCUS_DOWN));
+        assertSame(tagged(root, "r2"), cancel.focusSearch(View.FOCUS_DOWN));
+        assertSame(search, tagged(root, "r0").focusSearch(View.FOCUS_UP));
+        assertSame(cancel, tagged(root, "r1").focusSearch(View.FOCUS_UP));
+        assertSame(cancel, tagged(root, "r3").focusSearch(View.FOCUS_UP));
+        assertSame("Down stops on a poster", tagged(root, "r3"), tagged(root, "r3").focusSearch(View.FOCUS_DOWN));
+        assertSame(cancel, search.focusSearch(View.FOCUS_RIGHT));
+        assertSame(search, cancel.focusSearch(View.FOCUS_LEFT));
+        assertSame("Up from the top row stops", cancel, cancel.focusSearch(View.FOCUS_UP));
+        // Two results: Cancel goes down to the last one.
+        RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.RESULTS, "", movies().subList(0, 2)));
+        idle(50);
+        assertSame(tagged(root, "r1"), cancel.focusSearch(View.FOCUS_DOWN));
+    }
+
+    /** An open Leave Room? on Movie Finished stays until answered when the new movie comes: the lobby asks it again. */
+    @Test public void leaveRoomStaysOpenThroughANewMovie() throws Exception {
+        MovieFinishedActivity a = finishedFor("alex");
+        tagged(a.getWindow().getDecorView(), "leave").performClick();
+        idle(50);
+        assertNotNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "Leave Room?"));
+        RoomUi.INSTANCE.show(room("Inception", seats("alex", "sam:CHECKING", "alex:CHECKING"), null, null, RoomLobby.Change.MOVIE));
+        idle(50);
+        Intent next = shadowOf(a).getNextStartedActivity();
+        assertTrue(next.getBooleanExtra(ASK_LEAVE_KEY, false));
+        end();
+        LobbyActivity lobby = open(LobbyActivity.class, next);
+        Dialog ask = ShadowDialog.getLatestDialog();
+        assertNotNull(find(ask.getWindow().getDecorView(), "Leave Room?"));
+        tap(ask, "Stay");
+        assertTrue(calls.isEmpty());
+        assertFalse(lobby.isFinishing());
+        end();
+        lobby = open(LobbyActivity.class, next);
+        tap(ShadowDialog.getLatestDialog(), "Leave Room");
+        assertEquals(List.of("leaveRoom"), calls);
+        // No question open: the lobby asks nothing.
+        end();
+        MovieFinishedActivity b = finishedFor("alex");
+        RoomUi.INSTANCE.show(room("Inception", seats("alex", "sam:CHECKING", "alex:CHECKING"), null, null, RoomLobby.Change.MOVIE));
+        idle(50);
+        assertFalse(shadowOf(b).getNextStartedActivity().getBooleanExtra(ASK_LEAVE_KEY, true));
+    }
+
+    /** End Room? is the host's: when the host changes, an open one goes. */
+    @Test public void endRoomGoesWithTheHost() throws Exception {
+        MovieFinishedActivity a = finishedFor("maya");
+        tagged(a.getWindow().getDecorView(), "endroom").performClick();
+        idle(50);
+        Dialog end = ShadowDialog.getLatestDialog();
+        assertNotNull(find(end.getWindow().getDecorView(), "End Room for Everyone?"));
+        List<Seat> moved = List.of(s("maya:JOINED", false, true), s("sam:JOINED", true, false));
+        RoomUi.INSTANCE.show(room("Interstellar", moved, null, finished(), null));
+        idle(50);
+        assertFalse(end.isShowing());
+        assertNull(tagged(a.getWindow().getDecorView(), "endroom"));
+    }
+
     @Test public void nothingFoundAndSearchUnavailableAreCards() throws Exception {
         MovieFinishedActivity a = finishedFor("maya");
         View root = a.getWindow().getDecorView();
@@ -667,6 +747,16 @@ public class RoomScenes4Test {
 
     // ---------------------------------------------------------------- H10: the lobby after a new movie or a new file
 
+    /** The late lobby comes after the TV finds its copy: Ready takes the remote then (nothing could be focused before). */
+    @Test public void readyTakesTheRemoteWhenTheLateLobbyAppears() throws Exception {
+        RoomState finding = RoomFixturesKt.roomFixture("Interstellar", INTERSTELLAR, seats("alex", "alex:CHECKING", "sam:READY"), "https://art.test/logo",
+            new RoomLate(4_360_000L, false), null, null, true, false);
+        LobbyActivity a = lobby(finding, null);
+        RoomUi.INSTANCE.show(lateRoom("FILE_READY", false));
+        idle(50);
+        assertTrue(tagged(a.getWindow().getDecorView(), "ready").isFocused());
+    }
+
     /** A late guest whose TV can't play the movie: Can't Play This Movie, not Movie in Progress and its place. */
     @Test public void aLateGuestWhoCantPlaySeesCantPlay() throws Exception {
         RoomState s = RoomFixturesKt.roomFixture("Interstellar", INTERSTELLAR, seats("alex", "alex:CHECKING", "sam:READY"), "https://art.test/logo",
@@ -753,6 +843,12 @@ public class RoomScenes4Test {
     }
 
     // ---------------------------------------------------------------- the look-only demo room
+
+    @Test public void aPlainBuildLeavesTheDemoOff() throws Exception {
+        RoomUi.INSTANCE.setActions(null);
+        RoomDemoKt.installRoomDemo((Application) app); // the test app's version has no "demo"
+        assertNull(RoomUi.INSTANCE.getActions());
+    }
 
     @Test public void theDemoRoomsLateCodeJoinsAMovieUnderWay() throws Exception {
         RoomDemo.INSTANCE.enable((Application) app);

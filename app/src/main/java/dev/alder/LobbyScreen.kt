@@ -22,6 +22,7 @@ class LobbyActivity : Screen() {
     private lateinit var count: TextView
     private lateinit var sub: TextView
     private lateinit var lateAt: TextView
+    private var lateHeader: Boolean? = null
     private lateinit var facts: LinearLayout
     private lateinit var cert: TextView
     private lateinit var factsText: TextView
@@ -75,7 +76,7 @@ class LobbyActivity : Screen() {
         count = text("", CODE, bold = true).apply { includeFontPadding = false }
         sub = text("", BODY, color = TEXT_2).apply { includeFontPadding = false }
         lateAt = text("", BODY, color = TEXT_3).apply { includeFontPadding = false }
-        root.addView(column(Gravity.START, count, sub.marginTop(3), lateAt.marginTop(2)), at(96, 298))
+        root.addView(column(Gravity.START, count, sub.marginTop(3), lateAt.marginTop(4)), at(96, 298))
         pills = LinearLayout(this).apply { clipChildren = false }
         root.addView(pills, at(96, 500, -2, 56))
         codeLabel = text(R.string.room_code_label, SMALL, color = TEXT_3).apply { includeFontPadding = false }
@@ -110,6 +111,7 @@ class LobbyActivity : Screen() {
         })
         RoomUi.listen(redraw)
         render()
+        if (intent.getBooleanExtra(ASK_LEAVE, false)) askLeave() // still open from Movie Finished when the new movie came
     }
 
     override fun onDestroy() {
@@ -147,7 +149,14 @@ class LobbyActivity : Screen() {
             me?.status == SeatStatus.FILE_READY -> getString(R.string.room_press_ready)
             else -> getString(R.string.room_checking_file)
         }
-        // A late guest (G7): where the group is in the movie, under the line.
+        // A late guest (G7): where the group is in the movie, under the line. Its smaller headline sits a little lower, with
+        // more air under it (the sheet's G7 rows); set only when that changes.
+        if (lateHeader != (s.late != null)) {
+            lateHeader = s.late != null
+            val header = count.parent as View
+            header.layoutParams = (header.layoutParams as FrameLayout.LayoutParams).apply { topMargin = dp(if (s.late != null) 150 else 149) }
+            sub.layoutParams = (sub.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(if (s.late != null) 5 else 3) }
+        }
         lateAt.text = if (s.matching) "" else s.late?.let { lateWhere(it) } ?: ""
         lateAt.visibility = if (lateAt.text.isEmpty()) View.GONE else View.VISIBLE
         sub.visibility = if (sub.text.isEmpty()) View.GONE else View.VISIBLE
@@ -168,7 +177,7 @@ class LobbyActivity : Screen() {
         cardSeat?.let { id -> if (s.seats.none { it.id == id }) { card?.dismiss(); card = null; cardSeat = null } } // they left: their menu goes
         countdown(s)
         noMatch(s)
-        if (first) { first = false; startFocus(s) }
+        if (first && !s.matching) { first = false; startFocus(s) } // after the TV finds its copy: the lobby's first focus then
     }
 
     private fun matchHeadline(s: RoomState) = getString(when (s.you?.status) {

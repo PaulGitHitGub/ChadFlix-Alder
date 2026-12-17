@@ -23,14 +23,14 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         background = pickerSurface()
-        setPadding(dp(32), dp(28), dp(32), dp(24))
+        setPadding(dp(32), dp(if (spinner) 28 else 25), dp(32), dp(24)) // less over a title: its font's own room above the letters makes up the sheet's gap
         minimumWidth = dp(if (wide) 424 else 380) // as wide as its words when they are wider (Update Required)
         if (spinner) addView(roomFace().apply { ringOnly = true; ring = Ring.CHECKING },
-            LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(14) })
+            LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(12) })
         addView(text(title, Screen.SERIF_TITLE, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-2, -2))
         under?.let { addView(it, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) }) } // Host Movie's name chip
         message?.let { addView(text(it, Screen.BODY, color = Screen.TEXT_2).apply { gravity = Gravity.CENTER },
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) }) }
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3); bottomMargin = dp(3) }) } // the sheet's gaps: closer to the title
         note?.let { addView(text(it, Screen.BODY, color = Screen.TEXT_3).apply { gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) }) }
         addView(LinearLayout(context).apply {

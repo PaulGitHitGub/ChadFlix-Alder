@@ -25,9 +25,12 @@ import android.os.Looper
  * search ("none" finds nothing, "fail" is Search Unavailable) and opens the real Sources list; the first file fails to load,
  * Try Again works, and Use This Movie brings everyone back to a lobby with the new movie.
  */
-/** App start: turns the demo on in a "demo" build. A top-level function, so a plain build never builds the [RoomDemo] object. */
+/**
+ * App start: turns the demo on in a "demo" build. A top-level function (RoomDemoKt), and the version is checked first, so a
+ * plain build touches neither the [RoomDemo] object nor [RoomUi].
+ */
 internal fun installRoomDemo(application: Application) {
-    if (RoomUi.actions == null && Updates.mine(application).contains("demo")) RoomDemo.enable(application)
+    if (Updates.mine(application).contains("demo") && RoomUi.actions == null) RoomDemo.enable(application)
 }
 
 internal object RoomDemo : RoomActions {
@@ -255,12 +258,18 @@ internal object RoomDemo : RoomActions {
 
     private val search by lazy { RoomMoviePicker.catalogue(app) }
 
-    private fun pick(next: RoomMoviePicker.State?) { pick = next; RoomUi.pick(next) }
+    private var searching: java.util.concurrent.Future<*>? = null // the search still out, stopped once the picker moves on
+
+    private fun pick(next: RoomMoviePicker.State?) {
+        if (next?.step != RoomMoviePicker.Step.SEARCHING) { searching?.cancel(true); searching = null }
+        pick = next; RoomUi.pick(next)
+    }
 
     override fun chooseAnotherMovie() { if (host && finished != null) pick(RoomMoviePicker.State(RoomMoviePicker.Step.INPUT)) }
 
     override fun findMovie(query: String) {
         if (pick == null) return
+        searching?.cancel(true) // a new search replaces the one still out
         val loading = RoomMoviePicker.State(RoomMoviePicker.Step.SEARCHING, query.trim())
         pick(loading)
         fun answer(movies: List<Meta>?) {
@@ -274,7 +283,7 @@ internal object RoomDemo : RoomActions {
         when (loading.query.lowercase()) {
             "none" -> after(800) { answer(emptyList()) }
             "fail" -> after(800) { answer(null) }
-            else -> search.start(loading.query) { answer(it) }
+            else -> searching = search.start(loading.query) { answer(it) }
         }
     }
 
