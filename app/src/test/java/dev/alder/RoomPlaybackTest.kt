@@ -176,6 +176,38 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertFalse(player.play)
     }
 
+    @Test fun pausedHostForwardsOnlyNewestInFlightTargetBeforePlay() {
+        bind()
+        timeline(2, "paused", "pause")
+        playback.seek(19000)
+        playback.seek(17000)
+        playback.seek(12000)
+        playback.play()
+        timeline(3, "paused", "seek", 19000, actor = 1)
+        assertTrue(player.seeks.isEmpty() && sent("PLAY").isEmpty())
+        assertEquals(listOf(19000L, 12000L), sent("SEEK").map { it.getLong("media") })
+        timeline(4, "paused", "seek", 12000, actor = 1)
+        assertEquals(4L, sent("PLAY").single().getLong("rev"))
+        timeline(5, "hold", "play", 12000, actor = 1)
+        tick(50)
+        assertEquals(listOf(12000L), player.seeks)
+        assertEquals(listOf("buffered"), phases())
+        assertFalse(player.play)
+    }
+
+    @Test fun lossDuringOpenJumpDiscardsThePendingHostReplacement() {
+        bind()
+        timeline(2, "hold", "seek", 9000, actor = 1)
+        playback.seek(15000)
+        playback.seek(19000)
+        val prior = link
+        link.lose()
+        tick(100)
+        assertFalse(player.play)
+        assertEquals(1, prior.sent.count { it.getString("type") == "SEEK" })
+        assertNull(playback.controls)
+    }
+
     @Test fun rapidGuestRewindsLandOnceAcrossPlayHoldAndScheduledResume() {
         bind()
         player.base = 72000L

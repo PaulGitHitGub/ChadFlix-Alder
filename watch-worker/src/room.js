@@ -22,10 +22,12 @@ function limited(member, field, max, now) {
   return false;
 }
 
-function overLimit(seat, m, now, ready) {
+function overLimit(seat, m, now, ready, state) {
   if (m.type === "SNAPSHOT") return limited(seat, "reads", 1, now);
   if (m.type === "STATUS") return limited(seat, "status", 4, now);
   if (m.type === "READY") return limited(seat, "toggles", 2, now) && (m.value || !ready);
+  if (m.type === "PLAY" && state.mode === "paused" && (state.cause === "seek" || state.cause === "skip") &&
+      !limited(seat, "afterSeek", 1, now)) return false;
   if (transport.has(m.type))
     return (m.type !== "PAUSE" || limited(seat, "pauses", 1, now)) && limited(seat, "controls", 2, now);
   return limited(seat, "admin", 2, now);
@@ -580,7 +582,7 @@ export class Room {
         return send(ws, frame("PONG", { a: m.a, b: received, c: Date.now(), rev: r.timeline.state.rev }));
       }
       const cancelling = m.type === "PHONE" && m.action !== "offer" && seat.pair;
-      if (!cancelling && overLimit(rates, m, received, seat.ready)) return this.throttle(ws, seat, m.id);
+      if (!cancelling && overLimit(rates, m, received, seat.ready, r.timeline.state)) return this.throttle(ws, seat, m.id);
       rates.strikes = 0;
       if (m.id <= seat.last) {
         this.snapshot(ws, true);

@@ -314,3 +314,21 @@ test("a paused guest rebind waits for Play and a fresh landing", async t => {
   assert.equal(h.ws.last("STATE").mode, "running");
   assert.equal(h.ws.last("STATE").at, Date.now() + 500);
 });
+
+test("two settled targets in the same second cannot throttle the host's Play", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(4000);
+  await h.ws.sendFrame("PAUSE", { id: 2, g: 1, rev: 2 });
+  await h.ws.sendFrame("SEEK", { id: 3, g: 1, rev: 3, term: 1, media: 15000 });
+  w.tick(600);
+  await h.ws.sendFrame("SEEK", { id: 4, g: 1, rev: 4, term: 1, media: 5000 });
+  await h.ws.sendFrame("PLAY", { id: 5, g: 1, rev: 5 });
+  assert.deepEqual(guest.frames.filter(f => f.type === "STATE").slice(-2).map(f => [f.mode, f.media]),
+    [["paused", 5000], ["hold", 5000]]);
+  await status(h.ws, 6, "buffered");
+  w.tick(12421);
+  assert.equal(guest.last("STATE").mode, "hold");
+  await status(guest, 3, "buffered");
+  assert.equal(guest.last("STATE").at, Date.now() + 500);
+  assert.deepEqual(h.ws.last("STATE"), guest.last("STATE"));
+});

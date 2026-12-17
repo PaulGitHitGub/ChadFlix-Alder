@@ -158,6 +158,19 @@ public class RoomKeysTest extends RoomActivityFixture {
         assertFalse(playing);
     }
 
+    @Test public void playFlushesAPendingReplacementWhileTheRoomIsLanding() throws Exception {
+        bind(1);
+        timeline(3, "hold", "seek", 23000, 1, 1, 1, now()+1000, "watching", true);
+        setField(screen, "scrubTo", 13000L);
+        press(KEYCODE_MEDIA_PLAY, false);
+        assertEquals(13000L, sent("SEEK").get(0).getLong("media"));
+        assertTrue(sent("PLAY").isEmpty());
+        timeline(4, "hold", "seek", 13000, 1, 1, 1, now()+1000, "watching", true);
+        tick(100);
+        assertFalse(playing);
+        assertEquals(4, sent("STATUS").get(0).getInt("rev"));
+    }
+
     @Test public void hostCommandsCommitOnceAndTermChangeDiscardsScrub() throws Exception {
         RoomPlayback playback = bind(1);
         press(KEYCODE_MEDIA_PAUSE, false);

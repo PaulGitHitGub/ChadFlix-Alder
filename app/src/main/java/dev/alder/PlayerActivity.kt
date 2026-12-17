@@ -2519,9 +2519,9 @@ class PlayerActivity : Screen() {
 
     private fun roomKey(room: RoomPlayback, event: KeyEvent): Boolean {
         val first = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !event.isCanceled
-        if (first && scrubTo >= 0 && room.controls?.mode == "paused" &&
-            (event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY || event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
-                event.keyCode == KeyEvent.KEYCODE_HEADSETHOOK)) {
+        if (first && scrubTo >= 0 && (event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY ||
+            room.controls?.mode == "paused" && (event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+                event.keyCode == KeyEvent.KEYCODE_HEADSETHOOK))) {
             main.removeCallbacks(seekTask)
             seekTask.run()
         }

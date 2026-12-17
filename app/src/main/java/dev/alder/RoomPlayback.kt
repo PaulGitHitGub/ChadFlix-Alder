@@ -56,6 +56,7 @@ internal class RoomPlayback(
     private var intent = ""
     private var commandId = 0L
     private var playAfterSeek = false
+    private var newestSeek: Long? = null
     private var report = ""
     private var stallId = 0L
     private var stallAt = 0L
@@ -104,6 +105,7 @@ internal class RoomPlayback(
         revision = 0
         barrierMedia = -1L
         playAfterSeek = false
+        newestSeek = null
         if (controls != null) {
             controls = null
             changed(null)
@@ -173,6 +175,7 @@ internal class RoomPlayback(
         if (id == commandId && (intent == "SEEK" || intent == "SKIP")) refusedSeek = id
         if (id == commandId) {
             playAfterSeek = false
+            newestSeek = null
             intent = ""
             mediaChanged()
         }
@@ -200,8 +203,13 @@ internal class RoomPlayback(
         val v = current() ?: return null
         val c = controls ?: return null
         if (v.rev != c.rev || v.term != c.term) return null
-        if (type == "PAUSE") playAfterSeek = false
+        if (type == "PAUSE") {
+            playAfterSeek = false
+            newestSeek = null
+        }
         if (intent.isNotEmpty() && (type != "PAUSE" || intent == type)) {
+            if (type == "SEEK" && c.canSeek && (intent == "SEEK" || intent == "SKIP" || intent == "PLAY"))
+                newestSeek = target
             if (type == "PLAY" && c.mode == "paused" && (intent == "SEEK" || intent == "SKIP"))
                 playAfterSeek = true
             return null
@@ -255,11 +263,17 @@ internal class RoomPlayback(
         val fresh = revision != v.rev
         val explicitSeek = cause == "seek" || cause == "skip"
         delay = Long.MAX_VALUE
-        val resumeSeek = playAfterSeek && fresh && term == v.term && mode == "paused" && explicitSeek &&
-            v.isHost && state.getLong("actor") == v.member
+        // A second scrub can settle while the first command is still in flight.
+        // Only our own acknowledgement in this term may carry the new target forward.
+        val ownMove = fresh && term == v.term && v.isHost && state.getLong("actor") == v.member &&
+            (explicitSeek || cause == "play")
+        val replace = if (ownMove) newestSeek else null
+        val resumeSeek = playAfterSeek && ownMove && mode == "paused" && explicitSeek
         if (fresh || term != v.term) {
             playAfterSeek = false
-            deck.discardScrub()
+            newestSeek = null
+            if (!ownMove && !(term == v.term && v.isHost && cause == "continue" && controls?.mode == "hold"))
+                deck.discardScrub()
             term = v.term
             intent = ""
             commandId = 0
@@ -303,7 +317,7 @@ internal class RoomPlayback(
             } else if (left > -1000) wake(if (left <= 0) left + 1000 else if (hold) (left - 1) % 1000 + 1 else left)
         }
         if (!running) pauseDeck()
-        if (running && left <= 0 || intent == "PAUSE" || retry) pauseDeck()
+        if (running && left <= 0 || intent == "PAUSE" || retry || replace != null) pauseDeck()
         else if (now < seekAfter) wake(seekAfter - now)
         else apply(v, now, running, hold, at - server, explicitSeek && checkingUntil == 0L)
         if (current() == null) return
@@ -317,6 +331,7 @@ internal class RoomPlayback(
             controls = next
             changed(next)
         }
+        if (replace != null && controls === next) seek(replace)
         if (resumeSeek && controls === next) play()
     }
 
