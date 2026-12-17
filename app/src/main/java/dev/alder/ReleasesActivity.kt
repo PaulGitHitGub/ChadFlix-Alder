@@ -1157,8 +1157,11 @@ class ReleasesActivity : Screen() {
         // Upcoming: on through the week being read (never from the first week again) until a title or its end.
         if (!tv && movies.isEmpty() && page.more && !page.failed && page.staleHours == null && (endless || block == 1))
             return if (endless) load(block, merge = true, keepWeek = keepWeek, old = old) else load(page.next, keepWeek = keepWeek, old = old)
-        // This Month's All Upcoming TV also reads by date until the first match or the end of its window.
-        if (tv && items.isEmpty() && tvPage.more && !tvPage.failed && (!merged || endless || dates.day == null && !tvFilters.watching)) {
+        // A genre can miss all year. Try two batches, then let Later Results continue one batch at a time.
+        val allUpcoming = tv && dates.day == null && !tvFilters.watching
+        val filteredAll = allUpcoming && tvFilters.genre != 0
+        val autoRead = if (allUpcoming) !filteredAll else endless
+        if (tv && items.isEmpty() && tvPage.more && !tvPage.failed && (!merged || autoRead)) {
             if (!inBar()) return load(merge = true, keepWeek = keepWeek, old = old)
             tvStopped = true // at the bar: Nothing Found Yet, read on with Down
         }
@@ -1181,17 +1184,17 @@ class ReleasesActivity : Screen() {
         if (held >= 0 && nearest >= 0) top = maxOf(0, lineOf[nearest] - held)
         // Upcoming with nothing read yet: on to the next week by itself, up to a year on.
         val onward = reach.after(today)?.takeIf { nearest < 0 && endless && !(if (tv) tvPage.failed || tvPage.more else page.failed || page.more) }
-        if (onward != null) return load(keepWeek = keepWeek, old = old, extra = onward)
+        if (onward != null && !filteredAll) return load(keepWeek = keepWeek, old = old, extra = onward)
         if (nearest < 0 && tv) {
             show = null
             info(null)
             // Nothing from the shows being watched: All Upcoming TV offered (and given the remote); else No Matches, Filters.
-            // Nothing yet with more unread: never "none", Later Results instead.
-            val partial = !tvPage.failed && tvPage.more
+            // Later Results can continue within this week or start the next one.
+            val partial = !tvPage.failed && (tvPage.more || onward != null)
             val offer = tvFilters.watching && tvFilters.genre == 0 && !tvPage.failed
             when {
                 tvPage.failed -> blank(R.string.cal_failed)
-                partial -> blank(R.string.cal_tv_partial, readOn = true)
+                partial -> blank(if (filteredAll) R.string.cal_none else R.string.cal_tv_partial, readOn = true)
                 offer -> blank(R.string.cal_no_episodes, when {
                     dates.day != null -> R.string.cal_no_episodes_day
                     dates.month -> R.string.cal_no_episodes_month

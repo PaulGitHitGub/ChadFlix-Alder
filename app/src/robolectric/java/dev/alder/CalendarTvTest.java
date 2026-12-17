@@ -1520,6 +1520,38 @@ public class CalendarTvTest {
         assertNull(text(root,"No Upcoming Episodes"));
     }
 
+    @Test public void emptyGenreThisMonth() throws Exception {
+        quiet();
+        for (int n : QUIET) episode(n,"Drama "+n,"p-dark.jpg",null,"Netflix",1,1,0,"Pilot",null,null);
+        for (int p=1; p<=4; p++) page(p,4,QUIET);
+        launch(false);
+        new TvFilters(false,true,35).save(app);
+        toTv();
+        assertNotNull(text(activity.getWindow().getDecorView(),"No Matches"));
+        assertEquals(3,((TvPage)getField(activity,"tvPage")).getNext());
+        ok();
+        assertSame(text(activity.getWindow().getDecorView(),"Later Results"),focus());
+        ok();
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertEquals(4,((TvPage)getField(activity,"tvPage")).getNext());
+    }
+
+    @Test public void emptyGenreWeekWaitsForLaterResults() throws Exception {
+        quiet();
+        page(1,1);
+        episode(722,"Next Week","p-dark.jpg",null,"Netflix",1,1,7,"Pilot",null,null);
+        dayPage(7,1,1,722);
+        launch(false);
+        new TvFilters(false,false,18).save(app);
+        toTv();
+        assertNotNull(text(activity.getWindow().getDecorView(),"No Matches"));
+        ok();
+        assertSame(text(activity.getWindow().getDecorView(),"Later Results"),focus());
+        ok();
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertEquals("Next Week",focused());
+    }
+
     /** Neon fix: All Upcoming TV with a genre reads on until shows of that genre are found, not stopping at premieres of others. */
     @Test public void genreCountsOnlyItsShows() throws Exception {
         genre = 35;
