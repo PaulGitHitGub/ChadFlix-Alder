@@ -140,20 +140,21 @@ public class RoomExitTest extends RoomActivityFixture {
         assertFalse(playing);
     }
 
-    @Test public void subtitleLaterRetimesLocallyThenCatchesUpWithoutMovingTheGroup() {
+    @Test public void subtitleLaterResetsCuesOnceAndKeepsPlayingWithinSteadyTolerance() {
         bind(2);
         callInstanceMethod(screen, "setSubtitleDelay", ClassParameter.from(long.class, 250L));
         assertEquals(List.of(0L), seeks);
         buffering = true;
         tick(300);
         buffering = false;
+        runningFrom = now(); // The picture resumes 300 ms behind after the cue reset.
         getRoom().getPlayback().mediaChanged();
         tick(0);
-        assertFalse(playing);
-        assertEquals(List.of(0L, 800L), seeks);
-        tick(500);
         assertTrue(playing);
-        assertTrue(sent("SEEK").isEmpty() && sent("PAUSE").isEmpty() && !phases().contains("buffering"));
+        tick(5000);
+        assertTrue(playing);
+        assertEquals(List.of(0L), seeks);
+        assertTrue(sent("SEEK").isEmpty() && sent("PAUSE").isEmpty() && phases().isEmpty());
     }
 
     @Test public void backDropsScrubBeforeOfferingLeaveAndCountdownHostCancels() {
