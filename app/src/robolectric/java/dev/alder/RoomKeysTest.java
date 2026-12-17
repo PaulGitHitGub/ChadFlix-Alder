@@ -30,7 +30,7 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
     protected androidx.media3.common.Format video;
     protected final List<Long> seeks = new ArrayList<>();
     protected int refused;
-    protected long position, runningFrom;
+    protected long position, runningFrom, bufferedAhead;
     protected int stops;
 
     @Before public void decoder() {
@@ -39,7 +39,8 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
         setField(screen, "player", Proxy.newProxyInstance(getClass().getClassLoader(), new Class[]{ExoPlayer.class},
             (proxy, method, args) -> {
                 switch (method.getName()) {
-                    case "getCurrentPosition": case "getBufferedPosition": return runningFrom > 0 ? now() - runningFrom : position;
+                    case "getCurrentPosition": return runningFrom > 0 ? now() - runningFrom : position;
+                    case "getBufferedPosition": return (runningFrom > 0 ? now() - runningFrom : position) + bufferedAhead;
                     case "isCurrentMediaItemLive": return false;
                     case "stop": stops++; playing = false; break;
                     case "getCurrentTracks": return androidx.media3.common.Tracks.EMPTY;

@@ -531,6 +531,7 @@ public class RoomExitTest extends RoomActivityFixture {
 
     @Test public void briefOverlaySilencesHostAndCatchesUpOnSameBinding() {
         RoomPlayback current = bind(1);
+        bufferedAhead = 50000; // what it missed is in its buffer, so it lands a second ahead at once
         screen.onPause();
         current.mediaChanged();
         tick(2000);
