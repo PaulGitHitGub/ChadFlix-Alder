@@ -14,7 +14,7 @@ internal class RoomLandings {
     fun lead(openMs: Long = 0): Long {
         // Nearest-rank p90. A cold open includes setup work, so use it only before the first seek.
         val p90 = if (recent.isEmpty()) openMs else recent.sorted()[(recent.size * 9 - 1) / 10]
-        return (p90 + 100).coerceIn(500, 10000)
+        return p90 + 1000
     }
 }
 
@@ -65,7 +65,6 @@ internal class RoomPlayback(
     private var seekingAt = -1L
     private var aim = -1L
     private var seekLead = session.landings.lead()
-    private var misses = 0
     private var recoverBy = 0L
     private var catching = false
     private var retry = false
@@ -284,7 +283,6 @@ internal class RoomPlayback(
                 seekingAt = -1
             }
             aim = -1
-            misses = 0
             recoverBy = 0
             catching = silentRevision != 0L || lobby.you.phase == "catching"
             silentRevision = 0
@@ -334,7 +332,7 @@ internal class RoomPlayback(
             if (running && !aligned && lead <= 0 && stallId == 0L) {
                 catching = true
                 status(v, "catching")
-                if (recoverBy == 0L) recoverBy = now + 10000
+                if (recoverBy == 0L) recoverBy = now + if (aim >= 0) maxOf(10000, seekLead) else 10000
                 if (now >= recoverBy) retry = true else wake(recoverBy - now)
             }
             if (deck.buffering && aligned && running && deck.play && !catching) {
@@ -356,35 +354,19 @@ internal class RoomPlayback(
         if (!aligned) {
             // Measure READY latency per aim, then wait until the room reaches the landing.
             val landed = aim >= 0 && abs(position - aim) <= 200
-            var overranLead = false
             if (seekingAt >= 0) {
                 val elapsed = now - seekingAt
-                deck.seekLanded(misses + 1, elapsed, seekLead)
-                overranLead = elapsed > seekLead
+                deck.seekLanded(if (aim >= 0) 2 else 1, elapsed, seekLead)
                 session.landings.record(elapsed)
                 seekLead = session.landings.lead()
                 seekingAt = -1
             }
             if (landed && error > 0) return wake(error)
-            // Leave headroom for audio start latency and negative drift, including passthrough.
-            val resumed = running && !started && lead <= 0 && (aim < 0 || landed && barrierMedia >= 0) &&
-                error in -500L..0L &&
-                (v.state.getString("cause") == "play" || v.state.getString("cause") == "continue")
-            if (!resumed && (abs(error) > 100 || (force && error != 0L))) {
+            if (abs(error) > 100 || (force && error != 0L)) {
                 pauseDeck()
-                if (running && lead <= 0) {
-                    if (aim >= 0) {
-                        misses++
-                        val lateLanding = landed && overranLead && error < -100
-                        // Two moving aims after a barrier. Only ordinary drift recovery can earn a third.
-                        if (misses >= 3 || misses == 2 && (barrierMedia >= 0 || !lateLanding)) {
-                            retry = true
-                            status(v, "catching")
-                            return
-                        }
-                    }
-                    return catchUp(v, target, now)
-                } else if (!force && checkingUntil != 0L) {
+                if (running && lead <= 0 && aim < 0) return catchUp(v, target, now)
+                // A missed rendezvous is local. Never chase a second moving target.
+                if (aim >= 0 || !force && checkingUntil != 0L) {
                     retry = true
                     status(v, "catching")
                     return
@@ -395,7 +377,6 @@ internal class RoomPlayback(
             }
             aligned = true
             aim = -1
-            misses = 0
             drift.interrupt(now)
             sampleAt = now + 2000
         }

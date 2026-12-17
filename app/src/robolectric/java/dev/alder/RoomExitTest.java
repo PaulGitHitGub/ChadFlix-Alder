@@ -541,8 +541,8 @@ public class RoomExitTest extends RoomActivityFixture {
         assertEquals(BASE, view().getLayer());
         screen.onResume();
         assertSame(current, getRoom().getPlayback());
-        assertEquals(List.of(2500L), seeks);
-        tick(500);
+        assertEquals(List.of(3000L), seeks);
+        tick(1000);
         assertTrue(playing);
         screen.onPause();
         state(3, "paused", 1, 1);
@@ -565,7 +565,7 @@ public class RoomExitTest extends RoomActivityFixture {
         assertEquals(List.of("catching"), phases());
         assertTrue(sent("READY").isEmpty() && !getLink().getStopped());
         screen.onResume();
-        tick(500);
+        tick(1000);
         assertTrue(playing);
         assertEquals(1, getLinks().size());
     }
