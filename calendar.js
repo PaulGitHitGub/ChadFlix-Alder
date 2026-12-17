@@ -54,7 +54,7 @@ const episodes = [
   ['Stranger Things',1,'S5 · E1','The Crawl','Netflix','Season Premiere'],
   ['Sherlock',2,'S5 · E1','The Visitor','BBC One','Season Premiere'],
   ['Arcane',3,'S1 · E1','Welcome to the Playground','Netflix','Series Premiere'],
-  ['The Last of Us',4,'S3 · E1','The Coast','HBO','Season Premiere']
+  ['The Last of Us',16,'S3 · E1','The Coast','HBO','Season Premiere']
 ].map(([name,day,number,title,service,event],i) => ({
   ...SHOWS.find(f => f.t === name), out:`2026-12-${15+day}`, number,title,service,event, watching:i<3
 }));
@@ -84,7 +84,7 @@ const tvLabel = q => q.all ? 'All Upcoming TV' : "Shows I'm Watching";
 const filtersNow = () => cal.tv ? cal.tvFilters : cal.filters;
 function agendaItems(q = filtersNow(), week = cal.week) {
   if (!cal.tv) return weekMovies(q,week,q.month ? 17 : 365);
-  return episodes.filter(f => releaseDay(f) >= week && releaseDay(f) < week + (q.month ? 17 : 365) &&
+  return episodes.filter(f => releaseDay(f) >= week && releaseDay(f) < (q.month ? 17 : week + 365) &&
     (q.all ? f.event?.endsWith('Premiere') : f.watching || choicesForShows().get(f.id)) &&
     (q.genre === 'All Genres' || f.g.includes(q.genre))).sort((a,b) => releaseDay(a)-releaseDay(b));
 }

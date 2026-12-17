@@ -1096,7 +1096,7 @@ function emptySuggestions(q) {
 }
 const filterCount = () => X.mode === 'search' ? (X.q.genres.length ? 1 : 0) + (X.q.year ? 1 : 0) + (X.q.studio ? 1 : 0) + (X.q.lang ? 1 : 0) : 0;
 function openExplore(o) {
-  X = Object.assign({ focus: o.mode === 'search' ? 'bar' : 'grid', bi: 1, idx: 0, panel: null, sort: o.watchlist ? 'Recently Added' : o.mode === 'list' ? 'List Order' : 'Popular', q: { movie: true, genres: [], any: false, year: null, studio: null, lang: null } }, o);
+  X = Object.assign({ focus: o.mode === 'search' ? 'bar' : 'grid', bi: o.mode === 'search' ? BAR.indexOf('voice') : 1, idx: 0, panel: null, sort: o.watchlist ? 'Recently Added' : o.mode === 'list' ? 'List Order' : 'Popular', q: { movie: true, genres: [], any: false, year: null, studio: null, lang: null } }, o);
   $('#home').classList.add('hidden'); $('#explore').classList.remove('hidden');
   renderExplore(true);
 }
@@ -1134,6 +1134,21 @@ function renderGrid(reorder = false) {
       `<div class="sug" data-go="sug:${i}"><span>${esc(s.label)}</span><b>${s.count.toLocaleString()}</b></div>`).join('')}</div>`;
 }
 const catalogueHeading = () => `${X.sort} ${X.q.movie ? 'Movies' : 'Shows'}`;
+function drawSearchHero(f) {
+    const people = f.cast.slice(0,5);
+    textMeasure.font = '600 22px Inter';
+    // Leave two pixels either side of each 100px caption for glyph overhang.
+    const wide = people.some(c => {
+      const words = c.n.split(' ');
+      return !words.some((_,i) => [words.slice(0,i+1),words.slice(i+1)].every(line => textMeasure.measureText(line.join(' ')).width <= 96));
+    });
+    $('#hero').classList.toggle('wideCast',wide);
+    $('#hero').innerHTML = `<div class="a band">${esc(f.t)}</div>
+      <div class="a facts"><span class="g">${esc([yearLabel(f), f.g[0], summaryLength(f)].filter(Boolean).join(DOT))}</span>${ratingHtml('score', f, X.mode === 'list' ? 'letterboxd-only' : 'both')}</div>
+      <div class="a xplot">${esc(f.plot)}</div>` +
+      people.slice(0, wide ? 4 : 5).map((c, i) => `<div class="a face" style="left:${72 + Math.round(i * 448 / (wide ? 3 : 4))}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + Math.round(i * 448 / (wide ? 3 : 4))}px">${esc(c.n)}</div>`).join('');
+    $('#pic').innerHTML = `<div class="a picture"><div class="art still"><img src="${IMG('w1280', f.back)}" alt=""></div></div>`;
+}
 function renderExplore(full) {
   if (X.ask) return drawAI();
   const E = $('#explore');
@@ -1148,19 +1163,7 @@ function renderExplore(full) {
   // Hero: the focused title (kept while the remote is on the buttons or the menu)
   if (f && (X.focus === 'grid' || full || !X.heroId) && (X.heroId !== f.id || full)) {
     X.heroId = f.id;
-    const people = f.cast.slice(0,5);
-    textMeasure.font = '600 22px Inter';
-    // Leave two pixels either side of each 100px caption for glyph overhang.
-    const wide = people.some(c => {
-      const words = c.n.split(' ');
-      return !words.some((_,i) => [words.slice(0,i+1),words.slice(i+1)].every(line => textMeasure.measureText(line.join(' ')).width <= 96));
-    });
-    $('#hero').classList.toggle('wideCast',wide);
-    $('#hero').innerHTML = `<div class="a band">${esc(f.t)}</div>
-      <div class="a facts"><span class="g">${esc([yearLabel(f), f.g[0], summaryLength(f)].filter(Boolean).join(DOT))}</span>${ratingHtml('score', f, X.mode === 'list' ? 'letterboxd-only' : 'both')}</div>
-      <div class="a xplot">${esc(f.plot)}</div>` +
-      people.slice(0, wide ? 4 : 5).map((c, i) => `<div class="a face" style="left:${72 + Math.round(i * 448 / (wide ? 3 : 4))}px">${esc(initials(c.n))}${c.p ? `<img src="${IMG('w185', c.p)}" alt="">` : ''}</div><div class="a who" style="left:${72 + Math.round(i * 448 / (wide ? 3 : 4))}px">${esc(c.n)}</div>`).join('');
-    $('#pic').innerHTML = `<div class="a picture"><div class="art still"><img src="${IMG('w1280', f.back)}" alt=""></div></div>`;
+    drawSearchHero(f);
     setWash(f);
   }
   if (!f) {

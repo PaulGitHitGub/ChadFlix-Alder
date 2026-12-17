@@ -157,7 +157,7 @@ const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Hold OK 
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.25', DEMO_UPDATE = '1.4-chadflix.26';
+const VERSION = '1.4-chadflix.26', DEMO_UPDATE = '1.4-chadflix.27';
 let updateReady = new URLSearchParams(location.hash.slice(1)).has('update');
 const updateDot = () => updateReady ? '<i class="update-dot"></i>' : '';
 function groupRows(g) {
@@ -247,18 +247,13 @@ function confirmDemoClear() {
   animateSettings();
 }
 
-// Only the 1.4-chadflix.25 entries from CHANGELOG.md are listed.
+// Only the 1.4-chadflix.26 entries from CHANGELOG.md are listed.
 const RELEASE_NOTES = [
-  ["New", "A Bigger Calendar", "Dates share each line, with bigger posters and the cast's faces under the story. Days without releases are never shown."],
-  ["", "Blur Spoilers in the Calendar", "<b>Movies</b> and <b>TV</b> now sit at the top of the <b>Calendar</b>, beside a new <b>Blur Spoilers</b> switch for TV."],
-  ["", "Try Asking Cards", "In <b>Ask AI</b>, each <b>Try Asking</b> card shows 4 posters, with its question under the card. <b>Recent</b> is gone."],
-  ["", "Reorder and Hide Tabs", "Put the tabs at the top in any order, or hide the ones you don't use.", null, "Settings → Customize Home → Tabs"],
-  ["Easier to use", "An Endless Upcoming", "<b>Upcoming</b> in the <b>Calendar</b> starts today and keeps going as you scroll, up to a year ahead."],
-  ["", "Fewer Minor Films", "<b>At Home</b> in the <b>Calendar</b> now shows only popular films."],
-  ["", "Notify Me on Title Pages", "The <b>Calendar</b>'s <b>Notify Me</b> pill is gone. Select <b>Notify Me</b> on a title's page. Hold menus show <b>Stop Notifying</b> when a title already notifies you."],
-  ["", "Settings in a New Order", "<b>Settings</b> rows are in a clearer order, with <b>Clear Dialogue</b> last in <b>Picture & Sound</b>."],
-  ["", "Letterboxd and TalkBack", "TalkBack now reads the friend count on the <b>Letterboxd</b> tab."],
-  ["Fixes", "Continue Watching", "Movies left in their end credits no longer stay in <b>Continue Watching</b>."],
+  ["New", "Move Home Rows", "Hold <b>OK</b> to pick up a row. Move it up or down, then press <b>OK</b> to put it in place.", null, "Settings → Customize Home"],
+  ["", "A New Look for Ask AI", "Choose <b>Movies</b> or <b>Shows</b> for a grid of posters. With <b>Auto</b>, scroll sideways through each row."],
+  ["Easier to use", "Search Opens on Voice", "When <b>Voice</b> is available, press <b>OK</b> as soon as <b>Search</b> opens to start speaking."],
+  ["", "TV Premieres This Month", "In <b>All Upcoming TV</b>, <b>This Month</b> now includes premieres through the last day of the month."],
+  ["Fixes", "Plain Posters", "<b>Continue Watching</b> now uses posters without ratings printed on them whenever possible."],
 ];
 let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false, releaseDue = false; // releaseDue: What's New is about to open (the Hold OK tip waits)
 function openWhatsNew() {
@@ -532,7 +527,7 @@ function customizeHtml() {
     const f = inC && C.zone === name && C.i === i, up = name === 'on' && C.picked === i;
     return `<div class="crow${f ? ' focus' : ''}${up ? ' up' : ''}${C.edit && name === 'on' && !up ? ' wob' : ''}${name === 'off' ? ' off' : ''}" style="--d:${-(i * 83 % 280)}ms" data-go="cc:${name}:${i}"><span>${esc(t)}</span>${name === 'on' ? ico('grip', 28) : ''}</div>`; }).join('')}</div>${range ? `<div class="cbar"><i style="height:${thumb}px;top:${(COL_H - 16 - thumb) * off / range}px"></i></div>` : ''}</div></div>`;
   };
-  return { html: pills + `<div class="ccols">${col('on', L.on)}${col('off', L.off)}</div>`, hint: 'Choose which rows appear on this page and set their order for this profile.' };
+  return { html: pills + `<div class="ccols">${col('on', L.on)}${col('off', L.off)}</div>`, hint: C.edit ? 'Move up or down, then press OK to put the row in place.' : 'Hold OK to pick up a row. Press OK to turn a row on or off.' };
 }
 
 /* ===== Keys ===== */
@@ -624,10 +619,10 @@ function customizeKey(k, o) {
   const L = CUSTOM[CUST_KEY[C.tab]], list = C.zone === 'on' ? L.on : L.off;
   if (k === 'OK') {
     if (o.kb && !o.rep) { C.okDown = true; C.held = false; return; } // the keyboard's OK clicks on release; held, it's edit mode
-    if (o.rep) { if (C.okDown && !C.held) { C.held = true; if (C.zone === 'on') { C.edit = !C.edit; C.picked = -1; renderSettings(); } } return; }
+    if (o.rep) { if (C.okDown && !C.held) { C.held = true; if (C.zone === 'on') { C.edit = !C.edit; C.picked = C.edit ? C.i : -1; renderSettings(); } } return; }
     return custClick();
   }
-  if (k === 'Back') { if (C.picked >= 0) C.picked = -1; else if (C.edit) C.edit = false; else SET.zone = 'groups'; return renderSettings(); }
+  if (k === 'Back') { if (C.edit) { C.picked = -1; C.edit = false; } else SET.zone = 'groups'; return renderSettings(); }
   if (k === 'Right') { if (C.zone === 'on' && !C.edit && L.off.length) { C.zone = 'off'; C.i = Math.min(C.i, L.off.length - 1); } }
   else if (k === 'Left') { if (C.zone === 'off') { if (L.on.length) { C.zone = 'on'; C.i = Math.min(C.i, L.on.length - 1); } } else if (!C.edit) SET.zone = 'groups'; }
   else if (k === 'Up' || k === 'Down') {
@@ -642,7 +637,7 @@ function custOkUp() { const C = SET.cust; if (C.okDown && !C.held) { C.okDown = 
 function custClick() {
   const C = SET.cust, L = CUSTOM[CUST_KEY[C.tab]];
   if (C.zone === 'on') {
-    if (C.edit) { C.picked = C.picked === C.i ? -1 : C.i; return renderSettings(); } // pick it up / drop it
+    if (C.edit) { C.edit = false; C.picked = -1; return renderSettings(); }
     if (!L.on.length) return;
     const t = L.on.splice(C.i, 1)[0]; L.off = [...L.off, t].sort((a, b) => a.localeCompare(b)); // Off: out of the order, A to Z
     if (!L.on.length) { C.zone = L.off.length ? 'off' : 'tabs'; C.i = 0; } else C.i = Math.min(C.i, L.on.length - 1);

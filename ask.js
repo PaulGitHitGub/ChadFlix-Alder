@@ -12,13 +12,14 @@ function askAI() {
   clearTimeout(searchSwitch); stopEntry(); Trailer.stop();
   $('#home').classList.add('hidden');
   $('#explore').classList.remove('hidden','inbar','list');
-  X = {mode:'ai', previous:X, ask:{text:''}, refreshHome:X?.refreshHome};
+  X = {mode:'ai', previous:X, ask:{text:'',kind:0}, refreshHome:X?.refreshHome};
   aiStage('idle');
 }
 function aiStage(stage, zone = stage === 'idle' ? 'example' : stage === 'type' ? 'keys' : 'action', i = 0) {
   const a = X.ask;
   clearTimeout(a.timer);
   Object.assign(a,{stage,zone,i});
+  if (stage !== 'results') Trailer.stop();
   if (stage === 'idle') { a.text = ''; a.rows = null; }
   drawAI();
   if (stage === 'listen') a.timer = setTimeout(() => { if (X?.ask === a) aiStage('missed'); }, 3800);
@@ -36,8 +37,41 @@ function aiSubmit(words) {
       [...FILMS,...SHOWS].filter(f => f.t.toLowerCase().includes(query) || f.g.some(g => query.includes(g.toLowerCase())));
     if (!matches.length) return aiStage('empty');
     a.rows = [matches.filter(f => !f.show),matches.filter(f => f.show)];
-    aiStage('results',a.rows[0].length ? 'movies' : 'shows');
+    if (/\b(shows?|series|tv)\b/.test(query)) a.kind = 1;
+    else if (/\b(movies?|films?)\b/.test(query)) a.kind = 0;
+    aiResults(a.kind, false);
   }, 1000);
+}
+const aiKinds = ['Movies','Shows','Auto'];
+function aiResults(kind, onPill = true) {
+  const a = X.ask;
+  a.kind = kind;
+  const n = kind === 2 ? Number(!a.rows[0].length) : kind;
+  a.last = a.rows[n].length ? [n ? 'shows' : 'movies',0] : null;
+  aiStage('results', ...(onPill || !a.last ? ['action',1] : a.last));
+}
+function drawResults(a) {
+  const auto = a.kind === 2, controls = a.zone === 'action';
+  if (!controls) a.last = [a.zone,a.i];
+  const [zone,i] = a.last || [];
+  const f = a.rows[Number(zone === 'shows')][i];
+  const focus = n => controls && a.i === n ? ' focus' : '';
+  const rails = a.rows.map((films,n) => {
+    if (!films.length || (!auto && a.kind !== n)) return '';
+    const z = n ? 'shows' : 'movies';
+    const start = zone !== z ? 0 : auto ? Math.max(0,i-8) : Math.floor(i/9)*9;
+    const cards = films.slice(start,start+(auto ? 10 : 18)).map((m,j) =>
+      `<div class="poster${!controls && zone===z && i===start+j ? ' focus' : ''}" data-go="ask:${z}:${start+j}"><div class="clip">${posterArt(m)}${episodeBadge(m)}</div></div>`).join('');
+    return `<section>${auto ? `<h2>${aiKinds[n]} <small>${films.length}</small></h2>` : ''}<div>${cards}</div></section>`;
+  }).join('');
+  $('#explore').innerHTML = `<div id="xpage"><div class="aiQuery">${esc(a.text)}</div><div id="hero"></div><div id="pic"></div>
+    <div class="a btn${focus(0)}" data-go="ask:action:0" style="top:392px"><span class="v">Ask Again</span>${chevEnd()}</div>
+    <div class="a btn sort${focus(1)}" data-go="ask:action:1" style="top:468px"><span class="k">Search</span><span class="v">${aiKinds[a.kind]}</span>${chevDown()}</div>
+    <div id="gridclip" class="aiRails${auto?' auto':''}">${rails || '<div class="band a">No Matches for This Prompt</div>'}</div></div>`;
+  if (f) drawSearchHero(f);
+  setWash(f || null);
+  if (auto && zone === 'shows') $('.aiRails').scrollTop = $('.aiRails section:last-child').offsetTop-16;
+  Trailer.onFocus(!controls && f ? $('#pic .picture') : null, !controls && f?.id);
 }
 function drawAI() {
   const a = X.ask, {stage,zone,i} = a;
@@ -55,24 +89,10 @@ function drawAI() {
   else if (stage === 'listen') main = `<div class="listeningMic">${micIcon(60)}</div><p>Listening…　<span>ııIıIıı</span></p><h1>Say a Mood, Plot, or Genre</h1>${actions('Stop Listening','Switch to Keyboard')}${gallery}`;
   else if (stage === 'type') main = `<div class="entrykeys">${entryKeys.map((t,j) => button('keys',j,t)).join('')}</div><h2>Ask AI</h2><div class="aiField">${esc(a.text)}│</div>${actions('Ask AI',mic+'Voice','Clear')}${gallery}`;
   else if (stage === 'wait') main = `<h1>“${esc(a.text)}”</h1><div class="progress"></div><p>● Reading Your Prompt　　 ● Finding Matches…　　 ● Building Your Rows</p><p>AI search usually takes 10 to 30 seconds.</p>${actions('Cancel')}<div class="skeleton">${'<i></i>'.repeat(16)}</div>`;
-  else if (stage === 'results') {
-    const row = zone === 'action' ? a.last : [zone,i];
-    a.last = row;
-    const f = a.rows[Number(row[0] === 'shows')][row[1]];
-    const rails = a.rows.map((films,n) => `<section><h2>${n ? 'Shows' : 'Movies'} <small>${films.length}</small></h2><div>${films.length ?
-      films.map((m,j) => button(n ? 'shows' : 'movies',j,posterArt(m,false)+cardBadge(m))).join('') : 'No matches in this row.'}</div></section>`).join('');
-    main = `<div class="aiQuery"><span>AI · ${a.rows.flat().length}</span>${esc(a.text)}</div><img class="calArt" src="${IMG('w1280',f.back)}">
-      <h1>${esc(f.t)}</h1><p>${[f.y,f.g[0],f.rt].filter(Boolean).join(DOT)} ${ratingHtml('score',f,'both')}</p><article>${esc(f.plot)}</article>
-      ${actions(mic+'Ask Again',stroke(24,'M4 16l12-12 4 4-12 12H4z M3 21h18',2)+'Refine Prompt')}<div class="aiRails">${rails}</div>`;
-  } else main = (stage === 'missed' ? `<h1>Didn't Catch That</h1><p>Speak clearly into the remote and try again.</p>${actions(keyboardIcon+'Type Instead','Try Again')}` :
+  else if (stage === 'results') return drawResults(a);
+ else main = (stage === 'missed' ? `<h1>Didn't Catch That</h1><p>Speak clearly into the remote and try again.</p>${actions(keyboardIcon+'Type Instead','Try Again')}` :
     `<h1>No Matches for This Prompt</h1><p>Try phrasing it differently or with fewer details.</p>${actions('Refine Prompt','Ask Again')}`) + gallery;
   $('#explore').innerHTML = `<div id="ask" class="${stage}">${['results','wait'].includes(stage) ? '' : '<nav>'+header+'</nav>'}${main}</div>`;
-  const card = $('#ask .aiRails button.focus');
-  if (card) {
-    const rail = card.parentElement;
-    rail.scrollLeft = Math.max(0,card.offsetLeft + card.offsetWidth - rail.clientWidth + 8);
-    $('.aiRails').scrollTop = rail.parentElement.offsetTop;
-  }
   if (stage === 'type') $('.aiField').scrollLeft = $('.aiField').scrollWidth;
 }
 function typeAI(e) {
@@ -111,6 +131,11 @@ function askKey(k, o = {}) {
       if (i === TOP.length - 1) return openSettings();
       closeExplore(); H.zone = 'top'; H.top = i; return homeKey('OK');
     }
+    if (stage === 'results' && zone === 'action') {
+      if (!i) return aiStage('listen');
+      return choose({ title:'Search', items:aiKinds, checked:a.kind, w:392, x:936,
+        pick:n => { if (n !== a.kind) aiResults(n); } });
+    }
     if (zone === 'example') return aiSubmit(examples[i][0]);
     if (zone === 'keys') { aiEdit(entryKeys[i]); return drawAI(); }
     if (zone === 'movies' || zone === 'shows') {
@@ -135,15 +160,24 @@ function askKey(k, o = {}) {
     else if (dx && (dx > 0 || i % 6)) a.i += dx;
     else if (k === 'Up') i < 6 ? move('nav',1) : move('keys',i >= 36 ? (i === 36 ? 31 : 34) : i-6);
     else if (k === 'Down' && i < 36) a.i = i < 30 ? i+6 : i < 33 ? 36 : 37;
+  } else if (stage === 'results') {
+    const n = Number(zone === 'shows'), count = a.rows[n].length, auto = a.kind === 2;
+    if (zone === 'action') {
+      if (k === 'Up') move('action');
+      if (k === 'Down') { if (!i) move('action',1); else if (a.last) move(...a.last); }
+    } else if (dx) {
+      if (auto || (i%9+dx >= 0 && i%9+dx < 9)) a.i = clamp(i+dx,0,count-1);
+    } else if (k === 'Up') {
+      if (!auto && i >= 9) a.i -= 9;
+      else if (auto && n && a.rows[0].length) move('movies');
+      else move('action',1);
+    } else if (k === 'Down') {
+      if (!auto && (Math.floor(i/9)+1)*9 < count) a.i = Math.min(i+9,count-1);
+      else if (auto && !n && a.rows[1].length) move('shows');
+    }
   } else if (dx) {
     if (stage === 'type' && dx < 0 && !i && zone === 'action') move('keys',5);
     else a.i = clamp(i+dx,0,document.querySelectorAll(`#ask [data-go^="ask:${zone}:"]`).length-1);
-  } else if (stage === 'results') {
-    if (k === 'Up') zone === 'shows' && a.rows[0].length ? move('movies') : move('action');
-    if (k === 'Down') {
-      if (zone === 'action') move(...a.last);
-      else if (a.rows[1].length) move('shows');
-    }
   } else if (stage === 'listen') {
     if (k === 'Down') return aiStage('idle');
   } else if (k === 'Up') {
