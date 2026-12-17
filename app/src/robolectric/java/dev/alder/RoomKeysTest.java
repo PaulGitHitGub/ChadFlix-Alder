@@ -39,6 +39,7 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
                     case "isCurrentMediaItemLive": return false;
                     case "stop": stops++; playing = false; break;
                     case "getDuration": return 80000L;
+                    case "getPlaybackParameters": return androidx.media3.common.PlaybackParameters.DEFAULT;
                     case "getPlaybackState": return buffering ? Player.STATE_BUFFERING : Player.STATE_READY;
                     case "getPlaybackSuppressionReason": return Player.PLAYBACK_SUPPRESSION_REASON_NONE;
                     case "isCurrentMediaItemSeekable": return true;

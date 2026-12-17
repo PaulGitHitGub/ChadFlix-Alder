@@ -15,12 +15,14 @@ internal class RoomPlayback(
     private val changed: (RoomControls?) -> Unit
 ) {
     interface Deck {
+        val foreground: Boolean
         val position: Long
         val ready: Boolean
         val buffering: Boolean
         val playing: Boolean
         var play: Boolean
         fun seek(position: Long)
+        fun seekLanded(attempt: Int, elapsedMs: Long, leadMs: Long)
         fun discardScrub()
     }
 
@@ -43,7 +45,7 @@ internal class RoomPlayback(
     private var seekingAt = -1L
     private var aim = -1L
     private var seekLead = 500L
-    private var missedAt = -10000L
+    private var misses = 0
     private var recoverBy = 0L
     private var catching = false
     private var retry = false
@@ -180,7 +182,7 @@ internal class RoomPlayback(
 
     fun sync() {
         if (session.playback !== this) return
-        if (session.exit?.asking == true) return silence()
+        if (!deck.foreground || session.exit?.asking == true) return silence()
         val v = current()
         if (v != null && !v.clock.anchored) return
         val lobby = session.lobby
@@ -215,7 +217,7 @@ internal class RoomPlayback(
             checkingUntil = 0
             seekingAt = -1
             aim = -1
-            missedAt = -10000
+            misses = 0
             recoverBy = 0
             catching = lobby.you.phase == "catching"
             retry = false
@@ -249,7 +251,8 @@ internal class RoomPlayback(
 
     private fun apply(v: RoomSession.Snapshot, now: Long, running: Boolean, hold: Boolean, lead: Long, force: Boolean) {
         val target = session.positionMs()
-        val error = deck.position - target
+        val position = deck.position
+        val error = position - target
         if (running && lead > 0) wake(lead)
         if (checkingUntil > now) return wake(checkingUntil - now)
         if (!deck.ready) {
@@ -282,23 +285,29 @@ internal class RoomPlayback(
             aligned = false
         }
         if (!aligned) {
-            // A running room advances while this decoder is silent. Measure actual READY latency
-            // once, then wait at the landing point until the room reaches it.
+            // Measure READY latency per aim, then wait until the room reaches the landing.
+            val landed = aim >= 0 && abs(position - aim) <= 200
+            var overranLead = false
             if (seekingAt >= 0) {
-                seekLead = (now - seekingAt + 100).coerceIn(500, 10000)
+                val elapsed = now - seekingAt
+                deck.seekLanded(misses + 1, elapsed, seekLead)
+                overranLead = elapsed > seekLead
+                seekLead = (elapsed + 100).coerceIn(500, 10000)
                 seekingAt = -1
             }
-            if (aim >= 0 && error > 0 && abs(deck.position - aim) <= 200) return wake(error)
+            if (landed && error > 0) return wake(error)
             if (abs(error) > (if (recovered) 200 else 100) || (force && error != 0L)) {
                 deck.play = false
                 if (running && lead <= 0) {
                     if (aim >= 0) {
-                        if (now - missedAt < 10000) {
+                        // One extra aim only if the second seek reached its mark but took longer.
+                        misses++
+                        val lateLanding = landed && overranLead && error < -100
+                        if (misses >= 3 || misses == 2 && !lateLanding) {
                             retry = true
                             status(v, "catching")
                             return
                         }
-                        missedAt = now
                     }
                     return catchUp(v, target, now)
                 } else if (!force && checkingUntil != 0L) {
@@ -312,7 +321,7 @@ internal class RoomPlayback(
             }
             aligned = true
             aim = -1
-            missedAt = -10000
+            misses = 0
             drift.interrupt(now)
             sampleAt = now + 2000
         }

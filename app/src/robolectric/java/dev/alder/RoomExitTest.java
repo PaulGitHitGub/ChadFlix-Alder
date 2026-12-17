@@ -2,6 +2,9 @@ package dev.alder;
 
 import android.app.Application;
 import android.graphics.Typeface;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import androidx.media3.ui.PlayerView;
 import java.util.List;
 import kotlin.Unit;
 import org.json.JSONObject;
@@ -17,6 +20,12 @@ import static org.robolectric.util.ReflectionHelpers.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=29, application=Application.class)
 public class RoomExitTest extends RoomActivityFixture {
+    private long rejectedId;
+    @Override public void rejected(long id, String reason) {
+        rejectedId = id;
+        super.rejected(id, reason);
+    }
+
     private RoomExit room() { return screen.attachRoom$app(getRoom()); }
     private RoomExit.State view() { return room().getState(); }
     private void back() { press(KEYCODE_BACK, true); }
@@ -63,6 +72,35 @@ public class RoomExitTest extends RoomActivityFixture {
         assertTrue(playing);
     }
 
+    @Test public void backClosesPlayerLayersBeforeAskingToLeave() {
+        bind(1);
+        setField(screen, "view", new PlayerView(screen));
+        for (String field : List.of("controls", "menuLayer", "infoLayer"))
+            setField(screen, field, new FrameLayout(screen));
+        for (String field : List.of("audioButton", "chapterPill", "elapsed", "length", "endsAt"))
+            setField(screen, field, new TextView(screen));
+        setField(screen, "bar", new SeekBar(screen));
+        setField(screen, "shown", true);
+        for (String layer : List.of("menuOpen", "infoOpen", "chapterSnapMode")) {
+            setField(screen, layer, true);
+            back();
+            assertFalse(layer, getField(screen, layer));
+            assertTrue(getField(screen, "shown"));
+            assertEquals(BASE, view().getLayer());
+        }
+        back();
+        assertFalse(getField(screen, "shown"));
+        FrameLayout skip = getField(screen, "skip");
+        skip.setVisibility(FrameLayout.VISIBLE);
+        back();
+        assertEquals(FrameLayout.GONE, skip.getVisibility());
+        assertTrue(playing && sent("SKIP").isEmpty() && seeks.isEmpty());
+        assertEquals(BASE, view().getLayer());
+        back();
+        assertEquals(LEAVE, view().getLayer());
+        assertFalse(playing);
+    }
+
     @Test public void stayAfterRemotePauseDoesNotResumeThisDecoder() {
         bind(2);
         back();
@@ -80,6 +118,7 @@ public class RoomExitTest extends RoomActivityFixture {
         assertSame(current, getRoom().getPlayback());
         screen.onPause();
         assertNull(screen.bindRoomPlayback$app(getRoom(), c -> Unit.INSTANCE));
+        screen.onStop();
         screen.onResume();
         assertNull(screen.bindRoomPlayback$app(getRoom(), c -> Unit.INSTANCE));
         assertFalse(playing);
@@ -153,6 +192,24 @@ public class RoomExitTest extends RoomActivityFixture {
         assertEquals(1, getLinks().size());
         assertEquals(1, stops);
         assertTrue(sent("END").isEmpty());
+        empty();
+    }
+
+    @Test public void continueAloneWhileReconnectingCancelsRetryAndKeepsPosition() {
+        RoomPlayback old = bind(2);
+        position = 17000;
+        getLink().lose();
+        assertFalse(playing);
+        assertEquals(RECONNECT, view().getLayer());
+        assertTrue(view().getCanContinueAlone());
+        room().continueAlone(view());
+        getLink().getEvents().lost();
+        old.sync();
+        tick(40000);
+        assertTrue(playing && seeks.isEmpty());
+        assertNull(getField(screen, "roomExit"));
+        assertEquals(Long.valueOf(position), getField(screen, "lastPosition"));
+        assertEquals(1, getLinks().size());
         empty();
     }
 
@@ -248,7 +305,7 @@ public class RoomExitTest extends RoomActivityFixture {
         room().askRemove();
         RoomExit.State old = view();
         state(2, "running", 2, 2);
-        room().confirmRemove(old);
+        assertNull(room().confirmRemove(old));
         assertTrue(sent("REMOVE").isEmpty());
         state(2, "running", 1, 3);
         room().people();
@@ -258,6 +315,24 @@ public class RoomExitTest extends RoomActivityFixture {
         assertEquals(2, sent("REMOVE").get(0).getInt("member"));
         assertEquals(3, sent("REMOVE").get(0).getInt("term"));
         assertEquals(PEOPLE, view().getLayer());
+    }
+
+    @Test public void removeRefusalCanBeMatchedToItsConfirmationAndLeavesSeatIntact() {
+        bind(1);
+        room().people();
+        for (String reason : List.of("throttled", "busy")) {
+            room().member(2);
+            room().askRemove();
+            Long id = room().confirmRemove(view());
+            assertNotNull(id);
+            assertEquals(PEOPLE, view().getLayer());
+            int retry = reason.equals("busy") ? 0 : 10000;
+            getLink().receive("ERROR", "\"id\":" + id + ",\"reason\":\"" + reason + "\",\"retryMs\":" + retry);
+            assertEquals(id.longValue(), rejectedId);
+            assertEquals(reason, getError());
+            assertEquals(2, view().getLobby().getTotal());
+            assertTrue(playing);
+        }
     }
 
     @Test public void removedOverridesPromptAndCannotSwitchToSolo() {
@@ -358,6 +433,43 @@ public class RoomExitTest extends RoomActivityFixture {
         assertTrue(seeks.isEmpty());
     }
 
+    @Test public void briefOverlaySilencesHostAndCatchesUpOnSameBinding() {
+        RoomPlayback current = bind(1);
+        screen.onPause();
+        current.mediaChanged();
+        tick(2000);
+        assertTrue(!playing && seeks.isEmpty() && phases().isEmpty());
+        assertTrue(view().getHost() && !getLink().getStopped());
+        assertEquals(BASE, view().getLayer());
+        screen.onResume();
+        assertSame(current, getRoom().getPlayback());
+        assertEquals(List.of(2500L), seeks);
+        tick(500);
+        assertTrue(playing);
+        screen.onPause();
+        state(3, "paused", 1, 1);
+        screen.onResume();
+        tick(500);
+        assertFalse(playing);
+        assertTrue(sent("PAUSE").isEmpty() && sent("PLAY").isEmpty());
+        assertEquals(1, getLinks().size());
+    }
+
+    @Test public void overlayPreservesGuestReadinessAndSilencesScheduledStart() {
+        online();
+        timeline(2, "running", "start", 0, 2, 1, 2, now()+4000, "fileReady", true);
+        screen.bindRoomPlayback$app(getRoom(), c -> Unit.INSTANCE);
+        screen.onPause();
+        tick(3500);
+        assertTrue(view().getLobby().getYou().getReady());
+        assertTrue(!playing && seeks.isEmpty() && phases().isEmpty());
+        assertTrue(sent("READY").isEmpty() && !getLink().getStopped());
+        screen.onResume();
+        tick(500);
+        assertTrue(playing);
+        assertEquals(1, getLinks().size());
+    }
+
     @Test public void homeDropsAllJobsAndReturnNeedsFreshVerifiedBinding() {
         RoomPlayback old = bind(1);
         screen.onPause();
@@ -390,6 +502,7 @@ public class RoomExitTest extends RoomActivityFixture {
     @Test public void tooLateAfterHomeNeverOpensANewSeat() {
         bind(1);
         screen.onPause();
+        screen.onStop();
         tick(30000);
         screen.onResume();
         assertEquals("timeout", view().getReason());
