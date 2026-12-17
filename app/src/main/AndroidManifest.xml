@@ -64,8 +64,10 @@
         <activity android:name=".SettingsActivity" android:screenOrientation="landscape" />
         <activity android:name=".AddonsActivity" android:screenOrientation="landscape" />
         <activity android:name=".DetailsActivity" android:screenOrientation="landscape" />
-        <activity android:name=".JoinRoomActivity" android:screenOrientation="landscape" />
-        <activity android:name=".LobbyActivity" android:screenOrientation="landscape" />
+        <activity android:name=".JoinRoomActivity" android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout" />
+        <activity android:name=".LobbyActivity" android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout" />
         <!-- See-through so the player under it (Change stream) is only paused, not stopped: a stopped player loses its
              picture until Play. No fixed orientation: Android 8.0 refuses one on a see-through screen. -->
         <activity android:name=".StreamsActivity" android:theme="@style/Alder.Over" />

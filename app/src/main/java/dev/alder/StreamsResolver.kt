@@ -160,9 +160,20 @@ object StreamsResolver {
         val languages = automaticLanguages(context, metaId)
         val eligible: (Stream) -> Boolean = { it.isVideo && it.playableOn(tv) && wanted(context, it, maxHeight) }
 
+        // A slow room source must not hide copies that already answered. Leave time for
+        // the 30 s header budget and the paused decoder inside the 60 s preparation limit.
+        var partial = onFallback
+        val cutoff = if (onRanked == null) null else Runnable {
+            if (!canceled && !started) {
+                canceled = true
+                partial()
+            }
+        }.also { mainHandler.postDelayed(it, 17000) }
+
         val cancellable = object : Cancellable {
             override fun cancel() {
                 canceled = true
+                cutoff?.let(mainHandler::removeCallbacks)
             }
         }
 
@@ -170,25 +181,25 @@ object StreamsResolver {
 
         executor.execute {
             if (canceled) return@execute
+            var incomplete = false
             val res = runCatching {
                 val own = Stremio.addons(key).filter { it.providesStreams }
                 val lent = lenders.flatMap { lender ->
                     runCatching {
                         (Stremio.savedAddons(lender.authKey) ?: Stremio.addons(lender.authKey)).filter { it.shareable }
-                    }.getOrDefault(emptyList())
+                    }.onFailure { incomplete = true }.getOrDefault(emptyList())
                 }
                 mergeStreamAddons(own, lent, type, videoId)
             }
 
             val addons = res.getOrNull().orEmpty()
             if (addons.isEmpty()) {
-                mainHandler.post { if (!canceled) onFallback() }
+                mainHandler.post { if (!canceled) { cutoff?.let(mainHandler::removeCallbacks); onFallback() } }
                 return@execute
             }
 
             val answers = arrayOfNulls<List<Stream>>(addons.size)
 
-            var incomplete = false
             fun tryStart(allowGaps: Boolean = false) {
                 if (canceled || started) return
                 val pending = answers.any { it == null }
@@ -219,16 +230,23 @@ object StreamsResolver {
                 executor.execute {
                     if (canceled) return@execute
                     val streamsResult = runCatching {
-                        addon.streams(type, videoId, allowTorrents = languages.isNotEmpty() && supportsTorrentPlayback)
+                        val allow = languages.isNotEmpty() && supportsTorrentPlayback
+                        if (onRanked == null) addon.streams(type, videoId, allowTorrents = allow)
+                        else addon.streams(type, videoId, allowTorrents = allow, timeoutMs = 12000)
                     }
                     mainHandler.post {
                         if (canceled) return@post
                         answers[i] = filterUncached(streamsResult.getOrNull()?.playable.orEmpty())
                         if (onRanked != null) {
-                            // Room matching needs the complete list, including ranks beyond the solo playback queue.
                             incomplete = incomplete || streamsResult.isFailure
+                            partial = {
+                                val ranked = rank(context, readyStreams(answers, true).filter(eligible), videoId, metaId, maxHeight)
+                                onRanked(ranked, incomplete || answers.any { it == null })
+                            }
                             if (answers.all { it != null }) {
-                                onRanked(rank(context, readyStreams(answers, true).filter(eligible), videoId, metaId, maxHeight), incomplete)
+                                cutoff?.let(mainHandler::removeCallbacks)
+                                started = true
+                                partial()
                             }
                         } else if (answers.all { it != null }) {
                             tryStart(allowGaps = true)

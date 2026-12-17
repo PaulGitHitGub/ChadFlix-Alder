@@ -30,6 +30,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
     private RoomAdapter adapter;
     private RoomSession session;
     private ActivityController<LobbyActivity> lobby;
+    private Function1<? super RoomMovie, Unit> metadata;
     private Function1<? super RoomFile, Unit> complete;
     private int cancelled, released;
     private final RoomMovie film = new RoomMovie("tt1234567", "Film", null, List.of(), null, null);
@@ -43,7 +44,8 @@ public class RoomAdapterTest extends RoomActivityFixture {
                 return next;
             }, listener, "https://fixture.invalid");
             return session;
-        }, (movie, stream, room, view, player, done) -> {
+        }, (movie, stream, room, view, player, info, done) -> {
+            metadata = info;
             complete = done;
             return () -> cancelled++;
         });
@@ -109,6 +111,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertTrue(sent("START").isEmpty());
         button("start").performClick();
         assertEquals(5, sent("START").get(0).getInt("seq"));
+        assertTrue(((RoomPill)button("start")).getOff());
         timeline(2, "running", "start", 0, 1, 1, 1, now()+4000, "fileReady", true);
         assertEquals(3, ui.getState().getSeconds());
         assertTrue(ShadowDialog.getLatestDialog().isShowing());
@@ -261,8 +264,12 @@ public class RoomAdapterTest extends RoomActivityFixture {
         getLink().receive("CLOSED", "\"reason\":\"removed\"");
         assertNull(ui.getState());
         assertEquals(RoomStep.REMOVED, ui.getStep());
-        assertEquals(JoinRoomActivity.class.getName(),
-            shadowOf(lobby.get()).getNextStartedActivity().getComponent().getClassName());
+        Intent result = shadowOf(lobby.get()).getNextStartedActivity();
+        assertEquals(JoinRoomActivity.class.getName(), result.getComponent().getClassName());
+        ActivityController<JoinRoomActivity> returned = Robolectric.buildActivity(JoinRoomActivity.class, result).setup();
+        assertEquals(RoomStep.REMOVED, ui.getStep());
+        assertTrue(ShadowDialog.getLatestDialog().isShowing());
+        returned.pause().stop().destroy();
         assertEquals(1,released);
     }
 
@@ -277,6 +284,9 @@ public class RoomAdapterTest extends RoomActivityFixture {
     @Test public void conclusiveMissDropsSeatBeforeShowingTheGuestOnlyCard() {
         adapter.join("0042");
         handshake(false);
+        assertNotEquals(film.getId(), ui.getState().getTitle());
+        metadata.invoke(film);
+        assertEquals("Film", ui.getState().getTitle());
         session.matchGuest(session.getSnapshot(),List.of(),0L,null,Runnable::run, copy -> {
             fail("Unexpected copy");
             return Unit.INSTANCE;
@@ -284,12 +294,42 @@ public class RoomAdapterTest extends RoomActivityFixture {
         tick(1);
         assertTrue(session.getClosed());
         assertTrue(ui.getState().getNoMatch());
+        assertEquals("Film", ui.getState().getTitle());
         assertNull(ui.getState().getRef());
         assertTrue(ShadowDialog.getLatestDialog().isShowing());
         ShadowDialog.getLatestDialog().cancel();
         shadowOf(android.os.Looper.getMainLooper()).idle();
         assertNull(ui.getState());
         assertTrue(lobby.get().isFinishing());
+    }
+
+    @Test public void uncheckedGuestNeverConsentsByPressingBackDuringCountdown() {
+        adapter.join("0042");
+        handshake(false);
+        complete.invoke(prepared());
+        roster(false, "fileReady", false, 5);
+        getLink().receive("STATE", "\"g\":1,\"rev\":2,\"mode\":\"running\",\"at\":" + (now()+4000) +
+            ",\"media\":0,\"until\":80000,\"actor\":2,\"cause\":\"start\"");
+        assertEquals(3, ui.getState().getSeconds());
+        adapter.toggleReady(ui.getState());
+        button("ready").performClick();
+        lobby.get().onKeyDown(KeyEvent.KEYCODE_BACK, new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK));
+        assertTrue(ShadowDialog.getLatestDialog().isShowing());
+        assertTrue(sent("READY").isEmpty());
+    }
+
+    @Test public void guestSeesClosureAndKeepsResolvedTitleOnFailedCheck() {
+        adapter.join("0042");
+        handshake(false);
+        metadata.invoke(film);
+        complete.invoke(null);
+        assertEquals("Film", ui.getState().getTitle());
+        getLink().receive("CLOSED", "\"reason\":\"ended\"");
+        Intent result = shadowOf(lobby.get()).getNextStartedActivity();
+        ActivityController<JoinRoomActivity> returned = Robolectric.buildActivity(JoinRoomActivity.class, result).setup();
+        assertEquals(RoomStep.CLOSED, ui.getStep());
+        assertTrue(ShadowDialog.getLatestDialog().isShowing());
+        returned.pause().stop().destroy();
     }
 
     @Test public void busyReleasesDecoderAndRetryDoesAFreshOpen() {

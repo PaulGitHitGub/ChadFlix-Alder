@@ -208,7 +208,7 @@ class LobbyActivity : Screen() {
         if (s.matching) return emptyList() // nothing to press while the TV finds its copy: the circles are all there is
         if (s.isHost) {
             return listOf(
-                Spec("start", getString(R.string.room_start_all), s.startBlock != null || pressed == "start", true) { pressed = "start"; a?.start(s); buttons(s) },
+                Spec("start", getString(R.string.room_start_all), s.startBlock != null || s.updating || pressed == "start", true) { pressed = "start"; buttons(s); a?.start(s) },
                 Spec("invite", getString(R.string.room_invite), false, false) { a?.invitePeople() },
                 Spec("change", getString(R.string.room_choose_another), false, false) { a?.chooseAnotherFile() },
                 Spec("leave", getString(R.string.room_leave), false, false) { askLeave() },
@@ -217,7 +217,7 @@ class LobbyActivity : Screen() {
         val ready = me?.status == SeatStatus.READY
         return listOf(
             Spec("ready", getString(if (ready) R.string.room_not_ready else R.string.room_ready),
-                s.updating || (me?.status != SeatStatus.FILE_READY && !ready), true) { a?.toggleReady(s) },
+                s.updating || s.seconds > 0 || (me?.status != SeatStatus.FILE_READY && !ready), true) { a?.toggleReady(s) },
             Spec("audio", getString(R.string.player_audio_subtitles), false, false) { a?.audioAndSubtitles() },
             Spec("leave", getString(R.string.room_leave), false, false) { askLeave() })
     }
@@ -260,7 +260,7 @@ class LobbyActivity : Screen() {
     /** The 3, 2, 1 card over the lobby while a start is under way. A guest can still step back with Not Ready; the host, Cancel. */
     private fun countdown(s: RoomState) {
         val card = counting
-        if (s.seconds <= 0) {
+        if (s.seconds <= 0 || !s.isHost && s.you?.status != SeatStatus.READY) {
             counting = null; card?.dialog?.dismiss()
             // Leave Room? follows a Back that stopped the start; a start that went ahead anyway (the stop came too late) just goes.
             val stopped = s.cancelled || (!s.isHost && s.you?.status != SeatStatus.READY)
@@ -337,11 +337,11 @@ class LobbyActivity : Screen() {
         buttons = arrayOf(getString(R.string.action_cancel) to {}, getString(R.string.room_remove) to { RoomUi.actions?.remove(p.id) })), p.id)
 
     /** Leave Room?: a host with nobody else here is asked to end the room instead. */
-    private fun askLeave() {
+    internal fun askLeave(stay: (() -> Unit)? = null) {
         val s = RoomUi.state ?: return
         if (s.isHost && s.seats.none { !it.host }) return askEnd()
         show(roomCard(getString(R.string.room_leave_q), getString(if (s.isHost) R.string.room_leave_host_body else R.string.room_leave_guest_body),
-            wide = s.isHost, buttons = arrayOf(getString(R.string.room_stay) to {}, getString(R.string.room_leave) to { RoomUi.actions?.leaveRoom() })))
+            wide = s.isHost, back = stay, buttons = arrayOf(getString(R.string.room_stay) to { stay?.invoke() }, getString(R.string.room_leave) to { RoomUi.actions?.leaveRoom() })))
     }
 
     private fun askEnd() = show(roomCard(getString(R.string.room_end_q), getString(R.string.room_end_body),

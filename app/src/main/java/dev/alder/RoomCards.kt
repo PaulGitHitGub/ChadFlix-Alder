@@ -63,6 +63,7 @@ private fun words(step: RoomStep) = when (step) {
     RoomStep.NO_ROOM -> StepWords(R.string.room_err_unavailable, R.string.room_err_unavailable_body, R.string.room_edit_code, R.string.action_cancel)
     RoomStep.EXPIRED -> StepWords(R.string.room_err_expired, R.string.room_err_unavailable_body, R.string.room_edit_code, R.string.action_cancel)
     RoomStep.FULL -> StepWords(R.string.room_err_full, R.string.room_err_full_body, R.string.room_back_to_join)
+    RoomStep.CLOSED -> StepWords(R.string.rp_room_closed, null, R.string.room_back_to_join)
     RoomStep.REMOVED -> StepWords(R.string.room_err_removed, R.string.room_err_removed_body, R.string.room_back_to_join)
     RoomStep.TOO_MANY -> StepWords(R.string.room_err_limit, R.string.room_err_limit_body, R.string.room_back_to_join)
     RoomStep.JOINING -> throw IllegalArgumentException("Joining Room… is a page, not a card")

@@ -1005,4 +1005,5 @@
     <string name="room_use_file">Utiliser le Fichier</string>
     <string name="room_cant_play">Impossible de Lire Ce Film</string>
     <string name="room_cant_play_body">Aucune de vos copies ne correspond à celle de l’hôte.</string>
+    <string name="rp_room_closed">Salle fermée</string>
 </resources>

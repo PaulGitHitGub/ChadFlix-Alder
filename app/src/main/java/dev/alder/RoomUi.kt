@@ -81,7 +81,7 @@ internal class RoomMovie(val id: String, val title: String, val cert: String?, v
  */
 internal enum class RoomStep {
     CHECKING, CREATING, UNAVAILABLE, BUSY, UPDATE, // the host's: Use File on the list
-    JOINING, NO_ROOM, EXPIRED, FULL, REMOVED, TOO_MANY, SERVICE_DOWN, // the guest's: Join Room
+    JOINING, NO_ROOM, EXPIRED, FULL, REMOVED, CLOSED, TOO_MANY, SERVICE_DOWN, // the guest's: Join Room
 }
 
 /** What the viewer can do on these screens. The room session implements it; every call comes from the main thread. */

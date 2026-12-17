@@ -997,4 +997,5 @@
     <string name="room_use_file">Datei Verwenden</string>
     <string name="room_cant_play">Film Nicht Abspielbar</string>
     <string name="room_cant_play_body">Keine deiner Kopien passt zu der des Hosts.</string>
+    <string name="rp_room_closed">Raum geschlossen</string>
 </resources>

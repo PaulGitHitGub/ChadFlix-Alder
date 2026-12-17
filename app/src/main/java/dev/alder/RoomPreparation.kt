@@ -13,10 +13,12 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import java.net.URL
 
 /** Kept in memory only. Ownership of the paused player and opened source moves to PlayerActivity once. */
-internal data class RoomFile(
+internal class RoomAudio(@Volatile var pcm: Boolean)
+
+internal data class RoomFile @JvmOverloads constructor(
     val movie: RoomMovie, val source: PlaybackSource, val opened: Opened, val decoder: ExoPlayer,
     val processor: DialogueAudioProcessor, val renderer: OffsettableTextRenderer?, val ownsDecoder: Boolean,
-    val timing: RoomTiming, val copy: RoomIdentity.Copy?
+    val timing: RoomTiming, val copy: RoomIdentity.Copy?, val audio: RoomAudio = RoomAudio(false)
 ) {
     fun matches(view: RoomSession.Snapshot?) = view != null && movie.id == view.title.getString("movie") &&
         timing.matches(RoomTiming(view.title.getLong("duration"), view.title.getInt("fpsMilli")))
@@ -32,7 +34,7 @@ internal data class RoomFile(
 internal class RoomPreparation(
     private val app: Context, private var movie: RoomMovie, private val selected: Stream?,
     private val session: RoomSession?, private val view: RoomSession.Snapshot?,
-    private val owner: PlayerActivity?, private val done: (RoomFile?) -> Unit
+    private val owner: PlayerActivity?, private val metadata: (RoomMovie) -> Unit, private val done: (RoomFile?) -> Unit
 ) : Cancellable {
     private val main = Handler(app.mainLooper)
     private var chosen: RoomIdentity.Copy? = null
@@ -45,12 +47,16 @@ internal class RoomPreparation(
     private var listener: Player.Listener? = null
     private val processor = DialogueAudioProcessor()
     private var renderer: OffsettableTextRenderer? = null
-    private val lookupDeadline = Runnable { if (lookup != null) finish(null) }
+    private val audio = owner?.roomAudio ?: RoomAudio(Settings.decodeAudio(app))
     private val deadline = Runnable { finish(null) }
     private val timeout = Runnable { finish(null) }
 
     fun begin() {
         main.postDelayed(deadline, 60000)
+        if (view?.isHost == true && previous != null) {
+            main.post { finish(previous.copy(ownsDecoder = false)) }
+            return
+        }
         if (selected != null) {
             main.post { open(selected) }
             return
@@ -62,20 +68,23 @@ internal class RoomPreparation(
                 Stremio.addons(key).let { it.savedMeta("movie", id) ?: it.meta("movie", id) }
             }.getOrNull() ?: return@execute
             main.post {
-                if (!stopped) movie = RoomMovie(id, meta.name, null,
-                    listOfNotNull(meta.year?.take(4), meta.genres.firstOrNull(), meta.runtime), meta.logo, meta.background)
+                if (!stopped && meta.name.isNotBlank() && meta.name != id) {
+                    movie = RoomMovie(id, meta.name, null,
+                        listOfNotNull(meta.year?.take(4), meta.genres.firstOrNull(), meta.runtime), meta.logo, meta.background)
+                    metadata(movie)
+                }
             }
         }
-        main.postDelayed(lookupDeadline, 30000)
         lookup = StreamsResolver.resolve(app, "movie", id, id, key, onPreferredReady = {}, onReady = {},
             onFallback = { finish(null) }, onRanked = ranked@{ rows, incomplete ->
                 if (stopped || view == null || session == null) return@ranked
                 lookup = null
                 if (view.isHost) {
-                    val row = previous?.source?.stream ?: RoomIdentity.guestCandidates(rows).firstOrNull()
+                    val row = RoomIdentity.guestCandidates(rows).firstOrNull()
                     if (row == null) finish(null) else open(row)
                     return@ranked
                 }
+                if (session.lobby?.you?.ready != false) return@ranked finish(null)
                 session.matchGuest(view, rows.distinct(), expected(), previous?.copy, incomplete = incomplete) { copy ->
                     if (!stopped) {
                         if (previous != null && previous.copy === copy) finish(previous.copy(ownsDecoder = false))
@@ -155,7 +164,7 @@ internal class RoomPreparation(
                                         kotlin.math.abs(duration - timing.duration) > 1000 ||
                                         player.playbackState != Player.STATE_READY) return@complete finish(null)
                                     finish(RoomFile(movie, PlaybackSource(row), link, player, processor, renderer,
-                                        owner == null, timing, evidence))
+                                        owner == null, timing, evidence, audio))
                                 }
                             }
                         }
@@ -170,11 +179,10 @@ internal class RoomPreparation(
 
     private fun makePlayer(): ExoPlayer {
         if (owner != null) return requireNotNull(owner.roomDecoder())
-        val pcm = Settings.decodeAudio(app)
         processor.enabled = Settings.clearDialogue(app)
         // A paused frame requires a real output until the activity's PlayerView takes over.
         output = ImageReader.newInstance(16, 16, ImageFormat.PRIVATE, 2)
-        return moviePlayer(app, processor, { pcm }, { renderer = it }).apply {
+        return moviePlayer(app, processor, { audio.pcm }, { renderer = it }).apply {
             decoder = this
             trackSelectionParameters = trackSelectionParameters.buildUpon()
                 .setPreferredAudioLanguage(Settings.audioLanguage(app)).build()
@@ -185,7 +193,6 @@ internal class RoomPreparation(
     override fun cancel() {
         if (stopped) return
         stopped = true
-        main.removeCallbacks(lookupDeadline)
         main.removeCallbacks(deadline)
         lookup?.cancel()
         session?.cancelGuestMatch()

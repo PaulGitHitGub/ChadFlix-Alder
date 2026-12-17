@@ -32,7 +32,8 @@ class JoinRoomActivity : Screen() {
         super.onCreate(savedInstanceState)
         val profile = Profiles.active(this) ?: return finish()
         code = savedInstanceState?.getString("code").orEmpty()
-        if (savedInstanceState == null && RoomUi.step != null) RoomUi.step(null) // a card left up when this screen was last closed is not this visit's
+        if (savedInstanceState == null && RoomUi.step?.name != intent.getStringExtra("roomResult")) RoomUi.step(null)
+        intent.removeExtra("roomResult")
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(BASE))
         val root = FrameLayout(this)
         root.addView(text(R.string.room_join, SERIF_HERO, bold = true).apply { includeFontPadding = false }, at(96, 87))

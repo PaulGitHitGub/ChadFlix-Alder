@@ -997,4 +997,5 @@
     <string name="room_use_file">फ़ाइल इस्तेमाल करें</string>
     <string name="room_cant_play">यह फ़िल्म नहीं चल सकती</string>
     <string name="room_cant_play_body">आपकी कोई भी कॉपी होस्ट की कॉपी से मेल नहीं खाती।</string>
+    <string name="rp_room_closed">रूम बंद हो गया</string>
 </resources>

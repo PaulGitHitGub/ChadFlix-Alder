@@ -33,6 +33,7 @@ class StreamsActivity : Screen() {
 
     /** Watch Together: the list in pick mode, to choose the file a room will watch ([FilePick.kt]); the same rows as ever. */
     private val together by lazy { intent.getBooleanExtra("together", false) && RoomUi.available }
+    private var roomMovie: RoomMovie? = null
     private val togetherSteps = { showStep() }
     private var stepCard: Dialog? = null
     private var stepFor: RoomStep? = null
@@ -170,7 +171,7 @@ class StreamsActivity : Screen() {
             })
         })
         val tv = Device.of(this)
-        if (together) RoomUi.listen(togetherSteps)
+        if (together) { roomMovie = RoomUi.movie; RoomUi.listen(togetherSteps) }
 
         // Start the bounded TMDb lookup alongside source discovery. Automatic playback never waits for it.
         var originalReady = original != null
@@ -534,7 +535,7 @@ class StreamsActivity : Screen() {
             }
             alpha = if (s.height in 1..719) .48f else 1f
             setOnClickListener {
-                if (together) return@setOnClickListener confirmFile(s.torrent != null) { RoomUi.actions?.useFile(s) }
+                if (together) return@setOnClickListener confirmFile(s.torrent != null) { RoomUi.movie = roomMovie; RoomUi.actions?.useFile(s) }
                 val chosen = JSONArray(listOf(s.toJson())).toString()
                 // Opened from the player (Change stream): it's still there, paused, and plays this from the same second.
                 if (intent.getBooleanExtra("fromPlayer", false)) {

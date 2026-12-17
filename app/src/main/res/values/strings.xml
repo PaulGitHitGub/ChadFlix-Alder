@@ -1002,4 +1002,5 @@
     <string name="room_use_file">Use File</string>
     <string name="room_cant_play">Can’t Play This Movie</string>
     <string name="room_cant_play_body">None of your copies match the host’s.</string>
+    <string name="rp_room_closed">Room Closed</string>
 </resources>

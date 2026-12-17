@@ -760,7 +760,13 @@ class PlayerActivity : Screen() {
     private var viewerAddonSub = false // the viewer chose the addon file, over the file's own in the same language
     private var dialogueProcessor = DialogueAudioProcessor()
     @Volatile private var decodeAudio = false
+    internal var roomAudio: RoomAudio? = null
+        private set
     @Volatile private var retryWithPcm = false
+        set(value) {
+            field = value
+            roomAudio?.pcm = decodeAudio || value
+        }
     @Volatile private var speed = 1f // playback speed: the audio sink decodes to PCM for any but 1x
     @Volatile private var passthroughOut = false // the audio track takes the stream as it is, not decoded PCM
     private var pickedSub: String? = null // the exact subtitle picked for this video before: "addon:<url>" or "file:<track id>"
@@ -840,6 +846,8 @@ class PlayerActivity : Screen() {
         player = if (entry == null) moviePlayer(this, dialogueProcessor,
             { decodeAudio || retryWithPcm || speed != 1f }, { textRenderer = it })
         else {
+            roomAudio = entry.audio
+            retryWithPcm = entry.audio.pcm && !decodeAudio
             dialogueProcessor = entry.processor
             textRenderer = entry.renderer
             entry.decoder
@@ -937,7 +945,6 @@ class PlayerActivity : Screen() {
             }
 
             override fun onPlayerError(e: PlaybackException) {
-                if (roomExit != null) { roomPlayback?.ended(failed = true); return }
                 if (youtube != null && !started) return trailerFailed(e.errorCodeName, e)
                 val canRetry = retryable(e) && retries < RETRIES
                 if (youtube != null && !canRetry) {
@@ -960,6 +967,7 @@ class PlayerActivity : Screen() {
                     retryAudio(failed, "Retrying the audio track as PCM after ${e.errorCodeName}")
                     return
                 }
+                if (roomExit != null) { roomPlayback?.ended(failed = true); return }
                 if ((outputFailed || format?.sampleMimeType?.let(MimeTypes::isAudio) == true) &&
                     failed != null && failedAudio.add(failed.getTrackFormat(0))) {
                     bestAudio(audioGroups)?.let {

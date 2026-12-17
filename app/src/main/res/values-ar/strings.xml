@@ -1085,4 +1085,5 @@
     <string name="room_use_file">استخدام الملف</string>
     <string name="room_cant_play">لا يمكن تشغيل هذا الفيلم</string>
     <string name="room_cant_play_body">لا تتطابق أي من نسخك مع نسخة المضيف.</string>
+    <string name="rp_room_closed">أُغلقت الغرفة</string>
 </resources>
