@@ -37,6 +37,10 @@ internal class RoomAdapter(
     private var draft: RoomFile? = null
     private var draftId: Long? = null
     private var draftRow: Stream? = null
+    // A timeout or disconnect can cost us the paused draft before its accepted TITLE arrives.
+    private data class Replacement(val id: Long, val g: Long, val term: Long, val movie: String,
+                                   val timing: RoomTiming, val row: Stream)
+    private var sentReplacement: Replacement? = null
     val picking get() = replacing != null
     private var job: Cancellable? = null
     private var attempt = 0
@@ -188,8 +192,9 @@ internal class RoomAdapter(
             }
             if (session.reconnecting || draftId == null) discardPicker()
             waitingForCode = null
-            // Keep the checked host copy through a foreground link loss only.
-            if (!session.reconnecting || lobbyScreen == null || !host || transfer != null || file == null) clearFile()
+            // A foreground guest can keep its paused copy until the new TITLE is checked.
+            if (lobbyScreen == null || transfer != null || file == null ||
+                !session.reconnecting && RoomUi.state?.isHost == true) clearFile()
             generation = 0
             startCommand = null
             cancelCommand = null
@@ -230,19 +235,25 @@ internal class RoomAdapter(
             }
             discardMovie()
         }
-        replacing?.let { from ->
-            if (from.g != view.g || from.term != view.term || !view.isHost || lobby.mode != "lobby") {
-                val checked = draft
-                if (checked != null && draftId != null && from.g + 1 == view.g && from.term == view.term &&
-                    view.isHost && checked.matches(view) && checked.timing.duration == view.title.getLong("duration")) {
-                    file = checked
-                    draft = null
-                    selected = draftRow
+        sentReplacement?.let { sent ->
+            if (sent.g != view.g || sent.term != view.term || !view.isHost || lobby.mode != "lobby") {
+                sentReplacement = null
+                if (sent.g + 1 == view.g && sent.term == view.term && view.isHost && lobby.mode == "lobby" &&
+                    sent.movie == view.title.getString("movie") && sent.timing.duration == view.title.getLong("duration") &&
+                    sent.timing.fpsMilli == view.title.getInt("fpsMilli")) {
+                    clearFile()
+                    if (draftId == sent.id) {
+                        file = draft
+                        draft = null
+                    }
+                    selected = sent.row
                     selectedGeneration = view.g
                     host = true
                 }
-                discardPicker()
             }
+        }
+        replacing?.let { from ->
+            if (from.g != view.g || from.term != view.term || !view.isHost || lobby.mode != "lobby") discardPicker()
         }
         if (generation != view.g) {
             generation = view.g
@@ -267,7 +278,7 @@ internal class RoomAdapter(
             }
             val retained = file?.takeIf { it.matches(view) && it.decoder.playbackState == androidx.media3.common.Player.STATE_READY &&
                 !it.decoder.playWhenReady }
-            if (lobby.needsFileCheck && view.isHost && retained != null && selectedGeneration == view.g) {
+            if (lobby.needsFileCheck && retained != null && (!view.isHost || selectedGeneration == view.g)) {
                 report("fileReady")
                 if (view !== session.snapshot) return
             } else if (lobby.mode != "finished" && (lobby.needsFileCheck || retained == null)) {
@@ -345,7 +356,7 @@ internal class RoomAdapter(
         transfer = prepared
         from.startActivity(Intent(from, PlayerActivity::class.java).putExtra(ENTRY, true)
             .putExtra("id", prepared.movie.id).putExtra("videoId", prepared.movie.id)
-            .putExtra("name", prepared.movie.title))
+            .putExtra("name", movie?.title ?: prepared.movie.title))
         room.later(5000) { if (transfer === prepared) room.leave() }
     }
 
@@ -462,17 +473,23 @@ internal class RoomAdapter(
             val id = room.command("SET_TITLE", "g" to from.g, "rev" to from.rev, "term" to from.term,
                 "movie" to title.id, "duration" to result.timing.duration, "fpsMilli" to result.timing.fpsMilli)
             if (id == null) failDraft() else {
+                sentReplacement = Replacement(id, from.g, from.term, title.id, result.timing, row)
                 draftId = id
                 room.later(5000) { if (draft === result) failDraft() }
             }
         }
     }
 
-    private fun failDraft() {
+    private fun releaseDraft() {
         draft?.close()
         draft = null
         draftId = null
-        if (picking) RoomUi.step(RoomStep.UNAVAILABLE)
+    }
+
+    private fun failDraft() {
+        if (cover !is StreamsActivity || cover?.isFinishing != false) return discardPicker()
+        releaseDraft()
+        RoomUi.step(RoomStep.UNAVAILABLE)
     }
 
     private fun discardPicker() {
@@ -482,7 +499,7 @@ internal class RoomAdapter(
         attempt++
         job?.cancel()
         job = null
-        failDraft()
+        releaseDraft()
         RoomUi.step(null)
     }
 
@@ -547,6 +564,7 @@ internal class RoomAdapter(
 
     override fun rejected(id: Long, reason: String) {
         if (id == waitingForCode) waitingForCode = null
+        if (id == sentReplacement?.id) sentReplacement = null
         if (id == draftId) failDraft()
         if (id == reportId && reason == "stale") repeatReport = true
         if (id == startCommand) {
@@ -561,6 +579,7 @@ internal class RoomAdapter(
         val entered = RoomUi.state != null
         val from: Activity? = player ?: cover ?: lobbyScreen
         session = null
+        sentReplacement = null
         finishedOwner = null
         discardMovie()
         notice = null
@@ -585,7 +604,7 @@ internal class RoomAdapter(
         val answer = when {
             reason == "left" -> null
             reason == "removed" -> RoomStep.REMOVED
-            entered -> if (!host && from !is PlayerActivity) RoomStep.CLOSED else null
+            entered -> if (RoomUi.state?.isHost != true && from !is PlayerActivity) RoomStep.CLOSED else null
             host -> when (reason) {
                 "busy", "throttled" -> RoomStep.BUSY
                 "version" -> RoomStep.UPDATE

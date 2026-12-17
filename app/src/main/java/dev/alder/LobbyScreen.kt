@@ -165,7 +165,7 @@ class LobbyActivity : Screen() {
         lateAt.text = if (s.matching) "" else s.late?.let { lateWhere(it) } ?: ""
         lateAt.visibility = if (lateAt.text.isEmpty()) View.GONE else View.VISIBLE
         sub.visibility = if (sub.text.isEmpty()) View.GONE else View.VISIBLE
-        codeLine.visibility = if (s.isHost && !s.matching) View.VISIBLE else View.GONE
+        codeLine.visibility = if (s.isHost && !s.matching && s.code.isNotEmpty()) View.VISIBLE else View.GONE
         codeText.text = s.code
         buttons(s)
         val onSeat = seats.indexOfFirst { it.hasFocus() }
