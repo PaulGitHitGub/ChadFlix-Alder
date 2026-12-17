@@ -178,7 +178,9 @@ Call `safeAreas(chat, reactions)` on entry, including during countdown, and when
 
 ## Local movie matching
 
-For hosting or choosing another movie, check just the selected row off main with `RoomIdentity.pick(movie, listOf(row), expectedMs, null, null, canceled).copy`. If absent, show “Can't Use This Copy” and “Pick another copy.” on the G2 card and return to the list focused on the next row. After paused verification use `host(name, movie, copy.timing)` or `chooseMovie`.
+For hosting or choosing another movie, prepare just the host's explicit selection with playback paused. Use the ordinary source open once, including the torrent engine for Peer to Peer. Keep the exact Opened instance. On the main loop try `PlayerActivity.roomHostTiming(source)` once the chosen decoder is ready. If it lacks duration or video rate, read the same opened source off main with `RoomIdentity.hostTiming(row, URL(source.url), source.headers, expectedMs, canceled)`. This also works for plain and unmarked links. Never probe a torrent before it has been opened by playback. Never use this route for guests or the automated probe.
+
+Ignore stale or canceled results, and wait for preparation before treating a missing measurement as final. Only if neither path yields timing for the chosen copy, show “Can't Use This Copy” and “Pick another copy.” on the G2 card and return to the list focused on the next row. Verify a paused, seekable, non-live, non-HLS movie and actual duration with `RoomIdentity.playable` before calling `host(name, movie, timing)` or `chooseMovie`.
 
 For a guest, call `session.matchGuest(view, rows, expectedMs, previous)` once with the full, successfully fetched and normally filtered and ranked list. A failed listing must not be supplied as an empty success. Retain previous evidence only in memory with the same open file. Cancel work on departure and discard results from a different connection or generation.
 

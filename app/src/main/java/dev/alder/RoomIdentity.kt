@@ -78,6 +78,28 @@ internal data class RoomIdentity private constructor(val movie: String, val hash
             }
         }
 
+        /** Only the single copy the host already opened for playback, never an automatic lookup. */
+        fun hostTiming(row: Stream, link: URL, headers: Map<String, String>, expectedMs: Long,
+                       canceled: () -> Boolean): RoomTiming? {
+            val began = System.nanoTime()
+            fun stopped() = canceled() || System.nanoTime() - began >= 30_000_000_000L
+            fun read() = runCatching {
+                // A host needs no fingerprint. Avoid requesting the end of a torrent for an MKV.
+                val head = MkvChapters.range(link, 0, headers, true, ::stopped) ?: return@runCatching null
+                readTiming(link, headers, head, null, ::stopped)
+                    ?.takeUnless { placeholderClip(it.duration, false, expectedMs, row.debrid != null) }
+            }.getOrNull()
+            return read() ?: if (stopped()) null else read()
+        }
+
+        private fun readTiming(link: URL, headers: Map<String, String>, head: MkvChapters.Block,
+                               tail: MkvChapters.Block?, canceled: () -> Boolean) =
+            RoomTiming.read(head.bytes, head.total) { start ->
+                if (tail != null && start == head.total - MkvChapters.BUFFER_SIZE) tail.bytes
+                else MkvChapters.range(link, start, headers, true, canceled, head.resolved)
+                    ?.takeIf { it.total == head.total && it.etag == head.etag }?.bytes
+            }
+
         /** Off main. For native playback pass only the engine-confirmed row and its opened link. */
         fun inspect(movie: String, row: Stream, link: URL, headers: Map<String, String>, expectedMs: Long,
                     previous: Copy?, canceled: () -> Boolean): Copy? {
@@ -88,13 +110,8 @@ internal data class RoomIdentity private constructor(val movie: String, val hash
                 return Copy(movie, row, previous.timing, previous.first, salt, previous.check, torrent)
             }
             val file = fingerprint(movie, salt, link, headers, canceled) ?: return null
-            val head = file.head
             val timing = if (file.check == previous?.check) previous.timing else try {
-                RoomTiming.read(file.first, head.total) { start ->
-                    if (start == head.total - MkvChapters.BUFFER_SIZE) file.tail.bytes
-                    else MkvChapters.range(link, start, headers, true, canceled, head.resolved)
-                        ?.takeIf { it.total == head.total && it.etag == head.etag }?.bytes
-                } ?: return null
+                readTiming(link, headers, file.head, file.tail, canceled) ?: return null
             } catch (_: IOException) { return null }
             if (placeholderClip(timing.duration, false, expectedMs, row.debrid != null)) return null
             return Copy(movie, row, timing, file.first, salt, file.check, torrent)

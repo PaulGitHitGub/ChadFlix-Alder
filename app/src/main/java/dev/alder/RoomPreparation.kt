@@ -131,25 +131,31 @@ internal class RoomPreparation(
                             checking = true
                             main.removeCallbacks(timeout)
                             val duration = player.duration
-                            if (!player.isCurrentMediaItemSeekable || player.isCurrentMediaItemLive || player.playWhenReady) {
+                            if (!player.isCurrentMediaItemSeekable || player.isCurrentMediaItemLive || player.playWhenReady ||
+                                player.currentManifest is androidx.media3.exoplayer.hls.HlsManifest) {
                                 main.post { if (!stale()) finish(null) }
                                 return
                             }
                             val expected = expected()
                             val hostDuration = view?.title?.getLong("duration") ?: duration
                             val id = movie.id
+                            val host = view == null || view.isHost
+                            val measured = if (host) player.videoFormat?.let { RoomTiming.fromPlayer(duration, it.frameRate) } else null
                             Screen.pool.execute {
-                                val evidence = runCatching {
-                                    RoomIdentity.inspect(id, row, URL(link.url), link.headers, expected, chosen ?: previous?.copy, stale)
+                                val evidence = if (host) null else runCatching {
+                                    RoomIdentity.inspect(id, row, URL(link.url), link.headers, expected, chosen, stale)
                                 }.getOrNull()
+                                val timing = if (host) measured ?: runCatching {
+                                    RoomIdentity.hostTiming(row, URL(link.url), link.headers, expected, stale)
+                                }.getOrNull() else evidence?.timing
                                 main.post complete@{
                                     if (stale()) return@complete
-                                    if (evidence == null || chosen?.timing?.matches(evidence.timing) == false ||
+                                    if (timing == null || chosen?.timing?.matches(timing) == false ||
                                         !RoomIdentity.playable(duration, hostDuration, expected, row.debrid != null, false) ||
-                                        kotlin.math.abs(duration - evidence.timing.duration) > 1000 ||
+                                        kotlin.math.abs(duration - timing.duration) > 1000 ||
                                         player.playbackState != Player.STATE_READY) return@complete finish(null)
                                     finish(RoomFile(movie, PlaybackSource(row), link, player, processor, renderer,
-                                        owner == null, evidence.timing, evidence))
+                                        owner == null, timing, evidence))
                                 }
                             }
                         }

@@ -184,6 +184,35 @@ internal class RoomTimingTest {
         assertSame(rows.first(), partial.copy!!.row)
     }
 
+    @Test fun explicitHostChoiceUsesTheOpenedLinkRegardlessOfGuestEligibility() {
+        val torrent = Stream.from(JSONObject().put("infoHash", "b".repeat(40)), true)!!
+        val chosen = listOf(torrent, row("plain"), row("[TB⬇️] 1080p"), row("[RD]"), row("[Mystery+]"))
+        assertTrue(RoomIdentity.guestCandidates(chosen).none())
+        for (stream in chosen) {
+            reads.clear()
+            val timing = RoomIdentity.hostTiming(stream, link(file("cinema.mp4")), emptyMap(), 5000) { false }
+            assertEquals(cinema, timing)
+            assertEquals(2, reads.size)
+        }
+        reads.clear()
+        assertEquals(RoomTiming(5013, 23976),
+            RoomIdentity.hostTiming(torrent, link(file("cinema.mkv")), emptyMap(), 5000) { false })
+        assertEquals(listOf(0L), reads)
+        reads.clear()
+        assertNull(RoomIdentity.hostTiming(torrent, link(file("cinema.mkv")), emptyMap(), 5000) { true })
+        assertTrue(reads.isEmpty())
+        assertNull(RoomIdentity.hostTiming(row("plain"), link(ByteArray(140000)), emptyMap(), 5000) { false })
+        assertEquals(listOf(0L, 0L), reads)
+    }
+
+    @Test fun hostDecoderUsesThousandthsAndRejectsUnsetOrInvalidMeasurements() {
+        assertEquals(cinema, RoomTiming.fromPlayer(5005, 24000f / 1001))
+        assertEquals(RoomTiming(5005, 24000), RoomTiming.fromPlayer(5005, 24f))
+        for (rate in listOf(-1f, 0f, Float.NaN, Float.POSITIVE_INFINITY, 1001f))
+            assertNull(RoomTiming.fromPlayer(5005, rate))
+        for (ms in listOf(Long.MIN_VALUE, -1L, 0L, 21600001L)) assertNull(RoomTiming.fromPlayer(ms, 25f))
+    }
+
     @Test fun cachedOnlyAndBestMatchingHeightInFirstFiveEligibleRows() {
         val torrent = Stream.from(JSONObject().put("infoHash", "a".repeat(40)).put("fileIdx", 0), true)!!
         val rows = listOf(row("[TB download]"), row("[RD]"), row("unknown", "opaque"), torrent,
