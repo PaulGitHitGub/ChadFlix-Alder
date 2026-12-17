@@ -615,6 +615,44 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertEquals(listOf("watching"), phases())
     }
 
+    // Pass 7's fastest reopen took 6.1 s against the 13 s it aimed ahead. It landed 6.9 s early on a
+    // TV whose seeks take 2.5 s, and staging 9 threw that landing away for a seek back into a new range.
+    @Test fun aReopenThatLandsEarlyKeepsItsLandingAndWaitsForTheRoom() {
+        online()
+        room.landings.record(2500)
+        player.base = 27900
+        player.recovers = 0
+        timeline(2, "running", "continue", 20000, at = time, phase = "catching")
+        playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
+        playback.bind(6100)
+        tick(6899)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertTrue(player.seeks.isEmpty())
+        assertEquals(0, player.recovers)
+        assertEquals(listOf("watching"), phases())
+    }
+
+    // The landing itself shortens this TV's lead. What it already aimed with still holds for this wait.
+    @Test fun aCatchUpThatLandsFasterThanItAimedForWaitsInsteadOfSeekingBack() {
+        bind(landed = false)
+        player.base = 7343
+        player.seekMs = 1000
+        timeline(2, "running", "continue", 16343, at = time, phase = "catching")
+        assertEquals(listOf(23343L), player.seeks)
+        ack()
+        tick(1000)
+        assertEquals(2000L, room.landings.lead())
+        tick(4999)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertEquals(listOf(23343L), player.seeks)
+    }
+
     @Test fun aTvFartherAheadThanALandingCostsSeeksBackInstead() {
         bind()
         player.base = 25000

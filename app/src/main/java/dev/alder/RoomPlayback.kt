@@ -82,6 +82,7 @@ internal class RoomPlayback(
     private var aligned = false
     private var started = false
     private var seekingAt = -1L
+    private var aim = -1L
     private var aims = 0
     private var newRange = false
     private var seekLead = session.landings.lead()
@@ -98,7 +99,10 @@ internal class RoomPlayback(
 
     fun bind(landingMs: Long = 0) {
         session.playback?.detach()
-        if (landingMs > 0) barrierMedia = session.snapshot?.state?.getLong("media") ?: -1L
+        if (landingMs > 0) {
+            barrierMedia = session.snapshot?.state?.getLong("media") ?: -1L
+            aim = deck.position // a reopen lands where it aimed, ahead of a moving room
+        }
         session.playback = this
         sync()
     }
@@ -429,8 +433,11 @@ internal class RoomPlayback(
                 seekLead = session.landings.lead()
                 seekingAt = -1
             }
-            // Ahead of a moving room after its own landing or a reopen: wait for the room to arrive.
-            if (running && lead <= 0 && error in LATE + 1..seekLead) return wake(error)
+            // Ahead of a moving room where this TV aimed, by a seek or a reopen: the landing is kept
+            // however early it came, and the TV waits for the room to arrive. Ahead for any other
+            // reason, it waits when that is sooner than a landing.
+            val parked = aim >= 0 && abs(position - aim) <= 200
+            if (running && lead <= 0 && error > LATE && (parked || error <= seekLead)) return wake(error)
             // A start that reaches this TV late begins from the frame it already holds.
             if (abs(error) > LATE || force && error != 0L) {
                 pauseDeck()
@@ -447,6 +454,7 @@ internal class RoomPlayback(
                 return
             }
             aligned = true
+            aim = -1
             drift.interrupt(now)
             sampleAt = now + 2000
         }
@@ -497,7 +505,9 @@ internal class RoomPlayback(
         if (ahead in 1..seekLead) return wake(ahead)
         // What is buffered lands in a fraction of a second. A new range takes this TV's recent time.
         val near = target + 1000
-        seek(minOf(if (aims++ == 0 && buffered(near)) near else target + seekLead, v.title.getLong("duration") - 1), now)
+        val to = minOf(if (aims++ == 0 && buffered(near)) near else target + seekLead, v.title.getLong("duration") - 1)
+        seek(to, now)
+        aim = to
     }
 
     private fun buffered(target: Long) = target >= deck.position && deck.buffered - target >= 2000
@@ -505,6 +515,7 @@ internal class RoomPlayback(
     private fun seek(target: Long, now: Long) {
         ignoreStallUntil = now + 2000
         stuckAt = 0
+        aim = -1
         newRange = !buffered(target)
         seekingAt = now
         checkingUntil = now + 50
