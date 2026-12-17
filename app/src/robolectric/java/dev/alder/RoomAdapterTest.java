@@ -185,6 +185,9 @@ public class RoomAdapterTest extends RoomActivityFixture {
         adapter.endRoom();
         assertEquals(1, sent("END").size());
         assertTrue(sent("LEAVE").isEmpty());
+        assertTrue(ui.getState().getUpdating());
+        assertNull(ui.getState().getRef());
+        getLink().receive("CLOSED", "\"reason\":\"ended\"");
         assertNull(ui.getState());
     }
 
@@ -284,6 +287,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertNull(ui.getState().getRef());
         assertTrue(ShadowDialog.getLatestDialog().isShowing());
         ShadowDialog.getLatestDialog().cancel();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
         assertNull(ui.getState());
         assertTrue(lobby.get().isFinishing());
     }
@@ -372,6 +376,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         getLink().receive("PEOPLE", "\"g\":2,\"seq\":5,\"members\":[[1,\"Jo\",\"joined\",false,false],[2,\"Jo\",\"fileReady\",true,false]]");
         getLink().receive("STATE", "\"g\":2,\"rev\":4,\"mode\":\"lobby\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":2,\"cause\":\"title\"");
         RoomMovie second = new RoomMovie("tt1234568","Two",null,List.of(),null,null);
+        decoderDuration = 90000L;
         RoomFile fresh = new RoomFile(second, source("Second"), new Opened("",Map.of(),null,8000,
             () -> { released++; return Unit.INSTANCE; }), getField(screen,"player"),new DialogueAudioProcessor(),null,
             false,new RoomTiming(90000, 23976), null);

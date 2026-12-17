@@ -21,6 +21,7 @@ import static org.junit.Assert.*;
 import static org.robolectric.util.ReflectionHelpers.*;
 
 abstract class RoomActivityFixture extends RoomPlaybackFixture {
+    long decoderDuration = 80000L;
     protected PlayerActivity screen;
     protected boolean playing;
     protected boolean buffering;
@@ -40,7 +41,7 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
                     case "isCurrentMediaItemLive": return false;
                     case "stop": stops++; playing = false; break;
                     case "getVideoFormat": return video;
-                    case "getDuration": return 80000L;
+                    case "getDuration": return decoderDuration;
                     case "getPlaybackParameters": return androidx.media3.common.PlaybackParameters.DEFAULT;
                     case "getPlaybackState": return buffering ? Player.STATE_BUFFERING : Player.STATE_READY;
                     case "getTotalBufferedDuration": return 0L;
