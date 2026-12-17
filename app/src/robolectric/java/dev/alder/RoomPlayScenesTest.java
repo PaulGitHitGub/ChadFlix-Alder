@@ -1407,6 +1407,36 @@ public class RoomPlayScenesTest {
         assertNotNull(find(root, "Continuing in 5 seconds."));
         assertEquals("continue", root.findFocus().getTag());
         done();
+        // Leave Room? over Connection Lost: Stay brings the card back with the wait still under it. Continue Alone, the room
+        // slow to answer: nothing of the room's comes back (wait, line at the top, chat, reactions, corner, panels).
+        RoomPlay lost = new RoomPlay(v, null, null, hold, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, Link.LOST, false);
+        open(lost, false);
+        box = getField(layer(), "holdBox");
+        card().cancel(); // Back
+        idle(50);
+        assertTrue(find(root, "Stay").isFocused());
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("Stay: the card again", 1, showing());
+        assertNotEquals("the wait still under it", View.VISIBLE, box.getVisibility());
+        card().cancel();
+        idle(50);
+        find(root, "Continue Alone").requestFocus();
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        RoomPlayUi.INSTANCE.show(new RoomPlay(v, null, new RoomNotice(50, NoticeKind.PLAYING, SAM_S, null), new Hold(SAM_S, 6, 10, false),
+            List.of(new ChatLine(60, SAM_S, "Still there?")), List.of(new Reaction(61, PRIYA_S, 1)), false, false, false, java.util.Set.of(), null, null, Link.LOST, false));
+        idle(50);
+        assertEquals(0, showing());
+        assertNotEquals("leaving: no wait card", View.VISIBLE, box.getVisibility());
+        View f = root.findFocus();
+        assertTrue("and not the remote on Continue Without", f == null || !"continue".equals(f.getTag()));
+        assertNull(find(root, "Still there?"));
+        assertNull(find(root, "Playing"));
+        assertEquals(View.GONE, ((View) getField(layer(), "stackBox")).getVisibility());
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        layer().openPeople();
+        assertFalse("no panel", layer().getOpen());
+        assertEquals("OK can't continue without Sam", List.of("continueAlone"), calls);
+        done();
     }
 
     @Test public void leavingFromLeaveRoomKeepsTheRecoveryCardDown() throws Exception {

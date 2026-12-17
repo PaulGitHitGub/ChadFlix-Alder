@@ -155,6 +155,8 @@ internal class RoomPlayLayer(
         drawn = s
         subTop = captionTop()
         if (s.alone && !s.closed) { close(); closeAsk(); dropCard(); trackDue = false }
+        if (s.link == null) departed = false // back in the room before it answered: all of it comes back
+        if (departed) close()
         stillMeant(s) // a stale menu goes first, so the card owed next (the track) can take its place in this pass
         stack(s); notice(s); hold(s); chat(s); reactions(s); cards(s)
         pillBox.visibility = if (panel == RoomButton.PEOPLE) INVISIBLE else VISIBLE // People says it (the new host's count) itself
@@ -247,7 +249,7 @@ internal class RoomPlayLayer(
     }
 
     private fun stack(s: RoomPlay) {
-        if (s.alone || s.closed) { // Room Closed: nobody is in it any more; the faces go, and with them any turning ring
+        if (s.alone || s.closed || departed) { // Room Closed, or leaving: nobody is in it any more; the faces go, and with them any turning ring
             stackBox.visibility = GONE
             faces.removeAllViews()
             return
@@ -324,10 +326,10 @@ internal class RoomPlayLayer(
      */
     private fun showNotice() {
         val s = drawn ?: return
-        val t = timed
-        val away = if (t == null) s.hostAway else null
-        val paused = t == null && away == null && s.pausedBy != null
-        val shown = t ?: away?.let { RoomNotice(0, NoticeKind.RECONNECTING, it.who) } ?: s.pausedBy?.let { RoomNotice(0, NoticeKind.PLAYING, it.who, it.atMs) }
+        val t = if (departed) null else timed // leaving: no line at the top while the room answers
+        val away = if (t == null && !departed) s.hostAway else null
+        val paused = t == null && away == null && !departed && s.pausedBy != null
+        val shown = if (departed) null else t ?: away?.let { RoomNotice(0, NoticeKind.RECONNECTING, it.who) } ?: s.pausedBy?.let { RoomNotice(0, NoticeKind.PLAYING, it.who, it.atMs) }
         val moved = shown?.kind == NoticeKind.MOVED && controlsShown()
         val count = away?.let { screen.resources.getQuantityString(R.plurals.rp_new_host_in, it.seconds, it.seconds) }
         val key = when {
@@ -404,7 +406,7 @@ internal class RoomPlayLayer(
 
     private fun hold(s: RoomPlay) {
         val h = s.hold
-        if (h == null || s.alone || card != null || asking) { // one card at a time: under another it goes, and comes back if still due
+        if (h == null || s.alone || departed || card != null || asking) { // one card at a time: under another it goes, and comes back if still due
             if (holdBox.visibility == VISIBLE) { holdBox.visibility = GONE; holdBox.removeAllViews(); holdKey = null; holdText = null; holdRing = null }
             return
         }
@@ -458,7 +460,7 @@ internal class RoomPlayLayer(
     private val rows = LinkedHashMap<Long, View>()
     private val chatTick = Runnable { showChat() }
 
-    private fun chatHidden(s: RoomPlay) = s.alone || s.hideChat || covered() || controlsShown() || chatBottom() == null
+    private fun chatHidden(s: RoomPlay) = s.alone || departed || s.hideChat || covered() || controlsShown() || chatBottom() == null
 
     /** The chat stack's distance from the bottom: its usual place, or above the subtitles; null when they leave no room for it. */
     private fun chatBottom(): Int? {
@@ -552,7 +554,7 @@ internal class RoomPlayLayer(
 
     private fun reactions(s: RoomPlay) {
         var newest = reacted
-        val off = s.alone || s.hideReactions || covered()
+        val off = s.alone || departed || s.hideReactions || covered()
         if (off) for (b in bursts) if (b != null && b.view.visibility == VISIBLE) stop(b)
         for (r in s.reactions) if (r.id > reacted) {
             if (r.id > newest) newest = r.id
@@ -615,7 +617,7 @@ internal class RoomPlayLayer(
 
     /** React: the six reactions in a row above the buttons; OK sends one and closes, the remote back on React. */
     fun openPicker() {
-        if (!inRoom) return
+        if (!inRoom || departed) return
         close()
         val tiles = REACTIONS.mapIndexed { i, (emoji, word) -> EmoTile(screen, emoji, screen.getString(word)).apply {
             id = View.generateViewId()
@@ -637,7 +639,7 @@ internal class RoomPlayLayer(
     /** Chat: a small card over the Chat button, to pair a phone (or disconnect it) and to hide the chat lines on this TV. */
     fun openChatMenu() {
         val s = drawn ?: return
-        if (s.alone) return
+        if (s.alone || departed) return
         close()
         val paired = s.phonePaired
         chatShape = "$paired/${s.hideChat}"
@@ -678,7 +680,7 @@ internal class RoomPlayLayer(
     /** People: everyone in the room on the right, and the room's own buttons under them. The player's controls go. */
     fun openPeople() {
         val s = drawn ?: return
-        if (s.alone) return
+        if (s.alone || departed) return
         close()
         hideControls()
         val people = PeoplePanel(s)
@@ -729,7 +731,8 @@ internal class RoomPlayLayer(
     /** "Your preferred track isn't available." is owed: it waits for any other card or question to go, and stays owed until answered. */
     private var trackDue = false
     private var pairingUp = false
-    /** Exit or Continue Alone was chosen on Leave Room? while the connection was lost: the recovery card stays down. */
+    /** Exit or Continue Alone was chosen on Leave Room? while the connection was lost: until the room answers (or the connection
+     *  comes back) nothing of the room's shows: no card, wait, line at the top, chat, reaction, corner or panel. */
     private var departed = false
 
     /**
@@ -788,7 +791,6 @@ internal class RoomPlayLayer(
         val link = s.link
         val pairing = s.pairing
         if (pairing != null) pairSent = false // the room answered Pair Phone
-        if (link == null) departed = false
         val want = when {
             s.alone || s.closed || departed -> null // leaving: no card of the room's comes up while it answers
             link != null -> "$LINK$link"
