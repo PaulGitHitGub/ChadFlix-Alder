@@ -200,6 +200,22 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertEquals(2, player.seeks.size)
     }
 
+    @Test fun lateReopenUsesTheMeasuredOpenAndNeverChasesASecondTime() {
+        online()
+        player.base = 17343
+        player.seekMs = 2900
+        timeline(2, "running", "continue", 17343, at = time, phase = "catching")
+        playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
+        playback.bind(2200)
+        // Already one second late. One measured aim, then Retry if even that misses by 600 ms.
+        assertEquals(listOf(20643L), player.seeks)
+        ack()
+        tick(3000)
+        assertTrue(playback.controls!!.retry)
+        assertFalse(player.play)
+        assertEquals(listOf(20643L), player.seeks)
+    }
+
     @Test fun oldWorkerPlayOvertakingPausedSeekDoesNotStartOneSecondBehind() {
         bind()
         player.seekMs = 2000
