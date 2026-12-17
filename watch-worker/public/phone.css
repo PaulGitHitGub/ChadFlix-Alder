@@ -23,7 +23,7 @@ button { height: 52px; border: 0; border-radius: 26px; margin-top: auto; backgro
 section > button:not([hidden]) ~ button { margin-top: 10px; }
 button:active { opacity: .7; }
 .main { background: var(--text); color: var(--base); box-shadow: none; }
-.main:disabled { color: var(--text3); background: rgba(14,12,10,.45); }
+button:disabled { color: var(--text3); background: rgba(14,12,10,.45); }
 .row { display: flex; gap: 10px; margin-top: 10px; }
 #check .row { margin-top: auto; }
 .row button { flex: 1; min-width: 0; margin: 0; }
@@ -49,4 +49,6 @@ input::placeholder { color: var(--text3); opacity: 1; }
 .hint { font-size: 13px; color: var(--text3); margin: 8px 2px 10px; line-height: 18px; }
 #error { font-size: 13px; line-height: 18px; color: var(--alert); margin: -4px 2px 10px; }
 #error:empty { margin: 0; }
-#chat h1 { margin: 0; padding-bottom: 12px; border-bottom: 1.5px solid var(--edge); }
+#chat header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1.5px solid var(--edge); }
+#chat h1 { margin: 0; }
+#profile { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text3); }

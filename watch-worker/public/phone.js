@@ -28,7 +28,7 @@
     picker.hidden = true;
     draft.value = "";
     messages.replaceChildren();
-    for (const key of ["code", "comparison", "error"]) $(key).textContent = "";
+    for (const key of ["code", "comparison", "error", "profile"]) $(key).textContent = "";
     show(page);
   }
 
@@ -133,7 +133,8 @@
     if (m?.v !== 1 || /\.|\d[eE]/.test(syntax) || Object.keys(m).length !== syntax.split(":").length - 1) return;
     const schema = {
       OPEN: "route slot proof until", PAIR_CHECK: "request comparison until remainingMs",
-      PAIRED: "resume" in m ? "member active resume" : "member active",
+      // The TV may name the phone's profile (shown in the chat header) and, on the first pairing, send the resume proof.
+      PAIRED: "member active" + ("resume" in m ? " resume" : "") + ("name" in m ? " name" : ""),
       CHAT_READY: "value", ACK: "id", CLOSED: "reason", ERROR: "id" in m ? "id reason retryMs" : "reason retryMs", PONG: "a b c rev",
       MESSAGE: "seq member name text", REACTION: "seq member name emoji",
     };
@@ -169,7 +170,8 @@
       heartbeat();
     } else if (m.type === "PONG" && m.rev === 0) {
       if (m.a === ping) missed = 0;
-    } else if (m.type === "PAIRED" && !member && m.active === true && positive(m.member)) {
+    } else if (m.type === "PAIRED" && !member && m.active === true && positive(m.member) &&
+        (m.name === undefined || typeof m.name === "string")) {
       if (resuming) heartbeat();
       else {
         if (!request || !$("approve").disabled || typeof m.resume !== "string" || !handle.test(m.resume)) return fail();
@@ -181,6 +183,7 @@
       retryMs = 2000;
       member = m.member;
       clearTimeout(deadline);
+      $("profile").textContent = m.name ?? "";
       $("comparison").textContent = "";
       ready(false);
       show("chat");

@@ -97,12 +97,15 @@ async function exercise(mount) {
   await scan();
   $("approve").click();
   check(sent.at(-1).type === "CONFIRM" && sent.at(-1).request === 2 && $("chat").hidden, "approve");
-  ws.receive("PAIRED", { active: true, member: 7, resume });
+  ws.receive("PAIRED", { active: true, member: 7, resume, name: "Pat" });
   check(!$("chat").hidden && shown("chat") && !shown("picker") && $("send").disabled && !$("comparison").textContent, "waiting");
+  const look = id => getComputedStyle($(id)).color;
+  check($("profile").textContent === "Pat" && look("react") !== look("disconnect") && look("react") === look("send"), "profile name, disabled look");
   ws.receive("PONG", { a: 100, b: 200, c: 300, rev: 0 });
   ws.receive("MESSAGE", { name: "Jo", member: 2, seq: 4, text: "late" });
   check(!ws.closed && !$("messages").textContent, "late events");
   ws.receive("CHAT_READY", { value: true });
+  check(!$("react").disabled && look("react") === look("disconnect") && look("send") !== look("react"), "enabled look");
   for (const [text, hint] of [[" ", "Enter"], ["www.example.invalid", "Remove"], ["界".repeat(161), "Keep"], ["😃".repeat(129), "Keep"]]) {
     $("draft").value = text;
     $("send").click();
@@ -137,7 +140,7 @@ async function exercise(mount) {
   document.hidden = true;
   document.dispatchEvent(new Event("visibilitychange"));
   ws.receive("MESSAGE", { name: "Jo", member: 2, seq: 6, text: "late" });
-  check(!$("draft").value && !$("messages").textContent && ws.closed && sent.at(-1).action !== "revoke", "lock");
+  check(!$("draft").value && !$("messages").textContent && ws.closed && sent.at(-1).action !== "revoke" && !$("profile").textContent, "lock");
   check(sessionStorage.length === 1 && sessionStorage.getItem("watch.phone") === route + "." + resume &&
     !localStorage.length && !history.state && !location.hash, "tab only");
   const recover = async expected => {
@@ -162,7 +165,12 @@ async function exercise(mount) {
   check(ws.closed && !$("disconnected").hidden && !sessionStorage.length, "room ended");
   await scan();
   $("approve").click();
+  ws.receive("PAIRED", { active: true, member: 7, resume, name: 5 });
+  check(ws.closed && $("chat").hidden && !$("profile").textContent && !sessionStorage.length, "bad name");
+  await scan();
+  $("approve").click();
   ws.receive("PAIRED", { active: true, member: 7, resume });
+  check(!$("chat").hidden && !$("profile").textContent, "no name");
   $("disconnect").click();
   check(ws.closed && sent.at(-1).action === "revoke" && !sessionStorage.length, "disconnect");
   await scan();
