@@ -119,7 +119,7 @@
     <string name="ai_voice_unavailable">Pesquisa por voz indisponível</string>
     <string name="ai_voice_error">A pesquisa por voz não responde. Tente de novo em instantes.</string>
     <string name="ai_missed">Fale claramente no controle remoto e tente novamente.</string>
-    <string name="ai_again">Perguntar de novo</string>
+    <string name="ai_again">Nova pergunta</string>
     <string name="ai_stop">Parar de ouvir</string>
     <string name="ai_switch">Mudar para o teclado</string>
     <string name="ai_clear">Limpar</string>

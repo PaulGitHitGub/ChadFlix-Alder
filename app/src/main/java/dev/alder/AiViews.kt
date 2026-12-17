@@ -42,28 +42,29 @@ internal class AiPoster(val title: String, path: String, val focus: Float, val t
 }
 
 // Pin the selected TMDB shots: the still feeds the page's wash, the four posters the card, in the order the list reads.
-internal class AiExample(val name: Int, path: String, vararg val posters: AiPoster) {
+// [kind]: what the card's titles are, which its search asks for whatever the Search pill says.
+internal class AiExample(val name: Int, val kind: AiKind, path: String, vararg val posters: AiPoster) {
     val art = "https://image.tmdb.org/t/p/w300$path" // only the page wash uses it, at 120 px
     val titles = posters.joinToString(" / ") { it.title }
 }
 
 internal val aiExamples = listOf(
-    AiExample(R.string.ai_sci_fi, "/8sNiAPPYU14PUepFNeSNGUTiHW.jpg",
+    AiExample(R.string.ai_sci_fi, AiKind.AUTO, "/8sNiAPPYU14PUepFNeSNGUTiHW.jpg",
         AiPoster("Her", "/eCOtqtfvn7mxGl6nfmq4b1exJRc.jpg", .36f, 0f, .75f),
         AiPoster("Dark", "/wiiyc3m6HKaQhFBYeuM7ySCNQsG.jpg", .50f, 0f, .79f),
         AiPoster("Interstellar", "/yQvGrMoipbRoddT0ZR8tPoR7NfX.jpg", .62f, 0f, .84f),
         AiPoster("Arrival", "/pEzNVQfdzYDzVK0XqxERIw2x2se.jpg", .27f, 0f, .86f)),
-    AiExample(R.string.ai_mysteries, "/jB3CQHS4zBzD00yZG936WmsH6P4.jpg",
+    AiExample(R.string.ai_mysteries, AiKind.SHOWS, "/jB3CQHS4zBzD00yZG936WmsH6P4.jpg",
         AiPoster("Poirot", "/6f4IVfbn8knb7RjdZlGLuW5guDc.jpg", .22f, 0f, .80f),
         AiPoster("Cadfael", "/gZUCGw4DOJZXMVcPnoUQi7cfY3n.jpg", .30f, 0f, .79f),
         AiPoster("Midsomer Murders", "/pz7tsWxe0TTdfJnWPjZAEnrSl5M.jpg", .22f, 0f, .64f),
         AiPoster("Lovejoy", "/d433J9jLaOI3T99mPIudkW6b9RO.jpg", .28f, 0f, .70f)),
-    AiExample(R.string.ai_heist, "/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg",
+    AiExample(R.string.ai_heist, AiKind.MOVIES, "/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg",
         AiPoster("The Town", "/mBkUUTrUpn2FfQHibMBupflBNSU.jpg", .30f, 0f, .775f),
         AiPoster("Heat", "/umSVjVdbVwtx5ryCA2QXL44Durm.jpg", .30f, 0f, .85f),
         AiPoster("Inception", "/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg", .52f, 0f, .84f),
         AiPoster("Reservoir Dogs", "/xi8Iu6qyTfyZVDVy60raIOYJJmk.jpg", .32f, 0f, .54f)),
-    AiExample(R.string.ai_animated, "/5cvnxEHT3e39DvT6ARw4GNCFrB0.jpg",
+    AiExample(R.string.ai_animated, AiKind.SHOWS, "/5cvnxEHT3e39DvT6ARw4GNCFrB0.jpg",
         AiPoster("Castlevania", "/WzFHnJY44uDERER0xi1jOdoafT.jpg", .40f, .17f, 1f),
         AiPoster("Arcane", "/87C0wecB8bHb1PsrKBI4kJiEkgV.jpg", .20f, 0f, .77f),
         AiPoster("Invincible", "/4tblBrslcKSifMVZ3TmtT2ukMor.jpg", .36f, 0f, .73f),
@@ -208,10 +209,20 @@ internal fun Screen.aiQuestion(prompt: View) = FrameLayout(this).apply {
     }, FrameLayout.LayoutParams(-2, -1))
 }
 
-/** An empty poster or face while Ask AI reads: the loading look's two greys. */
-internal fun Screen.aiSkeleton(i: Int, round: Boolean = false) = View(this).apply {
+/** One fading background, with no offscreen layer even on API 23. */
+internal class AiSkeleton(screen: Screen) : View(screen) {
+    override fun hasOverlappingRendering() = false
+}
+
+internal fun Screen.aiSkeleton(i: Int, round: Boolean = false) = AiSkeleton(this).apply {
     val color = if (i % 3 == 1) 0xff22201e.toInt() else if (i % 3 == 2) 0xff1d1b1a.toInt() else HomeStyle.PLACEHOLDER
     background = if (round) HomeStyle.pill(color) else aiBox(color).apply { setStroke(1, 0x0dfff0dc) }
+}
+
+/** The loading pulse's alpha for [fraction]: one value a frame, set on each shape by index (no iterator, no boxing). */
+internal fun pulse(shapes: List<View>, fraction: Float) {
+    val alpha = .8f + .2f * fraction
+    for (i in shapes.indices) shapes[i].alpha = alpha
 }
 
 /**
@@ -243,10 +254,12 @@ internal fun Screen.aiWait(host: FrameLayout, prompt: String, cancel: View): Val
         addView(sweep, dp(167), -1)
     }, side, 55, width, 3)
     place(aiText(getString(R.string.ai_wait), 11f, HomeStyle.LABEL_GREY), side, 66, -2, 14)
-    // Disjoint shapes can pulse without an offscreen layer for the whole group.
+    // Disjoint shapes, each pulsing with no offscreen layer.
     val skeletons = mutableListOf<View>()
     fun skeleton(i: Int, round: Boolean = false) = aiSkeleton(i, round).also(skeletons::add)
-    listOf(410, 395, 420, 260).forEachIndexed { i, w -> place(View(this).apply { background = rounded(0x1affffff, 5); skeletons += this }, side, 93 + i * 41 / 2, w, 10) }
+    listOf(410, 395, 420, 260).forEachIndexed { i, w ->
+        place(AiSkeleton(this).apply { background = rounded(0x1affffff, 5); skeletons += this }, side, 93 + i * 41 / 2, w, 10)
+    }
     repeat(SearchLayout.CAST_FACES) { place(skeleton(it, round = true), side + it * SearchLayout.CAST_STEP, 190, SearchLayout.CAST_FACE, SearchLayout.CAST_FACE) }
     place(cancel, ExploreScreen.LIST_BLOCK_X, ExploreScreen.LIST_BLOCK_TOP, ExploreScreen.LIST_BLOCK_W, Screen.LIST_BAND_H)
     host.addView(skeleton(0), FrameLayout.LayoutParams(dp(HomeStyle.WIDE_W), dp(HomeStyle.CARD_H), Gravity.END).apply {
@@ -270,14 +283,15 @@ internal fun Screen.aiWait(host: FrameLayout, prompt: String, cancel: View): Val
     cancel.requestFocus()
     if (!animationsOn()) { sweep.translationX = dp(118).toFloat(); stage(1); return null }
     stage(0)
+    val travel = dp(width - 167)
     return ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 2200
         repeatCount = ValueAnimator.INFINITE
         repeatMode = ValueAnimator.REVERSE
         var previous = 0
         addUpdateListener {
-            sweep.translationX = dp(width - 167) * it.animatedFraction
-            for (v in skeletons) v.alpha = .8f + .2f * it.animatedFraction
+            sweep.translationX = travel * it.animatedFraction
+            pulse(skeletons, it.animatedFraction)
             val current = if (it.currentPlayTime < 2200) 0 else if (it.currentPlayTime < 15000) 1 else 2
             if (previous != current) { previous = current; stage(current) }
         }

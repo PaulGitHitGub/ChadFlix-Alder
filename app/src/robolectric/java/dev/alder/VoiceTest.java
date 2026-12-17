@@ -147,6 +147,9 @@ public class VoiceTest {
                     if (movie) movieSkip = skip;
                     if (mode.equals("failure") || movie && (mode.equals("firstFailure") || mode.equals("pageFailure") && skip > 0)) code = 504;
                     if (mode.equals("keptFailure") && path.contains("/all/")) code = 504;
+                    if (mode.equals("keptBroken") && path.contains("/series/")) code = 504;
+                    // "siblingRetry": films' second page fails once; the "all" row (films too) has three pages.
+                    if (mode.equals("siblingRetry") && movie && skip == 4 && askedFor("movie", 4) == 1) code = 504;
                     if (mode.equals("slowNext") && skip > 0) Thread.sleep(800);
                     int n = movie ? 9 : path.contains("/series/") ? 12 : 7;
                     if (skip > 0 || mode.equals("empty") || mode.equals("gap") && path.contains("/series/")) n = 0;
@@ -157,9 +160,20 @@ public class VoiceTest {
                     String type = path.contains("/all/") ? "channel" : movie ? "movie" : "series";
                     // An "all" row whose first page is all movies and whose second holds one show; no series catalog answers.
                     // "kept": an "all" row of six pages of movies, then one show; no series catalog answers.
-                    if (mode.equals("kept")) {
+                    // "keptBroken": the same, with the series catalog failing; "keptEmpty": the "all" row ends after five pages.
+                    if (mode.equals("kept") || mode.equals("keptBroken") || mode.equals("keptEmpty")) {
                         n = path.contains("/series/") ? 0 : path.contains("/all/") ? (skip < 120 ? 20 : skip == 120 ? 1 : 0) : n;
+                        if (mode.equals("keptEmpty") && skip >= 100) { gate.await(6, TimeUnit.SECONDS); n = 0; }
                         if (path.contains("/all/")) type = skip < 120 ? "movie" : "series";
+                    }
+                    // "dupes": one film a page from each row; the "all" row's (films) are the films row's next and first.
+                    if (mode.equals("dupes")) {
+                        n = path.contains("/all/") ? (skip < 2 ? 1 : 0) : skip < 3 ? 1 : 0;
+                        if (path.contains("/all/")) type = "movie";
+                    }
+                    if (mode.equals("siblingRetry")) {
+                        n = path.contains("/all/") ? (skip < 3 ? 1 : 0) : skip < 8 ? 4 : 0;
+                        if (path.contains("/all/")) type = "movie";
                     }
                     if (mode.equals("mixed") && path.contains("/all/")) type = "mixed";
                     JSONArray items = new JSONArray();
@@ -175,6 +189,8 @@ public class VoiceTest {
                     if (grid && !movie) posters = SCENE_SHOWS;
                     for (int i = 0; i < n; i++) {
                         String id = grid && i == 0 && skip == 0 ? "tmdb:fixture0" : "local" + (skip+i);
+                        if (mode.equals("dupes") && path.contains("/all/")) id = "local" + (1 - skip);
+                        if (mode.equals("siblingRetry") && path.contains("/all/")) id = "all" + (skip+i);
                         String name = grid ? posters[i % posters.length].replace("-p", "").replace("p-", "") : "Arrival";
                         var item = new JSONObject().put("id", id)
                             .put("type", type.equals("mixed") ? (i % 2 == 0 ? "movie" : "series") : type).put("name", grid ? SCENE_NAMES.getOrDefault(name, name) : "Arrival")
@@ -1174,7 +1190,7 @@ public class VoiceTest {
         for (int i = 0; i < results.getChildCount(); i++) {
             View v = results.getChildAt(i);
             if (v instanceof LinearLayout && ((LinearLayout)v).getChildCount() > 0 && !(v.getTag() instanceof HorizontalCardRail)
-                && (((LinearLayout)v).getChildAt(0) instanceof MediaCardView || ((LinearLayout)v).getChildAt(0).getClass() == View.class)) lines.add((LinearLayout)v); // posters, or empty places
+                && (((LinearLayout)v).getChildAt(0) instanceof MediaCardView || ((LinearLayout)v).getChildAt(0) instanceof AiSkeleton)) lines.add((LinearLayout)v);
         }
         return lines;
     }
@@ -1198,7 +1214,11 @@ public class VoiceTest {
         assertEquals(View.VISIBLE, view.getVisibility());
         assertEquals("Search Movies", say(view));
         assertEquals(280, view.getWidth());
-        assertEquals(52, view.getHeight());
+        assertEquals(64, view.getHeight()); // as tall as Voice and Keyboard, and as far from Keyboard as they are apart
+        View keyboard = ((LinearLayout)view.getParent()).getChildAt(1);
+        View voice = ((LinearLayout)view.getParent()).getChildAt(0);
+        assertEquals(keyboard.getHeight(), view.getHeight());
+        assertEquals(keyboard.getLeft() - voice.getRight(), view.getLeft() - keyboard.getRight());
         assertTrue(((View)getField(ai,"suggestions")).hasFocus());
         shot("r2-idle-pill", false);
         toPill();
@@ -1226,7 +1246,7 @@ public class VoiceTest {
         int[] xy = new int[2];
         view.getLocationOnScreen(xy);
         assertEquals(xy[0], dialog.getWindow().getAttributes().x);
-        assertEquals(xy[1] + 52 + 12, dialog.getWindow().getAttributes().y);
+        assertEquals(xy[1] + 64 + 12, dialog.getWindow().getAttributes().y);
         shot("r2-idle-list", false);
         asked.clear();
         row(dialog, "Shows").performClick();
@@ -1304,6 +1324,8 @@ public class VoiceTest {
 
     /** Over results the list asks again at once: no wait, no note, the results land on the pill; the same kind asks nothing. */
     @Test public void handPickOverResultsAsksAtOnce() throws Exception {
+        controller.windowFocusChanged(true);
+        advance(600); // past Search's arrival grace for OK
         mode = "shots";
         ask("Heist Movies Where the Plan Goes Wrong", false);
         assertEquals(AiKind.MOVIES, searched());
@@ -1318,12 +1340,18 @@ public class VoiceTest {
         assertTrue(asked.isEmpty());
         assertSame(pill(), focus());
         assertEquals(AiStage.RESULTS, getField(ai, "mode"));
-        // Back closes the list with no change.
-        focus().performClick();
+        // Remote OK opens the list and Back closes it without a request.
+        long now = android.os.SystemClock.uptimeMillis();
+        activity.dispatchKeyEvent(new android.view.KeyEvent(now, now, ACTION_DOWN, KEYCODE_DPAD_CENTER, 0));
+        activity.dispatchKeyEvent(new android.view.KeyEvent(now, now, ACTION_UP, KEYCODE_DPAD_CENTER, 0));
         advance(100);
         assertNotNull(list());
-        list().cancel();
+        var chooser = list();
+        chooser.dispatchKeyEvent(new android.view.KeyEvent(ACTION_DOWN, KEYCODE_BACK));
+        chooser.dispatchKeyEvent(new android.view.KeyEvent(ACTION_UP, KEYCODE_BACK));
         advance(100);
+        assertNull(list());
+        assertTrue(asked.isEmpty());
         assertSame(pill(), focus());
         press(KEYCODE_DPAD_DOWN);
         assertSame(poster, focus());
@@ -1344,6 +1372,16 @@ public class VoiceTest {
         assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
         assertSame(pill(), focus());
         assertEquals("Search Shows", say(pill()));
+        // Fix r2-1: the first show fills the top section with the remote still on the pill.
+        assertEquals("Arrival", ((TextView)getField(activity, "band")).getText().toString());
+        assertEquals(View.VISIBLE, ((View)getField(activity, "infoBody")).getVisibility());
+        assertSame(((View)getField(ai, "firstPoster")).getTag(), getField(activity, "shown"));
+        if (art != null) {
+            advance(600);
+            assertSame(getField(activity, "shown"), getField(activity, "heroMeta"));
+            assertEquals(View.VISIBLE, ((View)getField(activity, "picture")).getVisibility());
+        }
+        assertSame(pill(), focus());
         // Ask Again over it: Up to the top bar and back, Down to the pill, then the first poster.
         press(KEYCODE_DPAD_UP);
         assertSame(getField(activity, "heroButton"), focus());
@@ -1387,6 +1425,8 @@ public class VoiceTest {
         assertSame(lines().get(2).getChildAt(7), focus());
         focus().getLocationOnScreen(xy);
         assertEquals(552, xy[1]);
+        List<MediaCardView> grid = getField(activity, "catalogueCards");
+        assertEquals(45, grid.stream().filter(v -> (boolean)getField(v, "wanted")).count());
         assertEquals(50, sections().get(0).getCount()); // two lines short of the end: nothing more read yet
         press(KEYCODE_DPAD_DOWN);
         press(KEYCODE_DPAD_DOWN);
@@ -1455,10 +1495,202 @@ public class VoiceTest {
     @Test public void keptRowFailureKeepsTryAgain() throws Exception {
         mode = "keptFailure";
         ask("a tv show about dragons", false);
+        until(() -> inResults("Try Again") != null);
         assertEquals(5, cards(lines().get(0)));
         assertNotNull(inResults("Try Again"));
         AiSection shows = sections().stream().filter(x -> x.getCatalog().getType().equals("series")).findFirst().get();
         assertEquals(5, shows.getCount());
+    }
+
+    private long askedFor(String type, int skip) {
+        synchronized (asked) { return asked.stream().filter(p -> p.contains("/" + type + "/") && (skip == 0 ? !p.contains("&skip=") : p.contains("&skip=" + skip + "."))).count(); }
+    }
+
+    private int posters() { int n = 0; for (LinearLayout l : lines()) n += cards(l); return n; }
+
+    /** Fix r2-1: one film a page; each Down past the grid's end reads the next page (no new poster to move to). */
+    @Test public void downPastTheGridReadsOn() throws Exception {
+        catalogs("movie");
+        mode = "tiny";
+        ask("Heist Movies Where the Plan Goes Wrong", false);
+        until(() -> sections().get(0).getCount() == 2); // the first poster asked for the second page
+        advance(500);
+        assertEquals(2, sections().get(0).getCount());
+        assertSame(lines().get(0).getChildAt(0), focus());
+        press(KEYCODE_DPAD_DOWN);
+        until(() -> sections().get(0).getCount() == 3);
+        press(KEYCODE_DPAD_DOWN);
+        until(() -> !sections().get(0).getMore());
+        assertEquals(3, movieSkip);
+        assertEquals(3, posters());
+        assertSame(lines().get(0).getChildAt(0), focus());
+    }
+
+    /** Fix r2-1: a batch of only another row's titles adds no poster, so the grid reads on by itself. */
+    @Test public void repeatsFromAnotherRowReadOn() throws Exception {
+        catalogs("movie", "all");
+        mode = "dupes";
+        ask("Heist Movies Where the Plan Goes Wrong", false);
+        until(() -> posters() == 3);
+        assertEquals(1, askedFor("movie", 2));
+        assertEquals(1, askedFor("all", 2));
+        assertSame(lines().get(0).getChildAt(0), focus());
+    }
+
+    /**
+     * Fix r2-1: a failed row offers Try Again and a kept row Keep Looking side by side; Try Again retries only the failed
+     * row, once, and Keep Looking only the kept one.
+     */
+    @Test public void tryAgainAndKeepLookingBothShow() throws Exception {
+        catalogs("series", "all");
+        mode = "keptBroken";
+        ask("a tv show about dragons", false);
+        assertEquals(AiKind.SHOWS, searched());
+        assertNotNull(inResults("Try Again"));
+        assertNotNull(inResults("Keep Looking"));
+        AiSection all = sections().stream().filter(x -> x.getCatalog().getType().equals("all")).findFirst().get();
+        long series = askedFor("series", 0);
+        inResults("Try Again").performClick();
+        until(() -> getField(ai, "holes") == null && inResults("Try Again") != null);
+        assertEquals(series + 1, askedFor("series", 0));
+        assertEquals(0, askedFor("all", 100));
+        assertNotNull(inResults("Keep Looking"));
+        inResults("Keep Looking").performClick();
+        until(() -> all.getCount() == 1);
+        assertEquals(series + 1, askedFor("series", 0));
+        assertEquals(1, cards(lines().get(0)));
+        assertNotNull(inResults("Try Again"));
+        assertNull(inResults("Keep Looking"));
+    }
+
+    /** Fix r2-1: Try Again's batch is asked for before the remote reaches the last poster, which mustn't start one first. */
+    @Test public void tryAgainRetriesBesideAHealthyRow() throws Exception {
+        catalogs("movie", "all");
+        mode = "siblingRetry";
+        ask("Heist Movies Where the Plan Goes Wrong", false);
+        until(() -> getField(ai, "holes") == null && inResults("Try Again") != null);
+        assertEquals(1, lines().size());
+        press(KEYCODE_DPAD_DOWN);
+        assertText("Try Again");
+        focus().performClick();
+        until(() -> getField(ai, "holes") == null && sections().get(0).getCount() == 8);
+        assertEquals(2, askedFor("movie", 4)); // the failed page, retried once
+        assertEquals(1, askedFor("all", 2)); // the healthy row read on in the same batch
+        assertSame(lines().get(0).getChildAt(0), focus());
+        assertNull(inResults("Try Again"));
+    }
+
+    /** Fix r2-1: Keep Looking that ends with nothing, and no poster on the page, is No Matches. */
+    @Test public void emptyContinuationIsNoMatches() throws Exception {
+        mode = "keptEmpty";
+        gate.countDown();
+        ask("a tv show about dragons", false);
+        assertTrue(lines().isEmpty());
+        press(KEYCODE_DPAD_DOWN);
+        press(KEYCODE_DPAD_DOWN);
+        assertText("Keep Looking");
+        focus().performClick();
+        until(() -> getField(ai, "mode") == AiStage.EMPTY);
+        assertNotNull(inStage("No Matches for This Prompt"));
+        assertText("Ask Again");
+    }
+
+    @Test public void lateEmptyContinuationWaitsForBackFromAskAgain() throws Exception {
+        mode = "keptEmpty";
+        ask("a tv show about dragons", false);
+        press(KEYCODE_DPAD_DOWN);
+        press(KEYCODE_DPAD_DOWN);
+        assertText("Keep Looking");
+        focus().performClick();
+        assertText("Ask Again");
+        focus().performClick();
+        gate.countDown();
+        until(() -> getField(ai, "holes") == null);
+        assertEquals(AiStage.LISTEN, getField(ai, "mode"));
+        press(KEYCODE_BACK);
+        assertEquals(AiStage.EMPTY, getField(ai, "mode"));
+        assertText("Ask Again");
+    }
+
+    /**
+     * Fix r2-1: both loading pulses fade their shapes with no offscreen layer; the grid's holds while Ask Again listens and
+     * goes on after Back, and its page landing then leaves the microphone's pulse running.
+     */
+    @Test public void pulsesUseNoLayersAndKeepTheirOwnAnimators() throws Exception {
+        catalogs("movie");
+        mode = "hold";
+        gate = new CountDownLatch(1);
+        callInstanceMethod(ai, "ask", ClassParameter.from(String.class, "Heist Movies Where the Plan Goes Wrong"));
+        advance(200);
+        assertEquals(AiStage.WAIT, getField(ai, "mode"));
+        var shapes = new ArrayList<View>();
+        collectShapes(getField(ai, "stage"), shapes);
+        assertEquals(28, shapes.stream().filter(v -> !v.getHasOverlappingRendering()).count()); // plot, faces, trailer, posters
+        // The first pages go; the next waits on a new gate.
+        CountDownLatch first = gate;
+        gate = new CountDownLatch(1);
+        mode = "gridMore";
+        first.countDown();
+        until(() -> getField(ai, "mode") == AiStage.RESULTS);
+        until(() -> getField(ai, "holes") != null);
+        List<View> holes = getField(ai, "holes");
+        for (View v : holes) assertFalse(v.getHasOverlappingRendering());
+        var events = new ArrayList<String>();
+        // Robolectric ends repeating animators early: stand-ins record what the page asks of each pulse.
+        setField(ai, "holesMotion", recorder("grid", events));
+        // Ask Again: the grid's pulse holds; Back: it goes on.
+        ((View)getField(activity, "heroButton")).requestFocus();
+        focus().performClick();
+        advance(100);
+        assertEquals(AiStage.LISTEN, getField(ai, "mode"));
+        press(KEYCODE_BACK);
+        assertEquals(AiStage.RESULTS, getField(ai, "mode"));
+        assertEquals(List.of("grid pause", "grid resume"), events);
+        // The page lands while the microphone listens: only the grid's pulse stops.
+        ((View)getField(activity, "heroButton")).requestFocus();
+        focus().performClick();
+        advance(100);
+        assertNotNull(getField(ai, "motion"));
+        android.animation.ValueAnimator mic = recorder("mic", events);
+        setField(ai, "motion", mic);
+        events.clear();
+        mode = "empty";
+        gate.countDown();
+        until(() -> getField(ai, "holes") == null);
+        assertSame(mic, getField(ai, "motion"));
+        assertEquals(List.of("grid cancel"), events);
+        assertNull(getField(ai, "holesMotion"));
+        press(KEYCODE_BACK);
+        assertEquals(AiStage.RESULTS, getField(ai, "mode"));
+    }
+
+    private android.animation.ValueAnimator recorder(String name, List<String> events) {
+        return new android.animation.ValueAnimator() {
+            @Override public void pause() { events.add(name + " pause"); }
+            @Override public void resume() { events.add(name + " resume"); }
+            @Override public void cancel() { events.add(name + " cancel"); }
+        };
+    }
+
+    private void collectShapes(View v, List<View> into) {
+        if (v instanceof AiSkeleton) into.add(v);
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup)v).getChildCount(); i++) collectShapes(((android.view.ViewGroup)v).getChildAt(i), into);
+    }
+
+    /** Fix r2-1 (Fable S1): a Try Asking card searches what its titles are, whatever the pill says, and leaves the pill. */
+    @Test public void tryAskingCardsSearchTheirOwnKind() throws Exception {
+        LinearLayout gallery = getField(ai, "suggestions");
+        AiKind[] expected = {AiKind.AUTO, AiKind.SHOWS, AiKind.MOVIES, AiKind.SHOWS};
+        for (int i = 0; i < 4; i++) {
+            if (getField(ai, "mode") != AiStage.IDLE) { press(KEYCODE_BACK); gallery = getField(ai, "suggestions"); }
+            asked.clear();
+            mode = "shots";
+            ((LinearLayout)gallery.getChildAt(1 + i / 2)).getChildAt(i % 2).performClick();
+            until(() -> getField(ai, "mode") == AiStage.RESULTS);
+            assertEquals(expected[i], searched());
+            assertEquals(AiKind.MOVIES, kind());
+            assertEquals(expected[i] == AiKind.AUTO ? Set.of("all", "movie", "series") : Set.of("all", expected[i].getType()), askedTypes());
+        }
     }
 
     /** Both kinds named search every catalog whatever the pill offers, and "all" rows keep both kinds. */
@@ -1616,6 +1848,10 @@ public class VoiceTest {
         pick("Auto");
         until(() -> getField(ai, "mode") == AiStage.RESULTS);
         assertSame(pill(), focus());
+        settle();
+        assertSame(((View)getField(ai, "firstPoster")).getTag(), getField(activity, "shown"));
+        if (art != null) assertTrue(((MediaCardView)getField(activity, "picture")).getHasBackdrop());
+        shot("r2-auto-before-down", false);
         press(KEYCODE_DPAD_DOWN);
         settle();
         shot("r2-08-auto-rows", false);

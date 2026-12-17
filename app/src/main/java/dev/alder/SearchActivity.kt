@@ -1228,6 +1228,8 @@ class SearchActivity : ExploreScreen() {
         private val kindWords by lazy { AiKindWords.of(screen) }
         private var idlePill: Pill? = null // the start page's Search pill
         private lateinit var askAgain: Pill // the results' Ask Again, in Search's Filters slot (Search's Sort is the kind)
+        private var holesMotion: ValueAnimator? = null // the one-kind grid's empty posters' pulse, held while hidden
+        private var gridMore: (() -> Unit)? = null // the one-kind grid's next batch, when none is being read
 
         private fun action(label: Int, icon: Int = 0, quiet: Boolean = false, large: Boolean = false, click: () -> Unit) =
             aiText(getString(label), if (large) 12.5f else 11.5f, face = semiBoldFace).apply {
@@ -1414,7 +1416,7 @@ class SearchActivity : ExploreScreen() {
 
         private fun show(next: AiStage) {
             // Keep the Results action across switches between voice and keyboard.
-            if (next == AiStage.IDLE || next == AiStage.WAIT) returnAction = null
+            if (next == AiStage.IDLE || next == AiStage.WAIT || next == AiStage.EMPTY || next == AiStage.ERROR) returnAction = null
             else if (mode == AiStage.RESULTS) returnAction = listOf(heroButton, sortButton.view).firstOrNull { it.isFocused }
             idlePill = null
             cancelVoice()
@@ -1440,6 +1442,9 @@ class SearchActivity : ExploreScreen() {
             // The posters go first: the hero's pills losing the remote mustn't hand it to a poster (the one to come back to).
             resultsScroll.visibility = if (list) View.VISIBLE else View.INVISIBLE
             hero.visibility = resultsScroll.visibility
+            // A film given to the hero while it was hidden (the remote kept on a pill) shows now; the trailer waits for a poster.
+            if (list) showUnseen()
+            if (list) holesMotion?.resume() else holesMotion?.pause()
             setArrival(arrivalTo)
             headerBar.visibility = if (mode == AiStage.WAIT) View.GONE else View.VISIBLE
             if (mode == AiStage.IDLE || listeningStage || mode == AiStage.ERROR) {
@@ -1474,7 +1479,7 @@ class SearchActivity : ExploreScreen() {
                     line.addView(promptCard(example, mode, h, {
                         art = example.art
                         if (mode == AiStage.IDLE) backdrop(art)
-                    }, ::ask), LinearLayout.LayoutParams(0, -2, 1f).apply { if (x > 0) marginStart = gap })
+                    }) { search(it, example.kind) }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (x > 0) marginStart = gap })
                 }
                 suggestions.addView(line, LinearLayout.LayoutParams(-1, -2).apply { if (y > 0) topMargin = gap })
             }
@@ -1496,9 +1501,8 @@ class SearchActivity : ExploreScreen() {
             val kinds = kindPill(below = true).also { idlePill = it; paint(it, kind) }
             actions = row(action(R.string.search_voice, R.drawable.ic_ai_mic, large = true) { listen() },
                 action(R.string.ex_keyboard, R.drawable.ic_ai_keyboard, quiet = true, large = true) { type("") }, kinds.view)
-            (kinds.view.layoutParams as LinearLayout.LayoutParams).apply {
-                width = dp(LIST_BLOCK_W); height = dp(LIST_BAND_H); marginStart = dp(16)
-            }
+            // As tall as Voice and Keyboard, the same gap after them.
+            kinds.view.layoutParams.width = dp(LIST_BLOCK_W)
             place(actions, PAD, 92, h = 32, end = true)
             gallery()
             suggestions.requestFocus()
@@ -1665,7 +1669,10 @@ class SearchActivity : ExploreScreen() {
 
         fun cancelRequests() {
             motion?.cancel()
+            holesMotion?.cancel()
+            holesMotion = null
             holes = null
+            gridMore = null
             request++
             sections.forEach { it.cancel() }
             sections = emptyList()
@@ -1713,7 +1720,7 @@ class SearchActivity : ExploreScreen() {
                 for (section in sections) section.load(main, searchPool, prompt) { first ->
                     firstPages[section] = first
                     if (firstPages.size != sections.size || isFinishing) return@load
-                    if (sections.none { it.count > 0 || it.keepsLooking }) return@load failed(sections.firstNotNullOfOrNull { it.failure })
+                    if (emptyResults()) return@load
                     val grid = PosterGrid()
                     if (searched != AiKind.AUTO) feed(grid, firstPages)
                     else for (s in sections) addSection(grid, s, firstPages.getValue(s))
@@ -1723,6 +1730,13 @@ class SearchActivity : ExploreScreen() {
         }
 
         private var firstPoster: View? = null
+        // A continuation can finish with no matches while Ask Again is open. Reveal that only on returning.
+        private fun emptyResults(): Boolean {
+            if (sections.any { it.count > 0 || it.keepsLooking || it.loading }) return false
+            failed(sections.firstNotNullOfOrNull { it.failure })
+            return true
+        }
+
         private fun showList(target: View? = null) {
             show(AiStage.RESULTS)
             paint(sortButton, searched)
@@ -1803,25 +1817,20 @@ class SearchActivity : ExploreScreen() {
 
         /**
          * Movies or Shows alone: Search's catalogue grid, nine across, scrolling under the top section, with every row's
-         * titles in it, each once. Nearing the last loaded line reads each row's next page; they go in together, in the
-         * rows' order, where empty posters kept their place. A row kept to one type that read on without finding any
-         * waits for Keep Looking, offered once nothing else can read on; a row that failed offers Try Again.
+         * titles in it, each once. Nearing the last loaded line, or Down past it, reads each row's next page; they go in
+         * together, in the rows' order, where empty posters kept their place. A row kept to one type that read on without
+         * finding any waits for Keep Looking, offered once no other row reads on by itself; a row that failed offers Try
+         * Again, beside it if both apply. Nothing in the grid and nothing more to ask for ends at No Matches, as at first.
          */
         private fun feed(grid: PosterGrid, firstPages: Map<AiSection, List<Meta>>) {
             val seen = HashSet<Pair<String, String>>()
             val footer = LinearLayout(screen).apply { gravity = Gravity.CENTER_VERTICAL }
             results.addView(footer, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(2) })
             val waiting = sections.filterTo(HashSet()) { firstPages.getValue(it).isEmpty() && it.keepsLooking }
-            var shownLine = -1 // the remote's line: posters load from two lines above it to three under
-            fun lines() = results.indexOfChild(footer)
-            fun line(i: Int) = results.getChildAt(i) as LinearLayout
+            var shownLine = -1 // the remote's line: posters load two lines either side of it, as on Search
+            fun lines() = results.childCount - 1 // the footer stays last
             fun window(at: Int) {
-                for (i in 0 until lines()) {
-                    val near = i in at - 2..at + 3
-                    if (!near && i !in shownLine - 2..shownLine + 3) continue
-                    val l = line(i)
-                    for (j in 0 until l.childCount) (l.getChildAt(j) as? MediaCardView)?.run { if (near) load() else unload() }
-                }
+                grid.loadWindow(shownLine, at)
                 shownLine = at
             }
             var more: (Collection<AiSection>) -> Unit = {}
@@ -1847,20 +1856,16 @@ class SearchActivity : ExploreScreen() {
             fun ends() {
                 footer.removeAllViews()
                 val failed = sections.filter { it.failure != null }
-                if (failed.isNotEmpty()) footer.addView(action(R.string.action_try_again) {
-                    (lastPoster ?: heroButton).requestFocus()
-                    more(failed)
-                }, -2, dp(28))
-                // A row kept to one type stopped reading on by itself: on again only when asked.
-                else if (waiting.isNotEmpty() && sections.none { it.more && it !in waiting }) footer.addView(action(R.string.ai_keep_looking) {
-                    (lastPoster ?: heroButton).requestFocus()
-                    waiting.clear()
-                    more(emptyList())
-                }, -2, dp(28))
+                if (failed.isNotEmpty()) footer.addView(action(R.string.action_try_again) { more(failed) }, -2, dp(28))
+                // A row kept to one type stopped reading on by itself: on again only when asked, once no row that can
+                // read on by itself (not failed, not waiting) is left.
+                if (waiting.isNotEmpty() && sections.none { it.more && it.failure == null && it !in waiting })
+                    footer.addView(action(R.string.ai_keep_looking) { waiting.clear(); more(emptyList()) },
+                        LinearLayout.LayoutParams(-2, dp(28)).apply { if (failed.isNotEmpty()) marginStart = dp(8) })
             }
             // The last line's empty places, or a whole line of them, pulsing until the pages are in.
             fun gap() {
-                var l = (lines() - 1).takeIf { it >= 0 }?.let(::line)
+                var l = results.getChildAt(lines() - 1) as? LinearLayout
                 if (l == null || l.childCount >= grid.cols) l = LinearLayout(screen).also {
                     results.addView(it, lines(), LinearLayout.LayoutParams(-2, -2).apply {
                         if (lines() == 0) topMargin = dp(RING_ROOM)
@@ -1873,17 +1878,18 @@ class SearchActivity : ExploreScreen() {
                     }) }
                 }
                 holes = cells
-                if (animationsOn()) motion = ValueAnimator.ofFloat(.8f, 1f).apply {
+                if (animationsOn()) holesMotion = ValueAnimator.ofFloat(0f, 1f).apply {
                     duration = 2200
                     repeatCount = ValueAnimator.INFINITE
                     repeatMode = ValueAnimator.REVERSE
-                    addUpdateListener { a -> cells.forEach { it.alpha = a.animatedValue as Float } }
+                    addUpdateListener { pulse(cells, it.animatedFraction) }
                     start()
+                    if (mode != AiStage.RESULTS) pause()
                 }
             }
             fun fill() {
-                motion?.cancel()
-                motion = null
+                holesMotion?.cancel()
+                holesMotion = null
                 holes?.forEach { hole ->
                     val l = hole.parent as LinearLayout
                     l.removeView(hole)
@@ -1895,19 +1901,26 @@ class SearchActivity : ExploreScreen() {
                 if (holes != null) return@more
                 val next = sections.filter { it.more && !it.loading && it !in waiting && (it.failure == null || it in failed) }
                 if (next.isEmpty()) return@more
-                footer.removeAllViews()
+                // Reserve the batch before returning focus. The poster can synchronously ask for more.
                 gap()
+                if (footer.hasFocus()) (lastPoster ?: heroButton).requestFocus()
+                footer.removeAllViews()
                 val pages = HashMap<AiSection, List<Meta>>()
                 for (s in next) s.load(main, searchPool, prompt) { page ->
                     pages[s] = page
                     if (page.isEmpty() && s.keepsLooking) waiting += s
                     if (pages.size < next.size) return@load
                     fill()
+                    val before = seen.size
                     for (t in next) add(pages.getValue(t))
-                    window(results.indexOfChild(currentFocus?.parent as? View).takeIf { it >= 0 } ?: shownLine)
+                    if (firstPoster == null && mode == AiStage.RESULTS && emptyResults()) return@load
+                    window(shownLine)
                     ends()
+                    // Only repeats came: nothing new to move to, so read on while the remote is near the end.
+                    if (seen.size == before && results.hasFocus() && shownLine >= lines() - 2) more(emptyList())
                 }
             }
+            gridMore = { more(emptyList()) }
             for (s in sections) add(firstPages.getValue(s))
             window(0)
             ends()
@@ -1926,9 +1939,8 @@ class SearchActivity : ExploreScreen() {
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
                 if (event.repeatCount == 0) when (mode) {
                     AiStage.IDLE -> { cancelRequests(); finish() }
-                    AiStage.TYPE, AiStage.LISTEN, AiStage.MIC -> if (returnAction != null) showList(returnAction) else idle()
-                    AiStage.WAIT -> cancelWait()
-                    else -> cancelWait() // the results can't come back: their reads stop
+                    AiStage.TYPE, AiStage.LISTEN, AiStage.MIC -> if (returnAction == null) idle() else if (!emptyResults()) showList(returnAction)
+                    else -> cancelWait() // the wait, or results that can't come back: their reads stop
                 }
                 return true
             }
@@ -1967,22 +1979,25 @@ class SearchActivity : ExploreScreen() {
             if (heroButton.isFocused || sortButton.view.isFocused) return false // their own keys ([askAgainPill], listHero)
             val row = results.focusedChild ?: return false
             val step = if (down) 1 else -1
-            // A line of the one-kind grid: Up and Down keep the column, or the line's last poster.
-            fun cards(line: View) = (line as? LinearLayout)?.takeIf { line.tag !is HorizontalCardRail }
-                ?.let { l -> (0 until l.childCount).map(l::getChildAt).filterIsInstance<MediaCardView>() }.orEmpty()
-            val column = cards(row).indexOf(row.findFocus()).coerceAtLeast(0)
+            // A line of the one-kind grid: Up and Down keep the column, or the line's last poster (its empty ones end it).
+            fun card(line: View, column: Int): View? {
+                if (line !is LinearLayout || line.tag is HorizontalCardRail) return null
+                for (j in minOf(column, line.childCount - 1) downTo 0) line.getChildAt(j).let { if (it is MediaCardView) return it }
+                return null
+            }
+            val column = if (row is LinearLayout && row.tag !is HorizontalCardRail) row.indexOfChild(row.focusedChild).coerceAtLeast(0) else 0
             var i = results.indexOfChild(row) + step
             while (i in 0 until results.childCount) {
                 val next = results.getChildAt(i)
                 val rail = next.tag as? HorizontalCardRail
-                val line = cards(next)
                 if (rail != null) {
                     if (rail.focusSelected()) return true
-                } else if (line.isNotEmpty()) return line[minOf(column, line.lastIndex)].requestFocus()
-                else if (next.hasFocusable()) return next.requestFocus()
+                } else card(next, column)?.let { return it.requestFocus() }
+                if (rail == null && next.hasFocusable()) return next.requestFocus()
                 i += step
             }
-            if (up) (sortButton.view.takeIf { it.isShown } ?: heroButton).requestFocus()
+            // Past the grid's end: its next pages, unless they're being read or wait for Keep Looking.
+            if (up) (sortButton.view.takeIf { it.isShown } ?: heroButton).requestFocus() else gridMore?.invoke()
             return true
         }
     }

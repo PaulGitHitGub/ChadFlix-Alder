@@ -490,7 +490,7 @@ abstract class ExploreScreen : Screen() {
         infoPanel.visibility = if (on) View.VISIBLE else View.GONE
         wash.visibility = infoPanel.visibility
         washBack.visibility = infoPanel.visibility
-        if (on) return run { unseen?.let(::showInfo) }
+        if (on) return showUnseen()
         closeMenu(focusButton = false)
         preview?.stop()
         // Lookups for a hero no one sees wait until it's back: the film comes back with it.
@@ -501,6 +501,9 @@ abstract class ExploreScreen : Screen() {
             shown = null
         }
     }
+
+    /** Replay the pending title when the hero returns, even if focus stays on a pill. */
+    protected fun showUnseen() { unseen?.let(::showInfo) }
 
     /** How many filters are set ("Filters · 2 ›") and Sort's name, after any change to the filters or the sort. */
     private fun updatePanel() {
@@ -818,6 +821,14 @@ abstract class ExploreScreen : Screen() {
         val width = ((gridWidth - (cols - 1) * gap) / cols).coerceAtLeast(dp(48))
         init { gridStep = width * 3 / 2 + rowGap; gridWide = wall }
 
+        /** Uniform poster lines, including Ask AI's grid. Keep only two lines each side of the remote loaded. */
+        fun loadWindow(previous: Int, at: Int) {
+            if (previous >= 0) for (i in maxOf(0, previous - 2) * cols until minOf(catalogueCards.size, (previous + 3) * cols)) {
+                if (kotlin.math.abs(i / cols - at) > 2) catalogueCards[i].unload()
+            }
+            for (i in maxOf(0, at - 2) * cols until minOf(catalogueCards.size, (at + 3) * cols)) catalogueCards[i].load()
+        }
+
         fun add(meta: Meta, at: Int = results.childCount, focusIndex: Int = 0, rail: HorizontalCardRail? = null): MediaCardView {
             val saved = meta.savedPart
             val still = saved?.part?.episode != null
@@ -992,10 +1003,7 @@ abstract class ExploreScreen : Screen() {
                                         sectionImages(grid.sectionRows, previous.coerceAtLeast(0), bandIndex)
                                         sectionImages(grid.sectionRows, bandIndex)
                                     } else {
-                                        if (previous >= 0) for (i in maxOf(0,previous-2)*cols until minOf(catalogueCards.size,(previous+3)*cols)) {
-                                            if (kotlin.math.abs(i/cols-bandIndex)>2) catalogueCards[i].unload()
-                                        }
-                                        for (i in maxOf(0,bandIndex-2)*cols until minOf(catalogueCards.size,(bandIndex+3)*cols)) catalogueCards[i].load()
+                                        grid.loadWindow(previous, bandIndex)
                                         if (letterboxdList && watchlistName == null) prioritizePosters(band)
                                     }
                                 }

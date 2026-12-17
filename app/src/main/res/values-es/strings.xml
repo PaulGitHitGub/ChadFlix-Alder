@@ -119,7 +119,7 @@
     <string name="ai_voice_unavailable">Búsqueda por voz no disponible</string>
     <string name="ai_voice_error">La búsqueda por voz no responde. Vuelve a intentarlo en un momento.</string>
     <string name="ai_missed">Habla con claridad al mando y vuelve a intentarlo.</string>
-    <string name="ai_again">Preguntar de nuevo</string>
+    <string name="ai_again">Otra pregunta</string>
     <string name="ai_stop">Dejar de escuchar</string>
     <string name="ai_switch">Cambiar al teclado</string>
     <string name="ai_clear">Borrar</string>
