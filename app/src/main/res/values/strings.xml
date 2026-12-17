@@ -1003,4 +1003,17 @@
     <string name="room_cant_play">Can’t Play This Movie</string>
     <string name="room_cant_play_body">None of your copies match the host’s.</string>
     <string name="rp_room_closed">Room Closed</string>
+    <string name="room_created">Room Created</string>
+    <string name="room_anyone_join">Anyone with this code can join.</string>
+    <string name="room_open_lobby">Open Lobby</string>
+    <string name="room_new_code">New Code</string>
+    <string name="room_share_trust">Share only with people you trust.</string>
+    <string name="room_close">Close</string>
+    <string name="room_replace_q">Replace the Code?</string>
+    <string name="room_replace_body">The old code will stop working.</string>
+    <string name="room_replace">Replace</string>
+    <plurals name="room_people_joined">
+        <item quantity="one">%1$d person joined</item>
+        <item quantity="other">%1$d people joined</item>
+    </plurals>
 </resources>

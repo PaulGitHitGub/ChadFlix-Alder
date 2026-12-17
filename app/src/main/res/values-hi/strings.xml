@@ -998,4 +998,17 @@
     <string name="room_cant_play">यह फ़िल्म नहीं चल सकती</string>
     <string name="room_cant_play_body">आपकी कोई भी कॉपी होस्ट की कॉपी से मेल नहीं खाती।</string>
     <string name="rp_room_closed">रूम बंद हो गया</string>
+    <string name="room_created">रूम बन गया</string>
+    <string name="room_anyone_join">इस कोड वाला कोई भी जुड़ सकता है।</string>
+    <string name="room_open_lobby">लॉबी खोलें</string>
+    <string name="room_new_code">नया कोड</string>
+    <string name="room_share_trust">सिर्फ़ भरोसेमंद लोगों के साथ शेयर करें।</string>
+    <string name="room_close">बंद करें</string>
+    <string name="room_replace_q">कोड बदलें?</string>
+    <string name="room_replace_body">पुराना कोड काम करना बंद कर देगा।</string>
+    <string name="room_replace">बदलें</string>
+    <plurals name="room_people_joined">
+        <item quantity="one">%1$d व्यक्ति जुड़ा</item>
+        <item quantity="other">%1$d लोग जुड़े</item>
+    </plurals>
 </resources>

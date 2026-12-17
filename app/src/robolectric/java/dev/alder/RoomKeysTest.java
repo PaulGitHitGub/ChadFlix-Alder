@@ -23,6 +23,8 @@ import static org.robolectric.util.ReflectionHelpers.*;
 abstract class RoomActivityFixture extends RoomPlaybackFixture {
     long decoderDuration = 80000L;
     protected PlayerActivity screen;
+    protected androidx.media3.common.TrackSelectionParameters trackChoices =
+        androidx.media3.common.TrackSelectionParameters.DEFAULT;
     protected boolean playing;
     protected boolean buffering;
     protected androidx.media3.common.Format video;
@@ -40,6 +42,9 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
                     case "getCurrentPosition": case "getBufferedPosition": return runningFrom > 0 ? now() - runningFrom : position;
                     case "isCurrentMediaItemLive": return false;
                     case "stop": stops++; playing = false; break;
+                    case "getCurrentTracks": return androidx.media3.common.Tracks.EMPTY;
+                    case "getTrackSelectionParameters": return trackChoices;
+                    case "setTrackSelectionParameters": trackChoices = (androidx.media3.common.TrackSelectionParameters) args[0]; break;
                     case "getVideoFormat": return video;
                     case "getDuration": return decoderDuration;
                     case "getPlaybackParameters": return androidx.media3.common.PlaybackParameters.DEFAULT;

@@ -1,5 +1,10 @@
 package dev.alder
 
+import androidx.media3.common.C
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.DefaultTrackNameProvider
+
 import android.app.Dialog
 import android.os.Bundle
 import android.view.Gravity
@@ -346,6 +351,39 @@ class LobbyActivity : Screen() {
 
     private fun askEnd() = show(roomCard(getString(R.string.room_end_q), getString(R.string.room_end_body),
         buttons = arrayOf(getString(R.string.room_stay) to {}, getString(R.string.room_end) to { RoomUi.actions?.endRoom() })))
+
+    /** Change only this TV's paused copy. Recheck ownership if the title moved under the list. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    internal fun chooseRoomTracks(player: ExoPlayer, current: () -> Boolean) {
+        val names = DefaultTrackNameProvider(resources)
+        val rows = mutableListOf<String>()
+        val actions = mutableListOf<() -> Unit>()
+        val checked = mutableSetOf<Int>()
+        val groups = player.currentTracks.groups
+        for (type in listOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_TEXT)) {
+            if (type == C.TRACK_TYPE_TEXT) {
+                if (groups.none { it.type == type && it.isSelected }) checked.add(rows.size)
+                rows.add(getString(R.string.subtitles_off))
+                actions.add {
+                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                        .clearOverridesOfType(type).setTrackTypeDisabled(type, true).build()
+                }
+            }
+            val section = getString(if (type == C.TRACK_TYPE_AUDIO) R.string.tab_audio else R.string.tab_subtitles)
+            for (group in groups.filter { it.type == type }) {
+                for (i in 0 until group.length) {
+                    if (!group.isTrackSupported(i)) continue
+                    if (group.isTrackSelected(i)) checked.add(rows.size)
+                    rows.add("$section · " + names.getTrackName(group.getTrackFormat(i)))
+                    actions.add {
+                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i)).build()
+                    }
+                }
+            }
+        }
+        choose(getString(R.string.player_audio_subtitles), rows, checkedRows = checked) { if (current()) actions[it]() }
+    }
 
     /** Back asks about leaving, as Leave Room does. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

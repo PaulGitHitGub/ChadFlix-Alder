@@ -66,6 +66,8 @@
         <activity android:name=".DetailsActivity" android:screenOrientation="landscape" />
         <activity android:name=".JoinRoomActivity" android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout" />
+        <activity android:name=".InviteActivity" android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout" />
         <activity android:name=".LobbyActivity" android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout" />
         <!-- See-through so the player under it (Change stream) is only paused, not stopped: a stopped player loses its

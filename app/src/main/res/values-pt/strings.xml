@@ -1006,4 +1006,17 @@
     <string name="room_cant_play">Não É Possível Reproduzir Este Filme</string>
     <string name="room_cant_play_body">Nenhuma das suas cópias corresponde à do anfitrião.</string>
     <string name="rp_room_closed">Sala encerrada</string>
+    <string name="room_created">Sala Criada</string>
+    <string name="room_anyone_join">Qualquer pessoa com este código pode entrar.</string>
+    <string name="room_open_lobby">Abrir a Sala de Espera</string>
+    <string name="room_new_code">Novo Código</string>
+    <string name="room_share_trust">Compartilhe só com pessoas de confiança.</string>
+    <string name="room_close">Fechar</string>
+    <string name="room_replace_q">Trocar o Código?</string>
+    <string name="room_replace_body">O código antigo vai parar de funcionar.</string>
+    <string name="room_replace">Trocar</string>
+    <plurals name="room_people_joined">
+        <item quantity="one">%1$d pessoa entrou</item>
+        <item quantity="other">%1$d pessoas entraram</item>
+    </plurals>
 </resources>

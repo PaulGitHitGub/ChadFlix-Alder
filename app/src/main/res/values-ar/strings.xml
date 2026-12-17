@@ -1086,4 +1086,21 @@
     <string name="room_cant_play">لا يمكن تشغيل هذا الفيلم</string>
     <string name="room_cant_play_body">لا تتطابق أي من نسخك مع نسخة المضيف.</string>
     <string name="rp_room_closed">أُغلقت الغرفة</string>
+    <string name="room_created">تم إنشاء الغرفة</string>
+    <string name="room_anyone_join">يمكن لأي شخص لديه هذا الرمز الانضمام.</string>
+    <string name="room_open_lobby">فتح الردهة</string>
+    <string name="room_new_code">رمز جديد</string>
+    <string name="room_share_trust">شاركه فقط مع أشخاص تثق بهم.</string>
+    <string name="room_close">إغلاق</string>
+    <string name="room_replace_q">استبدال الرمز؟</string>
+    <string name="room_replace_body">سيتوقف الرمز القديم عن العمل.</string>
+    <string name="room_replace">استبدال</string>
+    <plurals name="room_people_joined">
+        <item quantity="zero">لم ينضم أحد</item>
+        <item quantity="one">انضم شخص واحد</item>
+        <item quantity="two">انضم شخصان</item>
+        <item quantity="few">انضم %1$d أشخاص</item>
+        <item quantity="many">انضم %1$d شخصًا</item>
+        <item quantity="other">انضم %1$d شخص</item>
+    </plurals>
 </resources>

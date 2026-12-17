@@ -1006,4 +1006,17 @@
     <string name="room_cant_play">Impossibile Riprodurre Questo Film</string>
     <string name="room_cant_play_body">Nessuna delle tue copie corrisponde a quella dell’host.</string>
     <string name="rp_room_closed">Stanza chiusa</string>
+    <string name="room_created">Stanza Creata</string>
+    <string name="room_anyone_join">Chiunque abbia questo codice può entrare.</string>
+    <string name="room_open_lobby">Apri la Sala d’Attesa</string>
+    <string name="room_new_code">Nuovo Codice</string>
+    <string name="room_share_trust">Condividilo solo con persone di fiducia.</string>
+    <string name="room_close">Chiudi</string>
+    <string name="room_replace_q">Sostituire il Codice?</string>
+    <string name="room_replace_body">Il vecchio codice smetterà di funzionare.</string>
+    <string name="room_replace">Sostituisci</string>
+    <plurals name="room_people_joined">
+        <item quantity="one">%1$d persona è entrata</item>
+        <item quantity="other">%1$d persone sono entrate</item>
+    </plurals>
 </resources>

@@ -846,6 +846,10 @@ class PlayerActivity : Screen() {
         player = if (entry == null) moviePlayer(this, dialogueProcessor,
             { decodeAudio || retryWithPcm || speed != 1f }, { textRenderer = it })
         else {
+            val choices = entry.decoder.trackSelectionParameters
+            audioPicked = choices.overrides.values.any { it.type == C.TRACK_TYPE_AUDIO }
+            subsPicked = C.TRACK_TYPE_TEXT in choices.disabledTrackTypes ||
+                choices.overrides.values.any { it.type == C.TRACK_TYPE_TEXT }
             roomAudio = entry.audio
             retryWithPcm = entry.audio.pcm && !decodeAudio
             dialogueProcessor = entry.processor

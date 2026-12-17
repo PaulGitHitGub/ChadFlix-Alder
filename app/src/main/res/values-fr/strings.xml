@@ -1006,4 +1006,17 @@
     <string name="room_cant_play">Impossible de Lire Ce Film</string>
     <string name="room_cant_play_body">Aucune de vos copies ne correspond à celle de l’hôte.</string>
     <string name="rp_room_closed">Salle fermée</string>
+    <string name="room_created">Salle Créée</string>
+    <string name="room_anyone_join">Toute personne ayant ce code peut entrer.</string>
+    <string name="room_open_lobby">Ouvrir la Salle d’Attente</string>
+    <string name="room_new_code">Nouveau Code</string>
+    <string name="room_share_trust">Partagez-le uniquement avec des personnes de confiance.</string>
+    <string name="room_close">Fermer</string>
+    <string name="room_replace_q">Remplacer le Code ?</string>
+    <string name="room_replace_body">L’ancien code ne fonctionnera plus.</string>
+    <string name="room_replace">Remplacer</string>
+    <plurals name="room_people_joined">
+        <item quantity="one">%1$d personne a rejoint</item>
+        <item quantity="other">%1$d personnes ont rejoint</item>
+    </plurals>
 </resources>

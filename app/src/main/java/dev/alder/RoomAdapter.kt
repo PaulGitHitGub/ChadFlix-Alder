@@ -319,10 +319,22 @@ internal class RoomAdapter(
     }
 
     override fun invitePeople() {
-        session?.pair?.inviteLink()?.let { invite?.invoke(it) }
+        val room = session ?: return
+        if (room.snapshot?.isHost != true || room.invitation == null) return
+        lobbyScreen?.openInvite() ?: room.pair.inviteLink()?.let { invite?.invoke(it) }
     }
 
-    override fun audioAndSubtitles() { tracks?.invoke() }
+    override fun newCode() {
+        val lobby = current(RoomUi.state ?: return) ?: return
+        if (lobby.you.host) session?.command("INVITE", "term" to lobby.term, "action" to "new")
+    }
+
+    override fun audioAndSubtitles() {
+        val prepared = file
+        val screen = lobbyScreen
+        if (prepared == null || screen == null) tracks?.invoke()
+        else screen.chooseRoomTracks(prepared.decoder) { file === prepared && lobbyScreen === screen }
+    }
     override fun chooseAnotherFile() {
         val from = lobbyScreen ?: return
         val title = movie ?: return
@@ -460,7 +472,7 @@ internal class RoomAdapter(
     }
 
     override fun onActivityResumed(activity: Activity) {
-        if (activity is StreamsActivity && activity.intent.getBooleanExtra("roomReplace", false)) {
+        if (activity is InviteActivity || activity is StreamsActivity && activity.intent.getBooleanExtra("roomReplace", false)) {
             cover = activity
             session?.foreground()
         }

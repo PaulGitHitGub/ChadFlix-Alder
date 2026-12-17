@@ -273,6 +273,37 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(1,released);
     }
 
+    @Test public void guestCanTurnSubtitlesOffBeforeReadyWithoutStartingPlayback() {
+        adapter.join("0042");
+        handshake(false);
+        complete.invoke(prepared());
+        roster(false, "fileReady", false, 5);
+        button("audio").performClick();
+        assertTrue(ShadowDialog.getLatestDialog().isShowing());
+        ShadowDialog.getLatestDialog().getCurrentFocus().performClick();
+        assertTrue(trackChoices.disabledTrackTypes.contains(androidx.media3.common.C.TRACK_TYPE_TEXT));
+        assertFalse(playing);
+        assertTrue(sent("READY").isEmpty());
+    }
+
+    @Test public void hostOpensInviteAndConfirmsBeforeRequestingANewCode() throws Exception {
+        host();
+        button("invite").performClick();
+        Intent intent = shadowOf(lobby.get()).getNextStartedActivity();
+        assertEquals(InviteActivity.class.getName(), intent.getComponent().getClassName());
+        ActivityController<InviteActivity> invite = Robolectric.buildActivity(InviteActivity.class, intent).setup();
+        lobby.pause().stop();
+        assertFalse(getLink().getStopped());
+        invite.get().getWindow().getDecorView().findViewWithTag("new").performClick();
+        assertTrue(sent("INVITE").isEmpty());
+        ((android.view.ViewGroup)ShadowDialog.getLatestDialog().getCurrentFocus().getParent()).getChildAt(1).performClick();
+        assertEquals("new", sent("INVITE").get(0).getString("action"));
+        getLink().receive("INVITATION", "\"code\":\"0731\",\"until\":1000000");
+        assertEquals("0731", ui.getState().getCode());
+        lobby.restart().start().resume();
+        invite.pause().stop().destroy();
+    }
+
     @Test public void hostReplacesOnlyThroughTheFileListAndCommitsOnTheNewTitle() throws Exception {
         host();
         button("change").performClick();
