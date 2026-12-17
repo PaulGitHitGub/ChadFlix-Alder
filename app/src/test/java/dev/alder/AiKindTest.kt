@@ -20,7 +20,7 @@ class AiKindTest {
         fun list(name: String) = arrays.getValue(name)
         return AiKindWords(list("ai_words_shows"), list("ai_words_show_hints"), list("ai_words_movies"), list("ai_words_ignore"),
             list("ai_words_not"), list("ai_words_not_after"), list("ai_words_articles"), list("ai_words_skip"),
-            list("ai_words_topic"), list("ai_words_or"))
+            list("ai_words_like"), list("ai_words_topic"), list("ai_words_or"))
     }
 
     private val words = words("values")
@@ -114,7 +114,8 @@ class AiKindTest {
 
     /** Known limits, kept visible: a bare title with a kind word, and a "not" before two kinds. */
     @Test fun knownLimits() {
-        check(AiKind.SHOWS, "the truman show", "star wars episode 4", "not a movie or a show")
+        check(AiKind.SHOWS, "the truman show", "star wars episode 4", "not a movie or a show", "rocky horror picture show",
+            "the harry potter series")
     }
 
     /** Only English is checked by the owner's rule; these are the reviewers' probes of the other lists. */
@@ -127,5 +128,23 @@ class AiKindTest {
         assertEquals(AiKind.MOVIES, words("values-hi").kindOf("डरावनी movie"))
         assertEquals(AiKind.MOVIES, words("values-ar").kindOf("movie مخيف"))
         assertEquals(AiKind.SHOWS, words("values-de").kindOf("keine Filme"))
+    }
+
+    // Fix 2: recheck-astra.md NEW 4 and 5, recheck-fable.md NEW 1.
+
+    @Test fun frenchOrIsTheConjunctionInEitherOrder() {
+        val fr = words("values-fr")
+        for (p in listOf("films ou séries", "séries ou films", "des films ou des series")) assertEquals(p, AiKind.AUTO, fr.kindOf(p))
+    }
+
+    @Test fun aModifierAfterOrStillNamesASecondKind() {
+        check(AiKind.AUTO, "movies about space or comedy shows", "series with dragons or fantasy movies")
+        check(AiKind.MOVIES, "movies like Fast and Furious series") // after a title, only straight before a kind
+        check(AiKind.SHOWS, "a show about a movie star and his dog")
+    }
+
+    @Test fun aKindReachedPastOtherWordsIsWeak() {
+        check(AiKind.MOVIES, "a movie, not a scary movie", "anything but a comedy series", "a funny movie, not a kids movie")
+        check(AiKind.SHOWS, "not a kids movie") // alone, still the other kind
     }
 }

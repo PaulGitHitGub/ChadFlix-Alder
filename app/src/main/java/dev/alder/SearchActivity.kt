@@ -1234,7 +1234,7 @@ class SearchActivity : ExploreScreen() {
         private val commit = Runnable {
             val from = handFrom
             handFrom = null
-            if (from != null && from != kind && mode == AiStage.RESULTS) search(prompt, kind)
+            if (from != null && from != kind && kind != searched && mode == AiStage.RESULTS) search(prompt, kind)
         }
 
         private fun action(label: Int, icon: Int = 0, quiet: Boolean = false, large: Boolean = false, click: () -> Unit) =
@@ -1353,7 +1353,7 @@ class SearchActivity : ExploreScreen() {
          */
         private fun kindFor(words: String) = when (val said = kindWords.kindOf(words)?.takeIf(::offered)) {
             null -> kind
-            AiKind.AUTO -> if (!offered(AiKind.MOVIES) || !offered(AiKind.SHOWS)) kind else AiKind.AUTO.also {
+            AiKind.AUTO -> AiKind.AUTO.also {
                 screen.toast(getString(R.string.ai_both, getString(R.string.tab_movies), getString(R.string.tab_shows)))
             }
             else -> said.also {
@@ -1698,10 +1698,10 @@ class SearchActivity : ExploreScreen() {
                 for (section in sections) section.load(main, searchPool, prompt) { first ->
                     firstPages[section] = first
                     if (firstPages.size != sections.size || isFinishing) return@load
-                    if (sections.none { it.count > 0 }) return@load failed(sections.firstNotNullOfOrNull { it.failure })
+                    if (sections.none { it.count > 0 || it.keepsLooking }) return@load failed(sections.firstNotNullOfOrNull { it.failure })
                     val grid = PosterGrid()
-                    // A row kept to one type that found none of it is left out.
-                    for (s in sections) if (s.count > 0 || s.only == null) addSection(grid, s, firstPages.getValue(s))
+                    // A row kept to one type that found none of it, and can't look further, is left out.
+                    for (s in sections) if (s.count > 0 || s.only == null || s.more) addSection(grid, s, firstPages.getValue(s))
                     showList()
                 }
             }
@@ -1710,7 +1710,7 @@ class SearchActivity : ExploreScreen() {
         private var firstPoster: View? = null
         private fun showList(target: View? = null) {
             show(AiStage.RESULTS)
-            (target ?: lastPoster ?: firstPoster)?.requestFocus()
+            (target ?: lastPoster ?: firstPoster ?: heroButton).requestFocus()
         }
 
         private fun addSection(grid: PosterGrid, section: AiSection, first: List<Meta>) {
@@ -1747,7 +1747,7 @@ class SearchActivity : ExploreScreen() {
             fun append(items: List<Meta>) {
                 footer.removeAllViews()
                 counter.text = section.label
-                count.text = "AI · " + sections.sumOf { it.count } + if (sections.any { it.more }) "+" else ""
+                count.text = "AI · " + sections.sumOf { it.count } + if (sections.any { it.more && it.count > 0 }) "+" else ""
                 fun load() {
                     footer.removeAllViews()
                     footer.addView(text(R.string.ai_more, SMALL, color = HomeStyle.PLOT))
@@ -1756,6 +1756,12 @@ class SearchActivity : ExploreScreen() {
                 if (section.failure != null) {
                     footer.addView(action(R.string.action_try_again) {
                         lastPoster?.requestFocus()
+                        load()
+                    }, -2, dp(28))
+                } else if (items.isEmpty() && section.more) {
+                    // A row kept to one type stopped reading on by itself: on again only when asked.
+                    footer.addView(action(R.string.ai_keep_looking) {
+                        (lastPoster ?: heroButton).requestFocus()
                         load()
                     }, -2, dp(28))
                 } else if (section.count == 0) footer.addView(text(R.string.ai_row_empty, SMALL, color = TEXT_2))
@@ -1799,7 +1805,7 @@ class SearchActivity : ExploreScreen() {
                     AiStage.IDLE -> { cancelRequests(); finish() }
                     AiStage.TYPE, AiStage.LISTEN, AiStage.MIC -> if (returnAction != null) showList(returnAction) else idle()
                     AiStage.WAIT -> cancelWait()
-                    else -> idle()
+                    else -> cancelWait() // the results can't come back: their reads stop
                 }
                 return true
             }
@@ -1829,7 +1835,7 @@ class SearchActivity : ExploreScreen() {
             }
             if (headerBar.hasFocus() && down) return heroButton.requestFocus()
             if (resultActions.hasFocus()) {
-                if (up) tabSlot.requestFocus() else (lastPoster ?: firstPoster)?.requestFocus()
+                if (up) tabSlot.requestFocus() else (lastPoster ?: firstPoster ?: results).requestFocus() // no card yet: Keep Looking
                 return true
             }
             val row = results.focusedChild ?: return false

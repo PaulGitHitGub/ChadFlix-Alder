@@ -144,6 +144,7 @@
     <string name="ai_timeout">BingeCat ने समय पर जवाब नहीं दिया। कनेक्शन जाँचें और कुछ देर बाद फिर कोशिश करें।</string>
     <string name="ai_row_empty">इस पंक्ति में कोई नतीजा नहीं।</string>
     <string name="ai_more">और लोड कर रहे हैं…</string>
+    <string name="ai_keep_looking">खोजते रहें</string>
     <string name="updates_ready">ChadFlix %1$s तैयार है</string>
     <string name="updates_ready_desc">अभी इंस्टॉल करें? इसमें एक मिनट लगता है, और आपकी प्रोफ़ाइलें और सेटिंग बनी रहती हैं।</string>
     <string name="action_later">बाद में</string>
@@ -963,8 +964,10 @@
     <string-array name="ai_words_skip">
         <item>देखना|देखनी|चाहिए</item>
     </string-array>
-    <string-array name="ai_words_topic">
+    <string-array name="ai_words_like">
         <item>जैसी|जैसा|जैसे|की तरह</item>
+    </string-array>
+    <string-array name="ai_words_topic">
         <item>के बारे में|पर|वाली|वाला|जिसमें</item>
     </string-array>
     <string-array name="ai_words_or">

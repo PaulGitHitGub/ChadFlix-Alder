@@ -5,7 +5,7 @@ import java.net.HttpURLConnection
 import java.util.concurrent.ExecutorService
 
 internal const val AI_SEARCH_WAIT = 60_000
-/** A row kept to one type reads on by itself past this many pages with none of that type, then ends. */
+/** A row kept to one type reads on by itself past this many pages with none of that type, then waits to be asked. */
 internal const val AI_KEPT_HOPS = 4
 
 /**
@@ -20,6 +20,8 @@ internal class AiSection(val catalog: Addon.Catalog, val only: String? = null) {
     var count = 0
         private set
     val label get() = if (more && count > 0) "$count+" else "$count"
+    /** Kept to one type with none of it yet, but more pages to read: the row offers to keep looking. */
+    val keepsLooking get() = only != null && more && failure == null
     var failure: Failure? = null
         private set
 
@@ -36,52 +38,50 @@ internal class AiSection(val catalog: Addon.Catalog, val only: String? = null) {
     fun cancel() = cancelRequest?.invoke()
 
     /**
-     * One active request per section. Retire its callback before disconnecting off the UI thread. A row kept to one type
-     * ([only]) whose page kept nothing reads the next one itself, up to [AI_KEPT_HOPS] more, so [done] never hears of an
-     * empty page while more remain: empty always means the row has ended.
+     * One active request per section, under one [AI_SEARCH_WAIT]. Retire its callback before disconnecting off the UI
+     * thread. A row kept to one type ([only]) whose page kept nothing reads the next itself, up to [AI_KEPT_HOPS] more;
+     * past that [done] hears of an empty page while [more] remains, and the row offers to keep looking.
      */
     fun load(main: Handler, pool: ExecutorService, prompt: String, done: (List<Meta>) -> Unit) {
-        if (!loading && more) read(main, pool, prompt, done, 0)
-    }
-
-    private fun read(main: Handler, pool: ExecutorService, prompt: String, done: (List<Meta>) -> Unit, hops: Int) {
+        if (loading || !more) return
         failure = null
-        val offset = skip
         val connection = java.util.concurrent.atomic.AtomicReference<HttpURLConnection>()
+        var task: java.util.concurrent.Future<*>? = null
+        lateinit var cancelPage: () -> Unit
         val timeout = Runnable {
             cancel()
             failure = Failure.TIMEOUT
             done(emptyList())
         }
-        lateinit var cancelPage: () -> Unit
-        val task = pool.submit {
-            val answer = runCatching {
-                catalog.addon.aiPage(catalog, prompt, offset) {
-                    connection.set(it)
-                    if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                }.let { it.metas() to it.size }
-            }
-            main.post {
-                if (cancelRequest !== cancelPage) return@post
-                main.removeCallbacks(timeout)
-                cancelRequest = null
-                failure = answer.exceptionOrNull()?.let(::failureOf)
-                val kept = answer.getOrNull()?.let { (items, slots) -> append(items, slots) }.orEmpty()
-                if (kept.isEmpty() && more && failure == null && only != null) {
-                    if (hops < AI_KEPT_HOPS) return@post read(main, pool, prompt, done, hops + 1)
-                    more = false
+        fun read(hops: Int) {
+            val offset = skip
+            task = pool.submit {
+                val answer = runCatching {
+                    catalog.addon.aiPage(catalog, prompt, offset) {
+                        connection.set(it)
+                        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                    }.let { it.metas() to it.size }
                 }
-                done(kept)
+                main.post {
+                    if (cancelRequest !== cancelPage) return@post
+                    failure = answer.exceptionOrNull()?.let(::failureOf)
+                    val kept = answer.getOrNull()?.let { (items, slots) -> append(items, slots) }.orEmpty()
+                    if (kept.isEmpty() && more && failure == null && only != null && hops < AI_KEPT_HOPS) return@post read(hops + 1)
+                    main.removeCallbacks(timeout)
+                    cancelRequest = null
+                    done(kept)
+                }
             }
         }
         cancelPage = {
             cancelRequest = null
             main.removeCallbacks(timeout)
-            task.cancel(true)
+            task?.cancel(true)
             // The search pool can be full of the requests we're cancelling.
             connection.get()?.let { Screen.pool.execute { runCatching { it.disconnect() } } }
         }
         cancelRequest = cancelPage
         main.postDelayed(timeout, AI_SEARCH_WAIT.toLong())
+        read(0)
     }
 }

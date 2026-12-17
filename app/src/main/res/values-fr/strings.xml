@@ -145,6 +145,7 @@
     <string name="ai_timeout">BingeCat n’a pas répondu à temps. Vérifiez votre connexion et réessayez dans un instant.</string>
     <string name="ai_row_empty">Aucun résultat dans cette rangée.</string>
     <string name="ai_more">Chargement de la suite…</string>
+    <string name="ai_keep_looking">Continuer à chercher</string>
     <string name="updates_ready">ChadFlix %1$s est prêt</string>
     <string name="updates_ready_desc">L’installer maintenant ? Cela prend une minute, et vos profils et paramètres sont conservés.</string>
     <string name="action_later">Plus tard</string>
@@ -971,9 +972,11 @@
     <string-array name="ai_words_skip">
         <item>plus|regarder|voir|envie de|envie d</item>
     </string-array>
-    <string-array name="ai_words_topic">
+    <string-array name="ai_words_like">
         <item>comme|du genre|similaire à|similaires à|dans le style de|à la</item>
-        <item>sur|avec|où|qui|basé sur|inspiré de|se passant</item>
+    </string-array>
+    <string-array name="ai_words_topic">
+        <item>sur|avec|qui|basé sur|inspiré de|se passant</item>
     </string-array>
     <string-array name="ai_words_or">
         <item>et|ou|ainsi que</item>

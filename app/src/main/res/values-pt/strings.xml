@@ -145,6 +145,7 @@
     <string name="ai_timeout">O BingeCat não respondeu a tempo. Verifique sua conexão e tente novamente em instantes.</string>
     <string name="ai_row_empty">Nenhum resultado nesta fileira.</string>
     <string name="ai_more">Carregando mais…</string>
+    <string name="ai_keep_looking">Continuar buscando</string>
     <string name="updates_ready">O ChadFlix %1$s está pronto</string>
     <string name="updates_ready_desc">Instalar agora? Leva um minuto, e seus perfis e configurações continuam.</string>
     <string name="action_later">Mais tarde</string>
@@ -971,8 +972,10 @@
     <string-array name="ai_words_skip">
         <item>mais|ver|assistir|quero|quero ver|quero assistir|estou a fim de</item>
     </string-array>
-    <string-array name="ai_words_topic">
+    <string-array name="ai_words_like">
         <item>como|parecido com|parecida com|parecidos com|parecidas com|similar a|no estilo de</item>
+    </string-array>
+    <string-array name="ai_words_topic">
         <item>sobre|com|estrelado por|onde|que|baseado em|baseada em|ambientado em</item>
     </string-array>
     <string-array name="ai_words_or">

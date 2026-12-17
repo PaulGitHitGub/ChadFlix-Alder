@@ -152,6 +152,7 @@
     <string name="ai_timeout">لم يستجب BingeCat في الوقت المحدد. تحقق من اتصالك وحاول مجددًا بعد قليل.</string>
     <string name="ai_row_empty">لا نتائج في هذا الصف.</string>
     <string name="ai_more">جارٍ تحميل المزيد…</string>
+    <string name="ai_keep_looking">متابعة البحث</string>
     <string name="updates_ready">ChadFlix %1$s جاهز للتثبيت</string>
     <string name="updates_ready_desc">هل تريد تثبيته الآن؟ يستغرق ذلك دقيقة وتبقى ملفاتك الشخصية وإعداداتك محفوظة.</string>
     <string name="action_later">لاحقًا</string>
@@ -1047,8 +1048,10 @@
     <string-array name="ai_words_skip">
         <item>أكثر|مشاهدة|أشاهد|أريد</item>
     </string-array>
-    <string-array name="ai_words_topic">
+    <string-array name="ai_words_like">
         <item>مثل|يشبه|تشبه|على غرار</item>
+    </string-array>
+    <string-array name="ai_words_topic">
         <item>عن|مع|حيث|بطولة|مبني على</item>
     </string-array>
     <string-array name="ai_words_or">

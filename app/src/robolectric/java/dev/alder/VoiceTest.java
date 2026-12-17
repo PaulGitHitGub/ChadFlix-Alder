@@ -129,24 +129,30 @@ public class VoiceTest {
                     int skip = path.contains("&skip=") ? Integer.parseInt(path.split("&skip=")[1].split("[.]")[0]) : 0;
                     if (movie) movieSkip = skip;
                     if (mode.equals("failure") || movie && (mode.equals("firstFailure") || mode.equals("pageFailure") && skip > 0)) code = 504;
+                    if (mode.equals("keptFailure") && path.contains("/all/")) code = 504;
+                    if (mode.equals("slowNext") && skip > 0) Thread.sleep(800);
                     int n = movie ? 9 : path.contains("/series/") ? 12 : 7;
                     if (skip > 0 || mode.equals("empty") || mode.equals("gap") && path.contains("/series/")) n = 0;
                     if (mode.equals("paging") || mode.equals("pageFailure")) n = skip == 0 ? 50 : skip == 50 ? 5 : 0;
                     if (mode.equals("short")) n = skip == 0 ? 20 : skip == 20 ? 3 : 0;
-                    if (mode.equals("tiny")) n = skip < 3 ? 1 : 0;
+                    if (mode.equals("tiny") || mode.equals("slowNext")) n = skip < 3 ? 1 : 0;
+                    if (mode.equals("keptFailure") && path.contains("/series/")) n = skip == 0 ? 5 : 0;
                     String type = path.contains("/all/") ? "channel" : movie ? "movie" : "series";
                     // An "all" row whose first page is all movies and whose second holds one show; no series catalog answers.
+                    // "kept": an "all" row of six pages of movies, then one show; no series catalog answers.
                     if (mode.equals("kept")) {
-                        n = path.contains("/series/") ? 0 : path.contains("/all/") ? (skip == 0 ? 20 : skip == 20 ? 1 : 0) : n;
-                        if (path.contains("/all/")) type = skip == 0 ? "movie" : "series";
+                        n = path.contains("/series/") ? 0 : path.contains("/all/") ? (skip < 120 ? 20 : skip == 120 ? 1 : 0) : n;
+                        if (path.contains("/all/")) type = skip < 120 ? "movie" : "series";
                     }
+                    if (mode.equals("mixed") && path.contains("/all/")) type = "mixed";
                     JSONArray items = new JSONArray();
                     String[] posters = movie
                         ? new String[]{"arrival-p","interstellar-p","dune2-p","inception-p","matrix-p","oppenheimer-p","parasite-p","shawshank-p"}
                         : new String[]{"dark-p","severance-p","tlou-p","p-chernobyl","p-strangerthings","p-shogun","p-succession","p-breakingbad"};
                     if (mode.equals("shots")) n = skip > 0 || type.equals("channel") ? 0 : movie ? 10 : 8;
                     for (int i = 0; i < n; i++) {
-                        var item = new JSONObject().put("id", "local" + (skip+i)).put("type", type).put("name", "Arrival")
+                        var item = new JSONObject().put("id", "local" + (skip+i))
+                            .put("type", type.equals("mixed") ? (i % 2 == 0 ? "movie" : "series") : type).put("name", "Arrival")
                             .put("releaseInfo", "2016").put("genres", new JSONArray().put("Science Fiction")).put("runtime", "116 min")
                             .put("certification", "PG-13").put("imdbRating","7.9")
                             .put("description", "Taking place after alien crafts land around the world, an expert linguist is recruited by the military to determine whether they come in peace or are a threat.");
@@ -1153,27 +1159,23 @@ public class VoiceTest {
         advance(700);
         assertTrue(asked.isEmpty());
         assertEquals(AiStage.RESULTS, getField(ai, "mode"));
-        // Auto → Shows → Movies in quick presses asks once, for the last, though Movies is what the words found.
+        // Auto → Shows → Movies in quick presses lands on what's shown (the words found Movies): nothing is asked again.
         press(KEYCODE_DPAD_LEFT);
         assertEquals(AiKind.SHOWS, kind());
         press(KEYCODE_DPAD_LEFT);
         assertEquals(AiKind.MOVIES, kind());
-        assertTrue(asked.isEmpty());
         advance(700);
-        until(() -> getField(ai, "mode") == AiStage.RESULTS);
-        assertEquals(AiKind.MOVIES, searched());
-        assertEquals("Heist Movies Where the Plan Goes Wrong", getField(ai, "prompt"));
-        assertEquals(Set.of("all", "movie"), askedTypes());
-        assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
-        // The hand's kind wins over the words: Shows for these movie words.
-        press(KEYCODE_DPAD_UP);
+        assertTrue(asked.isEmpty());
+        assertEquals(AiStage.RESULTS, getField(ai, "mode"));
+        // The hand's kind wins over the words: Shows for these movie words, at once on OK.
         press(KEYCODE_DPAD_RIGHT);
-        asked.clear();
-        press(KEYCODE_DPAD_RIGHT);
-        focus().performClick(); // OK asks at once
+        assertEquals(AiKind.SHOWS, kind());
+        focus().performClick();
         until(() -> getField(ai, "mode") == AiStage.RESULTS);
         assertEquals(AiKind.SHOWS, searched());
+        assertEquals("Heist Movies Where the Plan Goes Wrong", getField(ai, "prompt"));
         assertEquals(Set.of("all", "series"), askedTypes());
+        assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
         // Moving on before it's asked drops the pick; so does leaving the page.
         press(KEYCODE_DPAD_UP);
         press(KEYCODE_DPAD_RIGHT);
@@ -1196,17 +1198,90 @@ public class VoiceTest {
         assertEquals(AiStage.IDLE, getField(ai, "mode"));
     }
 
-    /** An "all" row kept to shows reads past a page of movies by itself and shows the show on the next. */
-    @Test public void keptRowPagesOnPastOtherKinds() throws Exception {
+    private View inResults(String words) {
+        var found = new ArrayList<View>();
+        ((View)getField(activity, "results")).findViewsWithText(found, words, View.FIND_VIEWS_WITH_TEXT);
+        return found.isEmpty() ? null : found.get(0);
+    }
+
+    /**
+     * An "all" row kept to shows reads five pages of movies by itself, then waits: Keep Looking, reached from Ask Again
+     * though the row has no card yet, reads on to the show. The total has no "+" while nothing is kept.
+     */
+    @Test public void keptRowKeepsLookingWhenAsked() throws Exception {
         mode = "kept";
         ask("a tv show about dragons", false);
         assertEquals(AiKind.SHOWS, searched());
-        until(() -> sections().stream().noneMatch(AiSection::getLoading));
         AiSection all = sections().stream().filter(x -> x.getCatalog().getType().equals("all")).findFirst().get();
-        assertEquals(1, all.getCount());
-        synchronized (asked) { assertTrue(asked.stream().anyMatch(p -> p.contains("/all/") && p.contains("&skip=20"))); }
+        assertEquals(0, all.getCount());
+        assertTrue(all.getMore());
+        synchronized (asked) {
+            assertTrue(asked.stream().anyMatch(p -> p.contains("/all/") && p.contains("&skip=80")));
+            assertTrue(asked.stream().noneMatch(p -> p.contains("&skip=100")));
+        }
         assertEquals(2, rows());
-        assertEquals("series", ((Meta)focus().getTag()).getType());
+        assertEquals("AI · 0", ((TextView)getField(activity, "count")).getText().toString());
+        assertSame(getField(activity, "heroButton"), focus());
+        press(KEYCODE_DPAD_DOWN);
+        assertText("Keep Looking");
+        focus().performClick();
+        until(() -> all.getCount() == 1);
+        synchronized (asked) { assertTrue(asked.stream().anyMatch(p -> p.contains("/all/") && p.contains("&skip=120"))); }
+        assertNull(inResults("Keep Looking"));
+    }
+
+    /** A kept row that fails before keeping a title stays, with Try Again, next to a row that answered; no "+" for it. */
+    @Test public void keptRowFailureKeepsTryAgain() throws Exception {
+        mode = "keptFailure";
+        ask("a tv show about dragons", false);
+        assertEquals(2, rows());
+        assertNotNull(inResults("Try Again"));
+        until(() -> "AI · 5".equals(((TextView)getField(activity, "count")).getText().toString()));
+    }
+
+    /** Both kinds named search every catalog whatever the switch offers, and "all" rows keep both kinds. */
+    @Test public void bothKindsSearchEverythingWhateverTheSwitchOffers() throws Exception {
+        for (String[] types : List.of(new String[]{"series", "all"}, new String[]{"movie", "all"})) {
+            catalogs(types);
+            reopen();
+            toSwitch();
+            press(KEYCODE_DPAD_LEFT);
+            AiKind manual = types[0].equals("series") ? AiKind.SHOWS : AiKind.MOVIES;
+            assertEquals(manual, kind());
+            mode = "mixed";
+            ask("movies and shows about space", false);
+            assertEquals(AiKind.AUTO, searched());
+            assertEquals(manual, kind());
+            assertEquals("Searching Movies and Shows", org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+            assertEquals(Set.of(types), askedTypes());
+            AiSection all = sections().stream().filter(x -> x.getCatalog().getType().equals("all")).findFirst().get();
+            assertNull(all.getOnly());
+            assertEquals(7, all.getCount());
+            press(KEYCODE_BACK);
+        }
+    }
+
+    /** Back from the results to the idle page stops their reads; nothing more is asked. */
+    @Test public void backToIdleRetiresResultReads() throws Exception {
+        mode = "slowNext";
+        ask("something slow and sad", false);
+        until(() -> sections().stream().anyMatch(AiSection::getLoading));
+        press(KEYCODE_BACK);
+        assertEquals(AiStage.IDLE, getField(ai, "mode"));
+        assertTrue(sections().isEmpty());
+        int reads = asked.size();
+        Thread.sleep(1200);
+        advance(1000);
+        assertEquals(reads, asked.size());
+    }
+
+    private void reopen() {
+        controller.pause().stop().destroy();
+        controller = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class)
+            .putExtra("aiSearch", true)).setup();
+        activity = controller.get();
+        ai = getField(activity, "ai");
+        advance(750);
     }
 
     /** The kind is settled against the catalogs read with the search: a kind the add-on has lost is not picked. */
