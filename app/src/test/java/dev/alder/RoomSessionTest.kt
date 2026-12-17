@@ -228,6 +228,22 @@ internal class RoomSessionTest : RoomFixture() {
         assertFalse(lobby.you.included)
     }
 
+    @Test fun newcomersAndReturningTvsNeverSeeAnOldCancellation() {
+        join()
+        repeat(2) {
+            link.grant()
+            link.welcome()
+            link.receive("TITLE", """"movie":"tt1234567","g":1,"duration":80000,"salt":"${value(6)}","check":"${value(7,32)}"""")
+            roster("$guest,$otherHost", 5 + it, host = 2, rev = 3, cause = "cancelStart")
+            repeat(5) { i -> if (i > 0) tick(150); link.pong(3) }
+            assertFalse(lobby.cancelled)
+            if (it == 0) {
+                link.lose()
+                tick(1200)
+            }
+        }
+    }
+
     @Test fun waitingGuestJoinsOnlyAfterReadyAndProjectsAgainForRunningAndPausedCatchUp() {
         join()
         link.online()

@@ -309,8 +309,9 @@ internal class RoomSession(
         val cause = view.state.getString("cause")
         val left = if (cause == "start") view.state.getLong("at") - view.clock.serverTime(loop.now()) else 0L
         val seconds = ((left + 999) / 1000).coerceIn(0, 3).toInt()
+        val cancelled = cause == "cancelStart" && lobby?.let { it.g == view.g && it.seconds > 0 } == true
         lobby = RoomLobby(view.g, view.rev, view.term, view.seq, view.seats, view.state.getString("mode"),
-            seconds, cause == "cancelStart", if (readyId != 0L) lobby?.pendingReady else null)
+            seconds, cancelled, if (readyId != 0L) lobby?.pendingReady else null)
         playback?.sync()
         if (seconds > 0) later(left - (seconds - 1) * 1000L) {
             if (snapshot === view) showLobby(view)

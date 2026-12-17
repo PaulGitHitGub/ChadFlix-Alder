@@ -155,3 +155,39 @@ test("excluded guest pressing Ready during countdown cancels and requires a fres
   assert.ok(rows(guest).every(m => m[4]));
   assert.equal(guest.last("STATE").at, Date.now() + 3000);
 });
+
+test("waiting fileReady in flight across Start permits late Ready without another report", async t => {
+  const w = world(t), h = await w.host(), guest = await add(w, h);
+  await status(guest, 1, "checking");
+  await start(h.ws, 1, [2]);
+  await status(guest, 2, "fileReady", 1);
+  assert.deepEqual(rows(h.ws)[1].slice(2), ["fileReady", false, false]);
+  w.tick(3100);
+  await ready(guest, 3);
+  assert.deepEqual(rows(h.ws)[1].slice(2), ["catching", true, true]);
+  assert.equal(h.ws.last("STATE").rev, 2);
+});
+
+test("Cancel at the exact anchor is stale and cannot pause playback", async t => {
+  const { w, h } = await screening(t);
+  w.tick(3000);
+  await h.ws.sendFrame("CANCEL_START", { id: 2, g: 1, rev: 2, term: 1 });
+  assert.equal(h.ws.frames.at(-1).reason, "stale");
+  assert.equal(h.ws.last("STATE").mode, "running");
+  assert.equal(h.ws.last("STATE").at, Date.now());
+});
+
+test("excluded guest rechecking during countdown does not cancel or gain inclusion", async t => {
+  const w = world(t), h = await w.host(), guest = await add(w, h);
+  await status(guest, 1, "fileReady");
+  await start(h.ws, 1, [2]);
+  const anchor = h.ws.last("STATE");
+  w.tick(1000);
+  await status(guest, 2, "checking");
+  assert.deepEqual(h.ws.last("STATE"), anchor);
+  assert.deepEqual(rows(h.ws)[1].slice(2), ["checking", false, false]);
+  await status(guest, 3, "fileReady", 3);
+  assert.equal(guest.frames.at(-1).reason, "stale");
+  await ready(guest, 4);
+  assert.equal(guest.frames.at(-1).reason, "forbidden");
+});

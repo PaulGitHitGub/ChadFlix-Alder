@@ -412,12 +412,16 @@ export class Room {
   preparation(seat, m, now) {
     const r = this.live, s = r.timeline.state;
     const starting = s.cause === "start" && now < s.at;
-    const invalidating = m.type === "STATUS" && seat.phase === "fileReady" &&
+    const invalidating = seat.included && m.type === "STATUS" && seat.phase === "fileReady" &&
       ["checking", "loading", "unavailable"].includes(m.phase);
+    // A waiting guest verifies this file generation independently of transport revisions.
+    // Generation, connection and command order were checked before dispatch.
+    const waiting = !seat.included && !seat.ready && seat.number !== r.host && m.type === "STATUS" &&
+      m.rev < s.rev && ["checking", "loading", "fileReady", "unavailable"].includes(m.phase);
     // A loss of consent or file can cross START in flight with the previous lobby revision.
     const crossed = s.cause === "start" && m.rev === s.rev - 1 &&
       ((m.type === "READY" && !m.value) || (starting && invalidating));
-    if (s.mode === "finished" || (m.rev !== s.rev && !crossed)) return "stale";
+    if (s.mode === "finished" || (m.rev !== s.rev && !crossed && !waiting)) return "stale";
     const host = seat.number === r.host;
     if (m.type === "READY") {
       if ((host && (s.mode === "lobby" || seat.included)) || (m.value && seat.phase !== "fileReady")) return "forbidden";
