@@ -22,8 +22,11 @@ android {
     }
 
     compileOptions { isCoreLibraryDesugaringEnabled = true }
-    // RoomSocket uses no cookies or registrable-domain lookups.
-    androidResources.ignoreAssetsPatterns += "PublicSuffixDatabase.list"
+    // A custom list replaces AAPT's defaults. Keep them and omit OkHttp's unused cookie data.
+    androidResources.ignoreAssetsPatterns += listOf(
+        "!.svn", "!.git", "!.ds_store", "!*.scc", ".*", "<dir>_*", "!CVS", "!thumbs.db",
+        "!picasa.ini", "!*~", "PublicSuffixDatabase.list"
+    )
 
     // Release key lives outside the repo; keystore.properties (git-ignored) points at it. Without that file
     // (a fresh clone) release builds fall back to the debug key, so anyone can still build and sideload.
