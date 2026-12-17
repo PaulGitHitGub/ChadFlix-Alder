@@ -1,5 +1,6 @@
 import { digest, error, frame, json, nonce, parse } from "./wire.js";
 import { directory } from "./directory.js";
+import { Pairs } from "./pair.js";
 import { canStart, COUNTDOWN, lobby, reduce, scheduleStart } from "./reduce.js";
 
 const IDLE = 600000, SILENT = 35000, GRACE = 30000;
@@ -35,6 +36,7 @@ export class Room {
     this.ctx = ctx;
     this.env = env;
     this.pending = new Map();
+    this.pairs = new Pairs(this, send, drop);
     this.seats = new Map(); // authenticated sockets only
     this.rates = new WeakMap(); // per connection, never persisted or copied into attachments
   }
@@ -45,10 +47,12 @@ export class Room {
     this.entry = await this.ctx.storage.get("entry") ?? null;
     if (this.entry?.rotating) throw Error();
     this.wake = await this.ctx.storage.getAlarm();
+    const phones = [];
     for (const ws of this.ctx.getWebSockets()) {
       const saved = ws.deserializeAttachment();
       if (!saved) continue;
-      if (saved.until) this.pending.set(ws, saved);
+      if (saved.phone) phones.push([ws, saved]);
+      else if (saved.until) this.pending.set(ws, saved);
       else {
         const { room, member } = saved;
         if (!room || room.version !== this.entry?.version || this.seats.has(member) ||
@@ -58,6 +62,7 @@ export class Room {
         this.seats.set(member, ws);
       }
     }
+    for (const [ws, saved] of phones) this.pairs.restore(ws, saved);
     const hold = this.entry?.hold;
     if (hold) {
       if (this.live || hold.version !== this.entry.version || !hold.members.length ||
@@ -76,6 +81,7 @@ export class Room {
         await this.expire(Date.now());
         const result = await action();
         if (this.live) {
+          this.pairWake = this.pairs.sync(Date.now());
           for (const [member, ws] of this.seats) ws.serializeAttachment({ member, room: this.live });
           if (!this.seats.size && !this.entry.hold) {
             this.entry.hold = this.live;
@@ -105,7 +111,7 @@ export class Room {
   async arm() {
     const r = this.live;
     const next = Math.min(this.entry?.until ?? Infinity, r?.idle || Infinity, r?.grace || Infinity,
-      r?.timeline.wakeAt || Infinity,
+      r?.timeline.wakeAt || Infinity, r ? this.pairWake : Infinity,
       ...Array.from(this.pending.values(), p => p.until), ...(this.entry?.grants ?? []).map(g => g.until),
       ...(r?.members ?? []).map(m => m.lost || m.ping + SILENT));
     if (!Number.isFinite(next)) {
@@ -123,6 +129,7 @@ export class Room {
   async close(reason) {
     for (const ws of this.ctx.getWebSockets()) drop(ws, this.pending.has(ws) ? undefined : frame("CLOSED", { reason }));
     this.seats.clear();
+    this.pairs.links.clear();
     this.pending.clear();
     const route = this.entry?.route;
     this.entry = this.live = null;
@@ -146,6 +153,7 @@ export class Room {
     }
     if (!r) return;
     if (r.idle && now >= r.idle) return this.close("idle");
+    this.pairs.sync(now);
     // Filter silent seats before choosing, even when the alarm and heartbeat are due together.
     const election = r.grace && now >= r.grace;
     const next = election && r.members.find(m => this.seats.has(m.number) && now < m.ping + SILENT);
@@ -207,6 +215,7 @@ export class Room {
   }
 
   evict(number, reason) {
+    this.pairs.end(this.live.members.find(m => m.number === number));
     const ws = this.seats.get(number);
     this.seats.delete(number);
     if (ws) drop(ws, reason && frame("CLOSED", { reason }));
@@ -224,7 +233,8 @@ export class Room {
       // Public selectors only. The matching private proof still has to arrive in ATTACH.
       const slot = request.headers.get("Sec-WebSocket-Protocol").split(",")[2].trim();
       const grant = this.entry.grants.find(g => g.slot === slot);
-      if (!grant) return json(error("expired"));
+      if (!grant || (grant.kind === "PAIR") !== (new URL(request.url).pathname === "/phone"))
+        return json(error("expired"));
       for (const p of this.pending.values()) if (p.slot === slot) return json(error("busy"));
       const [client, ws] = Object.values(new WebSocketPair());
       const pending = { slot, until: Math.min(grant.until, Date.now() + 5000) };
@@ -235,26 +245,33 @@ export class Room {
     });
   }
 
-  async open({ kind, route, version, member, resume, until }) {
+  async open({ kind, route, version, member, resume, until, challenge }) {
     const now = Date.now();
+    let request;
     if (kind === "CREATE") {
       if (this.entry || now >= until) return error("expired");
       this.entry = { route, until, version: 0, grants: [] };
     } else {
       if (!this.live || route !== this.entry.route) return error("expired");
-      if (kind === "JOIN") {
+      if (kind === "PAIR") {
+        const seat = this.pairs.consume(challenge, now);
+        if (!seat) return error("pairExpired");
+        member = seat.number;
+        request = seat.pair.request;
+        until = seat.pair.until;
+      } else if (kind === "JOIN") {
         if (version !== this.live.version) return error("expired");
         if (this.live.members.length >= 6) return error("full");
         if (this.entry.grants.filter(g => g.kind === "JOIN").length >= 10) return error("busy");
       } else {
         if (!this.live.members.some(m => m.number === member && m.resume === resume)) return error("expired");
         // One outstanding resume per seat, independent of the ten JOIN grants.
-        this.revoke(g => g.member === member);
+        this.revoke(g => g.kind === "RESUME" && g.member === member);
       }
     }
     const proof = nonce(), slot = nonce();
-    until = Math.min(this.entry.until, now + 10000);
-    this.entry.grants.push({ kind, version, member, resume, slot, hash: await digest(proof), until });
+    until = Math.min(this.entry.until, now + 10000, until ?? Infinity);
+    this.entry.grants.push({ kind, version, member, resume, request, slot, hash: await digest(proof), until });
     this.dirty = true;
     return frame("OPEN", { route, slot, proof, until });
   }
@@ -289,6 +306,7 @@ export class Room {
     if (grant.hash !== await digest(m.proof)) return drop(ws, error("expired"));
     const now = Date.now();
     if (now >= grant.until || now >= e.until) return drop(ws, error("expired"));
+    if (grant.kind === "PAIR" && !m.name) return this.pairs.attach(ws, grant, now);
     const kind = m.movie ? "CREATE" : m.name ? "JOIN" : "RESUME";
     if (kind !== grant.kind) return drop(ws, error("forbidden"));
     let invite;
@@ -464,8 +482,10 @@ export class Room {
         this.pending.delete(ws);
         return this.attach(ws, parse(data, "attach"), waiting.slot);
       }
-      const m = parse(data, "command");
       const r = this.live;
+      const owner = r?.members.find(s => this.pairs.links.get(s.number) === ws);
+      if (owner) return this.pairs.message(ws, owner, data, received);
+      const m = parse(data, "command");
       const seat = r?.members.find(s => this.seats.get(s.number) === ws);
       if (!seat) return drop(ws);
       if (m.type === "ERROR") {
@@ -488,13 +508,18 @@ export class Room {
         seat.ping = received;
         return send(ws, frame("PONG", { a: m.a, b: received, c: Date.now(), rev: r.timeline.state.rev }));
       }
-      if (overLimit(rates, m, received, seat.ready)) return this.throttle(ws, seat, m.id);
+      const cancelling = m.type === "PHONE" && m.action !== "offer" && seat.pair;
+      if (!cancelling && overLimit(rates, m, received, seat.ready)) return this.throttle(ws, seat, m.id);
       rates.strikes = 0;
       if (m.id <= seat.last) {
         this.snapshot(ws, true);
         return send(ws, frame("ACK", { id: m.id }));
       }
       seat.last = m.id;
+      if (m.type === "PHONE" || m.type === "CONFIRM") {
+        const reason = await this.pairs.tv(seat, m);
+        return send(ws, reason ? error(reason, m.id) : frame("ACK", { id: m.id }));
+      }
       if (m.type === "SNAPSHOT") this.snapshot(ws, true);
       else if (m.g && m.g !== r.title.g) return send(ws, error("stale", m.id));
       else if (m.type === "READY" || m.type === "STATUS" || transport.has(m.type)) {
@@ -540,6 +565,8 @@ export class Room {
   webSocketClose(ws) {
     return this.run(() => {
       this.pending.delete(ws);
+      const owner = this.live?.members.find(s => this.pairs.links.get(s.number) === ws);
+      if (owner) return this.pairs.end(owner);
       const seat = this.live?.members.find(s => this.seats.get(s.number) === ws);
       if (seat) return this.leave(seat, false);
     });

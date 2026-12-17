@@ -35,7 +35,7 @@ internal open class RoomFixture : RoomSession.Loop, RoomSession.Listener {
     protected val room = RoomSession(this, { events ->
         assertTrue(links.all { it.stopped })
         Fake(events).also { links.add(it) }
-    }, this)
+    }, this, "https://fixture.invalid")
 
     protected fun value(seed: Int, length: Int = 16) =
         Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(length) { (seed + it).toByte() })

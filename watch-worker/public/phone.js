@@ -1,0 +1,200 @@
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const handle = /^[\w-]{21}[AQgw]$/;
+  const positive = n => Number.isSafeInteger(n) && n > 0;
+  const encoder = new TextEncoder();
+  const abort = new AbortController();
+  let socket, deadline, beat, request, member, ping, missed = 0, id = 0, pending = 0, stopped = false;
+  const draft = $("draft"), picker = $("picker"), messages = $("messages");
+
+  function show(page) {
+    for (const section of document.querySelectorAll("section")) section.hidden = section.id !== page;
+  }
+
+  function finish(page) {
+    stopped = true;
+    clearTimeout(deadline);
+    clearInterval(beat);
+    abort.abort();
+    if (socket) socket.close();
+    socket = null;
+    if (picker.open) picker.close();
+    draft.value = "";
+    messages.replaceChildren();
+    for (const key of ["code", "comparison", "error"]) $(key).textContent = "";
+    show(page);
+  }
+
+  function fail() {
+    if (!stopped) finish(member ? "disconnected" : "expired");
+  }
+
+  function send(type, fields) {
+    if (!socket || socket.readyState !== 1 || socket.bufferedAmount > 16384) return fail();
+    try { socket.send(JSON.stringify({ v: 1, type, ...fields })); }
+    catch { fail(); }
+  }
+
+  function disconnect() {
+    if (!stopped && socket?.readyState === 1) send("PHONE", { id: ++id, action: member ? "revoke" : "cancel" });
+    finish("disconnected");
+  }
+
+  addEventListener("pagehide", disconnect);
+  addEventListener("hashchange", () => { history.replaceState(null, "", "/"); disconnect(); });
+  $("closeInvite").onclick = $("closePage").onclick = $("dismiss").onclick = () => {
+    finish();
+    window.close();
+  };
+  $("share").onclick = () => {
+    if (!stopped) navigator.share({ title: "Watch Together", text: "Room Code: " + $("code").textContent }).catch(() => {});
+  };
+  $("retry").onclick = () => {
+    $("retryHint").textContent = "Select Try Again on your TV and scan the new code.";
+  };
+  $("cancel").onclick = $("disconnect").onclick = disconnect;
+  $("approve").onclick = () => {
+    if (!request || $("approve").disabled) return;
+    $("approve").disabled = true;
+    send("CONFIRM", { id: ++id, request, allow: true });
+  };
+
+  function ready(enabled) {
+    $("waiting").hidden = enabled;
+    $("send").disabled = !enabled || !!pending;
+    $("react").disabled = !enabled;
+    if (!enabled) {
+      if (picker.open) picker.close();
+      messages.replaceChildren();
+    }
+  }
+
+  $("react").onclick = () => picker.showModal();
+  $("closePicker").onclick = () => picker.close();
+  for (let emoji = 0; emoji < 6; emoji++) picker.children[emoji].onclick = () => {
+    picker.close();
+    if (!$("react").disabled) send("REACT", { id: ++id, emoji });
+  };
+  draft.onkeydown = e => {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); draft.blur(); }
+  };
+  $("send").onclick = () => {
+    if ($("send").disabled) return;
+    const text = draft.value.trim();
+    const message = !text ? "Enter a message." :
+      [...text].length > 160 || encoder.encode(text).length > 512 ? "Keep it under 160 characters and 512 bytes." :
+      /[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]|:\/\/|www\.|[\p{L}\d-]+\.[a-z]{2,}\b|(?:token|password|secret)\s*[:=]/iu.test(text.normalize("NFKC"))
+        ? "Remove links and private information." : "";
+    $("error").textContent = message;
+    if (message) return;
+    pending = ++id;
+    draft.readOnly = $("send").disabled = true;
+    send("CHAT", { id, text });
+  };
+
+  function decode(data) {
+    if (typeof data !== "string" || data.length > 2048 || encoder.encode(data).length > 2048) return;
+    const syntax = data.replace(/"(?:[^"\\]|\\.)*"/g, "");
+    let m;
+    try { m = JSON.parse(data); } catch { return; }
+    if (m?.v !== 1 || /\.|\d[eE]/.test(syntax) || Object.keys(m).length !== syntax.split(":").length - 1) return;
+    const schema = {
+      OPEN: "route slot proof until", PAIR_CHECK: "request comparison until remainingMs", PAIRED: "member active",
+      CHAT_READY: "value", ACK: "id", ERROR: "id reason retryMs", PONG: "a b c rev",
+      MESSAGE: "seq member name text", REACTION: "seq member name emoji",
+    };
+    if (typeof m.type !== "string" || !Object.hasOwn(schema, m.type)) return;
+    const keys = schema[m.type].split(" ");
+    if (Object.keys(m).length === keys.length + 2 && keys.every(key => Object.hasOwn(m, key))) return m;
+  }
+
+  function receive(data) {
+    if (stopped) return;
+    const m = decode(data);
+    if (!m) return fail();
+    if (m.type === "PAIR_CHECK" && !request && positive(m.request) && positive(m.until) &&
+        positive(m.remainingMs) && m.remainingMs <= 60000 &&
+        typeof m.comparison === "string" && /^\d{4}$/.test(m.comparison)) {
+      request = m.request;
+      clearTimeout(deadline);
+      // Use the remainder of the TV offer, independent of the phone's wall clock.
+      deadline = setTimeout(fail, m.remainingMs);
+      $("comparison").textContent = m.comparison;
+      show("check");
+      beat = setInterval(() => {
+        if (missed >= 2) return fail();
+        missed++;
+        ping = Math.floor(performance.now());
+        send("PING", { a: ping });
+      }, 15000);
+    } else if (m.type === "PONG" && m.a === ping && m.rev === 0) {
+      missed = 0;
+    } else if (m.type === "PAIRED" && request && !member && $("approve").disabled && m.active === true && positive(m.member)) {
+      member = m.member;
+      clearTimeout(deadline);
+      $("comparison").textContent = "";
+      ready(false);
+      show("chat");
+    } else if (member && m.type === "CHAT_READY" && typeof m.value === "boolean") {
+      ready(m.value);
+    } else if (member && $("waiting").hidden && ["MESSAGE", "REACTION"].includes(m.type) &&
+        typeof m.name === "string" && positive(m.member) && positive(m.seq)) {
+      if (m.type === "REACTION" && !Number.isInteger(m.emoji)) return fail();
+      const content = m.type === "MESSAGE" ? m.text : ["👍", "❤️", "😂", "😮", "😢", "👏"][m.emoji];
+      if (typeof content !== "string") return fail();
+      const row = document.createElement("p");
+      row.textContent = "\u2068" + (m.member === member ? "You" : m.name) + "\u2069 \u2068" + content + "\u2069";
+      messages.append(row);
+      if (messages.childElementCount > 30) messages.firstElementChild.remove();
+    } else if (request && positive(m.id) && (m.type === "ACK" || m.type === "ERROR")) {
+      if (m.id === pending) {
+        pending = 0;
+        draft.readOnly = false;
+        if (m.type === "ACK") draft.value = "";
+        ready($("waiting").hidden);
+      }
+      if (m.type === "ERROR") {
+        if (!member) return fail();
+        $("error").textContent = m.reason === "badText" ? "Remove links and private information." : "Please wait before sending again.";
+      }
+    } else fail();
+  }
+
+  async function connect(route, challenge) {
+    deadline = setTimeout(fail, 10000);
+    try {
+      const response = await fetch("/pair", { method: "POST", credentials: "omit", redirect: "error",
+        cache: "no-store", signal: abort.signal, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ v: 1, type: "PAIR", route, challenge }) });
+      const open = decode(new TextDecoder("utf-8", { fatal: true }).decode(await response.arrayBuffer()));
+      if (stopped || !response.ok || open?.type !== "OPEN" || open.route !== route || !positive(open.until) ||
+          typeof open.slot !== "string" || typeof open.proof !== "string" ||
+          !handle.test(open.slot) || !handle.test(open.proof)) return fail();
+      socket = new WebSocket("wss://" + location.host + "/phone", ["wt1", route, open.slot]);
+      socket.onopen = () => {
+        if (stopped || socket.protocol !== "wt1") return fail();
+        socket.onopen = null;
+        clearTimeout(deadline);
+        deadline = setTimeout(fail, 5000);
+        send("ATTACH", { proof: open.proof });
+      };
+      socket.onmessage = event => receive(event.data);
+      socket.onerror = socket.onclose = fail;
+    } catch { fail(); }
+  }
+
+  function start() {
+    const parts = location.hash.slice(1).split(".");
+    history.replaceState(null, "", "/");
+    if (location.protocol !== "https:" || parts[0] !== "1") return finish("disconnected");
+    if (parts.length === 3 && parts[1] === "i" && /^\d{4}$/.test(parts[2])) {
+      $("code").textContent = parts[2];
+      $("share").hidden = !navigator.share;
+      show("invite");
+    } else if (parts.length === 4 && parts[1] === "p" && handle.test(parts[2]) && handle.test(parts[3])) {
+      connect(parts[2], parts[3]);
+    } else finish("expired");
+  }
+  start();
+})();
