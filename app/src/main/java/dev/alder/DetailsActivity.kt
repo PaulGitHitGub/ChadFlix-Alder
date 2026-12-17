@@ -1056,12 +1056,8 @@ class DetailsActivity : Screen() {
         // ChadFlix (owner): the icons first, then Play and the text buttons side by side under them (a caught-up show leads with
         // More Episodes, its Up to Date line between the two rows), and the cast under those.
         if (unairedNext != null && episodic) guideButton?.let { playButton = it }
-        fun sourcesButton() = titleAction(getString(R.string.group_streams), rest = rest).apply {
-            setOnClickListener { openSources(metaId, startOver = false, pick = true) }
-            onCardHold { openSources(metaId, startOver = false) }
-        }
         // A film that can't be watched yet leads with Notify Me in Play's place (designs C and tbd-C); Sources follows unless it
-        // hasn't opened anywhere. A watchable film has no Notify Me button.
+        // hasn't opened anywhere. Watchable films use Play, Trailer and, when eligible, Watch Party.
         updateBell = null
         if (type == "movie" && awaiting && resumeAt == 0L) {
             val off = getString(R.string.notify_me)
@@ -1092,14 +1088,16 @@ class DetailsActivity : Screen() {
                 updateBell = { look(isFocused) }
                 setOnClickListener { watchTitle?.let { notifyToggle(it) } }
             }
-            guideButton = if (withSources) sourcesButton() else null
+            guideButton = if (!withSources) null else titleAction(getString(R.string.group_streams), rest = rest).apply {
+                setOnClickListener { openSources(metaId, startOver = false, pick = true) }
+                onCardHold { openSources(metaId, startOver = false) }
+            }
         }
         // Watch Party: a released film with a public id, while the room service is wired in; Host Movie opens first.
         val together = if (!awaiting && canHost(type, metaId)) Profiles.active(this)?.let { me ->
             titleAction(getString(R.string.room_watch_together), rest = rest).apply { setOnClickListener { hostMovieCard(me) { RoomUi.movie = togetherMovie(); openSources(metaId, startOver = false, pick = true, together = true) } } }
         } else null
         togetherButton = together
-        if (together != null) guideButton = sourcesButton()
         val actions = titlePills(playButton, trailerButton, guideButton, together)
         val icons = listOfNotNull(startOver, listButton, watchlistButton, similarButton)
         icons.forEach { it.id = View.generateViewId() }
@@ -1184,6 +1182,7 @@ class DetailsActivity : Screen() {
     private fun titleAction(label: String, height: Int = BUTTON_H, sidePadding: Int = 16, rest: (() -> android.graphics.drawable.Drawable)? = null) = text(label, SMALL * 1.1f, bold = true).apply {
         isFocusable = true
         gravity = Gravity.CENTER_VERTICAL
+        if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
         minHeight = dp(height)
         setPadding(dp(sidePadding), 0, dp(sidePadding), 0)
         if (rest != null) { maxLines = 1; background = rest() }

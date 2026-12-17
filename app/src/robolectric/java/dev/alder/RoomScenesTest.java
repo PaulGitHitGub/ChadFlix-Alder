@@ -601,11 +601,15 @@ public class RoomScenesTest {
         ActivityController<SettingsActivity> settings = Robolectric.buildActivity(SettingsActivity.class).setup();
         SettingsActivity a = settings.get();
         ViewGroup rows = getField(a,"detailRows");
-        View row = rows.getChildAt(0);
+        View reorder = rows.getChildAt(0);
+        assertNotNull(find(reorder,"Reorder"));
+        View row = rows.getChildAt(1);
         assertEquals("joinRoom",row.getTag());
         assertNotNull(find(row,"Join Room"));
         press(a,KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertTrue(row.isFocused());
+        assertTrue(reorder.isFocused());
+        assertSame(row,reorder.focusSearch(View.FOCUS_DOWN));
+        assertTrue(row.requestFocus());
         row.performClick();
         Intent intent = shadowOf(a).getNextStartedActivity();
         assertEquals(JoinRoomActivity.class.getName(),intent.getComponent().getClassName());
@@ -645,7 +649,7 @@ public class RoomScenesTest {
             View row = rows.findViewWithTag("joinRoom");
             assertEquals(pass == 0,row != null);
             if (pass == 0) {
-                assertSame(rows.getChildAt(0),row);
+                assertSame(rows.getChildAt(1),row);
                 togglePin(row);
             }
             assertNull(rows.findViewWithTag("joinRoom"));
@@ -659,20 +663,20 @@ public class RoomScenesTest {
                 togglePin(full);
                 for (Map.Entry<?,View> entry : groups.entrySet())
                     if ("QUICK".equals(entry.getKey().toString())) entry.getValue().requestFocus();
-                assertEquals("tabs", rows.getChildAt(0).getTag());
-                assertEquals("joinRoom", rows.getChildAt(1).getTag());
+                assertEquals("tabs", rows.getChildAt(1).getTag());
+                assertEquals("joinRoom", rows.getChildAt(2).getTag());
                 idle(100);
-                rows.getChildAt(2).performClick(); // Reorder
+                rows.getChildAt(0).performClick(); // Reorder
                 assertTrue((Boolean)getField(a,"reordering"));
-                View join = rows.getChildAt(1);
+                View join = rows.getChildAt(2);
                 assertTrue(join.requestFocus());
                 join.performClick();
                 assertSame(join,getField(a,"pickedSetting"));
                 assertSame(join,a.getWindow().getDecorView().findFocus());
                 shadowOf(a).setCurrentFocus(join); // Robolectric keeps Activity.currentFocus separate from the real view focus.
                 press(a,KeyEvent.KEYCODE_DPAD_UP);
-                assertSame(join,rows.getChildAt(0));
-                assertSame(join,getField(a,"firstDetail"));
+                assertSame(join,rows.getChildAt(1));
+                assertSame(rows.getChildAt(0),getField(a,"firstDetail"));
                 assertNull(shadowOf(a).getNextStartedActivity());
             }
             settings.pause().stop().destroy();
@@ -716,13 +720,14 @@ public class RoomScenesTest {
         TextView play = getField(a, "playButton");
         assertEquals("Watch Party", together.getText().toString());
         TextView trailer = getField(a,"trailerButton");
-        TextView sources = getField(a,"guideButton");
-        assertEquals("Sources",sources.getText().toString());
-        assertTrue(play.getLeft() < trailer.getLeft() && trailer.getLeft() < together.getLeft() && together.getLeft() < sources.getLeft());
+        assertNull(getField(a,"guideButton"));
+        assertTrue(play.getLeft() < trailer.getLeft() && trailer.getLeft() < together.getLeft());
+        for (View pill : List.of(play,trailer,together)) assertFalse(pill.getDefaultFocusHighlightEnabled());
         assertSame(trailer,play.focusSearch(View.FOCUS_RIGHT));
         assertSame(together,trailer.focusSearch(View.FOCUS_RIGHT));
-        assertSame(sources,together.focusSearch(View.FOCUS_RIGHT));
-        assertSame(together,sources.focusSearch(View.FOCUS_LEFT));
+        assertSame(trailer,together.focusSearch(View.FOCUS_LEFT));
+        assertSame(play,trailer.focusSearch(View.FOCUS_LEFT));
+        assertEquals(together.getId(),together.getNextFocusRightId());
         together.setFocusableInTouchMode(true);
         play.setFocusableInTouchMode(true);
         together.requestFocus();
@@ -744,15 +749,6 @@ public class RoomScenesTest {
         assertEquals("tt0816692", list.getStringExtra("id"));
         assertEquals("Interstellar", RoomUi.INSTANCE.getMovie().getTitle());
         assertTrue(calls.isEmpty());
-    }
-
-    @Test public void sourcesBesideWatchPartyOpensOrdinaryFileSelection() throws Exception {
-        DetailsActivity a = details();
-        ((View)getField(a,"guideButton")).performClick();
-        Intent list = shadowOf(a).getNextStartedActivity();
-        assertEquals(StreamsActivity.class.getName(),list.getComponent().getClassName());
-        assertTrue(list.getBooleanExtra("pick",false));
-        assertFalse(list.getBooleanExtra("together",false));
     }
 
     @Test public void noWatchTogetherWhileTheRoomServiceIsOff() throws Exception {

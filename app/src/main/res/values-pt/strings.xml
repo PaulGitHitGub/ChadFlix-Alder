@@ -1005,7 +1005,7 @@
     <string name="room_join">Entrar na Sala</string>
     <string name="room_joining_as">Entrando como</string>
     <string name="room_code_label">Código da Sala</string>
-    <string name="room_watch_together">Sessão em grupo</string>
+    <string name="room_watch_together">Sessão em Grupo</string>
     <string name="room_host_movie">Organizar Filme</string>
     <string name="room_hosting_as">Organizando como</string>
     <string name="room_movie_copy">Todos precisam de uma cópia deste filme.</string>
@@ -1041,7 +1041,7 @@
     <!-- Watch Together: the person menu, confirmations, file list and join/create errors -->
     <string name="room_retry">Tentar de Novo</string>
     <string name="room_creating">Criando sala…</string>
-    <string name="room_unavailable">Sessão em grupo indisponível</string>
+    <string name="room_unavailable">Sessão em Grupo Indisponível</string>
     <string name="room_try_later">Tente de novo mais tarde.</string>
     <string name="room_busy">As Salas Estão Ocupadas</string>
     <string name="room_update">Atualização Necessária</string>

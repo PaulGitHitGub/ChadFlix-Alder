@@ -596,7 +596,6 @@ class SettingsActivity : Screen() {
                     val neighbour = detailRows.getChildAt(index + step)
                     detailRows.removeView(neighbour)
                     detailRows.addView(neighbour, index)
-                    updateQuickFocus()
                     // Layout still has the old bounds. Reveal the destination of this 42 dp row immediately.
                     val top = (index + step) * row.height
                     detailRows.requestRectangleOnScreen(android.graphics.Rect(0, top, row.width, top + row.height), true)
@@ -1014,18 +1013,10 @@ class SettingsActivity : Screen() {
 
     private fun quickSettingsRows() {
         val toggle = Choice("reorder", getString(R.string.quick_reorder), getString(R.string.quick_reorder_hint), listOf(false to off, true to on))
-        fun reorder() = choiceRow(toggle, read = { reordering }, write = { endQuickReorder(); reordering = it == true })
-        if (!RoomUi.available) reorder()
+        choiceRow(toggle, read = { reordering }, write = { endQuickReorder(); reordering = it == true })
         quick.ids.forEach { id -> drawSetting(id, quickRows.getValue(id)) }
-        if (RoomUi.available) reorder()
         if (quick.ids.any { id -> subtitleLooks.any { it.key == id } })
             detailRows.addView(smallTv(null), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-    }
-
-    private fun updateQuickFocus() {
-        firstDetail?.nextFocusUpId = View.NO_ID
-        firstDetail = detailRows.getChildAt(0)
-        firstDetail?.nextFocusUpId = groupViews.getValue(Group.QUICK).id
     }
 
     private fun removeQuick(id: String) {
@@ -1036,7 +1027,6 @@ class SettingsActivity : Screen() {
         } else {
             detailRows.findViewWithTag<View>(next).requestFocus()
             detailRows.removeView(detailRows.findViewWithTag(id))
-            updateQuickFocus()
             // The last of the four looks unpinned: its small TV goes too.
             if (quick.ids.none { q -> subtitleLooks.any { it.key == q } })
                 (detailRows.getChildAt(detailRows.childCount - 1) as? LinearLayout)?.takeIf { it.getChildAt(0) is SubtitleScreen }
