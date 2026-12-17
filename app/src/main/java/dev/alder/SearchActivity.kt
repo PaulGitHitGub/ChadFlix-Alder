@@ -403,9 +403,8 @@ class SearchActivity : ExploreScreen() {
         // Our keyboard only: the Android one never opens.
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         updateHeading()
-        toggleKeys(false)
-        // The remote starts on Keyboard (tv-second, as A-027): one stray OK never asks for the microphone.
-        keyboardButton.let { start -> start.post { start.requestFocus() } }
+        // The remote starts on Voice (owner, 2026-12-16; Keyboard with no Voice), focused now so the first frame lights it.
+        (voice ?: keyboardButton).let { start -> toggleKeys(false, start); start.post { start.requestFocus() } }
         // The first frame is only the top bar and its pill (the page is hidden under it): the catalogue and the recent
         // searches start once it's drawn, so the pill moves as soon as the page opens.
         root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
@@ -464,7 +463,7 @@ class SearchActivity : ExploreScreen() {
             addView(resultsScroll, LinearLayout.LayoutParams(resultsW, 0, 1f))
         }
         buildFilters()
-        filters.view.nextFocusUpId = keyboardButton.id // Up from Filters: Keyboard, the bar coming back (never the microphone)
+        filters.view.nextFocusUpId = (voice ?: keyboardButton).id // Up from Filters: Voice, the bar coming back (owner, 2026-12-16)
         hero = listHero(root, heading, sortUp = filters.view) { pickQuerySort() }
         root.addView(resultsColumn, FrameLayout.LayoutParams(resultsW, -1).apply { leftMargin = dp(RESULTS_X); topMargin = dp(SearchLayout.ROW_TOP) })
         root.addView(peopleSide, FrameLayout.LayoutParams(dp(KEYS_W), -2).apply { leftMargin = dp(PANEL_LEFT); topMargin = dp(PANEL_TOP) })
@@ -547,10 +546,10 @@ class SearchActivity : ExploreScreen() {
             capsule.x = maxOf(nav.left + tabSlot.right - capsule.width, (avatar.parent as View).right + dp(8)).toFloat()
             topPill.relayout()
             // The first time everything has its place, in this same layout pass: the first frame drawn already has the
-            // capsule at rest, Keyboard lit (owner: no opening animation, nothing to wait for).
+            // capsule at rest, the remote's button lit (owner: no opening animation, nothing to wait for).
             if (!arrived && capsule.width > 0) {
                 arrived = true
-                topPill.openAtRest(currentFocus?.takeIf { it === voice || it === keyboardButton || it === aiButton })
+                topPill.openAtRest(window.decorView.findFocus()?.takeIf { it === voice || it === keyboardButton || it === aiButton })
             }
         }
         nav.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place() }

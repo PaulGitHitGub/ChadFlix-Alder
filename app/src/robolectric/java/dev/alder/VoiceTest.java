@@ -636,7 +636,9 @@ public class VoiceTest {
             View aiSegment = getField(activity,"aiButton");
             View voice = getField(activity,"voice");
             View movies = ((LinearLayout)getField(activity,"nav")).getChildAt(1);
-            assertSame(keyboard, focus());
+            assertSame(voice, focus()); // owner 2026-12-16: Search opens on Voice, the AI button beside it or not
+            assertSame(voice, getField(getField(activity,"topPill"),"on"));
+            assertEquals(voice.getId(), ((View)getField(activity,"heroButton")).getNextFocusUpId());
             assertEquals(installed ? View.VISIBLE : View.GONE, aiSegment.getVisibility());
             assertHomeTabs(homeBar(false),activity);
             LinearLayout faces = getField(activity,"infoFaces");
@@ -651,7 +653,7 @@ public class VoiceTest {
             movies.getLocationOnScreen(xy);
             int anchor = xy[0];
             if (installed) {
-                press(KEYCODE_DPAD_RIGHT);
+                press(KEYCODE_DPAD_LEFT);
                 assertSame(aiSegment, focus());
                 assertEquals(((View)getField(activity,"heroButton")).getId(), aiSegment.getNextFocusDownId());
                 advance(550);
@@ -660,12 +662,12 @@ public class VoiceTest {
                 frame(9);
                 aiSegment.performClick();
                 assertTrue(shadowOf(activity).getNextStartedActivity().getBooleanExtra("aiSearch",false));
+                press(KEYCODE_DPAD_RIGHT);
+                assertSame(voice, focus());
             } else {
                 assertEquals(2, voice.getLeft() - keyboard.getRight());
                 frame(10);
             }
-            press(KEYCODE_DPAD_RIGHT);
-            assertSame(voice, focus());
             assertEquals(movies.getId(), voice.getNextFocusRightId());
             movies.getLocationOnScreen(xy);
             assertEquals(anchor, xy[0]);
@@ -688,6 +690,21 @@ public class VoiceTest {
             assertEquals("7.1", ((TextView)((LinearLayout)imdb).getChildAt(1)).getText().toString());
             regular.pause().stop().destroy();
             activity = controller.get();
+        }
+    }
+
+    @Test public void searchWithoutVoiceOpensOnKeyboard() throws Exception {
+        catalogs(); // no AI button either
+        try (var regular = Robolectric.buildActivity(SearchActivity.class)) {
+            var page = regular.create().get();
+            setField(page, "searched", ""); // skip the catalogue request
+            regular.start().resume().visible().windowFocusChanged(true);
+            advance(500);
+            View keyboard = getField(page, "keyboardButton");
+            assertNull(getField(page, "voice"));
+            assertTrue(keyboard.isFocused());
+            assertSame(keyboard, getField(getField(page,"topPill"),"on"));
+            assertEquals(keyboard.getId(), ((View)getField(page,"heroButton")).getNextFocusUpId());
         }
     }
 
