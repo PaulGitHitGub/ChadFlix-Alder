@@ -136,6 +136,7 @@
     <string name="ai_animated">Series de animación para adultos como Arcane</string>
     <string name="ai_auto">Auto</string>
     <string name="ai_switched">Cambiado a %1$s</string>
+    <string name="ai_both">Buscando %1$s y %2$s</string>
     <string name="ai_finding">Buscando coincidencias…</string>
     <string name="ai_wait">La búsqueda con IA suele tardar de 10 a 30 segundos.</string>
     <string name="ai_empty">Sin coincidencias para esta consulta</string>
@@ -931,9 +932,10 @@
         <item quantity="other">Se espera en %1$d meses; aún no hay fuente sin grabación en sala.</item>
     </plurals>
 
-    <!-- Ask AI: words that ask for a kind. One idea an item, its forms split by "|" (AiKindWords). -->
+    <!-- Ask AI: words that ask for a kind (AiKindWords). One idea an item, its forms split by "|"; "^" only as the
+         prompt's first words. Accents and Arabic vowel marks don't matter. -->
     <string-array name="ai_words_shows">
-        <item>programa de tv|programas de tv|programa de televisión|programas de televisión</item>
+        <item>programa de tv|programas de tv|programa de televisión|programas de televisión|serie de televisión|series de televisión</item>
         <item>show|shows|programa|programas</item>
         <item>serie|series|serie de tv|series de tv|serie web</item>
         <item>sitcom|sitcoms|comedia de situación</item>
@@ -945,24 +947,35 @@
         <item>episodio|episodios|capítulo|capítulos</item>
     </string-array>
     <string-array name="ai_words_movies">
-        <item>película|películas|peli|pelis|película de tv</item>
+        <item>película|películas|peli|pelis|película de tv|movie|movies</item>
         <item>film|films|largometraje|largometrajes</item>
         <item>cinta|cintas</item>
-        <item>saga de películas|sagas de películas|franquicia de películas</item>
+        <item>serie de películas|series de películas|saga de películas|sagas de películas|franquicia de películas</item>
     </string-array>
     <string-array name="ai_words_ignore">
-        <item>muéstrame|enséñame</item>
+        <item>muéstrame|enséñame|^muestra|^muéstranos|^pon|^ponme</item>
+        <item>temporada navideña|temporada de navidad|temporada de vacaciones|temporada de halloween|temporada de premios|esta temporada</item>
     </string-array>
     <string-array name="ai_words_not">
-        <item>no|nada de</item>
-        <item>ninguna|ningún|sin</item>
+        <item>no|no quiero</item>
+        <item>ninguna|ningún|ninguno|nada de</item>
         <item>cualquier cosa menos|todo menos|menos</item>
-        <item>excepto|en vez de|en lugar de</item>
+        <item>excepto|en vez de|en lugar de|sin</item>
+    </string-array>
+    <string-array name="ai_words_not_after">
+        <item>no gracias</item>
+    </string-array>
+    <string-array name="ai_words_articles">
+        <item>un|una|unos|unas|el|la|los|las|otra|otro</item>
     </string-array>
     <string-array name="ai_words_skip">
-        <item>un|una|unos|unas|el|la|los|las</item>
+        <item>más|ver|mirar|quiero|quiero ver|tengo ganas de|me apetece</item>
     </string-array>
-    <string-array name="ai_words_like">
+    <string-array name="ai_words_topic">
         <item>como|parecida a|parecidas a|parecido a|parecidos a|similar a|al estilo de</item>
+        <item>sobre|acerca de|con|protagonizada por|donde|que|basada en|ambientada en</item>
+    </string-array>
+    <string-array name="ai_words_or">
+        <item>y|o|e|u|además de</item>
     </string-array>
 </resources>

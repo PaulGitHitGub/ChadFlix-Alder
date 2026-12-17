@@ -8,9 +8,9 @@ import org.w3c.dom.Element
 
 /** Ask AI's kind from the words, with the English lists as shipped (aifilter-20261216's rules). */
 class AiKindTest {
-    private val words = run {
+    private fun words(folder: String): AiKindWords {
         val res = File("src/main/res").takeIf { it.exists() } ?: File("app/src/main/res")
-        val root = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(res, "values/strings.xml")).documentElement
+        val root = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(res, "$folder/strings.xml")).documentElement
         val arrays = root.getElementsByTagName("string-array").let { nodes ->
             (0 until nodes.length).map { nodes.item(it) as Element }.associate { a ->
                 val items = a.getElementsByTagName("item")
@@ -18,9 +18,12 @@ class AiKindTest {
             }
         }
         fun list(name: String) = arrays.getValue(name)
-        AiKindWords(list("ai_words_shows"), list("ai_words_show_hints"), list("ai_words_movies"), list("ai_words_ignore"),
-            list("ai_words_not"), list("ai_words_skip"), list("ai_words_like"))
+        return AiKindWords(list("ai_words_shows"), list("ai_words_show_hints"), list("ai_words_movies"), list("ai_words_ignore"),
+            list("ai_words_not"), list("ai_words_not_after"), list("ai_words_articles"), list("ai_words_skip"),
+            list("ai_words_topic"), list("ai_words_or"))
     }
+
+    private val words = words("values")
 
     private fun check(kind: AiKind?, vararg prompts: String) = prompts.forEach { assertEquals(it, kind, words.kindOf(it)) }
 
@@ -73,5 +76,56 @@ class AiKindTest {
         check(AiKind.SHOWS, "a tv show about dragons", "A TV Show About Dragons.", "A TV-show — about dragons?")
         check(AiKind.MOVIES, "it isn’t a tv show", "it isn't a tv show", "IT ISN'T A TV SHOW!")
         check(AiKind.MOVIES, "SÉRIE B MOVIES") // other scripts' letters don't trip the split
+    }
+
+    // Fix 1: every phrase review-astra.md and review-fable.md list.
+
+    @Test fun showAsAVerbAtTheStartNamesNothing() {
+        check(null, "show something funny", "show something scary", "Please show something new", "can you show anything good")
+        check(AiKind.MOVIES, "show movies about space", "show some horror films")
+        check(AiKind.SHOWS, "Show about dragons", "show with dragons")
+    }
+
+    @Test fun theRequestsObjectWinsOverItsSubject() {
+        check(AiKind.SHOWS, "a show about a movie star", "a series about making a film")
+        check(AiKind.MOVIES, "a movie about a TV show host", "I'd like movies like The Truman Show", "movies like The Truman Show")
+        check(AiKind.AUTO, "movies like Alien and shows like Dark", "movies like Inception and shows like Dark",
+            "movies about space and shows about lawyers")
+        check(AiKind.MOVIES, "movies like Fast and Furious series") // "and" only starts a new request straight before a kind
+    }
+
+    @Test fun negativesReachPastFillerWords() {
+        check(AiKind.SHOWS, "I don't want to watch a movie", "I do not want a movie", "no more movies", "not in the mood for a movie",
+            "i dont want movies", "I don't want movies", "I don’t want movies")
+        check(AiKind.MOVIES, "not another TV show", "no television shows", "anything but a comedy series")
+        check(AiKind.MOVIES, "not too scary movies") // no article: the next other word ends the "not"
+        check(AiKind.SHOWS, "a movie? no thanks")
+    }
+
+    @Test fun seasonsOfTheYearAreNotShows() {
+        check(null, "something cozy for the holiday season", "a scary one for spooky season")
+        check(AiKind.MOVIES, "spooky season movies", "holiday season films")
+    }
+
+    @Test fun anExplicitAlternativeKeepsBoth() {
+        check(AiKind.AUTO, "movies or episodes", "short episodes or a film")
+        check(AiKind.MOVIES, "a film with ten-minute episodes of dialogue")
+    }
+
+    /** Known limits, kept visible: a bare title with a kind word, and a "not" before two kinds. */
+    @Test fun knownLimits() {
+        check(AiKind.SHOWS, "the truman show", "star wars episode 4", "not a movie or a show")
+    }
+
+    /** Only English is checked by the owner's rule; these are the reviewers' probes of the other lists. */
+    @Test fun otherLanguagesReviewersProbed() {
+        val es = words("values-es")
+        for (p in listOf("peliculas", "películas", "serie de películas", "una movie de miedo")) assertEquals(p, AiKind.MOVIES, es.kindOf(p))
+        assertEquals(AiKind.MOVIES, words("values-fr").kindOf("série de films"))
+        assertEquals(AiKind.MOVIES, words("values-pt").kindOf("série de filmes"))
+        assertEquals(AiKind.SHOWS, words("values-hi").kindOf("फ़िल्में नहीं"))
+        assertEquals(AiKind.MOVIES, words("values-hi").kindOf("डरावनी movie"))
+        assertEquals(AiKind.MOVIES, words("values-ar").kindOf("movie مخيف"))
+        assertEquals(AiKind.SHOWS, words("values-de").kindOf("keine Filme"))
     }
 }

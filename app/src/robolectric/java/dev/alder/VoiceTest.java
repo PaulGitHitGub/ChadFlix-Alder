@@ -135,6 +135,11 @@ public class VoiceTest {
                     if (mode.equals("short")) n = skip == 0 ? 20 : skip == 20 ? 3 : 0;
                     if (mode.equals("tiny")) n = skip < 3 ? 1 : 0;
                     String type = path.contains("/all/") ? "channel" : movie ? "movie" : "series";
+                    // An "all" row whose first page is all movies and whose second holds one show; no series catalog answers.
+                    if (mode.equals("kept")) {
+                        n = path.contains("/series/") ? 0 : path.contains("/all/") ? (skip == 0 ? 20 : skip == 20 ? 1 : 0) : n;
+                        if (path.contains("/all/")) type = skip == 0 ? "movie" : "series";
+                    }
                     JSONArray items = new JSONArray();
                     String[] posters = movie
                         ? new String[]{"arrival-p","interstellar-p","dune2-p","inception-p","matrix-p","oppenheimer-p","parasite-p","shawshank-p"}
@@ -466,11 +471,23 @@ public class VoiceTest {
         press(KEYCODE_DPAD_UP);
         press(KEYCODE_DPAD_UP);
         assertSame(getField(activity, "heroButton"), focus());
-        // Addendum 1: Ask Again alone, then Movies · Shows · Auto (no Refine Prompt). Left past Movies comes back.
+        // Addendum 1: Ask Again alone, then Movies · Shows · Auto (no Refine Prompt). Left past Movies comes back to Ask
+        // Again, and a pick not yet asked for is dropped on the way: nothing is searched, the switch shows Auto again.
         LinearLayout row = getField(ai, "resultActions");
         assertEquals(2, row.getChildCount());
         press(KEYCODE_DPAD_RIGHT);
         assertSame(row.getChildAt(1), focus());
+        asked.clear();
+        press(KEYCODE_DPAD_LEFT);
+        press(KEYCODE_DPAD_LEFT);
+        assertEquals(AiKind.MOVIES, getField(ai, "kind"));
+        press(KEYCODE_DPAD_LEFT);
+        assertText("Ask Again");
+        assertEquals(AiKind.AUTO, getField(ai, "kind"));
+        advance(700);
+        assertTrue(asked.isEmpty());
+        assertEquals(AiStage.RESULTS, getField(ai, "mode"));
+        press(KEYCODE_DPAD_RIGHT);
         press(KEYCODE_DPAD_UP);
         assertSame(getField(activity, "tabSlot"), focus());
         press(KEYCODE_DPAD_DOWN);
@@ -1048,6 +1065,8 @@ public class VoiceTest {
         assertEquals("Ask AI, Auto", kinds().getContentDescription().toString());
     }
 
+    private int rows() { return ((LinearLayout)getField(activity, "results")).getChildCount() / 3; } // heading, rail, footer
+
     @Test public void wordsFlipTheSwitchAndItStays() throws Exception {
         mode = "shots";
         // Auto: the words pick this search's kind, the switch stays on Auto and nothing is said.
@@ -1056,6 +1075,7 @@ public class VoiceTest {
         assertEquals(AiKind.MOVIES, searched());
         assertEquals(Set.of("all", "movie"), askedTypes());
         assertEquals(Set.of("all", "movie"), sectionTypes());
+        assertEquals(1, rows()); // the "all" row kept to movies found none and is left out
         assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
         press(KEYCODE_BACK);
         toSwitch();
@@ -1078,15 +1098,40 @@ public class VoiceTest {
         assertEquals(AiKind.SHOWS, searched());
         assertEquals(Set.of("all", "series"), askedTypes());
         assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
-        // On Shows, a movie request flips back; both kinds named move it to Auto, and that's said too.
+        // Both kinds named: both this once, said so; the switch stays on Shows for the next words.
+        ask("movies and shows about space", false);
+        assertEquals(AiKind.SHOWS, kind());
+        assertEquals(AiKind.AUTO, searched());
+        assertEquals("Searching Movies and Shows", org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+        assertEquals(Set.of("all", "movie", "series"), askedTypes());
+        assertEquals("Ask AI, Shows", row.getChildAt(1).getContentDescription().toString());
+        ask("something slow and sad", false);
+        assertEquals(AiKind.SHOWS, searched());
+        // A hand pick after a both-kinds search asks for that kind.
+        ask("films or series about lawyers", false);
+        assertEquals(AiKind.AUTO, searched());
+        press(KEYCODE_DPAD_UP);
+        press(KEYCODE_DPAD_RIGHT);
+        press(KEYCODE_DPAD_LEFT);
+        assertEquals(AiKind.MOVIES, kind());
+        advance(700);
+        until(() -> getField(ai, "mode") == AiStage.RESULTS);
+        assertEquals(AiKind.MOVIES, searched());
+        // On Movies, a movie request leaves the switch as it is.
         ask("not a tv show, something short", true);
         assertEquals(AiKind.MOVIES, kind());
-        assertEquals("Switched to Movies", org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+        assertEquals(AiKind.MOVIES, searched());
+        // From Auto, both kinds named still say so.
+        press(KEYCODE_BACK);
+        toSwitch();
+        press(KEYCODE_DPAD_RIGHT);
+        assertEquals(AiKind.SHOWS, kind());
+        press(KEYCODE_DPAD_RIGHT);
+        assertEquals(AiKind.AUTO, kind());
+        org.robolectric.shadows.ShadowToast.reset();
         ask("movies and shows about space", false);
         assertEquals(AiKind.AUTO, kind());
-        assertEquals(AiKind.AUTO, searched());
-        assertEquals("Switched to Auto", org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
-        assertEquals(Set.of("all", "movie", "series"), askedTypes());
+        assertEquals("Searching Movies and Shows", org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
     }
 
     @Test public void handChangeOverResultsAsksAgain() throws Exception {
@@ -1100,36 +1145,80 @@ public class VoiceTest {
         assertSame(track, focus());
         shot("results-switch-focused", false);
         asked.clear();
-        // Auto → Shows → Movies in quick presses asks once, for the last; the words don't overrule a hand's pick.
+        // OK with no change asks nothing; Left then Right back to Auto asks nothing either.
+        track.performClick();
+        press(KEYCODE_DPAD_LEFT);
+        press(KEYCODE_DPAD_RIGHT);
+        assertEquals(AiKind.AUTO, kind());
+        advance(700);
+        assertTrue(asked.isEmpty());
+        assertEquals(AiStage.RESULTS, getField(ai, "mode"));
+        // Auto → Shows → Movies in quick presses asks once, for the last, though Movies is what the words found.
         press(KEYCODE_DPAD_LEFT);
         assertEquals(AiKind.SHOWS, kind());
-        assertEquals(AiStage.RESULTS, getField(ai, "mode"));
         press(KEYCODE_DPAD_LEFT);
         assertEquals(AiKind.MOVIES, kind());
-        advance(700);
-        assertTrue(asked.isEmpty()); // Movies is what's shown: nothing to ask
-        press(KEYCODE_DPAD_RIGHT);
-        assertEquals(AiKind.SHOWS, kind());
+        assertTrue(asked.isEmpty());
         advance(700);
         until(() -> getField(ai, "mode") == AiStage.RESULTS);
-        assertEquals(AiKind.SHOWS, searched());
-        assertEquals(AiKind.SHOWS, kind());
+        assertEquals(AiKind.MOVIES, searched());
         assertEquals("Heist Movies Where the Plan Goes Wrong", getField(ai, "prompt"));
-        assertEquals(Set.of("all", "series"), askedTypes());
-        assertEquals(Set.of("all", "series"), sectionTypes());
+        assertEquals(Set.of("all", "movie"), askedTypes());
         assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
-        // OK asks at once; Back still leaves the results for the idle page.
+        // The hand's kind wins over the words: Shows for these movie words.
         press(KEYCODE_DPAD_UP);
         press(KEYCODE_DPAD_RIGHT);
-        assertSame(track, focus());
+        asked.clear();
+        press(KEYCODE_DPAD_RIGHT);
+        focus().performClick(); // OK asks at once
+        until(() -> getField(ai, "mode") == AiStage.RESULTS);
+        assertEquals(AiKind.SHOWS, searched());
+        assertEquals(Set.of("all", "series"), askedTypes());
+        // Moving on before it's asked drops the pick; so does leaving the page.
+        press(KEYCODE_DPAD_UP);
         press(KEYCODE_DPAD_RIGHT);
         asked.clear();
-        focus().performClick();
-        until(() -> getField(ai, "mode") == AiStage.RESULTS);
-        assertEquals(AiKind.AUTO, searched());
-        assertEquals(Set.of("all", "movie", "series"), askedTypes());
+        press(KEYCODE_DPAD_RIGHT);
+        assertEquals(AiKind.AUTO, kind());
+        press(KEYCODE_DPAD_DOWN);
+        assertEquals(AiKind.SHOWS, kind());
+        press(KEYCODE_DPAD_UP);
+        press(KEYCODE_DPAD_RIGHT);
+        press(KEYCODE_DPAD_RIGHT);
+        controller.pause();
+        assertEquals(AiKind.SHOWS, kind());
+        advance(700);
+        controller.resume();
+        advance(100);
+        assertTrue(asked.isEmpty());
+        assertEquals(AiStage.RESULTS, getField(ai, "mode"));
         press(KEYCODE_BACK);
         assertEquals(AiStage.IDLE, getField(ai, "mode"));
+    }
+
+    /** An "all" row kept to shows reads past a page of movies by itself and shows the show on the next. */
+    @Test public void keptRowPagesOnPastOtherKinds() throws Exception {
+        mode = "kept";
+        ask("a tv show about dragons", false);
+        assertEquals(AiKind.SHOWS, searched());
+        until(() -> sections().stream().noneMatch(AiSection::getLoading));
+        AiSection all = sections().stream().filter(x -> x.getCatalog().getType().equals("all")).findFirst().get();
+        assertEquals(1, all.getCount());
+        synchronized (asked) { assertTrue(asked.stream().anyMatch(p -> p.contains("/all/") && p.contains("&skip=20"))); }
+        assertEquals(2, rows());
+        assertEquals("series", ((Meta)focus().getTag()).getType());
+    }
+
+    /** The kind is settled against the catalogs read with the search: a kind the add-on has lost is not picked. */
+    @Test public void inventoryReadWithTheSearchDecidesTheKind() throws Exception {
+        assertEquals(View.VISIBLE, kinds().getChildAt(0).getVisibility());
+        catalogs("series", "all");
+        mode = "shots";
+        ask("Heist Movies Where the Plan Goes Wrong", false);
+        assertEquals(AiKind.AUTO, searched());
+        assertEquals(Set.of("all", "series"), askedTypes());
+        press(KEYCODE_BACK);
+        assertEquals(View.GONE, kinds().getChildAt(0).getVisibility());
     }
 
     @Test public void kindWithoutCatalogIsHidden() throws Exception {

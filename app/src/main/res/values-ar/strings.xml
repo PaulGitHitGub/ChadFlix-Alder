@@ -143,6 +143,7 @@
     <string name="ai_animated">مسلسلات رسوم متحركة للكبار مثل آركين</string>
     <string name="ai_auto">تلقائي</string>
     <string name="ai_switched">تم التبديل إلى %1$s</string>
+    <string name="ai_both">البحث في %1$s و%2$s</string>
     <string name="ai_finding">جارٍ البحث عن نتائج…</string>
     <string name="ai_wait">يستغرق البحث بالذكاء الاصطناعي عادةً من 10 إلى 30 ثانية.</string>
     <string name="ai_empty">لا نتائج لهذا السؤال</string>
@@ -1007,7 +1008,8 @@
         <item quantity="other">متوقع خلال %1$d شهر — لا مصدر غير مصوَّر بعد.</item>
     </plurals>
 
-    <!-- Ask AI: words that ask for a kind. One idea an item, its forms split by "|" (AiKindWords). -->
+    <!-- Ask AI: words that ask for a kind (AiKindWords). One idea an item, its forms split by "|"; "^" only as the
+         prompt's first words. Accents and Arabic vowel marks don't matter. -->
     <string-array name="ai_words_shows">
         <item>برنامج تلفزيوني|برامج تلفزيونية|عرض تلفزيوني</item>
         <item>عرض|عروض|برنامج|برامج</item>
@@ -1021,13 +1023,14 @@
         <item>حلقة|حلقات|الحلقة|الحلقات</item>
     </string-array>
     <string-array name="ai_words_movies">
-        <item>فيلم|أفلام|الفيلم|الأفلام|افلام|فلم</item>
+        <item>فيلم|أفلام|الفيلم|الأفلام|فلم|movie|movies</item>
         <item>فيلم تلفزيوني|أفلام تلفزيونية</item>
         <item>شريط|سينما</item>
         <item>سلسلة أفلام|سلسلة الأفلام</item>
     </string-array>
     <string-array name="ai_words_ignore">
-        <item>أرني|أرنا|اعرض لي</item>
+        <item>أرني|أرنا|اعرض لي|^اعرض</item>
+        <item>موسم الأعياد|موسم العطلات|موسم الهالوين|هذا الموسم</item>
     </string-array>
     <string-array name="ai_words_not">
         <item>ليس|ليست|لا|لا أريد</item>
@@ -1035,10 +1038,20 @@
         <item>أي شيء إلا|إلا|ما عدا|عدا</item>
         <item>بدلا من|بدلًا من</item>
     </string-array>
-    <string-array name="ai_words_skip">
-        <item>أي</item>
+    <string-array name="ai_words_not_after">
+        <item>لا شكرا</item>
     </string-array>
-    <string-array name="ai_words_like">
+    <string-array name="ai_words_articles">
+        <item>أي|آخر</item>
+    </string-array>
+    <string-array name="ai_words_skip">
+        <item>أكثر|مشاهدة|أشاهد|أريد</item>
+    </string-array>
+    <string-array name="ai_words_topic">
         <item>مثل|يشبه|تشبه|على غرار</item>
+        <item>عن|مع|حيث|بطولة|مبني على</item>
+    </string-array>
+    <string-array name="ai_words_or">
+        <item>و|أو|بالإضافة إلى</item>
     </string-array>
 </resources>

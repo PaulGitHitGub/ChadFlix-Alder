@@ -683,6 +683,7 @@ class SearchActivity : ExploreScreen() {
 
     override fun onPause() {
         if (aiSearch && listening) ai?.missed(false) else cancelVoice()
+        ai?.dropEdit()
         pendingTab?.let(main::removeCallbacks) // ChadFlix: a tab rested on, then the page left: nothing opens behind
         pendingTab = null
         super.onPause()
@@ -1227,8 +1228,14 @@ class SearchActivity : ExploreScreen() {
         private val kindWords by lazy { AiKindWords.of(screen) }
         private var idleSwitch: LinearLayout? = null
         private val resultSwitch by lazy { kindSwitch() }
-        // A kind picked by hand over results asks the same words again, once the remote rests on it (or on OK).
-        private val rerun = Runnable { if (mode == AiStage.RESULTS && kind != searched) search(prompt, kind) }
+        // A kind picked by hand over results ([step]): where the switch was before, until it's asked for or dropped.
+        private var handFrom: AiKind? = null
+        // The hand's pick asks the same words again 600 ms after its last press, or at once on OK.
+        private val commit = Runnable {
+            val from = handFrom
+            handFrom = null
+            if (from != null && from != kind && mode == AiStage.RESULTS) search(prompt, kind)
+        }
 
         private fun action(label: Int, icon: Int = 0, quiet: Boolean = false, large: Boolean = false, click: () -> Unit) =
             aiText(getString(label), if (large) 12.5f else 11.5f, face = semiBoldFace).apply {
@@ -1290,8 +1297,8 @@ class SearchActivity : ExploreScreen() {
                 background = HomeStyle.pill(0)
                 setPadding(dp(14), 0, dp(14), 0)
             }, LinearLayout.LayoutParams(-2, -1))
-            setOnFocusChangeListener { _, _ -> paintKind(this) }
-            setOnClickListener { main.removeCallbacks(rerun); rerun.run() }
+            setOnFocusChangeListener { _, on -> if (!on) dropEdit(); paintKind(this) }
+            setOnClickListener { main.removeCallbacks(commit); commit.run() }
             paintKind(this)
         }
 
@@ -1314,25 +1321,48 @@ class SearchActivity : ExploreScreen() {
             paintKinds()
         }
 
-        /** Left or Right on the switch: the next kind offered, once a press. Left past the first goes on to the button before it. */
+        /**
+         * Left or Right on the switch: the next kind offered, once a press. Left past the first goes on to the button before it.
+         * Over results each press restarts the wait; landing back where it began asks nothing.
+         */
         private fun step(track: View, dx: Int, repeat: Boolean): Boolean {
             if (repeat) return true
             val next = generateSequence(kind.ordinal + dx) { it + dx }.takeWhile { it in AiKind.values().indices }
                 .map { AiKind.values()[it] }.firstOrNull(::offered) ?: return dx > 0
+            if (mode == AiStage.RESULTS && handFrom == null) handFrom = kind
             kind = next
             paintKinds()
             track.announceForAccessibility(track.contentDescription)
-            main.removeCallbacks(rerun)
-            if (mode == AiStage.RESULTS) main.postDelayed(rerun, 600)
+            main.removeCallbacks(commit)
+            if (handFrom != null) main.postDelayed(commit, 600)
             return true
         }
 
-        /** The words moved the switch: it stays there, and a short note says so. */
-        private fun flip(next: AiKind) {
-            if (kind == next) return
-            kind = next
+        /** The remote left the switch, or the page, before the hand's pick was asked for: the switch goes back to the results' kind. */
+        fun dropEdit() {
+            main.removeCallbacks(commit)
+            val from = handFrom ?: return
+            handFrom = null
+            kind = from
             paintKinds()
-            screen.toast(getString(R.string.ai_switched, getString(next.label)))
+        }
+
+        /**
+         * The kind these words search, from the catalogs just read: one kind named moves a Movies or Shows switch to it with a
+         * note (on Auto, only this search); both named search both this once, saying so, and leave the switch where it was.
+         */
+        private fun kindFor(words: String) = when (val said = kindWords.kindOf(words)?.takeIf(::offered)) {
+            null -> kind
+            AiKind.AUTO -> if (!offered(AiKind.MOVIES) || !offered(AiKind.SHOWS)) kind else AiKind.AUTO.also {
+                screen.toast(getString(R.string.ai_both, getString(R.string.tab_movies), getString(R.string.tab_shows)))
+            }
+            else -> said.also {
+                if (kind != AiKind.AUTO && kind != it) {
+                    kind = it
+                    paintKinds()
+                    screen.toast(getString(R.string.ai_switched, getString(it.label)))
+                }
+            }
         }
 
         fun open(root: FrameLayout) {
@@ -1372,7 +1402,10 @@ class SearchActivity : ExploreScreen() {
             }
             results.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (mode == AiStage.RESULTS) followRow() }
             idle()
-            background({ Stremio.searchAddons(authKey.orEmpty()).flatMap { it.aiCatalogs() } }) { r -> r.getOrNull()?.let(::offer) }
+            // A search's newer read wins over this one.
+            background({ Stremio.searchAddons(authKey.orEmpty()).flatMap { it.aiCatalogs() } }) { r ->
+                r.getOrNull()?.takeIf { types == null }?.let(::offer)
+            }
         }
 
         private fun backdrop(url: String) {
@@ -1622,7 +1655,7 @@ class SearchActivity : ExploreScreen() {
         }
 
         fun cancelRequests() {
-            main.removeCallbacks(rerun)
+            main.removeCallbacks(commit)
             motion?.cancel()
             request++
             sections.forEach { it.cancel() }
@@ -1636,20 +1669,12 @@ class SearchActivity : ExploreScreen() {
 
         fun ask(words: String) = search(words, null)
 
-        /**
-         * [chosen]: the kind picked by hand for these words. Else the words pick: one kind named moves a Movies or Shows switch
-         * to it (on Auto, only this search), both kinds move it to Auto, neither leaves it as it is.
-         */
+        /** [chosen]: the kind picked by hand for these words; else they pick it ([kindFor]) once the catalogs are read. */
         private fun search(words: String, chosen: AiKind?) {
             val query = words.trim()
             if (query.isEmpty()) { firstKey?.requestFocus(); return }
             cancelRequests()
             prompt = query
-            searched = chosen ?: when (val said = kindWords.kindOf(query)?.takeIf(::offered)) {
-                null -> kind
-                AiKind.AUTO -> AiKind.AUTO.also(::flip)
-                else -> said.also { if (kind != AiKind.AUTO) flip(it) }
-            }
             show(AiStage.WAIT)
             firstPoster = null
             results.removeAllViews()
@@ -1663,6 +1688,7 @@ class SearchActivity : ExploreScreen() {
                 if (request != token || isFinishing) return@background
                 val catalogs = answer.getOrNull().orEmpty()
                 if (answer.isSuccess) offer(catalogs)
+                searched = chosen?.takeIf(::offered) ?: kindFor(query)
                 // Movies or Shows: that type's catalogs, and "all" ones kept to that type.
                 val only = searched.type
                 sections = catalogs.filter { only == null || it.type == only || it.type == "all" }
@@ -1674,7 +1700,8 @@ class SearchActivity : ExploreScreen() {
                     if (firstPages.size != sections.size || isFinishing) return@load
                     if (sections.none { it.count > 0 }) return@load failed(sections.firstNotNullOfOrNull { it.failure })
                     val grid = PosterGrid()
-                    for (s in sections) addSection(grid, s, firstPages.getValue(s))
+                    // A row kept to one type that found none of it is left out.
+                    for (s in sections) if (s.count > 0 || s.only == null) addSection(grid, s, firstPages.getValue(s))
                     showList()
                 }
             }

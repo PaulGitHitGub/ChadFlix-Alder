@@ -137,6 +137,7 @@
     <string name="ai_animated">Animated Shows for Adults Like Arcane</string>
     <string name="ai_auto">Auto</string>
     <string name="ai_switched">Switched to %1$s</string>
+    <string name="ai_both">Searching %1$s and %2$s</string>
     <string name="ai_finding">Finding Matches…</string>
     <string name="ai_wait">AI search usually takes 10 to 30 seconds.</string>
     <string name="ai_empty">No Matches for This Prompt</string>
@@ -928,9 +929,10 @@
         <item quantity="other">Expected in %1$d months — no non-cam source found yet.</item>
     </plurals>
 
-    <!-- Ask AI: words that ask for a kind. One idea an item, its forms split by "|" (AiKindWords). -->
+    <!-- Ask AI: words that ask for a kind (AiKindWords). One idea an item, its forms split by "|"; "^" only as the
+         prompt's first words. Accents and Arabic vowel marks don't matter. -->
     <string-array name="ai_words_shows">
-        <item>tv show|tv shows|tv program|tv programs|tv programme|tv programmes</item>
+        <item>tv show|tv shows|tv program|tv programs|tv programme|tv programmes|television show|television shows|television series|television program|television programs</item>
         <item>show|shows</item>
         <item>series|tv series|web series</item>
         <item>sitcom|sitcoms</item>
@@ -948,18 +950,29 @@
         <item>film series|movie series|film franchise|movie franchise</item>
     </string-array>
     <string-array name="ai_words_ignore">
-        <item>show me|show us</item>
+        <item>show me|show us|^show|^please show|^can you show|^could you show|^just show</item>
+        <item>holiday season|holidays season|spooky season|christmas season|festive season|awards season|summer season|winter season|halloween season|this season</item>
     </string-array>
     <string-array name="ai_words_not">
-        <item>not|isn\'t|aren\'t|don\'t want</item>
-        <item>no</item>
-        <item>anything but|anything other than|other than</item>
-        <item>except|rather than|instead of|without</item>
+        <item>not|isn\'t|isnt|aren\'t|arent|doesn\'t|doesnt|don\'t want|dont want|do not want|not want</item>
+        <item>no|none of|neither</item>
+        <item>anything but|anything other than|anything except|other than</item>
+        <item>except|rather than|instead of|without|but not|but no</item>
+    </string-array>
+    <string-array name="ai_words_not_after">
+        <item>no thanks|no thank you</item>
+    </string-array>
+    <string-array name="ai_words_articles">
+        <item>a|an|any|another|some|the</item>
     </string-array>
     <string-array name="ai_words_skip">
-        <item>a|an|the|any</item>
+        <item>more|really|just|want|want to|to watch|to see|watch|see|in the mood for|interested in|feeling like|into</item>
     </string-array>
-    <string-array name="ai_words_like">
-        <item>like|similar to|such as</item>
+    <string-array name="ai_words_topic">
+        <item>like|similar to|such as|in the style of</item>
+        <item>about|with|starring|featuring|where|that|based on|set in</item>
+    </string-array>
+    <string-array name="ai_words_or">
+        <item>and|or|plus|as well as|and also|or maybe|and or</item>
     </string-array>
 </resources>

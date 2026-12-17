@@ -5,12 +5,14 @@ import java.net.HttpURLConnection
 import java.util.concurrent.ExecutorService
 
 internal const val AI_SEARCH_WAIT = 60_000
+/** A row kept to one type reads on by itself past this many pages with none of that type, then ends. */
+internal const val AI_KEPT_HOPS = 4
 
 /**
  * A BingeCat row. Skip counts provider slots, even when a repeat didn't get another card. [only]: the one type an "all"
  * catalog's row keeps while Ask AI's switch is on Movies or Shows; the rest still page it on.
  */
-internal class AiSection(val catalog: Addon.Catalog, private val only: String? = null) {
+internal class AiSection(val catalog: Addon.Catalog, val only: String? = null) {
     private val seen = mutableSetOf<Pair<String, String>>()
     private var skip = 0
     var more = true
@@ -33,9 +35,16 @@ internal class AiSection(val catalog: Addon.Catalog, private val only: String? =
     val loading get() = cancelRequest != null
     fun cancel() = cancelRequest?.invoke()
 
-    /** One active request per section. Retire its callback before disconnecting off the UI thread. */
+    /**
+     * One active request per section. Retire its callback before disconnecting off the UI thread. A row kept to one type
+     * ([only]) whose page kept nothing reads the next one itself, up to [AI_KEPT_HOPS] more, so [done] never hears of an
+     * empty page while more remain: empty always means the row has ended.
+     */
     fun load(main: Handler, pool: ExecutorService, prompt: String, done: (List<Meta>) -> Unit) {
-        if (loading || !more) return
+        if (!loading && more) read(main, pool, prompt, done, 0)
+    }
+
+    private fun read(main: Handler, pool: ExecutorService, prompt: String, done: (List<Meta>) -> Unit, hops: Int) {
         failure = null
         val offset = skip
         val connection = java.util.concurrent.atomic.AtomicReference<HttpURLConnection>()
@@ -57,7 +66,12 @@ internal class AiSection(val catalog: Addon.Catalog, private val only: String? =
                 main.removeCallbacks(timeout)
                 cancelRequest = null
                 failure = answer.exceptionOrNull()?.let(::failureOf)
-                done(answer.getOrNull()?.let { (items, slots) -> append(items, slots) }.orEmpty())
+                val kept = answer.getOrNull()?.let { (items, slots) -> append(items, slots) }.orEmpty()
+                if (kept.isEmpty() && more && failure == null && only != null) {
+                    if (hops < AI_KEPT_HOPS) return@post read(main, pool, prompt, done, hops + 1)
+                    more = false
+                }
+                done(kept)
             }
         }
         cancelPage = {

@@ -136,6 +136,7 @@
     <string name="ai_animated">Serie animate per adulti come Arcane</string>
     <string name="ai_auto">Auto</string>
     <string name="ai_switched">Passato a %1$s</string>
+    <string name="ai_both">Ricerca di %1$s e %2$s</string>
     <string name="ai_finding">Ricerca in corso…</string>
     <string name="ai_wait">La ricerca IA richiede in genere da 10 a 30 secondi.</string>
     <string name="ai_empty">Nessun risultato per questa richiesta</string>
@@ -931,7 +932,8 @@
         <item quantity="other">Atteso tra %1$d mesi: ancora nessuna fonte non cam.</item>
     </plurals>
 
-    <!-- Ask AI: words that ask for a kind. One idea an item, its forms split by "|" (AiKindWords). -->
+    <!-- Ask AI: words that ask for a kind (AiKindWords). One idea an item, its forms split by "|"; "^" only as the
+         prompt's first words. Accents and Arabic vowel marks don't matter. -->
     <string-array name="ai_words_shows">
         <item>programma tv|programmi tv|programma televisivo|programmi televisivi</item>
         <item>show|programma|programmi</item>
@@ -951,18 +953,29 @@
         <item>saga di film|serie di film</item>
     </string-array>
     <string-array name="ai_words_ignore">
-        <item>mostrami|mostraci|fammi vedere</item>
+        <item>mostrami|mostraci|fammi vedere|^mostra|^metti</item>
+        <item>stagione natalizia|periodo natalizio|stagione delle feste|stagione di halloween|questa stagione</item>
     </string-array>
     <string-array name="ai_words_not">
-        <item>non|niente</item>
+        <item>non|niente|non voglio</item>
         <item>nessun|nessuna|nessuno|senza</item>
         <item>tutto tranne|qualsiasi cosa tranne|tranne</item>
         <item>eccetto|invece di|piuttosto che</item>
     </string-array>
-    <string-array name="ai_words_skip">
-        <item>un|una|uno|il|lo|la|i|gli|le|l</item>
+    <string-array name="ai_words_not_after">
+        <item>no grazie</item>
     </string-array>
-    <string-array name="ai_words_like">
+    <string-array name="ai_words_articles">
+        <item>un|una|uno|il|lo|la|i|gli|le|l|altro|altra</item>
+    </string-array>
+    <string-array name="ai_words_skip">
+        <item>più|vedere|guardare|voglio|voglio vedere|ho voglia di</item>
+    </string-array>
+    <string-array name="ai_words_topic">
         <item>come|simile a|simili a|tipo|nello stile di</item>
+        <item>su|con|dove|che|basato su|ambientato a|ambientato in</item>
+    </string-array>
+    <string-array name="ai_words_or">
+        <item>e|o|oppure</item>
     </string-array>
 </resources>
