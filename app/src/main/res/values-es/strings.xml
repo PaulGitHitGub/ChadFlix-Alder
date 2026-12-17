@@ -459,6 +459,8 @@
     <string name="tabs_hint_bar">Pulsa OK para mover %1$s, o Abajo para ocultarla.</string>
     <string name="tabs_hint_bar_last">Pulsa OK para mover %1$s.</string>
     <string name="tabs_hint_moving">Usa Izquierda o Derecha para mover %1$s y pulsa OK para soltarla.</string>
+    <string name="rows_hint_moving">Usa Arriba o Abajo para mover %1$s y pulsa OK para soltarla.</string>
+    <string name="rows_hint_on">Mantén OK para tomar y mover %1$s, o pulsa OK para desactivarla.</string>
     <string name="tabs_hint_hide">Quita %1$s de la barra superior para este perfil.</string>
     <string name="tabs_hint_hidden">Pulsa OK para devolver %1$s a la barra superior.</string>
     <string name="tabs_hint_reset">Restaura las pestañas y el orden predeterminados de ChadFlix para este perfil.</string>
@@ -804,7 +806,6 @@
     <string name="dubbed_original_hint">%1$s: las versiones dobladas van al final de la lista.</string>
     <string name="dubbed_mine_hint">%1$s: las versiones en tu idioma de audio van primero. La reproducción automática solo inicia una en ese idioma o en el alternativo; si no hay ninguna, se abre la lista de fuentes.</string>
     <string name="quick_pin_hint">%1$s  Mantén pulsado OK para fijarlo.</string>
-    <string name="hint_customize_edit">Pulsa OK para tomar o soltar una fila, Arriba o Abajo para moverla y Atrás cuando termines.</string>
     <string name="nothing_off">No hay nada desactivado.</string>
     <string name="addons_options">Opciones</string>
     <string name="updates_checked_now">Al día · Comprobado ahora</string>

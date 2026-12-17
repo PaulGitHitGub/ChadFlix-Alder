@@ -454,6 +454,8 @@
     <string name="tabs_hint_bar">Drücke OK, um %1$s zu verschieben, oder Nach unten zum Ausblenden.</string>
     <string name="tabs_hint_bar_last">Drücke OK, um %1$s zu verschieben.</string>
     <string name="tabs_hint_moving">Nutze Links oder Rechts für %1$s, dann OK zum Ablegen.</string>
+    <string name="rows_hint_moving">Nutze Auf oder Ab für %1$s, dann OK zum Ablegen.</string>
+    <string name="rows_hint_on">Halte OK, um %1$s aufzunehmen und zu verschieben, oder drücke OK, um sie auszuschalten.</string>
     <string name="tabs_hint_hide">%1$s für dieses Profil aus der oberen Leiste entfernen.</string>
     <string name="tabs_hint_hidden">Drücke OK, um %1$s wieder zur oberen Leiste hinzuzufügen.</string>
     <string name="tabs_hint_reset">Standard-Tabs und Reihenfolge von ChadFlix für dieses Profil wiederherstellen.</string>
@@ -796,7 +798,6 @@
     <string name="dubbed_original_hint">%1$s: Synchronfassungen kommen ans Ende der Liste.</string>
     <string name="dubbed_mine_hint">%1$s: Versionen in deiner Audiosprache kommen zuerst. Die automatische Wiedergabe startet nur eine in dieser Sprache oder der Ausweichsprache; gibt es keine, öffnet sich die Quellenliste.</string>
     <string name="quick_pin_hint">%1$s  Halte OK gedrückt, um sie anzuheften.</string>
-    <string name="hint_customize_edit">Drücke OK, um eine Zeile aufzunehmen oder abzulegen, Auf oder Ab, um sie zu verschieben, und Zurück, wenn du fertig bist.</string>
     <string name="nothing_off">Nichts ist ausgeschaltet.</string>
     <string name="addons_options">Optionen</string>
     <string name="updates_checked_now">Aktuell · Gerade geprüft</string>

@@ -459,6 +459,8 @@
     <string name="tabs_hint_bar">Appuyez sur OK pour déplacer %1$s, ou Bas pour le masquer.</string>
     <string name="tabs_hint_bar_last">Appuyez sur OK pour déplacer %1$s.</string>
     <string name="tabs_hint_moving">Utilisez Gauche ou Droite pour déplacer %1$s, puis OK pour valider.</string>
+    <string name="rows_hint_moving">Utilisez Haut ou Bas pour déplacer %1$s, puis OK pour valider.</string>
+    <string name="rows_hint_on">Maintenez OK pour saisir et déplacer %1$s, ou appuyez sur OK pour la désactiver.</string>
     <string name="tabs_hint_hide">Retirer %1$s de la barre du haut pour ce profil.</string>
     <string name="tabs_hint_hidden">Appuyez sur OK pour rajouter %1$s à la barre du haut.</string>
     <string name="tabs_hint_reset">Rétablir les onglets et l’ordre par défaut de ChadFlix pour ce profil.</string>
@@ -804,7 +806,6 @@
     <string name="dubbed_original_hint">%1$s : les versions doublées passent en fin de liste.</string>
     <string name="dubbed_mine_hint">%1$s : les versions dans votre langue audio passent en premier. La lecture automatique n’en lance qu’une dans cette langue ou la langue de secours ; s’il n’y en a pas, la liste des sources s’ouvre.</string>
     <string name="quick_pin_hint">%1$s  Maintenez OK pour l’épingler.</string>
-    <string name="hint_customize_edit">Appuyez sur OK pour saisir ou déposer une ligne, sur Haut ou Bas pour la déplacer, et sur Retour quand vous avez fini.</string>
     <string name="nothing_off">Rien n’est désactivé.</string>
     <string name="addons_options">Options</string>
     <string name="updates_checked_now">À jour · Vérifié à l’instant</string>

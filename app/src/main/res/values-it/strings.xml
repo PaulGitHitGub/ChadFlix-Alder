@@ -459,6 +459,8 @@
     <string name="tabs_hint_bar">Premi OK per spostare %1$s, o Giù per nasconderla.</string>
     <string name="tabs_hint_bar_last">Premi OK per spostare %1$s.</string>
     <string name="tabs_hint_moving">Usa Sinistra o Destra per spostare %1$s, poi OK per confermare.</string>
+    <string name="rows_hint_moving">Usa Su o Giù per spostare %1$s, poi OK per confermare.</string>
+    <string name="rows_hint_on">Tieni premuto OK per prendere e spostare %1$s, oppure premi OK per disattivarla.</string>
     <string name="tabs_hint_hide">Rimuovi %1$s dalla barra in alto per questo profilo.</string>
     <string name="tabs_hint_hidden">Premi OK per aggiungere di nuovo %1$s alla barra in alto.</string>
     <string name="tabs_hint_reset">Ripristina le schede e l’ordine predefiniti di ChadFlix per questo profilo.</string>
@@ -804,7 +806,6 @@
     <string name="dubbed_original_hint">%1$s: le versioni doppiate vanno in fondo alla lista.</string>
     <string name="dubbed_mine_hint">%1$s: le versioni nella tua lingua audio vengono prima. La riproduzione automatica ne avvia solo una in quella lingua o in quella di riserva; se non ce n’è nessuna, si apre l’elenco delle fonti.</string>
     <string name="quick_pin_hint">%1$s  Tieni premuto OK per fissarla.</string>
-    <string name="hint_customize_edit">Premi OK per prendere o lasciare una riga, Su o Giù per spostarla e Indietro quando hai finito.</string>
     <string name="nothing_off">Niente è disattivato.</string>
     <string name="addons_options">Opzioni</string>
     <string name="updates_checked_now">Aggiornato · Verificato ora</string>
