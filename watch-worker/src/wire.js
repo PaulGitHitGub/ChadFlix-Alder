@@ -18,7 +18,9 @@ const positive = n => Number.isSafeInteger(n) && n > 0 && n < Number.MAX_SAFE_IN
 const name = s => typeof s === "string" && s.trim() === s && [...s].length <= 24 && utf8.encode(s).length <= 64 &&
   /[\p{L}\p{N}\p{S}]/u.test(s) && !/[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(s) &&
   !/^(host|you|system|server|admin)$|:\/\/|www\./i.test(s.normalize("NFKC"));
+const social = { CHAT: "id text", REACT: "id emoji" };
 const fields = {
+  emoji: n => Number.isInteger(n) && n >= 0 && n < 6, text: s => typeof s === "string",
   route: validRoute, member: positive, proof: validRoute, g: positive, rev: positive, id: positive, term: positive,
   code: s => typeof s === "string" && /^[0-9]{4}$/.test(s),
   name, movie: s => typeof s === "string" && /^tt[0-9]{7,10}$/.test(s),
@@ -39,6 +41,7 @@ const commands = {
   SET_TITLE: "id g rev term movie duration salt check", READY: "id g rev value", STATUS: "id g rev phase rtt",
   PAUSE: "id g rev", PLAY: "id g rev", SEEK: "id g rev term media", SKIP: "id g rev term media",
   CONTINUE: "id g rev term",
+  REACT: social.REACT,
   START: "id g rev term seq exclude", CANCEL_START: "id g rev term",
 };
 
@@ -54,13 +57,25 @@ export function parse(text, phase) {
   if (m.v !== 1) return error("version");
   const schemas = phase === "post" ? post : phase === "attach" ?
     { ATTACH: "movie" in m ? "proof movie duration salt check name" : "name" in m ? "proof name" : "proof" } : commands;
-  if (!Object.hasOwn(schemas, m.type)) return error("invalid");
-  const keys = schemas[m.type] ? schemas[m.type].split(" ") : [];
+  const allowed = phase === "social" ? social : schemas;
+  if (!Object.hasOwn(allowed, m.type)) return error("invalid");
+  const keys = allowed[m.type] ? allowed[m.type].split(" ") : [];
   if (Object.keys(m).length !== keys.length + 2) return error("invalid");
   for (const k of keys) {
     if (!Object.hasOwn(m, k) || !fields[k](m[k])) return error(k === "name" ? "badName" : "invalid");
   }
   return m;
+}
+
+// Only a paired phone can supply text. Reject obvious links and credentials, never
+// interpret markup. The TV checks again and renders the original as literal text.
+const privateText = /:\/\/|www\.|(?:javascript|data|mailto|magnet|file):|[\p{L}\d-]+\.[a-z]{2,}\b|(?:\d{1,3}\.){3}\d{1,3}|\b(?:bearer\s+|(?:token|password|secret|api[_ -]?key)\s*[:=])|(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{32,}|<\/?[a-z][^>]*>/iu;
+export function chatText(raw) {
+  if (/[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw)) return null;
+  const text = raw.trim();
+  if (!text || [...text].length > 160 || utf8.encode(text).length > 512 ||
+      privateText.test(text.normalize("NFKC"))) return null;
+  return text;
 }
 
 // A missing or false Content-Length cannot lift the body limit.

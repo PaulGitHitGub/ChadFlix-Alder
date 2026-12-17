@@ -1,0 +1,126 @@
+package dev.alder
+
+import org.json.JSONObject
+
+/** Wire order. The screen supplies glyphs, localized fallback labels and motion policy. */
+internal enum class RoomReaction { LIKE, LOVE, LAUGH, SURPRISED, SAD, APPLAUSE }
+
+/** The visible overlay only. Times use the session's elapsed clock, never the sender's clock. */
+internal class RoomSocial(private val session: RoomSession, private val changed: () -> Unit) {
+    class Event<T>(val seq: Long, val member: Long, val name: String, val value: T,
+                   val receivedAt: Long, val expiresAt: Long)
+
+    var lines = emptyList<Event<String>>()
+        private set
+    var reactions = emptyList<Event<RoomReaction>>()
+        private set
+    var lastReaction = RoomReaction.LIKE
+        private set
+    var chatHidden = false
+        private set
+    var reactionsHidden = false
+        private set
+    private var chatSafe = false
+    private var reactionsSafe = false
+    private val muted = mutableSetOf<Long>()
+    private var nextSend = 0L
+    private var lastSeq = 0L
+    private var wake = 0L
+
+    private fun active(view: RoomLobby?) = view != null && view.inProgress && view.you.included && view.you.ready
+
+    fun react(shown: RoomLobby, choice: RoomReaction): Long? {
+        val now = session.loop.now()
+        if (shown !== session.lobby || !active(shown) || now < nextSend) return null
+        val id = session.command("REACT", "emoji" to choice.ordinal) ?: return null
+        nextSend = now + 1000
+        lastReaction = choice
+        return id
+    }
+
+    fun isMuted(member: Long) = member in muted
+
+    fun mute(member: Long, value: Boolean) {
+        if (value == isMuted(member) || session.lobby?.seats?.any { it.member == member && !it.you } != true) return
+        if (value) muted.add(member) else muted.remove(member)
+        prune()
+        changed()
+    }
+
+    fun hide(chat: Boolean = chatHidden, reactions: Boolean = reactionsHidden) {
+        if (chat == chatHidden && reactions == reactionsHidden) return
+        chatHidden = chat
+        reactionsHidden = reactions
+        prune()
+        changed()
+    }
+
+    /** False until the screen knows caption and menu bounds. Suppressed items never replay. */
+    fun safeAreas(chat: Boolean, reactions: Boolean) {
+        if (!active(session.lobby) || (chat == chatSafe && reactions == reactionsSafe)) return
+        chatSafe = chat
+        reactionsSafe = reactions
+        if (prune()) changed()
+    }
+
+    fun sync(view: RoomLobby?) {
+        if (view != null) muted.removeAll { id -> view.seats.none { it.member == id } }
+        if (!active(view)) {
+            chatSafe = false
+            reactionsSafe = false
+            wake = 0
+        }
+        prune()
+    }
+
+    fun receive(m: JSONObject) {
+        val seq = m.getLong("seq")
+        if (seq <= lastSeq) return
+        lastSeq = seq
+        val view = session.lobby ?: return
+        if (!active(view)) return
+        val id = m.getLong("member")
+        val sender = view.seats.firstOrNull { it.member == id && it.included && it.ready } ?: return
+        if (id in muted || sender.name != m.getString("name")) return
+        val now = session.loop.now()
+        if (m.getString("type") == "MESSAGE") {
+            if (!chatSafe || chatHidden) return
+            val text = m.getString("text")
+            if (!RoomWire.validChat(text)) return
+            lines = lines.takeLast(2) + Event(seq, id, sender.name, text, now, now + 6000)
+        } else {
+            if (!reactionsSafe || reactionsHidden) return
+            val choice = RoomReaction.entries[m.getInt("emoji")]
+            reactions = reactions.takeLast(2) + Event(seq, id, sender.name, choice, now, now + 1200)
+        }
+        prune()
+        scheduleExpiry()
+        changed()
+    }
+
+    private fun prune(): Boolean {
+        val now = session.loop.now()
+        fun keep(event: Event<*>) = event.expiresAt > now && event.member !in muted &&
+            session.lobby?.seats?.any { it.member == event.member && it.included && it.ready } == true
+        val before = lines.size + reactions.size
+        if (lines.isNotEmpty()) lines = if (chatSafe && !chatHidden) lines.filter(::keep) else emptyList()
+        if (reactions.isNotEmpty())
+            reactions = if (reactionsSafe && !reactionsHidden) reactions.filter(::keep) else emptyList()
+        return before != lines.size + reactions.size
+    }
+
+    // One next deadline. A replaced or muted event never survives in a queued closure.
+    private fun scheduleExpiry() {
+        val due = minOf(lines.firstOrNull()?.expiresAt ?: Long.MAX_VALUE,
+            reactions.firstOrNull()?.expiresAt ?: Long.MAX_VALUE)
+        if (due == Long.MAX_VALUE || (wake != 0L && wake <= due)) return
+        wake = due
+        session.later(due - session.loop.now()) {
+            if (wake != due) return@later
+            wake = 0
+            val removed = prune()
+            scheduleExpiry()
+            if (removed) changed()
+        }
+    }
+}

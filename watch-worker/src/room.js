@@ -1,4 +1,4 @@
-import { digest, error, frame, json, nonce, parse } from "./wire.js";
+import { chatText, digest, error, frame, json, nonce, parse } from "./wire.js";
 import { directory } from "./directory.js";
 import { canStart, COUNTDOWN, lobby, reduce, scheduleStart } from "./reduce.js";
 
@@ -456,6 +456,56 @@ export class Room {
     this.rosterChanged(now);
   }
 
+  canSocial(seat, now) {
+    const s = this.live.timeline.state;
+    return !!seat.included && seat.ready && !seat.lost && ["running", "paused", "hold"].includes(s.mode) &&
+      !(s.cause === "start" && now < s.at);
+  }
+
+  // Only authenticated callers. The pairing handler orders phone ids independently.
+  // Keep bounded rate deadlines and a sequence, never a social frame or its content.
+  social(ws, seat, m, now) {
+    const r = this.live, tv = this.seats.get(seat.number), phone = ws !== tv;
+    if (!tv || !r.members.includes(seat) || (phone && this.pairs?.phone(seat.number) !== ws) ||
+        (m.type !== "REACT" && !(phone && m.type === "CHAT"))) return send(ws, error("forbidden", m.id));
+    const ack = frame("ACK", { id: m.id });
+    if (!phone) {
+      if (m.id <= seat.last) return send(ws, ack);
+      seat.last = m.id;
+    }
+    if (!this.rates.has(ws)) this.rates.set(ws, { strikes: 0 });
+    const rates = this.rates.get(ws);
+    const refuse = (reason, retryMs) => {
+      send(ws, error(reason, m.id, retryMs));
+      if (++rates.strikes < 3) return;
+      if (!phone) return this.leave(seat, false);
+      this.pairs.end(seat);
+    };
+    if (!this.canSocial(seat, now)) return send(ws, error("forbidden", m.id));
+    const chat = m.type === "CHAT";
+    const text = chat && chatText(m.text);
+    if (chat && !text) return refuse("badText");
+    const key = chat ? "chatSlots" : "reactSlots";
+    const slots = (seat[key] ?? []).filter(t => t > now);
+    if (slots.length >= (chat ? 5 : 1)) return refuse("throttled", slots[0] - now);
+    const room = (r.socialSlots ?? []).filter(t => t > now);
+    if (room.length >= 6) return send(ws, error("throttled", m.id, room[0] - now));
+    rates.strikes = 0;
+    seat[key] = [...slots, now + (chat ? 10000 : 1000)];
+    r.socialSlots = [...room, now + 1000];
+    r.socialSeq = (r.socialSeq ?? 0) + 1;
+    const event = frame(chat ? "MESSAGE" : "REACTION", { seq: r.socialSeq, member: seat.number,
+      name: seat.name, ...(chat ? { text } : { emoji: m.emoji }) });
+    for (const member of r.members) {
+      const client = this.seats.get(member.number);
+      if (!client || !this.canSocial(member, now)) continue;
+      send(client, event);
+      const paired = this.pairs?.phone(member.number);
+      if (paired) send(paired, event);
+    }
+    send(ws, ack);
+  }
+
   webSocketMessage(ws, data) {
     const received = Date.now();
     return this.run(async () => {
@@ -473,6 +523,7 @@ export class Room {
         return this.leave(seat, false);
       }
       if (m.type === "LEAVE") return this.leave(seat, true);
+      if (m.type === "REACT") return this.social(ws, seat, m, received);
       if (!this.rates.has(ws)) this.rates.set(ws, { strikes: 0 });
       const rates = this.rates.get(ws);
       if (m.type === "PING") {

@@ -9,6 +9,7 @@
   {"type":"STATUS","v":1,"id":4,"g":2,"rev":4,"phase":"fileReady","rtt":70},
   {"type":"SEEK","v":1,"id":5,"term":1,"g":2,"rev":4,"media":7000},
   {"type":"PAUSE","v":1,"id":6,"g":2,"rev":4},
+  {"type":"REACT","v":1,"id":7,"emoji":5},
   {"type":"END","v":1,"id":7,"term":1,"g":2},
   {"type":"LEAVE","v":1,"id":8}
 ]

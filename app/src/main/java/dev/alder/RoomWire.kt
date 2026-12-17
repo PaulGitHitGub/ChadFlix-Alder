@@ -14,6 +14,10 @@ internal object RoomWire {
     private val invite = Regex("[0-9]{4}")
     private val visible = Regex("[\\p{L}\\p{N}\\p{S}]")
     private val unsafe = Regex("[\\p{Cc}\\p{Cs}\\p{Cf}\\p{Zl}\\p{Zp}]")
+    private val privateText = Regex(
+        """://|www\.|(?:javascript|data|mailto|magnet|file):|[\p{L}\d-]+\.[a-z]{2,}\b|(?:\d{1,3}\.){3}\d{1,3}|""" +
+        """\b(?:bearer\s+|(?:token|password|secret|api[_ -]?key)\s*[:=])|(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{32,}|</?[a-z][^>]*>""",
+        RegexOption.IGNORE_CASE)
     private val reserved = Regex("^(host|you|system|server|admin)$|://|www\\.", RegexOption.IGNORE_CASE)
     private val phase = setOf("checking", "loading", "fileReady", "unavailable", "catching", "watching",
         "buffering", "buffered", "finished")
@@ -28,6 +32,7 @@ internal object RoomWire {
         "PING" to "a rev", "SNAPSHOT" to "id g rev", "INVITE" to "id term action",
         "REMOVE" to "id term member", "LEAVE" to "id", "END" to "id term g",
         "SET_TITLE" to "id term g rev movie duration salt check", "STATUS" to "id g rev phase rtt",
+        "REACT" to "id emoji",
         "READY" to "id g rev value", "START" to "id term g rev seq exclude",
         "CANCEL_START" to "id term g rev", "PAUSE" to "id g rev", "PLAY" to "id g rev",
         "SEEK" to "id g rev term media", "SKIP" to "id g rev term media", "CONTINUE" to "id g rev term"
@@ -36,8 +41,13 @@ internal object RoomWire {
         "OPEN" to "route slot proof until", "WELCOME" to "member until resume nextId",
         "TITLE" to "g movie duration salt check", "HOST" to "term member previous until",
         "PEOPLE" to "g seq members", "STATE" to "g rev mode media at until cause actor",
+        "REACTION" to "seq member name emoji", "MESSAGE" to "seq member name text",
         "INVITATION" to "code until", "PONG" to "a b c rev", "ACK" to "id", "CLOSED" to "reason"
     )
+
+    fun validChat(s: String) = s.isNotBlank() && s == s.trim() && s.codePointCount(0, s.length) <= 160 &&
+        s.toByteArray().size <= 512 && !unsafe.containsMatchIn(s) &&
+        !privateText.containsMatchIn(Normalizer.normalize(s, Normalizer.Form.NFKC))
 
     fun validName(s: String) = s.trim() == s && s.codePointCount(0, s.length) <= 24 &&
         s.toByteArray().size <= 64 && visible.containsMatchIn(s) && !unsafe.containsMatchIn(s) &&
@@ -115,7 +125,9 @@ internal object RoomWire {
             require(when (key) {
                 "route", "slot", "proof", "salt", "resume" -> handle.matches(v as String)
                 "check" -> digest.matches(v as String)
-                "name" -> validName(v as String)
+                "name" -> if (server) (v as String).toByteArray().size in 1..64 else validName(v as String)
+                "emoji" -> number(v, 0, 5)
+                "text" -> v is String // Drop content rejected locally without disrupting playback.
                 "movie" -> movie.matches(v as String)
                 "code" -> invite.matches(v as String)
                 "duration" -> number(v, 1, 21600000)
