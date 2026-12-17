@@ -72,6 +72,7 @@ internal data class RoomPlay @JvmOverloads constructor(
     val closed: Boolean = false,
     val canContinueAlone: Boolean = true,
     val retry: Boolean = false,
+    private val localCatchUpOnly: Boolean = false,
 ) {
     val you get() = viewers.firstOrNull { it.seat.you }
     val host get() = viewers.firstOrNull { it.seat.host }?.seat
@@ -89,7 +90,7 @@ internal data class RoomPlay @JvmOverloads constructor(
 
     /** Explain an interruption on this TV first, even when another viewer is also catching up. */
     val off get() = you?.takeIf { it.interrupted }
-        ?: viewers.firstOrNull { it.interrupted }
+        ?: viewers.firstOrNull { it.interrupted && (!localCatchUpOnly || it.presence != Presence.CATCHING_UP) }
 }
 
 /** What the viewer can do on the movie's room screens. The room session implements it; every call comes from the main thread. */

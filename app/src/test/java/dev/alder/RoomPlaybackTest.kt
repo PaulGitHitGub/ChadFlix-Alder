@@ -14,7 +14,7 @@ internal open class RoomPlaybackFixture : RoomFixture() {
                            phase: String = "watching", included: Boolean = true) {
         val until = when (mode) {
             "running" -> at + 80000 - media
-            "hold" -> at + 10000
+            "hold" -> at + if (cause == "buffer") 10000 else 4000
             else -> 0L
         }
         link.receive("HOST", """"member":$host,"term":$term,"previous":1,"until":0""")
@@ -152,7 +152,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertFalse(player.play)
     }
 
-    @Test fun rapidGuestRewindsLandOnceAndLateReadyResumesWithoutChasingTheAnchor() {
+    @Test fun rapidGuestRewindsLandOnceAcrossPlayHoldAndScheduledResume() {
         bind()
         player.base = 72000L
         player.seekMs = 3500
@@ -162,15 +162,79 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         }
         tick(75)
         assertEquals(listOf(24000L), player.seeks)
-        tick(2432)
-        timeline(14, "running", "play", 24000, host = 2, at = time + 1500)
-        tick(1067)
+        timeline(14, "hold", "play", 24000, host = 2)
+        tick(3499)
+        assertFalse(player.play)
+        assertTrue(phases().isEmpty())
+        tick(1)
+        assertEquals(listOf("buffered"), phases())
+        timeline(15, "running", "continue", 24000, host = 2, at = time + 1500)
+        ack()
+        tick(499)
         assertFalse(player.play)
         tick(1)
         assertTrue(player.play)
-        assertEquals(568L, room.positionMs() - player.position)
+        assertEquals(room.positionMs(), player.position)
         assertEquals(listOf(24000L), player.seeks)
         assertFalse(playback.controls!!.retry || playback.controls!!.catching)
+    }
+
+    @Test fun timedOutSeekCarriesItsMeasuredLeadThroughReleaseAndMakesOneAheadLanding() {
+        bind()
+        player.seekMs = 5500
+        timeline(2, "hold", "skip", 24000, host = 2)
+        tick(4000)
+        timeline(3, "running", "continue", 24000, host = 2, at = time + 1500)
+        tick(500)
+        assertTrue(playback.controls!!.catching)
+        ack()
+        tick(1150)
+        // 1150 ms behind at READY. Aim 5500 + 100 ms ahead of the moving anchor.
+        assertEquals(listOf(24000L, 30750L), player.seeks)
+        tick(5599)
+        assertFalse(player.play)
+        tick(1)
+        assertEquals(room.positionMs(), player.position)
+        assertTrue(player.play)
+        assertEquals(listOf("catching", "watching"), phases())
+        assertEquals(2, player.seeks.size)
+    }
+
+    @Test fun oldWorkerPlayOvertakingPausedSeekDoesNotStartOneSecondBehind() {
+        bind()
+        player.seekMs = 2000
+        timeline(2, "paused", "seek", 25000, host = 2)
+        tick(650)
+        timeline(3, "running", "play", 25000, host = 2, at = time + 1500)
+        tick(1500)
+        assertFalse(player.play)
+        assertEquals(listOf(25000L, 28100L), player.seeks)
+        tick(2100)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+    }
+
+    @Test fun hostReadyWaitsForScheduledReleaseAndLeavingCancelsAllWakes() {
+        bind()
+        timeline(2, "running", "start")
+        player.seekMs = 2100
+        timeline(3, "hold", "seek", 24000)
+        tick(2100)
+        assertEquals(listOf("buffered"), phases())
+        ack()
+        tick(1500)
+        assertFalse(player.play || playback.controls!!.catching)
+        timeline(4, "running", "continue", 24000, at = time + 1500)
+        tick(499)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        timeline(5, "hold", "seek", 10000)
+        room.leave()
+        tick(6000)
+        assertFalse(player.play)
+        assertNull(playback.controls)
+        assertEquals(listOf("buffered"), phases())
     }
 
     @Test fun newerHoldSupersedesBufferedSeekAndOnlyFinalTargetReportsReady() {
@@ -218,7 +282,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         player.buffering = false
         repeat(3) { playback.mediaChanged(); tick() }
         assertEquals(listOf("buffered"), phases())
-        assertTrue(playback.controls!!.canContinue)
+        assertFalse(playback.controls!!.canContinue)
         playback.pause()
         timeline(4, "paused", "pause", 28000)
         ack()

@@ -53,6 +53,7 @@ internal class RoomPlayback(
     private var catching = false
     private var retry = false
     private var seekAfter = 0L
+    private var barrierMedia = -1L
     private var checkingUntil = 0L
     private var ignoreStallUntil = 0L
     private var overdue = false
@@ -81,6 +82,7 @@ internal class RoomPlayback(
         pauseDeck()
         deck.discardScrub()
         revision = 0
+        barrierMedia = -1L
         if (controls != null) {
             controls = null
             changed(null)
@@ -232,6 +234,10 @@ internal class RoomPlayback(
             commandId = 0
         }
         if (fresh) {
+            val media = state.getLong("media")
+            // Paused seek → Play hold → scheduled Continue all refer to one decoder landing.
+            val sameLanding = media == barrierMedia && (cause == "play" || cause == "continue")
+            barrierMedia = if (sameLanding || explicitSeek || hold && cause != "buffer") media else -1L
             revision = v.rev
             due = Long.MAX_VALUE
             stallId = 0
@@ -240,9 +246,11 @@ internal class RoomPlayback(
             aligned = false
             started = false
             // Collapse successive guest targets before starting a costly remux seek.
-            seekAfter = if (explicitSeek && !v.isHost) now + 150 else 0L
-            checkingUntil = 0
-            seekingAt = -1
+            if (!sameLanding) {
+                seekAfter = if (explicitSeek && !v.isHost) now + 150 else 0L
+                checkingUntil = 0
+                seekingAt = -1
+            }
             aim = -1
             misses = 0
             recoverBy = 0
@@ -271,7 +279,7 @@ internal class RoomPlayback(
         val pausedBy = if (mode != "paused") null else if (cause == "pause") actor else controls?.pausedBy
         val next = RoomControls(v.rev, v.term, mode, pausedBy, if (hold && cause == "buffer") actor else null,
             if (hold) ((left + 999) / 1000).coerceIn(0, 10).toInt() else 0,
-            v.isHost && lobby.inProgress && !retry, v.isHost && hold, catching, retry)
+            v.isHost && lobby.inProgress && !retry, v.isHost && hold && cause == "buffer", catching, retry)
         if (controls != next) {
             controls = next
             changed(next)
@@ -324,9 +332,9 @@ internal class RoomPlayback(
                 seekingAt = -1
             }
             if (landed && error > 0) return wake(error)
-            // Play can overtake a slow paused seek. Start at its ready frame when the
-            // room is already moving within tolerance, without chasing a second target.
-            val resumed = running && !started && lead <= 0 && aim < 0 && error in -1000L..0L &&
+            // Leave headroom for audio start latency and negative drift, including passthrough.
+            val resumed = running && !started && lead <= 0 && (aim < 0 || landed && barrierMedia >= 0) &&
+                error in -500L..0L &&
                 (v.state.getString("cause") == "play" || v.state.getString("cause") == "continue")
             if (!resumed && (abs(error) > 100 || (force && error != 0L))) {
                 pauseDeck()
@@ -335,7 +343,8 @@ internal class RoomPlayback(
                         // One extra aim only if the second seek reached its mark but took longer.
                         misses++
                         val lateLanding = landed && overranLead && error < -100
-                        if (misses >= 3 || misses == 2 && !lateLanding) {
+                        // A late barrier participant gets one measured aim, never a chain of seeks.
+                        if (barrierMedia >= 0 || misses >= 3 || misses == 2 && !lateLanding) {
                             retry = true
                             status(v, "catching")
                             return
@@ -372,6 +381,7 @@ internal class RoomPlayback(
             catching = false
             if (!running) return
             started = true
+            barrierMedia = -1L
             if (!v.clock.ready) {
                 deck.speed = 1f
                 drift.interrupt(now)
@@ -394,13 +404,13 @@ internal class RoomPlayback(
         catching = true
         status(v, "catching")
         if (current() == null) return
-        seekingAt = now
         aim = minOf(target + seekLead, v.title.getLong("duration") - 1)
         seek(aim, now)
     }
 
     private fun seek(target: Long, now: Long) {
         ignoreStallUntil = now + 2000
+        seekingAt = now
         checkingUntil = now + 50
         deck.seek(target)
         wake(50)

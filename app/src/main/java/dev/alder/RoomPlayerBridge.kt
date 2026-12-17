@@ -129,7 +129,8 @@ internal class RoomPlayerBridge(
         }
         RoomPlayUi.show(RoomPlay(viewers, pause, notice, hold, chat, reactions, social.chatHidden, social.reactionsHidden,
             pair.paired, viewers.mapNotNull { it.seat.id.takeIf { id -> social.isMuted(id.toLong()) } }.toSet(),
-            pairing, away, retry = retry, canContinueAlone = exit.canPlayAlone))
+            pairing, away, retry = retry, canContinueAlone = exit.canPlayAlone,
+            localCatchUpOnly = cause == "continue" || lobby.mode == "hold" && cause != "buffer"))
     }
 
     fun safe(chat: Boolean, reactions: Boolean) {
