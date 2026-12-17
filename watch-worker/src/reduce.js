@@ -1,10 +1,14 @@
 // Pure timeline. The room supplies server time, authenticated TV member numbers and the
 // current roster (including reserved seats). Only connected participants are active.
+// Route only transport commands and buffering, buffered or finished STATUS here.
+// Actor zero is an automatic change. Omit "by" and the name for those pauses.
 // Call after the separate START roster/readiness check. A restart retains the room's
 // stall limit and command IDs, including the pause that cancelled a previous countdown.
-export function scheduleStart({ state: { g, rev }, duration, nextStall = 0, lastId = {} }, now, host) {
+export function scheduleStart(previous, now, host) {
+  const { state: { g, rev, mode }, duration, nextStall = 0, lastId = {} } = previous;
+  if (mode !== "lobby") return previous;
   const at = now + 3000;
-  return { duration, nextStall, lastId, barrier: null,
+  return { duration, nextStall, lastId, barrier: null, wakeAt: at + duration,
     state: { g, rev: rev + 1, mode: "running", media: 0, at, until: at + duration, cause: "start", actor: host } };
 }
 
@@ -17,12 +21,12 @@ export function position({ state: s, duration }, now) {
 // Without a command this handles an alarm or a roster change. Only state goes on the wire.
 export function reduce(previous, { host, term, members }, now, actor = 0, command = null) {
   const t = { ...previous, lastId: {} };
-  const active = [];
+  const watching = [];
   let rtt = 0;
   for (const m of members) {
     t.lastId[m.member] = previous.lastId[m.member] ?? 0;
-    if (m.active) {
-      active.push(m.member);
+    if (m.active && !m.catching) {
+      watching.push(m.member);
       rtt = Math.max(rtt, m.rtt ?? 0);
     }
   }
@@ -30,24 +34,31 @@ export function reduce(previous, { host, term, members }, now, actor = 0, comman
   function commit(mode, media, cause, by, at = now) {
     const until = mode === "running" ? at + t.duration - media : mode === "hold" ? now + 10000 : 0;
     t.state = { g: t.state.g, rev: t.state.rev + 1, mode, media, at, until, cause, actor: by };
-    t.barrier = mode === "hold" ? active.map(member => ({ member, ready: false })) : null;
+    t.barrier = mode === "hold" ? watching.map(member => ({ member, ready: false })) : null;
+    t.wakeAt = until;
   }
   function release(by = 0) {
     const { media, until } = t.state;
+    if (t.state.cause !== "buffer" && now + lead >= until)
+      t.nextStall = Math.max(t.nextStall, until + 60000);
     if (t.barrier.some(m => m.ready)) {
-      // Even the resume lead must fit inside the ten-second wait.
-      commit("running", media, "continue", by, Math.min(now + lead, until));
+      commit("running", media, "continue", by, Math.max(now, Math.min(now + lead, until)));
     } else commit("paused", media, "pause", by);
   }
+  // The room arms its alarm for wakeAt. Keep the full wait deadline in STATE.
+  function checkHold() {
+    t.wakeAt = t.state.until - (t.barrier.some(m => m.ready) ? lead : 0);
+    if (now >= t.wakeAt || t.barrier.every(m => m.ready)) release();
+  }
   if (t.barrier) {
-    t.barrier = t.barrier.filter(m => active.includes(m.member));
-    if (now >= t.state.until || t.barrier.every(m => m.ready)) release();
+    t.barrier = t.barrier.filter(m => watching.includes(m.member));
+    checkHold();
   }
   if (t.state.mode === "running" && now >= t.state.until) commit("finished", t.duration, "finish", 0);
   const result = { timeline: t };
   if (!command) return result;
   const fail = error => ({ ...result, error });
-  if (!active.includes(actor)) return fail("forbidden");
+  if (!members.some(m => m.member === actor && m.active)) return fail("forbidden");
   const { id, type, g, rev, media, phase } = command;
   const s = t.state;
   if (!Number.isSafeInteger(id) || id <= 0) return fail("invalid");
@@ -64,29 +75,30 @@ export function reduce(previous, { host, term, members }, now, actor = 0, comman
   const starting = s.cause === "start" && now < s.at;
   const target = position(t, now);
   if (type === "PAUSE") {
+    if (t.barrier) t.resumeFloor = s.until;
     if (starting) commit("lobby", 0, "cancelStart", actor);
     else if (s.mode !== "paused") commit("paused", target, "pause", actor);
     return result;
   }
   if (starting) return fail("stale");
   if (type === "PLAY" && s.mode === "paused") {
-    commit("running", target, "play", actor, now + lead);
+    if (actor === host) t.resumeFloor = 0;
+    commit("running", target, "play", actor, Math.max(now + lead, t.resumeFloor ?? 0));
   } else if (type === "SEEK" || type === "SKIP") {
     if (!Number.isSafeInteger(media)) return fail("invalid");
     const max = Math.max(0, t.duration - 1000);
     if (type === "SKIP" && (media <= target || media > max)) return fail("invalid");
-    if (s.mode === "hold") return fail("stale");
     commit(s.mode === "paused" ? "paused" : "hold", Math.min(max, Math.max(0, media)),
       type === "SKIP" ? "skip" : "seek", actor);
   } else if (type === "CONTINUE" && t.barrier) {
     release(actor);
   } else if (type === "STATUS" && t.barrier && (phase === "buffered" || phase === "buffering")) {
-    if (!t.barrier.some(m => m.member === actor)) return fail("forbidden");
+    if (!t.barrier.some(m => m.member === actor)) return result;
     t.barrier = t.barrier.map(m => m.member === actor ? { member: actor, ready: phase === "buffered" } : m);
-    if (t.barrier.every(m => m.ready)) release();
+    checkHold();
   } else if (type === "STATUS" && phase === "buffering") {
     // Reported only after 1.5 s continuous rebuffer. Explicit seeks have their own barrier.
-    if (s.mode !== "running" || now < s.at || now < t.nextStall) return fail("stale");
+    if (!watching.includes(actor) || s.mode !== "running" || now < s.at || now < t.nextStall) return fail("stale");
     t.nextStall = now + 60000;
     commit("hold", target, "buffer", actor);
   } else if (type === "STATUS" && phase === "finished") {

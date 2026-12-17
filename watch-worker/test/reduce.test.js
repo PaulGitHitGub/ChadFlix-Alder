@@ -5,11 +5,12 @@ import { position, reduce, scheduleStart } from "../src/reduce.js";
 function fixture(rtt = 50) {
   const members = [1, 2, 3].map(member => ({ member, active: member !== 3, rtt: member === 2 ? rtt : 10 }));
   const roster = { host: 1, term: 4, members };
-  let timeline = scheduleStart({ state: { g: 7, rev: 1 }, duration: 120000 }, 0, 1);
+  let timeline = scheduleStart({ state: { mode: "lobby", g: 7, rev: 1 }, duration: 120000 }, 0, 1);
   let id = 0;
   return {
     roster, members, now: 5000,
     get s() { return timeline.state; },
+    get wakeAt() { return timeline.wakeAt; },
     restart() { timeline = scheduleStart(timeline, this.now, roster.host); },
     get target() { return position(timeline, this.now); },
     send(actor, type, fields = {}) {
@@ -33,6 +34,9 @@ test("three-second start, future projection and countdown pause", () => {
   f.now = 9000;
   assert.equal(f.target, 0);
   f.restart();
+  const scheduled = f.s;
+  f.restart();
+  assert.equal(f.s, scheduled);
   assert.equal(f.send(2, "PAUSE", { id: 1, rev: 2 }), "duplicate");
   assert.equal(f.s.mode, "running");
 });
@@ -101,7 +105,7 @@ test("skip validates a forward endpoint and waits for fresh reports from the ori
   assert.equal(f.send(1, "SKIP", { media: 9000 }), "ok");
   assert.equal(f.send(2, "STATUS", { phase: "buffered", rev: 2 }), "stale");
   f.members[2].active = true;
-  assert.equal(f.ready(3), "forbidden");
+  assert.equal(f.ready(3), "ok");
   f.ready(1);
   assert.equal(f.s.mode, "hold");
   f.ready(2);
@@ -114,7 +118,7 @@ test("stall deadline never slides and applies before a command, with a room-wide
   assert.equal(f.stall(), "ok");
   const rev = f.s.rev;
   f.ready(1);
-  f.now = 14999;
+  f.now = 14499;
   assert.equal(f.stall(2), "ok");
   assert.equal(f.s.until, 15000);
   assert.equal(f.target, 2000);
@@ -129,14 +133,14 @@ test("stall deadline never slides and applies before a command, with a room-wide
   assert.equal(f.s.until, 75000);
 });
 
-test("a late alarm projects from the deadline and a renewed stall retracts readiness", () => {
+test("a late alarm never skips film and a renewed stall retracts readiness", () => {
   const f = fixture();
   f.stall();
   f.ready(1);
   f.now = 17000;
   f.send();
-  assert.equal(f.s.at, 15000);
-  assert.equal(f.target, 4000);
+  assert.equal(f.s.at, 17000);
+  assert.equal(f.target, 2000);
   const g = fixture();
   g.stall();
   g.ready(1);
@@ -145,6 +149,81 @@ test("a late alarm projects from the deadline and a renewed stall retracts readi
   g.now = 15000;
   g.send();
   assert.equal(g.s.mode, "paused");
+  assert.equal(g.s.actor, 0);
+});
+
+test("only the host can bypass a paused wait, even after another pause during the lead", () => {
+  const f = fixture();
+  f.stall();
+  f.now = 6000;
+  f.send(2, "PAUSE");
+  f.now = 6200;
+  assert.equal(f.send(2, "PLAY"), "ok");
+  assert.equal(f.s.at, 15000);
+  f.send(2, "PAUSE");
+  f.send(2, "PLAY");
+  assert.equal(f.s.at, 15000);
+  f.send(2, "PAUSE");
+  f.send(1, "PLAY");
+  assert.equal(f.s.at, 6700);
+});
+
+test("fresh host seek and skip replace a wait, resetting reports but retaining the stall limit", () => {
+  const f = fixture();
+  f.stall();
+  for (const [type, media] of [["SEEK", 7000], ["SEEK", 9000], ["SKIP", 11000]]) {
+    f.ready(1);
+    f.now += 800;
+    assert.equal(f.send(1, type, { media }), "ok");
+    assert.equal(f.s.until, f.now + 10000);
+    assert.equal(f.target, media);
+    assert.equal(f.wakeAt, f.s.until);
+  }
+  f.ready(2);
+  assert.equal(f.s.mode, "hold");
+  f.ready(1);
+  f.now += 1000;
+  assert.equal(f.stall(), "stale");
+});
+
+test("seek timeout reserves resume lead and suppresses an immediate second wait", () => {
+  const f = fixture(350);
+  f.send(1, "SEEK", { media: 9000 });
+  f.ready(1);
+  assert.equal(f.wakeAt, 14200);
+  f.now = f.wakeAt;
+  f.send();
+  assert.equal(f.s.at, 15000);
+  f.now = 15100;
+  assert.equal(f.stall(), "stale");
+  f.now = 75000;
+  assert.equal(f.stall(), "ok");
+});
+
+test("a catching viewer retains pause and play but cannot stall or delay the group", () => {
+  const f = fixture();
+  f.members[1].catching = true;
+  assert.equal(f.stall(), "stale");
+  assert.equal(f.send(2, "PAUSE"), "ok");
+  assert.equal(f.send(2, "PLAY"), "ok");
+  f.now += 1000;
+  assert.equal(f.stall(1), "ok");
+  f.ready(1);
+  assert.equal(f.s.mode, "running");
+});
+
+test("host continue with nobody buffered pauses by host, resume lead rejects stalls but permits seek", () => {
+  const f = fixture();
+  f.stall();
+  assert.equal(f.send(1, "CONTINUE"), "ok");
+  assert.equal(f.s.mode, "paused");
+  assert.equal(f.s.actor, 1);
+  f.now = 66000;
+  f.send(2, "PLAY");
+  assert.equal(f.stall(), "stale");
+  assert.equal(f.send(1, "SEEK", { media: 9000 }), "ok");
+  assert.equal(f.s.mode, "hold");
+  assert.equal(f.target, 9000);
 });
 
 test("only the current host can release early, and replay cannot restore the old hold", () => {
