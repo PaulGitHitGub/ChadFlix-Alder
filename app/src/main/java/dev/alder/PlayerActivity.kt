@@ -499,9 +499,18 @@ class PlayerActivity : Screen() {
             !paused && !stopped && !isFinishing && !isDestroyed && ::player.isInitialized &&
                 player.playbackState == Player.STATE_READY && player.currentPosition < player.duration
         }, discard = {
-            player.pause()
-            player.stop()
-            player.clearMediaItems()
+            if (::player.isInitialized) {
+                player.pause()
+                player.stop()
+                player.clearMediaItems()
+            }
+            main.removeCallbacks(startTimeout)
+            pendingForegroundAction = null
+            sources = emptyList() // Invalidate stale open and chapter callbacks before the next movie.
+            resolvingStreams?.cancel()
+            resolvingStreams = null
+            opening = null
+            openedFor = null
             opened?.close()
             opened = null
             started = false

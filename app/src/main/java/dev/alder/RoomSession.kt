@@ -88,6 +88,7 @@ internal class RoomSession(
     private var backoff = 1000L
 
     private var title: JSONObject? = null
+    private var change: RoomLobby.Change? = null
     private var host: JSONObject? = null
     private var people: JSONObject? = null
     private var state: JSONObject? = null
@@ -187,6 +188,7 @@ internal class RoomSession(
             if (pending.remove(id)) {
                 if (reason == "stale") requestSnapshot()
                 playback?.rejected(id)
+                exit?.rejected(id, reason)
                 if (id == readyId) updating(0)
                 observer?.rejected(id, reason)
             }
@@ -218,24 +220,32 @@ internal class RoomSession(
     }
 
     private fun update(type: String, m: JSONObject) {
+        // TITLE invalidates the old generation immediately, before the rest of the snapshot arrives.
+        if (m.has("g") && m.getLong("g") < g) return
         when (type) {
             "TITLE" -> {
-                if (m.getLong("g") < g) return finish("stale")
+                val next = m.getLong("g")
+                if (next != g) change = title?.let {
+                    if (it.getString("movie") == m.getString("movie")) RoomLobby.Change.FILE else RoomLobby.Change.MOVIE
+                }
                 title = m
                 host = null
                 people = null
                 state = null
-                if (g != m.getLong("g")) {
+                if (g != next) {
+                    g = next
                     snapshot = null
                     lobby = null
                     playback?.detach()
                     readyId = 0
-                    exit?.changingMovie()
+                    pending.clear()
+                    exit?.changingMovie(m)
                     observer?.changed(this)
                 }
             }
             "HOST" -> {
                 if (title == null) return finish("invalid")
+                if (m.getLong("term") < (host?.getLong("term") ?: 0)) return
                 host = m
                 if (m.getLong("member") != member) invitation = null
             }
@@ -244,12 +254,13 @@ internal class RoomSession(
                 people = m
             }
             "STATE" -> {
-                if (people == null || m.getLong("g") != title?.getLong("g") || m.getLong("rev") < rev ||
+                if (m.getLong("rev") < rev) return
+                if (people == null || m.getLong("g") != title?.getLong("g") ||
                     m.getLong("media") > title!!.getLong("duration")) return finish("invalid")
-                g = m.getLong("g")
                 rev = m.getLong("rev")
                 state = m
                 if (refresh != 0L) {
+                    exit?.picker?.snapshot(refresh)
                     pending.removeAll { it <= refresh }
                     if (readyId <= refresh) readyId = 0
                     refresh = 0
@@ -316,7 +327,8 @@ internal class RoomSession(
         val seconds = ((left + 999) / 1000).coerceIn(0, 3).toInt()
         val cancelled = cause == "cancelStart" && lobby?.let { it.g == view.g && it.seconds > 0 } == true
         lobby = RoomLobby(view.g, view.rev, view.term, view.seq, view.seats, view.state.getString("mode"),
-            seconds, cancelled, if (readyId != 0L) lobby?.pendingReady else null)
+            seconds, cancelled, if (readyId != 0L) lobby?.pendingReady else null, change)
+        change = null
         playback?.sync()
         exit?.refresh()
         if (seconds > 0) later(left - (seconds - 1) * 1000L) {
@@ -458,6 +470,7 @@ internal class RoomSession(
         readyId = 0
         invitation = null
         title = null
+        change = null
         host = null
         people = null
         state = null

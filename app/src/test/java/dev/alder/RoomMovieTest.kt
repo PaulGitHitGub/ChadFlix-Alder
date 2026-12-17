@@ -1,0 +1,146 @@
+package dev.alder
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.util.concurrent.FutureTask
+
+internal class RoomMovieTest : RoomPlaybackFixture() {
+    private var discarded = 0
+    private fun finish(left: Long = 600000): RoomExit {
+        online()
+        link.receive("INVITATION", """"code":"0042","until":1000000""")
+        val exit = RoomExit(room, { false }, { discarded++ }, {})
+        exit.verified()
+        link.receive("STATE", """"g":1,"rev":3,"mode":"finished","media":80000,"at":0,"until":${time+1000+left},"cause":"finish","actor":0""")
+        return exit
+    }
+
+    @Test fun projectedEndSilencesBeforeDelayedFinishAndRequestsOneSnapshot() {
+        online()
+        val exit = RoomExit(room, { false }, { discarded++ }, {})
+        val deck = object : RoomPlayback.Deck {
+            override val position get() = room.positionMs()
+            override val ready = true
+            override val buffering = false
+            override val playing get() = play
+            override var play = false
+            override fun seek(position: Long) = fail("unexpected seek")
+            override fun discardScrub() {}
+        }
+        timeline(2, "running", "play", 79000)
+        exit.verified()
+        RoomPlayback(room, deck) {}.bind()
+        tick(999)
+        assertTrue(deck.play)
+        tick(1)
+        assertFalse(deck.play || exit.state.canChooseMovie)
+        tick(999)
+        assertTrue(sent("SNAPSHOT").isEmpty())
+        tick(1)
+        assertEquals(1, sent("SNAPSHOT").size)
+        link.receive("STATE", """"g":1,"rev":3,"mode":"finished","media":80000,"at":0,"until":602100,"cause":"finish","actor":0""")
+        assertEquals(1, discarded)
+        assertTrue(exit.state.canChooseMovie)
+        assertNull(room.playback)
+    }
+
+    @Test fun titleFencesPriorReportsAndLateFramesWithoutLosingTheInvitation() {
+        val exit = finish()
+        val previous = exit.state
+        room.command("STATUS", "g" to 1, "rev" to 3, "phase" to "finished", "rtt" to 0)
+        link.receive("TITLE", """"movie":"tt1234568","g":2,"duration":90000,"salt":"${value(8)}","check":"${value(9,32)}"""")
+        assertNull(room.lobby)
+        link.receive("STATE", """"g":1,"rev":3,"mode":"finished","media":80000,"at":0,"until":600000,"cause":"finish","actor":1""")
+        link.receive("HOST", """"member":1,"term":2,"previous":1,"until":0""")
+        link.receive("PEOPLE", """"g":2,"seq":5,"members":[[1,"Jo","fileReady",true,false]]""")
+        link.receive("STATE", """"g":2,"rev":4,"mode":"lobby","media":0,"at":0,"until":610000,"cause":"title","actor":1""")
+        val lobby = room.lobby
+        link.view(1, 3)
+        link.receive("ERROR", """"reason":"stale","id":1,"retryMs":0""")
+        tick(4000)
+        assertSame(lobby, room.lobby)
+        assertEquals("", error)
+        assertTrue(sent("SNAPSHOT").isEmpty())
+        assertEquals(2L, lobby!!.g)
+        assertEquals(RoomLobby.Change.MOVIE, lobby.change)
+        assertEquals(0L, room.positionMs())
+        assertEquals(1000000L, room.expiresAt)
+        assertEquals("0042", room.invitation)
+        assertEquals(1, discarded)
+        assertNull(exit.chooseMovie(previous, "tt1234568", 90000, value(8), value(9,32)))
+    }
+
+    @Test fun countdownMustFitAndAReplacementOfTheSameMovieIsLabelledOnce() {
+        val exit = finish()
+        assertNull(exit.chooseMovie(exit.state, "tt1234568", 995000, value(8), value(9,32)))
+        assertTrue(exit.state.tooLong)
+        assertTrue(sent("SET_TITLE").isEmpty())
+        assertTrue(exit.state.finished)
+        link.view(2, 4)
+        assertEquals(RoomLobby.Change.FILE, room.lobby!!.change)
+        assertFalse(exit.state.tooLong)
+        link.view(2, 4)
+        assertNull(room.lobby!!.change)
+    }
+
+    @Test fun arrivalBetweenMoviesChecksOnlyTheNewGenerationAndMustPressReady() {
+        join()
+        link.grant()
+        link.welcome()
+        fun snapshot(g: Int, phase: String) {
+            link.receive("TITLE", """"movie":"tt123456$g","g":$g,"duration":80000,"salt":"${value(g)}","check":"${value(g,32)}"""")
+            link.receive("HOST", """"member":2,"term":1,"previous":2,"until":0""")
+            link.receive("PEOPLE", """"g":$g,"seq":$g,"members":[[1,"Jo","$phase",false,false],[2,"Pat","fileReady",true,false]]""")
+            val mode = if (g == 1) "finished" else "lobby"
+            val cause = if (g == 1) "finish" else "title"
+            link.receive("STATE", """"g":$g,"rev":${g+2},"mode":"$mode","media":0,"at":0,"until":610000,"cause":"$cause","actor":2""")
+        }
+        snapshot(1, "joined")
+        repeat(5) { if (it > 0) tick(150); link.pong(3) }
+        val waiting = room.lobby!!
+        assertFalse(waiting.needsFileCheck || waiting.canReady)
+        snapshot(2, "joined")
+        assertTrue(room.lobby!!.needsFileCheck)
+        assertNull(room.ready(room.lobby!!, true))
+        assertNull(room.command("STATUS", "g" to 1, "rev" to 3, "phase" to "fileReady", "rtt" to 0))
+        snapshot(2, "fileReady")
+        assertTrue(room.lobby!!.canReady)
+        assertNull(room.ready(waiting, true))
+        assertTrue(sent("READY").isEmpty())
+        assertNotNull(room.ready(room.lobby!!, true))
+        assertEquals(2L, sent("READY").single().getLong("g"))
+    }
+
+    @Test fun idleDeadlineStopsDraftAndChecksServerBeforeClosure() {
+        val exit = finish(1500)
+        val task = FutureTask { Unit }
+        exit.openPicker { _, _ -> task }
+        exit.picker!!.find("movie")
+        tick(1499)
+        assertEquals(1, exit.state.finishedMinutes)
+        assertFalse(task.isCancelled)
+        tick(1)
+        assertTrue(task.isCancelled)
+        assertFalse(exit.state.canChooseMovie)
+        assertEquals(1, sent("SNAPSHOT").size)
+        link.receive("CLOSED", """"reason":"idle"""")
+        assertEquals("idle", exit.state.reason)
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test fun aNewHostTermCancelsASearchAndItsLateAnswer() {
+        val exit = finish()
+        lateinit var answer: (List<Meta>?) -> Unit
+        val task = FutureTask { Unit }
+        exit.openPicker { _, done -> answer = done; task }
+        exit.picker!!.find("movie")
+        link.receive("HOST", """"member":2,"term":2,"previous":1,"until":0""")
+        link.receive("PEOPLE", """"g":1,"seq":4,"members":[[1,"Jo","joined",false,false],[2,"Pat","joined",false,false]]""")
+        link.receive("STATE", """"g":1,"rev":3,"mode":"finished","media":80000,"at":0,"until":600000,"cause":"finish","actor":0""")
+        answer(emptyList())
+        assertTrue(task.isCancelled)
+        assertNull(exit.state.picker)
+        assertFalse(exit.state.canChooseMovie)
+        assertTrue(sent("SET_TITLE").isEmpty())
+    }
+}
