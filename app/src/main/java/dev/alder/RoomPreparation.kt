@@ -3,9 +3,11 @@ package dev.alder
 import android.content.Context
 import android.graphics.ImageFormat
 import android.media.ImageReader
+import android.net.Uri
 import android.os.Handler
 import android.os.SystemClock
 import android.util.Log
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -18,6 +20,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.net.URL
 
 // Same monotonic clock on the loader and main thread. Never print request or source data.
@@ -48,6 +53,55 @@ private class RoomRangeTrace : TransferListener {
     }
 
     override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {}
+}
+
+/** A row's link is answered anew on every request, so a later range of one open copy could come
+ *  from another server or, when the link changes its answer, from another file. Every range goes to
+ *  the address the first one came from for as long as that answers, and an answer of another size
+ *  is refused here instead of being parsed as more of the same film. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal class RoomRanges(private val link: Uri, private val http: DataSource.Factory) : DataSource.Factory {
+    @Volatile private var pin: Uri? = null
+    @Volatile private var size = C.LENGTH_UNSET.toLong()
+
+    // The loader's next try asks the link again. A cancelled read says nothing about the address.
+    private fun failed(e: IOException) {
+        val cause = e.cause ?: e
+        if (cause is SocketTimeoutException || cause !is InterruptedIOException) pin = null
+    }
+
+    override fun createDataSource(): DataSource {
+        val upstream = http.createDataSource()
+        return object : DataSource by upstream {
+            override fun open(dataSpec: DataSpec): Long {
+                if (dataSpec.uri != link) return upstream.open(dataSpec)
+                val left = try {
+                    upstream.open(pin?.let(dataSpec::withUri) ?: dataSpec)
+                } catch (e: IOException) {
+                    failed(e)
+                    throw e
+                }
+                if (dataSpec.length == C.LENGTH_UNSET.toLong() && left != C.LENGTH_UNSET.toLong()) {
+                    val total = dataSpec.position + left
+                    if (size == C.LENGTH_UNSET.toLong()) size = total
+                    else if (total != size) {
+                        pin = null
+                        upstream.close()
+                        throw IOException("Room copy changed size")
+                    }
+                }
+                pin = upstream.uri
+                return left
+            }
+
+            override fun read(buffer: ByteArray, offset: Int, length: Int) = try {
+                upstream.read(buffer, offset, length)
+            } catch (e: IOException) {
+                failed(e)
+                throw e
+            }
+        }
+    }
 }
 
 /** Kept in memory only. Ownership of the paused player and opened source moves to PlayerActivity once. */
@@ -174,7 +228,8 @@ internal class RoomPreparation(
                     val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
                         .setDefaultRequestProperties(link.headers).setReadTimeoutMs(link.readTimeoutMs)
                     if (Log.isLoggable("RoomSeek", Log.DEBUG)) http.setTransferListener(RoomRangeTrace())
-                    val source = DefaultMediaSourceFactory(http).createMediaSource(MediaItem.fromUri(link.url))
+                    val item = MediaItem.fromUri(link.url)
+                    val source = DefaultMediaSourceFactory(RoomRanges(item.localConfiguration!!.uri, http)).createMediaSource(item)
                     val start = reopenPosition()
                     val began = SystemClock.elapsedRealtime()
                     roomPhase { "prepare reopen=${start > 0}" }
