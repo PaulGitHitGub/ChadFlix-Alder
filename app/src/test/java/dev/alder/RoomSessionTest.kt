@@ -5,13 +5,13 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.util.Base64
 
-internal class RoomSessionTest : RoomSession.Loop, RoomSession.Listener {
-    private var time = 500L
-    private val jobs = mutableListOf<Pair<Long, () -> Unit>>()
+internal open class RoomFixture : RoomSession.Loop, RoomSession.Listener {
+    protected var time = 500L
+    protected val jobs = mutableListOf<Pair<Long, () -> Unit>>()
     override fun now() = time
     override fun post(delay: Long, action: () -> Unit) { jobs.add(time + delay to action) }
     override fun clear() = jobs.clear()
-    private fun tick(delta: Long = 0) {
+    protected fun tick(delta: Long = 0) {
         val end = time + delta
         while (true) {
             val job = jobs.minByOrNull { it.first } ?: break
@@ -23,23 +23,23 @@ internal class RoomSessionTest : RoomSession.Loop, RoomSession.Listener {
         time = end
     }
 
-    private val links = mutableListOf<Fake>()
-    private val link get() = links.last()
-    private val closes = mutableListOf<String>()
-    private var updates = 0
-    private var error = ""
+    protected val links = mutableListOf<Fake>()
+    protected val link get() = links.last()
+    protected val closes = mutableListOf<String>()
+    protected var updates = 0
+    protected var error = ""
     override fun changed(session: RoomSession) { updates++ }
     override fun rejected(id: Long, reason: String) { error = reason }
-    private var retry = 0L
+    protected var retry = 0L
     override fun closed(reason: String, retryMs: Long) { closes.add(reason); retry = retryMs }
-    private val room = RoomSession(this, { events ->
+    protected val room = RoomSession(this, { events ->
         assertTrue(links.all { it.stopped })
         Fake(events).also { links.add(it) }
     }, this)
 
-    private fun value(seed: Int, length: Int = 16) =
+    protected fun value(seed: Int, length: Int = 16) =
         Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(length) { (seed + it).toByte() })
-    private inner class Fake(val events: RoomLink.Events) : RoomLink {
+    protected inner class Fake(val events: RoomLink.Events) : RoomLink {
         var stopped = false
         var failSend = false
         val sent = mutableListOf<JSONObject>()
@@ -90,7 +90,10 @@ internal class RoomSessionTest : RoomSession.Loop, RoomSession.Listener {
         }
         fun lose() { events.lost(); tick() }
     }
-    private fun join() = room.join("Jo", "0042")
+    protected fun join() = room.join("Jo", "0042")
+}
+
+internal class RoomSessionTest : RoomFixture() {
     private val prepared = """[1,"Jo","fileReady",true,false]"""
     private val checking = """[2,"Jo","checking",false,false]"""
     private val otherHost = """[2,"Jo","fileReady",true,false]"""

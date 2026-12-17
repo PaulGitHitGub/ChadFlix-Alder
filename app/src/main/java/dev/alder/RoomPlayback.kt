@@ -1,0 +1,337 @@
+package dev.alder
+
+import kotlin.math.abs
+
+/** Rendered by the room overlay. The seat number also disambiguates equal names. */
+internal data class RoomControls(
+    val rev: Long, val term: Long, val mode: String, val pausedBy: RoomViewer?, val waitingFor: RoomViewer?,
+    val waitSeconds: Int, val canSeek: Boolean, val canContinue: Boolean, val catching: Boolean,
+    val retry: Boolean, val hostOnly: Boolean = false
+)
+
+/** One verified file, connection and foreground decoder. All calls run on the player's main loop. */
+internal class RoomPlayback(
+    private val session: RoomSession, private val deck: Deck, private val changed: (RoomControls?) -> Unit
+) {
+    interface Deck {
+        val position: Long
+        val ready: Boolean
+        val buffering: Boolean
+        val playing: Boolean
+        var play: Boolean
+        fun seek(position: Long)
+        fun discardScrub()
+    }
+
+    private val generation = requireNotNull(session.snapshot).g
+    private val clock = requireNotNull(session.snapshot).clock
+    private val drift = RoomDrift(session.loop.now())
+    private var due = Long.MAX_VALUE
+    private var delay = Long.MAX_VALUE
+    private var revision = 0L
+    private var term = 0L
+    private var intent = ""
+    private var commandId = 0L
+    private var report = ""
+    private var stallId = 0L
+    private var stallAt = 0L
+    private var sampleAt = 0L
+    private var correction = false
+    private var aligned = false
+    private var started = false
+    private var earlierSeek = -10000L
+    private var lastSeek = -10000L
+    private var recoverBy = 0L
+    private var catching = false
+    private var retry = false
+    private var checkingUntil = 0L
+    private var ignoreStallUntil = 0L
+    private var overdue = false
+    var controls: RoomControls? = null
+        private set
+
+    fun bind() {
+        session.playback?.detach()
+        session.playback = this
+        sync()
+    }
+
+    fun detach() {
+        if (session.playback !== this) return
+        session.playback = null
+        silence()
+    }
+
+    private fun silence() {
+        due = Long.MAX_VALUE
+        deck.play = false
+        deck.discardScrub()
+        revision = 0
+        if (controls != null) {
+            controls = null
+            changed(null)
+        }
+    }
+
+    private fun current(): RoomSession.Snapshot? {
+        val v = session.snapshot ?: return null
+        if (session.playback !== this || v.g != generation || v.clock !== clock) return null
+        return v
+    }
+
+    // Choose one wake per pass so a movie-end callback isn't queued at every drift sample.
+    private fun wake(delay: Long) {
+        this.delay = minOf(this.delay, delay)
+    }
+
+    private fun schedule(delay: Long) {
+        if (delay == Long.MAX_VALUE) return
+        val at = session.loop.now() + delay
+        if (at >= due) return
+        due = at
+        session.later(delay) {
+            if (due == at && session.playback === this) {
+                due = Long.MAX_VALUE
+                sync()
+            }
+        }
+    }
+
+    fun mediaChanged() {
+        if (current() != null) schedule(0) // Let Media3 finish delivering its event batch before seeking.
+    }
+
+    fun tracksChanged() {
+        val now = session.loop.now()
+        drift.interrupt(now)
+        ignoreStallUntil = now + 2000
+        stallAt = 0
+        mediaChanged()
+    }
+
+    fun ended(failed: Boolean = false) {
+        val v = current() ?: return
+        val left = v.title.getLong("duration") - session.positionMs()
+        deck.play = false
+        if (failed || left > 1000) {
+            retry = true
+            status(v, "unavailable")
+        } else if (v.isHost) status(v, "finished")
+        mediaChanged()
+    }
+
+    private fun status(v: RoomSession.Snapshot, phase: String): Long? {
+        if (report == phase) return null
+        report = phase
+        return session.command("STATUS", "g" to v.g, "rev" to v.rev, "phase" to phase, "rtt" to v.clock.rtt)
+    }
+
+    fun rejected(id: Long) {
+        if (id == commandId) {
+            intent = ""
+            mediaChanged()
+        }
+        if (id == stallId) {
+            stallId = 0
+            catching = true
+            aligned = false
+            mediaChanged()
+        }
+    }
+
+    fun allowSeek(): Boolean {
+        val c = controls ?: return false
+        if (!c.canSeek && current()?.isHost == false) changed(c.copy(hostOnly = true))
+        return c.canSeek
+    }
+
+    fun toggle() = transport(if (controls?.mode == "paused") "PLAY" else "PAUSE")
+    fun pause() = transport("PAUSE")
+    fun play() = transport("PLAY")
+    fun seek(target: Long, skip: Boolean = false) = transport(if (skip) "SKIP" else "SEEK", target)
+    fun continueEarly(shown: RoomControls) = if (shown === controls) transport("CONTINUE") else null
+
+    private fun transport(type: String, target: Long = 0): Long? {
+        val v = current() ?: return null
+        val c = controls ?: return null
+        if (v.rev != c.rev || v.term != c.term || (intent.isNotEmpty() && (type != "PAUSE" || intent == type))) return null
+        val id = when (type) {
+            "SEEK", "SKIP" -> {
+                if (!allowSeek()) return null
+                val media = target.coerceIn(0, (v.title.getLong("duration") - 1000).coerceAtLeast(0))
+                session.command(type, "g" to v.g, "rev" to v.rev, "term" to v.term, "media" to media)
+            }
+            "CONTINUE" -> if (c.canContinue)
+                session.command(type, "g" to v.g, "rev" to v.rev, "term" to v.term) else null
+            else -> {
+                if ((type == "PLAY") != (c.mode == "paused")) return null
+                if (type == "PAUSE") deck.play = false
+                session.command(type, "g" to v.g, "rev" to v.rev)
+            }
+        } ?: return null
+        intent = type
+        commandId = id
+        return id
+    }
+
+    fun sync() {
+        val v = current()
+        val lobby = session.lobby
+        if (v == null || lobby == null || !lobby.you.ready || !lobby.you.included ||
+            lobby.mode == "finished" || lobby.mode == "lobby") return silence()
+        val now = session.loop.now()
+        val server = v.clock.serverTime(now)
+        val state = v.state
+        val mode = lobby.mode
+        val cause = state.getString("cause")
+        val at = state.getLong("at")
+        val left = state.getLong("until") - server
+        val hold = mode == "hold"
+        val running = mode == "running"
+        val fresh = revision != v.rev
+        delay = Long.MAX_VALUE
+        if (fresh || term != v.term) {
+            deck.discardScrub()
+            term = v.term
+            intent = ""
+            commandId = 0
+        }
+        if (fresh) {
+            revision = v.rev
+            due = Long.MAX_VALUE
+            stallId = 0
+            stallAt = 0
+            report = ""
+            aligned = false
+            correction = false
+            started = false
+            checkingUntil = 0
+            recoverBy = 0
+            catching = lobby.you.phase == "catching"
+            retry = false
+            overdue = false
+            deck.play = false
+            drift.interrupt(now)
+            sampleAt = now + 2000
+        }
+        if (hold || running) {
+            if (left <= -1000 && !overdue) {
+                overdue = true
+                session.requestSnapshot()
+                if (current() == null) return
+            } else if (left > -1000) wake(if (left <= 0) left + 1000 else if (hold) (left - 1) % 1000 + 1 else left)
+        }
+        if (running && left <= 0 || intent == "PAUSE" || retry) deck.play = false
+        else apply(v, now, running, hold, at - server, fresh && (cause == "seek" || cause == "skip"))
+        if (current() == null) return
+        schedule(delay)
+        val actor = lobby.seats.firstOrNull { it.member == state.getLong("actor") }
+        val pausedBy = if (mode != "paused") null else if (cause == "pause") actor else controls?.pausedBy
+        val next = RoomControls(v.rev, v.term, mode, pausedBy, if (hold && cause == "buffer") actor else null,
+            if (hold) ((left + 999) / 1000).coerceIn(0, 10).toInt() else 0,
+            v.isHost && lobby.inProgress && !retry, v.isHost && hold, catching, retry)
+        if (controls != next) {
+            controls = next
+            changed(next)
+        }
+    }
+
+    private fun apply(v: RoomSession.Snapshot, now: Long, running: Boolean, hold: Boolean, lead: Long, force: Boolean) {
+        val target = session.positionMs()
+        val error = deck.position - target
+        if (running && lead > 0) wake(lead)
+        if (checkingUntil > now) return wake(checkingUntil - now)
+        if (!deck.ready) {
+            if (hold && report == "buffered") status(v, "buffering")
+            if (running && deck.buffering && (!started || now < ignoreStallUntil)) {
+                deck.play = false
+                aligned = false
+            }
+            if (running && !aligned && lead <= 0 && stallId == 0L) {
+                catching = true
+                status(v, "catching")
+                if (recoverBy == 0L) recoverBy = now + 10000
+                if (now >= recoverBy) retry = true else wake(recoverBy - now)
+            }
+            if (deck.buffering && aligned && running && deck.play && !catching && now >= ignoreStallUntil) {
+                if (stallAt == 0L) stallAt = now + 1500
+                if (now < stallAt) wake(stallAt - now)
+                else {
+                    deck.play = false
+                    aligned = false
+                    stallId = status(v, "buffering") ?: 0
+                }
+            }
+            return
+        }
+        recoverBy = 0
+        if (stallAt != 0L) {
+            stallAt = 0
+            aligned = false
+        }
+        if (!aligned) {
+            if (abs(error) > 100 || (force && error != 0L)) {
+                deck.play = false
+                if (running && lead <= 0) {
+                    if (now - earlierSeek < 10000) {
+                        retry = true
+                        status(v, "catching")
+                        return
+                    }
+                    earlierSeek = lastSeek
+                    lastSeek = now
+                    catching = true
+                } else if (!force && checkingUntil != 0L) {
+                    retry = true
+                    status(v, "catching")
+                    return
+                }
+                if (catching && !hold) status(v, "catching")
+                seek(target, now)
+                return
+            }
+            aligned = true
+            drift.interrupt(now)
+            sampleAt = now + 2000
+        }
+        if (hold) {
+            status(v, "buffered")
+            return
+        }
+        if (!running || lead > 0 || stallId != 0L) return
+        if (!deck.play) {
+            deck.play = true
+            sampleAt = now + 2000
+        }
+        if (deck.playing) {
+            started = true
+            if (catching || session.lobby?.you?.phase != "watching") status(v, "watching")
+            catching = false
+            if (now >= sampleAt) {
+                sampleAt = now + 1000
+                // No proven stable PCM route yet. Keep the decoder at 1x on every audio path.
+                val action = if (correction && abs(error) > 200) drift.failed(now) else drift.sample(now, error)
+                correction = false
+                if (action == Correction.CATCH_UP) {
+                    aligned = false
+                    catching = true
+                    deck.play = false
+                    status(v, "catching")
+                    wake(0)
+                } else if (action == Correction.SEEK) {
+                    correction = true
+                    sampleAt = now + 2000
+                    seek(target, now)
+                }
+            }
+            wake(sampleAt - now)
+        }
+    }
+
+    private fun seek(target: Long, now: Long) {
+        ignoreStallUntil = now + 2000
+        checkingUntil = now + 50
+        deck.seek(target)
+        wake(50)
+    }
+}

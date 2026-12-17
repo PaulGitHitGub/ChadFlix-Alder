@@ -10,7 +10,7 @@ import kotlin.random.Random
 
 /** One foreground owner. All state transitions, including callbacks from OkHttp, run on the main loop. */
 internal class RoomSession(
-    private val loop: Loop,
+    val loop: Loop,
     private val connect: (RoomLink.Events) -> RoomLink,
     listener: Listener
 ) {
@@ -63,6 +63,7 @@ internal class RoomSession(
         private set
     var lobby: RoomLobby? = null
         private set
+    var playback: RoomPlayback? = null
     private var readyId = 0L
     var invitation: String? = null
         private set
@@ -110,7 +111,7 @@ internal class RoomSession(
         open(body)
     }
 
-    private fun later(delay: Long, action: () -> Unit) {
+    fun later(delay: Long, action: () -> Unit) {
         val current = epoch
         loop.post(delay) { if (current == epoch) action() }
     }
@@ -164,6 +165,7 @@ internal class RoomSession(
             if (id == refresh) return lost(reason)
             if (pending.remove(id)) {
                 if (reason == "stale") requestSnapshot()
+                playback?.rejected(id)
                 if (id == readyId) updating(0)
                 observer?.rejected(id, reason)
             }
@@ -204,6 +206,7 @@ internal class RoomSession(
                 if (snapshot != null && snapshot?.g != m.getLong("g")) {
                     snapshot = null
                     lobby = null
+                    playback?.detach()
                     readyId = 0
                     observer?.changed(this)
                 }
@@ -273,6 +276,7 @@ internal class RoomSession(
         val seconds = ((left + 999) / 1000).coerceIn(0, 3).toInt()
         lobby = RoomLobby(view.g, view.rev, view.term, view.seq, view.seats, view.state.getString("mode"),
             seconds, cause == "cancelStart", if (readyId != 0L) lobby?.pendingReady else null)
+        playback?.sync()
         if (seconds > 0) later(left - (seconds - 1) * 1000L) {
             if (snapshot === view) showLobby(view)
         }
@@ -342,7 +346,7 @@ internal class RoomSession(
         return id
     }
 
-    private fun requestSnapshot() {
+    fun requestSnapshot() {
         if (refresh != 0L) return
         val id = nextId++
         refresh = id
@@ -369,6 +373,7 @@ internal class RoomSession(
 
     private fun reset(leave: Boolean) {
         ++epoch
+        playback?.detach()
         loop.clear()
         link?.stop(leave)
         link = null

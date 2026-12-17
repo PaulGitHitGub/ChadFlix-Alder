@@ -1,6 +1,6 @@
 # Watch Together v1 · TV entry, handover and movies
 
-This local contract includes manual readiness, Start Without Them, the shared timeline and movie changes. Phones, social frames, TV screens and playback hooks are separate steps.
+This local contract includes manual readiness, Start Without Them, shared transport and movie changes. Phones, social frames, TV screens and file handoff are separate steps.
 
 ## Transport and validation
 
@@ -98,6 +98,14 @@ Read `RoomSession.lobby` on the main loop in `Listener.changed`. Null clears loc
 - For `canStartEveryone` call `session.start(shown)`. For `canStartWithout`, confirm the names in `shown.notReady` (all unready guests, even a sole guest or a held seat). Pass that same RoomLobby instance to `session.start(shown, without = true)`. This includes people still checking or awaiting consent. A null command result means re-evaluate, never silently confirm a changed list. On stale ERROR the session requests a snapshot.
 - `seconds` runs 3, 2, 1 from the server start anchor, then 0. The session notifies at each boundary. Host Cancel uses `session.cancelStart(shown)` when `canCancelStart`. A join, departure, removal, disconnect, role change, lost file, consent change or participant pause before cutoff clears inclusion. Waiting file progress and identical status reports preserve the countdown. Show a general waiting note once on transition to `cancelled` per `g, rev`, without naming a person. Wait for another host action.
 - During the countdown only included rows are scheduled. After cutoff, `inProgress` covers running, paused and hold. `waiting` means the local TV is still outside playback. Keep these guests in the lobby, including late arrivals. On verification and explicit Ready, wait for included, ready and phase catching. Read `session.positionMs()` again at catch-up, checking current generation and revision. Stay paused for paused or hold. Report watching only after local catch-up. A waiting TV cannot control playback and a catching TV cannot trigger a buffering hold.
+
+## Playback handoff to RoomUi
+
+After verifying the current file and preparing the existing foreground decoder paused, call `PlayerActivity.bindRoomPlayback(session, changed)` on its main loop. Keep the returned RoomPlayback for that binding. File preparation and screen entry are separate work. A changed title, new connection or activity pause requires a new verified binding. The transport stays silent in the lobby, when excluded, on loss and at the end. It never opens a file or socket.
+
+Render the callback's `RoomControls?` only while bound. Null clears the overlay. Use `mode`, `pausedBy`, `waitingFor`, `waitSeconds`, `canSeek`, `canContinue`, `catching` and `retry`. A seek barrier can have no named waiter. A callback with `hostOnly` true is a one-shot seek refusal. Surface stale command rejection through the session listener. Keep the latest controls for `continueEarly(shown)`. Use `pause()`, `play()`, `toggle()` and `seek(targetMs, skip = true)` for explicit actions. Commit a scrub once with `seek(targetMs)`. No automatic skip. The server decides whether to release the hold and retains its ten-second deadline and one-minute stall limit.
+
+Media callbacks report technical readiness only. Initial play and later resumes follow the projected server anchor. At steady play the TV samples drift once a second after settling, using the seek-only policy at 1× until a stable decoded PCM route is proven. Hold expiry requests a snapshot after one second overdue. Local recovery stops for Retry or Leave after two unsuccessful catch-up seeks within ten seconds or ten seconds of waiting for local readiness.
 
 ## File check
 

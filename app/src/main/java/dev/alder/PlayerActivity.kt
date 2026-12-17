@@ -488,6 +488,36 @@ internal class HighlightLayout(context: Context) : FrameLayout(context) {
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerActivity : Screen() {
     private lateinit var player: ExoPlayer
+    private var roomPlayback: RoomPlayback? = null
+
+    /** The room handoff owns file verification. Bind only its paused decoder for this generation. */
+    internal fun bindRoomPlayback(session: RoomSession, changed: (RoomControls?) -> Unit): RoomPlayback {
+        check(!paused && !stopped && !isFinishing && !isDestroyed && !player.playWhenReady)
+        roomPlayback?.detach()
+        main.removeCallbacks(tickTask)
+        main.removeCallbacks(startTimeout)
+        pendingForegroundAction = null
+        val deck = object : RoomPlayback.Deck {
+            override val position get() = player.currentPosition
+            override val ready get() = player.playbackState == Player.STATE_READY &&
+                player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+            override val buffering get() = player.playbackState == Player.STATE_BUFFERING
+            override val playing get() = player.isPlaying
+            override var play: Boolean
+                get() = player.playWhenReady
+                set(value) {
+                    if (value && (paused || stopped || isFinishing || exitPanel?.isEnabled == true)) return
+                    if (value != player.playWhenReady) player.playWhenReady = value
+                }
+            override fun seek(position: Long) = player.seekTo(position)
+            override fun discardScrub() {
+                main.removeCallbacks(seekTask)
+                scrubTo = -1
+                setChapterSnapMode(false)
+            }
+        }
+        return RoomPlayback(session, deck, changed).also { roomPlayback = it; it.bind() }
+    }
     private lateinit var view: PlayerView
     private val type by lazy { intent.getStringExtra("type") ?: "movie" }
     private val metaId by lazy { intent.getStringExtra("id")!! }
@@ -756,6 +786,7 @@ class PlayerActivity : Screen() {
             }
 
             override fun onPlayerError(e: PlaybackException) {
+                roomPlayback?.let { return it.ended(failed = true) }
                 if (youtube != null && !started) return trailerFailed(e.errorCodeName, e)
                 val canRetry = retryable(e) && retries < RETRIES
                 if (youtube != null && !canRetry) {
@@ -807,6 +838,7 @@ class PlayerActivity : Screen() {
             }
 
             override fun onRenderedFirstFrame() {
+                roomPlayback?.let { return it.mediaChanged() }
                 traceExit("firstFrame")
                 if (skipPlaceholder()) return
                 lastSourceFailure?.let { FailureLog.record(FailureLog.Operation.PLAYBACK, it, recovered = true) }
@@ -838,6 +870,10 @@ class PlayerActivity : Screen() {
             }
 
             override fun onPlaybackStateChanged(state: Int) {
+                roomPlayback?.let {
+                    if (state == Player.STATE_ENDED) it.ended() else it.mediaChanged()
+                    return
+                }
                 traceExit("stateChanged $state")
                 // At the real end the next episode starts (also when Next Episode was hidden),
                 // or this is the third episode in a row with no key pressed: then "Still watching?" waits.
@@ -891,10 +927,12 @@ class PlayerActivity : Screen() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                roomPlayback?.let { return it.mediaChanged() }
                 upNextButton?.running = isPlaying // a stall holds the fill too
             }
 
             override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+                roomPlayback?.let { return it.mediaChanged() }
                 traceExit("suppressionChanged $playbackSuppressionReason")
             }
 
@@ -903,6 +941,7 @@ class PlayerActivity : Screen() {
             }
 
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                roomPlayback?.let { return it.mediaChanged() }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                     seekedAt = System.currentTimeMillis()
                     bufferNeed = START_BUFFER_MS // a seek during a stall stays BUFFERING but waits only 2 s
@@ -917,6 +956,7 @@ class PlayerActivity : Screen() {
             }
 
             override fun onTracksChanged(tracks: Tracks) {
+                roomPlayback?.tracksChanged()
                 if (youtube != null && !started && !tracks.isEmpty &&
                     (!tracks.isTypeSelected(C.TRACK_TYPE_VIDEO) || !tracks.isTypeSupported(C.TRACK_TYPE_VIDEO) ||
                         !tracks.isTypeSelected(C.TRACK_TYPE_AUDIO) || !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO)))
@@ -1110,6 +1150,7 @@ class PlayerActivity : Screen() {
     /** Moves to [lateResume] unless the viewer has already moved on. Waits for the first picture: before it, a subtitle
      *  may still be getting ready (no file loaded) and the file doesn't yet say if it can seek (if not, a seek lands on 0:00). */
     private fun applyLateResume() {
+        if (roomPlayback != null) return
         val resume = lateResume ?: return
         if (!started) return
         lateResume = null
@@ -1298,6 +1339,7 @@ class PlayerActivity : Screen() {
 
     /** Plays the current source from [position], with its own request headers (debrid proxies need them). */
     private fun load(position: Long, message: String? = null, play: Boolean = playBeforeExit ?: true) {
+        if (roomPlayback != null) return
         if (sources.isEmpty() || isFinishing || isDestroyed) return
         if (paused || stopped) {
             pendingForegroundAction = { load(position, message, play) }
@@ -1570,6 +1612,7 @@ class PlayerActivity : Screen() {
     /** This source failed: the next one from the same second or, with none left, the list to choose from. [quiet]: it was a
      *  placeholder clip, so the next source starts without a message. */
     private fun next(reason: Failure, quiet: Boolean = false) {
+        roomPlayback?.let { return it.ended(failed = true) }
         if (isFinishing || isDestroyed) return
         if (paused || stopped) {
             pendingForegroundAction = { next(reason, quiet) }
@@ -1687,6 +1730,7 @@ class PlayerActivity : Screen() {
 
     // Progress every 10 s, pushed to Stremio every minute (Stremio's own apps push every 3 minutes).
     private fun tick() {
+        if (roomPlayback != null) return
         if (exitTraceTicks > 0) {
             traceExit("afterDismiss")
             exitTraceTicks--
@@ -1705,6 +1749,7 @@ class PlayerActivity : Screen() {
         super.onResume()
         paused = false
         stopped = false
+        if (roomPlayback != null) return
         val shouldResume = checkpoint.consumeResumeOnReturn(isFinishing, isDestroyed, prepared)
         traceExit("onResume shouldResume=$shouldResume")
         if (!::loadingType.isInitialized || isFinishing || isDestroyed || handedOff) return
@@ -1740,6 +1785,7 @@ class PlayerActivity : Screen() {
     }
 
     private fun record(): JSONObject? {
+        if (roomPlayback != null) return null
         // Nothing is saved until a picture shows: a source that never starts would otherwise reset the resume point.
         // Live TV has no progress to keep, nor does a channel or event whose stream doesn't say it's live.
         if (isTrailer || !started || player.isCurrentMediaItemLive || isLiveType(type)) return null
@@ -1931,6 +1977,7 @@ class PlayerActivity : Screen() {
      *  title page does; the sources page only with Always Show Sources ([newPlayerScreen]). Then finishes here.
      *  [quietly]: episodes in a row that ended with no key pressed (0 when the viewer chose it). */
     private fun playNext(quietly: Int = 0) {
+        if (roomPlayback != null) return
         val next = nextVideo() ?: return finish()
         val videos = meta!!.videos
         val after = videos.getOrNull(videos.indexOf(next) + 1)?.takeIf { it.season != 0 }
@@ -2235,7 +2282,47 @@ class PlayerActivity : Screen() {
         actOnExit(ExitAction.LEAVE)
     }
 
+    private fun roomKey(room: RoomPlayback, event: KeyEvent): Boolean {
+        val first = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !event.isCanceled
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> if (first) room.toggle()
+            KeyEvent.KEYCODE_MEDIA_PLAY -> if (first) room.play()
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> if (first) room.pause()
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+            KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD,
+            KeyEvent.KEYCODE_MEDIA_STEP_FORWARD, KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> if (first) room.allowSeek()
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                if (shown && !bar.hasFocus() && (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                        event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) return false
+                if (room.controls?.canSeek == true) return false
+                if (first) room.allowSeek()
+            }
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {
+                if (scrubTo < 0 || !bar.hasFocus()) return false
+                if (first) {
+                    main.removeCallbacks(seekTask)
+                    seekTask.run()
+                    setChapterSnapMode(false)
+                    wakeKey = event.keyCode
+                }
+            }
+            KeyEvent.KEYCODE_BACK -> {
+                if (scrubTo < 0) return false
+                if (first) {
+                    main.removeCallbacks(seekTask)
+                    scrubTo = -1
+                    wakeKey = event.keyCode
+                    updateProgress()
+                }
+            }
+            else -> return false
+        }
+        return true
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        roomPlayback?.let { if (exitPanel == null && roomKey(it, event)) return true }
         if (exitPanel != null || exitTraceTicks > 0 || event.keyCode == KeyEvent.KEYCODE_BACK) {
             traceExit("key ${KeyEvent.keyCodeToString(event.keyCode)} action=${event.action} repeat=${event.repeatCount} " +
                 "armed=$exitKeyDown canceled=${event.isCanceled}")
@@ -2385,7 +2472,8 @@ class PlayerActivity : Screen() {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { showControls(bar); return true }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                 wakeKey = event.keyCode
-                if (player.playWhenReady) player.pause() else player.play()
+                if (roomPlayback != null) roomPlayback?.toggle()
+                else if (player.playWhenReady) player.pause() else player.play()
                 showControls(playPause)
                 return true
             }
@@ -2487,7 +2575,8 @@ class PlayerActivity : Screen() {
             ?.takeIf { scrubTo < 0 || TimelineMarkers.skippable(segments, scrubTo, skipped) === it }
         // An open menu, the Info pop-up, the exit panel or the chapter picker hides it for as long as it is up, the
         // controls while they fade out, and the loading screen while it shows.
-        if (now == null || upNextPanel.visibility == View.VISIBLE || panelUp() || (!shown && controls.visibility == View.VISIBLE) ||
+        if (roomPlayback != null && roomPlayback?.controls?.canSeek != true || now == null ||
+            upNextPanel.visibility == View.VISIBLE || panelUp() || (!shown && controls.visibility == View.VISIBLE) ||
             loading.visibility == View.VISIBLE || chapterSnapMode) {
             if (skip.visibility == View.VISIBLE) closeSkip(passOn = false)
         } else if (skip.tag !== now || skip.visibility != View.VISIBLE) {
@@ -2520,7 +2609,7 @@ class PlayerActivity : Screen() {
         }
         val duration = player.duration
         val up = upNextPanel.visibility == View.VISIBLE
-        if (if (up) plausibleEpisode(duration) && position in upNextAt..duration else inUpNextWindow(duration, position, creditsAt)) {
+        if (roomPlayback == null && (if (up) plausibleEpisode(duration) && position in upNextAt..duration else inUpNextWindow(duration, position, creditsAt))) {
             // Not over an open menu or Info: it comes up on the tick after they close.
             if (!upNextDismissed && !up && !panelUp()) showUpNext() else stampNextEnds()
         } else sinkOut(upNextPanel)
@@ -2542,7 +2631,7 @@ class PlayerActivity : Screen() {
         if (jump) segment?.takeIf { canSeek() }?.let {
             scrubTo = -1 // a pending scrub would drag it back into the intro
             main.removeCallbacks(seekTask)
-            player.seekTo(it.endMs)
+            if (roomPlayback != null) roomPlayback?.seek(it.endMs, skip = true) else player.seekTo(it.endMs)
         }
         if (passOn) segment?.let { skipped += it }
         if (instant) skip.visibility = View.GONE
@@ -2586,7 +2675,12 @@ class PlayerActivity : Screen() {
     private var shownBadges = emptyList<PlayerBadge>()
     private val hideTask = Runnable { hideControls() }
     private val progressTask = Runnable { updateProgress() }
-    private val seekTask = Runnable { if (scrubTo >= 0) { player.seekTo(scrubTo); scrubTo = -1 } }
+    private val seekTask = Runnable {
+        if (scrubTo >= 0) {
+            if (roomPlayback != null) roomPlayback?.seek(scrubTo) else player.seekTo(scrubTo)
+            scrubTo = -1
+        }
+    }
 
     private fun pillBackground(snapMode: Boolean) = GradientDrawable().apply {
         cornerRadius = dp(12).toFloat()
@@ -2642,10 +2736,11 @@ class PlayerActivity : Screen() {
             }
             setOnClickListener {
                 if (chapterSnapMode) {
-                    if (scrubTo >= 0) { player.seekTo(scrubTo); scrubTo = -1 }
+                    if (roomPlayback != null) seekTask.run() else if (scrubTo >= 0) { player.seekTo(scrubTo); scrubTo = -1 }
                     setChapterSnapMode(false)
                 } else {
-                    if (player.playWhenReady) player.pause() else player.play()
+                    if (roomPlayback != null) roomPlayback?.toggle()
+                    else if (player.playWhenReady) player.pause() else player.play()
                 }
             }
             setOnKeyListener { _, code, event ->
@@ -2678,7 +2773,7 @@ class PlayerActivity : Screen() {
                             true
                         }
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                            if (scrubTo >= 0) { player.seekTo(scrubTo); scrubTo = -1 }
+                            if (roomPlayback != null) seekTask.run() else if (scrubTo >= 0) { player.seekTo(scrubTo); scrubTo = -1 }
                             setChapterSnapMode(false)
                             true
                         }
@@ -2695,6 +2790,7 @@ class PlayerActivity : Screen() {
                                 return@setOnKeyListener true
                             }
                             if (event.action == KeyEvent.ACTION_DOWN && markers.size > 1) {
+                                if (roomPlayback?.allowSeek() == false) return@setOnKeyListener true
                                 setChapterSnapMode(true)
                                 return@setOnKeyListener true
                             }
@@ -2723,7 +2819,8 @@ class PlayerActivity : Screen() {
         audioButton = button(getString(R.string.player_audio_subtitles), R.drawable.ic_subtitles) { enterMenu() }
         val streamButton = button(getString(R.string.player_change_stream), R.drawable.ic_sources) { changeStream() }
         playPause = button(getString(R.string.player_pause), R.drawable.ic_pause, primary = true) {
-            if (player.playWhenReady) player.pause() else player.play()
+            if (roomPlayback != null) roomPlayback?.toggle()
+            else if (player.playWhenReady) player.pause() else player.play()
         }
         val nextButton = button(getString(R.string.player_next_episode), R.drawable.ic_next_episode) { playNext() }
         // ChadFlix: OK does nothing here (it used to open the title page): the Info pop-up shows while this button has focus.
@@ -3046,6 +3143,7 @@ class PlayerActivity : Screen() {
 
     /** Moves the playing point by [by] ms; the seek itself waits until the presses stop (SEEK_SETTLE). */
     private fun scrub(by: Long) {
+        if (roomPlayback?.allowSeek() == false) return
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
         if (player.isCurrentMediaItemLive || !canSeek()) return
         scrubTo = ((if (scrubTo >= 0) scrubTo else player.currentPosition) + by).coerceIn(0, maxOf(0, duration - 1_000))
@@ -3074,6 +3172,7 @@ class PlayerActivity : Screen() {
      * there comes back in [onActivityResult] and plays from the same second.
      */
     private fun changeStream() {
+        if (roomPlayback != null) return
         playAfterSources = player.playWhenReady
         sourcesOpener = currentFocus // before the pause brings the controls up on Pause
         player.pause()
@@ -4247,6 +4346,7 @@ class PlayerActivity : Screen() {
 
     override fun onPause() {
         paused = true
+        roomPlayback?.detach()
         exitArtTask?.cancel(true)
         if (::loadingType.isInitialized) {
             traceExit("onPause")
@@ -4258,10 +4358,10 @@ class PlayerActivity : Screen() {
             main.removeCallbacks(seekTask)
             main.removeCallbacks(dwellMenu)
             main.removeCallbacks(dwellInfo)
-            checkpoint.captureResumeOnPause(player.playWhenReady, isFinishing)
+            if (roomPlayback == null) checkpoint.captureResumeOnPause(player.playWhenReady, isFinishing)
             player.pause()
             val durationMs = player.duration.takeIf { it > 0 } ?: item?.optJSONObject("state")?.optLong("duration") ?: 0L
-            val canCommit = !isTrailer && watched && !player.isCurrentMediaItemLive && !isLiveType(type) &&
+            val canCommit = roomPlayback == null && !isTrailer && watched && !player.isCurrentMediaItemLive && !isLiveType(type) &&
                 !placeholderAtEnd(durationMs)
             checkpoint.commitOnPause(canCommit, ::commitPauseCheckpoint)
         } else {
@@ -4272,6 +4372,7 @@ class PlayerActivity : Screen() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        if (roomPlayback != null) return
         if (!::loadingType.isInitialized) return
         val second = secondToKeep(isTrailer, isLive(), watched, placeholderAtEnd(player.duration), position()) ?: return
         outState.putLong(LEFT_AT, second)
@@ -4309,6 +4410,7 @@ class PlayerActivity : Screen() {
     }
 
     override fun onDestroy() {
+        roomPlayback?.detach()
         removeExitPanel()
         resolvingStreams?.cancel()
         resolvingStreams = null
