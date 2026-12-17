@@ -949,6 +949,7 @@ class PlayerActivity : Screen() {
             }
 
             override fun onPlayerError(e: PlaybackException) {
+                if (roomExit != null && roomPlayback == null) return // the paused preparation listener owns this open
                 if (youtube != null && !started) return trailerFailed(e.errorCodeName, e)
                 val canRetry = retryable(e) && retries < RETRIES
                 if (youtube != null && !canRetry) {

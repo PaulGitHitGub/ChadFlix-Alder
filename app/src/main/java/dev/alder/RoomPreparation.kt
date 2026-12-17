@@ -68,10 +68,11 @@ internal class RoomPreparation(
                 Stremio.addons(key).let { it.savedMeta("movie", id) ?: it.meta("movie", id) }
             }.getOrNull() ?: return@execute
             main.post {
-                if (!stopped && meta.name.isNotBlank() && meta.name != id) {
-                    movie = RoomMovie(id, meta.name, null,
+                if (meta.name.isNotBlank() && meta.name != id) {
+                    val info = RoomMovie(id, meta.name, null,
                         listOfNotNull(meta.year?.take(4), meta.genres.firstOrNull(), meta.runtime), meta.logo, meta.background)
-                    metadata(movie)
+                    if (!stopped) movie = info
+                    metadata(info) // The visible no-match card can outlive the seat.
                 }
             }
         }
@@ -130,7 +131,14 @@ internal class RoomPreparation(
                         var frame = false
                         var checking = false
                         override fun onPlayerError(error: PlaybackException) {
-                            main.post { if (!stale()) finish(null) }
+                            main.post {
+                                if (stale()) return@post
+                                if (!audio.pcm && audioOutputFailure(error.errorCode) && !checking) {
+                                    audio.pcm = true
+                                    frame = false
+                                    player.prepare()
+                                } else finish(null)
+                            }
                         }
                         override fun onRenderedFirstFrame() { frame = true; verify() }
                         override fun onPlaybackStateChanged(state: Int) = verify()

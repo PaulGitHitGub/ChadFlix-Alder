@@ -286,6 +286,43 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertTrue(sent("READY").isEmpty());
     }
 
+    @Test public void hostPreparationReusesThePlayersMatchingPausedSource() {
+        host();
+        RoomFile held = getField(adapter, "file");
+        org.robolectric.util.ReflectionHelpers.setField(screen, "boundRoomFile", held);
+        org.robolectric.util.ReflectionHelpers.setField(screen, "opened", held.getOpened());
+        RoomFile[] checked = { null };
+        RoomPreparation check = new RoomPreparation(app, film, held.getSource().getStream(), session,
+            session.getSnapshot(), screen, unused -> Unit.INSTANCE, result -> { checked[0] = result; return Unit.INSTANCE; });
+        check.begin();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertSame(held.getOpened(), checked[0].getOpened());
+        assertSame(held.getDecoder(), checked[0].getDecoder());
+        assertSame(held.getAudio(), checked[0].getAudio());
+        assertFalse(checked[0].getOwnsDecoder());
+        assertEquals(0, stops);
+        assertEquals(0, released);
+    }
+
+    @Test public void hostReusesPausedFileAndCanRequestANewCodeAfterLobbyReconnect() {
+        host();
+        RoomFile before = getField(adapter, "file");
+        getLink().lose();
+        tick(1300);
+        getLink().grant();
+        getLink().welcome(5);
+        getLink().view(1,1);
+        roster(true,"joined",false,5);
+        for (int i=0;i<5;i++) { if (i>0) tick(150); getLink().pong(1); }
+        assertSame(before, getField(adapter, "file"));
+        assertEquals(0, released);
+        assertEquals(List.of("fileReady"), phases());
+        button("invite").performClick();
+        assertEquals(1, sent("INVITE").size());
+        getLink().receive("INVITATION", "\"code\":\"1089\",\"until\":1000000");
+        assertEquals(InviteActivity.class.getName(), shadowOf(lobby.get()).getNextStartedActivity().getComponent().getClassName());
+    }
+
     @Test public void hostOpensInviteAndConfirmsBeforeRequestingANewCode() throws Exception {
         host();
         button("invite").performClick();
@@ -302,6 +339,19 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals("0731", ui.getState().getCode());
         lobby.restart().start().resume();
         invite.pause().stop().destroy();
+    }
+
+    @Test public void cancelReplacementKeepsTheOriginalAndDisposesALateResult() {
+        host();
+        RoomFile original = getField(adapter, "file");
+        button("change").performClick();
+        adapter.useFile(source("Other").getStream());
+        adapter.cancelCreate();
+        complete.invoke(prepared());
+        assertSame(original, getField(adapter, "file"));
+        assertEquals(1, released);
+        assertFalse(adapter.getPicking());
+        assertTrue(sent("SET_TITLE").isEmpty());
     }
 
     @Test public void hostReplacesOnlyThroughTheFileListAndCommitsOnTheNewTitle() throws Exception {
@@ -363,6 +413,8 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertTrue(session.getClosed());
         assertTrue(ui.getState().getNoMatch());
         assertEquals("Film", ui.getState().getTitle());
+        metadata.invoke(new RoomMovie(film.getId(), "Late title", null, List.of(), null, null));
+        assertEquals("Late title", ui.getState().getTitle());
         assertNull(ui.getState().getRef());
         assertTrue(ShadowDialog.getLatestDialog().isShowing());
         ShadowDialog.getLatestDialog().cancel();

@@ -44,6 +44,7 @@ internal class RoomAdapter(
     private var generation = 0L
     private var host = false
     private var retryAt = 0L
+    private var waitingForCode = false
     private var startCommand: Long? = null
     private var cancelCommand: Long? = null
     private var lobbyScreen: LobbyActivity? = null
@@ -123,6 +124,10 @@ internal class RoomAdapter(
             if (ticket == attempt && current != null && current === session && info.id == movie?.id) {
                 movie = info
                 changed(current)
+            } else if (ticket + 1 == attempt && session == null && info.id == title.id) {
+                RoomUi.state?.takeIf { it.noMatch }?.let {
+                    RoomUi.show(it.copy(title = info.title, facts = info.facts, art = info.art, logo = info.logo))
+                }
             }
         }) { result ->
             val latest = current?.snapshot
@@ -170,7 +175,9 @@ internal class RoomAdapter(
         val view = session.snapshot
         if (view == null || lobby == null) {
             if (session.reconnecting || draftId == null) discardPicker()
-            clearFile()
+            waitingForCode = false
+            // Keep the checked host copy through a foreground link loss only.
+            if (!session.reconnecting || lobbyScreen == null || !host || transfer != null || file == null) clearFile()
             generation = 0
             startCommand = null
             cancelCommand = null
@@ -198,7 +205,12 @@ internal class RoomAdapter(
             generation = view.g
             val id = view.title.getString("movie")
             if (movie?.id != id) movie = RoomMovie(id, app.getString(R.string.kind_movie), null, emptyList(), null, null)
-            if (lobby.mode != "finished" && (lobby.needsFileCheck || file?.matches(view) != true)) {
+            val retained = file?.takeIf { it.matches(view) && it.decoder.playbackState == androidx.media3.common.Player.STATE_READY &&
+                !it.decoder.playWhenReady }
+            if (lobby.needsFileCheck && view.isHost && retained != null && selectedGeneration == view.g) {
+                report("fileReady")
+                if (view !== session.snapshot) return
+            } else if (lobby.mode != "finished" && (lobby.needsFileCheck || retained == null)) {
                 checkFile(movie!!, selected.takeIf { host && view.g == selectedGeneration }, view)
                 if (view !== session.snapshot) return
             }
@@ -237,6 +249,10 @@ internal class RoomAdapter(
             muted = lobby.seats.filter { session.social.isMuted(it.member) }.map { it.member.toString() }.toSet())
         if (!picking && RoomUi.step != null) RoomUi.step(null)
         if (RoomUi.state?.ref !== lobby || RoomUi.state != next) RoomUi.show(next)
+        if (waitingForCode && session.invitation != null) {
+            waitingForCode = false
+            lobbyScreen?.openInvite()
+        }
         showRetry()
         enterPlayer()
     }
@@ -320,7 +336,11 @@ internal class RoomAdapter(
 
     override fun invitePeople() {
         val room = session ?: return
-        if (room.snapshot?.isHost != true || room.invitation == null) return
+        if (room.snapshot?.isHost != true) return
+        if (room.invitation == null) {
+            waitingForCode = true
+            return newCode()
+        }
         lobbyScreen?.openInvite() ?: room.pair.inviteLink()?.let { invite?.invoke(it) }
     }
 
@@ -430,6 +450,7 @@ internal class RoomAdapter(
         val entered = RoomUi.state != null
         val from: Activity? = player ?: lobbyScreen
         session = null
+        waitingForCode = false
         discardPicker()
         player = null
         startCommand = null
