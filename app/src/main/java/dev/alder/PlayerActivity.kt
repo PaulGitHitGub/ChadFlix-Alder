@@ -2157,7 +2157,7 @@ class PlayerActivity : Screen() {
      *  not known. In the clock's own 12 or 24 hours, as the top-left line. */
     private fun nextEndsAt(next: Video): String? {
         val length = HomeStyle.runtimeMs(next.runtime?.let(::runtime)).takeIf { it > 0 } ?: return null
-        val end = endsAtTime(System.currentTimeMillis(), player.duration, player.currentPosition, player.playbackParameters.speed,
+        val end = endsAtTime(System.currentTimeMillis(), player.duration, player.currentPosition, speed,
             trailer = false, live = false) ?: return null
         return HomeStyle.endsAt(this, end + length)
     }
@@ -3509,7 +3509,7 @@ class PlayerActivity : Screen() {
             }
         }
         // ChadFlix: "Ends at 2:40 PM" is its own line at the top left (none for a trailer, live TV or a length not known).
-        val end = endsAtTime(System.currentTimeMillis(), duration, position, player.playbackParameters.speed, isTrailer, live)
+        val end = endsAtTime(System.currentTimeMillis(), duration, position, speed, isTrailer, live)
         if (started) {
             endsAt.visibility = if (end == null) View.GONE else View.VISIBLE
             if (end != null) endsAt.text = HomeStyle.endsAt(this, end)
