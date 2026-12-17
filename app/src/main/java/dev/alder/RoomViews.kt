@@ -177,7 +177,7 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
 internal class RoomPill(private val screen: Screen, label: String, private val heightDp: Int, sp: Float, sidePadDp: Int,
                         private val first: Boolean = false) : TextView(screen) {
     var off = false
-        set(value) { field = value; look(isFocused) }
+        set(value) { field = value; look(isFocused && !behindCard()) }
     private val rest by lazy { if (first) lit() else screen.glass(heightDp / 2) }
     private val dim by lazy { screen.rounded(0x730E0C0A, heightDp / 2).apply { setStroke(screen.dp(1), Screen.GLASS_EDGE) } }
     private val white by lazy { screen.rounded(HomeStyle.WHITE, heightDp / 2) }
@@ -195,6 +195,9 @@ internal class RoomPill(private val screen: Screen, label: String, private val h
         onFocusChangeListener = View.OnFocusChangeListener { _, has -> look(has) }
         look(false)
     }
+
+    /** On the page while a card is over it (a card's own pills are in its window): drawn at rest whatever has focus. */
+    private fun behindCard() = screen.cardUp && rootView === screen.window.decorView
 
     private fun lit(): Drawable = screen.rounded(Screen.GLASS_HIGHLIGHT, heightDp / 2).apply {
         setStroke(screen.dp(1), Screen.TEXT and 0x8CFFFFFF.toInt())

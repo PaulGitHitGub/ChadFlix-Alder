@@ -871,6 +871,52 @@ public class RoomScenesTest {
         assertEquals(List.of("leaveRoom"), calls);
     }
 
+    @Test public void aCardHasThePageBehindItAtRestAndTheFocusLookComesBackWhenTheLastOneCloses() throws Exception {
+        // Start is lit (dark on white) while the remote is on it; behind any card it is drawn at rest, though the remote has not moved.
+        LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), null);
+        TextView start = (TextView) tagged(a.getWindow().getDecorView(), "start");
+        assertTrue(start.isFocused());
+        assertEquals(Screen.BASE, start.getCurrentTextColor());
+        press(a, KeyEvent.KEYCODE_BACK);
+        Dialog leave = ShadowDialog.getLatestDialog();
+        assertTrue("the remote is still on Start", start.isFocused());
+        assertEquals("behind Leave Room? Start is at rest", Screen.TEXT, start.getCurrentTextColor());
+        // The room refreshes under the card (every state change redraws the buttons): still at rest.
+        RoomUi.INSTANCE.show(host(0, false, "sam:READY", "priya:READY", "jordan:READY"));
+        idle(100);
+        assertEquals(Screen.TEXT, start.getCurrentTextColor());
+        press(leave, KeyEvent.KEYCODE_DPAD_CENTER); // Stay
+        assertFalse(leave.isShowing());
+        assertEquals("the look is back when the card closes", Screen.BASE, start.getCurrentTextColor());
+        controller.pause().stop().destroy();
+        // A person's menu, then the question it opens: the seat is at rest through both, lit again after both.
+        LobbyActivity b = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), null);
+        List<RoomSeat> seats = getField(b, "seats");
+        Dialog menu = openSeat(b, 3);
+        assertTrue("the remote is still on Jordan", seats.get(3).isFocused());
+        assertNull("behind the menu Jordan's seat is at rest", seats.get(3).getBackground());
+        tap(menu, "Remove");
+        Dialog remove = ShadowDialog.getLatestDialog();
+        assertNotSame(menu, remove);
+        assertNull("the menu going and the question coming does not light the page", seats.get(3).getBackground());
+        tap(remove, "Cancel");
+        assertNotNull(seats.get(3).getBackground());
+        controller.pause().stop().destroy();
+        // A button that is rebuilt under a card (a guest's Ready becomes Not Ready) comes up at rest.
+        LobbyActivity g = lobby(guest(0, false, "FILE_READY", "sam:READY"), null);
+        press(g, KeyEvent.KEYCODE_BACK);
+        Dialog guestLeave = ShadowDialog.getLatestDialog();
+        RoomUi.INSTANCE.show(guest(0, false, "READY", "sam:READY"));
+        idle(100);
+        TextView ready = (TextView) tagged(g.getWindow().getDecorView(), "ready");
+        assertEquals("Not Ready", ready.getText().toString());
+        assertTrue(ready.isFocused());
+        assertEquals(Screen.TEXT, ready.getCurrentTextColor());
+        guestLeave.dismiss();
+        idle(50); // a dialog tells its listener on the next message
+        assertEquals(Screen.BASE, ready.getCurrentTextColor());
+    }
+
     @Test public void aGuestsFileMatchPagesHaveNothingToPress() throws Exception {
         Object[][] scenes = {
             {"G5-joined", matching("JOINED", false)},

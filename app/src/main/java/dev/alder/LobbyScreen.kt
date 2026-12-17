@@ -157,9 +157,9 @@ class LobbyActivity : Screen() {
         }
         note.visibility = if (s.cancelled) View.VISIBLE else View.GONE
         cardSeat?.let { id -> if (s.seats.none { it.id == id }) { card?.dismiss(); card = null; cardSeat = null } } // they left: their menu goes
+        if (first) { first = false; startFocus(s) } // before a card opens over the page, which then draws it at rest
         countdown(s)
         noMatch(s)
-        if (first) { first = false; startFocus(s) }
     }
 
     private fun matchHeadline(s: RoomState) = getString(when (s.you?.status) {
@@ -300,6 +300,7 @@ class LobbyActivity : Screen() {
             } else false
         }
         dialog.show()
+        restBehind(dialog)
         stop.requestFocus()
         counting = CountCard(dialog, digit, s.isHost)
     }
