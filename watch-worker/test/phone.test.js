@@ -137,8 +137,15 @@ async function exercise(mount) {
   const row = $("messages").lastElementChild;
   check(row.querySelector(".who").textContent === "You" && row.querySelector(".said").textContent === "mine" &&
     row.querySelector(".face").textContent === "P" && row.querySelector(".face").getAttribute("aria-hidden") === "true" &&
-    row.className === "m c2" &&
+    row.className === "m c1" &&
     row.querySelector(".said").dir === "auto" && shown("messages"), "row");
+  // Seats take the profile colours in the design's order (F3D9B1, C98E6A, 8FA39A, A6A2BD, D3A66B): 1 to 5 one each, 6 starts again.
+  const faces = [1, 2, 3, 4, 5, 6].map(member => {
+    ws.receive("MESSAGE", { name: "Al", member, seq: 5, text: "x" });
+    return getComputedStyle($("messages").lastElementChild.querySelector(".face")).backgroundColor;
+  });
+  check(faces.join() === ["rgb(243, 217, 177)", "rgb(201, 142, 106)", "rgb(143, 163, 154)", "rgb(166, 162, 189)",
+    "rgb(211, 166, 107)", "rgb(243, 217, 177)"].join(), "seat colours");
   const expanded = () => $("react").getAttribute("aria-expanded");
   check(expanded() === "false" && $("react").getAttribute("aria-controls") === "picker", "react collapsed");
   $("react").click();

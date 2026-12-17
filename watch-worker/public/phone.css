@@ -43,6 +43,10 @@ button:disabled { color: var(--text3); background: rgba(14,12,10,.45); }
 #picker { display: flex; gap: 6px; margin: 12px 0; }
 #picker button { flex: 1; min-width: 0; height: 56px; border-radius: 14px; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 22px; font-weight: 500; line-height: 26px; }
 #picker small { font-size: 10px; color: var(--text2); line-height: 12px; }
+/* On narrower phones the longest labels ("Surprised", "Applause") would touch their tile edges, so they step down. */
+@media (max-width: 389px) { #picker small { font-size: 9px; letter-spacing: -.02em; } }
+@media (max-width: 359px) { #picker { gap: 4px; } }
+@media (max-width: 339px) { #picker small { font-size: 8px; } }
 
 input { height: 48px; border: 0; border-radius: 12px; background: #000; box-shadow: inset 0 0 0 1.5px var(--edge); padding: 0 14px; color: var(--text); font: inherit; caret-color: var(--tungsten); text-overflow: ellipsis; outline: 0; -webkit-appearance: none; appearance: none; }
 input::placeholder { color: var(--text3); opacity: 1; }

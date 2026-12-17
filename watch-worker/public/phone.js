@@ -202,7 +202,8 @@
       if (m.type === "REACTION" && !Number.isInteger(m.emoji)) return fail();
       const content = m.type === "MESSAGE" ? m.text : ["👍", "❤️", "😂", "😮", "😢", "👏"][m.emoji];
       if (typeof content !== "string") return fail();
-      const row = piece("div", "m c" + (m.member % 5)), lines = piece("div");
+      // Seat 1 takes the first profile colour of the design's list, seat 5 the fifth, seat 6 the first again.
+      const row = piece("div", "m c" + ((m.member - 1) % 5)), lines = piece("div");
       const who = piece("span", "who", m.member === member ? "You" : m.name), said = piece("span", "said", content);
       who.dir = said.dir = "auto"; // A name can never reorder the text beside it.
       lines.append(who, said);
