@@ -121,12 +121,15 @@ test("shared drop holds the running room, guest may return first without restart
   const first = await w.attach(await w.resume(h, guest));
   assert.equal(first.object.db.get("entry").live.grace, deadline);
   assert.equal(first.last("HOST").until, deadline);
-  assert.deepEqual(first.last("STATE"), anchor);
+  const hold = first.last("STATE");
+  assert.equal(hold.mode, "hold");
+  assert.equal(hold.media, Date.now() - anchor.at);
+  assert.equal(hold.until, Date.now() + 15000);
   assert.equal(first.last("PEOPLE").members[1][3], false);
   w.tick(9999);
   const host = await w.attach(await w.resume(h, h.ws));
   assert.equal(first.last("HOST").member, 1);
-  assert.deepEqual(host.last("STATE"), anchor);
+  assert.deepEqual(host.last("STATE"), hold);
 });
 
 test("unloaded hold expires at the deadline without a connected successor", async t => {
@@ -254,16 +257,16 @@ test("election during a stall retains the deadline and only the new term can Con
 test("host live replacement changes term without moving anchor and requires recheck before pause", async t => {
   const { w, h, guest } = await screening(t);
   w.tick(4000);
-  const anchor = guest.last("STATE");
   const back = await w.attach(await w.resume(h, h.ws));
   assert.equal(h.ws.last("CLOSED").reason, "replaced");
   assert.equal(back.last("HOST").term, 2);
-  assert.deepEqual(guest.last("STATE"), anchor);
-  await back.sendFrame("PAUSE", { id: 2, g: 1, rev: 2 });
+  assert.equal(guest.last("STATE").mode, "hold");
+  assert.equal(guest.last("STATE").media, 1000);
+  await back.sendFrame("PAUSE", { id: 2, g: 1, rev: 3 });
   assert.equal(back.last("ERROR").reason, "forbidden");
-  await back.sendFrame("STATUS", { id: 3, g: 1, rev: 2, phase: "fileReady", rtt: 10 });
+  await back.sendFrame("STATUS", { id: 3, g: 1, rev: 3, phase: "fileReady", rtt: 10 });
   assert.equal(guest.last("PEOPLE").members[0][2], "catching");
-  await back.sendFrame("PAUSE", { id: 4, g: 1, rev: 2 });
+  await back.sendFrame("PAUSE", { id: 4, g: 1, rev: 3 });
   assert.equal(guest.last("STATE").mode, "paused");
   assert.equal(guest.last("STATE").media, 1000);
 });

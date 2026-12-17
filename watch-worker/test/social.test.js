@@ -97,7 +97,7 @@ test("shared reaction window survives sleep and resume, old TV and unverified se
   await guest.sendFrame("REACT", { id: 5, emoji: 2 });
   await replacement.sendFrame("REACT", { id: 5, emoji: 2 });
   assert.equal(replacement.last("ERROR").reason, "forbidden");
-  await replacement.sendFrame("STATUS", { id: 6, g: 1, rev: 2, phase: "fileReady", rtt: 1 });
+  await replacement.sendFrame("STATUS", { id: 6, g: 1, rev: replacement.last("STATE").rev, phase: "fileReady", rtt: 1 });
   await replacement.sendFrame("REACT", { id: 7, emoji: 2 });
   assert.equal(replacement.last("ERROR").reason, "throttled");
   assert.equal(h.ws.last("REACTION").seq, 2);

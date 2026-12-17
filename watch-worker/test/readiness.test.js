@@ -124,7 +124,15 @@ test("host source check freezes the current position until verification and both
   assert.deepEqual(guest.last("STATE"), h.ws.last("STATE"));
   w.tick(1000);
   await status(guest, 4, "checking");
+  const reopened = h.ws.last("STATE");
+  assert.equal(reopened.mode, "hold");
+  assert.equal(reopened.media, 17843);
+  await status(h.ws, 5, "buffered");
+  await status(guest, 5, "fileReady");
+  assert.deepEqual(h.ws.last("STATE"), reopened);
+  await status(guest, 6, "buffered");
   assert.equal(h.ws.last("STATE").mode, "running");
+  assert.deepEqual(guest.last("STATE"), h.ws.last("STATE"));
 });
 
 test("Pause, a coalesced host seek and immediate Play fit the same second", async t => {
@@ -278,4 +286,31 @@ test("only the missing seat becomes Catching Up on the alarm, even after object 
   assert.equal(guest.last("STATE").at, Date.now() + 500);
   assert.deepEqual(rows(guest).map(m => m[2]), ["catching", "fileReady"]);
   assert.deepEqual(guest.last("STATE"), h.ws.last("STATE"));
+});
+
+for (const loss of ["disconnect", "leave"]) test(loss + " during recheck releases the other landed TV", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(4000);
+  await status(guest, 3, "checking");
+  await status(h.ws, 2, "buffered");
+  assert.equal(h.ws.last("STATE").mode, "hold");
+  if (loss === "disconnect") await guest.lose();
+  else await guest.sendFrame("LEAVE", { id: 4 });
+  assert.equal(h.ws.last("STATE").at, Date.now() + 500);
+  assert.equal(h.ws.last("STATE").mode, "running");
+});
+
+test("a paused guest rebind waits for Play and a fresh landing", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(4000);
+  await h.ws.sendFrame("PAUSE", { id: 2, g: 1, rev: 2 });
+  const back = await w.attach(await w.resume(h, guest));
+  assert.equal(back.last("STATE").mode, "paused");
+  await h.ws.sendFrame("PLAY", { id: 3, g: 1, rev: 3 });
+  await status(h.ws, 4, "buffered");
+  await status(back, 3, "fileReady");
+  assert.equal(back.last("STATE").mode, "hold");
+  await status(back, 4, "buffered");
+  assert.equal(h.ws.last("STATE").mode, "running");
+  assert.equal(h.ws.last("STATE").at, Date.now() + 500);
 });

@@ -344,7 +344,8 @@ export class Room {
     this.heartbeat(ws, seat);
     send(ws, frame("WELCOME", { member: seat.number, until: e.until, resume, nextId: seat.last + 1,
       ...(seat.pair?.active && { paired: true }) }));
-    this.rosterChanged(now, ws);
+    this.rosterChanged(now, ws, seat.included && !seat.late && seat.number);
+    delete seat.late;
     if (invite) send(ws, invite);
   }
 
@@ -363,9 +364,9 @@ export class Room {
     send(ws, frame("STATE", { ...timeline.state, until: idle || timeline.state.until }));
   }
 
-  rosterChanged(now, newcomer) {
+  rosterChanged(now, newcomer, rebind) {
     const { mode } = this.live.timeline.state;
-    if (mode === "hold" || mode === "running") this.advance(now, null, null, true);
+    if (mode === "hold" || mode === "running" || rebind) this.advance(now, null, null, true, rebind);
     this.publish(newcomer);
   }
 
@@ -390,22 +391,26 @@ export class Room {
     this.publish();
   }
 
-  advance(now, seat, command, rosterChanged = false) {
+  advance(now, seat, command, rosterChanged = false, rebind) {
     const r = this.live, old = r.timeline.state;
     const members = r.members.map(m => ({ member: m.number, active: m.included && m.ready && !m.lost,
-      checking: m.included && !m.lost && m.phase === "checking", catching: m.phase === "catching", rtt: m.rtt }));
-    const result = reduce(r.timeline, { host: r.grace ? 0 : r.host, term: r.term, members, rosterChanged },
+      checking: m.included && !m.lost && (m.phase === "checking" || m.phase === "joined"),
+      missing: m.included && !!m.lost, catching: m.phase === "catching", rtt: m.rtt }));
+    const result = reduce(r.timeline, { host: r.grace ? 0 : r.host, term: r.term, members, rosterChanged, rebind },
       now, seat?.number, command);
     r.timeline = result.timeline;
     const s = r.timeline.state;
     if (result.late?.length) {
-      for (const m of r.members) if (m.ready && result.late.includes(m.number)) m.phase = "catching";
+      for (const m of r.members) if (result.late.includes(m.number)) {
+        if (m.ready) m.phase = "catching";
+        if (m.lost) m.late = true;
+      }
       if (!rosterChanged) this.publish();
     } else if (s !== old) {
       this.dirty = true;
       if (s.mode === "finished" || s.mode === "lobby") {
         r.idle = (s.mode === "finished" ? Math.min(old.until, now) : now) + IDLE;
-        for (const m of r.members) m.included = false;
+        for (const m of r.members) { m.included = false; delete m.late; }
         if (!rosterChanged) this.publish();
       } else if (!rosterChanged) {
         for (const ws of this.seats.values()) this.state(ws);
@@ -444,6 +449,8 @@ export class Room {
       ((m.type === "READY" && !m.value) || (starting && invalidating));
     if (s.mode === "finished" || (m.rev !== s.rev && !crossed && !waiting)) return "stale";
     const host = seat.number === r.host;
+    // RESUME already accounted for this seat. Its first check must not reset the cap.
+    const reopen = seat.included && m.phase === "checking" && seat.phase !== "joined";
     if (m.type === "READY") {
       if ((host && (s.mode === "lobby" || seat.included)) || (m.value && seat.phase !== "fileReady")) return "forbidden";
       if (seat.ready === m.value) return;
@@ -466,10 +473,6 @@ export class Room {
         seat.rtt = m.rtt;
         return;
       }
-      // A running host lost its verified source. Freeze before withdrawing readiness,
-      // and publish the anchor and checking seat together in the snapshot below.
-      if (host && seat.included && seat.ready && m.phase === "checking" && s.mode === "running" && !starting)
-        this.advance(now, seat, m, true);
       if (m.phase === "watching" || m.phase === "catching") {
         if (!seat.included || !seat.ready || starting) return "forbidden";
       } else seat.ready = m.phase === "fileReady" && (seat.included || (host && s.mode === "lobby"));
@@ -478,7 +481,7 @@ export class Room {
       // Progress on a waiting TV doesn't change consent or the countdown.
       if (starting && !invalidating) return this.publish();
     }
-    this.rosterChanged(now);
+    this.rosterChanged(now, null, reopen && seat.number);
   }
 
   canSocial(seat, now) {

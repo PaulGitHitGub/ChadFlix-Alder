@@ -1,6 +1,6 @@
 // Pure timeline. The room supplies server time, authenticated TV member numbers and the
 // current roster (including reserved seats). Only connected participants are active.
-// Route transport, buffering, buffered, finished and running host rechecks here.
+// Route transport, buffering, buffered, finished and source rechecks here.
 // Actor zero is an automatic change. Omit "by" and the name for those pauses.
 export const COUNTDOWN = 3000;
 
@@ -36,15 +36,15 @@ export function position({ state: s, duration }, now) {
 
 // Commit the returned timeline even on errors: deadlines come first and IDs are single use.
 // Without a command this handles an alarm or a roster change. Only state goes on the wire.
-export function reduce(previous, { host, term, members, rosterChanged }, now, actor = 0, command = null) {
+export function reduce(previous, { host, term, members, rosterChanged, rebind }, now, actor = 0, command = null) {
   const t = { ...previous, lastId: {} };
   const result = { timeline: t };
   const watching = [], included = [];
   let rtt = 0;
   for (const m of members) {
     t.lastId[m.member] = previous.lastId[m.member] ?? 0;
-    // Only verified seats can report buffered. Keep the host while it reopens.
-    if (m.active || (m.member === host && m.checking)) included.push(m.member);
+    // Joined and checking seats still owe a landing after file verification.
+    if (m.active || m.checking) included.push(m.member);
     if (m.active && !m.catching) {
       watching.push(m.member);
       rtt = Math.max(rtt, m.rtt ?? 0);
@@ -83,10 +83,21 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
     if (now >= t.wakeAt || t.barrier.every(m => m.ready)) release();
   }
   if (rosterChanged && t.state.cause === "start" && now < t.state.at) commit("lobby", 0, "cancelStart", 0);
+  if (rebind && (t.state.mode === "running" || t.state.cause === "buffer")) {
+    commit("hold", position(t, now), "continue", rebind);
+    // A deployment can drop every socket. The first return must wait even if it
+    // finishes checking before its peers have reattached.
+    if (included.length === 1) for (const m of members) {
+      if (m.missing) t.barrier.push({ member: m.member, ready: false, missing: true });
+    }
+  } else if (rebind && t.state.mode === "paused") t.interruptedSeek = true;
   if (t.barrier) {
-    const seats = t.state.cause === "buffer" ? watching : included;
-    t.barrier = t.barrier.filter(m => seats.includes(m.member)).map(m =>
-      m.ready && !members.some(p => p.member === m.member && p.active) ? { ...m, ready: false } : m);
+    if (t.state.cause === "buffer") t.barrier = t.barrier.filter(m => watching.includes(m.member));
+    else {
+      const pending = t.barrier.filter(m => m.missing && members.some(p => p.member === m.member && p.missing));
+      t.barrier = included.map(member => ({ member, ready: members.some(p => p.member === member && p.active) &&
+        t.barrier.some(m => m.member === member && m.ready) })).concat(pending);
+    }
     checkHold();
   }
   if (t.state.mode === "running" && now >= t.state.until) commit("finished", t.duration, "finish", 0);
@@ -137,8 +148,6 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
     if (!t.barrier.some(m => m.member === actor)) return result;
     t.barrier = t.barrier.map(m => m.member === actor ? { member: actor, ready: phase === "buffered" } : m);
     checkHold();
-  } else if (type === "STATUS" && phase === "checking" && actor === host && s.mode === "running") {
-    commit("hold", target, "continue", actor);
   } else if (type === "STATUS" && phase === "buffering") {
     // Reported only after 1.5 s continuous rebuffer. Explicit seeks have their own barrier.
     if (!watching.includes(actor) || s.mode !== "running" || now < s.at || now < t.nextStall) return fail("stale");
