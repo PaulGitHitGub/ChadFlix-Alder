@@ -5,6 +5,10 @@ export const random = n => crypto.getRandomValues(new Uint8Array(n));
 const base64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 export const nonce = () => base64(random(16));
 export const digest = async value => base64(new Uint8Array(await crypto.subtle.digest("SHA-256", utf8.encode(value))));
+export async function keyedDigest(secret, value) {
+  const key = await crypto.subtle.importKey("raw", utf8.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return base64(new Uint8Array(await crypto.subtle.sign("HMAC", key, utf8.encode(value))));
+}
 export const validRoute = v => typeof v === "string" && /^[\w-]{21}[AQgw]$/.test(v);
 export const frame = (type, fields = {}) => ({ v: 1, type, ...fields });
 export const error = (reason, id, retryMs = 1000) => frame("ERROR", { reason, id, retryMs: reason === "throttled" ? retryMs : 0 });

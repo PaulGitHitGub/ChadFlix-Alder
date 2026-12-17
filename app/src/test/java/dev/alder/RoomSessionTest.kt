@@ -362,7 +362,9 @@ internal class RoomSessionTest : RoomFixture() {
     @Test fun heartbeatsMissTwiceAndStopWithoutReplaying() {
         join()
         link.online()
-        tick(44999)
+        tick(18000)
+        assertEquals(7, link.sent.count { it.getString("type") == "PING" })
+        tick(2999)
         assertFalse(link.stopped)
         tick(1)
         assertTrue(link.stopped)

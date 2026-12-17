@@ -57,7 +57,11 @@ class RoomWireTest {
         val people = """{"v":1,"type":"PEOPLE","seq":1,"g":1,"members":[[1,"A: b, \"c\" 😃","fileReady",true,false],[2,"Jo","joined",false,false]]}"""
         assertNotNull(RoomWire.decode(people))
         for (bad in listOf("Host", "www.example", "\u202EA", "界".repeat(22), "", "Space ", "!!"))
+            assertFalse(RoomWire.validName(bad))
+        for (bad in listOf("界".repeat(22), ""))
             assertNull(RoomWire.decode(people.replace("Jo", bad)))
+        assertNotNull(RoomWire.decode(people.replace("Jo", "🫠")))
+        assertNotNull(RoomWire.decode(people.replace("Jo", "\u0378")))
         assertNull(RoomWire.decode(people.replace("[2,", "[1,")))
         assertNull(RoomWire.decode(people.replace("joined", "other")))
         assertThrows(IllegalArgumentException::class.java) {

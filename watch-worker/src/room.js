@@ -261,11 +261,18 @@ export class Room {
 
   async replace() {
     const e = this.entry;
+    if (e.version >= 31) return error("busy");
+    if (Date.now() < e.rotateAt) return error("throttled", undefined, e.rotateAt - Date.now());
     // If the isolate is lost between the two objects' commits, never recover a
     // removed seat or an obsolete grant from a pre-rotation attachment.
     if (e.version) await this.ctx.storage.put("entry", { ...e, rotating: true });
     const result = await directory(this.env, "replace", { route: e.route, version: e.version });
+    if (result.reason === "busy") {
+      this.dirty = true; // Clear the rotation fence. No mapping or grant has changed.
+      return result;
+    }
     if (result.version !== e.version + 1) throw Error();
+    if (e.version) e.rotateAt = Date.now() + 10000;
     e.version = result.version;
     e.until = result.until;
     this.revoke(g => g.kind === "JOIN");
@@ -289,6 +296,10 @@ export class Room {
       if (this.live) return drop(ws, error("expired"));
       const { movie, duration, salt, check } = m;
       invite = await this.replace();
+      if (invite.type === "ERROR") {
+        drop(ws, invite);
+        return this.close("cancelled");
+      }
       if (Date.now() + duration + COUNTDOWN > e.until) {
         drop(ws, error("tooLong"));
         return this.close("cancelled");
@@ -311,7 +322,8 @@ export class Room {
       seat = { number: r.next++, name: m.name, last: 0 };
       r.members.push(seat);
     }
-    Object.assign(seat, { resume: resumeHash, ping: now, lost: 0, ready: !!invite, phase: invite ? "fileReady" : "joined" });
+    Object.assign(seat, { resume: resumeHash, ping: now, sampleAt: now, samples: 0, extra: false,
+      lost: 0, ready: !!invite, phase: invite ? "fileReady" : "joined" });
     this.seats.set(seat.number, ws);
     send(ws, frame("WELCOME", { member: seat.number, until: e.until, resume, nextId: seat.last + 1 }));
     this.rosterChanged(now, ws);
@@ -457,18 +469,17 @@ export class Room {
         return this.leave(seat, false);
       }
       if (m.type === "LEAVE") return this.leave(seat, true);
-      if (!this.rates.has(ws)) this.rates.set(ws, { probes: 0, burst: seat.ping, strikes: 0 });
+      if (!this.rates.has(ws)) this.rates.set(ws, { strikes: 0 });
       const rates = this.rates.get(ws);
       if (m.type === "PING") {
-        // Five samples on attach or resample, otherwise one heartbeat per 15 seconds.
-        if (received >= rates.burst + 30000) {
-          rates.burst = received;
-          rates.probes = 0;
-        }
-        if (received < rates.burst + 5000) {
-          if (rates.probes >= 5) return this.throttle(ws, seat);
-          rates.probes++;
-        } else if (received < seat.ping + 14000) return this.throttle(ws, seat);
+        // Keep the sample window through object sleep. Allow one liveness check after a missed heartbeat.
+        if (received < seat.sampleAt + 5000 && seat.samples < 5) seat.samples++;
+        else if (received >= seat.ping + 14000) seat.extra = false;
+        else if (!seat.extra && received >= seat.ping + 2500) seat.extra = true;
+        else if (received >= seat.sampleAt + 30000) {
+          seat.sampleAt = received;
+          seat.samples = 1;
+        } else return this.throttle(ws, seat);
         rates.strikes = 0;
         seat.ping = received;
         return send(ws, frame("PONG", { a: m.a, b: received, c: Date.now(), rev: r.timeline.state.rev }));
@@ -497,6 +508,7 @@ export class Room {
         const removed = r.members.find(s => s.number === m.member);
         if (m.type === "REMOVE" && (!removed || removed === seat)) return send(ws, error("forbidden", m.id));
         const invite = await this.replace();
+        if (invite.type === "ERROR") return send(ws, { ...invite, id: m.id });
         r.version = this.entry.version;
         if (r.idle) r.idle = Date.now() + IDLE;
         if (removed) {

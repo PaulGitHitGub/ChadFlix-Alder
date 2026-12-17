@@ -3,10 +3,12 @@ package dev.alder
 import android.content.Context
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttp
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -29,31 +31,42 @@ internal interface RoomLink {
 }
 
 /** Owned by one connection attempt. Callbacks never forward HTTP bodies on error or exception details. */
-internal class RoomSocket(context: Context, origin: String, private val events: RoomLink.Events) :
+internal class RoomSocket(private val http: Lazy<OkHttpClient>, origin: String, private val events: RoomLink.Events) :
     WebSocketListener(), RoomLink {
     private val base = origin.toHttpUrl().also {
         require(it.isHttps && it.encodedPath == "/" && it.query == null && it.fragment == null &&
             it.username.isEmpty() && it.password.isEmpty())
     }
-    private val client: OkHttpClient
-    private var call: Call? = null
+    @Volatile private var stopped = false
+    @Volatile private var call: Call? = null
     private var socket: WebSocket? = null
 
-    init {
-        OkHttp.initialize(context.applicationContext)
-        client = OkHttpClient.Builder()
-            .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
-            .callTimeout(10, TimeUnit.SECONDS).webSocketCloseTimeout(1, TimeUnit.SECONDS)
-            .build()
+    companion object {
+        fun client(app: Context) = lazy {
+            OkHttp.initialize(app.applicationContext)
+            OkHttpClient.Builder()
+                .protocols(listOf(Protocol.HTTP_1_1)).connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
+                .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+                .callTimeout(10, TimeUnit.SECONDS).webSocketCloseTimeout(1, TimeUnit.SECONDS)
+                .build()
+        }
     }
 
     private fun request(path: String) = Request.Builder().url(base.newBuilder().addPathSegment(path).build())
         .header("User-Agent", "TV/1").header("Cache-Control", "no-store")
 
     override fun post(body: String) {
-        check(call == null && socket == null)
+        Screen.pool.execute {
+            if (!stopped) try { open(body) } catch (_: Exception) { events.lost() }
+        }
+    }
+
+    private fun open(body: String) {
         val req = request("open").post(body.toRequestBody("application/json".toMediaType())).build()
-        call = client.newCall(req).also { it.enqueue(object : Callback {
+        val opening = http.value.newCall(req)
+        call = opening
+        if (stopped) return opening.cancel()
+        opening.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) = events.lost()
             override fun onResponse(call: Call, response: Response) {
                 val text = try {
@@ -65,14 +78,14 @@ internal class RoomSocket(context: Context, origin: String, private val events: 
                 } catch (_: IOException) { return events.lost() }
                 events.text(text)
             }
-        }) }
+        })
     }
 
     override fun upgrade(route: String, slot: String) {
         check(call != null && socket == null)
         call = null
         val req = request("socket").header("Sec-WebSocket-Protocol", "wt1, $route, $slot").build()
-        socket = client.newWebSocket(req, this)
+        socket = http.value.newWebSocket(req, this)
     }
 
     override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -90,12 +103,16 @@ internal class RoomSocket(context: Context, origin: String, private val events: 
     override fun send(text: String) = socket?.send(text) == true
 
     override fun stop(leave: Boolean) {
-        call?.cancel()
+        stopped = true
+        val opening = call
         val ws = socket
-        if (!leave || ws?.close(1000, null) != true) ws?.cancel()
         call = null
         socket = null
-        client.connectionPool.evictAll()
-        client.dispatcher.executorService.shutdown()
+        if (opening == null && ws == null) return
+        // Cancellation itself can close a TLS socket. Never run it on the activity thread.
+        http.value.dispatcher.executorService.execute {
+            opening?.cancel()
+            if (!leave || ws?.close(1000, null) != true) ws?.cancel()
+        }
     }
 }

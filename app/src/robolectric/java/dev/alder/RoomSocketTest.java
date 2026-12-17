@@ -5,6 +5,9 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import kotlin.Lazy;
 import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
 import okhttp3.Request;
@@ -23,7 +26,7 @@ import static org.junit.Assert.*;
 public class RoomSocketTest {
     @Test public void requireExactProtocolAndRejectBinaryAndOversize() {
         List<String> events = new ArrayList<>();
-        RoomSocket link = new RoomSocket(RuntimeEnvironment.getApplication(), "https://fixture.invalid",
+        RoomSocket link = new RoomSocket(RoomSocket.Companion.client(RuntimeEnvironment.getApplication()), "https://fixture.invalid",
             new RoomLink.Events() {
                 public void upgraded() { events.add("up"); }
                 public void lost() { events.add("lost"); }
@@ -51,15 +54,16 @@ public class RoomSocketTest {
     @Test public void startupRemovedAndExplicitInitializationSupportsLocalRequests() throws Exception {
         Application app = RuntimeEnvironment.getApplication();
         assertNull(app.getPackageManager().resolveContentProvider(app.getPackageName() + ".androidx-startup", 0));
-        RoomSocket link = new RoomSocket(app, "https://fixture.invalid", new RoomLink.Events() {
+        Lazy<OkHttpClient> http = RoomSocket.Companion.client(app);
+        RoomSocket link = new RoomSocket(http, "https://fixture.invalid", new RoomLink.Events() {
             public void upgraded() { fail(); }
             public void lost() { fail(); }
             public void text(String text) { fail(); }
         });
         try {
-            Field field = RoomSocket.class.getDeclaredField("client");
-            field.setAccessible(true);
-            OkHttpClient client = (OkHttpClient) field.get(link);
+            assertFalse(http.isInitialized());
+            OkHttpClient client = CompletableFuture.supplyAsync(http::getValue).get(5, TimeUnit.SECONDS);
+            assertEquals(List.of(Protocol.HTTP_1_1), client.protocols());
             assertFalse(client.followRedirects());
             assertFalse(client.retryOnConnectionFailure());
             assertEquals(10000, client.callTimeoutMillis());
@@ -76,6 +80,37 @@ public class RoomSocketTest {
             }
         } finally {
             link.stop(false);
+        }
+    }
+
+    @Test public void immediateLeaveAndDropCloseOffMainAndReuseSessionClient() throws Exception {
+        Thread main = Thread.currentThread();
+        Lazy<OkHttpClient> http = RoomSocket.Companion.client(RuntimeEnvironment.getApplication());
+        OkHttpClient client = CompletableFuture.supplyAsync(http::getValue).get(5, TimeUnit.SECONDS);
+        for (boolean leave : new boolean[]{true, false}) {
+            RoomSocket link = new RoomSocket(http, "https://fixture.invalid", new RoomLink.Events() {
+                public void upgraded() {}
+                public void lost() { fail(); }
+                public void text(String text) { fail(); }
+            });
+            CompletableFuture<String> closed = new CompletableFuture<>();
+            WebSocket ws = (WebSocket) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class[]{WebSocket.class}, (proxy, method, args) -> {
+                    closed.complete(Thread.currentThread() == main ? "main" : method.getName());
+                    return true;
+                });
+            Field socket = RoomSocket.class.getDeclaredField("socket");
+            socket.setAccessible(true);
+            socket.set(link, ws);
+            try (Response response = new Response.Builder().request(new Request.Builder()
+                    .url("https://fixture.invalid/socket").build()).protocol(Protocol.HTTP_1_1)
+                    .code(101).message("OK").header("Sec-WebSocket-Protocol", "wt1").build()) {
+                link.onOpen(ws, response);
+                link.stop(leave);
+            }
+            assertEquals(leave ? "close" : "cancel", closed.get(5, TimeUnit.SECONDS));
+            assertSame(client, http.getValue());
+            assertFalse(client.dispatcher().executorService().isShutdown());
         }
     }
 }

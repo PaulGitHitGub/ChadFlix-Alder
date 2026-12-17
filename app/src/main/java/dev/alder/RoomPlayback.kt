@@ -101,6 +101,8 @@ internal class RoomPlayback(
         if (current() != null) schedule(0) // Let Media3 finish delivering its event batch before seeking.
     }
 
+    fun freeze() { deck.play = false }
+
     fun tracksChanged() {
         val now = session.loop.now()
         drift.interrupt(now)
@@ -176,6 +178,7 @@ internal class RoomPlayback(
 
     fun sync() {
         val v = current()
+        if (v != null && !v.clock.ready) return
         val lobby = session.lobby
         if (v == null || lobby == null || !lobby.you.ready || !lobby.you.included ||
             lobby.mode == "finished" || lobby.mode == "lobby") return silence()

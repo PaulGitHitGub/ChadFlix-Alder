@@ -85,7 +85,8 @@ internal object RoomWire {
         if (rows.length() !in 1..6) return false
         for (i in 0 until rows.length()) {
             val row = rows.getJSONArray(i)
-            if (row.length() != 5 || !number(row.get(0), last + 1) || !validName(row.get(1) as String) ||
+            // The server validates display names. Older Android Unicode tables lack newer symbols.
+            if (row.length() != 5 || !number(row.get(0), last + 1) || (row.get(1) as String).toByteArray().size !in 1..64 ||
                 (row.get(2) !in phase && row.get(2) != "joined" && row.get(2) != "reconnecting") ||
                 row.get(3) !is Boolean || row.get(4) !is Boolean) return false
             last = row.getLong(0)
@@ -127,7 +128,11 @@ internal object RoomWire {
                 "phase" -> v in phase
                 "members" -> members(v as JSONArray)
                 "reason" -> v in (if (type == "ERROR") errors else closed)
-                "retryMs" -> if (m.get("reason") == "throttled") number(v, 1, 1800000) else v == 0
+                "retryMs" -> when (m.get("reason")) {
+                    "throttled" -> number(v, 1, 3600000)
+                    "busy" -> number(v, 0, 21600000)
+                    else -> v == 0
+                }
                 "mode" -> v in modes
                 "cause" -> v in causes
                 "member" -> number(v, if (type == "HOST") 0 else 1)

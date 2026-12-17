@@ -1,4 +1,4 @@
-import { digest, error, json, LIFE, nonce, random } from "./wire.js";
+import { digest, error, json, keyedDigest, LIFE, nonce, random } from "./wire.js";
 
 const MINUTE = 60000, DAY = 1440 * MINUTE;
 export const stub = (binding, name) => binding.get(binding.idFromName(name));
@@ -17,30 +17,31 @@ function retire(d, room, now) {
   d.rooms.splice(d.rooms.indexOf(room), 1);
 }
 
-// Each reservation and each address's short-lived JOIN budget has a separate salt.
-async function matching(d, op, ip) {
-  const recent = d.attempts.filter(a => a.op === op);
-  const matches = await Promise.all(recent.map(async a => a.hash === await digest(a.salt + ip)));
-  return recent.filter((_, i) => matches[i]);
-}
+// Fixed-length input digests, separate domains. The Worker secret never enters object storage.
+const lookup = (env, domain, hash) => keyedDigest(env.LOOKUP_SECRET, domain + hash);
 
-async function join(d, { ip, hash }, now) {
-  let [a] = await matching(d, "join", ip);
+async function join(d, env, { ip, hash }, now) {
+  if (d.misses.length >= 30) return error("throttled", undefined, d.misses[0] + 10 * MINUTE - now);
+  const key = (await lookup(env, "address", ip)).slice(0, 22);
+  let a = d.joins[key];
   if (!a) {
-    if (d.attempts.length >= 512) return error("busy");
-    const salt = nonce();
-    a = { hash: await digest(salt + ip), salt, op: "join", recent: [], misses: 0, retry: 0, until: 0 };
-    d.attempts.push(a);
+    if (Object.keys(d.joins).length >= 1200) return error("busy");
+    a = d.joins[key] = { recent: [], misses: 0, retry: 0, until: 0 };
   }
   a.recent = a.recent.filter(t => t > now - MINUTE);
   const retry = Math.max(a.retry, a.recent.length >= 18 ? a.recent[0] + MINUTE : 0);
   if (now < retry) return error("throttled", undefined, retry - now);
   a.recent.push(now);
-  a.until = Math.max(a.until, now + MINUTE);
   // Apply the gate before lookup, including for correct guesses. RESUME never uses this budget.
-  const found = d.rooms.find(r => r.version && r.hash === hash);
-  if (found) return { route: found.route, version: found.version };
-  a.until = now + 60 * MINUTE;
+  const code = await lookup(env, "invite", hash);
+  const found = d.rooms.find(r => r.version && r.hash === code);
+  if (found) {
+    a.until = now + MINUTE;
+    a.misses = a.retry = 0;
+    return { route: found.route, version: found.version };
+  }
+  d.misses.push(now);
+  a.until = now + LIFE;
   a.misses = Math.min(8, a.misses + 1);
   if (a.misses >= 3) a.retry = now + MINUTE * Math.min(30, 2 ** (a.misses - 3));
   return error("expired");
@@ -53,6 +54,8 @@ async function apply(d, env, m, now) {
     if (room) retire(d, room, now);
     return {};
   }
+  if (op === "route") return room ? { route } : error("expired");
+  if (typeof env.LOOKUP_SECRET !== "string" || env.LOOKUP_SECRET.length < 32) return error("busy");
   if (op === "replace") {
     if (!room || room.version !== m.version) return error("expired");
     // The directory replaces both mappings atomically. Room serializes this call with ATTACH.
@@ -61,7 +64,7 @@ async function apply(d, env, m, now) {
       const n = hi * 256 + lo;
       if (n >= 60000) continue; // Exactly six equally likely draws for each four-digit code.
       const code = String(n % 10000).padStart(4, "0");
-      const hash = await digest(code);
+      const hash = await lookup(env, "invite", await digest(code));
       if (d.rooms.some(r => r.hash === hash) || d.retired.some(r => r.hash === hash)) continue;
       if (room.hash) d.retired.push({ hash: room.hash, until: now + 60 * MINUTE });
       room.hash = hash;
@@ -70,17 +73,19 @@ async function apply(d, env, m, now) {
     }
     return error("busy");
   }
-  if (op === "route") return room ? { route } : error("expired");
-  if (op === "join") return join(d, m, now);
+  if (op === "join") return join(d, env, m, now);
   if (op === "create") {
     const minutes = Number(env.RESERVED_MINUTES ?? 0);
     const used = d.rooms.reduce((sum, r) => sum + Math.max(0, now - Math.max(d.day, r.start)), d.used);
     if (env.ALLOW_CREATES !== "true" || !(minutes >= 0) || d.rooms.length >= 10 ||
         used + minutes * MINUTE >= 1350 * MINUTE || d.requests >= 40000) return error("busy");
-    if ((await matching(d, op, ip)).length >= 3) return error("throttled");
+    const matching = await Promise.all(d.attempts.map(async a => a.hash === await digest(a.salt + ip)));
+    const recent = d.attempts.filter((_, i) => matching[i]);
+    if (recent.length >= 3) return error("throttled", undefined, recent[0].until - now);
     // Include pending reservations so parallel CREATEs cannot race the live-room cap.
     const owned = await Promise.all(d.rooms.map(async r => r.owner === await digest(r.route + ip)));
-    if (owned.filter(Boolean).length >= 2) return error("busy");
+    const active = d.rooms.filter((_, i) => owned[i]);
+    if (active.length >= 2) return { ...error("busy"), retryMs: Math.min(...active.map(r => r.until)) - now };
   } else return error("invalid");
   if (d.attempts.length >= 512) return error("busy");
   const salt = nonce();
@@ -107,12 +112,30 @@ export class Directory {
       const now = Date.now(), day = now - now % DAY;
       if (d.day !== day) Object.assign(d, { day, used: 0, requests: 0 });
       d.retired = (d.retired ?? []).filter(r => r.until > now);
+      d.misses = (d.misses ?? []).filter(t => t > now - 10 * MINUTE);
+      // Keep JOIN pressure out of CREATE and credentialed RESUME, including storage reads.
+      if ((m?.op === "join" && d.misses.length < 30) || d.joinExpiry <= now) {
+        d.joins = await store.get("joins") ?? {};
+        for (const [key, a] of Object.entries(d.joins)) if (a.until <= now) delete d.joins[key];
+      }
       for (const r of [...d.rooms]) if (now >= r.until) retire(d, r, now);
       d.attempts = d.attempts.filter(a => a.until > now);
       d.requests++;
       const result = m && await apply(d, this.env, m, now);
+      if (d.joins) {
+        const joins = Object.values(d.joins);
+        if (joins.length) {
+          d.joinExpiry = Math.min(...joins.map(a => a.until));
+          await store.put("joins", d.joins);
+        } else {
+          delete d.joinExpiry;
+          await store.delete("joins");
+        }
+        delete d.joins;
+      }
       await store.put("directory", d);
-      const next = Math.min(...d.rooms.map(r => r.until), ...d.attempts.map(a => a.until), ...d.retired.map(r => r.until));
+      const next = Math.min(...d.rooms.map(r => r.until), ...d.attempts.map(a => a.until), ...d.retired.map(r => r.until),
+        d.joinExpiry ?? Infinity, ...d.misses.map(t => t + 10 * MINUTE));
       if (Number.isFinite(next)) {
         if (await store.getAlarm() !== next) await store.setAlarm(next);
       } else await store.deleteAlarm();

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { world } from "../test-support/world.js";
+import { digest } from "../src/wire.js";
 
 // Only replace the two-byte draw. Keep routing, grant and address material independent.
 function draws(t, ...numbers) {
@@ -45,7 +46,8 @@ test("backoff gates correct guesses too, survives restart, and never blocks cred
   const w = world(t), h = await w.host(), ip = "2001:db8::1";
   const miss = h.code === "0000" ? "0001" : "0000";
   for (let i = 0; i < 3; ++i) assert.equal((await w.join(miss, ip)).reason, "expired");
-  const guest = await w.attach(await w.join(h.code, "2001:db8:0:1::2"), { name: "Guest" });
+  assert.equal((await w.join(h.code, "2001:db8:0:ffff::2")).reason, "throttled");
+  const guest = await w.attach(await w.join(h.code, "2001:db8:1:1::2"), { name: "Guest" });
   await guest.lose();
   assert.equal((await w.resume(h, guest)).type, "OPEN");
   for (const minutes of [1, 2, 4, 8, 16, 30, 30]) {
@@ -59,7 +61,95 @@ test("backoff gates correct guesses too, survives restart, and never blocks cred
     assert.equal((await w.join(miss, ip)).reason, "expired");
   }
   w.tick(3600000);
+  assert.equal((await w.join(miss, ip)).reason, "expired");
+  assert.equal((await w.join(miss, ip)).retryMs, 1800000);
+  w.tick(6 * 3600000);
   for (let i = 0; i < 3; ++i) assert.equal((await w.join(miss, ip)).reason, "expired");
+});
+
+test("global rolling miss gate survives unload and leaves creation and resume independent", async t => {
+  const w = world(t), h = await w.host();
+  const miss = h.code === "0000" ? "0001" : "0000";
+  for (let i = 0; i < 30; i++) assert.equal((await w.join(miss, "group" + i)).reason, "expired");
+  const dir = w.env.DIRECTORY.objects.get("v1");
+  dir.restart();
+  assert.equal((await w.join(h.code, "fresh")).retryMs, 600000);
+  assert.equal((await w.resume(h, h.ws)).type, "OPEN");
+  assert.equal((await w.create("fresh")).type, "OPEN");
+  w.tick(599999);
+  assert.equal((await w.join(miss)).retryMs, 1);
+  w.tick(1);
+  assert.equal((await w.join(miss)).reason, "expired");
+});
+
+test("correct code clears local typo backoff, never the global miss count or per-minute usage", async t => {
+  const w = world(t), h = await w.host();
+  const miss = h.code === "0000" ? "0001" : "0000";
+  await w.join(miss);
+  await w.join(miss);
+  assert.equal((await w.join(h.code)).type, "OPEN");
+  await w.join(miss);
+  assert.equal((await w.join(h.code)).type, "OPEN");
+  const db = w.env.DIRECTORY.objects.get("v1").db;
+  assert.equal(db.get("directory").misses.length, 3);
+  assert.equal(Object.values(db.get("joins"))[0].recent.length, 5);
+  assert.ok(!JSON.stringify([...db]).includes(await digest(h.code)));
+  assert.ok(!JSON.stringify([...db]).includes(w.env.LOOKUP_SECRET));
+  delete w.env.LOOKUP_SECRET;
+  assert.equal((await w.join(h.code)).reason, "busy");
+  assert.equal((await w.create()).reason, "busy");
+});
+
+test("busy rotation, cooldown and lifetime cap retain the current invitation and grants", async t => {
+  const w = world(t), h = await w.host(), code = h.code, grant = await w.join(code);
+  const rotate = id => h.ws.sendFrame("INVITE", { id, term: 1, action: "new" });
+  const original = crypto.getRandomValues.bind(crypto);
+  const fake = t.mock.method(crypto, "getRandomValues", bytes => bytes.length === 2 ? bytes.fill(255) : original(bytes));
+  await rotate(1);
+  assert.equal(h.ws.frames.at(-1).reason, "busy");
+  fake.mock.restore();
+  h.ws.object.restart();
+  assert.equal(h.code, code);
+  const guest = await w.attach(grant, { name: "Taylor" });
+  assert.ok(guest.last("WELCOME"));
+  await rotate(2);
+  const next = h.code;
+  assert.notEqual(next, code);
+  w.tick(1000);
+  await h.ws.sendFrame("REMOVE", { id: 3, term: 1, member: 2 });
+  assert.equal(h.ws.frames.at(-1).retryMs, 9000);
+  assert.ok(!guest.closed);
+  assert.equal(h.code, next);
+  for (let i = 0; i < 29; i++) {
+    w.tick(10000);
+    await h.ws.sendFrame("PING", { a: i, rev: 1 });
+    await rotate(i + 4);
+    assert.equal(h.ws.frames.at(-1).type, "ACK");
+  }
+  h.ws.object.restart();
+  await rotate(33);
+  assert.equal(h.ws.frames.at(-1).reason, "busy");
+  assert.equal((await w.join(h.code)).type, "OPEN");
+});
+
+test("clock probes and single missed heartbeat allowance survive object sleep", async t => {
+  const w = world(t), h = await w.host();
+  let a = 0;
+  const probe = async () => {
+    h.ws.object.restart();
+    await h.ws.sendFrame("PING", { a: ++a, rev: 1 });
+    return h.ws.frames.at(-1).type;
+  };
+  for (let i = 0; i < 5; i++) assert.equal(await probe(), "PONG");
+  assert.equal(await probe(), "ERROR");
+  w.tick(15000);
+  assert.equal(await probe(), "PONG");
+  w.tick(3000);
+  assert.equal(await probe(), "PONG");
+  w.tick(3000);
+  assert.equal(await probe(), "ERROR");
+  w.tick(10000);
+  for (let i = 0; i < 5; i++) { assert.equal(await probe(), "PONG"); w.tick(150); }
 });
 
 test("valid lookups also spend the rolling per-address budget", async t => {

@@ -29,14 +29,14 @@ internal class RoomSession(
 
     companion object {
         fun create(context: Context, origin: String, listener: Listener): RoomSession {
-            val app = context.applicationContext
+            val http = RoomSocket.client(context.applicationContext)
             val main = Handler(Looper.getMainLooper())
             val loop = object : Loop {
                 override fun now() = SystemClock.elapsedRealtime()
                 override fun post(delay: Long, action: () -> Unit) { main.postDelayed(action, delay) }
                 override fun clear() = main.removeCallbacksAndMessages(null)
             }
-            return RoomSession(loop, { RoomSocket(app, origin, it) }, listener)
+            return RoomSession(loop, { RoomSocket(http, origin, it) }, listener)
         }
     }
 
@@ -90,23 +90,29 @@ internal class RoomSession(
     private var state: JSONObject? = null
     private var clock: RoomClock? = null
     private val probes = HashSet<Long>()
-    private var missed = 0
+    private var burstAt = 0L
+    private var series = 0
     private val pending = HashSet<Long>()
     private var refresh = 0L
+    private var retryingRefresh = false
 
     fun host(name: String, movie: String, duration: Long, salt: String, check: String) {
-        require(RoomWire.validName(name) && RoomWire.validFile(movie, duration, salt, check))
+        if (step != Step.IDLE) return
+        if (!RoomWire.validName(name)) return finish("badName")
+        if (!RoomWire.validFile(movie, duration, salt, check)) return finish("invalid")
         begin(RoomWire.encode("CREATE"), arrayOf("name" to name, "movie" to movie, "duration" to duration,
             "salt" to salt, "check" to check))
     }
 
     fun join(name: String, code: String) {
-        require(RoomWire.validName(name))
-        begin(RoomWire.encode("JOIN", "code" to code), arrayOf("name" to name))
+        if (step != Step.IDLE) return
+        if (!RoomWire.validName(name)) return finish("badName")
+        val body = try { RoomWire.encode("JOIN", "code" to code) }
+            catch (_: IllegalArgumentException) { return finish("invalid") }
+        begin(body, arrayOf("name" to name))
     }
 
     private fun begin(body: String, fields: Array<Pair<String, Any>>) {
-        check(step == Step.IDLE)
         attach = fields
         open(body)
     }
@@ -156,13 +162,24 @@ internal class RoomSession(
         if (type == "ERROR") {
             val reason = m.getString("reason")
             if (!m.has("id")) {
-                if (reason == "throttled" && resume.isEmpty()) return finish(reason, retryMs = m.getLong("retryMs"))
+                if ((reason == "throttled" || reason == "busy") && resume.isEmpty())
+                    return finish(reason, retryMs = m.getLong("retryMs"))
                 if (step == Step.ONLINE && reason == "throttled") return
                 if (reason in listOf("timeout", "unavailable", "busy", "throttled")) return lost(reason)
                 return finish(reason)
             }
             val id = m.getLong("id")
-            if (id == refresh) return lost(reason)
+            if (id == refresh) {
+                if (reason != "throttled" || retryingRefresh) return lost(reason)
+                retryingRefresh = true
+                later(m.getLong("retryMs")) {
+                    if (refresh == id) {
+                        refresh = 0
+                        requestSnapshot(true)
+                    }
+                }
+                return
+            }
             if (pending.remove(id)) {
                 if (reason == "stale") requestSnapshot()
                 playback?.rejected(id)
@@ -186,7 +203,8 @@ internal class RoomSession(
                 expiresAt = m.getLong("until")
                 nextId = m.getLong("nextId")
                 step = Step.SYNC
-                clock = RoomClock(loop.now())
+                burstAt = loop.now()
+                clock = RoomClock(burstAt)
                 later(5000) { if (step == Step.SYNC) lost("timeout") }
                 probe(5)
             }
@@ -235,11 +253,23 @@ internal class RoomSession(
             }
             "PONG" -> {
                 if (!probes.remove(m.getLong("a"))) return
-                missed = 0
                 val c = clock!!
-                if (!c.sample(m.getLong("a"), m.getLong("b"), m.getLong("c"), loop.now())) return lost("timeout")
+                val wasReady = c.ready
+                if (!c.sample(m.getLong("a"), m.getLong("b"), m.getLong("c"), loop.now())) {
+                    ++series
+                    probes.clear()
+                    // Respect the 30 s server window even if the jump occurred during the first burst.
+                    later(maxOf(1, burstAt + 31000 - loop.now())) {
+                        burstAt = loop.now()
+                        c.restart(burstAt)
+                        val sample = series
+                        later(5000) { if (sample == series && !c.ready) lost("timeout") }
+                        probe(5)
+                    }
+                    return
+                }
                 if (m.getLong("rev") > rev) requestSnapshot()
-                else if (step == Step.SYNC && state != null && c.ready) publish()
+                else if (!wasReady && state != null && c.ready) publish()
             }
             "INVITATION" -> {
                 if (host?.getLong("member") != member) return finish("invalid")
@@ -255,7 +285,11 @@ internal class RoomSession(
     }
 
     private fun publish() {
-        if (clock?.ready != true || refresh != 0L) return
+        if (clock?.ready != true) {
+            if (state?.getString("mode") != "running") playback?.freeze()
+            return
+        }
+        if (refresh != 0L) return
         if (clock!!.serverTime(loop.now()) >= expiresAt) return finish("expired")
         val view = Snapshot(member, title!!, host!!, people!!, state!!, clock!!)
         if (view.seats.none { it.you }) return finish("invalid")
@@ -271,6 +305,7 @@ internal class RoomSession(
 
     // START carries a future anchor. No additional server frame is due at the cutoff.
     private fun showLobby(view: Snapshot) {
+        if (!view.clock.ready) return
         val cause = view.state.getString("cause")
         val left = if (cause == "start") view.state.getLong("at") - view.clock.serverTime(loop.now()) else 0L
         val seconds = ((left + 999) / 1000).coerceIn(0, 3).toInt()
@@ -316,15 +351,20 @@ internal class RoomSession(
     }
 
     private fun probe(left: Int) {
-        if (left == 0) {
-            if (missed >= 2) return lost("timeout")
-            missed++
-            probes.clear()
-        }
+        val sample = series
+        if (left <= 0) probes.clear()
         val a = loop.now()
         probes.add(a)
         if (!write(RoomWire.encode("PING", "a" to a, "rev" to rev))) return
-        later(if (left > 1) 150 else 15000) { probe((left - 1).coerceAtLeast(0)) }
+        if (left <= 0) later(3000) {
+            if (sample != series) return@later
+            if (a in probes) {
+                if (left == 0) probe(-1) else lost("timeout")
+            } else later(12000) { if (sample == series) probe(0) }
+        }
+        if (left > 0) later(if (left > 1) 150 else 15000) {
+            if (sample == series) probe(left - 1)
+        }
     }
 
     /** The caller supplies the generation, revision, term and roster it actually displayed.
@@ -332,26 +372,31 @@ internal class RoomSession(
     fun command(type: String, vararg fields: Pair<String, Any>): Long? {
         val view = snapshot ?: return null
         if (step != Step.ONLINE || type == "LEAVE" || type == "SNAPSHOT") return null
-        for ((key, value) in fields) when (key) {
-            "g" -> if (value != view.g) return null
-            "rev" -> if (value != view.rev && type != "PAUSE") return null
-            "seq" -> if (value != view.seq) return null
-            "term" -> if (value != view.term || !view.isHost) return null
+        for ((key, value) in fields) {
+            val number = (value as? Number)?.toLong()
+            when (key) {
+                "g" -> if (number != view.g) return null
+                "rev" -> if (number != view.rev && type != "PAUSE") return null
+                "seq" -> if (number != view.seq) return null
+                "term" -> if (number != view.term || !view.isHost) return null
+            }
         }
-        val id = nextId++
-        val text = RoomWire.encode(type, "id" to id, *fields)
+        val id = nextId
+        val text = try { RoomWire.encode(type, "id" to id, *fields) } catch (_: Exception) { return null }
+        nextId++
         pending.add(id)
         if (!write(text)) return null
         later(3000) { if (pending.contains(id)) requestSnapshot() }
         return id
     }
 
-    fun requestSnapshot() {
-        if (refresh != 0L) return
+    fun requestSnapshot(retry: Boolean = false) {
+        if (refresh != 0L || step !in Step.SYNC..Step.ONLINE) return
+        retryingRefresh = retry
         val id = nextId++
         refresh = id
         if (!write(RoomWire.encode("SNAPSHOT", "id" to id, "g" to g, "rev" to rev))) return
-        later(3000) { if (refresh == id) lost("timeout") }
+        later(3000) { if (refresh == id && (retry || !retryingRefresh)) lost("timeout") }
     }
 
     private fun lost(reason: String) {
@@ -386,7 +431,6 @@ internal class RoomSession(
         people = null
         state = null
         clock = null
-        missed = 0
         probes.clear()
         pending.clear()
         refresh = 0
@@ -398,7 +442,7 @@ internal class RoomSession(
 
     private fun finish(reason: String, leave: Boolean = false, retryMs: Long = 0) {
         if (step == Step.CLOSED) return
-        val sent = leave && step in Step.SYNC..Step.ONLINE &&
+        val sent = leave && step in Step.WELCOME..Step.ONLINE &&
             link?.send(RoomWire.encode("LEAVE", "id" to nextId)) == true
         step = Step.CLOSED
         reset(sent)

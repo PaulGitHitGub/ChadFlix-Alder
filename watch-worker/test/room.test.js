@@ -200,7 +200,7 @@ test("two live rooms per address including reservations, even after the hourly c
   await w.attach(opens.find(o => o.type === "OPEN"), { name: "Jo", ...await title() });
   w.tick(3600000);
   w.env.DIRECTORY.objects.get("v1").restart();
-  assert.equal((await w.create("2001:db8::4")).reason, "busy");
+  assert.equal((await w.create("2001:db8::4")).retryMs, 5 * 3600000);
   assert.equal((await w.create("2001:db8:0:1::1")).type, "OPEN");
   await host.ws.object.instance.alarm();
   assert.equal((await w.create("2001:db8::4")).type, "OPEN");
@@ -232,20 +232,25 @@ test("fresh digests per reservation and JOIN budget survive restart and expire o
   for (let i = 0; i < 5; i++) await w.join("0251", ip);
   const dir = w.env.DIRECTORY.objects.get("v1");
   const attempts = () => dir.db.get("directory").attempts;
-  assert.equal(new Set(attempts().map(a => a.hash)).size, 4);
-  assert.equal(new Set(attempts().map(a => a.salt)).size, 4);
+  assert.equal(new Set(attempts().map(a => a.hash)).size, 3);
+  assert.equal(new Set(attempts().map(a => a.salt)).size, 3);
+  assert.equal(Object.keys(dir.db.get("joins")).length, 1);
   const stored = JSON.stringify([...dir.db]);
   assert.ok(!stored.includes(ip) && !stored.includes(await digest(ip)));
   dir.restart();
   w.tick(1000);
-  assert.equal((await w.create(ip)).reason, "throttled");
+  assert.equal((await w.create(ip)).retryMs, 3589000);
   assert.equal((await w.join("0251", ip)).reason, "throttled");
   w.tick(59000);
   await dir.instance.alarm();
-  assert.equal(attempts().length, 4);
+  assert.equal(attempts().length, 3);
   w.tick(3540000);
   await dir.instance.alarm();
   assert.equal(attempts().length, 0);
+  assert.ok(dir.db.has("joins"));
+  w.tick(5 * 3600000);
+  await dir.instance.alarm();
+  assert.ok(!dir.db.has("joins"));
 });
 
 test("attachments recover after eviction, no plaintext credentials in storage, no chat history", async t => {
