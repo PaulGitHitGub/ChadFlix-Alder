@@ -288,8 +288,9 @@ object MkvChapters {
     // Ordinary chapter reads can use a partial header or a server that ignores Range.
     // A room needs the exact identity-encoded range and the full file length on both reads.
     internal fun range(url: URL, start: Long, headers: Map<String, String>, exact: Boolean = false,
-                       canceled: () -> Boolean = { false }): Block? {
-        var current = url
+                       canceled: () -> Boolean = { false }, pinned: URL? = null): Block? {
+        // A fingerprint tail reuses the head's final address. Only the original origin owns headers.
+        var current = pinned ?: url
         val end = start + (BUFFER_SIZE - 1)
         val began = System.nanoTime()
         fun stopped() = exact && (canceled() || System.nanoTime() - began >= 8_000_000_000L)
@@ -309,6 +310,7 @@ object MkvChapters {
             try {
                 val code = c.responseCode
                 if (code in 301..308) {
+                    if (pinned != null) return null
                     val location = c.getHeaderField("Location") ?: return null
                     current = if (exact) URL(current, location) else URL(location)
                     continue

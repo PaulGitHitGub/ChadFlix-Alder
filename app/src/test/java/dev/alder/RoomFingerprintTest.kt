@@ -122,19 +122,36 @@ class RoomFingerprintTest {
         assertEquals(1, ranges.size)
     }
 
-    @Test fun bothReadsMustResolveToTheSameFile() {
-        fun redirect(changed: Boolean) = link {
+    @Test fun resolvesOnceForBothRangesAndKeepsHeadersOnOriginalOriginOnly() {
+        var visits = 0
+        fun redirect(origin: String) = link {
             if (url.path == "/movie") {
                 code = 302
-                fields["Location"] = if (changed && ranges.isNotEmpty()) "/replacement" else "/file"
+                fields["Location"] = "$origin/file${++visits}"
             } else if (ranges.size == 1) {
                 fields["Content-Range"] = "bytes 0-65535/5000000000"
                 body = first
+            } else {
+                assertEquals("/file$visits", url.path)
+                fields["Content-Range"] = "bytes 4999934464-4999999999/5000000000"
+                body = last
             }
         }
-        assertNotNull(check(redirect(false)))
-        assertNull(check(redirect(true)))
-        assertEquals(4, ranges.size)
+        val same = check(redirect(""))!!.check
+        assertEquals(listOf("test", "test", "test"), observed)
+        observed.clear()
+        assertEquals(same, check(redirect("https://other.invalid"))!!.check)
+        assertEquals(2, visits)
+        assertEquals(listOf("test", null, null), observed)
+        assertEquals(listOf("bytes=0-65535", "bytes=0-65535", "bytes=4999934464-4999999999"), ranges)
+    }
+
+    @Test fun rejectsAnotherRedirectOnTheTail() {
+        assertNull(check(link { head -> if (!head) {
+            code = 302
+            fields["Location"] = "/replacement"
+        } }))
+        assertEquals(2, ranges.size)
     }
 
     @Test fun crossHostRedirectDoesNotForwardPrivateHeadersAndSoloStillAcceptsPartial200() {

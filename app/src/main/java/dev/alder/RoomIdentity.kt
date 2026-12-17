@@ -54,10 +54,9 @@ internal data class RoomIdentity private constructor(val movie: String, val hash
                 val first = MkvChapters.range(url, 0, headers, true, canceled) ?: return null
                 val prefix = String(first.bytes, 0, 32, Charsets.UTF_8)
                 if (prefix.removePrefix("\uFEFF").trimStart().startsWith("#EXTM3U")) return null
-                val tail = MkvChapters.range(url, first.total - MkvChapters.BUFFER_SIZE, headers, true, canceled)
-                    ?: return null
-                if (canceled() || tail.total != first.total || tail.etag != first.etag ||
-                    tail.resolved.toExternalForm() != first.resolved.toExternalForm()) return null
+                val tail = MkvChapters.range(url, first.total - MkvChapters.BUFFER_SIZE, headers, true,
+                    canceled, pinned = first.resolved) ?: return null
+                if (canceled() || tail.total != first.total || tail.etag != first.etag) return null
                 val size = ByteBuffer.allocate(8).putLong(first.total).array()
                 Fingerprint(digest("WT1F", movie, salt, size, first.bytes, tail.bytes), first.bytes)
             } catch (_: IOException) {
