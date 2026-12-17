@@ -2670,6 +2670,7 @@ class DetailsActivity : Screen() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (notifyKeys(event)) return true
         // Until the column shows (its dates, logo and certificate, or the deadline), Play is only provisional: OK on it does nothing.
         if (!revealed && cardConfirm(event.keyCode) && heroColumn?.findFocus() != null)
             return true

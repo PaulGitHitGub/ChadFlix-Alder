@@ -2,6 +2,7 @@ package dev.alder
 
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -15,6 +16,9 @@ internal object NotifyMe {
     @Volatile private var cached: NotifyStore? = null
     val tracking get() = cached?.list?.films?.isNotEmpty() == true
     private var notice: View? = null
+    private var timer: Runnable? = null
+    private var hideAt = 0L
+    private var back: View? = null // where the remote was before Up took it to the banner
 
     fun store(s: Screen, key: String = Settings.profileKey(s, NOTIFY_KEY)): NotifyStore {
         val existing = cached
@@ -27,8 +31,7 @@ internal object NotifyMe {
         if (screen !== s) return
         screen = null
         if (cached != null) NotifyChecks.cancel()
-        notice?.let { (it.parent as? FrameLayout)?.removeView(it) }
-        notice = null
+        hide()
     }
 
     fun isSet(id: String): Boolean {
@@ -60,14 +63,76 @@ internal object NotifyMe {
         s.notifyToast(if (want) R.string.notify_on else R.string.notify_off) // the menu's words: Notifying, Not Notifying
     }
 
+    /**
+     * The banner, 6 s at the top right. It's also a way into the Notification Center (imp design): Up from the top of the
+     * screen gives it the remote ([key]) and the white poster border, 6 px out; its time waits while it has the remote.
+     */
     fun show(s: Screen, card: View) {
+        hide()
         val host = s.findViewById<FrameLayout>(android.R.id.content)
-        notice?.let { host.removeView(it) }
-        notice = card
-        host.addView(card, FrameLayout.LayoutParams(s.dp(278), -2, Gravity.TOP or Gravity.END).apply {
-            topMargin = s.dp(56); marginEnd = s.dp(36)
+        val ring = HomeStyle.ringOut(s)
+        val out = 2 * ring
+        val frame = FrameLayout(s).apply {
+            setPadding(out, out, out, out)
+            addView(card, -1, -2)
+            foreground = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = s.dp(8) + out - ring / 2f
+                setStroke(ring, HomeStyle.RING_COLOR)
+                alpha = 0
+            }
+        }
+        val gone = Runnable { if (notice === frame) hide() }
+        frame.setOnFocusChangeListener { v, has ->
+            v.foreground.alpha = if (has) 255 else 0
+            if (has) v.removeCallbacks(gone)
+            else if (notice === v) { v.isFocusable = false; v.postDelayed(gone, maxOf(hideAt - android.os.SystemClock.uptimeMillis(), 2_500L)) }
+        }
+        notice = frame
+        timer = gone
+        host.addView(frame, FrameLayout.LayoutParams(s.dp(278) + 2 * out, -2, Gravity.TOP or Gravity.END).apply {
+            topMargin = s.dp(56) - out; marginEnd = s.dp(36) - out
         })
-        card.postDelayed({ if (notice === card) { host.removeView(card); notice = null } }, 6_000)
+        hideAt = android.os.SystemClock.uptimeMillis() + 6_000
+        frame.postDelayed(gone, 6_000)
+    }
+
+    /** The banner goes now (its time up, Back on it, the center opening, the screen left); the remote goes back first. */
+    fun hide() {
+        val n = notice ?: return
+        notice = null
+        timer?.let(n::removeCallbacks)
+        timer = null
+        if (n.hasFocus()) back?.takeIf { it.isAttachedToWindow }?.requestFocus()
+        back = null
+        (n.parent as? FrameLayout)?.removeView(n)
+    }
+
+    /** While the banner shows: Up from the screen's top-most stop reaches it; there OK opens the center, Down or Back lets go. */
+    fun key(s: Screen, e: KeyEvent): Boolean {
+        val n = notice?.takeIf { it.context === s && it.isAttachedToWindow } ?: return false
+        if (n.isFocused) {
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE -> return false
+            }
+            if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount > 0) return true
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    val from = back
+                    back = null
+                    s.openNotifications(from)
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> back?.takeIf { it.isAttachedToWindow }?.requestFocus() ?: hide()
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> hide()
+            }
+            return true
+        }
+        if (e.keyCode != KeyEvent.KEYCODE_DPAD_UP || e.action != KeyEvent.ACTION_DOWN) return false
+        val focus = s.window.decorView.findFocus() ?: return false
+        if (focus.focusSearch(View.FOCUS_UP) != null) return false
+        back = focus
+        n.isFocusable = true
+        n.requestFocus()
+        return true
     }
 }
 
@@ -194,6 +259,8 @@ internal fun Screen.notifyEpisodeMenu(card: NotifyFilm, open: () -> Unit) {
 }
 
 internal fun Screen.nowWatchable(arrivals: List<NotifyFilm>) {
+    NotifyLog.add(NotifyMe.store(this), arrivals)
+    center?.takeIf { it.open }?.let { it.refresh(); return } // the center shows it come in: no banner
     // Not on the film's own title page, which has already turned to Play (design C notes, scene 5).
     val films = arrivals.filterNot { (this as? DetailsActivity)?.showsFilm(it) == true }
     val f = films.firstOrNull() ?: return
@@ -225,8 +292,8 @@ internal fun Screen.nowWatchable(arrivals: List<NotifyFilm>) {
     val detail = f.episode?.let { listOfNotNull(episodeCode(it.season, it.number), it.title).joinToString(" · ") }
         ?: f.tier?.let { getString(R.string.notify_found, it) } ?: getString(R.string.notify_found_any)
     line(detail, 10f, false, Screen.TEXT_2)
-    line(if (films.size == 1) getString(R.string.notify_ready_in)
-        else resources.getQuantityString(R.plurals.notify_ready_more, films.size - 1, films.size - 1), 9f, false, Screen.TEXT_3)
+    line(if (films.size == 1) getString(R.string.notif_link)
+        else resources.getQuantityString(R.plurals.notif_link_more, films.size - 1, films.size - 1), 9f, true, Screen.TUNGSTEN)
     banner.addView(words, -1, -2)
     NotifyMe.show(this, banner)
 }

@@ -346,6 +346,7 @@ class SearchActivity : ExploreScreen() {
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(HomeStyle.BLACK))
         setContentView(root)
         root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
+            if (center?.open == true) return@addOnGlobalFocusChangeListener // the remote is in the center: the page stays put
             focusMoved(now)
             listFocusMoved(now)
             now?.let(::arrive)
@@ -675,7 +676,7 @@ class SearchActivity : ExploreScreen() {
         updateAiButton()
     }
 
-    override fun notifyChanged() { if (::barBadges.isInitialized) barBadges.refresh() } // Calendar's count
+    override fun notifyChanged() { if (::barBadges.isInitialized) barBadges.refresh() } // the bell's count
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -761,6 +762,7 @@ class SearchActivity : ExploreScreen() {
             setOnClickListener { startActivity(Intent(this@SearchActivity, SettingsActivity::class.java)) }
         }
         bar.addView(gear, FrameLayout.LayoutParams(dp(44), dp(32), Gravity.END or Gravity.CENTER_VERTICAL))
+        bell = Bell(this, bar, gear) {}
         val dot = View(this).apply {
             background = rounded(TUNGSTEN, 4)
             elevation = dp(4).toFloat()
@@ -1132,6 +1134,7 @@ class SearchActivity : ExploreScreen() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (notifyKeys(event)) return true
         // The OK that opened Search (the top bar also opens it on a rest) does nothing here: a press begun before the
         // page had the remote, or in its first moment, would otherwise start Voice Search or open a picker.
         val opened = shownAt

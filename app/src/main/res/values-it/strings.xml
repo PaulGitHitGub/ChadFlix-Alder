@@ -905,7 +905,6 @@
     <string name="notify_found_any">Fonte non cam trovata</string>
     <string name="notify_last_found">Ultima trovata</string>
     <string name="notify_last_note">Ultima trovata: %1$s. Non ancora riconfermata.</string>
-    <string name="notify_ready_in">Pronto in Le mie liste › Avvisami</string>
     <plurals name="notify_in_days">
         <item quantity="one">Tra %1$d giorno</item>
         <item quantity="other">Tra %1$d giorni</item>
@@ -917,10 +916,6 @@
     <plurals name="notify_in_months">
         <item quantity="one">Tra %1$d mese</item>
         <item quantity="other">Tra %1$d mesi</item>
-    </plurals>
-    <plurals name="notify_ready_more">
-        <item quantity="one">Pronto in Le mie liste › Avvisami (+%1$d altro)</item>
-        <item quantity="other">Pronto in Le mie liste › Avvisami (+%1$d altri)</item>
     </plurals>
     <string name="notify_digital">Esce il %1$s</string>
     <string name="notify_off_upcoming">Non ancora uscito. Attiva Avvisami e controlleremo la sua uscita.</string>
@@ -977,4 +972,23 @@
     <string-array name="ai_words_or">
         <item>e|o|oppure</item>
     </string-array>
+    <!-- The Notification Center (notifcenter-20261217, imp design) -->
+    <string name="notif_title">Notifiche</string>
+    <string name="notif_mark_read">Segna tutto come letto</string>
+    <string name="notif_clear_all">Cancella tutto</string>
+    <string name="notif_clear">Cancella</string>
+    <string name="notif_caught_up">Sei in pari</string>
+    <string name="notif_open_notify">Apri Avvisami</string>
+    <string name="notif_empty">I film ora disponibili e i nuovi episodi di Avvisami compaiono qui.</string>
+    <string name="notif_link">Notifiche ›</string>
+    <plurals name="notif_link_more">
+        <item quantity="one">+%1$d altro · Notifiche ›</item>
+        <item quantity="other">+%1$d altri · Notifiche ›</item>
+    </plurals>
+    <string name="new_episodes">Nuovi episodi</string>
+    <string name="notif_just_now">Adesso</string>
+    <string name="notif_minutes_ago">%1$d min fa</string>
+    <string name="notif_hours_ago">%1$d h fa</string>
+    <string name="notif_days_ago">%1$d g fa</string>
+    <string name="notif_episode_range">S%1$d E%2$d – E%3$d</string>
 </resources>

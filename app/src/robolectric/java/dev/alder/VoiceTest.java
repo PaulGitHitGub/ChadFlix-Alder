@@ -418,8 +418,8 @@ public class VoiceTest {
         until(() -> getField(ai,"mode") != AiStage.WAIT);
     }
 
-    /** Review re-check 2: Ask AI's Calendar count follows the store on return, sits above the focused white pill, and TalkBack says it. */
-    @Test public void askAiCalendarCountRefreshesAboveFocus() throws Exception {
+    /** Ask AI's bar: the unread count is on the bell (moved off the Calendar tab), follows the store on return, TalkBack says it. */
+    @Test public void askAiBellCountRefreshesAboveFocus() throws Exception {
         long now = System.currentTimeMillis();
         var store = NotifyMe.INSTANCE.store(activity, Settings.INSTANCE.profileKey(activity, NotifyListKt.NOTIFY_KEY));
         var films = new ArrayList<NotifyFilm>();
@@ -429,15 +429,16 @@ public class VoiceTest {
         advance(200);
         LinearLayout nav = getField(activity,"nav");
         TextView calendar = nav.findViewWithTag("calendar");
-        TextView badge = getField(getField(activity,"barBadges"),"notify");
+        Bell bell = getField(activity,"bell");
+        TextView badge = getField(bell,"badge");
         assertEquals("3",badge.getText().toString());
         assertEquals(View.VISIBLE,badge.getVisibility());
-        assertEquals("Calendar, 3 New",calendar.getContentDescription().toString());
-        assertEquals("3",activity.getIntent().getStringExtra("notifyBadge")); // passed on to Calendar or Search
-        assertTrue(((LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd() > 0);
-        calendar.requestFocus();
+        assertEquals("Notifications, 3 New",bell.getView().getContentDescription().toString());
+        assertEquals("Calendar",calendar.getContentDescription().toString());
+        assertEquals(0,((LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd());
+        bell.getView().requestFocus();
         advance(300);
-        assertTrue(calendar.isFocused());
+        assertTrue(bell.getView().isFocused());
         Bitmap b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
         activity.getWindow().getDecorView().draw(new Canvas(b));
         String dir = System.getProperty("voiceFrames");
@@ -446,16 +447,15 @@ public class VoiceTest {
         }
         int[] at = new int[2];
         badge.getLocationInWindow(at);
-        int red = b.getPixel(at[0] + 3, at[1] + badge.getHeight() / 2); // the circle's left edge, inside the white pill's reach
+        int red = b.getPixel(at[0] + 3, at[1] + badge.getHeight() / 2); // the circle's left edge, over the bell's white pill
         assertTrue(Integer.toHexString(red), android.graphics.Color.red(red) > 180 && android.graphics.Color.green(red) < 120);
-        // The last notice read: no circle, the plain name, no gap, nothing passed on.
+        // The last notice read: no circle, the plain name; the bell stays.
         assertTrue(store.write(new NotifyList(List.of(),now,0,0,Map.of())));
         controller.pause().resume();
         advance(200);
         assertEquals(View.INVISIBLE,badge.getVisibility());
-        assertEquals("Calendar",calendar.getContentDescription().toString());
-        assertEquals(0,((LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd());
-        assertNull(activity.getIntent().getStringExtra("notifyBadge"));
+        assertEquals("Notifications",bell.getView().getContentDescription().toString());
+        assertEquals(View.VISIBLE,bell.getView().getVisibility());
     }
 
     @Test public void lateAnswerAfterBackAndTimeout() throws Exception {
@@ -788,15 +788,16 @@ public class VoiceTest {
                 LinearLayout nav = getField(screen,"nav");
                 View library = nav.findViewWithTag("library"), calendarTab = nav.findViewWithTag("calendar");
                 assertEquals(0, ((LinearLayout.LayoutParams)library.getLayoutParams()).getMarginEnd()); // no count on My Lists
-                assertEquals(counts && nav.indexOfChild(calendarTab) != nav.getChildCount() - 1,
-                    ((LinearLayout.LayoutParams)calendarTab.getLayoutParams()).getMarginEnd() > 0);
+                assertEquals(0, ((LinearLayout.LayoutParams)calendarTab.getLayoutParams()).getMarginEnd()); // nor on Calendar
                 Object badges = getField(screen,"barBadges");
-                for (String key : List.of("friends","notify")) {
-                    TextView badge = getField(badges,key);
+                callInstanceMethod(badges,"refresh"); // as on resume
+                layoutBar(getField(screen, screen instanceof ReleasesActivity ? "bar" : "headerBar"));
+                TextView friends = getField(badges,"friends"), bell = getField(getField(screen,"bell"),"badge");
+                for (TextView badge : List.of(friends, bell)) {
                     assertEquals(counts ? View.VISIBLE : View.INVISIBLE, badge.getVisibility());
                     if (counts) {
-                        TextView original = getField(home,key.equals("friends") ? "friendBadge" : "notifyBadge");
-                        assertEquals(key.equals("friends") ? "9+" : "1",badge.getText().toString());
+                        TextView original = badge == friends ? getField(home,"friendBadge") : getField(getField(home,"bell"),"badge");
+                        assertEquals(badge == friends ? "9+" : "1",badge.getText().toString());
                         assertEquals(original.getX(),badge.getX(),0f);
                     }
                 }
@@ -804,7 +805,7 @@ public class VoiceTest {
             ((View)getField(calendar.get(),"magnifier")).performClick();
             Intent back = shadowOf(calendar.get()).getNextStartedActivity();
             assertEquals(counts ? 12 : 0, back.getIntExtra("friendsBadge", 0)); // the exact count; the circle says 9+
-            assertEquals(counts ? "1" : null, back.getStringExtra("notifyBadge"));
+            assertNull(back.getStringExtra("notifyBadge")); // the bell reads the store itself
             calendar.destroy();
             ask.destroy();
             regular.destroy();

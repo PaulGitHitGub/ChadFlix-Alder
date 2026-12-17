@@ -232,8 +232,11 @@ public class ReleasesTest {
         }
     }
 
-    /** Owner 2026-12-15: the Notify Me count (unread films + episode notices) sits on the Calendar tab, as Letterboxd's does; My Lists has none. */
-    @Test public void notifyCountOnTheCalendarTab() throws Exception {
+    /**
+     * The Notify Me count (unread films + episode notices) moved from the Calendar tab to the bell (Notification Center,
+     * notifcenter-20261217): Home's and the Calendar page's bars both carry it; the Calendar tab is the plain icon again.
+     */
+    @Test public void notifyCountOnTheBell() throws Exception {
         Settings.INSTANCE.setTabShown(app,"services",true);
         var home = Robolectric.buildActivity(MainActivity.class).get();
         setField(home,"profile",new Profile("1","Alice",0,"fixture",null));
@@ -246,6 +249,7 @@ public class ReleasesTest {
         assertTrue(store.write(new NotifyList(films,now,0,0,java.util.Map.of(),java.util.List.of(episode))));
         NotifyList list = callInstanceMethod(home,"readNotify");
         String dir = System.getProperty("voiceFrames");
+        Bell homeBell = getField(home,"bell");
         for (int count : new int[]{3,0}) {
             if (count == 0) {
                 assertTrue(store.write(new NotifyList(java.util.List.of(),now,0,0,java.util.Map.of(),java.util.List.of())));
@@ -259,51 +263,50 @@ public class ReleasesTest {
             if (dir != null) try (FileOutputStream out = new FileOutputStream(new File(dir,"badge-home-"+count+".png"))) {
                 b.compress(Bitmap.CompressFormat.PNG,100,out);
             }
-            TextView badge = getField(home,"notifyBadge"), calendar = mark(header), lists = text(header,"My Lists");
+            TextView badge = getField(homeBell,"badge"), calendar = mark(header), lists = text(header,"My Lists");
             assertEquals(count > 0 ? View.VISIBLE : View.INVISIBLE,badge.getVisibility());
             assertNull(lists.getContentDescription());
             assertEquals(0,((android.widget.LinearLayout.LayoutParams)lists.getLayoutParams()).getMarginEnd());
-            View nav = (View)calendar.getParent();
+            assertEquals("Calendar",calendar.getContentDescription());
+            assertEquals(0,((android.widget.LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd());
             if (count > 0) {
                 assertEquals(3,list.getUnread()); // two ready films and an episode notice
                 assertEquals("3",badge.getText().toString());
-                assertEquals("Calendar, 3 New",calendar.getContentDescription());
-                float x = badge.getX() - nav.getLeft();
-                assertTrue(x > calendar.getLeft() + calendar.getWidth() / 2f && x < calendar.getRight() + ((android.widget.LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd());
-            } else assertEquals("Calendar",calendar.getContentDescription());
+                assertEquals("Notifications, 3 New",homeBell.getView().getContentDescription());
+                View bell = homeBell.getView();
+                assertEquals(bell.getLeft() + 46,(int)badge.getX()); // the bell's top corner: 23 dp in, 2 dp up
+                assertEquals(bell.getTop() - 4,(int)badge.getY());
+            } else assertEquals("Notifications",homeBell.getView().getContentDescription());
         }
-        // The Calendar page's own bar: the count from Home on its open (white) tab.
+        // The Calendar page's own bar: the bell and its count, read on open and again on every return.
         seed(new ReleaseWindow(today,false,null),new JSONArray().put(new JSONObject().put("id",1).put("adult",false).put("title","Arrival")
             .put("poster_path","/arrival").put("original_language","en").put("popularity",10).put("release_date",today.toString())));
         var shared = NotifyMe.INSTANCE.store(home,Settings.INSTANCE.profileKey(app,NotifyListKt.NOTIFY_KEY)); // the active profile's, as the bar reads it
         assertTrue(shared.write(new NotifyList(films,now,0,0,java.util.Map.of(),java.util.List.of(episode))));
-        controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true).putExtra("notifyBadge","3")).setup();
+        controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true)).setup();
         activity = controller.get();
         await(() -> !(boolean)getField(activity,"loading"));
         View root = activity.getWindow().getDecorView();
         frame(root,"badge-calendar-3");
-        TextView badge = getField(getField(activity,"barBadges"),"notify"), calendar = getField(activity,"calendarName");
+        Bell bell = getField(activity,"bell");
+        TextView badge = getField(bell,"badge"), calendar = getField(activity,"calendarName");
         assertSame(calendar,root.findFocus());
         assertEquals(View.VISIBLE,badge.getVisibility());
-        int[] at = new int[2], tab = new int[2];
-        badge.getLocationInWindow(at);
-        calendar.getLocationInWindow(tab);
-        assertTrue(at[0] > tab[0] + calendar.getWidth() / 2);
-        // Review re-check 2: Calendar → Notify Me → the notices read → Back: the bar reads the store again (it holds 3).
-        assertEquals("Calendar, 3 New",calendar.getContentDescription().toString());
+        assertEquals("3",badge.getText().toString());
+        assertEquals(1620,bell.getView().getLeft());
+        assertEquals("Calendar",calendar.getContentDescription().toString());
+        // Calendar → Notify Me → the notices read → Back: the bar reads the store again.
         assertTrue(shared.write(new NotifyList(films.subList(0,1),now,0,0,java.util.Map.of(),java.util.List.of())));
         controller.pause().stop().restart().start().resume();
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));
         assertEquals("1",badge.getText().toString());
-        assertEquals("Calendar, 1 New",calendar.getContentDescription().toString());
-        assertEquals("1",activity.getIntent().getStringExtra("notifyBadge"));
+        assertNull(activity.getIntent().getStringExtra("notifyBadge")); // nothing passed on any more
         assertTrue(shared.write(new NotifyList(java.util.List.of(),now,0,0,java.util.Map.of(),java.util.List.of())));
         controller.pause().stop().restart().start().resume();
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));
         assertEquals(View.INVISIBLE,badge.getVisibility());
-        assertEquals("Calendar",calendar.getContentDescription().toString());
         assertEquals(0,((android.widget.LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd());
-        // Review re-check 3: a first notice (0→1) arriving mid-glide waits for the pill to land before the gap opens.
+        // A first notice arriving mid-glide: the bell's circle shows at once; nothing in the bar moves (it has no gap any more).
         SearchPill pill = getField(activity,"barPill");
         android.view.ViewGroup nav = (android.view.ViewGroup)calendar.getParent();
         View other = nav.getChildAt(0) == calendar ? nav.getChildAt(1) : nav.getChildAt(0);
@@ -313,23 +316,14 @@ public class ReleasesTest {
         other.getLocationInWindow(before);
         assertTrue(shared.write(new NotifyList(films.subList(0,1),now,0,0,java.util.Map.of(),java.util.List.of())));
         activity.notifyChanged$app();
-        assertEquals("1",activity.getIntent().getStringExtra("notifyBadge")); // passed on at once
-        assertEquals("Calendar, 1 New",calendar.getContentDescription().toString());
-        assertEquals(View.INVISIBLE,badge.getVisibility());
-        assertEquals(0,((android.widget.LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd());
+        assertEquals(View.VISIBLE,badge.getVisibility());
+        assertEquals("1",badge.getText().toString());
         root.measure(View.MeasureSpec.makeMeasureSpec(root.getWidth(),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(root.getHeight(),View.MeasureSpec.EXACTLY));
         root.layout(0,0,root.getWidth(),root.getHeight());
         int[] still = new int[2];
         other.getLocationInWindow(still);
         assertArrayEquals(before,still); // nothing moved under the gliding pill
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
-        assertEquals(0L,pill.getLandsIn());
-        assertEquals(View.VISIBLE,badge.getVisibility());
-        assertEquals("1",badge.getText().toString());
-        assertTrue(((android.widget.LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd() > 0);
-        badge.getLocationInWindow(at);
-        calendar.getLocationInWindow(tab);
-        assertTrue(at[0] > tab[0] + calendar.getWidth() / 2); // placed on the mark after landing
+        assertEquals(0,((android.widget.LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd());
     }
 
     /** Owner note 4: the calendar inside its tab: the bar on top, Up from the pills to Calendar, Down back, Back up then out. */

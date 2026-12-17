@@ -897,7 +897,6 @@
     <string name="notify_found_any">नॉन-कैम सोर्स मिला</string>
     <string name="notify_last_found">पिछली बार मिला</string>
     <string name="notify_last_note">पिछली बार मिला: %1$s। तब से पुष्टि नहीं हुई।</string>
-    <string name="notify_ready_in">मेरी सूचियाँ › मुझे बताएँ में तैयार</string>
     <plurals name="notify_in_days">
         <item quantity="one">%1$d दिन में</item>
         <item quantity="other">%1$d दिनों में</item>
@@ -909,10 +908,6 @@
     <plurals name="notify_in_months">
         <item quantity="one">%1$d महीने में</item>
         <item quantity="other">%1$d महीनों में</item>
-    </plurals>
-    <plurals name="notify_ready_more">
-        <item quantity="one">मेरी सूचियाँ › मुझे बताएँ में तैयार (+%1$d और)</item>
-        <item quantity="other">मेरी सूचियाँ › मुझे बताएँ में तैयार (+%1$d और)</item>
     </plurals>
     <string name="notify_digital">रिलीज़ %1$s</string>
     <string name="notify_off_upcoming">अभी रिलीज़ नहीं हुई। मुझे बताएँ चालू करें, हम इसकी रिलीज़ पर नज़र रखेंगे।</string>
@@ -969,4 +964,23 @@
     <string-array name="ai_words_or">
         <item>और|या|तथा</item>
     </string-array>
+    <!-- The Notification Center (notifcenter-20261217, imp design) -->
+    <string name="notif_title">सूचनाएँ</string>
+    <string name="notif_mark_read">सभी को पढ़ा हुआ करें</string>
+    <string name="notif_clear_all">सभी हटाएँ</string>
+    <string name="notif_clear">हटाएँ</string>
+    <string name="notif_caught_up">सब देख लिया</string>
+    <string name="notif_open_notify">मुझे बताएँ खोलें</string>
+    <string name="notif_empty">मुझे बताएँ से अब उपलब्ध फ़िल्में और नए एपिसोड यहाँ दिखते हैं।</string>
+    <string name="notif_link">सूचनाएँ ›</string>
+    <plurals name="notif_link_more">
+        <item quantity="one">+%1$d और · सूचनाएँ ›</item>
+        <item quantity="other">+%1$d और · सूचनाएँ ›</item>
+    </plurals>
+    <string name="new_episodes">नए एपिसोड</string>
+    <string name="notif_just_now">अभी-अभी</string>
+    <string name="notif_minutes_ago">%1$d मि. पहले</string>
+    <string name="notif_hours_ago">%1$d घं. पहले</string>
+    <string name="notif_days_ago">%1$d दिन पहले</string>
+    <string name="notif_episode_range">S%1$d E%2$d – E%3$d</string>
 </resources>
