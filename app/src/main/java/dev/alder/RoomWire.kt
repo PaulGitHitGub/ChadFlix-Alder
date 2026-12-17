@@ -22,7 +22,7 @@ internal object RoomWire {
         "continue", "finish", "title")
     private val errors = setOf("invalid", "badName", "version", "expired", "full", "busy", "forbidden",
         "timeout", "stale", "tooLong", "unavailable", "throttled")
-    private val closed = setOf("left", "removed", "ended", "empty", "idle", "expired", "server", "noSuccessor")
+    private val closed = setOf("left", "removed", "replaced", "ended", "empty", "idle", "expired", "server", "noSuccessor")
     private val outgoing = mapOf(
         "CREATE" to "", "JOIN" to "code", "RESUME" to "route member proof g rev",
         "PING" to "a rev", "SNAPSHOT" to "id g rev", "INVITE" to "id term action",

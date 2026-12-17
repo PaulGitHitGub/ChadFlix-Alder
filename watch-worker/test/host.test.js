@@ -92,8 +92,12 @@ test("an older guest still disconnected at election keeps their seat without dis
 test("a lone host can resume before 30 s, voluntary last exit is terminal", async t => {
   const w = world(t), h = await w.host();
   await h.ws.lose();
-  w.tick(29999);
+  assert.equal(h.ws.object.ctx.storage.getAlarm(), Date.now() + 30000);
+  w.tick(10000);
+  h.ws.object.restart();
+  w.tick(19999);
   const back = await w.attach(await w.resume(h, h.ws));
+  assert.equal(back.object.db.get("entry").hold, undefined);
   assert.equal(back.last("HOST").member, 1);
   assert.equal(back.last("HOST").term, 2);
   assert.deepEqual(back.last("TITLE"), h.ws.last("TITLE"));
@@ -108,8 +112,14 @@ test("shared drop holds the running room, guest may return first without restart
   const anchor = guest.last("STATE"), deadline = Date.now() + 30000;
   await h.ws.lose();
   await guest.lose();
+  const saved = guest.object.db.get("entry");
+  assert.equal(saved.hold.members.length, 2);
+  assert.ok(saved.hold.members.every(m => m.lost === deadline));
+  for (const ws of [h.ws, guest]) assert.ok(!JSON.stringify(saved).includes(ws.last("WELCOME").resume));
+  guest.object.restart();
   w.tick(20000);
   const first = await w.attach(await w.resume(h, guest));
+  assert.equal(first.object.db.get("entry").hold, undefined);
   assert.equal(first.last("HOST").until, deadline);
   assert.deepEqual(first.last("STATE"), anchor);
   assert.equal(first.last("PEOPLE").members[1][3], false);
@@ -119,15 +129,22 @@ test("shared drop holds the running room, guest may return first without restart
   assert.deepEqual(host.last("STATE"), anchor);
 });
 
-test("all sockets lost at once cannot revive expired or unloaded room state", async t => {
+test("unloaded hold expires at the deadline without a connected successor", async t => {
   const w = world(t), h = await w.host();
   await h.ws.lose();
+  h.ws.object.restart();
   w.tick(30000);
   assert.equal((await w.resume(h, h.ws)).reason, "expired");
-  const next = await w.host();
+  assert.equal(h.ws.object.db.size, 0);
+  const next = await w.host(), guest = await w.attach(await w.join(next.code), { name: "Jo" });
   await next.ws.lose();
-  next.ws.object.restart();
-  assert.equal((await w.resume(next, next.ws)).reason, "expired");
+  w.tick(5000);
+  await guest.lose();
+  guest.object.restart();
+  w.tick(25000);
+  await guest.object.instance.alarm();
+  assert.equal(guest.object.db.size, 0);
+  assert.equal((await w.resume(next, guest)).reason, "expired");
   assert.equal((await w.join(next.code)).reason, "expired");
 });
 
@@ -136,6 +153,7 @@ test("loss during countdown cancels, after cutoff election preserves the running
   w.tick(2999);
   await h.ws.lose();
   assert.equal(guest.last("STATE").cause, "cancelStart");
+  assert.equal(guest.last("STATE").at, 0);
   assert.equal(guest.last("STATE").rev, 3);
   assert.ok(guest.last("PEOPLE").members.every(row => !row[4]));
   const back = await w.attach(await w.resume(h, h.ws));
@@ -207,4 +225,56 @@ test("waiting successor cannot take transport authority from an active participa
   assert.equal(guest.last("ERROR").reason, "forbidden");
   await active.sendFrame("PAUSE", { id: 3, g: 1, rev: 2 });
   assert.equal(guest.last("STATE").mode, "paused");
+});
+
+test("election during a stall retains the deadline and only the new term can Continue", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(3000);
+  const late = await w.attach(await w.join(h.code), { name: "Late" });
+  await late.sendFrame("STATUS", { id: 1, g: 1, rev: 2, phase: "fileReady", rtt: 40 });
+  await late.sendFrame("READY", { id: 2, g: 1, rev: 2, value: true });
+  await late.sendFrame("STATUS", { id: 3, g: 1, rev: 2, phase: "watching", rtt: 40 });
+  await h.ws.lose();
+  w.tick(25000);
+  await late.sendFrame("STATUS", { id: 4, g: 1, rev: 2, phase: "buffering", rtt: 40 });
+  await guest.sendFrame("STATUS", { id: 3, g: 1, rev: 3, phase: "buffered", rtt: 40 });
+  const hold = guest.last("STATE");
+  assert.equal(hold.mode, "hold");
+  w.tick(5000);
+  await guest.sendFrame("CONTINUE", { id: 4, g: 1, rev: 3, term: 1 });
+  assert.equal(guest.last("ERROR").reason, "stale");
+  assert.deepEqual(late.last("STATE"), hold);
+  await guest.sendFrame("CONTINUE", { id: 5, g: 1, rev: 3, term: 2 });
+  assert.equal(late.last("STATE").cause, "continue");
+  assert.equal(late.last("STATE").actor, 2);
+  assert.equal(late.last("STATE").at, Date.now() + 500);
+});
+
+test("host live replacement changes term without moving anchor and requires recheck before pause", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(4000);
+  const anchor = guest.last("STATE");
+  const back = await w.attach(await w.resume(h, h.ws));
+  assert.equal(h.ws.last("CLOSED").reason, "replaced");
+  assert.equal(back.last("HOST").term, 2);
+  assert.deepEqual(guest.last("STATE"), anchor);
+  await back.sendFrame("PAUSE", { id: 2, g: 1, rev: 2 });
+  assert.equal(back.last("ERROR").reason, "forbidden");
+  await back.sendFrame("STATUS", { id: 3, g: 1, rev: 2, phase: "fileReady", rtt: 10 });
+  assert.equal(guest.last("PEOPLE").members[0][2], "catching");
+  await back.sendFrame("PAUSE", { id: 4, g: 1, rev: 2 });
+  assert.equal(guest.last("STATE").mode, "paused");
+  assert.equal(guest.last("STATE").media, 1000);
+});
+
+test("late withdrawal cannot pause a movie, and voluntary exit wins even with a reused id", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(6000);
+  await guest.sendFrame("READY", { id: 3, g: 1, rev: 2, value: false });
+  assert.equal(guest.last("ERROR").reason, "stale");
+  assert.equal(h.ws.last("STATE").mode, "running");
+  await h.ws.sendFrame("LEAVE", { id: 1 });
+  assert.equal(h.ws.last("CLOSED").reason, "left");
+  assert.equal(guest.last("HOST").until, Date.now() + 30000);
+  assert.equal(guest.last("PEOPLE").members.length, 1);
 });

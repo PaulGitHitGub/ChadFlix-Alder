@@ -78,11 +78,15 @@ async function apply(d, env, m, now) {
     if (env.ALLOW_CREATES !== "true" || !(minutes >= 0) || d.rooms.length >= 10 ||
         used + minutes * MINUTE >= 1350 * MINUTE || d.requests >= 40000) return error("busy");
     if ((await matching(d, op, ip)).length >= 3) return error("throttled");
+    // Include pending reservations so parallel CREATEs cannot race the live-room cap.
+    const owned = await Promise.all(d.rooms.map(async r => r.owner === await digest(r.route + ip)));
+    if (owned.filter(Boolean).length >= 2) return error("busy");
   } else return error("invalid");
   if (d.attempts.length >= 512) return error("busy");
   const salt = nonce();
   d.attempts.push({ hash: await digest(salt + ip), salt, op, until: now + 60 * MINUTE });
   const entry = { route: nonce(), version: 0, start: now, until: now + 10000 };
+  entry.owner = await digest(entry.route + ip);
   d.rooms.push(entry);
   return { route: entry.route, until: entry.until };
 }

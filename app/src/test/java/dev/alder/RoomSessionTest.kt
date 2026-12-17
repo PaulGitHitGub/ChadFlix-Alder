@@ -222,6 +222,16 @@ internal class RoomSessionTest : RoomSession.Loop, RoomSession.Listener {
         clean("timeout")
     }
 
+    @Test fun replacedSocketIsTerminal() {
+        join()
+        link.online()
+        link.receive("CLOSED", """"reason":"replaced"""")
+        link.lose()
+        tick(35000)
+        clean("replaced")
+        assertEquals(1, links.size)
+    }
+
     @Test fun failedSendAndExitDuringRetry() {
         join()
         link.online()

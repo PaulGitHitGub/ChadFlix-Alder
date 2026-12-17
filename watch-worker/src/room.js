@@ -21,10 +21,10 @@ function limited(member, field, max, now) {
   return false;
 }
 
-function overLimit(seat, m, now) {
+function overLimit(seat, m, now, ready) {
   if (m.type === "SNAPSHOT") return limited(seat, "reads", 1, now);
   if (m.type === "STATUS") return limited(seat, "status", 4, now);
-  if (m.type === "READY") return limited(seat, "toggles", 2, now) && (m.value || !seat.ready);
+  if (m.type === "READY") return limited(seat, "toggles", 2, now) && (m.value || !ready);
   if (transport.has(m.type))
     return limited(seat, "controls", 2, now) && (m.type !== "PAUSE" || limited(seat, "pauses", 1, now));
   return limited(seat, "admin", 2, now);
@@ -36,10 +36,11 @@ export class Room {
     this.env = env;
     this.pending = new Map();
     this.seats = new Map(); // authenticated sockets only
+    this.rates = new WeakMap(); // per connection, never persisted or copied into attachments
   }
 
-  // SQLite holds routing and short-lived proof digests only. Movie and roster survive
-  // hibernation in authenticated TV attachments. Never pick a winner between conflicting copies.
+  // Authenticated attachments carry the room. Only a complete connection loss requires a
+  // temporary storage copy for the remaining grace. Never choose between conflicting copies.
   async restore() {
     this.entry = await this.ctx.storage.get("entry") ?? null;
     if (this.entry?.rotating) throw Error();
@@ -57,6 +58,12 @@ export class Room {
         this.seats.set(member, ws);
       }
     }
+    const hold = this.entry?.hold;
+    if (hold) {
+      if (this.live || hold.version !== this.entry.version || !hold.members.length ||
+          hold.members.some(m => !m.lost)) throw Error();
+      this.live = hold;
+    }
     if (this.entry?.version && !this.live) await this.close("server");
   }
 
@@ -70,6 +77,13 @@ export class Room {
         const result = await action();
         if (this.live) {
           for (const [member, ws] of this.seats) ws.serializeAttachment({ member, room: this.live });
+          if (!this.seats.size && !this.entry.hold) {
+            this.entry.hold = this.live;
+            this.dirty = true;
+          } else if (this.seats.size && this.entry.hold) {
+            delete this.entry.hold;
+            this.dirty = true;
+          }
         }
         if (this.dirty) {
           if (this.entry) await this.ctx.storage.put("entry", this.entry);
@@ -97,7 +111,7 @@ export class Room {
     if (!Number.isFinite(next)) {
       if (this.wake) await this.ctx.storage.deleteAlarm();
       this.wake = null;
-    } else if (!this.wake || next < this.wake) {
+    } else if (!this.wake || next < this.wake || (this.entry?.hold && next !== this.wake)) {
       // A heartbeat may defer the real deadline. Keep an earlier alarm and recheck on wake.
       await this.ctx.storage.setAlarm(next);
       this.wake = next;
@@ -200,7 +214,7 @@ export class Room {
 
   throttle(ws, seat, id) {
     send(ws, error("throttled", id));
-    if (++seat.strikes >= 3) return this.leave(seat, false);
+    if (++this.rates.get(ws).strikes >= 3) return this.leave(seat, false);
   }
 
   fetch(request) {
@@ -289,7 +303,7 @@ export class Room {
     if (kind === "RESUME") {
       seat = r.members.find(s => s.number === grant.member && s.resume === grant.resume);
       if (!seat || (seat.lost && now >= seat.lost)) return drop(ws, error("expired"));
-      this.evict(seat.number, "server");
+      this.evict(seat.number, "replaced");
       if (seat.number === r.host) this.assignHost(seat);
     } else {
       if (kind === "JOIN" && grant.version !== r.version) return drop(ws, error("expired"));
@@ -297,8 +311,7 @@ export class Room {
       seat = { number: r.next++, name: m.name, last: 0 };
       r.members.push(seat);
     }
-    Object.assign(seat, { resume: resumeHash, ping: now, lost: 0, ready: !!invite, phase: invite ? "fileReady" : "joined",
-      probes: 0, burst: now, strikes: 0 });
+    Object.assign(seat, { resume: resumeHash, ping: now, lost: 0, ready: !!invite, phase: invite ? "fileReady" : "joined" });
     this.seats.set(seat.number, ws);
     send(ws, frame("WELCOME", { member: seat.number, until: e.until, resume, nextId: seat.last + 1 }));
     this.rosterChanged(now, ws);
@@ -357,6 +370,7 @@ export class Room {
     r.timeline = result.timeline;
     const s = r.timeline.state;
     if (s !== old) {
+      if (!this.seats.size) this.dirty = true;
       if (s.mode === "finished" || s.mode === "lobby") {
         r.idle = (s.mode === "finished" ? Math.min(old.until, now) : now) + IDLE;
         for (const m of r.members) m.included = false;
@@ -393,8 +407,10 @@ export class Room {
     if (m.type === "READY") {
       if ((host && s.mode === "lobby") || (m.value && seat.phase !== "fileReady")) return "forbidden";
       if (seat.ready === m.value) return;
-      if (!m.value && seat.included && s.mode === "running" && now >= s.at)
-        this.advance(now, seat, { ...m, type: "PAUSE" });
+      if (!m.value && seat.included) {
+        if (s.cause !== "start" || now >= s.at + COUNTDOWN) return "stale";
+        if (now >= s.at) this.advance(now, seat, { ...m, type: "PAUSE" });
+      }
       seat.ready = m.value;
       if (!m.value) {
         seat.included = false;
@@ -435,25 +451,27 @@ export class Room {
         drop(ws, m);
         return this.leave(seat, false);
       }
+      if (m.type === "LEAVE") return this.leave(seat, true);
+      if (!this.rates.has(ws)) this.rates.set(ws, { probes: 0, burst: seat.ping, strikes: 0 });
+      const rates = this.rates.get(ws);
       if (m.type === "PING") {
         // Five samples on attach or resample, otherwise one heartbeat per 15 seconds.
-        if (received >= seat.burst + 30000) {
-          seat.burst = received;
-          seat.probes = 0;
+        if (received >= rates.burst + 30000) {
+          rates.burst = received;
+          rates.probes = 0;
         }
-        if (received < seat.burst + 5000) {
-          if (seat.probes >= 5) return this.throttle(ws, seat);
-          seat.probes++;
+        if (received < rates.burst + 5000) {
+          if (rates.probes >= 5) return this.throttle(ws, seat);
+          rates.probes++;
         } else if (received < seat.ping + 14000) return this.throttle(ws, seat);
-        seat.strikes = 0;
+        rates.strikes = 0;
         seat.ping = received;
         return send(ws, frame("PONG", { a: m.a, b: received, c: Date.now(), rev: r.timeline.state.rev }));
       }
-      if (m.type === "LEAVE" && m.id > seat.last) return this.leave(seat, true);
-      if (overLimit(seat, m, received)) return this.throttle(ws, seat, m.id);
-      seat.strikes = 0;
+      if (overLimit(rates, m, received, seat.ready)) return this.throttle(ws, seat, m.id);
+      rates.strikes = 0;
       if (m.id <= seat.last) {
-        if (m.type !== "LEAVE") this.snapshot(ws, true);
+        this.snapshot(ws, true);
         return send(ws, frame("ACK", { id: m.id }));
       }
       seat.last = m.id;

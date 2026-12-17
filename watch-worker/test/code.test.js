@@ -30,7 +30,7 @@ test("uniform draw retries out-of-range, active, rotated and recently closed cod
   assert.equal((await w.join("0000")).reason, "expired");
   assert.equal((await w.join("0001")).reason, "expired");
   w.tick(3600000);
-  assert.equal((await w.host()).code, "0000");
+  assert.equal((await w.host("different")).code, "0000");
 });
 
 test("hard expiry retires the previous code, including on the first access after expiry", async t => {

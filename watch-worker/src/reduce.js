@@ -40,7 +40,12 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
     }
   }
   const lead = Math.min(1500, Math.max(500, 2 * rtt + 100));
+  function liftFloor() {
+    if (now < t.resumeFloor) t.nextStall = Math.max(t.nextStall, now + 60000);
+    t.resumeFloor = 0;
+  }
   function commit(mode, media, cause, by, at = now) {
+    if (mode === "lobby") at = 0;
     const until = mode === "running" ? at + t.duration - media : mode === "hold" ? now + 10000 : 0;
     t.state = { g: t.state.g, rev: t.state.rev + 1, mode, media, at, until, cause, actor: by };
     t.barrier = mode === "hold" ? watching.map(member => ({ member, ready: false })) : null;
@@ -92,7 +97,7 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
   }
   if (starting) return fail("stale");
   if (type === "PLAY" && s.mode === "paused") {
-    if (actor === host) t.resumeFloor = 0;
+    if (actor === host) liftFloor();
     commit("running", target, "play", actor, Math.max(now + lead, t.resumeFloor ?? 0));
   } else if (type === "SEEK" || type === "SKIP") {
     if (!Number.isSafeInteger(media)) return fail("invalid");
@@ -104,7 +109,7 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
     release(actor);
   } else if (type === "CONTINUE" && s.cause === "play" && s.at === t.resumeFloor && now < s.at) {
     // Guest Pause then Play keeps the original wait floor. The host can still release it.
-    t.resumeFloor = 0;
+    liftFloor();
     commit("running", target, "continue", actor, Math.min(s.at, now + lead));
   } else if (type === "STATUS" && t.barrier && (phase === "buffered" || phase === "buffering")) {
     if (!t.barrier.some(m => m.member === actor)) return result;
