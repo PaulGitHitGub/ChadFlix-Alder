@@ -112,6 +112,30 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertTrue(player.seeks.isEmpty())
     }
 
+    @Test fun alignedGuestPlayUsesThePausedAnchorEvenWhenDeliveryIs2160msLate() {
+        bind()
+        player.base = 20100
+        timeline(2, "paused", "pause", 20000, host = 2)
+        val at = time + 1500
+        tick(2160)
+        timeline(3, "running", "play", 20000, host = 2, at = at)
+        assertTrue(player.play)
+        assertTrue(player.seeks.isEmpty() && phases().isEmpty())
+        assertFalse(playback.controls!!.catching)
+    }
+
+    @Test fun alignedPlainPlayWaitsForTheScheduledInstantAtMinus100ms() {
+        bind()
+        player.base = 19900
+        timeline(2, "paused", "pause", 20000)
+        timeline(3, "running", "play", 20000, at = time + 1500)
+        tick(499)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertTrue(player.seeks.isEmpty())
+    }
+
     @Test fun scheduledStartCannotSurvivePauseLossOrNewGeneration() {
         bind()
         timeline(2, "running", "start", at = time + 4000)

@@ -274,7 +274,10 @@ internal class RoomPlayback(
             stallId = 0
             stallAt = 0
             report = ""
-            aligned = false
+            // Play can arrive after its scheduled time. Compare the paused decoder with
+            // the fixed anchor before projecting elapsed playback into a corrective seek.
+            aligned = running && cause == "play" && controls?.mode == "paused" &&
+                deck.ready && abs(deck.position - media) <= 100
             started = false
             // Collapse successive guest targets before starting a costly remux seek.
             if (!sameLanding) {
