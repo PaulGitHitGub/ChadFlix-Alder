@@ -44,7 +44,7 @@ class RoomUiTest {
         assertEquals(colours.take(5), colours.drop(5))
         assertEquals(seatColor(2), seatColor(7))
         // Member 1 (the host at creation) takes the first colour, as the phone page does; member 6 starts the list again.
-        assertEquals(listOf(0xFFF3D9B1.toInt(), 0xFFD3A66B.toInt(), 0xFFF3D9B1.toInt()), listOf(seatColor(1), seatColor(5), seatColor(6)))
+        assertEquals(listOf(0xFFD2692B.toInt(), 0xFFCE4C76.toInt(), 0xFFD2692B.toInt()), listOf(seatColor(1), seatColor(5), seatColor(6)))
     }
 
     @Test fun theRemoteReturnsToWatchTogetherAfterTheTitlePageRebuilds() {

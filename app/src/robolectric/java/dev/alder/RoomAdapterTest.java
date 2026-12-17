@@ -353,7 +353,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(0, released);
     }
 
-    @Test public void hostReusesPausedFileAndCanRequestANewCodeAfterLobbyReconnect() {
+    @Test public void hostReusesPausedFileAndKeepsItsCodeAfterLobbyReconnect() throws Exception {
         host();
         RoomFile before = getField(adapter, "file");
         getLink().lose();
@@ -366,32 +366,49 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertSame(before, getField(adapter, "file"));
         assertEquals(0, released);
         assertEquals(List.of("fileReady"), phases());
-        assertEquals(View.GONE, ((View)getField(lobby.get(), "codeLine")).getVisibility());
-        button("invite").performClick();
-        assertTrue(sent("INVITE").isEmpty());
-        ((android.view.ViewGroup)ShadowDialog.getLatestDialog().getCurrentFocus().getParent()).getChildAt(1).performClick();
-        assertEquals(1, sent("INVITE").size());
-        getLink().receive("INVITATION", "\"code\":\"1089\",\"until\":1000000");
+        // The server never resends the code on RESUME: the TV keeps it, and never asks for a new one (that would replace it).
         assertEquals(View.VISIBLE, ((View)getField(lobby.get(), "codeLine")).getVisibility());
-        assertEquals(InviteActivity.class.getName(), shadowOf(lobby.get()).getNextStartedActivity().getComponent().getClassName());
+        assertEquals("0042", ui.getState().getCode());
+        assertTrue(sent("INVITE").isEmpty());
+        tick(20000);
+        assertTrue(sent("INVITE").isEmpty());
     }
 
-    @Test public void hostOpensInviteAndConfirmsBeforeRequestingANewCode() throws Exception {
+    @Test public void homeAndBackKeepsTheHostsCode() throws Exception {
         host();
-        button("invite").performClick();
-        Intent intent = shadowOf(lobby.get()).getNextStartedActivity();
-        assertEquals(InviteActivity.class.getName(), intent.getComponent().getClassName());
-        ActivityController<InviteActivity> invite = Robolectric.buildActivity(InviteActivity.class, intent).setup();
-        lobby.pause().stop();
-        assertFalse(getLink().getStopped());
-        invite.get().getWindow().getDecorView().findViewWithTag("new").performClick();
+        session.background();
+        assertEquals("0042", session.getInvitation());
+        session.foreground();
+        tick(1300);
+        getLink().grant();
+        getLink().welcome(5);
+        getLink().view(1,1);
+        roster(true,"joined",false,5);
+        for (int i=0;i<5;i++) { if (i>0) tick(150); getLink().pong(1); }
+        assertEquals("0042", ui.getState().getCode());
         assertTrue(sent("INVITE").isEmpty());
-        ((android.view.ViewGroup)ShadowDialog.getLatestDialog().getCurrentFocus().getParent()).getChildAt(1).performClick();
-        assertEquals("new", sent("INVITE").get(0).getString("action"));
-        getLink().receive("INVITATION", "\"code\":\"0731\",\"until\":1000000");
-        assertEquals("0731", ui.getState().getCode());
-        lobby.restart().start().resume();
-        invite.pause().stop().destroy();
+    }
+
+    @Test public void aThrottledRemoveIsSentOnceMore() throws Exception {
+        host();
+        Seat guest = null;
+        for (Seat x : ui.getState().getSeats()) if (!x.getYou()) guest = x;
+        adapter.remove(guest.getId());
+        long first = sent("REMOVE").get(0).getLong("id");
+        getLink().receive("ERROR", "\"id\":" + first + ",\"reason\":\"throttled\",\"retryMs\":800");
+        assertEquals(1, sent("REMOVE").size());
+        tick(800);
+        assertEquals(2, sent("REMOVE").size());
+        long second = sent("REMOVE").get(1).getLong("id");
+        getLink().receive("ERROR", "\"id\":" + second + ",\"reason\":\"throttled\",\"retryMs\":800");
+        tick(5000);
+        assertEquals("never a second retry", 2, sent("REMOVE").size());
+    }
+
+    @Test public void theRoomsOwnHostNeverAsksForANewCode() {
+        host();
+        assertTrue(sent("INVITE").isEmpty());
+        assertNull(button("invite"));
     }
 
     private Stream sentReplacement() {
@@ -780,8 +797,6 @@ public class RoomAdapterTest extends RoomActivityFixture {
         actions.disconnectPhone();
         assertFalse(playUI.getState().getPhonePaired());
         assertEquals("revoke",sent("PHONE").get(1).getString("action"));
-        actions.invitePeople();
-        assertEquals(InviteActivity.class.getName(),shadowOf(screen).getNextStartedActivity().getComponent().getClassName());
     }
 
     @Test public void pairingFitsTheStagingOriginWithoutChangingOrdinaryQrLimits() {
@@ -815,59 +830,56 @@ public class RoomAdapterTest extends RoomActivityFixture {
         return actions;
     }
 
-    @Test public void promotedHostCanPauseAndStillConfirmReplacement() {
-        promotedHost().invitePeople();
-        android.app.Dialog replace = ShadowDialog.getLatestDialog();
-        assertTrue(replace.isShowing());
-        replace.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
-        assertEquals(1,sent("PAUSE").size());
-        timeline(8,"paused","pause",1000,1,3,1,now()+1000,"watching",true);
-        ((android.view.ViewGroup)replace.getCurrentFocus().getParent()).getChildAt(1).performClick();
+    @Test public void promotedHostAsksForACodeOnceAndPeopleShowsIt() throws Exception {
+        promotedHost();
         assertEquals(1,sent("INVITE").size());
+        assertEquals("new",sent("INVITE").get(0).getString("action"));
+        assertEquals("",playUI.getState().getCode());
         getLink().receive("INVITATION", "\"code\":\"1089\",\"until\":1000000");
-        assertEquals(InviteActivity.class.getName(),shadowOf(screen).getNextStartedActivity().getComponent().getClassName());
+        assertEquals("1089",playUI.getState().getCode());
+        timeline(8,"running","play",1000,1,4,1,now()+1000,"watching",true);
+        assertEquals(1,sent("INVITE").size());
     }
 
-    @Test public void replacementGivesWayOnHostOrConnectionLoss() {
-        RoomPlayerBridge actions = promotedHost();
-        actions.invitePeople();
-        android.app.Dialog replace = ShadowDialog.getLatestDialog();
-        assertTrue(replace.isShowing());
-        timeline(8,"running","play",1000,2,4,2,now()+1000,"watching",true);
-        assertFalse(replace.isShowing());
-        timeline(9,"running","play",1000,1,5,1,now()+1000,"watching",true);
-        actions.invitePeople();
-        replace = ShadowDialog.getLatestDialog();
-        assertTrue(replace.isShowing());
-        getLink().lose();
-        assertFalse(replace.isShowing());
-        assertTrue(ShadowDialog.getLatestDialog().isShowing());
+    /** [ms] on the clock, the link answering every probe so it stays up. */
+    private void live(long ms) {
+        int pings = sent("PING").size();
+        for (long t = 0; t < ms; t += 500) {
+            tick(500);
+            if (sent("PING").size() > pings) { pings = sent("PING").size(); getLink().pong(1); }
+        }
     }
 
-    @Test public void stopFromReplacementClosesThePlayerOnFirstPress() {
-        promotedHost().invitePeople();
-        android.app.Dialog replace = ShadowDialog.getLatestDialog();
-        assertTrue(playing && replace.isShowing());
-        replace.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_MEDIA_STOP));
-        assertTrue(session.getClosed() && screen.isFinishing());
-        assertFalse(playing || replace.isShowing());
+    /** A guest in the lobby made host: the old host (2) left. */
+    private void promotedInLobby() throws Exception {
+        adapter.join("0042");
+        handshake(false);
+        getLink().receive("HOST", "\"member\":1,\"term\":2,\"previous\":2,\"until\":0");
+        getLink().receive("PEOPLE", "\"g\":1,\"seq\":5,\"members\":[[1,\"Jo\",\"fileReady\",true,false],[2,\"Pat\",\"fileReady\",true,false]]");
+        getLink().receive("STATE", "\"g\":1,\"rev\":2,\"mode\":\"lobby\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":1,\"cause\":\"create\"");
+        for (org.json.JSONObject status : sent("STATUS")) getLink().receive("ACK", "\"id\":" + status.getLong("id")); // the fake room answers
     }
 
-    @Test public void endFromPlayerInviteExitsOnConfirmationWithoutRoomClosed() {
-        playFilm().invitePeople();
-        Intent intent = shadowOf(screen).getNextStartedActivity();
-        ActivityController<InviteActivity> invite = Robolectric.buildActivity(InviteActivity.class,intent).setup();
-        invite.get().getWindow().getDecorView().findViewWithTag("end").performClick();
-        ((android.view.ViewGroup)ShadowDialog.getLatestDialog().getCurrentFocus().getParent()).getChildAt(1).performClick();
-        assertEquals(1,sent("END").size());
-        assertFalse(playing || screen.isFinishing());
-        getLink().receive("CLOSED","\"reason\":\"ended\"");
-        assertTrue(screen.isFinishing());
-        assertNull(playUI.getState());
-        invite.pause().stop().destroy();
+    @Test public void aRefusedCodeRequestIsTriedOnceMore() throws Exception {
+        promotedInLobby();
+        assertEquals(1,sent("INVITE").size());
+        long first = sent("INVITE").get(0).getLong("id");
+        getLink().receive("ERROR", "\"id\":" + first + ",\"reason\":\"throttled\",\"retryMs\":10000");
+        live(10000);
+        assertEquals(1,sent("INVITE").size());
+        live(1000);
+        assertEquals("once more past the cooldown",2,sent("INVITE").size());
+        assertEquals(1,getLinks().size());
+        long second = sent("INVITE").get(1).getLong("id");
+        getLink().receive("ERROR", "\"id\":" + second + ",\"reason\":\"busy\",\"retryMs\":10000");
+        live(30000);
+        assertEquals("never a third",2,sent("INVITE").size());
+        assertEquals("",ui.getState().getCode());
+        getLink().receive("INVITATION", "\"code\":\"7310\",\"until\":1000000");
+        assertEquals("7310",ui.getState().getCode());
     }
 
-    @Test public void toggleWorksOverLeaveAndInviteEvenWhenTheCoveredDecoderIsSilent() {
+    @Test public void toggleWorksOverLeave() {
         RoomPlayerBridge actions = playFilm();
         mountLayer();
         press(KeyEvent.KEYCODE_BACK,false);
@@ -875,21 +887,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(1,sent("PAUSE").size());
         assertEquals(RoomExit.Layer.LEAVE,session.getExit().getState().getLayer());
         timeline(6,"paused","pause",0,1,1,1,now()+1000,"watching",true);
-        press(KeyEvent.KEYCODE_BACK,false);
-        actions.invitePeople();
-        Intent intent = shadowOf(screen).getNextStartedActivity();
-        org.robolectric.util.ReflectionHelpers.setField(screen,"paused",true);
-        session.getPlayback().sync();
-        assertNull(session.getPlayback().getControls());
-        ActivityController<InviteActivity> invite = Robolectric.buildActivity(InviteActivity.class,intent).setup();
-        invite.get().dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
-        assertEquals(1,sent("PLAY").size());
-        timeline(7,"running","play",0,1,1,1,now()+1000,"watching",true);
-        invite.get().getWindow().getDecorView().findViewWithTag("new").performClick();
-        ShadowDialog.getLatestDialog().dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
-        assertEquals(2,sent("PAUSE").size());
-        assertFalse(playing);
-        invite.pause().stop().destroy();
+        assertEquals(RoomExit.Layer.LEAVE,session.getExit().getState().getLayer());
     }
 
     @Test public void backOverTheRealLayerAsksAndStopSilencesWithoutAnotherKey() {
@@ -1178,12 +1176,12 @@ public class RoomAdapterTest extends RoomActivityFixture {
         RoomPlayerBridge actions = playFilm();
         tick(1000);
         assertTrue(playing);
-        actions.question(false);
+        actions.question();
         assertTrue(playing);
         assertEquals(RoomExit.Layer.LEAVE,session.getExit().getState().getLayer());
         actions.stay();
         assertEquals(RoomExit.Layer.BASE,session.getExit().getState().getLayer());
-        actions.question(true);
+        actions.question();
         assertTrue(playing);
         actions.endRoom();
         assertFalse(playing);

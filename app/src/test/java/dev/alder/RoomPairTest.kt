@@ -111,11 +111,9 @@ internal class RoomPairTest : RoomFixture() {
         assertThrows(IllegalArgumentException::class.java) { RoomWire.encode("INVITE","id" to 1,"term" to 1,"action" to "offer") }
     }
 
-    @Test fun inviteAndPairUseDifferentFragments() {
+    @Test fun thePairingLinkNeverCarriesTheRoomCode() {
         scan()
         link.receive("INVITATION", """"code":"0011","until":120000""")
-        assertEquals("https://fixture.invalid/#1.i.0011", pair.inviteLink())
-        assertFalse(pair.inviteLink()!!.contains(value(11)))
         assertFalse(pair.state.link!!.contains("0011"))
     }
 

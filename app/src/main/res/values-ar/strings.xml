@@ -1094,12 +1094,10 @@
     <string name="room_joining_as">تنضم باسم</string>
     <string name="room_code_label">رمز الغرفة</string>
     <string name="room_watch_together">حفلة المشاهدة</string>
-    <string name="room_host_movie">استضافة فيلم</string>
+    <string name="room_host_movie">استضف حفلة مشاهدة!</string>
     <string name="room_hosting_as">تستضيف باسم</string>
-    <string name="room_movie_copy">يحتاج الجميع إلى نسخة من هذا الفيلم.</string>
     <string name="room_choose_file">اختيار ملف</string>
     <string name="room_open_seat">مقعد شاغر</string>
-    <string name="room_invite_someone">دعوة شخص</string>
     <string name="room_ready_count">%1$d من %2$d جاهزون</string>
     <string name="room_waiting_join">في انتظار انضمام أحد.</string>
     <string name="room_everyone_ready">الجميع جاهزون.</string>
@@ -1107,10 +1105,10 @@
     <string name="room_wait_host">في انتظار بدء المضيف.</string>
     <string name="room_press_ready">اضغط جاهز عندما تكون مستعدًا.</string>
     <string name="room_start_all">البدء للجميع</string>
-    <string name="room_invite">دعوة أشخاص</string>
     <string name="room_choose_another">اختيار ملف آخر</string>
     <string name="room_leave">مغادرة الغرفة</string>
-    <string name="room_end">إنهاء الغرفة</string>
+    <string name="room_leave_keep_going">غادر واتركها مستمرة</string>
+    <string name="room_end_everyone">إنهاء للجميع</string>
     <string name="room_ready">جاهز</string>
     <string name="room_not_ready">غير جاهز</string>
     <string name="room_host">المضيف</string>
@@ -1153,8 +1151,6 @@
     <string name="room_leave_q">مغادرة الغرفة؟</string>
     <string name="room_leave_host_body">بعد 30 ثانية، سيصبح الضيف الأقدم انضمامًا والموجود هنا مضيفًا.</string>
     <string name="room_leave_guest_body">يمكن للآخرين البقاء في الغرفة.</string>
-    <string name="room_end_q">إنهاء الغرفة للجميع؟</string>
-    <string name="room_end_body">سيتم فصل الجميع.</string>
     <string name="room_remove_q">إزالة %1$s؟</string>
     <string name="room_remove_body">سيتغير رمز الغرفة.</string>
     <string name="room_remove">إزالة</string>
@@ -1169,15 +1165,6 @@
     <string name="room_p2p_note">قد يشارك هذا المصدر عنوان شبكتك.</string>
     <string name="room_use_file">استخدام الملف</string>
     <!-- Watch Together: invite, Movie Finished, Choose Another Movie, late arrival -->
-    <string name="room_created">تم إنشاء الغرفة</string>
-    <string name="room_anyone_join">يمكن لأي شخص لديه هذا الرمز الانضمام.</string>
-    <string name="room_open_lobby">فتح الردهة</string>
-    <string name="room_new_code">رمز جديد</string>
-    <string name="room_share_trust">شاركه فقط مع أشخاص تثق بهم.</string>
-    <string name="room_close">إغلاق</string>
-    <string name="room_replace_q">استبدال الرمز؟</string>
-    <string name="room_replace_body">سيتوقف الرمز القديم عن العمل.</string>
-    <string name="room_replace">استبدال</string>
     <string name="room_movie_finished">انتهى الفيلم</string>
     <string name="room_watched_together">شاهدتموه معًا.</string>
     <string name="room_wait_choose">في انتظار أن يختار المضيف فيلمًا.</string>
@@ -1202,14 +1189,6 @@
     <string name="room_join_at">الانضمام عند %1$s</string>
     <string name="room_paused_at">متوقف مؤقتًا عند %1$s</string>
     <string name="room_catching_up">جارٍ اللحاق…</string>
-    <plurals name="room_people_joined">
-        <item quantity="zero">لم ينضم أحد</item>
-        <item quantity="one">انضم شخص واحد</item>
-        <item quantity="two">انضم شخصان</item>
-        <item quantity="few">انضم %1$d أشخاص</item>
-        <item quantity="many">انضم %1$d شخصًا</item>
-        <item quantity="other">انضم %1$d شخص</item>
-    </plurals>
     <plurals name="room_closes_in">
         <item quantity="zero">تُغلق الغرفة الآن.</item>
         <item quantity="one">تُغلق الغرفة خلال دقيقة.</item>

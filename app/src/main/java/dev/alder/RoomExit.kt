@@ -7,7 +7,7 @@ internal class RoomExit(
     private val discard: () -> Unit,
     private val depart: (alone: Boolean) -> Unit
 ) {
-    enum class Layer { BASE, PICKER, PEOPLE, MEMBER, REMOVE, LEAVE, END, ENDING, RECONNECT, CLOSED }
+    enum class Layer { BASE, PICKER, PEOPLE, MEMBER, REMOVE, LEAVE, ENDING, RECONNECT, CLOSED }
     data class State(
         val layer: Layer, val lobby: RoomLobby? = null, val target: RoomViewer? = null,
         val previousHost: Long = 0, val hostSeconds: Int = 0, val finishedMinutes: Int = 0,
@@ -33,7 +33,7 @@ internal class RoomExit(
     private var reconnectAt = 0L
     val canPlayAlone get() = !left && watching && playable()
     val ignoreReconnectBack get() = state.layer == Layer.RECONNECT && session.loop.now() - reconnectAt < 1000
-    val asking get() = state.layer == Layer.LEAVE || state.layer == Layer.END
+    val asking get() = state.layer == Layer.LEAVE
 
     init {
         if (session.exit != null || session.closed) {
@@ -135,7 +135,7 @@ internal class RoomExit(
         val current = when {
             layer == Layer.LEAVE -> layer
             reset || layer == Layer.RECONNECT || layer == Layer.PICKER && picker == null -> Layer.BASE
-            (layer == Layer.END || layer == Layer.REMOVE) &&
+            layer == Layer.REMOVE &&
                 (!view.isHost || state.lobby?.term != view.term) -> parent
             (layer == Layer.MEMBER || layer == Layer.REMOVE) && target == null -> Layer.PEOPLE
             else -> layer
@@ -185,12 +185,13 @@ internal class RoomExit(
             ?.also { refresh(Layer.PEOPLE) }
     }
 
-    fun askLeave(end: Boolean = false) {
-        if (left || (end && !state.host) || state.layer != Layer.BASE && state.layer != Layer.PEOPLE &&
-            !(state.layer == Layer.PICKER && !end && state.picker?.step == RoomMoviePicker.Step.SENDING)) return
+    /** Leave Room? (the host's also ends the room: [confirmEnd]). */
+    fun askLeave() {
+        if (left || state.layer != Layer.BASE && state.layer != Layer.PEOPLE &&
+            !(state.layer == Layer.PICKER && state.picker?.step == RoomMoviePicker.Step.SENDING)) return
         val lobby = state.lobby ?: return exit()
         parent = state.layer
-        refresh(if (end) Layer.END else Layer.LEAVE)
+        refresh(Layer.LEAVE)
         if (lobby.canCancelStart) session.cancelStart(lobby)
         else if (lobby.canWithdraw) session.ready(lobby, false)
     }
@@ -200,7 +201,7 @@ internal class RoomExit(
         when (state.layer) {
             Layer.CLOSED, Layer.ENDING -> exit()
             Layer.RECONNECT -> if (!ignoreReconnectBack) exit()
-            Layer.LEAVE, Layer.END -> if (state.lobby == null) show(State(Layer.BASE)) else refresh(parent)
+            Layer.LEAVE -> if (state.lobby == null) show(State(Layer.BASE)) else refresh(parent)
             Layer.REMOVE -> refresh(Layer.MEMBER)
             Layer.MEMBER -> refresh(Layer.PEOPLE)
             Layer.PEOPLE -> refresh(Layer.BASE)
@@ -219,12 +220,12 @@ internal class RoomExit(
     }
 
     fun confirmEnd(shown: State) {
-        if (shown !== state || !shown.host || shown.layer != Layer.END || left) return
+        if (shown !== state || !shown.host || shown.layer != Layer.LEAVE || left) return
         val lobby = shown.lobby ?: return
         session.end(lobby)
     }
 
-    /** End can be confirmed here or on the invite page above this player. */
+    /** End for Everyone, confirmed on the host's Leave Room?. */
     fun ending() = show(State(Layer.ENDING))
 
     /** The picker supplies its original authority and the newly prepared file. Wait for TITLE. */

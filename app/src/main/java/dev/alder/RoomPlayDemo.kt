@@ -13,13 +13,13 @@ import android.os.Looper
  * has) and no real room session has set [RoomPlayUi.actions]; the player checks that before touching this object. TO REMOVE IT: delete this file and the two `RoomPlayDemo` lines in PlayerActivity (onCreate and
  * onDestroy). Nothing else refers to it.
  *
- * Movies take turns: the first one you open you are the host (Continue Without on the wait card, Invite People, Remove and End
- * Room in People, seek and skip as usual); the next you are a guest (the timeline is the host's: seeking says so). In each, a
+ * Movies take turns: the first one you open you are the host (Continue Without on the wait card, Remove in People, End for
+ * Everyone on Leave Room?, seek and skip as usual); the next you are a guest (the timeline is the host's: seeking says so). In each, a
  * script repeats every 40 seconds: chat lines and reactions arrive, the host moves the movie (as a guest), one friend buffers
  * and the 10-second wait card counts down. The first time round, as host: "Your preferred track isn't available." at 12 s and
  * Connection Lost at 30 s (back 5 s later); as a guest: the host reconnects at 26 s and is back 8 s later; the second time
  * round the host leaves and you are the host after 12 seconds (the room counts 30). Pair Phone shows the QR, then the number
- * after 4 s (Pair pairs), or Pairing Expired after 20 s. Exit leaves; Continue Alone and End Room leave the room and play on.
+ * after 4 s (Pair pairs), or Pairing Expired after 20 s. Exit leaves; Continue Alone and End for Everyone leave the room and play on.
  */
 internal object RoomPlayDemo : RoomPlayActions {
     private val main = Handler(Looper.getMainLooper())
@@ -46,11 +46,11 @@ internal object RoomPlayDemo : RoomPlayActions {
         RoomPlayUi.actions = this
         owner = context
         run++
-        val me = Profiles.active(context)
+        val me = (if (host) RoomUi.host else null) ?: Profiles.active(context)
         val names = listOf("Maya", "Sam", "Priya", "Jordan").filter { !it.equals(me?.name, true) }
         val you = Seat("me", me?.name ?: context.getString(R.string.lbx_you), me?.color ?: seatColor(0), SeatStatus.READY, host = host, you = true)
         val others = (0 until 3).map { Seat("p$it", names[it], seatColor(it + 1L), SeatStatus.READY, host = !host && it == 0) }
-        s = RoomPlay((if (host) listOf(you) + others else others.take(1) + you + others.drop(1)).map { Viewer(it) })
+        s = RoomPlay((if (host) listOf(you) + others else others.take(1) + you + others.drop(1)).map { Viewer(it) }, code = if (host) "5163" else "")
         round = 0
         publish()
         script()
@@ -146,7 +146,6 @@ internal object RoomPlayDemo : RoomPlayActions {
     override fun disconnectPhone() { s = s.copy(phonePaired = false); publish() }
     override fun mute(seat: Seat, on: Boolean) { s = s.copy(muted = if (on) s.muted + seat.id else s.muted - seat.id); publish() }
     override fun remove(seat: Seat) { s = s.copy(viewers = s.viewers.filter { it.seat.id != seat.id }); publish() }
-    override fun invitePeople() {}
     override fun leave() { run++; pairRun++; RoomPlayUi.show(null) }
     override fun continueAlone() = alone()
     override fun endRoom() = alone()

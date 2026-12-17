@@ -46,8 +46,8 @@ public class RoomScenesTest {
     private final List<String> calls = new ArrayList<>();
     private ActivityController<?> controller;
 
-    private static final int MAYA = 0xFFF3D9B1, SAM = 0xFF8FA39A, PRIYA = 0xFFC98E6A, JORDAN = 0xFFA6A2BD, ALEX = 0xFFD3A66B,
-        CASEY = 0xFF8FA39A, ROBIN = 0xFFC98E6A;
+    private static final int MAYA = 0xFFD2692B, SAM = 0xFF3D76D6, PRIYA = 0xFF2E9A62, JORDAN = 0xFF8B5FD1, ALEX = 0xFFCE4C76,
+        CASEY = 0xFF3D76D6, ROBIN = 0xFF2E9A62;
 
     @Before public void setup() throws Exception {
         java.util.Locale.setDefault(java.util.Locale.US);
@@ -83,7 +83,6 @@ public class RoomScenesTest {
         public void toggleReady(RoomState shown) { calls.add("toggleReady"); }
         public void start(RoomState shown) { calls.add("start"); }
         public void cancelStart(RoomState shown) { calls.add("cancelStart"); }
-        public void newCode() { calls.add("newCode"); }
         public void chooseAnotherFile() { calls.add("chooseAnotherFile"); }
         public void audioAndSubtitles() { calls.add("audioAndSubtitles"); }
         public void leaveRoom() { calls.add("leaveRoom"); }
@@ -374,7 +373,22 @@ public class RoomScenesTest {
         assertTrue("the card stays until the room answers", guestCard.isShowing());
     }
 
-    @Test public void anOpenPlaceAsksTheHostToInviteAndAPersonsSeatOpensTheirMenu() throws Exception {
+    /** Ready is white (its word, ring and tick badge); the remote's ring stands off it, on the seat's lit tile. */
+    @Test public void readyIsWhiteAndTheRemoteStillShows() throws Exception {
+        LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:FILE_READY"), null);
+        List<RoomSeat> seats = getField(a, "seats");
+        RoomFace sam = getField(seats.get(1), "face");
+        assertEquals(Screen.TEXT, ((android.graphics.Paint) getField(sam, "line")).getColor());
+        assertEquals(Screen.TEXT, ((android.graphics.Paint) getField(sam, "badge")).getColor());
+        assertEquals(Screen.TEXT, ((TextView) find(seats.get(1), "Ready")).getCurrentTextColor());
+        seats.get(1).requestFocus();
+        assertTrue(sam.getPicked());
+        assertNotNull("the lit tile", seats.get(1).getBackground());
+        assertNull(seats.get(2).getBackground());
+        shot("H5-ready-white-focused", a.getWindow().getDecorView(), null);
+    }
+
+    @Test public void anOpenPlaceHasNothingToOpenAndAPersonsSeatOpensTheirMenu() throws Exception {
         LobbyActivity a = lobby(host(0, false, "sam:READY"), null);
         List<RoomSeat> seats = getField(a, "seats");
         assertTrue("a person's seat can be reached", seats.get(1).isFocusable());
@@ -384,15 +398,11 @@ public class RoomScenesTest {
         assertTrue("OK on a person opens their menu, nothing is sent yet", calls.isEmpty());
         assertTrue(ShadowDialog.getLatestDialog().isShowing());
         ShadowDialog.getLatestDialog().dismiss();
-        assertTrue("an open place is the host's to fill", seats.get(2).isFocusable());
-        seats.get(2).requestFocus();
-        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
-        assertTrue("Invite People is this TV's own page", calls.isEmpty());
-        assertEquals(InviteActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+        assertFalse("an open place has nothing to open", seats.get(2).isFocusable());
         controller.pause().stop().destroy();
         LobbyActivity g = lobby(guest(0, false, "READY", "sam:READY"), null);
         List<RoomSeat> theirs = getField(g, "seats");
-        assertFalse("a guest cannot invite anyone", theirs.get(3).isFocusable());
+        assertFalse("nor for a guest", theirs.get(3).isFocusable());
     }
 
     @Test public void lobbyButtonsFollowWhoYouAreAndWhatIsStillOpen() throws Exception {
@@ -439,7 +449,7 @@ public class RoomScenesTest {
         assertNotNull("the remote stays on the row", root.findFocus());
         assertTrue(root.findFocus() instanceof RoomPill);
         // Right from the last button stops: it never drops to the sixth seat below it.
-        View end = tagged(root, "end");
+        View end = tagged(root, "leave");
         end.requestFocus();
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertSame(end, root.findFocus());
@@ -615,7 +625,7 @@ public class RoomScenesTest {
         assertEquals(JoinRoomActivity.class.getName(),intent.getComponent().getClassName());
         settings.pause().stop();
         ActivityController<JoinRoomActivity> join = Robolectric.buildActivity(JoinRoomActivity.class,intent).setup();
-        assertNotNull(find(join.get().getWindow().getDecorView(),"Alex"));
+        assertNotNull(find(join.get().getWindow().getDecorView(),"Joining as Alex"));
         press(join.get(),KeyEvent.KEYCODE_BACK);
         assertTrue(join.get().isFinishing());
         join.pause().stop().destroy();
@@ -731,13 +741,27 @@ public class RoomScenesTest {
         together.setFocusableInTouchMode(true);
         play.setFocusableInTouchMode(true);
         together.requestFocus();
+        // Ends at, top left, in the Home facts line's gold: the words at 80%, the time full TUNGSTEN.
+        setField(a, "endsLeftMs", 169 * 60_000L);
+        callInstanceMethod(a, "showEnds");
+        TextView ends = (TextView) ((kotlin.Lazy<?>) getField(a, "endsAt$delegate")).getValue();
+        assertEquals(View.VISIBLE, ends.getVisibility());
+        assertEquals(Screen.TUNGSTEN & 0xCCFFFFFF, ends.getCurrentTextColor());
+        assertEquals("tnum", ends.getFontFeatureSettings());
+        android.text.Spanned line = (android.text.Spanned) ends.getText();
+        assertTrue(line.toString().startsWith("Ends at "));
+        android.text.style.ForegroundColorSpan[] gold = line.getSpans(0, line.length(), android.text.style.ForegroundColorSpan.class);
+        assertEquals(1, gold.length);
+        assertEquals(Screen.TUNGSTEN, gold[0].getForegroundColor());
+        assertEquals("Ends at ".length(), line.getSpanStart(gold[0]));
+        assertEquals(line.length(), line.getSpanEnd(gold[0]));
         shot("H1-details", root, null);
         together.performClick();
         idle(50);
         Dialog card = ShadowDialog.getLatestDialog();
         assertTrue(card.isShowing());
-        assertNotNull(find(card.getWindow().getDecorView(), "Hosting as"));
-        assertNotNull(find(card.getWindow().getDecorView(), "Everyone needs a copy of this movie."));
+        assertNotNull(find(card.getWindow().getDecorView(), "Host a Watch Party!"));
+        assertNull(find(card.getWindow().getDecorView(), "Everyone needs a copy of this movie."));
         shot("H2-consent", root, card);
         press(card, KeyEvent.KEYCODE_DPAD_CENTER); // Choose a File has the first focus
         assertFalse(card.isShowing());
@@ -869,42 +893,35 @@ public class RoomScenesTest {
     }
 
     @Test public void backAsksToLeaveAndEndsOnlyWhenAsked() throws Exception {
-        // A host with guests: the wide card names who hosts next; Stay is first, Leave Room asks the room.
+        // A host with guests: Stay is first, then Leave, Keep It Going and End for Everyone.
         LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), null);
         press(a, KeyEvent.KEYCODE_BACK);
         Dialog leave = ShadowDialog.getLatestDialog();
         assertTrue(leave.isShowing());
         assertNotNull(find(leave.getWindow().getDecorView(), "Leave Room?"));
-        assertNotNull(find(leave.getWindow().getDecorView(), "After 30 seconds, the longest-joined guest still here will host."));
+        assertNotNull(find(leave.getWindow().getDecorView(), "End for Everyone"));
         shot("H6-leave-host", a.getWindow().getDecorView(), leave);
         press(leave, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue("Stay stays", calls.isEmpty());
         assertFalse(leave.isShowing());
         press(a, KeyEvent.KEYCODE_BACK);
-        tap(ShadowDialog.getLatestDialog(), "Leave Room");
+        tap(ShadowDialog.getLatestDialog(), "Leave, Keep It Going");
         assertEquals(List.of("leaveRoom"), calls);
         calls.clear();
-        // End Room for Everyone? from its button, with the same two buttons.
-        tagged(a.getWindow().getDecorView(), "end").performClick();
-        idle(50);
-        Dialog end = ShadowDialog.getLatestDialog();
-        assertNotNull(find(end.getWindow().getDecorView(), "End Room for Everyone?"));
-        assertNotNull(find(end.getWindow().getDecorView(), "Everyone will be disconnected."));
-        shot("H6-end-room", a.getWindow().getDecorView(), end);
-        press(end, KeyEvent.KEYCODE_DPAD_CENTER);
-        assertTrue(calls.isEmpty());
+        assertNull("End Room is in Leave Room?", tagged(a.getWindow().getDecorView(), "end"));
         tagged(a.getWindow().getDecorView(), "leave").performClick();
         idle(50);
-        tap(ShadowDialog.getLatestDialog(), "Leave Room");
-        assertEquals(List.of("leaveRoom"), calls);
+        tap(ShadowDialog.getLatestDialog(), "End for Everyone");
+        assertEquals(List.of("endRoom"), calls);
         controller.pause().stop().destroy();
         calls.clear();
-        // A host alone is asked to end the room, never to leave it.
+        // A host alone: Stay or Leave Room, which ends it (no one to hand it to).
         LobbyActivity alone = lobby(host(0, false), null);
         press(alone, KeyEvent.KEYCODE_BACK);
         Dialog only = ShadowDialog.getLatestDialog();
-        assertNotNull(find(only.getWindow().getDecorView(), "End Room for Everyone?"));
-        tap(only, "End Room");
+        assertNotNull(find(only.getWindow().getDecorView(), "Leave Room?"));
+        assertNull(find(only.getWindow().getDecorView(), "After 30 seconds, the longest-joined guest still here will host."));
+        tap(only, "Leave Room");
         assertEquals(List.of("endRoom"), calls);
         controller.pause().stop().destroy();
         calls.clear();
@@ -1280,10 +1297,10 @@ public class RoomScenesTest {
         RoomUi.INSTANCE.show(host(0, false));
         RoomUi.INSTANCE.step(null);
         idle(50);
-        // Room Created (H5) opens over the lobby.
-        java.util.Set<String> opened = new java.util.HashSet<>();
+        // Straight on the lobby: no Room Created page.
+        List<String> opened = new ArrayList<>();
         for (Intent i; (i = shadowOf(a).getNextStartedActivity()) != null; ) opened.add(i.getComponent().getClassName());
-        assertEquals(java.util.Set.of(LobbyActivity.class.getName(), InviteActivity.class.getName()), opened);
+        assertEquals(List.of(LobbyActivity.class.getName()), opened);
         assertTrue(a.isFinishing());
     }
 

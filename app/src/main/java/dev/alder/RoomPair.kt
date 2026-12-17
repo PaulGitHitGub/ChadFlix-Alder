@@ -17,8 +17,6 @@ internal class RoomPair(private val room: RoomSession, private val origin: Strin
     private var approval = 0L
     private var until = 0L
 
-    fun inviteLink(): String? = room.invitation?.let { "$origin/#1.i.$it" }
-
     private fun show(next: State) {
         state = next
         changed()

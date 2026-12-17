@@ -1010,12 +1010,10 @@
     <string name="room_joining_as">Entri come</string>
     <string name="room_code_label">Codice della Stanza</string>
     <string name="room_watch_together">Serata Cinema</string>
-    <string name="room_host_movie">Ospita il Film</string>
+    <string name="room_host_movie">Organizza una Serata Cinema!</string>
     <string name="room_hosting_as">Ospiti come</string>
-    <string name="room_movie_copy">Tutti hanno bisogno di una copia di questo film.</string>
     <string name="room_choose_file">Scegli un File</string>
     <string name="room_open_seat">Posto Libero</string>
-    <string name="room_invite_someone">Invita Qualcuno</string>
     <string name="room_ready_count">%1$d su %2$d Pronti</string>
     <string name="room_waiting_join">In attesa che qualcuno entri.</string>
     <string name="room_everyone_ready">Tutti sono pronti.</string>
@@ -1023,10 +1021,10 @@
     <string name="room_wait_host">In attesa che l’host inizi.</string>
     <string name="room_press_ready">Premi Pronto quando sei a posto.</string>
     <string name="room_start_all">Avvia per Tutti</string>
-    <string name="room_invite">Invita Persone</string>
     <string name="room_choose_another">Scegli un Altro File</string>
     <string name="room_leave">Esci dalla Stanza</string>
-    <string name="room_end">Chiudi la Stanza</string>
+    <string name="room_leave_keep_going">Esci, Lascia Continuare</string>
+    <string name="room_end_everyone">Chiudi per Tutti</string>
     <string name="room_ready">Pronto</string>
     <string name="room_not_ready">Non Pronto</string>
     <string name="room_host">Host</string>
@@ -1065,8 +1063,6 @@
     <string name="room_leave_q">Uscire dalla Stanza?</string>
     <string name="room_leave_host_body">Dopo 30 secondi, l’ospite presente da più tempo diventerà l’host.</string>
     <string name="room_leave_guest_body">Gli altri possono restare nella stanza.</string>
-    <string name="room_end_q">Chiudere la Stanza per Tutti?</string>
-    <string name="room_end_body">Tutti saranno disconnessi.</string>
     <string name="room_remove_q">Rimuovere %1$s?</string>
     <string name="room_remove_body">Il codice della stanza cambierà.</string>
     <string name="room_remove">Rimuovi</string>
@@ -1081,15 +1077,6 @@
     <string name="room_p2p_note">Questa fonte può condividere il tuo indirizzo di rete.</string>
     <string name="room_use_file">Usa File</string>
     <!-- Watch Together: invite, Movie Finished, Choose Another Movie, late arrival -->
-    <string name="room_created">Stanza Creata</string>
-    <string name="room_anyone_join">Chiunque abbia questo codice può entrare.</string>
-    <string name="room_open_lobby">Apri la Sala d’Attesa</string>
-    <string name="room_new_code">Nuovo Codice</string>
-    <string name="room_share_trust">Condividilo solo con persone di fiducia.</string>
-    <string name="room_close">Chiudi</string>
-    <string name="room_replace_q">Sostituire il Codice?</string>
-    <string name="room_replace_body">Il vecchio codice smetterà di funzionare.</string>
-    <string name="room_replace">Sostituisci</string>
     <string name="room_movie_finished">Film Finito</string>
     <string name="room_watched_together">L’avete guardato insieme.</string>
     <string name="room_wait_choose">In attesa che l’host scelga un film.</string>
@@ -1114,10 +1101,6 @@
     <string name="room_join_at">Entri a %1$s</string>
     <string name="room_paused_at">In pausa a %1$s</string>
     <string name="room_catching_up">Recupero in corso…</string>
-    <plurals name="room_people_joined">
-        <item quantity="one">%1$d persona è entrata</item>
-        <item quantity="other">%1$d persone sono entrate</item>
-    </plurals>
     <plurals name="room_closes_in">
         <item quantity="one">La stanza chiude tra %1$d min.</item>
         <item quantity="other">La stanza chiude tra %1$d min.</item>

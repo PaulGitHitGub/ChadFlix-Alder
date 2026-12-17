@@ -1007,12 +1007,10 @@
     <string name="room_joining_as">Joining as</string>
     <string name="room_code_label">Room Code</string>
     <string name="room_watch_together">Watch Party</string>
-    <string name="room_host_movie">Host Movie</string>
+    <string name="room_host_movie">Host a Watch Party!</string>
     <string name="room_hosting_as">Hosting as</string>
-    <string name="room_movie_copy">Everyone needs a copy of this movie.</string>
     <string name="room_choose_file">Choose a File</string>
     <string name="room_open_seat">Open Seat</string>
-    <string name="room_invite_someone">Invite Someone</string>
     <string name="room_ready_count">%1$d of %2$d Ready</string>
     <string name="room_waiting_join">Waiting for someone to join.</string>
     <string name="room_everyone_ready">Everyone is ready.</string>
@@ -1020,10 +1018,10 @@
     <string name="room_wait_host">Waiting for the host to start.</string>
     <string name="room_press_ready">Press Ready when you’re set.</string>
     <string name="room_start_all">Start for Everyone</string>
-    <string name="room_invite">Invite People</string>
     <string name="room_choose_another">Choose Another File</string>
     <string name="room_leave">Leave Room</string>
-    <string name="room_end">End Room</string>
+    <string name="room_leave_keep_going">Leave, Keep It Going</string>
+    <string name="room_end_everyone">End for Everyone</string>
     <string name="room_ready">Ready</string>
     <string name="room_not_ready">Not Ready</string>
     <string name="room_host">Host</string>
@@ -1062,8 +1060,6 @@
     <string name="room_leave_q">Leave Room?</string>
     <string name="room_leave_host_body">After 30 seconds, the longest-joined guest still here will host.</string>
     <string name="room_leave_guest_body">Everyone else can stay in the room.</string>
-    <string name="room_end_q">End Room for Everyone?</string>
-    <string name="room_end_body">Everyone will be disconnected.</string>
     <string name="room_remove_q">Remove %1$s?</string>
     <string name="room_remove_body">The room code will change.</string>
     <string name="room_remove">Remove</string>
@@ -1078,15 +1074,6 @@
     <string name="room_p2p_note">This source can share your network address.</string>
     <string name="room_use_file">Use File</string>
     <!-- Watch Together: invite, Movie Finished, Choose Another Movie, late arrival -->
-    <string name="room_created">Room Created</string>
-    <string name="room_anyone_join">Anyone with this code can join.</string>
-    <string name="room_open_lobby">Open Lobby</string>
-    <string name="room_new_code">New Code</string>
-    <string name="room_share_trust">Share only with people you trust.</string>
-    <string name="room_close">Close</string>
-    <string name="room_replace_q">Replace the Code?</string>
-    <string name="room_replace_body">The old code will stop working.</string>
-    <string name="room_replace">Replace</string>
     <string name="room_movie_finished">Movie Finished</string>
     <string name="room_watched_together">You watched it together.</string>
     <string name="room_wait_choose">Waiting for the host to choose a movie.</string>
@@ -1111,10 +1098,6 @@
     <string name="room_join_at">Join at %1$s</string>
     <string name="room_paused_at">Paused at %1$s</string>
     <string name="room_catching_up">Catching Up…</string>
-    <plurals name="room_people_joined">
-        <item quantity="one">%1$d person joined</item>
-        <item quantity="other">%1$d people joined</item>
-    </plurals>
     <plurals name="room_closes_in">
         <item quantity="one">Room closes in %1$d min.</item>
         <item quantity="other">Room closes in %1$d min.</item>

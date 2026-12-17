@@ -84,15 +84,23 @@ class LobbyActivity : Screen() {
         root.addView(column(Gravity.START, count, sub.marginTop(3), lateAt.marginTop(4)), at(96, 298))
         pills = LinearLayout(this).apply { clipChildren = false }
         root.addView(pills, at(96, 500, -2, 56))
-        codeLabel = text(R.string.room_code_label, SMALL, color = TEXT_3).apply { includeFontPadding = false }
-        codeText = text("", SMALL, bold = true, color = TEXT_2).apply { includeFontPadding = false }
-        codeLine = LinearLayout(this).apply { addView(codeLabel); addView(codeText, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) }) }
-        root.addView(codeLine, at(96, 584))
+        // The host's code, to read out: label and digits on one baseline, centred between the buttons and the seats.
+        codeLabel = text(R.string.room_code_label, CODE_LABEL_SP, color = TEXT_3).apply { includeFontPadding = false }
+        codeText = text("", CODE_DIGITS_SP, bold = true).apply {
+            includeFontPadding = false; fontFeatureSettings = "tnum"; letterSpacing = CODE_SPACING
+        }
+        codeLine = LinearLayout(this).apply {
+            addView(codeLabel)
+            // The gap as drawn: letter spacing also puts half its width (2.4 px of 4.8) before the first digit.
+            val gap = (CODE_GAP_PX - CODE_DIGITS_SP * CODE_SPACING) / 2 * resources.displayMetrics.density
+            addView(codeText, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap.toInt() })
+        }
+        root.addView(codeLine, at(96, CODE_TOP_PX))
         val row = LinearLayout(this).apply { clipChildren = false; clipToPadding = false }
         seats = List(RoomState.MAX_SEATS) { i ->
             RoomSeat(this).also {
                 row.addView(it, LinearLayout.LayoutParams(dp(RoomSeat.WIDTH_DP), -2).apply { if (i > 0) marginStart = dp(6) })
-                // An open place asks the host to invite someone; a person's circle opens their menu.
+                // A person's circle opens their menu; an open place has nothing to open.
                 it.setOnClickListener { RoomUi.state?.let { s -> seatClicked(s, i) } }
             }
         }
@@ -171,7 +179,7 @@ class LobbyActivity : Screen() {
         buttons(s)
         val onSeat = seats.indexOfFirst { it.hasFocus() }
         seats.forEachIndexed { i, seat ->
-            seat.bind(s.seats.getOrNull(i), s.isHost); seat.visibility = View.VISIBLE
+            seat.bind(s.seats.getOrNull(i)); seat.visibility = View.VISIBLE
             if (s.matching) seat.isFocusable = false // while the TV finds its copy the circles are all there is: nothing to stop on
         }
         // The seat the remote was on stopped being one to stop on (a guest left, it became yours): the nearest that still is.
@@ -245,10 +253,8 @@ class LobbyActivity : Screen() {
         if (s.isHost) {
             return listOf(
                 Spec("start", getString(R.string.room_start_all), s.startBlock != null || s.updating || pressed == "start", true) { pressed = "start"; buttons(s); a?.start(s) },
-                Spec("invite", getString(R.string.room_invite), false, false) { openInvite() },
                 Spec("change", getString(R.string.room_choose_another), false, false) { a?.chooseAnotherFile() },
-                Spec("leave", getString(R.string.room_leave), false, false) { askLeave() },
-                Spec("end", getString(R.string.room_end), false, false) { askEnd() })
+                Spec("leave", getString(R.string.room_leave), false, false) { askLeave() })
         }
         val ready = me?.status == SeatStatus.READY
         return listOf(
@@ -283,14 +289,16 @@ class LobbyActivity : Screen() {
         for (i in want.indices) pills.getChildAt(i).setOnClickListener { if (!(it as RoomPill).off) want[i].go() }
     }
 
-    /** First focus, as drawn: Start when it can go; else the first person still short of Ready, else Invite People; a guest, Ready. */
+    /** First focus, as drawn: Start when it can go; else the first person still short of Ready, else the first button that
+     *  can be pressed (Choose Another File while alone; never a greyed one); a guest, Ready. */
     private fun startFocus(s: RoomState) {
         if (s.matching) return
         if (!s.isHost) { pills.getChildAt(0).requestFocus(); return }
         val waiting = s.notReady.firstOrNull()
-        val target = if (s.startBlock == null) pills.findViewWithTag<View>("start")
-            else if (waiting != null) seats[s.seats.indexOf(waiting)] else pills.findViewWithTag<View>("invite")
-        (target ?: pills.getChildAt(0)).requestFocus()
+        val open = (0 until pills.childCount).map { pills.getChildAt(it) as RoomPill }.firstOrNull { !it.off }
+        val target = if (s.startBlock == null) pills.findViewWithTag<View>("start")?.takeUnless { (it as RoomPill).off }
+            else if (waiting != null) seats[s.seats.indexOf(waiting)] else null
+        (target ?: open ?: pills.getChildAt(0)).requestFocus()
     }
 
     /** The 3, 2, 1 card over the lobby while a start is under way. A guest can still step back with Not Ready; the host, Cancel. */
@@ -348,8 +356,7 @@ class LobbyActivity : Screen() {
 
     private fun seatClicked(s: RoomState, i: Int) {
         val seat = s.seats.getOrNull(i)
-        if (seat == null) { if (s.isHost) openInvite(); return }
-        if (!seat.you) openPerson(s, seat)
+        if (seat != null && !seat.you) openPerson(s, seat)
     }
 
     /** OK on a circle: Mute on this TV, and for the host Remove. */
@@ -373,15 +380,8 @@ class LobbyActivity : Screen() {
     private fun askRemove(p: Seat) = show(roomCard(getString(R.string.room_remove_q, p.name), getString(R.string.room_remove_body),
         buttons = arrayOf(getString(R.string.action_cancel) to {}, getString(R.string.room_remove) to { RoomUi.actions?.remove(p.id) })), p.id)
 
-    /** Leave Room?: a host with nobody else here is asked to end the room instead. */
-    internal fun askLeave(stay: (() -> Unit)? = null) {
-        val s = RoomUi.state ?: return
-        if (s.isHost && s.seats.none { !it.host }) return askEnd()
-        show(roomCard(getString(R.string.room_leave_q), getString(if (s.isHost) R.string.room_leave_host_body else R.string.room_leave_guest_body),
-            wide = s.isHost, back = stay, buttons = arrayOf(getString(R.string.room_stay) to { stay?.invoke() }, getString(R.string.room_leave) to { RoomUi.actions?.leaveRoom() })))
-    }
-
-    private fun askEnd() = show(askEndRoom())
+    /** Leave Room? ([askLeaveRoom]): a host with nobody else here gets Stay or Leave Room, which ends the room. */
+    internal fun askLeave(stay: (() -> Unit)? = null) { askLeaveRoom(stay)?.let(::show) }
 
     /** Change only this TV's paused copy. Recheck ownership if the title moved under the list. */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -420,5 +420,14 @@ class LobbyActivity : Screen() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) { askLeave(); return true }
         return super.onKeyDown(keyCode, event)
+    }
+
+    companion object {
+        // The host's Room Code line (px on the 1920 x 1080 reference; the designer's numbers, easy to change).
+        const val CODE_LABEL_SP = SMALL // 25 px
+        const val CODE_DIGITS_SP = 20f // 40 px, bold
+        const val CODE_SPACING = .12f // em
+        const val CODE_GAP_PX = 22 // label to digits
+        const val CODE_TOP_PX = 590 // the line's top: its digits centred between the buttons (bottom 556) and the first ring (671)
     }
 }

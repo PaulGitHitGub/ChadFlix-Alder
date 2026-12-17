@@ -1002,12 +1002,10 @@
     <string name="room_joining_as">इस रूप में जुड़ रहे हैं</string>
     <string name="room_code_label">रूम कोड</string>
     <string name="room_watch_together">वॉच पार्टी</string>
-    <string name="room_host_movie">फ़िल्म होस्ट करें</string>
+    <string name="room_host_movie">वॉच पार्टी होस्ट करें!</string>
     <string name="room_hosting_as">इस रूप में होस्ट कर रहे हैं</string>
-    <string name="room_movie_copy">सभी को इस फ़िल्म की एक कॉपी चाहिए।</string>
     <string name="room_choose_file">फ़ाइल चुनें</string>
     <string name="room_open_seat">खाली सीट</string>
-    <string name="room_invite_someone">किसी को बुलाएं</string>
     <string name="room_ready_count">%1$d में से %2$d तैयार</string>
     <string name="room_waiting_join">किसी के जुड़ने का इंतज़ार है।</string>
     <string name="room_everyone_ready">सब तैयार हैं।</string>
@@ -1015,10 +1013,10 @@
     <string name="room_wait_host">होस्ट के शुरू करने का इंतज़ार है।</string>
     <string name="room_press_ready">तैयार होने पर तैयार दबाएं।</string>
     <string name="room_start_all">सबके लिए शुरू करें</string>
-    <string name="room_invite">लोगों को बुलाएं</string>
     <string name="room_choose_another">दूसरी फ़ाइल चुनें</string>
     <string name="room_leave">रूम छोड़ें</string>
-    <string name="room_end">रूम बंद करें</string>
+    <string name="room_leave_keep_going">छोड़ें, चलने दें</string>
+    <string name="room_end_everyone">सभी के लिए बंद करें</string>
     <string name="room_ready">तैयार</string>
     <string name="room_not_ready">तैयार नहीं</string>
     <string name="room_host">होस्ट</string>
@@ -1057,8 +1055,6 @@
     <string name="room_leave_q">रूम छोड़ें?</string>
     <string name="room_leave_host_body">30 सेकंड बाद, सबसे पहले जुड़ा मेहमान जो अभी यहाँ है, होस्ट बनेगा।</string>
     <string name="room_leave_guest_body">बाकी लोग रूम में रह सकते हैं।</string>
-    <string name="room_end_q">सबके लिए रूम बंद करें?</string>
-    <string name="room_end_body">सभी का कनेक्शन टूट जाएगा।</string>
     <string name="room_remove_q">%1$s को हटाएं?</string>
     <string name="room_remove_body">रूम कोड बदल जाएगा।</string>
     <string name="room_remove">हटाएं</string>
@@ -1073,15 +1069,6 @@
     <string name="room_p2p_note">यह सोर्स आपका नेटवर्क पता साझा कर सकता है।</string>
     <string name="room_use_file">फ़ाइल इस्तेमाल करें</string>
     <!-- Watch Together: invite, Movie Finished, Choose Another Movie, late arrival -->
-    <string name="room_created">रूम बन गया</string>
-    <string name="room_anyone_join">इस कोड वाला कोई भी जुड़ सकता है।</string>
-    <string name="room_open_lobby">लॉबी खोलें</string>
-    <string name="room_new_code">नया कोड</string>
-    <string name="room_share_trust">सिर्फ़ भरोसेमंद लोगों के साथ शेयर करें।</string>
-    <string name="room_close">बंद करें</string>
-    <string name="room_replace_q">कोड बदलें?</string>
-    <string name="room_replace_body">पुराना कोड काम करना बंद कर देगा।</string>
-    <string name="room_replace">बदलें</string>
     <string name="room_movie_finished">फ़िल्म ख़त्म</string>
     <string name="room_watched_together">आपने इसे साथ देखा।</string>
     <string name="room_wait_choose">होस्ट के फ़िल्म चुनने का इंतज़ार है।</string>
@@ -1106,10 +1093,6 @@
     <string name="room_join_at">%1$s पर जुड़ें</string>
     <string name="room_paused_at">%1$s पर रुका है</string>
     <string name="room_catching_up">बराबर हो रहे हैं…</string>
-    <plurals name="room_people_joined">
-        <item quantity="one">%1$d व्यक्ति जुड़ा</item>
-        <item quantity="other">%1$d लोग जुड़े</item>
-    </plurals>
     <plurals name="room_closes_in">
         <item quantity="one">रूम %1$d मिनट में बंद होगा।</item>
         <item quantity="other">रूम %1$d मिनट में बंद होगा।</item>

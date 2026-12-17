@@ -59,7 +59,7 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
         if (spinner) addView(roomFace().apply { ringOnly = true; ring = Ring.CHECKING },
             LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(12) })
         addView(text(title, Screen.SERIF_TITLE, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-2, -2))
-        under?.let { addView(it, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) }) } // Host Movie's name chip
+        under?.let { addView(it, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) }) } // Host a Watch Party!'s name chip
         message?.let { addView(text(it, Screen.BODY, color = Screen.TEXT_2).apply { gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3); bottomMargin = dp(3) }) } // the sheet's gaps: closer to the title
         note?.let { addView(text(it, Screen.BODY, color = Screen.TEXT_3).apply { gravity = Gravity.CENTER },
@@ -69,15 +69,22 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(17) })
     }
     dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE); setContentView(card) }
+    // As wide as its words on one line each (every pill's full label), within the screen's margins. A wrap-width dialog
+    // is first measured at the TV's preferred dialog width, and a pill's words broke there ("End for" without "Everyone").
+    card.measure(View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels - 2 * dp(48), View.MeasureSpec.AT_MOST),
+        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
     dialog.window?.apply {
         setBackgroundDrawable(ColorDrawable(0))
-        setLayout(-2, -2)
+        setLayout(card.measuredWidth, -2)
         setDimAmount(0.6f)
     }
     if (back != null) dialog.setOnCancelListener { back() }
     dialog.show()
     if (this !is PlayerActivity) restBehind(dialog)
-    pills.firstOrNull()?.requestFocus()
+    pills.firstOrNull()?.let { first ->
+        if (under != null) { first.id = View.generateViewId(); under.nextFocusDownId = first.id } // Down from the chip
+        first.requestFocus()
+    }
     return dialog
 }
 

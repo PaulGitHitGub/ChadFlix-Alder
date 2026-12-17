@@ -130,7 +130,7 @@ internal class RoomPlayerBridge(
         RoomPlayUi.show(RoomPlay(viewers, pause, notice, hold, chat, reactions, social.chatHidden, social.reactionsHidden,
             pair.paired, viewers.mapNotNull { it.seat.id.takeIf { id -> social.isMuted(id.toLong()) } }.toSet(),
             pairing, away, retry = retry, canContinueAlone = exit.canPlayAlone,
-            localCatchUpOnly = cause == "continue" || lobby.mode == "hold" && cause != "buffer"))
+            localCatchUpOnly = cause == "continue" || lobby.mode == "hold" && cause != "buffer", code = session.invitation.orEmpty()))
     }
 
     fun safe(chat: Boolean, reactions: Boolean) {
@@ -150,7 +150,7 @@ internal class RoomPlayerBridge(
     }
 
     val guardBack get() = exit.ignoreReconnectBack
-    fun question(end: Boolean) { if (active) exit.askLeave(end) }
+    fun question() { if (active) exit.askLeave() }
     fun stay() { if (active && exit.asking) exit.back() }
     fun retry() { if (active && retry) retryFile() }
     override fun continueWithout() { controls?.let { session.playback?.continueEarly(it) } }
@@ -172,9 +172,8 @@ internal class RoomPlayerBridge(
     override fun remove(seat: Seat) {
         val shown = roster?.takeIf { it === session.lobby && it.you.host } ?: return
         val target = shown.seats.firstOrNull { !it.you && it.member.toString() == seat.id } ?: return
-        session.command("REMOVE", "term" to shown.term, "member" to target.member)
+        session.removeOnce("term" to shown.term, "member" to target.member)
     }
-    override fun invitePeople() { if (roster?.you?.host == true) screen.openInvite() }
     override fun leave() {
         exit.exit()
         detach()
