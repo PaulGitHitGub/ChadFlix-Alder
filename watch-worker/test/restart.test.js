@@ -136,3 +136,45 @@ test("a missing peer cannot extend or reopen the deployment barrier after its ca
   assert.deepEqual(host.last("STATE"), start);
   assert.equal(host.last("PEOPLE").members[1][2], "catching");
 });
+
+test("a reset between PHONE_RESUME and ATTACH needs the simulated TV back before chat", async t => {
+  const { rebindScreens } = await import("../fixtures/phone-reconnect.js");
+  const { w, h, guest } = await screening(t);
+  w.tick(4000);
+  w.env.PAIR = { limit: () => ({ success: true }) };
+  let id = 3;
+  const phone = await pair(w, h.route, h.ws, (ws, type, fields) =>
+    ws.sendFrame(type, type === "ATTACH" ? fields : { id: id++, ...fields }));
+  await guest.sendFrame("REACT", { id: 3, emoji: 3 });
+  await phone.sendFrame("CHAT", { id: id++, text: "Film night" });
+  assert.equal(guest.last("MESSAGE").seq, 2);
+  const resume = async () => (await w.request("pair", { method: "POST",
+    headers: { Origin: "https://test.invalid", "Content-Type": "application/json" },
+    body: JSON.stringify({ v: 1, type: "PHONE_RESUME", route: h.route, proof: phone.last("PAIRED").resume }),
+  })).json();
+  await phone.lose();
+  w.tick(2000);
+  const pending = await w.socket(await resume(), true);
+  restart(w, h);
+  assert.ok(pending.closed);
+  w.tick(4000);
+  assert.equal((await resume()).reason, "busy");
+
+  function client(ws) {
+    let seq = ws.last("WELCOME").nextId;
+    return {
+      closed: ws.closed, WELCOME: ws.last("WELCOME"), TITLE: ws.last("TITLE"),
+      recover: () => w.resume(h, ws),
+      status: phase => ws.sendFrame("STATUS", { id: seq++, g: 1, rev: ws.last("STATE").rev, phase, rtt: 50 }),
+      expect(type, matches) { const state = ws.last(type); assert.ok(matches(state)); return state; },
+    };
+  }
+  await rebindScreens([client(h.ws), client(guest)], async grant => client(await w.attach(grant)));
+  const grant = await resume(), back = await w.socket(grant, true);
+  await back.sendFrame("ATTACH", { proof: grant.proof });
+  assert.deepEqual(back.frames.map(m => m.type), ["PAIRED", "CHAT_READY"]);
+  assert.equal(back.last("PAIRED").member, 1);
+  assert.equal(back.last("CHAT_READY").value, true);
+  await back.sendFrame("CHAT", { id: 1, text: "Back here" });
+  assert.equal(back.last("MESSAGE").seq, 3);
+});
