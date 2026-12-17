@@ -118,7 +118,9 @@ internal class RoomExit(
         val now = view.clock.serverTime(session.loop.now())
         val grace = if (view.clock.ready) view.host.getLong("until") - now else 0
         val idle = if (finished && view.clock.ready) minOf(view.state.getLong("until"), session.expiresAt) - now else 0
-        if (picker?.valid(lobby) == false || finished && idle <= 0) dropPicker()
+        // A title accepted just before expiry may still be on its way back with a new idle deadline.
+        if (picker?.valid(lobby) == false || finished && view.clock.ready && idle <= 0 &&
+            picker?.state?.step != RoomMoviePicker.Step.SENDING) dropPicker()
         val current = when {
             layer == Layer.LEAVE -> layer
             reset || layer == Layer.RECONNECT || layer == Layer.PICKER && picker == null -> Layer.BASE
@@ -127,7 +129,7 @@ internal class RoomExit(
             (layer == Layer.MEMBER || layer == Layer.REMOVE) && target == null -> Layer.PEOPLE
             else -> layer
         }
-        val warning = session.expiresAt - now - 300000
+        val warning = if (view.clock.ready) session.expiresAt - now - 300000 else Long.MAX_VALUE
         val nextWake = minOf(boundary(grace, 1000), boundary(idle, 60000),
             if (warning > 0) warning else Long.MAX_VALUE)
         if (nextWake != Long.MAX_VALUE && (wakeAt == 0L || now + nextWake < wakeAt)) {
@@ -142,9 +144,10 @@ internal class RoomExit(
             }
         }
         show(State(current, lobby, if (current == Layer.MEMBER || current == Layer.REMOVE) target else null,
-            view.host.getLong("previous"), remaining(grace, 1000), remaining(idle, 60000),
+            view.host.getLong("previous"), if (view.clock.ready) remaining(grace, 1000) else state.hostSeconds,
+            if (view.clock.ready) remaining(idle, 60000) else state.finishedMinutes,
             canContinueAlone = current == Layer.LEAVE && watching && playable(),
-            picker = picker?.state, tooLong = tooLong, endingSoon = warning <= 0))
+            picker = picker?.state, tooLong = tooLong, endingSoon = if (view.clock.ready) warning <= 0 else state.endingSoon))
     }
 
     private fun boundary(left: Long, unit: Long) = if (left > 0) (left - 1) % unit + 1 else Long.MAX_VALUE
@@ -210,7 +213,7 @@ internal class RoomExit(
 
     /** The picker supplies its original authority and the newly prepared file. Wait for TITLE. */
     fun chooseMovie(shown: State, movie: String, duration: Long, salt: String, check: String): Long? {
-        if (!shown.canChooseMovie || (!state.canChooseMovie && state.layer != Layer.PICKER) ||
+        if (!shown.canChooseMovie || state.layer != Layer.PICKER || state.picker?.step != RoomMoviePicker.Step.CONFIRM ||
             !RoomWire.validFile(movie, duration, salt, check)) return null
         val from = shown.lobby ?: return null
         val view = session.snapshot ?: return null

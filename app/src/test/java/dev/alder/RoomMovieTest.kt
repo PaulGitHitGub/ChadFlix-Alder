@@ -70,12 +70,8 @@ internal class RoomMovieTest : RoomPlaybackFixture() {
         assertNull(exit.chooseMovie(previous, "tt1234568", 90000, value(8), value(9,32)))
     }
 
-    @Test fun countdownMustFitAndAReplacementOfTheSameMovieIsLabelledOnce() {
+    @Test fun aReplacementOfTheSameMovieIsLabelledOnce() {
         val exit = finish()
-        assertNull(exit.chooseMovie(exit.state, "tt1234568", 995000, value(8), value(9,32)))
-        assertTrue(exit.state.tooLong)
-        assertTrue(sent("SET_TITLE").isEmpty())
-        assertTrue(exit.state.finished)
         link.view(2, 4)
         assertEquals(RoomLobby.Change.FILE, room.lobby!!.change)
         assertFalse(exit.state.tooLong)
@@ -109,6 +105,43 @@ internal class RoomMovieTest : RoomPlaybackFixture() {
         assertTrue(sent("READY").isEmpty())
         assertNotNull(room.ready(room.lobby!!, true))
         assertEquals(2L, sent("READY").single().getLong("g"))
+    }
+
+    @Test fun warningAtFiveMinutesAndLastKnownValuesSurviveClockResampling() {
+        join()
+        link.grant()
+        link.receive("WELCOME", """"member":1,"resume":"${value(5)}","until":303100,"nextId":1""")
+        link.view()
+        repeat(5) { if (it > 0) tick(150); link.pong() }
+        val exit = RoomExit(room, { false }, {}, {})
+        link.receive("STATE", """"g":1,"rev":3,"mode":"finished","media":80000,"at":0,"until":600000,"cause":"finish","actor":0""")
+        tick(999)
+        assertFalse(exit.state.endingSoon)
+        tick(1)
+        assertTrue(exit.state.endingSoon)
+        assertEquals(5, exit.state.finishedMinutes)
+        exit.openPicker { _, _ -> FutureTask { Unit } }
+        val picker = exit.picker!!
+        room.snapshot!!.clock.restart(time)
+        picker.find("film")
+        assertSame(picker, exit.picker)
+        assertEquals(5, exit.state.finishedMinutes)
+        assertTrue(exit.state.endingSoon)
+        exit.cancelPicker()
+        assertTrue(exit.state.canChooseMovie)
+    }
+
+    @Test fun startRefusedForRuntimeKeepsTheLobbyAndShowsTheNote() {
+        online()
+        val exit = RoomExit(room, { false }, {}, {})
+        link.receive("PEOPLE", """"g":1,"seq":4,"members":[[1,"Jo","fileReady",true,false],[2,"Pat","fileReady",true,false]]""")
+        link.receive("STATE", """"g":1,"rev":1,"mode":"lobby","media":0,"at":0,"until":610000,"cause":"create","actor":1""")
+        val lobby = room.lobby!!
+        val id = requireNotNull(room.start(lobby))
+        link.receive("ERROR", """"reason":"tooLong","id":$id,"retryMs":0""")
+        assertTrue(exit.state.tooLong)
+        assertSame(lobby, exit.state.lobby)
+        assertEquals(RoomExit.Layer.BASE, exit.state.layer)
     }
 
     @Test fun idleDeadlineStopsDraftAndChecksServerBeforeClosure() {

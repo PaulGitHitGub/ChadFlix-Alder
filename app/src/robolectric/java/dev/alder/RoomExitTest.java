@@ -83,7 +83,7 @@ public class RoomExitTest extends RoomActivityFixture {
     @Test public void guestBackWithdrawsReadyBeforeCountdownAndNeverResumesOnStay() {
         online();
         timeline(2, "running", "start", 0, 2, 1, 2, now()+4000, "fileReady", true);
-        screen.bindRoomPlayback$app(getRoom(), c -> Unit.INSTANCE);
+        screen.bindRoomPlayback$app(getRoom(), source("First"), c -> Unit.INSTANCE);
         back();
         assertEquals(1, sent("READY").size());
         assertFalse(sent("READY").get(0).optBoolean("value", true));
@@ -268,7 +268,7 @@ public class RoomExitTest extends RoomActivityFixture {
             getLink().pong(1);
         }
         state(2, "running", 2, 1);
-        screen.bindRoomPlayback$app(getRoom(), c -> Unit.INSTANCE);
+        screen.bindRoomPlayback$app(getRoom(), source("First"), c -> Unit.INSTANCE);
         assertTrue(playing);
         tick(900);
         assertFalse(playing);
@@ -306,7 +306,7 @@ public class RoomExitTest extends RoomActivityFixture {
     @Test public void pausedThroughGraceAndHostReturnAtTwentyNine() {
         online();
         state(2, "paused", 2, 1);
-        screen.bindRoomPlayback$app(getRoom(), c -> Unit.INSTANCE);
+        screen.bindRoomPlayback$app(getRoom(), source("First"), c -> Unit.INSTANCE);
         grace(false);
         tick(15000);
         getLink().pong(2);
@@ -339,7 +339,7 @@ public class RoomExitTest extends RoomActivityFixture {
         old.sync();
         assertFalse(playing);
         assertTrue(view().getHost());
-        screen.bindRoomPlayback$app(getRoom(), c -> Unit.INSTANCE);
+        screen.bindRoomPlayback$app(getRoom(), source("First"), c -> Unit.INSTANCE);
         tick(50);
         assertTrue(playing);
         screen.onDestroy();
@@ -393,8 +393,8 @@ public class RoomExitTest extends RoomActivityFixture {
         assertEquals(1, stops);
         assertNull(getRoom().getPlayback());
         RoomExit.State picker = view();
-        assertNotNull(room().chooseMovie(picker, "tt1234568", 80000, value(8, 16), value(9, 32)));
-        assertEquals(1, sent("SET_TITLE").size());
+        assertNull(room().chooseMovie(picker, "tt1234568", 80000, value(8, 16), value(9, 32)));
+        assertTrue(sent("SET_TITLE").isEmpty());
         assertTrue(view().getFinished());
         back();
         assertFalse(view().getCanContinueAlone());

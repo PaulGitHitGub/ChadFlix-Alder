@@ -38,6 +38,7 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
                     case "isCurrentMediaItemLive": return false;
                     case "stop": stops++; playing = false; break;
                     case "getDuration": return 80000L;
+                    case "getTotalBufferedDuration": return 0L;
                     case "getPlaybackState": return Player.STATE_READY;
                     case "getPlaybackSuppressionReason": return Player.PLAYBACK_SUPPRESSION_REASON_NONE;
                     case "isCurrentMediaItemSeekable": return true;
@@ -62,10 +63,14 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
             0L, host, term, 2, now() + 1000, "watching", true);
     }
 
+    protected PlaybackSource source(String title) {
+        return new PlaybackSource(new Stream(title, "", "", java.util.Map.of(), 0, null, null, null), null);
+    }
+
     protected RoomPlayback bind(int host) {
         online();
         state(2, "running", host, 1);
-        return screen.bindRoomPlayback$app(getRoom(), c -> {
+        return screen.bindRoomPlayback$app(getRoom(), source("First"), c -> {
             if (c != null && c.getHostOnly()) refused++;
             return Unit.INSTANCE;
         });

@@ -219,6 +219,8 @@ test("host lost during selection, successor and between-film joiner start and fi
   assert.equal(guest.last("ERROR").reason, "tooLong");
   assert.equal(late.last("STATE").until, idle);
   await guest.sendFrame("SET_TITLE", await draft(4, { term: 2, rev: 3, duration: 5000, movie: "tt7654321" }));
+  assert.equal(late.last("STATE").until, Date.now() + 600000);
+  assert.equal(late.last("STATE").until, idle + 30000);
   assert.deepEqual(late.last("PEOPLE").members.map(m => m.slice(2)),
     [["fileReady", true, false], ["joined", false, false]]);
   const next = { g: 2, rev: 4 };

@@ -174,6 +174,7 @@ internal class RoomMoviePicker(
         when (state.step) {
             Step.INPUT -> owner.cancelPicker()
             Step.MOVIE, Step.FAILED -> show(state.copy(step = Step.RESULTS))
+            Step.UNAVAILABLE -> show(if (state.movies.isEmpty()) State(Step.INPUT, state.query) else state.copy(step = Step.RESULTS))
             Step.CHECKING, Step.SOURCES -> {
                 job?.cancel(true)
                 show(state.copy(step = Step.MOVIE))

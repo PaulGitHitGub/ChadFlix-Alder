@@ -506,7 +506,8 @@ class PlayerActivity : Screen() {
             }
             main.removeCallbacks(startTimeout)
             pendingForegroundAction = null
-            sources = emptyList() // Invalidate stale open and chapter callbacks before the next movie.
+            // Invalidate callbacks keyed by attempt identity without leaving a gap in the source list.
+            sources = sources.map { it.copy() }
             resolvingStreams?.cancel()
             resolvingStreams = null
             opening = null
@@ -534,11 +535,13 @@ class PlayerActivity : Screen() {
     }
 
     /** The room handoff owns file verification. Bind only its paused decoder for this generation. */
-    internal fun bindRoomPlayback(session: RoomSession, changed: (RoomControls?) -> Unit): RoomPlayback {
+    internal fun bindRoomPlayback(session: RoomSession, source: PlaybackSource, changed: (RoomControls?) -> Unit): RoomPlayback {
         check(!paused && !stopped && !isFinishing && !isDestroyed && !player.playWhenReady)
         check(session.snapshot != null && session.lobby?.mode != "finished")
         val exit = attachRoom(session)
         roomPlayback?.detach()
+        sources = listOf(source) // Continue Alone and stall recovery must use this film's verified source.
+        at = 0
         main.removeCallbacks(tickTask)
         main.removeCallbacks(startTimeout)
         pendingForegroundAction = null
