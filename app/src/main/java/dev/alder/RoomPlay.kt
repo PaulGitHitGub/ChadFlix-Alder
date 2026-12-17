@@ -116,7 +116,7 @@ internal interface RoomPlayActions {
     fun leave()
     /** Continue Alone: out of the room, the movie keeps playing here as an ordinary one. */
     fun continueAlone()
-    /** End Room on End Room for Everyone?. */
+    /** End for Everyone on the host's Leave Room?. */
     fun endRoom()
 }
 

@@ -1020,7 +1020,6 @@
     <string name="room_start_all">Start for Everyone</string>
     <string name="room_choose_another">Choose Another File</string>
     <string name="room_leave">Leave Room</string>
-    <string name="room_end">End Room</string>
     <string name="room_leave_keep_going">Leave, Keep It Going</string>
     <string name="room_end_everyone">End for Everyone</string>
     <string name="room_ready">Ready</string>
@@ -1061,8 +1060,6 @@
     <string name="room_leave_q">Leave Room?</string>
     <string name="room_leave_host_body">After 30 seconds, the longest-joined guest still here will host.</string>
     <string name="room_leave_guest_body">Everyone else can stay in the room.</string>
-    <string name="room_end_q">End Room for Everyone?</string>
-    <string name="room_end_body">Everyone will be disconnected.</string>
     <string name="room_remove_q">Remove %1$s?</string>
     <string name="room_remove_body">The room code will change.</string>
     <string name="room_remove">Remove</string>

@@ -1023,7 +1023,6 @@
     <string name="room_start_all">Lancer pour Tous</string>
     <string name="room_choose_another">Choisir un Autre Fichier</string>
     <string name="room_leave">Quitter la Salle</string>
-    <string name="room_end">Fermer la Salle</string>
     <string name="room_leave_keep_going">Partir, Laisser Continuer</string>
     <string name="room_end_everyone">Fermer pour Tous</string>
     <string name="room_ready">Prêt</string>
@@ -1064,8 +1063,6 @@
     <string name="room_leave_q">Quitter la Salle ?</string>
     <string name="room_leave_host_body">Après 30 secondes, l’invité présent depuis le plus longtemps deviendra l’hôte.</string>
     <string name="room_leave_guest_body">Les autres peuvent rester dans la salle.</string>
-    <string name="room_end_q">Fermer la Salle pour Tous ?</string>
-    <string name="room_end_body">Tout le monde sera déconnecté.</string>
     <string name="room_remove_q">Retirer %1$s ?</string>
     <string name="room_remove_body">Le code de la salle va changer.</string>
     <string name="room_remove">Retirer</string>

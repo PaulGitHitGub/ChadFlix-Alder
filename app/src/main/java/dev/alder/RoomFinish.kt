@@ -178,7 +178,7 @@ class MovieFinishedActivity : Screen() {
 
     private fun show(next: Dialog?, what: Asking? = null) { card?.takeIf { it !== next }?.dismiss(); card = next; asking = what }
 
-    /** Leave Room? (End Room? for a host on their own). */
+    /** Leave Room? (the host's has End for Everyone). */
     private fun askLeave() = show(askLeaveRoom(), if (RoomUi.state?.isHost == true) Asking.END else Asking.LEAVE)
 
     // ---------------------------------------------------------------- Choose Another Movie
@@ -358,21 +358,19 @@ private var sendingLeave: java.lang.ref.WeakReference<Dialog>? = null
 
 /**
  * Leave Room?, as the lobby asks it. A guest: Stay or Leave Room. The host: Stay, Leave, Keep It Going (a guest hosts) or End
- * for Everyone; with nobody else here, End Room? instead (no one to hand it to). [stay]: what Stay and Back do besides closing it.
+ * for Everyone; on their own, Stay or Leave Room (which ends it: no one to hand it to). [stay]: what Stay and Back do besides closing it.
  */
 internal fun Screen.askLeaveRoom(stay: (() -> Unit)? = null): Dialog? {
     val s = RoomUi.state ?: return null
-    if (s.isHost && s.seats.none { !it.host }) return askEndRoom()
     val stays = getString(R.string.room_stay) to { stay?.invoke(); Unit }
     if (!s.isHost) return roomCard(getString(R.string.room_leave_q), getString(R.string.room_leave_guest_body), back = stay,
         buttons = arrayOf(stays, getString(R.string.room_leave) to { RoomUi.actions?.leaveRoom(); Unit }))
-    return roomCard(getString(R.string.room_leave_q), wide = true, back = stay, buttons = arrayOf(stays,
-        getString(R.string.room_leave_keep_going) to { RoomUi.actions?.leaveRoom(); Unit },
-        getString(R.string.room_end_everyone) to { if (RoomUi.state?.isHost == true) RoomUi.actions?.endRoom() }))
+    val end = { if (RoomUi.state?.isHost == true) RoomUi.actions?.endRoom() }
+    if (s.seats.none { !it.host }) return roomCard(getString(R.string.room_leave_q), back = stay,
+        buttons = arrayOf(stays, getString(R.string.room_leave) to end))
+    return roomCard(getString(R.string.room_leave_q), getString(R.string.room_leave_host_body), wide = true, back = stay, buttons = arrayOf(
+        stays, getString(R.string.room_leave_keep_going) to { RoomUi.actions?.leaveRoom(); Unit }, getString(R.string.room_end_everyone) to end))
 }
-
-internal fun Screen.askEndRoom(): Dialog = roomCard(getString(R.string.room_end_q), getString(R.string.room_end_body),
-    buttons = arrayOf(getString(R.string.room_stay) to {}, getString(R.string.room_end) to { RoomUi.actions?.endRoom() }))
 
 /** The movie is over: Movie Finished over the screen that saw it, which goes (the lobby or the player). */
 internal fun Activity.openFinished() = startActivity(Intent(this, MovieFinishedActivity::class.java))
@@ -398,7 +396,7 @@ internal fun StreamsActivity.moviePickCard(p: RoomMoviePicker.State, retry: () -
             var leave: Dialog? = null
             setOnKeyListener { _, code, e ->
                 if (code == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_UP) leave = askLeaveRoom()?.also { d ->
-                    // Leave Room? (not a lone host's End Room?, as on Movie Finished) stays open if the new movie comes now.
+                    // Leave Room? (not a lone host's, as on Movie Finished) stays open if the new movie comes now.
                     if (RoomUi.state?.seats?.any { !it.host } == true) sendingLeave = java.lang.ref.WeakReference(d)
                 }
                 code == KeyEvent.KEYCODE_BACK

@@ -225,7 +225,7 @@ internal class RoomExit(
         session.end(lobby)
     }
 
-    /** End can be confirmed here or on the invite page above this player. */
+    /** End for Everyone, confirmed on the host's Leave Room?. */
     fun ending() = show(State(Layer.ENDING))
 
     /** The picker supplies its original authority and the newly prepared file. Wait for TITLE. */

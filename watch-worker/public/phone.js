@@ -32,7 +32,7 @@
     pick(false);
     draft.value = "";
     messages.replaceChildren();
-    for (const key of ["code", "comparison", "error", "profile"]) $(key).textContent = "";
+    for (const key of ["comparison", "error", "profile"]) $(key).textContent = "";
     $("tvStopped").hidden = !byTv;
     show(page);
   }
@@ -80,12 +80,9 @@
     else wake();
   });
   addEventListener("hashchange", start);
-  $("closeInvite").onclick = $("closePage").onclick = $("dismiss").onclick = () => {
+  $("closePage").onclick = $("dismiss").onclick = () => {
     finish("idle");
     window.close();
-  };
-  $("share").onclick = () => {
-    if (!stopped) navigator.share({ title: "Watch Party", text: "Room Code: " + $("code").textContent }).catch(() => {});
   };
   $("retry").onclick = () => {
     $("retryHint").textContent = "Select Try Again on your TV and scan the new code.";
@@ -278,12 +275,7 @@
     if (location.protocol !== "https:") return;
     if (parts.length === 1 && !parts[0]) return resume();
     if (parts[0] !== "1") return;
-    if (parts.length === 3 && parts[1] === "i" && /^\d{4}$/.test(parts[2])) {
-      digits($("code"), parts[2]);
-      $("share").hidden = !navigator.share;
-      stopped = false;
-      show("invite");
-    } else if (parts.length === 4 && parts[1] === "p" && handle.test(parts[2]) && handle.test(parts[3])) {
+    if (parts.length === 4 && parts[1] === "p" && handle.test(parts[2]) && handle.test(parts[3])) {
       route = parts[2];
       connect({ type: "PAIR", challenge: parts[3] });
     } else finish("expired");

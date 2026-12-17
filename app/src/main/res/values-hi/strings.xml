@@ -1015,7 +1015,6 @@
     <string name="room_start_all">सबके लिए शुरू करें</string>
     <string name="room_choose_another">दूसरी फ़ाइल चुनें</string>
     <string name="room_leave">रूम छोड़ें</string>
-    <string name="room_end">रूम बंद करें</string>
     <string name="room_leave_keep_going">छोड़ें, चलने दें</string>
     <string name="room_end_everyone">सभी के लिए बंद करें</string>
     <string name="room_ready">तैयार</string>
@@ -1056,8 +1055,6 @@
     <string name="room_leave_q">रूम छोड़ें?</string>
     <string name="room_leave_host_body">30 सेकंड बाद, सबसे पहले जुड़ा मेहमान जो अभी यहाँ है, होस्ट बनेगा।</string>
     <string name="room_leave_guest_body">बाकी लोग रूम में रह सकते हैं।</string>
-    <string name="room_end_q">सबके लिए रूम बंद करें?</string>
-    <string name="room_end_body">सभी का कनेक्शन टूट जाएगा।</string>
     <string name="room_remove_q">%1$s को हटाएं?</string>
     <string name="room_remove_body">रूम कोड बदल जाएगा।</string>
     <string name="room_remove">हटाएं</string>

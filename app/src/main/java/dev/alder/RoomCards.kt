@@ -69,9 +69,13 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(17) })
     }
     dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE); setContentView(card) }
+    // As wide as its words on one line each (every pill's full label), within the screen's margins. A wrap-width dialog
+    // is first measured at the TV's preferred dialog width, and a pill's words broke there ("End for" without "Everyone").
+    card.measure(View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels - 2 * dp(48), View.MeasureSpec.AT_MOST),
+        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
     dialog.window?.apply {
         setBackgroundDrawable(ColorDrawable(0))
-        setLayout(-2, -2)
+        setLayout(card.measuredWidth, -2)
         setDimAmount(0.6f)
     }
     if (back != null) dialog.setOnCancelListener { back() }

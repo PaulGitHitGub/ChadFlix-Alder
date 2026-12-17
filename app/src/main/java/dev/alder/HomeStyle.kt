@@ -287,7 +287,7 @@ internal object HomeStyle {
     /** "Ends at 10:36 PM" (or "22:36", as the TV keeps time) for a title ending at [at]. */
     fun endsAt(c: Context, at: Long): String = c.getString(R.string.details_ends_at, clockTime(c, at))
 
-    private fun clockTime(c: Context, at: Long): String = android.text.format.DateFormat.format(
+    internal fun clockTime(c: Context, at: Long): String = android.text.format.DateFormat.format(
         if (android.text.format.DateFormat.is24HourFormat(c)) "HH:mm" else "h:mm a", at).toString()
 
     /** Add-ons may send plain minutes as well as formatted runtime text. */

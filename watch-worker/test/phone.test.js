@@ -14,7 +14,7 @@ const chrome = [process.env.CHROME_BIN, "/Applications/Google Chrome.app/Content
   "/usr/bin/chromium", "/usr/bin/google-chrome"].find(path => path && existsSync(path));
 
 // Run the real markup and script in an isolated browser, without a listener, DNS or packages.
-// Stub the HTTPS origin, network, time and system share sheet. Use the browser for DOM,
+// Stub the HTTPS origin, network and time. Use the browser for DOM,
 // history replacement, button and keyboard handling, reaction row, the real stylesheet and lifecycle events.
 async function exercise(mount) {
   const $ = id => document.getElementById(id);
@@ -23,7 +23,7 @@ async function exercise(mount) {
   const nonce = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))))
     .slice(0, 22).replaceAll("+", "-").replaceAll("/", "_");
   const route = nonce(), slot = nonce(), proof = nonce(), challenge = nonce(), resume = nonce();
-  const sent = [], shares = [];
+  const sent = [];
   let ws, timer, beat, calls = 0, resumes = 0, invalid = false, revoked = false;
   Object.defineProperty(document, "hidden", { value: false, writable: true });
   class Socket {
@@ -65,18 +65,15 @@ async function exercise(mount) {
     check(sent.at(-1).type === "ATTACH" && sent.at(-1).proof === proof, "proof");
     ws.receive("PAIR_CHECK", { request: 2, comparison: "0027", until: Date.now() + 5000, remainingMs: 5000 });
     check(!$("check").hidden && $("comparison").textContent === "0027" && $("comparison").children.length === 4 &&
-      shown("check") && !shown("invite") && $("chat").hidden, "comparison");
+      shown("check") && $("chat").hidden, "comparison");
   };
   history.replaceState(null, "", "#1.i.0042");
   mount({ protocol: "https:", host: "test.invalid", get hash() { return location.hash; } },
     { replaceState(a, b, path) { check(path === "/", "history path"); history.replaceState(a, b, location.pathname); } },
-    post, Socket, { share: async data => shares.push(data) }, fn => { timer = fn; }, fn => { beat = fn; });
-  check(!$("invite").hidden && $("code").textContent === "0042" && $("code").children.length === 4 &&
-    shown("invite") && !shown("check") && !shown("chat") && !shares.length && !calls, "invite");
-  $("share").click();
-  check(shares.length === 1 && shares[0].text === "Room Code: 0042", "explicit share");
+    post, Socket, {}, fn => { timer = fn; }, fn => { beat = fn; });
+  // The TV no longer shows an invite QR: an old invite link opens nothing.
+  check(!$("expired").hidden && !$("invite") && !calls, "old invite link");
   dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
-  check(!$("code").textContent, "clear invite");
   await start("");
   check(!calls && !$("idle").hidden, "bare start");
   await start("1.p.invalid");
@@ -139,13 +136,13 @@ async function exercise(mount) {
     row.querySelector(".face").textContent === "P" && row.querySelector(".face").getAttribute("aria-hidden") === "true" &&
     row.className === "m c1" &&
     row.querySelector(".said").dir === "auto" && shown("messages"), "row");
-  // Seats take the profile colours in the design's order (F3D9B1, C98E6A, 8FA39A, A6A2BD, D3A66B): 1 to 5 one each, 6 starts again.
+  // Seats take the profile colours in the design's order (D2692B, 2E9A62, 3D76D6, 8B5FD1, CE4C76): 1 to 5 one each, 6 starts again.
   const faces = [1, 2, 3, 4, 5, 6].map(member => {
     ws.receive("MESSAGE", { name: "Al", member, seq: 5, text: "x" });
     return getComputedStyle($("messages").lastElementChild.querySelector(".face")).backgroundColor;
   });
-  check(faces.join() === ["rgb(243, 217, 177)", "rgb(201, 142, 106)", "rgb(143, 163, 154)", "rgb(166, 162, 189)",
-    "rgb(211, 166, 107)", "rgb(243, 217, 177)"].join(), "seat colours");
+  check(faces.join() === ["rgb(210, 105, 43)", "rgb(46, 154, 98)", "rgb(61, 118, 214)", "rgb(139, 95, 209)",
+    "rgb(206, 76, 118)", "rgb(210, 105, 43)"].join(), "seat colours");
   const expanded = () => $("react").getAttribute("aria-expanded");
   check(expanded() === "false" && $("react").getAttribute("aria-controls") === "picker", "react collapsed");
   $("react").click();
@@ -213,7 +210,7 @@ async function exercise(mount) {
   check(!localStorage.length && !sessionStorage.length && !document.cookie, "storage");
 }
 
-test("offline browser invite, pairing, chat, expiry, history and Back cleanup", { skip: chrome ? false : "Set CHROME_BIN to a local Chromium executable" }, () => {
+test("offline browser pairing, chat, expiry, history and Back cleanup", { skip: chrome ? false : "Set CHROME_BIN to a local Chromium executable" }, () => {
   const dir = mkdtempSync(join(tmpdir(), "watch-phone-"));
   try {
     const path = join(dir, "test.html");

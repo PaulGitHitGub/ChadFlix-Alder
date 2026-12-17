@@ -48,7 +48,7 @@ import static org.robolectric.util.ReflectionHelpers.*;
 public class RoomPlayScenesTest {
     public static class Host extends Screen {}
 
-    private static final int MAYA = 0xFFF3D9B1, SAM = 0xFF8FA39A, PRIYA = 0xFFC98E6A, JORDAN = 0xFFA6A2BD, ALEX = 0xFFD3A66B;
+    private static final int MAYA = 0xFFD2692B, SAM = 0xFF3D76D6, PRIYA = 0xFF2E9A62, JORDAN = 0xFF8B5FD1, ALEX = 0xFFCE4C76;
     private static final long DURATION = 169 * 60_000L, AT = (71 * 60 + 3) * 1000L; // 1:11:03 of 2:49:00
     private final List<String> calls = new ArrayList<>();
     private final boolean[] playing = {true};
@@ -987,7 +987,7 @@ public class RoomPlayScenesTest {
         done();
     }
 
-    // ---------------------------------------------------------------- P8: Leave Room?, End Room for Everyone?
+    // ---------------------------------------------------------------- P8: Leave Room? (the host's ends the room too)
 
     @Test public void leaveAndEndAskOverTheWholePicture() throws Exception {
         animations(false); // the question drawn when its fade is done, as on the TV a moment later
@@ -1001,6 +1001,7 @@ public class RoomPlayScenesTest {
         press(KeyEvent.KEYCODE_BACK);
         assertNotNull(find(root, "After 30 seconds, the longest-joined guest still here will host."));
         assertNotNull("the host's Leave Room? also ends the room", find(root, "End for Everyone"));
+        PillsWhole.check(root);
         shot("P8-exit-host");
         pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
         pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -1022,6 +1023,18 @@ public class RoomPlayScenesTest {
         pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
         pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(List.of("endRoom"), calls);
+        done();
+        // The host with nobody else here: Stay or Exit, no body.
+        calls.clear();
+        open(play(List.of(new Viewer(MAYA_HOST_YOU, Presence.WATCHING)), null, null, null, List.of(), List.of(), false, false), false);
+        press(KeyEvent.KEYCODE_BACK);
+        assertNotNull(find(root, "Leave Room?"));
+        assertNotNull(find(root, "Stay"));
+        assertNotNull(find(root, "Exit"));
+        assertNull(find(root, "Continue Alone"));
+        assertNull(find(root, "End for Everyone"));
+        assertNull("no body when alone", find(root, "After 30 seconds, the longest-joined guest still here will host."));
+        shot("P8-exit-host-alone");
         done();
         // On your own after Continue Alone: the player's own Exit?.
         animations(false);

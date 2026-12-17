@@ -1107,7 +1107,6 @@
     <string name="room_start_all">البدء للجميع</string>
     <string name="room_choose_another">اختيار ملف آخر</string>
     <string name="room_leave">مغادرة الغرفة</string>
-    <string name="room_end">إنهاء الغرفة</string>
     <string name="room_leave_keep_going">غادر واتركها مستمرة</string>
     <string name="room_end_everyone">إنهاء للجميع</string>
     <string name="room_ready">جاهز</string>
@@ -1152,8 +1151,6 @@
     <string name="room_leave_q">مغادرة الغرفة؟</string>
     <string name="room_leave_host_body">بعد 30 ثانية، سيصبح الضيف الأقدم انضمامًا والموجود هنا مضيفًا.</string>
     <string name="room_leave_guest_body">يمكن للآخرين البقاء في الغرفة.</string>
-    <string name="room_end_q">إنهاء الغرفة للجميع؟</string>
-    <string name="room_end_body">سيتم فصل الجميع.</string>
     <string name="room_remove_q">إزالة %1$s؟</string>
     <string name="room_remove_body">سيتغير رمز الغرفة.</string>
     <string name="room_remove">إزالة</string>

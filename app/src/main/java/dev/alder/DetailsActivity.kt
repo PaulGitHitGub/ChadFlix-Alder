@@ -2645,12 +2645,21 @@ class DetailsActivity : Screen() {
                 else getString(R.string.notify_digital, digitalDate(day, localEpochDay()))
             return
         }
-        endsAt.setTextColor(TEXT_2)
+        // The Home facts line's gold: "Ends at" in TUNGSTEN at 80%, medium; the time in TUNGSTEN, semibold, tabular.
+        endsAt.setTextColor(TUNGSTEN and 0xCCFFFFFF.toInt())
         endsAt.typeface = mediumFace
+        endsAt.fontFeatureSettings = "tnum"
         val left = endsLeftMs
         endsAt.visibility = if (left > 0) View.VISIBLE else View.INVISIBLE
         if (left <= 0) return
-        endsAt.text = HomeStyle.endsAt(this, System.currentTimeMillis() + left)
+        val time = HomeStyle.clockTime(this, System.currentTimeMillis() + left)
+        val line = getString(R.string.details_ends_at, time)
+        if (endsAt.text.toString() == line) return // the same minute: nothing to redraw
+        val at = line.indexOf(time)
+        endsAt.text = android.text.SpannableString(line).apply {
+            setSpan(android.text.style.ForegroundColorSpan(TUNGSTEN), at, at + time.length, 0)
+            if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(semiBoldFace), at, at + time.length, 0)
+        }
     }
 
     override fun onResume() {

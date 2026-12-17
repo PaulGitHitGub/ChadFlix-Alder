@@ -46,8 +46,8 @@ public class RoomScenesTest {
     private final List<String> calls = new ArrayList<>();
     private ActivityController<?> controller;
 
-    private static final int MAYA = 0xFFF3D9B1, SAM = 0xFF8FA39A, PRIYA = 0xFFC98E6A, JORDAN = 0xFFA6A2BD, ALEX = 0xFFD3A66B,
-        CASEY = 0xFF8FA39A, ROBIN = 0xFFC98E6A;
+    private static final int MAYA = 0xFFD2692B, SAM = 0xFF3D76D6, PRIYA = 0xFF2E9A62, JORDAN = 0xFF8B5FD1, ALEX = 0xFFCE4C76,
+        CASEY = 0xFF3D76D6, ROBIN = 0xFF2E9A62;
 
     @Before public void setup() throws Exception {
         java.util.Locale.setDefault(java.util.Locale.US);
@@ -741,6 +741,20 @@ public class RoomScenesTest {
         together.setFocusableInTouchMode(true);
         play.setFocusableInTouchMode(true);
         together.requestFocus();
+        // Ends at, top left, in the Home facts line's gold: the words at 80%, the time full TUNGSTEN.
+        setField(a, "endsLeftMs", 169 * 60_000L);
+        callInstanceMethod(a, "showEnds");
+        TextView ends = (TextView) ((kotlin.Lazy<?>) getField(a, "endsAt$delegate")).getValue();
+        assertEquals(View.VISIBLE, ends.getVisibility());
+        assertEquals(Screen.TUNGSTEN & 0xCCFFFFFF, ends.getCurrentTextColor());
+        assertEquals("tnum", ends.getFontFeatureSettings());
+        android.text.Spanned line = (android.text.Spanned) ends.getText();
+        assertTrue(line.toString().startsWith("Ends at "));
+        android.text.style.ForegroundColorSpan[] gold = line.getSpans(0, line.length(), android.text.style.ForegroundColorSpan.class);
+        assertEquals(1, gold.length);
+        assertEquals(Screen.TUNGSTEN, gold[0].getForegroundColor());
+        assertEquals("Ends at ".length(), line.getSpanStart(gold[0]));
+        assertEquals(line.length(), line.getSpanEnd(gold[0]));
         shot("H1-details", root, null);
         together.performClick();
         idle(50);
@@ -901,12 +915,13 @@ public class RoomScenesTest {
         assertEquals(List.of("endRoom"), calls);
         controller.pause().stop().destroy();
         calls.clear();
-        // A host alone is asked to end the room, never to leave it.
+        // A host alone: Stay or Leave Room, which ends it (no one to hand it to).
         LobbyActivity alone = lobby(host(0, false), null);
         press(alone, KeyEvent.KEYCODE_BACK);
         Dialog only = ShadowDialog.getLatestDialog();
-        assertNotNull(find(only.getWindow().getDecorView(), "End Room for Everyone?"));
-        tap(only, "End Room");
+        assertNotNull(find(only.getWindow().getDecorView(), "Leave Room?"));
+        assertNull(find(only.getWindow().getDecorView(), "After 30 seconds, the longest-joined guest still here will host."));
+        tap(only, "Leave Room");
         assertEquals(List.of("endRoom"), calls);
         controller.pause().stop().destroy();
         calls.clear();

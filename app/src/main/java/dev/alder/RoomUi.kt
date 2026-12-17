@@ -124,7 +124,7 @@ internal interface RoomActions {
     fun audioAndSubtitles()
     /** Confirmed: the screen asked first (Leave Room?). */
     fun leaveRoom()
-    /** Confirmed: the screen asked first (End Room for Everyone?). */
+    /** Confirmed: the screen asked first (End for Everyone on Leave Room?). */
     fun endRoom()
 
     // Choose Another Movie (the host, on Movie Finished): the room's picker ([RoomMoviePicker]) answers with [RoomUi.pick].
@@ -142,9 +142,8 @@ internal interface RoomActions {
     fun cancelPicker()
 }
 
-/** Seat colours: the sheet's five profile colours, picked by the room's member number (1 = the host at creation, the first colour, as on the phone page) so every TV and phone paints a person alike. */
-private val SEAT_COLORS = intArrayOf(0xFFF3D9B1.toInt(), 0xFFC98E6A.toInt(), 0xFF8FA39A.toInt(), 0xFFA6A2BD.toInt(), 0xFFD3A66B.toInt())
-internal fun seatColor(member: Long): Int = SEAT_COLORS[Math.floorMod(member - 1, SEAT_COLORS.size.toLong()).toInt()]
+/** Seat colours: the five profile colours, picked by the room's member number (1 = the host at creation, the first colour, as on the phone page) so every TV and phone paints a person alike. */
+internal fun seatColor(member: Long): Int = Profiles.COLORS[Math.floorMod(member - 1, Profiles.COLORS.size.toLong()).toInt()]
 
 internal object RoomUi {
     /** The entry points (Join Room on Home, Watch Together on a title) show only while the room service is wired in. */

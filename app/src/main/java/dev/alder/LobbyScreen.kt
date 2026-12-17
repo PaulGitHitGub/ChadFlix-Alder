@@ -84,10 +84,18 @@ class LobbyActivity : Screen() {
         root.addView(column(Gravity.START, count, sub.marginTop(3), lateAt.marginTop(4)), at(96, 298))
         pills = LinearLayout(this).apply { clipChildren = false }
         root.addView(pills, at(96, 500, -2, 56))
-        codeLabel = text(R.string.room_code_label, SMALL, color = TEXT_3).apply { includeFontPadding = false }
-        codeText = text("", SMALL, bold = true, color = TEXT_2).apply { includeFontPadding = false }
-        codeLine = LinearLayout(this).apply { addView(codeLabel); addView(codeText, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) }) }
-        root.addView(codeLine, at(96, 584))
+        // The host's code, to read out: label and digits on one baseline, centred between the buttons and the seats.
+        codeLabel = text(R.string.room_code_label, CODE_LABEL_SP, color = TEXT_3).apply { includeFontPadding = false }
+        codeText = text("", CODE_DIGITS_SP, bold = true).apply {
+            includeFontPadding = false; fontFeatureSettings = "tnum"; letterSpacing = CODE_SPACING
+        }
+        codeLine = LinearLayout(this).apply {
+            addView(codeLabel)
+            // The gap as drawn: letter spacing also puts half its width (2.4 px of 4.8) before the first digit.
+            val gap = (CODE_GAP_PX - CODE_DIGITS_SP * CODE_SPACING) / 2 * resources.displayMetrics.density
+            addView(codeText, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap.toInt() })
+        }
+        root.addView(codeLine, at(96, CODE_TOP_PX))
         val row = LinearLayout(this).apply { clipChildren = false; clipToPadding = false }
         seats = List(RoomState.MAX_SEATS) { i ->
             RoomSeat(this).also {
@@ -281,14 +289,16 @@ class LobbyActivity : Screen() {
         for (i in want.indices) pills.getChildAt(i).setOnClickListener { if (!(it as RoomPill).off) want[i].go() }
     }
 
-    /** First focus, as drawn: Start when it can go; else the first person still short of Ready, else Invite People; a guest, Ready. */
+    /** First focus, as drawn: Start when it can go; else the first person still short of Ready, else the first button that
+     *  can be pressed (Choose Another File while alone; never a greyed one); a guest, Ready. */
     private fun startFocus(s: RoomState) {
         if (s.matching) return
         if (!s.isHost) { pills.getChildAt(0).requestFocus(); return }
         val waiting = s.notReady.firstOrNull()
-        val target = if (s.startBlock == null) pills.findViewWithTag<View>("start")
-            else if (waiting != null) seats[s.seats.indexOf(waiting)] else pills.findViewWithTag<View>("invite")
-        (target ?: pills.getChildAt(0)).requestFocus()
+        val open = (0 until pills.childCount).map { pills.getChildAt(it) as RoomPill }.firstOrNull { !it.off }
+        val target = if (s.startBlock == null) pills.findViewWithTag<View>("start")?.takeUnless { (it as RoomPill).off }
+            else if (waiting != null) seats[s.seats.indexOf(waiting)] else null
+        (target ?: open ?: pills.getChildAt(0)).requestFocus()
     }
 
     /** The 3, 2, 1 card over the lobby while a start is under way. A guest can still step back with Not Ready; the host, Cancel. */
@@ -410,5 +420,14 @@ class LobbyActivity : Screen() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) { askLeave(); return true }
         return super.onKeyDown(keyCode, event)
+    }
+
+    companion object {
+        // The host's Room Code line (px on the 1920 x 1080 reference; the designer's numbers, easy to change).
+        const val CODE_LABEL_SP = SMALL // 25 px
+        const val CODE_DIGITS_SP = 20f // 40 px, bold
+        const val CODE_SPACING = .12f // em
+        const val CODE_GAP_PX = 22 // label to digits
+        const val CODE_TOP_PX = 590 // the line's top: its digits centred between the buttons (bottom 556) and the first ring (671)
     }
 }

@@ -1015,7 +1015,6 @@
     <string name="room_start_all">Für Alle Starten</string>
     <string name="room_choose_another">Andere Datei Wählen</string>
     <string name="room_leave">Raum Verlassen</string>
-    <string name="room_end">Raum Beenden</string>
     <string name="room_leave_keep_going">Gehen, Weiterlaufen Lassen</string>
     <string name="room_end_everyone">Für Alle Beenden</string>
     <string name="room_ready">Bereit</string>
@@ -1056,8 +1055,6 @@
     <string name="room_leave_q">Raum Verlassen?</string>
     <string name="room_leave_host_body">Nach 30 Sekunden wird der Gast, der am längsten dabei ist, Host.</string>
     <string name="room_leave_guest_body">Alle anderen können im Raum bleiben.</string>
-    <string name="room_end_q">Raum für Alle Beenden?</string>
-    <string name="room_end_body">Alle werden getrennt.</string>
     <string name="room_remove_q">%1$s Entfernen?</string>
     <string name="room_remove_body">Der Raumcode ändert sich.</string>
     <string name="room_remove">Entfernen</string>

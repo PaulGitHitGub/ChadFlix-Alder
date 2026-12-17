@@ -18,6 +18,8 @@ import android.view.Window
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.text.Spannable
+import android.text.TextUtils
+import android.view.ViewGroup
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
 import android.view.animation.LinearInterpolator
@@ -83,7 +85,7 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
     private fun paints() {
         disc.color = color; disc.alpha = (255 * faded()).toInt()
         ink.typeface = if (ring == Ring.EMPTY) plain else bold
-        ink.color = if (ring == Ring.EMPTY) Screen.TEXT_3 else Screen.BASE
+        ink.color = if (ring == Ring.EMPTY) Screen.TEXT_3 else Screen.TEXT // white on the Jewel colours
         if (ring != Ring.EMPTY) ink.alpha = (255 * faded()).toInt()
         line.color = when (ring) {
             Ring.READY -> Screen.TEXT
@@ -304,7 +306,9 @@ internal fun Screen.nameChip(label: String, profile: Profile): LinearLayout = Li
     background = glass(Screen.BUTTON_H / 2)
     setPadding(dp(7), 0, dp(14), 0)
     addView(roomFace(), LinearLayout.LayoutParams(dp(22), dp(22)))
-    addView(text("", Screen.SMALL * 1.1f).apply { includeFontPadding = false }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
+    addView(text("", Screen.SMALL * 1.1f).apply {
+        includeFontPadding = false; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(CHIP_WORDS_W) // a long name ends in "…"
+    }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
     showName(label, profile)
     minimumHeight = dp(Screen.BUTTON_H)
 }
@@ -338,6 +342,35 @@ private fun Screen.faceMark(profile: Profile, sizeDp: Int) = object : Drawable()
     override fun getOpacity() = PixelFormat.TRANSLUCENT
 }.apply { setBounds(0, 0, dp(sizeDp), dp(sizeDp)) }
 
+/**
+ * The host chip's drop-down as drawn: no heading, a solid panel 182 dp wide with 12 dp corners, rows 38 dp high with the
+ * profile's circle (22 dp) before the name and the check at the end; the focused row is white with dark words.
+ */
+private fun Screen.dropRows(rows: List<TextView>, profiles: List<Profile>) {
+    val list = rows.first().parent as LinearLayout
+    list.getChildAt(0).visibility = View.GONE // the heading
+    list.setPadding(dp(4), dp(4), dp(4), dp(4))
+    (list.parent as View).background = rounded(0xFF1E1A16.toInt(), 12).apply { setStroke(dp(1), Screen.GLASS_EDGE) }
+    rows.forEachIndexed { i, row ->
+        val check = row.compoundDrawablesRelative[2]?.takeIf { row.currentTextColor == Screen.TUNGSTEN } // the profile in use
+        val words = row.currentTextColor
+        row.setCompoundDrawablesRelative(faceMark(profiles[i], 22), null, row.compoundDrawablesRelative[2], null)
+        row.compoundDrawablePadding = dp(8)
+        row.minHeight = dp(38); row.setPadding(dp(8), 0, dp(12), 0)
+        row.minWidth = dp(DROP_W - 8); row.maxWidth = dp(DROP_W - 8); row.maxLines = 1; row.ellipsize = TextUtils.TruncateAt.END
+        (row.layoutParams as ViewGroup.MarginLayoutParams).setMargins(0, 0, 0, 0)
+        val white = rounded(HomeStyle.WHITE, 8)
+        row.setOnFocusChangeListener { _, has ->
+            row.background = if (has) white else null
+            row.setTextColor(if (has) HomeStyle.BLACK else words)
+            check?.setTint(if (has) HomeStyle.BLACK else Screen.TUNGSTEN)
+        }
+    }
+}
+
+private const val DROP_W = 182 // the host drop-down's width, dp
+private const val CHIP_WORDS_W = 260 // "Hosting as" and the name, dp, before "…"
+
 /** Who can host: the profiles; in a demo build also a pretend Katie (never saved), so the drop-down shows with one profile. */
 private fun Screen.hostProfiles(): List<Profile> {
     val real = Profiles.all(this)
@@ -365,7 +398,7 @@ internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {
     val profiles = hostProfiles()
     if (profiles.size < 2) return
     val chevron = ImageView(this).apply { setImageResource(R.drawable.ic_chevron_down) } // a filter pill's
-    chip.addView(chevron, LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginStart = dp(6) })
+    chip.addView(chevron, LinearLayout.LayoutParams(dp(11), dp(11)).apply { marginStart = dp(6) })
     val rest = chip.background
     val white = rounded(HomeStyle.WHITE, Screen.BUTTON_H / 2)
     fun look(lit: Boolean) {
@@ -384,12 +417,7 @@ internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {
             val density = resources.displayMetrics.density
             choose(label, profiles.map { it.name }, checked = profiles.indexOfFirst { it.id == host.id },
                 anchorStartDp = (at[0] / density).toInt(), anchorTopDp = ((at[1] + height) / density).toInt() + Screen.DROP,
-                shown = { rows ->
-                    rows.forEachIndexed { i, row ->
-                        row.setCompoundDrawablesRelative(faceMark(profiles[i], 22), null, row.compoundDrawablesRelative[2], null)
-                        row.compoundDrawablePadding = dp(8)
-                    }
-                }) { i -> host = profiles[i]; look(isFocused) }
+                shown = { rows -> dropRows(rows, profiles) }) { i -> host = profiles[i]; look(isFocused) }
         }
     }
     look(false)

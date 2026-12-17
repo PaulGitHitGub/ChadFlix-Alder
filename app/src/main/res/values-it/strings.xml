@@ -1023,7 +1023,6 @@
     <string name="room_start_all">Avvia per Tutti</string>
     <string name="room_choose_another">Scegli un Altro File</string>
     <string name="room_leave">Esci dalla Stanza</string>
-    <string name="room_end">Chiudi la Stanza</string>
     <string name="room_leave_keep_going">Esci, Lascia Continuare</string>
     <string name="room_end_everyone">Chiudi per Tutti</string>
     <string name="room_ready">Pronto</string>
@@ -1064,8 +1063,6 @@
     <string name="room_leave_q">Uscire dalla Stanza?</string>
     <string name="room_leave_host_body">Dopo 30 secondi, l’ospite presente da più tempo diventerà l’host.</string>
     <string name="room_leave_guest_body">Gli altri possono restare nella stanza.</string>
-    <string name="room_end_q">Chiudere la Stanza per Tutti?</string>
-    <string name="room_end_body">Tutti saranno disconnessi.</string>
     <string name="room_remove_q">Rimuovere %1$s?</string>
     <string name="room_remove_body">Il codice della stanza cambierà.</string>
     <string name="room_remove">Rimuovi</string>

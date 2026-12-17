@@ -867,7 +867,7 @@ internal class RoomPlayLayer(
         val k = cardKey
         if (k != null && k.startsWith("person/") && personKey(s, k.removePrefix("person/").substringBefore('|')) != k) dropCard()
         if (k != null && k.startsWith("remove/") && (!s.canSeek || s.viewers.none { it.seat.id == k.removePrefix("remove/") })) dropCard()
-        if (askKey == ASK_LEAVE && hostAsk && !s.canSeek) askLeave() // End for Everyone was the host's: asked again without it
+        if (askKey == ASK_LEAVE && leaveShape(s) != leaveAsked) askLeave() // asked again as it now is (no longer host, or now alone)
     }
 
     private fun personKey(s: RoomPlay, id: String): String? =
@@ -1004,24 +1004,28 @@ internal class RoomPlayLayer(
     private var askBack: (() -> Unit)? = null
     private var askFrom: RoomButton? = null // asked from People: Stay puts the remote back on its button
     private var askArmed = false // Back was pressed on the question itself: its release answers it
-    private var hostAsk = false // the open Leave Room? has the host's End for Everyone
+    private var leaveAsked = -1 // the open Leave Room?'s [leaveShape]
     private val asking get() = askKey != null
 
-    /** Back over the picture, Back on the wait card, or Leave Room in People: Stay, Exit, Continue Alone, and the host's End for
-     *  Everyone. The movie plays on. */
+    /** Leave Room?'s three shapes: 0 a guest, 1 the host with guests, 2 the host on their own. */
+    private fun leaveShape(s: RoomPlay) = if (!s.canSeek) 0 else if (s.viewers.size > 1) 1 else 2
+
+    /** Back over the picture, Back on the wait card, or Leave Room in People: Stay, Exit and Continue Alone, with the host's End
+     *  for Everyone; the host on their own gets only Stay and Exit. The movie plays on. */
     fun askLeave() {
         val s = drawn ?: return
         if (s.alone) return
-        val end = screen.getString(R.string.room_end_everyone) to { if (drawn?.canSeek == true) actions?.endRoom() }
-        hostAsk = s.canSeek
-        ask(ASK_LEAVE, screen.getString(R.string.room_leave_q), screen.getString(if (s.canSeek) R.string.room_leave_host_body else R.string.rp_leave_guest_body), {},
-            screen.getString(R.string.room_stay) to {}, screen.getString(R.string.key_exit) to ::exit,
-            screen.getString(R.string.rp_continue_alone) to ::goAlone, *listOfNotNull(end.takeIf { s.canSeek }).toTypedArray())
+        leaveAsked = leaveShape(s)
+        val body = when (leaveAsked) { 0 -> screen.getString(R.string.rp_leave_guest_body); 1 -> screen.getString(R.string.room_leave_host_body); else -> null }
+        val more = if (leaveAsked == 2) emptyList() else listOfNotNull(screen.getString(R.string.rp_continue_alone) to ::goAlone,
+            (screen.getString(R.string.room_end_everyone) to { if (drawn?.canSeek == true) actions?.endRoom() }).takeIf { leaveAsked == 1 })
+        ask(ASK_LEAVE, screen.getString(R.string.room_leave_q), body, {},
+            screen.getString(R.string.room_stay) to {}, screen.getString(R.string.key_exit) to ::exit, *more.toTypedArray())
     }
 
     /** A question over the whole picture. Its first button is Stay (Leave Room?), or Exit on Room Closed. A button
      *  acts first and then the question goes, so nothing it set off can bring the same question back over the answer. */
-    private fun ask(key: String, title: String, body: String, back: () -> Unit, vararg buttons: Pair<String, () -> Unit>) {
+    private fun ask(key: String, title: String, body: String?, back: () -> Unit, vararg buttons: Pair<String, () -> Unit>) {
         askFrom = if (key == ASK_CLOSED) null else panel ?: askFrom
         close(); dropCard()
         if (controlsShown()) hideControls()
@@ -1046,7 +1050,7 @@ internal class RoomPlayLayer(
         askBox.addView(LinearLayout(screen).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             addView(label(title, ASK_TITLE_SP, bold = true), LinearLayout.LayoutParams(-2, -2))
-            addView(label(body, Screen.BODY, color = Screen.TEXT_2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(8) })
+            body?.let { addView(label(it, Screen.BODY, color = Screen.TEXT_2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(8) }) }
             addView(LinearLayout(screen).apply {
                 pills.forEachIndexed { i, b -> addView(b, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = screen.dp(10) }) }
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(21) })
@@ -1122,7 +1126,8 @@ internal class RoomPlayLayer(
             // The host's code for late friends, as the lobby shows it: "Room Code 5163".
             if (host && s.code.isNotEmpty()) foot.addView(LinearLayout(screen).apply {
                 addView(label(screen.getString(R.string.room_code_label), Screen.SMALL, color = Screen.TEXT_3))
-                addView(label(s.code, Screen.SMALL, bold = true, color = Screen.TEXT_2), LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
+                addView(label(s.code, Screen.SMALL, color = Screen.TEXT_2).apply { typeface = screen.semiBoldFace; fontFeatureSettings = "tnum" },
+                    LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
             }, LayoutParams(-2, -2).apply { topMargin = screen.dp(8); marginStart = screen.dp(6) })
             // The remote's way, as drawn: rows stop at the sides; the last person goes down to Hide Reactions (the host) or Leave
             // Room (a guest); a row of buttons goes up to the row above (the first goes to the last person) and down to the next.
@@ -1230,7 +1235,7 @@ internal class RoomPlayLayer(
         const val BURST_H = 70 // dp: an emoji and its name chip
         const val CHAT_MENU_W = 230 // dp: 460 px
         const val PANEL_BOTTOM = 95 // dp: the React and Chat cards' bottom edge, above the buttons
-        const val ASK_SCRIM = 0xE70E0C0A.toInt() // BASE @ 90%: Leave Room? and End Room over a film that plays on, as dark as drawn
+        const val ASK_SCRIM = 0xE70E0C0A.toInt() // BASE @ 90%: Leave Room? and Room Closed over a film that plays on, as dark as drawn
         const val ASK_SCRIM_STOPPED = 0xDB0E0C0A.toInt() // BASE @ 86%: Room Closed, over the stopped film and the player's paused shade
         const val ASK_TITLE_SP = 28f // the player's own "Exit?"
         const val ASK_LEAVE = "leave"

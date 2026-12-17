@@ -48,7 +48,7 @@ public class RoomScenes4Test {
     private final List<String> calls = new ArrayList<>();
     private ActivityController<?> controller;
 
-    private static final int MAYA = 0xFFF3D9B1, SAM = 0xFF8FA39A, PRIYA = 0xFFC98E6A, JORDAN = 0xFFA6A2BD, ALEX = 0xFFD3A66B;
+    private static final int MAYA = 0xFFD2692B, SAM = 0xFF3D76D6, PRIYA = 0xFF2E9A62, JORDAN = 0xFF8B5FD1, ALEX = 0xFFCE4C76;
     private static final String ASK_LEAVE_KEY = RoomFinishKt.ASK_LEAVE;
     private static final List<String> INTERSTELLAR = List.of("2014", "Adventure", "2h 49m", "4K Blu-ray", "Dolby Vision");
     private static final List<String> INCEPTION = List.of("2010", "Sci-Fi", "2h 28m", "4K Blu-ray", "Dolby Vision");
@@ -313,6 +313,8 @@ public class RoomScenes4Test {
         assertTrue("Stay has the remote", find(card, "Stay").isFocused());
         assertNotNull(find(card, "Leave, Keep It Going"));
         assertNotNull(find(card, "End for Everyone"));
+        assertNotNull(find(card, "After 30 seconds, the longest-joined guest still here will host."));
+        assertEquals(3, PillsWhole.check(card));
         shot("H-leave-host", root, ask);
         tap(ask, "Stay");
         assertTrue(calls.isEmpty());
@@ -323,11 +325,48 @@ public class RoomScenes4Test {
         assertEquals(List.of("endRoom"), calls);
     }
 
-    @Test public void hostOnTheirOwnIsAskedToEndTheRoom() throws Exception {
+    /** "End for" without "Everyone" on the TV: each card is as wide as its pills' whole labels, in every language. */
+    @Test public void everyLeaveRoomPillShowsItsWholeLabelInEveryLanguage() throws Exception {
+        for (String lang : new String[] {"en", "de", "es", "fr", "it", "pt", "hi", "ar"}) {
+            Settings.INSTANCE.setAppLanguage(RuntimeEnvironment.getApplication(), lang); // the app's own language setting
+            for (RoomState state : new RoomState[] {hostRoom("sam:READY"), hostRoom(),
+                    room("Interstellar", seats("sam", "sam:READY"), null, null, null)}) {
+                LobbyActivity a = lobby(state, null);
+                View leave = tagged(a.getWindow().getDecorView(), "leave");
+                leave.performClick();
+                idle(50);
+                Dialog ask = ShadowDialog.getLatestDialog();
+                View card = ask.getWindow().getDecorView();
+                assertTrue(lang + " pills", PillsWhole.check(card) >= 2);
+                if (!"en".equals(lang)) assertNull(lang + " is translated", find(card, "Leave Room?"));
+                // The window takes the card's own width, not the TV's narrower preferred dialog width.
+                assertTrue(lang, ask.getWindow().getAttributes().width >= ((ViewGroup) card.findViewById(android.R.id.content)).getChildAt(0).getMeasuredWidth());
+                if ("de".equals(lang) && state.getSeats().size() > 1 && state.isHost()) shot("H-leave-host-de", a.getWindow().getDecorView(), ask);
+                ask.dismiss();
+                controller.pause().stop().destroy();
+                controller = null;
+            }
+        }
+        Settings.INSTANCE.setAppLanguage(RuntimeEnvironment.getApplication(), "");
+    }
+
+    @Test public void hostOnTheirOwnIsAskedStayOrLeaveRoom() throws Exception {
         LobbyActivity a = lobby(hostRoom(), null);
+        View root = a.getWindow().getDecorView();
+        assertTrue("Start is greyed: the first button that can go has the remote", tagged(root, "change").isFocused());
+        assertNotNull("the code to read out", find(root, "5163"));
+        shot("H-lobby-host-alone", root, null);
         Dialog ask = pressLeave(a);
-        assertNotNull(find(ask.getWindow().getDecorView(), "End Room for Everyone?"));
-        tap(ask, "End Room");
+        View card = ask.getWindow().getDecorView();
+        assertNotNull(find(card, "Leave Room?"));
+        assertNull("no body when alone", find(card, "After 30 seconds, the longest-joined guest still here will host."));
+        assertNull(find(card, "End for Everyone"));
+        assertNull(find(card, "End Room for Everyone?"));
+        assertEquals(2, PillsWhole.check(card));
+        shot("H-leave-host-alone", root, ask);
+        tap(pressLeave(a), "Stay");
+        assertTrue(calls.isEmpty());
+        tap(pressLeave(a), "Leave Room");
         assertEquals(List.of("endRoom"), calls);
     }
 
