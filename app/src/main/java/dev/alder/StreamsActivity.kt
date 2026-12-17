@@ -582,7 +582,7 @@ class StreamsActivity : Screen() {
         if (replacing && (RoomUi.actions as? RoomAdapter)?.picking != true) return finish()
         if (!replacing && step == null && RoomUi.state != null) {
             if (!answering) return // the room changed while the host still chooses (someone joined): the list stays
-            if (roomBefore) startActivity(Intent(this, LobbyActivity::class.java)) else openNewRoom() // a new room: Room Created over its lobby
+            startActivity(Intent(this, LobbyActivity::class.java)) // a new room opens straight on its lobby
             return finish() // Back from the lobby (after Leave Room) lands on the title page
         }
         if (stepFor == step) return

@@ -73,6 +73,8 @@ internal data class RoomPlay @JvmOverloads constructor(
     val canContinueAlone: Boolean = true,
     val retry: Boolean = false,
     private val localCatchUpOnly: Boolean = false,
+    /** The room's code, for the host's People panel (empty for a guest, or until the server sends it). */
+    val code: String = "",
 ) {
     val you get() = viewers.firstOrNull { it.seat.you }
     val host get() = viewers.firstOrNull { it.seat.host }?.seat
@@ -110,7 +112,6 @@ internal interface RoomPlayActions {
     /** A person's menu in People: Mute or Unmute on this TV; Remove (the host's, after Remove Sam?). */
     fun mute(seat: Seat, on: Boolean)
     fun remove(seat: Seat)
-    fun invitePeople()
     /** Exit on Leave Room?, Room Closed or Connection Lost: out of the room (the player then closes). */
     fun leave()
     /** Continue Alone: out of the room, the movie keeps playing here as an ordinary one. */

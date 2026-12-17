@@ -1010,12 +1010,10 @@
     <string name="room_joining_as">Entrando como</string>
     <string name="room_code_label">Código da Sala</string>
     <string name="room_watch_together">Sessão em Grupo</string>
-    <string name="room_host_movie">Organizar Filme</string>
+    <string name="room_host_movie">Organize uma Sessão em Grupo!</string>
     <string name="room_hosting_as">Organizando como</string>
-    <string name="room_movie_copy">Todos precisam de uma cópia deste filme.</string>
     <string name="room_choose_file">Escolher um Arquivo</string>
     <string name="room_open_seat">Lugar Livre</string>
-    <string name="room_invite_someone">Convidar Alguém</string>
     <string name="room_ready_count">%1$d de %2$d Prontos</string>
     <string name="room_waiting_join">Esperando alguém entrar.</string>
     <string name="room_everyone_ready">Todos estão prontos.</string>
@@ -1023,10 +1021,11 @@
     <string name="room_wait_host">Esperando o anfitrião começar.</string>
     <string name="room_press_ready">Toque em Pronto quando estiver preparado.</string>
     <string name="room_start_all">Começar para Todos</string>
-    <string name="room_invite">Convidar Pessoas</string>
     <string name="room_choose_another">Escolher Outro Arquivo</string>
     <string name="room_leave">Sair da Sala</string>
     <string name="room_end">Encerrar a Sala</string>
+    <string name="room_leave_keep_going">Sair, Deixar Continuar</string>
+    <string name="room_end_everyone">Encerrar para Todos</string>
     <string name="room_ready">Pronto</string>
     <string name="room_not_ready">Não Pronto</string>
     <string name="room_host">Anfitrião</string>
@@ -1081,15 +1080,6 @@
     <string name="room_p2p_note">Esta fonte pode compartilhar seu endereço de rede.</string>
     <string name="room_use_file">Usar Arquivo</string>
     <!-- Watch Together: invite, Movie Finished, Choose Another Movie, late arrival -->
-    <string name="room_created">Sala Criada</string>
-    <string name="room_anyone_join">Qualquer pessoa com este código pode entrar.</string>
-    <string name="room_open_lobby">Abrir a Sala de Espera</string>
-    <string name="room_new_code">Novo Código</string>
-    <string name="room_share_trust">Compartilhe só com pessoas de confiança.</string>
-    <string name="room_close">Fechar</string>
-    <string name="room_replace_q">Trocar o Código?</string>
-    <string name="room_replace_body">O código antigo vai parar de funcionar.</string>
-    <string name="room_replace">Trocar</string>
     <string name="room_movie_finished">Filme Terminado</string>
     <string name="room_watched_together">Vocês assistiram juntos.</string>
     <string name="room_wait_choose">Esperando o anfitrião escolher um filme.</string>
@@ -1114,10 +1104,6 @@
     <string name="room_join_at">Entrar em %1$s</string>
     <string name="room_paused_at">Pausado em %1$s</string>
     <string name="room_catching_up">Alcançando…</string>
-    <plurals name="room_people_joined">
-        <item quantity="one">%1$d pessoa entrou</item>
-        <item quantity="other">%1$d pessoas entraram</item>
-    </plurals>
     <plurals name="room_closes_in">
         <item quantity="one">A sala fecha em %1$d min.</item>
         <item quantity="other">A sala fecha em %1$d min.</item>

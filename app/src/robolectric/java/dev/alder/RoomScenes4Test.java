@@ -36,7 +36,7 @@ import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.*;
 
 /**
- * Watch Together slice 4 at 1920 x 1080 with fixture data: the late joiner's lobby (G7), Room Created and Invite People (H5),
+ * Watch Together slice 4 at 1920 x 1080 with fixture data: the late joiner's lobby (G7), the host's one Leave Room,
  * Movie Finished (H8), Choose Another Movie (H9) and the lobby after it (H10). With -PvoiceFrames (a folder) each scene is saved
  * under the reference's own name; with -PvoiceArt (the design's refs/img folder) the art, logo and posters are the mock's.
  */
@@ -91,7 +91,6 @@ public class RoomScenes4Test {
         public void toggleReady(RoomState shown) { calls.add("toggleReady"); }
         public void start(RoomState shown) { calls.add("start"); }
         public void cancelStart(RoomState shown) { calls.add("cancelStart"); }
-        public void newCode() { calls.add("newCode"); }
         public void chooseAnotherFile() { calls.add("chooseAnotherFile"); }
         public void audioAndSubtitles() { calls.add("audioAndSubtitles"); }
         public void leaveRoom() { calls.add("leaveRoom"); }
@@ -290,80 +289,68 @@ public class RoomScenes4Test {
         assertEquals(List.of("toggleReady"), calls);
     }
 
-    // ---------------------------------------------------------------- H5: Room Created, Invite People, Replace the Code?
+    // ---------------------------------------------------------------- the host's one Leave Room (no Invite page)
 
     private RoomState hostRoom(String... rest) { return room("Interstellar", seats("maya", rest), null, null, null); }
 
-    @Test public void roomCreatedShowsTheCodeAndWhoJoined() throws Exception {
-        RoomUi.INSTANCE.show(hostRoom());
-        InviteActivity a = open(InviteActivity.class, null);
+    private Dialog pressLeave(LobbyActivity a) {
+        View leave = find(a.getWindow().getDecorView(), "Leave Room");
+        while (!leave.isClickable()) leave = (View) leave.getParent();
+        leave.performClick();
+        idle(50);
+        return ShadowDialog.getLatestDialog();
+    }
+
+    @Test public void hostLeaveRoomAsksStayKeepItGoingOrEndForEveryone() throws Exception {
+        LobbyActivity a = lobby(hostRoom("sam:READY", "priya:READY"), null);
         View root = a.getWindow().getDecorView();
-        assertNotNull(find(root, "Room Created"));
-        assertNotNull(find(root, "Open Lobby"));
-        for (String d : new String[]{"5", "1", "6", "3"}) assertNotNull("the code is how people join", find(root, d));
-        assertNull("no QR: a room has no link", find(root, "Scan to Share"));
-        View nobody = find(root, "0 people joined");
-        assertTrue("nobody yet, no line", nobody == null || !nobody.isShown());
-        assertTrue("Open Lobby has the remote", tagged(root, "lobby").isFocused());
-        shot("H5-invite", root, null);
-        int[] before = new int[2];
-        find(root, "Room Created").getLocationOnScreen(before);
-        RoomUi.INSTANCE.show(hostRoom("sam:JOINED", "priya:JOINED"));
-        idle(50);
-        assertNotNull(find(root, "2 people joined"));
-        int[] after = new int[2];
-        find(root, "Room Created").getLocationOnScreen(after);
-        assertEquals("a person joining moves nothing", before[1], after[1]);
-        shot("H5-invite-joined", root, null);
-        // New Code asks first; Replace asks the room, Cancel does nothing.
-        RoomUi.INSTANCE.show(hostRoom());
-        idle(50);
-        tagged(root, "new").performClick();
-        idle(50);
-        Dialog ask = ShadowDialog.getLatestDialog();
-        assertNotNull(find(ask.getWindow().getDecorView(), "Replace the Code?"));
-        shot("H5-replace-code", root, ask);
-        tap(ask, "Cancel");
+        assertNull("no Invite page", find(root, "Invite People"));
+        assertNull("End Room is in Leave Room?", find(root, "End Room"));
+        assertNotNull("the code is on the lobby", find(root, "5163"));
+        Dialog ask = pressLeave(a);
+        View card = ask.getWindow().getDecorView();
+        assertNotNull(find(card, "Leave Room?"));
+        assertTrue("Stay has the remote", find(card, "Stay").isFocused());
+        assertNotNull(find(card, "Leave, Keep It Going"));
+        assertNotNull(find(card, "End for Everyone"));
+        shot("H-leave-host", root, ask);
+        tap(ask, "Stay");
         assertTrue(calls.isEmpty());
-        tagged(root, "new").performClick();
-        idle(50);
-        tap(ShadowDialog.getLatestDialog(), "Replace");
-        assertEquals(List.of("newCode"), calls);
-        // Open Lobby (and Back) close it on the lobby.
-        tagged(root, "lobby").performClick();
-        assertTrue(a.isFinishing());
-    }
-
-    @Test public void invitePeopleFromTheLobbySaysCloseAndEndRoomAsksFirst() throws Exception {
-        LobbyActivity lobby = lobby(hostRoom("sam:READY", "priya:READY", "jordan:READY"), null);
-        View invite = find(lobby.getWindow().getDecorView(), "Invite People");
-        while (!invite.isClickable()) invite = (View) invite.getParent();
-        invite.performClick();
-        Intent next = shadowOf(lobby).getNextStartedActivity();
-        assertEquals(InviteActivity.class.getName(), next.getComponent().getClassName());
-        assertTrue("nothing is sent to the room", calls.isEmpty());
-        end();
-        InviteActivity a = open(InviteActivity.class, next);
-        View root = a.getWindow().getDecorView();
-        assertNotNull(find(root, "Invite People"));
-        assertNotNull(find(root, "Close"));
-        assertNotNull(find(root, "3 people joined"));
-        shot("H5-invite-again", root, null);
-        tagged(root, "end").performClick();
-        idle(50);
-        tap(ShadowDialog.getLatestDialog(), "End Room");
+        tap(pressLeave(a), "Leave, Keep It Going");
+        assertEquals(List.of("leaveRoom"), calls);
+        calls.clear();
+        tap(pressLeave(a), "End for Everyone");
         assertEquals(List.of("endRoom"), calls);
-        // A guest never sees it.
-        end();
-        RoomUi.INSTANCE.show(lateRoom("READY", false));
-        InviteActivity g = Robolectric.buildActivity(InviteActivity.class).setup().get();
-        assertTrue(g.isFinishing());
     }
 
-    @Test public void anOpenSeatOpensInvitePeople() throws Exception {
-        LobbyActivity a = lobby(hostRoom("sam:READY"), "2");
-        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals(InviteActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+    @Test public void hostOnTheirOwnIsAskedToEndTheRoom() throws Exception {
+        LobbyActivity a = lobby(hostRoom(), null);
+        Dialog ask = pressLeave(a);
+        assertNotNull(find(ask.getWindow().getDecorView(), "End Room for Everyone?"));
+        tap(ask, "End Room");
+        assertEquals(List.of("endRoom"), calls);
+    }
+
+    @Test public void guestLeaveRoomIsUnchanged() throws Exception {
+        LobbyActivity a = lobby(room("Interstellar", seats("sam", "sam:READY"), null, null, null), null);
+        Dialog ask = pressLeave(a);
+        View card = ask.getWindow().getDecorView();
+        assertNotNull(find(card, "Everyone else can stay in the room."));
+        assertTrue(find(card, "Stay").isFocused());
+        assertNull(find(card, "End for Everyone"));
+        assertNull(find(card, "Leave, Keep It Going"));
+        tap(ask, "Leave Room");
+        assertEquals(List.of("leaveRoom"), calls);
+    }
+
+    @Test public void anOpenSeatIsOnlyOpenSeat() throws Exception {
+        LobbyActivity a = lobby(hostRoom("sam:READY"), null);
+        List<RoomSeat> seats = getField(a, "seats");
+        assertFalse("nothing to open", seats.get(2).isFocusable());
+        assertNotNull(find(seats.get(2), "Open Seat"));
+        assertNull(find(a.getWindow().getDecorView(), "Invite Someone"));
+        seats.get(2).performClick();
+        assertNull(shadowOf(a).getNextStartedActivity());
         assertTrue(calls.isEmpty());
     }
 
@@ -618,7 +605,7 @@ public class RoomScenes4Test {
         assertFalse(lobby.isFinishing());
         end();
         open(LobbyActivity.class, next);
-        tap(ShadowDialog.getLatestDialog(), "Leave Room");
+        tap(ShadowDialog.getLatestDialog(), "Leave, Keep It Going");
         assertEquals(List.of("leaveRoom"), calls);
         // Answered before the movie came: nothing is asked again.
         end();
@@ -639,13 +626,14 @@ public class RoomScenes4Test {
         under.pause().stop().destroy();
     }
 
-    /** End Room? is the host's: when the host changes, an open one goes. */
-    @Test public void endRoomGoesWithTheHost() throws Exception {
+    /** The host's Leave Room? can end the room: when the host changes, an open one goes. */
+    @Test public void hostLeaveRoomGoesWithTheHost() throws Exception {
         MovieFinishedActivity a = finishedFor("maya");
-        tagged(a.getWindow().getDecorView(), "endroom").performClick();
+        assertNull("End Room is in Leave Room?", tagged(a.getWindow().getDecorView(), "endroom"));
+        tagged(a.getWindow().getDecorView(), "leave").performClick();
         idle(50);
         Dialog end = ShadowDialog.getLatestDialog();
-        assertNotNull(find(end.getWindow().getDecorView(), "End Room for Everyone?"));
+        assertNotNull(find(end.getWindow().getDecorView(), "End for Everyone"));
         List<Seat> moved = List.of(s("maya:JOINED", false, true), s("sam:JOINED", true, false));
         RoomUi.INSTANCE.show(room("Interstellar", moved, null, finished(), null));
         idle(50);
@@ -916,19 +904,13 @@ public class RoomScenes4Test {
         assertTrue(a.isFinishing());
         List<String> opened = new ArrayList<>();
         for (Intent i; (i = shadowOf(a).getNextStartedActivity()) != null; ) opened.add(i.getComponent().getClassName());
-        assertFalse(opened.contains(InviteActivity.class.getName()));
-        assertTrue(opened.contains(LobbyActivity.class.getName()));
+        assertEquals(List.of(LobbyActivity.class.getName()), opened);
     }
 
     /** The real way in: each new screen is opened by what opens it on the TV, resolved through the app's manifest, and starts. */
     @Test public void theNewScreensAreDeclaredAndOpen() throws Exception {
         shadowOf((Application) app).checkActivities(true); // an undeclared screen throws, as on the TV
         LobbyActivity lobby = lobby(hostRoom("sam:READY"), null);
-        View invite = find(lobby.getWindow().getDecorView(), "Invite People");
-        while (!invite.isClickable()) invite = (View) invite.getParent();
-        invite.performClick();
-        Intent toInvite = shadowOf(lobby).getNextStartedActivity();
-        assertNotNull(app.getPackageManager().resolveActivity(toInvite, 0));
         RoomUi.INSTANCE.show(room("Interstellar", seats("maya", "sam:JOINED"), null, finished(), null));
         idle(50);
         Intent toFinished = shadowOf(lobby).getNextStartedActivity();
@@ -938,11 +920,7 @@ public class RoomScenes4Test {
         MovieFinishedActivity done = open(MovieFinishedActivity.class, toFinished);
         assertFalse(done.isFinishing());
         end();
-        RoomUi.INSTANCE.show(hostRoom("sam:READY"));
-        InviteActivity inv = open(InviteActivity.class, toInvite);
-        assertFalse(inv.isFinishing());
-        end();
-        // A new room: no room yet as the list opens; once made, the lobby with Room Created over it.
+        // A new room: no room yet as the list opens; once made, straight on its lobby.
         RoomUi.INSTANCE.show(null);
         StreamsActivity list = open(StreamsActivity.class, new Intent().putExtra("type", "movie").putExtra("id", "tt0816692")
             .putExtra("name", "Interstellar").putExtra("videoId", "tt0816692").putExtra("pick", true).putExtra("together", true));
@@ -955,8 +933,7 @@ public class RoomScenes4Test {
             made.add(i.getComponent().getClassName());
             assertNotNull(i.toString(), app.getPackageManager().resolveActivity(i, 0));
         }
-        assertEquals(java.util.Set.of(LobbyActivity.class.getName(), InviteActivity.class.getName()), new java.util.HashSet<>(made));
-        assertEquals(2, made.size());
+        assertEquals(List.of(LobbyActivity.class.getName()), made);
     }
 
     @Test public void theLobbySaysNewMovieOrFileChanged() throws Exception {

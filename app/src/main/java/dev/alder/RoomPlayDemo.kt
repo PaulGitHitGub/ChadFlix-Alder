@@ -46,11 +46,11 @@ internal object RoomPlayDemo : RoomPlayActions {
         RoomPlayUi.actions = this
         owner = context
         run++
-        val me = Profiles.active(context)
+        val me = (if (host) RoomUi.host else null) ?: Profiles.active(context)
         val names = listOf("Maya", "Sam", "Priya", "Jordan").filter { !it.equals(me?.name, true) }
         val you = Seat("me", me?.name ?: context.getString(R.string.lbx_you), me?.color ?: seatColor(0), SeatStatus.READY, host = host, you = true)
         val others = (0 until 3).map { Seat("p$it", names[it], seatColor(it + 1L), SeatStatus.READY, host = !host && it == 0) }
-        s = RoomPlay((if (host) listOf(you) + others else others.take(1) + you + others.drop(1)).map { Viewer(it) })
+        s = RoomPlay((if (host) listOf(you) + others else others.take(1) + you + others.drop(1)).map { Viewer(it) }, code = if (host) "5163" else "")
         round = 0
         publish()
         script()
@@ -146,7 +146,6 @@ internal object RoomPlayDemo : RoomPlayActions {
     override fun disconnectPhone() { s = s.copy(phonePaired = false); publish() }
     override fun mute(seat: Seat, on: Boolean) { s = s.copy(muted = if (on) s.muted + seat.id else s.muted - seat.id); publish() }
     override fun remove(seat: Seat) { s = s.copy(viewers = s.viewers.filter { it.seat.id != seat.id }); publish() }
-    override fun invitePeople() {}
     override fun leave() { run++; pairRun++; RoomPlayUi.show(null) }
     override fun continueAlone() = alone()
     override fun endRoom() = alone()

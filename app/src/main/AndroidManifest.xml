@@ -66,8 +66,6 @@
         <activity android:name=".DetailsActivity" android:screenOrientation="landscape" />
         <activity android:name=".JoinRoomActivity" android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout" />
-        <activity android:name=".InviteActivity" android:screenOrientation="landscape"
-            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout" />
         <activity android:name=".MovieFinishedActivity" android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout" />
         <activity android:name=".LobbyActivity" android:screenOrientation="landscape"

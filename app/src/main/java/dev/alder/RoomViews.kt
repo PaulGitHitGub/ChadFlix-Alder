@@ -3,6 +3,8 @@ package dev.alder
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.PixelFormat
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
@@ -14,6 +16,10 @@ import android.view.Gravity
 import android.view.View
 import android.view.Window
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.text.Spannable
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
 import android.view.animation.LinearInterpolator
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -80,14 +86,15 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
         ink.color = if (ring == Ring.EMPTY) Screen.TEXT_3 else Screen.BASE
         if (ring != Ring.EMPTY) ink.alpha = (255 * faded()).toInt()
         line.color = when (ring) {
-            Ring.READY, Ring.CHECKING -> Screen.TUNGSTEN
+            Ring.READY -> Screen.TEXT
+            Ring.CHECKING -> Screen.TUNGSTEN
             Ring.FILE_READY -> Screen.TEXT_2
             Ring.JOINED -> 0x38F3EEE6
             Ring.EMPTY -> Screen.GLASS_EDGE
             else -> HomeStyle.LIST_RED
         }
         line.strokeCap = if (ring == Ring.CHECKING) Paint.Cap.ROUND else Paint.Cap.BUTT
-        badge.color = if (ring == Ring.READY) Screen.TUNGSTEN else HomeStyle.LIST_RED
+        badge.color = if (ring == Ring.READY) Screen.TEXT else HomeStyle.LIST_RED
     }
 
     private fun spin() {
@@ -243,14 +250,14 @@ internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
         onFocusChangeListener = View.OnFocusChangeListener { _, has -> background = if (has) lit else null; face.picked = has }
     }
 
-    /** [seat] null: an open place, which only the host can reach (to invite someone into it). */
-    fun bind(seat: Seat?, host: Boolean) {
+    /** [seat] null: an open place, which the remote passes by. */
+    fun bind(seat: Seat?) {
         if (seat == null) {
             face.ring = Ring.EMPTY; face.letter = ""
             name.text = screen.getString(R.string.room_open_seat); name.setTextColor(Screen.TEXT_3)
-            status.text = if (host) screen.getString(R.string.room_invite_someone) else " "; status.setTextColor(Screen.TEXT_3)
+            status.text = " "; status.setTextColor(Screen.TEXT_3)
             role.text = ""
-            isFocusable = host
+            isFocusable = false
             return
         }
         face.letter = seat.name.take(1).uppercase(); face.color = seat.color; face.ring = seat.status.ring()
@@ -258,7 +265,7 @@ internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
         status.text = screen.seatWord(seat)
         status.setTextColor(when {
             seat.status == SeatStatus.UNAVAILABLE -> HomeStyle.LIST_RED
-            seat.status == SeatStatus.READY && !seat.host -> Screen.TUNGSTEN
+            seat.status == SeatStatus.READY && !seat.host -> Screen.TEXT
             else -> Screen.TEXT_2
         })
         role.text = listOfNotNull(
@@ -291,18 +298,51 @@ internal fun Screen.seatWord(seat: Seat) = when {
 /** A [RoomFace] set in this screen's Inter. */
 internal fun Screen.roomFace() = RoomFace(this, text("", Screen.SMALL, bold = true).typeface, text("", Screen.SMALL).typeface)
 
-/** "Joining as  Alex": a profile's circle and name on a glass chip (Join Room, Host Movie). */
+/** "Joining as Alex": a profile's circle, then the label (muted) and the name as one line, on a glass chip (Join Room, Host a Watch Party!). */
 internal fun Screen.nameChip(label: String, profile: Profile): LinearLayout = LinearLayout(this).apply {
     gravity = Gravity.CENTER_VERTICAL
     background = glass(Screen.BUTTON_H / 2)
     setPadding(dp(7), 0, dp(14), 0)
-    val face = roomFace().apply { letter = profile.name.take(1).uppercase(); color = profile.color }
-    addView(face, LinearLayout.LayoutParams(dp(22), dp(22)))
-    addView(text(label, Screen.SMALL * 1.1f, color = Screen.TEXT_3).apply { includeFontPadding = false },
-        LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
-    addView(text(profile.name, Screen.SMALL * 1.1f).apply { includeFontPadding = false },
-        LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
+    addView(roomFace(), LinearLayout.LayoutParams(dp(22), dp(22)))
+    addView(text("", Screen.SMALL * 1.1f).apply { includeFontPadding = false }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
+    showName(label, profile)
     minimumHeight = dp(Screen.BUTTON_H)
+}
+
+/** [nameChip]'s circle and words for [profile]; [lit]: the remote is on it, dark words on a pill's white. */
+private fun LinearLayout.showName(label: String, profile: Profile, lit: Boolean = false) {
+    (getChildAt(0) as RoomFace).apply { letter = profile.name.take(1).uppercase(); color = profile.color }
+    (getChildAt(1) as TextView).apply {
+        text = SpannableString("$label ${profile.name}").apply {
+            setSpan(ForegroundColorSpan(if (lit) Screen.FOCUSED_VALUE else Screen.TEXT_3), 0, label.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        setTextColor(if (lit) HomeStyle.BLACK else Screen.TEXT)
+    }
+}
+
+/** A profile's circle, [sizeDp] square, as a drawable: a [Screen.choose] row's start (its rows are words). */
+private fun Screen.faceMark(profile: Profile, sizeDp: Int) = object : Drawable() {
+    private val face = roomFace().apply {
+        letter = profile.name.take(1).uppercase(); color = profile.color
+        layout(0, 0, dp(sizeDp), dp(sizeDp))
+    }
+    override fun draw(canvas: Canvas) {
+        canvas.save()
+        canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+        face.draw(canvas)
+        canvas.restore()
+    }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(filter: ColorFilter?) {}
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
+}.apply { setBounds(0, 0, dp(sizeDp), dp(sizeDp)) }
+
+/** Who can host: the profiles; in a demo build also a pretend Katie (never saved), so the drop-down shows with one profile. */
+private fun Screen.hostProfiles(): List<Profile> {
+    val real = Profiles.all(this)
+    if (!Updates.mine(this).contains("demo")) return real
+    return real + Profile("demo-katie", "Katie", Profiles.COLORS.firstOrNull { c -> real.none { it.color == c } } ?: Profiles.COLORS[1], "")
 }
 
 /** Where a view sits on the 1920 x 1080 reference, in its px (the screens were drawn at one dp = two px). */
@@ -312,10 +352,45 @@ internal fun Screen.at(x: Int, y: Int, w: Int = -2, h: Int = -2) =
     }
 
 /**
- * Host Movie: the card the title page's Watch Together opens first. The host's own name goes on the room, and everyone
- * needs a copy of the movie (each TV plays its own, matched by length). Choose a File goes on to the file list; Cancel, or Back, closes it.
+ * Host a Watch Party!: the card the title page's Watch Together opens first. The chip's name goes on the room ([RoomUi.host]):
+ * with more than one profile it is a drop-down of them, under it (the app's own profile stays as it is). Choose a File goes on
+ * to the file list (each TV plays its own copy, matched by length); Cancel, or Back, closes it.
  */
 internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {
-    roomCard(getString(R.string.room_host_movie), getString(R.string.room_movie_copy), under = nameChip(getString(R.string.room_hosting_as), profile),
-        buttons = arrayOf(getString(R.string.room_choose_file) to chooseFile, getString(R.string.action_cancel) to {}))
+    var host = profile
+    val label = getString(R.string.room_hosting_as)
+    val chip = nameChip(label, host)
+    roomCard(getString(R.string.room_host_movie), under = chip,
+        buttons = arrayOf(getString(R.string.room_choose_file) to { RoomUi.host = host; chooseFile() }, getString(R.string.action_cancel) to {}))
+    val profiles = hostProfiles()
+    if (profiles.size < 2) return
+    val chevron = ImageView(this).apply { setImageResource(R.drawable.ic_chevron_down) } // a filter pill's
+    chip.addView(chevron, LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginStart = dp(6) })
+    val rest = chip.background
+    val white = rounded(HomeStyle.WHITE, Screen.BUTTON_H / 2)
+    fun look(lit: Boolean) {
+        chip.background = if (lit) white else rest
+        chip.showName(label, host, lit)
+        chevron.setColorFilter(if (lit) Screen.FOCUSED_VALUE else Screen.TEXT_3)
+    }
+    chip.apply {
+        id = View.generateViewId()
+        isFocusable = true
+        if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false // the white fill alone shows focus
+        nextFocusLeftId = id; nextFocusRightId = id; nextFocusUpId = id
+        onFocusChangeListener = View.OnFocusChangeListener { _, has -> look(has) }
+        setOnClickListener {
+            val at = IntArray(2).also(::getLocationOnScreen)
+            val density = resources.displayMetrics.density
+            choose(label, profiles.map { it.name }, checked = profiles.indexOfFirst { it.id == host.id },
+                anchorStartDp = (at[0] / density).toInt(), anchorTopDp = ((at[1] + height) / density).toInt() + Screen.DROP,
+                shown = { rows ->
+                    rows.forEachIndexed { i, row ->
+                        row.setCompoundDrawablesRelative(faceMark(profiles[i], 22), null, row.compoundDrawablesRelative[2], null)
+                        row.compoundDrawablePadding = dp(8)
+                    }
+                }) { i -> host = profiles[i]; look(isFocused) }
+        }
+    }
+    look(false)
 }

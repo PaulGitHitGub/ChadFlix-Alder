@@ -59,7 +59,7 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
         if (spinner) addView(roomFace().apply { ringOnly = true; ring = Ring.CHECKING },
             LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(12) })
         addView(text(title, Screen.SERIF_TITLE, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-2, -2))
-        under?.let { addView(it, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) }) } // Host Movie's name chip
+        under?.let { addView(it, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) }) } // Host a Watch Party!'s name chip
         message?.let { addView(text(it, Screen.BODY, color = Screen.TEXT_2).apply { gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3); bottomMargin = dp(3) }) } // the sheet's gaps: closer to the title
         note?.let { addView(text(it, Screen.BODY, color = Screen.TEXT_3).apply { gravity = Gravity.CENTER },
@@ -77,7 +77,7 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
     if (back != null) dialog.setOnCancelListener { back() }
     dialog.show()
     if (this !is PlayerActivity) restBehind(dialog)
-    pills.firstOrNull()?.requestFocus()
+    pills.firstOrNull()?.let { first -> first.id = View.generateViewId(); under?.nextFocusDownId = first.id; first.requestFocus() } // Down from the chip
     return dialog
 }
 

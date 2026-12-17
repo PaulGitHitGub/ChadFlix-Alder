@@ -80,7 +80,6 @@ public class RoomPlayScenesTest {
         public void disconnectPhone() { calls.add("disconnectPhone"); }
         public void mute(Seat seat, boolean on) { calls.add("mute " + seat.getName() + " " + on); }
         public void remove(Seat seat) { calls.add("remove " + seat.getName()); }
-        public void invitePeople() { calls.add("invitePeople"); }
         public void leave() { calls.add("leave"); }
         public void continueAlone() { calls.add("continueAlone"); }
         public void endRoom() { calls.add("endRoom"); }
@@ -117,6 +116,12 @@ public class RoomPlayScenesTest {
     private static final Presence W = Presence.WATCHING;
 
     private static RoomPlay plain(boolean hostView) { return play(people(hostView, Presence.WATCHING), null, null, null, List.of(), List.of(), false, false); }
+
+    /** [plain], with the room's code as the server sends it to the host. */
+    private static RoomPlay coded(boolean hostView) {
+        return new RoomPlay(people(hostView, Presence.WATCHING), null, null, null, List.of(), List.of(), false, false, false,
+            java.util.Set.of(), null, null, null, false, true, false, false, hostView ? "5163" : "");
+    }
 
     // ---------------------------------------------------------------- the rig: the real player's controls over the picture
 
@@ -814,12 +819,16 @@ public class RoomPlayScenesTest {
     // ---------------------------------------------------------------- P7: People
 
     @Test public void people() throws Exception {
-        open(plain(true), false);
+        open(coded(true), false);
         controls(roomButton(2));
         roomButton(2).performClick();
         idle(400);
         assertFalse("the controls make way", (Boolean) getField(player, "shown"));
         assertEquals("the host's opens on Sam", "p-sam", root.findFocus().getTag());
+        assertNull("no Invite People", find(root, "Invite People"));
+        assertNull("End Room is in Leave Room?", find(root, "End Room"));
+        assertNotNull("the host's code for late friends", find(root, "Room Code"));
+        assertNotNull(find(root, "5163"));
         shot("P7-people-host");
         pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
         assertNotNull("OK opens Sam's menu", card());
@@ -834,10 +843,10 @@ public class RoomPlayScenesTest {
         pressFocused(KeyEvent.KEYCODE_DPAD_DOWN);
         pressFocused(KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals("the last row goes down to Hide Reactions", "rx", root.findFocus().getTag());
-        pressFocused(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals("then to End Room", "end", root.findFocus().getTag());
+        pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("then Leave Room", "leave", root.findFocus().getTag());
         pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertNotNull("End Room asks first", find(root, "End Room for Everyone?"));
+        assertNotNull("Leave Room asks first", find(root, "End for Everyone"));
         playing[0] = false; // paused, so the controls stay up to be looked at
         press(KeyEvent.KEYCODE_BACK);
         assertFalse(layer().getOpen());
@@ -850,12 +859,12 @@ public class RoomPlayScenesTest {
         assertFalse(layer().getOpen());
         assertTrue("Back puts the remote on People", roomButton(2).isFocused());
         done();
-        open(plain(false), false);
+        open(coded(false), false);
         controls(roomButton(2));
         roomButton(2).performClick();
         idle(400);
         assertEquals("p-maya", root.findFocus().getTag());
-        assertNull("no Invite or End Room for a guest", find(root, "End Room"));
+        assertNull("no code for a guest", find(root, "Room Code"));
         shot("P7-people-guest");
         done();
     }
@@ -991,10 +1000,10 @@ public class RoomPlayScenesTest {
         recordPlayer();
         press(KeyEvent.KEYCODE_BACK);
         assertNotNull(find(root, "After 30 seconds, the longest-joined guest still here will host."));
+        assertNotNull("the host's Leave Room? also ends the room", find(root, "End for Everyone"));
         shot("P8-exit-host");
         pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
         pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
-        pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT); // stops at the end
         pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(List.of("continueAlone"), calls);
         done();
@@ -1003,12 +1012,13 @@ public class RoomPlayScenesTest {
         controls(roomButton(2));
         roomButton(2).performClick();
         idle(400);
-        ((View) root.findViewWithTag("end")).requestFocus();
+        ((View) root.findViewWithTag("leave")).requestFocus();
         pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertNotNull(find(root, "End Room for Everyone?"));
-        assertNotNull(find(root, "Everyone will be disconnected."));
+        assertNotNull(find(root, "End for Everyone"));
         assertEquals("People makes way", 0, ((ViewGroup) getField(layer(), "panelBox")).getChildCount());
         shot("P8-end-room");
+        pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
+        pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
         pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
         pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(List.of("endRoom"), calls);
@@ -1364,17 +1374,18 @@ public class RoomPlayScenesTest {
         idle(50);
         assertTrue("nothing removed", calls.isEmpty());
         done();
-        // End Room for Everyone?, then no longer the host.
+        // The host's Leave Room?, then no longer the host: asked again without End for Everyone.
         open(plain(true), false);
         controls(roomButton(2));
         roomButton(2).performClick();
         idle(400);
-        ((View) root.findViewWithTag("end")).requestFocus();
+        ((View) root.findViewWithTag("leave")).requestFocus();
         pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertNotNull(find(root, "End Room for Everyone?"));
+        assertNotNull(find(root, "End for Everyone"));
         RoomPlayUi.INSTANCE.show(plain(false));
         idle(50);
-        assertNull(find(root, "End Room for Everyone?"));
+        assertNull(find(root, "End for Everyone"));
+        assertNotNull(find(root, "Leave Room?"));
         assertTrue(calls.isEmpty());
         done();
     }

@@ -120,8 +120,6 @@ internal interface RoomActions {
     fun start(shown: RoomState)
     /** The host's Cancel during the countdown. A guest's Not Ready there is [toggleReady]. */
     fun cancelStart(shown: RoomState)
-    /** Confirmed (Replace the Code?): the room's code changes and the old one stops working. */
-    fun newCode()
     fun chooseAnotherFile()
     fun audioAndSubtitles()
     /** Confirmed: the screen asked first (Leave Room?). */
@@ -156,6 +154,8 @@ internal object RoomUi {
         private set
     /** The title Watch Together was pressed on, until the room is made (the file list and the lobby are for it). */
     var movie: RoomMovie? = null
+    /** Who hosts it: the profile picked on Host a Watch Party! (null: the app's own profile). Its name and colour go on the room. */
+    var host: Profile? = null
     var step: RoomStep? = null
         private set
     /** Choose Another Movie, while the host has it open (null otherwise). */

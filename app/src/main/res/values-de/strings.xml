@@ -1002,12 +1002,10 @@
     <string name="room_joining_as">Beitritt als</string>
     <string name="room_code_label">Raumcode</string>
     <string name="room_watch_together">Watchparty</string>
-    <string name="room_host_movie">Film Hosten</string>
+    <string name="room_host_movie">Eine Watchparty Hosten!</string>
     <string name="room_hosting_as">Host ist</string>
-    <string name="room_movie_copy">Alle brauchen eine Kopie dieses Films.</string>
     <string name="room_choose_file">Datei Wählen</string>
     <string name="room_open_seat">Freier Platz</string>
-    <string name="room_invite_someone">Jemanden Einladen</string>
     <string name="room_ready_count">%1$d von %2$d Bereit</string>
     <string name="room_waiting_join">Warte auf weitere Teilnehmer.</string>
     <string name="room_everyone_ready">Alle sind bereit.</string>
@@ -1015,10 +1013,11 @@
     <string name="room_wait_host">Warte darauf, dass der Host startet.</string>
     <string name="room_press_ready">Drücke Bereit, wenn du so weit bist.</string>
     <string name="room_start_all">Für Alle Starten</string>
-    <string name="room_invite">Leute Einladen</string>
     <string name="room_choose_another">Andere Datei Wählen</string>
     <string name="room_leave">Raum Verlassen</string>
     <string name="room_end">Raum Beenden</string>
+    <string name="room_leave_keep_going">Gehen, Weiterlaufen Lassen</string>
+    <string name="room_end_everyone">Für Alle Beenden</string>
     <string name="room_ready">Bereit</string>
     <string name="room_not_ready">Nicht Bereit</string>
     <string name="room_host">Host</string>
@@ -1073,15 +1072,6 @@
     <string name="room_p2p_note">Diese Quelle kann deine Netzwerkadresse teilen.</string>
     <string name="room_use_file">Datei Verwenden</string>
     <!-- Watch Together: invite, Movie Finished, Choose Another Movie, late arrival -->
-    <string name="room_created">Raum Erstellt</string>
-    <string name="room_anyone_join">Mit diesem Code kann jeder beitreten.</string>
-    <string name="room_open_lobby">Lobby Öffnen</string>
-    <string name="room_new_code">Neuer Code</string>
-    <string name="room_share_trust">Nur mit Leuten teilen, denen du vertraust.</string>
-    <string name="room_close">Schließen</string>
-    <string name="room_replace_q">Code Ersetzen?</string>
-    <string name="room_replace_body">Der alte Code funktioniert dann nicht mehr.</string>
-    <string name="room_replace">Ersetzen</string>
     <string name="room_movie_finished">Film Zu Ende</string>
     <string name="room_watched_together">Ihr habt ihn zusammen geschaut.</string>
     <string name="room_wait_choose">Warte, bis der Gastgeber einen Film wählt.</string>
@@ -1106,10 +1096,6 @@
     <string name="room_join_at">Einstieg bei %1$s</string>
     <string name="room_paused_at">Pausiert bei %1$s</string>
     <string name="room_catching_up">Holt auf…</string>
-    <plurals name="room_people_joined">
-        <item quantity="one">%1$d Person ist dabei</item>
-        <item quantity="other">%1$d Personen sind dabei</item>
-    </plurals>
     <plurals name="room_closes_in">
         <item quantity="one">Der Raum schließt in %1$d Min.</item>
         <item quantity="other">Der Raum schließt in %1$d Min.</item>

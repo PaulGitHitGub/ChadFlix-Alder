@@ -211,7 +211,7 @@ public class RoomExitTest extends RoomActivityFixture {
     @Test public void stopOfflineWinsOverAllPanelsAndIgnoresLateCallbacks() {
         RoomPlayback previous = bind(1);
         room().people();
-        room().askLeave(true);
+        room().askLeave();
         getLink().lose();
         assertEquals(RECONNECT, view().getLayer());
         assertTrue(view().getCanContinueAlone());
@@ -260,10 +260,10 @@ public class RoomExitTest extends RoomActivityFixture {
     @Test public void exitFromPeopleLeavesImmediatelyAndNeverEndsOrRecords() {
         bind(1);
         room().people();
-        room().askLeave(false);
+        room().askLeave();
         back();
         assertEquals(PEOPLE, view().getLayer());
-        room().askLeave(false);
+        room().askLeave();
         room().exit();
         assertFalse(playing);
         assertTrue(screen.isFinishing());
@@ -306,20 +306,20 @@ public class RoomExitTest extends RoomActivityFixture {
 
     @Test public void onlyCurrentConfirmedHostCanEnd() {
         bind(1);
-        room().askLeave(true);
+        room().askLeave();
         RoomExit.State old = view();
         back();
         room().confirmEnd(old);
         assertTrue(sent("END").isEmpty() && playing);
-        room().askLeave(true);
+        room().askLeave();
         state(2, "running", 2, 2);
         room().confirmEnd(old);
-        assertEquals(BASE, view().getLayer());
-        assertTrue(playing);
-        room().askLeave(true);
-        assertEquals(BASE, view().getLayer());
+        room().confirmEnd(view()); // Leave Room? stays open, but it can no longer end the room
+        assertEquals(LEAVE, view().getLayer());
+        assertTrue(sent("END").isEmpty() && playing);
+        back();
         state(2, "running", 1, 3);
-        room().askLeave(true);
+        room().askLeave();
         RoomExit exit = room();
         RoomExit.State confirm = view();
         exit.confirmEnd(confirm);
@@ -339,7 +339,7 @@ public class RoomExitTest extends RoomActivityFixture {
 
     private void endRoom() {
         bind(1);
-        room().askLeave(true);
+        room().askLeave();
         room().confirmEnd(view());
     }
 

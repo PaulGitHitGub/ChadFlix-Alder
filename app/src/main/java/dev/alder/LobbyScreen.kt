@@ -92,7 +92,7 @@ class LobbyActivity : Screen() {
         seats = List(RoomState.MAX_SEATS) { i ->
             RoomSeat(this).also {
                 row.addView(it, LinearLayout.LayoutParams(dp(RoomSeat.WIDTH_DP), -2).apply { if (i > 0) marginStart = dp(6) })
-                // An open place asks the host to invite someone; a person's circle opens their menu.
+                // A person's circle opens their menu; an open place has nothing to open.
                 it.setOnClickListener { RoomUi.state?.let { s -> seatClicked(s, i) } }
             }
         }
@@ -171,7 +171,7 @@ class LobbyActivity : Screen() {
         buttons(s)
         val onSeat = seats.indexOfFirst { it.hasFocus() }
         seats.forEachIndexed { i, seat ->
-            seat.bind(s.seats.getOrNull(i), s.isHost); seat.visibility = View.VISIBLE
+            seat.bind(s.seats.getOrNull(i)); seat.visibility = View.VISIBLE
             if (s.matching) seat.isFocusable = false // while the TV finds its copy the circles are all there is: nothing to stop on
         }
         // The seat the remote was on stopped being one to stop on (a guest left, it became yours): the nearest that still is.
@@ -245,10 +245,8 @@ class LobbyActivity : Screen() {
         if (s.isHost) {
             return listOf(
                 Spec("start", getString(R.string.room_start_all), s.startBlock != null || s.updating || pressed == "start", true) { pressed = "start"; buttons(s); a?.start(s) },
-                Spec("invite", getString(R.string.room_invite), false, false) { openInvite() },
                 Spec("change", getString(R.string.room_choose_another), false, false) { a?.chooseAnotherFile() },
-                Spec("leave", getString(R.string.room_leave), false, false) { askLeave() },
-                Spec("end", getString(R.string.room_end), false, false) { askEnd() })
+                Spec("leave", getString(R.string.room_leave), false, false) { askLeave() })
         }
         val ready = me?.status == SeatStatus.READY
         return listOf(
@@ -348,8 +346,7 @@ class LobbyActivity : Screen() {
 
     private fun seatClicked(s: RoomState, i: Int) {
         val seat = s.seats.getOrNull(i)
-        if (seat == null) { if (s.isHost) openInvite(); return }
-        if (!seat.you) openPerson(s, seat)
+        if (seat != null && !seat.you) openPerson(s, seat)
     }
 
     /** OK on a circle: Mute on this TV, and for the host Remove. */
@@ -373,15 +370,8 @@ class LobbyActivity : Screen() {
     private fun askRemove(p: Seat) = show(roomCard(getString(R.string.room_remove_q, p.name), getString(R.string.room_remove_body),
         buttons = arrayOf(getString(R.string.action_cancel) to {}, getString(R.string.room_remove) to { RoomUi.actions?.remove(p.id) })), p.id)
 
-    /** Leave Room?: a host with nobody else here is asked to end the room instead. */
-    internal fun askLeave(stay: (() -> Unit)? = null) {
-        val s = RoomUi.state ?: return
-        if (s.isHost && s.seats.none { !it.host }) return askEnd()
-        show(roomCard(getString(R.string.room_leave_q), getString(if (s.isHost) R.string.room_leave_host_body else R.string.room_leave_guest_body),
-            wide = s.isHost, back = stay, buttons = arrayOf(getString(R.string.room_stay) to { stay?.invoke() }, getString(R.string.room_leave) to { RoomUi.actions?.leaveRoom() })))
-    }
-
-    private fun askEnd() = show(askEndRoom())
+    /** Leave Room? ([askLeaveRoom]): a host with nobody else here is asked to end the room instead. */
+    internal fun askLeave(stay: (() -> Unit)? = null) { askLeaveRoom(stay)?.let(::show) }
 
     /** Change only this TV's paused copy. Recheck ownership if the title moved under the list. */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)

@@ -113,8 +113,10 @@ internal object RoomDemo : RoomActions {
     /** Four people with names that are not the viewer's. */
     private fun pool() = listOf("Maya", "Alex", "Sam", "Priya", "Jordan", "Riley").filter { !it.equals(profile()?.name, true) }
 
-    private fun me(status: SeatStatus, host: Boolean) =
-        Seat("me", profile()?.name ?: "You", profile()?.color ?: seatColor(1), status, host = host, you = true)
+    private fun me(status: SeatStatus, host: Boolean): Seat {
+        val p = (if (host) RoomUi.host else null) ?: profile() // the host picked on Host a Watch Party!
+        return Seat("me", p?.name ?: "You", p?.color ?: seatColor(1), status, host = host, you = true)
+    }
 
     private fun person(n: Int, status: SeatStatus, host: Boolean = false, hold: Int? = null) =
         Seat("p$n", pool()[n], seatColor(n + 1L), status, host = host, holdSeconds = hold)
@@ -199,10 +201,6 @@ internal object RoomDemo : RoomActions {
         publish()
     }
 
-    override fun newCode() {
-        code = codes[codeAt++ % codes.size]
-        publish()
-    }
     override fun audioAndSubtitles() {} // the player's menu is a later slice
 
     // ---------------------------------------------------------------- guest

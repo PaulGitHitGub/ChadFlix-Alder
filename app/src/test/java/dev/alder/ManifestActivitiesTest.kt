@@ -14,7 +14,7 @@ class ManifestActivitiesTest {
             .flatMap { file -> screens.findAll(file.readText()).map { it.groupValues[1] } }.toSet()
         val manifest = File(main, "AndroidManifest.xml").readText()
         val declared = Regex("""<activity\b[^>]*android:name="\.(\w+)"""").findAll(manifest).map { it.groupValues[1] }.toSet()
-        assertTrue("found no screens: the pattern is stale", found.containsAll(listOf("MainActivity", "SearchActivity", "InviteActivity")))
+        assertTrue("found no screens: the pattern is stale", found.containsAll(listOf("MainActivity", "SearchActivity", "MovieFinishedActivity")))
         assertTrue("Not in AndroidManifest.xml: ${found - declared}", (found - declared).isEmpty())
     }
 }
