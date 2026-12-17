@@ -859,7 +859,7 @@ abstract class ExploreScreen : Screen() {
             var resolving = false
             fun openTitle(id: String, save: Boolean) {
                 // What's saved from here (Like, a watchlist, the title page, the player) keeps the listed poster, never only MetaHub's
-                // guess; Home, watchlists and Watch Next draw a rated one plain ([Images.shownPoster]).
+                // guess; Home and watchlists draw a rated one plain ([Images.shownPoster]).
                 if (save) holdMenu(WatchTitle(id,meta.type,meta.name,listed,meta.background).withMeta(meta))
                 else startActivity(Intent(this@ExploreScreen,DetailsActivity::class.java).putExtra("id",id).putExtra("type",meta.type)
                     .putExtra("name",meta.name).putExtra("poster",listed).putExtra("background",Tmdb.savedBackdrop(meta.id) ?: meta.background).apply { // the kept title-free one first

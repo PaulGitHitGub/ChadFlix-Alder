@@ -146,7 +146,11 @@ public class CwPosterTest {
         }
     }
 
-    @Test public void watchNextOpensWithThePlainPoster() throws Exception {
+    /**
+     * Fix 3 (Astra, Fable's NIT): Watch Next hands the saved poster on, as .25 did, so a watchlist add from the title it opens keeps
+     * the working one; the launcher draws MetaHub's backdrop for an IMDb title, never the rated poster.
+     */
+    @Test public void watchNextHandsOnTheSavedPoster() throws Exception {
         List<ContentValues> rows = new ArrayList<>();
         ContentProvider provider = new ContentProvider() {
             @Override public boolean onCreate() { return true; }
@@ -168,8 +172,12 @@ public class CwPosterTest {
         assertEquals(2, rows.size());
         Intent asked = Intent.parseUri(rows.get(0).getAsString(TvContract.WatchNextPrograms.COLUMN_INTENT_URI), Intent.URI_INTENT_SCHEME);
         Intent liked = Intent.parseUri(rows.get(1).getAsString(TvContract.WatchNextPrograms.COLUMN_INTENT_URI), Intent.URI_INTENT_SCHEME);
-        assertEquals("https://images.metahub.space/poster/large/tt0000002/img", asked.getStringExtra("poster"));
-        assertEquals(LETTERBOXD, liked.getStringExtra("poster"));
+        assertEquals(Images.INSTANCE.sharp(RATED), asked.getStringExtra("poster"));
+        assertEquals(Images.INSTANCE.sharp(LETTERBOXD), liked.getStringExtra("poster"));
+        String art = rows.get(0).getAsString(TvContract.WatchNextPrograms.COLUMN_POSTER_ART_URI);
+        assertTrue(art, art.startsWith("https://images.metahub.space/background/") && art.contains("/tt0000002/"));
+        assertEquals(TvContract.WatchNextPrograms.ASPECT_RATIO_16_9,
+            (int) rows.get(0).getAsInteger(TvContract.WatchNextPrograms.COLUMN_POSTER_ART_ASPECT_RATIO));
     }
 
     /** Fable's NIT: a named watchlist's page and its cover draw a rated poster plain, with the saved one behind it. */
@@ -237,6 +245,11 @@ public class CwPosterTest {
             Object again = item(home, entry("tt0000002", "Asked", RATED));
             assertEquals(RATED, getField(again, "poster"));
             assertNull(getField(again, "posterFallback"));
+            // Fix 3 (Astra): a copy already in memory at this size still shows; only asking again is skipped.
+            Bitmap plain = poster(0xFF2E4A62, "PLAIN", false);
+            card.unload();
+            show(cards, Map.of(PLAIN, plain, RATED, rated));
+            assertSame(plain, shown(card));
         } finally {
             gone.remove(PLAIN);
         }

@@ -164,13 +164,13 @@ object Images {
             else { into.tag = null; into.setImageDrawable(null); failed?.invoke() }
             return
         }
-        // ChadFlix: a picture found missing (404, or not a picture) isn't asked for again while there's another to show.
-        if (orElse != null && url in gone) return load(orElse, into, widthPx, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
         val key = key(url, widthPx, look)
         // Episodes without a still share the series art, blurred for some and clear for others.
         val tag: Any = if (tagByVariant) ImageVariant(url, widthPx, look) else url
         into.tag = tag
         cache(widthPx, wide).get(key)?.let { into.setImageBitmap(it); done?.invoke(); return }
+        // ChadFlix: a picture found missing (404, or not a picture) isn't asked for again while there's another to show.
+        if (orElse != null && url in gone) return load(orElse, into, widthPx, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
         if (!keep) into.setImageDrawable(null)
         (if (inFlight.containsKey(key)) joiners else if (urgent) urgentPool else pool).execute(object : ImageJob {
             override val request get() = tag

@@ -111,7 +111,7 @@ public class VoiceTest {
     /**
      * cwposter (owner, .25; fix 2): what's saved from Ask AI keeps the poster it came with on every real save path, so a MetaHub
      * poster that turns out missing still has the working one behind it: Like and the title page's list button (each a new library
-     * entry, through Stremio's own calls against a loopback fixture), Add to a Watchlist, and the player's new entry. Reopened, Home
+     * entry, through Stremio's own calls against a loopback fixture), Add to a Watchlist, and the player's checkpoint. Reopened, Home
      * draws such an entry with MetaHub's plain poster and the saved one as its fallback; once MetaHub's is known missing, the saved
      * one only.
      */
@@ -145,17 +145,38 @@ public class VoiceTest {
             JSONObject created = getField(player.get(), "item");
             assertTrue(created.optBoolean("temp")); // its own new entry, not one found at Stremio
             assertEquals(rated, created.getString("poster"));
-            player.pause().stop().destroy();
             assertTrue(libraryPuts.isEmpty());
+            // Ten minutes in, Home is pressed: the player's checkpoint is kept on the TV and sent to Stremio with that poster.
+            ProgressSaves.INSTANCE.init(app);
+            long duration = 100 * 60_000L, position = 10 * 60_000L;
+            setField(player.get(), "started", true);
+            setField(player.get(), "watched", true);
+            setField(player.get(), "player", java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{androidx.media3.exoplayer.ExoPlayer.class}, (proxy, method, args) -> {
+                    Class<?> type = method.getReturnType();
+                    if (method.getName().equals("getDuration")) return duration;
+                    if (method.getName().equals("getCurrentPosition") || method.getName().equals("getBufferedPosition")) return position;
+                    if (type == boolean.class) return false;
+                    if (type == int.class) return 0;
+                    if (type == long.class) return 0L;
+                    if (type == float.class) return 0f;
+                    return null;
+                }));
+            player.pause();
+            until(() -> libraryPuts.size() == 1 && ProgressSaves.INSTANCE.pending("fixture").isEmpty());
+            JSONObject checkpoint = libraryPuts.get(0);
+            assertEquals(rated, checkpoint.getString("poster"));
+            assertEquals(position, checkpoint.getJSONObject("state").getLong("timeOffset"));
+            player.stop().destroy();
 
             // Like, from the hold menu: Stremio receives a new entry with the poster as listed.
             Stremio.INSTANCE.clearSavingForTest$app(); // each save path starts with nothing saved for the title
             assertTrue(first.performLongClick());
             advance(300);
             pick(app.getString(R.string.add_liked_movies));
-            until(() -> libraryPuts.size() == 1);
-            assertEquals(rated, libraryPuts.get(0).getString("poster"));
-            assertFalse(libraryPuts.get(0).optBoolean("removed", true)); // liked: in the list
+            until(() -> libraryPuts.size() == 2);
+            assertEquals(rated, libraryPuts.get(1).getString("poster"));
+            assertFalse(libraryPuts.get(1).optBoolean("removed", true)); // liked: in the list
 
             // Add to a Watchlist, from the hold menu.
             assertTrue(first.performLongClick());
@@ -172,23 +193,24 @@ public class VoiceTest {
             callInstanceMethod(page, "editLibrary", ClassParameter.from(Function1.class, add), ClassParameter.from(int.class, R.string.library_edit_failed),
                 ClassParameter.from(Failure.class, null), ClassParameter.from(android.content.SharedPreferences.class, null),
                 ClassParameter.from(kotlin.jvm.functions.Function0.class, (kotlin.jvm.functions.Function0<kotlin.Unit>) () -> kotlin.Unit.INSTANCE));
-            until(() -> libraryPuts.size() == 2);
-            assertEquals(rated, libraryPuts.get(1).getString("poster"));
+            until(() -> libraryPuts.size() == 3);
+            assertEquals(rated, libraryPuts.get(2).getString("poster"));
 
-            // Reopened on Home: drawn with MetaHub's plain poster, the saved one behind it; after MetaHub's is found missing
-            // (a 404 marks it), the saved one alone, and no card or prefetch asks for MetaHub's again.
+            // The player's checkpoint, reopened on Home: drawn with MetaHub's plain poster, the saved one behind it; after MetaHub's is
+            // found missing (a 404 marks it), the saved one alone, and no card or prefetch asks for MetaHub's again.
             MainActivity home = Robolectric.buildActivity(MainActivity.class).get();
-            Object item = callInstanceMethod(home, "libraryItem", ClassParameter.from(JSONObject.class, libraryPuts.get(0)));
+            Object item = callInstanceMethod(home, "libraryItem", ClassParameter.from(JSONObject.class, checkpoint));
             assertEquals(plain, getField(item, "poster"));
             assertEquals(rated, getField(item, "posterFallback"));
             assertEquals(rated, callInstanceMethod(item, "getSavedPoster"));
             java.util.Set<String> gone = getField(Images.INSTANCE, "gone");
             gone.add(plain);
-            Object again = callInstanceMethod(home, "libraryItem", ClassParameter.from(JSONObject.class, libraryPuts.get(0)));
+            Object again = callInstanceMethod(home, "libraryItem", ClassParameter.from(JSONObject.class, checkpoint));
             assertEquals(rated, getField(again, "poster"));
             assertNull(getField(again, "posterFallback"));
         } finally {
             Stremio.INSTANCE.setAPI$app(api);
+            ProgressSaves.INSTANCE.forget("fixture");
             ((java.util.Set<String>) getField(Images.INSTANCE, "gone")).remove(plain);
         }
     }
