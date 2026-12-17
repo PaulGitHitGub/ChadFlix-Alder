@@ -2,6 +2,8 @@
 // current roster (including reserved seats). Only connected participants are active.
 // Route only transport commands and buffering, buffered or finished STATUS here.
 // Actor zero is an automatic change. Omit "by" and the name for those pauses.
+export const COUNTDOWN = 3000;
+
 export function lobby(duration, actor, previous) {
   const { state, nextStall = 0, lastId = {} } = previous ?? {};
   return { duration, nextStall, lastId, barrier: null, wakeAt: 0,
@@ -14,7 +16,7 @@ export function lobby(duration, actor, previous) {
 export function scheduleStart(previous, now, host) {
   const { state: { g, rev, mode }, duration, nextStall = 0, lastId = {} } = previous;
   if (mode !== "lobby") return previous;
-  const at = now + 3000;
+  const at = now + COUNTDOWN;
   return { duration, nextStall, lastId, barrier: null, wakeAt: at + duration,
     state: { g, rev: rev + 1, mode: "running", media: 0, at, until: at + duration, cause: "start", actor: host } };
 }
@@ -26,7 +28,7 @@ export function position({ state: s, duration }, now) {
 
 // Commit the returned timeline even on errors: deadlines come first and IDs are single use.
 // Without a command this handles an alarm or a roster change. Only state goes on the wire.
-export function reduce(previous, { host, term, members }, now, actor = 0, command = null) {
+export function reduce(previous, { host, term, members, rosterChanged }, now, actor = 0, command = null) {
   const t = { ...previous, lastId: {} };
   const watching = [];
   let rtt = 0;
@@ -57,6 +59,7 @@ export function reduce(previous, { host, term, members }, now, actor = 0, comman
     t.wakeAt = t.state.until - (t.barrier.some(m => m.ready) ? lead : 0);
     if (now >= t.wakeAt || t.barrier.every(m => m.ready)) release();
   }
+  if (rosterChanged && t.state.cause === "start" && now < t.state.at) commit("lobby", 0, "cancelStart", 0);
   if (t.barrier) {
     t.barrier = t.barrier.filter(m => watching.includes(m.member));
     checkHold();

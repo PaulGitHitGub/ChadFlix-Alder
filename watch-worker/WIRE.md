@@ -1,12 +1,12 @@
-# Watch Together v1 · TV entry
+# Watch Together v1 · TV entry, handover and movies
 
-This is the implemented 1b contract for the 1c client. The server currently stops at a lobby. Election, title replacement, manual Ready, playback, phones and social frames are later steps. Do not send them to this version. The reducer has no live transport yet.
+This is the local 1b.1 server contract for the 1c client. It includes a normal all-ready start and shared timeline so a room can finish and change movies. Start Without Them, phones and social frames are later steps. No TV screens or playback hooks ship in this step.
 
 ## Transport and validation
 
 Use HTTPS POST `/open` with `Content-Type: application/json`, then one TLS WebSocket GET `/socket` on the same service. Offer exactly two subprotocols in order, `wt1` then the public route string. Require selection of `wt1`. A route gives no membership. Never put the invitation, proofs, media location or profile in headers, paths, query strings, telemetry or logs. Use a generic user agent and no cookies, Origin, redirects or caching. Browser requests are refused in this TV-only phase.
 
-Each message is one flat UTF-8 JSON object with required `v` (integer 1) and `type` (exact string from the tables). The listed fields are **in addition** to those two. Every listed input field is required and no extras are accepted. No repeated keys, binary frames, input arrays or nested values. Maximum 2,048 UTF-8 bytes including the envelope. Integers in decimal without fraction or exponent. Positive counters are below 9,007,199,254,740,991. Server times and deadlines use epoch milliseconds. Zero deadline means none. The TV uses elapsed realtime for its own clock.
+Each message is one UTF-8 JSON object with required `v` (integer 1) and `type` (exact string from the tables). The listed fields are **in addition** to those two. Every listed input field is required and no extras are accepted. No repeated keys, binary frames or nested inputs except the empty START exclusion list. Maximum 2,048 UTF-8 bytes including the envelope. Integers in decimal without fraction or exponent. Positive counters are below 9,007,199,254,740,991. Server times and deadlines use epoch milliseconds. Zero deadline means none. The TV uses elapsed realtime for its own clock.
 
 | Field | Representation |
 |---|---|
@@ -48,8 +48,8 @@ A successful attach receives WELCOME, TITLE, HOST, PEOPLE and STATE, in order. A
 | WELCOME | member, until, resume, nextId | Personal membership, hard room expiry, rotated private resume capability and next command id. |
 | TITLE | g, movie, duration, salt, check | Current movie check. Admission to the lobby does not establish a local file match. |
 | HOST | term, member, previous, until | Active host has until 0. In grace, member is 0, previous identifies the former host and until is the deadline. |
-| PEOPLE | g, seq, members | Array in join order. Each row is `[number, name, phase, ready, included]`. Phases here are joined, fileReady and reconnecting. Only the initially prepared host starts ready. Included is false in this lobby. Disambiguate duplicate labels locally. |
-| STATE | g, rev, mode, media, at, until, cause, actor | Initial generation and revision are 1. Mode lobby, position and anchor time 0, until the idle deadline, cause create, actor host. |
+| PEOPLE | g, seq, members | Array in join order. Each row is `[number, name, phase, ready, included]`. Phases include joined, reconnecting and preparation states below. Only the prepared host starts ready. Included is false in the lobby. Disambiguate duplicate labels locally. |
+| STATE | g, rev, mode, media, at, until, cause, actor | Initial generation and revision are 1. Mode lobby, position and anchor time 0, until the idle deadline, cause create, actor host. Later modes are running, paused, hold and finished. Other causes are title, start, cancelStart, play, pause, seek, skip, buffer, continue and finish. Automatic actor is 0. |
 | INVITATION | code, until | Sent only to the issuing host on creation, replacement or removal. Until is the upper bound. Cache in memory only. A reconnected host without a display copy may request a new code. |
 | PONG | a, b, c, rev | Echo of TV send timestamp, server receipt and reply times, current revision. |
 | ACK | id | Command accepted or duplicate without replay. |
@@ -66,10 +66,22 @@ A successful attach receives WELCOME, TITLE, HOST, PEOPLE and STATE, in order. A
 | REMOVE | id, term, member | Current host only, targeting a guest. Revoke its seat, refresh roster and replace the code. |
 | LEAVE | id | Best effort, immediate local exit. Never wait for ACK. |
 | END | id, term, g | Confirmed current host only, close everyone. No ACK on terminal close. |
+| SET_TITLE | id, term, g, rev, movie, duration, salt, check | Host commits successful local preparation with a fresh salt and check. Same movie only in lobby. Any movie after finish. |
+| STATUS | id, g, rev, phase, rtt | Round trip in ms, integer 0–1500. Preparation phases checking, loading, fileReady and unavailable. Participants may report catching or watching. Buffering, buffered and finished are timeline inputs spelled `buffering`, `buffered` and `finished`. |
+| READY | id, g, rev, value | Boolean consent. File check and fileReady required. A waiting viewer joining playback must give fresh consent, then catch up. |
+| START | id, term, g, rev, seq, exclude | Host only with current roster, at least one guest and everyone ready. Only `[]` accepted here. Three-second countdown. |
+| CANCEL_START | id, term, g, rev | Host only before initial playback. A roster change, withdrawal or participating PAUSE also cancels. |
+| PAUSE, PLAY | id, g, rev | Included and verified viewers, also during grace. Pause may target a prior revision of this movie. |
+| SEEK, SKIP | id, g, rev, term, media | Participating host only, absolute integer ms. Seek clamps within the movie. Skip must move forward and leave at least one second. |
+| CONTINUE | id, g, rev, term | Participating host releases a wait early, including a guest resume deferred to the wait deadline. |
 
-Use snapshots on stale state. Duplicate command numbers do not repeat a mutation. Admin activity may send a full updated snapshot to each TV. A roster change sends HOST and PEOPLE. Cases that close the socket include malformed frames and unsuccessful ATTACH. ERROR reasons here are invalid, badName, version, expired, full, busy, forbidden, timeout, stale, unavailable and throttled. Only throttled has a nonzero retry hint of 1,000 ms. Avoid automatic retry loops. CLOSED reasons here are left, removed, ended, empty, idle, expired, server and noSuccessor. Transport loss can occur without a terminal frame.
+Use snapshots on stale state. Duplicate command numbers do not repeat a mutation. A roster change sends HOST, PEOPLE and STATE. Cases that close the socket include malformed frames and unsuccessful ATTACH. ERROR reasons here are invalid, badName, version, expired, full, busy, forbidden, timeout, stale, tooLong, unavailable and throttled. Only throttled has a nonzero retry hint of 1,000 ms. Avoid automatic retry loops. CLOSED reasons here are left, removed, ended, empty, idle, expired, server and noSuccessor. Transport loss can occur without a terminal frame.
 
-Send five clock probes about 150 ms apart on connection, then a heartbeat every 15 s. A fresh five-probe burst is allowed after 30 s. Suspend playback on loss. A silent seat disconnects at 35 s. A detected loss holds the seat for 30 s if another TV remains. A voluntary exit frees it immediately. Host loss or exit prevents exclusive commands during grace. In 1b the room closes if the host does not return by the deadline. Succession follows in 1b.1. No connected TVs closes the room immediately. Passive joins and PING do not reset the 10-minute lobby idle deadline. Hard expiry is six hours from reservation.
+Send five clock probes about 150 ms apart on connection, then a heartbeat every 15 s. A fresh five-probe burst is allowed after 30 s. Suspend local playback on loss. A silent seat disconnects at 35 s. A detected loss holds the seat for 30 s if another TV remains. A voluntary exit frees it immediately. Either starts a single 30-second host vacancy when the host leaves. Exclusive commands stop during grace. An involuntarily lost host can resume strictly before expiry. Otherwise the lowest numbered connected guest becomes host, even if still waiting. Restoration, socket takeover by the host and succession advance the term. Discard old picker work and exclusive commands. The former host may rejoin with the code as a new guest. The room closes with no connected TV.
+
+Only running advances, by the nonnegative elapsed ms since at, capped by duration. Until gives projected end when running, the ten-second wait deadline in hold, zero when paused and the idle deadline in lobby or finished. Host changes leave playback anchored. A countdown cancels on host loss. At projected end, silence playback and wait for a new title. A new generation arrives as TITLE then HOST, PEOPLE and STATE. Reset preparation and consent, discard old media callbacks and start at zero only after another Start. Keep the invite, seat order, command IDs and hard deadline. The code stays valid through handover and title changes until explicitly replaced, removal or closure.
+
+Lobby and finished idle expiry is ten minutes. Passive joins and PING do not extend it. Hard expiry is six hours from reservation. The full runtime plus countdown must fit at selection and Start.
 
 ## File check
 
@@ -82,7 +94,7 @@ The method is inside the digest. Compare the full result locally using the recei
 
 ## Limits and local checks
 
-The edge binding allows 60 requests per address per minute. The directory limits creation to three per hour and failed code lookups to five per minute per address. Each room accepts at most 16 outstanding grants and 12 unattached sockets. Limit each TV to two administrative commands and one snapshot per second. Three consecutive rate refusals disconnect the socket. The server also closes above 16 KiB pending when the runtime exposes that count. No message history or chat commands in this step.
+The edge binding allows 60 requests per address per minute. The directory limits creation to three per hour and failed code lookups to five per minute per address. Each room accepts at most 16 outstanding grants and 12 unattached sockets. Per second each TV gets two administrative commands, one snapshot, four statuses, two Ready changes with priority for withdrawal and two transport requests plus one reserved pause. Three consecutive rate refusals disconnect the socket. The server also closes above 16 KiB pending when the runtime exposes that count. No message history or chat commands in this step.
 
 Creation is switched off in both configurations. The operator must keep it off when any provider metric approaches 80% of its daily quota. With creation explicitly enabled, local checks stop new rooms at ten simultaneous rooms, 22.5 elapsed room-hours per UTC day minus RESERVED_MINUTES, or 80,000 directory calls in a UTC day. These counters cannot measure all provider usage or reserve future viewing time. Existing rooms remain usable within their limits. No paid fallback.
 

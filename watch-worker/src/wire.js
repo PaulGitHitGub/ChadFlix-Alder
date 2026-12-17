@@ -21,20 +21,29 @@ const fields = {
   name, movie: s => typeof s === "string" && /^tt[0-9]{7,10}$/.test(s),
   duration: n => positive(n) && n <= LIFE, salt: validRoute,
   check: s => typeof s === "string" && /^[\w-]{42}[AEIMQUYcgkosw048]$/.test(s),
+  value: b => typeof b === "boolean", media: Number.isSafeInteger,
+  seq: positive, exclude: list => Array.isArray(list) && list.length === 0,
+  rtt: n => Number.isSafeInteger(n) && n >= 0 && n <= 1500,
+  phase: s => ["checking", "loading", "fileReady", "unavailable", "watching", "catching",
+    "buffered", "buffering", "finished"].includes(s),
   a: n => Number.isSafeInteger(n) && n >= 0, action: s => s === "new",
 };
 const post = { CREATE: "", JOIN: "code", RESUME: "route member proof g rev" };
 const commands = {
   PING: "a rev", SNAPSHOT: "id g rev", INVITE: "id term action", REMOVE: "id term member",
   LEAVE: "id", END: "id term g",
+  SET_TITLE: "id g rev term movie duration salt check", READY: "id g rev value", STATUS: "id g rev phase rtt",
+  PAUSE: "id g rev", PLAY: "id g rev", SEEK: "id g rev term media", SKIP: "id g rev term media",
+  CONTINUE: "id g rev term",
+  START: "id g rev term seq exclude", CANCEL_START: "id g rev term",
 };
 
-// All inbound objects in this phase are flat. Count separators outside strings before
-// JSON.parse can mask a repeated key, even one spelled with Unicode escapes.
+// Count separators outside strings before JSON.parse can mask a repeated key,
+// even one spelled with Unicode escapes. Numeric fields use plain decimal integers.
 export function parse(text, phase) {
   if (typeof text !== "string" || text.length > LIMIT || utf8.encode(text).length > LIMIT) return error("invalid");
   const syntax = text.replace(/"(?:[^"\\]|\\.)*"/g, "");
-  if (/[[\].eE]/.test(syntax)) return error("invalid");
+  if (/\.|\d[eE]/.test(syntax)) return error("invalid");
   let m;
   try { m = JSON.parse(text); } catch { return error("invalid"); }
   if (!m || typeof m.type !== "string" || Object.keys(m).length !== syntax.split(":").length - 1) return error("invalid");

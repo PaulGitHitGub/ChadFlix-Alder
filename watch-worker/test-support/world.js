@@ -52,7 +52,7 @@ function namespace(Type, env) {
   };
 }
 
-export const title = async () => ({ movie: "tt1234567", duration: 7200000, salt: nonce(), check: await digest(nonce()) });
+export const title = async (duration = 7200000) => ({ movie: "tt1234567", duration, salt: nonce(), check: await digest(nonce()) });
 export function world(t) {
   let now = Date.UTC(2026, 11, 16);
   t.mock.method(Date, "now", () => now);
@@ -86,10 +86,20 @@ export function world(t) {
     await ws.sendFrame("ATTACH", { proof: open.proof, ...fields });
     return ws;
   }
-  async function host(ip) {
+  async function host(ip, duration) {
     const open = await create(ip);
-    const ws = await attach(open, { name: "Alex", ...await title() });
+    const ws = await attach(open, { name: "Alex", ...await title(duration) });
     return { route: open.route, ws, get code() { return ws.last("INVITATION").code; } };
   }
   return { env, request, post, create, join, resume, socket, attach, host, tick: ms => { now += ms; } };
+}
+
+export async function screening(t, duration) {
+  const w = world(t), h = await w.host(undefined, duration);
+  const guest = await w.attach(await w.join(h.code), { name: "Jo" });
+  await guest.sendFrame("STATUS", { id: 1, g: 1, rev: 1, phase: "fileReady", rtt: 40 });
+  await guest.sendFrame("READY", { id: 2, g: 1, rev: 1, value: true });
+  await h.ws.sendFrame("START", { id: 1, g: 1, rev: 1, term: 1, seq: h.ws.last("PEOPLE").seq, exclude: [] });
+  assert.equal(h.ws.last("STATE").mode, "running");
+  return { w, h, guest };
 }

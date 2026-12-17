@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { world } from "../test-support/world.js";
+import { screening, world } from "../test-support/world.js";
 
 test("loss reserves the seat and one deadline, restoration at 29,999 ms fences the old term", async t => {
   const w = world(t), h = await w.host();
@@ -86,4 +86,82 @@ test("an older guest still disconnected at election keeps their seat without dis
   await other.lose();
   await back.lose();
   assert.equal((await w.join(h.code)).reason, "expired");
+});
+
+test("loss during countdown cancels, after cutoff election preserves the running anchor", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(2999);
+  await h.ws.lose();
+  assert.equal(guest.last("STATE").cause, "cancelStart");
+  assert.equal(guest.last("STATE").rev, 3);
+  assert.ok(guest.last("PEOPLE").members.every(row => !row[4]));
+  const back = await w.attach(await w.resume(h, h.ws));
+  await back.sendFrame("STATUS", { id: 2, g: 1, rev: 3, phase: "fileReady", rtt: 40 });
+  await back.sendFrame("START", { id: 3, g: 1, rev: 3, term: 2, seq: back.last("PEOPLE").seq, exclude: [] });
+  const running = guest.last("STATE");
+  assert.equal(running.mode, "running");
+  await guest.sendFrame("PING", { a: 1, rev: 4 });
+  w.tick(3000);
+  await back.lose();
+  w.tick(30000);
+  guest.object.restart();
+  await guest.object.instance.alarm();
+  assert.equal(guest.last("HOST").term, 3);
+  assert.deepEqual(guest.last("STATE"), running);
+});
+
+test("participant can pause and resume in grace, paused election rejects old-term seeks", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(4000);
+  await h.ws.sendFrame("LEAVE", { id: 2 });
+  await guest.sendFrame("PAUSE", { id: 3, g: 1, rev: 2 });
+  assert.equal(guest.last("STATE").media, 1000);
+  await guest.sendFrame("PLAY", { id: 4, g: 1, rev: 3 });
+  assert.equal(guest.last("STATE").mode, "running");
+  w.tick(1000);
+  await guest.sendFrame("SEEK", { id: 5, g: 1, rev: 4, term: 1, media: 9000 });
+  assert.equal(guest.last("ERROR").reason, "forbidden");
+  await guest.sendFrame("PAUSE", { id: 6, g: 1, rev: 4 });
+  const paused = guest.last("STATE");
+  assert.equal(paused.mode, "paused");
+  w.tick(29000);
+  await guest.sendFrame("SEEK", { id: 7, g: 1, rev: 5, term: 1, media: 9000 });
+  assert.equal(guest.last("ERROR").reason, "stale");
+  assert.deepEqual(guest.last("STATE"), paused);
+  await guest.sendFrame("SEEK", { id: 8, g: 1, rev: 5, term: 2, media: 9000 });
+  assert.equal(guest.last("STATE").media, 9000);
+  assert.equal(guest.last("STATE").mode, "paused");
+});
+
+test("vacancy keeps a seek deadline through eviction and pauses when nobody buffered", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(4000);
+  await h.ws.sendFrame("SEEK", { id: 2, g: 1, rev: 2, term: 1, media: 9000 });
+  const hold = guest.last("STATE");
+  assert.equal(hold.mode, "hold");
+  w.tick(900);
+  await h.ws.lose();
+  assert.deepEqual(guest.last("STATE"), hold);
+  guest.object.restart();
+  w.tick(9100);
+  await guest.object.instance.alarm();
+  assert.equal(guest.last("STATE").mode, "paused");
+  assert.equal(guest.last("STATE").media, 9000);
+  assert.equal(guest.last("HOST").member, 0);
+});
+
+test("waiting successor cannot take transport authority from an active participant", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(3000);
+  const active = await w.attach(await w.join(h.code), { name: "Late" });
+  await active.sendFrame("STATUS", { id: 1, g: 1, rev: 2, phase: "fileReady", rtt: 10 });
+  await active.sendFrame("READY", { id: 2, g: 1, rev: 2, value: true });
+  await guest.sendFrame("STATUS", { id: 3, g: 1, rev: 2, phase: "unavailable", rtt: 0 });
+  await h.ws.lose();
+  w.tick(30000);
+  await guest.sendFrame("SEEK", { id: 4, g: 1, rev: 2, term: 2, media: 8000 });
+  assert.equal(guest.last("HOST").member, 2);
+  assert.equal(guest.last("ERROR").reason, "forbidden");
+  await active.sendFrame("PAUSE", { id: 3, g: 1, rev: 2 });
+  assert.equal(guest.last("STATE").mode, "paused");
 });

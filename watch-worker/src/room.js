@@ -1,8 +1,9 @@
 import { digest, error, frame, json, nonce, parse } from "./wire.js";
 import { directory } from "./directory.js";
-import { lobby } from "./reduce.js";
+import { COUNTDOWN, lobby, reduce, scheduleStart } from "./reduce.js";
 
 const IDLE = 600000, SILENT = 35000, GRACE = 30000;
+const transport = new Set(["PAUSE", "PLAY", "SEEK", "SKIP", "CONTINUE"]);
 function send(ws, message) {
   try {
     if (ws.bufferedAmount > 16384) ws.close(1008);
@@ -18,6 +19,15 @@ function limited(member, field, max, now) {
   if (recent.length >= max) return true;
   member[field] = [...recent, now];
   return false;
+}
+
+function overLimit(seat, m, now) {
+  if (m.type === "SNAPSHOT") return limited(seat, "reads", 1, now);
+  if (m.type === "STATUS") return limited(seat, "status", 4, now);
+  if (m.type === "READY") return limited(seat, "toggles", 2, now) && (m.value || !seat.ready);
+  if (transport.has(m.type))
+    return limited(seat, "controls", 2, now) && (m.type !== "PAUSE" || limited(seat, "pauses", 1, now));
+  return limited(seat, "admin", 2, now);
 }
 
 export class Room {
@@ -80,7 +90,8 @@ export class Room {
 
   async arm() {
     const r = this.live;
-    const next = Math.min(this.entry?.until ?? Infinity, r?.idle ?? Infinity, r?.grace || Infinity,
+    const next = Math.min(this.entry?.until ?? Infinity, r?.idle || Infinity, r?.grace || Infinity,
+      r?.timeline.wakeAt || Infinity,
       ...this.pending.values(), ...(this.entry?.grants ?? []).map(g => g.until),
       ...(r?.members ?? []).map(m => m.lost || m.ping + SILENT));
     if (!Number.isFinite(next)) {
@@ -120,7 +131,7 @@ export class Room {
       this.dirty = true;
     }
     if (!r) return;
-    if (now >= r.idle) return this.close("idle");
+    if (r.idle && now >= r.idle) return this.close("idle");
     // Filter silent seats before choosing, even when the alarm and heartbeat are due together.
     const election = r.grace && now >= r.grace;
     const next = election && r.members.find(m => this.seats.has(m.number) && now < m.ping + SILENT);
@@ -143,7 +154,9 @@ export class Room {
       changed = true;
     }
     if (!this.seats.size) return this.close("empty");
-    if (changed) this.publish(null, true);
+    if (changed) this.rosterChanged(now);
+    else if (r.timeline.wakeAt && now >= r.timeline.wakeAt) this.advance(now);
+    if (r.idle && now >= r.idle) return this.close("idle");
   }
 
   assignHost(seat) {
@@ -152,6 +165,7 @@ export class Room {
     r.host = seat.number;
     r.term++;
     r.grace = 0;
+    if (r.timeline.state.mode === "lobby") seat.ready = seat.phase === "fileReady";
   }
 
   forget(seat) {
@@ -243,6 +257,10 @@ export class Room {
       if (this.live) return drop(ws, error("expired"));
       const { movie, duration, salt, check } = m;
       invite = await this.replace();
+      if (Date.now() + duration + COUNTDOWN > e.until) {
+        drop(ws, error("tooLong"));
+        return this.close("cancelled");
+      }
       this.live = { version: e.version, host: 1, term: 1, grace: 0, idle: now + IDLE, next: 1, seq: 0,
         members: [], timeline: lobby(duration, 1), title: frame("TITLE", { g: 1, movie, duration, salt, check }) };
     }
@@ -265,7 +283,7 @@ export class Room {
       probes: 0, burst: now, strikes: 0 });
     this.seats.set(seat.number, ws);
     send(ws, frame("WELCOME", { member: seat.number, until: e.until, resume, nextId: seat.last + 1 }));
-    this.publish(ws, kind === "RESUME" && seat.number === r.host);
+    this.rosterChanged(now, ws);
     if (invite) send(ws, invite);
   }
 
@@ -276,12 +294,111 @@ export class Room {
       previous: r.grace ? r.host : r.previous ?? r.host, until: r.grace }));
     send(ws, frame("PEOPLE", { g: r.title.g, seq: r.seq,
       members: r.members.map(m => [m.number, m.name, m.phase, m.ready, !!m.included]) }));
-    if (full) send(ws, frame("STATE", { ...r.timeline.state, until: r.idle || r.timeline.state.until }));
+    this.state(ws);
   }
 
-  publish(newcomer, full = false) {
+  state(ws) {
+    const { timeline, idle } = this.live;
+    send(ws, frame("STATE", { ...timeline.state, until: idle || timeline.state.until }));
+  }
+
+  rosterChanged(now, newcomer) {
+    const { mode } = this.live.timeline.state;
+    if (mode === "hold" || mode === "running") this.advance(now, null, null, true);
+    this.publish(newcomer);
+  }
+
+  publish(newcomer, title = false) {
     this.live.seq++;
-    for (const ws of this.seats.values()) this.snapshot(ws, full || ws === newcomer);
+    for (const ws of this.seats.values()) this.snapshot(ws, title || ws === newcomer);
+  }
+
+  // Normal all-ready start only. No implicit exclusions.
+  start(seat, m, now) {
+    const r = this.live, s = r.timeline.state;
+    if (m.rev !== s.rev) return "stale";
+    if (m.type === "CANCEL_START") {
+      if (s.cause !== "start" || now >= s.at) return "stale";
+      return this.advance(now, seat, { ...m, type: "PAUSE" });
+    }
+    if (s.mode !== "lobby" || m.seq !== r.seq || r.members.length < 2 ||
+        r.members.some(p => !p.ready || p.phase !== "fileReady" || p.lost)) return "stale";
+    if (now + r.title.duration + COUNTDOWN > this.entry.until) return "tooLong";
+    r.timeline = scheduleStart(r.timeline, now, r.host);
+    r.idle = 0;
+    for (const p of r.members) p.included = true;
+    this.publish();
+  }
+
+  advance(now, seat, command, rosterChanged = false) {
+    const r = this.live, old = r.timeline.state;
+    const members = r.members.map(m => ({ member: m.number, active: m.included && m.ready && !m.lost,
+      catching: m.phase === "catching", rtt: m.rtt }));
+    const result = reduce(r.timeline, { host: r.grace ? 0 : r.host, term: r.term, members, rosterChanged },
+      now, seat?.number, command);
+    r.timeline = result.timeline;
+    const s = r.timeline.state;
+    if (s !== old) {
+      if (s.mode === "finished" || s.mode === "lobby") {
+        r.idle = (s.mode === "finished" ? Math.min(old.until, now) : now) + IDLE;
+        for (const m of r.members) m.included = false;
+        if (!rosterChanged) this.publish();
+      } else if (!rosterChanged) {
+        for (const ws of this.seats.values()) this.state(ws);
+      }
+    }
+    return result.error;
+  }
+
+  setTitle({ rev, movie, duration, salt, check }, now) {
+    const r = this.live, s = r.timeline.state;
+    if (rev !== s.rev || (s.mode !== "finished" && s.mode !== "lobby")) return "stale";
+    if (s.mode === "lobby" && movie !== r.title.movie) return "forbidden";
+    if (salt === r.title.salt || check === r.title.check) return "invalid";
+    if (now + duration + COUNTDOWN > this.entry.until) return "tooLong";
+    r.timeline = lobby(duration, r.host, r.timeline);
+    r.title = frame("TITLE", { g: r.timeline.state.g, movie, duration, salt, check });
+    r.idle = now + IDLE;
+    for (const m of r.members) {
+      m.included = false;
+      m.ready = m.number === r.host;
+      m.phase = m.lost ? "reconnecting" : m.ready ? "fileReady" : "joined";
+    }
+    this.publish(null, true);
+  }
+
+  preparation(seat, m, now) {
+    const r = this.live, s = r.timeline.state;
+    const withdrawal = m.type === "READY" && !m.value && s.cause === "start" && m.rev === s.rev - 1;
+    if (s.mode === "finished" || (m.rev !== s.rev && !withdrawal)) return "stale";
+    const host = seat.number === r.host;
+    if (m.type === "READY") {
+      if ((host && s.mode === "lobby") || (m.value && seat.phase !== "fileReady")) return "forbidden";
+      if (seat.ready === m.value) return;
+      if (!m.value && seat.included && s.mode === "running" && now >= s.at)
+        this.advance(now, seat, { ...m, type: "PAUSE" });
+      seat.ready = m.value;
+      if (!m.value) {
+        seat.included = false;
+        seat.phase = "fileReady";
+      }
+      if (s.mode === "lobby") r.idle = now + IDLE;
+      else if (m.value && !(s.cause === "start" && now < s.at)) {
+        seat.included = true;
+        seat.phase = "catching";
+      }
+    } else {
+      if (seat.phase === m.phase) {
+        seat.rtt = m.rtt;
+        return;
+      }
+      if (m.phase === "watching" || m.phase === "catching") {
+        if (!seat.included || !seat.ready || (s.cause === "start" && now < s.at)) return "forbidden";
+      } else seat.ready = m.phase === "fileReady" && (seat.included || (host && s.mode === "lobby"));
+      seat.rtt = m.rtt;
+      seat.phase = m.phase === "fileReady" && seat.included ? "catching" : m.phase;
+    }
+    this.rosterChanged(now);
   }
 
   webSocketMessage(ws, data) {
@@ -312,8 +429,7 @@ export class Room {
         return send(ws, frame("PONG", { a: m.a, b: received, c: Date.now(), rev: r.timeline.state.rev }));
       }
       if (m.type === "LEAVE" && m.id > seat.last) return this.leave(seat, true);
-      if (m.type === "SNAPSHOT" ? limited(seat, "reads", 1, received) :
-          limited(seat, "admin", 2, received)) return this.throttle(ws, seat, m.id);
+      if (overLimit(seat, m, received)) return this.throttle(ws, seat, m.id);
       seat.strikes = 0;
       if (m.id <= seat.last) {
         if (m.type !== "LEAVE") this.snapshot(ws, true);
@@ -321,20 +437,29 @@ export class Room {
       }
       seat.last = m.id;
       if (m.type === "SNAPSHOT") this.snapshot(ws, true);
-      else {
+      else if (m.g && m.g !== r.title.g) return send(ws, error("stale", m.id));
+      else if (m.type === "READY" || m.type === "STATUS" || transport.has(m.type)) {
+        const reason = transport.has(m.type) || ["buffering", "buffered", "finished"].includes(m.phase)
+          ? this.advance(Date.now(), seat, m) : this.preparation(seat, m, Date.now());
+        if (reason) return send(ws, error(reason, m.id));
+      } else {
         if (seat.number !== r.host || r.grace) return send(ws, error("forbidden", m.id));
-        if (m.term !== r.term || (m.g && m.g !== r.title.g)) return send(ws, error("stale", m.id));
+        if (m.term !== r.term) return send(ws, error("stale", m.id));
         if (m.type === "END") return this.close("ended");
+        if (m.type === "SET_TITLE" || m.type === "START" || m.type === "CANCEL_START") {
+          const reason = m.type === "SET_TITLE" ? this.setTitle(m, Date.now()) : this.start(seat, m, Date.now());
+          return send(ws, reason ? error(reason, m.id) : frame("ACK", { id: m.id }));
+        }
         const removed = r.members.find(s => s.number === m.member);
         if (m.type === "REMOVE" && (!removed || removed === seat)) return send(ws, error("forbidden", m.id));
         const invite = await this.replace();
         r.version = this.entry.version;
-        r.idle = Date.now() + IDLE;
+        if (r.idle) r.idle = Date.now() + IDLE;
         if (removed) {
           this.evict(removed.number, "removed");
           this.forget(removed);
-        }
-        this.publish(null, true);
+          this.rosterChanged(received);
+        } else for (const socket of this.seats.values()) this.state(socket);
         send(ws, invite);
       }
       send(ws, frame("ACK", { id: m.id }));
@@ -349,7 +474,7 @@ export class Room {
       if (seat.number === r.host) r.grace = Date.now() + GRACE;
     } else this.disconnect(seat, Date.now());
     if (!this.seats.size) return this.close("empty");
-    this.publish(null, seat.number === r.host);
+    this.rosterChanged(Date.now());
   }
 
   webSocketClose(ws) {
