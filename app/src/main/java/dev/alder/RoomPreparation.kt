@@ -140,14 +140,14 @@ internal class RoomPreparation(
                             val hostDuration = view?.title?.getLong("duration") ?: duration
                             val id = movie.id
                             val host = view == null || view.isHost
-                            val measured = if (host) player.videoFormat?.let { RoomTiming.fromPlayer(duration, it.frameRate) } else null
+                            val fps = if (host) player.videoFormat?.frameRate else null
                             Screen.pool.execute {
                                 val evidence = if (host) null else runCatching {
                                     RoomIdentity.inspect(id, row, URL(link.url), link.headers, expected, chosen, stale)
                                 }.getOrNull()
-                                val timing = if (host) measured ?: runCatching {
+                                val timing = if (host) RoomTiming.forHost(runCatching {
                                     RoomIdentity.hostTiming(row, URL(link.url), link.headers, expected, stale)
-                                }.getOrNull() else evidence?.timing
+                                }.getOrNull(), duration, fps) else evidence?.timing
                                 main.post complete@{
                                     if (stale()) return@complete
                                     if (timing == null || chosen?.timing?.matches(timing) == false ||

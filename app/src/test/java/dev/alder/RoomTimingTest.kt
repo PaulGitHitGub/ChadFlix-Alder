@@ -205,12 +205,22 @@ internal class RoomTimingTest {
         assertEquals(listOf(0L, 0L), reads)
     }
 
+    @Test fun aDecoderAverageOffByOneThousandthNeverOverridesAnAvailableHeader() {
+        val header = RoomIdentity.hostTiming(row("plain"), link(file("cinema.mp4")), emptyMap(), 5000) { false }
+        for (fps in listOf(23.975f, 23.977f)) {
+            assertFalse(cinema.matches(RoomTiming.forHost(null, 5005, fps)!!))
+            assertEquals(cinema, RoomTiming.forHost(header, 5005, fps))
+        }
+        assertEquals(cinema, RoomTiming.forHost(header, 5005, null))
+        assertNull(RoomTiming.forHost(null, 5005, null))
+    }
+
     @Test fun hostDecoderUsesThousandthsAndRejectsUnsetOrInvalidMeasurements() {
-        assertEquals(cinema, RoomTiming.fromPlayer(5005, 24000f / 1001))
-        assertEquals(RoomTiming(5005, 24000), RoomTiming.fromPlayer(5005, 24f))
+        assertEquals(cinema, RoomTiming.forHost(null, 5005, 24000f / 1001))
+        assertEquals(RoomTiming(5005, 24000), RoomTiming.forHost(null, 5005, 24f))
         for (rate in listOf(-1f, 0f, Float.NaN, Float.POSITIVE_INFINITY, 1001f))
-            assertNull(RoomTiming.fromPlayer(5005, rate))
-        for (ms in listOf(Long.MIN_VALUE, -1L, 0L, 21600001L)) assertNull(RoomTiming.fromPlayer(ms, 25f))
+            assertNull(RoomTiming.forHost(null, 5005, rate))
+        for (ms in listOf(Long.MIN_VALUE, -1L, 0L, 21600001L)) assertNull(RoomTiming.forHost(null, ms, 25f))
     }
 
     @Test fun cachedOnlyAndBestMatchingHeightInFirstFiveEligibleRows() {

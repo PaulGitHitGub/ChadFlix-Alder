@@ -99,17 +99,19 @@ public class RoomKeysTest extends RoomActivityFixture {
         setField(screen, "sources", List.of(chosen));
         setField(screen, "openedFor", chosen);
         setField(screen, "opened", source);
-        assertNull(screen.roomHostTiming$app(source));
+        assertNull(screen.roomHostTiming$app(source, null));
         video = new androidx.media3.common.Format.Builder().setFrameRate(24000f / 1001).build();
-        assertEquals(new RoomTiming(80000, 23976), screen.roomHostTiming$app(source));
+        assertEquals(new RoomTiming(80000, 23976), screen.roomHostTiming$app(source, null));
+        RoomTiming header = new RoomTiming(80000, 23977);
+        assertSame(header, screen.roomHostTiming$app(source, header));
         buffering = true;
-        assertNull(screen.roomHostTiming$app(source));
+        assertNull(screen.roomHostTiming$app(source, header));
         buffering = false;
         playing = true;
-        assertNull(screen.roomHostTiming$app(source));
+        assertNull(screen.roomHostTiming$app(source, null));
         playing = false;
         setField(screen, "opened", null);
-        assertNull(screen.roomHostTiming$app(source));
+        assertNull(screen.roomHostTiming$app(source, null));
         assertEquals(0, stops);
         assertTrue(seeks.isEmpty());
     }

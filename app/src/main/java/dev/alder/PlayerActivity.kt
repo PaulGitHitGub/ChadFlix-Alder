@@ -636,14 +636,14 @@ class PlayerActivity : Screen() {
         dismissBackdrop()
     }
 
-    /** Main thread. Read the host's already prepared decoder without opening another source. */
-    internal fun roomHostTiming(source: Opened): RoomTiming? {
+    /** Main thread, after reading the host's already-open header off main. */
+    internal fun roomHostTiming(source: Opened, header: RoomTiming?): RoomTiming? {
         if (opened !== source || openedFor !== currentSource || paused || stopped || isFinishing || isDestroyed ||
             !::player.isInitialized || player.playWhenReady || player.playbackState != Player.STATE_READY ||
             !player.isCurrentMediaItemSeekable || player.isCurrentMediaItemLive) return null
         val duration = player.duration
         if (asHls || placeholderClip(duration, false, expectedMs() ?: 0L, debridSource)) return null
-        return RoomTiming.fromPlayer(duration, player.videoFormat?.frameRate ?: return null)
+        return RoomTiming.forHost(header, duration, player.videoFormat?.frameRate)
     }
 
     /** The room handoff owns file verification. Bind only its paused decoder for this generation. */
