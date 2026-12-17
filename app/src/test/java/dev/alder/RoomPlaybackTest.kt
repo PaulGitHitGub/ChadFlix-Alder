@@ -306,6 +306,20 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertFalse(player.play)
     }
 
+    @Test fun subtitleOnAndOffAtSteadyGuestDriftNeverInterruptPlayback() {
+        bind()
+        timeline(2, "running", "start", host = 2)
+        tick(2000)
+        player.base -= 188
+        repeat(2) {
+            playback.tracksChanged()
+            tick(2500)
+            assertTrue(player.play && player.seeks.isEmpty())
+            assertFalse(playback.controls!!.catching)
+            assertTrue(phases().isEmpty())
+        }
+    }
+
     @Test fun smallDriftNeverPausesSeeksOrReportsCatching() {
         bind()
         timeline(2, "running", "start", host = 2)
@@ -428,7 +442,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertFalse(playback.controls!!.retry)
     }
 
-    @Test fun slowLandingAdjustsSecondAimAndLaterTrackChangeUsesMeasuredLead() {
+    @Test fun slowLandingAdjustsSecondAimAndBriefTrackRebufferKeepsPlaying() {
         bind()
         player.seekMs = 800
         timeline(2, "running", "play", 15000, phase = "catching")
@@ -445,7 +459,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         player.buffering = false
         playback.mediaChanged()
         tick(900)
-        assertEquals(3, player.seeks.size)
+        assertEquals(2, player.seeks.size)
         assertTrue(player.play)
         assertEquals(room.positionMs(), player.position)
         assertFalse(playback.controls!!.retry || "buffering" in phases())

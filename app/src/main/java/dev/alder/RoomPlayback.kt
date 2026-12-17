@@ -121,7 +121,8 @@ internal class RoomPlayback(
         deck.speed = 1f
         ignoreStallUntil = now + 2000
         stallAt = 0
-        aligned = false
+        // Text track changes keep the running decoder on its steady drift policy.
+        if (!started) aligned = false
         mediaChanged()
     }
 
@@ -285,7 +286,7 @@ internal class RoomPlayback(
         if (checkingUntil > now) return wake(checkingUntil - now)
         if (!deck.ready) {
             if (hold && report == "buffered") status(v, "buffering")
-            if (running && deck.buffering && (!started || now < ignoreStallUntil)) {
+            if (running && deck.buffering && !started) {
                 pauseDeck()
                 aligned = false
             }
@@ -295,7 +296,8 @@ internal class RoomPlayback(
                 if (recoverBy == 0L) recoverBy = now + 10000
                 if (now >= recoverBy) retry = true else wake(recoverBy - now)
             }
-            if (deck.buffering && aligned && running && deck.play && !catching && now >= ignoreStallUntil) {
+            if (deck.buffering && aligned && running && deck.play && !catching) {
+                if (now < ignoreStallUntil) return wake(ignoreStallUntil - now)
                 if (stallAt == 0L) stallAt = now + 1500
                 if (now < stallAt) wake(stallAt - now)
                 else {
