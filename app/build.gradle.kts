@@ -22,6 +22,8 @@ android {
     }
 
     compileOptions { isCoreLibraryDesugaringEnabled = true }
+    // RoomSocket uses no cookies or registrable-domain lookups.
+    androidResources.ignoreAssetsPatterns += "PublicSuffixDatabase.list"
 
     // Release key lives outside the repo; keystore.properties (git-ignored) points at it. Without that file
     // (a fresh clone) release builds fall back to the debug key, so anyone can still build and sideload.

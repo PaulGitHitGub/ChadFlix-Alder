@@ -1,9 +1,16 @@
 package dev.alder;
 
 import android.app.Application;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -14,6 +21,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 import okhttp3.WebSocket;
+import okhttp3.WebSocketListener;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -68,9 +76,9 @@ public class RoomSocketTest {
             assertFalse(client.retryOnConnectionFailure());
             assertEquals(10000, client.callTimeoutMillis());
             assertNull(client.cache());
-            // The interceptor returns before DNS. Exercise the Android asset path that needs a Context.
+            // No cookies or domain lookups. The interceptor returns before DNS.
             Request req = new Request.Builder().url("https://tv.example.org/open").build();
-            assertEquals("example.org", req.url().topPrivateDomain());
+            assertSame(okhttp3.CookieJar.NO_COOKIES, client.cookieJar());
             OkHttpClient local = client.newBuilder().addInterceptor(chain ->
                 new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200)
                     .message("OK").body(ResponseBody.create(null, "local")).build()
@@ -80,6 +88,39 @@ public class RoomSocketTest {
             }
         } finally {
             link.stop(false);
+        }
+    }
+
+    @Test public void webSocketOpensWithoutPublicSuffixAsset() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        assertFalse(List.of(app.getAssets().list("")).contains("PublicSuffixDatabase.list"));
+        OkHttpClient client = RoomSocket.Companion.client(app).getValue();
+        CompletableFuture<Integer> opened = new CompletableFuture<>();
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            server.setSoTimeout(5000);
+            Request request = new Request.Builder().url("ws://127.0.0.1:" + server.getLocalPort() + "/socket").build();
+            WebSocket socket = client.newWebSocket(request, new WebSocketListener() {
+                @Override public void onOpen(WebSocket ws, Response response) { opened.complete(response.code()); }
+                @Override public void onFailure(WebSocket ws, Throwable error, Response response) {
+                    opened.completeExceptionally(error);
+                }
+            });
+            try (var peer = server.accept()) {
+                peer.setSoTimeout(5000);
+                var reader = new BufferedReader(new InputStreamReader(peer.getInputStream(), StandardCharsets.US_ASCII));
+                String line, key = null;
+                while ((line = reader.readLine()) != null && !line.isEmpty()) {
+                    if (line.startsWith("Sec-WebSocket-Key: ")) key = line.substring(19);
+                }
+                assertNotNull(key);
+                String accept = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1").digest(
+                    (key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.US_ASCII)));
+                peer.getOutputStream().write(("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\n" +
+                    "Upgrade: websocket\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+                assertEquals(Integer.valueOf(101), opened.get(5, TimeUnit.SECONDS));
+            } finally {
+                socket.cancel();
+            }
         }
     }
 
