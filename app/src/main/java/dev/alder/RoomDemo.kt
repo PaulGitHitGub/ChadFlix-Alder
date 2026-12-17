@@ -9,16 +9,15 @@ import android.os.Looper
  * run on a scripted fake room, so every built screen can be walked through with the remote. Nothing here talks to a network.
  *
  * It is on only in an experimental build: the app's versionName must contain "demo" (a release build never has it), and only
- * while no real room session has set [RoomUi.actions]. TO REMOVE IT: delete this file and the one line `RoomDemo.install(this)`
+ * while no real room session has set [RoomUi.actions]. TO REMOVE IT: delete this file and the one line `installRoomDemo(this)`
  * in `App.onCreate` (Crashes.kt). Nothing else refers to it.
  *
  * Host: Watch Together on a title, Choose a File, Use File: the first time the room is made (Checking File… then Creating
- * Room…) and people join, check their file and press Ready by themselves (one is stuck without the file, so Start Without
- * and the person menu can be tried). Each later Use File shows another answer in turn: Watch Together Is Unavailable, Rooms Are
- * Busy (Retry makes the room), Can't Use This File, Update Required, then the room again.
- * Guest: Join Room with 5163 joins (Joined, Checking File…, File Ready, then the lobby); 5164 File Unavailable, 5165 Not
- * Cached, 5166 Probable Match, 5167 Can't Use This File (Retry works the second time), 5168 File Unavailable after the movie
- * has started; 0000 Room Unavailable, 1111 Invite Expired, 2222 Room Full, 3333 You Were Removed, 4444 Watch Together Is
+ * Room…) and people join, check their file and press Ready by themselves (one has a file ready but never presses Ready, so
+ * Start with someone still getting ready can be tried). Each later Use File shows another answer in turn: Watch Together Is
+ * Unavailable, Rooms Are Busy (Retry makes the room), Update Required, then the room again.
+ * Guest: Join Room with 5163 joins (Joined, Checking File…, File Ready, then the lobby); 5164 Can't Play This Movie (Leave
+ * Room); 0000 Room Unavailable, 1111 Invite Expired, 2222 Room Full, 3333 You Were Removed, 4444 Watch Together Is
  * Unavailable (Retry joins), 6666 Too Many Tries, 7777 joins while the movie plays (Join at, then Paused at; Ready catches up).
  * Any other code joins like 5163.
  * Slice 4: the room opens on Room Created (faces line up as people join); Invite People and New Code work. The movie never
@@ -26,13 +25,14 @@ import android.os.Looper
  * search ("none" finds nothing, "fail" is Search Unavailable) and opens the real Sources list; the first file fails to load,
  * Try Again works, and Use This Movie brings everyone back to a lobby with the new movie.
  */
+/** App start: turns the demo on in a "demo" build. A top-level function, so a plain build never builds the [RoomDemo] object. */
+internal fun installRoomDemo(application: Application) {
+    if (RoomUi.actions == null && Updates.mine(application).contains("demo")) RoomDemo.enable(application)
+}
+
 internal object RoomDemo : RoomActions {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Application
-
-    fun install(application: Application) {
-        if (RoomUi.actions == null && Updates.mine(application).contains("demo")) enable(application)
-    }
 
     fun enable(application: Application) {
         app = application
@@ -49,15 +49,13 @@ internal object RoomDemo : RoomActions {
     private var seats = mutableListOf<Seat>()
     private var title = RoomMovie("tt0816692", "Interstellar", "PG-13", listOf("2014", "Adventure", "2h 49m", "4K Blu-ray", "Dolby Vision"), null, null)
     private var matching = false
-    private var fault: MatchFault? = null
-    private var startedWithout = false
+    private var noMatch = false
     private var muted = emptySet<String>()
     private var seconds = 0
     private var cancelled = false
     private var attempts = 0 // Use File presses, to give each its own answer
     private var lastStream: Stream? = null
     private var downOnce = true // 4444: the service is down the first time and up on Retry
-    private var retried = false // a guest's file problem goes away on Retry
     private var codes = listOf("4829", "7305", "1642", "9058")
     private var codeAt = 0
     private var late: RoomLate? = null
@@ -72,7 +70,7 @@ internal object RoomDemo : RoomActions {
     }
 
     private fun reset() {
-        run++; tick++; seconds = 0; cancelled = false; matching = false; fault = null; startedWithout = false; muted = emptySet()
+        run++; tick++; seconds = 0; cancelled = false; matching = false; noMatch = false; muted = emptySet()
         late = null; finished = null; change = null; pick(null); prepares = 0 // each room fails its first new-movie file once
     }
 
@@ -89,7 +87,7 @@ internal object RoomDemo : RoomActions {
 
     private fun publish() {
         RoomUi.show(RoomState(title.title, title.cert, title.facts, code, seats.toList(), title.logo, title.art, seconds, cancelled,
-            false, null, matching, fault, startedWithout, muted, late = late, finished = finished, change = change))
+            false, null, matching, noMatch, muted, late = late, finished = finished, change = change))
     }
 
     private fun set(id: String, status: SeatStatus, hold: Int? = null) {
@@ -106,16 +104,15 @@ internal object RoomDemo : RoomActions {
     override fun useFile(stream: Stream) {
         if (pick != null) return prepare()
         reset(); host = true; lastStream = stream
-        val answer = attempts++ % 5 // 0 the room is made, then: unavailable, busy, can't use, update
+        val answer = attempts++ % 4 // 0 the room is made, then: unavailable, busy, update
         RoomUi.step(RoomStep.CHECKING)
         after(1500) {
-            if (answer == 3) return@after RoomUi.step(RoomStep.CANT_USE)
             RoomUi.step(RoomStep.CREATING)
             after(1500) {
                 when (answer) {
                     1 -> RoomUi.step(RoomStep.UNAVAILABLE)
                     2 -> RoomUi.step(RoomStep.BUSY)
-                    4 -> RoomUi.step(RoomStep.UPDATE)
+                    3 -> RoomUi.step(RoomStep.UPDATE)
                     else -> openRoom(stream)
                 }
             }
@@ -139,7 +136,7 @@ internal object RoomDemo : RoomActions {
         seats = mutableListOf(me(SeatStatus.READY, host = true))
         publish()
         RoomUi.step(null) // the file list opens the lobby now that the room has a state
-        // The room fills: each person joins, checks the file and presses Ready; Jordan's TV has no copy.
+        // The room fills: each person joins, checks the file and presses Ready; Jordan has a copy ready and doesn't press Ready.
         fun script(n: Int, join: Long, check: Long, ready: Long) {
             after(join) { add(person(n, SeatStatus.JOINED)) }
             after(check) { set("p$n", SeatStatus.CHECKING) }
@@ -151,21 +148,14 @@ internal object RoomDemo : RoomActions {
         script(3, 6000, 7000, 9000)
         after(8000) { add(person(4, SeatStatus.JOINED)) }
         after(9000) { set("p4", SeatStatus.CHECKING) }
-        after(12000) { set("p4", SeatStatus.UNAVAILABLE) }
+        after(12000) { set("p4", SeatStatus.FILE_READY) }
         after(14000) { set("p2", SeatStatus.RECONNECTING, 24) } // a dropped TV: its seat is held for a while
         after(20000) { set("p2", SeatStatus.READY) }
     }
 
-    override fun chooseAnotherFile() {
-        // Choose Another File for the stuck guest: the list is not part of the demo, so they simply find a file.
-        set("p4", SeatStatus.CHECKING)
-        after(2500) { set("p4", SeatStatus.FILE_READY) }
-        after(3500) { set("p4", SeatStatus.READY) }
-    }
+    override fun chooseAnotherFile() {} // the list is not part of the demo
 
     override fun start(shown: RoomState) = countdown()
-
-    override fun startWithout(shown: RoomState) = countdown()
 
     override fun cancelStart(shown: RoomState) = stopCountdown()
 
@@ -184,7 +174,7 @@ internal object RoomDemo : RoomActions {
     // ---------------------------------------------------------------- guest
 
     override fun join(code: String) {
-        reset(); host = false; retried = false
+        reset(); host = false
         RoomUi.step(RoomStep.JOINING)
         after(1400) {
             when (code) {
@@ -204,28 +194,17 @@ internal object RoomDemo : RoomActions {
     private fun enter(joined: String) {
         this.code = joined
         title = RoomMovie("tt0816692", "Interstellar", "PG-13", listOf("2014", "Adventure", "2h 49m", "4K Blu-ray", "Dolby Vision"), null, null)
-        val faulty = when (joined) {
-            "5164", "5168" -> MatchFault.UNAVAILABLE
-            "5165" -> MatchFault.NOT_CACHED
-            "5166" -> MatchFault.PROBABLE
-            "5167" -> MatchFault.CANT_USE
-            else -> null
-        }
-        startedWithout = joined == "5168"
         seats = mutableListOf(person(0, SeatStatus.READY, host = true), me(SeatStatus.JOINED, host = false),
             person(1, SeatStatus.FILE_READY), person(2, SeatStatus.READY))
-        matching = true; fault = null
+        matching = true; noMatch = false
         publish()
         RoomUi.step(null) // Join Room opens the lobby: the file match is that page until the file is ready
         after(1500) { set("me", SeatStatus.CHECKING) }
-        after(3500) { if (faulty != null) matchFails(faulty) else matchWorks(joined == "7777") }
+        after(3500) { if (joined == "5164") { noMatch = true; publish() } else matchWorks(joined == "7777") }
         after(6000) { set("p1", SeatStatus.READY) }
     }
 
-    private fun matchFails(why: MatchFault) { fault = why; set("me", SeatStatus.UNAVAILABLE) }
-
     private fun matchWorks(lateJoin: Boolean = false) {
-        fault = null
         set("me", SeatStatus.FILE_READY) // File Ready
         after(2500) { matching = false; if (lateJoin) playing(4_360_000L) else publish() } // then the lobby: press Ready
     }
@@ -236,12 +215,6 @@ internal object RoomDemo : RoomActions {
         late = RoomLate(at, paused)
         publish()
         after(1000) { if (late != null) playing(if (paused) at else at + 1000, second + 1) }
-    }
-
-    override fun retryMatch() {
-        retried = true; fault = null
-        set("me", SeatStatus.CHECKING)
-        after(2000) { matchWorks() }
     }
 
     override fun toggleReady(shown: RoomState) {

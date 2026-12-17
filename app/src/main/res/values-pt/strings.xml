@@ -946,8 +946,6 @@
     <string name="room_wait_host">Esperando o anfitrião começar.</string>
     <string name="room_press_ready">Toque em Pronto quando estiver preparado.</string>
     <string name="room_start_all">Começar para Todos</string>
-    <string name="room_start_without">Começar sem %1$s</string>
-    <string name="room_start_without_them">Começar sem Eles</string>
     <string name="room_invite">Convidar Pessoas</string>
     <string name="room_choose_another">Escolher Outro Arquivo</string>
     <string name="room_leave">Sair da Sala</string>
@@ -973,8 +971,6 @@
     <string name="room_unavailable">Assistir Juntos Está Indisponível</string>
     <string name="room_try_later">Tente de novo mais tarde.</string>
     <string name="room_busy">As Salas Estão Ocupadas</string>
-    <string name="room_cant_use">Não Dá para Usar Este Arquivo</string>
-    <string name="room_cant_use_host">Escolha outro arquivo.</string>
     <string name="room_update">Atualização Necessária</string>
     <string name="room_update_body">Todos precisam de uma versão compatível do ChadFlix.</string>
     <string name="room_err_unavailable">Sala Indisponível</string>
@@ -997,43 +993,16 @@
     <string name="room_remove_q">Remover %1$s?</string>
     <string name="room_remove_body">O código da sala vai mudar.</string>
     <string name="room_remove">Remover</string>
-    <string name="room_keep_waiting">Continuar Esperando</string>
-    <string name="room_start_without_q">Começar sem %1$s?</string>
-    <string name="room_start_without_q_them">Começar sem Eles?</string>
-    <string name="room_start_without_body">Eles poderão entrar no filme quando estiverem prontos.</string>
     <string name="room_mute">Silenciar</string>
     <string name="room_unmute">Reativar Som</string>
     <string name="room_mute_sub">Oculta as mensagens e reações deles nesta TV</string>
     <string name="room_remove_sub">O código da sala vai mudar</string>
-    <string name="room_without_sub">Eles poderão entrar quando estiverem prontos</string>
-    <string name="room_without_after">Depois que %1$s estiver Pronto</string>
-    <string name="room_choose_another_sub">Escolha um arquivo que eles possam usar</string>
-    <string name="room_line_unavailable">%1$s não tem este arquivo.</string>
     <string name="room_line_not_pressed">%1$s não tocou em Pronto.</string>
     <string name="room_joining">Entrando na sala…</string>
-    <string name="room_started_without">O filme já começou. Toque em Pronto quando seu arquivo estiver pronto.</string>
-    <string name="room_not_cached">Não Está em Cache</string>
-    <string name="room_probable">Provável Correspondência</string>
-    <string name="room_match_unavailable">Tente de novo ou peça ao anfitrião para escolher outro arquivo.</string>
-    <string name="room_match_not_cached">Este arquivo ainda não está pronto.</string>
-    <string name="room_match_probable">Pode não ser o mesmo arquivo.</string>
-    <string name="room_match_cant_use">Este arquivo não vai funcionar para o grupo.</string>
-    <string name="room_pick_file">Escolha um arquivo que todos consigam igualar.</string>
-    <string name="room_can_match">Compatível</string>
-    <string name="room_cant_match">Incompatível</string>
-    <string name="room_cant_match_msg">Os outros não conseguem igualar este arquivo.</string>
     <string name="room_use_file_q">Usar Este Arquivo?</string>
     <string name="room_playback_start">A reprodução começa do início.</string>
     <string name="room_p2p_note">Esta fonte pode compartilhar seu endereço de rede.</string>
     <string name="room_use_file">Usar Arquivo</string>
-    <string name="room_no_file">Nenhum Arquivo Utilizável</string>
-    <string name="room_no_file_body">Nenhum deles pode ser reproduzido em grupo.</string>
-    <string name="room_back_to_details">Voltar para Detalhes</string>
-    <plurals name="room_without_after_others">
-        <item quantity="one">Depois que mais %1$d estiver Pronto</item>
-        <item quantity="other">Depois que mais %1$d estiverem Prontos</item>
-    </plurals>
-    <string name="room_peer_to_peer">Ponto a Ponto</string>
     <!-- Watch Together: invite, Movie Finished, Choose Another Movie, late arrival -->
     <string name="room_created">Sala Criada</string>
     <string name="room_anyone_join">Qualquer pessoa com este código pode entrar.</string>
@@ -1076,4 +1045,6 @@
         <item quantity="one">A sala fecha em %1$d min.</item>
         <item quantity="other">A sala fecha em %1$d min.</item>
     </plurals>
+    <string name="room_cant_play">Não É Possível Reproduzir Este Filme</string>
+    <string name="room_cant_play_body">Nenhuma das suas cópias corresponde à do anfitrião.</string>
 </resources>

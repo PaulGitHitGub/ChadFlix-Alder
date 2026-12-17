@@ -32,6 +32,7 @@ class JoinRoomActivity : Screen() {
         super.onCreate(savedInstanceState)
         val profile = Profiles.active(this) ?: return finish()
         code = savedInstanceState?.getString("code").orEmpty()
+        if (savedInstanceState == null && RoomUi.step != null) RoomUi.step(null) // a card left up when this screen was last closed is not this visit's
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(BASE))
         val root = FrameLayout(this)
         root.addView(text(R.string.room_join, SERIF_HERO, bold = true).apply { includeFontPadding = false }, at(96, 87))
@@ -130,9 +131,16 @@ class JoinRoomActivity : Screen() {
         card = when (step) {
             null, RoomStep.JOINING -> null
             RoomStep.NO_ROOM, RoomStep.EXPIRED -> stepCard(step, first = { editCode() }, second = { leaveJoin() })
-            RoomStep.SERVICE_DOWN -> stepCard(step, first = { RoomUi.step(null); RoomUi.actions?.join(code) }, second = { RoomUi.step(null) })
+            RoomStep.SERVICE_DOWN -> stepCard(step, first = { retryJoin() }, second = { RoomUi.step(null) })
             else -> stepCard(step, first = { editCode() })
         }
+    }
+
+    /** Retry on Watch Together Is Unavailable: Join Room waits for the answer again, as after its own press. */
+    private fun retryJoin() {
+        RoomUi.step(null) // the card goes (and the wait with it) ...
+        asked = true; render() // ... so the wait is set again before the room is asked
+        RoomUi.actions?.join(code)
     }
 
     /** Edit Code, and Back to Join Room: the code goes and the remote lands on 1. */
@@ -174,17 +182,20 @@ class JoinRoomActivity : Screen() {
 
     /** The remote's number keys and Delete type into the code as well. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (joining.visibility == View.VISIBLE) { // Back on Joining Room… is its Cancel; nothing else is reachable
-            if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) RoomUi.actions?.cancelJoin()
-            return keyCode != KeyEvent.KEYCODE_HOME
+        if (joining.visibility == View.VISIBLE) { // Back is its Cancel; the pad, the digits and Delete reach nothing; Volume, Mute and the rest are the window's
+            if (keyCode == KeyEvent.KEYCODE_BACK) { if (event.repeatCount == 0) RoomUi.actions?.cancelJoin(); return true }
+            if (keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DEL || digitOf(keyCode) != null) return true
+            return super.onKeyDown(keyCode, event)
         }
-        val digit = when (keyCode) {
-            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> '0' + (keyCode - KeyEvent.KEYCODE_0)
-            in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> '0' + (keyCode - KeyEvent.KEYCODE_NUMPAD_0)
-            else -> null
-        }
+        val digit = digitOf(keyCode)
         if (digit != null) { press(0, digit.toString()); return true }
         if (keyCode == KeyEvent.KEYCODE_DEL) { press(11, ""); return true }
         return super.onKeyDown(keyCode, event)
+    }
+
+    private fun digitOf(keyCode: Int) = when (keyCode) {
+        in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> '0' + (keyCode - KeyEvent.KEYCODE_0)
+        in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> '0' + (keyCode - KeyEvent.KEYCODE_NUMPAD_0)
+        else -> null
     }
 }

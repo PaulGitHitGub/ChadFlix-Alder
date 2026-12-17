@@ -943,8 +943,6 @@
     <string name="room_wait_host">Waiting for the host to start.</string>
     <string name="room_press_ready">Press Ready when you’re set.</string>
     <string name="room_start_all">Start for Everyone</string>
-    <string name="room_start_without">Start Without %1$s</string>
-    <string name="room_start_without_them">Start Without Them</string>
     <string name="room_invite">Invite People</string>
     <string name="room_choose_another">Choose Another File</string>
     <string name="room_leave">Leave Room</string>
@@ -970,8 +968,6 @@
     <string name="room_unavailable">Watch Together Is Unavailable</string>
     <string name="room_try_later">Try again later.</string>
     <string name="room_busy">Rooms Are Busy</string>
-    <string name="room_cant_use">Can’t Use This File</string>
-    <string name="room_cant_use_host">Choose another file.</string>
     <string name="room_update">Update Required</string>
     <string name="room_update_body">Everyone needs a compatible version of ChadFlix.</string>
     <string name="room_err_unavailable">Room Unavailable</string>
@@ -994,43 +990,16 @@
     <string name="room_remove_q">Remove %1$s?</string>
     <string name="room_remove_body">The room code will change.</string>
     <string name="room_remove">Remove</string>
-    <string name="room_keep_waiting">Keep Waiting</string>
-    <string name="room_start_without_q">Start Without %1$s?</string>
-    <string name="room_start_without_q_them">Start Without Them?</string>
-    <string name="room_start_without_body">They can join the movie when they’re ready.</string>
     <string name="room_mute">Mute</string>
     <string name="room_unmute">Unmute</string>
     <string name="room_mute_sub">Hide their messages and reactions on this TV</string>
     <string name="room_remove_sub">The room code will change</string>
-    <string name="room_without_sub">They can join once they’re ready</string>
-    <string name="room_without_after">After %1$s is Ready</string>
-    <string name="room_choose_another_sub">Pick a file they can use</string>
-    <string name="room_line_unavailable">%1$s doesn’t have this file.</string>
     <string name="room_line_not_pressed">%1$s hasn’t pressed Ready.</string>
     <string name="room_joining">Joining Room…</string>
-    <string name="room_started_without">The movie has started. Press Ready when your file is ready.</string>
-    <string name="room_not_cached">Not Cached</string>
-    <string name="room_probable">Probable Match</string>
-    <string name="room_match_unavailable">Try again or ask the host to choose another file.</string>
-    <string name="room_match_not_cached">This file isn’t ready yet.</string>
-    <string name="room_match_probable">It might not be the same file.</string>
-    <string name="room_match_cant_use">This file won’t work for the group.</string>
-    <string name="room_pick_file">Pick a file everyone can match.</string>
-    <string name="room_can_match">Can Match</string>
-    <string name="room_cant_match">Can’t Match</string>
-    <string name="room_cant_match_msg">Others can’t match this file.</string>
     <string name="room_use_file_q">Use This File?</string>
     <string name="room_playback_start">Playback starts at the beginning.</string>
     <string name="room_p2p_note">This source can share your network address.</string>
     <string name="room_use_file">Use File</string>
-    <string name="room_no_file">No Usable File</string>
-    <string name="room_no_file_body">None of these can be played together.</string>
-    <string name="room_back_to_details">Back to Details</string>
-    <plurals name="room_without_after_others">
-        <item quantity="one">After %1$d other is Ready</item>
-        <item quantity="other">After %1$d others are Ready</item>
-    </plurals>
-    <string name="room_peer_to_peer">Peer to Peer</string>
     <!-- Watch Together: invite, Movie Finished, Choose Another Movie, late arrival -->
     <string name="room_created">Room Created</string>
     <string name="room_anyone_join">Anyone with this code can join.</string>
@@ -1073,4 +1042,6 @@
         <item quantity="one">Room closes in %1$d min.</item>
         <item quantity="other">Room closes in %1$d min.</item>
     </plurals>
+    <string name="room_cant_play">Can’t Play This Movie</string>
+    <string name="room_cant_play_body">None of your copies match the host’s.</string>
 </resources>

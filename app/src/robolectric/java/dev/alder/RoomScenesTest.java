@@ -78,12 +78,10 @@ public class RoomScenesTest {
         public void useFile(Stream stream) { calls.add("useFile " + stream.getFilename()); }
         public void cancelCreate() { calls.add("cancelCreate"); }
         public void retryCreate() { calls.add("retryCreate"); }
-        public void retryMatch() { calls.add("retryMatch"); }
         public void mute(String id, boolean mute) { calls.add((mute ? "mute " : "unmute ") + id); }
         public void remove(String id) { calls.add("remove " + id); }
         public void toggleReady(RoomState shown) { calls.add("toggleReady"); }
         public void start(RoomState shown) { calls.add("start"); }
-        public void startWithout(RoomState shown) { calls.add("startWithout"); }
         public void cancelStart(RoomState shown) { calls.add("cancelStart"); }
         public void newCode() { calls.add("newCode"); }
         public void chooseAnotherFile() { calls.add("chooseAnotherFile"); }
@@ -257,18 +255,18 @@ public class RoomScenesTest {
         return room(seats, seconds, cancelled);
     }
 
-    private RoomState room(List<Seat> seats, int seconds, boolean cancelled) { return room(seats, seconds, cancelled, false, null, false); }
+    private RoomState room(List<Seat> seats, int seconds, boolean cancelled) { return room(seats, seconds, cancelled, false, false); }
 
-    private RoomState room(List<Seat> seats, int seconds, boolean cancelled, boolean matching, MatchFault fault, boolean startedWithout) {
+    private RoomState room(List<Seat> seats, int seconds, boolean cancelled, boolean matching, boolean noMatch) {
         return new RoomState("Interstellar", "PG-13", List.of("2014", "Adventure", "2h 49m", "4K Blu-ray", "Dolby Vision"), "5163",
-            seats, "https://art.test/logo", "https://art.test/back", seconds, cancelled, false, null, matching, fault, startedWithout,
+            seats, "https://art.test/logo", "https://art.test/back", seconds, cancelled, false, null, matching, noMatch,
             java.util.Collections.emptySet(), null, null, null);
     }
 
-    /** A guest's TV still finding the room's file (G5): Maya hosts, Alex is you, Sam and Priya are Ready. */
-    private RoomState matching(String alex, MatchFault fault, boolean startedWithout) {
+    /** A guest's TV still finding its own copy of the room's movie (G5): Maya hosts, Alex is you, Sam and Priya are Ready. */
+    private RoomState matching(String alex, boolean noMatch) {
         return room(List.of(s("maya", "READY", true, false), s("alex", alex, false, true), s("sam", "READY", false, false),
-            s("priya", "READY", false, false)), 0, false, true, fault, startedWithout);
+            s("priya", "READY", false, false)), 0, false, true, noMatch);
     }
 
     private LobbyActivity lobby(RoomState state, String focusKey) throws Exception {
@@ -291,10 +289,8 @@ public class RoomScenesTest {
         Object[][] scenes = {
             {"H6-lobby-alone", host(0, false), null},
             {"H6-lobby-waiting", host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), null},
-            {"H6-lobby-waiting-disabled", host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), "start"},
+            {"H6-lobby-waiting-disabled", host(0, false, "sam:FILE_READY", "priya:CHECKING", "jordan:CHECKING"), "start"},
             {"H6-lobby-all-ready", host(0, false, "sam:READY", "priya:READY", "jordan:READY"), null},
-            {"H6-lobby-stuck", host(0, false, "sam:READY", "priya:READY", "jordan:UNAVAILABLE"), "without"},
-            {"H6-lobby-stuck-two", host(0, false, "sam:READY", "priya:UNAVAILABLE", "jordan:UNAVAILABLE"), "without"},
             {"H6-lobby-reconnecting", host(0, false, "sam:READY", "priya:READY", "jordan:RECONNECTING"), null},
             {"H6-lobby-full", host(0, false, "sam:READY", "priya:READY", "jordan:FILE_READY", "casey:CHECKING", "robin:JOINED"), null},
             {"H7-cancelled-host", host(0, true, "sam:FILE_READY", "priya:READY", "jordan:READY"), null},
@@ -372,19 +368,20 @@ public class RoomScenesTest {
     }
 
     @Test public void lobbyButtonsFollowWhoYouAreAndWhatIsStillOpen() throws Exception {
-        // Host, one guest still checking: Start for Everyone waits, and the remote starts on that guest's place.
-        LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:CHECKING"), null);
+        // Host, nobody else Ready yet: Start waits, and the remote starts on the first guest's place.
+        LobbyActivity a = lobby(host(0, false, "sam:CHECKING", "priya:CHECKING"), null);
         View root = a.getWindow().getDecorView();
         assertTrue(((RoomPill) tagged(root, "start")).getOff());
         assertTrue("first focus is the first person still short of Ready", root.findFocus() instanceof RoomSeat);
         press(a, KeyEvent.KEYCODE_DPAD_UP);
         press(a, KeyEvent.KEYCODE_DPAD_CENTER); // on a pill of the row above
         assertEquals("a disabled Start never starts", List.of(), calls.stream().filter(c -> c.equals("start")).toList());
-        // The guest turns Ready: the same lobby lets the host go, with no rebuild losing the focus.
-        RoomUi.INSTANCE.show(host(0, false, "sam:READY", "priya:READY"));
+        // One guest turns Ready: the same lobby lets the host go (the other joins late), with no rebuild losing the focus.
+        RoomUi.INSTANCE.show(host(0, false, "sam:READY", "priya:CHECKING"));
         idle(50);
         assertFalse(((RoomPill) tagged(root, "start")).getOff());
-        assertNull("no Start Without for a guest who is only slow", tagged(root, "without"));
+        assertNull("no Start Without for anyone", tagged(root, "without"));
+        assertTrue(root.findFocus() instanceof RoomSeat);
         View start = tagged(root, "start");
         start.requestFocus();
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
@@ -404,16 +401,13 @@ public class RoomScenesTest {
     }
 
     @Test public void theRemoteIsNotLostWhenItsButtonGoesAndTheRowsEndsStop() throws Exception {
-        // Jordan's file is gone: Start Without Jordan is on offer, and the remote is on it.
-        LobbyActivity a = lobby(host(0, false, "sam:READY", "jordan:UNAVAILABLE"), null);
+        // A guest on Audio & Subtitles becomes the host (the old host left): the buttons are the host's, and the remote lands on one.
+        LobbyActivity a = lobby(guest(0, false, "READY", "sam:READY"), null);
         View root = a.getWindow().getDecorView();
-        View without = tagged(root, "without");
-        assertNotNull(without);
-        without.requestFocus();
-        // Jordan turns Ready: the button is gone, and the remote lands on the one now in its place.
+        tagged(root, "audio").requestFocus();
         RoomUi.INSTANCE.show(host(0, false, "sam:READY", "jordan:READY"));
         idle(50);
-        assertNull(tagged(root, "without"));
+        assertNull(tagged(root, "audio"));
         assertNotNull("the remote stays on the row", root.findFocus());
         assertTrue(root.findFocus() instanceof RoomPill);
         // Right from the last button stops: it never drops to the sixth seat below it.
@@ -450,12 +444,63 @@ public class RoomScenesTest {
         idle(50);
         assertSame("the same card, still up", card, ShadowDialog.getLatestDialog());
         assertTrue(card.isShowing());
-        RoomUi.INSTANCE.show(host(0, false, "sam:READY", "priya:READY"));
+        RoomUi.INSTANCE.show(host(0, true, "sam:READY", "priya:READY")); // stopped: the room says so (Start Cancelled)
         idle(50);
         assertFalse("the card goes when the room has stopped the start", card.isShowing());
         Dialog leave = ShadowDialog.getLatestDialog();
         assertTrue("and Back's question follows: Leave Room?", leave.isShowing());
         assertNotNull(find(leave.getWindow().getDecorView(), "Leave Room?"));
+    }
+
+    @Test public void backOnTheCountdownAsksNothingWhenTheStopCameTooLateAndTheMovieStarts() throws Exception {
+        LobbyActivity a = lobby(host(3, false, "sam:READY", "priya:READY"), null);
+        Dialog card = ShadowDialog.getLatestDialog();
+        press(card, KeyEvent.KEYCODE_BACK);
+        idle(50);
+        assertEquals(List.of("cancelStart"), calls);
+        // The room refused (it was too late): the countdown ends without a cancel, the movie is starting.
+        RoomUi.INSTANCE.show(host(0, false, "sam:READY", "priya:READY"));
+        idle(50);
+        assertFalse(card.isShowing());
+        Dialog latest = ShadowDialog.getLatestDialog();
+        assertTrue("no Leave Room? as the movie begins", latest == null || !latest.isShowing() || latest == card);
+        controller.pause().stop().destroy();
+        calls.clear();
+        // A guest's Not Ready that landed (they are no longer Ready) is a stop too.
+        LobbyActivity g = lobby(guest(3, false, "READY", "sam:READY"), null);
+        Dialog gcard = ShadowDialog.getLatestDialog();
+        press(gcard, KeyEvent.KEYCODE_BACK);
+        idle(50);
+        assertEquals(List.of("toggleReady"), calls);
+        RoomUi.INSTANCE.show(guest(0, false, "FILE_READY", "sam:READY"));
+        idle(50);
+        Dialog ask = ShadowDialog.getLatestDialog();
+        assertTrue(ask.isShowing());
+        assertNotNull(find(ask.getWindow().getDecorView(), "Leave Room?"));
+    }
+
+    @Test public void aMenuOrQuestionOpenWhenTheCountdownStartsGoesAndSoDoesTheOneForSomeoneWhoLeaves() throws Exception {
+        LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), null);
+        Dialog menu = openSeat(a, 3);
+        assertTrue(menu.isShowing());
+        RoomUi.INSTANCE.show(host(3, false, "sam:READY", "priya:READY", "jordan:READY"));
+        idle(50);
+        assertFalse("the menu does not wait under the countdown", menu.isShowing());
+        RoomUi.INSTANCE.show(host(0, true, "sam:READY", "priya:READY", "jordan:READY"));
+        idle(50);
+        controller.pause().stop().destroy();
+        // Jordan's menu goes when Jordan does.
+        LobbyActivity b = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), null);
+        Dialog theirs = openSeat(b, 3);
+        RoomUi.INSTANCE.show(host(0, false, "sam:READY", "priya:READY"));
+        idle(50);
+        assertFalse(theirs.isShowing());
+        // Another seat's menu stays.
+        LobbyActivity c = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), null);
+        Dialog sams = openSeat(c, 1);
+        RoomUi.INSTANCE.show(host(0, false, "sam:READY", "priya:READY"));
+        idle(50);
+        assertTrue(sams.isShowing());
     }
 
     @Test public void leftFromSevenOnThePadReachesCancelAndTheOtherEdgesStop() throws Exception {
@@ -596,6 +641,7 @@ public class RoomScenesTest {
         assertEquals("the magnifier's 44 dp", (int) (44 * allHeader.getResources().getDisplayMetrics().density), glyph.getWidth());
         assertTrue("the names end before it starts", navOf(all).getRight() <= glyph.getLeft());
         assertTrue("and stay clear of the avatar", navOf(all).getLeft() > 60 + 30);
+        barFrame(homeBar(100, false, ALL), "G1-home-all-tabs-stock"); // the same tabs without Join Room: what the tightened names are measured against
         // Every tab at Large fills the bar even without Join Room (the names reach into the gear's slot): they sit no further
         // right than they did before Watch Together, and Join Room is the glyph.
         MainActivity large = homeBar(115, true, ALL);
@@ -705,8 +751,8 @@ public class RoomScenesTest {
         assertNotNull(find(m, "Checking File…"));
         assertNotNull(find(m, "Hide their messages and reactions on this TV"));
         assertNotNull(find(m, "The room code will change"));
-        assertNull("only a stuck guest can be started without", find(m, "Start Without Jordan"));
-        assertNull(find(m, "Choose Another File"));
+        assertNull("nobody is started without", find(m, "Start Without Jordan"));
+        assertNull("no per-person file items", find(m, "Choose Another File"));
         shot("H6-person-menu", a.getWindow().getDecorView(), menu);
         // Remove asks first, naming them, and Cancel is the safe first button.
         tap(menu, "Remove");
@@ -733,42 +779,39 @@ public class RoomScenesTest {
         assertTrue("focus returns to the circle", ((List<RoomSeat>) getField(a, "seats")).get(3).isFocused());
     }
 
-    @Test public void aStuckGuestsMenuAlsoStartsWithoutThemOrPicksAnotherFile() throws Exception {
+    @Test public void aGuestWithoutAFileGetsTheSameMenuAndNoStartWithoutAnywhere() throws Exception {
         LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:UNAVAILABLE"), null);
+        View root = a.getWindow().getDecorView();
+        assertNull("no Start Without pill", find(root, "Start Without Jordan"));
+        assertNull(find(root, "Start Without Them"));
+        assertNull("no names line under the count", find(root, "Jordan · File Unavailable"));
+        assertNotNull(find(root, "Waiting for 1 Person"));
         Dialog menu = openSeat(a, 3);
         View m = menu.getWindow().getDecorView();
-        assertNotNull(find(m, "Jordan doesn’t have this file."));
-        assertNotNull(find(m, "Start Without Jordan"));
-        assertNotNull(find(m, "They can join once they’re ready"));
-        assertNotNull(find(m, "Choose Another File"));
-        assertNotNull(find(m, "Pick a file they can use"));
-        shot("H6-person-menu-stuck", a.getWindow().getDecorView(), menu);
-        tap(menu, "Choose Another File");
-        assertEquals(List.of("chooseAnotherFile"), calls);
-        calls.clear();
-        // Start Without Jordan? is asked, whichever way it's reached; Keep Waiting is the first button.
-        tap(openSeat(a, 3), "Start Without Jordan");
-        Dialog ask = ShadowDialog.getLatestDialog();
-        assertNotNull(find(ask.getWindow().getDecorView(), "Start Without Jordan?"));
-        assertNotNull(find(ask.getWindow().getDecorView(), "They can join the movie when they’re ready."));
-        press(ask, KeyEvent.KEYCODE_DPAD_CENTER);
-        assertTrue(calls.isEmpty());
-        tagged(a.getWindow().getDecorView(), "without").performClick();
-        idle(50);
-        Dialog pill = ShadowDialog.getLatestDialog();
-        shot("H6-start-without", a.getWindow().getDecorView(), pill);
-        tap(pill, "Start Without Them");
-        assertEquals(List.of("startWithout"), calls);
-        // Someone else still short of Ready keeps the row dimmed: pressing it does nothing.
+        assertNotNull(find(m, "Jordan"));
+        assertNull("no 'doesn’t have this file' line", find(m, "Jordan doesn’t have this file."));
+        assertNull(find(m, "Start Without Jordan"));
+        assertNull(find(m, "Choose Another File"));
+        assertNotNull(find(m, "Mute"));
+        assertNotNull(find(m, "Remove"));
+        menu.dismiss();
+    }
+
+    @Test public void startGoesWithWhoeverIsReadyAndHasTheFirstFocus() throws Exception {
+        LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:CHECKING", "jordan:FILE_READY"), null);
+        View start = tagged(a.getWindow().getDecorView(), "start");
+        assertTrue("Start has the first focus when it can go", start.isFocused());
+        assertNotNull(find(a.getWindow().getDecorView(), "Waiting for 2 People"));
+        start.performClick();
+        assertEquals(List.of("start"), calls);
         controller.pause().stop().destroy();
         calls.clear();
-        LobbyActivity b = lobby(host(0, false, "sam:READY", "priya:CHECKING", "jordan:UNAVAILABLE"), null);
-        Dialog off = openSeat(b, 3);
-        assertNotNull(find(off.getWindow().getDecorView(), "After Priya is Ready"));
-        tap(off, "Start Without Jordan");
-        assertTrue(off.isShowing());
-        assertTrue(calls.isEmpty());
-        off.dismiss();
+        // Nobody else Ready yet: Start is off and the first person still short of Ready has the focus.
+        LobbyActivity b = lobby(host(0, false, "sam:FILE_READY", "priya:CHECKING"), null);
+        assertTrue(((RoomPill) tagged(b.getWindow().getDecorView(), "start")).getOff());
+        assertTrue(((List<RoomSeat>) getField(b, "seats")).get(1).isFocused());
+        tagged(b.getWindow().getDecorView(), "start").performClick();
+        assertTrue("a Start that can't go does nothing", calls.isEmpty());
     }
 
     @Test public void aGuestsMenuIsMuteOnly() throws Exception {
@@ -836,38 +879,57 @@ public class RoomScenesTest {
         assertEquals(List.of("leaveRoom"), calls);
     }
 
-    @Test public void aGuestsFileMatchPagesAndTheirButtons() throws Exception {
+    @Test public void aGuestsFileMatchPagesHaveNothingToPress() throws Exception {
         Object[][] scenes = {
-            {"G5-joined", matching("JOINED", null, false)},
-            {"G5-checking", matching("CHECKING", null, false)},
-            {"G5-file-ready", matching("FILE_READY", null, false)},
-            {"G5-unavailable", matching("UNAVAILABLE", MatchFault.UNAVAILABLE, false)},
-            {"G5-not-cached", matching("UNAVAILABLE", MatchFault.NOT_CACHED, false)},
-            {"G5-probable-match", matching("UNAVAILABLE", MatchFault.PROBABLE, false)},
-            {"G5-cant-use", matching("UNAVAILABLE", MatchFault.CANT_USE, false)},
-            {"G5-started-without", matching("UNAVAILABLE", MatchFault.UNAVAILABLE, true)},
+            {"G5-joined", matching("JOINED", false)},
+            {"G5-checking", matching("CHECKING", false)},
+            {"G5-file-ready", matching("FILE_READY", false)},
         };
         for (Object[] scene : scenes) {
             LobbyActivity a = lobby((RoomState) scene[1], null);
             View root = a.getWindow().getDecorView();
-            boolean fault = ((RoomState) scene[1]).getFault() != null;
-            assertEquals(scene[0] + ": Retry and Leave Room only when the file can't be used", fault, tagged(root, "retry") != null);
-            if (!fault) assertNull(tagged(root, "leave"));
+            assertNull(scene[0] + ": nothing to press while the TV finds its copy", tagged(root, "leave"));
+            assertNull(find(root, "Retry"));
+            for (RoomSeat seat : (List<RoomSeat>) getField(a, "seats")) assertFalse(scene[0] + ": the circles are only to look at", seat.isFocusable());
+            assertNull(scene[0] + ": no focus", root.findFocus());
             shot((String) scene[0], root, null);
-            if (scene[0].equals("G5-unavailable")) {
-                assertTrue("Retry has the first focus", tagged(root, "retry").isFocused());
-                press(a, KeyEvent.KEYCODE_DPAD_CENTER);
-                assertEquals(List.of("retryMatch"), calls);
-            }
             controller.pause().stop().destroy();
             controller = null;
         }
         // Back opens Leave Room? even with nothing focusable.
         calls.clear();
-        LobbyActivity a = lobby(matching("CHECKING", null, false), null);
+        LobbyActivity a = lobby(matching("CHECKING", false), null);
         press(a, KeyEvent.KEYCODE_BACK);
         assertTrue(ShadowDialog.getLatestDialog().isShowing());
         assertNotNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "Leave Room?"));
+    }
+
+    @Test public void cantPlayThisMovieHasOneButtonThatLeavesAndBackDoesTheSame() throws Exception {
+        LobbyActivity a = lobby(matching("CHECKING", true), null);
+        Dialog card = ShadowDialog.getLatestDialog();
+        assertTrue(card.isShowing());
+        View c = card.getWindow().getDecorView();
+        assertNotNull(find(c, "Can’t Play This Movie"));
+        assertNotNull(find(c, "None of your copies match the host’s."));
+        assertNull("one button only", find(c, "Cancel"));
+        assertNull(find(c, "Retry"));
+        shot("G5-cant-play", a.getWindow().getDecorView(), card);
+        // The state arriving again keeps the same card.
+        RoomUi.INSTANCE.show(matching("CHECKING", true));
+        idle(50);
+        assertSame(card, ShadowDialog.getLatestDialog());
+        // Back is Leave Room, with no question after it.
+        card.cancel();
+        idle(50);
+        assertEquals(List.of("leaveRoom"), calls);
+        calls.clear();
+        // The button is the same; and once the state no longer says so the card goes.
+        LobbyActivity b = lobby(matching("CHECKING", true), null);
+        tap(ShadowDialog.getLatestDialog(), "Leave Room");
+        assertEquals(List.of("leaveRoom"), calls);
+        RoomUi.INSTANCE.show(matching("CHECKING", false));
+        idle(50);
+        assertFalse(ShadowDialog.getLatestDialog() != null && ShadowDialog.getLatestDialog().isShowing());
     }
 
     // ---- Join Room's errors and Joining Room… (G2, G4)
@@ -941,6 +1003,10 @@ public class RoomScenesTest {
         idle(50);
         tap(ShadowDialog.getLatestDialog(), "Retry");
         assertEquals(List.of("join 5163", "join 5163"), calls);
+        // Retry is Join Room's own press: it waits for the answer, and a second press asks nothing more.
+        assertTrue("Join Room waits", ((RoomPill) tagged(b.getWindow().getDecorView(), "join")).getOff());
+        tagged(b.getWindow().getDecorView(), "join").performClick();
+        assertEquals(List.of("join 5163", "join 5163"), calls);
         RoomUi.INSTANCE.step(RoomStep.SERVICE_DOWN);
         idle(50);
         ShadowDialog.getLatestDialog().cancel();
@@ -957,8 +1023,17 @@ public class RoomScenesTest {
     @Test public void joiningRoomIsAPageWithOnlyCancel() throws Exception {
         JoinRoomActivity a = joined("5163");
         View root = a.getWindow().getDecorView();
+        // The spinner turns only while its page is shown: no frame loop for the whole of Join Room.
+        android.animation.ValueAnimator turner = getField(((ViewGroup) getField(a, "joining")).getChildAt(1), "turner");
+        assertFalse("no spinner while the page is hidden", turner.isStarted());
         RoomUi.INSTANCE.step(RoomStep.JOINING);
-        idle(50);
+        assertTrue("it turns as soon as the page shows", turner.isStarted()); // (not after an idle: Robolectric's fake frames end an endless animator)
+        // The remote's Volume and Mute (and the media keys) are the window's; only the pad, the digits and Delete are swallowed.
+        for (int key : new int[]{KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE})
+            assertFalse("key " + key + " goes on to the window", a.onKeyDown(key, new KeyEvent(KeyEvent.ACTION_DOWN, key)));
+        for (int key : new int[]{KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_NUMPAD_2})
+            assertTrue("key " + key + " reaches nothing under the page", a.onKeyDown(key, new KeyEvent(KeyEvent.ACTION_DOWN, key)));
         assertNotNull(find(root, "Joining Room…"));
         shot("G4-joining", root, null);
         View cancelPill = (View) ((View) getField(a, "joining")).getTag();
@@ -972,6 +1047,19 @@ public class RoomScenesTest {
         RoomUi.INSTANCE.step(null);
         idle(50);
         assertNotNull("Join Room is back", tagged(root, "join"));
+        assertFalse("and the spinner stops with its page", turner.isStarted());
+    }
+
+    @Test public void aCardLeftUpWhenJoinRoomWasClosedDoesNotComeBackWithTheNextVisit() throws Exception {
+        RoomUi.INSTANCE.step(RoomStep.NO_ROOM); // Home closed Join Room with its error card up
+        JoinRoomActivity a = join().get();
+        assertNull("the step is cleared when the screen opens", RoomUi.INSTANCE.getStep());
+        Dialog latest = ShadowDialog.getLatestDialog();
+        assertTrue("no stale card", latest == null || !latest.isShowing());
+        assertNotNull(tagged(a.getWindow().getDecorView(), "join"));
+        RoomUi.INSTANCE.step(RoomStep.TOO_MANY); // a refusal during this visit still shows
+        idle(50);
+        assertTrue(ShadowDialog.getLatestDialog().isShowing());
     }
 
     // ---- Choose a File (H3) and its cards (H4)
@@ -996,7 +1084,6 @@ public class RoomScenesTest {
         image("screens", "https://art.test/back#1920", art("back.jpg"));
         Intent intent = new Intent().putExtra("type", "movie").putExtra("id", "tt0816692").putExtra("name", "Interstellar")
             .putExtra("videoId", "tt0816692").putExtra("pick", true).putExtra("together", true).putExtra("background", "https://art.test/back");
-        RoomUi.INSTANCE.setCanMatch(s -> !s.getTitle().contains("1080p.BluRay") && !s.getTitle().contains("2160p.WEB-DL"));
         ActivityController<StreamsActivity> c = Robolectric.buildActivity(StreamsActivity.class, intent).setup();
         controller = c;
         Thread.sleep(800); // the add-on lookup fails offline; let its answer land before the rows are set
@@ -1014,27 +1101,21 @@ public class RoomScenesTest {
         return a;
     }
 
-    @After public void clearMatch() { RoomUi.INSTANCE.setCanMatch(null); RoomUi.INSTANCE.setMovie(null); RoomUi.INSTANCE.step(null); }
+    @After public void clearMatch() { RoomUi.INSTANCE.setMovie(null); RoomUi.INSTANCE.step(null); }
 
-    @Test public void chooseAFileShowsWhoCanMatchAndAsksBeforeUsingOne() throws Exception {
+    @Test public void chooseAFileIsTheNormalListAndAsksBeforeUsingOne() throws Exception {
         StreamsActivity a = list(files());
         View root = a.getWindow().getDecorView();
         LinearLayout rows = getField(a, "rowsShown");
         assertNotNull(find(root, "Choose a File"));
-        assertNotNull(find(root, "Pick a file everyone can match."));
-        assertEquals(5, count(root, "Can Match"));
-        assertEquals(2, count(root, "Can’t Match"));
-        assertEquals("BEST MATCH keeps its words", 1, count(root, "BEST MATCH"));
-        assertEquals("a torrent says Peer to Peer", 1, count(root, "Peer to Peer"));
-        assertEquals("and not Slow Start", 0, count(root, "Slow Start"));
+        assertNull("no line about matching", find(root, "Pick a file everyone can match."));
+        assertEquals("no match tags", 0, count(root, "Can Match") + count(root, "Can’t Match"));
+        assertEquals("BEST MATCH as in the normal list", 1, count(root, "BEST MATCH"));
+        assertEquals("a torrent says Slow Start as in the normal list", 1, count(root, "Slow Start"));
+        assertEquals(0, count(root, "Peer to Peer"));
+        for (int i = 0; i < rows.getChildCount(); i++) assertEquals("row " + i + " is not dimmed", 1f, rows.getChildAt(i).getAlpha(), 0f);
         shot("H3-sources", root, null);
-        // OK on a Can't Match row: only a message, which goes on its own.
-        rows.getChildAt(4).requestFocus();
-        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
-        assertNotNull(find(root, "Others can’t match this file."));
-        assertTrue(calls.isEmpty());
-        shot("H3-sources-ineligible", root, null);
-        // OK on a file everyone can match asks first; Use File is the first button.
+        // OK on any file asks first; Use File is the first button.
         rows.getChildAt(2).requestFocus();
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         Dialog ask = ShadowDialog.getLatestDialog();
@@ -1046,6 +1127,12 @@ public class RoomScenesTest {
         press(ask, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(List.of("useFile " + files().get(2).getFilename()), calls);
         calls.clear();
+        // A file no tag marked is asked about the same way (nothing here is refused beforehand).
+        rows.getChildAt(4).requestFocus();
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertNotNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "Use This File?"));
+        tap(ShadowDialog.getLatestDialog(), "Cancel");
+        assertTrue(calls.isEmpty());
         // A peer-to-peer file also says it can share the network address; Cancel uses nothing.
         rows.getChildAt(6).requestFocus();
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
@@ -1057,18 +1144,6 @@ public class RoomScenesTest {
         assertTrue("the row keeps the remote", rows.getChildAt(6).isFocused());
     }
 
-    @Test public void noUsableFileOffersRetryAndBackToDetails() throws Exception {
-        StreamsActivity a = list(files());
-        FilePickKt.noUsableFile(a, run(() -> calls.add("retry")), run(() -> calls.add("back")));
-        Dialog none = ShadowDialog.getLatestDialog();
-        assertNotNull(find(none.getWindow().getDecorView(), "No Usable File"));
-        assertNotNull(find(none.getWindow().getDecorView(), "None of these can be played together."));
-        shot("H3-none", a.getWindow().getDecorView(), none);
-        none.cancel(); // Back is Back to Details
-        idle(50);
-        assertEquals(List.of("back"), calls);
-    }
-
     @Test public void creatingARoomShowsItsStepsOverTheList() throws Exception {
         StreamsActivity a = list(files());
         View root = a.getWindow().getDecorView();
@@ -1077,7 +1152,6 @@ public class RoomScenesTest {
             {"H4-creating", RoomStep.CREATING, "Creating Room…", "Cancel"},
             {"H4-unavailable", RoomStep.UNAVAILABLE, "Watch Together Is Unavailable", "Retry"},
             {"H4-busy", RoomStep.BUSY, "Rooms Are Busy", "Retry"},
-            {"H4-cant-use", RoomStep.CANT_USE, "Can’t Use This File", "Choose Another File"},
         };
         for (Object[] c : cases) {
             RoomUi.INSTANCE.step((RoomStep) c[1]);
@@ -1156,20 +1230,21 @@ public class RoomScenesTest {
             assertEquals(r[0].toString(), r[1], RoomUi.INSTANCE.getStep());
             RoomUi.INSTANCE.step(null);
         }
-        // Retry on 4444 gets in; 5167 can't use its file until Retry.
+        // Retry on 4444 gets in; 5164 has no copy that matches the host's.
         RoomDemo.INSTANCE.join("4444");
         idle(1500);
         assertNotNull("the second try joins", RoomUi.INSTANCE.getState());
         RoomDemo.INSTANCE.leaveRoom();
-        RoomDemo.INSTANCE.join("5167");
+        RoomDemo.INSTANCE.join("5164");
         idle(1500);
         assertTrue(RoomUi.INSTANCE.getState().getMatching());
         assertNull(RoomUi.INSTANCE.getStep());
         idle(3500);
-        assertEquals(MatchFault.CANT_USE, RoomUi.INSTANCE.getState().getFault());
-        RoomDemo.INSTANCE.retryMatch();
-        idle(2100);
-        assertNull(RoomUi.INSTANCE.getState().getFault());
+        assertTrue("Can’t Play This Movie", RoomUi.INSTANCE.getState().getNoMatch());
+        RoomDemo.INSTANCE.leaveRoom();
+        RoomDemo.INSTANCE.join("5163");
+        idle(1500 + 3500 + 100);
+        assertFalse(RoomUi.INSTANCE.getState().getNoMatch());
         assertEquals(SeatStatus.FILE_READY, RoomUi.INSTANCE.getState().getYou().getStatus());
         idle(2500);
         assertFalse("the lobby after File Ready", RoomUi.INSTANCE.getState().getMatching());
@@ -1183,7 +1258,7 @@ public class RoomScenesTest {
         assertTrue(RoomUi.INSTANCE.getState().getCancelled());
         RoomDemo.INSTANCE.leaveRoom();
         assertNull(RoomUi.INSTANCE.getState());
-        // The host's room: the answers come in turn, the room fills, a stuck guest can be started without, and Remove changes the code.
+        // The host's room: the answers come in turn, the room fills (one guest never presses Ready), and Remove changes the code.
         profile("Maya", MAYA);
         Stream file = file("demo.mkv", 9, false);
         RoomDemo.INSTANCE.useFile(file);
@@ -1194,8 +1269,8 @@ public class RoomScenesTest {
         assertNull(RoomUi.INSTANCE.getStep());
         assertEquals(1, RoomUi.INSTANCE.getState().getSeats().size());
         idle(13000);
-        assertEquals(SeatStatus.UNAVAILABLE, RoomUi.INSTANCE.getState().getSeats().get(4).getStatus());
-        assertTrue("Start Without is on offer", RoomUi.INSTANCE.getState().getCanStartWithout());
+        assertEquals(SeatStatus.FILE_READY, RoomUi.INSTANCE.getState().getSeats().get(4).getStatus());
+        assertNull("Start can go with one guest not Ready", RoomUi.INSTANCE.getState().getStartBlock());
         String before = RoomUi.INSTANCE.getState().getCode();
         RoomDemo.INSTANCE.remove("p4");
         assertNotEquals("the code changes", before, RoomUi.INSTANCE.getState().getCode());

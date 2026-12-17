@@ -85,12 +85,10 @@ public class RoomScenes4Test {
         public void useFile(Stream stream) { calls.add("useFile " + stream.getFilename()); }
         public void cancelCreate() { calls.add("cancelCreate"); }
         public void retryCreate() { calls.add("retryCreate"); }
-        public void retryMatch() { calls.add("retryMatch"); }
         public void mute(String id, boolean mute) { calls.add((mute ? "mute " : "unmute ") + id); }
         public void remove(String id) { calls.add("remove " + id); }
         public void toggleReady(RoomState shown) { calls.add("toggleReady"); }
         public void start(RoomState shown) { calls.add("start"); }
-        public void startWithout(RoomState shown) { calls.add("startWithout"); }
         public void cancelStart(RoomState shown) { calls.add("cancelStart"); }
         public void newCode() { calls.add("newCode"); }
         public void chooseAnotherFile() { calls.add("chooseAnotherFile"); }
@@ -213,7 +211,7 @@ public class RoomScenes4Test {
     private RoomState room(String title, List<Seat> seats, RoomLate late, RoomFinished finished, RoomLobby.Change change) {
         boolean inception = title.equals("Inception");
         return RoomFixturesKt.roomFixture(title, inception ? INCEPTION : INTERSTELLAR, seats, inception ? null : "https://art.test/logo",
-            late, finished, change, false, null);
+            late, finished, change, false, false);
     }
 
     private RoomState lateRoom(String alex, boolean paused) {
@@ -669,15 +667,15 @@ public class RoomScenes4Test {
 
     // ---------------------------------------------------------------- H10: the lobby after a new movie or a new file
 
-    /** A late guest whose TV can't play the movie: the fault's headline and buttons, not Movie in Progress. */
-    @Test public void aLateGuestsFaultKeepsItsHeadline() throws Exception {
+    /** A late guest whose TV can't play the movie: Can't Play This Movie, not Movie in Progress and its place. */
+    @Test public void aLateGuestWhoCantPlaySeesCantPlay() throws Exception {
         RoomState s = RoomFixturesKt.roomFixture("Interstellar", INTERSTELLAR, seats("alex", "alex:CHECKING", "sam:READY"), "https://art.test/logo",
-            new RoomLate(4_360_000L, false), null, null, true, MatchFault.CANT_USE);
+            new RoomLate(4_360_000L, false), null, null, true, true);
         LobbyActivity a = lobby(s, null);
         View root = a.getWindow().getDecorView();
         assertNull(find(root, "Movie in Progress"));
         assertNull(find(root, "Join at 1:12:40"));
-        assertNotNull(find(root, app.getString(R.string.room_cant_use)));
+        assertNotNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(), app.getString(R.string.room_cant_play)));
     }
 
     /** A Watch Together file list opened while a room already exists (a file change) goes back to the lobby, not Room Created. */
