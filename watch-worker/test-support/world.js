@@ -106,3 +106,19 @@ export async function screening(t, duration) {
   assert.equal(h.ws.last("STATE").mode, "running");
   return { w, h, guest };
 }
+
+export async function pair(w, route, tv, send) {
+  await send(tv, "PHONE", { action: "offer" });
+  const { challenge } = tv.last("PAIR_OFFER");
+  const grant = await (await w.request("pair", { method: "POST",
+    headers: { Origin: "https://test.invalid", "Content-Type": "application/json" },
+    body: JSON.stringify(frame("PAIR", { route, challenge })) })).json();
+  assert.ok(grant.type === "OPEN");
+  const phone = await w.socket(grant, true);
+  await send(phone, "ATTACH", { proof: grant.proof });
+  const { request, comparison } = phone.last("PAIR_CHECK");
+  assert.ok(tv.last("PAIR_CHECK").comparison === comparison);
+  for (const ws of [tv, phone]) await send(ws, "CONFIRM", { request, allow: true });
+  assert.ok(phone.last("PAIRED").active);
+  return phone;
+}

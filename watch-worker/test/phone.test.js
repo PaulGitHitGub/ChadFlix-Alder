@@ -140,7 +140,13 @@ async function exercise(mount) {
   dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
   dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
   await recover(2);
-  beat(); beat(); beat();
+  beat(); // lost reply
+  beat();
+  check(!ws.closed && sent.at(-1).type === "PING", "second chance after one missed heartbeat");
+  ws.receive("PONG", { a: sent.at(-1).a, b: 200, c: 300, rev: 0 });
+  beat();
+  check(!ws.closed && resumes === 2, "matching reply clears consecutive misses");
+  beat(); beat();
   check(ws.closed && !$("reconnecting").hidden, "missed heartbeats");
   timer();
   await recover(3);

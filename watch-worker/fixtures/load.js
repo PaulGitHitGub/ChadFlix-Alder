@@ -1,7 +1,7 @@
 // Explicit, local-only 3c rehearsal. Uses the integrated pairing and social handlers.
 // Never substitute a network transport. No cloud quota or real user data is needed.
 import { mock } from "node:test";
-import { world } from "../test-support/world.js";
+import { pair, world } from "../test-support/world.js";
 import { frame, parse } from "../src/wire.js";
 
 function check(condition) { if (!condition) throw Error(); }
@@ -19,6 +19,7 @@ async function send(ws, type, fields = {}) {
   }
   await ws.sendFrame(type, fields);
   check(!ws.last("ERROR"));
+  if (type === "PING") check(ws.last("PONG")?.a === fields.a);
 }
 
 const ref = tv => ({ g: tv.last("TITLE").g, rev: tv.last("STATE").rev });
@@ -29,22 +30,6 @@ async function ready(tv) {
 async function start(h) {
   await send(h, "START", { ...ref(h), term: 1, seq: h.last("PEOPLE").seq, exclude: [] });
   check(h.last("STATE").mode === "running");
-}
-
-async function pair(w, route, tv) {
-  await send(tv, "PHONE", { action: "offer" });
-  const { challenge } = tv.last("PAIR_OFFER");
-  const grant = await (await w.request("pair", { method: "POST",
-    headers: { Origin: "https://test.invalid", "Content-Type": "application/json" },
-    body: JSON.stringify(frame("PAIR", { route, challenge })) })).json();
-  check(grant.type === "OPEN");
-  const phone = await w.socket(grant, true);
-  await send(phone, "ATTACH", { proof: grant.proof });
-  const { request, comparison } = phone.last("PAIR_CHECK");
-  check(tv.last("PAIR_CHECK").comparison === comparison);
-  for (const ws of [tv, phone]) await send(ws, "CONFIRM", { request, allow: true });
-  check(phone.last("PAIRED").active);
-  return phone;
 }
 
 async function run() {
@@ -92,7 +77,7 @@ async function run() {
     await join(); // late admission after countdown
     for (const tv of tvs) {
       await send(tv, "STATUS", { ...ref(tv), phase: "watching", rtt: 40 });
-      phones.push(await pair(w, host.route, tv));
+      phones.push(await pair(w, host.route, tv, send));
     }
     check(tvs.length === seats && phones.length === seats);
   }

@@ -442,6 +442,29 @@ internal class RoomSessionTest : RoomFixture() {
         assertTrue(links.drop(1).all { it.request.getString("type") == "RESUME" })
     }
 
+    @Test fun oneMissingHeartbeatRetriesOnceAndReturnsToNormalCadence() {
+        join()
+        link.online()
+        val first = link
+        repeat(52) { tick(15000); first.pong() }
+        tick(15000)
+        val missed = first.sent.last().getLong("a")
+        tick(3000)
+        assertEquals(missed + 3000, first.sent.last().getLong("a"))
+        first.pong()
+        tick(3501)
+        first.receive("PONG", """"a":$missed,"b":${missed+1000},"c":${missed+1000},"rev":99""")
+        tick(11499)
+        assertEquals(missed + 18000, first.sent.last().getLong("a"))
+        first.pong()
+        assertEquals(5 + 52 + 3, first.sent.count { it.getString("type") == "PING" })
+        assertFalse(first.sent.any { it.getString("type") == "SNAPSHOT" })
+        assertFalse(first.stopped)
+        assertSame(first, links.single())
+        room.leave()
+        clean("left")
+    }
+
     @Test fun heartbeatsMissTwiceAndStopWithoutReplaying() {
         join()
         link.online()
