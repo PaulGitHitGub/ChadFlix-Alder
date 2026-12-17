@@ -42,6 +42,7 @@ internal open class RoomFixture : RoomSession.Loop, RoomSession.Listener {
     protected inner class Fake(val events: RoomLink.Events) : RoomLink {
         var stopped = false
         var failSend = false
+        override var level = 2
         val sent = mutableListOf<JSONObject>()
         lateinit var request: JSONObject
         override fun post(body: String) { request = JSONObject(body) }

@@ -256,7 +256,9 @@ internal class RoomPlayback(
                 else {
                     pauseDeck()
                     // The room pauses on this frame, so the TV that pressed Pause never seeks to it.
-                    session.command(type, "g" to v.g, "rev" to v.rev, "media" to deck.position.coerceAtLeast(0))
+                    // A service from before this field drops the seat for it, so that one gets none.
+                    val frame = if (session.wireLevel < 2) emptyArray() else arrayOf("media" to deck.position.coerceAtLeast(0))
+                    session.command(type, "g" to v.g, "rev" to v.rev, *frame)
                 }
             }
         } ?: return null

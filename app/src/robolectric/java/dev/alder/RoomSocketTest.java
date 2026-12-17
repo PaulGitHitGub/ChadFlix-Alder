@@ -91,6 +91,32 @@ public class RoomSocketTest {
         }
     }
 
+    // A newer TV must not send an older service a field it drops the seat for.
+    @Test public void theOpenReplySaysWhatTheServiceTakesAndAnOlderOneSaysNothing() throws Exception {
+        OkHttpClient base = RoomSocket.Companion.client(RuntimeEnvironment.getApplication()).getValue();
+        for (String header : new String[]{ "2", null, "new" }) {
+            OkHttpClient client = base.newBuilder().addInterceptor(chain -> {
+                Response.Builder reply = new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("OK").body(ResponseBody.create(null, "{}"));
+                return (header == null ? reply : reply.header("Wire-Level", header)).build();
+            }).build();
+            CompletableFuture<String> body = new CompletableFuture<>();
+            RoomSocket link = new RoomSocket(kotlin.LazyKt.lazyOf(client), "https://fixture.invalid", new RoomLink.Events() {
+                public void upgraded() { fail(); }
+                public void lost() { body.complete("lost"); }
+                public void text(String text) { body.complete(text); }
+            });
+            try {
+                assertEquals(1, link.getLevel());
+                link.post("{}");
+                assertEquals("{}", body.get(5, TimeUnit.SECONDS));
+                assertEquals("2".equals(header) ? 2 : 1, link.getLevel());
+            } finally {
+                link.stop(false);
+            }
+        }
+    }
+
     @Test public void webSocketOpensWithoutPublicSuffixAsset() throws Exception {
         Application app = RuntimeEnvironment.getApplication();
         assertFalse(List.of(app.getAssets().list("")).contains("PublicSuffixDatabase.list"));

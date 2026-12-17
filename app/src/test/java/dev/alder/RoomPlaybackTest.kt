@@ -211,6 +211,17 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertEquals(room.positionMs(), player.position)
     }
 
+    // review-int11 (Opus SHOULD 1): a service from before the field answers it by dropping the seat.
+    @Test fun pauseCarriesNoFrameForAServiceThatDoesNotSayItTakesOne() {
+        bind()
+        link.level = 1
+        timeline(2, "running", "continue", 0)
+        tick(1500)
+        assertNotNull(playback.pause())
+        assertFalse(player.play)
+        assertFalse(sent("PAUSE").single().has("media"))
+    }
+
     // Pass 6, A Play 3: the room paused 125 ms past the host's own frame and the host sought for 7.0 s.
     @Test fun pauseSendsThisTvsFrameAndTheHostNeverSeeksToItsOwnPause() {
         bind()

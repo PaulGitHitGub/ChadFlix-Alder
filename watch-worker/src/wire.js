@@ -12,7 +12,10 @@ export async function keyedDigest(secret, value) {
 export const validRoute = v => typeof v === "string" && /^[\w-]{21}[AQgw]$/.test(v);
 export const frame = (type, fields = {}) => ({ v: 1, type, ...fields });
 export const error = (reason, id, retryMs = 1000) => frame("ERROR", { reason, id, retryMs: reason === "throttled" ? retryMs : 0 });
-export const json = data => Response.json(data, { headers: { "Cache-Control": "no-store" } });
+// What this service accepts, so a newer TV never sends an older one a frame it drops the seat
+// for. Level 2 takes the presser's frame on PAUSE. A reply without the header is level 1.
+export const LEVEL = 2;
+export const json = data => Response.json(data, { headers: { "Cache-Control": "no-store", "Wire-Level": String(LEVEL) } });
 
 const positive = n => Number.isSafeInteger(n) && n > 0 && n < Number.MAX_SAFE_INTEGER;
 const name = s => typeof s === "string" && s.trim() === s && [...s].length <= 24 && utf8.encode(s).length <= 64 &&

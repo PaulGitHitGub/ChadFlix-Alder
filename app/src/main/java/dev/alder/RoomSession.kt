@@ -90,6 +90,7 @@ internal class RoomSession(
     @Volatile private var epoch = 0L
     @Volatile private var matchId = 0L
     private var link: RoomLink? = null
+    val wireLevel get() = link?.level ?: 1
     private var attach = emptyArray<Pair<String, Any>>()
     private var proof = ""
     private var route = ""

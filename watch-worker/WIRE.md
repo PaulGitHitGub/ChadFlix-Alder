@@ -20,7 +20,7 @@ Each message is one UTF-8 JSON object with required `v` (integer 1) and `type` (
 
 ## Open, then attach
 
-Use a ten-second HTTP deadline. HTTP application responses are JSON with status 200, including ERROR. Treat a refused upgrade, failed transport, unexpected response or wrong major version as a failed connection. Never treat a bootstrap as permission to play.
+Use a ten-second HTTP deadline. HTTP application responses are JSON with status 200, including ERROR. Each carries the header `Wire-Level`, a positive integer naming the newest optional fields this service takes. Level 2 takes `media` on PAUSE. A reply without the header is level 1. The TV reads the level from the reply to its own POST `/open` and never sends a field above it, because a service that does not know a field drops the seat for it. Treat a refused upgrade, failed transport, unexpected response or wrong major version as a failed connection. Never treat a bootstrap as permission to play.
 
 | POST type | Fields | Meaning |
 |---|---|---|
@@ -99,7 +99,7 @@ A successful attach receives WELCOME, TITLE, HOST, PEOPLE and STATE, in order. A
 | READY | id, g, rev, value | Boolean consent. Timing match and fileReady required. A waiting viewer joining playback must give fresh consent, then catch up. A withdrawal cancels the countdown or pauses within the first three seconds after start. Later withdrawal by a participant is stale. Use LEAVE to exit. |
 | START | id, term, g, rev, seq, exclude | Prepared host and at least one occupied guest seat. Use `[]` for unanimity. Otherwise confirm exactly all unready guest numbers, one to five unique positive integers. Any mismatch or old seq is stale. |
 | CANCEL_START | id, term, g, rev | Host only before initial playback. A roster change, withdrawal or participating PAUSE also cancels. |
-| PAUSE, PLAY | id, g, rev, optional media on PAUSE | Included and verified viewers, also during grace. After RESUME, send STATUS fileReady after rechecking before either control. Pause may target a prior revision of this movie. A bound decoder sends its own stopped frame as media, integer ms. A running room pauses on that frame when it is within 250 ms of the room's position, otherwise on the room's position. PLAY from a pause always enters a landing hold with cause play. |
+| PAUSE, PLAY | id, g, rev, optional media on PAUSE | Included and verified viewers, also during grace. After RESUME, send STATUS fileReady after rechecking before either control. Pause may target a prior revision of this movie. A bound decoder sends its own stopped frame as media, integer ms, on a level 2 connection. A running room pauses on that frame when it is within 250 ms of the room's position, otherwise on the room's position. PLAY from a pause always enters a landing hold with cause play. |
 | SEEK, SKIP | id, g, rev, term, media | Participating host only, absolute integer ms. Seek clamps within the movie. Skip must move forward and leave at least one second. |
 | CONTINUE | id, g, rev, term | Participating host releases a buffering wait early. |
 

@@ -24,6 +24,8 @@ internal interface RoomLink {
         fun upgraded()
         fun lost()
     }
+    /** What the service said it accepts on its reply to POST /open. An older one says nothing. */
+    val level: Int get() = 1
     fun post(body: String)
     fun upgrade(route: String, slot: String)
     fun send(text: String): Boolean
@@ -40,6 +42,8 @@ internal class RoomSocket(private val http: Lazy<OkHttpClient>, origin: String, 
     @Volatile private var stopped = false
     @Volatile private var call: Call? = null
     private var socket: WebSocket? = null
+    @Volatile override var level = 1
+        private set
 
     companion object {
         fun client(app: Context) = lazy {
@@ -73,6 +77,7 @@ internal class RoomSocket(private val http: Lazy<OkHttpClient>, origin: String, 
                     response.use {
                         val source = it.body.source()
                         if (it.code != 200 || source.request(RoomWire.LIMIT + 1L)) return events.lost()
+                        level = it.header("Wire-Level")?.toIntOrNull() ?: 1
                         source.readByteArray().decodeToString(throwOnInvalidSequence = true)
                     }
                 } catch (_: IOException) { return events.lost() }
