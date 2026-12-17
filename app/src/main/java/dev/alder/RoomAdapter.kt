@@ -31,6 +31,13 @@ internal class RoomAdapter(
     private var session: RoomSession? = null
     private var movie: RoomMovie? = null
     private var selected: Stream? = null
+    private var selectedGeneration = 1L
+    private var cover: Activity? = null
+    private var replacing: RoomLobby? = null
+    private var draft: RoomFile? = null
+    private var draftId: Long? = null
+    private var draftRow: Stream? = null
+    val picking get() = replacing != null
     private var job: Cancellable? = null
     private var attempt = 0
     private var file: RoomFile? = null
@@ -69,19 +76,21 @@ internal class RoomAdapter(
     }
 
     override fun useFile(stream: Stream) {
+        replacing?.let { return replaceFile(it, stream) }
         if (session != null || job != null) return
         val title = RoomUi.movie ?: return RoomUi.step(RoomStep.UNAVAILABLE)
         if (!RoomWire.validName(name())) return RoomUi.step(RoomStep.UNAVAILABLE)
         if (!stream.isVideo) return RoomUi.step(RoomStep.UNAVAILABLE)
         host = true
         selected = stream
+        selectedGeneration = 1L
         movie = title
         RoomUi.step(RoomStep.CHECKING)
         checkFile(title, stream, null)
     }
 
     override fun retryCreate() {
-        selected?.let { useFile(it) }
+        (if (picking) draftRow else selected)?.let { useFile(it) }
     }
 
     private fun clearFile() {
@@ -151,7 +160,7 @@ internal class RoomAdapter(
         val playback = session?.playback
         if (!failed && playback?.controls?.retry != true) return
         playback?.detach()
-        checkFile(movie ?: return, selected.takeIf { host && view.g == 1L }, view)
+        checkFile(movie ?: return, selected.takeIf { host && view.g == selectedGeneration }, view)
         session?.let(::changed)
     }
 
@@ -160,6 +169,7 @@ internal class RoomAdapter(
         val lobby = session.lobby
         val view = session.snapshot
         if (view == null || lobby == null) {
+            if (session.reconnecting || draftId == null) discardPicker()
             clearFile()
             generation = 0
             startCommand = null
@@ -170,12 +180,26 @@ internal class RoomAdapter(
             }
             return
         }
+        replacing?.let { from ->
+            if (from.g != view.g || from.term != view.term || !view.isHost || lobby.mode != "lobby") {
+                val checked = draft
+                if (checked != null && draftId != null && from.g + 1 == view.g && from.term == view.term &&
+                    view.isHost && checked.matches(view) && checked.timing.duration == view.title.getLong("duration")) {
+                    file = checked
+                    draft = null
+                    selected = draftRow
+                    selectedGeneration = view.g
+                    host = true
+                }
+                discardPicker()
+            }
+        }
         if (generation != view.g) {
             generation = view.g
             val id = view.title.getString("movie")
             if (movie?.id != id) movie = RoomMovie(id, app.getString(R.string.kind_movie), null, emptyList(), null, null)
             if (lobby.mode != "finished" && (lobby.needsFileCheck || file?.matches(view) != true)) {
-                checkFile(movie!!, selected.takeIf { host && view.g == 1L }, view)
+                checkFile(movie!!, selected.takeIf { host && view.g == selectedGeneration }, view)
                 if (view !== session.snapshot) return
             }
         }
@@ -211,7 +235,7 @@ internal class RoomAdapter(
             matching = !lobby.you.host && lobby.mode != "finished" &&
                 (file == null && session.playback == null || lobby.you.phase !in listOf("fileReady", "catching", "watching")),
             muted = lobby.seats.filter { session.social.isMuted(it.member) }.map { it.member.toString() }.toSet())
-        if (RoomUi.step != null) RoomUi.step(null)
+        if (!picking && RoomUi.step != null) RoomUi.step(null)
         if (RoomUi.state?.ref !== lobby || RoomUi.state != next) RoomUi.show(next)
         showRetry()
         enterPlayer()
@@ -274,7 +298,7 @@ internal class RoomAdapter(
 
     override fun start(shown: RoomState) {
         val lobby = current(shown) ?: return
-        if (startCommand != null || file == null || shown.startBlock != null) return
+        if (picking || startCommand != null || file == null || shown.startBlock != null) return
         startCommand = session?.start(lobby, without = shown.notReady.isNotEmpty())
         if (startCommand != null) session?.let(::changed)
     }
@@ -299,7 +323,62 @@ internal class RoomAdapter(
     }
 
     override fun audioAndSubtitles() { tracks?.invoke() }
-    override fun chooseAnotherFile() {} // Retired by the owner, still in the pinned slice 2 interface.
+    override fun chooseAnotherFile() {
+        val from = lobbyScreen ?: return
+        val title = movie ?: return
+        val lobby = current(RoomUi.state ?: return) ?: return
+        if (!lobby.you.host || lobby.mode != "lobby" || picking || job != null || startCommand != null) return
+        replacing = lobby
+        RoomUi.movie = title
+        from.startActivity(Intent(from, StreamsActivity::class.java)
+            .putExtra("pick", true).putExtra("together", true).putExtra("roomReplace", true)
+            .putExtra("type", "movie").putExtra("id", title.id).putExtra("videoId", title.id)
+            .putExtra("name", title.title).putExtra("background", title.art))
+    }
+
+    // Keep the old checked copy until the server commits this same-movie replacement.
+    private fun replaceFile(from: RoomLobby, row: Stream) {
+        val room = session ?: return
+        val title = movie ?: return
+        if (job != null || draftId != null || !row.isVideo) return
+        draftRow = row
+        val ticket = ++attempt
+        RoomUi.step(RoomStep.CHECKING)
+        job = prepare(title, row, null, null, null, {}) { result ->
+            if (ticket != attempt || replacing !== from || room !== session) {
+                result?.close()
+                return@prepare
+            }
+            job = null
+            if (result == null) return@prepare RoomUi.step(RoomStep.UNAVAILABLE)
+            draft = result
+            val id = room.command("SET_TITLE", "g" to from.g, "rev" to from.rev, "term" to from.term,
+                "movie" to title.id, "duration" to result.timing.duration, "fpsMilli" to result.timing.fpsMilli)
+            if (id == null) failDraft() else {
+                draftId = id
+                room.later(5000) { if (draft === result) failDraft() }
+            }
+        }
+    }
+
+    private fun failDraft() {
+        draft?.close()
+        draft = null
+        draftId = null
+        if (picking) RoomUi.step(RoomStep.UNAVAILABLE)
+    }
+
+    private fun discardPicker() {
+        if (!picking) return
+        replacing = null
+        draftRow = null
+        attempt++
+        job?.cancel()
+        job = null
+        failDraft()
+        RoomUi.step(null)
+    }
+
     override fun endRoom() {
         val room = session ?: return
         val shown = RoomUi.state ?: return
@@ -311,6 +390,10 @@ internal class RoomAdapter(
     }
     override fun cancelJoin() = cancelCreate()
     override fun cancelCreate() {
+        if (picking) {
+            if (draftId == null) discardPicker()
+            return
+        }
         if (RoomUi.state != null) return
         session?.leave()
         clearFile()
@@ -321,6 +404,7 @@ internal class RoomAdapter(
     }
 
     override fun rejected(id: Long, reason: String) {
+        if (id == draftId) failDraft()
         if (id == reportId && reason == "stale") repeatReport = true
         if (id == startCommand) {
             startCommand = null
@@ -334,6 +418,7 @@ internal class RoomAdapter(
         val entered = RoomUi.state != null
         val from: Activity? = player ?: lobbyScreen
         session = null
+        discardPicker()
         player = null
         startCommand = null
         cancelCommand = null
@@ -375,7 +460,12 @@ internal class RoomAdapter(
     }
 
     override fun onActivityResumed(activity: Activity) {
+        if (activity is StreamsActivity && activity.intent.getBooleanExtra("roomReplace", false)) {
+            cover = activity
+            session?.foreground()
+        }
         if (activity is LobbyActivity) {
+            if (picking && draftId == null) discardPicker()
             lobbyScreen = activity
             session?.foreground()
             showRetry()
@@ -384,11 +474,15 @@ internal class RoomAdapter(
     }
 
     override fun onActivityStopped(activity: Activity) {
-        if (activity === lobbyScreen) {
+        if (activity === cover) {
+            cover = null
+            if (activity.isFinishing && draftId == null) discardPicker()
+            if (lobbyScreen == null) session?.background()
+        } else if (activity === lobbyScreen) {
             retryCard?.dismiss()
             retryCard = null
             lobbyScreen = null
-            if (player == null && transfer == null) session?.background()
+            if (player == null && transfer == null && cover == null) session?.background()
         } else if (activity is JoinRoomActivity || activity is StreamsActivity && activity.intent.getBooleanExtra("together", false)) {
             if (RoomUi.state == null) cancelCreate()
         }

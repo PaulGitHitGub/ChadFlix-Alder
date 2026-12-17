@@ -424,7 +424,8 @@ export class Room {
 
   setTitle({ rev, movie, duration, fpsMilli }, now) {
     const r = this.live, s = r.timeline.state;
-    if (rev !== s.rev || s.mode !== "finished") return "stale";
+    const sameLobbyMovie = s.mode === "lobby" && movie === r.title.movie;
+    if (rev !== s.rev || (s.mode !== "finished" && !sameLobbyMovie)) return "stale";
     if (now + duration + COUNTDOWN > this.entry.until) return "tooLong";
     r.timeline = lobby(duration, r.host, r.timeline);
     r.title = frame("TITLE", { g: r.timeline.state.g, movie, duration, fpsMilli });

@@ -34,6 +34,7 @@ class StreamsActivity : Screen() {
     /** Watch Together: the list in pick mode, to choose the file a room will watch ([FilePick.kt]); the same rows as ever. */
     private val together by lazy { intent.getBooleanExtra("together", false) && RoomUi.available }
     private var roomMovie: RoomMovie? = null
+    private val replacing by lazy { together && intent.getBooleanExtra("roomReplace", false) }
     private val togetherSteps = { showStep() }
     private var stepCard: Dialog? = null
     private var stepFor: RoomStep? = null
@@ -73,6 +74,7 @@ class StreamsActivity : Screen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (replacing && (RoomUi.actions as? RoomAdapter)?.picking != true) return finish()
         val key = authKey ?: return finish()
         val type = intent.getStringExtra("type") ?: "movie"
         val videoId = intent.getStringExtra("videoId")!!
@@ -570,7 +572,8 @@ class StreamsActivity : Screen() {
     private fun showStep() {
         if (isFinishing || isDestroyed) return
         val step = RoomUi.step
-        if (step == null && RoomUi.state != null) {
+        if (replacing && (RoomUi.actions as? RoomAdapter)?.picking != true) return finish()
+        if (!replacing && step == null && RoomUi.state != null) {
             startActivity(Intent(this, LobbyActivity::class.java))
             return finish() // Back from the lobby (after Leave Room) lands on the title page
         }
@@ -578,7 +581,10 @@ class StreamsActivity : Screen() {
         stepCard?.dismiss(); stepCard = null; stepFor = step
         val close = { RoomUi.step(null) }
         stepCard = when (step) {
-            RoomStep.CHECKING, RoomStep.CREATING -> stepCard(step, first = { close(); RoomUi.actions?.cancelCreate() })
+            RoomStep.CHECKING, RoomStep.CREATING -> stepCard(step, first = {
+                RoomUi.actions?.cancelCreate()
+                if (replacing && (RoomUi.actions as? RoomAdapter)?.picking == true) finish() else close()
+            })
             RoomStep.UNAVAILABLE, RoomStep.BUSY -> stepCard(step, first = { close(); RoomUi.actions?.retryCreate() }, second = { close() })
             RoomStep.UPDATE -> stepCard(step, first = { close(); finish() })
             else -> null

@@ -5,22 +5,29 @@ import { frame, LIFE, parse } from "../src/wire.js";
 
 const draft = (id, overrides) => ({ id, g: 1, rev: 1, term: 1, ...title(), ...overrides });
 
-test("a lobby file replacement is stale and a guest with no match simply leaves", async t => {
+test("only the host can replace the same lobby movie and every guest must check again", async t => {
   const w = world(t), h = await w.host();
   const guest = await w.attach(await w.join(h.code), { name: "Sam" });
   const pending = await w.join(h.code);
   await guest.sendFrame("STATUS", { id: 1, g: 1, rev: 1, phase: "checking", rtt: 50 });
   const original = guest.last("TITLE"), state = guest.last("STATE");
-  for (const [id, movie] of [[1, original.movie], [2, "tt7654321"]]) {
-    await h.ws.sendFrame("SET_TITLE", draft(id, { movie, fpsMilli: 25000 }));
-    assert.equal(h.ws.last("ERROR").reason, "stale");
-    assert.deepEqual(guest.last("TITLE"), original);
-    assert.deepEqual(guest.last("STATE"), state);
-  }
-  await guest.sendFrame("LEAVE", { id: 2 });
+  await h.ws.sendFrame("SET_TITLE", draft(1, { movie: "tt7654321" }));
+  assert.equal(h.ws.last("ERROR").reason, "stale");
+  assert.deepEqual(guest.last("TITLE"), original);
+  assert.deepEqual(guest.last("STATE"), state);
+  await guest.sendFrame("STATUS", { id: 2, g: 1, rev: 1, phase: "fileReady", rtt: 50 });
+  await guest.sendFrame("READY", { id: 3, g: 1, rev: 1, value: true });
+  assert.ok(guest.last("PEOPLE").members[1][3]);
+  await h.ws.sendFrame("SET_TITLE", draft(2, { duration: 80000, fpsMilli: 25000 }));
+  const next = { ...original, g: 2, duration: 80000, fpsMilli: 25000 };
+  assert.deepEqual(guest.last("TITLE"), next);
+  assert.deepEqual(guest.last("PEOPLE").members[1], [2, "Sam", "joined", false, false]);
+  await guest.sendFrame("READY", { id: 4, g: 1, rev: 1, value: true });
+  assert.equal(guest.last("ERROR").reason, "stale");
+  await guest.sendFrame("LEAVE", { id: 5 });
   assert.deepEqual(h.ws.last("PEOPLE").members, [[1, "Alex", "fileReady", true, false]]);
   const late = await w.attach(pending, { name: "Jo" });
-  assert.deepEqual(late.last("TITLE"), original);
+  assert.deepEqual(late.last("TITLE"), next);
   assert.equal(late.last("WELCOME").until, h.ws.last("WELCOME").until);
 });
 
@@ -107,7 +114,7 @@ test("lobby keeps six-seat cap through eviction and revokes old host drafts on r
   const back = await w.attach(await w.resume(h, h.ws));
   await back.sendFrame("SET_TITLE", old);
   assert.equal(back.last("ERROR").reason, "stale");
-  await back.sendFrame("SET_TITLE", draft(2, { term: 2 }));
+  await back.sendFrame("SET_TITLE", draft(2, { term: 2, movie: "tt7654321" }));
   assert.equal(back.last("ERROR").reason, "stale");
   back.object.restart();
   assert.equal((await w.join(h.code)).reason, "full");

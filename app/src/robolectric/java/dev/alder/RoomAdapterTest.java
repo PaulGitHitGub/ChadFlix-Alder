@@ -273,6 +273,43 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(1,released);
     }
 
+    @Test public void hostReplacesOnlyThroughTheFileListAndCommitsOnTheNewTitle() throws Exception {
+        host();
+        button("change").performClick();
+        Intent list = shadowOf(lobby.get()).getNextStartedActivity();
+        assertEquals(StreamsActivity.class.getName(), list.getComponent().getClassName());
+        assertEquals(film.getId(), list.getStringExtra("videoId"));
+        assertTrue(list.getBooleanExtra("pick", false) && list.getBooleanExtra("together", false));
+        assertTrue(list.getBooleanExtra("roomReplace", false));
+        adapter.useFile(source("Other").getStream());
+        assertEquals(RoomStep.CHECKING, ui.getStep());
+        complete.invoke(null);
+        assertTrue(sent("SET_TITLE").isEmpty());
+        assertEquals(0, released);
+        adapter.retryCreate();
+        RoomFile next = new RoomFile(film, source("Other"), new Opened("", Map.of(), null, 8000,
+            () -> { released++; return Unit.INSTANCE; }), getField(screen, "player"), new DialogueAudioProcessor(),
+            null, true, new RoomTiming(80500, 25000), null);
+        complete.invoke(next);
+        assertEquals(1, sent("SET_TITLE").size());
+        org.json.JSONObject change = sent("SET_TITLE").get(0);
+        assertEquals(film.getId(), change.getString("movie"));
+        assertEquals(80500, change.getLong("duration"));
+        assertEquals(25000, change.getInt("fpsMilli"));
+        assertEquals(1, change.getInt("g"));
+        assertEquals(0, released);
+        getLink().receive("TITLE", "\"movie\":\"tt1234567\",\"g\":2,\"duration\":80500,\"fpsMilli\":25000");
+        getLink().receive("HOST", "\"member\":1,\"term\":1,\"previous\":1,\"until\":0");
+        getLink().receive("PEOPLE", "\"g\":2,\"seq\":5,\"members\":[[1,\"Jo\",\"fileReady\",true,false],[2,\"Jo\",\"joined\",false,false]]");
+        getLink().receive("STATE", "\"g\":2,\"rev\":2,\"mode\":\"lobby\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":1,\"cause\":\"title\"");
+        assertSame(next, getField(adapter, "file"));
+        assertEquals(1, released);
+        assertFalse(adapter.getPicking());
+        assertNull(ui.getStep());
+        assertEquals(1, ui.getState().getReadyCount());
+        assertEquals(1, getLinks().size());
+    }
+
     @Test public void startGoesWithReadyGuestsAndExcludesOnlyWaitingSeats() throws Exception {
         host();
         getLink().receive("PEOPLE", "\"g\":1,\"seq\":5,\"members\":[[1,\"Jo\",\"fileReady\",true,false],[2,\"Ready\",\"fileReady\",true,false],[3,\"Late\",\"checking\",false,false]]");

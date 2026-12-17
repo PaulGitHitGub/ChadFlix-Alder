@@ -94,7 +94,7 @@ A successful attach receives WELCOME, TITLE, HOST, PEOPLE and STATE, in order. A
 | REMOVE | id, term, member | Current host only, targeting a guest. Revoke its seat, refresh roster and replace the code. |
 | LEAVE | id | Best effort, immediate local exit. Never wait for ACK. A valid LEAVE on the current socket always releases the seat, even with an already used id. |
 | END | id, term, g | Confirmed current host only, close everyone. No ACK on terminal close. |
-| SET_TITLE | id, term, g, rev, movie, duration, fpsMilli | Host commits a prepared movie only after finish. Lobby file replacement is rejected. |
+| SET_TITLE | id, term, g, rev, movie, duration, fpsMilli | In the lobby the host may replace only the current movie’s copy. A different movie requires finish. Both advance generation and reset all guest consent. |
 | STATUS | id, g, rev, phase, rtt | Round trip in ms, integer 0–1500. Preparation phases checking, loading and fileReady. A local decoder failure withdraws readiness with loading. Participants may report catching or watching. Buffering, buffered and finished are timeline inputs spelled `buffering`, `buffered` and `finished`. |
 | READY | id, g, rev, value | Boolean consent. Timing match and fileReady required. A waiting viewer joining playback must give fresh consent, then catch up. A withdrawal cancels the countdown or pauses within the first three seconds after start. Later withdrawal by a participant is stale. Use LEAVE to exit. |
 | START | id, term, g, rev, seq, exclude | Prepared host and at least one occupied guest seat. Use `[]` for unanimity. Otherwise confirm exactly all unready guest numbers, one to five unique positive integers. Any mismatch or old seq is stale. |
