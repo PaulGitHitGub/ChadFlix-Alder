@@ -302,6 +302,9 @@ internal class RoomSessionTest : RoomFixture() {
         join()
         link.online()
         roster("""[1,"Jo","checking",false,false],$otherHost""", 4, host = 2)
+        room.matchGuest(room.snapshot!!, emptyList(), 0, null, { it.run() }, incomplete = true) { fail() }
+        tick()
+        assertTrue(room.checkFailed && closes.isEmpty() && !link.stopped)
         val invalid = Stream("[TB+] 1080p", "", "bad", emptyMap(), 0, null, null)
         room.matchGuest(room.snapshot!!, listOf(invalid), 0, null, { it.run() }) { fail() }
         tick()
