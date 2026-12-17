@@ -26,6 +26,8 @@ class LobbyActivity : Screen() {
     private val scene by lazy { ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP } }
     private lateinit var count: TextView
     private lateinit var sub: TextView
+    private lateinit var lateAt: TextView
+    private var lateHeader: Boolean? = null
     private lateinit var facts: LinearLayout
     private lateinit var cert: TextView
     private lateinit var factsText: TextView
@@ -38,6 +40,7 @@ class LobbyActivity : Screen() {
     private lateinit var seats: List<RoomSeat>
     private lateinit var note: LinearLayout
     private lateinit var noteWords: TextView
+    private lateinit var noteSub: TextView
     private var artShown: String? = null
     private var logoShown: String? = null
     private var titleShown: String? = null
@@ -77,7 +80,8 @@ class LobbyActivity : Screen() {
         root.addView(facts, at(96, 235))
         count = text("", CODE, bold = true).apply { includeFontPadding = false }
         sub = text("", BODY, color = TEXT_2).apply { includeFontPadding = false }
-        root.addView(column(Gravity.START, count, sub.marginTop(3)), at(96, 298))
+        lateAt = text("", BODY, color = TEXT_3).apply { includeFontPadding = false }
+        root.addView(column(Gravity.START, count, sub.marginTop(3), lateAt.marginTop(4)), at(96, 298))
         pills = LinearLayout(this).apply { clipChildren = false }
         root.addView(pills, at(96, 500, -2, 56))
         codeLabel = text(R.string.room_code_label, SMALL, color = TEXT_3).apply { includeFontPadding = false }
@@ -94,7 +98,7 @@ class LobbyActivity : Screen() {
         }
         root.addView(row, at(78, 650))
         noteWords = text(R.string.room_start_cancelled, SERIF_NAME, bold = true).apply { includeFontPadding = false }
-        val noteSub = text(R.string.room_waiting_everyone, SMALL, color = TEXT_2).apply { includeFontPadding = false }
+        noteSub = text(R.string.room_waiting_everyone, SMALL, color = TEXT_2).apply { includeFontPadding = false }
         note = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
@@ -112,6 +116,7 @@ class LobbyActivity : Screen() {
         })
         RoomUi.listen(redraw)
         render()
+        if (intent.getBooleanExtra(ASK_LEAVE, false)) askLeave() // still open from Movie Finished when the new movie came
     }
 
     override fun onDestroy() {
@@ -124,6 +129,7 @@ class LobbyActivity : Screen() {
     private fun render() {
         if (isFinishing || isDestroyed) return
         val s = RoomUi.state ?: return finish()
+        if (s.finished != null) { openFinished(); return finish() } // the movie is over: Movie Finished, then a new lobby
         val me = s.you
         if (s.art != artShown) { artShown = s.art; Images.load(s.art, scene, resources.displayMetrics.widthPixels, urgent = true) }
         if (s.logo != logoShown || s.title != titleShown || first) showTitle(s)
@@ -131,11 +137,13 @@ class LobbyActivity : Screen() {
         cert.text = s.cert ?: ""; cert.visibility = if (s.cert == null) View.GONE else View.VISIBLE
         factsText.text = (if (s.cert == null) "" else HomeStyle.SEP) + s.facts.joinToString(HomeStyle.SEP)
         // Finding the room's file (a guest, before the lobby): where that stands, in the headline's place.
-        count.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (s.matching) SERIF_TITLE else CODE)
-        count.text = if (s.matching) matchHeadline(s) else getString(R.string.room_ready_count, s.readyCount, s.seats.size)
+        count.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (s.matching || s.late != null) SERIF_TITLE else CODE)
+        count.text = if (s.matching) matchHeadline(s) else if (s.late != null) getString(R.string.room_in_progress)
+            else getString(R.string.room_ready_count, s.readyCount, s.seats.size)
         val waiting = s.notReady.size
         sub.text = when {
             s.matching -> ""
+            s.late != null -> lateLine(s)
             s.isHost -> when {
                 s.startBlock == StartBlock.NOBODY -> getString(R.string.room_waiting_join)
                 s.startBlock == StartBlock.CHECKING_YOUR_FILE -> getString(R.string.room_checking_file)
@@ -146,6 +154,16 @@ class LobbyActivity : Screen() {
             me?.status == SeatStatus.FILE_READY -> getString(R.string.room_press_ready)
             else -> getString(R.string.room_checking_file)
         }
+        // A late guest (G7): where the group is in the movie, under the line. Its smaller headline sits a little lower, with
+        // more air under it (the sheet's G7 rows); set only when that changes.
+        if (lateHeader != (s.late != null)) {
+            lateHeader = s.late != null
+            val header = count.parent as View
+            header.layoutParams = (header.layoutParams as FrameLayout.LayoutParams).apply { topMargin = dp(if (s.late != null) 150 else 149) }
+            sub.layoutParams = (sub.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(if (s.late != null) 5 else 3) }
+        }
+        lateAt.text = if (s.matching) "" else s.late?.let { lateWhere(it) } ?: ""
+        lateAt.visibility = if (lateAt.text.isEmpty()) View.GONE else View.VISIBLE
         sub.visibility = if (sub.text.isEmpty()) View.GONE else View.VISIBLE
         codeLine.visibility = if (s.isHost && !s.matching) View.VISIBLE else View.GONE
         codeText.text = s.code
@@ -160,11 +178,12 @@ class LobbyActivity : Screen() {
             val near = seats.indices.filter { seats[it].isFocusable }.minByOrNull { Math.abs(it - onSeat) }
             (if (near != null) seats[near] else pills.getChildAt(0))?.requestFocus()
         }
-        note.visibility = if (s.cancelled) View.VISIBLE else View.GONE
+        lobbyNote(s, note, noteWords, noteSub)
         cardSeat?.let { id -> if (s.seats.none { it.id == id }) { card?.dismiss(); card = null; cardSeat = null } } // they left: their menu goes
+        // After the TV finds its copy (the lobby's first focus then), and before a card opens over the page, which then draws it at rest.
+        if (first && !s.matching) { first = false; startFocus(s) }
         countdown(s)
         noMatch(s)
-        if (first) { first = false; startFocus(s) }
     }
 
     private fun matchHeadline(s: RoomState) = getString(when (s.you?.status) {
@@ -211,10 +230,13 @@ class LobbyActivity : Screen() {
         val a = RoomUi.actions
         val me = s.you
         if (s.matching) return emptyList() // nothing to press while the TV finds its copy: the circles are all there is
+        if (s.late != null) return listOf( // the movie is under way: Ready joins it, at the group's place
+            Spec("ready", getString(R.string.room_ready), s.updating || me?.status != SeatStatus.FILE_READY, true) { a?.toggleReady(s) },
+            Spec("leave", getString(R.string.room_leave), false, false) { askLeave() })
         if (s.isHost) {
             return listOf(
                 Spec("start", getString(R.string.room_start_all), s.startBlock != null || s.updating || pressed == "start", true) { pressed = "start"; buttons(s); a?.start(s) },
-                Spec("invite", getString(R.string.room_invite), false, false) { a?.invitePeople() },
+                Spec("invite", getString(R.string.room_invite), false, false) { openInvite() },
                 Spec("change", getString(R.string.room_choose_another), false, false) { a?.chooseAnotherFile() },
                 Spec("leave", getString(R.string.room_leave), false, false) { askLeave() },
                 Spec("end", getString(R.string.room_end), false, false) { askEnd() })
@@ -305,6 +327,7 @@ class LobbyActivity : Screen() {
             } else false
         }
         dialog.show()
+        restBehind(dialog)
         stop.requestFocus()
         counting = CountCard(dialog, digit, s.isHost)
     }
@@ -316,7 +339,7 @@ class LobbyActivity : Screen() {
 
     private fun seatClicked(s: RoomState, i: Int) {
         val seat = s.seats.getOrNull(i)
-        if (seat == null) { if (s.isHost) RoomUi.actions?.invitePeople(); return }
+        if (seat == null) { if (s.isHost) openInvite(); return }
         if (!seat.you) openPerson(s, seat)
     }
 
@@ -349,8 +372,7 @@ class LobbyActivity : Screen() {
             wide = s.isHost, back = stay, buttons = arrayOf(getString(R.string.room_stay) to { stay?.invoke() }, getString(R.string.room_leave) to { RoomUi.actions?.leaveRoom() })))
     }
 
-    private fun askEnd() = show(roomCard(getString(R.string.room_end_q), getString(R.string.room_end_body),
-        buttons = arrayOf(getString(R.string.room_stay) to {}, getString(R.string.room_end) to { RoomUi.actions?.endRoom() })))
+    private fun askEnd() = show(askEndRoom())
 
     /** Change only this TV's paused copy. Recheck ownership if the title moved under the list. */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)

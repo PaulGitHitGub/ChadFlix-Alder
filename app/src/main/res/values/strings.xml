@@ -932,7 +932,7 @@
     <string name="room_watch_together">Watch Together</string>
     <string name="room_host_movie">Host Movie</string>
     <string name="room_hosting_as">Hosting as</string>
-    <string name="room_same_file">Everyone needs the same file.</string>
+    <string name="room_movie_copy">Everyone needs a copy of this movie.</string>
     <string name="room_choose_file">Choose a File</string>
     <string name="room_open_seat">Open Seat</string>
     <string name="room_invite_someone">Invite Someone</string>
@@ -1000,9 +1000,7 @@
     <string name="room_playback_start">Playback starts at the beginning.</string>
     <string name="room_p2p_note">This source can share your network address.</string>
     <string name="room_use_file">Use File</string>
-    <string name="room_cant_play">Can’t Play This Movie</string>
-    <string name="room_cant_play_body">None of your copies match the host’s.</string>
-    <string name="rp_room_closed">Room Closed</string>
+    <!-- Watch Together: invite, Movie Finished, Choose Another Movie, late arrival -->
     <string name="room_created">Room Created</string>
     <string name="room_anyone_join">Anyone with this code can join.</string>
     <string name="room_open_lobby">Open Lobby</string>
@@ -1012,8 +1010,39 @@
     <string name="room_replace_q">Replace the Code?</string>
     <string name="room_replace_body">The old code will stop working.</string>
     <string name="room_replace">Replace</string>
+    <string name="room_movie_finished">Movie Finished</string>
+    <string name="room_watched_together">You watched it together.</string>
+    <string name="room_wait_choose">Waiting for the host to choose a movie.</string>
+    <string name="room_choose_movie">Choose Another Movie</string>
+    <string name="room_too_long">There isn’t enough time left in this room.</string>
+    <string name="room_search_movies">Search Movies</string>
+    <string name="room_choose_movie_q">Choose %1$s?</string>
+    <string name="room_no_movies">No Movies Found</string>
+    <string name="room_try_another">Try another title.</string>
+    <string name="room_search_unavailable">Search Unavailable</string>
+    <string name="room_preparing">Preparing Movie…</string>
+    <string name="room_bring_back_q">Bring Everyone Back to the Lobby?</string>
+    <string name="room_ready_again">Everyone will press Ready again.</string>
+    <string name="room_use_movie">Use This Movie</string>
+    <string name="room_load_failed">Couldn’t Load This Movie</string>
+    <string name="room_stays">The room stays as it was.</string>
+    <string name="room_back_to_movies">Back to Movies</string>
+    <string name="room_new_movie">New Movie</string>
+    <string name="room_file_changed">File Changed</string>
+    <string name="room_presses_ready">Everyone presses Ready again.</string>
+    <string name="room_in_progress">Movie in Progress</string>
+    <string name="room_join_at">Join at %1$s</string>
+    <string name="room_paused_at">Paused at %1$s</string>
+    <string name="room_catching_up">Catching Up…</string>
     <plurals name="room_people_joined">
         <item quantity="one">%1$d person joined</item>
         <item quantity="other">%1$d people joined</item>
     </plurals>
+    <plurals name="room_closes_in">
+        <item quantity="one">Room closes in %1$d min.</item>
+        <item quantity="other">Room closes in %1$d min.</item>
+    </plurals>
+    <string name="room_cant_play">Can’t Play This Movie</string>
+    <string name="room_cant_play_body">None of your copies match the host’s.</string>
+    <string name="rp_room_closed">Room Closed</string>
 </resources>

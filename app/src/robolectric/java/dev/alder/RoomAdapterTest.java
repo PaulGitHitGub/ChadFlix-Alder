@@ -63,6 +63,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         ui.setMovie(null);
         ui.show(null);
         ui.step(null);
+        ui.pick(null);
     }
 
     private RoomFile prepared() {
@@ -386,6 +387,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         getLink().receive("PEOPLE", "\"g\":2,\"seq\":5,\"members\":[[1,\"Jo\",\"fileReady\",true,false],[2,\"Jo\",\"joined\",false,false]]");
         getLink().receive("STATE", "\"g\":2,\"rev\":2,\"mode\":\"lobby\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":1,\"cause\":\"title\"");
         assertSame(next, getField(adapter, "file"));
+        assertEquals(RoomLobby.Change.FILE, ui.getState().getChange());
         assertEquals(1, released);
         assertFalse(adapter.getPicking());
         assertNull(ui.getStep());
@@ -524,34 +526,133 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertFalse(playing);
     }
 
-    @Test public void activePlayerFollowsANewTitleWithoutTheFirstFilmsProgress() throws Exception {
+    @Test public void lateGuestFollowsTheGroupUntilPausedAndMustConsent() {
+        adapter.join("0042");
+        handshake(false);
+        complete.invoke(prepared());
+        timeline(5, "running", "play", 18000, 2, 1, 2, now()+1000, "fileReady", false);
+        assertFalse(ui.getState().getLate().getPaused());
+        assertEquals(18000, ui.getState().getLate().getPosition());
+        tick(2000);
+        assertEquals(20000, ui.getState().getLate().getPosition());
+        timeline(6, "paused", "pause", 21234, 2, 1, 2, now()+1000, "fileReady", false);
+        tick(2000);
+        assertTrue(ui.getState().getLate().getPaused());
+        assertEquals(21234, ui.getState().getLate().getPosition());
+        assertTrue(sent("READY").isEmpty());
+        button("ready").performClick();
+        assertEquals(1, sent("READY").size());
+    }
+
+    private ActivityController<MovieFinishedActivity> finishMovie() {
         host();
-        timeline(2, "running", "play", 0, 1, 1, 1, now()+1000, "watching", true);
+        timeline(5, "running", "play", 0, 1, 1, 1, now()+1000, "watching", true);
         screen.setIntent(shadowOf(lobby.get()).getNextStartedActivity());
         adapter.bind(screen,adapter.take(screen));
-        assertNotNull(session.getPlayback());
-        getLink().receive("STATE", "\"g\":1,\"rev\":3,\"mode\":\"finished\",\"media\":80000,\"at\":0,\"until\":600000,\"actor\":1,\"cause\":\"finish\"");
+        RoomExit old = session.getExit();
+        session.getSocial().safeAreas(false, true);
+        getLink().receive("REACTION", "\"seq\":11,\"member\":2,\"name\":\"Pat\",\"emoji\":2");
+        getLink().receive("REACTION", "\"seq\":12,\"member\":1,\"name\":\"Jo\",\"emoji\":2");
+        tick(1500);
+        assertTrue(session.getSocial().getReactions().isEmpty());
+        getLink().receive("STATE", "\"g\":1,\"rev\":6,\"mode\":\"finished\",\"media\":80000,\"at\":0,\"until\":600000,\"actor\":1,\"cause\":\"finish\"");
+        assertTrue(screen.isFinishing());
+        old.exit(); // destruction of the old player after ownership has passed
+        assertFalse(session.getClosed());
         assertFalse(playing);
         assertEquals(1,released);
+        assertEquals(List.of(new kotlin.Pair<>("😂", 2)), ui.getState().getFinished().getReactions());
+        Intent done = shadowOf(screen).getNextStartedActivity();
+        assertEquals(MovieFinishedActivity.class.getName(), done.getComponent().getClassName());
+        ActivityController<MovieFinishedActivity> page = Robolectric.buildActivity(MovieFinishedActivity.class, done).setup();
+        lobby.pause().stop().destroy();
+        lobby = null;
+        assertFalse(getLink().getStopped());
+        return page;
+    }
+
+    @Test public void finishedHostCanCancelThenCommitOnlyThePreparedNextMovie() throws Exception {
+        ActivityController<MovieFinishedActivity> page = finishMovie();
+        page.get().getWindow().getDecorView().findViewWithTag("again").performClick();
+        assertEquals(RoomMoviePicker.Step.INPUT, ui.getPicker().getStep());
+        adapter.cancelPicker();
+        assertNull(ui.getPicker());
+        Meta second = new Meta(new org.json.JSONObject().put("id","tt1234568").put("type","movie")
+            .put("name","Two").put("releaseInfo","2010"), null);
+        session.getExit().openPicker((query, done) -> {
+            done.invoke(List.of(second));
+            return java.util.concurrent.CompletableFuture.completedFuture(null);
+        });
+        adapter.findMovie("Two");
+        adapter.pickMovie(ui.getPicker(),0);
+        adapter.movieFiles(ui.getPicker());
+        Intent list = shadowOf(page.get()).getNextStartedActivity();
+        assertEquals(StreamsActivity.class.getName(), list.getComponent().getClassName());
+        assertEquals("tt1234568",list.getStringExtra("id"));
+        adapter.useFile(source("Second").getStream());
+        assertEquals(RoomMoviePicker.Step.PREPARING, ui.getPicker().getStep());
+        adapter.pickerBack();
+        complete.invoke(prepared());
+        assertEquals(2, released);
+        assertTrue(sent("SET_TITLE").isEmpty());
+        adapter.useFile(source("Second").getStream());
+        complete.invoke(null);
+        assertEquals(RoomMoviePicker.Step.FAILED, ui.getPicker().getStep());
+        adapter.useFile(source("Second").getStream());
+        RoomFile next = new RoomFile(new RoomMovie("tt1234568","Two",null,List.of(),null,null),
+            source("Second"),new Opened("", Map.of(), null, 8000, () -> { released++; return Unit.INSTANCE; }),
+            getField(screen,"player"),new DialogueAudioProcessor(),null,true,new RoomTiming(90000,23976),null);
+        complete.invoke(next);
+        assertEquals(RoomMoviePicker.Step.CONFIRM, ui.getPicker().getStep());
+        assertTrue(sent("SET_TITLE").isEmpty());
+        adapter.useMovie(ui.getPicker());
+        assertEquals(1,sent("SET_TITLE").size());
+        assertEquals(RoomMoviePicker.Step.SENDING, ui.getPicker().getStep());
+        getLink().receive("TITLE", "\"movie\":\"tt1234568\",\"g\":2,\"duration\":90000,\"fpsMilli\":23976");
+        getLink().receive("HOST", "\"member\":1,\"term\":1,\"previous\":1,\"until\":0");
+        getLink().receive("PEOPLE", "\"g\":2,\"seq\":6,\"members\":[[1,\"Jo\",\"fileReady\",true,false],[2,\"Pat\",\"joined\",false,false]]");
+        getLink().receive("STATE", "\"g\":2,\"rev\":7,\"mode\":\"lobby\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":1,\"cause\":\"title\"");
+        assertSame(next, getField(adapter, "file"));
+        assertNull(ui.getPicker());
+        assertNull(ui.getState().getFinished());
+        assertTrue(session.getSocial().tally().isEmpty());
+        assertEquals(RoomLobby.Change.MOVIE,ui.getState().getChange());
+        assertEquals("Two",ui.getState().getTitle());
+        assertEquals(LobbyActivity.class.getName(),shadowOf(page.get()).getNextStartedActivity().getComponent().getClassName());
+        lobby = Robolectric.buildActivity(LobbyActivity.class).setup();
+        page.pause().stop().destroy();
+        assertFalse(getLink().getStopped());
+        tick(5000);
+        assertNull(ui.getState().getChange());
+        assertEquals(2,released);
+    }
+
+    @Test public void activePlayerFollowsANewTitleWithoutTheFirstFilmsProgress() throws Exception {
+        ActivityController<MovieFinishedActivity> page = finishMovie();
         getLink().receive("TITLE", "\"movie\":\"tt1234568\",\"g\":2,\"duration\":90000,\"fpsMilli\":23976");
         getLink().receive("HOST", "\"member\":2,\"term\":2,\"previous\":1,\"until\":0");
         getLink().receive("PEOPLE", "\"g\":2,\"seq\":5,\"members\":[[1,\"Jo\",\"joined\",false,false],[2,\"Jo\",\"fileReady\",true,false]]");
-        getLink().receive("STATE", "\"g\":2,\"rev\":4,\"mode\":\"lobby\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":2,\"cause\":\"title\"");
+        getLink().receive("STATE", "\"g\":2,\"rev\":7,\"mode\":\"lobby\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":2,\"cause\":\"title\"");
+        lobby = Robolectric.buildActivity(LobbyActivity.class,shadowOf(page.get()).getNextStartedActivity()).setup();
+        page.pause().stop().destroy();
+        decoder();
         RoomMovie second = new RoomMovie("tt1234568","Two",null,List.of(),null,null);
         decoderDuration = 90000L;
         RoomFile fresh = new RoomFile(second, source("Second"), new Opened("",Map.of(),null,8000,
             () -> { released++; return Unit.INSTANCE; }), getField(screen,"player"),new DialogueAudioProcessor(),null,
-            false,new RoomTiming(90000, 23976), null);
+            true,new RoomTiming(90000, 23976), null);
         complete.invoke(fresh);
         assertNull(session.getPlayback());
         assertTrue(sent("READY").isEmpty());
         getLink().receive("PEOPLE", "\"g\":2,\"seq\":6,\"members\":[[1,\"Jo\",\"fileReady\",false,false],[2,\"Jo\",\"fileReady\",true,false]]");
-        getLink().receive("STATE", "\"g\":2,\"rev\":4,\"mode\":\"lobby\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":2,\"cause\":\"title\"");
+        getLink().receive("STATE", "\"g\":2,\"rev\":7,\"mode\":\"lobby\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":2,\"cause\":\"title\"");
         adapter.toggleReady(ui.getState());
         assertEquals(2,sent("READY").get(0).getLong("g"));
         getLink().receive("PEOPLE", "\"g\":2,\"seq\":7,\"members\":[[1,\"Jo\",\"fileReady\",true,true],[2,\"Jo\",\"fileReady\",true,true]]");
-        getLink().receive("STATE", "\"g\":2,\"rev\":5,\"mode\":\"paused\",\"at\":0,\"media\":0,\"until\":0,\"actor\":2,\"cause\":\"pause\"");
+        getLink().receive("STATE", "\"g\":2,\"rev\":8,\"mode\":\"paused\",\"at\":0,\"media\":0,\"until\":0,\"actor\":2,\"cause\":\"pause\"");
         assertFalse(playing);
+        screen.setIntent(shadowOf(lobby.get()).getNextStartedActivity());
+        adapter.bind(screen,adapter.take(screen));
         assertNotNull(session.getPlayback());
         assertSame(fresh.getSource(), ((List<?>)getField(screen,"sources")).get(0));
         assertEquals(second.getId(),screen.getIntent().getStringExtra("id"));

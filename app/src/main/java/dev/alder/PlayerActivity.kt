@@ -4594,7 +4594,10 @@ class PlayerActivity : Screen() {
     override fun onStop() {
         super.onStop()
         stopped = true
-        roomExit?.let { if (isFinishing) it.exit() else it.session.background() }
+        roomExit?.let {
+            if (isFinishing) it.exit()
+            else if ((RoomUi.actions as? RoomAdapter)?.showingInvite(this) != true) it.session.background()
+        }
         if (!::loadingType.isInitialized) return
         traceExit("onStop")
         if (highTrailer && !started) {

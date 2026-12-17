@@ -246,6 +246,15 @@ internal class RoomExit(
         if (shown === state && shown.canContinueAlone && playable()) leave(true)
     }
 
+    // The finished page and each player own separate screens. Only hand off an idle owner.
+    fun handoff() {
+        check(session.exit === this && picker == null && !watching)
+        left = true
+        wakeAt = 0
+        changed = null
+        session.exit = null
+    }
+
     fun exit() = leave(false)
 
     private fun leave(alone: Boolean) {

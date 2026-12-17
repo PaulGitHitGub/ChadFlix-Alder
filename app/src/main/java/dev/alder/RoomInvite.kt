@@ -86,7 +86,7 @@ class InviteActivity : Screen() {
 
     private fun render() {
         if (isFinishing || isDestroyed) return
-        val s = RoomUi.state?.takeIf { it.isHost && it.code.isNotEmpty() } ?: return finish() // the room closed, ended or moved on
+        val s = RoomUi.state?.takeIf { it.isHost && it.code.isNotEmpty() && it.finished == null } ?: return finish() // the room closed, ended or moved on
         if (s.art != artShown) { artShown = s.art; Images.load(s.art, scene, resources.displayMetrics.widthPixels, urgent = true) }
         tiles.forEachIndexed { i, t -> t.text = s.code.getOrNull(i)?.toString() ?: "" }
         val guests = s.seats.filter { !it.host }
@@ -109,8 +109,7 @@ class InviteActivity : Screen() {
         show(confirmNewCode { if (RoomUi.state?.code == code) RoomUi.actions?.newCode() })
     }
 
-    private fun askEnd() = show(roomCard(getString(R.string.room_end_q), getString(R.string.room_end_body),
-        buttons = arrayOf(getString(R.string.room_stay) to {}, getString(R.string.room_end) to { RoomUi.actions?.endRoom() })))
+    private fun askEnd() = show(askEndRoom())
 
     /** Back opens the lobby, as Open Lobby and Close do; the code stays valid. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -129,4 +128,11 @@ internal fun Screen.confirmNewCode(replace: () -> Unit) = roomCard(getString(R.s
     buttons = arrayOf(getString(R.string.action_cancel) to {}, getString(R.string.room_replace) to replace))
 
 /** Invite People (the lobby's button, an open place): the invite page over the screen that asked. */
-internal fun Activity.openInvite() = startActivity(Intent(this, InviteActivity::class.java).putExtra(InviteActivity.AGAIN, true))
+internal fun Activity.openInvite() {
+    val adapter = RoomUi.actions as? RoomAdapter
+    if (adapter != null && RoomUi.state?.code.isNullOrEmpty() && this is Screen) return adapter.replaceMissingCode(this)
+    startActivity(Intent(this, InviteActivity::class.java).putExtra(InviteActivity.AGAIN, true))
+}
+
+/** The room was just made: the lobby, with Room Created over it for the host. */
+internal fun Activity.openNewRoom() = startActivities(arrayOf(Intent(this, LobbyActivity::class.java), Intent(this, InviteActivity::class.java)))

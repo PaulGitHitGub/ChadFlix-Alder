@@ -63,18 +63,9 @@ internal class RoomPreparation(
         }
         val key = Profiles.active(app)?.authKey
         val id = movie.id
-        if (key != null) Screen.pool.execute {
-            val meta = runCatching {
-                Stremio.addons(key).let { it.savedMeta("movie", id) ?: it.meta("movie", id) }
-            }.getOrNull() ?: return@execute
-            main.post {
-                if (meta.name.isNotBlank() && meta.name != id) {
-                    val info = RoomMovie(id, meta.name, null,
-                        listOfNotNull(meta.year?.take(4), meta.genres.firstOrNull(), meta.runtime), meta.logo, meta.background)
-                    if (!stopped) movie = info
-                    metadata(info) // The visible no-match card can outlive the seat.
-                }
-            }
+        if (key != null) roomMetadata(main, key, id) { info ->
+            if (!stopped) movie = info
+            metadata(info) // The visible no-match card can outlive the seat.
         }
         lookup = StreamsResolver.resolve(app, "movie", id, id, key, onPreferredReady = {}, onReady = {},
             onFallback = { finish(null) }, onRanked = ranked@{ rows, incomplete ->
@@ -219,5 +210,18 @@ internal class RoomPreparation(
         }
         cancel()
         done(result)
+    }
+}
+
+/** Joining a finished room still needs the movie's name and art, without looking up any streams. */
+internal fun roomMetadata(main: Handler, key: String, id: String, done: (RoomMovie) -> Unit) {
+    Screen.pool.execute {
+        val meta = runCatching {
+            Stremio.addons(key).let { it.savedMeta("movie", id) ?: it.meta("movie", id) }
+        }.getOrNull() ?: return@execute
+        if (meta.name.isNotBlank() && meta.name != id) main.post {
+            done(RoomMovie(id, meta.name, null,
+                listOfNotNull(meta.year?.take(4), meta.genres.firstOrNull(), meta.runtime), meta.logo, meta.background))
+        }
     }
 }

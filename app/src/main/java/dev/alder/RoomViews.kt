@@ -177,7 +177,7 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
 internal class RoomPill(private val screen: Screen, label: String, private val heightDp: Int, sp: Float, sidePadDp: Int,
                         private val first: Boolean = false) : TextView(screen) {
     var off = false
-        set(value) { field = value; look(isFocused) }
+        set(value) { field = value; look(isFocused && !behindCard()) }
     private val rest by lazy { if (first) lit() else screen.glass(heightDp / 2) }
     private val dim by lazy { screen.rounded(0x730E0C0A, heightDp / 2).apply { setStroke(screen.dp(1), Screen.GLASS_EDGE) } }
     private val white by lazy { screen.rounded(HomeStyle.WHITE, heightDp / 2) }
@@ -195,6 +195,9 @@ internal class RoomPill(private val screen: Screen, label: String, private val h
         onFocusChangeListener = View.OnFocusChangeListener { _, has -> look(has) }
         look(false)
     }
+
+    /** On the page while a card is over it (a card's own pills are in its window): drawn at rest whatever has focus. */
+    private fun behindCard() = screen.cardUp && rootView === screen.window.decorView
 
     private fun lit(): Drawable = screen.rounded(Screen.GLASS_HIGHLIGHT, heightDp / 2).apply {
         setStroke(screen.dp(1), Screen.TEXT and 0x8CFFFFFF.toInt())
@@ -297,9 +300,9 @@ internal fun Screen.at(x: Int, y: Int, w: Int = -2, h: Int = -2) =
 
 /**
  * Host Movie: the card the title page's Watch Together opens first. The host's own name goes on the room, and everyone
- * has to play the same file. Choose a File goes on to the file list; Cancel, or Back, closes it.
+ * needs a copy of the movie (each TV plays its own, matched by length). Choose a File goes on to the file list; Cancel, or Back, closes it.
  */
 internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {
-    roomCard(getString(R.string.room_host_movie), getString(R.string.room_same_file), under = nameChip(getString(R.string.room_hosting_as), profile),
+    roomCard(getString(R.string.room_host_movie), getString(R.string.room_movie_copy), under = nameChip(getString(R.string.room_hosting_as), profile),
         buttons = arrayOf(getString(R.string.room_choose_file) to chooseFile, getString(R.string.action_cancel) to {}))
 }

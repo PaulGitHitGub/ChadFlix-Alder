@@ -935,7 +935,7 @@
     <string name="room_watch_together">Regarder Ensemble</string>
     <string name="room_host_movie">Organiser le Film</string>
     <string name="room_hosting_as">Vous organisez en tant que</string>
-    <string name="room_same_file">Tout le monde a besoin du même fichier.</string>
+    <string name="room_movie_copy">Tout le monde a besoin d’une copie de ce film.</string>
     <string name="room_choose_file">Choisir un Fichier</string>
     <string name="room_open_seat">Place Libre</string>
     <string name="room_invite_someone">Inviter Quelqu’un</string>
@@ -1003,9 +1003,7 @@
     <string name="room_playback_start">La lecture commence au début.</string>
     <string name="room_p2p_note">Cette source peut partager votre adresse réseau.</string>
     <string name="room_use_file">Utiliser le Fichier</string>
-    <string name="room_cant_play">Impossible de Lire Ce Film</string>
-    <string name="room_cant_play_body">Aucune de vos copies ne correspond à celle de l’hôte.</string>
-    <string name="rp_room_closed">Salle fermée</string>
+    <!-- Watch Together: invite, Movie Finished, Choose Another Movie, late arrival -->
     <string name="room_created">Salle Créée</string>
     <string name="room_anyone_join">Toute personne ayant ce code peut entrer.</string>
     <string name="room_open_lobby">Ouvrir la Salle d’Attente</string>
@@ -1015,8 +1013,39 @@
     <string name="room_replace_q">Remplacer le Code ?</string>
     <string name="room_replace_body">L’ancien code ne fonctionnera plus.</string>
     <string name="room_replace">Remplacer</string>
+    <string name="room_movie_finished">Film Terminé</string>
+    <string name="room_watched_together">Vous l’avez regardé ensemble.</string>
+    <string name="room_wait_choose">En attente du choix d’un film par l’hôte.</string>
+    <string name="room_choose_movie">Choisir un Autre Film</string>
+    <string name="room_too_long">Il ne reste pas assez de temps dans cette salle.</string>
+    <string name="room_search_movies">Rechercher des Films</string>
+    <string name="room_choose_movie_q">Choisir %1$s ?</string>
+    <string name="room_no_movies">Aucun Film Trouvé</string>
+    <string name="room_try_another">Essayez un autre titre.</string>
+    <string name="room_search_unavailable">Recherche Indisponible</string>
+    <string name="room_preparing">Préparation du film…</string>
+    <string name="room_bring_back_q">Ramener Tout le Monde dans la Salle d’Attente ?</string>
+    <string name="room_ready_again">Chacun devra appuyer de nouveau sur Prêt.</string>
+    <string name="room_use_movie">Utiliser ce Film</string>
+    <string name="room_load_failed">Impossible de Charger ce Film</string>
+    <string name="room_stays">La salle reste telle quelle.</string>
+    <string name="room_back_to_movies">Retour aux Films</string>
+    <string name="room_new_movie">Nouveau Film</string>
+    <string name="room_file_changed">Fichier Changé</string>
+    <string name="room_presses_ready">Chacun appuie de nouveau sur Prêt.</string>
+    <string name="room_in_progress">Film en Cours</string>
+    <string name="room_join_at">Arrivée à %1$s</string>
+    <string name="room_paused_at">En pause à %1$s</string>
+    <string name="room_catching_up">Rattrapage…</string>
     <plurals name="room_people_joined">
         <item quantity="one">%1$d personne a rejoint</item>
         <item quantity="other">%1$d personnes ont rejoint</item>
     </plurals>
+    <plurals name="room_closes_in">
+        <item quantity="one">La salle ferme dans %1$d min.</item>
+        <item quantity="other">La salle ferme dans %1$d min.</item>
+    </plurals>
+    <string name="room_cant_play">Impossible de Lire Ce Film</string>
+    <string name="room_cant_play_body">Aucune de vos copies ne correspond à celle de l’hôte.</string>
+    <string name="rp_room_closed">Salle fermée</string>
 </resources>

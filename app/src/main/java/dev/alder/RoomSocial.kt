@@ -20,6 +20,12 @@ internal class RoomSocial(private val session: RoomSession, private val changed:
         private set
     var reactionsHidden = false
         private set
+    // Count only echoes actually shown here. Retain six totals through a reconnect, never the messages.
+    private val counts = IntArray(RoomReaction.entries.size)
+    private var film = 0L
+    fun tally() = counts.withIndex().filter { it.value > 0 }.sortedByDescending { it.value }
+        .map { listOf("👍", "❤️", "😂", "😮", "😢", "👏")[it.index] to it.value }
+
     private var chatSafe = false
     private var reactionsSafe = false
     private val muted = mutableSetOf<Long>()
@@ -65,6 +71,10 @@ internal class RoomSocial(private val session: RoomSession, private val changed:
     }
 
     fun sync(view: RoomLobby?) {
+        if (view != null && view.g != film) {
+            film = view.g
+            counts.fill(0)
+        }
         if (view != null) muted.removeAll { id -> view.seats.none { it.member == id } }
         if (!participating(view)) {
             chatSafe = false
@@ -92,6 +102,7 @@ internal class RoomSocial(private val session: RoomSession, private val changed:
         } else {
             if (!reactionsSafe || reactionsHidden) return
             val choice = RoomReaction.entries[m.getInt("emoji")]
+            counts[choice.ordinal]++
             reactions = reactions.takeLast(2) + Event(seq, id, sender.name, choice, now, now + 1200)
         }
         prune()

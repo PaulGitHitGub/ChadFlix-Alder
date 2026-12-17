@@ -83,11 +83,18 @@ public class RoomScenesTest {
         public void toggleReady(RoomState shown) { calls.add("toggleReady"); }
         public void start(RoomState shown) { calls.add("start"); }
         public void cancelStart(RoomState shown) { calls.add("cancelStart"); }
-        public void invitePeople() { calls.add("invitePeople"); }
+        public void newCode() { calls.add("newCode"); }
         public void chooseAnotherFile() { calls.add("chooseAnotherFile"); }
         public void audioAndSubtitles() { calls.add("audioAndSubtitles"); }
         public void leaveRoom() { calls.add("leaveRoom"); }
         public void endRoom() { calls.add("endRoom"); }
+        public void chooseAnotherMovie() { calls.add("chooseAnotherMovie"); }
+        public void findMovie(String query) { calls.add("findMovie " + query); }
+        public void pickMovie(RoomMoviePicker.State shown, int index) { calls.add("pickMovie " + index); }
+        public void movieFiles(RoomMoviePicker.State shown) { calls.add("movieFiles"); }
+        public void useMovie(RoomMoviePicker.State shown) { calls.add("useMovie"); }
+        public void pickerBack() { calls.add("pickerBack"); }
+        public void cancelPicker() { calls.add("cancelPicker"); }
     }
 
     // ---------------------------------------------------------------- helpers
@@ -253,7 +260,7 @@ public class RoomScenesTest {
     private RoomState room(List<Seat> seats, int seconds, boolean cancelled, boolean matching, boolean noMatch) {
         return new RoomState("Interstellar", "PG-13", List.of("2014", "Adventure", "2h 49m", "4K Blu-ray", "Dolby Vision"), "5163",
             seats, "https://art.test/logo", "https://art.test/back", seconds, cancelled, false, null, matching, noMatch,
-            java.util.Collections.emptySet());
+            java.util.Collections.emptySet(), null, null, null);
     }
 
     /** A guest's TV still finding its own copy of the room's movie (G5): Maya hosts, Alex is you, Sam and Priya are Ready. */
@@ -352,7 +359,8 @@ public class RoomScenesTest {
         assertTrue("an open place is the host's to fill", seats.get(2).isFocusable());
         seats.get(2).requestFocus();
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals(List.of("invitePeople"), calls);
+        assertTrue("Invite People is this TV's own page", calls.isEmpty());
+        assertEquals(InviteActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
         controller.pause().stop().destroy();
         LobbyActivity g = lobby(guest(0, false, "READY", "sam:READY"), null);
         List<RoomSeat> theirs = getField(g, "seats");
@@ -692,7 +700,7 @@ public class RoomScenesTest {
         Dialog card = ShadowDialog.getLatestDialog();
         assertTrue(card.isShowing());
         assertNotNull(find(card.getWindow().getDecorView(), "Hosting as"));
-        assertNotNull(find(card.getWindow().getDecorView(), "Everyone needs the same file."));
+        assertNotNull(find(card.getWindow().getDecorView(), "Everyone needs a copy of this movie."));
         shot("H2-consent", root, card);
         press(card, KeyEvent.KEYCODE_DPAD_CENTER); // Choose a File has the first focus
         assertFalse(card.isShowing());
@@ -869,6 +877,52 @@ public class RoomScenesTest {
         shot("G6-leave", g.getWindow().getDecorView(), guestLeave);
         tap(guestLeave, "Leave Room");
         assertEquals(List.of("leaveRoom"), calls);
+    }
+
+    @Test public void aCardHasThePageBehindItAtRestAndTheFocusLookComesBackWhenTheLastOneCloses() throws Exception {
+        // Start is lit (dark on white) while the remote is on it; behind any card it is drawn at rest, though the remote has not moved.
+        LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), null);
+        TextView start = (TextView) tagged(a.getWindow().getDecorView(), "start");
+        assertTrue(start.isFocused());
+        assertEquals(Screen.BASE, start.getCurrentTextColor());
+        press(a, KeyEvent.KEYCODE_BACK);
+        Dialog leave = ShadowDialog.getLatestDialog();
+        assertTrue("the remote is still on Start", start.isFocused());
+        assertEquals("behind Leave Room? Start is at rest", Screen.TEXT, start.getCurrentTextColor());
+        // The room refreshes under the card (every state change redraws the buttons): still at rest.
+        RoomUi.INSTANCE.show(host(0, false, "sam:READY", "priya:READY", "jordan:READY"));
+        idle(100);
+        assertEquals(Screen.TEXT, start.getCurrentTextColor());
+        press(leave, KeyEvent.KEYCODE_DPAD_CENTER); // Stay
+        assertFalse(leave.isShowing());
+        assertEquals("the look is back when the card closes", Screen.BASE, start.getCurrentTextColor());
+        controller.pause().stop().destroy();
+        // A person's menu, then the question it opens: the seat is at rest through both, lit again after both.
+        LobbyActivity b = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), null);
+        List<RoomSeat> seats = getField(b, "seats");
+        Dialog menu = openSeat(b, 3);
+        assertTrue("the remote is still on Jordan", seats.get(3).isFocused());
+        assertNull("behind the menu Jordan's seat is at rest", seats.get(3).getBackground());
+        tap(menu, "Remove");
+        Dialog remove = ShadowDialog.getLatestDialog();
+        assertNotSame(menu, remove);
+        assertNull("the menu going and the question coming does not light the page", seats.get(3).getBackground());
+        tap(remove, "Cancel");
+        assertNotNull(seats.get(3).getBackground());
+        controller.pause().stop().destroy();
+        // A button that is rebuilt under a card (a guest's Ready becomes Not Ready) comes up at rest.
+        LobbyActivity g = lobby(guest(0, false, "FILE_READY", "sam:READY"), null);
+        press(g, KeyEvent.KEYCODE_BACK);
+        Dialog guestLeave = ShadowDialog.getLatestDialog();
+        RoomUi.INSTANCE.show(guest(0, false, "READY", "sam:READY"));
+        idle(100);
+        TextView ready = (TextView) tagged(g.getWindow().getDecorView(), "ready");
+        assertEquals("Not Ready", ready.getText().toString());
+        assertTrue(ready.isFocused());
+        assertEquals(Screen.TEXT, ready.getCurrentTextColor());
+        guestLeave.dismiss();
+        idle(50); // a dialog tells its listener on the next message
+        assertEquals(Screen.BASE, ready.getCurrentTextColor());
     }
 
     @Test public void aGuestsFileMatchPagesHaveNothingToPress() throws Exception {
@@ -1187,7 +1241,10 @@ public class RoomScenesTest {
         RoomUi.INSTANCE.show(host(0, false));
         RoomUi.INSTANCE.step(null);
         idle(50);
-        assertEquals(LobbyActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+        // Room Created (H5) opens over the lobby.
+        java.util.Set<String> opened = new java.util.HashSet<>();
+        for (Intent i; (i = shadowOf(a).getNextStartedActivity()) != null; ) opened.add(i.getComponent().getClassName());
+        assertEquals(java.util.Set.of(LobbyActivity.class.getName(), InviteActivity.class.getName()), opened);
         assertTrue(a.isFinishing());
     }
 

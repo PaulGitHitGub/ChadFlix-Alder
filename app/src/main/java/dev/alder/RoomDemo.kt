@@ -18,12 +18,19 @@ import android.os.Looper
  * Unavailable, Rooms Are Busy (Retry makes the room), Update Required, then the room again.
  * Guest: Join Room with 5163 joins (Joined, Checking File…, File Ready, then the lobby); 5164 Can't Play This Movie (Leave
  * Room); 0000 Room Unavailable, 1111 Invite Expired, 2222 Room Full, 3333 You Were Removed, 4444 Watch Together Is
- * Unavailable (Retry joins), 6666 Too Many Tries. Any other code joins like 5163.
- * The movie never starts: after the countdown the lobby simply stays.
+ * Unavailable (Retry joins), 6666 Too Many Tries, 7777 joins while the movie plays (Join at, then Paused at; Ready catches up).
+ * Any other code joins like 5163.
+ * Slice 4: the room opens on Room Created (faces line up as people join); Invite People and New Code work. The movie never
+ * plays: a few seconds after the countdown it is over (Movie Finished). Choose Another Movie searches the app's own movie
+ * search ("none" finds nothing, "fail" is Search Unavailable) and opens the real Sources list; the first file fails to load,
+ * Try Again works, and Use This Movie brings everyone back to a lobby with the new movie.
  */
-/** App start: turns the demo on in a "demo" build. A top-level function, so a plain build never builds the [RoomDemo] object. */
+/**
+ * App start: turns the demo on in a "demo" build. A top-level function (RoomDemoKt), and the version is checked first, so a
+ * plain build touches neither the [RoomDemo] object nor [RoomUi].
+ */
 internal fun installRoomDemo(application: Application) {
-    if (RoomUi.actions == null && Updates.mine(application).contains("demo")) RoomDemo.enable(application)
+    if (Updates.mine(application).contains("demo") && RoomUi.actions == null) RoomDemo.enable(application)
 }
 
 internal object RoomDemo : RoomActions {
@@ -54,13 +61,21 @@ internal object RoomDemo : RoomActions {
     private var downOnce = true // 4444: the service is down the first time and up on Retry
     private var codes = listOf("4829", "7305", "1642", "9058")
     private var codeAt = 0
+    private var late: RoomLate? = null
+    private var finished: RoomFinished? = null
+    private var change: RoomLobby.Change? = null
+    private var pick: RoomMoviePicker.State? = null
+    private var prepares = 0 // Use File on Choose Another Movie's list: the first fails, the rest load
 
     private fun after(ms: Long, step: () -> Unit) {
         val mine = run
         main.postDelayed({ if (mine == run) step() }, ms)
     }
 
-    private fun reset() { run++; tick++; seconds = 0; cancelled = false; matching = false; noMatch = false; muted = emptySet() }
+    private fun reset() {
+        run++; tick++; seconds = 0; cancelled = false; matching = false; noMatch = false; muted = emptySet()
+        late = null; finished = null; change = null; pick(null); prepares = 0 // each room fails its first new-movie file once
+    }
 
     private fun profile() = Profiles.active(app)
 
@@ -75,7 +90,7 @@ internal object RoomDemo : RoomActions {
 
     private fun publish() {
         RoomUi.show(RoomState(title.title, title.cert, title.facts, code, seats.toList(), title.logo, title.art, seconds, cancelled,
-            false, null, matching, noMatch, muted))
+            false, null, matching, noMatch, muted, late = late, finished = finished, change = change))
     }
 
     private fun set(id: String, status: SeatStatus, hold: Int? = null) {
@@ -90,6 +105,7 @@ internal object RoomDemo : RoomActions {
     // ---------------------------------------------------------------- host
 
     override fun useFile(stream: Stream) {
+        if (pick != null) return prepare()
         reset(); host = true; lastStream = stream
         val answer = attempts++ % 4 // 0 the room is made, then: unavailable, busy, update
         RoomUi.step(RoomStep.CHECKING)
@@ -152,7 +168,10 @@ internal object RoomDemo : RoomActions {
         publish()
     }
 
-    override fun invitePeople() {} // the invite screen is a later slice
+    override fun newCode() {
+        code = codes[codeAt++ % codes.size]
+        publish()
+    }
     override fun audioAndSubtitles() {} // the player's menu is a later slice
 
     // ---------------------------------------------------------------- guest
@@ -184,13 +203,21 @@ internal object RoomDemo : RoomActions {
         publish()
         RoomUi.step(null) // Join Room opens the lobby: the file match is that page until the file is ready
         after(1500) { set("me", SeatStatus.CHECKING) }
-        after(3500) { if (joined == "5164") { noMatch = true; publish() } else matchWorks() }
+        after(3500) { if (joined == "5164") { noMatch = true; publish() } else matchWorks(joined == "7777") }
         after(6000) { set("p1", SeatStatus.READY) }
     }
 
-    private fun matchWorks() {
+    private fun matchWorks(lateJoin: Boolean = false) {
         set("me", SeatStatus.FILE_READY) // File Ready
-        after(2500) { matching = false; publish() } // then the lobby: press Ready
+        after(2500) { matching = false; if (lateJoin) playing(4_360_000L) else publish() } // then the lobby: press Ready
+    }
+
+    /** 7777: the movie is under way. The group's place moves on each second; the host pauses for a while, then plays. */
+    private fun playing(at: Long, second: Int = 0) {
+        val paused = second in 8 until 14
+        late = RoomLate(at, paused)
+        publish()
+        after(1000) { if (late != null) playing(if (paused) at else at + 1000, second + 1) }
     }
 
     override fun toggleReady(shown: RoomState) {
@@ -200,6 +227,7 @@ internal object RoomDemo : RoomActions {
             set("me", SeatStatus.FILE_READY)
             return
         }
+        if (late != null) { set("me", SeatStatus.READY); after(4000) { late = null; movieOver() }; return } // Catching Up…
         val next = if (mine.status == SeatStatus.READY) SeatStatus.FILE_READY else SeatStatus.READY
         set("me", next)
         if (!host && next == SeatStatus.READY && seats.all { it.status == SeatStatus.READY }) after(3000) { if (seats.all { it.status == SeatStatus.READY }) countdown() }
@@ -216,7 +244,106 @@ internal object RoomDemo : RoomActions {
         val mine = ++tick
         seconds = 3; cancelled = false; publish()
         for (i in 1..3) after(i * 1000L) { if (mine == tick) { seconds = 3 - i; publish() } }
+        after(8000) { if (mine == tick) movieOver() } // the movie never plays: a few seconds on, it is over
     }
+
+    private fun movieOver() {
+        finished = RoomFinished(9, reactions = listOf("😂" to 14, "❤️" to 9, "👏" to 6, "😮" to 4))
+        change = null
+        seats = seats.map { it.copy(status = SeatStatus.JOINED) }.toMutableList()
+        publish()
+    }
+
+    // ---------------------------------------------------------------- Choose Another Movie (the host, on Movie Finished)
+
+    private val search by lazy { RoomMoviePicker.catalogue(app) }
+
+    private var searching: java.util.concurrent.Future<*>? = null // the search still out, stopped once the picker moves on
+
+    private fun pick(next: RoomMoviePicker.State?) {
+        if (next?.step != RoomMoviePicker.Step.SEARCHING) { searching?.cancel(true); searching = null }
+        pick = next; RoomUi.pick(next)
+    }
+
+    override fun chooseAnotherMovie() { if (host && finished != null) pick(RoomMoviePicker.State(RoomMoviePicker.Step.INPUT)) }
+
+    override fun findMovie(query: String) {
+        if (pick == null) return
+        searching?.cancel(true) // a new search replaces the one still out
+        val loading = RoomMoviePicker.State(RoomMoviePicker.Step.SEARCHING, query.trim())
+        pick(loading)
+        fun answer(movies: List<Meta>?) {
+            if (pick !== loading) return
+            pick(loading.copy(step = when {
+                movies == null -> RoomMoviePicker.Step.UNAVAILABLE
+                movies.isEmpty() -> RoomMoviePicker.Step.EMPTY
+                else -> RoomMoviePicker.Step.RESULTS
+            }, movies = movies.orEmpty()))
+        }
+        when (loading.query.lowercase()) {
+            "none" -> after(800) { answer(emptyList()) }
+            "fail" -> after(800) { answer(null) }
+            else -> searching = search.start(loading.query) { answer(it) }
+        }
+    }
+
+    override fun pickMovie(shown: RoomMoviePicker.State, index: Int) {
+        if (shown === pick && index in shown.movies.indices) pick(shown.copy(step = RoomMoviePicker.Step.MOVIE, focus = index))
+    }
+
+    override fun movieFiles(shown: RoomMoviePicker.State) {
+        if (shown !== pick) return
+        val checking = shown.copy(step = RoomMoviePicker.Step.CHECKING)
+        pick(checking)
+        after(700) { if (pick === checking) pick(checking.copy(step = RoomMoviePicker.Step.SOURCES)) }
+    }
+
+    private fun prepare() {
+        val p = pick ?: return
+        if (p.step != RoomMoviePicker.Step.SOURCES && p.step != RoomMoviePicker.Step.FAILED) return
+        val opening = p.copy(step = RoomMoviePicker.Step.PREPARING)
+        pick(opening)
+        val fails = prepares++ == 0
+        after(1500) { if (pick === opening) pick(opening.copy(step = if (fails) RoomMoviePicker.Step.FAILED else RoomMoviePicker.Step.CONFIRM)) }
+    }
+
+    override fun useMovie(shown: RoomMoviePicker.State) {
+        if (shown !== pick || shown.step != RoomMoviePicker.Step.CONFIRM) return
+        val sending = shown.copy(step = RoomMoviePicker.Step.SENDING)
+        pick(sending)
+        after(600) { if (pick === sending) newMovie(sending.movie!!) }
+    }
+
+    /** The room takes the new movie: everyone back in the lobby, the host Ready, the others checking their copy. */
+    private fun newMovie(m: Meta) {
+        title = RoomMovie(m.id, m.name, m.certification, listOfNotNull(m.year?.take(4), m.genres.firstOrNull(), m.runtime), m.logo, m.background)
+        finished = null; change = RoomLobby.Change.MOVIE
+        seats = seats.map { it.copy(status = if (it.you) SeatStatus.READY else SeatStatus.CHECKING) }.toMutableList()
+        publish()
+        pick(null)
+        seats.filter { !it.you }.forEachIndexed { i, p ->
+            after(2500L + i * 1500) { set(p.id, SeatStatus.FILE_READY) }
+            after(3500L + i * 1500) { set(p.id, SeatStatus.READY) }
+        }
+        after(5000) { change = null; publish() } // said once
+    }
+
+    /** As the room's own picker goes back ([RoomMoviePicker.back]). */
+    override fun pickerBack() {
+        val p = pick ?: return
+        pick(when (p.step) {
+            RoomMoviePicker.Step.INPUT -> null
+            RoomMoviePicker.Step.MOVIE, RoomMoviePicker.Step.FAILED -> p.copy(step = RoomMoviePicker.Step.RESULTS)
+            RoomMoviePicker.Step.UNAVAILABLE ->
+                if (p.movies.isEmpty()) RoomMoviePicker.State(RoomMoviePicker.Step.INPUT, p.query) else p.copy(step = RoomMoviePicker.Step.RESULTS)
+            RoomMoviePicker.Step.CHECKING, RoomMoviePicker.Step.SOURCES -> p.copy(step = RoomMoviePicker.Step.MOVIE)
+            RoomMoviePicker.Step.PREPARING, RoomMoviePicker.Step.CONFIRM -> p.copy(step = RoomMoviePicker.Step.SOURCES)
+            RoomMoviePicker.Step.SENDING -> p
+            else -> RoomMoviePicker.State(RoomMoviePicker.Step.INPUT, p.query)
+        })
+    }
+
+    override fun cancelPicker() { if (pick?.step != RoomMoviePicker.Step.SENDING) pick(null) }
 
     private fun stopCountdown() {
         tick++
