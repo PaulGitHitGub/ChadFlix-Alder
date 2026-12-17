@@ -492,9 +492,10 @@ class PlayerActivity : Screen() {
     private val roomPlayback get() = roomExit?.session?.playback
 
     /** Claim the foreground session before preparation. Stop and destruction also cover partial startup. */
-    internal fun attachRoom(session: RoomSession): RoomExit {
-        roomExit?.let { check(it.session === session); return it }
-        check(!isFinishing && !isDestroyed)
+    internal fun attachRoom(session: RoomSession): RoomExit? {
+        if (isFinishing || isDestroyed) return null
+        roomExit?.let { return it.takeIf { it.session === session } }
+        if (session.closed || session.exit != null) return null
         return RoomExit(session, playable = {
             !paused && !stopped && !isFinishing && !isDestroyed && ::player.isInitialized &&
                 player.playbackState == Player.STATE_READY && player.currentPosition < player.duration
@@ -533,7 +534,7 @@ class PlayerActivity : Screen() {
         if (!player.isCurrentMediaItemSeekable || player.isCurrentMediaItemLive ||
             !RoomIdentity.playable(player.duration, view.title.getLong("duration"), expectedMs() ?: 0L,
                 debridSource, asHls)) return null
-        val exit = attachRoom(session)
+        val exit = attachRoom(session) ?: return null
         roomPlayback?.detach()
         main.removeCallbacks(tickTask)
         main.removeCallbacks(startTimeout)
@@ -920,6 +921,7 @@ class PlayerActivity : Screen() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (roomExit != null) {
                     if (state == Player.STATE_ENDED) roomPlayback?.ended() else roomPlayback?.mediaChanged()
+                    roomExit?.refresh()
                     return
                 }
                 traceExit("stateChanged $state")

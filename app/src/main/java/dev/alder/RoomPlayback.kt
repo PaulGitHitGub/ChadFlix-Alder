@@ -32,6 +32,7 @@ internal class RoomPlayback(
     private var due = Long.MAX_VALUE
     private var delay = Long.MAX_VALUE
     private var revision = 0L
+    private var silentRevision = 0L
     private var term = 0L
     private var intent = ""
     private var commandId = 0L
@@ -182,10 +183,20 @@ internal class RoomPlayback(
 
     fun sync() {
         if (session.playback !== this) return
-        if (!deck.foreground || session.exit?.asking == true) return silence()
         val v = current()
-        if (v != null && !v.clock.anchored) return
         val lobby = session.lobby
+        if (!deck.foreground || session.exit?.asking == true) {
+            silence()
+            // A silent TV cannot join a seek barrier. Leave countdown consent untouched.
+            if (v != null && v.rev != silentRevision && lobby != null && lobby.inProgress &&
+                lobby.you.included && lobby.you.ready && !retry && current() === v) {
+                silentRevision = v.rev
+                report = ""
+                status(v, "catching")
+            }
+            return
+        }
+        if (v != null && !v.clock.anchored) return
         if (v == null || lobby == null || !lobby.you.ready || !lobby.you.included ||
             lobby.mode == "finished" || lobby.mode == "lobby") return silence()
         val now = session.loop.now()
@@ -219,7 +230,8 @@ internal class RoomPlayback(
             aim = -1
             misses = 0
             recoverBy = 0
-            catching = lobby.you.phase == "catching"
+            catching = silentRevision != 0L || lobby.you.phase == "catching"
+            silentRevision = 0
             retry = false
             overdue = false
             deck.play = false

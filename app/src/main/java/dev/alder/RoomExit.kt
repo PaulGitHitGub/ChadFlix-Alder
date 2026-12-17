@@ -7,11 +7,11 @@ internal class RoomExit(
     private val discard: () -> Unit,
     private val depart: (alone: Boolean) -> Unit
 ) {
-    enum class Layer { BASE, PEOPLE, MEMBER, REMOVE, LEAVE, END, RECONNECT, CLOSED }
+    enum class Layer { BASE, PEOPLE, MEMBER, REMOVE, LEAVE, END, ENDING, RECONNECT, CLOSED }
     data class State(
         val layer: Layer, val lobby: RoomLobby? = null, val target: RoomViewer? = null,
         val previousHost: Long = 0, val hostSeconds: Int = 0, val finishedMinutes: Int = 0,
-        val reason: String? = null, val canContinueAlone: Boolean = false
+        val reason: String? = null, val canContinueAlone: Boolean = false, val readyAgain: Boolean = false
     ) {
         val host = lobby?.you?.host == true
         val finished = lobby?.mode == "finished"
@@ -26,12 +26,17 @@ internal class RoomExit(
     private var left = false
     private var parent = Layer.BASE
     private var wakeAt = 0L
+    private var reconnectAt = 0L
     val asking get() = state.layer == Layer.LEAVE || state.layer == Layer.END
 
     init {
-        check(session.exit == null && !session.closed)
-        session.exit = this
-        refresh()
+        if (session.exit != null || session.closed) {
+            left = true
+            state = State(Layer.CLOSED, reason = "unavailable")
+        } else {
+            session.exit = this
+            refresh()
+        }
     }
 
     fun verified(view: RoomSession.Snapshot) {
@@ -62,13 +67,19 @@ internal class RoomExit(
     }
 
     fun refresh(layer: Layer = state.layer, member: Long? = state.target?.member) {
-        if (left || state.layer == Layer.CLOSED) return
+        if (left || state.layer == Layer.ENDING) return
+        if (state.layer == Layer.CLOSED) {
+            val can = watching && playable()
+            if (state.canContinueAlone != can) show(state.copy(canContinueAlone = can))
+            return
+        }
         val lobby = session.lobby
         val view = session.snapshot
         if (lobby == null || view == null) {
             wakeAt = 0
             if (session.reconnecting) {
                 parent = Layer.BASE
+                if (state.layer != Layer.RECONNECT) reconnectAt = session.loop.now()
                 show(State(Layer.RECONNECT, canContinueAlone = watching && playable()))
             }
             return
@@ -103,7 +114,8 @@ internal class RoomExit(
         }
         show(State(current, lobby, if (current == Layer.MEMBER || current == Layer.REMOVE) target else null,
             view.host.getLong("previous"), remaining(grace, 1000), remaining(idle, 60000),
-            canContinueAlone = current == Layer.LEAVE && watching && playable()))
+            canContinueAlone = current == Layer.LEAVE && watching && playable(),
+            readyAgain = current == Layer.LEAVE && !reset && (lobby.canWithdraw || state.readyAgain)))
     }
 
     private fun boundary(left: Long, unit: Long) = if (left > 0) (left - 1) % unit + 1 else Long.MAX_VALUE
@@ -141,7 +153,8 @@ internal class RoomExit(
     fun back() {
         if (left) return
         when (state.layer) {
-            Layer.CLOSED, Layer.RECONNECT -> exit()
+            Layer.CLOSED, Layer.ENDING -> exit()
+            Layer.RECONNECT -> if (session.loop.now() - reconnectAt >= 1000) exit()
             Layer.LEAVE, Layer.END -> if (state.lobby == null) show(State(Layer.BASE)) else refresh(parent)
             Layer.REMOVE -> refresh(Layer.MEMBER)
             Layer.MEMBER -> refresh(Layer.PEOPLE)
@@ -152,16 +165,16 @@ internal class RoomExit(
 
     fun closed(reason: String) {
         if (left) return
-        if (reason == "left") return exit()
+        if (reason == "left" || reason == "ended" && state.layer == Layer.ENDING) return exit()
         if (reason == "removed" || reason == "replaced" || reason == "version" || reason == "noMatch") releaseFile()
         show(State(Layer.CLOSED, reason = reason, canContinueAlone = watching && playable()))
-        changed = null
+        if (!watching) changed = null
     }
 
     fun confirmEnd(shown: State) {
         if (shown !== state || !shown.host || shown.layer != Layer.END || left) return
         val lobby = shown.lobby ?: return
-        session.end(lobby)
+        if (session.end(lobby)) show(State(Layer.ENDING))
     }
 
     /** The picker supplies its original authority and the newly prepared file. Wait for TITLE. */

@@ -58,6 +58,7 @@ public class RoomExitTest extends RoomActivityFixture {
         back();
         assertEquals(LEAVE, view().getLayer());
         assertFalse(playing);
+        assertEquals(List.of("catching"), phases());
         assertTrue(view().getCanContinueAlone());
         press(KEYCODE_MEDIA_PLAY, false);
         tick(1500);
@@ -110,6 +111,22 @@ public class RoomExitTest extends RoomActivityFixture {
         assertFalse(playing);
         assertEquals("paused", view().getLobby().getMode());
         assertTrue(sent("PLAY").isEmpty() && sent("PAUSE").isEmpty());
+    }
+
+    @Test public void lateOrConflictingClaimDoesNotThrowOrStealPlayback() {
+        RoomPlayback current = bind(2);
+        assertNull(screen.attachRoom$app(new RoomFixture().getRoom()));
+        assertSame(current, getRoom().getPlayback());
+        assertTrue(playing);
+        screen.finish();
+        assertNull(screen.attachRoom$app(getRoom()));
+    }
+
+    @Test public void alreadyClosedSessionCannotAttach() {
+        online();
+        closed("removed");
+        assertNull(screen.attachRoom$app(getRoom()));
+        assertNull(getRoom().getExit());
     }
 
     @Test public void badBindTimingCannotReplaceABindingOrRestartPlayback() {
@@ -165,6 +182,7 @@ public class RoomExitTest extends RoomActivityFixture {
         back();
         assertEquals(1, sent("READY").size());
         assertFalse(sent("READY").get(0).optBoolean("value", true));
+        assertTrue(view().getReadyAgain());
         assertTrue(sent("CANCEL_START").isEmpty());
         timeline(3, "lobby", "cancelStart", 0, 2, 1, 0, 0, "fileReady", false);
         assertTrue(view().getLobby().getUpdating());
@@ -173,6 +191,21 @@ public class RoomExitTest extends RoomActivityFixture {
         tick(4000);
         assertFalse(playing);
         assertTrue(view().getLobby().getCanReady());
+        assertFalse(view().getReadyAgain());
+    }
+
+    @Test public void reconnectSwallowsOnlyTheFirstSecondOfBack() {
+        bind(2);
+        getLink().lose();
+        back();
+        tick(999);
+        back();
+        assertFalse(screen.isFinishing());
+        assertEquals(RECONNECT, view().getLayer());
+        tick(1);
+        back();
+        assertTrue(screen.isFinishing());
+        empty();
     }
 
     @Test public void stopOfflineWinsOverAllPanelsAndIgnoresLateCallbacks() {
@@ -293,8 +326,56 @@ public class RoomExitTest extends RoomActivityFixture {
         exit.confirmEnd(confirm);
         assertEquals(1, sent("END").size());
         assertTrue(sent("LEAVE").isEmpty());
-        assertFalse(playing);
+        assertFalse(playing || screen.isFinishing());
+        assertEquals(ENDING, view().getLayer());
+        assertNull(screen.bindRoomPlayback$app(getRoom(), c -> Unit.INSTANCE));
+        tick(1999);
+        assertFalse(screen.isFinishing());
+        closed("ended");
+        assertEquals(List.of("ended"), getCloses());
         assertTrue(screen.isFinishing());
+        empty();
+    }
+
+    private void endRoom() {
+        bind(1);
+        room().askLeave(true);
+        room().confirmEnd(view());
+    }
+
+    @Test public void endWithoutServerConfirmationTimesOutAndNeverReconnects() {
+        endRoom();
+        tick(2000);
+        closed("ended");
+        assertEquals("timeout", view().getReason());
+        assertEquals(List.of("timeout"), getCloses());
+        assertFalse(playing);
+        empty();
+    }
+
+    @Test public void endLinkFailureDoesNotClaimSuccess() {
+        endRoom();
+        getLink().lose();
+        tick(30000);
+        assertEquals("unavailable", view().getReason());
+        assertEquals(1, getLinks().size());
+        empty();
+    }
+
+    @Test public void backDuringEndNeverWaitsOrSendsLeave() {
+        endRoom();
+        back();
+        assertTrue(screen.isFinishing());
+        assertTrue(sent("LEAVE").isEmpty());
+        empty();
+    }
+
+    @Test public void stopDuringEndNeverWaitsOrSendsLeave() {
+        endRoom();
+        press(KEYCODE_MEDIA_STOP, false);
+        assertTrue(screen.isFinishing());
+        assertFalse(playing);
+        assertTrue(sent("LEAVE").isEmpty());
         empty();
     }
 
@@ -348,6 +429,21 @@ public class RoomExitTest extends RoomActivityFixture {
         empty();
         back();
         assertTrue(screen.isFinishing());
+    }
+
+    @Test public void closedChoiceUpdatesWhenBufferingEnds() {
+        bind(2);
+        var choices = new java.util.ArrayList<Boolean>();
+        room().setChanged(s -> { choices.add(s.getCanContinueAlone()); return Unit.INSTANCE; });
+        buffering = true;
+        closed("ended");
+        assertFalse(view().getCanContinueAlone());
+        buffering = false;
+        room().refresh(CLOSED, null);
+        assertEquals(List.of(false, true), choices);
+        assertTrue(view().getCanContinueAlone());
+        room().continueAlone(view());
+        assertTrue(playing);
     }
 
     @Test public void noSuccessorKeepsPlayableFileForTerminalChoice() {
@@ -438,7 +534,9 @@ public class RoomExitTest extends RoomActivityFixture {
         screen.onPause();
         current.mediaChanged();
         tick(2000);
-        assertTrue(!playing && seeks.isEmpty() && phases().isEmpty());
+        assertFalse(playing);
+        assertTrue(seeks.isEmpty());
+        assertEquals(List.of("catching"), phases());
         assertTrue(view().getHost() && !getLink().getStopped());
         assertEquals(BASE, view().getLayer());
         screen.onResume();
@@ -462,7 +560,9 @@ public class RoomExitTest extends RoomActivityFixture {
         screen.onPause();
         tick(3500);
         assertTrue(view().getLobby().getYou().getReady());
-        assertTrue(!playing && seeks.isEmpty() && phases().isEmpty());
+        assertFalse(playing);
+        assertTrue(seeks.isEmpty());
+        assertEquals(List.of("catching"), phases());
         assertTrue(sent("READY").isEmpty() && !getLink().getStopped());
         screen.onResume();
         tick(500);

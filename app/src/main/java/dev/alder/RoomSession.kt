@@ -58,7 +58,7 @@ internal class RoomSession(
         }
     }
 
-    private enum class Step { IDLE, OPEN, UPGRADE, WELCOME, SYNC, ONLINE, RETRY, BACKGROUND, CLOSED }
+    private enum class Step { IDLE, OPEN, UPGRADE, WELCOME, SYNC, ONLINE, RETRY, BACKGROUND, ENDING, CLOSED }
 
     var snapshot: Snapshot? = null
         private set
@@ -125,7 +125,7 @@ internal class RoomSession(
     fun later(delay: Long, action: () -> Unit) {
         if (step == Step.CLOSED || step == Step.BACKGROUND) return
         val current = epoch
-        loop.post(delay) { if (current == epoch) action() }
+        loop.post(delay) { if (current == epoch && step != Step.ENDING) action() }
     }
 
     private fun open(body: String) {
@@ -165,6 +165,10 @@ internal class RoomSession(
         val m = RoomWire.decode(text) ?: return finish("invalid")
         val type = m.getString("type")
         if (type == "CLOSED") return finish(m.getString("reason"))
+        if (step == Step.ENDING) {
+            if (type == "ERROR" && m.optLong("id") == nextId) finish("unavailable")
+            return
+        }
         if (type == "ERROR") {
             val reason = m.getString("reason")
             if (!m.has("id")) {
@@ -408,6 +412,7 @@ internal class RoomSession(
     }
 
     private fun lost(reason: String) {
+        if (step == Step.ENDING) return finish("unavailable")
         if (resume.isEmpty()) return finish(reason)
         reset(false)
         val now = loop.now()
@@ -425,6 +430,7 @@ internal class RoomSession(
 
     // Home closes the link without a voluntary departure. No retry jobs while hidden.
     fun background() {
+        if (step == Step.ENDING) return finish("unavailable")
         if (step == Step.CLOSED || step == Step.BACKGROUND) return
         if (resume.isEmpty()) return leave()
         if (deadline == 0L) deadline = loop.now() + 30000
@@ -494,18 +500,28 @@ internal class RoomSession(
 
     fun leave() = finish("left", true)
 
-    fun end(shown: RoomLobby) {
-        if (shown !== lobby || !shown.you.host || step != Step.ONLINE) return
-        val sent = link?.send(RoomWire.encode("END", "id" to nextId, "term" to shown.term, "g" to shown.g)) == true
-        if (sent) finish("left", flush = true) else finish("unavailable")
+    fun end(shown: RoomLobby): Boolean {
+        if (shown !== lobby || !shown.you.host || step != Step.ONLINE) return false
+        if (link?.send(RoomWire.encode("END", "id" to nextId, "term" to shown.term, "g" to shown.g)) != true) {
+            finish("unavailable")
+            return false
+        }
+        step = Step.ENDING
+        snapshot = null
+        lobby = null
+        playback?.detach()
+        // Only CLOSED ended proves delivery. Back and Stop still close immediately.
+        loop.post(2000) { if (step == Step.ENDING) finish("timeout") }
+        return true
     }
 
-    private fun finish(reason: String, leave: Boolean = false, retryMs: Long = 0, flush: Boolean = false) {
+    private fun finish(reason: String, leave: Boolean = false, retryMs: Long = 0) {
         if (step == Step.CLOSED) return
         val sent = leave && step in Step.WELCOME..Step.ONLINE &&
             link?.send(RoomWire.encode("LEAVE", "id" to nextId)) == true
+        val ending = step == Step.ENDING
         step = Step.CLOSED
-        reset(sent || flush)
+        reset(sent || ending)
         route = ""
         resume = ""
         member = 0
