@@ -819,6 +819,72 @@ public class RoomScenes4Test {
         assertNotNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(), app.getString(R.string.room_cant_play)));
     }
 
+    /** The file list for a file change in the room (the room already exists). */
+    private StreamsActivity changeList() {
+        RoomUi.INSTANCE.show(room("Interstellar", seats("maya", "sam:READY"), null, null, null));
+        return open(StreamsActivity.class, new Intent().putExtra("type", "movie").putExtra("id", "tt0816692").putExtra("name", "Interstellar")
+            .putExtra("videoId", "tt0816692").putExtra("pick", true).putExtra("together", true));
+    }
+
+    private List<String> opened(android.app.Activity a) {
+        List<String> names = new ArrayList<>();
+        for (Intent i; (i = shadowOf(a).getNextStartedActivity()) != null; ) names.add(i.getComponent().getClassName());
+        return names;
+    }
+
+    /** Cancel (or Back) on Checking File… forgets its card: the next Checking File… shows again, and its answer is the lobby. */
+    @Test public void checkingAgainAfterCancelShowsItsCardAgain() throws Exception {
+        for (boolean back : new boolean[]{false, true}) {
+            StreamsActivity a = changeList();
+            RoomUi.INSTANCE.step(RoomStep.CHECKING);
+            idle(50);
+            Dialog first = ShadowDialog.getLatestDialog();
+            if (back) press(first, KeyEvent.KEYCODE_BACK); else tap(first, "Cancel");
+            idle(50);
+            assertEquals(List.of("cancelCreate"), calls);
+            assertFalse(first.isShowing());
+            assertFalse("still choosing", a.isFinishing());
+            RoomUi.INSTANCE.step(RoomStep.CHECKING);
+            idle(50);
+            Dialog again = ShadowDialog.getLatestDialog();
+            assertNotSame(first, again);
+            assertTrue("the same step shows its card again", again.isShowing());
+            assertNotNull(find(again.getWindow().getDecorView(), "Checking File…"));
+            RoomUi.INSTANCE.step(null);
+            idle(50);
+            assertTrue(a.isFinishing());
+            assertEquals(List.of(LobbyActivity.class.getName()), opened(a));
+            end();
+            calls.clear();
+        }
+    }
+
+    /** Retry on Unavailable or Busy in a room: the retry goes first, and only the room's answer opens the lobby, once. */
+    @Test public void retryInARoomWaitsForTheAnswer() throws Exception {
+        for (RoomStep error : new RoomStep[]{RoomStep.UNAVAILABLE, RoomStep.BUSY}) {
+            StreamsActivity a = changeList();
+            RoomUi.INSTANCE.step(RoomStep.CHECKING);
+            RoomUi.INSTANCE.step(error);
+            idle(50);
+            tap(ShadowDialog.getLatestDialog(), "Retry");
+            idle(50);
+            assertEquals(List.of("retryCreate"), calls);
+            assertFalse("no lobby before the answer", a.isFinishing());
+            assertEquals(List.of(), opened(a));
+            RoomUi.INSTANCE.step(RoomStep.CREATING);
+            idle(50);
+            assertTrue(ShadowDialog.getLatestDialog().isShowing());
+            assertFalse(a.isFinishing());
+            RoomUi.INSTANCE.step(null);
+            idle(50);
+            assertTrue(a.isFinishing());
+            assertEquals(List.of(LobbyActivity.class.getName()), opened(a));
+            assertEquals("one retry", List.of("retryCreate"), calls);
+            end();
+            calls.clear();
+        }
+    }
+
     /** A Watch Together file list opened while a room already exists (a file change) goes back to the lobby, not Room Created. */
     @Test public void aFileChangeDoesNotSayRoomCreatedAgain() throws Exception {
         RoomUi.INSTANCE.show(room("Interstellar", seats("maya", "sam:READY"), null, null, null));

@@ -584,11 +584,13 @@ class StreamsActivity : Screen() {
         if (stepFor == step) return
         stepCard?.dismiss(); stepCard = null; stepFor = step
         if (step != null) answering = true
-        val close = { RoomUi.step(null) }
-        val cancel = { answering = false; close() } // back to choosing: the list stays
+        // The card's own button closed it: forget it, so the next step shows its card even when it is the same one.
+        val close = { stepCard = null; stepFor = null; RoomUi.step(null) }
+        // Back to choosing, or to a retry whose own steps wait for the room's answer again: the list stays.
+        val cancel = { answering = false; close() }
         stepCard = when (step) {
             RoomStep.CHECKING, RoomStep.CREATING -> stepCard(step, first = { cancel(); RoomUi.actions?.cancelCreate() })
-            RoomStep.UNAVAILABLE, RoomStep.BUSY -> stepCard(step, first = { close(); RoomUi.actions?.retryCreate() }, second = { cancel() })
+            RoomStep.UNAVAILABLE, RoomStep.BUSY -> stepCard(step, first = { cancel(); RoomUi.actions?.retryCreate() }, second = { cancel() })
             RoomStep.UPDATE -> stepCard(step, first = { close(); finish() })
             else -> null
         }
