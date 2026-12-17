@@ -525,6 +525,20 @@ internal inline fun moviePlayer(context: Context, dialogueProcessor: DialogueAud
     return ExoPlayer.Builder(context, renderers).setLoadControl(load).setTrackSelector(selector).build()
 }
 
+// Source messages can include the entire private request. Only emit known diagnostics.
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun roomSourceError(error: PlaybackException, position: Long): String {
+    val causes = generateSequence(error.cause) { it.cause }.take(4).toList()
+    val detail = causes.joinToString("/") { it.javaClass.simpleName }
+    val http = causes.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+    val message = if (http != null) "HTTP ${http.responseCode}" else when (val text = causes.lastOrNull()?.message) {
+        "Connection reset", "Broken pipe", "Read timed out", "timeout", "Socket closed",
+        "Unexpected end of stream", "End of input", "Software caused connection abort" -> text
+        else -> error.errorCodeName
+    }
+    return "source class=${error.javaClass.simpleName}/$detail message=$message posMs=$position"
+}
+
 // ExoPlayer with our own controls (buildControls) and audio/subtitle panel (openOptions). Resumes where Stremio says you stopped and
 // writes progress back to the account, so Continue Watching matches on every device.
 // It gets a short list of sources: one that fails, or hasn't shown a picture after START_WAIT, gives way to the next
@@ -980,8 +994,10 @@ class PlayerActivity : Screen() {
                     return
                 }
                 if (roomExit != null) {
-                    if ((e as? ExoPlaybackException)?.type == ExoPlaybackException.TYPE_SOURCE &&
-                        (RoomUi.actions as? RoomAdapter)?.retrySource(this@PlayerActivity, boundRoomFile) == true) return
+                    if ((e as? ExoPlaybackException)?.type == ExoPlaybackException.TYPE_SOURCE) {
+                        android.util.Log.w("RoomSeek", roomSourceError(e, player.currentPosition))
+                        if ((RoomUi.actions as? RoomAdapter)?.retrySource(this@PlayerActivity, boundRoomFile) == true) return
+                    }
                     roomPlayback?.ended(failed = true)
                     return
                 }
