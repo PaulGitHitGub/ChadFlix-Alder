@@ -28,7 +28,7 @@ export function options(action, args) {
   requireState(action !== "rollback" || version(o.to), "Specify the reviewed stopped --to version.");
   requireState((!o.gate || version(o.gate)) && !(o.stop && o.enable));
   if ("legacy-empty" in o) requireState(version(o["legacy-empty"]) && version(o.from) && !o.stop && !o.gate);
-  o.wait = Number(o.wait ?? 21720);
+  o.wait = Number(o.wait ?? (o.stop ? 90 : 21720));
   requireState(Number.isInteger(o.wait) && o.wait >= 1 && o.wait <= 21720);
   return o;
 }
@@ -67,14 +67,15 @@ export function wrangler(cwd, o, spawn = spawnSync) {
   };
 }
 
-async function empty(name, id) {
+async function empty(name, id, gateOnly) {
   const response = await fetch("https://" + name + ".chadflix-watch.workers.dev/drained", {
     headers: { "If-Match": id }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(8000),
   });
   requireState(response.ok);
   const result = await response.json();
   requireState(typeof result.drained === "boolean");
-  return result.drained;
+  // Older versions combined disagreement and occupancy in drained=false.
+  return result.drained || (gateOnly && result.closed === true);
 }
 
 export async function release(o, cli, probe = empty, wait = sleep, now = () => performance.now()) {
@@ -109,10 +110,11 @@ export async function release(o, cli, probe = empty, wait = sleep, now = () => p
   async function drain(id) {
     const deadline = now() + o.wait * 1000;
     for (;;) {
-      const ready = await probe(o.name, id).catch(() => false);
+      const ready = await probe(o.name, id, !!o.stop).catch(() => false);
       const left = deadline - now();
       if (ready === true && left >= 0) return;
-      requireState(left > 0, "Drain timed out. Check runtime gate propagation and outstanding rooms.");
+      requireState(left > 0, o.stop ? "Stop selected but closure unconfirmed. Check propagation." :
+        "Drain timed out. Check runtime gate propagation and outstanding rooms.");
       await wait(Math.min(30000, left));
     }
   }
@@ -137,7 +139,13 @@ export async function release(o, cli, probe = empty, wait = sleep, now = () => p
       live = gate;
     }
     console.log("Selected stop version", live.id, "Check runtime propagation before relying on the gate.");
-    if (o.stop) return;
+    if (o.stop) {
+      if (!live.aware) return console.log("Legacy version cannot prove runtime closure. Verify independently.");
+      await drain(live.id);
+      requireState(current() === live.id);
+      console.log("Creates off at the checked location for", live.id, "Other locations can lag by a minute or more.");
+      return;
+    }
     const closed = deployment();
     requireState(closed.active === live.id);
     if (live.aware) {

@@ -18,7 +18,7 @@ test("either closed runtime gate refuses CREATE during a rollout without consumi
   const before = dir.db.get("directory").requests;
   assert.equal((await w.create()).reason, "busy");
   assert.equal(dir.db.get("directory").requests, before);
-  assert.equal((await probe()).drained, false);
+  assert.deepEqual(await probe(), { closed: false, drained: false });
   const guest = await w.attach(await w.join(h.code), { name: "Guest" });
   await guest.lose();
   assert.equal((await w.resume(h, guest)).type, "OPEN");
@@ -49,16 +49,16 @@ test("empty proof checks both gates, the exact version, live rooms and reservati
   assert.equal((await w.join(h.code)).type, "OPEN");
   assert.equal((await probe(id(2))).type, "ERROR");
   const before = structuredClone(db);
-  assert.deepEqual(await probe(), { drained: false });
+  assert.deepEqual(await probe(), { closed: true, drained: false });
   assert.deepEqual(db, before);
   await h.ws.sendFrame("END", { id: 1, term: 1, g: 1 });
-  assert.deepEqual(await probe(), { drained: true });
+  assert.deepEqual(await probe(), { closed: true, drained: true });
   w.env.ALLOW_CREATES = "true";
   await w.create("other");
   w.env.ALLOW_CREATES = "false";
-  assert.deepEqual(await probe(), { drained: false });
+  assert.deepEqual(await probe(), { closed: true, drained: false });
   w.tick(10000);
-  assert.deepEqual(await probe(), { drained: true });
+  assert.deepEqual(await probe(), { closed: true, drained: true });
 });
 
 test("staging by default, production requires a terminal, explicit bounds and rollback destination", () => {
@@ -177,7 +177,7 @@ test("a partial rollout, unexpected gate, failed proof or elapsed deadline canno
 test("a hand-opened build gets a verified stopped twin without a hash or unsafe routing", async () => {
   const stop = options("install", ["--from", id(1), "--stop"]);
   const trial = operator();
-  await release(stop, trial.cli);
+  await release(stop, trial.cli, async () => true);
   assert.deepEqual(trial.events, ["upload stop", "restore 2"]);
   const wrong = operator({ gateCode: "other" });
   await assert.rejects(release(stop, wrong.cli));
@@ -193,17 +193,36 @@ test("an empty legacy handoff binds to one stopped deployment, never overrides a
   await release(legacy(9), old.cli, async () => assert.fail(), async () => assert.fail());
   assert.deepEqual(old.events, ["restore 2", "deploy closed"]);
   const aware = operator();
-  await release(opts("--gate", id(2), "--stop"), aware.cli);
+  await release(opts("--gate", id(2), "--stop"), aware.cli, async () => true);
   await assert.rejects(release(legacy(9), aware.cli));
 });
 
 test("operator stop leaves the same code off and rollback restores only an explicit closed target", async () => {
   const off = operator();
-  await release(opts("--gate", id(2), "--stop"), off.cli);
+  await release(opts("--gate", id(2), "--stop"), off.cli, async () => true);
   assert.deepEqual(off.events, ["restore 2"]);
   const undo = operator();
   const rollback = target => options("rollback", [...args, "--gate", id(2), "--to", id(target)]);
   await assert.rejects(release(rollback(5), undo.cli, async () => true));
   await release(rollback(3), undo.cli, async () => true);
   assert.deepEqual(undo.events, ["restore 2", "restore 3"]);
+});
+
+test("stop reports local closure only after both gates agree, even with active rooms", async t => {
+  let clock = 0;
+  const printed = [];
+  t.mock.method(console, "log", (...args) => printed.push(args.join(" ")));
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    assert.equal(options.headers["If-Match"], id(2));
+    return Response.json({ drained: false, closed: clock >= 60000 });
+  });
+  const stop = opts("--gate", id(2), "--stop");
+  const run = o => release(o, operator().cli, undefined, async ms => { clock += ms; }, () => clock);
+  await assert.rejects(run({ ...stop, wait: 1 }), /unconfirmed/);
+  await release(stop, operator({ legacy: true }).cli);
+  assert.equal(printed.some(s => s.includes("Creates off")), false);
+  clock = 0;
+  await run(stop);
+  assert.equal(clock, 60000);
+  assert.match(printed.at(-1), /Creates off.*lag/);
 });
