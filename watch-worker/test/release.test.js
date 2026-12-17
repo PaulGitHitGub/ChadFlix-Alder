@@ -8,6 +8,31 @@ const id = n => "00000000-0000-0000-0000-" + String(n).padStart(12, "0");
 const args = ["--sha256", "a".repeat(64), "--from", id(1)];
 const opts = (...extra) => options("install", [...args, ...extra]);
 
+test("either closed runtime gate refuses CREATE during a rollout without consuming reservations", async t => {
+  const w = world(t), h = await w.host();
+  const dir = w.env.DIRECTORY.objects.get("v1");
+  const probe = async () => (await w.request("drained", { headers: { "If-Match": id(2) } })).json();
+  // Pin Directory to the old open snapshot while the edge has switched to stop.
+  dir.instance.env = { ...w.env, RELEASE: { id: id(1) } };
+  Object.assign(w.env, { ALLOW_CREATES: "false", RELEASE: { id: id(2) } });
+  const before = dir.db.get("directory").requests;
+  assert.equal((await w.create()).reason, "busy");
+  assert.equal(dir.db.get("directory").requests, before);
+  assert.equal((await probe()).drained, false);
+  const guest = await w.attach(await w.join(h.code), { name: "Guest" });
+  await guest.lose();
+  assert.equal((await w.resume(h, guest)).type, "OPEN");
+  await h.ws.sendFrame("END", { id: 1, term: 1, g: 1 });
+  assert.equal((await probe()).drained, false); // empty, but still mismatched
+  dir.instance.env = { ...w.env };
+  assert.equal((await probe()).drained, true);
+  // A stale open edge must still go through the closed Directory.
+  Object.assign(w.env, { ALLOW_CREATES: "true", RELEASE: { id: id(1) } });
+  assert.equal((await w.create()).reason, "busy");
+  assert.equal(dir.db.get("directory").attempts.length, 1);
+  assert.equal(dir.db.get("directory").rooms.length, 0);
+});
+
 test("empty proof checks both gates, the exact version, live rooms and reservations without writing", async t => {
   const w = world(t);
   const h = await w.host();

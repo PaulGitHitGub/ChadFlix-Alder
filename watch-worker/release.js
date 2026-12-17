@@ -112,7 +112,7 @@ export async function release(o, cli, probe = empty, wait = sleep, now = () => p
       const ready = await probe(o.name, id).catch(() => false);
       const left = deadline - now();
       if (ready === true && left >= 0) return;
-      requireState(left > 0, "Drain timed out. Creates remain off.");
+      requireState(left > 0, "Drain timed out. Check runtime gate propagation and outstanding rooms.");
       await wait(Math.min(30000, left));
     }
   }
@@ -136,7 +136,7 @@ export async function release(o, cli, probe = empty, wait = sleep, now = () => p
       activate(gate.id);
       live = gate;
     }
-    console.log("Creates off at", live.id);
+    console.log("Selected stop version", live.id, "Check runtime propagation before relying on the gate.");
     if (o.stop) return;
     const closed = deployment();
     requireState(closed.active === live.id);
@@ -152,7 +152,7 @@ export async function release(o, cli, probe = empty, wait = sleep, now = () => p
     requireState(after.id === closed.id && after.active === live.id);
     if (target) {
       activate(target.id);
-      console.log("Restored with creates off at", target.id);
+      console.log("Selected stopped rollback version", target.id);
       return;
     }
   }
@@ -177,7 +177,7 @@ export async function release(o, cli, probe = empty, wait = sleep, now = () => p
   await drain(base.id);
   requireState(current() === base.id);
   activate(active.id);
-  console.log("Enabled version", active.id, "stop version", base.id);
+  console.log("Selected open version", active.id, "stop version", base.id);
 }
 
 async function main() {

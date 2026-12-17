@@ -42,6 +42,8 @@ export default {
         if (phone && !(await env.PAIR.limit({ key: ip })).success) return json(error("throttled", undefined, 60000));
         const m = await bootstrap(request, phone ? "pair" : "post");
         if (m.type === "ERROR") return json(m);
+        // Edge and Directory may see different versions during rollout. Either can veto a reservation.
+        if (m.type === "CREATE" && env.ALLOW_CREATES !== "true") return json(error("busy"));
         const found = m.type === "CREATE" ? await directory(env, "create", { ip }) :
           m.type === "JOIN" ? await directory(env, "join", { ip: await digest(addressGroup(address, 48)), hash: await digest(m.code) }) :
           await directory(env, "route", { route: m.route });
