@@ -1044,6 +1044,8 @@ public class RoomAdapterTest extends RoomActivityFixture {
         RoomPlayerBridge actions = playFilm();
         getLink().lose();
         assertEquals(Link.LOST,playUI.getState().getLink());
+        assertSame(playUI.getState().getYou(), playUI.getState().getOff());
+        assertEquals(Presence.RECONNECTING, playUI.getState().getOff().getPresence());
         assertTrue(actions.getGuardBack());
         tick(1000);
         assertFalse(actions.getGuardBack());

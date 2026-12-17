@@ -62,6 +62,9 @@ internal class RoomPlayerBridge(
             controls = null
             val failed = state.reason in listOf("timeout", "unavailable", "server")
             RoomPlayUi.show(previous?.copy(
+                viewers = if (closed) previous.viewers else previous.viewers.map {
+                    if (it.seat.you) it.copy(presence = Presence.RECONNECTING) else it
+                },
                 link = if (!closed) Link.LOST else if (failed) Link.FAILED else null, closed = closed && !failed,
                 notice = null, hold = null, pausedBy = null, hostAway = null, pairing = null, phonePaired = false,
                 chat = emptyList(), reactions = emptyList(), retry = false, canContinueAlone = state.canContinueAlone))

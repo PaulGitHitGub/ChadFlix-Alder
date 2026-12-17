@@ -1089,6 +1089,7 @@ public class RoomPlayScenesTest {
         recordPlayer();
         assertNotNull(inCard("Connection Lost"));
         assertNotNull(inCard("Reconnecting…"));
+        assertNotNull(find(root, "Reconnecting"));
         assertTrue("the remote on Continue Alone", inCard("Continue Alone").isFocused());
         shotCard("R-conn-lost");
         RoomPlayUi.INSTANCE.show(with(me, null, false, java.util.Set.of(), null, null, Link.FAILED, false));
