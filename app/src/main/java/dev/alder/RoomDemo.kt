@@ -73,7 +73,7 @@ internal object RoomDemo : RoomActions {
 
     private fun reset() {
         run++; tick++; seconds = 0; cancelled = false; matching = false; fault = null; startedWithout = false; muted = emptySet()
-        late = null; finished = null; change = null; pick(null)
+        late = null; finished = null; change = null; pick(null); prepares = 0 // each room fails its first new-movie file once
     }
 
     private fun profile() = Profiles.active(app)
@@ -89,7 +89,7 @@ internal object RoomDemo : RoomActions {
 
     private fun publish() {
         RoomUi.show(RoomState(title.title, title.cert, title.facts, code, seats.toList(), title.logo, title.art, seconds, cancelled,
-            false, null, matching, fault, startedWithout, muted, invite = code, late = late, finished = finished, change = change))
+            false, null, matching, fault, startedWithout, muted, late = late, finished = finished, change = change))
     }
 
     private fun set(id: String, status: SeatStatus, hold: Int? = null) {

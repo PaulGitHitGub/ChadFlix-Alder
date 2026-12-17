@@ -1040,7 +1040,6 @@
     <string name="room_open_lobby">Apri la Sala d’Attesa</string>
     <string name="room_new_code">Nuovo Codice</string>
     <string name="room_share_trust">Condividilo solo con persone di fiducia.</string>
-    <string name="room_scan_share">Scansiona per Condividere</string>
     <string name="room_close">Chiudi</string>
     <string name="room_replace_q">Sostituire il Codice?</string>
     <string name="room_replace_body">Il vecchio codice smetterà di funzionare.</string>

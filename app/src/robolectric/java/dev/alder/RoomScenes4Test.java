@@ -74,7 +74,6 @@ public class RoomScenes4Test {
         if (controller != null) controller.pause().stop().destroy();
         RoomUi.INSTANCE.pick(null);
         RoomUi.INSTANCE.show(null);
-        RoomUi.INSTANCE.setCanMatch(null);
         RoomUi.INSTANCE.setAvailable(false);
         RoomUi.INSTANCE.setActions(null);
     }
@@ -213,9 +212,8 @@ public class RoomScenes4Test {
 
     private RoomState room(String title, List<Seat> seats, RoomLate late, RoomFinished finished, RoomLobby.Change change) {
         boolean inception = title.equals("Inception");
-        return new RoomState(title, "PG-13", inception ? INCEPTION : INTERSTELLAR, "5163", seats,
-            inception ? null : "https://art.test/logo", "https://art.test/back", 0, false, false, null, false, null, false,
-            java.util.Collections.emptySet(), "https://room.test/join/5163", late, finished, change);
+        return RoomFixturesKt.roomFixture(title, inception ? INCEPTION : INTERSTELLAR, seats, inception ? null : "https://art.test/logo",
+            late, finished, change, false, null);
     }
 
     private RoomState lateRoom(String alex, boolean paused) {
@@ -238,6 +236,10 @@ public class RoomScenes4Test {
 
     private RoomMoviePicker.State pick(RoomMoviePicker.Step step, String query, List<Meta> movies) {
         return new RoomMoviePicker.State(step, query, movies, 0);
+    }
+
+    private RoomMoviePicker.State pick(RoomMoviePicker.Step step, List<Meta> movies, int focus) {
+        return new RoomMoviePicker.State(step, "", movies, focus);
     }
 
     private <T extends android.app.Activity> T open(Class<T> type, Intent intent) {
@@ -289,12 +291,14 @@ public class RoomScenes4Test {
 
     private RoomState hostRoom(String... rest) { return room("Interstellar", seats("maya", rest), null, null, null); }
 
-    @Test public void roomCreatedShowsTheCodeItsQrAndWhoJoined() throws Exception {
+    @Test public void roomCreatedShowsTheCodeAndWhoJoined() throws Exception {
         RoomUi.INSTANCE.show(hostRoom());
         InviteActivity a = open(InviteActivity.class, null);
         View root = a.getWindow().getDecorView();
         assertNotNull(find(root, "Room Created"));
         assertNotNull(find(root, "Open Lobby"));
+        for (String d : new String[]{"5", "1", "6", "3"}) assertNotNull("the code is how people join", find(root, d));
+        assertNull("no QR: a room has no link", find(root, "Scan to Share"));
         View nobody = find(root, "0 people joined");
         assertTrue("nobody yet, no line", nobody == null || !nobody.isShown());
         assertTrue("Open Lobby has the remote", tagged(root, "lobby").isFocused());
@@ -455,17 +459,69 @@ public class RoomScenes4Test {
         assertEquals(StreamsActivity.class.getName(), files.getComponent().getClassName());
         assertEquals("tt1375666", files.getStringExtra("id"));
         assertTrue(files.getBooleanExtra("together", false));
-        // Back on the picker steps back; Cancel on the page goes back to Movie Finished.
-        press(a, KeyEvent.KEYCODE_BACK);
-        assertEquals(List.of("pickerBack"), calls);
-        calls.clear();
+        assertTrue(files.getBooleanExtra(StreamsActivity.ANOTHER_MOVIE, false));
+        // Back on the results is Cancel: one press goes back to Movie Finished (so does Cancel).
         RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.RESULTS, "", movies));
         idle(50);
+        press(a, KeyEvent.KEYCODE_BACK);
+        assertEquals(List.of("cancelPicker"), calls);
+        calls.clear();
         tagged(root, "cancel").performClick();
         assertEquals(List.of("cancelPicker"), calls);
         RoomUi.INSTANCE.pick(null);
         idle(50);
         assertTrue("Movie Finished is back with its button", tagged(root, "again").isFocused());
+    }
+
+    @Test public void aRemotesEnterSearchesOncePerPress() throws Exception {
+        MovieFinishedActivity a = finishedFor("maya");
+        RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.INPUT, "", List.of()));
+        idle(50);
+        EditText search = (EditText) tagged(a.getWindow().getDecorView(), "search");
+        search.setText("Inception");
+        search.dispatchKeyEvent(new KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0));
+        search.dispatchKeyEvent(new KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 1)); // held: a repeat
+        search.dispatchKeyEvent(new KeyEvent(0, 0, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 0));
+        idle(50);
+        assertEquals(List.of("findMovie Inception"), calls);
+    }
+
+    /** The Sources list is see-through: this page is paused under it, never stopped, and comes back with a resume. */
+    @Test public void backFromTheFileListReturnsToThePickerAndItOpensAgain() throws Exception {
+        ActivityController<?> c;
+        MovieFinishedActivity a = finishedFor("maya");
+        c = controller;
+        List<Meta> movies = movies();
+        RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.SOURCES, movies, 0));
+        idle(50);
+        assertNotNull(shadowOf(a).getNextStartedActivity());
+        c.pause();
+        // Back on the list (still choosing a file): one step back, to Choose Inception?.
+        c.resume();
+        idle(50);
+        assertEquals(List.of("pickerBack"), calls);
+        calls.clear();
+        RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.MOVIE, movies, 0));
+        idle(50);
+        tap(ShadowDialog.getLatestDialog(), "Choose a File");
+        RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.SOURCES, movies, 0));
+        idle(50);
+        Intent again = shadowOf(a).getNextStartedActivity();
+        assertNotNull("the list opens again", again);
+        // A file that won't load, then Back to Movies: the list closed itself, nothing more is sent, and another film opens its own list.
+        c.pause();
+        RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.PREPARING, movies, 0));
+        RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.FAILED, movies, 0));
+        RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.RESULTS, movies, 0));
+        calls.clear();
+        c.resume();
+        idle(50);
+        assertTrue(calls.isEmpty());
+        RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.SOURCES, movies, 1));
+        idle(50);
+        Intent other = shadowOf(a).getNextStartedActivity();
+        assertNotNull(other);
+        assertEquals("tt15398776", other.getStringExtra("id"));
     }
 
     @Test public void nothingFoundAndSearchUnavailableAreCards() throws Exception {
@@ -503,8 +559,8 @@ public class RoomScenes4Test {
         RoomUi.INSTANCE.show(room("Interstellar", seats("maya", "sam:JOINED", "priya:JOINED", "jordan:JOINED"), null, finished(), null));
         RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.SOURCES, "", movies()));
         Intent intent = new Intent().putExtra("type", "movie").putExtra("id", "tt1375666").putExtra("name", "Inception")
-            .putExtra("videoId", "tt1375666").putExtra("pick", true).putExtra("together", true).putExtra("background", "https://art.test/back");
-        RoomUi.INSTANCE.setCanMatch(s -> true);
+            .putExtra("videoId", "tt1375666").putExtra("pick", true).putExtra("together", true).putExtra("background", "https://art.test/back")
+            .putExtra(StreamsActivity.ANOTHER_MOVIE, true);
         StreamsActivity a = open(StreamsActivity.class, intent);
         Thread.sleep(800); // the add-on lookup fails offline; let its answer land before the rows are set
         idle(300);
@@ -554,10 +610,50 @@ public class RoomScenes4Test {
         shot("H9-bring-back", root, confirm);
         tap(confirm, "Use This Movie");
         assertEquals(List.of("useMovie"), calls);
+        calls.clear();
+        // Sent: the list waits under a spinner with nothing to press; Back asks Leave Room? over it and the spinner stays.
+        RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.SENDING, "", movies));
+        idle(50);
+        Dialog sending = ShadowDialog.getLatestDialog();
+        assertNotNull(find(sending.getWindow().getDecorView(), "Preparing Movie…"));
+        assertNull(find(sending.getWindow().getDecorView(), "Cancel"));
+        press(sending, KeyEvent.KEYCODE_BACK);
+        Dialog leave = ShadowDialog.getLatestDialog();
+        assertNotSame(sending, leave);
+        assertNotNull(find(leave.getWindow().getDecorView(), "Leave Room?"));
+        assertTrue("the spinner stays", sending.isShowing());
+        assertFalse("the list stays", a.isFinishing());
+        tap(leave, "Stay");
+        assertTrue(calls.isEmpty());
         // The new movie is the room's: the picker closes and the list goes (Movie Finished opens the lobby).
         RoomUi.INSTANCE.pick(null);
         idle(50);
         assertTrue(a.isFinishing());
+    }
+
+    @Test public void aTorrentAsksFirstAndCancelOpensNothing() throws Exception {
+        StreamsActivity a = files();
+        LinearLayout rows = getField(a, "rowsShown");
+        rows.addView((View) callInstanceMethod(a, "streamRow", ClassParameter.from(Stream.class, torrent()),
+            ClassParameter.from(boolean.class, false), ClassParameter.from(boolean.class, false)));
+        View row = rows.getChildAt(rows.getChildCount() - 1);
+        row.performClick();
+        idle(50);
+        Dialog ask = ShadowDialog.getLatestDialog();
+        assertNotNull(find(ask.getWindow().getDecorView(), app.getString(R.string.room_p2p_note)));
+        assertTrue("nothing opens before the answer", calls.isEmpty());
+        tap(ask, "Cancel");
+        assertTrue(calls.isEmpty());
+        row.performClick();
+        idle(50);
+        tap(ShadowDialog.getLatestDialog(), app.getString(R.string.room_use_file));
+        assertEquals(List.of("useFile Inception.2010.1080p.WEB-DL.torrent.mkv"), calls);
+    }
+
+    private Stream torrent() throws Exception {
+        TorrentSource t = TorrentSource.Companion.from(new JSONObject().put("infoHash", "0123456789abcdef0123456789abcdef01234567").put("fileIdx", "1"));
+        String name = "Inception.2010.1080p.WEB-DL.torrent.mkv";
+        return new Stream(name, "", "https://files.test/" + name, java.util.Collections.emptyMap(), 9_000_000_000L, name, null, t);
     }
 
     @Test public void backToMoviesStepsBack() throws Exception {
@@ -572,6 +668,65 @@ public class RoomScenes4Test {
     }
 
     // ---------------------------------------------------------------- H10: the lobby after a new movie or a new file
+
+    /** A late guest whose TV can't play the movie: the fault's headline and buttons, not Movie in Progress. */
+    @Test public void aLateGuestsFaultKeepsItsHeadline() throws Exception {
+        RoomState s = RoomFixturesKt.roomFixture("Interstellar", INTERSTELLAR, seats("alex", "alex:CHECKING", "sam:READY"), "https://art.test/logo",
+            new RoomLate(4_360_000L, false), null, null, true, MatchFault.CANT_USE);
+        LobbyActivity a = lobby(s, null);
+        View root = a.getWindow().getDecorView();
+        assertNull(find(root, "Movie in Progress"));
+        assertNull(find(root, "Join at 1:12:40"));
+        assertNotNull(find(root, app.getString(R.string.room_cant_use)));
+    }
+
+    /** A Watch Together file list opened while a room already exists (a file change) goes back to the lobby, not Room Created. */
+    @Test public void aFileChangeDoesNotSayRoomCreatedAgain() throws Exception {
+        RoomUi.INSTANCE.show(room("Interstellar", seats("maya", "sam:READY"), null, null, null));
+        Intent intent = new Intent().putExtra("type", "movie").putExtra("id", "tt0816692").putExtra("name", "Interstellar")
+            .putExtra("videoId", "tt0816692").putExtra("pick", true).putExtra("together", true);
+        StreamsActivity a = open(StreamsActivity.class, intent);
+        RoomUi.INSTANCE.step(RoomStep.CREATING);
+        RoomUi.INSTANCE.step(null);
+        idle(50);
+        List<String> opened = new ArrayList<>();
+        for (Intent i; (i = shadowOf(a).getNextStartedActivity()) != null; ) opened.add(i.getComponent().getClassName());
+        assertFalse(opened.contains(InviteActivity.class.getName()));
+        assertTrue(opened.contains(LobbyActivity.class.getName()));
+    }
+
+    /** The real way in: each new screen is opened by what opens it on the TV, resolved through the app's manifest, and starts. */
+    @Test public void theNewScreensAreDeclaredAndOpen() throws Exception {
+        shadowOf((Application) app).checkActivities(true); // an undeclared screen throws, as on the TV
+        LobbyActivity lobby = lobby(hostRoom("sam:READY"), null);
+        View invite = find(lobby.getWindow().getDecorView(), "Invite People");
+        while (!invite.isClickable()) invite = (View) invite.getParent();
+        invite.performClick();
+        Intent toInvite = shadowOf(lobby).getNextStartedActivity();
+        assertNotNull(app.getPackageManager().resolveActivity(toInvite, 0));
+        RoomUi.INSTANCE.show(room("Interstellar", seats("maya", "sam:JOINED"), null, finished(), null));
+        idle(50);
+        Intent toFinished = shadowOf(lobby).getNextStartedActivity();
+        assertEquals(MovieFinishedActivity.class.getName(), toFinished.getComponent().getClassName());
+        assertNotNull(app.getPackageManager().resolveActivity(toFinished, 0));
+        end();
+        MovieFinishedActivity done = open(MovieFinishedActivity.class, toFinished);
+        assertFalse(done.isFinishing());
+        end();
+        RoomUi.INSTANCE.show(hostRoom("sam:READY"));
+        InviteActivity inv = open(InviteActivity.class, toInvite);
+        assertFalse(inv.isFinishing());
+        end();
+        // A new room: the lobby with Room Created over it.
+        StreamsActivity list = open(StreamsActivity.class, new Intent().putExtra("type", "movie").putExtra("id", "tt0816692")
+            .putExtra("name", "Interstellar").putExtra("videoId", "tt0816692").putExtra("pick", true).putExtra("together", true));
+        RoomUi.INSTANCE.show(null);
+        // (made after the list opened)
+        RoomUi.INSTANCE.show(hostRoom());
+        RoomUi.INSTANCE.step(null);
+        idle(50);
+        for (Intent i; (i = shadowOf(list).getNextStartedActivity()) != null; ) assertNotNull(i.toString(), app.getPackageManager().resolveActivity(i, 0));
+    }
 
     @Test public void theLobbySaysNewMovieOrFileChanged() throws Exception {
         Object[][] scenes = {

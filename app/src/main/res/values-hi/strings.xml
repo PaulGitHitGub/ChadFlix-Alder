@@ -1032,7 +1032,6 @@
     <string name="room_open_lobby">लॉबी खोलें</string>
     <string name="room_new_code">नया कोड</string>
     <string name="room_share_trust">सिर्फ़ भरोसेमंद लोगों के साथ शेयर करें।</string>
-    <string name="room_scan_share">शेयर करने के लिए स्कैन करें</string>
     <string name="room_close">बंद करें</string>
     <string name="room_replace_q">कोड बदलें?</string>
     <string name="room_replace_body">पुराना कोड काम करना बंद कर देगा।</string>

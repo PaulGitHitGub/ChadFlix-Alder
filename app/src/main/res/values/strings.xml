@@ -1037,7 +1037,6 @@
     <string name="room_open_lobby">Open Lobby</string>
     <string name="room_new_code">New Code</string>
     <string name="room_share_trust">Share only with people you trust.</string>
-    <string name="room_scan_share">Scan to Share</string>
     <string name="room_close">Close</string>
     <string name="room_replace_q">Replace the Code?</string>
     <string name="room_replace_body">The old code will stop working.</string>

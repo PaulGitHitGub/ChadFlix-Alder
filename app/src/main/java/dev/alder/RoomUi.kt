@@ -48,8 +48,6 @@ internal data class RoomState(
     val fault: MatchFault? = null,
     val startedWithout: Boolean = false,
     val muted: Set<String> = emptySet(),
-    /** H5: what the invite's QR holds (the room service's invite link with the code); null, no QR. */
-    val invite: String? = null,
     /** G7: this guest came in while the movie is under way. */
     val late: RoomLate? = null,
     /** H8: the movie is over and the room waits for the host's next one. */

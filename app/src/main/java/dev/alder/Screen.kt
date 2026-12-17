@@ -555,17 +555,16 @@ abstract class Screen : Activity() {
     private fun mood() = rounded(BASE, 0)
 
     /** Black on white with the standard 4-module quiet zone, whole pixels per module so it stays sharp. */
-    /** [quiet]: the light margin in modules (0 when the QR sits on a light box of its own). */
-    protected fun qrBitmap(text: String, maxPx: Int, quiet: Int = 4): Bitmap {
+    protected fun qrBitmap(text: String, maxPx: Int): Bitmap {
         val m = Qr.encode(text)
-        val n = m.size + 2 * quiet
+        val n = m.size + 8
         val px = maxOf(1, maxPx / n)
         val bmp = Bitmap.createBitmap(n * px, n * px, Bitmap.Config.RGB_565)
         bmp.eraseColor(TEXT)
         val canvas = Canvas(bmp)
         val paint = Paint().apply { color = BASE }
         for (r in m.indices) for (c in m.indices) if (m[r][c]) {
-            canvas.drawRect(((c + quiet) * px).toFloat(), ((r + quiet) * px).toFloat(), ((c + quiet + 1) * px).toFloat(), ((r + quiet + 1) * px).toFloat(), paint)
+            canvas.drawRect(((c + 4) * px).toFloat(), ((r + 4) * px).toFloat(), ((c + 5) * px).toFloat(), ((r + 5) * px).toFloat(), paint)
         }
         return bmp
     }

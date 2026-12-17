@@ -36,7 +36,8 @@ class StreamsActivity : Screen() {
     private val togetherSteps = { showStep() }
     private var stepCard: Dialog? = null
     private var stepFor: RoomStep? = null
-    private val forMovie = RoomUi.picker != null // opened by Choose Another Movie, for the movie its host chose
+    private val forMovie by lazy { intent.getBooleanExtra(ANOTHER_MOVIE, false) } // Choose Another Movie's list, for the movie its host chose
+    private val roomBefore = RoomUi.state != null // a room already exists: making none here, so no Room Created
     private var pickFor: RoomMoviePicker.Step? = null // the picker's step its card is for
     private var lastPicked: Stream? = null
     private var panelRoot: FrameLayout? = null
@@ -583,11 +584,11 @@ class StreamsActivity : Screen() {
     /** The room's answer to Use File: its card over the list, then the lobby once the room is made. */
     private fun showStep() {
         if (isFinishing || isDestroyed) return
-        RoomUi.picker?.let { return showPick(it) }
-        if (forMovie) return finish() // the picker closed (a new movie, or back to Movie Finished): the page under goes on
+        // The picker closed (a new movie, or back to Movie Finished): the page under goes on.
+        if (forMovie) return RoomUi.picker?.let(::showPick) ?: finish()
         val step = RoomUi.step
         if (step == null && RoomUi.state != null) {
-            openNewRoom() // the lobby, with Room Created over it
+            if (roomBefore) startActivity(Intent(this, LobbyActivity::class.java)) else openNewRoom() // a new room: Room Created over its lobby
             return finish() // Back from the lobby (after Leave Room) lands on the title page
         }
         if (stepFor == step) return
@@ -612,8 +613,12 @@ class StreamsActivity : Screen() {
     }
 
     private fun pickedTogether(s: Stream, can: Boolean) {
-        // Another movie for the room: the file opens on this TV first, then Bring Everyone Back to the Lobby? asks.
-        if (RoomUi.picker != null) { lastPicked = s; RoomUi.actions?.useFile(s); return }
+        // Another movie for the room: the file opens on this TV first (a torrent asks first: it can share the network
+        // address), then Bring Everyone Back to the Lobby? asks.
+        if (forMovie) {
+            val open = { lastPicked = s; RoomUi.actions?.useFile(s); Unit }
+            return if (s.torrent != null) confirmFile(true, open) else open()
+        }
         if (!can) return flash(getString(R.string.room_cant_match_msg))
         confirmFile(s.torrent != null) { RoomUi.actions?.useFile(s) }
     }
@@ -701,6 +706,7 @@ class StreamsActivity : Screen() {
 
     companion object {
         internal const val RESULT_CREDITS = RESULT_FIRST_USER
+        internal const val ANOTHER_MOVIE = "anotherMovie" // opened by Choose Another Movie (RoomFinish.kt)
         private const val TRY = 3
         private val ADDON_ICONS = listOf("👤", "💾", "⚙") // Torrentio's seeders, size and provider
         private val SIZE_WORDS = Regex("""\d[\d.,]*\s?(?:[GMT]i?B)\b""", RegexOption.IGNORE_CASE)

@@ -1124,7 +1124,6 @@
     <string name="room_open_lobby">فتح الردهة</string>
     <string name="room_new_code">رمز جديد</string>
     <string name="room_share_trust">شاركه فقط مع أشخاص تثق بهم.</string>
-    <string name="room_scan_share">امسح للمشاركة</string>
     <string name="room_close">إغلاق</string>
     <string name="room_replace_q">استبدال الرمز؟</string>
     <string name="room_replace_body">سيتوقف الرمز القديم عن العمل.</string>

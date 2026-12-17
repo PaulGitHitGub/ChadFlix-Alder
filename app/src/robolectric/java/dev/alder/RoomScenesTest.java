@@ -262,7 +262,7 @@ public class RoomScenesTest {
     private RoomState room(List<Seat> seats, int seconds, boolean cancelled, boolean matching, MatchFault fault, boolean startedWithout) {
         return new RoomState("Interstellar", "PG-13", List.of("2014", "Adventure", "2h 49m", "4K Blu-ray", "Dolby Vision"), "5163",
             seats, "https://art.test/logo", "https://art.test/back", seconds, cancelled, false, null, matching, fault, startedWithout,
-            java.util.Collections.emptySet(), null, null, null, null);
+            java.util.Collections.emptySet(), null, null, null);
     }
 
     /** A guest's TV still finding the room's file (G5): Maya hosts, Alex is you, Sam and Priya are Ready. */

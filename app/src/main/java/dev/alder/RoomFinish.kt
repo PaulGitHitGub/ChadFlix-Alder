@@ -87,13 +87,15 @@ class MovieFinishedActivity : Screen() {
         super.onDestroy()
     }
 
-    /** Back from the Sources list (its Back, not a pick): the picker goes back to the movie it was choosing a file for. */
-    override fun onRestart() {
-        super.onRestart()
-        if (filesOpen) {
-            filesOpen = false
-            if (RoomUi.picker?.step == Step.SOURCES) RoomUi.actions?.pickerBack()
-        }
+    /**
+     * Back from the Sources list. It is see-through, so this page is only paused under it: the return is a resume. Back on the
+     * list itself (still choosing a file) steps the picker back to Choose {title}?; any other way out has moved the picker on.
+     */
+    override fun onResume() {
+        super.onResume()
+        if (!filesOpen) return
+        filesOpen = false
+        if (RoomUi.picker?.step == Step.SOURCES) RoomUi.actions?.pickerBack()
     }
 
     private fun render() {
@@ -102,9 +104,9 @@ class MovieFinishedActivity : Screen() {
         if (s.finished == null) { RoomUi.openLobby(this); return finish() } // a new movie: everyone is back in the lobby
         val done = s.finished
         if (s.art != artShown) { artShown = s.art; Images.load(s.art, scene, resources.displayMetrics.widthPixels, urgent = true) }
-        if (s.logo != logoShown || titleText.text != s.title) showTitle(s)
+        if (s.logo != logoShown || titleText.text.toString() != s.title) showTitle(s)
         sub.setText(if (s.isHost) R.string.room_watched_together else R.string.room_wait_choose)
-        foot.text = if (done.tooLong) getString(R.string.room_too_long)
+        foot.text = if (done.tooLong || done.minutes <= 0) getString(R.string.room_too_long)
             else resources.getQuantityString(R.plurals.room_closes_in, done.minutes, done.minutes)
         val look = listOf(s.seats.map { Triple(it.name, it.color, it.host to it.you) }, done.reactions, s.isHost)
         if (look != drawn) { drawn = look; people(s); tally(done); buttons(s) }
@@ -182,10 +184,13 @@ class MovieFinishedActivity : Screen() {
             gravity = Gravity.CENTER_VERTICAL
             compoundDrawablePadding = dp(8)
             setPadding(dp(16), 0, dp(16), 0)
-            setOnEditorActionListener { v, _, _ ->
-                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)
-                val query = v.text.toString()
-                if (query.isNotBlank()) RoomUi.actions?.findMovie(query)
+            // The keyboard's Search (no key event) or a remote's Enter: once per press, not again on its release or repeat.
+            setOnEditorActionListener { v, _, event ->
+                if (event == null || event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)
+                    val query = v.text.toString()
+                    if (query.isNotBlank()) RoomUi.actions?.findMovie(query)
+                }
                 true
             }
             onFocusChangeListener = View.OnFocusChangeListener { _, has -> searchLook(has) }
@@ -307,12 +312,13 @@ class MovieFinishedActivity : Screen() {
         startActivity(Intent(this, StreamsActivity::class.java)
             .putExtra("type", "movie").putExtra("id", m.id).putExtra("videoId", m.id).putExtra("name", m.name)
             .putExtra("poster", m.poster).putExtra("background", Tmdb.savedBackdrop(m.id) ?: m.background).putExtra("logo", m.logo)
-            .putExtra("label", m.name).putExtra("pick", true).putExtra("together", true))
+            .putExtra("label", m.name).putExtra("pick", true).putExtra("together", true).putExtra(StreamsActivity.ANOTHER_MOVIE, true))
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) {
-            if (RoomUi.picker != null && RoomUi.state?.isHost == true) RoomUi.actions?.pickerBack() else show(askLeaveRoom())
+            // On the search page Back is its Cancel (the cards over it have their own Back).
+            if (RoomUi.picker != null && RoomUi.state?.isHost == true) RoomUi.actions?.cancelPicker() else show(askLeaveRoom())
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -347,6 +353,17 @@ internal fun StreamsActivity.moviePickCard(p: RoomMoviePicker.State, retry: () -
             getString(R.string.action_try_again) to retry, getString(R.string.room_back_to_movies) to back))
         Step.CONFIRM -> roomCard(getString(R.string.room_bring_back_q), getString(R.string.room_ready_again), back = back, buttons = arrayOf(
             getString(R.string.action_cancel) to back, getString(R.string.room_use_movie) to { a?.useMovie(p); Unit }))
+        // Sent: the list waits under the spinner until the room answers (a refusal comes back as Couldn't Load This Movie).
+        // Back here is the picker's Back while sending: Leave Room?, over the spinner.
+        Step.SENDING -> roomCard(getString(R.string.room_preparing), spinner = true).apply {
+            setCancelable(false)
+            var leave: Dialog? = null
+            setOnKeyListener { _, code, e ->
+                if (code == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_UP) leave = askLeaveRoom()
+                code == KeyEvent.KEYCODE_BACK
+            }
+            setOnDismissListener { leave?.dismiss() }
+        }
         else -> null
     }
 }

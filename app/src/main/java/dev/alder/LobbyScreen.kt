@@ -129,12 +129,12 @@ class LobbyActivity : Screen() {
         factsText.text = (if (s.cert == null) "" else HomeStyle.SEP) + s.facts.joinToString(HomeStyle.SEP)
         // Finding the room's file (a guest, before the lobby): where that stands, in the headline's place.
         count.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (s.matching || s.late != null) SERIF_TITLE else CODE)
-        count.text = if (s.late != null) getString(R.string.room_in_progress) else if (s.matching) matchHeadline(s)
+        count.text = if (s.matching) matchHeadline(s) else if (s.late != null) getString(R.string.room_in_progress)
             else getString(R.string.room_ready_count, s.readyCount, s.seats.size)
         val waiting = s.notReady.size
         sub.text = when {
-            s.late != null -> lateLine(s)
             s.matching -> s.fault?.let { getString(matchBody(it)) } ?: ""
+            s.late != null -> lateLine(s)
             s.isHost -> when (s.startBlock) {
                 StartBlock.NOBODY -> getString(R.string.room_waiting_join)
                 StartBlock.CHECKING_YOUR_FILE -> getString(R.string.room_checking_file)
@@ -146,8 +146,8 @@ class LobbyActivity : Screen() {
             else -> getString(R.string.room_checking_file)
         }
         // Every unready guest is named; they are all stuck whenever Start Without is on offer.
-        val stuck = s.late?.let { lateWhere(it) } ?: if (s.matching) { if (s.startedWithout) getString(R.string.room_started_without) else "" }
-            else if (s.canStartWithout) s.notReady.joinToString("   ·   ") { "${it.name} · ${statusLine(it)}" } else ""
+        val stuck = if (s.matching) { if (s.startedWithout) getString(R.string.room_started_without) else "" }
+            else if (s.late != null) lateWhere(s.late) else if (s.canStartWithout) s.notReady.joinToString("   ·   ") { "${it.name} · ${statusLine(it)}" } else ""
         sub2.text = stuck; sub2.visibility = if (stuck.isEmpty()) View.GONE else View.VISIBLE
         sub2.setTextColor(if (s.matching) TUNGSTEN else TEXT_3)
         sub.visibility = if (sub.text.isEmpty()) View.GONE else View.VISIBLE
@@ -372,16 +372,9 @@ class LobbyActivity : Screen() {
             buttons = arrayOf(getString(R.string.room_keep_waiting) to {}, getString(R.string.room_start_without_them) to { RoomUi.actions?.startWithout(shown) })))
     }
 
-    /** Leave Room?: a host with nobody else here is asked to end the room instead. */
-    private fun askLeave() {
-        val s = RoomUi.state ?: return
-        if (s.isHost && s.seats.none { !it.host }) return askEnd()
-        show(roomCard(getString(R.string.room_leave_q), getString(if (s.isHost) R.string.room_leave_host_body else R.string.room_leave_guest_body),
-            wide = s.isHost, buttons = arrayOf(getString(R.string.room_stay) to {}, getString(R.string.room_leave) to { RoomUi.actions?.leaveRoom() })))
-    }
+    private fun askLeave() { askLeaveRoom()?.let(::show) } // shared with Movie Finished (RoomFinish.kt)
 
-    private fun askEnd() = show(roomCard(getString(R.string.room_end_q), getString(R.string.room_end_body),
-        buttons = arrayOf(getString(R.string.room_stay) to {}, getString(R.string.room_end) to { RoomUi.actions?.endRoom() })))
+    private fun askEnd() = show(askEndRoom())
 
     /** Back asks about leaving, as Leave Room does. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
