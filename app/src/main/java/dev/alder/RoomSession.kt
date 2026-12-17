@@ -23,7 +23,7 @@ internal class RoomSession(
         /** A null snapshot means silence playback and invalidate outstanding local work. */
         fun changed(session: RoomSession)
         fun rejected(id: Long, reason: String)
-        fun closed(reason: String)
+        fun closed(reason: String, retryMs: Long)
     }
 
     companion object {
@@ -143,6 +143,7 @@ internal class RoomSession(
         if (type == "ERROR") {
             val reason = m.getString("reason")
             if (!m.has("id")) {
+                if (reason == "throttled" && resume.isEmpty()) return finish(reason, retryMs = m.getLong("retryMs"))
                 if (step == Step.ONLINE && reason == "throttled") return
                 if (reason in listOf("timeout", "unavailable", "busy", "throttled")) return lost(reason)
                 return finish(reason)
@@ -324,7 +325,7 @@ internal class RoomSession(
 
     fun leave() = finish("left", true)
 
-    private fun finish(reason: String, leave: Boolean = false) {
+    private fun finish(reason: String, leave: Boolean = false, retryMs: Long = 0) {
         if (step == Step.CLOSED) return
         val sent = leave && step in Step.SYNC..Step.ONLINE &&
             link?.send(RoomWire.encode("LEAVE", "id" to nextId)) == true
@@ -336,6 +337,6 @@ internal class RoomSession(
         expiresAt = 0
         val notify = observer
         observer = null
-        notify?.closed(reason)
+        notify?.closed(reason, retryMs)
     }
 }

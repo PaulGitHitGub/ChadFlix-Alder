@@ -11,7 +11,7 @@ internal object RoomWire {
     private val handle = Regex("[A-Za-z0-9_-]{21}[AQgw]")
     private val digest = Regex("[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]")
     private val movie = Regex("tt[0-9]{7,10}")
-    private val invite = Regex("[23456789A-HJ-NP-Z]{8}")
+    private val invite = Regex("[0-9]{4}")
     private val visible = Regex("[\\p{L}\\p{N}\\p{S}]")
     private val unsafe = Regex("[\\p{Cc}\\p{Cs}\\p{Cf}\\p{Zl}\\p{Zp}]")
     private val reserved = Regex("^(host|you|system|server|admin)$|://|www\\.", RegexOption.IGNORE_CASE)
@@ -125,7 +125,7 @@ internal object RoomWire {
                 "phase" -> v in phase
                 "members" -> members(v as JSONArray)
                 "reason" -> v in (if (type == "ERROR") errors else closed)
-                "retryMs" -> v == if (m.get("reason") == "throttled") 1000 else 0
+                "retryMs" -> if (m.get("reason") == "throttled") number(v, 1, 1800000) else v == 0
                 "mode" -> v in modes
                 "cause" -> v in causes
                 "member" -> number(v, if (type == "HOST") 0 else 1)

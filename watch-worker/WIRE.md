@@ -10,7 +10,7 @@ Each message is one UTF-8 JSON object with required `v` (integer 1) and `type` (
 
 | Field | Representation |
 |---|---|
-| code | Eight uniformly random symbols from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. Display 4+4. JOIN accepts ASCII lowercase and removes ASCII spaces and hyphens from 8–16 input characters. |
+| code | Exactly four ASCII digits as a string, from `0000` through `9999`. Preserve leading zeroes. A retired code cannot be issued again for one hour after replacement, closure or detected hard expiry. |
 | route, slot, proof, resume, salt | Each encodes 16 bytes as 22 canonical unpadded base64url characters. Route selects the room. Slot selects the outstanding grant. Keep the private proof and resume capability in memory only. |
 | movie, duration | Canonical lowercase tt plus 7–10 ASCII digits, and positive integer movie length in ms up to 21,600,000. |
 | check | Full 32-byte SHA-256 digest in 43 canonical unpadded base64url characters. See file check below. |
@@ -75,7 +75,7 @@ A successful attach receives WELCOME, TITLE, HOST, PEOPLE and STATE, in order. A
 | SEEK, SKIP | id, g, rev, term, media | Participating host only, absolute integer ms. Seek clamps within the movie. Skip must move forward and leave at least one second. |
 | CONTINUE | id, g, rev, term | Participating host releases a wait early, including a guest resume deferred to the wait deadline. |
 
-Use snapshots on stale state. Duplicate command numbers do not repeat a mutation. A roster change sends HOST, PEOPLE and STATE. Cases that close the socket include malformed frames and unsuccessful ATTACH. ERROR reasons here are invalid, badName, version, expired, full, busy, forbidden, timeout, stale, tooLong, unavailable and throttled. Only throttled has a nonzero retry hint of 1,000 ms. Avoid automatic retry loops. CLOSED reasons here are left, removed, ended, empty, idle, expired, server and noSuccessor. Transport loss can occur without a terminal frame.
+Use snapshots on stale state. Duplicate command numbers do not repeat a mutation. A roster change sends HOST, PEOPLE and STATE. Cases that close the socket include malformed frames and unsuccessful ATTACH. ERROR reasons here are invalid, badName, version, expired, full, busy, forbidden, timeout, stale, tooLong, unavailable and throttled. Only throttled has a positive retryMs, 1–1,800,000 ms. Show the remaining wait before another manual JOIN. Never automatically retry a code. CLOSED reasons here are left, removed, ended, empty, idle, expired, server and noSuccessor. Transport loss can occur without a terminal frame.
 
 Send five clock probes about 150 ms apart on connection, then a heartbeat every 15 s. A fresh five-probe burst is allowed after 30 s. A silent seat disconnects at 35 s. Detachment for silence or throttling closes the socket without CLOSED. Keep the in-memory resume capability, pause locally and use a fresh OPEN and ATTACH. Only a new WELCOME and current snapshot restore membership on the socket.
 
@@ -98,7 +98,11 @@ The method is inside the digest. Compare the full result locally using the recei
 
 ## Limits and local checks
 
-The edge binding allows 60 requests per minute. The directory limits creation to three per hour and failed code lookups to five per minute. Both count by IPv4 address or IPv6 /64. The directory salts each reservation and failed lookup digest independently and removes it after the rolling window. Each room accepts up to ten outstanding JOIN grants and one RESUME per member, at most 16 pending sockets. Revoking a grant closes its pending socket. Per second each TV gets two administrative commands, one snapshot, four statuses, two Ready changes with priority for withdrawal and two transport requests plus one reserved pause. Three consecutive rate refusals disconnect the socket. The server also closes above 16 KiB pending when the runtime exposes that count. No message history or chat commands in this step.
+The edge binding allows 60 requests per minute. The directory limits creation to three per hour and JOIN to 18 attempts per rolling minute. Both count by IPv4 address or IPv6 /64. After three misses, the directory blocks all code lookups for one minute. Subsequent misses increase the wait to 2, 4, 8, 16 and then 30 minutes. Blocked requests do not extend the wait. The directory salts each reservation and JOIN budget separately. The failure budget expires after an hour of inactivity. Credentialed RESUME uses a separate path.
+
+Each room accepts up to ten outstanding JOIN grants and one RESUME per member, at most 16 pending sockets. Revoking a grant closes its pending socket. Per second each TV gets two administrative commands, one snapshot, four statuses, two Ready changes with priority for withdrawal and two transport requests plus one reserved pause. Three consecutive rate refusals disconnect the socket. The server also closes above 16 KiB pending when the runtime exposes that count.
+
+No chat storage, history panel, backfill or preset replies. Future chat is phone-typed and shown briefly on the TV. Keep only visible messages until they disappear. Remote reactions stay separate. This step accepts no chat frames.
 
 Creation is switched off in both configurations. The operator must keep it off when any provider metric approaches 80% of its daily quota. With creation explicitly enabled, local checks stop new rooms at ten simultaneous rooms, 22.5 elapsed room-hours per UTC day minus RESERVED_MINUTES, or 40,000 directory calls in a UTC day. These counters cannot measure all provider usage or reserve future viewing time. Existing rooms remain usable within their limits. No paid fallback.
 

@@ -5,11 +5,12 @@ import { digest, frame, nonce, parse } from "../src/wire.js";
 import { directory } from "../src/directory.js";
 import { title, world } from "../test-support/world.js";
 
-test("eight symbols, normalized entry, no membership before ATTACH, exactly one last seat", async t => {
+test("four ASCII digits, no membership before ATTACH, exactly one last seat", async t => {
   const w = world(t), h = await w.host();
-  assert.match(h.code, /^[2-9A-HJ-NP-Z]{8}$/);
-  const formatted = h.code.slice(0, 4).toLowerCase() + " - " + h.code.slice(4);
-  for (let i = 0; i < 4; i++) await w.attach(await w.join(formatted), { name: "Sam" });
+  assert.match(h.code, /^[0-9]{4}$/);
+  for (const code of [1234, "123", "12345", "123 ", "1-23", "１２３４", "A123", "12345678"])
+    assert.equal((await w.join(code)).reason, "invalid");
+  for (let i = 0; i < 4; i++) await w.attach(await w.join(h.code), { name: "Sam" });
   const opens = await Promise.all([w.join(h.code), w.join(h.code)]);
   assert.equal(h.ws.last("PEOPLE").members.length, 5);
   const guests = await Promise.all(opens.map(o => w.attach(o, { name: "Jo" })));
@@ -170,10 +171,10 @@ test("reject duplicate keys, extra fields, binary, oversized, bad UTF-8, bad ver
 
 test("per-address limits, actor limits, edge backstop and rolling expiry", async t => {
   const w = world(t);
-  for (let i = 0; i < 5; i++) assert.equal((await w.join("AAAAAAAA")).reason, "expired");
-  assert.equal((await w.join("AAAAAAAA")).reason, "throttled");
+  for (let i = 0; i < 3; i++) assert.equal((await w.join("0251")).reason, "expired");
+  assert.equal((await w.join("0251")).reason, "throttled");
   w.tick(60000);
-  assert.equal((await w.join("AAAAAAAA")).reason, "expired");
+  assert.equal((await w.join("0251")).reason, "expired");
   const h = await w.host();
   for (let i = 0; i < 2; i++) assert.equal((await w.create()).type, "OPEN");
   assert.equal((await w.create()).reason, "throttled");
@@ -194,8 +195,8 @@ test("IPv6 aliases share their /64 for both edge and directory limits", async t 
   for (const addr of ["2001:DB8::1", "2001:0db8:0000:0000:abcd:ef01:2345:6789", "2001:db8::192.0.2.1"])
     assert.equal((await w.create(addr)).type, "OPEN");
   assert.equal((await w.create("2001:db8::abcd:0:1:2")).reason, "throttled");
-  for (let i = 0; i < 5; i++) assert.equal((await w.join("AAAAAAAA", "2001:db8::" + i)).reason, "expired");
-  assert.equal((await w.join("AAAAAAAA", "2001:db8:0:0:1::")).reason, "throttled");
+  for (let i = 0; i < 3; i++) assert.equal((await w.join("0251", "2001:db8::" + i)).reason, "expired");
+  assert.equal((await w.join("0251", "2001:db8:0:0:1::")).reason, "throttled");
   assert.equal(new Set(keys).size, 1);
   assert.equal((await w.create("2001:db8:0:1::1")).type, "OPEN");
   assert.equal((await w.create("192.0.2.1")).type, "OPEN");
@@ -203,24 +204,24 @@ test("IPv6 aliases share their /64 for both edge and directory limits", async t 
   assert.equal(new Set(keys).size, 4);
 });
 
-test("fresh digests per reservation and miss survive directory restart and expire on rolling deadlines", async t => {
+test("fresh digests per reservation and JOIN budget survive restart and expire on rolling deadlines", async t => {
   const w = world(t), ip = "192.0.2.10";
   w.tick(86400000 - 1000);
   for (let i = 0; i < 3; i++) await w.create(ip);
-  for (let i = 0; i < 5; i++) await w.join("AAAAAAAA", ip);
+  for (let i = 0; i < 5; i++) await w.join("0251", ip);
   const dir = w.env.DIRECTORY.objects.get("v1");
   const attempts = () => dir.db.get("directory").attempts;
-  assert.equal(new Set(attempts().map(a => a.hash)).size, 8);
-  assert.equal(new Set(attempts().map(a => a.salt)).size, 8);
+  assert.equal(new Set(attempts().map(a => a.hash)).size, 4);
+  assert.equal(new Set(attempts().map(a => a.salt)).size, 4);
   const stored = JSON.stringify([...dir.db]);
   assert.ok(!stored.includes(ip) && !stored.includes(await digest(ip)));
   dir.restart();
   w.tick(1000);
   assert.equal((await w.create(ip)).reason, "throttled");
-  assert.equal((await w.join("AAAAAAAA", ip)).reason, "throttled");
+  assert.equal((await w.join("0251", ip)).reason, "throttled");
   w.tick(59000);
   await dir.instance.alarm();
-  assert.equal(attempts().length, 3);
+  assert.equal(attempts().length, 4);
   w.tick(3540000);
   await dir.instance.alarm();
   assert.equal(attempts().length, 0);
@@ -232,7 +233,7 @@ test("attachments recover after eviction, no plaintext credentials in storage, n
   await guest.lose();
   const open = await w.resume(h, guest);
   const durable = JSON.stringify([...h.ws.object.db, ...w.env.DIRECTORY.objects.get("v1").db]);
-  for (const value of [h.code, h.ws.last("WELCOME").resume, open.proof, h.ws.last("TITLE").check, "Alex", "tt1234567"])
+  for (const value of [JSON.stringify(h.code), h.ws.last("WELCOME").resume, open.proof, h.ws.last("TITLE").check, "Alex", "tt1234567"])
     assert.ok(!durable.includes(value));
   h.ws.object.restart();
   w.env.DIRECTORY.objects.get("v1").restart();

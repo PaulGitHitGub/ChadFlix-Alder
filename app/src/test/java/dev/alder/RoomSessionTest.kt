@@ -30,7 +30,8 @@ internal class RoomSessionTest : RoomSession.Loop, RoomSession.Listener {
     private var error = ""
     override fun changed(session: RoomSession) { updates++ }
     override fun rejected(id: Long, reason: String) { error = reason }
-    override fun closed(reason: String) { closes.add(reason) }
+    private var retry = 0L
+    override fun closed(reason: String, retryMs: Long) { closes.add(reason); retry = retryMs }
     private val room = RoomSession(this, { events ->
         assertTrue(links.all { it.stopped })
         Fake(events).also { links.add(it) }
@@ -89,7 +90,16 @@ internal class RoomSessionTest : RoomSession.Loop, RoomSession.Listener {
         }
         fun lose() { events.lost(); tick() }
     }
-    private fun join() = room.join("Jo", "ABCD2345")
+    private fun join() = room.join("Jo", "0042")
+    @Test fun numericCodeIsPreservedAndBackoffNeverAutoRetriesJoin() {
+        join()
+        assertEquals("0042", link.request.get("code"))
+        link.receive("ERROR", """"reason":"throttled","retryMs":120000""")
+        tick(180000)
+        clean("throttled")
+        assertEquals(120000L, retry)
+        assertEquals(1, links.size)
+    }
     private fun clean(reason: String) {
         assertEquals(listOf(reason), closes)
         assertNull(room.snapshot)
@@ -106,8 +116,8 @@ internal class RoomSessionTest : RoomSession.Loop, RoomSession.Listener {
         assertEquals(2, link.request.length())
         link.online()
         assertEquals("Jo", link.sent.first().getString("name"))
-        link.receive("INVITATION", """"code":"ABCD2345","until":1000000""")
-        assertEquals("ABCD2345", room.invitation)
+        link.receive("INVITATION", """"code":"0042","until":1000000""")
+        assertEquals("0042", room.invitation)
         room.leave()
         room.leave()
         assertEquals("LEAVE", link.sent.last().getString("type"))

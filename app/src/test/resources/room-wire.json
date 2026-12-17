@@ -1,6 +1,6 @@
 [
   {"type":"CREATE","v":1},
-  {"type":"JOIN","v":1,"code":"ABCD2345"},
+  {"type":"JOIN","v":1,"code":"0042"},
   {"type":"PING","v":1,"a":123,"rev":4},
   {"type":"SNAPSHOT","v":1,"id":1,"g":2,"rev":4},
   {"type":"READY","v":1,"id":2,"g":2,"rev":4,"value":false},

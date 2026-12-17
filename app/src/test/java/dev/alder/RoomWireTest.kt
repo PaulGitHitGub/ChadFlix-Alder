@@ -6,6 +6,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RoomWireTest {
+    @Test fun invitationsRequireFourAsciiDigitsAndChatIsNotAStoredFrame() {
+        val invite = """{"v":1,"type":"INVITATION","code":"0000","until":60000}"""
+        assertNotNull(RoomWire.decode(invite))
+        for (bad in listOf("123", "1-23", "12345", " 123", "１２３４", "ABCD", "12345678")) {
+            assertNull(RoomWire.decode(invite.replace("0000", bad)))
+            assertThrows(IllegalArgumentException::class.java) { RoomWire.encode("JOIN", "code" to bad) }
+        }
+        assertNull(RoomWire.decode("""{"v":1,"type":"CHAT","text":"fixture"}"""))
+    }
+
     @Test fun sharedCommandsRoundTrip() {
         val rows = JSONArray(javaClass.getResourceAsStream("/room-wire.json")!!.bufferedReader().use { it.readText() })
         for (i in 0 until rows.length()) {
