@@ -14,6 +14,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -39,7 +40,8 @@ internal class RoomPlayLayer(
     private val controlsShown: () -> Boolean,
     /** A menu, Info, a panel or the loading screen is up over the picture: chat and reactions wait. */
     private val covered: () -> Boolean,
-    private val captionsOn: () -> Boolean,
+    /** The highest point the subtitles can reach, in this layer's px; null when none are on. */
+    private val captionTop: () -> Int?,
     /** Where the timeline is on screen at this point of the movie, in this layer's px (null: not known). */
     private val timelineX: (Long) -> Float?,
     private val toButton: (RoomButton) -> Unit,
@@ -87,6 +89,9 @@ internal class RoomPlayLayer(
         super.onDetachedFromWindow()
     }
 
+    /** Back over the picture: the room's Leave Room?. */
+    fun askLeave() { actions?.askLeave() }
+
     /** The player's controls came or went, or something over the picture did: what depends on them moves. */
     fun sync() { if (drawn != null) render() }
 
@@ -94,16 +99,19 @@ internal class RoomPlayLayer(
     val inRoom get() = drawn?.alone == false
     /** A guest in the room: seek and skip are the host's. */
     val guest get() = drawn?.guest == true
-    /** A panel is up and owns the remote: Back closes it. */
-    val open get() = panel != null
-    /** The wait card is up. */
+    /** A panel or the wait card is up and owns the remote. */
+    val open get() = panel != null || holding
+    /** The wait card is up: it owns the remote and covers the picture, like a panel. */
     val holding get() = holdBox.visibility == VISIBLE
 
     private fun render() {
         val s = RoomPlayUi.state
         if (s == null) {
             drawn = null
-            (parent as? android.view.ViewGroup)?.removeView(this)
+            close()
+            for (b in bursts) if (b != null) { b.anim.cancel(); removeCallbacks(b.off) }
+            // Posted: the room may end while this layer is still being attached, and a parent must not lose a child mid-way.
+            post { if (RoomPlayUi.state == null) (parent as? android.view.ViewGroup)?.removeView(this) }
             changed(null)
             return
         }
@@ -111,6 +119,11 @@ internal class RoomPlayLayer(
         if (s.alone) close()
         stack(s); notice(s); hold(s); chat(s); reactions(s)
         (panelBox.getChildAt(0) as? PeoplePanel)?.bind(s)
+        if (panel == RoomButton.CHAT && chatShape != "${s.phonePaired}/${s.hideChat}") {
+            val second = panelBox.findFocus()?.let { f -> (f.parent as? ViewGroup)?.indexOfChild(f) == 2 } == true
+            openChatMenu()
+            if (second) ((panelBox.getChildAt(0) as? ViewGroup)?.getChildAt(2))?.requestFocus()
+        }
         changed(s)
     }
 
@@ -122,20 +135,26 @@ internal class RoomPlayLayer(
         val code = e.keyCode
         val down = e.action == KeyEvent.ACTION_DOWN
         if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE) return null
-        if (open) {
-            if (code != KeyEvent.KEYCODE_BACK) return false
-            if (!down) back()
-            return true
-        }
         if (holding) {
             when (code) {
                 KeyEvent.KEYCODE_BACK -> if (!down) actions?.askLeave()
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                     if (holdBox.findFocus() != null) return false // the host's Continue Without
+                    val go = holdBox.findViewWithTag<View>("continue")
+                    if (go != null) { if (down) go.requestFocus(); return true } // the remote had wandered: back on it first
                     if (down && e.repeatCount == 0) playPause() // a guest's OK pauses the wait, like Play/Pause
                 }
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_NEXT,
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_TAB -> {} // nothing moves under the card
+                else -> return null // Stop, volume and the rest as ever
             }
-            return true // nothing else moves under the card
+            return true
+        }
+        if (open) {
+            if (code != KeyEvent.KEYCODE_BACK) return false
+            if (!down) back()
+            return true
         }
         val seek = code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || code == KeyEvent.KEYCODE_MEDIA_REWIND ||
             (!shown && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT))
@@ -167,7 +186,7 @@ internal class RoomPlayLayer(
 
     /** A person's face in the corner: their circle with a dark rim, so the overlapping ones stay apart. */
     private fun cornerFace() = face(null).apply {
-        background = InsetDrawable(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xB30E0C0A.toInt()) }, 0.0173f)
+        background = InsetDrawable(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xB30E0C0A.toInt()) }, 1)
     }
 
     private fun stack(s: RoomPlay) {
@@ -239,11 +258,12 @@ internal class RoomPlayLayer(
         val paused = t == null && s.pausedBy != null
         val shown = t ?: s.pausedBy?.let { RoomNotice(0, NoticeKind.PLAYING, it.who, it.atMs) }
         val moved = shown?.kind == NoticeKind.MOVED && controlsShown()
-        val key = if (shown == null) null else "${shown.serial}/$paused/${shown.kind}/${shown.who?.id}/${shown.atMs}/$moved"
+        val key = if (shown == null) null else "${shown.serial}/$paused/${shown.kind}/${shown.who?.id}/${shown.atMs}"
+        val markWant = if (moved) key else null
+        if (markWant != markKey) { markKey = markWant; markBox.removeAllViews(); if (moved) mark(shown!!) }
         if (key == pillKey) return
         pillKey = key
         pillBox.removeAllViews()
-        markBox.removeAllViews()
         if (shown == null) return
         val who = shown.who
         val at = shown.atMs?.let { movieClock(it) }
@@ -271,8 +291,14 @@ internal class RoomPlayLayer(
         pillBox.addView(pill, LayoutParams(-2, screen.dp(40), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = screen.dp(26) })
         pill.alpha = 0f; pill.translationY = -screen.dp(6).toFloat()
         with(screen) { pill.enter().alpha(1f).translationY(0f) }
-        // Who moved the movie, on the timeline, while the controls are up.
-        if (moved && who != null && shown.atMs != null) {
+    }
+
+    private var markKey: String? = null
+
+    /** Who moved the movie, on the timeline, while the controls are up. */
+    private fun mark(shown: RoomNotice) {
+        val who = shown.who
+        if (who != null && shown.atMs != null) {
             val x = timelineX(shown.atMs) ?: return
             val mark = LinearLayout(screen).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
@@ -351,7 +377,14 @@ internal class RoomPlayLayer(
     private val rows = LinkedHashMap<Long, View>()
     private val chatTick = Runnable { showChat() }
 
-    private fun chatHidden(s: RoomPlay) = s.alone || s.hideChat || covered() || controlsShown()
+    private fun chatHidden(s: RoomPlay) = s.alone || s.hideChat || covered() || controlsShown() || chatBottom() == null
+
+    /** The chat stack's distance from the bottom: its usual place, or above the subtitles; null when they leave no room for it. */
+    private fun chatBottom(): Int? {
+        val top = captionTop() ?: return screen.dp(Screen.PAD)
+        if (top < height / 2) return null // subtitles high on the picture, or placed by the file: Q22, hidden rather than over them
+        return maxOf(screen.dp(Screen.PAD), height - top + screen.dp(CHAT_GAP))
+    }
 
     private fun chat(s: RoomPlay) {
         val now = SystemClock.uptimeMillis()
@@ -367,10 +400,12 @@ internal class RoomPlayLayer(
         val now = SystemClock.uptimeMillis()
         val live = s.chat.filter { (chatSeen[it.id] ?: -1L).let { at -> at >= 0 && now - at < CHAT_MS } }.takeLast(CHAT_SHOWN)
         chatBox.visibility = if (chatHidden(s)) INVISIBLE else VISIBLE
-        // Clear of the captions: with subtitles on, the whole stack sits above their band.
-        val bottom = screen.dp(if (captionsOn()) CHAT_OVER_CAPTIONS else Screen.PAD)
-        (chatBox.layoutParams as LayoutParams).let { if (it.bottomMargin != bottom) { it.bottomMargin = bottom; chatBox.layoutParams = it } }
-        for (id in rows.keys.toList()) if (live.none { it.id == id }) rows.remove(id)?.let(::fadeOut)
+        // Clear of the subtitles: with them on, the whole stack sits above where they can reach.
+        chatBottom()?.let { bottom -> (chatBox.layoutParams as LayoutParams).let { if (it.bottomMargin != bottom) { it.bottomMargin = bottom; chatBox.layoutParams = it } } }
+        for (id in rows.keys.toList()) if (live.none { it.id == id }) rows.remove(id)?.let { row ->
+            // Its 6 seconds are up: it fades. Pushed out by a newer line: it goes at once, so no more than four are ever up.
+            if (now - (chatSeen[id] ?: 0L) >= CHAT_MS) fadeOut(row) else { row.animate().cancel(); chatBox.removeView(row) }
+        }
         live.forEachIndexed { i, line ->
             val row = rows.getOrPut(line.id) {
                 chatRow(line).also {
@@ -406,7 +441,7 @@ internal class RoomPlayLayer(
     /** One of the three places a reaction pops up in; its animator and its timer are its own, reused for every reaction. */
     private class Burst(val view: LinearLayout, val emoji: TextView, val name: TextView, val face: RoomFace) {
         var id = -1L
-        var low: Boolean? = null
+        var low: Int? = null // where it was last placed: -1 high, else its distance from the bottom
         val off = Runnable { view.visibility = GONE }
         // The mock's keyframes in one pass: in over the first 12% (fading up from 80% size), held, out over the last 20%.
         val anim: ValueAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -428,15 +463,21 @@ internal class RoomPlayLayer(
 
     private fun reactions(s: RoomPlay) {
         var newest = reacted
+        val off = s.alone || s.hideReactions || covered()
+        if (off) for (b in bursts) if (b != null && b.view.visibility == VISIBLE) { b.anim.cancel(); removeCallbacks(b.off); b.view.visibility = GONE }
         for (r in s.reactions) if (r.id > reacted) {
             if (r.id > newest) newest = r.id
-            if (!s.alone && !s.hideReactions && !covered()) burst(r)
+            if (!off) burst(r)
         }
         reacted = newest
     }
 
     /** A reaction pops up at the upper end (with captions on, low on the picture, clear of them) for 1.2 seconds; three at most. */
     private fun burst(r: Reaction) {
+        // High on the right as drawn; with subtitles on, low in the middle just above them, unless they reach too high.
+        val top = captionTop()
+        val bottom = top?.let { maxOf(screen.dp(200), height - it + screen.dp(8)) }
+        if (bottom != null && height - bottom - screen.dp(BURST_H) < screen.dp(86)) return
         var slot = bursts.indexOfFirst { it == null || it.view.visibility != VISIBLE }
         if (slot < 0) slot = bursts.indices.minByOrNull { bursts[it]!!.id }!! // the oldest goes first
         val b = bursts[slot] ?: burstView().also { bursts[slot] = it; reactBox.addView(it.view) }
@@ -445,12 +486,12 @@ internal class RoomPlayLayer(
         b.emoji.text = REACTIONS[r.emoji.coerceIn(0, REACTIONS.lastIndex)].first
         b.name.text = name(r.who)
         b.face.letter = r.who.name.take(1).uppercase(); b.face.color = r.who.color
-        val low = captionsOn()
-        if (b.low != low) { // placed once per slot and caption mode, not per reaction
+        val low = bottom ?: -1
+        if (b.low != low) { // placed once per slot and subtitle place, not per reaction
             b.low = low
-            b.view.layoutParams = LayoutParams(-2, -2, (if (low) Gravity.BOTTOM else Gravity.TOP) or Gravity.START).apply {
-                marginStart = screen.dp(if (low) 405 + slot * 75 else 840 - slot * 75)
-                if (low) bottomMargin = screen.dp(200) else topMargin = screen.dp(86)
+            b.view.layoutParams = LayoutParams(-2, -2, (if (bottom != null) Gravity.BOTTOM else Gravity.TOP) or Gravity.START).apply {
+                marginStart = screen.dp(if (bottom != null) 405 + slot * 75 else 840 - slot * 75)
+                if (bottom != null) bottomMargin = bottom else topMargin = screen.dp(86)
             }
         }
         b.view.visibility = VISIBLE
@@ -480,7 +521,6 @@ internal class RoomPlayLayer(
     // ------------------------------------------------------------------ the panels
 
     private var panel: RoomButton? = null
-    private var lastEmoji = 0
 
     /** React: the six reactions in a row above the buttons; OK sends one and closes, the remote back on React. */
     fun openPicker() {
@@ -488,7 +528,7 @@ internal class RoomPlayLayer(
         close()
         val tiles = REACTIONS.mapIndexed { i, (emoji, word) -> EmoTile(screen, emoji, screen.getString(word)).apply {
             id = View.generateViewId()
-            setOnClickListener { lastEmoji = i; back(); actions?.react(i) }
+            setOnClickListener { back(); actions?.react(i) }
         } }
         tiles.forEachIndexed { i, t ->
             t.nextFocusUpId = t.id; t.nextFocusDownId = t.id
@@ -500,7 +540,7 @@ internal class RoomPlayLayer(
             tiles.forEachIndexed { i, t -> addView(t, LinearLayout.LayoutParams(screen.dp(56), screen.dp(56)).apply { if (i > 0) marginStart = screen.dp(4) }) }
         }
         show(RoomButton.REACT, card, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = screen.dp(PANEL_BOTTOM) })
-        tiles[lastEmoji].requestFocus()
+        tiles[0].requestFocus()
     }
 
     /** Chat: a small card over the Chat button, to pair a phone (or disconnect it) and to hide the chat lines on this TV. */
@@ -509,6 +549,7 @@ internal class RoomPlayLayer(
         if (s.alone) return
         close()
         val paired = s.phonePaired
+        chatShape = "$paired/${s.hideChat}"
         val pair = RoomPill(screen, screen.getString(if (paired) R.string.rp_disconnect_phone else R.string.rp_pair_phone), Screen.BUTTON_H, Screen.SMALL * 1.1f, 16)
             .apply { setOnClickListener { back(); if (paired) actions?.disconnectPhone() else actions?.pairPhone() } }
         val hide = RoomPill(screen, screen.getString(if (s.hideChat) R.string.rp_show_chat else R.string.rp_hide_chat), Screen.BUTTON_H, Screen.SMALL * 1.1f, 16)
@@ -535,6 +576,8 @@ internal class RoomPlayLayer(
         })
         pair.requestFocus()
     }
+
+    private var chatShape = ""
 
     /** Where the Chat button's centre is, in this layer's px; the player sets it when its buttons are laid out. */
     var chatX: Float? = null
@@ -608,31 +651,45 @@ internal class RoomPlayLayer(
             val rows = s.viewers.map { v -> PersonRow(v).apply { tag = "p-${v.seat.id}"; id = View.generateViewId() } }
             rows.forEach { list.addView(it, LayoutParams(-1, screen.dp(46)).apply { bottomMargin = screen.dp(2) }) }
             val host = s.canSeek
-            val top = listOfNotNull(
+            val pills = listOfNotNull(
                 if (host) footPill("inv", R.string.room_invite) { actions?.invitePeople() } else null,
                 footPill("rx", if (s.hideReactions) R.string.rp_show_reactions else R.string.rp_hide_reactions) { actions?.hideReactions(!s.hideReactions) },
                 footPill("leave", R.string.room_leave) { actions?.askLeave() })
             val end = if (host) footPill("end", R.string.room_end) { actions?.askEnd() } else null
-            foot.addView(row(top))
-            if (end != null) foot.addView(row(listOf(end)).apply { (layoutParams as LayoutParams).topMargin = screen.dp(5) })
-            // The remote's way, as drawn: rows stop at the sides; the last row goes down to the first row's second button;
-            // End Room hangs under the first row.
+            // As drawn, End Room starts a row of its own; otherwise as many to a row as fit the panel in this language and size.
+            val lines = flow(pills, screen.dp(320 - 24)) + listOfNotNull(end?.let { listOf(it) })
+            lines.forEachIndexed { i, line -> foot.addView(row(line).apply { if (i > 0) (layoutParams as LayoutParams).topMargin = screen.dp(5) }) }
+            // The remote's way, as drawn: rows stop at the sides; the last person goes down to Hide Reactions (the host) or Leave
+            // Room (a guest); a row of buttons goes up to the row above (the first goes to the last person) and down to the next.
+            val landing = (if (host) pills.firstOrNull { it.tag == "rx" } else pills.firstOrNull { it.tag == "leave" }) ?: pills.first()
             rows.forEachIndexed { i, r ->
                 r.nextFocusLeftId = r.id; r.nextFocusRightId = r.id
                 r.nextFocusUpId = rows[maxOf(i - 1, 0)].id
-                r.nextFocusDownId = if (i < rows.lastIndex) rows[i + 1].id else top[minOf(1, top.lastIndex)].id
+                r.nextFocusDownId = if (i < rows.lastIndex) rows[i + 1].id else landing.id
             }
-            top.forEachIndexed { i, p ->
-                p.nextFocusUpId = rows.lastOrNull()?.id ?: p.id
-                p.nextFocusDownId = end?.id ?: p.id
-                p.nextFocusLeftId = top[maxOf(i - 1, 0)].id; p.nextFocusRightId = top[minOf(i + 1, top.lastIndex)].id
-            }
-            end?.let { it.nextFocusUpId = top.first().id; it.nextFocusDownId = it.id; it.nextFocusLeftId = it.id; it.nextFocusRightId = it.id }
+            lines.forEachIndexed { k, line -> line.forEachIndexed { i, p ->
+                p.nextFocusUpId = if (k == 0) rows.lastOrNull()?.id ?: p.id else lines[k - 1].first().id
+                p.nextFocusDownId = if (k < lines.lastIndex) lines[k + 1].first().id else p.id
+                p.nextFocusLeftId = line[maxOf(i - 1, 0)].id; p.nextFocusRightId = line[minOf(i + 1, line.lastIndex)].id
+            } }
             if (keep != null) (findViewWithTag<View>(keep) ?: rows.firstOrNull())?.requestFocus()
         }
 
         private fun footPill(tag: String, words: Int, go: () -> Unit) = RoomPill(screen, screen.getString(words), 30, Screen.LABEL_SP, 11)
             .apply { this.tag = tag; id = View.generateViewId(); setOnClickListener { go() } }
+
+        /** [pills] in rows no wider than [room] px, each pill measured with its words. */
+        private fun flow(pills: List<View>, room: Int): List<List<View>> {
+            val out = ArrayList<MutableList<View>>()
+            var used = 0
+            for (p in pills) {
+                p.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+                val w = p.measuredWidth
+                if (out.isEmpty() || used + screen.dp(5) + w > room) { out.add(ArrayList()); used = w } else used += screen.dp(5) + w
+                out.last().add(p)
+            }
+            return out
+        }
 
         private fun row(pills: List<View>) = LinearLayout(screen).apply {
             pills.forEachIndexed { i, p -> addView(p, LinearLayout.LayoutParams(-2, screen.dp(30)).apply { if (i > 0) marginStart = screen.dp(5) }) }
@@ -695,9 +752,9 @@ internal class RoomPlayLayer(
         const val DIALOG_SURFACE = 0xF01E1A16.toInt() // pickerSurface's own fill, at the picker's rounder corner
         const val CHAT_W = 310 // dp: 620 px
         const val CHAT_GAP = 6
-        const val CHAT_OVER_CAPTIONS = 130 // dp from the bottom: above the caption band
         const val CHAT_FADE_MS = 400L
         const val BURST_MS = 1200L
+        const val BURST_H = 70 // dp: an emoji and its name chip
         const val CHAT_MENU_W = 230 // dp: 460 px
         const val PANEL_BOTTOM = 95 // dp: the React and Chat cards' bottom edge, above the buttons
     }
@@ -734,7 +791,7 @@ internal class DrainRing(context: Context) : View(context) {
     private val tween = ValueAnimator.ofFloat(0f, 1f).apply {
         interpolator = LinearInterpolator()
         duration = 1000
-        addUpdateListener { share = from + (target - from) * (it.animatedValue as Float); invalidate() }
+        addUpdateListener { share = from + (target - from) * it.animatedFraction; invalidate() }
     }
 
     /** Moves the arc to [to] over the next second (at once when animations are off, or before it is on screen). */

@@ -84,18 +84,18 @@ internal object RoomPlayUi {
     var actions: RoomPlayActions? = null
     var state: RoomPlay? = null
         private set
-    private val listeners = ArrayList<() -> Unit>()
+    private var listeners = emptyList<() -> Unit>() // copied on change, so nothing is allocated until a screen listens
 
     /** The room moved on; null when it is gone for good. */
     fun show(next: RoomPlay?) {
         if (next == state) return
         state = next
-        for (l in listeners.toList()) l()
+        for (l in listeners) l()
     }
 
     /** A screen listens while it is on show and stops when it goes, so a closed one is never kept. */
-    fun listen(l: () -> Unit) { listeners.add(l) }
-    fun unlisten(l: () -> Unit) { listeners.remove(l) }
+    fun listen(l: () -> Unit) { listeners = listeners + l }
+    fun unlisten(l: () -> Unit) { listeners = listeners - l }
 }
 
 /** How long a line of chat stays up, and a notice (the one that waits for a press, [Pause], stays until play). */

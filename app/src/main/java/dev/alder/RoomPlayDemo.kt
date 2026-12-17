@@ -9,8 +9,8 @@ import android.os.Looper
  * an experimental build plays as if three friends were watching too, so the faces, notices, wait card, chat, reactions and
  * People can be walked through with the remote. Nothing here talks to a network, and the movie itself is never paused or moved.
  *
- * It is on only when the app's versionName contains "demo" (a release build never has it) and no real room session has set
- * [RoomPlayUi.actions]. TO REMOVE IT: delete this file and the two `RoomPlayDemo` lines in PlayerActivity (onCreate and
+ * It is on only while slice 2's lobby demo is (RoomDemo.install: the versionName contains "demo", which a release build never
+ * has) and no real room session has set [RoomPlayUi.actions]; the player checks that before touching this object. TO REMOVE IT: delete this file and the two `RoomPlayDemo` lines in PlayerActivity (onCreate and
  * onDestroy). Nothing else refers to it.
  *
  * Movies take turns: the first one you open you are the host (Continue Without on the wait card, Invite People and End Room in
@@ -30,10 +30,8 @@ internal object RoomPlayDemo : RoomPlayActions {
 
     private var owner: Context? = null
 
-    /** A movie opens: in a demo build, it opens in the fake room. */
-    fun start(context: Context) {
-        if (Updates.mine(context).contains("demo")) begin(context, opens++ % 2 == 0)
-    }
+    /** A movie opens in a demo build (the player asks only while slice 2's RoomDemo is on): it opens in the fake room. */
+    fun start(context: Context) = begin(context, opens++ % 2 == 0)
 
     fun begin(context: Context, host: Boolean) {
         if (RoomPlayUi.actions != null && RoomPlayUi.actions !== this) return

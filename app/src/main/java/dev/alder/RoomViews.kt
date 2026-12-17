@@ -42,7 +42,7 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
     var color = 0
         set(value) { field = value; paints(); invalidate() }
     var ring = Ring.NONE
-        set(value) { field = value; paints(); spin(); invalidate() }
+        set(value) { if (field == value) return; field = value; paints(); spin(); invalidate() }
     /** The remote is on this person's seat: a white ring stands off the circle. */
     var picked = false
         set(value) { field = value; invalidate() }
@@ -69,7 +69,7 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
     private val turner = ValueAnimator.ofFloat(0f, 360f).apply {
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
-        addUpdateListener { turn = it.animatedValue as Float; invalidate() }
+        addUpdateListener { turn = 360f * it.animatedFraction; invalidate() } // the primitive fraction: no boxed Float a frame
     }
 
     private fun faded() = when (ring) { Ring.AWAY -> 0.38f; Ring.BAD -> 0.55f; else -> 1f }

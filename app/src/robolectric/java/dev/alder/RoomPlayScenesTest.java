@@ -190,9 +190,14 @@ public class RoomPlayScenesTest {
     /** The room's button [i] (0 React, 1 Chat, 2 People). */
     private View roomButton(int i) { return ((ViewGroup) ((List<?>) getField(player, "roomCells")).get(i)).getChildAt(0); }
 
-    /** Subtitles on: the layer is told so, and a caption is drawn where the reference has it. */
+    /** Subtitles on: they can reach [top] px (from the player's own placing, here the reference's band). */
+    private void captionTop(Integer top) {
+        setField(layer(), "captionTop", (kotlin.jvm.functions.Function0<Integer>) () -> top);
+    }
+
+    /** Subtitles on: the layer is told where they reach (the mock's band, y 874, less the gap), and a caption is drawn there. */
     private void captions() {
-        setField(layer(), "captionsOn", (kotlin.jvm.functions.Function0<Boolean>) () -> true);
+        captionTop(832);
         TextView line = new TextView(player);
         line.setText("We have to leave before the window closes.");
         line.setTextSize(23);
@@ -359,6 +364,111 @@ public class RoomPlayScenesTest {
         assertNull(layer());
         assertTrue(((List<?>) getField(player, "roomCells")).isEmpty());
         host.finish();
+    }
+
+    // ---------------------------------------------------------------- fix 1
+
+    @Test public void chatAndReactionsKeepClearOfTheSubtitlesWhereverTheyAre() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        View chat = getField(layer(), "chatBox");
+        captionTop(700); // High, or a larger size: the stack sits above them
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null,
+            List.of(new ChatLine(1, SAM_S, "Look at that.")), List.of(new Reaction(2, PRIYA_S, 1)), false, false));
+        idle(50);
+        assertEquals(1080 - 700 + 12, ((FrameLayout.LayoutParams) chat.getLayoutParams()).bottomMargin);
+        assertEquals(View.VISIBLE, chat.getVisibility());
+        View burst = ((ViewGroup) getField(layer(), "reactBox")).getChildAt(0);
+        assertTrue("the reaction ends above them", burst.getBottom() <= 700);
+        idle(1_300); // the first reaction is over
+        captionTop(300); // high on the picture, or placed by the file: hidden rather than over them (Q22)
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null,
+            List.of(new ChatLine(1, SAM_S, "Look at that."), new ChatLine(3, SAM_S, "Again!")), List.of(new Reaction(2, PRIYA_S, 1), new Reaction(4, PRIYA_S, 2)), false, false));
+        idle(50);
+        assertEquals(View.INVISIBLE, chat.getVisibility());
+        int shown = 0;
+        ViewGroup bursts = getField(layer(), "reactBox");
+        for (int i = 0; i < bursts.getChildCount(); i++) if (bursts.getChildAt(i).getVisibility() == View.VISIBLE) shown++;
+        assertEquals("no reaction over them either", 0, shown);
+        done();
+    }
+
+    @Test public void aScrubNotYetSoughtIsDroppedByBackAndByLosingTheTimeline() throws Exception {
+        open(plain(true), false);
+        controls(button("bar"));
+        callInstanceMethod(player, "scrub", ClassParameter.from(long.class, 10_000L));
+        callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, false)); // what Back does
+        idle(1_000);
+        assertFalse("Back discards it", calls.contains("seekTo"));
+        controls(button("bar"));
+        callInstanceMethod(player, "scrub", ClassParameter.from(long.class, 10_000L));
+        RoomPlayUi.INSTANCE.show(plain(false)); // the host is a guest now
+        idle(1_000);
+        assertFalse("a guest's TV never seeks", calls.contains("seekTo"));
+        RoomPlayUi.INSTANCE.show(plain(true));
+        controls(button("bar"));
+        callInstanceMethod(player, "scrub", ClassParameter.from(long.class, 10_000L));
+        idle(1_000);
+        assertTrue("the host's scrub still lands", calls.contains("seekTo"));
+        done();
+    }
+
+    @Test public void theWaitCardHoldsOnlyTheKeysItNeeds() throws Exception {
+        open(play(people(true, Presence.BUFFERING), null, null, new Hold(SAM_S, 7, 10, false), List.of(), List.of(), false, false), false);
+        RoomPlayLayer layer = layer();
+        assertNull("volume as ever", layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP), false));
+        assertNull("Stop as ever", layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP), false));
+        assertEquals(Boolean.TRUE, layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT), false));
+        assertTrue("it covers the picture like a panel: no controls or Skip Intro over it", (Boolean) callInstanceMethod(player, "panelUp"));
+        controls(button("playPause")); // the remote wandered off the card
+        assertTrue("(the rig moved it)", button("playPause").isFocused());
+        assertEquals(Boolean.TRUE, layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER), false));
+        layer.key(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER), false);
+        assertTrue("OK first puts it back on Continue Without", root.findFocus() != null && "continue".equals(root.findFocus().getTag()));
+        assertFalse("and the host's OK does not pause", calls.contains("pause"));
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(List.of("continueWithout"), calls);
+        done();
+    }
+
+    @Test public void continueAloneGivesBackTheOrdinaryRow() throws Exception {
+        open(plain(true), false);
+        View stream = getField(player, "streamCell");
+        assertEquals("React in its place", View.GONE, stream.getVisibility());
+        RoomPlayUi.INSTANCE.show(play(List.of(), null, new RoomNotice(9, NoticeKind.ALONE, null, null), null, List.of(), List.of(), false, false));
+        idle(50);
+        assertEquals("Change Stream is back", View.VISIBLE, stream.getVisibility());
+        ViewGroup half = (ViewGroup) stream.getParent();
+        assertEquals("the row as it always is", 1f, ((android.widget.LinearLayout.LayoutParams) half.getLayoutParams()).weight, 0f);
+        for (int i = 0; i < 3; i++) assertEquals(View.GONE, ((View) ((List<?>) getField(player, "roomCells")).get(i)).getVisibility());
+        done();
+    }
+
+    @Test public void peoplesButtonsFitInEveryLanguage() throws Exception {
+        for (String lang : new String[]{"en-US", "de", "es", "fr", "it", "pt", "hi", "ar"}) {
+            RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", lang).commit();
+            for (boolean hidden : new boolean[]{false, true}) {
+                open(play(people(true, Presence.WATCHING), null, null, null, List.of(), List.of(), false, false), true);
+                if (hidden) RoomPlayUi.INSTANCE.show(new RoomPlay(people(true, Presence.WATCHING), null, null, null, List.of(), List.of(), false, true, false));
+                layer().openPeople();
+                idle(400);
+                ViewGroup panel = (ViewGroup) ((ViewGroup) getField(layer(), "panelBox")).getChildAt(0);
+                ViewGroup foot = (ViewGroup) panel.getChildAt(panel.getChildCount() - 1);
+                int room = panel.getWidth() - panel.getPaddingLeft() - panel.getPaddingRight();
+                for (int r = 0; r < foot.getChildCount(); r++) {
+                    ViewGroup row = (ViewGroup) foot.getChildAt(r);
+                    View last = row.getChildAt(row.getChildCount() - 1);
+                    assertTrue(lang + ": row " + r + " fits", last.getRight() <= room);
+                    for (int i = 0; i < row.getChildCount(); i++) {
+                        TextView pill = (TextView) row.getChildAt(i);
+                        assertEquals(lang + ": " + pill.getText() + " is whole", 1, pill.getLayout().getLineCount());
+                        assertEquals(lang + ": " + pill.getText() + " is whole", 0, pill.getLayout().getEllipsisCount(0));
+                    }
+                }
+                done();
+            }
+        }
+        RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit();
     }
 
     // ---------------------------------------------------------------- the look-only demo
