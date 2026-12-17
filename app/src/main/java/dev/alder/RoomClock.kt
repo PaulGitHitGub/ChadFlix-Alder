@@ -53,66 +53,41 @@ internal class RoomClock(private var started: Long) {
 }
 
 internal enum class Correction(val speed: Float = 1f) {
-    NORMAL, SLOW(0.98f), FAST(1.02f), SEEK, CATCH_UP
+    NORMAL, SLOW(0.98f), FAST(1.02f), SEEK
 }
 
 /** Sample once per second while running. Positive error means the local picture is ahead. */
 internal class RoomDrift(started: Long) {
     private var settleUntil = started + 2000
     private var seekAfter = 0L
-    private var firstFailure = -1L
     private var streak = 0
-    private var nudgingUntil = 0L
-    private var pcm = false
+    private var nudge = Correction.NORMAL
 
-    // Pause, track changes, explicit seeks and recovery bypass corrective seek throttling.
     fun interrupt(now: Long) {
         settleUntil = now + 2000
         streak = 0
-        nudgingUntil = 0
-    }
-
-    fun failed(now: Long): Correction {
-        interrupt(now)
-        val repeated = firstFailure >= 0 && now - firstFailure <= 30000
-        firstFailure = if (repeated) -1 else now
-        return if (repeated) Correction.CATCH_UP else Correction.NORMAL
+        nudge = Correction.NORMAL
     }
 
     fun sample(now: Long, error: Long, stablePcm: Boolean = false): Correction {
         if (now < settleUntil) return Correction.NORMAL
         val magnitude = abs(error)
         val direction = if (error > 0) 1 else -1
-        if (pcm != stablePcm || streak * direction < 0) {
-            streak = 0
-            nudgingUntil = 0
-            pcm = stablePcm
+        if (magnitude > 1000) {
+            nudge = Correction.NORMAL
+            streak = if (streak * direction > 0) streak + direction else direction
+            if (abs(streak) < 3 || now < seekAfter) return Correction.NORMAL
+            seekAfter = now + 5000
+            interrupt(now)
+            return Correction.SEEK
         }
-        val speed = if (direction > 0) Correction.SLOW else Correction.FAST
-        if (magnitude > 500) return correct(now)
-        if (nudgingUntil != 0L) {
-            if (magnitude >= 75 && now < nudgingUntil) return speed
-            nudgingUntil = 0
-            streak = 0
-            return if (magnitude > 200) correct(now) else Correction.NORMAL
+        streak = 0
+        val speed = if (error > 0) Correction.SLOW else Correction.FAST
+        nudge = when {
+            !stablePcm || magnitude <= 100 -> Correction.NORMAL
+            magnitude >= 500 || nudge == speed -> speed
+            else -> Correction.NORMAL
         }
-        if (magnitude < 100 || (!pcm && magnitude <= 200)) {
-            streak = 0
-            return Correction.NORMAL
-        }
-        streak += direction
-        if (!pcm && abs(streak) >= 3) return correct(now)
-        if (pcm && abs(streak) >= 2) {
-            nudgingUntil = now + 10000
-            return speed
-        }
-        return Correction.NORMAL
-    }
-
-    private fun correct(now: Long): Correction {
-        if (now < seekAfter) return Correction.NORMAL
-        seekAfter = now + 5000
-        interrupt(now)
-        return Correction.SEEK
+        return nudge
     }
 }

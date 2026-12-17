@@ -8,12 +8,24 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import java.net.URL
 
 /** Kept in memory only. Ownership of the paused player and opened source moves to PlayerActivity once. */
-internal class RoomAudio(@Volatile var pcm: Boolean)
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal class RoomAudio(@Volatile var pcm: Boolean) : AnalyticsListener {
+    // The track can initialize before the paused decoder moves to PlayerActivity.
+    var outputPcm = false
+        private set
+
+    override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
+        outputPcm = Util.isEncodingLinearPcm(audioTrackConfig.encoding)
+    }
+}
 
 internal data class RoomFile @JvmOverloads constructor(
     val movie: RoomMovie, val source: PlaybackSource, val opened: Opened, val decoder: ExoPlayer,
@@ -186,6 +198,7 @@ internal class RoomPreparation(
         output = ImageReader.newInstance(16, 16, ImageFormat.PRIVATE, 2)
         return moviePlayer(app, processor, { audio.pcm }, { renderer = it }).apply {
             decoder = this
+            addAnalyticsListener(audio)
             trackSelectionParameters = trackSelectionParameters.buildUpon()
                 .setPreferredAudioLanguage(Settings.audioLanguage(app)).build()
             setVideoSurface(output!!.surface)

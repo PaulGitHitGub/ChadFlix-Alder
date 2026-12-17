@@ -687,6 +687,12 @@ class PlayerActivity : Screen() {
                 player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
             override val buffering get() = player.playbackState == Player.STATE_BUFFERING
             override val playing get() = player.isPlaying
+            override val outputPcm get() = roomAudio?.outputPcm == true
+            override var speed: Float
+                get() = player.playbackParameters.speed
+                set(value) {
+                    if (speed != value) player.setPlaybackSpeed(value)
+                }
             override var play: Boolean
                 get() = player.playWhenReady
                 set(value) {
@@ -790,7 +796,6 @@ class PlayerActivity : Screen() {
             roomAudio?.pcm = decodeAudio || value
         }
     @Volatile private var speed = 1f // playback speed: the audio sink decodes to PCM for any but 1x
-    @Volatile private var passthroughOut = false // the audio track takes the stream as it is, not decoded PCM
     private var pickedSub: String? = null // the exact subtitle picked for this video before: "addon:<url>" or "file:<track id>"
     // Timing for subtitles (in the file or from add-ons): offset is applied directly to the TextRenderer live.
     private var subDelay = 0L
@@ -886,7 +891,8 @@ class PlayerActivity : Screen() {
             }
             override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
                 traceExit("audioTrack encoding=${audioTrackConfig.encoding}")
-                passthroughOut = !Util.isEncodingLinearPcm(audioTrackConfig.encoding)
+                if (roomPlayback != null && !Util.isEncodingLinearPcm(audioTrackConfig.encoding) &&
+                    player.playbackParameters.speed != 1f) player.setPlaybackSpeed(1f)
                 android.util.Log.i("Alder", "Audio output: encoding=${audioTrackConfig.encoding}, sample rate=${audioTrackConfig.sampleRate}, channel mask=${audioTrackConfig.channelConfig}")
             }
         })

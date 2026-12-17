@@ -25,6 +25,8 @@ internal class RoomMovieTest : RoomPlaybackFixture() {
             override fun seekLanded(attempt: Int, elapsedMs: Long, leadMs: Long) = fail("unexpected landing")
             override val buffering = false
             override val playing get() = play
+            override val outputPcm = false
+            override var speed = 1f
             override var play = false
             override fun seek(position: Long) = fail("unexpected seek")
             override fun discardScrub() {}

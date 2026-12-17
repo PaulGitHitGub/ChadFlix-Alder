@@ -70,56 +70,44 @@ class RoomClockTest {
         assertEquals(5000L, clock.target(9000, 2000, 3000, 5000, true))
     }
 
-    @Test fun nudgesNeedTwoSameSignPcmSamplesAndStopBelow75OrOnReversal() {
-        val drift = RoomDrift(0)
-        assertEquals(NORMAL, drift.sample(1999, 700, true))
-        assertEquals(NORMAL, drift.sample(2000, 99, true))
-        assertEquals(NORMAL, drift.sample(3000, 100, true))
-        assertEquals(SLOW, drift.sample(4000, 500, true))
-        assertEquals(SLOW, drift.sample(5000, 75, true))
-        assertEquals(NORMAL, drift.sample(6000, 74, true))
-        assertEquals(NORMAL, drift.sample(7000, 120, true))
-        assertEquals(NORMAL, drift.sample(8000, -120, true))
-        assertEquals(FAST, drift.sample(9000, -120, true))
-        assertEquals(NORMAL, drift.sample(10000, 120, true))
-        assertEquals(SLOW, drift.sample(11000, 120, true))
-        drift.interrupt(11001)
-        assertEquals(NORMAL, drift.sample(13000, 700, true))
-    }
-
-    @Test fun tenSecondsRecoversOnly200msThenSeekIfResidualExceeds200() {
-        assertEquals(200f, (1f - SLOW.speed) * 10000, 0.001f)
-        assertEquals(200f, (FAST.speed - 1f) * 10000, 0.001f)
-        for (residual in listOf(200L, 201L)) {
+    @Test fun deadBandAndPassthroughNeverBeginCorrectionBelowOneSecond() {
+        for (sign in listOf(-1L, 1L)) {
             val drift = RoomDrift(0)
-            drift.sample(2000, 400, true)
-            assertEquals(SLOW, drift.sample(3000, 400, true))
-            assertEquals(SLOW, drift.sample(12999, 220, true))
-            assertEquals(if (residual == 200L) NORMAL else SEEK, drift.sample(13000, residual, true))
+            for (i in 2..12) {
+                assertEquals(NORMAL, drift.sample(i * 1000L, sign * 499, true))
+                assertEquals(NORMAL, drift.sample(i * 1000L, sign * 1000))
+            }
         }
     }
 
-    @Test fun defaultRouteNeverNudgesAndSeekCooldownDoesNotMoveOnSuppressedAttempts() {
+    @Test fun pcmNudgeUsesSignedErrorUntilWithin100OrInterrupted() {
         val drift = RoomDrift(0)
-        assertEquals(NORMAL, drift.sample(2000, 200))
-        assertEquals(NORMAL, drift.sample(3000, 201))
-        assertEquals(NORMAL, drift.sample(4000, 500))
-        assertEquals(SEEK, drift.sample(5000, 201))
-        assertEquals(NORMAL, drift.sample(9999, -501))
-        assertEquals(SEEK, drift.sample(10000, -501))
-        assertEquals(SEEK, drift.sample(15000, 501, true))
-        assertEquals(1f, SEEK.speed)
+        assertEquals(NORMAL, drift.sample(1999, 700, true))
+        assertEquals(SLOW, drift.sample(2000, 500, true))
+        assertEquals(SLOW, drift.sample(18000, 101, true))
+        assertEquals(NORMAL, drift.sample(19000, 100, true))
+        assertEquals(FAST, drift.sample(20000, -1000, true))
+        assertEquals(FAST, drift.sample(21000, -200, true))
+        assertEquals(NORMAL, drift.sample(22000, 150, true))
+        assertEquals(FAST, drift.sample(23000, -750, true))
+        assertEquals(NORMAL, drift.sample(24000, -750, false))
+        assertEquals(SLOW, drift.sample(25000, 750, true))
+        drift.interrupt(25001)
+        assertEquals(NORMAL, drift.sample(28000, 300, true))
     }
 
-    @Test fun routeChangeStopsAnActiveNudgeAndFailuresAreBounded() {
-        val drift = RoomDrift(0)
-        drift.sample(2000, -400, true)
-        assertEquals(FAST, drift.sample(3000, -400, true))
-        assertEquals(NORMAL, drift.sample(4000, -400))
-        assertEquals(NORMAL, drift.sample(5000, -400))
-        assertEquals(SEEK, drift.sample(6000, -400))
-        assertEquals(NORMAL, drift.failed(7000))
-        assertEquals(NORMAL, drift.failed(37001))
-        assertEquals(CATCH_UP, drift.failed(67001))
+    @Test fun onlyThreeConsecutiveLargeSamplesInOneDirectionSeek() {
+        for (pcm in listOf(false, true)) {
+            val drift = RoomDrift(0)
+            assertEquals(NORMAL, drift.sample(2000, 1001, pcm))
+            assertEquals(NORMAL, drift.sample(3000, 1001, pcm))
+            assertEquals(NORMAL, drift.sample(4000, 499, pcm))
+            assertEquals(NORMAL, drift.sample(5000, 1001, pcm))
+            assertEquals(NORMAL, drift.sample(6000, -1001, pcm))
+            assertEquals(NORMAL, drift.sample(7000, -1001, pcm))
+            assertEquals(SEEK, drift.sample(8000, -1001, pcm))
+            assertEquals(NORMAL, drift.sample(9000, -1001, pcm))
+            assertEquals(NORMAL, drift.sample(10000, -1001, pcm))
+        }
     }
 }

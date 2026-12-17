@@ -20,6 +20,8 @@ internal class RoomPlayback(
         val ready: Boolean
         val buffering: Boolean
         val playing: Boolean
+        val outputPcm: Boolean
+        var speed: Float
         var play: Boolean
         fun seek(position: Long)
         fun seekLanded(attempt: Int, elapsedMs: Long, leadMs: Long)
@@ -41,7 +43,6 @@ internal class RoomPlayback(
     private var stallId = 0L
     private var stallAt = 0L
     private var sampleAt = 0L
-    private var correction = false
     private var aligned = false
     private var started = false
     private var seekingAt = -1L
@@ -69,9 +70,14 @@ internal class RoomPlayback(
         silence()
     }
 
+    private fun pauseDeck() {
+        deck.play = false
+        deck.speed = 1f
+    }
+
     private fun silence() {
         due = Long.MAX_VALUE
-        deck.play = false
+        pauseDeck()
         deck.discardScrub()
         revision = 0
         if (controls != null) {
@@ -111,6 +117,7 @@ internal class RoomPlayback(
     fun tracksChanged() {
         val now = session.loop.now()
         drift.interrupt(now)
+        deck.speed = 1f
         ignoreStallUntil = now + 2000
         stallAt = 0
         aligned = false
@@ -120,7 +127,7 @@ internal class RoomPlayback(
     fun ended(failed: Boolean = false) {
         val v = current() ?: return
         val left = v.title.getLong("duration") - session.positionMs()
-        deck.play = false
+        pauseDeck()
         if (failed || left > 2000) {
             retry = true
             status(v, "loading")
@@ -177,7 +184,7 @@ internal class RoomPlayback(
                 session.command(type, "g" to v.g, "rev" to v.rev, "term" to v.term) else null
             else -> {
                 if ((type == "PLAY") != (c.mode == "paused")) return null
-                if (type == "PAUSE") deck.play = false
+                if (type == "PAUSE") pauseDeck()
                 session.command(type, "g" to v.g, "rev" to v.rev)
             }
         } ?: return null
@@ -228,7 +235,6 @@ internal class RoomPlayback(
             stallAt = 0
             report = ""
             aligned = false
-            correction = false
             started = false
             checkingUntil = 0
             seekingAt = -1
@@ -239,7 +245,7 @@ internal class RoomPlayback(
             silentRevision = 0
             retry = false
             overdue = false
-            deck.play = false
+            pauseDeck()
             drift.interrupt(now)
             sampleAt = now + 2000
         }
@@ -250,8 +256,8 @@ internal class RoomPlayback(
                 if (current() == null) return
             } else if (left > -1000) wake(if (left <= 0) left + 1000 else if (hold) (left - 1) % 1000 + 1 else left)
         }
-        if (!running) deck.play = false
-        if (running && left <= 0 || intent == "PAUSE" || retry) deck.play = false
+        if (!running) pauseDeck()
+        if (running && left <= 0 || intent == "PAUSE" || retry) pauseDeck()
         else apply(v, now, running, hold, at - server, fresh && (cause == "seek" || cause == "skip"))
         if (current() == null) return
         schedule(delay)
@@ -275,7 +281,7 @@ internal class RoomPlayback(
         if (!deck.ready) {
             if (hold && report == "buffered") status(v, "buffering")
             if (running && deck.buffering && (!started || now < ignoreStallUntil)) {
-                deck.play = false
+                pauseDeck()
                 aligned = false
             }
             if (running && !aligned && lead <= 0 && stallId == 0L) {
@@ -288,7 +294,7 @@ internal class RoomPlayback(
                 if (stallAt == 0L) stallAt = now + 1500
                 if (now < stallAt) wake(stallAt - now)
                 else {
-                    deck.play = false
+                    pauseDeck()
                     aligned = false
                     stallId = status(v, "buffering") ?: 0
                 }
@@ -296,11 +302,9 @@ internal class RoomPlayback(
             return
         }
         recoverBy = 0
-        val recovered = stallAt != 0L
-        if (recovered) {
-            stallAt = 0
-            aligned = false
-        }
+        // A brief rebuffer ended with play intent intact. Let steady drift sampling
+        // handle the gap instead of turning a sub-second stall into a network seek.
+        stallAt = 0
         if (!aligned) {
             // Measure READY latency per aim, then wait until the room reaches the landing.
             val landed = aim >= 0 && abs(position - aim) <= 200
@@ -313,8 +317,8 @@ internal class RoomPlayback(
                 seekingAt = -1
             }
             if (landed && error > 0) return wake(error)
-            if (abs(error) > (if (recovered) 200 else 100) || (force && error != 0L)) {
-                deck.play = false
+            if (abs(error) > 100 || (force && error != 0L)) {
+                pauseDeck()
                 if (running && lead <= 0) {
                     if (aim >= 0) {
                         // One extra aim only if the second seek reached its mark but took longer.
@@ -357,40 +361,26 @@ internal class RoomPlayback(
             catching = false
             if (!running) return
             started = true
-            if (!v.clock.ready) return // A new estimate republishes the current timeline.
+            if (!v.clock.ready) {
+                deck.speed = 1f
+                drift.interrupt(now)
+                return // A new estimate republishes the current timeline.
+            }
             if (now >= sampleAt) {
                 sampleAt = now + 1000
-                // No proven stable PCM route yet. Keep the decoder at 1x on every audio path.
-                val action = if (correction && abs(error) > 200) drift.failed(now) else drift.sample(now, error)
-                val wait = action == Correction.SEEK && error in 201L..500L
-                deck.driftSample(error, seekLead, if (wait) "WAIT" else action.name)
-                correction = false
-                if (action == Correction.CATCH_UP) {
-                    aligned = false
-                    catching = true
-                    deck.play = false
-                    status(v, "catching")
-                    wake(0)
-                } else if (action == Correction.SEEK) {
-                    correction = true
-                    sampleAt = now + 2000
-                    // Already slightly ahead. Wait at this frame instead of paying for a network
-                    // seek and another seek if the first one overruns its lead.
-                    catchUp(v, target, now, if (wait) position else null)
-                }
+                val action = drift.sample(now, error, deck.outputPcm)
+                deck.driftSample(error, seekLead, action.name)
+                deck.speed = action.speed
+                if (action == Correction.SEEK) return catchUp(v, target, now)
             }
             wake(sampleAt - now)
         }
     }
 
-    private fun catchUp(v: RoomSession.Snapshot, target: Long, now: Long, ahead: Long? = null) {
-        deck.play = false
+    private fun catchUp(v: RoomSession.Snapshot, target: Long, now: Long) {
+        pauseDeck()
         aligned = false
         catching = true
-        if (ahead != null) {
-            aim = ahead
-            return wake(ahead - target)
-        }
         status(v, "catching")
         if (current() == null) return
         seekingAt = now

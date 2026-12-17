@@ -39,6 +39,8 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         override var buffering = false
         override val ready get() = !buffering
         override val playing get() = play && ready
+        override var outputPcm = false
+        override var speed = 1f
         override var play = false
             set(value) {
                 if (field == value) return
@@ -251,40 +253,67 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertFalse(player.play)
     }
 
-    @Test fun slightlyAheadWaitsAtTheCurrentFrameWithVisibleCatchUpInsteadOfSeekingTwice() {
+    @Test fun smallDriftNeverPausesSeeksOrReportsCatching() {
         bind()
         timeline(2, "running", "start", host = 2)
-        player.base += 208
-        player.seekMs = 3500
-        tick(4000)
-        assertFalse(player.play)
-        assertTrue(playback.controls!!.catching)
-        playback.mediaChanged()
-        assertEquals(listOf("NORMAL", "NORMAL", "WAIT"), player.samples.map { it.third })
-        assertEquals(Triple(208L, 500L, "WAIT"), player.samples.last())
-        tick(208)
-        assertTrue(player.play && player.seeks.isEmpty())
-        assertEquals(room.positionMs(), player.position)
+        for (error in listOf(-213L, 208L, -204L, 1000L)) {
+            player.base = error
+            tick(3500)
+            assertTrue(player.play && player.seeks.isEmpty())
+            assertEquals(1f, player.speed)
+        }
+        assertTrue(player.samples.all { it.third == "NORMAL" })
         assertTrue(phases().isEmpty())
-        assertTrue(sent("PAUSE").isEmpty())
     }
 
-    @Test fun unprovenAudioRouteSeeksOnlyAfterThreeSamplesBehindOrOneLargeError() {
+    @Test fun pcmNudgeChangesSpeedInPlaceAndResetsOnRoutePauseAndExit() {
+        bind()
+        timeline(2, "running", "start", host = 2)
+        player.outputPcm = true
+        player.base = -600
+        tick(2000)
+        assertEquals(1.02f, player.speed)
+        player.outputPcm = false
+        tick(1000)
+        assertEquals(1f, player.speed)
+        player.outputPcm = true
+        player.base = 510
+        tick(1000)
+        assertEquals(0.98f, player.speed)
+        player.base = 100
+        tick(1000)
+        assertEquals(1f, player.speed)
+        player.base = 700
+        tick(1000)
+        assertTrue(player.play && player.seeks.isEmpty())
+        assertEquals(0.98f, player.speed)
+        playback.pause()
+        assertEquals(1f, player.speed)
+        assertFalse(player.play)
+        timeline(3, "paused", "pause", player.position, host = 2)
+        timeline(4, "running", "play", player.position, host = 2)
+        player.base -= 500
+        tick(2000)
+        assertEquals(1.02f, player.speed)
+        playback.detach()
+        assertEquals(1f, player.speed)
+        assertFalse(player.play)
+    }
+
+    @Test fun sustainedLagTriggersOneLocalSeekAndResumesAtLanding() {
         bind()
         timeline(2, "running", "start")
-        player.base -= 300
+        player.base -= 1001
         tick(3999)
-        assertTrue(player.seeks.isEmpty())
+        assertTrue(player.play && player.seeks.isEmpty())
         tick(1)
-        assertEquals(listOf(4500L), player.seeks)
-        assertEquals(Triple(-300L, 500L, "SEEK"), player.samples.last())
+        assertEquals(Triple(-1001L, 500L, "SEEK"), player.samples.last())
         tick(500)
         ack()
-        player.base += 600
-        tick(4999)
-        assertEquals(1, player.seeks.size)
-        tick(1)
-        assertEquals(listOf(4500L, 10000L), player.seeks)
+        player.base -= 210
+        tick(5000)
+        assertTrue(player.play)
+        assertEquals(listOf(4500L), player.seeks)
         assertTrue(sent("SEEK").isEmpty())
     }
 
@@ -322,13 +351,13 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
     @Test fun pauseAndExplicitSeekAreNeverSubjectToTheCorrectiveSeekCooldown() {
         bind()
         timeline(2, "running", "start")
-        player.base += 800
-        tick(2000)
+        player.base += 1200
+        tick(4000)
         timeline(3, "paused", "pause", 2200)
         timeline(4, "paused", "seek", 6000)
         timeline(5, "paused", "seek", 6050)
         tick(500)
-        assertEquals(listOf(2500L, 2200L, 6000L, 6050L), player.seeks)
+        assertEquals(listOf(4500L, 2200L, 6000L, 6050L), player.seeks)
         assertFalse(player.play)
         assertFalse(playback.controls!!.retry)
     }
@@ -407,8 +436,8 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         tick(2500)
         player.buffering = true
         playback.mediaChanged()
-        tick(150)
-        player.base -= 150
+        tick(550)
+        player.base -= 550
         player.buffering = false
         playback.mediaChanged()
         tick()
