@@ -16,6 +16,15 @@ function retire(d, room, now) {
   d.rooms.splice(d.rooms.indexOf(room), 1);
 }
 
+// Every reservation and failed lookup gets its own salt. Only live attempts
+// for the same operation (at most 512) can count against the rolling limit.
+async function throttled(d, op, ip, limit) {
+  const recent = d.attempts.filter(a => a.op === op);
+  if (recent.length < limit) return false;
+  const matches = await Promise.all(recent.map(async a => a.hash === await digest(a.salt + ip)));
+  return matches.filter(Boolean).length >= limit;
+}
+
 async function apply(d, env, m, now) {
   const { op, ip, route } = m;
   const room = d.rooms.find(r => r.route === route);
@@ -37,27 +46,24 @@ async function apply(d, env, m, now) {
     return error("busy");
   }
   if (op === "route") return room ? { route } : error("expired");
-  const attempts = d.attempts.filter(a => a.ip === ip && a.op === op);
   if (op === "create") {
     const minutes = Number(env.RESERVED_MINUTES ?? 0);
     const used = d.rooms.reduce((sum, r) => sum + Math.max(0, now - Math.max(d.day, r.start)), d.used);
     if (env.ALLOW_CREATES !== "true" || !(minutes >= 0) || d.rooms.length >= 10 ||
-        used + minutes * MINUTE >= 1350 * MINUTE || d.requests >= 80000) return error("busy");
-    if (attempts.length >= 3) return error("throttled");
-    if (d.attempts.length >= 512) return error("busy");
-    d.attempts.push({ ip, op, until: now + 60 * MINUTE });
-    const entry = { route: nonce(), version: 0, start: now, until: now + 10000 };
-    d.rooms.push(entry);
-    return { route: entry.route, until: entry.until };
-  }
-  if (op === "join") {
-    if (attempts.length >= 5) return error("throttled");
+        used + minutes * MINUTE >= 1350 * MINUTE || d.requests >= 40000) return error("busy");
+    if (await throttled(d, op, ip, 3)) return error("throttled");
+  } else if (op === "join") {
+    if (await throttled(d, op, ip, 5)) return error("throttled");
     const found = d.rooms.find(r => r.version && r.hash === m.hash);
     if (found) return { route: found.route, version: found.version };
-    if (d.attempts.length >= 512) return error("busy");
-    d.attempts.push({ ip, op, until: now + MINUTE });
-  }
-  return error("expired");
+  } else return error("invalid");
+  if (d.attempts.length >= 512) return error("busy");
+  const salt = nonce();
+  d.attempts.push({ hash: await digest(salt + ip), salt, op, until: now + (op === "create" ? 60 : 1) * MINUTE });
+  if (op === "join") return error("expired");
+  const entry = { route: nonce(), version: 0, start: now, until: now + 10000 };
+  d.rooms.push(entry);
+  return { route: entry.route, until: entry.until };
 }
 
 export class Directory {

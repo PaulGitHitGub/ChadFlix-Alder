@@ -3,13 +3,23 @@ import { directory, stub } from "./directory.js";
 export { Directory } from "./directory.js";
 export { Room } from "./room.js";
 
+// Parse locally to normalize compressed, mixed-case and embedded IPv4 forms.
+function addressGroup(ip) {
+  if (!ip.includes(":")) return ip;
+  const normalized = new URL("https://[" + ip + "]/").hostname.slice(1, -1);
+  const [start, end] = normalized.split("::");
+  const left = start ? start.split(":") : [], right = end ? end.split(":") : [];
+  const groups = [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  return groups.slice(0, 4).join(":") + "::/64";
+}
+
 export default {
   async fetch(request, env) {
     try {
       const url = new URL(request.url), h = request.headers;
       // Native TV endpoints only. A missing Origin grants no room permissions.
       if (url.protocol !== "https:" || url.search || h.has("Origin") || h.has("Cookie")) return json(error("forbidden"));
-      const ip = await digest(h.get("CF-Connecting-IP") ?? "unknown");
+      const ip = await digest(addressGroup(h.get("CF-Connecting-IP") ?? "unknown"));
       if (!(await env.EDGE.limit({ key: ip })).success) return json(error("throttled"));
       if (request.method === "POST" && url.pathname === "/open" &&
           h.get("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json") {

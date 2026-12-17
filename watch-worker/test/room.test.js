@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
-import { frame, nonce, parse } from "../src/wire.js";
+import { digest, frame, nonce, parse } from "../src/wire.js";
 import { directory } from "../src/directory.js";
 import { title, world } from "../test-support/world.js";
 
@@ -188,6 +188,44 @@ test("per-address limits, actor limits, edge backstop and rolling expiry", async
   assert.equal((await w.create()).reason, "throttled");
 });
 
+test("IPv6 aliases share their /64 for both edge and directory limits", async t => {
+  const w = world(t), keys = [];
+  w.env.EDGE.limit = ({ key }) => { keys.push(key); return { success: true }; };
+  for (const addr of ["2001:DB8::1", "2001:0db8:0000:0000:abcd:ef01:2345:6789", "2001:db8::192.0.2.1"])
+    assert.equal((await w.create(addr)).type, "OPEN");
+  assert.equal((await w.create("2001:db8::abcd:0:1:2")).reason, "throttled");
+  for (let i = 0; i < 5; i++) assert.equal((await w.join("AAAAAAAA", "2001:db8::" + i)).reason, "expired");
+  assert.equal((await w.join("AAAAAAAA", "2001:db8:0:0:1::")).reason, "throttled");
+  assert.equal(new Set(keys).size, 1);
+  assert.equal((await w.create("2001:db8:0:1::1")).type, "OPEN");
+  assert.equal((await w.create("192.0.2.1")).type, "OPEN");
+  assert.equal((await w.create("192.0.2.2")).type, "OPEN");
+  assert.equal(new Set(keys).size, 4);
+});
+
+test("fresh digests per reservation and miss survive directory restart and expire on rolling deadlines", async t => {
+  const w = world(t), ip = "192.0.2.10";
+  w.tick(86400000 - 1000);
+  for (let i = 0; i < 3; i++) await w.create(ip);
+  for (let i = 0; i < 5; i++) await w.join("AAAAAAAA", ip);
+  const dir = w.env.DIRECTORY.objects.get("v1");
+  const attempts = () => dir.db.get("directory").attempts;
+  assert.equal(new Set(attempts().map(a => a.hash)).size, 8);
+  assert.equal(new Set(attempts().map(a => a.salt)).size, 8);
+  const stored = JSON.stringify([...dir.db]);
+  assert.ok(!stored.includes(ip) && !stored.includes(await digest(ip)));
+  dir.restart();
+  w.tick(1000);
+  assert.equal((await w.create(ip)).reason, "throttled");
+  assert.equal((await w.join("AAAAAAAA", ip)).reason, "throttled");
+  w.tick(59000);
+  await dir.instance.alarm();
+  assert.equal(attempts().length, 3);
+  w.tick(3540000);
+  await dir.instance.alarm();
+  assert.equal(attempts().length, 0);
+});
+
 test("attachments recover after eviction, no plaintext credentials in storage, no chat history", async t => {
   const w = world(t), h = await w.host();
   const guest = await w.attach(await w.join(h.code), { name: "😀".repeat(16) });
@@ -358,7 +396,8 @@ test("six long names and probe data fit recovery attachments, no database write 
 test("directory request headroom and six-hour hard expiry are enforced on access", async t => {
   const w = world(t), h = await w.host();
   const store = w.env.DIRECTORY.objects.get("v1").db;
-  store.get("directory").requests = 79999;
+  store.get("directory").requests = 39998;
+  assert.equal((await w.create("next")).type, "OPEN");
   assert.equal((await w.create("next")).reason, "busy");
   const grant = await w.join(h.code);
   assert.equal(grant.type, "OPEN");
