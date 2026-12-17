@@ -427,14 +427,15 @@ internal class RoomAdapter(
 
     fun replaceMissingCode(screen: Screen) {
         val room = session ?: return
-        if (room.snapshot?.isHost != true) return
-        if (room.invitation == null) {
-            val shown = room.lobby ?: return
-            screen.confirmNewCode {
-                if (session === room && room.lobby === shown && room.invitation == null)
-                    waitingForCode = room.command("INVITE", "term" to shown.term, "action" to "new")
-            }
+        val shown = room.snapshot ?: return
+        if (!shown.isHost || room.invitation != null) return
+        val replace: () -> Unit = {
+            // Play/Pause refreshes the roster. Keep the same connection and movie, and let command check the host term.
+            val current = room.snapshot
+            if (session === room && current?.clock === shown.clock && current.g == shown.g && room.invitation == null)
+                waitingForCode = room.command("INVITE", "term" to shown.term, "action" to "new")
         }
+        if (screen is PlayerActivity) screen.replaceRoomCode(replace) else screen.confirmNewCode(replace)
     }
 
     override fun newCode() {

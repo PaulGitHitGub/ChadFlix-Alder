@@ -2881,6 +2881,7 @@ class PlayerActivity : Screen() {
     private lateinit var infoButton: TextView
     // Watch Together: what the room draws over the movie and its three buttons, built only when the player opens in a room.
     private var room: RoomPlayLayer? = null
+    internal fun replaceRoomCode(replace: () -> Unit) { room?.replaceCode(replace) }
     private var roomCells = emptyList<View>() // React, Chat, People
     private var roomGroups = emptyList<View>() // the row's two halves, centred as one in a room
     private var streamCell: View? = null

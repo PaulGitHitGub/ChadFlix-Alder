@@ -41,7 +41,7 @@ public class RoomExitTest extends RoomActivityFixture {
         assertNull(getField(getRoom(), "observer"));
     }
 
-    @Test public void backUnwindsPeopleThenPausesOnlyHereAndStayCatchesUp() {
+    @Test public void backUnwindsPeopleThenLeaveAndStayKeepFollowingTheFilm() {
         bind(1);
         room().people();
         room().member(1);
@@ -57,18 +57,17 @@ public class RoomExitTest extends RoomActivityFixture {
         assertTrue(playing);
         back();
         assertEquals(LEAVE, view().getLayer());
-        assertFalse(playing);
-        assertEquals(List.of("catching"), phases());
+        assertTrue(playing);
+        runningFrom = now();
         assertTrue(view().getCanContinueAlone());
         press(KEYCODE_MEDIA_PLAY, false);
-        tick(1500);
-        state(3, "running", 1, 1);
-        tick(500);
-        assertFalse(playing);
+        tick(2000);
+        assertTrue(playing);
+        assertFalse(phases().contains("catching"));
         assertTrue(sent("PAUSE").isEmpty() && sent("PLAY").isEmpty() && seeks.isEmpty());
         back();
         assertEquals(BASE, view().getLayer());
-        assertEquals(List.of(1000L), seeks);
+        assertTrue(seeks.isEmpty());
         tick(500);
         assertTrue(playing);
     }
@@ -99,7 +98,7 @@ public class RoomExitTest extends RoomActivityFixture {
         assertEquals(BASE, view().getLayer());
         back();
         assertEquals(LEAVE, view().getLayer());
-        assertFalse(playing);
+        assertTrue(playing);
     }
 
     @Test public void stayAfterRemotePauseDoesNotResumeThisDecoder() {

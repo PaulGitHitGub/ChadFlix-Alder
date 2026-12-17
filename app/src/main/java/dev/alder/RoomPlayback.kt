@@ -189,7 +189,7 @@ internal class RoomPlayback(
         if (session.playback !== this) return
         val v = current()
         val lobby = session.lobby
-        if (!deck.foreground || session.exit?.asking == true) {
+        if (!deck.foreground) {
             silence()
             // A silent TV cannot join a seek barrier. Leave countdown consent untouched.
             if (v != null && v.rev != silentRevision && lobby != null && lobby.inProgress &&

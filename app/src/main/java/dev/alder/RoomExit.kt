@@ -95,10 +95,8 @@ internal class RoomExit(
 
     private fun show(next: State) {
         if (left || state.lobby === next.lobby && state.picker === next.picker && state == next) return
-        val wasAsking = asking
         state = next
-        if (wasAsking != asking) session.playback?.sync()
-        if (state === next) changed?.invoke(next)
+        changed?.invoke(next)
     }
 
     fun refresh(layer: Layer = state.layer, member: Long? = state.target?.member) {
@@ -223,8 +221,11 @@ internal class RoomExit(
     fun confirmEnd(shown: State) {
         if (shown !== state || !shown.host || shown.layer != Layer.END || left) return
         val lobby = shown.lobby ?: return
-        if (session.end(lobby)) show(State(Layer.ENDING))
+        session.end(lobby)
     }
+
+    /** End can be confirmed here or on the invite page above this player. */
+    fun ending() = show(State(Layer.ENDING))
 
     /** The picker supplies its original authority and the newly prepared file. Wait for TITLE. */
     fun chooseMovie(shown: State, movie: String, timing: RoomTiming): Long? {

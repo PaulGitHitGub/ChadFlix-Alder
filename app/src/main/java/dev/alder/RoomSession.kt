@@ -566,6 +566,7 @@ internal class RoomSession(
         snapshot = null
         lobby = null
         playback?.detach()
+        exit?.ending()
         // Only CLOSED ended proves delivery. Back and Stop still close immediately.
         loop.post(2000) { if (step == Step.ENDING) finish("timeout") }
         return true

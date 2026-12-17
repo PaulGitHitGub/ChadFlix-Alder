@@ -161,6 +161,7 @@ internal class RoomPlayLayer(
         val s = RoomPlayUi.state
         if (s == null) {
             drawn = null
+            dropCard()
             close()
             for (b in bursts) if (b != null) { b.anim.cancel(); removeCallbacks(b.off) }
             // Posted: the room may end while this layer is still being attached, and a parent must not lose a child mid-way.
@@ -852,6 +853,7 @@ internal class RoomPlayLayer(
         val k = cardKey
         if (k != null && k.startsWith("person/") && personKey(s, k.removePrefix("person/").substringBefore('|')) != k) dropCard()
         if (k != null && k.startsWith("remove/") && (!s.canSeek || s.viewers.none { it.seat.id == k.removePrefix("remove/") })) dropCard()
+        if (k == REPLACE && !s.canSeek) dropCard()
         if (askKey == ASK_END && !s.canSeek) closeAsk()
     }
 
@@ -950,6 +952,10 @@ internal class RoomPlayLayer(
 
     /** [n] half dp: the sheet's odd px at the TV's 2x. */
     private fun half(n: Int) = (n * screen.resources.displayMetrics.density / 2f).roundToInt()
+
+    fun replaceCode(replace: () -> Unit) {
+        if (drawn?.canSeek == true && !asking && card == null) showCard(REPLACE) { screen.confirmNewCode(replace) }
+    }
 
     private fun askDisconnect() = showCard("disconnect") {
         screen.roomCard(screen.getString(R.string.rp_disconnect_q), screen.getString(R.string.rp_disconnect_body),
@@ -1221,6 +1227,7 @@ internal class RoomPlayLayer(
         const val PAIR = "pair/"
         const val TRACK = "track"
         const val RETRY = "retry"
+        const val REPLACE = "replace"
     }
 }
 
