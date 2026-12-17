@@ -194,7 +194,7 @@ test("participant can pause and resume in grace, paused election rejects old-ter
   assert.equal(guest.last("STATE").mode, "paused");
 });
 
-test("vacancy keeps a seek deadline through eviction and pauses when nobody buffered", async t => {
+test("vacancy keeps a seek deadline and schedules even if the remaining TV is late", async t => {
   const { w, h, guest } = await screening(t);
   w.tick(4000);
   await h.ws.sendFrame("SEEK", { id: 2, g: 1, rev: 2, term: 1, media: 9000 });
@@ -204,9 +204,10 @@ test("vacancy keeps a seek deadline through eviction and pauses when nobody buff
   await h.ws.lose();
   assert.deepEqual(guest.last("STATE"), hold);
   guest.object.restart();
-  w.tick(9100);
+  w.tick(3100);
   await guest.object.instance.alarm();
-  assert.equal(guest.last("STATE").mode, "paused");
+  assert.equal(guest.last("STATE").mode, "running");
+  assert.ok(guest.last("STATE").at > Date.now());
   assert.equal(guest.last("STATE").media, 9000);
   assert.equal(guest.last("HOST").member, 0);
 });

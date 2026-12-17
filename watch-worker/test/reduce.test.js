@@ -175,7 +175,7 @@ test("fresh host seek and skip replace a wait, resetting reports but retaining t
     f.ready(1);
     f.now += 800;
     assert.equal(f.send(1, type, { media }), "ok");
-    assert.equal(f.s.until, f.now + 10000);
+    assert.equal(f.s.until, f.now + 4000);
     assert.equal(f.target, media);
     assert.equal(f.wakeAt, f.s.until);
   }
@@ -186,14 +186,47 @@ test("fresh host seek and skip replace a wait, resetting reports but retaining t
   assert.equal(f.stall(), "stale");
 });
 
+test("paused scrub stays paused until Play, then both land before scheduled resume", () => {
+  const f = fixture();
+  f.send(1, "PAUSE");
+  for (let i = 1; i <= 12; i++) {
+    f.send(1, "SEEK", { media: 75000 - i * 5000 });
+    assert.equal(f.s.mode, "paused");
+  }
+  f.send(1, "PLAY");
+  assert.equal(f.s.mode, "hold");
+  assert.equal(f.s.until, 9000);
+  f.ready(1);
+  f.now += 3600;
+  assert.equal(f.s.mode, "hold");
+  f.ready(2);
+  assert.equal(f.s.mode, "running");
+  assert.equal(f.s.at, 9100);
+  assert.equal(f.target, 15000);
+});
+
+test("seek releases on departure and a superseded landing cannot release the next target", () => {
+  const f = fixture();
+  f.send(1, "SEEK", { media: 9000 });
+  const rev = f.s.rev;
+  f.send(1, "SEEK", { media: 20000 });
+  assert.equal(f.send(2, "STATUS", { phase: "buffered", rev }), "stale");
+  f.ready(1);
+  assert.equal(f.s.mode, "hold");
+  f.members[1].active = false;
+  f.send();
+  assert.equal(f.s.mode, "running");
+  assert.equal(f.target, 20000);
+});
+
 test("seek timeout reserves resume lead and suppresses an immediate second wait", () => {
   const f = fixture(350);
   f.send(1, "SEEK", { media: 9000 });
   f.ready(1);
-  assert.equal(f.wakeAt, 14200);
+  assert.equal(f.wakeAt, 9000);
   f.now = f.wakeAt;
   f.send();
-  assert.equal(f.s.at, 15000);
+  assert.equal(f.s.at, 9800);
   f.now = 15100;
   assert.equal(f.stall(), "stale");
   f.now = 75000;
@@ -255,33 +288,31 @@ test("one current host Continue lifts a guest's scheduled resume floor", () => {
   assert.equal(f.send(1, "CONTINUE"), "stale");
 });
 
-for (const action of ["PLAY", "CONTINUE"]) {
-  test("host " + action + " lifting an interrupted seek protects the next minute", () => {
+for (const actor of [1, 2]) {
+  test("Play by member " + actor + " after an interrupted seek still waits for both landings", () => {
     const f = fixture();
     f.send(1, "SEEK", { media: 9000 });
     f.send(2, "PAUSE");
-    if (action === "CONTINUE") f.send(2, "PLAY");
     f.now = 8000;
-    assert.equal(f.send(1, action), "ok");
+    assert.equal(f.send(actor, "PLAY"), "ok");
+    assert.equal(f.s.mode, "hold");
+    f.ready(1);
+    assert.equal(f.send(1, "CONTINUE"), "stale");
+    f.ready(2);
     assert.equal(f.s.at, 8500);
-    f.now = 11000;
-    assert.equal(f.stall(), "stale");
-    f.now = 67999;
-    assert.equal(f.stall(), "stale");
-    ++f.now;
-    assert.equal(f.stall(), "ok");
   });
 }
 
-test("Continue past a missing viewer on a seek starts a minute of stall protection", () => {
+test("only the deadline can release past a missing viewer on a seek", () => {
   const f = fixture();
   f.send(1, "SEEK", { media: 9000 });
   f.ready(1);
   f.now = 8000;
-  assert.equal(f.send(1, "CONTINUE"), "ok");
+  assert.equal(f.send(1, "CONTINUE"), "stale");
   f.now = 9000;
-  assert.equal(f.stall(), "stale");
-  f.now = 67999;
+  f.send();
+  assert.equal(f.s.at, 9500);
+  f.now = 68999;
   assert.equal(f.stall(), "stale");
   f.now++;
   assert.equal(f.stall(), "ok");

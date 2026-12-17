@@ -38,10 +38,11 @@ export function position({ state: s, duration }, now) {
 // Without a command this handles an alarm or a roster change. Only state goes on the wire.
 export function reduce(previous, { host, term, members, rosterChanged }, now, actor = 0, command = null) {
   const t = { ...previous, lastId: {} };
-  const watching = [];
+  const watching = [], included = [];
   let rtt = 0;
   for (const m of members) {
     t.lastId[m.member] = previous.lastId[m.member] ?? 0;
+    if (m.included ?? m.active) included.push(m.member);
     if (m.active && !m.catching) {
       watching.push(m.member);
       rtt = Math.max(rtt, m.rtt ?? 0);
@@ -54,27 +55,34 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
   }
   function commit(mode, media, cause, by, at = now) {
     if (mode === "lobby") at = 0;
-    const until = mode === "running" ? at + t.duration - media : mode === "hold" ? now + 10000 : 0;
+    const wait = cause === "buffer" ? 10000 : 4000;
+    const until = mode === "running" ? at + t.duration - media : mode === "hold" ? now + wait : 0;
+    t.interruptedSeek = mode === "paused" && t.state.mode === "hold" && t.state.cause !== "buffer";
     t.state = { g: t.state.g, rev: t.state.rev + 1, mode, media, at, until, cause, actor: by };
-    t.barrier = mode === "hold" ? watching.map(member => ({ member, ready: false })) : null;
+    const seats = cause === "buffer" ? watching : included;
+    t.barrier = mode === "hold" ? seats.map(member => ({ member, ready: false })) : null;
     t.wakeAt = until;
   }
   function release(by = 0) {
     const { media, until } = t.state;
     if (t.state.cause !== "buffer" && (now + lead >= until || (by && t.barrier.some(m => !m.ready))))
       t.nextStall = Math.max(t.nextStall, (by ? now : until) + 60000);
-    if (t.barrier.some(m => m.ready)) {
+    if (t.state.cause !== "buffer" && t.barrier.length) {
+      // Reserve the whole landing window, then give every TV the same future anchor.
+      commit("running", media, "continue", by, now + lead);
+    } else if (t.barrier.some(m => m.ready)) {
       commit("running", media, "continue", by, Math.max(now, Math.min(now + lead, until)));
     } else commit("paused", media, "pause", by);
   }
   // The room arms its alarm for wakeAt. Keep the full wait deadline in STATE.
   function checkHold() {
-    t.wakeAt = t.state.until - (t.barrier.some(m => m.ready) ? lead : 0);
+    t.wakeAt = t.state.until - (t.state.cause === "buffer" && t.barrier.some(m => m.ready) ? lead : 0);
     if (now >= t.wakeAt || t.barrier.every(m => m.ready)) release();
   }
   if (rosterChanged && t.state.cause === "start" && now < t.state.at) commit("lobby", 0, "cancelStart", 0);
   if (t.barrier) {
-    t.barrier = t.barrier.filter(m => watching.includes(m.member));
+    const seats = t.state.cause === "buffer" ? watching : included;
+    t.barrier = t.barrier.filter(m => seats.includes(m.member));
     checkHold();
   }
   if (t.state.mode === "running" && now >= t.state.until) commit("finished", t.duration, "finish", 0);
@@ -98,7 +106,7 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
   const starting = s.cause === "start" && now < s.at;
   const target = position(t, now);
   if (type === "PAUSE") {
-    if (t.barrier) t.resumeFloor = s.until;
+    if (t.barrier) t.resumeFloor = s.cause === "buffer" ? s.until : 0;
     if (starting) commit("lobby", 0, "cancelStart", actor);
     else if (s.mode !== "paused") commit("paused", target, "pause", actor);
     return result;
@@ -106,14 +114,15 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
   if (starting) return fail("stale");
   if (type === "PLAY" && s.mode === "paused") {
     if (actor === host) liftFloor();
-    commit("running", target, "play", actor, Math.max(now + lead, t.resumeFloor ?? 0));
+    if (t.interruptedSeek || s.cause === "seek" || s.cause === "skip") commit("hold", target, "play", actor);
+    else commit("running", target, "play", actor, Math.max(now + lead, t.resumeFloor ?? 0));
   } else if (type === "SEEK" || type === "SKIP") {
     if (!Number.isSafeInteger(media)) return fail("invalid");
     const max = Math.max(0, t.duration - 1000);
     if (type === "SKIP" && (media <= target || media > max)) return fail("invalid");
     commit(s.mode === "paused" ? "paused" : "hold", Math.min(max, Math.max(0, media)),
       type === "SKIP" ? "skip" : "seek", actor);
-  } else if (type === "CONTINUE" && t.barrier) {
+  } else if (type === "CONTINUE" && t.barrier && s.cause === "buffer") {
     release(actor);
   } else if (type === "CONTINUE" && s.cause === "play" && s.at === t.resumeFloor && now < s.at) {
     // Guest Pause then Play keeps the original wait floor. The host can still release it.
