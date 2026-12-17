@@ -11,7 +11,8 @@ internal data class RoomControls(
 
 /** One verified file, connection and foreground decoder. All calls run on the player's main loop. */
 internal class RoomPlayback(
-    private val session: RoomSession, private val deck: Deck, private val changed: (RoomControls?) -> Unit
+    private val session: RoomSession, view: RoomSession.Snapshot, private val deck: Deck,
+    private val changed: (RoomControls?) -> Unit
 ) {
     interface Deck {
         val position: Long
@@ -23,8 +24,8 @@ internal class RoomPlayback(
         fun discardScrub()
     }
 
-    private val generation = requireNotNull(session.snapshot).g
-    private val clock = requireNotNull(session.snapshot).clock
+    private val generation = view.g
+    private val clock = view.clock
     private val drift = RoomDrift(session.loop.now())
     private var due = Long.MAX_VALUE
     private var delay = Long.MAX_VALUE
@@ -39,8 +40,10 @@ internal class RoomPlayback(
     private var correction = false
     private var aligned = false
     private var started = false
-    private var earlierSeek = -10000L
-    private var lastSeek = -10000L
+    private var seekingAt = -1L
+    private var aim = -1L
+    private var seekLead = 500L
+    private var missedAt = -10000L
     private var recoverBy = 0L
     private var catching = false
     private var retry = false
@@ -101,13 +104,12 @@ internal class RoomPlayback(
         if (current() != null) schedule(0) // Let Media3 finish delivering its event batch before seeking.
     }
 
-    fun freeze() { deck.play = false }
-
     fun tracksChanged() {
         val now = session.loop.now()
         drift.interrupt(now)
         ignoreStallUntil = now + 2000
         stallAt = 0
+        aligned = false
         mediaChanged()
     }
 
@@ -180,7 +182,7 @@ internal class RoomPlayback(
         if (session.playback !== this) return
         if (session.exit?.asking == true) return silence()
         val v = current()
-        if (v != null && !v.clock.ready) return
+        if (v != null && !v.clock.anchored) return
         val lobby = session.lobby
         if (v == null || lobby == null || !lobby.you.ready || !lobby.you.included ||
             lobby.mode == "finished" || lobby.mode == "lobby") return silence()
@@ -211,6 +213,9 @@ internal class RoomPlayback(
             correction = false
             started = false
             checkingUntil = 0
+            seekingAt = -1
+            aim = -1
+            missedAt = -10000
             recoverBy = 0
             catching = lobby.you.phase == "catching"
             retry = false
@@ -226,6 +231,7 @@ internal class RoomPlayback(
                 if (current() == null) return
             } else if (left > -1000) wake(if (left <= 0) left + 1000 else if (hold) (left - 1) % 1000 + 1 else left)
         }
+        if (!running) deck.play = false
         if (running && left <= 0 || intent == "PAUSE" || retry) deck.play = false
         else apply(v, now, running, hold, at - server, fresh && (cause == "seek" || cause == "skip"))
         if (current() == null) return
@@ -270,22 +276,31 @@ internal class RoomPlayback(
             return
         }
         recoverBy = 0
-        if (stallAt != 0L) {
+        val recovered = stallAt != 0L
+        if (recovered) {
             stallAt = 0
             aligned = false
         }
         if (!aligned) {
-            if (abs(error) > 100 || (force && error != 0L)) {
+            // A running room advances while this decoder is silent. Measure actual READY latency
+            // once, then wait at the landing point until the room reaches it.
+            if (seekingAt >= 0) {
+                seekLead = (now - seekingAt + 100).coerceIn(500, 10000)
+                seekingAt = -1
+            }
+            if (aim >= 0 && error > 0 && abs(deck.position - aim) <= 200) return wake(error)
+            if (abs(error) > (if (recovered) 200 else 100) || (force && error != 0L)) {
                 deck.play = false
                 if (running && lead <= 0) {
-                    if (now - earlierSeek < 10000) {
-                        retry = true
-                        status(v, "catching")
-                        return
+                    if (aim >= 0) {
+                        if (now - missedAt < 10000) {
+                            retry = true
+                            status(v, "catching")
+                            return
+                        }
+                        missedAt = now
                     }
-                    earlierSeek = lastSeek
-                    lastSeek = now
-                    catching = true
+                    return catchUp(v, target, now)
                 } else if (!force && checkingUntil != 0L) {
                     retry = true
                     status(v, "catching")
@@ -296,6 +311,8 @@ internal class RoomPlayback(
                 return
             }
             aligned = true
+            aim = -1
+            missedAt = -10000
             drift.interrupt(now)
             sampleAt = now + 2000
         }
@@ -312,6 +329,7 @@ internal class RoomPlayback(
             started = true
             if (catching || session.lobby?.you?.phase != "watching") status(v, "watching")
             catching = false
+            if (!v.clock.ready) return // A new estimate republishes the current timeline.
             if (now >= sampleAt) {
                 sampleAt = now + 1000
                 // No proven stable PCM route yet. Keep the decoder at 1x on every audio path.
@@ -326,11 +344,22 @@ internal class RoomPlayback(
                 } else if (action == Correction.SEEK) {
                     correction = true
                     sampleAt = now + 2000
-                    seek(target, now)
+                    catchUp(v, target, now)
                 }
             }
             wake(sampleAt - now)
         }
+    }
+
+    private fun catchUp(v: RoomSession.Snapshot, target: Long, now: Long) {
+        deck.play = false
+        aligned = false
+        catching = true
+        status(v, "catching")
+        if (current() == null) return
+        seekingAt = now
+        aim = minOf(target + seekLead, v.title.getLong("duration") - 1)
+        seek(aim, now)
     }
 
     private fun seek(target: Long, now: Long) {

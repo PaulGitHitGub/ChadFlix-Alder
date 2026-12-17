@@ -34,8 +34,8 @@ internal class RoomExit(
         refresh()
     }
 
-    fun verified() {
-        generation = requireNotNull(session.snapshot).g
+    fun verified(view: RoomSession.Snapshot) {
+        generation = view.g
         refresh()
     }
 
@@ -88,8 +88,8 @@ internal class RoomExit(
             else -> layer
         }
         val now = view.clock.serverTime(session.loop.now())
-        val grace = if (view.clock.ready) view.host.getLong("until") - now else 0
-        val idle = if (finished && view.clock.ready) minOf(view.state.getLong("until"), session.expiresAt) - now else 0
+        val grace = view.host.getLong("until") - now
+        val idle = if (finished) minOf(view.state.getLong("until"), session.expiresAt) - now else 0
         val nextWake = minOf(boundary(grace, 1000), boundary(idle, 60000))
         if (nextWake != Long.MAX_VALUE && (wakeAt == 0L || now + nextWake < wakeAt)) {
             wakeAt = now + nextWake

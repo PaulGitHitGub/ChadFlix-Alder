@@ -1,6 +1,7 @@
 package dev.alder;
 
 import android.app.Application;
+import android.graphics.Typeface;
 import java.util.List;
 import kotlin.Unit;
 import org.json.JSONObject;
@@ -57,9 +58,47 @@ public class RoomExitTest extends RoomActivityFixture {
         assertTrue(sent("PAUSE").isEmpty() && sent("PLAY").isEmpty() && seeks.isEmpty());
         back();
         assertEquals(BASE, view().getLayer());
-        assertEquals(List.of(500L), seeks);
-        tick(50);
+        assertEquals(List.of(1000L), seeks);
+        tick(500);
         assertTrue(playing);
+    }
+
+    @Test public void stayAfterRemotePauseDoesNotResumeThisDecoder() {
+        bind(2);
+        back();
+        state(3, "paused", 2, 1);
+        back();
+        tick(1000);
+        assertFalse(playing);
+        assertEquals("paused", view().getLobby().getMode());
+        assertTrue(sent("PLAY").isEmpty() && sent("PAUSE").isEmpty());
+    }
+
+    @Test public void badBindTimingCannotReplaceABindingOrRestartPlayback() {
+        RoomPlayback current = bind(1);
+        assertNull(screen.bindRoomPlayback$app(getRoom(), c -> Unit.INSTANCE));
+        assertSame(current, getRoom().getPlayback());
+        screen.onPause();
+        assertNull(screen.bindRoomPlayback$app(getRoom(), c -> Unit.INSTANCE));
+        screen.onResume();
+        assertNull(screen.bindRoomPlayback$app(getRoom(), c -> Unit.INSTANCE));
+        assertFalse(playing);
+    }
+
+    @Test public void subtitleLaterRetimesLocallyThenCatchesUpWithoutMovingTheGroup() {
+        bind(2);
+        callInstanceMethod(screen, "setSubtitleDelay", ClassParameter.from(long.class, 250L));
+        assertEquals(List.of(0L), seeks);
+        buffering = true;
+        tick(300);
+        buffering = false;
+        getRoom().getPlayback().mediaChanged();
+        tick(0);
+        assertFalse(playing);
+        assertEquals(List.of(0L, 800L), seeks);
+        tick(500);
+        assertTrue(playing);
+        assertTrue(sent("SEEK").isEmpty() && sent("PAUSE").isEmpty() && !phases().contains("buffering"));
     }
 
     @Test public void backDropsScrubBeforeOfferingLeaveAndCountdownHostCancels() {
@@ -168,7 +207,9 @@ public class RoomExitTest extends RoomActivityFixture {
         assertFalse(playing);
         assertTrue(sent("PAUSE").isEmpty());
         position += 1000;
-        assertSame(item, callInstanceMethod(screen, "record"));
+        var face = Typeface.DEFAULT;
+        setField(screen, "loadingType", new LoadingType(screen, face, face, face, () -> 0f));
+        screen.onPause();
         assertEquals(position, item.getJSONObject("state").getLong("timeOffset"));
         empty();
     }
@@ -340,7 +381,7 @@ public class RoomExitTest extends RoomActivityFixture {
         assertFalse(playing);
         assertTrue(view().getHost());
         screen.bindRoomPlayback$app(getRoom(), c -> Unit.INSTANCE);
-        tick(50);
+        tick(500);
         assertTrue(playing);
         screen.onDestroy();
         empty();

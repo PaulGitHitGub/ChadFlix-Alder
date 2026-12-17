@@ -290,10 +290,7 @@ internal class RoomSession(
     }
 
     private fun publish() {
-        if (clock?.ready != true) {
-            if (state?.getString("mode") != "running") playback?.freeze()
-            return
-        }
+        if (clock?.anchored != true) return
         if (refresh != 0L) return
         if (clock!!.serverTime(loop.now()) >= expiresAt) return finish("expired")
         val view = Snapshot(member, title!!, host!!, people!!, state!!, clock!!)
@@ -310,7 +307,7 @@ internal class RoomSession(
 
     // START carries a future anchor. No additional server frame is due at the cutoff.
     private fun showLobby(view: Snapshot) {
-        if (!view.clock.ready) return
+        if (!view.clock.anchored) return
         val cause = view.state.getString("cause")
         val left = if (cause == "start") view.state.getLong("at") - view.clock.serverTime(loop.now()) else 0L
         val seconds = ((left + 999) / 1000).coerceIn(0, 3).toInt()

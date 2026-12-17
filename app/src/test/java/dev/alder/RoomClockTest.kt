@@ -43,14 +43,14 @@ class RoomClockTest {
         assertEquals(RoomClock.NO_ESTIMATE, clock.target(6100, 0, 0, -1, false))
     }
 
-    @Test fun offsetJumpInvalidatesProjectionAndRequiresResampling() {
+    @Test fun offsetJumpKeepsLastProjectionDuringResampling() {
         val clock = RoomClock(0)
         repeat(3) { clock.probe(it * 150L, 1000, 80) }
         assertTrue(clock.probe(15000, 1400, 10))
         assertFalse(clock.probe(30000, 1400, 10))
         assertFalse(clock.ready)
         assertFalse(clock.timedOut(30010))
-        assertEquals(RoomClock.NO_ESTIMATE, clock.target(30010, 0, 0, 60000, true))
+        assertEquals(31010L, clock.target(30010, 0, 0, 60000, true))
         clock.probe(30005, 1000)
         repeat(2) { clock.probe(30010 + it * 150L, 1400) }
         assertFalse(clock.ready)

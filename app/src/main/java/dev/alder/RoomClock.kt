@@ -12,11 +12,13 @@ internal class RoomClock(private var started: Long) {
     var rtt = 0L
         private set
     val ready get() = window.size >= 3
+    // Retain the last good anchor only on this connection. A new socket gets a new clock.
+    var anchored = false
+        private set
     fun timedOut(now: Long) = !ready && now - started >= 5000
     fun restart(now: Long) {
         window.clear()
         started = now
-        rtt = 0
     }
 
     // Called on probes only. False means discard this estimate and begin a fresh five-probe burst.
@@ -37,13 +39,14 @@ internal class RoomClock(private var started: Long) {
         }
         rtt = fastest[1].rtt
         offset = median
+        anchored = true
         return true
     }
 
-    fun serverTime(elapsed: Long): Long = if (ready) elapsed + offset else NO_ESTIMATE
+    fun serverTime(elapsed: Long): Long = if (anchored) elapsed + offset else NO_ESTIMATE
 
     fun target(elapsed: Long, media: Long, at: Long, duration: Long, running: Boolean): Long {
-        if (duration <= 0 || (running && !ready)) return NO_ESTIMATE
+        if (duration <= 0 || (running && !anchored)) return NO_ESTIMATE
         val delta = if (running) (serverTime(elapsed) - at).coerceAtLeast(0) else 0L
         return (media + delta).coerceIn(0, duration)
     }

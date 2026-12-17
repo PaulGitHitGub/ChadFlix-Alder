@@ -33,6 +33,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         var base = 0L
         var since = time
         var frozen = false
+        var seekMs = 0L
         override val position get() = base + if (playing) time - since else 0
         override var buffering = false
         override val ready get() = !buffering
@@ -49,7 +50,16 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         override fun discardScrub() { discarded++ }
         override fun seek(position: Long) {
             seeks += position
-            if (!frozen) { base = position; since = time }
+            if (frozen) return
+            if (seekMs > 0) {
+                buffering = true
+                post(seekMs) {
+                    base = position
+                    since = time
+                    buffering = false
+                    playback.mediaChanged()
+                }
+            } else { base = position; since = time }
         }
     }
     private val player = FakeDeck()
@@ -57,7 +67,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
     private lateinit var playback: RoomPlayback
     private fun bind() {
         online()
-        playback = RoomPlayback(room, player, notices::add)
+        playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
         playback.bind()
     }
 
@@ -199,15 +209,15 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertFalse(player.play)
         assertNull(playback.toggle())
         timeline(2, "running", "start", media = 15000, host = 2, phase = "catching")
-        assertEquals(listOf(15000L), player.seeks)
+        assertEquals(listOf(15500L), player.seeks)
         assertFalse(player.play)
         player.buffering = true
         tick(1900)
         assertFalse("buffering" in phases())
         player.buffering = false
         playback.mediaChanged()
-        tick(100)
-        assertEquals(listOf(15000L, 16900L), player.seeks)
+        tick(2000)
+        assertEquals(listOf(15500L, 18900L), player.seeks)
         assertTrue(player.play)
         assertEquals("watching", phases().last())
         playback.detach()
@@ -239,12 +249,14 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         tick(3999)
         assertTrue(player.seeks.isEmpty())
         tick(1)
-        assertEquals(listOf(4000L), player.seeks)
+        assertEquals(listOf(4500L), player.seeks)
+        tick(500)
+        ack()
         player.base += 600
         tick(4999)
         assertEquals(1, player.seeks.size)
         tick(1)
-        assertEquals(listOf(4000L, 9000L), player.seeks)
+        assertEquals(listOf(4500L, 10000L), player.seeks)
         assertTrue(sent("SEEK").isEmpty())
     }
 
@@ -284,12 +296,92 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         timeline(2, "running", "start")
         player.base += 800
         tick(2000)
-        timeline(3, "paused", "pause", 2400)
+        timeline(3, "paused", "pause", 2200)
         timeline(4, "paused", "seek", 6000)
         timeline(5, "paused", "seek", 6050)
         tick(500)
-        assertEquals(listOf(2000L, 2400L, 6000L, 6050L), player.seeks)
+        assertEquals(listOf(2500L, 2200L, 6000L, 6050L), player.seeks)
         assertFalse(player.play)
         assertFalse(playback.controls!!.retry)
+    }
+
+    @Test fun lateGuestWaitsForTheRoomAtTheLandingPoint() {
+        bind()
+        player.seekMs = 300
+        timeline(2, "running", "play", 15000, phase = "catching")
+        tick(499)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertEquals(listOf(15500L), player.seeks)
+        assertFalse(playback.controls!!.retry)
+    }
+
+    @Test fun slowLandingAdjustsSecondAimAndLaterTrackChangeUsesMeasuredLead() {
+        bind()
+        player.seekMs = 800
+        timeline(2, "running", "play", 15000, phase = "catching")
+        tick(1699)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertEquals(listOf(15500L, 16700L), player.seeks)
+        ack()
+        playback.tracksChanged()
+        player.buffering = true
+        tick(800)
+        player.buffering = false
+        playback.mediaChanged()
+        tick(900)
+        assertEquals(3, player.seeks.size)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertFalse(playback.controls!!.retry || "buffering" in phases())
+    }
+
+    @Test fun briefRebufferInsideSteadyToleranceDoesNotSeek() {
+        bind()
+        timeline(2, "running", "play")
+        tick(2500)
+        player.buffering = true
+        playback.mediaChanged()
+        tick(150)
+        player.base -= 150
+        player.buffering = false
+        playback.mediaChanged()
+        tick()
+        assertTrue(player.play && player.seeks.isEmpty())
+    }
+
+    @Test fun pauseAndHoldEnforceSilenceOnLateDecoderIntent() {
+        bind()
+        for (mode in listOf("paused", "hold")) {
+            timeline(if (mode == "paused") 2 else 3, mode, if (mode == "paused") "pause" else "buffer")
+            player.play = true
+            playback.mediaChanged()
+            tick()
+            assertFalse(player.play)
+        }
+    }
+
+    @Test fun transportRemainsLiveWhileRecheckingAnOffsetJump() {
+        bind()
+        timeline(2, "running", "play")
+        val clock = room.snapshot!!.clock
+        repeat(4) {
+            tick(1)
+            clock.sample(time, time + 1900, time + 1900, time)
+        }
+        assertFalse(clock.ready)
+        timeline(3, "paused", "pause", 4)
+        assertFalse(player.play)
+        assertNotNull(playback.play())
+        timeline(4, "running", "play", 4, at = time + 1500)
+        ack()
+        tick(3500)
+        assertTrue(player.play)
+        assertTrue(player.seeks.isEmpty())
     }
 }

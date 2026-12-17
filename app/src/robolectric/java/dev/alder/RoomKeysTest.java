@@ -23,6 +23,7 @@ import static org.robolectric.util.ReflectionHelpers.*;
 abstract class RoomActivityFixture extends RoomPlaybackFixture {
     protected PlayerActivity screen;
     protected boolean playing;
+    protected boolean buffering;
     protected final List<Long> seeks = new ArrayList<>();
     protected int refused;
     protected long position, runningFrom;
@@ -34,11 +35,11 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
         setField(screen, "player", Proxy.newProxyInstance(getClass().getClassLoader(), new Class[]{ExoPlayer.class},
             (proxy, method, args) -> {
                 switch (method.getName()) {
-                    case "getCurrentPosition": return runningFrom > 0 ? now() - runningFrom : position;
+                    case "getCurrentPosition": case "getBufferedPosition": return runningFrom > 0 ? now() - runningFrom : position;
                     case "isCurrentMediaItemLive": return false;
                     case "stop": stops++; playing = false; break;
                     case "getDuration": return 80000L;
-                    case "getPlaybackState": return Player.STATE_READY;
+                    case "getPlaybackState": return buffering ? Player.STATE_BUFFERING : Player.STATE_READY;
                     case "getPlaybackSuppressionReason": return Player.PLAYBACK_SUPPRESSION_REASON_NONE;
                     case "isCurrentMediaItemSeekable": return true;
                     case "getPlayWhenReady": case "isPlaying": return playing;

@@ -525,9 +525,11 @@ class PlayerActivity : Screen() {
     }
 
     /** The room handoff owns file verification. Bind only its paused decoder for this generation. */
-    internal fun bindRoomPlayback(session: RoomSession, changed: (RoomControls?) -> Unit): RoomPlayback {
-        check(!paused && !stopped && !isFinishing && !isDestroyed && !player.playWhenReady)
-        check(session.snapshot != null && session.lobby?.mode != "finished")
+    internal fun bindRoomPlayback(session: RoomSession, changed: (RoomControls?) -> Unit): RoomPlayback? {
+        val view = session.snapshot ?: return null
+        if (paused || stopped || isFinishing || isDestroyed || !::player.isInitialized || player.playWhenReady ||
+            exitPanel != null || session.lobby?.mode == "finished" || session.exit !== roomExit ||
+            roomExit?.session?.let { it !== session } == true) return null
         val exit = attachRoom(session)
         roomPlayback?.detach()
         main.removeCallbacks(tickTask)
@@ -552,8 +554,9 @@ class PlayerActivity : Screen() {
                 setChapterSnapMode(false)
             }
         }
-        exit.verified()
-        return RoomPlayback(session, deck, changed).also { it.bind() }
+        exit.verified(view)
+        if (session.snapshot !== view || session.exit !== exit) return null
+        return RoomPlayback(session, view, deck, changed).also { it.bind() }
     }
     private lateinit var view: PlayerView
     private val type by lazy { intent.getStringExtra("type") ?: "movie" }
@@ -4278,6 +4281,7 @@ class PlayerActivity : Screen() {
         // takes any seek in a file it can't seek as a seek to 0:00, so Right (subtitle later) restarted the film, which
         // the 1.2 fix (canSeek) had stopped for scrubbing.
         if (subDelay > oldDelay && player.isCurrentMediaItemSeekable) {
+            roomPlayback?.tracksChanged()
             player.seekTo(player.currentPosition)
         }
     }
