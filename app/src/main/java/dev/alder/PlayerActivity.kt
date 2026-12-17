@@ -2534,6 +2534,10 @@ class PlayerActivity : Screen() {
                 return true
             }
             val playback = roomPlayback
+            if (overlay && playback?.controls != null) when (event.keyCode) {
+                KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> return roomKey(playback, event)
+            }
             if (overlay || playback?.controls == null) {
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,

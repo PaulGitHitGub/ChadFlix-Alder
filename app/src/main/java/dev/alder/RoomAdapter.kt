@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.KeyEvent
 
 /** Main-thread bridge. Only an explicit staging build installs it. Demo and plain builds never open a link. */
 internal class RoomAdapter(
@@ -389,6 +390,26 @@ internal class RoomAdapter(
     }
 
     fun showingInvite(owner: PlayerActivity) = owner === player && cover is InviteActivity
+
+    // Invite is a separate foreground window. The covered decoder remains silent with no controls.
+    fun inviteKey(owner: InviteActivity, event: KeyEvent): Boolean {
+        val screen = player ?: return false
+        if (owner !== cover) return false
+        if (event.keyCode == KeyEvent.KEYCODE_MEDIA_STOP) return screen.dispatchKeyEvent(event)
+        val room = session ?: return false
+        val lobby = room.lobby ?: return false
+        if (!lobby.inProgress || !lobby.you.included || !lobby.you.ready || room.playback == null) return false
+        val paused = lobby.mode == "paused"
+        val play = when (event.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> paused
+            KeyEvent.KEYCODE_MEDIA_PLAY -> true
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> false
+            else -> return false
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !event.isCanceled && play == paused)
+            room.command(if (play) "PLAY" else "PAUSE", "g" to lobby.g, "rev" to lobby.rev)
+        return true
+    }
 
     fun resumePlayer(owner: PlayerActivity) {
         if (owner === player) enterPlayer()

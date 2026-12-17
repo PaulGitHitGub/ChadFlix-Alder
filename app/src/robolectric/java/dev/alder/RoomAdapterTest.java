@@ -811,6 +811,31 @@ public class RoomAdapterTest extends RoomActivityFixture {
         invite.pause().stop().destroy();
     }
 
+    @Test public void toggleWorksOverLeaveAndInviteEvenWhenTheCoveredDecoderIsSilent() {
+        RoomPlayerBridge actions = playFilm();
+        mountLayer();
+        press(KeyEvent.KEYCODE_BACK,false);
+        press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,true);
+        assertEquals(1,sent("PAUSE").size());
+        assertEquals(RoomExit.Layer.LEAVE,session.getExit().getState().getLayer());
+        timeline(6,"paused","pause",0,1,1,1,now()+1000,"watching",true);
+        press(KeyEvent.KEYCODE_BACK,false);
+        actions.invitePeople();
+        Intent intent = shadowOf(screen).getNextStartedActivity();
+        org.robolectric.util.ReflectionHelpers.setField(screen,"paused",true);
+        session.getPlayback().sync();
+        assertNull(session.getPlayback().getControls());
+        ActivityController<InviteActivity> invite = Robolectric.buildActivity(InviteActivity.class,intent).setup();
+        invite.get().dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+        assertEquals(1,sent("PLAY").size());
+        timeline(7,"running","play",0,1,1,1,now()+1000,"watching",true);
+        invite.get().getWindow().getDecorView().findViewWithTag("new").performClick();
+        ShadowDialog.getLatestDialog().dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+        assertEquals(2,sent("PAUSE").size());
+        assertFalse(playing);
+        invite.pause().stop().destroy();
+    }
+
     @Test public void backOverTheRealLayerAsksAndStopSilencesWithoutAnotherKey() {
         playFilm();
         tick(1000);

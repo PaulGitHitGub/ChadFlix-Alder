@@ -102,7 +102,15 @@ class InviteActivity : Screen() {
     /** Open Lobby (or Close): the lobby is under this page, so it simply goes. */
     private fun openLobby() = finish()
 
-    private fun show(next: Dialog) { card?.takeIf { it !== next }?.dismiss(); card = next }
+    private fun mediaKey(event: KeyEvent) = (RoomUi.actions as? RoomAdapter)?.inviteKey(this, event) == true
+
+    override fun dispatchKeyEvent(event: KeyEvent) = mediaKey(event) || super.dispatchKeyEvent(event)
+
+    private fun show(next: Dialog) {
+        card?.takeIf { it !== next }?.dismiss()
+        next.setOnKeyListener { _, _, event -> mediaKey(event) }
+        card = next
+    }
 
     private fun askNewCode() {
         val code = RoomUi.state?.code ?: return
