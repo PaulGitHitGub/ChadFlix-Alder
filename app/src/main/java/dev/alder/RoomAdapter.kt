@@ -1,0 +1,361 @@
+package dev.alder
+
+import android.app.Activity
+import android.app.Application
+import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
+
+/** Main-thread bridge. Only an explicit staging build installs it. Demo and plain builds never open a link. */
+internal class RoomAdapter(
+    private val app: Application,
+    private val connect: (RoomSession.Listener) -> RoomSession,
+    private val prepare: (RoomMovie, Stream?, RoomSession.Snapshot?, PlayerActivity?, (RoomFile?) -> Unit) -> Cancellable
+) : RoomActions, RoomSession.Listener, Application.ActivityLifecycleCallbacks {
+    companion object {
+        private const val ORIGIN = "https://chadflix-watch-staging.chadflix-watch.workers.dev"
+        const val ENTRY = "roomPlayback"
+
+        fun install(app: Application) {
+            val version = Updates.mine(app)
+            if (RoomUi.actions != null || "demo" in version || !version.endsWith("-wt-staging")) return
+            val adapter = RoomAdapter(app, { RoomSession.create(app, ORIGIN, it) }) { movie, row, view, player, done ->
+                RoomPreparation(app, movie, row, view, player, done).apply { begin() }
+            }
+            app.registerActivityLifecycleCallbacks(adapter)
+            RoomUi.actions = adapter
+            RoomUi.canMatch = { it.isVideo && StreamsResolver.notUncached(it) }
+            RoomUi.available = true
+        }
+    }
+
+    private var session: RoomSession? = null
+    private var movie: RoomMovie? = null
+    private var selected: Stream? = null
+    private var job: Cancellable? = null
+    private var attempt = 0
+    private var file: RoomFile? = null
+    private var generation = 0L
+    private var host = false
+    private var retryAt = 0L
+    private var startCommand: Long? = null
+    private var cancelCommand: Long? = null
+    private var lobbyScreen: LobbyActivity? = null
+    private var player: PlayerActivity? = null
+    private var transfer: RoomFile? = null
+    private var fault: MatchFault? = null
+    private var reportId: Long? = null
+    private var repeatReport = false
+
+    // The invite and player views subscribe here. Keep private grants out of the lobby and intents.
+    var invite: ((String) -> Unit)? = null
+    var tracks: (() -> Unit)? = null
+    var controls: ((RoomControls?) -> Unit)? = null
+    var exitChanged: ((RoomExit.State) -> Unit)? = null
+    var refused: ((String) -> Unit)? = null
+
+    private fun name() = Profiles.active(app)?.name.orEmpty()
+
+    override fun join(code: String) {
+        if (session != null || job != null) return
+        if (SystemClock.elapsedRealtime() < retryAt) return RoomUi.step(RoomStep.TOO_MANY)
+        val profile = name()
+        if (!RoomWire.validName(profile)) return RoomUi.step(RoomStep.SERVICE_DOWN)
+        host = false
+        RoomUi.step(RoomStep.JOINING)
+        val room = connect(this)
+        session = room
+        room.join(profile, code)
+    }
+
+    override fun useFile(stream: Stream) {
+        if (session != null || job != null) return
+        val title = RoomUi.movie ?: return RoomUi.step(RoomStep.CANT_USE)
+        if (!RoomWire.validName(name())) return RoomUi.step(RoomStep.UNAVAILABLE)
+        if (!stream.isVideo || !StreamsResolver.notUncached(stream)) return RoomUi.step(RoomStep.CANT_USE)
+        host = true
+        selected = stream
+        movie = title
+        RoomUi.step(RoomStep.CHECKING)
+        checkFile(title, stream, null)
+    }
+
+    override fun retryCreate() {
+        selected?.let { useFile(it) }
+    }
+
+    private fun clearFile() {
+        attempt++
+        job?.cancel()
+        job = null
+        transfer = null
+        file?.close()
+        file = null
+        fault = null
+        reportId = null
+        repeatReport = false
+    }
+
+    private fun report(phase: String) {
+        val room = session ?: return
+        val view = room.snapshot ?: return
+        reportId = room.command("STATUS", "g" to view.g, "rev" to view.rev, "phase" to phase, "rtt" to view.clock.rtt)
+    }
+
+    private fun checkFile(title: RoomMovie, stream: Stream?, view: RoomSession.Snapshot?) {
+        clearFile()
+        val ticket = attempt
+        val current = session
+        if (view != null) report("checking")
+        if (ticket != attempt) return
+        job = prepare(title, stream, view, player) { result ->
+            val latest = current?.snapshot
+            if (ticket != attempt || current !== session ||
+                view != null && (latest?.clock !== view.clock || latest.g != view.g || current.lobby?.mode == "finished")) {
+                result?.close()
+                return@prepare
+            }
+            job = null
+            if (result != null && view != null && !result.matches(latest)) {
+                result.close()
+                fault = MatchFault.UNAVAILABLE
+                report("unavailable")
+                current?.let(::changed)
+                return@prepare
+            }
+            file = result
+            if (view == null) {
+                if (result == null) return@prepare RoomUi.step(RoomStep.CANT_USE)
+                RoomUi.step(RoomStep.CREATING)
+                val room = connect(this)
+                session = room
+                room.host(name(), title.id, result.duration, result.salt, result.check)
+            } else {
+                if (result == null) fault = MatchFault.UNAVAILABLE else movie = result.movie
+                report(if (result == null) "unavailable" else "fileReady")
+                current?.let(::changed)
+            }
+        }
+    }
+
+    override fun retryMatch() {
+        val view = session?.snapshot ?: return
+        if (job != null) return
+        val playback = session?.playback
+        if (fault == null && playback?.controls?.retry != true) return
+        playback?.detach()
+        checkFile(movie ?: return, selected.takeIf { host && view.g == 1L }, view)
+        session?.let(::changed)
+    }
+
+    override fun changed(session: RoomSession) {
+        if (session !== this.session) return
+        val lobby = session.lobby
+        val view = session.snapshot
+        if (view == null || lobby == null) {
+            clearFile()
+            generation = 0
+            startCommand = null
+            cancelCommand = null
+            RoomUi.state?.let { old ->
+                RoomUi.show(old.copy(code = "", seconds = 0, updating = true, ref = null,
+                    seats = old.seats.map { if (it.you) it.copy(status = SeatStatus.RECONNECTING) else it }))
+            }
+            return
+        }
+        if (generation != view.g) {
+            generation = view.g
+            val id = view.title.getString("movie")
+            if (movie?.id != id) movie = RoomMovie(id, id, null, emptyList(), null, null)
+            if (lobby.mode != "finished" && (lobby.needsFileCheck || file?.matches(view) != true)) {
+                checkFile(movie!!, selected.takeIf { host && view.g == 1L }, view)
+                if (view !== session.snapshot) return
+            }
+        }
+        if (lobby.mode == "finished") clearFile()
+        if (repeatReport) {
+            repeatReport = false
+            if (file != null && lobby.you.phase !in listOf("fileReady", "catching", "watching")) report("fileReady")
+            if (session.snapshot !== view) return
+        }
+        if (lobby.mode != "lobby") startCommand = null
+        if (lobby.seconds == 0) cancelCommand = null
+        val title = movie ?: return
+        val seats = lobby.seats.map { row ->
+            val status = when {
+                row.phase == "reconnecting" -> SeatStatus.RECONNECTING
+                row.phase == "unavailable" -> SeatStatus.UNAVAILABLE
+                row.ready -> SeatStatus.READY
+                row.phase == "fileReady" -> SeatStatus.FILE_READY
+                row.phase == "joined" -> SeatStatus.JOINED
+                else -> SeatStatus.CHECKING
+            }
+            Seat(row.member.toString(), row.name, seatColor(row.member), status, row.host, row.you)
+        }
+        val next = RoomState(title.title, title.cert, title.facts, session.invitation.orEmpty(),
+            seats, title.logo, title.art, lobby.seconds, lobby.cancelled, lobby.updating || startCommand != null, lobby,
+            matching = !lobby.you.host && lobby.mode != "finished" &&
+                (file == null && session.playback == null || lobby.you.phase !in listOf("fileReady", "catching", "watching")),
+            fault = fault, startedWithout = lobby.waiting,
+            muted = lobby.seats.filter { session.social.isMuted(it.member) }.map { it.member.toString() }.toSet())
+        if (RoomUi.step != null) RoomUi.step(null)
+        if (RoomUi.state?.ref !== lobby || RoomUi.state != next) RoomUi.show(next)
+        enterPlayer()
+    }
+
+    private fun enterPlayer() {
+        val room = session ?: return
+        val lobby = room.lobby ?: return
+        val prepared = file ?: return
+        if (!lobby.inProgress || !lobby.you.included || !lobby.you.ready || transfer != null) return
+        player?.let { return bind(it, prepared) }
+        val from = lobbyScreen ?: return
+        transfer = prepared
+        from.startActivity(Intent(from, PlayerActivity::class.java).putExtra(ENTRY, true)
+            .putExtra("id", prepared.movie.id).putExtra("videoId", prepared.movie.id)
+            .putExtra("name", prepared.movie.title))
+        room.later(5000) { if (transfer === prepared) room.leave() }
+    }
+
+    fun take(owner: PlayerActivity): RoomFile? {
+        val pending = transfer ?: return null
+        val room = session ?: return null
+        if (!pending.matches(room.snapshot) || owner.intent.getStringExtra("id") != pending.movie.id) return null
+        transfer = null
+        player = owner
+        val exit = owner.attachRoom(room)
+        exit.changed = { exitChanged?.invoke(it) }
+        exitChanged?.invoke(exit.state)
+        return pending
+    }
+
+    fun resumePlayer(owner: PlayerActivity) {
+        if (owner === player) enterPlayer()
+    }
+
+    fun bind(owner: PlayerActivity, prepared: RoomFile) {
+        val room = session ?: return
+        if (owner !== player || file !== prepared || !prepared.matches(room.snapshot)) return
+        if (!owner.canAcceptRoomFile(prepared)) return
+        file = null
+        owner.acceptRoomFile(prepared)
+        owner.bindRoomPlayback(room, prepared.source) { controls?.invoke(it) } ?: room.leave()
+    }
+
+    private fun current(shown: RoomState) = session?.lobby?.takeIf { it === shown.ref }
+
+    override fun toggleReady(shown: RoomState) {
+        val lobby = current(shown) ?: return
+        if (lobby.canWithdraw || file != null) session?.ready(lobby, !lobby.canWithdraw)
+    }
+
+    override fun start(shown: RoomState) {
+        val lobby = current(shown) ?: return
+        if (startCommand != null || file == null) return
+        startCommand = session?.start(lobby, without = lobby.canStartWithout)
+        if (startCommand != null) session?.let(::changed)
+    }
+
+    override fun startWithout(shown: RoomState) = start(shown)
+    override fun cancelStart(shown: RoomState) {
+        val lobby = current(shown) ?: return
+        if (cancelCommand == null) cancelCommand = session?.cancelStart(lobby)
+    }
+
+    override fun mute(id: String, mute: Boolean) {
+        session?.social?.mute(id.toLongOrNull() ?: return, mute)
+    }
+
+    override fun remove(id: String) {
+        val lobby = current(RoomUi.state ?: return) ?: return
+        val target = lobby.seats.firstOrNull { !it.you && it.member.toString() == id } ?: return
+        if (lobby.you.host) session?.command("REMOVE", "term" to lobby.term, "member" to target.member)
+    }
+
+    override fun invitePeople() {
+        session?.pair?.inviteLink()?.let { invite?.invoke(it) }
+    }
+
+    override fun audioAndSubtitles() { tracks?.invoke() }
+    override fun chooseAnotherFile() {} // Retired by the owner, still in the pinned slice 2 interface.
+    override fun endRoom() { session?.end(current(RoomUi.state ?: return) ?: return) }
+    override fun leaveRoom() { session?.leave() }
+    override fun cancelJoin() = cancelCreate()
+    override fun cancelCreate() {
+        if (RoomUi.state != null) return
+        session?.leave()
+        clearFile()
+        selected = null
+        RoomUi.step(null)
+    }
+
+    override fun rejected(id: Long, reason: String) {
+        if (id == reportId && reason == "stale") repeatReport = true
+        if (id == startCommand) {
+            startCommand = null
+            session?.let(::changed)
+        }
+        if (id == cancelCommand) cancelCommand = null
+        refused?.invoke(reason)
+    }
+
+    override fun closed(reason: String, retryMs: Long) {
+        val entered = RoomUi.state != null
+        val from: Activity? = player ?: lobbyScreen
+        session = null
+        player = null
+        startCommand = null
+        cancelCommand = null
+        generation = 0
+        clearFile()
+        movie = null
+        if (entered || reason == "left") selected = null
+        if (!host && reason == "throttled") retryAt = SystemClock.elapsedRealtime() + retryMs
+        val answer = when {
+            reason == "left" -> null
+            reason == "removed" -> RoomStep.REMOVED
+            entered -> null
+            host -> when (reason) {
+                "busy", "throttled" -> RoomStep.BUSY
+                "version" -> RoomStep.UPDATE
+                else -> RoomStep.UNAVAILABLE
+            }
+            else -> when (reason) {
+                "expired" -> RoomStep.NO_ROOM
+                "full" -> RoomStep.FULL
+                "throttled" -> RoomStep.TOO_MANY
+                "invalid", "forbidden" -> RoomStep.EXPIRED
+                else -> RoomStep.SERVICE_DOWN
+            }
+        }
+        RoomUi.show(null)
+        RoomUi.step(answer)
+        if (entered && reason == "removed") {
+            from?.startActivity(Intent(from, JoinRoomActivity::class.java))
+            from?.finish()
+        }
+    }
+
+    override fun onActivityResumed(activity: Activity) {
+        if (activity is LobbyActivity) {
+            lobbyScreen = activity
+            session?.foreground()
+            enterPlayer()
+        }
+    }
+
+    override fun onActivityStopped(activity: Activity) {
+        if (activity === lobbyScreen) {
+            lobbyScreen = null
+            if (player == null && transfer == null) session?.background()
+        } else if (activity is JoinRoomActivity || activity is StreamsActivity && activity.intent.getBooleanExtra("together", false)) {
+            if (RoomUi.state == null) cancelCreate()
+        }
+    }
+
+    override fun onActivityDestroyed(activity: Activity) {}
+    override fun onActivityCreated(activity: Activity, state: Bundle?) {}
+    override fun onActivityStarted(activity: Activity) {}
+    override fun onActivityPaused(activity: Activity) {}
+    override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) {}
+}

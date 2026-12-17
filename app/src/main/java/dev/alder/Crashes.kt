@@ -11,6 +11,7 @@ class App : android.app.Application() {
         ProgressSaves.init(this)
         Crashes.install(this)
         Settings.removeLegacyHighlightLevel(this)
+        RoomAdapter.install(this)
         RoomDemo.install(this) // look-only Watch Together demo, experimental builds only: delete this line and RoomDemo.kt to remove
     }
 

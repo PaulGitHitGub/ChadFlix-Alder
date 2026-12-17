@@ -480,6 +480,51 @@ internal class HighlightLayout(context: Context) : FrameLayout(context) {
     }
 }
 
+private const val START_BUFFER_MS = 2_000
+private const val REBUFFER_MS = 4_000
+
+/** Lobby preparation and solo playback use the same renderers, selector and buffers. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal inline fun moviePlayer(context: Context, dialogueProcessor: DialogueAudioProcessor,
+                                crossinline pcm: () -> Boolean, crossinline onText: (OffsettableTextRenderer) -> Unit): ExoPlayer {
+    val renderers = object : DefaultRenderersFactory(context) {
+        override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+            playbackAudioSink(context, dialogueProcessor) { pcm() }
+
+        override fun buildTextRenderers(
+            context: Context,
+            output: TextOutput,
+            outputLooper: Looper,
+            extensionRendererMode: Int,
+            out: java.util.ArrayList<Renderer>
+        ) {
+            val list = java.util.ArrayList<Renderer>()
+            val styledOutput = TextOutput { group ->
+                val stacked = stackedWebvtt(group.cues)
+                val styled = CueGroup(group.cues.map { it.withViewerStyle(stacked) }, group.presentationTimeUs)
+                @Suppress("DEPRECATION")
+                output.onCues(styled.cues)
+                output.onCues(styled)
+            }
+            super.buildTextRenderers(context, styledOutput, outputLooper, extensionRendererMode, list)
+            val wrapped = list.map { r ->
+                if (r is TextRenderer) {
+                    OffsettableTextRenderer(r).also { onText(it) }
+                } else r
+            }
+            out.addAll(wrapped)
+        }
+    }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON) // ffmpeg after the TV's own decoders
+    // Start after 2 s of video and 4 s after a stall, not 1 s and 2 s: big files stall again at once on 2 s.
+    val load = DefaultLoadControl.Builder().setBufferDurationsMs(DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+        DefaultLoadControl.DEFAULT_MAX_BUFFER_MS, START_BUFFER_MS, REBUFFER_MS)
+        .apply { bufferBytesFor(Runtime.getRuntime().maxMemory())?.let(::setTargetBufferBytes) }.build()
+    val selector = DefaultTrackSelector(context).apply {
+        setParameters(buildUponParameters().setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true))
+    }
+    return ExoPlayer.Builder(context, renderers).setLoadControl(load).setTrackSelector(selector).build()
+}
+
 // ExoPlayer with our own controls (buildControls) and audio/subtitle panel (openOptions). Resumes where Stremio says you stopped and
 // writes progress back to the account, so Continue Watching matches on every device.
 // It gets a short list of sources: one that fails, or hasn't shown a picture after START_WAIT, gives way to the next
@@ -518,6 +563,7 @@ class PlayerActivity : Screen() {
             prepared = false
         }, depart = { alone ->
             if (alone) {
+                intent.removeExtra(RoomAdapter.ENTRY)
                 roomExit = null
                 lastPosition = player.currentPosition
                 lateResume = null
@@ -532,6 +578,52 @@ class PlayerActivity : Screen() {
                 main.post(skipTask)
             } else if (!isFinishing && !isDestroyed) finish()
         }).also { roomExit = it }
+    }
+
+    internal fun roomDecoder(): ExoPlayer? {
+        if (roomExit == null || stopped || isDestroyed || isFinishing) return null
+        player.pause()
+        player.stop()
+        player.clearMediaItems()
+        opened?.close()
+        opened = null
+        openedFor = null
+        return player
+    }
+
+    internal fun canAcceptRoomFile(file: RoomFile) = !paused && !stopped && !isFinishing && !isDestroyed &&
+        ::player.isInitialized && player === file.decoder && !player.playWhenReady && exitPanel == null
+
+    internal fun acceptRoomFile(file: RoomFile) {
+        val movie = file.movie
+        if (movie.id != metaId) {
+            // Switch progress, tracks and fallback sources only after the current TITLE was verified.
+            roomMovieId = movie.id
+            intent.putExtra("id", movie.id).putExtra("videoId", movie.id).putExtra("name", movie.title)
+            meta = null
+            item = null
+            videoTitle = movie.title
+            lateResume = null
+            pickedSub = null
+            chosenSub = null
+            subsPicked = false
+            audioPicked = false
+            failedAudio.clear()
+            mkvChapters = emptyList()
+            skipped.clear()
+            if (::bar.isInitialized) reconcileSegments()
+        }
+        // Only for Continue Alone. A room never seeks to a personal resume point.
+        val key = authKey
+        if (item == null && key != null) background({ Stremio.library(key, listOf(movie.id)).firstOrNull() }) { result ->
+            if (movie.id == metaId && item == null)
+                item = result.getOrNull() ?: Library.newItem(movie.id, type, movie.title, null)
+        }
+        openedFor = file.source
+        opened = file.opened
+        started = true
+        prepared = true
+        dismissBackdrop()
     }
 
     /** The room handoff owns file verification. Bind only its paused decoder for this generation. */
@@ -577,8 +669,11 @@ class PlayerActivity : Screen() {
     }
     private lateinit var view: PlayerView
     private val type by lazy { intent.getStringExtra("type") ?: "movie" }
-    private val metaId by lazy { intent.getStringExtra("id")!! }
-    private val videoId by lazy { intent.getStringExtra("videoId")!! }
+    private val initialMetaId by lazy { intent.getStringExtra("id")!! }
+    private val initialVideoId by lazy { intent.getStringExtra("videoId")!! }
+    private var roomMovieId: String? = null
+    private val metaId get() = roomMovieId ?: initialMetaId
+    private val videoId get() = roomMovieId ?: initialVideoId
     private val isTrailer by lazy { intent.getBooleanExtra("isTrailer", false) }
     private val highTrailer get() = isTrailer && youtubeQuality(intent.getIntExtra("trailerQuality", 1080))
     private var youtube: YouTubeTrailer? = null
@@ -640,7 +735,7 @@ class PlayerActivity : Screen() {
     private var wantSub = ""
     private var subsOn = true
     private var viewerAddonSub = false // the viewer chose the addon file, over the file's own in the same language
-    private val dialogueProcessor = DialogueAudioProcessor()
+    private var dialogueProcessor = DialogueAudioProcessor()
     @Volatile private var decodeAudio = false
     @Volatile private var retryWithPcm = false
     @Volatile private var speed = 1f // playback speed: the audio sink decodes to PCM for any but 1x
@@ -702,6 +797,9 @@ class PlayerActivity : Screen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val key = authKey ?: return finish()
+        val adapter = if (intent.getBooleanExtra(RoomAdapter.ENTRY, false))
+            RoomUi.actions as? RoomAdapter ?: return finish() else null
+        val entry = if (adapter != null) adapter.take(this) ?: return finish() else null
         val sourcesJson = intent.getStringExtra("sources")
         if (!sourcesJson.isNullOrBlank()) {
             sources = JSONArray(sourcesJson).objects().map { PlaybackSource(Stream.read(it)) }
@@ -716,42 +814,13 @@ class PlayerActivity : Screen() {
         decodeAudio = Settings.decodeAudio(this)
         // ChadFlix: no speed control; always 1x (a speed saved for the title earlier is ignored).
         dialogueProcessor.enabled = Settings.clearDialogue(this)
-        val renderers = object : DefaultRenderersFactory(this) {
-            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                playbackAudioSink(context, dialogueProcessor) { decodeAudio || retryWithPcm || speed != 1f }
-
-            override fun buildTextRenderers(
-                context: Context,
-                output: TextOutput,
-                outputLooper: Looper,
-                extensionRendererMode: Int,
-                out: java.util.ArrayList<Renderer>
-            ) {
-                val list = java.util.ArrayList<Renderer>()
-                val styledOutput = TextOutput { group ->
-                    val stacked = stackedWebvtt(group.cues)
-                    val styled = CueGroup(group.cues.map { it.withViewerStyle(stacked) }, group.presentationTimeUs)
-                    @Suppress("DEPRECATION")
-                    output.onCues(styled.cues)
-                    output.onCues(styled)
-                }
-                super.buildTextRenderers(context, styledOutput, outputLooper, extensionRendererMode, list)
-                val wrapped = list.map { r ->
-                    if (r is TextRenderer) {
-                        OffsettableTextRenderer(r).also { textRenderer = it }
-                    } else r
-                }
-                out.addAll(wrapped)
-            }
-        }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON) // ffmpeg after the TV's own decoders
-        // Start after 2 s of video and 4 s after a stall, not 1 s and 2 s: big files stall again at once on 2 s.
-        val load = DefaultLoadControl.Builder().setBufferDurationsMs(DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
-            DefaultLoadControl.DEFAULT_MAX_BUFFER_MS, START_BUFFER_MS, REBUFFER_MS)
-            .apply { bufferBytesFor(Runtime.getRuntime().maxMemory())?.let(::setTargetBufferBytes) }.build()
-        val selector = DefaultTrackSelector(this).apply {
-            setParameters(buildUponParameters().setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true))
+        player = if (entry == null) moviePlayer(this, dialogueProcessor,
+            { decodeAudio || retryWithPcm || speed != 1f }, { textRenderer = it })
+        else {
+            dialogueProcessor = entry.processor
+            textRenderer = entry.renderer
+            entry.decoder
         }
-        player = ExoPlayer.Builder(this, renderers).setLoadControl(load).setTrackSelector(selector).build()
         player.setPlaybackSpeed(speed)
         player.addAnalyticsListener(object : AnalyticsListener {
             override fun onVideoInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format,
@@ -823,9 +892,11 @@ class PlayerActivity : Screen() {
             addView(skip, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(PAD), dp(PAD + 40)) })
         }
         setContentView(screen)
+        val initialId = metaId
         background({
-            Stremio.addons(key).let { it.savedMeta(type, metaId, keptRuntimes = true) ?: it.meta(type, metaId, keptRuntimes = true) }
+            Stremio.addons(key).let { it.savedMeta(type, initialId, keptRuntimes = true) ?: it.meta(type, initialId, keptRuntimes = true) }
         }) { r ->
+            if (initialId != metaId) return@background
             meta = r.getOrNull()
             val m = meta ?: return@background
             if (!isTrailer) fetchSegments() // anime episode ids get their IntroDB season and number from the meta
@@ -1071,6 +1142,11 @@ class PlayerActivity : Screen() {
                     .setOverrideForType(TrackSelectionOverride(best.mediaTrackGroup, (0 until best.length).toList())).build()
             }
         })
+
+        if (entry != null) {
+            requireNotNull(adapter).bind(this, entry)
+            return
+        }
 
         // "Start Over" plays from the beginning; a switch to a lower quality carries its own second.
         val known = startPosition(isTrailer, intent.getBooleanExtra("startOver", false), intent.getLongExtra("resumeAt", -1L),
@@ -1810,6 +1886,7 @@ class PlayerActivity : Screen() {
         roomExit?.let {
             if (!isFinishing && !isDestroyed) {
                 it.session.foreground()
+                (RoomUi.actions as? RoomAdapter)?.resumePlayer(this)
                 roomPlayback?.sync()
                 it.refresh()
             }
@@ -4540,10 +4617,6 @@ class PlayerActivity : Screen() {
         const val DWELL = 180L // ms on Audio & Subtitles or Info before its panel opens, so passing over does not flash it
         const val RETRIES = 2
         const val RETRY_WAIT = 1_500L
-        // Buffered ahead before playing: to start (and after a seek), and after a stall. The LoadControl and the
-        // loading percent (bufferReady) both use these. 2 s and 4 s, not 1 s and 2 s: big files stall again at once on 2 s.
-        const val START_BUFFER_MS = 2_000
-        const val REBUFFER_MS = 4_000
     }
 }
 
